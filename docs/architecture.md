@@ -271,6 +271,9 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     check-packages.py  isolated Cargo checks for binary crates and shared libraries, run by `just check`
   hooks/             agent and git hooks
   dev/               development, review, merge and session helpers
+    agent-cleanup.py  Paseo assignment reclamation after handoff verification, merge and startup
+    agent_cleanup_state.py  Git checkout identity and Paseo workspace inventory for reclamation
+    test-agent-cleanup.py  private daemon integration check for assignment cleanup
     stilra-logs      log reader and support bundler installed by the wm package
 ```
 

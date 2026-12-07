@@ -124,6 +124,9 @@ scripts/fixtures/panel_rail_flow.py
 scripts/fixtures/portal_overlay_flow.py
 scripts/dev/ppm2png
 scripts/dev/lead-merge
+scripts/dev/agent-cleanup.py
+scripts/dev/agent_cleanup_state.py
+scripts/dev/test-agent-cleanup.py
 scripts/dev/check-gate.py
 scripts/dev/check_gate_cache.py
 scripts/fixtures/panel_fixture.py

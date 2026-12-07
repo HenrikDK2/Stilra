@@ -94,15 +94,6 @@ if [ "$status" -ne 0 ]; then
     fail "just $check_recipe" "$status" "$log"
 fi
 
-git worktree prune >>"$log" 2>&1
-for branch in "${branches[@]}"; do
-    for candidate in "${branch%-a}" "${branch%-a}-a"; do
-        if git branch --merged "$sha" --format='%(refname:short)' |
-            grep -Fxq -- "$candidate"; then
-            # Git protects checked-out branches and branches with unmerged upstream work.
-            git branch -d -- "$candidate" >>"$log" 2>&1
-        fi
-    done
-done
+python3 -B "$(dirname "$0")/agent-cleanup.py" sweep 2>>"$log"
 
 printf '%s %s ok (%s) %s\n' "$sha" "$check_recipe" "${branches[*]}" "$log"

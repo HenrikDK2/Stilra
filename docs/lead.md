@@ -45,5 +45,17 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 - Reconcile pending handoffs from `just start` with active and closed agents. After the combined gate passes, run `just handoff-verified <branch> <handoff-sha> <tested-sha>`. For rebased work, have the author register the replacement first. Before reporting a feature shipped, check the deployed revision.
 - Gate the combined tip once. Inspect recipes and run lint/checks and journey host with matching existing binaries. Skip compilation, including builds in `lead-merge`, `just check` and `just journey`. Report missing coverage. Docs only use `just check-docs`. Route failures back.
 - Require failing-first feature/bug journeys and a generic one-line performance rule for perf claims. Apply `roadmap:` outcomes once per wave and clear Now.
-- When each agent finishes, preserve its handoff and merge accepted changes. Archive its clean workspace, remove its worktree and delete its local branch, including for review-only assignments. Verify both are gone.
+- Final implementation handoffs use `just handoff-ready`. Final review-only handoffs use `just handoff-review <evidence-file>` with the full verdict and evidence in a text file outside the worktree. Hold these commands while awaiting owner input, artifact review, unblock or another performance round. Review-only branches must already be reachable from local main.
+- `just handoff-verified` runs cleanup after recording the passing gate and clearing the matching handoff. Successful `lead-merge` and `just start` also sweep completed assignments and retry interrupted cleanup. Run with the local Paseo CLI available on PATH. The tool reports `Cleaned assignment <branch>` after verifying the workspace is archived and the worktree and branch are gone.
+- Completion records live under `refs/stilra/assignments/`. Read a record with `git cat-file -p refs/stilra/assignments/<branch>`. Keep the record as evidence. A new agent prompt invalidates the recorded turn. Shared, dirty, locked, upstream-tracking and protected checkouts stay in place. Ignored files also hold cleanup, except for the known Nix seed stamp and lint cache.
+- Retain artifacts outside the assignment worktree before final handoff. Reclaim assignments only after the final handoff or a new handoff for a resumed assignment. Preserve checkouts from earlier handoff formats until there is an exact completion record.
 - Owner pushes green main and trials from `~/nixos` with `nix flake update stilra && nix-switch`. Leave owner locks/settings untouched. Use `setsid xdg-open` for owner images.
+
+### Verify assignment cleanup
+
+Install the Paseo CLI under the worktree build directory, then run the integration test in the dev sandbox. It starts its own daemon on a private Unix socket and uses the built-in mock provider for deterministic agent turns. Git and Paseo both operate on disposable workspaces.
+
+```sh
+nix develop -c nix shell nixpkgs#nodejs_24 -c npm install --prefix .target/agent-cleanup-paseo @getpaseo/cli@0.20.0
+nix develop -c nix shell nixpkgs#nodejs_24 nixpkgs#git -c scripts/dev/sandbox sh -c 'PATH=/workspace/.target/agent-cleanup-paseo/node_modules/.bin:$PATH python3 scripts/dev/test-agent-cleanup.py'
+```
