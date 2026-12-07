@@ -55,7 +55,7 @@ Update per merge wave; current only.
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
 - In revision: owner requests a cleaner icon-led design across the whole screenshot interface, including annotation, options and export. Preserve capture modes and direct Save.
-- Held for glyph correction: CPU/RAM v4. RAM percentage has a stray vertical stroke in native 2× detail.
+- Presented, awaiting owner decision: grouped CPU/RAM readings beside battery, `/tmp/stilra-panel-resource-review-v4-fixed/index.html`.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
