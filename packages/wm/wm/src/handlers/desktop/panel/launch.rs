@@ -2,7 +2,10 @@
 
 use super::{
     Panel, State,
-    wm_panel_v1::{EVT_LAUNCH_APP_IMAGE_STARTED_SINCE, EVT_LAUNCH_STARTED_SINCE},
+    wm_panel_v1::{
+        EVT_LAUNCH_APP_IMAGE_MAPPED_SINCE, EVT_LAUNCH_APP_IMAGE_STARTED_SINCE,
+        EVT_LAUNCH_STARTED_SINCE,
+    },
 };
 
 use crate::capture::policy::Origin;
@@ -14,6 +17,7 @@ struct Launch {
     id: u32,
     token: String,
     surface: Option<u32>,
+    app_image: bool,
 }
 
 /// Bounded by issuance. The panel owns the visible feedback lifetime.
@@ -49,6 +53,7 @@ impl State {
             id,
             token: token.to_owned(),
             surface: None,
+            app_image: app_image.is_some(),
         });
 
         for obj in panel
@@ -73,7 +78,13 @@ impl State {
 }
 
 impl Panel {
-    pub(crate) fn launch_token_used(&mut self, token: &str, surface: u32, mapped: bool) {
+    pub(crate) fn launch_token_used(
+        &mut self,
+        token: &str,
+        surface: u32,
+        mapped: bool,
+        app_id: Option<&str>,
+    ) {
         let Some(index) = self
             .launches
             .items
@@ -84,13 +95,13 @@ impl Panel {
         };
 
         if mapped {
-            self.finish_launch(index);
+            self.finish_launch(index, app_id);
         } else {
             self.launches.items[index].surface = Some(surface);
         }
     }
 
-    pub(crate) fn launch_surface_mapped(&mut self, surface: u32) {
+    pub(crate) fn launch_surface_mapped(&mut self, surface: u32, app_id: Option<&str>) {
         if self.launches.items.is_empty() {
             return;
         }
@@ -101,11 +112,11 @@ impl Panel {
             .iter()
             .position(|launch| launch.surface == Some(surface))
         {
-            self.finish_launch(index);
+            self.finish_launch(index, app_id);
         }
     }
 
-    fn finish_launch(&mut self, index: usize) {
+    fn finish_launch(&mut self, index: usize, app_id: Option<&str>) {
         let launch = self.launches.items.remove(index);
 
         for obj in self
@@ -113,6 +124,13 @@ impl Panel {
             .iter()
             .filter(|obj| obj.version() >= EVT_LAUNCH_STARTED_SINCE)
         {
+            if launch.app_image
+                && obj.version() >= EVT_LAUNCH_APP_IMAGE_MAPPED_SINCE
+                && let Some(app_id) = app_id.filter(|id| !id.is_empty())
+            {
+                obj.launch_app_image_mapped(launch.id, app_id.to_owned());
+            }
+
             obj.launch_mapped(launch.id);
         }
     }

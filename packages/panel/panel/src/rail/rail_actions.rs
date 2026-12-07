@@ -1,6 +1,6 @@
 //! What rail clicks do: queued by input, run with the desktop and the dock model.
 
-use crate::{State, app_menu::MenuAction, widgets::Kind};
+use crate::{Content, State, app_menu::MenuAction, pin::Edit, widgets::Kind};
 use std::path::{Path, PathBuf};
 use stilra_desktop::{AppGroups, Launch};
 use stilra_panel_protocol::panel::wm_panel_v1::EVT_LAUNCH_STARTED_SINCE;
@@ -57,7 +57,7 @@ impl State {
     /// pinning rewrites.
     pub fn apply_rail_actions(
         &mut self,
-        dock: &AppGroups,
+        content: &mut Content,
         config: Option<&Path>,
         signals: &Signals,
     ) {
@@ -76,7 +76,7 @@ impl State {
             match action {
                 RailAction::Workspace(number) => self.desktop.switch_workspace(number),
                 RailAction::Launch(key) => {
-                    self.launch_dock(dock, &key, signals);
+                    self.launch_dock(&content.dock, &key, signals);
                 }
                 RailAction::Activate(ids) => {
                     self.desktop.activate_app(&ids);
@@ -93,34 +93,37 @@ impl State {
                     }
                 }
                 RailAction::OpenMenu { index, serial } => self.open_app_menu(output, index, serial),
-                RailAction::Menu(action) => self.run_menu_action(action, dock, config, signals),
+                RailAction::Menu(action) => {
+                    self.run_menu_action(output, action, content, config, signals)
+                }
             }
         }
     }
 
     fn run_menu_action(
         &mut self,
+        output: u32,
         action: MenuAction,
-        dock: &AppGroups,
+        content: &mut Content,
         config: Option<&Path>,
         signals: &Signals,
     ) {
         match action {
             MenuAction::NewWindow(key) | MenuAction::Launch(key) => {
-                self.launch_dock(dock, &key, signals);
+                self.launch_dock(&content.dock, &key, signals);
             }
             MenuAction::Window(handle) => self.desktop.activate_window(&handle),
             MenuAction::Minimize(handle) => handle.set_minimized(),
-            MenuAction::SetBookmarks(keys) => {
-                let Some(path) = config else {
-                    stilra_log::warn!("app", "panel: no config file to pin in");
-                    return;
-                };
-
-                if let Err(error) = crate::pin::set_dock(path, &keys) {
-                    stilra_log::warn!("app", "panel: pin: {}: {error}", path.display());
-                }
+            MenuAction::PinImage(path, app_id) if config.is_some() => {
+                self.prepare_menu_pin(output, path, app_id);
             }
+            MenuAction::Pin(key) => {
+                self.edit_pin(content, config, output, Edit::Insert { key, before: None });
+            }
+            MenuAction::Unpin(key) => {
+                self.edit_pin(content, config, output, Edit::Remove(key));
+            }
+            MenuAction::PinImage(..) => {}
             MenuAction::CloseWindow(ids) => self.desktop.close_focused(&ids),
             MenuAction::QuitAll(ids) => self.desktop.close_app(&ids),
             MenuAction::Tray(_) => {}

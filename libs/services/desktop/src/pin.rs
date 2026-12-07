@@ -29,10 +29,46 @@ struct Publication {
 }
 
 impl DroppedApp {
+    /// Generates a launcher for an AppImage using its original file and window ID.
+    ///
+    /// ```no_run
+    /// let pin = stilra_desktop::DroppedApp::prepare_app_image(
+    ///     "/home/me/Portable Apps/Editor.AppImage".as_ref(), "com.example.Editor",
+    /// )?;
+    /// pin.install()?;
+    /// # Ok::<(), std::io::Error>(())
+    /// ```
+    pub fn prepare_app_image(path: &Path, app_id: &str) -> io::Result<Self> {
+        let invalid = || {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "expected an original AppImage file",
+            )
+        };
+
+        if !path.is_absolute() || !crate::is_app_image(path) || app_id.trim().is_empty() {
+            return Err(invalid());
+        }
+
+        let path = path.canonicalize()?;
+
+        if path
+            .components()
+            .any(|part| part.as_os_str().as_encoded_bytes().starts_with(b".mount_"))
+        {
+            return Err(invalid());
+        }
+
+        Self::prepare_canonical(path, Some(app_id))
+    }
+
     /// Validates a launcher or executable without running or installing it.
     pub fn prepare(path: &Path) -> io::Result<Self> {
+        Self::prepare_canonical(path.canonicalize()?, None)
+    }
+
+    fn prepare_canonical(path: PathBuf, app_id: Option<&str>) -> io::Result<Self> {
         let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "expected a local app");
-        let path = path.canonicalize()?;
         let metadata = fs::metadata(&path)?;
 
         if !metadata.is_file() {
@@ -90,6 +126,10 @@ impl DroppedApp {
             return Err(invalid());
         }
 
+        let remembered_class = (app_id.is_none() && crate::is_app_image(&path))
+            .then(|| DesktopEntry::load(&entry, &Locale::default()))
+            .flatten()
+            .and_then(|desktop| desktop.startup_wm_class);
         let path = path.to_str().ok_or_else(invalid)?;
         let artwork = read_app_image_icon(&File::open(path)?, 2 * 1024 * 1024);
         let artwork_path = artwork.as_ref().map(|bytes| {
@@ -115,6 +155,11 @@ impl DroppedApp {
                     .unwrap_or("application-x-executable")
             ),
         );
+
+        if let Some(app_id) = app_id.or(remembered_class.as_deref()) {
+            text.push_str(&format!("StartupWMClass={}\n", escape(app_id)));
+        }
+
         text.push_str("NoDisplay=false\n");
 
         Ok(Self {

@@ -132,7 +132,7 @@ fn run() -> Result<()> {
             let monotonic_now_ns = stilra_wlclient::monotonic_ns();
             let preview = state.preview_hover_deadline(monotonic_now_ns);
             state.prune_tray_menu(content.services.tray.as_mut());
-            state.apply_rail_actions(&content.dock, path.as_deref(), &signals);
+            state.apply_rail_actions(&mut content, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
             let drop = state.advance_dock_drop(&mut content, path.as_deref(), monotonic_now_ns);
             state.sync_desktop(&mut content, &icon_worker);

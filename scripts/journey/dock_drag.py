@@ -22,6 +22,7 @@ from dock_drag_fixture import (
     system_panel,
     terminal_art,
 )
+from dock_menu_pin import dock_menu_pin
 from files_cases import click
 from files_fixture import executable_appimage
 from frame_pixels import Frame
@@ -203,6 +204,7 @@ def dock_drag(desktop):
         assert order(config) == before
 
     with config_edit(desktop, pins):
+        dock_menu_pin(desktop, root, apps, config)
         desktop.step("drag a desktop entry from Files and watch three dock gap frames")
         drag_from_files(desktop, folder, pin_entry)
         desktop.step("launch the pinned desktop entry")

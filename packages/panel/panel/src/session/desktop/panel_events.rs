@@ -128,6 +128,9 @@ impl Dispatch<WmPanelV1, ()> for State {
                 state.desktop.launches.started(Some(id), app_id, Some(path));
             }
             panel::Event::LaunchMapped { id } => state.desktop.launches.matched(id),
+            panel::Event::LaunchAppImageMapped { id, app_id } => {
+                state.desktop.launches.matched_app_image(id, app_id);
+            }
             panel::Event::NotificationHold { held } => state.notifications_held = held != 0,
             panel::Event::SessionActions { lock, power } => {
                 state.session_actions = crate::drawer::Header {

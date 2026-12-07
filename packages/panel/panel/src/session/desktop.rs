@@ -242,18 +242,28 @@ impl Dispatch<Window, ()> for State {
                     desktop.launches.mapped_app(&pending.app);
                 }
 
-                committed.app.clone_from(&pending.app);
+                let previous_app = (committed.app != pending.app)
+                    .then(|| std::mem::replace(&mut committed.app, pending.app.clone()));
                 committed.title.clone_from(&pending.title);
                 committed.active = pending.active;
                 committed.minimized = pending.minimized;
                 committed.handle.clone_from(&pending.handle);
                 committed.seq = pending.seq;
+
+                if let Some(app) = previous_app.filter(|app| !app.is_empty()) {
+                    desktop.prune_running_image(&app);
+                }
+
                 desktop.changed = true;
             }
             window::Event::Closed => {
                 desktop.window_icons.changed = true;
                 desktop.pending_windows.remove(&handle.id());
-                desktop.windows.remove(&handle.id());
+
+                if let Some(window) = desktop.windows.remove(&handle.id()) {
+                    desktop.prune_running_image(&window.app);
+                }
+
                 desktop.changed = true;
                 handle.destroy();
             }

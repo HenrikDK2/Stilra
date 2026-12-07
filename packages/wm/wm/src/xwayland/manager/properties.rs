@@ -8,7 +8,7 @@ pub(super) fn mapped(window: &mut Window, panel: &mut Panel, surface: &Surface) 
     if !surface.xoverride
         && let Some(token) = window.startup_id.take()
     {
-        panel.launch_token_used(&token, surface.id, true);
+        panel.launch_token_used(&token, surface.id, true, surface.app_id.as_deref());
     }
 
     window.requested_full.take()

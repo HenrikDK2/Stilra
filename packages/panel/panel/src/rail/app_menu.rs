@@ -7,6 +7,7 @@ use crate::{
 #[path = "app_menu/input.rs"]
 mod input;
 
+use std::path::{Path, PathBuf};
 use stilra_desktop::AppGroup;
 use stilra_ui::{
     IconKind, Rect, Scale, Text,
@@ -25,8 +26,9 @@ pub enum MenuAction {
     NewWindow(String),
     Window(WindowHandle),
     Minimize(WindowHandle),
-    /// Write this bookmark list to the config file.
-    SetBookmarks(Vec<String>),
+    Pin(String),
+    PinImage(PathBuf, String),
+    Unpin(String),
     /// Close the focused window of the app with these window app IDs.
     CloseWindow(Vec<String>),
     /// Close every window of the app with these window app IDs.
@@ -65,7 +67,10 @@ impl MenuRow {
 
         item.section = matches!(
             self.action,
-            MenuAction::SetBookmarks(_) | MenuAction::CloseWindow(_)
+            MenuAction::Pin(_)
+                | MenuAction::PinImage(..)
+                | MenuAction::Unpin(_)
+                | MenuAction::CloseWindow(_)
         );
         item.destructive = matches!(
             self.action,
@@ -117,12 +122,12 @@ pub(crate) struct MenuPage {
 }
 
 impl AppMenu {
-    /// Rows for `app`: `bookmarks` is the current bookmark list, `windows` the app's windows.
+    /// Rows for an app tile, its current windows and any known portable launch.
     pub fn new(
         widget: usize,
         app: &AppGroup,
-        bookmarks: &[String],
         windows: &[crate::desktop::WindowInfo],
+        image: Option<(&Path, &str)>,
     ) -> Self {
         let running = !windows.is_empty();
         let mut rows = launcher_rows(app);
@@ -166,14 +171,6 @@ impl AppMenu {
             });
         }
 
-        let mut next = bookmarks.to_vec();
-
-        if app.bookmarked {
-            next.retain(|key| *key != app.key);
-        } else {
-            next.push(app.key.clone());
-        }
-
         rows.push(MenuRow {
             label: if app.bookmarked {
                 "Unpin"
@@ -181,8 +178,14 @@ impl AppMenu {
                 "Pin to rail"
             }
             .into(),
-            action: MenuAction::SetBookmarks(next),
-            enabled: app.installed,
+            action: if app.bookmarked {
+                MenuAction::Unpin(app.key.clone())
+            } else if let Some((path, id)) = image.filter(|_| !app.installed) {
+                MenuAction::PinImage(path.to_owned(), id.to_owned())
+            } else {
+                MenuAction::Pin(app.key.clone())
+            },
+            enabled: app.bookmarked || app.installed || image.is_some(),
             icon: None,
             symbol: Some(IconKind::Pin),
             separator: false,
@@ -309,15 +312,9 @@ impl State {
             return;
         };
 
-        let bookmarks: Vec<String> = rail
-            .plan
-            .apps
-            .iter()
-            .filter(|app| app.bookmarked)
-            .map(|app| app.key.clone())
-            .collect();
         let windows = self.desktop.app_windows(&app.ids);
-        let mut menu = AppMenu::new(index, app, &bookmarks, &windows);
+        let image = self.desktop.launches.running_image(&app.ids);
+        let mut menu = AppMenu::new(index, app, &windows, image);
 
         menu.grab = self.seat.wl_seat().cloned().map(|seat| (seat, serial));
         screen.app_menu = Some(menu);

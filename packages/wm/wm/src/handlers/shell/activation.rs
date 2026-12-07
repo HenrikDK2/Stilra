@@ -218,11 +218,11 @@ impl State {
     }
 
     fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface) {
-        let Some((id, mapped)) = self
+        let Some((id, mapped, app_id)) = self
             .surfaces
             .iter()
             .find(|s| s.obj == *surface && s.top.is_some())
-            .map(|s| (s.id, s.mapped))
+            .map(|s| (s.id, s.mapped, s.app_id.as_deref()))
         else {
             return;
         };
@@ -230,7 +230,7 @@ impl State {
         let focus = self.activation.redeem(name);
 
         if focus {
-            self.panel.launch_token_used(name, id, mapped);
+            self.panel.launch_token_used(name, id, mapped, app_id);
             self.activation.set_urgent(id, false);
             self.activate_toplevel(id);
         } else {

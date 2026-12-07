@@ -1,6 +1,7 @@
 //! Dock launch feedback, sampled when the layer surface can draw.
 
 use super::Desktop;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use stilra_desktop::AppGroups;
@@ -23,6 +24,7 @@ struct Launch {
     resolved: bool,
     first_window: Option<u64>,
     app_image: Option<PathBuf>,
+    mapped_app: Option<String>,
     expires: Instant,
     phase: Phase,
 }
@@ -31,6 +33,7 @@ struct Launch {
 pub(crate) struct Launches {
     items: Vec<Launch>,
     mapped_apps: Vec<String>,
+    running_images: HashMap<String, PathBuf>,
     wait: Duration,
     settle: Duration,
     fade: Duration,
@@ -47,6 +50,7 @@ impl Default for Launches {
         Self {
             items: Vec::new(),
             mapped_apps: Vec::new(),
+            running_images: HashMap::new(),
             wait: WAIT / divisor,
             settle: (SETTLE / divisor).max(MIN_TRANSITION),
             fade: (FADE / divisor).max(MIN_TRANSITION),
@@ -70,6 +74,7 @@ impl Launches {
             resolved: false,
             first_window: None,
             app_image,
+            mapped_app: None,
             expires: Instant::now() + self.wait,
             phase: Phase::Pending,
         });
@@ -79,6 +84,23 @@ impl Launches {
         if let Some(launch) = self.items.iter_mut().find(|launch| launch.id == Some(id)) {
             Self::settle(launch, Instant::now());
         }
+    }
+
+    pub fn matched_app_image(&mut self, id: u32, app_id: String) {
+        if let Some(launch) = self.items.iter_mut().find(|launch| launch.id == Some(id)) {
+            launch.mapped_app = Some(app_id);
+        }
+    }
+
+    pub fn running_image(&self, ids: &[String]) -> Option<(&Path, &str)> {
+        let mut images = ids.iter().filter_map(|id| {
+            self.running_images
+                .get_key_value(id)
+                .map(|(id, path)| (path.as_path(), id.as_str()))
+        });
+        let first = images.next()?;
+
+        images.all(|(path, _)| path == first.0).then_some(first)
     }
 
     pub fn mapped_app(&mut self, app_id: &str) {
@@ -168,6 +190,31 @@ impl Launches {
             if let Some(launch) = self.items.iter_mut().rev().find(|launch| launch.key == key) {
                 Self::settle(launch, now);
             }
+
+            if let Some(launch) = self.items.iter_mut().rev().find(|launch| {
+                now < launch.expires
+                    && launch.mapped_app.is_none()
+                    && launch.app_image.as_deref().is_some_and(|path| {
+                        [path.file_name(), path.file_stem()]
+                            .into_iter()
+                            .flatten()
+                            .any(|name| name.eq_ignore_ascii_case(app_id.as_str()))
+                    })
+            }) {
+                // Some clients map without redeeming the activation token.
+                launch.mapped_app = Some(app_id);
+                Self::settle(launch, now);
+            }
+        }
+
+        for launch in &mut self.items {
+            if let Some(app) = &launch.mapped_app
+                && let Some(path) = &launch.app_image
+                && windows.values().any(|window| &window.app == app)
+            {
+                self.running_images.insert(app.clone(), path.clone());
+                launch.mapped_app = None;
+            }
         }
 
         let before = self.items.len();
@@ -199,6 +246,14 @@ impl Launches {
 }
 
 impl Desktop {
+    pub(crate) fn prune_running_image(&mut self, app: &str) {
+        if self.launches.running_images.contains_key(app)
+            && !self.windows.values().any(|window| window.app == app)
+        {
+            self.launches.running_images.remove(app);
+        }
+    }
+
     pub(crate) fn next_window_sequence(&self) -> u64 {
         self.next_seq
     }

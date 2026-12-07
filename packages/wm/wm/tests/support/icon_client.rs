@@ -13,7 +13,7 @@ type Error = Box<dyn std::error::Error>;
 
 /// The executable ELF prefix of the AppImage fixture launches real foot after the gate opens.
 pub(super) fn appimage_runtime() -> Result<(), Error> {
-    use std::os::unix::{net::UnixStream, process::CommandExt};
+    use std::os::unix::{ffi::OsStrExt, net::UnixStream, process::CommandExt};
 
     let mut args = std::env::args_os();
     let program = args.next().ok_or("AppImage fixture needs an executable")?;
@@ -26,12 +26,19 @@ pub(super) fn appimage_runtime() -> Result<(), Error> {
         .ok_or("AppImage fixture needs a parent")?;
     let gate = folder.with_file_name("appimage-map.sock");
     let mut connection = UnixStream::connect(gate)?;
-    let mut release = [0];
+    let mut release = Vec::new();
+    connection.read_to_end(&mut release)?;
 
-    if connection.read(&mut release)? == 1 && release[0] == b'1' {
+    if let Some(window_id) = release.strip_prefix(b"1") {
+        let window_id = if window_id.is_empty() {
+            app_id
+        } else {
+            std::ffi::OsStr::from_bytes(window_id)
+        };
+
         return Err(std::process::Command::new("foot")
             .arg("-a")
-            .arg(app_id)
+            .arg(window_id)
             .exec()
             .into());
     }

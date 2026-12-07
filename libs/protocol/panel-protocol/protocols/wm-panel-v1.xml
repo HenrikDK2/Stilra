@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="11">
+  <interface name="wm_panel_v1" version="12">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -243,6 +243,13 @@
       <arg name="id" type="uint"/>
       <arg name="app_id" type="string"/>
       <arg name="path" type="array"/>
+    </event>
+    <event name="launch_app_image_mapped" since="12">
+      <description summary="the window's app ID for a redeemed AppImage launch">
+        Sent before launch_mapped when the window supplies an app ID.
+      </description>
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
     </event>
   </interface>
   <interface name="wm_launch_metadata_v1" version="1">
