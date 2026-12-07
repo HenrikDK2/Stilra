@@ -212,3 +212,39 @@ def corrupt_archive(path):
         archive.writestr("payload.txt", b"archive payload")
 
     path.write_bytes(path.read_bytes().replace(b"archive payload", b"damaged payload"))
+
+
+def assert_compact_frost(frame, tint):
+    # The test theme uses a purple glass tint, distinct from Files' list colors.
+    # Measure its widest horizontal run above the body and buttons.
+    widest = (0, 0, 0)
+
+    for y in range(440, 575):
+        start = None
+
+        for x in range(730, 1520):
+            red, green, blue = frame.pixel(x, y)
+            glass = 45 < red < 130 and blue - red > 21 and blue - green > 34
+
+            if glass:
+                if start is None:
+                    start = x
+            elif start is not None:
+                widest = max(widest, (x - start, start, y))
+                start = None
+
+        if start is not None:
+            widest = max(widest, (1520 - start, start, y))
+
+    width, start, y = widest
+    assert 486 <= width <= 500, f"Expected a 432px card at 1.15, saw a {width}px glass run"
+    backdrop = frame.pixel(start - 24, y)
+    mixed = tuple((217 * tint + 38 * under + 127) // 255 for tint, under in zip(tint, backdrop))
+    pixels = [frame.pixel(x, y) for x in range(start + 16, start + width - 16)]
+    glass_pixels = sum(
+        max(abs(channel - expected) for channel, expected in zip(pixel, mixed)) <= 2
+        for pixel in pixels
+    )
+    assert glass_pixels >= len(pixels) * 0.95, f"Card lacks Frost pixels near {mixed}"
+
+    return start + width

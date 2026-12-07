@@ -254,25 +254,7 @@ impl App {
         if self.layout.header.contains(x, y) {
             self.header_click(x, y);
         } else if self.layout.sidebar.contains(x, y) {
-            if self.sidebar.empty_trash_at(self.layout.sidebar, (x, y)) {
-                self.confirm_empty_trash();
-                return;
-            }
-
-            self.input.sidebar_focused = true;
-            self.input.sidebar_cursor = self
-                .sidebar
-                .cursor_at(self.layout.sidebar, (x, y))
-                .unwrap_or(0);
-
-            if let Some(path) =
-                self.sidebar
-                    .click(self.layout.sidebar, (x, y), self.animation_time())
-            {
-                self.navigate(path, Direction::Visit);
-            }
-
-            self.damage.add(self.layout.sidebar);
+            self.click_sidebar((x, y));
         } else if let Some(index) = row {
             self.click_row(index);
         } else if self.layout.items.contains(x, y) {

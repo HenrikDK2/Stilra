@@ -1,5 +1,6 @@
 pub(super) mod bookmarks;
 mod devices;
+mod input;
 mod places;
 
 pub(super) use devices::gauge;

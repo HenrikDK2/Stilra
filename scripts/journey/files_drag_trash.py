@@ -6,7 +6,7 @@ from pathlib import Path
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
 from files_feedback import hover_and_cancel
-from files_fixture import fixture_png, save_preview
+from files_fixture import assert_compact_frost, fixture_png, save_preview
 from pointer_feedback import allow_cursor_capture, check_drag_source_disconnect
 from visuals import config_edit, deadline, first_map
 
@@ -150,7 +150,7 @@ def empty_trash(desktop, trash, trace):
     confirmation = confirm_frame(desktop, "Empty Trash confirmation did not appear", open_card)
     save_preview(desktop, confirmation, "empty-trash", (770, 425, 750, 290))
     _, accept_y = confirm_action(confirmation)
-    right = assert_compact_frost(confirmation)
+    right = assert_compact_frost(confirmation, POPOVER)
     cancel = (right - round((24 + 124 + 8 + 14) * 1.15), accept_y + 4)
     accept = (right - round((24 + 14) * 1.15), accept_y + 4)
 
@@ -182,42 +182,6 @@ def empty_trash(desktop, trash, trace):
 
     with deadline("Empty button stayed visible with Trash (0)"):
         desktop.until_frame(lambda shot: color_run(shot.crop(*TRASH_BANNER), EMPTY) is None)
-
-
-def assert_compact_frost(frame):
-    # The test theme uses a purple glass tint, distinct from Files' list colors.
-    # Measure its widest horizontal run above the body and buttons.
-    widest = (0, 0, 0)
-
-    for y in range(440, 575):
-        start = None
-
-        for x in range(730, 1520):
-            red, green, blue = frame.pixel(x, y)
-            glass = 45 < red < 130 and blue - red > 21 and blue - green > 34
-
-            if glass:
-                if start is None:
-                    start = x
-            elif start is not None:
-                widest = max(widest, (x - start, start, y))
-                start = None
-
-        if start is not None:
-            widest = max(widest, (1520 - start, start, y))
-
-    width, start, y = widest
-    assert 486 <= width <= 500, f"Expected a 432px card at 1.15, saw a {width}px glass run"
-    backdrop = frame.pixel(start - 24, y)
-    mixed = tuple((217 * tint + 38 * under + 127) // 255 for tint, under in zip(POPOVER, backdrop))
-    pixels = [frame.pixel(x, y) for x in range(start + 16, start + width - 16)]
-    glass_pixels = sum(
-        max(abs(channel - expected) for channel, expected in zip(pixel, mixed)) <= 2
-        for pixel in pixels
-    )
-    assert glass_pixels >= len(pixels) * 0.95, f"Card lacks Frost pixels near {mixed}"
-
-    return start + width
 
 
 def delete_from_menu(desktop, trash, listed, trace):

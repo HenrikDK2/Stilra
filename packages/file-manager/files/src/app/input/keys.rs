@@ -120,24 +120,7 @@ impl App {
         match action {
             Action::Open => {
                 if self.input.sidebar_focused {
-                    if self.input.sidebar_action
-                        && self
-                            .sidebar
-                            .empty_keyboard_target(self.layout.sidebar, self.input.sidebar_cursor)
-                    {
-                        self.confirm_empty_trash();
-                        return;
-                    }
-
-                    self.damage.add(self.layout.sidebar);
-
-                    if let Some(path) = self.sidebar.keyboard_target(
-                        self.layout.sidebar,
-                        self.input.sidebar_cursor,
-                        self.animation_time(),
-                    ) {
-                        self.navigate(path, Direction::Visit);
-                    }
+                    self.activate_sidebar_focus();
                 } else if let Some(index) = self.list.cursor {
                     self.open_row(index);
                 }
@@ -206,14 +189,7 @@ impl App {
             return false;
         }
 
-        if self.input.sidebar_focused
-            && matches!(event.sym, bindings::LEFT | bindings::RIGHT)
-            && self
-                .sidebar
-                .empty_keyboard_target(self.layout.sidebar, self.input.sidebar_cursor)
-        {
-            self.input.sidebar_action = event.sym == bindings::RIGHT;
-            self.damage.add(self.layout.sidebar);
+        if self.move_sidebar_action(event.sym) {
             return true;
         }
 

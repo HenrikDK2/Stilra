@@ -2,7 +2,7 @@
 
 import os
 
-from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_details import inspect_details, resize_details
 from files_feedback import (
@@ -10,7 +10,6 @@ from files_feedback import (
     capture_conflict,
     check_extract_feedback,
     check_operation_error,
-    check_places_feedback,
     cursor_capture,
     hover_and_cancel,
 )
@@ -50,7 +49,7 @@ from files_properties import inspect_properties
 from files_removable import capture_removable
 from files_scroll import scroll_retained_rows
 from files_sidebar import (
-    inspect_sidebar,
+    browse,
     inspect_sidebar_empty,
     inspect_shipped_sidebar,
 )
@@ -59,15 +58,13 @@ from files_views import (
     inspect_grid_pitch,
     inspect_menu,
     inspect_views,
-    inspect_zoom,
     verify_view_restart,
     rename_text,
 )
+from files_zoom import inspect_zoom
 from shell_cases import changed
 
 
-CONTENT = (430, 90, 580, 280)
-SIDEBAR = (110, 75, 235, 440)
 DIALOG = (650, 310, 620, 420)
 ROW = (600, 113)
 
@@ -96,30 +93,6 @@ def appearance(desktop, area):
 
 def wait_for(events, path):
     assert any(name == os.fsencode(path.name) for name in events.names(timeout=5)), path
-
-
-def browse(desktop, folder, thumbnail, listed):
-    desktop.step("browse Pictures and bookmark Screenshots")
-    desktop.region(SIDEBAR, lambda shot: bytes((236, 21, 161)) * 6 in shot.data)
-    check_places_feedback(desktop, lambda: listed(folder.parent))
-
-    desktop.key("F6")
-    open_row(desktop, folder, listed)
-    bookmarks = desktop.home / "config/gtk-3.0"
-    bookmarks.mkdir(exist_ok=True)
-
-    with DirectoryEvents(bookmarks, CREATE | MODIFY | MOVED_TO) as events:
-        desktop.key("Ctrl+d")
-        wait_for(events, bookmarks / "bookmarks")
-
-    assert folder.as_uri() in (bookmarks / "bookmarks").read_text()
-    inspect_sidebar(desktop, folder, bookmarks / "bookmarks", listed)
-
-    desktop.step("switch file views and see image pixels in the grid thumbnail")
-    desktop.key("Ctrl+2")
-    desktop.region(CONTENT, lambda shot: bytes((235, 21, 161)) * 8 in shot.data)
-    desktop.key("Ctrl+1", "Home")
-    assert thumbnail.stat().st_mode & 0o777 == 0o600
 
 
 def operate(desktop, folder, image, target, listed, trace):
@@ -347,7 +320,7 @@ def files(desktop):
         open_home_folder(desktop, appimages, listed, row=3)
         desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
         desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
-        browse(desktop, folder, image, listed)
+        browse(desktop, folder, image, listed, open_row)
         inspect_menu(desktop, ROW, trace)
         verify_default(desktop, image, trace)
         operate(desktop, folder, image, target, listed, trace)

@@ -1,5 +1,6 @@
 """Verify sidebar disclosure, destinations and the Empty button."""
 
+from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from files_drag_trash import (
     EMPTY,
     FOCUS,
@@ -9,7 +10,7 @@ from files_drag_trash import (
     confirm_frame,
     trash_button,
 )
-from files_feedback import assert_cursor
+from files_feedback import assert_cursor, check_places_feedback
 from files_fixture import save_preview
 from visuals import deadline
 
@@ -279,3 +280,27 @@ def inspect_devices(desktop):
 
     sidebar_frame(desktop, "devices-collapsed", collapsed, trigger=toggle)
     sidebar_frame(desktop, "devices-expanded", expanded, trigger=toggle)
+
+
+def browse(desktop, folder, thumbnail, listed, open_row):
+    desktop.step("browse Pictures and bookmark Screenshots")
+    desktop.region((110, 75, 235, 440), lambda shot: bytes((236, 21, 161)) * 6 in shot.data)
+    check_places_feedback(desktop, lambda: listed(folder.parent))
+
+    desktop.key("F6")
+    open_row(desktop, folder, listed)
+    bookmarks = desktop.home / "config/gtk-3.0"
+    bookmarks.mkdir(exist_ok=True)
+
+    with DirectoryEvents(bookmarks, CREATE | MODIFY | MOVED_TO) as events:
+        desktop.key("Ctrl+d")
+        assert b"bookmarks" in events.names(timeout=5)
+
+    assert folder.as_uri() in (bookmarks / "bookmarks").read_text()
+    inspect_sidebar(desktop, folder, bookmarks / "bookmarks", listed)
+
+    desktop.step("switch file views and see image pixels in the grid thumbnail")
+    desktop.key("Ctrl+2")
+    desktop.region((430, 90, 580, 280), lambda shot: bytes((235, 21, 161)) * 8 in shot.data)
+    desktop.key("Ctrl+1", "Home")
+    assert thumbnail.stat().st_mode & 0o777 == 0o600
