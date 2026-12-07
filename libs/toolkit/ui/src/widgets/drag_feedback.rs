@@ -1,5 +1,5 @@
 use crate::{
-    Brush, IconKind, Rect, Rgba,
+    Brush, Rect, Rgba,
     text::Style,
     widgets::{Badge, ItemPreview},
 };
@@ -129,7 +129,7 @@ pub fn insert_ghost(
     } else if !icons.paint_scaled(&mut brush.painter.canvas, app_id, source_side, destination) {
         brush
             .painter
-            .file_symbol(IconKind::File, bounds, bounds.width, brush.theme.text2);
+            .file_symbol(crate::IconKind::File, bounds, bounds.width, brush.theme.text2);
     }
 
     if show_add_badge && bounds.width >= 24 {
@@ -137,6 +137,6 @@ pub fn insert_ghost(
         brush.painter.fill(badge, 6, brush.theme.accent);
         brush
             .painter
-            .glyph(0, IconKind::Plus, badge, 10, brush.theme.ink);
+            .glyph(0, crate::IconKind::Plus, badge, 10, brush.theme.ink);
     }
 }
