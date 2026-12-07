@@ -57,7 +57,7 @@ Update per merge wave; current only.
 - Screenshot gallery b4924e1f held for uneven Window and Fullscreen outlines at output edges.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Microphone owner-hud gallery in private review for macOS-style frost and terminal status visibility.
-- Revised image viewer gallery in private re-review for chooser selection, trigger visibility and focus.
+- Image viewer gallery 5f950166 held for scale-toggle state loss and midpoint reversal. Reviewer routed both fixes.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
