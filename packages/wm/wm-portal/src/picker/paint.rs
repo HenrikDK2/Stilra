@@ -13,6 +13,7 @@ use super::{
 
 use stilra_ui::{
     IconKind,
+    interact::PointerFeedback,
     text::Style,
     widgets::{Button, Tab as TabButton, TextField},
 };
@@ -23,12 +24,14 @@ pub struct View<'a> {
     pub layout: &'a Layout,
     pub images: &'a Images,
     pub hover: Option<Hit>,
+    pub feedback: &'a PointerFeedback<Hit>,
+    pub now: u64,
     pub keyboard: bool,
 }
 
 impl View<'_> {
-    pub fn hovered(&self, hit: Hit) -> bool {
-        self.hover == Some(hit)
+    pub fn tint(&self, hit: Hit) -> f32 {
+        self.feedback.amount(hit, self.now)
     }
 
     pub fn keyboard_navigation(&self) -> bool {
@@ -47,9 +50,12 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
         Tab::Region => super::paint_tabs::region(painter, view),
     }
 
-    painter
-        .brush()
-        .scroll_thumb(layout.scrollbar, layout.scroll, layout.max_scroll);
+    painter.brush().scroll_thumb_feedback(
+        layout.scrollbar,
+        layout.scroll,
+        layout.max_scroll,
+        view.tint(Hit::Scrollbar),
+    );
     footer(painter, view);
 
     if view.model.options_open {
@@ -77,13 +83,13 @@ fn header(painter: &mut Painter<'_>, view: &View<'_>) {
         if let Some(area) = layout.tabs[index] {
             TabButton::new(area, tab.title())
                 .style(Style::new(13, 400))
-                .paint(
+                .paint_feedback(
                     &mut painter.brush(),
                     State {
-                        hover: view.hovered(Hit::Tab(index)),
                         selected: view.model.tab == tab,
                         ..State::default()
                     },
+                    Some(view.tint(Hit::Tab(index))),
                 );
         }
     }
@@ -109,23 +115,25 @@ fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
 
     let mut brush = painter.brush();
 
-    Button::toolbar_trigger(layout.options, "Options", IconKind::ChevronUp, 0).paint(
-        &mut brush,
-        State {
-            hover: view.hovered(Hit::Options),
-            focus: focus(0),
-            selected: model.options_open,
-            ..State::default()
-        },
-    );
-    Button::toolbar_caption(layout.cancel, "Cancel").paint(
-        &mut brush,
-        State {
-            hover: view.hovered(Hit::Cancel),
-            focus: focus(1),
-            ..State::default()
-        },
-    );
+    Button::toolbar_trigger(layout.options, "Options", IconKind::ChevronUp, 0)
+        .pointer_tint(view.tint(Hit::Options))
+        .paint(
+            &mut brush,
+            State {
+                focus: focus(0),
+                selected: model.options_open,
+                ..State::default()
+            },
+        );
+    Button::toolbar_caption(layout.cancel, "Cancel")
+        .pointer_tint(view.tint(Hit::Cancel))
+        .paint(
+            &mut brush,
+            State {
+                focus: focus(1),
+                ..State::default()
+            },
+        );
 
     let label = if model.context.purpose == Purpose::Screenshot {
         "Capture"
@@ -134,10 +142,10 @@ fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
     };
     Button::toolbar_caption(layout.primary, label)
         .primary()
+        .pointer_tint(view.tint(Hit::Primary))
         .paint(
             &mut brush,
             State {
-                hover: view.hovered(Hit::Primary),
                 focus: focus(2),
                 disabled: !model.can_share(view.catalog),
                 ..State::default()

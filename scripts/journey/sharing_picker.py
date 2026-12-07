@@ -6,19 +6,14 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from pointer_feedback import assert_cursor
 from portal_cases import PortalError, next_overlay
-from share_real_portal import Cast
+from portal_feedback import SCALE, click, portal_button, portal_disabled, region_controls
+from share_real_portal import TIMEOUT, Cast
 from visuals import deadline
 
-SCALE = 1.15
 ACCENT = (245, 165, 36)
 FOCUS = bytes((247, 181, 74))
-
-
-def click(desktop, x, y):
-    desktop.pointer(
-        f"move {round(x * SCALE)} {round(y * SCALE)}", "button left down", "button left up"
-    )
 
 
 def patch(frame, rect, scale=SCALE):
@@ -70,11 +65,13 @@ def save(desktop, name, frame):
 
 
 @contextmanager
-def prompt(desktop, cast):
+def prompt(desktop, cast, *, timeout=TIMEOUT):
     desktop.pointer("move 10 54")
 
     with ThreadPoolExecutor(max_workers=1) as worker, next_overlay(desktop, "wm-share") as mapped:
-        result = worker.submit(cast.bus.request, "Start", "osa{sv}", (cast.session, ""), {})
+        result = worker.submit(
+            cast.bus.request, "Start", "osa{sv}", (cast.session, ""), {}, timeout=timeout
+        )
 
         try:
             mapped()
@@ -200,13 +197,25 @@ def many_windows(desktop, bus):
         options = {"types": ("u", 3), "persist_mode": ("u", 2)}
         cast.bus.request("SelectSources", "oa{sv}", (cast.session,), options)
 
-        with prompt(desktop, cast) as result:
+        with prompt(desktop, cast, timeout=3 * TIMEOUT) as result:
             with deadline("twelve-window picker did not show a 3×3 grid"):
                 initial = desktop.until_frame(
                     lambda frame: grid_captions(frame, 9) and accent(frame, 450, 170)
                 )
 
             export_frame(desktop, "many", initial, grid_tiles(9))
+
+            desktop.step("check picker card, tab and filter pointer routing")
+            portal_button(desktop, 402, 195)
+            portal_button(desktop, 432, 138)
+            portal_button(desktop, 510, 138)
+            portal_button(desktop, 585, 138)
+            x, y = round(1110 * SCALE), round(138 * SCALE)
+            desktop.pointer(f"move {x} {y}")
+            assert_cursor(desktop, x, y, "text", "xterm")
+            desktop.pointer("button left down", "move 930 159")
+            assert_cursor(desktop, 930, 159, "text", "xterm")
+            desktop.pointer("button left up")
 
             desktop.step("scroll one row and keep the picker header and actions fixed")
             header = patch(initial, (410, 69, 160, 34))
@@ -224,6 +233,22 @@ def many_windows(desktop, bus):
             export_frame(desktop, "scrolled", scrolled, grid_tiles(9))
 
             desktop.step("move selection by whole rows and bring the fourth row fully into view")
+            desktop.step("hold the scrollbar cursor across the source grid")
+            x, y = round(1282 * SCALE), round(175 * SCALE)
+            thumb = (x - 1, round(450 * SCALE), 3, 5)
+            idle_thumb = scrolled.crop(*thumb)
+            desktop.pointer(f"move {x} {y}")
+            assert_cursor(desktop, x, y, "ns-resize", "sb_v_double_arrow")
+            hovered_thumb = desktop.region(
+                thumb, lambda frame: frame.max_difference(idle_thumb) > 3
+            )
+            desktop.pointer("button left down")
+            desktop.region(thumb, lambda frame: frame.max_difference(hovered_thumb) > 3)
+            cx, cy = round(420 * SCALE), round(200 * SCALE)
+            desktop.pointer(f"move {cx} {cy}")
+            assert_cursor(desktop, cx, cy, "ns-resize", "sb_v_double_arrow")
+            desktop.pointer("button left up")
+            assert_cursor(desktop, cx, cy, "pointer", "hand2", "hand1")
             click(desktop, 1282, 175)
             click(desktop, 420, 200)
             selected = desktop.until_frame(
@@ -233,6 +258,7 @@ def many_windows(desktop, bus):
             export_frame(desktop, "keyboard", selected, [(398, 612)])
 
             desktop.step("open Options above the footer and toggle both switches")
+            portal_button(desktop, 424, 857)
             popup_rect = (401, 674, 5, 14)
             before_options = patch(selected, popup_rect)
             popup = desktop.until_frame(
@@ -244,34 +270,75 @@ def many_windows(desktop, bus):
 
             desktop.step("show the first Options focus ring on keyboard input")
             desktop.until_frame(first_option_focused, trigger=lambda: desktop.key("Up"))
+            portal_button(desktop, 430, 686, away=(740, 830))
             option(desktop, 686, x=651)
+            portal_button(desktop, 430, 779, away=(740, 830))
             option(desktop, 779, x=651)
-            option(desktop, 717, 1, x=651)
+            portal_button(desktop, 651, 717, away=(850, 850))
+            option_rect = (644, 757, 14, 14)
+            before_menu = patch(desktop.until_frame(lambda _: True), option_rect)
+            desktop.until_frame(
+                lambda frame: patch(frame, option_rect).max_difference(before_menu) > 10,
+                trigger=lambda: click(desktop, 651, 717),
+            )
+            portal_button(desktop, 651, 764, away=(850, 850))
+            desktop.until_frame(
+                lambda frame: patch(frame, option_rect).max_difference(before_menu) <= 2,
+                trigger=lambda: click(desktop, 651, 764),
+            )
+            portal_button(desktop, 651, 748, away=(850, 850))
+            portal_button(desktop, 651, 810, away=(850, 850))
             click(desktop, 435, 857)
 
             desktop.step("open Screens, then enter and dismiss the region tool")
             click(desktop, 432, 138)
-            desktop.until_frame(lambda frame: accent(frame, 440, 384))
+            screen = desktop.until_frame(lambda frame: accent(frame, 440, 384))
+            portal_button(desktop, 367, 416)
+            stream_rect = (614, 468, 12, 12)
+            desktop.until_frame(
+                lambda frame: (
+                    patch(frame, stream_rect).max_difference(patch(screen, stream_rect)) > 10
+                ),
+                trigger=lambda: click(desktop, 435, 643),
+            )
+            portal_button(desktop, 620, 473, away=(850, 600))
+            click(desktop, 435, 643)
             click(desktop, 460, 425)
             click(desktop, 553, 352)
 
             with next_overlay(desktop, "wm-share") as mapped:
                 # The region overlay uses the same namespace as the picker.
+                portal_button(desktop, 834, 531)
                 click(desktop, 834, 531)
                 mapped()
 
             with next_overlay(desktop, "wm-share") as mapped:
-                desktop.key("Escape")
+                region_controls(desktop)
+                click(desktop, 893, 858)
                 mapped()
 
             desktop.step("filter by typing, then share with Enter")
             click(desktop, 460, 352)
             desktop.until_frame(lambda frame: grid_captions(frame, 9))
+            desktop.until_frame(
+                lambda frame: not grid_captions(frame, 1),
+                trigger=lambda: desktop.text("no matching window"),
+            )
+            portal_disabled(desktop, 1253, 857)
+
+            for x in (621, 775, 929):
+                portal_button(desktop, x, 637)
+
+            desktop.until_frame(
+                lambda frame: grid_captions(frame, 9),
+                trigger=lambda: click(desktop, 621, 637),
+            )
             desktop.text("filter target")
             filtered = desktop.until_frame(
                 lambda frame: grid_captions(frame, 1) and not grid_captions(frame, 2)
             )
             export_frame(desktop, "filter", filtered, [(398, 170)])
+            portal_button(desktop, 1253, 857)
             click(desktop, 1110, 138)
             desktop.key("Return")
             ((_, props),) = result.result()["streams"]
@@ -287,6 +354,7 @@ def cancel_picker(desktop, bus):
 
         with prompt(desktop, cast) as result:
             desktop.until_frame(lambda frame: accent(frame, 440, 384))
+            portal_button(desktop, 1210, 644)
             click(desktop, 1221, 643)
 
             try:

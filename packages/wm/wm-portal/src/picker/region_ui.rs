@@ -94,7 +94,7 @@ impl RegionUi {
 
     pub fn pointer(&mut self, event: Pointer) -> Reply {
         let mut feedback = self.feedback;
-        let (changed, action) = event.feedback(&mut feedback, |x, y| self.enabled_button(x, y));
+        let (changed, action) = event.feedback(&mut feedback, |x, y| self.pointer_hit(x, y));
         self.feedback = feedback;
 
         if let Some(action) = action {
@@ -119,7 +119,7 @@ impl RegionUi {
         }
     }
 
-    pub fn cursor(&self, x: i32, y: i32) -> PointerHit<Button> {
+    pub fn pointer_hit(&self, x: i32, y: i32) -> PointerHit<Button> {
         if self.tool.dragging() || !self.toolbar().contains(x, y) {
             return self.tool.pointer_hit(x, y);
         }

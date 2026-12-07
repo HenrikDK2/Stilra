@@ -47,7 +47,15 @@ impl Host {
         };
 
         let events = std::mem::take(&mut link.state.events);
-        let mut redraw = std::mem::take(&mut link.state.feed.changed) || link.state.thumbs.dirty;
+        let catalog_changed = std::mem::take(&mut link.state.feed.changed);
+        let mut redraw = catalog_changed || link.state.thumbs.dirty;
+
+        if catalog_changed
+            && let Some(active) = &mut self.active
+            && active.pointer.feedback.take_press().is_some()
+        {
+            active.pointer.cancel();
+        }
 
         link.state.thumbs.dirty = false;
 
@@ -149,12 +157,12 @@ impl Host {
             Event::Key(Kind::Picker, key) => self.picker_key(key),
             Event::Pointer(Kind::Picker, input) if self.field_pointer(Kind::Picker, input) => true,
             Event::Pointer(Kind::Picker, input) => {
-                let reply = self.with_picker(|model, catalog, layout, hover| {
+                let reply = self.with_picker(|model, catalog, layout, pointer| {
                     let focus_changed = matches!(input, Pointer::Down(..))
                         && std::mem::replace(&mut model.navigation, Navigation::Pointer)
                             == Navigation::Keyboard;
 
-                    let reply = pointer::pointer(model, catalog, layout, hover, input);
+                    let reply = pointer::pointer(model, catalog, layout, pointer, input);
 
                     if focus_changed && reply == Reply::None {
                         return Reply::Redraw;
@@ -189,12 +197,13 @@ impl Host {
     fn picker_key(&mut self, key: Key) -> bool {
         use super::hit::Hit;
 
-        let reply = self.with_picker(|model, catalog, layout, hover| {
+        let reply = self.with_picker(|model, catalog, layout, pointer| {
             let reply = keys::key(model, catalog, layout, &key);
 
             if reply == Reply::Redraw {
                 model.navigation = Navigation::Keyboard;
-                *hover = match *hover {
+                pointer.cancel();
+                pointer.hover = match pointer.hover {
                     Some(Hit::Grid | Hit::Card(_)) => Some(Hit::Grid),
                     _ => None,
                 };
@@ -209,7 +218,7 @@ impl Host {
     /// Runs `step` over the picker's model, catalog, layout and hover.
     pub(super) fn with_picker(
         &mut self,
-        step: impl FnOnce(&mut Model, &Catalog, &Layout, &mut Option<super::hit::Hit>) -> Reply,
+        step: impl FnOnce(&mut Model, &Catalog, &Layout, &mut pointer::PickerPointer) -> Reply,
     ) -> Reply {
         let (Some(link), Some(active)) = (&self.link, &mut self.active) else {
             return Reply::None;
@@ -228,7 +237,7 @@ impl Host {
             catalog,
         );
 
-        step(&mut active.model, catalog, &layout, &mut active.hover)
+        step(&mut active.model, catalog, &layout, &mut active.pointer)
     }
 
     fn reply(&mut self, reply: Reply) -> bool {

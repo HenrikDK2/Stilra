@@ -1,4 +1,6 @@
 //! Hit testing follows paint order, including overlapping popover rows.
+use stilra_ui::interact::{PointerHit, ResizeCursor};
+
 use super::{
     data::Catalog,
     layout::Layout,
@@ -26,11 +28,11 @@ pub enum Hit {
 
 pub fn hit_test(layout: &Layout, model: &Model, catalog: &Catalog, x: i32, y: i32) -> Option<Hit> {
     if model.options_open {
-        if let Some((_, menu)) = paint_side::active_menu(model, layout)
+        if let Some((setting, menu)) = paint_side::active_menu(model, layout)
             && menu.menu_area().is_some_and(|area| area.contains(x, y))
         {
             return Some(
-                menu.options(model.dropdown_focus)
+                menu.options(setting.value(model))
                     .find(|(_, option)| option.contains(x, y))
                     .map_or(Hit::Popup, |(index, _)| Hit::Option(index)),
             );
@@ -102,4 +104,41 @@ pub fn hit_test(layout: &Layout, model: &Model, catalog: &Catalog, x: i32, y: i3
         .hit(x, y, layout.scroll, count)
         .map(Hit::Card)
         .or_else(|| layout.grid.area().contains(x, y).then_some(Hit::Grid))
+}
+
+/// Resolve enabled actions and dedicated gestures from the same geometry.
+pub fn pointer_hit(model: &Model, catalog: &Catalog, hit: Option<Hit>) -> PointerHit<Hit> {
+    if model.scrollbar_drag {
+        return PointerHit::Resize(ResizeCursor::Vertical);
+    }
+
+    match hit {
+        Some(action @ (Hit::Setting(_) | Hit::Option(_))) => PointerHit::Action(action),
+        _ if model.options_open => PointerHit::None,
+        Some(Hit::Scrollbar) => PointerHit::Resize(ResizeCursor::Vertical),
+        Some(Hit::Filter) => PointerHit::Text,
+        Some(Hit::Primary) if !model.can_share(catalog) => PointerHit::None,
+        Some(Hit::Card(index))
+            if model.tab == Tab::Windows
+                && catalog.toplevels.iter().any(|top| top.excluded())
+                && model
+                    .cards(catalog)
+                    .get(index)
+                    .is_none_or(|card| card.toplevel.excluded()) =>
+        {
+            PointerHit::None
+        }
+
+        Some(
+            action @ (Hit::Tab(_)
+            | Hit::Card(_)
+            | Hit::Chip(_)
+            | Hit::Options
+            | Hit::Empty(_)
+            | Hit::RegionButton
+            | Hit::Cancel
+            | Hit::Primary),
+        ) => PointerHit::Action(action),
+        _ => PointerHit::None,
+    }
 }

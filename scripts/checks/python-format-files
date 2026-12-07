@@ -181,6 +181,7 @@ scripts/journey/panel_tray.py
 scripts/journey/polkit_cases.py
 scripts/journey/pointer_feedback.py
 scripts/journey/portal_cases.py
+scripts/journey/portal_feedback.py
 scripts/journey/profile_stacks.py
 scripts/journey/profile_wrap.py
 scripts/journey/profile_gpu.py

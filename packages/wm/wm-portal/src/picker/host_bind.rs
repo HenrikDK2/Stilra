@@ -69,6 +69,7 @@ impl Host {
         self.bind = Some(ActiveBind {
             ticket: request.ticket,
             ui: BindUi::new(request.app_id, request.items, request.manage),
+            motion: stilra_app::pointer::Motion::new(),
             surface,
         });
 

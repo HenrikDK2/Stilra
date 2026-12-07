@@ -165,6 +165,7 @@ impl Host {
                 if let Some(active) = &mut self.active
                     && active.model.tab == Tab::Windows
                     && !active.model.options_open
+                    && !active.model.scrollbar_drag
                     && self
                         .link
                         .as_ref()
@@ -177,11 +178,13 @@ impl Host {
                         active.model.navigation = super::ui::input::Navigation::Pointer;
                     }
 
+                    active.pointer.cancel();
+                    active.pointer.hover = Some(super::hit::Hit::Filter);
                     active.model.filtering = true;
                     active.model.zone = super::model::Zone::Grid;
                 }
 
-                handled
+                handled && !matches!(event, Pointer::Up(..) | Pointer::Leave)
             }
 
             Kind::Bind if let Some(bind) = &mut self.bind => {
@@ -192,7 +195,7 @@ impl Host {
                     bind.ui.focus_search();
                 }
 
-                handled
+                handled && !matches!(event, Pointer::Up(..) | Pointer::Leave)
             }
             _ => false,
         }

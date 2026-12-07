@@ -14,7 +14,10 @@ use super::{
     },
 };
 
-use stilra_ui::Rect;
+use stilra_ui::{
+    Rect,
+    interact::{PointerFeedback, PointerHit},
+};
 
 use stilra_keymap::keysyms::{
     BACKSPACE, DELETE, DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
@@ -41,9 +44,8 @@ enum Edit {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Hit {
+pub(super) enum Hit {
     Trigger(usize),
-    Search,
     Remove(usize),
     Remember,
     Deny,
@@ -63,7 +65,7 @@ pub struct BindUi {
     manage: bool,
     zone: Zone,
     remember: bool,
-    hover: Option<Hit>,
+    pub feedback: PointerFeedback<Hit>,
 }
 
 struct Areas {
@@ -88,7 +90,7 @@ impl BindUi {
             row: 0,
             zone: Zone::Rows,
             remember: true,
-            hover: None,
+            feedback: PointerFeedback::default(),
         }
     }
 
@@ -129,6 +131,8 @@ impl BindUi {
     }
 
     pub fn key(&mut self, key: &Key) -> (Reply, Option<BindOutcome>) {
+        self.feedback.track(None, stilra_wlclient::monotonic_ns());
+
         if self.edit == Edit::Trigger {
             self.capture(key);
 
@@ -225,8 +229,40 @@ impl BindUi {
             .take(self.rows)
     }
 
-    pub fn pointer_over_action(&self) -> bool {
-        self.hover.is_some_and(|hit| hit != Hit::Search)
+    fn remember_area(areas: &Areas) -> Rect {
+        Rect::new(areas.remember.x, areas.remember.y, 240, 20)
+    }
+
+    pub fn pointer_hit(&self, width: i32, height: i32, x: i32, y: i32) -> PointerHit<Hit> {
+        let areas = self.areas(width, height);
+
+        if self.query.pointer_dragging() || areas.search.contains(x, y) {
+            return PointerHit::Text;
+        }
+
+        let hit = self
+            .visible()
+            .find(|(row, _)| self.trigger_area(&areas, row - self.first).contains(x, y))
+            .map(|(row, _)| Hit::Trigger(row))
+            .or_else(|| {
+                self.manage
+                    .then(|| {
+                        self.visible().find(|(row, index)| {
+                            !self.items[*index].trigger.is_empty()
+                                && self.remove_area(&areas, row - self.first).contains(x, y)
+                        })
+                    })
+                    .flatten()
+                    .map(|(row, _)| Hit::Remove(row))
+            })
+            .or_else(|| areas.deny.contains(x, y).then_some(Hit::Deny))
+            .or_else(|| areas.allow.contains(x, y).then_some(Hit::Allow))
+            .or_else(|| {
+                (!self.manage && Self::remember_area(&areas).contains(x, y))
+                    .then_some(Hit::Remember)
+            });
+
+        hit.map_or(PointerHit::None, PointerHit::Action)
     }
 
     pub fn pointer(
@@ -235,42 +271,20 @@ impl BindUi {
         height: i32,
         event: Pointer,
     ) -> (Reply, Option<BindOutcome>) {
-        let areas = self.areas(width, height);
+        let mut feedback = self.feedback;
+        let (changed, action) =
+            event.feedback(&mut feedback, |x, y| self.pointer_hit(width, height, x, y));
+        self.feedback = feedback;
 
-        let at = |x: i32, y: i32| {
-            self.visible()
-                .find(|(row, _)| self.trigger_area(&areas, row - self.first).contains(x, y))
-                .map(|(row, _)| Hit::Trigger(row))
-                .or_else(|| {
-                    self.manage
-                        .then(|| {
-                            self.visible().find(|(row, _)| {
-                                self.remove_area(&areas, row - self.first).contains(x, y)
-                            })
-                        })
-                        .flatten()
-                        .map(|(row, _)| Hit::Remove(row))
-                })
-                .or_else(|| areas.search.contains(x, y).then_some(Hit::Search))
-                .or_else(|| areas.deny.contains(x, y).then_some(Hit::Deny))
-                .or_else(|| areas.allow.contains(x, y).then_some(Hit::Allow))
-                .or_else(|| {
-                    let label = Rect::new(areas.remember.x, areas.remember.y, 240, 20);
-
-                    (!self.manage && label.contains(x, y)).then_some(Hit::Remember)
-                })
-        };
+        if let Some(action) = action {
+            return (Reply::Redraw, self.click(action));
+        }
 
         match event {
-            Pointer::Move(x, y) => {
-                let now = at(x, y);
-                let changed = now != self.hover;
-
-                self.hover = now;
-
-                (if changed { Reply::Redraw } else { Reply::None }, None)
+            Pointer::Down(x, y) if self.pointer_hit(width, height, x, y) == PointerHit::Text => {
+                self.focus_search();
+                (Reply::Redraw, None)
             }
-            Pointer::Down(x, y) => (Reply::Redraw, self.click(at(x, y))),
             Pointer::Scroll(delta) if delta != 0 => {
                 let last = self.matches.len().saturating_sub(self.rows);
                 self.first = self
@@ -283,27 +297,24 @@ impl BindUi {
                     self.edit = Edit::None;
                 }
 
-                self.hover = None;
+                self.feedback = PointerFeedback::default();
 
                 (Reply::Redraw, None)
             }
+            _ if changed => (Reply::Redraw, None),
             _ => (Reply::None, None),
         }
     }
 
-    fn click(&mut self, hit: Option<Hit>) -> Option<BindOutcome> {
-        let hit = hit?;
+    fn click(&mut self, hit: Hit) -> Option<BindOutcome> {
         self.edit = Edit::None;
 
         match hit {
-            Hit::Search => {
-                self.edit = Edit::Search;
-                None
-            }
             Hit::Remove(row) => {
                 self.focus_row(row);
                 self.zone = Zone::Rows;
                 self.set_trigger(String::new());
+                self.feedback.track(None, stilra_wlclient::monotonic_ns());
 
                 None
             }

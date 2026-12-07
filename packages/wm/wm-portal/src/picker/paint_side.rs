@@ -46,7 +46,7 @@ impl Setting {
         }
     }
 
-    fn value(self, model: &Model) -> usize {
+    pub(super) fn value(self, model: &Model) -> usize {
         match self {
             Self::StreamSize => model.settings.stream_size,
             Self::FrameRate => model.settings.frame_rate,
@@ -120,7 +120,6 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
     for (slot, &setting) in model.visible_settings().iter().enumerate() {
         let row = slot as i32;
         let state = State {
-            hover: view.hovered(Hit::Setting(slot)),
             focus: view.keyboard_navigation()
                 && model.zone == Zone::Options
                 && model.option_focus == slot
@@ -129,6 +128,8 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
             ..State::default()
         };
 
+        let tint = view.tint(Hit::Setting(slot));
+        let popup = popup.row_feedback(tint);
         let value = setting.value(model);
         let choices = setting.choices();
 
@@ -144,20 +145,25 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
                     ..state
                 },
             );
-            dropdown(view.layout, slot, setting).paint(&mut brush, choices[value], state);
+            dropdown(view.layout, slot, setting).paint_feedback(
+                &mut brush,
+                choices[value],
+                state,
+                Some(tint),
+            );
         }
     }
 
     if let Some((setting, menu)) = active_menu(model, view.layout) {
-        menu.paint_menu(
+        menu.paint_menu_feedback(
             &mut brush,
             setting.value(model),
             |option| State {
-                hover: view.hovered(Hit::Option(option)),
                 focus: view.keyboard_navigation() && model.dropdown_focus == option,
                 ..State::default()
             },
             |option| setting.choices()[option],
+            |option| Some(view.tint(Hit::Option(option))),
         );
     }
 }

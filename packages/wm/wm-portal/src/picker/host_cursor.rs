@@ -1,5 +1,5 @@
 use super::{
-    hit::{Hit, hit_test},
+    hit::{hit_test, pointer_hit},
     host::Host,
     keys::Reply,
     session::State,
@@ -7,6 +7,7 @@ use super::{
     ui::input::Pointer,
 };
 
+use stilra_ui::interact::PointerHit;
 use stilra_wlclient::{
     cursor_shapes::{
         wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
@@ -32,27 +33,29 @@ impl Host {
                 .as_ref()
                 .and_then(|active| active.region.as_ref())
                 .map_or(Shape::Default, |region| {
-                    stilra_app::pointer::shape(region.cursor(x, y))
+                    stilra_app::pointer::shape(region.pointer_hit(x, y))
                 }),
-            Kind::Color => Shape::Crosshair,
-            Kind::Access => action_shape(
-                self.access
-                    .as_ref()
-                    .is_some_and(|dialog| dialog.feedback.hovered().is_some()),
-            ),
-            Kind::Consent => action_shape(
-                self.consent
-                    .as_ref()
-                    .is_some_and(|dialog| dialog.consent.pointer_over_action()),
-            ),
-            Kind::Bind => self.bind.as_mut().map_or(Shape::Default, |bind| {
-                let (field, _) = bind.ui.search_field();
-
-                if field.pointer_over(x, y) {
-                    Shape::Text
-                } else {
-                    action_shape(bind.ui.pointer_over_action())
-                }
+            Kind::Color => stilra_app::pointer::shape(PointerHit::<()>::Crosshair),
+            Kind::Access => self.access.as_ref().map_or(Shape::Default, |dialog| {
+                stilra_app::pointer::shape(dialog.pointer_hit(x, y))
+            }),
+            Kind::Consent => self.consent.as_ref().map_or(Shape::Default, |dialog| {
+                let size = dialog.surface.size();
+                stilra_app::pointer::shape(dialog.consent.pointer_hit(
+                    size.width as i32,
+                    size.height as i32,
+                    x,
+                    y,
+                ))
+            }),
+            Kind::Bind => self.bind.as_ref().map_or(Shape::Default, |bind| {
+                let size = bind.surface.size();
+                stilra_app::pointer::shape(bind.ui.pointer_hit(
+                    size.width as i32,
+                    size.height as i32,
+                    x,
+                    y,
+                ))
             }),
         };
 
@@ -72,35 +75,19 @@ impl Host {
 
         self.with_picker(|model, catalog, layout, _| {
             let hit = hit_test(layout, model, catalog, x, y);
-            shape = match hit {
-                _ if model.scrollbar_drag => Shape::NsResize,
-                Some(Hit::Scrollbar) if !model.options_open => Shape::NsResize,
-                Some(Hit::Filter) if !model.options_open => Shape::Text,
-                Some(Hit::Primary) if !model.options_open => action_shape(model.can_share(catalog)),
-                Some(Hit::Setting(_) | Hit::Option(_)) => Shape::Pointer,
-                Some(
-                    Hit::Tab(_)
-                    | Hit::Card(_)
-                    | Hit::Chip(_)
-                    | Hit::Options
-                    | Hit::Empty(_)
-                    | Hit::RegionButton
-                    | Hit::Cancel,
-                ) if !model.options_open => Shape::Pointer,
-                _ => Shape::Default,
+            let target = if !model.options_open
+                && !model.scrollbar_drag
+                && model.filter.pointer_dragging()
+            {
+                PointerHit::Text
+            } else {
+                pointer_hit(model, catalog, hit)
             };
+            shape = stilra_app::pointer::shape(target);
 
             Reply::None
         });
 
         shape
-    }
-}
-
-fn action_shape(action: bool) -> Shape {
-    if action {
-        Shape::Pointer
-    } else {
-        Shape::Default
     }
 }

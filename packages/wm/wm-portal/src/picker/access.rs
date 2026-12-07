@@ -11,7 +11,7 @@ use super::{
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB};
 use stilra_ui::{
     Rect,
-    interact::PointerFeedback,
+    interact::{PointerFeedback, PointerHit},
     text::Style,
     widgets::{ConfirmDialog, Decision, DialogCard},
 };
@@ -61,15 +61,22 @@ impl AccessDialog {
         }
     }
 
-    pub fn pointer(&mut self, event: Pointer) -> (bool, Option<Decision>) {
+    pub fn pointer_hit(&self, x: i32, y: i32) -> PointerHit<Decision> {
         let size = self.surface.size();
         let footer = Self::footer(Self::card(size.width as i32, size.height as i32));
 
-        event.feedback(&mut self.feedback, |x, y| {
-            self.confirm
-                .hit(x, y, footer)
-                .and_then(|choice| self.confirm.choose(choice))
-        })
+        self.confirm
+            .hit(x, y, footer)
+            .and_then(|choice| self.confirm.choose(choice))
+            .map_or(PointerHit::None, PointerHit::Action)
+    }
+
+    pub fn pointer(&mut self, event: Pointer) -> (bool, Option<Decision>) {
+        let mut feedback = self.feedback;
+        let reply = event.feedback(&mut feedback, |x, y| self.pointer_hit(x, y));
+        self.feedback = feedback;
+
+        reply
     }
 
     pub fn paint(

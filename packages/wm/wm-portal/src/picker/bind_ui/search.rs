@@ -46,7 +46,7 @@ impl BindUi {
                 .then_some(index)
             }));
         self.focus_row(0);
-        self.hover = None;
+        self.feedback = stilra_ui::interact::PointerFeedback::default();
     }
 
     pub(in crate::picker) fn search_field(&mut self) -> (&mut stilra_ui::TextEdit, bool) {
@@ -54,6 +54,7 @@ impl BindUi {
     }
 
     pub(in crate::picker) fn focus_search(&mut self) {
+        self.feedback.track(None, stilra_wlclient::monotonic_ns());
         self.edit = Edit::Search;
     }
 }

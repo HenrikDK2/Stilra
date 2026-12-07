@@ -1,6 +1,6 @@
 //! Painting of the host's overlays into shm buffers.
 use super::{
-    host::{ActiveConsent, Host},
+    host::{Active, ActiveBind, ActiveConsent, Host},
     layout::Layout,
     paint::{self, View},
     session::State,
@@ -38,34 +38,8 @@ impl Host {
         };
 
         if let Some(active) = &mut self.active {
-            if let Some(surface) = &mut active.surface
-                && link.state.feed.seen
-            {
-                if redraw {
-                    surface.invalidate();
-                }
-
-                if surface.pending() && surface.available() {
-                    let catalog = &link.state.feed.catalog;
-                    let size = surface.size();
-                    let (width, height) = (size.width as i32, size.height as i32);
-                    let layout = Layout::new(width, height, &active.model, catalog);
-                    let surface_bounds = Rect::new(0, 0, width, height);
-                    let bounds = layout.paint_bounds(&active.model);
-                    let bounds = bounds.inset(-8).intersection(surface_bounds);
-                    paint.view(surface, Some(bounds), dim, |painter, _, _| {
-                        let view = View {
-                            model: &active.model,
-                            catalog,
-                            layout: &layout,
-                            images: &link.state.thumbs.images,
-                            hover: active.hover,
-                            keyboard: self.field_focus == Some(Kind::Picker),
-                        };
-
-                        paint::paint(painter, &view);
-                    });
-                }
+            if link.state.feed.seen {
+                paint.picker(active, &link.state, self.field_focus == Some(Kind::Picker));
             }
 
             if let (Some(region), Some(surface)) = (&mut active.region, &mut active.region_surface)
@@ -97,10 +71,7 @@ impl Host {
         }
 
         if let Some(bind) = &mut self.bind {
-            paint.view(&mut bind.surface, None, dim, |painter, width, height| {
-                bind.ui
-                    .paint(painter, width, height, self.field_focus == Some(Kind::Bind));
-            });
+            paint.bind(bind, self.field_focus == Some(Kind::Bind));
         }
 
         if let Some(dialog) = &mut self.access {
@@ -145,6 +116,61 @@ struct OverlayPaint<'a> {
 }
 
 impl OverlayPaint<'_> {
+    fn picker(&mut self, active: &mut Active, state: &State, keyboard: bool) {
+        if let Some(surface) = &mut active.surface {
+            if self.redraw || active.motion.frame_due() {
+                surface.invalidate();
+            }
+
+            if surface.pending() && surface.available() {
+                let catalog = &state.feed.catalog;
+                let size = surface.size();
+                let (width, height) = (size.width as i32, size.height as i32);
+                let layout = Layout::new(width, height, &active.model, catalog);
+                let surface_bounds = Rect::new(0, 0, width, height);
+                let bounds = layout.paint_bounds(&active.model);
+                let bounds = bounds.inset(-8).intersection(surface_bounds);
+                let now = stilra_wlclient::monotonic_ns();
+                let sample = active.motion.sample(now);
+                let root = surface.surface().clone();
+                let queue = self.queue.handle();
+                self.view(surface, Some(bounds), dim, |painter, _, _| {
+                    active
+                        .motion
+                        .present(&active.pointer.feedback, now, &root, &queue);
+                    let view = View {
+                        model: &active.model,
+                        catalog,
+                        layout: &layout,
+                        images: &state.thumbs.images,
+                        hover: active.pointer.hover,
+                        feedback: &active.pointer.feedback,
+                        now: sample,
+                        keyboard,
+                    };
+
+                    paint::paint(painter, &view);
+                });
+            }
+        }
+    }
+
+    fn bind(&mut self, bind: &mut ActiveBind, keyboard: bool) {
+        let queue = self.queue.handle();
+
+        if bind.motion.frame_due() {
+            bind.surface.invalidate();
+        }
+
+        let now = stilra_wlclient::monotonic_ns();
+        let sample = bind.motion.sample(now);
+        let root = bind.surface.surface().clone();
+        self.view(&mut bind.surface, None, dim, |painter, width, height| {
+            bind.motion.present(&bind.ui.feedback, now, &root, &queue);
+            bind.ui.paint(painter, width, height, keyboard, sample);
+        });
+    }
+
     fn consent(&mut self, consent: &mut ActiveConsent) {
         if consent.motion.frame_due() {
             consent.surface.invalidate();

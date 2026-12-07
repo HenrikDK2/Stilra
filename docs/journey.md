@@ -360,10 +360,16 @@ renderers must suppress the stripe energy inside each surface.
 | Dashboard volume and brightness keep the horizontal cursor off the track until release and write through to the audio and backlight services. | panel-dashboard |
 | LIVE chip, per-session Stop and Stop All show hover and held tint, cancel on drag-off and activate on matching release at 115% with animations off. | webrtc-share |
 | `portal/GlobalShortcuts` | portal |
+| GlobalShortcuts pointer feedback: Search I-beam, Trigger, Remember, Cancel, Allow and Remove hand and tint, drag-off cancellation, disabled Remove, shortcut activation and removal | portal |
 | `portal/Access` | portal |
+| Access pointer feedback: Deny and Grant hand and tint, drag-off cancellation and request outcome | portal |
+| `portal/direct-capture-consent` Deny, armed Allow and three remember choices hand and tint, drag-off cancellation and denied frame | portal |
 | `portal/Inhibit` | portal |
 | `portal/PickColor` | portal |
+| PickColor pointer feedback: crosshair and visible loupe, pointer sample matches wallpaper RGB | portal |
 | `portal/ScreenCast` | webrtc-share |
+| ScreenCast pointer feedback: cards, tabs, footer, empty results and options hover, press and cancellation, text and scrollbar drag cursor priority, disabled Share | webrtc-share |
+| `portal/region` Draw Region, Back and enabled Share hand and tint, drag-off cancellation, disabled Last and Share, crosshair during draw and resize cursor on release | webrtc-share |
 | `portal/Screenshot` | portal |
 | `portal/Settings` | portal |
 | `screenshot/annotation-tools` | screenshot-region |
