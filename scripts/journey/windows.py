@@ -28,6 +28,7 @@ from visuals import (
     wm_event,
 )
 from window_focus import accent_outline, danish_text, focus_pixels, keyboard_focus, minimize_windows
+from window_overview import carry_workspace_move, workspace_overview
 from window_retile import retile_outline
 from window_tiling import (
     FOOT,
@@ -237,6 +238,7 @@ gestures {
                     desktop.step("redraw while a callback-only vblank is queued")
                     desktop.callback_pacing = pacing_journey(desktop.env)
 
+                carry_workspace_move(desktop)
                 return
 
             focus_pixels(desktop)
@@ -266,6 +268,11 @@ gestures {
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
             workspace_switch_geometry(desktop, tiled)
+            carry_workspace_move(desktop)
+
+            if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+                workspace_overview(desktop)
+
             outline(desktop, "closing second foot did not restore tile", lambda box: box == tiled)
             move_and_resize(desktop, tiled)
             desktop.step("float and retile foot by changing workspace mode")

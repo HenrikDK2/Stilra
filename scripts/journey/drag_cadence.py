@@ -17,7 +17,7 @@ OUTPUT_PIXELS = 5120 * 1440
 
 
 @contextmanager
-def held_drag(desktop, button, start, *, modifier=True):
+def pointer_input(desktop):
     with subprocess.Popen(
         ["wm-bench", "pointer"],
         env=desktop.env,
@@ -33,6 +33,16 @@ def held_drag(desktop, button, start, *, modifier=True):
 
             return int(pointer.stdout.readline())
 
+        try:
+            yield send
+        finally:
+            pointer.stdin.close()
+            assert pointer.wait(timeout=5) == 0
+
+
+@contextmanager
+def held_drag(desktop, button, start, *, modifier=True):
+    with pointer_input(desktop) as send:
         x, y = start
 
         if modifier:
@@ -45,8 +55,6 @@ def held_drag(desktop, button, start, *, modifier=True):
             yield send
         finally:
             send(f"button {button} up")
-            pointer.stdin.close()
-            assert pointer.wait(timeout=5) == 0
 
 
 @contextmanager

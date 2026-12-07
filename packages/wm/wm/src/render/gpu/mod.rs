@@ -13,6 +13,7 @@ pub mod lost;
 mod nested;
 mod offscreen;
 mod options;
+mod overview;
 mod profile_jobs;
 mod profile_probe;
 mod propagation;
@@ -40,6 +41,7 @@ pub struct Renderer {
     completed_callbacks: bool,
     propagation: propagation::Propagation,
     caches: effects::BlurCaches,
+    overview: overview::Chrome,
     /// Scratch list of merged damage rects, reused across frames.
     merged: Vec<Rect>,
     imports: dmabuf::Imports,
@@ -112,6 +114,7 @@ impl Renderer {
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
+            overview: overview::Chrome::default(),
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
             native: hdr::NativeImages::default(),

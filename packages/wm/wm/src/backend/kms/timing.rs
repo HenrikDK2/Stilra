@@ -84,9 +84,10 @@ pub(super) fn note_flip_event(event: &FlipEvent) {
 pub(super) fn submit(state: &mut State) {
     state.dma_release.submit();
     state.submit_feedback();
+    let overview = state.anim.overview.visible();
 
     for surface in &mut state.surfaces {
-        surface.submitted_callbacks = if surface.rect.is_some() {
+        surface.submitted_callbacks = if surface.rect.is_some() || overview && surface.mapped {
             surface.committed_callbacks
         } else {
             surface.vblank_callbacks
@@ -102,8 +103,10 @@ pub(super) fn callbacks_only(state: &State) -> bool {
 }
 
 pub(super) fn submit_callback_vblank(state: &mut State) {
+    let overview = state.anim.overview.visible();
+
     for surface in &mut state.surfaces {
-        if surface.rect.is_some() {
+        if surface.rect.is_some() || overview && surface.mapped {
             surface.vblank_callbacks = surface.committed_callbacks;
             surface.submitted_callbacks = surface.vblank_callbacks;
         }

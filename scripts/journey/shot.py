@@ -50,11 +50,12 @@ def output_scale(value):
 
 
 class Shot:
-    def __init__(self, surface, state, scale, output):
+    def __init__(self, surface, state, scale, output, *, full=False):
         self.surface = surface
         self.state = state
         self.scale = scale
         self.output = output
+        self.full = full
         self.ratio = float(scale) / 1.15
         self.size = f"{self.px(1920)}x{self.px(1080)}"
 
@@ -84,13 +85,21 @@ class Shot:
 
         with deadline(f"capture {self.surface} {self.state}: timed out", seconds=8):
             desktop.mapped(rb'namespace="wallpaper"')
+            # The map log precedes composition. Wait until two exposed points
+            # differ so a shot cannot pick the solid startup frame.
+            desktop.until_frame(
+                lambda frame: (
+                    frame.pixel(self.px(156), self.px(450))
+                    != frame.pixel(self.px(1750), self.px(1020))
+                )
+            )
             DRIVERS[self.surface](desktop)
 
     def environment(self, root, binaries, renderer, cases):
         from session_env import environment
 
         env = environment(
-            root, binaries, renderer, scale=self.scale, cases=cases, default_theme=True
+            root, binaries, renderer, scale=self.scale, cases=cases, demo_wallpaper=True
         )
         env.update(STILRA_HEADLESS_SIZE=self.size, WM_BENCH_SIZE=self.size)
 
@@ -133,14 +142,14 @@ class Shot:
     def save(self, frame, bounds=None, *, physical=False, left_aligned=False):
         from frame_pixels import rgb_png
 
-        if bounds is None:
+        if self.full or bounds is None:
             bounds = (0, 0, frame.width, frame.height)
         elif not physical:
             bounds = self.rect(bounds)
 
         x, y, width, height = bounds
 
-        if width > 1000:
+        if not self.full and width > 1000:
             if not left_aligned:
                 x += (width - 1000) // 2
 
@@ -151,10 +160,10 @@ class Shot:
         (self.output / "crop.png").write_bytes(rgb_png(width, height, rows))
 
 
-def worker(binaries, surface, state, renderer, scale, output):
+def worker(binaries, surface, state, renderer, scale, output, framing):
     from host import run, timeout
 
-    shot = Shot(surface, state, scale, Path(output))
+    shot = Shot(surface, state, scale, Path(output), full=framing == "full")
     cases = {"panel": ["panel-dashboard"], "screenshare": ["webrtc-share"]}
     signal.signal(signal.SIGALRM, timeout)
 
@@ -175,7 +184,7 @@ def worker(binaries, surface, state, renderer, scale, output):
         signal.alarm(0)
 
 
-def capture(binaries, surface, state, renderer, scale, output):
+def capture(binaries, surface, state, renderer, scale, output, *, full):
     output.mkdir()
 
     with tempfile.TemporaryFile() as logs:
@@ -191,6 +200,7 @@ def capture(binaries, surface, state, renderer, scale, output):
                 renderer,
                 scale,
                 output,
+                "full" if full else "crop",
             ],
             stdout=logs,
             stderr=subprocess.STDOUT,
@@ -210,6 +220,7 @@ def main(binaries, argv):
     parser.add_argument("--renderer", choices=("software", "vulkan"), default="software")
     parser.add_argument("--scale", type=output_scale, help="native output scale (default: 1 and 2)")
     parser.add_argument("--list", action="store_true", help="list surfaces and states")
+    parser.add_argument("--full", action="store_true", help="capture the entire output")
     args = parser.parse_args(argv)
 
     if args.list:
@@ -254,13 +265,18 @@ def main(binaries, argv):
 
     stem = f"{args.surface}-{state}"
 
+    if args.full:
+        stem += "-full"
+
     scales = (args.scale,) if args.scale else ("1", "2")
 
     with tempfile.TemporaryDirectory(prefix="shot-", dir=binaries.parent) as output:
         output = Path(output)
 
         for scale in scales:
-            capture(binaries, args.surface, state, args.renderer, scale, output / scale)
+            capture(
+                binaries, args.surface, state, args.renderer, scale, output / scale, full=args.full
+            )
 
         for scale in scales:
             suffix = {"1": "", "2": "-2x"}.get(scale, f"-native-{scale}")

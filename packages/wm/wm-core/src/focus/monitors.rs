@@ -109,6 +109,45 @@ impl Desktop {
         }
     }
 
+    /// Shows a workspace under a held floating window. If it is on another
+    /// output, swap the workspaces so the pointer stays over the same pixels.
+    pub fn switch_with_move(&mut self, workspace: usize, monitor: usize, id: u32) -> bool {
+        let Some(displaced) = self.workspace_on(monitor) else {
+            return false;
+        };
+
+        let Some(source) = self.workspace_of(id) else {
+            return false;
+        };
+
+        if workspace >= WORKSPACES || workspace == source || !self.floating(id) {
+            return false;
+        }
+
+        let mut window = self.spaces[source].remove(id).unwrap();
+        window.column = None;
+        window.placed_by_drop = false;
+
+        if let Some(other) = self
+            .monitor_of_workspace(workspace)
+            .filter(|&other| other != monitor)
+        {
+            self.monitors[other].workspace = displaced;
+            self.monitors[monitor].workspace = workspace;
+            self.fit(displaced, self.monitors[other]);
+        } else {
+            self.monitors[monitor].workspace = workspace;
+        }
+
+        self.fit(workspace, self.monitors[monitor]);
+        let destination = &mut self.spaces[workspace];
+        destination.index = destination.windows.len();
+        destination.windows.push(window);
+        self.focused = monitor;
+
+        true
+    }
+
     /// Moves the focused window to another workspace without following it.
     /// It lands on top of the floating stack if it floats there, else in the
     /// destination layout's next opening slot. Floating windows move along

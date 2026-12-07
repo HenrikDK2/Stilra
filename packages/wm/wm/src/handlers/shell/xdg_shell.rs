@@ -10,6 +10,17 @@ pub struct Popup {
     pub dismissed: bool,
 }
 
+impl Popup {
+    pub(crate) fn placed(
+        &self,
+        parent: Rect,
+        scale: crate::scale::Scale,
+        bounds: Rect,
+    ) -> Option<Rect> {
+        (!self.dismissed).then(|| self.placement.to_physical(scale).rect(parent, bounds))
+    }
+}
+
 impl State {
     pub fn popup_rect(&self, id: u32) -> Option<(Rect, Rect)> {
         let popup = self.surfaces.iter().find(|s| s.id == id)?.popup.as_ref()?;
@@ -23,10 +34,9 @@ impl State {
             .iter()
             .find(|s| s.obj == popup.parent && s.rect.is_some())?;
 
-        let placement = popup.placement.to_physical(parent.scale);
-        let parent = parent.content();
+        let content = parent.content();
 
-        Some((parent, placement.rect(parent, self.bounds())))
+        Some((content, popup.placed(content, parent.scale, self.bounds())?))
     }
 
     pub fn position_popups(&mut self) {

@@ -30,7 +30,7 @@ const LAYERS: std::ops::RangeInclusive<i8> = -2..=3;
 /// High bit of a closing snapshot texture id; surface ids count up from 1.
 const GHOST_TEXTURE: u32 = 1 << 31;
 
-fn background(pixel: [u8; 4]) -> [f32; 4] {
+pub(super) fn background(pixel: [u8; 4]) -> [f32; 4] {
     let [blue, green, red, _] = pixel.map(|channel| f32::from(channel) / 255.0);
     [red, green, blue, 1.0]
 }
@@ -57,13 +57,22 @@ pub(super) fn software(state: &State) -> bool {
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
+    paint_region(state, frame, backdrops, state.bounds())
+}
+
+pub(super) fn paint_region(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    region: Rect,
+) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
     let preview = state.tile_preview_bounds();
     let split = preview.is_some();
 
     for damage in state.dirty.iter() {
-        let damage = damage.clip(scene.bounds);
+        let damage = damage.clip(region);
 
         if !visible(damage) {
             continue;
@@ -292,7 +301,7 @@ fn draw(
 }
 
 #[inline(never)]
-fn solid(
+pub(super) fn solid(
     frame: &mut Paint<'_>,
     place: &Placement,
     clip: Rect,
@@ -317,7 +326,7 @@ fn premultiplied([red, green, blue, alpha]: [u8; 4]) -> [f32; 4] {
 }
 
 /// Fills the border strips of `tile` inside `clip` with `color`, if any.
-fn border(
+pub(super) fn border(
     frame: &mut Paint<'_>,
     tile: Rect,
     clip: Rect,
@@ -341,7 +350,7 @@ fn border(
 
 /// Draws texture `texture` stretched over the placed image, clipped to its
 /// content inside `clip`.
-fn blit(
+pub(super) fn blit(
     frame: &mut Paint<'_>,
     texture: u32,
     place: &Placement,

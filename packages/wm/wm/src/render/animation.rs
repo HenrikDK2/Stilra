@@ -76,6 +76,7 @@ pub struct Animations {
     workspace: usize,
     pub(crate) swipe: workspace_swipe::Preview,
     pub(crate) scratch: crate::render::animated::Scratch,
+    pub(crate) overview: crate::render::overview::Overview,
 }
 
 impl Animations {
@@ -83,6 +84,14 @@ impl Animations {
     pub fn configure(&mut self, settings: Settings) {
         self.settings = settings;
         self.settings.enabled &= !self.test_off;
+    }
+
+    pub(crate) fn overview_duration(&self, ms: u64) -> u64 {
+        if self.settings.enabled {
+            ms * 1_000_000 / u64::from(self.scale)
+        } else {
+            0
+        }
     }
 
     /// Divides every duration by the test time scale. `WM_TEST_ANIMATIONS=off`
@@ -95,7 +104,10 @@ impl Animations {
 
     /// Any animation runs and needs the frame clock.
     pub fn active(&self) -> bool {
-        !self.tracks.is_empty() || !self.ghosts.is_empty() || !self.fades.is_empty()
+        !self.tracks.is_empty()
+            || !self.ghosts.is_empty()
+            || !self.fades.is_empty()
+            || self.overview.animating()
     }
 
     pub(crate) fn shell_motion_speed(&self) -> f32 {
@@ -113,6 +125,7 @@ impl Animations {
             || !self.ghosts.is_empty()
             || self.preview.drawn.is_some()
             || self.swipe.active()
+            || self.overview.visible()
     }
 
     /// Clock for a motion starting at `now`; `None` when the motion is off.

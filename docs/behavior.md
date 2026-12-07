@@ -13,6 +13,8 @@ Expected behavior and configuration for Stilra components.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible per output. Keys 1-9 -> 1-9, key 0 -> 10. Discrete switches show the destination immediately at its layout positions. Send does not follow.
+- Shift+Tab opens a centered overview with live, aspect-fit previews of all workspaces. Tab selects the next workspace and shows it behind the overview. The complete desktop, including the panel, blurs while the overview opens and clears as it closes. Release Shift or click a card to switch. Escape returns to the workspace where the overview opened. During a window move, the held window follows selection and the cards ignore clicks until button release.
+- Shift+Tab is active when an existing config omits the shortcut. An explicit `Shift+Tab` binding or `Shift+Tab = none` takes precedence.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements. A positive exclusive zone reserves its size plus the margin on its anchored edge.
 
 ## Config
@@ -133,6 +135,7 @@ Tooling:
 | Mod+Left button drag | float and move window |
 | Mod+Right button drag | float and resize window |
 | Mod+Tab, Mod+Shift+Tab | next, previous layout on the current workspace |
+| Shift+Tab | open the workspace overview and select the next workspace |
 | Alt+Tab | focus the next window on the current workspace, including minimized windows, when Mod is Super |
 | Mod+1..9, Mod+0 | switch to workspace 1..9, 10 |
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |
@@ -196,6 +199,7 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 - `Mod+Left button` drag on any window: it becomes floating if tiled and follows the pointer.
 - `Mod+Right button` drag: resize from the corner nearest the pointer; a tiled window becomes floating first.
 - Client title bars (client-side decorations): `xdg_toplevel.move` and `.resize` requests do the same as the Mod drags, so dragging a title bar floats and moves the window. `set_maximized` returns it to tiling; `unset_maximized` floats it. X11 `_NET_WM_MOVERESIZE` maps the same way.
+- Switching workspaces during a left-button move carries the held window onto the destination. The pointer offset and grab stay in effect until button release. If the destination is on another output, the two outputs swap workspaces so the held window stays under the pointer.
 - Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.

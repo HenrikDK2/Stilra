@@ -207,6 +207,7 @@ pub(crate) fn plan(s: &mut State) {
                 w.rect.is_some_and(intersects) && (w.effects.blur > 0 || w.effects.frost > 0)
             });
         let direct = s.output_color.is_some()
+            && !s.anim.overview.visible()
             && (!s.mixed_hdr()
                 || s.outputs
                     .iter()

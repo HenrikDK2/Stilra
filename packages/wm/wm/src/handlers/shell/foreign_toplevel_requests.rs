@@ -134,7 +134,7 @@ impl State {
 
         if let Some(space) = self.model.workspace_of(owner) {
             self.demand_focus = None;
-            self.model.switch(space);
+            self.switch_workspace(space);
             self.model.focus(owner);
 
             if let Some(rect) = self.model.rect(owner) {

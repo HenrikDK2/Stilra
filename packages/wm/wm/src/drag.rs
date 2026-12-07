@@ -40,6 +40,27 @@ impl State {
         }
     }
 
+    pub(crate) fn holding_window_move(&self) -> bool {
+        self.drag_drop.is_none()
+            && self
+                .drag
+                .is_some_and(|drag| !drag.resize && drag.button == 272)
+    }
+
+    /// Keeps the existing move grab and its global pointer-to-window offset.
+    pub(crate) fn switch_workspace(&mut self, target: usize) {
+        if self.holding_window_move()
+            && let Some(drag) = self.drag
+            && self
+                .model
+                .switch_with_move(target, self.output_at(self.host.position), drag.id)
+        {
+            return;
+        }
+
+        self.model.switch(target);
+    }
+
     pub fn update_stack_roots(&mut self) {
         for i in 0..self.surfaces.len() {
             let mut s = &self.surfaces[i];

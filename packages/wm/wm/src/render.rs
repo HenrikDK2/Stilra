@@ -10,6 +10,7 @@ pub(crate) mod color_control;
 mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
+mod entry;
 mod hdr_icc;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
@@ -27,6 +28,7 @@ use fill::{clear_around, fill};
 pub(crate) use fill::{edges, strips};
 
 mod limited;
+pub(crate) mod overview;
 mod pad;
 mod paint;
 pub(crate) mod tile_preview;
@@ -34,55 +36,6 @@ use paint::{clear_background, image_rect, paint};
 use tile_preview::paint_tile_preview;
 
 impl State {
-    pub fn compose(&mut self) -> bool {
-        let _compose = stilra_trace::profile::span!("compose");
-        let start = crate::diagnostics::Frames::start(self.presentation_clock);
-        let changed = self.compose_pixels();
-
-        self.log_compose(start);
-
-        changed
-    }
-
-    fn compose_pixels(&mut self) -> bool {
-        if self.presented.is_some() {
-            if self.first_buffer.is_some() {
-                self.import_first_buffer(false);
-            }
-
-            let changed = !self.dirty.is_empty();
-            self.capture.record(&self.dirty);
-            self.dirty.clear();
-            return changed;
-        }
-
-        self.ensure_software_frame();
-        self.materialize_visible_scaled_pixels();
-
-        if self.first_buffer.is_some()
-            && let Some(visible) = self.import_first_buffer(true)
-        {
-            return self.compose_scene::<false>(Some(visible), None);
-        }
-
-        let frame_image = self.frame_image;
-
-        if self.compose_frame_image() {
-            return true;
-        }
-
-        hdr_surface::plan(self);
-
-        if self.effects_enabled {
-            self.compose_scene::<true>(None, None)
-        } else {
-            self.compose_scene::<false>(
-                None,
-                frame_image.and_then(|image| image.full_window(self.bounds())),
-            )
-        }
-    }
-
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
@@ -91,7 +44,7 @@ impl State {
         clippy::excessive_nesting,
         reason = "quality backlog: flatten nested branches"
     )]
-    fn compose_scene<const EFFECTS: bool>(
+    pub(super) fn compose_scene<const EFFECTS: bool>(
         &mut self,
         imported: Option<Rect>,
         restored: Option<u32>,
@@ -340,6 +293,11 @@ impl State {
             let flash = self.bell_flash_rect();
             paint::bell(&mut self.frame, stride, r, flash, self.theme.bell_flash);
         }
+
+        if changed {
+            overview::paint(self);
+        }
+
         output_color::convert(self);
         self.host.record_damage(&self.dirty);
         self.capture.record(&self.dirty);

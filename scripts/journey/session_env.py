@@ -11,6 +11,23 @@ from pathlib import Path
 from private_bus import private_bus
 
 
+EXACT_WALLPAPER_CASES = {
+    "calibrate",
+    "files-trash",
+    "launcher",
+    "lock",
+    "osd-power",
+    "panel-dashboard",
+    "polkit",
+    "portal",
+    "reload",
+    "screenshot-region",
+    "terminal",
+    "wallpaper",
+    "windows",
+}
+
+
 def reject_foreign_activation(root, binaries, env):
     foreign = root / "kde"
     services = foreign / "services"
@@ -76,7 +93,7 @@ def assert_activation_lifecycle(root):
 
 
 def environment(
-    root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False, default_theme=False
+    root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False, demo_wallpaper=False
 ):
     env = {
         key: os.environ[key]
@@ -170,17 +187,16 @@ def environment(
 
     config = root / "config/stilra/config"
     config.parent.mkdir(parents=True)
-    pictures = root / "wallpapers"
-    pictures.mkdir()
-    (pictures / "blue.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes((34, 96, 142)) * 2)
-    wallpaper = f"wallpaper {{\n path = {pictures}\n mode = fill\n interval = 1h\n}}\n"
+    image = source / "scripts/fixtures/demo-wallpaper.png"
 
-    if default_theme or ("webrtc-share" in cases and os.environ.get("JOURNEY_PICKER_FRAMES")):
-        wallpaper = ""
+    if not demo_wallpaper and EXACT_WALLPAPER_CASES.intersection(cases):
+        image = root / "wallpapers/blue.ppm"
+        image.parent.mkdir()
+        image.write_bytes(b"P6\n2 1\n255\n" + bytes((34, 96, 142)) * 2)
 
     config.write_text(
         f"terminal = alacritty\noutput {{\n scale = {scale}\n}}\npanel {{\n dock = files\n}}\n"
-        + wallpaper
+        f"wallpaper {{\n path = {image}\n mode = fill\n interval = 1h\n}}\n"
     )
     alacritty = config.parents[1] / "alacritty"
     alacritty.mkdir()

@@ -21,14 +21,14 @@ impl Uploads<'_> {
     /// Blurs `layer` on the output-aligned grid of `spec` for output
     /// `target`. The layer must cover `target` plus the grid halo, clipped
     /// to the bounds that samples clamp into.
-    pub fn blur(&mut self, layer: LayerImage, target: Area, spec: BlurSpec) -> Result<Blurred> {
+    pub fn blur(&mut self, layer: &LayerImage, target: Area, spec: BlurSpec) -> Result<Blurred> {
         if !spec.valid(target) {
             return Err(Error::other("invalid blur"));
         }
 
         let (first, last) = spec.cells(target);
         let size = [last[0] - first[0] + 1, last[1] - first[1] + 1];
-        let horizontal = self.horizontal(&layer, first, size, spec)?;
+        let horizontal = self.horizontal(layer, first, size, spec)?;
 
         let canvas = &mut *self.canvas;
         let graphics = canvas.target.graphics.clone();

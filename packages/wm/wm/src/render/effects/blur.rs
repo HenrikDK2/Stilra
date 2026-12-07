@@ -2,6 +2,9 @@
 // the final bilinear reconstruction into cached rows.
 use std::cell::Cell;
 
+mod frame;
+pub(crate) use frame::FrameBlur;
+
 type Pixel = [u8; 4];
 type Linear = [f32; 3];
 pub const TILE: i32 = 128;
@@ -38,6 +41,25 @@ impl Grid {
             scale,
             sigma,
             reach: (3.5 * sigma).ceil() as i32,
+        }
+    }
+
+    /// Full-screen filtering uses a coarse grid at higher radii to bound work.
+    pub(crate) fn overview(amount: f32) -> Self {
+        let scale = 4;
+        let cells = 8.0 * amount / scale as f32;
+        let sigma = (cells * cells - 0.25).max(0.025).sqrt();
+
+        let reach = if sigma < 0.25 {
+            0
+        } else {
+            (3.5 * sigma).ceil() as i32
+        };
+
+        Self {
+            scale,
+            sigma,
+            reach,
         }
     }
 

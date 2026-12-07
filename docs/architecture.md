@@ -146,6 +146,7 @@ libs/                shared libraries
       src/widgets/slider.rs  horizontal level bars, settings slider controls and input geometry
       src/widgets/status_chip.rs  live-status chip with a dot, label and count badge
       src/widgets/workspace_preview.rs  miniature workspace window outlines
+      src/widgets/workspace_overview.rs  centered grid and animated preview controls
       src/widgets/preview_tile.rs  selectable thumbnail with aspect-fit image and caption
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
@@ -241,6 +242,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     windows.py       window actions and drag frame observations
     window_retile.py  terminal outline checks during layout changes
   fixtures/          headless display and input helpers
+    demo-wallpaper.png  default wallpaper for private demos and shots
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
     bench_files_ram.py  isolated thumbnail residency, frame pixels and fill time across Files views
     bench_color.py   matched ICC, night-light and uncorrected output workloads
@@ -268,6 +270,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Core layout, focus, config and action definitions live in `wm-core`. Dispatch lives in `wm`.
 - `wm-core/src/focus/tiling.rs` selects workspace layouts and updates tile geometry. The compositor supplies the output's logical size separately from its usable canvas area.
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
+- `wm/src/render/overview/` shares real workspace scene placement, desktop frost and card state between software and Vulkan composition.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `input/key_delivery.rs` delivers focused key events and tracks held presses.
 - `screenshot` uses the shared `stilra-app` capture editor, `stilra-wlclient` still capture and data control, and `stilra-image` PNG encoding. The capture editor keeps tool availability and capture options in `toolbar/controls.rs`. Its `destination.rs` opens the optional Files picker through `stilra-desktop` and keeps the capture while browsing. wm supplies the visible window and output targets through the optional launch path.

@@ -1,0 +1,113 @@
+//! Keyboard and pointer state for the compositor's workspace overview.
+
+mod chrome;
+mod input;
+mod scene;
+mod software;
+
+pub(super) use scene::Scene;
+pub(super) use software::paint;
+
+pub(super) const SCRIM: f32 = 0.23;
+
+// Introduce the coarse grid gradually while the blur is less than one cell.
+pub(super) fn blur_mix(amount: f32) -> f32 {
+    (amount * 3.2).min(1.0)
+}
+
+use stilra_ui::{Rect as UiRect, interact::Interact, widgets::WorkspaceGrid};
+use wm_core::{focus::WORKSPACES, layout::Rect};
+
+#[derive(Clone, Copy, Default)]
+struct Fade {
+    from: f32,
+    to: f32,
+    start: u64,
+    duration: u64,
+}
+
+impl Fade {
+    fn value(self, now: u64) -> f32 {
+        if !self.running(now) {
+            return self.to;
+        }
+
+        let t = now.saturating_sub(self.start) as f32 / self.duration as f32;
+
+        self.from + (self.to - self.from) * (t * t * (3.0 - 2.0 * t))
+    }
+
+    fn running(self, now: u64) -> bool {
+        self.from != self.to && now < self.start.saturating_add(self.duration)
+    }
+
+    fn target(&mut self, value: f32, now: u64, duration: u64) {
+        if self.to != value {
+            *self = Self {
+                from: self.value(now),
+                to: value,
+                start: now,
+                duration,
+            };
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Session {
+    origin: usize,
+    enabled: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Overview {
+    session: Option<Session>,
+    output: Option<usize>,
+    enabled: bool,
+    pointer: Interact,
+    buttons: u16,
+    grid: Option<WorkspaceGrid>,
+    entry: Fade,
+    previous: Option<usize>,
+    scene_mix: Fade,
+    selection: [Fade; WORKSPACES],
+    hover: [Fade; WORKSPACES],
+    press: [Fade; WORKSPACES],
+    now: u64,
+    chrome: chrome::Chrome,
+    software: software::Scratch,
+}
+
+impl Overview {
+    pub(crate) fn visible(&self) -> bool {
+        self.session.is_some() || self.entry.value(self.now) > 0.0
+    }
+
+    pub(crate) fn animating(&self) -> bool {
+        self.entry.running(self.now)
+            || self.scene_mix.running(self.now)
+            || self.feedback().any(|fade| fade.running(self.now))
+    }
+
+    fn feedback(&self) -> impl Iterator<Item = &Fade> {
+        self.selection.iter().chain(&self.hover).chain(&self.press)
+    }
+
+    pub(super) fn amount(&self) -> f32 {
+        self.entry.value(self.now)
+    }
+
+    fn outgoing(&self) -> Option<(usize, f32)> {
+        let weight = self.scene_mix.value(self.now);
+        self.previous.zip((weight > 0.0).then_some(weight))
+    }
+
+    pub(super) fn pixels(&self) -> Option<(Rect, &[u8], u64)> {
+        self.chrome.pixels()
+    }
+
+    fn grid(bounds: Rect, scale: f64) -> WorkspaceGrid {
+        let output = UiRect::new(bounds.x, bounds.y, bounds.w, bounds.h);
+        WorkspaceGrid::new(output, WORKSPACES, scale / 1.15)
+    }
+}

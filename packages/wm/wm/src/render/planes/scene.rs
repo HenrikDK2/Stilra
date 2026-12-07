@@ -207,7 +207,11 @@ impl State {
         }
 
         // The banner, bell flash, and veil are composed above every window.
-        if self.banner.is_some() || self.bell_flash_rect().is_some() || self.veil_active() {
+        if self.banner.is_some()
+            || self.bell_flash_rect().is_some()
+            || self.veil_active()
+            || self.anim.overview.visible()
+        {
             planner.layers.push(Layer {
                 yuv: None,
                 id: 0,

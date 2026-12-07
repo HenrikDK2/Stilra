@@ -2,6 +2,24 @@
 
 use crate::handlers::{State, wl_surface::WlSurface};
 use std::rc::Rc;
+use wm_core::layout::Rect;
+
+impl super::subcompositor::Subsurface {
+    pub(crate) fn placed(
+        &self,
+        parent: Rect,
+        scale: crate::scale::Scale,
+        size: (i32, i32),
+    ) -> Rect {
+        let (x, y) = self.offset();
+        Rect::new(
+            parent.x.saturating_add(scale.to_physical(x)),
+            parent.y.saturating_add(scale.to_physical(y)),
+            size.0,
+            size.1,
+        )
+    }
+}
 
 struct Layout {
     child: WlSurface,

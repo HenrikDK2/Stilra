@@ -102,9 +102,10 @@ impl State {
                 self.arrange()
             }
             Action::Workspace(i) => {
-                self.model.switch(i);
+                self.switch_workspace(i);
                 self.arrange()
             }
+            Action::WorkspaceOverview => self.cycle_overview(),
             Action::Send(i) => {
                 self.model.send(i);
                 self.arrange()

@@ -10,6 +10,7 @@ mod region;
 pub use region::Region;
 mod backdrop;
 mod blur;
+pub(crate) use blur::FrameBlur;
 pub use blur::Grid;
 mod cache;
 mod frost;

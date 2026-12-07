@@ -61,6 +61,7 @@ mod tooltip;
 mod views;
 #[cfg(feature = "icons")]
 mod window_previews;
+mod workspace_overview;
 mod workspace_preview;
 
 pub use badge::Badge;
@@ -110,4 +111,5 @@ pub use views::{ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_hea
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
 #[cfg(feature = "icons")]
 pub use window_previews::{PreviewAction, WindowPreviews};
+pub use workspace_overview::WorkspaceGrid;
 pub use workspace_preview::WorkspacePreview;

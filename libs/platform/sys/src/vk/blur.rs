@@ -5,7 +5,7 @@
 //! ```ignore
 //! let mut layer = uploads.layer(source)?;
 //! layer.fill(source, background)?;
-//! let blurred = uploads.blur(layer.finish(), target, spec)?;
+//! let blurred = uploads.blur(&layer.finish(), target, spec)?;
 //! let mut paint = uploads.paint();
 //! paint.blurred(&blurred, target)?;
 //! ```

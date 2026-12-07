@@ -1,0 +1,250 @@
+use super::{Overview, Rect};
+use crate::{
+    animation::Visual,
+    render::animated::Picture,
+    state::{State, Surface},
+};
+
+use wm_core::focus::WORKSPACES;
+
+/// A miniature of the desktop scene, assembled in compositor paint order.
+pub(crate) struct Scene<'a> {
+    pub desktop: crate::effects::Scene<'a>,
+    pub overview: &'a Overview,
+    pub outputs: &'a [crate::output::outputs::Output],
+    pub effects: bool,
+}
+
+impl<'a> Scene<'a> {
+    pub fn from_state(state: &'a State, desktop: crate::effects::Scene<'a>) -> Self {
+        Self {
+            desktop,
+            overview: &state.anim.overview,
+            outputs: &state.outputs,
+            effects: state.effects_enabled,
+        }
+    }
+
+    pub fn bounds(&self) -> Option<Rect> {
+        Some(self.outputs.get(self.overview.output?)?.canvas)
+    }
+
+    pub fn previews(&self) -> impl Iterator<Item = (usize, Rect)> {
+        self.overview.grid.into_iter().flat_map(|grid| {
+            (0..WORKSPACES).filter_map(move |workspace| {
+                let area = grid.preview(workspace);
+                (area.width > 0 && area.height > 0).then_some((
+                    workspace,
+                    Rect::new(area.x, area.y, area.width, area.height),
+                ))
+            })
+        })
+    }
+
+    pub fn draw<E>(
+        &self,
+        workspace: usize,
+        target: Rect,
+        mut draw: impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let Some(source) = self.source(workspace) else {
+            return Ok(());
+        };
+
+        let target = fit(source, target);
+
+        let shown = self.desktop.model.monitor_of_workspace(workspace).is_some();
+
+        for layer in -2..=3 {
+            for surface in self.desktop.layer(layer) {
+                if (shown || self.layer_tree(surface))
+                    && let Some(base) = surface.rect
+                {
+                    self.place(surface, base, (source, target), surface.border, &mut draw)?;
+                }
+            }
+
+            if !shown && layer == 0 {
+                self.draw_hidden(workspace, source, target, &mut draw)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    fn draw_hidden<E>(
+        &self,
+        workspace: usize,
+        source: Rect,
+        target: Rect,
+        draw: &mut impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let surfaces = self.desktop.surfaces;
+
+        for (id, model_rect, floating) in self.desktop.model.workspace_scene(workspace) {
+            let Some(root) = surfaces.iter().find(|surface| surface.id == id) else {
+                continue;
+            };
+
+            let fullscreen = self.desktop.model.fullscreen(id);
+
+            let base = if fullscreen {
+                source
+            } else {
+                root.tile(model_rect, floating, root.border)
+            };
+
+            for surface in surfaces {
+                if let Some(tile) = self.placed(surface, root, base, source, surfaces.len()) {
+                    self.place(
+                        surface,
+                        tile,
+                        (source, target),
+                        !fullscreen && surface.border,
+                        draw,
+                    )?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    fn source(&self, workspace: usize) -> Option<Rect> {
+        self.desktop
+            .model
+            .monitor_of_workspace(workspace)
+            .and_then(|index| self.outputs.get(index))
+            .map(|output| output.canvas)
+            .or_else(|| {
+                let area = self.desktop.model.workspace_area(workspace);
+                self.outputs
+                    .iter()
+                    .find(|output| !area.clip(output.canvas).is_empty())
+                    .map(|output| output.canvas)
+            })
+            .or_else(|| self.bounds())
+    }
+
+    pub fn outgoing(&self) -> Option<(usize, f32)> {
+        self.overview.outgoing()
+    }
+
+    fn parent(&self, surface: &Surface) -> Option<&'a Surface> {
+        let object = surface
+            .sub
+            .as_ref()
+            .map(|sub| &sub.parent)
+            .or_else(|| surface.popup.as_ref().map(|popup| &popup.parent))?;
+        self.desktop
+            .surfaces
+            .iter()
+            .find(|candidate| candidate.obj == *object)
+    }
+
+    fn layer_tree(&self, mut surface: &'a Surface) -> bool {
+        for _ in self.desktop.surfaces {
+            let Some(parent) = self.parent(surface) else {
+                return surface.layer.is_some();
+            };
+
+            surface = parent;
+        }
+
+        false
+    }
+
+    fn placed(
+        &self,
+        surface: &Surface,
+        root: &Surface,
+        base: Rect,
+        bounds: Rect,
+        depth: usize,
+    ) -> Option<Rect> {
+        if !surface.mapped || depth == 0 {
+            return None;
+        }
+
+        if surface.id == root.id {
+            return Some(base);
+        }
+
+        let parent = self.parent(surface)?;
+        let content = parent.content_in(self.placed(parent, root, base, bounds, depth - 1)?);
+
+        if let Some(sub) = &surface.sub {
+            let buffer = parent.buffer_rect_in(content);
+            return Some(sub.placed(buffer, parent.scale, (surface.image_w, surface.image_h)));
+        }
+
+        surface
+            .popup
+            .as_ref()?
+            .placed(content, parent.scale, bounds)
+    }
+
+    fn place<E>(
+        &self,
+        surface: &Surface,
+        base: Rect,
+        (source, target): (Rect, Rect),
+        border: bool,
+        draw: &mut impl FnMut(&Surface, Picture<'_>, Visual) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let tile = crate::animation::map(base, source, target);
+
+        if !surface.mapped || tile.clip(target).is_empty() {
+            return Ok(());
+        }
+
+        let opacity = if self.effects {
+            surface.effects.opacity
+        } else {
+            100
+        };
+        let mut picture = Picture::of(surface, base);
+
+        if !border {
+            picture.border = None;
+            picture.content = base;
+            picture.buffer = surface.buffer_rect_in(base);
+        }
+
+        if self.effects && surface.force_opaque {
+            picture.alpha = false;
+        }
+
+        picture.border_width = (picture.border_width * target.w / source.w).max(1);
+        draw(
+            surface,
+            picture,
+            Visual {
+                base,
+                tile,
+                clip: Some(target),
+                opacity,
+                stretch: false,
+            },
+        )
+    }
+}
+
+fn fit(source: Rect, target: Rect) -> Rect {
+    let (width, height) = (i64::from(source.w), i64::from(source.h));
+    let (w, h) = (i64::from(target.w), i64::from(target.h));
+
+    if w * height <= h * width {
+        let height = ((w * height + width / 2) / width) as i32;
+        return Rect::new(
+            target.x,
+            target.y + (target.h - height) / 2,
+            target.w,
+            height,
+        );
+    }
+
+    let width = ((h * width + height / 2) / height) as i32;
+
+    Rect::new(target.x + (target.w - width) / 2, target.y, width, target.h)
+}

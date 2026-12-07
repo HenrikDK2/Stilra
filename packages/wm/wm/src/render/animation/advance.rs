@@ -18,6 +18,7 @@ impl State {
     pub(crate) fn animate(&mut self, now: u64) {
         self.advance_night(now);
         self.advance_idle(now);
+        self.advance_overview(now);
 
         if !self.anim.active() {
             return;
