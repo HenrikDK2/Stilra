@@ -44,7 +44,6 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Running: files-modified-fit `91b014c0` (mockup awaits owner), s2-ram-copies `3fce64c6` (held: sustained Vulkan latency, bisecting).
+- Running: portal-redesign `ddc19319` (whole-row mockups, owner approval before build), widgets-consolidate `0792196c`, drop-design-docs `6dea8f0f`, profiler slices off profile-audit `c72acf4c4` (prof-collector `d73f40a6` integrates stacks/frames/gpu/services).
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.
-- Paused (owner): widget-consolidation `788c2f92`.
 - Next: owner post-push Paseo capture; WM perf from ranked owner capture (4 agents).
