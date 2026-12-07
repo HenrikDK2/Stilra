@@ -57,7 +57,7 @@ Update per merge wave; current only.
 - Screenshot separated gallery resubmitted for private review of Window and Fullscreen handles.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Microphone OSD held for terminal status overlap and non-toolkit text on light backgrounds.
-- Image viewer gallery in private review for Files and standalone flows.
+- Image viewer gallery aa7a944c held. Agent revising chooser selection, trigger visibility and keyboard focus on entry.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
