@@ -34,8 +34,10 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 ## Merge
 
-- Lead alone merges. Pin `git branch -f <b>-a <SHA>`; `scripts/dev/lead-merge <b>-a [more-a]` with run_in_background (runs all journey cases), one gate at a time. Never commit on main during a gate.
-- FAIL → `git reset --keep <last green>`, route failure to agent. Code conflict → agent rebases, or lead resolves + full `just check`. Docs-only conflict → `just check-docs`.
+- Fresh start or provider switch: query Paseo by each active agent's worktree, including background agents. Match latest handoff SHA to branch tip before merging.
+- Lead alone merges. Resume any open Git merge in place. Merge current handoffs once, report conflicted paths, resolve them, then verify the combined tip.
+- Lead runs checks, lint and journeys only. Read recipe dependencies first. Skip build and compile stages, including those inside `lead-merge`, `just check` and `just journey`. Run the journey host with existing binaries verified for the merged code. Report missing artifacts or skipped coverage.
+- Run one combined verification after merges. Route failures to their owners. Docs-only changes use `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
 - Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, measures padding inside compound controls itself; bounces silently, citing the [design language](design-language.md) principle by name. Auto-reject any principle violation and resampled crops (size not an exact scale-1/2 or native capture, soft text, uneven outlines). Judge taste, not only metrics: any doubt → bounce. Owner design feedback → generalize into a named principle in design-language.md, not a one-off rule.
@@ -44,6 +46,6 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Running: drop-design-docs `6dea8f0f` (rebasing docs conflicts); profiler slices stacks `abc38efc`, frames `d6c589a3`, gpu `7a220345`, services `feba8b5d` rebasing onto collector on main, each adding one ANALYZERS line; collector `d73f40a6` kept for final integration.
+- Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.
 - Next: owner post-push Paseo capture; WM perf from ranked owner capture (4 agents).
