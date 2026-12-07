@@ -53,9 +53,9 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
-- Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
 - Rejected: dashboard resources v6. Full-charge battery comparison reads “10…”. Tray agent owns correction.
 - Queued for private lead validation: screenshot composed walkthrough, `/tmp/stilra-shot/screenshot-composed-walkthrough.html`. Inspect Region focus padding and selected-region Options.
+- Shift+Tab built at 99ef47c7d; final recording requested for private review and owner sign-off before merge.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
