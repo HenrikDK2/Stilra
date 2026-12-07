@@ -127,9 +127,12 @@ pub fn insert_ghost(
                 .blit_premultiplied(pixels, (side, side), destination);
         });
     } else if !icons.paint_scaled(&mut brush.painter.canvas, app_id, source_side, destination) {
-        brush
-            .painter
-            .file_symbol(crate::IconKind::File, bounds, bounds.width, brush.theme.text2);
+        brush.painter.file_symbol(
+            crate::IconKind::File,
+            bounds,
+            bounds.width,
+            brush.theme.text2,
+        );
     }
 
     if show_add_badge && bounds.width >= 24 {
