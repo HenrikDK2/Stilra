@@ -75,9 +75,11 @@ impl Thumbnails {
         }
     }
 
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
         self.suspend();
         self.tiles = TileCache::default();
+        self.excluded = false;
+        self.revision = self.revision.wrapping_add(1);
     }
 
     fn suspend(&mut self) {
@@ -98,13 +100,6 @@ impl Thumbnails {
 }
 
 impl App {
-    pub fn reset_thumbnails(&mut self) {
-        self.thumbnails.reset();
-        self.thumbnails.excluded = false;
-        self.thumbnails.revision = self.thumbnails.revision.wrapping_add(1);
-        self.damage.add(self.layout.list.area());
-    }
-
     pub fn queue_thumbnails(&mut self, now: u64) {
         let limits = self.settings.grid.limits;
 
@@ -206,17 +201,21 @@ impl App {
         };
         let view = View { visible, ahead };
 
-        if size != thumbs.size {
-            thumbs.reset();
+        let retained_bytes = if size == thumbs.size {
+            0
+        } else {
+            thumbs.suspend();
             thumbs.size = size;
-        }
+
+            // Keep the old renditions paintable until their replacements arrive.
+            thumbs.tiles.retained_bytes()
+        };
 
         if thumbs.view.as_ref() == Some(&view) {
             return;
         }
 
         let count = 2 * (view.visible.len() + view.ahead.len());
-        let bytes = (count * size.0 * size.1 * 4).min(MAX_MEMORY);
         thumbs.jobs.clear();
         let mut pending_wanted = false;
         let generation = thumbs.generation.load(Ordering::Relaxed);
@@ -238,13 +237,16 @@ impl App {
                     .is_some_and(|job| job.id == id && job.generation == generation)
                 {
                     pending_wanted = true;
-                } else if !thumbs.tiles.touch(id) {
+                } else if !thumbs.tiles.touch(id)
+                    || thumbs.tiles.get(id).is_some_and(|tile| tile.size != size)
+                {
                     thumbs.jobs.push_back((id, priority));
                 }
             }
         }
 
-        thumbs.tiles.resize(count, bytes);
+        let bytes = (count * size.0 * size.1 * 4).min(MAX_MEMORY);
+        thumbs.tiles.resize(count, bytes.max(retained_bytes));
 
         if !pending_wanted {
             thumbs.cancel_pending();

@@ -325,7 +325,7 @@ def files(desktop):
         config.write_text(options + theme)
         trace(b"files-config-reloaded")
         install_mime_apps(desktop)
-        inspect_zoom(desktop)
+        inspect_zoom(desktop, listed)
         inspect_grid_pitch(desktop, listed)
         inspect_caption(desktop, listed)
         inspect_details(desktop, target, listed, open_row)

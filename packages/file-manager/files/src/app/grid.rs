@@ -146,6 +146,11 @@ fn quantity(value: &str, suffix: &str, output: &mut u64) -> bool {
 }
 
 impl App {
+    pub fn reset_thumbnails(&mut self) {
+        self.thumbnails.reset();
+        self.damage.add(self.layout.list.area());
+    }
+
     pub fn set_grid(&mut self, active: bool) {
         if self.settings.grid.active != active {
             self.settings.grid.active = active;
@@ -189,7 +194,6 @@ impl App {
         self.input.scroll_rest = 0.0;
         let (x, y) = self.input.position();
         self.list.hovered = self.list.hit(self.layout, x, y);
-        self.reset_thumbnails();
         self.damage.add(previous.area().union(viewport.area()));
     }
 

@@ -318,7 +318,7 @@ renderers must suppress the stripe energy inside each surface.
 | Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-trash |
 | Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-trash |
 | Files restart restores the clicked Grid view and both zoom levels. First write saves sort and hidden files in a sparse local file and preserves the managed source. | files-trash |
-| Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
+| Grid row and column pitch at all four zoom levels, item selection pixels, and cached previews on the first zoom and reset frames at 1.15 | files-trash |
 | Grid artwork clearance above one- and two-line AppImage captions on hover, press and selection at two zoom levels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels, parent segment cursor, press, canceled release and activation, and path field text cursor at 1.15 | files-trash |
