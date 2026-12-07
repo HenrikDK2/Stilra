@@ -31,9 +31,9 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Agents
 
-- Route “fix bugs” and “fix issues” to the desktop issue reviewer. Find the current assignee at dispatch or start an Astra medium reviewer. Generic requests cover the whole DE; named symptoms narrow scope. Include [issue review](issue-review.md) in every bug, correctness or security brief.
+- Route bug reports to the desktop issue reviewer. Find the current assignee or start a reviewer. Generic requests cover the whole DE; named symptoms narrow scope. Include [issue review](issue-review.md) in every bug, correctness or security brief.
 - Document roles and dispatch rules. Keep agent IDs and session-specific assignments in runtime coordination.
-- Honor requested model and reasoning. Defaults are full-access Codex, medium, `gpt-6.2-sol` for code and `gpt-6.2-astra` for desktop security. Ask before substituting.
+- Use only `gpt-6.2-sol` for every delegated agent, including reviewers and resumed agents. Use full-access Codex with medium reasoning by default.
 - For new or resumed Sol agents, check the worktree’s `.codex/config.toml` against main before launch, including branches cut from other agents. Sync stale settings first.
 - At dispatch, resolve the lead’s local merge branch with `git symbolic-ref HEAD` and record its tip in the brief. Pass the full `refs/heads/…` as `create_workspace.baseBranch`. Verify the new worktree’s HEAD equals the current local tip before `create_agent`; correct stale worktrees first.
 - Pass the verified workspaceId to `create_agent` and set `notifyOnFinish: false` on creates and sends. Reserve physical cores 0 and 1, including all SMT siblings, for the owner. Constrain Paseo and its agent scopes at launch. Check effective CPU masks after restart and queue work on remaining cores.
