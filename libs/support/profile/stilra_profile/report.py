@@ -11,12 +11,12 @@ from .compare import frame_metrics
 from .evidence import coverage, exit_evidence, sidecars
 from .perf import hot_functions
 from . import phases
-from .resources import summarize_resources
+from .resources import summarize_resources, write_service_evidence
 from .trace import merge
 
 # Each registration supplies required compositor event kinds and a callback
 # taking (directory, events_by_kind, capture, session, coverage, frames).
-ANALYZERS = ()
+ANALYZERS = (((), write_service_evidence),)
 
 
 def jsonl(path):
@@ -312,7 +312,9 @@ def report(directory, *, runtime=None):
     )
     data["findings"].extend(gpu_clients.clock_findings(data["gpu_clocks"], clocks))
     data["frame_misses"] = frame_misses.summary(frames)
-    data["memory"] = memory.summarize(samples, events.get("memory", ()), data["surfaces"])
+    data["memory"] = memory.summarize(
+        samples, events.get("memory", ()), data["surfaces"], idle_periods=data["idle"]["periods"]
+    )
 
     for _, analyze in ANALYZERS:
         analyze(directory, events["analyzer_events"], capture, data["session"], sources, frames)
