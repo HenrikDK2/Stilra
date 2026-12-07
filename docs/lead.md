@@ -26,7 +26,8 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Agents
 
-- “Send an agent to fix bugs” or “fix issues” means resume the desktop issue-review agent (`b12716e0-acec-4098-84e0-5a12fa689ecc`). If unavailable, assign its successor on Astra medium. A generic request covers the whole DE; a named symptom narrows scope. Include [issue review](issue-review.md) in every bug, correctness or security brief.
+- Route “fix bugs” and “fix issues” to the desktop issue reviewer. Find the current assignee at dispatch or start an Astra medium reviewer. Generic requests cover the whole DE; named symptoms narrow scope. Include [issue review](issue-review.md) in every bug, correctness or security brief.
+- Document roles and dispatch rules. Keep agent IDs and session-specific assignments in runtime coordination.
 - Honor requested model and reasoning. Defaults are full-access Codex, medium, `gpt-6.2-sol` for code and `gpt-6.2-astra` for desktop security. Ask before substituting.
 - For new or resumed Sol agents, check the worktree’s `.codex/config.toml` against main before launch, including branches cut from other agents. Sync stale settings first.
 - Batch `create_workspace` from main, then `create_agent` with its workspaceId. Set `notifyOnFinish: false` on creates and sends. Assign CPU pairs 1,9 through 7,15. At startup or Paseo restart check `taskset -pc <pid>`; restore app.slice affinity with `taskset -a -c -p 1-7,9-15 <pid>`.
