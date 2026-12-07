@@ -52,7 +52,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
-- Awaiting revision: Shift+Tab must blur the entire desktop, including the fixed panel, and fade all background layers together. Keep the centered overview sharp. Owner rejected the clear panel in `/tmp/workspace-switch-preview-mockup/shift-tab-centered-overview.mp4`.
+- Awaiting revision: Shift+Tab fades the entire desktop, including the panel, from sharp to blurred on entry and back on exit. Early release or cancel reverses from the current blur strength. Keep the centered overview sharp. Show both transitions at normal speed.
 - Awaiting revision: screenshot capture must open with the complete existing annotation toolbar, Copy and Save split button alongside Region, Window, Fullscreen and capture settings. Multiple rows are welcome. Owner rejected the separate Edit step in `/tmp/stilra-shot/screenshot-redesign-review.html`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
