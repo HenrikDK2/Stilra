@@ -24,7 +24,7 @@ Prefix `nix develop -c`.
 
 - Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
 - Normal English in code, comments, commits, docs and user-facing strings.
-- Message the lead privately only for review, owner decisions or completion. Send one line: `Awaiting owner approval. <artifact>`, review verdict plus required fix and evidence path, or blocker plus decision needed. For completed changes run `just handoff-ready` after gates and trailers; it delivers its line to the lead. Resend that line only when it prints `Lead delivery failed`. Message agents by Paseo agent ID through Paseo `send_agent_prompt`; Claude `SendMessage` cannot reach other providers. Put supporting detail in the artifact or commit. Coordinate paths and slots directly with their owners. Only the lead contacts the owner or uses user-input tools.
+- Message the lead privately only for review, owner decisions or completion. Send one line: `Awaiting owner approval. <artifact>`, review verdict naming the reviewed SHA plus required fix and evidence path, or blocker plus decision needed. For completed changes run `just handoff-ready` after gates and trailers; it delivers its line to the lead. Resend that line only when it prints `Lead delivery failed`. Message agents by Paseo agent ID through Paseo `send_agent_prompt`; Claude `SendMessage` cannot reach other providers. Put supporting detail in the artifact or commit. Coordinate paths and slots directly with their owners. Only the lead contacts the owner or uses user-input tools.
 
 ## Rules
 
@@ -82,7 +82,7 @@ Default 60 calls per slice: 40 planning/review, 10 edits/handoff, 10 verificatio
 2. Write: whole slice in one pass, journey steps and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: use `just review`. Walk each requested interaction through the diff and its assertion before running the gate. Check callers, event order, error and teardown paths, code style and performance. Derive test inputs from the fixture’s actual state, geometry and readiness. Fix omissions in this pass.
 4. Verify with `just lint` and touched journeys in one dev shell per round. Reproduce bugs on base first. After failure, inspect the first unexpected event or frame; distinguish a product defect from a faulty probe or environment. Before rerunning, identify the evidence for the correction and the result it should change. Rerun affected checks until green, preserving visible assertions and required coverage. Escalate only external blockers, scope decisions or unclear intent.
-5. Commit, rebase, hand off with SHA.
+5. Resolve each required review item, or state in the commit why it remains open. Commit, rebase, hand off with SHA.
 Record call counts, verification runs and wall time with results.
 
 ## Tokens
