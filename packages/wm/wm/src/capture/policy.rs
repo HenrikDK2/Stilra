@@ -74,20 +74,21 @@ impl Origin {
         let pid = stilra_sys::peercred::peer_credentials(stream)
             .ok()
             .map(|peer| peer.pid);
-        let exe = pid
-            .and_then(|pid| fs::read_link(format!("/proc/{pid}/exe")).ok())
-            .map(|path| path.to_string_lossy().into_owned())
+        let path = pid.and_then(|pid| fs::read_link(format!("/proc/{pid}/exe")).ok());
+        let invalid = path.as_ref().is_some_and(|path| path.to_str().is_none());
+        let exe = path
+            .and_then(|path| path.into_os_string().into_string().ok())
             .unwrap_or_default();
 
         Self {
             pid,
             process_start_ticks: pid.and_then(crate::profile::surfaces::owner_start_ticks),
-            list_hidden: policy.mode(&exe) == Direct::Deny,
+            list_hidden: invalid || policy.mode(&exe) == Direct::Deny,
             trusted: false,
             panel: false,
             exe,
             allowed: AtomicBool::new(false),
-            denied: AtomicBool::new(false),
+            denied: AtomicBool::new(invalid),
             gone: AtomicBool::new(false),
             sandbox: None,
         }
@@ -254,7 +255,10 @@ impl Policy {
 
     /// Remember `exe` as always allowed; the answer still applies if the file cannot be written.
     pub(crate) fn save(&mut self, exe: &str) {
-        if exe.is_empty() || self.saved.iter().any(|saved| saved == exe) {
+        if exe.is_empty()
+            || exe.contains(['\n', '\r'])
+            || self.saved.iter().any(|saved| saved == exe)
+        {
             return;
         }
 

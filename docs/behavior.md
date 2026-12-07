@@ -84,6 +84,7 @@ Top level:
 - Press and release reach each matching client's keyboards once; releases follow the press recipients through focus and modifier changes; unmap releases held keys.
 - Deliberate protocol stretch: unfocused keyboards receive modifiers and key without enter or leave. Without an `app` rule, only the focused client receives keys.
 - `share-direct = ask|allow|deny`: overrides `screenshare.direct` for direct capture clients. For this key the label matches the client's executable basename (`/proc/<pid>/exe`, e.g. `app obs`), not its app id. Precedence: `share-direct`, then a saved `always` answer, then `screenshare.direct`.
+- Direct capture denies executable paths that cannot be represented as UTF-8. An approval for a path containing a carriage return or newline applies to the current request only when the user chooses Always.
 - `share-dmabuf = yes`: portal sessions of this frontend app id are also offered DmaBuf (udmabuf) buffers. Default `no`: MemFd only.
 
 Tooling:
