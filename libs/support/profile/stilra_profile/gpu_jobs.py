@@ -166,10 +166,10 @@ def write_evidence(directory, events, capture, session, loss, *, producers=None)
     compositor_pid = capture.get("wm_pid")
 
     if start_ticks is None and producers:
-        identity = producers.get("wm.trace.json")
+        identity = producers.get("wm.trace.json", {})
 
-        if identity and identity[0] == compositor_pid:
-            start_ticks = identity[1]
+        if identity.get("pid") == compositor_pid:
+            start_ticks = identity.get("process_start_ticks")
 
     if start_ticks and compositor_pid:
         for row in jobs(events):

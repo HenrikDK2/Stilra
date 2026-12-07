@@ -78,8 +78,13 @@ with a timeline semaphore and records the host signal call bounds.
 these compositor events and writes `gpu.evidence.json`. Evidence kinds use the
 same event names. Associations use `submit_id`, `frame_id` and the owning
 process generation. If `capture.process_start_ticks` is absent, the writer
-uses the `producers["wm.trace.json"]` PID and start-ticks pair for the matching
-`capture.wm_pid`. Submit records expose `args.submit_site_id`,
+uses `producers["wm.trace.json"]["process_start_ticks"]` when the producer's
+`pid` matches `capture.wm_pid`. The collector registers
+`gpu_clients.analyze(directory, events, capture, session, coverage, frames)`
+with `gpu_clients.KINDS` and supplies the compositor's loss counts in
+`coverage["wm.trace.json"]["loss"]`.
+
+Submit records expose `args.submit_site_id`,
 `args.submit_site`, `args.dependency_count` and
 `args.submit_to_gpu_start_ns` and `args.submit_to_gpu_start_uncertainty_ns`
 when calibrated. Queue start refers to the first recorded device timestamp.

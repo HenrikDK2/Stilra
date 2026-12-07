@@ -31,6 +31,12 @@ SETUP = {
 WARN = ("readback", "full-upload", "cpu-conversion")
 
 
+def analyze(directory, events, capture, session, coverage, _frames):
+    rows = (event for kind in sorted(KINDS) for event in events.get(kind, ()))
+    loss = coverage.get("wm.trace.json", {}).get("loss", {})
+    write_evidence(directory, rows, capture, session, loss)
+
+
 def gpu_pass(event):
     return (
         event["name"].startswith("gpu-")

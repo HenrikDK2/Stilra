@@ -25,6 +25,7 @@ import greeter_cases
 import panel_cases
 import polkit_cases
 from profile_case import terminal_profile
+import profile_gpu
 import shell_cases
 
 
@@ -207,6 +208,10 @@ def terminal(desktop):
         apps.terminal(desktop)
 
 
+def gpu_profile(desktop):
+    profile_gpu.verify(desktop)
+
+
 def browser(desktop):
     apps.browser(desktop)
 
@@ -239,6 +244,7 @@ CASES = {
     "greeter-login": greeter_login,
     "wallpaper": wallpaper,
     "terminal": terminal,
+    "profile-gpu": gpu_profile,
     "files-trash": files_trash,
     "windows": windows,
     "firefox": browser,

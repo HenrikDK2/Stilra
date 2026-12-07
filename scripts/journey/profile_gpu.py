@@ -50,35 +50,40 @@ def verify(desktop):
     renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
     assert data["session"]["outputs"][0]["scale"] == 1.15, data["session"]
 
-    sidecar = directory / "gpu.evidence.json"
-
-    if data["capture"].get("capture_id") or sidecar.exists():
-        evidence = json.loads(sidecar.read_text())
-        assert evidence["coverage"]["driver_shader_cache"]["status"] == "unavailable", evidence
-
-        if renderer == "software":
-            assert not evidence["records"], evidence
-            assert all(row["status"] == "unavailable" for row in evidence["coverage"].values())
-
-        capabilities = {
-            "heap_budget": ("gpu-job-memory", None),
-            "fence_signal": ("gpu-job-fence", "arg1"),
-            "dependency_signal": ("gpu-job-dependency", "arg2"),
-        }
-
-        for capability, (kind, signal) in capabilities.items():
-            available = any(
-                event["name"] == kind and (signal is None or event["args"][signal])
-                for event in trace
-            )
-            status = evidence["coverage"][capability]["status"]
-            assert status == ("partial" if available else "unavailable"), evidence
+    evidence = json.loads((directory / "gpu.evidence.json").read_text())
+    index = data["evidence"]
+    assert any(row["file"] == "gpu.evidence.json" for row in index["accepted"]), index
+    assert evidence["coverage"]["driver_shader_cache"]["status"] == "unavailable", evidence
 
     if renderer == "software":
+        assert not evidence["records"], evidence
+        assert all(row["status"] == "unavailable" for row in evidence["coverage"].values())
         assert not jobs and not data["gpu_passes"], jobs
         assert not any(event["name"].startswith("gpu-job-") for event in trace)
 
         return
+
+    capabilities = {
+        "heap_budget": ("gpu-job-memory", None),
+        "fence_signal": ("gpu-job-fence", "arg1"),
+        "dependency_signal": ("gpu-job-dependency", "arg2"),
+    }
+
+    for capability, (kind, signal) in capabilities.items():
+        available = any(
+            event["name"] == kind and (signal is None or event["args"][signal]) for event in trace
+        )
+        status = evidence["coverage"][capability]["status"]
+        assert status == ("partial" if available else "unavailable"), evidence
+
+    capture = data["capture"]
+    assert capture["process_start_ticks"] > 0, capture
+    assert evidence["records"]
+    assert all(
+        row["pid"] == capture["wm_pid"]
+        and row["process_start_ticks"] == capture["process_start_ticks"]
+        for row in evidence["records"]
+    )
 
     stages = (
         "gpu-job-submit-delay",
@@ -92,6 +97,12 @@ def verify(desktop):
         assert row["submit_id"] is not None, row
         assert row["args"]["submit_site"].endswith("hdr::submit (SDR)"), row
         assert row["duration_ns"] > 0, row
+        assert any(
+            record["kind"] == row["kind"]
+            and record["submit_id"] == row["submit_id"]
+            and record["args"] == row["args"]
+            for record in evidence["records"]
+        ), row
 
     assert jobs["gpu-job-submit-delay"]["duration_ns"] >= 2_000_000, jobs
     dependency = jobs["gpu-job-test-dependency"]
