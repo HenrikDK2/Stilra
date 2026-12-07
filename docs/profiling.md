@@ -4,7 +4,23 @@ From a terminal inside the Stilra session, run `stilra-profile record 30s`.
 Reproduce the slow interaction while it records, and leave the desktop idle
 briefly if idle cost matters. To control the capture manually, use
 `stilra-profile start`, `stilra-profile status`, and `stilra-profile stop`.
-Use `--no-perf` on `record` or `start` to skip call-stack sampling.
+Use `--perf` on `record` or `start` to opt in to deep call-stack sampling.
+
+`stilra-profile scenario --workload NAME` guides a five-phase capture and
+writes a combined report. Add `--step` to end each phase with Enter. Give
+both captures the same workload label and repeat the same interactions.
+`record` and `start` also accept `--workload NAME`.
+
+`stilra-profile diff BASELINE CANDIDATE` emits paired p99 frame-time deltas
+and miss counts as JSON. `stilra-profile gate BASELINE CANDIDATE` exits 0
+for a clean pair, 1 for a regression and 2 for invalid evidence. The
+default limit is a 5% increase, with at least 100 timed frames per compared
+output. Override these with `--max-regression-percent` and `--min-frames`.
+Compare captures on the same boot, renderer, output geometry and scale,
+refresh rate, configuration and capture mode, with comparable durations.
+Build IDs may differ. Diff exits 2 for invalid evidence and 0 for valid
+pairs, including regressions. Rebuild saved reports before comparing them
+if the raw artifacts changed.
 
 Give the lead the directory printed after recording. It is under
 `$XDG_STATE_HOME/stilra/profiles/` (default `~/.local/state/stilra/profiles/`).
@@ -14,6 +30,10 @@ configuration paths and perf symbols. Review it before sharing.
 - Read `report.md` for ranked findings, deadline causes, stage and latency
   percentiles, worst frames, process costs and idle sources.
 - Use `report.json` for full lists and distributions, including sample counts.
+- Read `collector.evidence.json` for versioned coverage. A clock mismatch,
+  overwritten events, exhausted lanes or a shorter recording window can
+  make timing comparisons invalid. F12 still saves observed findings and
+  coverage with optional capabilities absent.
 - Open `trace.json` in [Perfetto UI](https://ui.perfetto.dev).
   Perfetto Trace Processor also reads the Chrome Trace Event JSON.
 - Keep the raw `wm.trace.json`, component traces, `frames.jsonl`,
@@ -39,7 +59,8 @@ configuration paths and perf symbols. Review it before sharing.
   `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.profile` snapshots retained events while
   recording continues. Starting a new capture clears its history.
   `overwritten_events` counts older events replaced in each ring.
-  `dropped_events` counts other producer losses.
+  `dropped_events` counts attempts rejected when producer lanes were exhausted.
+  The coverage window and loss counts are exported with snapshot copy time.
 - Presentation cadence compares observed distinct presentations per second
   with configured refresh. After overwrite, the report also estimates the
   rate across the retained main-loop tail. KMS poll spans report time with no

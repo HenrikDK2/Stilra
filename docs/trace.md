@@ -2,6 +2,48 @@
 
 For component logs and crash reports, see [Diagnostics](behavior.md#diagnostics).
 
+## Profiler evidence v1
+
+Each producer or offline analyzer owns a separate `<source>.evidence.json` in the capture directory. The JSON object contains `schema_version: 1`, `capture_id` (opaque capture identifier), `boot_id` (Linux boot UUID), `clock_domain: "linux-clock-monotonic"`, `source` (stable producer or analyzer name), `coverage` (map keyed by capability), and `records` (array). Offline analyzers copy the capture and clock identity from their inputs and write their own sidecars. Chrome exports remain visualization artifacts.
+
+| Record field | Meaning |
+| --- | --- |
+| `kind` | Stable record name. Kind-specific fields live in `args`. |
+| `timestamp_ns`, `duration_ns` | Integer monotonic start and optional interval length, in nanoseconds. |
+| `uncertainty_ns` | Conservative absolute error bound for each endpoint. Zero denotes a native clock reading. Missing means unknown. |
+| `pid`, `process_start_ticks` | Linux PID in the collector namespace and field 22 of `/proc/PID/stat` in clock ticks. Both required for process joins. |
+| `tid`, `thread_start_ticks` | Linux TID and optional field 22 of `/proc/PID/task/TID/stat`. Use both for joins across thread lifetimes. |
+| `output_id`, `frame_id`, `input_id` | Compositor output generation, frame sequence within that output, input sequence within the compositor generation. |
+| `submit_id`, `allocation_id` | Submit or allocation lifetime sequence within the owning process generation. |
+
+Correlation IDs are unsigned 64-bit integers. Within their scope they must never be reused during a capture. Cross-process records carry the original owner's keys and name its process generation in `args.owner_pid` and `args.owner_process_start_ticks`. Missing or null fields mean unknown or inapplicable. Zero remains a valid ID. Synthetic Chrome thread lanes are distinct from Linux TIDs.
+
+Coverage entries contain `status` (`complete`, `partial`, `unavailable`), `reason` for incomplete coverage, and `loss` with integer counts `dropped`, `overwritten`, and `lane_exhausted`. Optional `start_ns` (inclusive) and `end_ns` (exclusive) bound the covered window. Missing bounds mean unknown. Counts describe loss affecting that window. Zero requires evidence that no loss occurred or the mechanism is inapplicable. Unknown counts are null or absent. Absence of an event supports a negative outcome only inside a covered window with complete coverage and all loss counts zero.
+
+Convert GPU and external timestamps only with a measured clock mapping and error bound. Leave uncalibrated source ticks in `args` and omit the monotonic timestamp. Join only matching capture, boot and clock identities. Infer order only when the endpoint uncertainty intervals do not overlap.
+
+Version 1 changes are additive. Readers ignore unknown fields and record kinds. Existing names, types, units, scopes and meanings remain stable. Incompatible changes require a new version. Unsupported versions and mismatched identities invalidate dependent evidence.
+
+### Process exit tails
+
+`stilra_trace::profile::flush_on_exit(component)` returns a guard that flushes the active process ring on normal exit. Use it on the process's profile control thread. The guard writes to `$XDG_RUNTIME_DIR/stilra/profile/exit/<component>-<pid>-<process_start_ticks>.trace`. The spool holds up to 64 tails, each with up to 512 records and 128-byte event names. An exit tail uses the v1 envelope with `capture_id: null` until bound by the collector. It also carries top-level `pid`, `process_start_ticks` and monotonic `exit_ns`. Eviction can remove a whole process tail. Treat the spool as partial evidence of which processes exited.
+
+Timed and rolling captures bind same-boot tails within the requested interval, trim records outside it, and publish them as sidecars. When a live export and an exit tail carry the same PID and start ticks, the live export takes precedence. Captures keep copies, so offline analysis does not depend on spool retention.
+
+## Seams
+
+The collector writes `capture.json` with `capture_id`, `boot_id`, `clock_domain`
+and `schema_version`, plus `wm_pid` and `process_start_ticks` from the compositor export. Chrome
+exports carry `processId`, `processStartTicks` and a `profile` object with
+clock provenance, window endpoints, lane exhaustion and snapshot copy time.
+
+Register offline analyzers in `stilra_profile.report.ANALYZERS` with their
+required compositor event kinds and a callback accepting the directory,
+grouped events, capture, session, native coverage and decoded frames.
+Write each analyzer's sidecar before the report indexes the evidence.
+
+## Legacy event stream
+
 `wm --trace <file>` buffers events and writes them on exit: `<CLOCK_MONOTONIC ns> <event> <arg>` per line.
 
 | Event | Arg | When |

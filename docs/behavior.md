@@ -734,7 +734,10 @@ retained history.
 
 On the running desktop, `stilra-profile record 30s` captures in-process spans
 and Linux resource samples. `start`, `status`, and `stop` control an open-ended
-recording, and `report DIR` re-analyzes a saved recording offline. See
+recording, and `report DIR` re-analyzes a saved recording offline. `scenario`
+captures guided phases and writes their report in one command. `diff` compares
+paired captures, and `gate` distinguishes regressions from invalid evidence.
+Deep call-stack sampling requires `--perf`. See
 [profiling](profiling.md) for capture and interpretation.
 
 ## Trace contract

@@ -1,7 +1,9 @@
 //! Bounded process profiling on the same monotonic clock as legacy traces.
 
 mod chrome;
+pub mod contract;
 mod control;
+mod exit;
 mod recorder;
 
 pub use chrome::json_string;
@@ -43,6 +45,7 @@ pub fn memory(name: &'static str, bytes: usize, id: u32, (width, height): (i32, 
 }
 
 pub use control::{Endpoint, forward_components};
+pub use exit::{FlushOnExit, flush_on_exit};
 pub use recorder::{
     Snapshot, enabled, register_control_thread, snapshot, snapshot_since, start, stop,
 };

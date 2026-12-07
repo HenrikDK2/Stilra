@@ -9,6 +9,7 @@ from threading import Event
 import time
 
 from .gpu_state import GpuState, INTERVAL_NS
+from .evidence import identity
 from .metadata import build_metadata
 from .proc import Sampler, TICKS
 from .record import SAMPLE_NS, sample
@@ -71,10 +72,14 @@ class Capture:
         endpoints = self.session.components()
         self.session.request(f"dump {self.directory}")
         metadata = {
+            **identity(),
             "wm_pid": self.pid,
             "wayland_display": self.session.display,
             "os_release": os.uname().release,
             "duration_ns": elapsed,
+            "start_mono_ns": self.started_ns,
+            "mode": "sandbox",
+            "deep_perf": False,
             "collector_cpu_ns": cpu_ns,
             "collector_cpu_percent": 100 * cpu_ns / elapsed,
             "clock_ticks": TICKS,
@@ -83,4 +88,4 @@ class Capture:
             "missing_component_dumps": self.session.finish_components(endpoints, self.directory),
         }
         (self.directory / "capture.json").write_text(json.dumps(metadata, indent=2) + "\n")
-        report(self.directory)
+        report(self.directory, runtime=self.session.runtime)

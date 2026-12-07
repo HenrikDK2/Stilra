@@ -1,12 +1,14 @@
 """Record or analyze a Stilra desktop profile."""
 
 import argparse
+import json
 import math
 from pathlib import Path
 import subprocess
 import sys
 
 from stilra_profile.record import record
+from stilra_profile.compare import compare
 from stilra_profile.report import report
 from stilra_profile.rolling import bisect, flight_recorder, scenario, scenario_report
 from stilra_profile.session import Session
@@ -24,31 +26,67 @@ def duration(value):
     return seconds
 
 
+def capture_options(parser):
+    perf = parser.add_mutually_exclusive_group()
+    perf.add_argument("--perf", action="store_true")
+    perf.add_argument("--no-perf", dest="perf", action="store_false")
+    parser.set_defaults(perf=False)
+    parser.add_argument("--workload")
+
+
 def main():
     if sys.argv[1:2] == ["_rolling"]:
         flight_recorder(Session(), sys.argv[2], int(sys.argv[3]))
         return 0
 
     if sys.argv[1:2] == ["_worker"]:
-        record(Session(), None, ready=True, perf="--no-perf" not in sys.argv[2:])
+        worker = argparse.ArgumentParser()
+        capture_options(worker)
+        options = worker.parse_args(sys.argv[2:])
+        record(Session(), None, ready=True, perf=options.perf, workload=options.workload)
         return 0
 
     parser = argparse.ArgumentParser(prog="stilra-profile", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     timed = commands.add_parser("record")
     timed.add_argument("duration", type=duration)
-    timed.add_argument("--no-perf", action="store_true")
-    start = commands.add_parser("start")
-    start.add_argument("--no-perf", action="store_true")
+    capture_options(timed)
+    capture_options(commands.add_parser("start"))
     commands.add_parser("stop")
     commands.add_parser("status")
 
-    for name in ("scenario", "bisect"):
-        commands.add_parser(name).add_argument("--step", action="store_true")
+    guided = commands.add_parser("scenario")
+    guided.add_argument("--step", action="store_true")
+    guided.add_argument("--workload")
+    commands.add_parser("bisect").add_argument("--step", action="store_true")
 
     offline = commands.add_parser("report")
     offline.add_argument("directory", type=Path)
+
+    for name in ("diff", "gate"):
+        paired = commands.add_parser(name)
+        paired.add_argument("baseline", type=Path)
+        paired.add_argument("candidate", type=Path)
+        paired.add_argument("--max-regression-percent", type=float, default=5)
+        paired.add_argument("--min-frames", type=int, default=100)
+
     args = parser.parse_args()
+
+    if args.command in ("diff", "gate"):
+        limit = args.max_regression_percent
+
+        if not math.isfinite(limit) or limit < 0 or args.min_frames < 1:
+            parser.error(
+                "comparison limits must be finite and nonnegative, with at least one frame"
+            )
+
+        result = compare(args.baseline, args.candidate, args.min_frames, limit)
+        print(json.dumps(result, indent=2, allow_nan=False))
+
+        if result["status"] == "invalid":
+            return 2
+
+        return int(args.command == "gate" and result["status"] == "regression")
 
     if args.command == "report":
         if (args.directory / "scenario.json").exists():
@@ -63,16 +101,19 @@ def main():
 
     match args.command:
         case "scenario":
-            print(scenario(session, args.step))
+            print(scenario(session, args.step, args.workload))
         case "bisect":
             print(bisect(session, args.step))
         case "record":
-            print(record(session, args.duration, perf=not args.no_perf))
+            print(record(session, args.duration, perf=args.perf, workload=args.workload))
         case "start":
             argv = [sys.executable, __file__, "_worker"]
 
-            if args.no_perf:
-                argv.append("--no-perf")
+            if args.perf:
+                argv.append("--perf")
+
+            if args.workload is not None:
+                argv.extend(("--workload", args.workload))
 
             child = subprocess.Popen(
                 argv,

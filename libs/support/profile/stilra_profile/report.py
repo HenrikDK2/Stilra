@@ -7,10 +7,16 @@ from tempfile import NamedTemporaryFile
 from . import frame_misses, gpu_clients, memory, repaint
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
+from .compare import frame_metrics
+from .evidence import coverage, exit_evidence, sidecars
 from .perf import hot_functions
 from . import phases
 from .resources import summarize_resources
 from .trace import merge
+
+# Each registration supplies required compositor event kinds and a callback
+# taking (directory, events_by_kind, capture, session, coverage, frames).
+ANALYZERS = ()
 
 
 def jsonl(path):
@@ -140,7 +146,12 @@ def markdown(data):
         *[f"- {row['evidence']}" for row in data["findings"][:12]],
     ]
 
-    if not data["findings"]:
+    frame_coverage = data["coverage"]["frames"]
+
+    if frame_coverage["status"] != "complete":
+        lines.append(f"- Frame evidence {frame_coverage['status']}: {frame_coverage['reason']}.")
+
+    if not data["findings"] and frame_coverage["status"] == "complete":
         lines.append("No classified deadline misses or dominant compose stages were observed.")
 
     if trigger := capture.get("trigger"):
@@ -151,7 +162,7 @@ def markdown(data):
             f"- Trace dropped {loss} events. Frame and latency coverage may be incomplete."
         )
 
-    if overwritten := data["overwritten_events"].get("wm.trace.json", 0):
+    if overwritten := data["overwritten_events"].get("wm.trace.json"):
         lines.append(
             f"- Compositor ring overwrote {overwritten:,} events. Rates cover retained presents."
         )
@@ -224,7 +235,7 @@ def markdown(data):
     return "\n".join(" ".join(line.splitlines()) for line in lines) + "\n"
 
 
-def report(directory):
+def report(directory, *, runtime=None):
     """Create viewable artifacts from an existing recording. Return the report data."""
     samples = jsonl(directory / "samples.jsonl")
     frames = jsonl(directory / "frames.jsonl")
@@ -232,9 +243,32 @@ def report(directory):
     session_file = directory / "session.json"
     session = json.loads(session_file.read_text()) if session_file.exists() else {}
     ticks = capture["clock_ticks"]
-    dropped, overwritten, applied, events = atomic(
-        directory, "trace.json", lambda path: merge(directory, samples, ticks, path)
+    kinds = {kind for names, _ in ANALYZERS for kind in names}
+    dropped, overwritten, applied, events, producers = atomic(
+        directory, "trace.json", lambda path: merge(directory, samples, ticks, path, capture, kinds)
     )
+    producer = producers.get("wm.trace.json", {})
+    capture["process_start_ticks"] = producer.get("process_start_ticks")
+    sources = coverage(capture, producers, dropped, overwritten, samples, directory)
+
+    if runtime is not None:
+        atomic(
+            directory,
+            "capture.json",
+            lambda path: path.write_text(json.dumps(capture, indent=2) + "\n"),
+        )
+
+    if runtime is not None and capture.get("boot_id"):
+        live = {(row["pid"], row["process_start_ticks"]) for row in producers.values()}
+
+        for name, tail in exit_evidence(runtime, capture, live):
+            atomic(directory, name, lambda path: path.write_text(json.dumps(tail) + "\n"))
+
+    if sources["frames"]["status"] == "unavailable":
+        frames = []
+
+    begin = capture.get("start_mono_ns", 0)
+    end = begin + capture["duration_ns"]
     repaint_events = events.get("repaint", ())
     repaint.evidence(repaint_events, frames)
     data = {
@@ -246,6 +280,11 @@ def report(directory):
             **session,
         },
         "capture": capture,
+        "coverage": sources,
+        "frame_outcome": "observed"
+        if sources["frames"]["status"] == "complete"
+        else "inconclusive",
+        "comparison_outputs": frame_metrics(frames, begin, end),
         "dropped_events": dropped,
         "overwritten_events": overwritten,
         "cadence": repaint.cadence(
@@ -274,6 +313,28 @@ def report(directory):
     data["findings"].extend(gpu_clients.clock_findings(data["gpu_clocks"], clocks))
     data["frame_misses"] = frame_misses.summary(frames)
     data["memory"] = memory.summarize(samples, events.get("memory", ()), data["surfaces"])
+
+    for _, analyze in ANALYZERS:
+        analyze(directory, events["analyzer_events"], capture, data["session"], sources, frames)
+
+    data["evidence"] = sidecars(directory, capture)
+
+    if capture.get("boot_id"):
+        manifest = {
+            **{
+                key: capture[key]
+                for key in ("schema_version", "capture_id", "boot_id", "clock_domain")
+            },
+            "source": "collector",
+            "coverage": sources,
+            "records": [{"kind": "frame-finding", "args": row} for row in data["findings"][:12]],
+        }
+        atomic(
+            directory,
+            "collector.evidence.json",
+            lambda path: path.write_text(json.dumps(manifest, allow_nan=False) + "\n"),
+        )
+
     atomic(directory, "report.md", lambda path: path.write_text(markdown(data)))
     atomic(
         directory,

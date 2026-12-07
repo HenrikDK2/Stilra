@@ -54,6 +54,11 @@ def table(rows, key, heading):
 
         timing = row["timing"]
         p99 = f"{timing['p99'] / 1e6:.2f}" if timing else "—"
-        lines.append(f"| {row[key]} | {row['frames']} | {row['misses']} | {p99} |")
+        observed = (
+            " (partial)"
+            if row.get("coverage", {}).get("status") in ("partial", "unavailable")
+            else ""
+        )
+        lines.append(f"| {row[key]}{observed} | {row['frames']} | {row['misses']} | {p99} |")
 
     return lines

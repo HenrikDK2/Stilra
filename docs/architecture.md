@@ -161,8 +161,13 @@ libs/                shared libraries
   support/
     log/             lib `stilra-log`: session marker, component diagnostics, app append files, rotation and crash reports
     trace/           lib `stilra-trace`: bench trace, per-thread profiling, Chrome export and profile control
+      src/profile/contract.rs  versioned profiler evidence fields
+      src/profile/exit.rs  bounded short-lived process exit spool
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
     profile/         Python stdlib profile library: live and sandbox capture, rolling dumps, guided capture, live bisect, procfs and AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
+      stilra_profile/contract.py  profiler evidence reader and coverage predicate
+      stilra_profile/compare.py  paired profile diff and gate
+      stilra_profile/evidence.py  capture identity and exit spool ingestion
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
@@ -221,6 +226,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [behavior.md](behavior.md): behavior and configuration
 - [Trace contract](trace.md): event names, payloads and timing
 - [Desktop profiling](profiling.md): capture and report guide
+- [Profiler gap audit](research/2026-12-07-profiler-gap-audit.md)
 - [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order
