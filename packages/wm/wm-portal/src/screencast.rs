@@ -160,6 +160,7 @@ impl ScreenCast {
             return services.bus.send(response(call, RESPONSE_OTHER, vec![]));
         };
 
+        stilra_app::profiling::milestone("service:portal-start", [session.ticket, 0, 0]);
         let mut pending = PendingStart {
             call: call.clone(),
             handle: handle.into(),

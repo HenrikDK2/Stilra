@@ -60,6 +60,7 @@ impl Stream {
 
                 // A cursor-only buffer is no picture: keepalive never resends it.
                 if !self.pointer.published(slot) {
+                    self.profile_published(slot);
                     self.last_published = Some(slot);
                     self.last_publish_ns = now_ns;
                 }
@@ -152,6 +153,7 @@ impl Stream {
             self.slots.published(slot, outcome.released());
 
             if !self.pointer.published(slot) {
+                self.profile_published(slot);
                 self.last_published = Some(slot);
                 self.last_publish_ns = now_ns;
             }

@@ -183,9 +183,15 @@ fn prepare_image(job: Job) -> Ready {
         )
     });
     let (width, height) = job.size;
-    let pixels = playlist.next(width, height, job.resume, |path, error| {
-        stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
-    });
+    let pixels = stilra_app::profiling::stage(
+        "service:wallpaper-prepare",
+        [job.generation, u64::from(job.id), 0],
+        || {
+            playlist.next(width, height, job.resume, |path, error| {
+                stilra_log::warn!("app", "wallpaper: {}: {error}", path.display());
+            })
+        },
+    );
 
     Ready {
         preparation_ns: monotonic_ns() - started,
@@ -233,5 +239,7 @@ fn main() {
 
     let options = stilra_app::usage_or_exit("wallpaper", options::USAGE, Options::parse());
 
-    stilra_app::command("wallpaper", || run(options));
+    stilra_app::command("wallpaper", || {
+        stilra_app::profiling::on_exit("wallpaper", || run(options))
+    });
 }

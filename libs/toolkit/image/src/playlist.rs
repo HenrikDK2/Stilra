@@ -139,7 +139,12 @@ impl Playlist {
         while !self.files.is_empty() {
             self.choose_index(resume.take());
             let path = &self.files[self.index];
-            let decoded = std::fs::read(path)
+            let bytes = {
+                let _read = stilra_trace::profile::span!("service:image-read");
+                std::fs::read(path)
+            };
+
+            let decoded = bytes
                 .map_err(|error| error.to_string())
                 .and_then(|bytes| crate::decode(&bytes).map_err(String::from));
 

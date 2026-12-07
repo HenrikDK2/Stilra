@@ -44,21 +44,47 @@ Write each analyzer's sidecar before the report indexes the evidence.
 
 ### Services and resources
 
-Component producer kinds use the `service:` prefix. The Chrome bridge carries
-`arg0` as `request_id`, `arg1` as `subject_id`, and `arg2` as `sequence`.
-Use the process generation and request ID together. For capture streams, the
-portal ticket becomes the compositor stream ID, and the frame sequence
-identifies work within that stream.
+Component records use raw numeric keys in `args.arg0` through `args.arg3`.
+Unspecified arguments are zero. Request keys are scoped to a process generation.
+Facade app spans carry the Linux thread ID in `arg3`, including in exit tails.
+The analyzer exposes that ID as `tid`. The image read span uses its recorder lane.
 
-| Kind | Request | Subject | Sequence |
-| --- | --- | --- | --- |
-| `service:wayland-connect` | — | — | — |
-| `service:panel-clock` | — | — | — |
-| `service:files-enumerate` | — | — | — |
-| `service:wallpaper-prepare` | generation | output | — |
-| `service:greeter-auth`, `service:lock-auth` | — | — | — |
-| `service:screenshot-queued`, `service:screenshot-encode`, `service:screenshot-write` | screenshot key | — | — |
-| `service:pipewire-connect`, `service:pipewire-bound`, `service:pipewire-deliver` | portal ticket | — | delivery sequence when present |
+| Kind | arg0 | arg1 | arg2 | arg3 |
+| --- | --- | --- | --- | --- |
+| `service:wayland-connect`, `service:panel-clock`, `service:image-read` | — | — | — | — |
+| `service:image-decode` (adapted wallpaper `decode` span) | input bytes | — | — | — |
+| `service:minute-clock-fire` | armed deadline in monotonic ns | — | — | — |
+| `service:files-submit` | request | priority | — | — |
+| `service:files-enumerate`, `service:files-stat`, `service:files-thumbnail` | request | — | — | — |
+| `service:wallpaper-prepare` | configuration generation | output | — | — |
+| `service:greeter-auth`, `service:lock-auth`, `service:overlay-show`, `service:overlay-menu-ready` | — | — | — | — |
+| `service:screenshot-queued`, `service:screenshot-encode`, `service:screenshot-write` | screenshot key | — | — | — |
+| `service:portal-start`, `service:portal-picker-result`, `service:pipewire-connect` | portal ticket | — | — | — |
+| `service:pipewire-bound` | portal ticket | PipeWire global ID | — | — |
+| `service:pipewire-buffer-ready`, `service:pipewire-published` | portal ticket | PTS in ns | frame sequence | slot |
+| `service:portal-name-state` | reply serial, or 0 for signal | — | — | — |
+| `service:portal-ensure` | — | — | — | — |
+| `service:capture-ready` | compositor stream ID | Wayland object ID | frame sequence | PTS in ns |
+| `service:portal-frame-ready` | portal ticket | Wayland object ID | frame sequence | PTS in ns |
+
+`services.analyze_services(records)` accepts contract records from one
+validated capture. `services.component_records(trace, component)` adapts one
+native-clock component Chrome export with recorded process generation.
+`args.trace_lane` identifies the recorder lane. It cannot be used as a Linux TID.
+Wallpaper prepare joins to reads and decodes on the same lane within the span.
+Startup joins `service:wayland-connect` to the earliest
+confirmed `surface-presented` by `args.owner_pid` and
+`args.owner_process_start_ticks`. Capture ready joins on object ID, sequence and
+PTS only when the pair is unique in the capture. Joined durations require known,
+nonoverlapping timestamp uncertainty bounds. A Files submit can be rejected
+and may therefore have no worker stage. PipeWire publication is evidence that
+the node supplied a buffer to its graph, with consumer use unmeasured.
+
+`resources.write_service_evidence(directory, events, capture, session, coverage, frames)`
+publishes `services.evidence.json` for the collector analyzer registry.
+`service-latency` records carry the joined records in `args.origin` and `args.target`.
+Their process is the origin and their output and frame identify the target.
+The latency is `duration_ns` from the origin's monotonic timestamp.
 
 `resources.summarize_resources(samples, frames, ticks)` keeps its existing
 signature. Process entries join by `pid` and `started` (process start ticks).

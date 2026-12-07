@@ -1,12 +1,14 @@
 """Best-effort Linux process counters, keyed by PID and start tick."""
 
 import os
+from collections import defaultdict, deque
 from pathlib import Path
 import time
 
 from .memory import mappings
 
 PROC = Path("/proc")
+POWERCAP = Path("/sys/devices/virtual/powercap")
 TICKS = os.sysconf("SC_CLK_TCK")
 STILRA = frozenset(
     "wm stilra-session panel files wallpaper wm-portal osd lock screenshot "
@@ -39,6 +41,8 @@ def counters(path):
     return {
         "name": stat[stat.index("(") + 1 : end],
         "parent_pid": int(fields[1]),
+        "minor_faults": int(fields[7]),
+        "major_faults": int(fields[9]),
         "utime": int(fields[11]),
         "stime": int(fields[12]),
         "started": int(fields[19]),
@@ -52,7 +56,8 @@ def fields(path):
 
 
 def number(text):
-    return int(text.split()[0]) if text and text.split()[0].isdigit() else None
+    words = text.split(maxsplit=1) if text else []
+    return int(words[0]) if words and words[0].isdigit() else None
 
 
 def thread(path):
@@ -66,11 +71,14 @@ def thread(path):
     stat.update(
         tid=int(path.name),
         runqueue_ns=int(sched[1]) if len(sched) >= 2 else None,
+        scheduled=int(sched[2]) if len(sched) >= 3 else None,
         voluntary=number(status.get("voluntary_ctxt_switches")),
         involuntary=number(status.get("nonvoluntary_ctxt_switches")),
     )
 
-    return stat
+    latest = counters(path)
+
+    return stat if latest and latest["started"] == stat["started"] else None
 
 
 def gpu(fd_paths, process):
@@ -121,6 +129,7 @@ def gpu(fd_paths, process):
 def details(path, stat):
     threads = [result for entry in entries(path / "task") if (result := thread(entry))]
     memory = fields(path / "smaps_rollup")
+    io = fields(path / "io")
     private = [number(memory.get(key)) for key in ("Private_Clean", "Private_Dirty")]
     fd_paths = entries(path / "fd")
     engines, gpu_memory = gpu(fd_paths, path)
@@ -133,6 +142,7 @@ def details(path, stat):
         **stat,
         "pid": int(path.name),
         "threads": threads,
+        "io_bytes": {key: number(io.get(key)) for key in ("read_bytes", "write_bytes")},
         "pss_kib": number(memory.get("Pss")),
         "uss_kib": sum(private) if None not in private else None,
         "rss_kib": rss,
@@ -145,6 +155,22 @@ def details(path, stat):
         "gpu_engine_ns": engines,
         "gpu_memory_bytes": gpu_memory,
     }
+
+
+def energy():
+    domains = {}
+
+    for path in POWERCAP.rglob("*:*"):
+        value = number(read(path / "energy_uj"))
+
+        if value is not None:
+            domains[path.name] = {
+                "name": read(path / "name").strip(),
+                "energy_uj": value,
+                "max_energy_range_uj": number(read(path / "max_energy_range_uj")),
+            }
+
+    return domains
 
 
 def system():
@@ -165,6 +191,7 @@ def system():
         "psi": pressure,
         "cpu_freq_khz": {path.parent.name: freq for path in clocks if (freq := number(read(path)))},
         "load": list(map(float, load)),
+        "energy_domains": energy(),
     }
 
 
@@ -176,6 +203,7 @@ class Sampler:
         self.marker = os.fsencode(f"WAYLAND_DISPLAY={session.display}")
         self.wm_pid = wm_pid
         self.members = {}
+        self.tracked = set()
         self.collector_pid = os.getpid()
         self.sampled_pids = {str(wm_pid)}
 
@@ -200,8 +228,9 @@ class Sampler:
     def sample(self):
         now = time.monotonic_ns()
         self.session.sample_memory()
-        selected = []
-        seen = set()
+        selected = set()
+        candidates = {}
+        children = defaultdict(list)
         endpoints = self.session.components()
         wm = counters(PROC / str(self.wm_pid))
         launcher_pid = wm["parent_pid"] if wm else None
@@ -222,26 +251,51 @@ class Sampler:
                 continue
 
             pid = int(path.name)
-            seen.add(pid)
 
             if pid == self.collector_pid:
                 continue
 
+            candidates[pid] = path, stat
+            children[stat["parent_pid"]].append(pid)
             name = stat["name"]
             launcher = pid == launcher_pid and name == "stilra-session"
 
-            if not (launcher or pid in endpoints or self.matches(path, pid, stat["started"])):
+            if (
+                launcher
+                or pid in endpoints
+                or (pid, stat["started"]) in self.tracked
+                or self.matches(path, pid, stat["started"])
+            ):
+                selected.add(pid)
+
+        self.members = {pid: data for pid, data in self.members.items() if pid in candidates}
+        queue = deque(sorted(selected))
+        processes = []
+
+        # A worker launched by a session process need not inherit WAYLAND_DISPLAY.
+        while queue:
+            pid = queue.popleft()
+            path, stat = candidates[pid]
+            row = details(path, stat)
+            latest = counters(path)
+
+            if latest is None or latest["started"] != stat["started"]:
                 continue
 
-            selected.append((path, stat))
+            processes.append(row)
 
-            if pid == self.wm_pid or pid in endpoints or name in STILRA:
+            if pid == self.wm_pid or pid in endpoints or stat["name"] in STILRA:
                 self.sampled_pids.add(path.name)
 
-        self.members = {pid: data for pid, data in self.members.items() if pid in seen}
+            for child in children[pid]:
+                if child not in selected and candidates[child][1]["started"] >= stat["started"]:
+                    selected.add(child)
+                    queue.append(child)
+
+        self.tracked = {(row["pid"], row["started"]) for row in processes}
 
         return {
             "mono_ns": now,
             "system": system(),
-            "processes": [details(path, stat) for path, stat in selected],
+            "processes": processes,
         }

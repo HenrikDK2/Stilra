@@ -46,6 +46,8 @@ impl Stream {
         let stride = self.pool_stride(slot);
 
         if filled && let Some(node) = &mut self.node {
+            self.profile_frame = None;
+
             let damage = match replaces_queued {
                 true => slice::from_ref(&crop),
                 false => self.damage.rects(),
@@ -64,6 +66,12 @@ impl Stream {
 
             if node.write_frame(slot, &frame).is_err() {
                 self.slots.capture_failed(slot);
+            } else {
+                self.profile_frame =
+                    stilra_app::profiling::wire_milestone("service:pipewire-buffer-ready", || {
+                        [self.key, pts, u64::from(seq), u64::from(slot)]
+                    })
+                    .then_some((slot, seq, pts));
             }
         }
 
@@ -79,6 +87,16 @@ impl Stream {
         self.pacer.frame(now_ns);
         self.publish(now_ns);
         self.arm(now_ns, requests);
+    }
+
+    pub(super) fn profile_published(&mut self, slot: u32) {
+        if let Some((queued, seq, pts)) = self.profile_frame.take()
+            && queued == slot
+        {
+            stilra_app::profiling::wire_milestone("service:pipewire-published", || {
+                [self.key, pts, u64::from(seq), u64::from(slot)]
+            });
+        }
     }
 
     fn pool_stride(&self, slot: u32) -> u32 {

@@ -55,6 +55,6 @@ fn main() {
     let options = stilra_app::usage_or_exit("lock", USAGE, watch_options(&args));
     stilra_app::command_status("lock", || match options {
         Some(options) => options.run().map(|()| 0),
-        None => app::run(),
+        None => stilra_app::profiling::on_exit("lock", app::run),
     });
 }

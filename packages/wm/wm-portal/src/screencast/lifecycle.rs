@@ -88,6 +88,8 @@ impl ScreenCast {
             return Ok(());
         }
 
+        stilra_app::profiling::milestone("service:portal-picker-result", [ticket, 0, 0]);
+
         let code = match outcome {
             PickOutcome::Chosen { selection, persist } => {
                 let persist = session.persist(persist, services.remember);

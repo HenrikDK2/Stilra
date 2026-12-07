@@ -111,7 +111,9 @@ fn run() -> Result<()> {
     })?;
     runtime.on_readable(timer, |state, timer| {
         let mut content = content.borrow_mut();
-        content.clock = timer.tick(&content.services.system.clock)?;
+        content.clock = stilra_app::profiling::stage("service:panel-clock", [0; 3], || {
+            timer.tick(&content.services.system.clock)
+        })?;
         state.minute_tick(&mut content);
         Ok(true)
     })?;

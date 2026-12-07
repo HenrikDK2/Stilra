@@ -17,6 +17,7 @@ use crate::{
 };
 
 use std::{collections::HashMap, io, os::fd::AsFd};
+use stilra_app::profiling::milestone;
 use stilra_dbus::{DO_NOT_QUEUE, OwnedName, Ownership, own_name};
 use stilra_dbus::{Kind, Message, ObjectServer, Value};
 use stilra_sys::event::Poll;
@@ -41,6 +42,7 @@ const BUS_TOKEN: u64 = 1;
 const WM_TOKEN: u64 = 2;
 const PICKER_TOKEN: u64 = 3;
 const SAVED_TOKEN: u64 = 4;
+const PROFILE_TOKEN: u64 = 5;
 
 pub struct Portal {
     bus: Bus,
@@ -169,6 +171,7 @@ fn portal_objects() -> ObjectServer {
 impl Portal {
     fn run(&mut self) -> io::Result<()> {
         let poll = Poll::new()?;
+        let profile = stilra_app::profiling::watch(&poll, PROFILE_TOKEN)?;
         let mut writing = false;
         let mut wm_writing = false;
 
@@ -206,6 +209,11 @@ impl Portal {
                 WM_TOKEN => {}
                 PICKER_TOKEN => self.picker.dispatch(),
                 SAVED_TOKEN => self.screenshots_saved()?,
+                PROFILE_TOKEN => {
+                    if let Some(profile) = &profile {
+                        let _ = profile.dispatch_component();
+                    }
+                }
                 token => self.streams.ready(token),
             }
 
@@ -232,6 +240,10 @@ impl Portal {
     fn bus_ready(&mut self) -> io::Result<()> {
         for message in self.bus.read()? {
             if let Some(ownership) = self.name.handle(&message) {
+                milestone(
+                    "service:portal-name-state",
+                    [u64::from(message.reply_serial.unwrap_or(0)), 0, 0],
+                );
                 self.ownership(ownership)?;
             }
 

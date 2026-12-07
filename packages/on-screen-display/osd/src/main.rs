@@ -15,15 +15,17 @@ fn main() {
     let _logs = stilra_log::init("osd");
 
     stilra_app::command_cli("osd", USAGE, Command::parse, |command| {
-        if command == Command::Power {
-            return power::run();
-        }
+        stilra_app::profiling::on_exit("osd", || {
+            if command == Command::Power {
+                return power::run();
+            }
 
-        let mut brightness = brightness::Brightness::default();
-        TimedOverlay::standard("osd").run_with_audio(
-            command,
-            |command| command.indicator(&mut brightness),
-            audio::apply,
-        )
+            let mut brightness = brightness::Brightness::default();
+            TimedOverlay::standard("osd").run_with_audio(
+                command,
+                |command| command.indicator(&mut brightness),
+                audio::apply,
+            )
+        })
     });
 }

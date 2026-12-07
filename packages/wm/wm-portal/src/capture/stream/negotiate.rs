@@ -35,7 +35,12 @@ impl Stream {
             .buffers(rectangle(offered.max), &offered.formats, &offered.modifiers)
             .cursor_metadata(self.pointer.enabled);
 
-        match NodeLink::connect(path, &config) {
+        let connected =
+            stilra_app::profiling::stage("service:pipewire-connect", [self.key, 0, 0], || {
+                NodeLink::connect(path, &config)
+            });
+
+        match connected {
             Ok(node) => {
                 self.node = Some(node);
                 self.advertised = offered;

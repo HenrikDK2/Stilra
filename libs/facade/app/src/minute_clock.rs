@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     io,
     os::fd::{AsFd, BorrowedFd},
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -61,15 +62,28 @@ impl ClockReading {
 /// })?;
 /// # Ok(()) }
 /// ```
-pub struct MinuteClock(Timer);
+pub struct MinuteClock {
+    timer: Timer,
+    deadline: Cell<u64>,
+}
 
 impl MinuteClock {
     pub fn new() -> io::Result<Self> {
-        Ok(Self(Timer::new()?))
+        Ok(Self {
+            timer: Timer::new()?,
+            deadline: Cell::new(0),
+        })
     }
 
     /// Read the current display text and arm the next local minute boundary.
     pub fn start(&self, zone: &TimeZone) -> io::Result<ClockReading> {
+        let cap = std::env::var("WM_TEST_PANEL_CLOCK_FIRST_NS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok());
+        self.arm(zone, cap)
+    }
+
+    fn arm(&self, zone: &TimeZone, cap: Option<u64>) -> io::Result<ClockReading> {
         let now = SystemTime::now();
         let start = stilra_sys::time::monotonic_ns();
         let elapsed = now.duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -78,20 +92,27 @@ impl MinuteClock {
         let until_minute = zone.next_minute(seconds) - seconds;
         let delay = Duration::from_secs(until_minute as u64)
             - Duration::from_nanos(u64::from(elapsed.subsec_nanos()));
-        self.0.set_at(start + delay.as_nanos() as u64)?;
+        let delay = delay.as_nanos() as u64;
+        let deadline = start + cap.map_or(delay, |cap| delay.min(cap));
+        self.timer.set_at(deadline)?;
+        self.deadline.set(deadline);
 
         Ok(reading)
     }
 
     /// Consume the readiness event, update the reading and arm the next tick.
     pub fn tick(&mut self, zone: &TimeZone) -> io::Result<ClockReading> {
-        self.0.consume()?;
-        self.start(zone)
+        self.timer.consume()?;
+        crate::profiling::wire_milestone("service:minute-clock-fire", || {
+            [self.deadline.get(), 0, 0, 0]
+        });
+
+        self.arm(zone, None)
     }
 }
 
 impl AsFd for MinuteClock {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
+        self.timer.as_fd()
     }
 }

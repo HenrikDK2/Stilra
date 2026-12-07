@@ -340,6 +340,8 @@ fn complete(
 
     stream.idle_traced = false;
 
+    crate::capture::trace::profile_ready(stream, pts);
+
     let event = start
         .zip(copy.submit_ns)
         .map(|(start, submit_ns)| CaptureEvent::Frame {

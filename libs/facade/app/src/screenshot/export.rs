@@ -13,6 +13,7 @@ use stilra_ui::Rect;
 use stilra_wlclient::clipboard;
 
 use super::{Command, Editor};
+use crate::profiling::Request;
 
 impl Editor {
     pub(super) fn apply_pending(&mut self) {
@@ -31,11 +32,17 @@ impl Editor {
                 self.closed = true;
                 Ok(())
             }),
-            Command::Save(folder) => self.png().and_then(|png| {
-                write(&png, &folder)?;
-                self.closed = true;
-                Ok(())
-            }),
+            Command::Save(folder) => {
+                let request = Request::new();
+                request.mark("service:screenshot-queued", 0);
+                request
+                    .measure("service:screenshot-encode", || self.png())
+                    .and_then(|png| {
+                        request.measure("service:screenshot-write", || write(&png, &folder))?;
+                        self.closed = true;
+                        Ok(())
+                    })
+            }
         };
 
         if let Err(error) = result {

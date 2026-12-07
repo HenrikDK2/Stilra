@@ -32,6 +32,11 @@ const OWNER_SERIAL: u32 = 3;
 
 /// True once the portal name has an owner, false on timeout.
 pub fn ensure() -> io::Result<bool> {
+    stilra_app::profiling::start_one_shot();
+    stilra_app::profiling::stage("service:portal-ensure", [0; 3], wait_for_owner)
+}
+
+fn wait_for_owner() -> io::Result<bool> {
     let mut bus = Connection::session()?;
 
     let rule = owner_changed_rule(NAME);
