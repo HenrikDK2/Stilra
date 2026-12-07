@@ -57,6 +57,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 
 ## Done
+- Dashboard shows battery, live CPU and RAM with grouped native spacing.
 
 - Reduced Files scroll-to-present time and released screenshot editor memory while serving the clipboard.
 - Reduced software fractional-resampling CPU with exact packed coefficients and SIMD-order masks.

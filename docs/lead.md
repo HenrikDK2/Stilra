@@ -53,7 +53,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
-- Approved for implementation: dashboard resources v7, battery, CPU and RAM.
+- Merged: approved dashboard resources v7, battery, CPU and RAM.
 - Screenshot gallery b4924e1f held for uneven Window and Fullscreen outlines at output edges.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Microphone HUD 88f29632e51e held for visible frost on textured content, clean captures and a scrollable walkthrough.
