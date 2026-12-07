@@ -55,7 +55,7 @@ Update per merge wave; current only.
 
 - After the sessions active on 7 December close and their merge decisions settle, refresh README.md from shipped behavior on main. Keep setup, component choices and everyday use concise and readable; check documented commands and shortcuts, then run `just check-docs`.
 
-- Owner rejected Files Details gallery 2c247f9c; private pass withdrawn. Before presentation, compare the full header at normal size with the Dolphin reference. Hold if icon clearance inflates padding in text-only columns, even when all inset measurements agree. Sidebar 21be131f remains undecided.
+- Files Details gallery 2c247f9c failed alignment. Verify each rendered divider, heading and first value against the intended text edge at rest and after resizing. Compare the full header to the Dolphin reference at normal size. A reviewer verdict or a shared padding constant alone cannot establish alignment. Sidebar 21be131f remains undecided.
 - Owner approved Stilra Seek v3 (91d35281). Implement the approved layout with real image thumbnails and application icons; review those additions separately.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
