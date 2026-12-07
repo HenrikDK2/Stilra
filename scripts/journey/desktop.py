@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -144,6 +145,9 @@ def panel_dashboard(desktop):
 
 
 def portal(desktop):
+    desktop.step("check output power visibility on normal and sandbox sockets")
+    wm = Path(shutil.which("wm", path=desktop.env["PATH"]))
+    desktop.run(wm.parent / "examples/flow-client", "security-context")
     portal_cases.portal(desktop)
 
 

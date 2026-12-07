@@ -9,7 +9,7 @@ pub fn register(display: &DisplayHandle) {
     display.create_global::<State, manager::ZwlrOutputPowerManagerV1, _>(1, ());
 }
 
-global!(manager::ZwlrOutputPowerManagerV1);
+restricted!(manager::ZwlrOutputPowerManagerV1);
 
 requests!(
     manager::ZwlrOutputPowerManagerV1,

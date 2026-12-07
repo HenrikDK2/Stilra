@@ -104,6 +104,8 @@ It checks that opening and closing the Files location field updates a monitor st
 It also holds the panel's Stop button across a clock tick and waits for the
 share to close.
 
+`portal` uses normal and sandbox Wayland connections to check output power manager visibility. The registry fixture covers the two connection types without switching output power.
+
 `lock` checks that a simulated fingerprint match requires a successful PAM account check. It checks that masked password characters appear at fractional scale before
 submitting the password, including after Vulkan falls back to software on device
 loss. It keeps Files open through logout and waits for it to exit under the log

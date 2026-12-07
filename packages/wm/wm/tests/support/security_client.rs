@@ -60,8 +60,13 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     queue.roundtrip(&mut Idle)?;
 
     let sandboxed = Connection::from_socket(UnixStream::connect(&path)?)?;
-    eprintln!("globals sandbox {}", interfaces(&sandboxed)?);
-    eprintln!("globals normal {}", interfaces(&connection)?);
+    let restricted = interfaces(&sandboxed)?;
+    let normal = interfaces(&connection)?;
+    let power = "zwlr_output_power_manager_v1";
+    assert!(!restricted.split_whitespace().any(|name| name == power));
+    assert!(normal.split_whitespace().any(|name| name == power));
+    eprintln!("globals sandbox {restricted}");
+    eprintln!("globals normal {normal}");
 
     // The listener ends when the close fd hangs up.
     drop(close_here);
