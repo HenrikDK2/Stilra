@@ -29,6 +29,17 @@ pub fn resample(source: &Source<'_>, placement: &Placement, target: &mut [u8], a
         return;
     }
 
+    if placement.transform.is_normal()
+        && (crop_w, crop_h) == (target_w, target_h)
+        && crop_x >= 0
+        && crop_y >= 0
+        && i64::from(crop_x) + i64::from(crop_w) <= i64::from(source.width)
+        && i64::from(crop_y) + i64::from(crop_h) <= i64::from(source.height)
+    {
+        copy_crop(source, placement, target, area);
+        return;
+    }
+
     if super::bilinear::normal(source, placement, target, area) {
         return;
     }
@@ -52,6 +63,31 @@ pub fn resample(source: &Source<'_>, placement: &Placement, target: &mut [u8], a
             let start = row_start + x as usize * 4;
             target[start..start + 4].copy_from_slice(&pixel);
         }
+    }
+}
+
+fn copy_crop(source: &Source<'_>, placement: &Placement, target: &mut [u8], area: Area) {
+    let (target_w, target_h) = placement.physical;
+    let (crop_x, crop_y, _, _) = placement.crop;
+    let (x, y, width, height) = area;
+    let left = x.max(0);
+    let right = (x + width).min(target_w);
+
+    if left >= right {
+        return;
+    }
+
+    // At 1:1, every destination pixel center lands on a source pixel center.
+    let bytes = (right - left) as usize * 4;
+    let source_stride = source.width as usize * 4;
+    let target_stride = target_w as usize * 4;
+    let source_column = (crop_x + left) as usize * 4;
+    let target_column = left as usize * 4;
+
+    for row in y.max(0)..(y + height).min(target_h) {
+        let from = (crop_y + row) as usize * source_stride + source_column;
+        let to = row as usize * target_stride + target_column;
+        target[to..to + bytes].copy_from_slice(&source.pixels[from..from + bytes]);
     }
 }
 
