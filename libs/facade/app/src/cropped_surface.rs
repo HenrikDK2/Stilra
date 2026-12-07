@@ -187,15 +187,28 @@ impl CroppedSurface {
             return;
         }
 
-        self.role.set_position(destination.x, destination.y);
-        self.viewport.set_source(
-            source.x.into(),
-            source.y.into(),
-            source.width.into(),
-            source.height.into(),
-        );
-        self.viewport
-            .set_destination(destination.width, destination.height);
+        let previous = self.last_crop.map(|(destination, _)| destination);
+
+        if previous.is_none_or(|old| (old.x, old.y) != (destination.x, destination.y)) {
+            self.role.set_position(destination.x, destination.y);
+        }
+
+        if self.last_crop.is_none_or(|(_, old)| old != source) {
+            self.viewport.set_source(
+                source.x.into(),
+                source.y.into(),
+                source.width.into(),
+                source.height.into(),
+            );
+        }
+
+        if previous
+            .is_none_or(|old| (old.width, old.height) != (destination.width, destination.height))
+        {
+            self.viewport
+                .set_destination(destination.width, destination.height);
+        }
+
         self.child.commit();
         self.last_crop = Some(key);
     }

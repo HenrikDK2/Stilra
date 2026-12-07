@@ -87,7 +87,9 @@ impl ListView {
 
         brush.painter.set_clip(clip);
 
-        for (index, row) in self.visible_cells() {
+        for index in self.geometry.visible_in(self.count, self.scroll, clip) {
+            let row = self.geometry.cell(index, self.scroll);
+
             if !row.intersects(clip) {
                 continue;
             }

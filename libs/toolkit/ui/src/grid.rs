@@ -125,13 +125,19 @@ impl ViewportGrid {
 
     /// Includes every partly visible row. Scroll is in logical pixels.
     pub fn visible(self, count: usize, scroll: i32) -> Range<usize> {
-        if self.area.is_empty() || self.cell_width() == 0 {
+        self.visible_in(count, scroll, self.area)
+    }
+
+    /// Includes rows in a clip already intersected with this viewport.
+    pub(crate) fn visible_in(self, count: usize, scroll: i32, clip: Rect) -> Range<usize> {
+        if clip.is_empty() || self.cell_width() == 0 {
             return 0..0;
         }
 
         let pitch = self.pitch();
-        let first = (scroll + self.row_gap).div_euclid(pitch).max(0) as usize;
-        let last = (scroll + self.area.height - 1).div_euclid(pitch) + 1;
+        let top = scroll + (clip.y - self.area.y);
+        let first = (top + self.row_gap).div_euclid(pitch).max(0) as usize;
+        let last = (top + clip.height - 1).div_euclid(pitch) + 1;
         let columns = self.columns as usize;
 
         (first * columns).min(count)..(last.max(0) as usize * columns).min(count)

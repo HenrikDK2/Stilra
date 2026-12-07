@@ -66,6 +66,7 @@ impl Window {
             settled,
         } = view;
         let scale = self.target.scale();
+        let background = background.premultiplied_argb();
         let mut widgets = Widgets::new(text, theme, &mut self.shapes);
         viewport.paint(
             ScrollView {
@@ -79,9 +80,8 @@ impl Window {
             damage,
             scale,
             |pixels, clip, geometry, position| {
-                pixels.fill(0);
+                pixels.fill(background);
                 widgets.draw(pixels, clip, scale, |brush| {
-                    brush.painter.fill(clip, 0, background);
                     list.paint_at(
                         brush,
                         Layout {
