@@ -55,7 +55,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
-- Awaiting owner: full-screen workspace switcher (`/tmp/workspace-switch-preview-mockup/full-output-workspace-2.png`).
+- Awaiting revision: workspace switcher must show all workspace previews together over the frosted scene. Desktop-plus-label mockup superseded.
 - Held: screenshot Save awaits toolkit-rendered replacement.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 
