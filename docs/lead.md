@@ -55,8 +55,8 @@ Update per merge wave; current only.
 
 - After the sessions active on 7 December close and their merge decisions settle, refresh README.md from shipped behavior on main. Keep setup, component choices and everyday use concise and readable; check documented commands and shortcuts, then run `just check-docs`.
 
-- Files Details gallery c920a422 superseded. Check connected header edges against the Dolphin crop and equal left text insets across all four headings and their values. Sidebar 21be131f remains undecided.
-- Stilra Seek gallery v3 (manifest 91d35281) passed independent review and awaits owner decision.
+- Files Details gallery 2c247f9c passed private review and awaits owner decision on joined header edges and left alignment. Sidebar 21be131f remains undecided.
+- Owner approved Stilra Seek v3 (91d35281). Implement the approved layout with real image thumbnails and application icons; review those additions separately.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
