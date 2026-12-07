@@ -5,6 +5,7 @@ mod item_click;
 mod keys;
 mod marquee;
 mod pointer;
+mod sidebar_grip;
 
 use std::path::PathBuf;
 
@@ -29,6 +30,7 @@ pub(super) struct Input {
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
     details_gesture: Option<details::Gesture>,
+    sidebar_drag: Option<f64>,
     marquee: Option<marquee::Marquee>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,

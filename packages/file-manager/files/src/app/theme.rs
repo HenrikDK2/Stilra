@@ -24,6 +24,7 @@ pub(super) struct Settings {
     pub animations: Animations,
     pub sort: Sort,
     pub details_widths: Option<[i32; 4]>,
+    pub sidebar_width: Option<i32>,
     pub hidden: bool,
     pub single_click: bool,
     pub translucent: bool,
@@ -70,17 +71,22 @@ impl Animations {
 }
 
 impl Settings {
+    pub fn sidebar_edge(&self) -> i32 {
+        self.sidebar_width.unwrap_or(super::sidebar::DEFAULT_WIDTH)
+    }
+
     pub fn load(path: &Path) -> Self {
         Self::parse(&stilra_config::read_to_string(path).unwrap_or_default())
     }
 
-    pub fn parse(source: &str) -> Self {
-        let mut settings = Self {
+    fn initial(source: &str) -> Self {
+        Self {
             look: Look::parse(source),
             grid: Grid::default(),
             animations: Animations::On,
             sort: Sort::default(),
             details_widths: None,
+            sidebar_width: None,
             hidden: false,
             single_click: false,
             translucent: false,
@@ -97,8 +103,11 @@ impl Settings {
             editor: None,
             actions: Vec::new(),
             image_motion: ImageMotion::from_config(source),
-        };
+        }
+    }
 
+    pub fn parse(source: &str) -> Self {
+        let mut settings = Self::initial(source);
         let mut blocks = Vec::new();
         let (mut terminal, mut inherited_terminal) = (None, None);
 
@@ -264,6 +273,18 @@ impl Settings {
                 };
 
                 self.details_widths = Some(widths);
+                return true;
+            }
+            "sidebar-width" => {
+                let Some(width) = value
+                    .parse()
+                    .ok()
+                    .filter(|width| super::sidebar::WIDTHS.contains(width))
+                else {
+                    return false;
+                };
+
+                self.sidebar_width = Some(width);
                 return true;
             }
             "compress-format" => {

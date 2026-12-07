@@ -1,6 +1,7 @@
 """Verify Files Details column text and sorting through real input and frames."""
 
 import os
+import re
 from datetime import datetime, timezone
 
 from files_drag_trash import click
@@ -262,3 +263,46 @@ def resize_details(desktop, env, config, file_window):
 
     with file_window(desktop, folder, env, config):
         desktop.until_frame(lambda frame: signature(frame) == expected)
+
+
+def resize_sidebar(desktop, env, config, file_window):
+    folder = desktop.home / ".sidebar-width"
+    folder.mkdir()
+    (folder / "A.txt").write_bytes(bytes(1100))
+
+    def name_left(frame):
+        spans = column_spans(frame, 244, 700, 64)
+
+        return spans[0][0] if spans else 0
+
+    with file_window(desktop, folder, env, config) as (process, trace, _):
+        desktop.step("drag the sidebar edge and see the file list follow it live")
+        frame = desktop.until_frame(lambda frame: name_left(frame) > 0)
+        original = name_left(frame)
+        rule_y = next(y for y in range(125, 160) if frame.pixel(600, y) == RULE)
+        edge = next(x for x in range(200, 600) if frame.pixel(x, rule_y) == RULE)
+        desktop.pointer(f"move {edge} 300")
+
+        try:
+            trace(b"files-details-cursor EwResize")
+        except TimeoutError as error:
+            error.add_note(f"edge={edge} rule_y={rule_y}")
+            raise
+
+        with deadline("sidebar did not resize live"):
+            desktop.until_frame(
+                lambda frame: abs(name_left(frame) - original - 60) <= 2,
+                trigger=lambda: desktop.pointer("button left down", f"move {edge + 60} 300"),
+            )
+
+        desktop.pointer("button left up")
+        desktop.pointer("move 1000 300")
+        trace(b"files-details-cursor Default")
+        desktop.key("Ctrl+w")
+        assert process.wait(timeout=5) == 0
+
+    desktop.step("reopen Files with the saved sidebar width")
+    assert re.search(r"^\s*sidebar-width = \d+$", config.read_text(), re.MULTILINE)
+
+    with file_window(desktop, folder, env, config):
+        desktop.until_frame(lambda frame: abs(name_left(frame) - original - 60) <= 2)

@@ -488,6 +488,7 @@ files {
     view             = list      # list | grid
     sort             = name      # name | size | modified | type; " desc" reverses
     # details-widths = 320 72 96 48 # Name Size Modified Type, logical pixels; omitted uses automatic widths
+    # sidebar-width  = 240        # logical pixels, 160 to 480; omitted uses 240
     folders-first    = yes
     hidden           = no
     list-size        = 42        # Details zoom: 34 | 38 | 42 | 52
@@ -547,6 +548,7 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 - Drag the right edge of any Details heading, including Type, to resize it live. The hand over sortable headings changes to a horizontal resize cursor on a divider and stays through the drag. Release over the same heading to sort. Divider drags leave the sort order in place. Widths carry across views and are saved on exit. In a narrow window columns fit the pane and restore their preferred widths when space returns. The native picker uses the same Details controls.
 - New folder (Ctrl+Shift+N) and New file ask for a name in the list, then create it in the current folder. New file makes an empty file with exactly the name typed, extension included, using exclusive creation: an existing item with that name is never replaced and Files reports the error. Escape cancels without creating anything. Undo removes the file only while it is still empty.
 - Right-click empty space for New folder, New file, New window and Show hidden files, also available with Ctrl+N and Ctrl+H. The grid's empty-area menu also offers Sort by.
+- Drag the sidebar's right edge to resize it live between 160 and 480 logical pixels. The pointer shows a horizontal resize cursor over the edge and during the drag, and the file list keeps at least 240 logical pixels in a narrow window. The width is shared with the picker and saved as `sidebar-width` on exit.
 - The header groups Details and Grid in one control. Its selection highlight slides over 150 ms and switches instantly when animations are disabled.
 - Ctrl+scroll, Ctrl+=, and Ctrl+- change item size. Ctrl+0 restores the default size for the current view. Grid icons use 48, 64, 96, or 128 logical pixels, with 96 as the default. Details rows use 34, 38, 42, or 52 logical pixels, with 42 as the default. Each view remembers its level across mode switches and after Files exits.
 - Grid zoom scales cached previews immediately and replaces them as previews for the new size arrive.

@@ -75,7 +75,7 @@ pub(super) fn window(
     let text = Text::from_look(&settings.look);
     let layout = Layout::initial(
         window::DEFAULT_SIZE,
-        240,
+        settings.sidebar_edge(),
         settings.grid,
         settings.details_widths,
         request.picker.as_ref().map(|picker| picker.mode),
@@ -107,7 +107,7 @@ pub(super) fn window(
         damage: Default::default(),
         zone: TimeZone::utc(),
         details: Default::default(),
-        sidebar: Default::default(),
+        sidebar: super::sidebar::Sidebar::with_width(layout.sidebar.width),
         mounts: Default::default(),
         list: Default::default(),
         thumbnails: Default::default(),

@@ -195,7 +195,10 @@ impl App {
         }
 
         let point = event.position();
-        let details = point.and_then(|(x, y)| self.details_cursor(x, y));
+        let details = point.and_then(|(x, y)| {
+            self.sidebar_grip_cursor(x, y)
+                .or_else(|| self.details_cursor(x, y))
+        });
 
         let hit = match (details, point) {
             (None, Some((x, y))) => self.main_pointer_target(x as i32, y as i32),

@@ -7,7 +7,6 @@ from files_artwork import inspect_appimage_properties
 from files_breadcrumb import check_mouse_history
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_create import create_file
-from files_details import inspect_details, resize_details
 from files_feedback import (
     capture_archive_progress,
     capture_conflict,
@@ -346,4 +345,5 @@ def files(desktop):
 
     verify_restarts(desktop, env, config, options + theme, file_window)
     resize_details(desktop, env, config, file_window)
+    resize_sidebar(desktop, env, config, file_window)
     scroll_retained_rows(desktop, target / "scroll", config)

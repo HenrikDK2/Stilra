@@ -156,7 +156,7 @@ impl App {
         let previous = self.layout;
         self.layout = Layout::new(
             self.view_size,
-            self.sidebar.width,
+            self.sidebar_edge(),
             self.settings.grid,
             self.details.widths,
             self.settings.details_widths,

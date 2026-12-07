@@ -5,6 +5,12 @@ mod places;
 
 pub(super) use devices::gauge;
 
+pub(super) const DEFAULT_WIDTH: i32 = 240;
+/// Saved sidebar widths, in logical pixels.
+pub(super) const WIDTHS: std::ops::RangeInclusive<i32> = 160..=480;
+/// Pane width kept for the file list beside the sidebar.
+pub(super) const LIST_MIN: i32 = 240;
+
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -27,11 +33,20 @@ pub(super) struct Sidebar {
     sections: SectionList<3>,
 }
 
+impl Sidebar {
+    pub fn with_width(width: i32) -> Self {
+        Self {
+            width,
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for Sidebar {
     fn default() -> Self {
         Self {
             edits: bookmarks::Editor::default(),
-            width: 240,
+            width: DEFAULT_WIDTH,
             places: Vec::new(),
             bookmarks: Vec::new(),
             drives: Vec::new(),

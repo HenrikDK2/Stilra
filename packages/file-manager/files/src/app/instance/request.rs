@@ -96,6 +96,10 @@ impl WindowRequests {
         self.shared.preferences().remember_details_widths(widths);
     }
 
+    pub fn remember_sidebar_width(&self, width: i32) {
+        self.shared.preferences().remember_sidebar_width(width);
+    }
+
     pub fn open(&self, path: PathBuf) {
         self.shared
             .0

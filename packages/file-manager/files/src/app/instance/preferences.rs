@@ -10,6 +10,7 @@ pub(in crate::app) struct Preferences {
     legacy_zoom: [Option<usize>; 2],
     edits: Cell<[Option<&'static str>; KEYS.len()]>,
     details_widths: Cell<Option<[i32; 4]>>,
+    sidebar_width: Cell<Option<i32>>,
 }
 
 impl Preferences {
@@ -23,6 +24,7 @@ impl Preferences {
             legacy_zoom,
             edits: Cell::default(),
             details_widths: Cell::default(),
+            sidebar_width: Cell::default(),
         }
     }
 
@@ -37,6 +39,14 @@ impl Preferences {
         if let Some(widths) = self.details_widths.get() {
             settings.details_widths = Some(widths);
         }
+
+        if let Some(width) = self.sidebar_width.get() {
+            settings.sidebar_width = Some(width);
+        }
+    }
+
+    pub(super) fn remember_sidebar_width(&self, width: i32) {
+        self.sidebar_width.set(Some(width));
     }
 
     pub(super) fn remember_details_widths(&self, widths: [i32; 4]) {
@@ -61,10 +71,15 @@ impl Preferences {
 
     pub(super) fn save(&self, path: &Path) -> Result<(), stilra_config::EditError> {
         let widths = self.widths_value();
+        let sidebar = self.sidebar_value();
         let mut changes: Vec<(&str, &str)> = self.changed().collect();
 
         if let Some(value) = widths.as_deref() {
             changes.push(("details-widths", value));
+        }
+
+        if let Some(value) = sidebar.as_deref() {
+            changes.push(("sidebar-width", value));
         }
 
         if !changes.is_empty() {
@@ -75,11 +90,25 @@ impl Preferences {
     }
 
     pub(super) fn save_picker_widths(&self, path: &Path) -> Result<(), stilra_config::EditError> {
-        if let Some(value) = self.widths_value() {
-            stilra_config::edit_file(path, "files", &[("details-widths", value)])?;
+        let widths = self.widths_value();
+        let sidebar = self.sidebar_value();
+        let changes: Vec<(&str, &str)> = [
+            ("details-widths", widths.as_deref()),
+            ("sidebar-width", sidebar.as_deref()),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| Some((key, value?)))
+        .collect();
+
+        if !changes.is_empty() {
+            stilra_config::edit_file(path, "files", &changes)?;
         }
 
         Ok(())
+    }
+
+    fn sidebar_value(&self) -> Option<String> {
+        self.sidebar_width.get().map(|width| width.to_string())
     }
 
     fn widths_value(&self) -> Option<String> {
