@@ -18,6 +18,8 @@ pub(super) fn blur_mix(amount: f32) -> f32 {
 use stilra_ui::{Rect as UiRect, interact::Interact, widgets::WorkspaceGrid};
 use wm_core::{focus::WORKSPACES, layout::Rect};
 
+use crate::state::State;
+
 #[derive(Clone, Copy, Default)]
 struct Fade {
     from: f32,
@@ -59,6 +61,41 @@ struct Session {
     enabled: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Cards {
+    grid: WorkspaceGrid,
+    workspaces: [usize; WORKSPACES],
+    count: usize,
+}
+
+impl Cards {
+    fn new(bounds: Rect, scale: f64, occupied: impl Iterator<Item = usize>) -> Option<Self> {
+        let mut workspaces = [0; WORKSPACES];
+        let mut count = 0;
+
+        for workspace in occupied {
+            workspaces[count] = workspace;
+            count += 1;
+        }
+
+        if count == 0 {
+            return None;
+        }
+
+        let output = UiRect::new(bounds.x, bounds.y, bounds.w, bounds.h);
+
+        Some(Self {
+            grid: WorkspaceGrid::new(output, count, scale / 1.15),
+            workspaces,
+            count,
+        })
+    }
+
+    fn hit(self, point: (i32, i32)) -> Option<usize> {
+        self.grid.hit(point).map(|slot| self.workspaces[slot])
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Overview {
     session: Option<Session>,
@@ -66,7 +103,7 @@ pub(crate) struct Overview {
     enabled: bool,
     pointer: Interact,
     buttons: u16,
-    grid: Option<WorkspaceGrid>,
+    cards: Option<Cards>,
     entry: Fade,
     previous: Option<usize>,
     scene_mix: Fade,
@@ -103,11 +140,13 @@ impl Overview {
     }
 
     pub(super) fn pixels(&self) -> Option<(Rect, &[u8], u64)> {
+        self.cards?;
         self.chrome.pixels()
     }
+}
 
-    fn grid(bounds: Rect, scale: f64) -> WorkspaceGrid {
-        let output = UiRect::new(bounds.x, bounds.y, bounds.w, bounds.h);
-        WorkspaceGrid::new(output, WORKSPACES, scale / 1.15)
+impl State {
+    fn occupied_workspaces(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..WORKSPACES).filter(|&workspace| self.model.workspace_windows(workspace).len() != 0)
     }
 }

@@ -1,4 +1,4 @@
-use super::{Overview, Rect, WorkspaceGrid};
+use super::{Cards, Rect};
 use crate::state::State;
 use stilra_ui::{Painter, Shapes, Text, Theme};
 use wm_core::focus::WORKSPACES;
@@ -15,7 +15,7 @@ pub(super) struct Chrome {
 
 #[derive(PartialEq)]
 struct Key {
-    grid: WorkspaceGrid,
+    cards: Cards,
     states: [[u8; 3]; WORKSPACES],
     enabled: bool,
     theme: [u32; 7],
@@ -27,7 +27,7 @@ impl Chrome {
             return;
         }
 
-        let area = key.grid.bounds();
+        let area = key.cards.grid.bounds();
         self.argb.resize((area.width * area.height) as usize, 0);
         self.argb.fill(0);
         let text = self
@@ -35,9 +35,12 @@ impl Chrome {
             .get_or_insert_with(|| Text::new("Inter", "Noto Sans Mono"));
         let mut painter = Painter::in_region(&mut self.argb, area, 1, &mut self.shapes);
         let mut brush = painter.widgets(text, theme);
-        key.grid.paint(
+        key.cards.grid.paint(
             &mut brush,
-            |id| key.states[id].map(|value| f32::from(value) / 255.0),
+            |slot| {
+                let id = key.cards.workspaces[slot];
+                (id, key.states[id].map(|value| f32::from(value) / 255.0))
+            },
             key.enabled,
         );
 
@@ -49,7 +52,7 @@ impl Chrome {
     }
 
     pub(super) fn pixels(&self) -> Option<(Rect, &[u8], u64)> {
-        let area = self.key.as_ref()?.grid.bounds();
+        let area = self.key.as_ref()?.cards.grid.bounds();
         Some((
             Rect::new(area.x, area.y, area.width, area.height),
             &self.bytes,
@@ -68,16 +71,14 @@ impl State {
             self.dirty.add(self.bounds());
         }
 
-        let monitor = self.model.focused_monitor();
-        let Some(output) = self.outputs.get(monitor) else {
-            return;
-        };
+        self.sync_overview_cards();
 
         let theme = &self.theme;
         let overview = &mut self.anim.overview;
-        let grid = Overview::grid(output.canvas, output.scale.factor());
-        overview.output = Some(monitor);
-        overview.grid = Some(grid);
+        let Some(cards) = overview.cards else {
+            return;
+        };
+
         let states = std::array::from_fn(|id| {
             [
                 overview.selection[id],
@@ -98,7 +99,7 @@ impl State {
 
         overview.chrome.prepare(
             Key {
-                grid,
+                cards,
                 states,
                 enabled: overview.enabled,
                 theme: colors.map(stilra_ui::Rgba::to_u32),

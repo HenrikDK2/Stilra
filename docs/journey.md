@@ -347,6 +347,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `bug/wallpaper-fill` | wallpaper |
 | `bug/workspace-switch-motion` | windows |
 | `window/workspace-carry` | windows |
+| `window/overview-occupancy` | windows |
 | `config/animations` | windows |
 | `config/app` | windows |
 | `config/app/tile-slot` | windows |

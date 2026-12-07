@@ -28,7 +28,8 @@ from visuals import (
     wm_event,
 )
 from window_focus import accent_outline, danish_text, focus_pixels, keyboard_focus, minimize_windows
-from window_overview import carry_workspace_move, workspace_overview
+from window_overview import carry_workspace_move, empty_workspace_overview, workspace_overview
+from window_overview_escape import carry_escape_origin
 from window_retile import retile_backdrop, retile_outline
 from window_reservations import tile_reservations
 from window_tiling import (
@@ -240,12 +241,17 @@ gestures {
                     desktop.callback_pacing = pacing_journey(desktop.env)
 
                 carry_workspace_move(desktop)
+                carry_escape_origin(desktop)
                 return
 
             tile_reservations(desktop)
             focus_pixels(desktop)
             retile_outline(desktop)
             retile_backdrop(desktop)
+
+            if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+                empty_workspace_overview(desktop)
+
             foot = client(stack, desktop, FOOT, FOOT_MAP)
             tiled = outline(desktop, "foot did not tile")
 
@@ -272,6 +278,7 @@ gestures {
             workspace_cycle(desktop)
             workspace_switch_geometry(desktop, tiled)
             carry_workspace_move(desktop)
+            carry_escape_origin(desktop)
 
             if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
                 workspace_overview(desktop)

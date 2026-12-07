@@ -17,18 +17,18 @@ WINDOW_EDGE = (76, 80, 20, 220)
 GTK = ["env", "GDK_BACKEND=wayland", "GSK_RENDERER=cairo", "GTK_A11Y=none", "journey-minimize"]
 
 
-def card(index):
-    return 168 + index % 5 * 320, 332 + index // 5 * 216
+def card(index, count=3):
+    return (1920 - count * 480 - (count - 1) * 16) // 2 + index * 496, 390
 
 
-def selected(frame, index):
-    x, y = card(index)
-    return frame.pixel(x + 152, y) == FOCUS
+def selected(frame, index, count=3):
+    x, y = card(index, count)
+    return frame.pixel(x + 240, y) == FOCUS
 
 
 def miniature(frame, index, point):
     x, y = card(index)
-    return frame.pixel(x + 8 + point[0] * 288 // 1920, y + 8 + point[1] * 162 // 1080)
+    return frame.pixel(x + 8 + point[0] * 464 // 1920, y + 8 + point[1] * 261 // 1080)
 
 
 def color_distance(first, second):
@@ -73,6 +73,81 @@ def existing_config(config):
     return install_wallpaper(config)
 
 
+def empty_workspace_overview(desktop):
+    desktop.step("keep the empty desktop and rail responsive with Shift+Tab held")
+    active = (245, 165, 36)
+
+    with deadline("the numbered shortcut did not select empty workspace 8"):
+        desktop.until_frame(
+            lambda frame: frame.pixel(26, 60) == active, trigger=lambda: desktop.key("Super+8")
+        )
+
+    with pointer_input(desktop) as send:
+
+        def switch_from_rail():
+            open_from(send)
+            send("move 41 28")
+            send("button left down")
+            send("button left up")
+            send("move 120 275")
+
+        with deadline("empty overview intercepted the rail click"):
+            desktop.until_frame(
+                lambda frame: frame.pixel(26, 28) == active, trigger=switch_from_rail
+            )
+
+        send("key 42 up")
+        send("button left down")
+        send("button left up")
+
+
+def changing_workspaces(desktop, stack, gtk, target, neutral):
+    desktop.step("send the only window from workspace 7 to workspace 10")
+    desktop.key("Super+7", "Super+Shift+0")
+    outline(
+        desktop,
+        "number 0 did not reach the moved window",
+        lambda box: box == target,
+        trigger=lambda: desktop.key("Super+0"),
+    )
+    desktop.key("Super+2")
+
+    with pointer_input(desktop) as send:
+        with deadline("overview did not skip from workspace 2 to workspace 10"):
+            desktop.until_frame(lambda frame: selected(frame, 2), trigger=lambda: open_from(send))
+
+        desktop.step("close the last window while a card press is held")
+        send("move 1050 665")
+        send("button left down")
+
+        def unmap():
+            gtk.terminate()
+            gtk.wait(timeout=4)
+
+        left, top = card(0, 2)
+
+        with deadline("overview did not remove the vacated workspace"):
+            desktop.until_frame(
+                lambda frame: color_distance(frame.pixel(left + 240, top), neutral) <= 2,
+                trigger=unmap,
+            )
+
+        send("button left up")
+        send("move 120 275")
+        desktop.step("add the first window to the selected workspace while overview stays open")
+        client(stack, desktop, GTK, rb"(?i:minimize)")
+
+        with deadline("overview did not restore the occupied card and its highlight"):
+            desktop.until_frame(lambda frame: selected(frame, 2))
+
+        outline(
+            desktop,
+            "release did not focus the window on workspace 10",
+            lambda box: box == target,
+            trigger=lambda: send("key 42 up"),
+        )
+
+
 def carry_workspace_move(desktop):
     with ExitStack() as stack:
         desktop.key("Super+5")
@@ -103,8 +178,15 @@ def carry_workspace_move(desktop):
                 )
 
                 send("key 42 down")
-                send("key 15 down")
-                send("key 15 up")
+
+                if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
+                    with deadline("carry overview did not highlight the occupied destination"):
+                        desktop.until_frame(
+                            lambda frame: selected(frame, 1, 2), trigger=lambda: tab(send)
+                        )
+                else:
+                    tab(send)
+
                 send("key 42 up")
                 send(f"move {x + 80} {y + 51}")
                 moved = (moved[0] + 14, moved[1] + 9, moved[2] + 14, moved[3] + 9)
@@ -132,7 +214,7 @@ def carry_workspace_move(desktop):
 
 def workspace_overview(desktop):
     desktop.step("open Shift+Tab with an existing config that omits the shortcut")
-    desktop.step("show real wallpaper, panel and ten aspect-fit workspace scenes")
+    desktop.step("show real wallpaper, panel and three occupied workspace scenes")
 
     with config_edit(desktop, existing_config), ExitStack() as stack:
         stack.callback(desktop.key, "Super+1")
@@ -147,9 +229,8 @@ def workspace_overview(desktop):
         )
         front = ((left + right) // 2, (top + bottom) // 2 + 40)
         back = (240, 680)
-        empty = (1000, 680)
-        desktop.key("Super+3")
-        client(stack, desktop, GTK, rb"(?i:minimize)")
+        desktop.key("Super+7")
+        gtk = client(stack, desktop, GTK, rb"(?i:minimize)")
         target = (83, 0, 1919, 1079)
         outline(desktop, "real GTK application did not cover its tile", lambda box: box == target)
         gtk_sharp = desktop.until_frame(lambda frame: focused_bounds(frame) == target)
@@ -166,17 +247,14 @@ def workspace_overview(desktop):
         assert panel_edge > 0 and window_edge > 0 and gtk_edge > 0
 
         with pointer_input(desktop) as send:
-            opened = None
 
             def sharp_cards(frame):
-                nonlocal opened
                 x, y = card(2)
-                ring = frame.pixel(x + 152, y)
+                ring = frame.pixel(x + 240, y)
                 panel = contrast(frame, PANEL)
                 window = contrast(frame, WINDOW_EDGE)
                 foremost = miniature(frame, 1, front)
                 underneath = miniature(frame, 1, back)
-                opened = (ring, panel, window, foremost, underneath)
 
                 return (
                     ring == FOCUS
@@ -186,28 +264,21 @@ def workspace_overview(desktop):
                     and color_distance(underneath, GREEN) <= 2
                 )
 
-            try:
-                with deadline("panel and windows did not blur with an open overview"):
-                    overview = desktop.until_frame(sharp_cards, trigger=lambda: open_from(send))
-            except AssertionError as error:
-                raise AssertionError(
-                    f"{error}; sharp {(panel_edge, gtk_edge)}, saw {opened}"
-                ) from error
+            with deadline("occupied preview cards did not appear over the blurred desktop"):
+                overview = desktop.until_frame(sharp_cards, trigger=lambda: open_from(send))
 
-            assert miniature(overview, 2, front) != miniature(overview, 9, front)
-            assert miniature(overview, 9, empty) != BLUE
             neutral_left, neutral_top = card(0)
-            neutral = overview.pixel(neutral_left + 152, neutral_top)
+            neutral = overview.pixel(neutral_left + 240, neutral_top)
 
-            for index in range(10):
+            for index in range(3):
                 left, top = card(index)
                 expected = FOCUS if index == 2 else neutral
-                assert color_distance(overview.pixel(left + 152, top), expected) <= 2
+                assert color_distance(overview.pixel(left + 240, top), expected) <= 2
 
-            desktop.step("cycle to the empty workspace, cancel, and clear the whole desktop")
+            desktop.step("wrap from workspace 7 to 1, then cancel to workspace 2")
 
             with deadline("Tab did not select the next workspace"):
-                desktop.until_frame(lambda frame: selected(frame, 3), trigger=lambda: tab(send))
+                desktop.until_frame(lambda frame: selected(frame, 0), trigger=lambda: tab(send))
 
             def cancel():
                 send("key 1 down")
@@ -228,7 +299,7 @@ def workspace_overview(desktop):
             desktop.step("release Shift during the opening fade and clear the whole desktop")
 
             focus_x, focus_y = card(2)
-            focus_point = (focus_x + 152, focus_y)
+            focus_point = (focus_x + 240, focus_y)
 
             with deadline("Shift+Tab showed no intermediate opening frame"):
                 desktop.until_frame(
@@ -240,51 +311,35 @@ def workspace_overview(desktop):
                     trigger=lambda: open_from(send),
                 )
 
-            after_release = None
-
             def sharp_gtk(frame):
-                nonlocal after_release
-                after_release = (
-                    contrast(frame, PANEL),
-                    contrast(frame, WINDOW_EDGE),
-                    frame.pixel(*focus_point),
-                    focused_bounds(frame),
-                )
-                panel, window, center, bounds = after_release
-
                 return (
-                    panel > panel_edge * 0.95
-                    and window > gtk_edge * 0.90
-                    and center != FOCUS
-                    and bounds == target
+                    contrast(frame, PANEL) > panel_edge * 0.95
+                    and contrast(frame, WINDOW_EDGE) > gtk_edge * 0.90
+                    and frame.pixel(*focus_point) != FOCUS
+                    and focused_bounds(frame) == target
                 )
 
-            try:
-                with deadline("Shift release did not restore both sharp GTK and panel pixels"):
-                    desktop.until_frame(sharp_gtk, trigger=lambda: send("key 42 up"))
-            except AssertionError as error:
-                expected = (panel_edge, gtk_edge, gtk_sharp.pixel(*focus_point), target)
-                raise AssertionError(
-                    f"{error}; expected {expected}, saw {after_release}"
-                ) from error
+            with deadline("Shift release did not restore both sharp GTK and panel pixels"):
+                desktop.until_frame(sharp_gtk, trigger=lambda: send("key 42 up"))
 
             desktop.step("hover, press, leave and click overview cards")
 
-            with deadline("overview did not reopen on an empty workspace"):
+            with deadline("overview did not wrap to the first occupied workspace"):
                 desktop.until_frame(
-                    lambda frame: selected(frame, 3),
+                    lambda frame: selected(frame, 0),
                     trigger=lambda: open_from(send),
                 )
 
             left, top = card(1)
-            edge = (left + 152, top)
-            body = (left + 30, top + 178)
-            neighbor = (neutral_left + 152, neutral_top)
+            edge = (left + 240, top)
+            body = (left + 30, top + 280)
+            neighbor_left, neighbor_top = card(2)
+            neighbor = (neighbor_left + 240, neighbor_top)
 
             with deadline("mouseover did not change the enabled card"):
                 hovered = desktop.until_frame(
                     lambda frame: color_distance(frame.pixel(*edge), (182, 188, 200)) <= 2,
-                    trigger=lambda: send(f"move {left + 152} {top + 172}"),
+                    trigger=lambda: send(f"move {left + 240} {top + 278}"),
                 )
 
             with deadline("press did not change the enabled card"):
@@ -300,14 +355,14 @@ def workspace_overview(desktop):
             with deadline("released outside a card unexpectedly switched workspace"):
                 desktop.until_frame(
                     lambda frame: (
-                        selected(frame, 3)
+                        selected(frame, 0)
                         and color_distance(frame.pixel(*edge), frame.pixel(*neighbor)) <= 2
                     ),
                     trigger=release_outside,
                 )
 
             def click():
-                send(f"move {left + 152} {top + 172}")
+                send(f"move {left + 240} {top + 278}")
                 send("button left down")
                 send("button left up")
 
@@ -318,3 +373,5 @@ def workspace_overview(desktop):
                 )
 
             send("key 42 up")
+
+        changing_workspaces(desktop, stack, gtk, target, neutral)
