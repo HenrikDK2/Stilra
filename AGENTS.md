@@ -51,6 +51,7 @@ Prefix `nix develop -c`.
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
 - Save every user-controlled setting intended to survive restart in the owning component's config. Restore it on startup, preserve unrelated config on save and cover the round trip in the journey. Keep service-owned settings with their service.
 - Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
+- Every optimization round starts with fresh online research into the measured cost. Use primary sources and include links, candidate choices and results in the handoff. For RAM, research Rust memory layouts and lossless representations.
 - performance.md: rules only, one line each; evidence in commits/benchmarks.
 - End feature report with optimization handoff before roadmap line, max 15 handoff lines: files, entry points, repo run/measure commands, known slow spots.
 - End slice report with `roadmap:` (one-line Done text, leftovers for Next/Blocked). Never edit roadmap.md.
