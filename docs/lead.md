@@ -53,8 +53,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
-- Presented, awaiting owner decision: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
-- Queued next: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v2/index.html`.
+- Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
+- Presented, awaiting owner decision: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v2/index.html`.
 - Queued after CPU/RAM: screenshot modes and annotation toolbar, `/tmp/stilra-shot/screenshot-unified-storyboard.html`.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
