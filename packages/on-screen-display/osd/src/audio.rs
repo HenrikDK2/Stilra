@@ -59,16 +59,6 @@ pub fn apply(client: &mut Client, command: &Command) -> io::Result<Reading> {
                 muted,
             })
         }
-        Command::MicMute => {
-            let source = snapshot.default_source().ok_or(io::ErrorKind::NotFound)?;
-            let muted = !source.muted;
-            client.command(AudioCommand::SourceMute {
-                index: source.index,
-                mute: muted,
-            })?;
-
-            Ok(Reading::Microphone { muted })
-        }
         _ => Err(io::ErrorKind::InvalidInput.into()),
     }
 }

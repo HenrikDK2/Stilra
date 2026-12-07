@@ -97,7 +97,11 @@ class Client(socketserver.StreamRequestHandler):
             print(f"volume {self.server.volume}", flush=True)
         elif command == 40 and self.server.microphone:
             assert body in (number(10) + b"N0", number(10) + b"N1"), body
-            self.server.muted = body.endswith(b"1")
+            self.server.source_writes += 1
+
+            if self.server.source_writes != 5:
+                self.server.muted = body.endswith(b"1")
+
             print(f"source mic muted={int(self.server.muted)}", flush=True)
         else:
             assert command in (24, 30, 35), command  # sources, sink inputs, subscribe
@@ -131,5 +135,6 @@ if __name__ == "__main__":
         server.volume = 32768
         server.microphone = "--microphone" in sys.argv
         server.muted = False
+        server.source_writes = 0
         print("ready", flush=True)
         server.serve_forever()

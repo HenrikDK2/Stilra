@@ -5,7 +5,10 @@ use crate::{
     pulse::{self, AudioEvent, LazyClient},
 };
 
-use std::{cell::RefCell, io};
+use std::{cell::RefCell, collections::VecDeque, io, ops::ControlFlow, time::Duration};
+use stilra_sys::time::monotonic_ns;
+
+const SOURCE_TIMEOUT: Duration = Duration::from_secs(3);
 /// Command policy for a card. Audio commands wait for the first Pulse snapshot.
 ///
 /// ```ignore
@@ -16,6 +19,8 @@ use std::{cell::RefCell, io};
 /// ```
 pub enum Request<C, R> {
     Audio(C),
+    /// Toggle the default microphone and build a card from the server readback.
+    SourceMute(fn(bool) -> R),
     Show(R),
     Ignore,
 }
@@ -44,10 +49,13 @@ impl TimedOverlay<'_> {
         let mut session = self.open()?;
         state = RefCell::new(AudioIndicator {
             name: self.name,
-            popup: Popup::new(self.duration),
+            popup: Popup::new(self.duration, self.corner_glyph),
             apply,
             audio: None,
             waiting: Vec::new(),
+            source: VecDeque::new(),
+            source_active: false,
+            source_deadline: None,
         });
 
         if let Some(path) = pulse::path() {
@@ -63,6 +71,7 @@ impl TimedOverlay<'_> {
 
             match policy.borrow_mut()(command) {
                 Request::Audio(command) => state.audio_command(command),
+                Request::SourceMute(card) => state.source_command(card),
                 Request::Show(reading) => state.popup.show(reading),
                 Request::Ignore => {}
             }
@@ -70,8 +79,20 @@ impl TimedOverlay<'_> {
 
         run_commands(session, first, socket, handle, |window| {
             let mut state = state.borrow_mut();
-            let pending = !state.waiting.is_empty();
-            state.popup.update(window, pending)
+            let source_deadline = state.source_deadline;
+
+            if source_deadline.is_some_and(|deadline| monotonic_ns() >= deadline) {
+                return Ok(ControlFlow::Break(()));
+            }
+
+            let pending = !state.waiting.is_empty() || source_deadline.is_some();
+            let update = state.popup.update(window, pending)?;
+            Ok(
+                update.map_continue(|deadline| match (deadline, source_deadline) {
+                    (Some(popup), Some(source)) => Some(popup.min(source)),
+                    (popup, source) => popup.or(source),
+                }),
+            )
         })
     }
 }
@@ -82,9 +103,59 @@ struct AudioIndicator<'a, C, R, F> {
     apply: F,
     audio: Option<ServiceHandle<LazyClient>>,
     waiting: Vec<C>,
+    source: VecDeque<fn(bool) -> R>,
+    source_active: bool,
+    source_deadline: Option<u64>,
 }
 
 impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<'_, C, R, F> {
+    fn source_command(&mut self, card: fn(bool) -> R) {
+        let timeout = SOURCE_TIMEOUT / stilra_os::time::scale();
+        self.source_deadline = Some(monotonic_ns().saturating_add(timeout.as_nanos() as u64));
+        self.source.push_back(card);
+        self.advance_source();
+    }
+
+    fn advance_source(&mut self) {
+        if self.source.is_empty() {
+            return;
+        }
+
+        let result = self.audio.as_ref().map_or_else(
+            || Err(io::ErrorKind::NotConnected.into()),
+            |audio| {
+                audio.command(|audio| {
+                    let client = audio.connect()?;
+
+                    if let Some(result) = client.take_source_mute_result() {
+                        self.source_active = false;
+
+                        if let Some(card) = self.source.pop_front() {
+                            self.popup.show(card(result?));
+                        }
+                    }
+
+                    if !self.source_active && !self.source.is_empty() && client.snapshot.available {
+                        client.toggle_default_source_mute()?;
+                        self.source_active = true;
+                    }
+
+                    Ok(())
+                })
+            },
+        );
+
+        if let Err(error) = result {
+            stilra_log::warn!("app", "{}: microphone: {error}", self.name);
+            self.source.clear();
+            self.source_active = false;
+        }
+
+        if self.source.is_empty() {
+            self.source_deadline = None;
+        }
+    }
+
     fn audio_command(&mut self, command: C) {
         let Some(audio) = &self.audio else {
             stilra_log::warn!("app", "{}: no Pulse server", self.name);
@@ -115,6 +186,7 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
     fn audio_ready(&mut self, event: AudioEvent) {
         match event {
             AudioEvent::Changed => {
+                self.advance_source();
                 let ready = self.audio.as_ref().is_some_and(|handle| {
                     handle.state(|audio| {
                         audio
@@ -132,6 +204,9 @@ impl<C, R: Card, F: Fn(&mut pulse::Client, &C) -> io::Result<R>> AudioIndicator<
             AudioEvent::Disconnected(error) => {
                 stilra_log::warn!("app", "{}: audio: {error}", self.name);
                 self.waiting.clear();
+                self.source.clear();
+                self.source_active = false;
+                self.source_deadline = None;
             }
         }
     }

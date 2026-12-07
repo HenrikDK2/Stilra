@@ -24,6 +24,10 @@ pub enum Reading {
 }
 
 impl stilra_app::timed_overlay::Card for Reading {
+    fn warning(&self) -> bool {
+        matches!(self, Self::Microphone { muted: true })
+    }
+
     fn icon(&self) -> Option<IconKind> {
         let icon = match self {
             Self::Volume { muted: true, .. } => IconKind::VolumeMute,

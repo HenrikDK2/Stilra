@@ -34,7 +34,7 @@ impl Command {
         brightness: &mut crate::brightness::Brightness,
     ) -> Request<Self, Reading> {
         match self {
-            Self::VolumeUp | Self::VolumeDown | Self::Mute | Self::MicMute => Request::Audio(self),
+            Self::VolumeUp | Self::VolumeDown | Self::Mute => Request::Audio(self),
             Self::BrightnessUp | Self::BrightnessDown => brightness
                 .change(&self)
                 .map_or(Request::Ignore, Request::Show),
@@ -42,7 +42,7 @@ impl Command {
                 on: state.unwrap_or_else(crate::reading::caps_led),
             }),
             Self::Layout(name) => Request::Show(Reading::Layout(name)),
-            Self::Power => Request::Ignore,
+            Self::Power | Self::MicMute => Request::Ignore,
         }
     }
 
