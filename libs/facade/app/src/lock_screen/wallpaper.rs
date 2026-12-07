@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_image::{Image, decode};
+use stilra_image::{Image, PackedPixels, decode};
 
 /// Readable still wallpaper from an account's Stilra config.
 ///
@@ -15,7 +15,11 @@ use stilra_image::{Image, decode};
 /// use stilra_app::lock_screen::wallpaper::Wallpaper;
 /// let wallpaper = Wallpaper::load(Some(Path::new("/home/alice")));
 /// ```
-pub struct Wallpaper(pub(super) Image);
+pub struct Wallpaper {
+    image: Image,
+    packed: Option<PackedPixels>,
+    opaque: bool,
+}
 
 impl Wallpaper {
     /// Resolve relative paths and `~/` against the account's home directory.
@@ -55,10 +59,34 @@ impl Wallpaper {
 
         files.iter().find_map(|file| picture(file))
     }
+
+    /// Compact the source after the outputs have built their backdrops.
+    pub fn compact(&mut self) {
+        if self.opaque && !self.image.pixels.is_empty() {
+            self.packed = Some(PackedPixels::from_opaque(std::mem::take(
+                &mut self.image.pixels,
+            )));
+        }
+    }
+
+    pub(super) fn raster(&mut self) -> &Image {
+        if let Some(packed) = self.packed.take() {
+            self.image.pixels = packed.into_pixels();
+        }
+
+        &self.image
+    }
 }
 
 fn picture(path: &Path) -> Option<Wallpaper> {
-    decode(&read(path, 64 * 1024 * 1024)?).ok().map(Wallpaper)
+    let image = decode(&read(path, 64 * 1024 * 1024)?).ok()?;
+    let opaque = image.pixels.iter().all(|pixel| pixel >> 24 == 255);
+
+    Some(Wallpaper {
+        image,
+        packed: None,
+        opaque,
+    })
 }
 
 pub(super) fn read(path: &Path, limit: u64) -> Option<Vec<u8>> {

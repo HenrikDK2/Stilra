@@ -49,7 +49,7 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&Wallpaper>),
+        backdrop: (u64, Option<&mut Wallpaper>),
     ) {
         self.account_position = view.row.as_ref().map(|row| row.position);
         let Surface { size, scale } = surface;
@@ -68,7 +68,7 @@ impl Screen {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
                     .render(
-                        &image.0,
+                        image.raster(),
                         (physical.width as usize, physical.height as usize),
                     )
                     .ok()
