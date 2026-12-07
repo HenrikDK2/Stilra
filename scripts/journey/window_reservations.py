@@ -1,9 +1,16 @@
 """Check numbered app tiles with real Wayland terminals."""
 
+import os
+import sys
+import time
 from contextlib import ExitStack
+from pathlib import Path
 
-from visuals import BLUE, config_edit, deadline, focused_bounds, outline
+from visuals import BLUE, config_edit, deadline, focused_bounds, outline, wm_event
 from window_tiling import FOOT, FOOT_MAP, client
+
+
+WHITE = (255, 255, 255)
 
 
 def tile_reservations(desktop):
@@ -129,3 +136,65 @@ app journey-slot-3 {
                     )
         finally:
             desktop.key("Super+1")
+
+
+def x11_activation(desktop):
+    desktop.step("keep focus and workspace when a silent X11 app asks to activate itself")
+    script = Path(__file__).with_name("x11_activate.py")
+    fifo = desktop.home / "x11-activate.fifo"
+    os.mkfifo(fifo)
+    rules = f"""
+app journey-x11 {{
+ workspace = 2
+ silent = yes
+ start = {sys.executable} {script} journey-x11 {fifo}
+}}
+"""
+
+    with config_edit(desktop, lambda config: config + rules), ExitStack() as stack:
+        client(stack, desktop, FOOT, FOOT_MAP)
+        anchor = outline(desktop, "x11 activation anchor did not map")
+        middle = ((anchor[0] + anchor[2]) // 2, (anchor[1] + anchor[3]) // 2)
+
+        with deadline("the silent X11 window did not map on workspace 2"):
+            desktop.until_frame(
+                lambda frame: frame.pixel(*middle) == WHITE,
+                trigger=lambda: desktop.key("Super+2"),
+            )
+
+        outline(
+            desktop,
+            "workspace 1 lost its terminal",
+            lambda box: box == anchor,
+            trigger=lambda: desktop.key("Super+1"),
+        )
+        started = time.monotonic_ns()
+
+        with open(fifo, "wb") as trigger:
+            trigger.write(b"x")
+
+        with deadline("wm did not treat the unfocused X11 activation as urgent"):
+            wm_event(desktop, rb"x11 activation urgent", started)
+
+        outline(
+            desktop,
+            "the X11 activation moved focus or workspace",
+            lambda box: box == anchor,
+            trigger=lambda: desktop.key("Super+1"),
+        )
+
+        with open(fifo, "wb") as trigger:
+            trigger.write(b"x")
+
+        with deadline("the X11 window did not close"):
+            desktop.until_frame(
+                lambda frame: frame.pixel(*middle) != WHITE and focused_bounds(frame) is None,
+                trigger=lambda: desktop.key("Super+2"),
+            )
+
+        outline(
+            desktop,
+            "workspace 1 lost its terminal after the X11 window closed",
+            lambda box: box == anchor,
+            trigger=lambda: desktop.key("Super+1"),
+        )

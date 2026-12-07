@@ -241,7 +241,9 @@ overrides the wide default.
 visible placement around a missing app. It checks that silent maps preserve
 the current workspace and focused terminal, that a reopened native terminal
 reclaims its slot, and that a late Xwayland autostart fills and releases the
-vacant middle slot.
+vacant middle slot. A raw X11 client on a silent workspace 2 rule then sends
+`_NET_ACTIVE_WINDOW` for itself; the wm must mark it urgent and keep the
+workspace 1 terminal focused and visible.
 
 The NetworkManager secrets and panel dashboard cases open a VPN challenge,
 calendar and notification over high-contrast stripes at scale 1.15. Both
