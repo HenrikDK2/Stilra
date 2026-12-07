@@ -2,7 +2,7 @@
 use crate::{
     effects::Region,
     handlers::commit_timing::Scheduler,
-    state::{State, Surface},
+    state::{InputRegionUpdate, State, Surface},
 };
 
 use std::os::fd::OwnedFd;
@@ -110,7 +110,7 @@ pub(super) struct Commit {
     pub(super) damage: Vec<wm_core::layout::Rect>,
     pub(super) callbacks: Vec<WlCallback>,
     pub(super) opaque: Option<Region>,
-    pub(super) input_region: Option<Option<Region>>,
+    pub(super) input_region: InputRegionUpdate,
     pub(super) limits: wm_core::floating::Limits,
     pub(super) layer: crate::state::layers::LayerLayout,
     pub(super) serial: Option<u64>,
@@ -158,7 +158,7 @@ impl Commit {
             buffer: None,
             damage: Vec::new(),
             opaque: None,
-            input_region: None,
+            input_region: InputRegionUpdate::Preserve,
             limits: surface.pending_limits,
             layer: surface.pending_layer,
             serial: None,

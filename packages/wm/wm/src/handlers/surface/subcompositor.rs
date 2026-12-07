@@ -12,7 +12,7 @@ pub struct Subsurface {
     pub(super) cached: bool,
     scale: crate::scale::surface::Geometry,
     opaque: Option<crate::effects::Region>,
-    input_region: Option<Option<crate::effects::Region>>,
+    input_region: crate::state::InputRegionUpdate,
     pub(super) buffer: Option<Option<wl_buffer::WlBuffer>>,
     lease: Option<crate::render::direct::DirectPresent>,
     damage: Damage,
@@ -99,7 +99,7 @@ requests!(
                     cached: false,
                     scale: Default::default(),
                     opaque: None,
-                    input_region: None,
+                    input_region: Default::default(),
                     buffer: None,
                     lease: None,
                     damage,
@@ -206,9 +206,7 @@ impl State {
                 sub.opaque = s.pending_opaque.take();
             }
 
-            if s.pending_input_region.is_some() {
-                sub.input_region = s.pending_input_region.take();
-            }
+            sub.input_region.cache(&mut s.pending_input_region);
 
             super::color_management::cache(&mut s.color);
 

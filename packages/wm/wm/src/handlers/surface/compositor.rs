@@ -1,3 +1,5 @@
+use crate::state::InputRegionUpdate;
+
 use crate::handlers::*;
 use wm_core::layout::Rect;
 global!(wl_compositor::WlCompositor);
@@ -52,9 +54,9 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
 
     match req {
         SetInputRegion { region } => {
-            surf.pending_input_region = Some(
-                region.and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone())),
-            );
+            surf.pending_input_region = region
+                .and_then(|r| r.data::<RegionData>().map(|v| v.lock().unwrap().clone()))
+                .map_or(InputRegionUpdate::Clear, InputRegionUpdate::Set);
         }
         SetOpaqueRegion { region } => {
             let mut region = region

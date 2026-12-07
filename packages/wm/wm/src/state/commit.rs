@@ -36,9 +36,7 @@ impl State {
             s.opaque = region;
         }
 
-        if let Some(region) = s.pending_input_region.take() {
-            s.input_region = region;
-        }
+        std::mem::take(&mut s.pending_input_region).apply(&mut s.input_region);
 
         let blur_changed = s
             .blur

@@ -2,6 +2,30 @@
 
 use super::*;
 
+#[derive(Default)]
+pub(crate) enum InputRegionUpdate {
+    #[default]
+    Preserve,
+    Clear,
+    Set(crate::effects::Region),
+}
+
+impl InputRegionUpdate {
+    pub(crate) fn apply(self, current: &mut Option<crate::effects::Region>) {
+        match self {
+            Self::Preserve => {}
+            Self::Clear => *current = None,
+            Self::Set(region) => *current = Some(region),
+        }
+    }
+
+    pub(crate) fn cache(&mut self, pending: &mut Self) {
+        if !matches!(pending, Self::Preserve) {
+            *self = std::mem::take(pending);
+        }
+    }
+}
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "quality backlog: surface state"
@@ -37,7 +61,7 @@ pub struct Surface {
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,
     pub(crate) input_region: Option<crate::effects::Region>,
-    pub(crate) pending_input_region: Option<Option<crate::effects::Region>>,
+    pub(crate) pending_input_region: InputRegionUpdate,
     pub settings: wm_core::config::Effects,
     pub effects: wm_core::config::Effects,
     pub force_opaque: bool,
