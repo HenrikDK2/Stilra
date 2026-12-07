@@ -71,6 +71,7 @@ in pkgs.testers.nixosTest {
     };
     environment.systemPackages = [ pkgs.foot pkgs.papirus-icon-theme authorize ];
     fonts.packages = [ pkgs.noto-fonts ];
+    environment.etc."stilra/headless-fixtures".text = "";
     security.polkit = { enable = true; enablePkexecWrapper = true; };
     # The agent starts the distribution helper directly instead of using its socket unit.
     security.wrappers.polkit-agent-helper-1 = {

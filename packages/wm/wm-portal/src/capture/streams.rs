@@ -79,7 +79,7 @@ pub trait Streams {
 /// The real producer when wm's private connection is up; the flow fake on
 /// request; else none.
 pub fn from_environment(wm_connected: bool) -> Box<dyn Streams> {
-    if std::env::var_os("WM_TEST_PORTAL_STREAMS").is_some() {
+    if stilra_os::fixture_var("WM_TEST_PORTAL_STREAMS").is_some() {
         return Box::new(Fake::default());
     }
 

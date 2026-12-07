@@ -173,8 +173,8 @@ pub(crate) struct Policy {
 
 impl Policy {
     pub(crate) fn load() -> Self {
-        let fallback = std::env::var(DEFAULT_ENV)
-            .ok()
+        let fallback = stilra_os::fixture_var(DEFAULT_ENV)
+            .and_then(|value| value.into_string().ok())
             .and_then(|word| Direct::parse(&word))
             .unwrap_or(Direct::Ask);
 

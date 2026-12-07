@@ -504,6 +504,8 @@ A Y'CbCr dma-buf is converted to electrical RGB with the committed matrix (BT.60
 
 ## Screen sharing
 
+Scripted portal selection, synthetic streams and the test override for direct capture policy require the headless harness marker at `/etc/stilra/headless-fixtures`. Production packages do not install this marker.
+
 See [decision 0004](decisions/0004-screen-sharing.md).
 
 - The screenshare picker opens on an app's ScreenCast portal request. The separate Screenshot portal API supports interactive and non-interactive captures.

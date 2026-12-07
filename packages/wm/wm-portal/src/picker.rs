@@ -159,15 +159,15 @@ pub trait Picker {
 }
 
 pub fn from_environment() -> Box<dyn Picker> {
-    match std::env::var("WM_TEST_PORTAL_PICK") {
-        Ok(script) => Box::new(Scripted {
+    match stilra_os::fixture_var("WM_TEST_PORTAL_PICK").and_then(|value| value.into_string().ok()) {
+        Some(script) => Box::new(Scripted {
             script,
             finished: Vec::new(),
             views: Vec::new(),
             picked: Vec::new(),
             bind: bind::BindScript::new(std::env::var("WM_TEST_PORTAL_BIND").ok()),
         }),
-        Err(_) => Box::new(host_wm::Real(host::Host::new())),
+        None => Box::new(host_wm::Real(host::Host::new())),
     }
 }
 
