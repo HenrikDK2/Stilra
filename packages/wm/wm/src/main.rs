@@ -323,7 +323,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         headless.finish_dump(&mut s)?;
         #[cfg(feature = "input-trace")]
         s.trace.before_client_flush();
-        d.flush_clients()?;
+        State::flush_wayland(&mut d)?;
         s.shm_retirement.submit();
     }
 

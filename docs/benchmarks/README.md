@@ -48,6 +48,11 @@ WM_PROFILE=/tmp/frame-profile nix develop -c taskset -c 1,9 scripts/dev/sandbox 
 Session reports include Perfetto traces, frame records and procfs samples. Perf counters
 stay off inside the sandbox. Profile only the rows under investigation.
 
+Fixed-refresh game input profiles also write `game-callback-delivery.json` with the
+client commit, synthetic flip and callback receipt times. GPU rows include the fence
+signal time. Join samples to the Perfetto `page-flip` event by its flip timestamp,
+then use `presentation-feedback` and `wayland-flush` to locate compositor delivery.
+
 - `WM_PROFILE=/tmp/journey-profile nix develop -c just journey terminal`
 - `WM_PROFILE=/tmp/bench-profile nix develop -c just bench quick --area input`
 - `WM_PROFILE=/tmp/stage2-profile nix develop -c just bench-stage2 --only keys --output /tmp/stage2.json`

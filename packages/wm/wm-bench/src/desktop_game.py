@@ -1,6 +1,7 @@
 """Fixed refresh key-to-flip workload and stage attribution."""
 
 from bisect import bisect_left
+import json
 import os
 import subprocess as sp
 import sys
@@ -72,6 +73,20 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
 
     if gpu and [flip for flip, _ in feedback[WARMUP:]] != flips:
         raise ValueError("presentation feedback differs from fake KMS flips")
+
+    if s.capture is not None:
+        stamps = zip(commits[WARMUP:], flips, callbacks[WARMUP:], strict=True)
+        rows = [
+            {"commit_ns": commit, "flip_ns": flip, "callback_received_ns": callback}
+            for commit, flip, callback in stamps
+        ]
+
+        if gpu:
+            for row, done in zip(rows, render_done[WARMUP:], strict=True):
+                row["gpu_done_ns"] = done
+
+        path = s.capture.directory / "game-callback-delivery.json"
+        path.write_text(json.dumps({"client_pid": client.pid, "samples": rows}) + "\n")
 
     period = 1_000_000_000 // 120
     missed = [

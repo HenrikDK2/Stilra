@@ -1,7 +1,7 @@
 //! Work each main-loop pass does between dispatching events and drawing.
 
 use super::State;
-use wayland_server::DisplayHandle;
+use wayland_server::{Display, DisplayHandle};
 
 impl State {
     /// Send batched protocol updates, then prepare captures for the coming draw.
@@ -35,5 +35,11 @@ impl State {
         // Last: exclusions follow the surface state the flushes above settled.
         self.prepare_capture();
         self.prepare_share_indicator();
+    }
+
+    #[inline]
+    pub(crate) fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
+        let _flush = stilra_trace::profile::span!("wayland-flush");
+        display.flush_clients()
     }
 }
