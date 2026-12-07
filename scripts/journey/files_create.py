@@ -17,6 +17,12 @@ def open_name_field(desktop, trace):
 
     # New folder, New file: pick by keyboard so the popup position does not matter.
     desktop.key("Home", "Down", "Return")
+
+    # The popup holds keyboard focus until it closes. A name committed before Main regains it
+    # opens its error sheet unfocused, and the next key lands in the filter instead.
+    with deadline("Main window did not regain the keyboard after the menu"):
+        trace(b"files-keyboard-main")
+
     desktop.key("Ctrl+a")
 
 
