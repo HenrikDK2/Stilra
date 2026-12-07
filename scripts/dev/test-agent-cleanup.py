@@ -78,6 +78,7 @@ def exercise(private):
     for file in (
         ".justfile",
         "scripts/dev/agent-cleanup.py",
+        "scripts/dev/agent_cleanup_cache.py",
         "scripts/dev/agent_cleanup_state.py",
         "scripts/dev/start.py",
     ):
