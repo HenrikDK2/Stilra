@@ -183,7 +183,11 @@ impl App {
         }
     }
 
-    fn install_listing(&mut self, visit: Visit, entries: Entries, watch: Option<WatchId>) {
+    fn install_listing(&mut self, visit: Visit, mut entries: Entries, watch: Option<WatchId>) {
+        if matches!(visit.direction, Direction::Reload) && visit.path == self.current() {
+            entries.inherit_directory_sizes(&self.list.entries);
+        }
+
         self.cancel_marquee();
         self.navigation.retired.extend(self.navigation.watch);
         self.navigation.watch = watch;

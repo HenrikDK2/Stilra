@@ -60,7 +60,7 @@ stilra_app::app_keymap! {
         All: "select-all", [(CTRL, 97)],
         Invert: "invert", [(CTRL, 105)],
         Terminal: "terminal", [(CTRL_ALT, 116)],
-        Reload: "reload", [(0, F5)],
+        Reload: "reload", [(0, F5), (CTRL, 114)],
         Focus: "focus-next", [(0, F6 | TAB)],
         NewWindow: "new-window", [(CTRL, 110)],
         Close: "close-window", [(CTRL, 119)],

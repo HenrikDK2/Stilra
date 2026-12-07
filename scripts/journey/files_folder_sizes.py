@@ -103,6 +103,18 @@ def inspect_folder_sizes(desktop, listed, config, theme, trace):
                 trigger=lambda: click(desktop, end - 14, 77),
             )
 
+    desktop.step("reload with Ctrl+R keeps sizes and sort order in place")
+    desktop.key("Ctrl+R")
+    listed(first)
+
+    with deadline("Reload dropped measured folder sizes or changed their order"):
+        desktop.until_frame(
+            lambda shot: all(
+                same_glyphs(actual, target)
+                for actual, target in zip(sizes(shot, area), [large, zero, large, zero])
+            )
+        )
+
     click(desktop, left + 65, 77)
     desktop.step("navigate to a folder with the same names but different nested bytes")
     open_path(desktop, second, listed)

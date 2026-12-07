@@ -1,9 +1,54 @@
+use std::os::unix::ffi::OsStrExt;
+
 use super::{Column, Entries, Entry, EntryId, Sort, UNKNOWN_SIZE};
 
 impl Entries {
     pub fn needs_directory_size(&self, id: EntryId) -> bool {
         self.get(id)
             .is_some_and(|entry| entry.kind.is_directory() && !entry.directory_measured)
+    }
+
+    /// Shows the last measured folder sizes of a previous listing of this folder while
+    /// they are measured again, so a refresh keeps sizes and order in place. Call before `view`.
+    ///
+    /// ```
+    /// use files_core::{Entries, Kind};
+    ///
+    /// let mut old = Entries::default();
+    /// let id = old.push("data".as_ref(), Kind::Directory).unwrap();
+    /// old.set_directory_size(id, Some(7));
+    /// let mut new = Entries::default();
+    /// let id = new.push("data".as_ref(), Kind::Directory).unwrap();
+    /// new.inherit_directory_sizes(&old);
+    /// assert_eq!(new.size(id), Some(7));
+    /// assert!(new.needs_directory_size(id));
+    /// ```
+    pub fn inherit_directory_sizes(&mut self, previous: &Self) {
+        let known: std::collections::HashMap<&[u8], u64> = previous
+            .entries
+            .iter()
+            .filter(|entry| {
+                entry.length > 0 && entry.kind.is_directory() && entry.size != UNKNOWN_SIZE
+            })
+            .map(|entry| (entry.name(&previous.names).as_bytes(), entry.size))
+            .collect();
+
+        if known.is_empty() {
+            return;
+        }
+
+        let names = &self.names;
+
+        for entry in &mut self.entries {
+            if entry.length > 0
+                && entry.kind.is_directory()
+                && let Some(&size) = known.get(entry.name(names).as_bytes())
+            {
+                entry.size = size;
+            }
+        }
+
+        self.sort = None;
     }
 
     pub fn reset_directory_size(&mut self, id: EntryId) {

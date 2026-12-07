@@ -115,6 +115,26 @@ impl App {
         }
     }
 
+    /// Repaints rows whose size is fading in and retires finished fades.
+    pub(in crate::app) fn damage_size_fades(&mut self, now: u64) {
+        if self.list.size_fades.is_empty() {
+            return;
+        }
+
+        let view = self.layout.list;
+        let rows = self.list.entries.visible();
+        let fades = &self.list.size_fades;
+
+        for index in view.visible(rows.len(), self.list.scroll) {
+            if fades.iter().any(|fade| fade.0 == rows[index]) {
+                let cell = view.cell(index, self.list.scroll);
+                self.damage.add(cell.intersection(view.area()));
+            }
+        }
+
+        self.list.advance_size_fades(now);
+    }
+
     pub(in crate::app) fn folder_sized(&mut self, bytes: Option<u64>) {
         let Some(scan) = self.navigation.folder_sizes.active.take() else {
             return;
@@ -124,10 +144,15 @@ impl App {
             return;
         }
 
+        let blank = self.list.entries.size(scan.id).is_none();
         let movement = self.list.entries.set_directory_size(scan.id, bytes);
 
         if bytes.is_none() {
             return;
+        }
+
+        if blank && let Some(now) = self.animation_time() {
+            self.list.size_fades.push((scan.id, now));
         }
 
         let rows = self.list.entries.visible();

@@ -207,13 +207,24 @@ impl Entries {
 
     /// Applies metadata for a record whose ID still belongs to this listing.
     pub fn set_metadata(&mut self, id: EntryId, size: u64, modified: Option<i64>) {
-        if let Some(entry) = self.entries.get_mut(id.0 as usize) {
-            if !entry.kind.is_directory() {
-                entry.size = size;
-            }
+        let Some(entry) = self.entries.get_mut(id.0 as usize) else {
+            return;
+        };
 
-            entry.modified = modified.unwrap_or(UNKNOWN_TIME);
+        let modified = modified.unwrap_or(UNKNOWN_TIME);
+
+        let size = if entry.kind.is_directory() {
+            entry.size
+        } else {
+            size
+        };
+
+        // Unchanged data keeps the cached order, so refreshes skip the full sort.
+        if (entry.size, entry.modified) == (size, modified) {
+            return;
         }
+
+        (entry.size, entry.modified) = (size, modified);
 
         if self
             .sort

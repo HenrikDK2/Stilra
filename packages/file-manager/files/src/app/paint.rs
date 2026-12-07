@@ -189,6 +189,8 @@ impl App {
             self.damage.add(self.layout.path);
         }
 
+        self.damage_size_fades(now);
+
         if let Some((index, id, click)) = self.list.click
             && click.released()
         {
@@ -222,6 +224,7 @@ impl App {
             && !self.thumbnails.tiles.has_tiles()
             && self.navigation.metadata.is_none()
             && !self.navigation.inflight_metadata
+            && self.list.size_fades.is_empty()
             && !self.ops.overlays_list()
             && !self.flash.open()
             && !self.viewer_open()

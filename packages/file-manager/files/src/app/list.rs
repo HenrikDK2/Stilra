@@ -3,7 +3,7 @@ use std::{ffi::OsStr, path::Path};
 use files_core::{Column, Entries, EntryId, Kind, Sort};
 use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
-    Brush, IconKind, Rect,
+    Brush, IconKind, Rect, Rgba,
     text::Style,
     widgets::{ColumnHeading, ItemClick, ItemPreview, ItemSelection, ListView, column_headers},
 };
@@ -17,6 +17,8 @@ pub(super) use details::{
 };
 
 use details::{DETAILS_TEXT, KIND_NAMES};
+
+const SIZE_FADE_NS: u64 = 150_000_000;
 
 pub(super) const COLUMNS: [(Column, &str); 4] = [
     (Column::Name, "Name"),
@@ -33,6 +35,8 @@ pub(super) struct List {
     pub hovered: Option<usize>,
     pub anchor: Option<usize>,
     pub click: Option<(usize, EntryId, ItemClick)>,
+    /// Folder sizes that just arrived and the monotonic time they started fading in.
+    pub size_fades: Vec<(EntryId, u64)>,
 }
 
 impl List {
@@ -114,6 +118,27 @@ impl List {
             now.and(click).map(|(_, _, animation)| animation),
             now.unwrap_or_default(),
         )
+    }
+
+    fn size_color(&self, id: EntryId, now: Option<u64>, color: Rgba) -> Rgba {
+        let started = self.size_fades.iter().find(|fade| fade.0 == id);
+        let Some((&(_, start), now)) = started.zip(now) else {
+            return color;
+        };
+
+        let progress = (now.saturating_sub(start) as f32 / SIZE_FADE_NS as f32).min(1.0);
+
+        Rgba {
+            alpha: (f32::from(color.alpha) * progress) as u8,
+            ..color
+        }
+    }
+
+    /// Drops finished fades and reports whether any still need frames.
+    pub fn advance_size_fades(&mut self, now: u64) -> bool {
+        self.size_fades
+            .retain(|&(_, start)| now.saturating_sub(start) < SIZE_FADE_NS);
+        !self.size_fades.is_empty()
     }
 
     pub fn paint_columns(&self, brush: &mut Brush, layout: Layout, sort: Sort) {
@@ -200,7 +225,7 @@ impl List {
                         layout,
                         row,
                         (id, selection),
-                        (dates, tiles.and_then(|tiles| tiles.get(id))),
+                        (dates, tiles.and_then(|tiles| tiles.get(id)), now),
                     );
                 },
             );
@@ -212,7 +237,7 @@ impl List {
         layout: Layout,
         row: Rect,
         (id, selection): (EntryId, ItemSelection),
-        (dates, thumbnail): (Dates<'_>, Option<&Tile>),
+        (dates, thumbnail, now): (Dates<'_>, Option<&Tile>, Option<u64>),
     ) {
         let Some(name) = self.entries.name(id) else {
             return;
@@ -229,7 +254,8 @@ impl List {
         );
 
         if let Some(size) = self.entries.size(id) {
-            brush.label_right(&bytes(size), DETAILS_TEXT, size_area, brush.theme.text2);
+            let color = self.size_color(id, now, brush.theme.text2);
+            brush.label_right(&bytes(size), DETAILS_TEXT, size_area, color);
         }
 
         if let Some(time) = self.entries.modified(id) {
