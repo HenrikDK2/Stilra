@@ -13,7 +13,7 @@
 
 ## Polkit authentication (owner only)
 
-With [the agent installed](design/polkit/README.md), run `pkexec true` under a policy that prompts. Check message and action ID, then successful authentication. Use fresh challenges to try wrong then correct, cancel, and three wrong answers. Cancel and exhausted retries must fail and return focus. Check scaling and theme. Record distro, helper path and outcome.
+With [the agent installed](behavior.md#polkit-agent), run `pkexec true` under a policy that prompts. Check message and action ID, then successful authentication. Use fresh challenges to try wrong then correct, cancel, and three wrong answers. Cancel and exhausted retries must fail and return focus. Check scaling and theme. Record distro, helper path and outcome.
 
 ## Recovery
 

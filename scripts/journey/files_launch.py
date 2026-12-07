@@ -1,6 +1,9 @@
 """Verify Files launches scripts, AppImages and a terminal."""
 
 import os
+import subprocess
+from collections import deque
+from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
@@ -8,6 +11,48 @@ from launch_survival import launched_foot
 from files_drag_trash import click
 from files_views import CARD
 from visuals import deadline
+
+
+@contextmanager
+def file_window(desktop, folder, env, config=None, *, ready=()):
+    desktop.step("launch Files")
+    argv = ["files", "--config", str(config), str(folder)] if config else ["files", str(folder)]
+
+    with subprocess.Popen(argv, env=env, stderr=subprocess.PIPE) as process:
+        recent = deque(maxlen=8)
+        pending = set(ready)
+
+        def trace(*parts):
+            try:
+                for line in process.stderr:
+                    pending.discard(line.rstrip())
+                    if not line.startswith((b"files-frame ", b"files-presented", b"files-idle ")):
+                        recent.append(line.rstrip())
+
+                    if (parts and all(part in line for part in parts)) or (
+                        not parts and not pending
+                    ):
+                        return line
+            except TimeoutError as error:
+                error.add_note(
+                    f"Expected Files trace {parts or pending!r}, recent events {list(recent)!r}"
+                )
+                raise
+
+            raise AssertionError(f"Files exited before tracing {parts!r}")
+
+        def listed(path):
+            trace(b"files-listed ", b'path="' + os.fsencode(path) + b'"')
+
+        try:
+            desktop.mapped(rb'app_id=Some\("files"\)')
+            listed(folder)
+            if pending:
+                trace()
+            yield process, trace, listed
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
 
 
 def install_mime_apps(desktop):

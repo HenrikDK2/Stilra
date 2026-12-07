@@ -4,8 +4,9 @@ import struct
 import subprocess
 import tempfile
 import zipfile
-import zlib
 from pathlib import Path
+
+from frame_pixels import rgb_png
 
 APPIMAGE_RGB = (17, 211, 87)
 EXECUTABLE_RGB = (231, 103, 27)
@@ -13,20 +14,8 @@ FOLDER_RGB = (87, 155, 237)
 
 
 def fixture_png(color=(235, 21, 161), *, pixels=None):
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    header = struct.pack(">IIBBBBB", 24, 24, 8, 2, 0, 0, 0)
-    scanline = b"\x00" + bytes(color) * 24
-    data = scanline * 24 if pixels is None else b"".join(b"\x00" + row for row in pixels)
-
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(data))
-        + chunk(b"IEND", b"")
-    )
+    rows = (bytes(color) * 24 for _ in range(24)) if pixels is None else pixels
+    return rgb_png(24, 24, rows)
 
 
 def fixture_appimages(folder, *, executable=None, artwork=None):

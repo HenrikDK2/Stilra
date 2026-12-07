@@ -258,8 +258,14 @@ fn run() -> Result<i32> {
         })
         .collect();
 
+    let screens = LockViews::request(&globals, &queue)?;
+    let screens = if std::env::var_os("WM_TEST_GREETER_SCALE_120").is_some() {
+        screens
+    } else {
+        screens.native_scale()
+    };
     let mut app = App {
-        screens: LockViews::request(&globals, &queue)?.native_scale(),
+        screens,
         seat,
         queue,
         clipboard,

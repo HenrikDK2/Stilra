@@ -53,7 +53,7 @@ Top level:
 - `layout <name> { }`: omit all layout blocks to select the built-in default from the output's logical aspect ratio. Defining any layout replaces the built-ins and makes the first configured layout the default.
 - `keybinds { }`: one block; entries override the default table below.
 - `app <app-id> { }`: one per application; `*` allowed at either end of the id; case-sensitive. X11 windows match by class. `app tag:<name> { }` matches toplevels by their `xdg_toplevel_tag_v1` tag instead of the app id (same `*` rules) for floating, workspace, silent, effects and border colors; keyboard `pass` rules and `start` use app ids only.
-- `screenshare { }`: one block; see [screen sharing configuration](design/screenshare/README.md#configuration).
+- `screenshare { }`: one block; see [Screen sharing](#screen-sharing).
 - `animations { }`, `animations = on|off`: see Animations.
 - `idle { }`: one block; see Idle and power.
 
@@ -310,7 +310,8 @@ panel {
 - For dock launches and token-bearing app launches from Files or wm shortcuts, the rounded dock backing pulses between its normal fill and soft accent every 800 ms. The icon eases up by 4 px and settles with a slight overshoot inside the tile. Unpinned apps get a temporary tile. On first window map, the icon returns to rest and the tint fades into the running state. The map is matched by activation or X11 startup ID, with app ID or WM_CLASS as fallback. When no window maps within 10 seconds, the motion stops, the tint fades out, and the temporary tile goes away. The cursor stays standard.
 - When Files runs an AppImage or a dock launch uses a desktop entry with an absolute AppImage executable, the pending tile uses its embedded artwork. A neutral executable icon fills the slot while artwork is loading or unavailable. Artwork is loaded once per cached path on the AppImage worker.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
-See [Panel behavior](design/panel/README.md#panel-behavior).
+- Open Quick Settings with the rail chevron or Super+S. System indicators can open their matching detail cards. Escape closes the active detail card or drawer. Quick Settings leaves the rail's reserved width fixed. Controls update as services appear or leave.
+- Open the calendar with the clock or Super+N. Its month controls browse adjacent months. Escape or clicking outside closes it.
 
 - Click the rail media indicator to open Quick Settings with focus on the active player's media card. Use the card's transport buttons to control playback. Click the rest of the card to switch to the player's workspace and focus its window when the panel can identify it.
 
@@ -324,7 +325,7 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 ## Files
 
-See [Files design](design/files/README.md) and [worker lanes](decisions/0005-files-worker-lanes.md).
+See [worker lanes](decisions/0005-files-worker-lanes.md).
 
 - Start: `Mod+E` (`spawn files`), panel dock (`files.desktop`), or `files [--config FILE] [path]`. The running instance in Stilra owns `org.freedesktop.FileManager1`. Outside Stilra, a manual launch uses the dedicated `org.stilra.Files` name. Later invocations send `ShowFolders` to that owner and use its config. Files exits when its last window closes. While running in Stilra, `ShowItems` reveals local file URIs in their parent folders. `ShowItemProperties` opens Properties for the requested selection. Without a session bus, CLI launches run independently.
 - Reads `files`, `theme`, panel font settings and top-level `terminal` from the wm config file (same path rules and syntax as `## Config`, `stilra-config` reader). Unknown keys or bad values: warning on stderr, default kept. Config change: re-read and redraw, no restart. Colors use shared `theme` tokens. List filenames and drag action captions use the regular weight of the configured body face (Inter by default).
@@ -363,7 +364,7 @@ files {
 }
 ```
 
-See [Files behavior](design/files/README.md#files-behavior).
+Use the header controls or Ctrl+1 and Ctrl+2 to switch between list and grid. The grid background menu offers sorting.
 
 - Details shows modified times as `Today HH:MM` for the current local day and `6 Dec 2026` for other dates. The Modified column fits both forms at the default window size. Clicking Modified sorts by timestamp and clicking again reverses it.
 
@@ -489,17 +490,88 @@ See [decision 0004](decisions/0004-screen-sharing.md).
 
 - Capture ring: each live portal output, crop or toplevel share and each ongoing ext-image-copy-capture toplevel session draws a four-physical-pixel inset ring on the display. The `rec` token colors bands of 2 px and 1 px around a 1 px `share-separator`. Square corners keep the window's focus outline outside the ring. The ring follows moves, resizes and workspace transitions, disappears when the source leaves view, and is hidden when paused, private, closed, stopped or locked. Captures read the scene beneath the ring, including screenshots and other concurrent streams.
 
+The picker lists outputs by name and windows from every workspace. Region mode requires at least 64 × 64 logical pixels and can pin a crop to a window. The picker can hide the requested cursor. Direct capture consent identifies the requesting process and offers Deny or a per-request, per-session or persistent grant. Deny starts focused. The LIVE chip opens Sessions, where users can stop one or all sessions. Saved permissions offers revocation. PickColor opens a magnifying loupe with a hex readout.
+
+Private mode, a closed source and pause show placeholder frames in that precedence order. Exclusions apply to streams, thumbnails and screenshots.
+
+### Configuration
+
+`screenshare { }` in the shared config:
+```
+screenshare {
+    direct             = ask    # ask | allow | deny
+    max-fps            = auto   # auto | 15..240
+    resize             = fit    # fit | resize
+    stream-size        = auto   # auto | native | half | 1080p
+    border             = yes
+    hide-notifications = yes
+    remember           = ask    # ask | never
+    keepalive          = off    # off | <duration>
+    exclude password-managers { }
+    exclude notifications { }
+    exclude {
+        app-id = org.keepassxc.*
+        mode   = blur
+    }
+    exclude {
+        title = *Private Browsing*
+    }
+}
+```
+- Unknown `screenshare` settings are ignored. Reload sends the settings to the portal (`config` event) and new streams and negotiations use them. wm applies `stream-size`, `keepalive`, `hide-notifications` and `border`; the portal applies `max-fps`, `resize` and `remember`. `border = yes` is the default and reload applies it to existing shares.
+- `direct`: policy for ext-image-copy-capture and wlr-screencopy clients. Default `ask`.
+- `max-fps`: upper frame rate for every stream. `auto`: no user cap.
+- `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
+- `stream-size`: default size of output, region and ultrawide streams. `auto`: `half` for sources wider than 3840 buffer px, else `native`. `1080p`: fit inside 1920x1080. Downscaling is a box filter in wm.
+- `hide-notifications`: while any LIVE capture session exists, wm hides surfaces in the `notifications` layer namespace and panel pauses toast display and expiry. After the last session ends, still-open panel toasts return with their remaining display time. Reload applies this setting immediately.
+- `remember`: `never` hides the picker's Remember control; persist_mode is always 0.
+- `keepalive`: the portal resends the last buffer after this long without a frame. Default `off`.
+- `exclude [preset] { }`: any number. Exactly one match key: `app-id`, `title` or `layer` (layer-shell namespace); `*` at either end; case-sensitive. Double quotes around the value are dropped and keep a `#` in it from starting a comment. `mode = mask` (default, solid fill) or `blur` (cosmetic frost; `app-id` rules only, else an error). Presets take no match key and only `mode = mask`: `password-managers` (app ids `org.keepassxc.KeePassXC`, `com.bitwarden.desktop`, `Bitwarden`, `1Password`, `org.gnome.World.Secrets`), `notifications` (layer namespace `notifications` and panel toasts). The rule name shown in the picker is the preset name or the match value.
+
 ### Restore data
 
-See [restore data](design/screenshare/README.md#restore-data).
+A persistent grant saves a source and its options under the requesting app's identity. The portal returns restore data as `("wm", 2, v)` with a `grant` ID and an optional `label`. A later request can skip the picker when that app presents a valid grant ID. Revoking the grant removes that shortcut.
 
 ## Scale
 
-See [output and client scaling](design/multi-output.md#scale).
+- `output { scale = 1 | 1.25 | 1.5 | 2 | ... }`: multiple of 1/120 from 0.5 to 4; other values are errors. Default is the host scale when nested, or 1 otherwise; scale 1 changes nothing. `output NAME { scale }` wins for that output.
+- Each surface uses the scale of the output its window overlaps most (no overlap: its workspace's output; layer surfaces: their output; subsurfaces and popups: their root). Its buffers are placed, its configure sizes sent and its border drawn at that scale; moving onto an output with another scale resends the preferred scale, rebuilds the resampled image and reconfigures.
+- Logical units (physical / scale): gaps, configure sizes, popups and positioners, subsurface offsets, layer shell (sizes, margins, exclusive zone), Wayland pointer coordinates. Physical pixels: tiling, buffers, render, damage, capture, frame dumps; window borders are 2 logical px (`scale/border.rs`). Conversions live in one module (`scale.rs`): positions and rect edges `round(v * scale)`, sizes `round(size * scale)`, physical to logical `round(v / scale)` (output size too).
+- `wl_output.scale`: ceil(scale). `wl_output.mode`: physical size. `zxdg_output_manager_v1` v3: each output’s logical position and size, then `wl_output.done`.
+- `wl_surface.set_buffer_scale` (≥ 1, else `invalid_scale`) and `set_buffer_transform` (else `invalid_transform`) apply on commit. Surface size: buffer size, rotated by the transform, divided by the buffer scale; a viewport overrides it.
+- `wp_viewporter`: `set_source` crops (wl_fixed rect in surface-scaled buffer coordinates; all -1 unsets; other negatives `bad_value`); `set_destination` sets the surface size (-1,-1 unsets; other non-positive `bad_value`). Source without destination: size = source size, `bad_size` if not whole. Source outside the buffer at commit: `out_of_buffer`. Requests after the surface died: `no_surface`. Second viewport per surface: `viewport_exists`.
+- A viewport commit can change the crop or destination of a retained resampled buffer without attaching it again.
+- `wp_fractional_scale_manager_v1`: `preferred_scale` = surface scale × 120 on creation and on change. Second object per surface: `fractional_scale_exists`. `wl_compositor` v6: `wl_surface.preferred_buffer_scale` = ceil(surface scale) on creation and on change; `wl_surface.offset` and attach offsets are ignored.
+- Drawing: a surface fills its logical rect × scale. If the (cropped) buffer has exactly that physical size and no transform, pixels copy 1:1 (fractional client with viewport, integer client with buffer scale = scale, scale 1). Else the compositor scales: bilinear on Vulkan, the software resample kernels on software. Direct scanout and direct present take only 1:1 buffers covering the output, so a fullscreen game at native size keeps them.
+- Own clients (`panel`, `wm-wallpaper`, `wm-portal` picker, region, loupe and consent overlays) render at the exact scale: `stilra-wlclient` binds `wp_fractional_scale_manager_v1` and `wp_viewporter` when offered, draws buffers of `round(logical * preferred_scale / 120)` per axis (`stilra-scale`: same rounding as the compositor) and sets the viewport destination to the logical size. A preferred-scale change repaints the surface. Without either protocol: integer buffer scale (`ceil`, from `wl_output.scale` where the app tracks outputs; the portal overlays stay at 1). Layout, hit testing, damage, regions and pointer coordinates stay logical; `stilra-ui` paints at the scale (fonts `round(px * scale)`, icons looked up at the scaled size, line and ring widths, edges rounded so touching rects touch).
+- `wm-calibrate` draws its fullscreen patterns into physical-sized buffers at the preferred scale and uses a viewport to keep the surface at its configured logical size. Scale changes repaint the current pattern.
+- XWayland uses one scale across the packed canvas. In `native` mode (default), it sees each output at scale 1 in canvas pixels. The X root, window geometry, configure events and pointer coordinates use those pixels, and buffers draw 1:1. In `upscale` mode, the compositor divides the canvas by the primary output's scale for X coordinates and scales X buffers by that same factor. Output focus does not change it. Reload applies the mode live.
+- The XWayland manager owns `_XSETTINGS_S0`. In native mode it publishes `Xft/DPI` at 96 × the primary output scale in 1/1024 DPI units, `Gdk/WindowScalingFactor` at that scale rounded down (minimum 1), and `Gdk/UnscaledDPI` at DPI divided by that factor. `Gtk/CursorThemeName` uses `XCURSOR_THEME` (default `Sunity-cursors`) and `Gtk/CursorThemeSize` uses `XCURSOR_SIZE` (default 24) × the same scale, rounded to the nearest pixel. In upscale mode the settings use scale 1. Root `RESOURCE_MANAGER` also carries `Xft.dpi`, `Xcursor.theme` and `Xcursor.size`. The manager republishes when the settings scale changes. X cursor surfaces use the X root coordinate conversion.
+- Cursor: theme shapes load at `XCURSOR_SIZE` × scale of the output under the pointer, the arrow scales with it; hotspots scale too. Client cursor surfaces scale by output scale / buffer scale.
+- Reload with a changed scale or position: every `wl_output` resends geometry, scale, mode and `done`; xdg-output resends logical position and size; surfaces whose scale changed get `preferred_scale`, are reconfigured at their new logical size and have resampled images rebuilt from the last buffer.
 
 ## Outputs
 
-See [output setup and lifecycle](design/multi-output.md#outputs).
+- `--outputs N` (headless or nested, 1–8): N outputs `WM-1`..`WM-N`, each initially `--size`, side by side in the logical space (x = right edge of the outputs before it, y 0) unless `output NAME { position = X,Y }` places it. One `wl_output` global per output (name, logical position in `geometry`, physical mode); xdg-output reports each logical position and size.
+- Canvas: outputs pack left to right into one frame (physical pixels); window rectangles and damage use displayed canvas coordinates.
+- `output NAME { transform = normal|90|180|270|flipped|flipped-90|flipped-180|flipped-270 }` sets the panel orientation. Quarter turns swap the logical axes. `wl_output` reports the native mode and configured transform, and xdg-output reports the displayed logical size. Software and Vulkan compose in displayed orientation. Headless dumps pack native output pixels left to right. Nested host windows receive displayed pixels and use displayed axes for geometry and pointer input.
+- Each output shows one workspace; output `i` starts on workspace `i + 1`. `Mod+N`: workspace shown on another output focuses that output, else it replaces the focused output's workspace. New windows open on the focused output.
+- Each output has one ext-workspace group. Its visible workspace is active. Hidden workspaces stay in their last group, or the primary group until first shown. Removing an output moves its workspaces to the primary group.
+- Directional focus or swap past the last window in that direction moves focus, or the window, to the neighbour output (nearest whose center lies that way); the window follows into the first tiled slot.
+- The pointer focuses the output it moves onto (not while buttons are held, during drags, popup grabs or an exclusive layer surface). A floating window dropped with its center on another output joins that output's workspace.
+- Pointer: logical position; motion deltas (KMS, relative virtual pointer, relative-pointer events) are logical units of the output under the pointer. It moves inside the union of output rectangles: crosses where outputs touch, slides along edges where they do not. Absolute virtual pointer extent spans the logical bounding box of all outputs. X11 root coordinates follow the XWayland scaling mode.
+- Native pointer motion and touch coordinates follow the transform of their output. Virtual pointer coordinates and deltas use displayed logical axes.
+- Fullscreen fills the window's output. Layer surfaces sit on their requested output (null: focused output) and reserve its usable area; their first configure is sized for that output.
+- Subsurfaces inherit their parent's layer stack for painting and pointer hit testing.
+- `wl_surface.enter`/`leave`: a mapped surface is on every output its rectangle overlaps; hidden or unmapped, on none. A `wl_output` bound later gets `enter` for surfaces already on it. Foreign toplevel `output_enter`/`output_leave` follow the same outputs.
+- Companions: panel and wallpaper create one layer surface per `wl_output` and follow global add/remove.
+- `output NAME { enabled = yes|no, scale, position = X,Y, mode = WxH[@Hz], hdr = yes|no, vrr = off|on|auto, transform }`: one output; unknown keys are errors. Named HDR switches override `--hdr` on headless and nested outputs with HDR support. HDR conversion covers HDR output rectangles; SDR outputs keep SDR color. Mixed headless dumps use a ten-bit PPM range, with SDR codes scaled to that range.
+- `output NAME { enabled = no }`: output off. Its workspaces stay with their windows, hidden, reachable with `Mod+N`; its layer surfaces move to the primary output. Re-enabled, it shows the lowest workspace no output shows. One output always stays.
+- Headless startup uses the configured named mode when provided. Each headless output paces frame callbacks on its own monotonic grid at the configured refresh rate. Vulkan render completion uses a shared canvas fence. Damage uses displayed canvas coordinates. Frame callbacks and presentation use the output with the largest surface overlap. Nested multi-output opens one resizable host window per output, uses software buffers, and paces each window on its own host frame callbacks. It sends XR30 to hosts that support XR30 shared buffers and BT.2020/PQ descriptions.
+- KMS snapshots can supply a `connectors` file with one line per connected connector: `NAME CRTC_MASK MODE [MODE ...]`. The mask uses hexadecimal CRTC index bits, and modes use `WxH@Hz` in preference order. The planner assigns compatible CRTCs and uses each named mode and logical position.
+- KMS rotation is planned only in `--dry-run`. The plan uses primary-plane rotation when supported and composition otherwise. A saved `properties` file can describe the plane bitmask with `rotation ID CURRENT rotate-0=0 rotate-90=1 rotate-180=2 rotate-270=3 reflect-x=4`.
+- Output capture selects the named output (portal) or the requested `wl_output` (wlr-screencopy and ext-image-capture). Regions use output-local logical coordinates and are converted at that output's scale. Captures read the composed canvas crop in the output's displayed orientation and report only damage inside that crop, in buffer coordinates. Direct sessions stop if the selected output is removed or its canvas rectangle changes.
+- Portal streams and thumbnails use displayed orientation too. Picker topology reports the native output transform, and ext-image-copy-capture reports `normal` for the upright pixels it delivers.
 
 On KMS devices that lack standalone vblank events, a regular page flip delivers pending frame callbacks and presentation feedback even when the frame has no new damage.
 
@@ -567,7 +639,11 @@ Password text follows the compositor's XKB keymap and active group.
 
 wm starts `stilra-polkit` when installed. The agent finds its logind session and registers with the system PolicyKit authority. Without an authority it exits quietly. Each challenge opens a centered, keyboard-exclusive layer dialog sized for its fields, details and footer. The buffer rounds up at fractional output scales. Concurrent challenges wait in arrival order. The administrator control selects among local users accepted by the authority, including primary and supplementary group members. Details reveals the action ID and supplied metadata, including a command when available. A single account appears as a caption. Multiple accounts open a picker. The dialog shows authentication progress and reports failed attempts inline. Hidden answers show dots and echo-on answers show text.
 
-Only the distribution helper verifies credentials. Failed authentication starts a fresh helper, up to three attempts per challenge. Escape, Cancel, authority cancellation and session teardown discard the answer and stop the helper. Closing the last dialog releases the surface. The idle agent waits on descriptors. A clean session shutdown unregisters the agent. For VPN credentials, see [NetworkManager secret agent](#networkmanager-secret-agent). See [Polkit setup and design](design/polkit/README.md).
+Only the distribution helper verifies credentials. Failed authentication starts a fresh helper, up to three attempts per challenge. Escape, Cancel, authority cancellation and session teardown discard the answer and stop the helper. Closing the last dialog releases the surface. The idle agent waits on descriptors. A clean session shutdown unregisters the agent. For VPN credentials, see [NetworkManager secret agent](#networkmanager-secret-agent).
+
+Install the `polkit` or `desktop` package or set `programs.stilra.components.polkit = true;` in the NixOS or Home Manager module. Enable `security.polkit.enable = true;` on NixOS. Other distributions need polkit, logind and the distribution-provided setuid helper. On other compositors, start `stilra-polkit` with the graphical session and terminate it on logout. Run a single session authentication agent. A registration conflict emits one diagnostic.
+
+Helper lookup checks `/run/wrappers/bin` before distribution libexec paths. `STILRA_POLKIT_HELPER` overrides the path. Helpers read the cookie on stdin. `STILRA_POLKIT_COOKIE_MODE=argv` supports older helpers and exposes the cookie in the process argument list.
 
 ## NetworkManager secret agent
 
@@ -587,7 +663,7 @@ The NixOS greetd session sends compositor and greeter diagnostics to the journal
 
 At live KMS startup, wm tries GPU cards before the simpledrm firmware framebuffer unless a card is explicitly selected. When no matching output is connected, wm waits for DRM device events or shutdown. The first-present deadline starts after a matching mode is selected.
 
-See [greeter behavior](design/greeter.md#sign-in).
+The greeter restores the last available account and its session. It uses that account's readable wallpaper and falls back to a theme gradient. Left and Right cycle accounts. The session, user and power controls are available from the sign-in screen. Focus starts in the password field and returns there after an authentication error. Typing enables submission. Caps Lock, authentication messages and errors appear beneath the field.
 
 ## Desktop text fields
 

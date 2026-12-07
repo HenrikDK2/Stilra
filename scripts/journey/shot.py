@@ -1,0 +1,260 @@
+"""Build and capture a current UI state through the private host journey."""
+
+import argparse
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import ExitStack, closing
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+SURFACES = {
+    "panel": ("rail", "drawer", "dock-menu", "tray-menu", "dock-preview"),
+    "files": (
+        "grid",
+        "list",
+        "properties-general",
+        "properties-permissions",
+        "properties-details",
+        "properties-storage",
+        "context-menu",
+        "trash",
+    ),
+    "screenshot": ("selection", "options", "editor"),
+    "screenshare": ("picker",),
+    "polkit": ("prompt",),
+    "nm-secret": ("prompt",),
+    "greeter": ("sign-in",),
+    "lock": ("prompt",),
+    "osd": ("volume",),
+}
+
+
+def output_scale(value):
+    try:
+        scale = Decimal(value)
+        if scale.is_finite() and Decimal("0.5") <= scale <= 4:
+            units = scale * 120
+            if abs(units - round(units)) < Decimal("0.000001"):
+                return value
+    except InvalidOperation:
+        pass
+
+    raise argparse.ArgumentTypeError("scale must be a multiple of 1/120 from 0.5 to 4")
+
+
+class Shot:
+    def __init__(self, surface, state, scale, output):
+        self.surface = surface
+        self.state = state
+        self.scale = scale
+        self.output = output
+        self.ratio = float(scale) / 1.15
+        self.size = f"{self.px(1920)}x{self.px(1080)}"
+
+    def px(self, pixels):
+        return round(pixels * self.ratio)
+
+    def rect(self, bounds):
+        x, y, width, height = bounds
+        left, top = self.px(x), self.px(y)
+        return left, top, self.px(x + width) - left, self.px(y + height) - top
+
+    def changed(self, desktop, baseline, bounds, trigger=None):
+        area = self.rect(bounds)
+        before = baseline.crop(*area)
+        return desktop.until_frame(
+            lambda frame: frame.crop(*area).max_difference(before) > 24, trigger=trigger
+        )
+
+    def capture(self, desktop):
+        from shot_surfaces import DRIVERS
+        from visuals import deadline
+
+        desktop.shot = self
+        desktop.step(f"capture {self.surface} {self.state}")
+        with deadline(f"capture {self.surface} {self.state}: timed out", seconds=8):
+            desktop.mapped(rb'namespace="wallpaper"')
+            DRIVERS[self.surface](desktop)
+
+    def environment(self, root, binaries, renderer, cases):
+        from session_env import environment
+
+        env = environment(
+            root, binaries, renderer, scale=self.scale, cases=cases, default_theme=True
+        )
+        env.update(STILRA_HEADLESS_SIZE=self.size, WM_BENCH_SIZE=self.size)
+        return env
+
+    def greeter(self, root, stack, env, renderer, frames):
+        import socket
+
+        from desktop import Frame, recorded_frames
+        from greeter_cases import child, greeter
+
+        server = stack.enter_context(socket.socket(socket.AF_UNIX))
+        server.bind(env["GREETD_SOCK"])
+        server.listen(1)
+        size = f"{self.px(920)}x{self.px(690)}"
+
+        with closing(recorded_frames(frames)) as recorded:
+            greeter(
+                stack,
+                env
+                | {
+                    "WM_TEST_ANIMATION_FRAMES": str(frames),
+                    "WM_TEST_GREETER_SCALE_120": str(round(Decimal(self.scale) * 120)),
+                },
+                renderer,
+                child,
+                size=size,
+            )
+            for frame in map(Frame.parse, recorded):
+                # The compositor can record a blank frame before the greeter maps.
+                width, height = frame.width // 3, frame.height // 3
+                if (
+                    max(frame.crop(width, height, width, height).data) > 160
+                    and max(frame.pixel(frame.width - 8, frame.height - 8)) > 8
+                ):
+                    return frame
+
+    def save(self, frame, bounds=None, *, physical=False):
+        from frame_pixels import rgb_png
+
+        if bounds:
+            frame = frame.crop(*(bounds if physical else self.rect(bounds)))
+
+        width = min(frame.width, 1000)
+        height = max(1, round(frame.height * width / frame.width))
+        columns = [x * frame.width // width * 3 for x in range(width)]
+        rows = []
+
+        for y in range(height):
+            source = frame.row(y * frame.height // height)
+            rows.append(
+                source if width == frame.width else b"".join(source[x : x + 3] for x in columns)
+            )
+
+        (self.output / "crop.png").write_bytes(rgb_png(width, height, rows))
+        doubled = (b"".join(row[x : x + 3] * 2 for x in range(0, len(row), 3)) for row in rows)
+        (self.output / "crop-2x.png").write_bytes(
+            rgb_png(width * 2, height * 2, (row for row in doubled for _ in range(2)))
+        )
+
+
+def worker(binaries, surface, state, renderer, scale, output):
+    from host import run, timeout
+
+    shot = Shot(surface, state, scale, Path(output))
+    cases = {"panel": ["panel-dashboard"], "screenshare": ["webrtc-share"]}
+    signal.signal(signal.SIGALRM, timeout)
+
+    with tempfile.TemporaryDirectory(prefix="stilra-shot-") as home:
+        signal.alarm(90)
+        root, binaries = Path(home), Path(binaries)
+        if surface == "greeter":
+            env = shot.environment(root, binaries, renderer, [])
+            frames = root / "frames"
+            frames.mkdir()
+            with ExitStack() as stack:
+                shot.save(shot.greeter(root, stack, env, renderer, frames))
+        else:
+            run(root, binaries, renderer, cases.get(surface, []), shot=shot)
+        signal.alarm(0)
+
+
+def main(binaries, argv):
+    parser = argparse.ArgumentParser(prog="just shot")
+    parser.add_argument("surface", nargs="?", choices=SURFACES)
+    parser.add_argument("--state")
+    parser.add_argument("--renderer", choices=("software", "vulkan"), default="software")
+    parser.add_argument("--scale", type=output_scale, default="1.15")
+    parser.add_argument("--list", action="store_true", help="list surfaces and states")
+    args = parser.parse_args(argv)
+
+    if args.list:
+        for surface, states in SURFACES.items():
+            print(f"{surface}: {', '.join(states)}")
+        return
+
+    if args.surface is None:
+        parser.error("choose a surface or use --list")
+    states = SURFACES[args.surface]
+    state = args.state or states[0]
+    if state not in states:
+        parser.error(f"{args.surface} states: {', '.join(states)}")
+
+    started = time.monotonic()
+    binaries = Path(binaries).resolve()
+    destination = Path("/tmp/stilra-shot")
+    destination.mkdir(mode=0o700, exist_ok=True)
+    if destination.is_symlink() or destination.stat().st_uid != os.getuid():
+        parser.error(f"{destination} must be a directory owned by the current user")
+
+    subprocess.run(
+        ["cargo", "flow-build", "--quiet", "--locked", "--workspace", "--bins"], check=True
+    )
+    subprocess.run(
+        [
+            "cargo",
+            "flow-build",
+            "--quiet",
+            "--locked",
+            "-p",
+            "panel",
+            "--example",
+            "panel-fixtures",
+        ],
+        check=True,
+    )
+
+    stem = f"{args.surface}-{state}"
+    with (
+        tempfile.TemporaryDirectory(prefix="shot-", dir=binaries.parent) as output,
+        tempfile.TemporaryFile() as logs,
+    ):
+        result = subprocess.run(
+            [
+                "scripts/dev/sandbox",
+                sys.executable,
+                str(Path(__file__).resolve()),
+                binaries,
+                "--worker",
+                args.surface,
+                state,
+                args.renderer,
+                args.scale,
+                output,
+            ],
+            stdout=logs,
+            stderr=subprocess.STDOUT,
+        )
+        if result.returncode:
+            logs.seek(max(0, logs.tell() - 24_000))
+            print(logs.read().decode(errors="replace").strip(), file=sys.stderr)
+            sys.exit(result.returncode)
+
+        for suffix in ("", "-2x"):
+            path = destination / f"{stem}{suffix}.png"
+            with tempfile.NamedTemporaryFile(dir=destination, delete=False) as staged:
+                temporary = Path(staged.name)
+                try:
+                    staged.write((Path(output) / f"crop{suffix}.png").read_bytes())
+                    staged.close()
+                    temporary.replace(path)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            print(path)
+
+    print(f"shot wall time {time.monotonic() - started:.2f} s")
+
+
+if __name__ == "__main__":
+    if sys.argv[2:3] == ["--worker"]:
+        worker(sys.argv[1], *sys.argv[3:])
+    else:
+        main(sys.argv[1], sys.argv[2:])

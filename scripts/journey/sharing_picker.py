@@ -21,12 +21,12 @@ def click(desktop, x, y):
     )
 
 
-def patch(frame, rect):
-    return frame.crop(*(round(part * SCALE) for part in rect))
+def patch(frame, rect, scale=SCALE):
+    return frame.crop(*(round(part * scale) for part in rect))
 
 
-def accent(frame, x, y):
-    region = patch(frame, (x - 3, y - 3, 7, 7))
+def accent(frame, x, y, scale=SCALE):
+    region = patch(frame, (x - 3, y - 3, 7, 7), scale)
     return any(region.data[i : i + 3] == bytes(ACCENT) for i in range(0, len(region.data), 3))
 
 
@@ -92,11 +92,18 @@ def option(desktop, row_y, choice=None, x=620):
 
 
 def single_source(desktop, source):
+    shot = desktop.shot
+    scale = float(shot.scale) if shot else SCALE
+
     def selected(frame):
-        return accent(frame, 440, 384) and accent(frame, 440, 603)
+        return accent(frame, 440, 384, scale) and accent(frame, 440, 603, scale)
 
     with deadline("source picker did not paint a whole selected tile"):
         frame = desktop.until_frame(selected)
+
+    if shot:
+        shot.save(frame, (340, 310, 1240, 480), left_aligned=True)
+        return
 
     click(desktop, 460, 425)
 

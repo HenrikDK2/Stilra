@@ -31,6 +31,14 @@ def properties_origin(frame):
     return None
 
 
+def open_properties(desktop, *selection):
+    started = time.monotonic_ns()
+    desktop.key(*selection, "Alt+Return")
+
+    with deadline("Properties did not open a new window"):
+        first_map(desktop, rb'app_id=Some\("files"\)', started)
+
+
 def sublabel_matches(frame):
     left, top = properties_origin(frame)
     area = frame.crop(left + 54, top + 632, 231, 29)
@@ -109,11 +117,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
             trace(expected.encode())
 
     def show(*selection):
-        started = time.monotonic_ns()
-        desktop.key(*selection, "Alt+Return")
-
-        with deadline("Properties did not open a new window"):
-            first_map(desktop, rb'app_id=Some\("files"\)', started)
+        open_properties(desktop, *selection)
 
     def close():
         desktop.key("Escape")

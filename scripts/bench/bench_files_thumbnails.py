@@ -11,11 +11,20 @@ from bench_stats import counters, pss, quantiles
 from files_app_flow import CONFIG, files_session
 from files_thumbnail_flow import thumbnail_fill
 from flow_session import line
+from frame_pixels import rgb_png
 
 SIZES = ("1920x1080", "5120x1440")
 COUNT = 48
 IDLE_SECONDS = 0.2
-PNG = Path(__file__).resolve().parents[2] / "docs/design/files/grid.png"
+
+
+def sample_png():
+    width, height = 337, 167
+    rows = (
+        bytes(channel for x in range(width) for channel in (x % 256, y, (x + y) % 256))
+        for y in range(height)
+    )
+    return rgb_png(width, height, rows)
 
 
 def flat_jpeg(width, height):
@@ -111,7 +120,7 @@ def thumbnail_bench(suite_size=None):
         root = Path(directory)
         source = root / "photos"
         source.mkdir()
-        png = PNG.read_bytes()
+        png = sample_png()
         jpeg = flat_jpeg(6000, 4000)
 
         for index in range(COUNT):

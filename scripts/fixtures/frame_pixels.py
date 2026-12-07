@@ -1,8 +1,26 @@
 """Read, build and compare binary PPM (P6) frames from headless dumps and captures."""
 
 import struct
+import zlib
 
 CHANNELS = 3
+
+
+def rgb_png(width, height, rows):
+    """Encode packed eight-bit RGB rows as a PNG."""
+
+    def chunk(tag, data):
+        body = tag + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    data = b"".join(b"\x00" + row for row in rows)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(data))
+        + chunk(b"IEND", b"")
+    )
 
 
 class Frame:

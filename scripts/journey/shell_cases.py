@@ -3,9 +3,11 @@
 import shlex
 import shutil
 import subprocess
+import time
 from contextlib import ExitStack, contextmanager
 
 from session_io import log_lines
+from visuals import wm_event
 
 
 EDGE = (1600, 130, 24, 24)
@@ -124,14 +126,21 @@ def lock(desktop):
 
     with shim(desktop, "lock", script), ExitStack() as stack:
         drawn = (line for line in log_lines(marker, stack) if line == b"drawn\n")
-        wallpaper_pixel(desktop)
-        baseline = desktop.until_frame(lambda _: True).crop(*CENTER)
+        if not desktop.shot:
+            wallpaper_pixel(desktop)
+        before = desktop.until_frame(lambda _: True)
+        baseline = before.crop(*CENTER)
         desktop.step("lock with Super+L and unlock with password")
         lock_path = desktop.home / "bin/lock"
 
         with configuration(desktop, f"\nkeybinds {{\n Mod+L = spawn {lock_path}\n}}\n"):
             desktop.key("Super+l")
             next(drawn)
+            if desktop.shot:
+                frame = desktop.shot.changed(desktop, before, CENTER)
+                desktop.shot.save(frame, (650, 240, 620, 630))
+                return
+
             changed(desktop, CENTER, baseline, 55)
 
         unlock(baseline)
@@ -154,13 +163,20 @@ def lock(desktop):
 def osd(desktop):
     from pulse_case import pulse
 
-    wallpaper_pixel(desktop)
+    if not desktop.shot:
+        wallpaper_pixel(desktop)
     base = desktop.until_frame(lambda _: True)
     desktop.step("volume key changes volume and shows the indicator")
 
     with pulse(desktop.env) as events:
+        started = time.monotonic_ns()
         desktop.key("code115")
         assert events.readline() == b"volume 36044\n"
+        if desktop.shot:
+            frame = desktop.shot.changed(desktop, base, INDICATOR)
+            desktop.shot.save(frame, INDICATOR)
+            wm_event(desktop, rb'exe="[^"]*/osd" msg=client disconnected', started)
+            return
         changed(desktop, INDICATOR, base.crop(*INDICATOR))
         desktop.golden(INDICATOR, base.crop(*INDICATOR), tolerance=2)
 

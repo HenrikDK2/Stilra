@@ -1,6 +1,6 @@
 """Drive the StatusNotifier protocol through the panel on the private bus."""
 
-from contextlib import closing
+from contextlib import closing, nullcontext
 
 from jeepney import DBusAddress, HeaderFields, new_method_call, new_method_return
 from jeepney.io.blocking import open_dbus_connection
@@ -35,12 +35,12 @@ def receive(connection, member):
     return message
 
 
-def icon_position(frame, color=MAGENTA):
+def icon_position(frame, color=MAGENTA, scale=lambda pixels: pixels):
     return next(
         (
-            (x, y + 10)
-            for y in range(100, frame.height)
-            for x in (24, 41, 58)
+            (x, y + scale(10))
+            for y in range(scale(100), frame.height)
+            for x in map(scale, (24, 41, 58))
             if frame.pixel(x, y) == color
         ),
         None,
@@ -184,12 +184,13 @@ def tray(desktop):
     # The journey's installed desktop apps have no StatusNotifierItem service.
     # Use the same private-bus peer transport as the other service interactions.
     with (
-        frost_backdrop(desktop),
+        nullcontext() if desktop.shot else frost_backdrop(desktop),
         closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection,
     ):
         register(connection)
-        shown = desktop.until_frame(lambda frame: icon_position(frame) is not None)
-        x, y = icon_position(shown)
+        scale = desktop.shot.px if desktop.shot else lambda pixels: pixels
+        shown = desktop.until_frame(lambda frame: icon_position(frame, scale=scale) is not None)
+        x, y = icon_position(shown, scale=scale)
 
         desktop.step("activate the tray item with a left click")
         click(desktop, x, y)
@@ -205,6 +206,17 @@ def tray(desktop):
         layout = receive(connection, "GetLayout")
         assert layout.body[:2] == (0, 1)
         connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (0, {}, [SUBMENU]))))
+        if desktop.shot:
+            top = max(0, y - scale(210))
+            area = (scale(90), top, scale(270), shown.height - top)
+            frame = desktop.until_frame(
+                lambda frame: frame.crop(*area).max_difference(shown.crop(*area)) > 30
+            )
+            desktop.shot.save(
+                frame, (scale(83), top, scale(282), frame.height - top), physical=True
+            )
+            return
+
         area = (90, y - 10, 200, 20)
         opened = desktop.until_frame(
             lambda frame: frame.crop(*area).max_difference(shown.crop(*area)) > 30,

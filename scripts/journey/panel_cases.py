@@ -131,6 +131,16 @@ def window_after_panel(desktop):
         assert frame.pixel(column, 540) != WALLPAPER, column
 
 
+def open_dock_menu(desktop):
+    x, y = map(desktop.shot.px, (50, 126)) if desktop.shot else (50, 126)
+    click(desktop, x, y, "right")
+
+
+def open_drawer(desktop):
+    x, y = map(desktop.shot.px, (41, 985)) if desktop.shot else (41, 985)
+    click(desktop, x, y)
+
+
 def panel_interactions(desktop, audio):
     panel_flush(desktop)
     desktop.step("see the dock menu cover a high-contrast backdrop")
@@ -139,7 +149,7 @@ def panel_interactions(desktop, audio):
     with frost_backdrop(desktop) as backdrop:
         opened = desktop.until_frame(
             lambda frame: frame.crop(*menu).max_difference(backdrop.crop(*menu)) > 30,
-            trigger=lambda: click(desktop, 50, 126, "right"),
+            trigger=lambda: open_dock_menu(desktop),
         )
         assert_opaque_menu(opened, backdrop, 126)
         desktop.key("Escape")
@@ -256,7 +266,7 @@ def keep_dock_app(desktop):
 
 def dashboard_controls(desktop, closed, audio):
     desktop.step("show battery and change dashboard volume and brightness")
-    click(desktop, 41, 985)
+    open_drawer(desktop)
     changed(desktop, DRAWER, closed)
     # The dashboard is bottom anchored. Its rows are measured in logical
     # pixels and compositor frames and pointer events use physical pixels.

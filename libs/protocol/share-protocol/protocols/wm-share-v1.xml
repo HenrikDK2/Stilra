@@ -2,7 +2,7 @@
 <protocol name="wm_share">
   <copyright>
     Private protocol of wm. Spec: docs/behavior.md "Screen sharing";
-    design: docs/design/screenshare/README.md.
+    See Screen sharing in docs/behavior.md.
   </copyright>
 
   <interface name="wm_share_v1" version="4">

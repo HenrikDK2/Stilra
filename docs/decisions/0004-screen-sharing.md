@@ -1,6 +1,6 @@
 # 0004: Screen sharing with in-house PipeWire in a portal process
 
-2026-12-04, accepted (owner-approved design: `docs/design/screenshare/README.md`). Behavior: `docs/behavior.md` `## Screen sharing`.
+2026-12-04, accepted. Behavior: `docs/behavior.md` `## Screen sharing`.
 
 ## Decision
 

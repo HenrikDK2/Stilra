@@ -14,7 +14,7 @@ SIZE = "320x720"
 WIDTH = 320
 WINDOW = 57
 MARGIN = 8
-# Design geometry (docs/design/panel/rail.md): pills 30 px apart from y 12, then a 2 px gap,
+# Rail geometry: pills 30 px apart from y 12, then a 2 px gap,
 # a separator and 13 px before the first 52 px app tile.
 CENTER_X = str(MARGIN + 36)
 

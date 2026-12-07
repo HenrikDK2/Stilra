@@ -23,14 +23,20 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False):
+def run(
+    root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False, *, shot=None
+):
     setup = time.monotonic()
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
         scale = "1.2" if "lock" in cases else "1.15"
-        env = environment(root, binaries, renderer, scale=scale, cases=cases, lavapipe=lavapipe)
+        env = (
+            shot.environment(root, binaries, renderer, cases)
+            if shot
+            else environment(root, binaries, renderer, scale=scale, cases=cases, lavapipe=lavapipe)
+        )
 
         if "terminal" in cases:
             env["WM_TEST_PROFILE_STALL_NS"] = "250000000"
@@ -149,6 +155,9 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)
         print(selected.split("category=renderer ", 1)[1], flush=True)
         print(f"{renderer} {' '.join(cases)} setup {time.monotonic() - setup:.2f}s", flush=True)
+
+        if shot:
+            return shot.capture(desktop)
 
         for case in cases:
             started = time.monotonic()

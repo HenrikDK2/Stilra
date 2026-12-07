@@ -39,7 +39,7 @@ def call_from(connection, member):
             return message
 
 
-def challenge(desktop, connection, agent, cookie, baseline):
+def request_challenge(connection, agent, cookie):
     request = new_method_call(
         agent,
         "BeginAuthentication",
@@ -55,6 +55,11 @@ def challenge(desktop, connection, agent, cookie, baseline):
     )
     serial = next(connection.outgoing_serial)
     connection.send(request, serial=serial)
+    return serial
+
+
+def challenge(desktop, connection, agent, cookie, baseline):
+    serial = request_challenge(connection, agent, cookie)
     changed(desktop, CENTER, baseline.crop(*CENTER))
     prompt = desktop.until_frame(lambda _: True)
 
@@ -117,7 +122,8 @@ def polkit(desktop):
     from host import child
 
     with ExitStack() as stack:
-        stack.enter_context(config_edit(desktop, selection_theme))
+        if not desktop.shot:
+            stack.enter_context(config_edit(desktop, selection_theme))
         bus = child(
             stack,
             [
@@ -137,9 +143,14 @@ def polkit(desktop):
 
         from network_secrets import run as network_secrets
 
-        wallpaper_pixel(desktop)
+        if not desktop.shot:
+            wallpaper_pixel(desktop)
         idle_frame = desktop.until_frame(lambda _: True)
         baseline = idle_frame.crop(*CENTER)
+
+        if desktop.shot and desktop.shot.surface == "nm-secret":
+            network_secrets(desktop, address, env, baseline)
+            return
 
         with subprocess.Popen(
             ["stilra-polkit", "--watch-parent"], env=env, stdin=subprocess.PIPE
@@ -157,6 +168,16 @@ def polkit(desktop):
                 destination = DBusAddress(PATH, register.header.fields[HeaderFields.sender], AGENT)
 
                 desktop.step("cancel the polkit action")
+                if desktop.shot:
+                    frame = desktop.shot.changed(
+                        desktop,
+                        idle_frame,
+                        CENTER,
+                        lambda: request_challenge(connection, destination, "cancel"),
+                    )
+                    desktop.shot.save(frame, (650, 310, 620, 460))
+                    return
+
                 serial = challenge(desktop, connection, destination, "cancel", idle_frame)
                 desktop.key("Escape")
                 cancelled = response(connection, serial)

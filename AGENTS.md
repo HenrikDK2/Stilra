@@ -7,6 +7,7 @@ Read [architecture](docs/architecture.md) before adding files; update it last wh
 Prefix `nix develop -c`.
 - `just check`: lint + test + release build. Also `just lint|test|build|build-dev|size`.
 - `just journey [case...]`: run touched cases on both renderers.
+- `just shot <surface> [--state X] [--renderer software|vulkan] [--scale 1.15]`: current UI crops. `just shot --list`: available states.
 - `just journey-list [hint]`: list cases and coverage without building.
 - `just vm-test`: run guest login and session interactions before pushing.
 - `just dependents <crate>`: list direct workspace users, including build and dev edges, without building.

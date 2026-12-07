@@ -31,6 +31,7 @@ import shell_cases
 class Desktop:
     def __init__(self, env, stack, logs):
         self.step = logs.begin
+        self.shot = None
         self.env = env
         self.stack = stack
         self.home = Path(env["HOME"])

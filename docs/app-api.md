@@ -1,6 +1,6 @@
 # Shell client API
 
-See [stilra-app](../../libs/facade/app/src/lib.rs) for available features. Apps own policy and use shared role, service and widget APIs.
+See [stilra-app](../libs/facade/app/src/lib.rs) for available features. Apps own policy and use shared role, service and widget APIs.
 
 The current facade offers two entry points. Single-role clients use `App`, as in calibrate. Clients with a protocol queue and several outputs use `Runtime::new(source)?`, as in wallpaper. The runtime owns the poll. Use `runtime.after(delay, callback)?` for a resettable or cancellable deadline, `watch_directories` for directory changes and `run_with_idle` for one idle job per readiness check. The worker helper delivers results in order.
 
@@ -12,7 +12,7 @@ Wallpaper uses `LayerViews` and `layer_views!` for output role lifecycle. `ViewF
 
 ## Shared widgets
 
-Every GUI control comes from [`libs/toolkit/ui`](../../libs/toolkit/ui). Apps compose the shared themed widgets and define their actions.
+Every GUI control comes from [`libs/toolkit/ui`](../libs/toolkit/ui). Apps compose the shared themed widgets and define their actions.
 
 - `Button` shows caption, icon, toolbar, split and palette actions. `ButtonStrip` lays out dialog actions.
 - `Toggle` has a pill track and round thumb. `Slider` fills a horizontal track from the left and can show a round knob.

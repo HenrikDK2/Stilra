@@ -97,6 +97,11 @@ robustness target="" iterations="20000":
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
         scripts/dev/sandbox cargo flow-test --quiet $packages --test robustness ${filter:-}
 
+# Capture a current default-theme surface in the private headless session.
+[positional-arguments]
+shot *args:
+    @python3 scripts/journey/shot.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
+
 # Drive the greeter and desktop on both headless renderers.
 [positional-arguments]
 journey *cases:
