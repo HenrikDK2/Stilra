@@ -5,10 +5,11 @@ import subprocess
 from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
-from files_drag_trash import click
+from files_drag_trash import click, open_path
 from files_views import CARD
 from visuals import deadline
 
@@ -78,6 +79,33 @@ def install_mime_apps(desktop):
         "[Added Associations]\nimage/png=journey-open.desktop;journey-alternate.desktop;\n"
         "[Removed Associations]\nimage/png=journey-properties.desktop;\n"
     )
+
+
+def cross_device_move(desktop, folder, listed, trace):
+    desktop.step("cut a read-only tree across filesystems and undo the move")
+
+    with TemporaryDirectory(dir="/dev/shm") as scratch:
+        root = Path(scratch)
+        assert root.stat().st_dev != folder.stat().st_dev
+        tree = root / "notes"
+        nested = tree / "reports"
+        nested.mkdir(parents=True)
+        (nested / "report").write_bytes(b"fixture")
+        nested.chmod(0o555)
+        open_path(desktop, root, listed)
+        desktop.key("Home", "Ctrl+x")
+        trace(b"files-clipboard set")
+        open_path(desktop, folder, listed)
+        desktop.key("Ctrl+v")
+        trace(b"files-op-done kind=move status=ok")
+        assert not list(root.iterdir())
+        assert (folder / "notes/reports/report").read_bytes() == b"fixture"
+        desktop.key("Ctrl+z")
+        trace(b"files-op-done kind=undo status=ok")
+        assert not (folder / "notes").exists()
+        assert (nested / "report").read_bytes() == b"fixture"
+        assert nested.stat().st_mode & 0o777 == 0o555
+        nested.chmod(0o700)
 
 
 def verify_default(desktop, image, trace):
@@ -192,6 +220,7 @@ def run_files(desktop, folder, listed, trace):
     assert image.stat().st_mode & 0o777 == 0o700
     script.unlink()
     image.unlink()
+    cross_device_move(desktop, folder, listed, trace)
 
 
 def install_run_app(home):
