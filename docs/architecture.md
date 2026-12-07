@@ -231,6 +231,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     windows.py       window actions and drag frame observations
     window_retile.py  terminal outline checks during layout changes
   fixtures/          headless display and input helpers
+    demo-wallpaper.png  default wallpaper for private demos and shots
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
     bench_files_ram.py  isolated thumbnail residency, frame pixels and fill time across Files views
     bench_color.py   matched ICC, night-light and uncorrected output workloads
