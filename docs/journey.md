@@ -53,8 +53,11 @@ It holds a dock launch of foot and checks the rounded fill, stationary corners,
 and upward icon displacement in the same frame at scale 1.15.
 It drags a desktop entry and an AppImage from Files, checks three stages of the
 gap opening, verifies saved order and AppImage artwork on the rail, and launches
-both pins. It rejects a text-file drop, reorders a dock tile and pins a desktop
-entry dragged from Firefox.
+both pins. It rejects a text-file drop, reorders a pin and pins an installed
+running app by dropping them after the final tile. It checks the rest of the
+config after each pin write, including a temporarily missing pin, and launches
+the final pins after panel restarts.
+It also pins a desktop entry dragged from Firefox.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.

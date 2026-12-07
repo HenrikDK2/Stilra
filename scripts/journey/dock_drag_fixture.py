@@ -28,17 +28,22 @@ def pin_badge(frame, icon_top):
     )
 
 
-def drag(desktop, point, target):
+def drag(desktop, point, target, *, requests=None):
     x, y = point
     crossing = (x, y + 15) if x < INSERT[0] else (x + 45, y + 3)
     desktop.pointer(f"move {x} {y}", "button left down", f"move {crossing[0]} {crossing[1]}")
+
+    if requests is not None:
+        with deadline("Files did not start a drag"):
+            next(line for line in requests if b".start_drag(" in line)
+
     desktop.pointer(f"move {target[0]} {target[1]}")
 
 
 def drag_from_files(desktop, folder, interaction):
     started = time.monotonic_ns()
 
-    argv = ["env", "WM_FILES_TRACE=1", "files", folder]
+    argv = ["env", "WM_FILES_TRACE=1", "WAYLAND_DEBUG=client", "files", folder]
 
     with application(desktop, argv, stderr=subprocess.PIPE) as process:
         first_map(desktop, rb'app_id=Some\("files"\)', started)
@@ -50,7 +55,7 @@ def drag_from_files(desktop, folder, interaction):
             )
             assert any(line.startswith(b"files-presented") for line in process.stderr)
 
-        interaction()
+        interaction(process.stderr)
 
 
 def terminal_art():

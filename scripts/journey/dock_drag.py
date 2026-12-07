@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import select
 import shutil
 import time
 from contextlib import ExitStack
@@ -10,7 +11,16 @@ from pathlib import Path
 
 from apps import application
 from directory_events import MOVED_TO, DirectoryEvents
-from dock_drag_fixture import INSERT, MARK, calendar_art, drag, drag_from_files, marker, pin_badge, terminal_art
+from dock_drag_fixture import (
+    INSERT,
+    TERMINAL_COLORS,
+    calendar_art,
+    drag,
+    drag_from_files,
+    marker,
+    pin_badge,
+    terminal_art,
+)
 from files_cases import click
 from files_fixture import executable_appimage
 from frame_pixels import Frame
@@ -35,6 +45,8 @@ def order(config):
 
 
 def drop(desktop, config):
+    before = without_dock(config)
+
     with (
         deadline("dock did not persist the drop"),
         DirectoryEvents(config.parent, MOVED_TO) as events,
@@ -42,7 +54,32 @@ def drop(desktop, config):
         desktop.pointer("button left up")
         next(name for name in events.names() if name == os.fsencode(config.name))
 
+    assert without_dock(config) == before, "pin write changed other config settings"
+
     return order(config)
+
+
+def without_dock(config):
+    return re.sub(r"(?m)^[ \t]*dock[ \t]*=.*$", "", config.read_text())
+
+
+def restart_panel(desktop):
+    log = desktop.log.with_name("panel.log")
+    startup = re.findall(r"\bpid=(\d+) .*msg=panel configuration", log.read_text())
+
+    with deadline("panel did not restart with the saved pins"):
+        fd = os.pidfd_open(int(startup[-1]))
+
+        try:
+            with config_edit(
+                desktop, lambda text: text.replace("\npanel {", "\npanel {\n enabled = no", 1)
+            ):
+                assert select.select([fd], [], [], 5)[0], "panel did not stop"
+                restarted = time.monotonic_ns()
+
+            first_map(desktop, rb'namespace="panel"', restarted)
+        finally:
+            os.close(fd)
 
 
 def launch_pin(desktop, position, app):
@@ -63,6 +100,11 @@ def dock_drag(desktop):
     (apps / "dock-drag-anchor.desktop").write_text(
         f"[Desktop Entry]\nType=Application\nName=Calendar\nExec=foot\nIcon={icon}\n"
     )
+    (apps / "dock-drag-running.desktop").write_text(
+        "[Desktop Entry]\nType=Application\nName=Running Terminal\n"
+        "Exec=foot -a dock-drag-running\nStartupWMClass=dock-drag-running\n"
+        f"Icon={icon}\n"
+    )
     entry = folder / "New Terminal.desktop"
     entry.write_text(
         "[Desktop Entry]\nType=Application\nName=New Terminal\n"
@@ -79,7 +121,7 @@ def dock_drag(desktop):
     wallpaper.write_bytes(b"P6\n2 1\n255\n" + bytes((30, 33, 40)) * 2)
 
     def pins(text):
-        text = text.replace("dock = files", "dock = files dock-drag-anchor")
+        text = text.replace("dock = files", "dock = files dock-drag-anchor dock-drag-absent")
         text = re.sub(r"(?m)^(\s*outline-active\s*=).*$", r"\1 @default", text)
 
         if re.search(r"(?m)^screenshare\s*\{", text):
@@ -89,7 +131,7 @@ def dock_drag(desktop):
 
         return replace_wallpaper(text, f"path = {wallpaper}\nmode = fill")
 
-    def pin_entry():
+    def pin_entry(requests):
         with deadline("dock did not show the reference tile"):
             before = marker(desktop.until_frame(lambda shot: marker(shot) is not None))
 
@@ -115,19 +157,22 @@ def dock_drag(desktop):
 
         try:
             with deadline("dock did not show all three gap frames"):
-                desktop.until_frame(capture, trigger=lambda: drag(desktop, (600, 113), INSERT))
+                desktop.until_frame(
+                    capture, trigger=lambda: drag(desktop, (600, 113), INSERT, requests=requests)
+                )
         except AssertionError as error:
             raise AssertionError(f"{error}; observed tile displacements: {observed}") from error
 
         pins_after = drop(desktop, config)
         assert pins_after[::2] == ["files", "dock-drag-anchor"], pins_after
+        assert pins_after[3:] == ["dock-drag-absent"], pins_after
         assert (apps / (pins_after[1] + ".desktop")).read_text() == entry.read_text()
 
-    def pin_image():
+    def pin_image(requests):
         position = marker(desktop.until_frame(lambda shot: marker(shot) is not None))
         icon_top = position - PITCH
         started = time.monotonic_ns()
-        drag(desktop, (600, 113), INSERT)
+        drag(desktop, (600, 113), INSERT, requests=requests)
         before = order(config)
 
         def image_ghost(frame):
@@ -180,10 +225,10 @@ def dock_drag(desktop):
             executable.seek(8)
             executable.write(bytes(3))
 
-    def reject_file():
+    def reject_file(requests):
         before = order(config)
         position = marker(desktop.until_frame(lambda shot: marker(shot) is not None))
-        drag(desktop, (600, 113), (67, 157))
+        drag(desktop, (600, 113), (67, 157), requests=requests)
         desktop.pointer("move 67 157")
         frame = desktop.until_frame(lambda _: True)
         assert marker(frame) == position
@@ -208,14 +253,39 @@ def dock_drag(desktop):
         desktop.step("drag an AppImage from Files between pinned apps and launch it")
         drag_from_files(desktop, image_folder, pin_image)
         launch_pin(desktop, 180, rb'app_id=Some\("foot"\)')
-        desktop.step("reorder a pinned app using the same dock gap")
+        desktop.step("reorder a pinned app by dropping into blank rail space after the last tile")
         before = order(config)
         position = marker(desktop.until_frame(lambda shot: marker(shot) is not None))
-        drag(desktop, (42, 180), (66, 300))
+        drag(desktop, (42, 180), (66, 338))
         desktop.until_frame(lambda shot: 0 < (marker(shot) or 0) < position - 8)
         assert drop(desktop, config) == [before[0], *before[2:], before[1]]
+        desktop.step("restart the panel and launch the reordered final pin")
+        restart_panel(desktop)
+        launch_pin(desktop, 290, rb'app_id=Some\("foot"\)')
+        desktop.step("drop an installed running app after the last tile to keep it pinned")
+        pin_running(desktop, config)
         desktop.step("pin a desktop file dragged from Firefox")
         browser_pin(desktop, root, entry, config)
+
+
+def pin_running(desktop, config):
+    app = rb'app_id=Some\("dock-drag-running"\)'
+    tile = (19, 324, 45, 43)
+    empty = desktop.until_frame(lambda _: True).crop(*tile)
+    started = time.monotonic_ns()
+    before = order(config)
+
+    with application(desktop, ["foot", "-a", "dock-drag-running"]):
+        first_map(desktop, app, started)
+
+        with deadline("running terminal did not get a dock tile"):
+            desktop.until_frame(lambda frame: frame.crop(*tile).max_difference(empty) > 40)
+
+        drag(desktop, (42, 345), (66, 393))
+        assert drop(desktop, config) == [*before, "dock-drag-running"]
+
+    restart_panel(desktop)
+    launch_pin(desktop, 345, app)
 
 
 def browser_pin(desktop, root, entry, config):
