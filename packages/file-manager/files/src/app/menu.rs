@@ -205,7 +205,11 @@ impl PopupMenu {
             child: None,
             area,
             data,
-            model: Menu::popup(),
+            model: if matches!(kind, MenuKind::OpenWith) {
+                Menu::default()
+            } else {
+                Menu::popup()
+            },
             feedback: Default::default(),
             motion: Default::default(),
             token,
@@ -223,7 +227,7 @@ impl PopupMenu {
     pub fn key(&mut self, event: KeyEvent, hidden: bool) -> MenuAction {
         if matches!(self.data.kind, MenuKind::OpenWith) {
             if self.open_with.edit(event) {
-                self.model = Menu::popup();
+                self.model = Menu::default();
                 return MenuAction::Redraw;
             }
 
@@ -292,7 +296,10 @@ impl PopupMenu {
 impl MenuData {
     fn popup_size(&self, app: &mut App) -> Size {
         if matches!(self.kind, MenuKind::OpenWith) {
-            return Size::new(360, 368);
+            let applications = self.choices.as_ref().map_or(0, |choices| choices.all.len());
+            let rows = applications.clamp(1, 8) + 2;
+            let height = Menu::default().content_height(rows) + 2 * Menu::POPUP_ROW_INSET;
+            return Size::new(336, height as u32);
         }
 
         let declaration = self.declaration(app.settings.hidden);

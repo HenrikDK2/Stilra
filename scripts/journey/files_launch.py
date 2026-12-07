@@ -10,7 +10,8 @@ from tempfile import TemporaryDirectory
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
 from files_drag_trash import click, open_path
-from files_views import CARD
+from files_fixture import save_preview
+from files_views import ACCENT, CARD
 from visuals import deadline
 
 
@@ -118,10 +119,13 @@ def verify_default(desktop, image, trace):
             "button left up",
         )
 
-    def present_popup(trigger, sample, label):
+    def present_popup(trigger, sample, label, *, preview=None):
         # Configure can arrive before the popup commits a buffer and accepts pointer input.
         with deadline(f"Files {label} did not appear"):
-            desktop.until_frame(lambda frame: frame.pixel(*sample) == CARD, trigger=trigger)
+            frame = desktop.until_frame(lambda frame: frame.pixel(*sample) == CARD, trigger=trigger)
+
+        if preview is not None:
+            save_preview(desktop, frame, "open-with", preview)
 
         return trace(b"files-menu-ready", b"child=false")
 
@@ -172,13 +176,29 @@ def verify_default(desktop, image, trace):
 
     desktop.step("choose Other application, search and click Set as default")
     width, height = open_submenu()
-    # Sample above the context menu's inset panel, where only the chooser has a fill.
+    # Sample inside the wider panel, below its shadow and above the search field.
     present_popup(
-        lambda: click(desktop, 630 + width, 151 + height - 23), (680, 117), "application chooser"
+        lambda: click(desktop, 630 + width, 151 + height - 23),
+        (940, 124),
+        "application chooser",
+        preview=(595, 105, 400, 400),
     )
     click(desktop, 675, 139)
     desktop.text("journey alternate")
     click(desktop, 635, 177)
+    desktop.step("hover the matching app row in the context-style chooser")
+    sample = (950, 219)
+
+    with deadline("The filtered application row did not settle"):
+        desktop.until_frame(lambda frame: frame.pixel(*sample) == CARD)
+
+    with deadline("Application chooser row did not highlight"):
+        hovered = desktop.until_frame(
+            lambda frame: frame.pixel(*sample) not in (CARD, ACCENT),
+            trigger=lambda: desktop.pointer("move 691 219"),
+        )
+
+    assert hovered.pixel(612, 219) == CARD
     mimeapps = Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list"
 
     with DirectoryEvents(mimeapps.parent, MODIFY | MOVED_TO) as events:

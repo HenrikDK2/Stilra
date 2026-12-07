@@ -27,6 +27,14 @@ def fixture_theme(focus):
     )
 
 
+def save_preview(desktop, frame, name, rect):
+    artifacts = Path("/workspace/.target")
+
+    if artifacts.is_dir():
+        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
+        (artifacts / f"files-{name}-{renderer}.ppm").write_bytes(frame.crop(*rect).ppm())
+
+
 def fixture_png(color=(235, 21, 161), *, pixels=None):
     rows = (bytes(color) * 24 for _ in range(24)) if pixels is None else pixels
     return rgb_png(24, 24, rows)

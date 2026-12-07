@@ -311,7 +311,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
 | Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
 | `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
-| `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
+| `files/empty-trash` including Frost pixels, confirmation button hovers, Cancel, destructive click, and Empty visibility as the count changes at 1.15 | files-trash |
 | `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-trash |
 | `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-trash |
 | `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
@@ -331,7 +331,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/open-with` | files-trash |
 | Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
-| `files/open-default-and-change-default` | files-trash |
+| `files/open-default-and-change-default` including chooser search, app row hover and the Set as default switch | files-trash |
 | `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-trash |
 | `files/properties` including cursors, hover, press and canceled release on tabs, Change, containing folder Open, owner and group selectors, permission scope and bits, enabled Apply and both checksum Calculate buttons. Checks disabled Apply pixels and cursor and the group search text cursor. | files-trash |
 | `files/properties-aggregate` | files-trash |
