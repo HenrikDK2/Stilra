@@ -1,7 +1,7 @@
 //! Geometry, painting, and hit testing for the visible accounts.
 
 use super::{Layout, blend_avatar};
-use crate::{Size, wl::Scale};
+use crate::wl::Scale;
 use std::ops::Range;
 use stilra_ui::{Brush, Rect, Rgba, text::Style};
 
@@ -82,15 +82,13 @@ impl<'a> AccountRow<'a> {
         }
     }
 
-    pub(super) fn blend(&self, pixels: &mut [u32], size: Size, scale: Scale, layout: &Layout) {
-        let stride = scale.physical(size.width as i32) as usize;
-
+    pub(super) fn blend(&self, pixels: &mut [u32], area: Rect, scale: Scale, layout: &Layout) {
         for (account, tile) in self.entries(layout) {
             if let Some(picture) = account.picture {
                 blend_avatar(
                     pixels,
-                    stride,
-                    tile.avatar.scaled(scale),
+                    area.width as usize,
+                    tile.avatar.scaled(scale).offset(-area.x, -area.y),
                     picture,
                     tile.opacity,
                 );
