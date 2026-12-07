@@ -57,7 +57,7 @@ Update per merge wave; current only.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
 - Screenshot revision requested: background hugs each row; capture and editing controls keep their positions.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Microphone red-review 588b19b6 passed private review. Presented for owner decision.
+- Owner approved microphone red-review 588b19b6 for implementation.
 - Owner accepts viewer appearance. Revised native Files picker with type filters is in private review.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
