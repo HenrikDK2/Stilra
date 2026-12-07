@@ -143,6 +143,11 @@ impl SecretAgent {
                     unreachable!();
                 };
 
+                let flags = if get.setting == profile::VPN && !update.remember {
+                    IN_MEMORY
+                } else {
+                    flags
+                };
                 let Some(settings) =
                     updated_settings(reply, job.uuid.as_str(), &get.setting, &update.identity)
                 else {

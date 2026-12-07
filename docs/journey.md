@@ -294,6 +294,8 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/nm-prompt-fields` | polkit |
 | VPN prompt takes focus on map, yields it across Foot redraws, regains it on click and moves by its heading | polkit |
 | VPN Cancel replies with `UserCanceled`, deactivates the connection and rejects a repeat request during teardown | polkit |
+| VPN username edits use runtime storage without Remember, and approved remembered edits update a saved profile and store its agent-owned password | polkit |
+| Locked noninteractive lookup returns no password, a missing service permits a one-time connection, and NetworkManager can cancel a fresh credential prompt | polkit |
 | Polkit Details, Cancel and Authenticate pointer shape and reduced-motion tint, drag-off, release and disabled Authenticate at 1.15 | polkit |
 | VPN fields, Remember, Cancel, and enabled and disabled Connect pointer feedback at 1.15 | polkit |
 | `bug/polkit-fractional-footer` | polkit |
@@ -475,6 +477,7 @@ renderers must suppress the stripe energy inside each surface.
 | greetd gives the greeter a writable private cache | display arrives at the greeter |
 | `systemctl soft-reboot` starts a new greeter on the same kernel before real keyboard login | soft reboot at the greeter, authenticate at the greeter |
 | Real greetd and PAM reject a wrong password and start the Stilra session with the correct password (greetd-command) | authenticate at the greeter |
+| Password login unlocks the real Secret Service login collection and a VPN password stored there is readable after a full reboot and password login | store a VPN password in the PAM login keyring, unlock the VPN login keyring after reboot |
 | Virtio keyboard and pointer reach the guest compositor and Files receives a click (evdev-classification) | virtio pointer and keyboard |
 | Foot survives stopping the Files service and its scope stops at logout | keep a Files terminal after stopping its launcher service |
 | Escape cancels the real PolicyKit prompt and PAM authentication permits the root command (polkit-prompt) | cancel and authenticate pkexec |

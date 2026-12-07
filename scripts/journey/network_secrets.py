@@ -124,11 +124,11 @@ def open_session(connection, serial=None):
     connection.send(new_method_return(request, "vo", (("s", ""), SESSION)))
 
 
-def search(connection, uuid, items, serial=None):
+def search(connection, uuid, items, serial=None, *, locked=()):
     open_session(connection, serial)
     request = call_from(connection, "SearchItems")
     assert request.body == ({"connection-uuid": uuid, "setting-name": "vpn"},)
-    connection.send(new_method_return(request, "aoao", (items, [])))
+    connection.send(new_method_return(request, "aoao", (items, list(locked))))
 
 
 def store(connection, uuid, secret):
@@ -163,16 +163,17 @@ def activations(connection, *, active=True):
     return active_path
 
 
-def username_update(connection, profile, *, denied=False):
+def username_update(connection, profile, *, denied=False, persist=True, active=True):
     properties = call_from(connection, "GetAll")
     assert properties.body == (NM + ".Settings.Connection",)
-    flags = 0x42 if denied else 0x41
-    props = {"Unsaved": ("b", denied), "VersionId": ("t", 7)}
+    flags = 0x41 if persist else 0x42
+    props = {"Unsaved": ("b", False), "VersionId": ("t", 7)}
     connection.send(new_method_return(properties, "a{sv}", (props,)))
     get_settings = call_from(connection, "GetSettings")
     connection.send(new_method_return(get_settings, "a{sa{sv}}", (profile,)))
     update = call_from(connection, "Update2")
-    expected = settings("missing", openvpn=True, username="typed-user", save=denied)
+    save = profile["vpn"]["data"][1]["password-flags"] == "1"
+    expected = settings("missing", openvpn=True, username="typed-user", save=save)
     assert update.body == (expected, flags, {"version-id": ("t", 7)})
 
     if denied:
@@ -182,7 +183,7 @@ def username_update(connection, profile, *, denied=False):
     profile["vpn"] = expected["vpn"]
     connection.send(new_method_return(update, "a{sv}", ({},)))
 
-    return activations(connection)
+    return activations(connection, active=active)
 
 
 def denied_identity(desktop, connection, agent, before):
@@ -205,11 +206,11 @@ def denied_identity(desktop, connection, agent, before):
         )
 
     desktop.region((780, 626, 350, 28), red_hint)
-    desktop.key("Escape")
-    activations(connection, active=False)
-    assert response(connection, serial).header.fields[HeaderFields.error_name] == (
-        AGENT + ".UserCanceled"
-    )
+    desktop.step("remember the edited VPN username and password after approval")
+    desktop.key("Return")
+    username_update(connection, settings("missing", openvpn=True), active=False)
+    store(connection, "missing", "typed-secret")
+    expect_secret(connection, serial, "typed-secret")
 
 
 def run(desktop, address, environment, baseline):
@@ -232,7 +233,7 @@ def run(desktop, address, environment, baseline):
 
 
 def exercise(desktop, connection, baseline):
-    from vpn_prompt import movable_vpn, vpn_form
+    from vpn_prompt import movable_vpn, unavailable_keyring, vpn_form
 
     desktop.step("register NetworkManager secret agent")
     register = call_from(connection, "RegisterWithCapabilities")
@@ -340,14 +341,24 @@ def exercise(desktop, connection, baseline):
     store(connection, "missing", "edited-secret")
     assert response(connection, serial).header.message_type == MessageType.method_return
 
-    desktop.step("close VPN prompt on NetworkManager cancellation")
-    serial = get(connection, agent, "missing", 3)
+    desktop.step("prompt for mandatory reauthentication despite supplied credentials")
+    profile = settings("missing", "edited-secret", openvpn=True)
+    serial = send(
+        connection,
+        agent,
+        "GetSecrets",
+        "a{sa{sv}}osasu",
+        (profile, PROFILE_PATH, "vpn", ["password"], 3),
+    )
     changed(desktop, CENTER, baseline)
+    desktop.step("close VPN prompt on NetworkManager cancellation")
     cancel = send(connection, agent, "CancelGetSecrets", "os", (PROFILE_PATH, "vpn"))
     canceled = response(connection, serial)
     assert canceled.header.fields[HeaderFields.error_name] == AGENT + ".AgentCanceled"
     assert response(connection, cancel).header.message_type == MessageType.method_return
     desktop.golden(CENTER, baseline, tolerance=2)
+
+    unavailable_keyring(desktop, connection, agent, baseline)
 
     desktop.step("register again when NetworkManager restarts")
     assert connection.send_and_get_reply(message_bus.ReleaseName(NM)).body == (1,)

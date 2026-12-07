@@ -48,6 +48,20 @@ let
     pkexec ${pkgs.coreutils}/bin/touch /run/journey-authorized || status=$?
     echo "$status" | ${pkgs.systemd}/bin/systemd-cat --identifier=journey-pkexec
   '';
+  vpnSecret = pkgs.writeShellScript "journey-vpn-keyring" ''
+    set -eu
+    tool=${pkgs.libsecret}/bin/secret-tool
+    set -- "$1" connection-uuid 1321ede4-d3a6-42b9-b7f2-6185d4360ee7 setting-name vpn setting-key password
+    case "$1" in
+      store)
+        shift
+        printf %s 'guest-vpn-fixture' | "$tool" store --label="Guest VPN" "$@"
+        ;;
+      lookup)
+        test "$("$tool" "$@")" = 'guest-vpn-fixture'
+        ;;
+    esac
+  '';
 in pkgs.testers.nixosTest {
   name = "stilra-session";
   extraPythonPackages = python: [
@@ -135,11 +149,26 @@ in pkgs.testers.nixosTest {
     def greeter(*filters):
         event(r"^drawn$", "SYSLOG_IDENTIFIER=stilra-greeter", *filters)
 
+    def weston_ready(*filters):
+        event(r"launching '.*/weston-desktop-shell'$", "SYSLOG_IDENTIFIER=test-weston", *filters)
+
     manager = "systemctl --user --machine=alice@.host"
+    run = "systemd-run --user --machine=alice@.host --pipe --wait --quiet "
 
     def manager_environment():
         return dict(line.split("=", 1) for line in
                     machine.succeed(manager + " show-environment").splitlines())
+
+    def vpn_keyring(command):
+        machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus call --session "
+                        "--dest org.freedesktop.secrets --object-path /org/freedesktop/secrets "
+                        "--method org.freedesktop.Secret.Service.ReadAlias default "
+                        "| grep -Fq /org/freedesktop/secrets/collection/login")
+        machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus call --session "
+                        "--dest org.freedesktop.secrets --object-path /org/freedesktop/secrets/collection/login "
+                        "--method org.freedesktop.DBus.Properties.Get org.freedesktop.Secret.Collection Locked "
+                        "| grep -Fq false")
+        machine.succeed(run + "${vpnSecret} " + command, timeout=timedelta(seconds=30))
 
     kms_software = (
         "renderer",
@@ -203,10 +232,12 @@ in pkgs.testers.nixosTest {
             machine.send_chars("test\n")
             event(r"category=session msg=greetd accepted session start", "SYSLOG_IDENTIFIER=stilra-greeter")
         guard.begin("inspect session environment", kms_rules)
-        run = "systemd-run --user --machine=alice@.host --pipe --wait --quiet "
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus wait --session org.freedesktop.impl.portal.desktop.wm",
                         timeout=timedelta(minutes=2))
         machine.succeed(manager + " is-active --quiet graphical-session.target")
+        with subtest("store a VPN password in the PAM login keyring"):
+            vpn_keyring("store")
+            vpn_keyring("lookup")
         machine.succeed(run + "${pkgs.glib.bin}/bin/gdbus call --session "
                         "--dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop "
                         "--method org.freedesktop.DBus.Properties.Get org.freedesktop.portal.ScreenCast version",
@@ -312,7 +343,7 @@ in pkgs.testers.nixosTest {
             for key in ("tab", "tab", "tab", "ret", "down", "ret"):
                 machine.send_key(key)
             machine.send_chars("test\n")
-            event(r"launching '.*/weston-desktop-shell'$", "SYSLOG_IDENTIFIER=test-weston", after)
+            weston_ready(after)
             machine.succeed("test -S /run/user/1000/test-weston")
             machine.succeed("pgrep -u alice -x weston")
         with subtest("reject Stilra activation in the alternate session"):
@@ -331,6 +362,17 @@ in pkgs.testers.nixosTest {
             machine.fail(bus + f"StartServiceByName string:{name} uint32:0")
             assert "boolean false" in machine.succeed(bus + f"NameHasOwner string:{name}")
             assert machine.succeed(diagnostics) == before
+        with subtest("unlock the VPN login keyring after reboot"):
+            guard.begin("unlock the VPN login keyring after reboot", kms_rules)
+            boot = machine.succeed("cat /proc/sys/kernel/random/boot_id")
+            machine.shutdown()
+            machine.start()
+            assert machine.succeed("cat /proc/sys/kernel/random/boot_id") != boot
+            machine.succeed("${pkgs.kmod}/bin/modprobe virtio_gpu")
+            greeter()
+            machine.send_chars("test\n")
+            weston_ready()
+            vpn_keyring("lookup")
     # Each headless worker guards its own logs and reports failures through the suite status.
     with subtest("shared desktop cases"):
         cases = shlex.join(os.environ.get("STILRA_VM_JOURNEY_CASES", "").split())

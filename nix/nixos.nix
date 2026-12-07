@@ -2,6 +2,7 @@
 let
   cfg = config.programs.stilra;
   greeter = config.services.stilra.greeter;
+  greeterKeyring = cfg.enable && cfg.components.polkit && config.services.gnome.gnome-keyring.enable;
 in {
   imports = [ ./options.nix ];
 
@@ -51,6 +52,14 @@ in {
     services.displayManager.defaultSession = lib.mkDefault "stilra";
     services.greetd.enable = true;
     services.greetd.settings.general.source_profile = lib.mkDefault true;
+    # greetd uses the login PAM stack, which GNOME Keyring configures.
+    services.gnome.gnome-keyring.enable = lib.mkIf (cfg.enable && cfg.components.polkit) (lib.mkDefault true);
+    # The systemd user-bus bridge also opens login sessions. Prevent it from
+    # starting a keyring daemon without a password before the greeter login.
+    security.pam.services.login.rules = lib.mkIf greeterKeyring {
+      auth.gnome_keyring.settings.only_if = lib.mkDefault "greetd";
+      session.gnome_keyring.settings.only_if = lib.mkDefault "greetd";
+    };
     systemd.tmpfiles.rules = [
       "d /var/lib/stilra-greeter 0700 greeter greeter -"
       "d /var/lib/stilra-greeter/cache 0700 greeter greeter -"

@@ -3,10 +3,13 @@
 from contextlib import ExitStack
 
 from jeepney import HeaderFields, new_method_return
+from jeepney.bus_messages import message_bus
 
 from drag_cadence import held_drag
 from network_secrets import (
     AGENT,
+    ITEM,
+    KEYRING,
     PROFILE_PATH,
     activations,
     expect_secret,
@@ -19,7 +22,7 @@ from network_secrets import (
 from polkit_cases import call_from, response
 from pointer_feedback import assert_cursor, check_button_feedback
 from screenshot import click
-from shell_cases import CENTER
+from shell_cases import CENTER, changed
 from visuals import config_edit, deadline, focus_outline, focused_bounds, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
@@ -128,7 +131,7 @@ def vpn_form(desktop, connection, agent, before):
     check_button_feedback(desktop, (1105, 651), (750, 540), area=connect_area)
     click(desktop, 1105, 651)
     profile = settings("missing", openvpn=True, username=None, save=False)
-    active_path = username_update(connection, profile)
+    active_path = username_update(connection, profile, persist=False)
 
     # Like libnm, only accept a secrets map. OpenVPN takes the username from
     # the applied profile. The replacement activation gets the updated data.
@@ -144,3 +147,21 @@ def vpn_form(desktop, connection, agent, before):
     serial = get(connection, agent, "missing", 1, openvpn=True, username=username, save=False)
     search(connection, "missing", [])
     expect_secret(connection, serial, "typed-secret")
+
+
+def unavailable_keyring(desktop, connection, agent, baseline):
+    desktop.step("decline a noninteractive lookup from a locked keyring")
+    serial = get(connection, agent, "locked", 0)
+    search(connection, "locked", [], serial, locked=[ITEM])
+    assert response(connection, serial).header.fields[HeaderFields.error_name] == (
+        AGENT + ".NoSecrets"
+    )
+
+    desktop.step("connect once when Secret Service is missing")
+    assert connection.send_and_get_reply(message_bus.ReleaseName(KEYRING)).body == (1,)
+    serial = get(connection, agent, "missing", 1)
+    changed(desktop, CENTER, baseline)
+    desktop.text("typed-secret")
+    desktop.key("Return")
+    expect_secret(connection, serial, "typed-secret")
+    desktop.golden(CENTER, baseline, tolerance=2)
