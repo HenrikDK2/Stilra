@@ -15,7 +15,7 @@ from drag_cadence import check_drag_cadence
 from failure_report import report
 from greeter_cases import child, greeter, login
 from input_devices import Fake
-from log_guard import LogGuard, assert_sandbox_log_isolation
+from log_guard import LogGuard, assert_sandbox_log_isolation, inspect_diagnostics
 from pulse_case import pulse
 from session_env import environment, reject_foreign_activation
 from shell_cases import SIMULATED_DEVICE_LOSS
@@ -23,9 +23,7 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(
-    root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False, *, shot=None
-):
+def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False, *, shot=None):
     setup = time.monotonic()
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
@@ -259,21 +257,7 @@ def run(
         logs.begin("return to greeter")
         greeter(stack, env, renderer, child)
         logs.begin("inspect and bundle diagnostics")
-        logs_cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
-        subprocess.run(["bash", logs_cli, "--bundle", root / "logs.tar.gz"], check=True, env=env)
-        assert (root / "logs.tar.gz").stat().st_size > 0
-        problems = subprocess.check_output(
-            [
-                "bash",
-                Path(__file__).resolve().parents[1] / "dev/stilra-logs",
-                "--problems",
-                "--level",
-                "error",
-            ],
-            env=env,
-            text=True,
-        )
-        assert "level=Error" not in problems, problems
+        inspect_diagnostics(root, env)
 
 
 def timeout(*_):
