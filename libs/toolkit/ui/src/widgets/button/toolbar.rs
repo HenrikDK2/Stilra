@@ -6,8 +6,25 @@ impl<'a> Button<'a> {
     /// Flat toolbar action with a regular-weight caption.
     pub fn toolbar_caption(area: Rect, label: &'a str) -> Self {
         Self {
-            face: Face::ToolbarCaption,
+            face: Face::ToolbarCaption { trailing: None },
             ..Self::new(area, label)
+        }
+    }
+
+    /// Toolbar action with a trailing chevron and a single hit target.
+    ///
+    /// ```
+    /// use stilra_ui::{IconKind, Rect, widgets::Button};
+    /// let area = Rect::new(0, 0, 110, 30);
+    /// let options = Button::toolbar_trigger(area, "Options", IconKind::ChevronUp, 3);
+    /// assert_eq!(options.bounds(), area);
+    /// ```
+    pub fn toolbar_trigger(area: Rect, label: &'a str, chevron: IconKind, slot: usize) -> Self {
+        Self {
+            face: Face::ToolbarCaption {
+                trailing: Some((chevron, slot)),
+            },
+            ..Self::toolbar_caption(area, label)
         }
     }
 
@@ -41,7 +58,12 @@ impl<'a> Button<'a> {
     }
 
     /// Paint a regular-weight toolbar action, using a subdued fill for the primary action.
-    pub(super) fn paint_toolbar_caption(&self, brush: &mut Brush, state: State) {
+    pub(super) fn paint_toolbar_caption(
+        &self,
+        brush: &mut Brush,
+        state: State,
+        trailing: Option<(IconKind, usize)>,
+    ) {
         let area = self.rect;
         let primary = self.kind == Kind::Primary;
         let theme = brush.theme;
@@ -63,7 +85,15 @@ impl<'a> Button<'a> {
             brush.painter.focus_ring_gap(area, 10, 0, theme);
         }
 
-        brush.caption(self.label, BUTTON, area.offset(-1, -1), ink);
+        if let Some((chevron, slot)) = trailing {
+            let glyph = area.place(14, 14, 1., 0.5).offset(-8, 0);
+            let label = Rect::from_edges(area.x + 8, area.y, glyph.x - 7, area.bottom());
+
+            brush.label_left(self.label, BUTTON, label, ink);
+            brush.painter.glyph(slot, chevron, glyph, 14, ink);
+        } else {
+            brush.caption(self.label, BUTTON, area.offset(-1, -1), ink);
+        }
     }
 
     fn parts(&self, split: bool) -> (Rect, Option<Rect>) {

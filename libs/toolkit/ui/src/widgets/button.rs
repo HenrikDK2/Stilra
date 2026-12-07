@@ -64,7 +64,9 @@ enum Face {
         icon: IconKind,
         slot: usize,
     },
-    ToolbarCaption,
+    ToolbarCaption {
+        trailing: Option<(IconKind, usize)>,
+    },
     ToolbarIcon {
         icon: IconKind,
         slot: usize,
@@ -209,7 +211,7 @@ impl<'a> Button<'a> {
                 brush.painter.glyph(slot, icon, self.rect, 18, ink);
             }
             Face::LeadingIcon { icon, slot } => self.paint_leading_icon(brush, state, icon, slot),
-            Face::ToolbarCaption => self.paint_toolbar_caption(brush, state),
+            Face::ToolbarCaption { trailing } => self.paint_toolbar_caption(brush, state, trailing),
             Face::ToolbarIcon { icon, slot, split } => {
                 self.paint_toolbar_icon(brush, state, icon, slot, split);
             }
