@@ -38,7 +38,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - FAIL → `git reset --keep <last green>`, route failure to agent. Code conflict → agent rebases, or lead resolves + full `just check`. Docs-only conflict → `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, measures padding inside compound controls itself, checks default theme colors; bounces silently. Judge taste, not only metrics: any doubt → bounce. Auto-reject crude UI: stacked outlined buttons as settings, "Label · Value" button text, heavy bold or fallback fonts, oversized accent blocks, loose unaligned text, columns floating apart, single-option choices, controls whose look and behavior differ (down-chevron row opening a side flyout).
+- Visual: owner approves mockup before build-out and again before merge. Lead Reads every crop at 2×, rejects resampled crops (size not an exact scale-1/2 or native capture, soft text, uneven outlines), measures padding inside compound controls itself, checks default theme colors; bounces silently. Judge taste, not only metrics: any doubt → bounce. Auto-reject crude UI: stacked outlined buttons as settings, "Label · Value" button text, heavy bold or fallback fonts, oversized accent blocks, loose unaligned text, columns floating apart, single-option choices, controls whose look and behavior differ (down-chevron row opening a side flyout).
 
 ## State
 
