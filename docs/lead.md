@@ -33,7 +33,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Assign one agent per dash-separated owner block unless specified otherwise.
 - One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
-- Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review.
+- Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review. Check cross-app flows against the component that owns the interaction, including file selection in Files.
 - Use `notifyOnFinish: false` on sends. Include the AGENTS.md Talk message templates in every brief. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
 - Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
 - Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
@@ -57,7 +57,7 @@ Update per merge wave; current only.
 - Screenshot gallery b4924e1f held for uneven Window and Fullscreen outlines at output edges.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Microphone HUD 88f29632e51e held for visible frost on textured content, clean captures and a scrollable walkthrough.
-- Image viewer f4f3a397 passed private review. Native gallery presented for owner decision.
+- Owner accepts image viewer appearance. Revise standalone opening with Files and remove the centered Open Image button.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
