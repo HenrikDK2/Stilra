@@ -58,7 +58,7 @@ Update per merge wave; current only.
 - Screenshot revision requested: background hugs each row; capture and editing controls keep their positions.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Owner approved microphone red-review 588b19b6 for implementation.
-- Owner accepts viewer appearance. Native Files picker e5c976f6 (gallery 14a5ea1d) held in private review.
+- Owner accepts viewer appearance. Native Files picker 0e14408f and gallery 9953c6a1 passed private review and were presented for owner decision.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
