@@ -117,6 +117,7 @@ impl State {
         apps: Vec<wm_core::config::App>,
         screenshare: wm_core::config::Screenshare,
     ) {
+        self.model.configure_tile_slots(&apps);
         self.policy.configure(screenshare.direct, &apps);
         self.configure_share(screenshare.settings);
         self.apps = apps;

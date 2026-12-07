@@ -30,6 +30,7 @@ from visuals import (
 from window_focus import accent_outline, danish_text, focus_pixels, keyboard_focus, minimize_windows
 from window_overview import carry_workspace_move, workspace_overview
 from window_retile import retile_backdrop, retile_outline
+from window_reservations import tile_reservations
 from window_tiling import (
     FOOT,
     FOOT_MAP,
@@ -241,6 +242,7 @@ gestures {
                 carry_workspace_move(desktop)
                 return
 
+            tile_reservations(desktop)
             focus_pixels(desktop)
             retile_outline(desktop)
             retile_backdrop(desktop)

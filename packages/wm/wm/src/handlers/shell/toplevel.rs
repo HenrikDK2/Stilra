@@ -58,7 +58,13 @@ impl Surface {
         Some((w, h, active, full))
     }
 
-    pub(crate) fn queue_initial_toplevel_configure(&mut self, model: &Desktop, bounds: Rect) {
+    pub(crate) fn queue_initial_toplevel_configure(
+        &mut self,
+        model: &Desktop,
+        bounds: Rect,
+        apps: &[wm_core::config::App],
+    ) {
+        let rule = self.placement(apps);
         let full = self
             .top
             .as_ref()
@@ -67,9 +73,13 @@ impl Surface {
         let rect = if full {
             bounds
         } else {
-            model.next_window().inset_by(self.border_width())
+            model
+                .reserved_opening(rule)
+                .unwrap_or_else(|| model.next_window())
+                .inset_by(self.border_width())
         };
-        self.next_configure = Some((rect.w.max(1), rect.h.max(1), true, full));
+        let active = rule.is_none_or(|app| !app.silent);
+        self.next_configure = Some((rect.w.max(1), rect.h.max(1), active, full));
     }
 
     pub(crate) fn apply_initial_fullscreen(&self, model: &mut Desktop) {
@@ -97,7 +107,7 @@ fn request_fullscreen(s: &mut State, index: usize, role: &Toplevel, on: bool) {
         role.initial_fullscreen.store(on, Relaxed);
 
         if top.configured.is_some() || top.next_configure.is_some() {
-            top.queue_initial_toplevel_configure(&s.model, bounds);
+            top.queue_initial_toplevel_configure(&s.model, bounds, &s.apps);
         }
 
         return;

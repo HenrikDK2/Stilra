@@ -5,11 +5,17 @@ use stilra_sys::event::{Poll, Timer};
 pub const TOKEN: u64 = 11;
 type Start = (String, Vec<String>);
 
+struct Pending {
+    deadline: Instant,
+    key: Start,
+    silent: bool,
+}
+
 pub struct Autostart {
     scale: u32,
     timer: Timer,
     attempted: BTreeSet<Start>,
-    pending: Vec<(Instant, Start)>,
+    pending: Vec<Pending>,
 }
 
 impl Autostart {
@@ -29,7 +35,7 @@ impl Autostart {
             return Ok(());
         }
 
-        let armed = self.pending.first().map(|(time, _)| *time);
+        let armed = self.pending.first().map(|start| start.deadline);
         let now = Instant::now();
         let mut pending = Vec::new();
 
@@ -41,13 +47,17 @@ impl Autostart {
                 let deadline = self
                     .pending
                     .iter()
-                    .find(|(_, old)| *old == key)
-                    .map_or(now + app.delay / self.scale, |(time, _)| *time);
-                pending.push((deadline, key));
+                    .find(|start| start.key == key)
+                    .map_or(now + app.delay / self.scale, |start| start.deadline);
+                pending.push(Pending {
+                    deadline,
+                    key,
+                    silent: app.silent,
+                });
             }
         }
 
-        pending.sort_by_key(|(time, _)| *time);
+        pending.sort_by_key(|start| start.deadline);
         self.pending = pending;
 
         self.arm(armed)
@@ -56,10 +66,12 @@ impl Autostart {
     pub fn fired(&mut self, state: &mut State, socket: &str) -> io::Result<()> {
         self.timer.consume()?;
         let now = Instant::now();
-        let due = self.pending.partition_point(|(time, _)| *time <= now);
+        let due = self.pending.partition_point(|start| start.deadline <= now);
 
-        for (_, key) in self.pending.drain(..due) {
-            state.pass_activation_token();
+        for Pending { key, silent, .. } in self.pending.drain(..due) {
+            if !silent {
+                state.pass_activation_token();
+            }
 
             match state.programs.start(&key.1, socket, Some(&key.0)) {
                 Ok(pid) => {
@@ -83,7 +95,7 @@ impl Autostart {
     }
 
     fn arm(&self, armed: Option<Instant>) -> io::Result<()> {
-        let next = self.pending.first().map(|(time, _)| *time);
+        let next = self.pending.first().map(|start| start.deadline);
 
         if next == armed {
             return Ok(());

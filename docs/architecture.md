@@ -252,6 +252,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     config_reload.py  visible managed config reloads and generation changes
     windows.py       window actions and drag frame observations
     window_retile.py  terminal outline checks during layout changes
+    window_reservations.py  silent app mapping and numbered tile checks
   fixtures/          headless display and input helpers
     demo-wallpaper.png  default wallpaper for private demos and shots
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
@@ -284,6 +285,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Core layout, focus, config and action definitions live in `wm-core`. Dispatch lives in `wm`.
 - `wm-core/src/focus/tiling.rs` selects workspace layouts and updates tile geometry. The compositor supplies the output's logical size separately from its usable canvas area.
 - The workspace model caches full-layout column rectangles for drag hit testing and preview paint.
+- `wm-core/src/focus/reservations.rs` fits vacant and occupied app tile slots using the same column geometry.
 - `wm/src/render/overview/` shares real workspace scene placement, desktop frost and card state between software and Vulkan composition.
 - Compositor I/O lives under `packages/wm/wm/src`. Backends own display and device integration, `handlers/` owns protocol requests, `state/` owns surfaces and scene state, and `capture/` owns capture pixels and pacing.
 - `input/key_delivery.rs` delivers focused key events and tracks held presses.

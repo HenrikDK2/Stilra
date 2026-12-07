@@ -74,6 +74,41 @@ while running. Make changes in Nix when using a managed config.
 Omit layout entries to use the output's [aspect-based default](behavior.md#config).
 The first explicit layout entry sets the default for all outputs.
 
+To start Thunderbird, Discord and Steam in fixed left-to-right tiles on
+workspace 3, add these entries to `programs.stilra.settings._entries`, with
+the layout first. Use the app IDs or X11 classes your installed apps report,
+and ensure the commands are available on the session's PATH.
+
+```nix
+programs.stilra.settings._entries = [
+  { name = "layout three-columns"; value.columns = [ 1 1 1 ]; }
+  { name = "app thunderbird"; value = {
+      start._words = [ "thunderbird" ];
+      workspace = 3;
+      silent = true;
+      tile-slot = 1;
+    };
+  }
+  { name = "app discord"; value = {
+      start._words = [ "discord" ];
+      workspace = 3;
+      silent = true;
+      tile-slot = 2;
+    };
+  }
+  { name = "app steam"; value = {
+      start._words = [ "steam" ];
+      workspace = 3;
+      silent = true;
+      tile-slot = 3;
+    };
+  }
+];
+```
+
+The commands start without delays. Each app can map while the other tiles
+are empty. See the [native syntax and slot rules](behavior.md#config).
+
 `output`, `outputs`, `keybinds`, `panel`, `wallpaper` and `theme` have
 typed options. Unset fields inherit the Stilra defaults. The freeform settings
 use the names and values from [the config grammar](behavior.md#config).

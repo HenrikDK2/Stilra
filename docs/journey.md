@@ -210,6 +210,12 @@ split at 1920×1080 and the centered master with gapped side columns at
 pixels outside, and matching final geometry. An explicit one-column layout
 overrides the wide default.
 
+`windows` opens real terminals in reverse tile-slot order and checks their
+visible placement around a missing app. It checks that silent maps preserve
+the current workspace and focused terminal, that a reopened native terminal
+reclaims its slot, and that a late Xwayland autostart fills and releases the
+vacant middle slot.
+
 The NetworkManager secrets and panel dashboard cases open a VPN challenge,
 calendar and notification over high-contrast stripes at scale 1.15. Both
 renderers must suppress the stripe energy inside each surface.
@@ -308,6 +314,7 @@ renderers must suppress the stripe energy inside each surface.
 | `window/workspace-carry` | windows |
 | `config/animations` | windows |
 | `config/app` | windows |
+| `config/app/tile-slot` | windows |
 | `config/files` | files-trash |
 | `config/gaps` | windows |
 | `config/gestures` | windows |

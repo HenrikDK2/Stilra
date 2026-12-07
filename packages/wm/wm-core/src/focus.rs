@@ -4,6 +4,7 @@ mod area;
 mod minimized;
 mod monitors;
 mod navigation;
+mod reservations;
 mod stack;
 mod tile_drop;
 mod tiling;
@@ -30,15 +31,22 @@ struct Window {
     placed_by_drop: bool,
     /// Column chosen by a manual drop on this workspace's layout.
     column: Option<usize>,
+    reservation: Option<u8>,
     /// Current outer rectangle in output coordinates.
     rect: Rect,
 }
 
+#[derive(Default, PartialEq, Eq)]
+enum FocusSelection {
+    #[default]
+    Remembered,
+    Unfocused,
+}
+
 /// One workspace's windows and focus.
 ///
-/// Invariants: `windows` holds tiled windows first, in slot order, then
-/// floating windows bottom to top. `index` is the focused window and stays
-/// below `windows.len()`, or is 0 when the workspace is empty.
+/// Tiled windows precede the floating stack. `index` remembers a window
+/// even while focus is suppressed. It is zero when the workspace is empty.
 #[derive(Default)]
 struct Workspace {
     windows: Vec<Window>,
@@ -46,6 +54,8 @@ struct Workspace {
     minimized: Vec<(usize, Window)>,
     /// Focused position in `windows`.
     index: usize,
+    /// An empty active workspace can receive a silent map without taking focus.
+    focus_selection: FocusSelection,
     /// Position in `Desktop::layouts`.
     layout: usize,
     /// A layout chosen with the cycle action overrides the output default.
@@ -60,6 +70,7 @@ struct Workspace {
     tile_revision: u64,
     /// A manual drop reserves the full layout until the layout changes.
     reserved: bool,
+    reservations: Option<Box<reservations::Reservations>>,
     zones: crate::layout::Zones,
     /// Gap scale (120ths) the workspace was last tiled with: its monitor's.
     gap_scale: u32,
@@ -81,6 +92,10 @@ impl Workspace {
 
         if self.index >= self.windows.len() {
             self.index = 0
+        }
+
+        if self.windows.is_empty() {
+            self.focus_selection = FocusSelection::Remembered;
         }
 
         Some(removed)
@@ -248,10 +263,10 @@ impl Desktop {
 
     /// Adds a window to the rule's workspace, else the active one.
     ///
-    /// With `geometry` the window floats there; otherwise it takes the first
-    /// tiled slot for configured layouts, or the next slot in the built-in
-    /// centered layout. A silent rule keeps the active workspace and focus: its
-    /// floating windows go below the floating stack instead of on top.
+    /// With `geometry` the window floats. A tiled window takes its free
+    /// reserved slot or the layout's ordinary opening position. A silent
+    /// rule keeps the active workspace and focus and places floating windows
+    /// below the floating stack.
     pub fn insert_with_geometry(&mut self, id: u32, rule: Option<&App>, geometry: Option<Rect>) {
         let target = rule.and_then(|app| app.workspace).unwrap_or(self.active());
         let silent = rule.is_some_and(|app| app.silent);
@@ -264,6 +279,13 @@ impl Desktop {
         let space = &mut self.spaces[target];
         let area = space.area;
         let opening_slot = self.layouts[space.layout].opening_slot(space.tiled());
+        let reservation = geometry
+            .is_none()
+            .then(|| space.available_slot(rule))
+            .flatten();
+        if silent && target == active && space.windows.is_empty() {
+            space.focus_selection = FocusSelection::Unfocused;
+        }
 
         let slot = match (geometry.is_some(), silent) {
             (false, _) => opening_slot,
@@ -271,7 +293,7 @@ impl Desktop {
             (true, false) => space.windows.len(),
         };
 
-        let index = if silent && (target == active || !space.windows.is_empty()) {
+        let index = if silent && !space.windows.is_empty() {
             // Keep focus on the previously focused window.
             space.index + usize::from(slot <= space.index)
         } else {
@@ -288,6 +310,7 @@ impl Desktop {
                 saved: None,
                 placed_by_drop: false,
                 column: None,
+                reservation,
                 rect: geometry.map(|rect| bounded(rect, area)).unwrap_or_default(),
             },
         );
@@ -329,8 +352,7 @@ impl Desktop {
 
     /// Focused window on the active workspace.
     pub fn current(&self) -> Option<u32> {
-        let space = &self.spaces[self.active()];
-        Some(space.windows.get(space.index)?.id)
+        self.current_on(self.focused)
     }
 
     pub fn fullscreen(&self, id: u32) -> bool {

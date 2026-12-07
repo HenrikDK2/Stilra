@@ -1,6 +1,10 @@
 //! App blocks: per-app placement, autostart, effects, and passed shortcuts.
 
-use super::super::super::{Direct, app::Overrides};
+use super::super::super::{
+    Direct,
+    app::{MAX_TILE_SLOTS, Overrides},
+};
+
 use super::*;
 
 impl Block<'_> {
@@ -46,8 +50,19 @@ impl Block<'_> {
             ..Default::default()
         };
 
+        let tile_slot = self.fields.get("tile-slot").copied();
+
         for (key, value) in self.fields {
             apply_app_setting(&mut app, key, value, errors);
+        }
+
+        if let Some(value) = tile_slot
+            && app.workspace.is_none()
+        {
+            errors.push(value.error(
+                "A tile slot needs an explicit workspace.",
+                "workspace = 1..10",
+            ));
         }
 
         config.apps.push(app);
@@ -67,6 +82,10 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
         "workspace" => match workspace_index(value.text) {
             Some(index) => app.workspace = Some(index),
             None => errors.push(value.problem(WORKSPACE)),
+        },
+        "tile-slot" => match value.text.parse::<u8>() {
+            Ok(slot @ 1..=MAX_TILE_SLOTS) => app.tile_slot = Some(slot - 1),
+            _ => errors.push(value.error("Invalid tile slot.", "a whole number from 1 to 32")),
         },
         "floating" => app.floating |= is_yes(value, "a floating setting", errors),
         "silent" => app.silent |= is_yes(value, "a silent setting", errors),

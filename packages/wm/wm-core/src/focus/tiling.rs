@@ -91,6 +91,18 @@ impl Desktop {
         let layout = &self.layouts[space.layout];
 
         let count = space.tiled();
+
+        if let Some(reservations) = space.reservations.as_mut() {
+            reservations.arrange(
+                &mut space.zones,
+                layout,
+                area,
+                space.gap_scale,
+                &mut space.windows[..count],
+            );
+            return;
+        }
+
         let tiles = &mut space.windows[..count];
         let column =
             |slot, window: &Window| window.column.unwrap_or_else(|| layout.slot_column(slot));

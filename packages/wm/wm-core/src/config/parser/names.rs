@@ -97,6 +97,7 @@ pub(super) const APP: &[&str] = &[
     "delay",
     "workspace",
     "silent",
+    "tile-slot",
     "share-direct",
     "share-dmabuf",
     "floating",

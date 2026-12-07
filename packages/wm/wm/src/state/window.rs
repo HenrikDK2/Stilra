@@ -35,7 +35,10 @@ impl Surface {
         }
     }
 
-    fn placement<'a>(&self, apps: &'a [wm_core::config::App]) -> Option<&'a wm_core::config::App> {
+    pub(crate) fn placement<'a>(
+        &self,
+        apps: &'a [wm_core::config::App],
+    ) -> Option<&'a wm_core::config::App> {
         wm_core::config::App::placement(apps, self.window())
     }
 

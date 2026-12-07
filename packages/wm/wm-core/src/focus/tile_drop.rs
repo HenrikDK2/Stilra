@@ -1,4 +1,4 @@
-use super::{Desktop, Workspace, tiling::has_aspect_default};
+use super::{Desktop, FocusSelection, Workspace, tiling::has_aspect_default};
 use crate::layout::Rect;
 
 /// A drop's insertion slot and final geometry for one layout revision.
@@ -40,6 +40,7 @@ impl Desktop {
         let empty_master_stack = space.layout == 0
             && has_aspect_default(&self.layouts)
             && !space.reserved
+            && space.reservations.is_none()
             && space.windows.first().is_none_or(|window| window.floating);
 
         let column = if empty_master_stack {
@@ -58,7 +59,9 @@ impl Desktop {
         }
 
         let slot = layout.opening_slot(space.tiled());
-        let opening_slot = (!space.reserved && layout.slot_column(slot) == column).then_some(slot);
+        let opening_slot =
+            (!space.reserved && space.reservations.is_none() && layout.slot_column(slot) == column)
+                .then_some(slot);
         let rect = opening_slot.map_or_else(
             || {
                 space
@@ -97,11 +100,13 @@ impl Desktop {
         window.floating = false;
         window.placed_by_drop = true;
         window.saved = Some(window.rect);
+        window.reservation = None;
         window.column = target.opening_slot.is_none().then_some(target.column);
         let workspace = target.workspace;
         let space = &mut self.spaces[workspace];
         space.reserved |= window.column.is_some();
         space.index = target.opening_slot.unwrap_or_else(|| space.tiled());
+        space.focus_selection = FocusSelection::Remembered;
         space.windows.insert(space.index, window);
         self.focused = target.monitor;
 

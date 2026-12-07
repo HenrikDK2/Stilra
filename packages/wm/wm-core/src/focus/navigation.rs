@@ -1,6 +1,6 @@
 //! Directional focus and swap actions.
 
-use super::{Desktop, Window};
+use super::{Desktop, FocusSelection, Window};
 use crate::action::Direction;
 use crate::layout::Rect;
 
@@ -29,6 +29,14 @@ impl Desktop {
     /// nudges it instead; floating windows never swap with others.
     pub fn navigate(&mut self, direction: Direction, swap: bool) {
         let space = &mut self.spaces[self.active()];
+
+        if space.focus_selection == FocusSelection::Unfocused {
+            if !swap && let Some(id) = space.windows.get(space.index).map(|window| window.id) {
+                self.focus(id);
+            }
+
+            return;
+        }
 
         if space.windows.get(space.index).is_some_and(|w| w.fullscreen) {
             return;
@@ -66,8 +74,11 @@ impl Desktop {
         if swap {
             let destination = space.windows[target].rect;
             let from_column = space.windows[space.index].column;
+            let from_reservation = space.windows[space.index].reservation;
             space.windows[space.index].column = space.windows[target].column;
             space.windows[target].column = from_column;
+            space.windows[space.index].reservation = space.windows[target].reservation;
+            space.windows[target].reservation = from_reservation;
             space.windows.swap(space.index, target);
             space.windows[target].rect = destination;
             space.windows[space.index].rect = focused.rect;

@@ -152,7 +152,7 @@ impl State {
 
                 if !withhold {
                     s.prefer_size = s.starts_floating(&self.apps, &self.model);
-                    s.queue_initial_toplevel_configure(&self.model, bounds);
+                    s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
                 }
             }
         }

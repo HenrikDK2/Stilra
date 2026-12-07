@@ -34,6 +34,7 @@
   window.opacity = "100%";
   _entries = [
     { name = "animations"; value = true; }
+    { name = "layout three-columns"; value.columns = [ 1 1 1 ]; }
     { name = "layout centered"; value = {
         columns = [ "25%" "50%" "25%" ];
         fill = [ "middle" "left" "right" ];
@@ -41,9 +42,25 @@
       };
     }
     { name = "layout stack"; value.columns = [ 1 ]; }
+    { name = "app thunderbird"; value = {
+        start._words = [ "thunderbird" ];
+        silent = true;
+        tile-slot = 1;
+        workspace = 3;
+      };
+    }
     { name = "app discord"; value = {
         global-keys = [ "F13" "Ctrl+Shift+M" ];
         silent = true;
+        start._words = [ "discord" ];
+        tile-slot = 2;
+        workspace = 3;
+      };
+    }
+    { name = "app steam"; value = {
+        start._words = [ "steam" ];
+        silent = true;
+        tile-slot = 3;
         workspace = 3;
       };
     }

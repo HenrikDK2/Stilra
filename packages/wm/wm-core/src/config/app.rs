@@ -71,6 +71,8 @@ pub struct App {
     pub start: Option<Vec<String>>,
     pub delay: Duration,
     pub workspace: Option<usize>,
+    /// Zero-based reserved tile on the rule's explicit workspace.
+    pub(crate) tile_slot: Option<u8>,
     pub silent: bool,
     pub floating: bool,
     /// `share-direct`: the mode for direct capture clients whose executable basename is `pattern`.
@@ -78,6 +80,8 @@ pub struct App {
     /// `share-dmabuf`: portal sessions of frontend app id `pattern` are also offered DmaBuf.
     pub share_dmabuf: Option<bool>,
 }
+
+pub(crate) const MAX_TILE_SLOTS: u8 = 32;
 
 /// What `app` rules match a window by: its app id, and its toplevel tag
 /// (`xdg_toplevel_tag_v1`) for rules labeled `tag:<name>`.

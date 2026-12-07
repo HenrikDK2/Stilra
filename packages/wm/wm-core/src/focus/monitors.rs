@@ -2,7 +2,7 @@
 //! switches and window moves across outputs, and output add/remove.
 
 use super::area::relocate;
-use super::{Desktop, Monitor, OutputAspect, WORKSPACES};
+use super::{Desktop, FocusSelection, Monitor, OutputAspect, WORKSPACES};
 use crate::action::Direction;
 use crate::layout::Rect;
 
@@ -47,6 +47,11 @@ impl Desktop {
     /// Focused window on `monitor`'s workspace.
     pub fn current_on(&self, monitor: usize) -> Option<u32> {
         let space = &self.spaces[self.monitors.get(monitor)?.workspace];
+
+        if space.focus_selection == FocusSelection::Unfocused {
+            return None;
+        }
+
         Some(space.windows.get(space.index)?.id)
     }
 
@@ -79,6 +84,8 @@ impl Desktop {
             return;
         };
 
+        space.focus_selection = FocusSelection::Remembered;
+
         if space.windows[i].floating {
             space.windows[i..].rotate_left(1);
             space.index = space.windows.len() - 1;
@@ -103,6 +110,7 @@ impl Desktop {
         }
 
         let destination = &mut self.spaces[workspace];
+        destination.focus_selection = FocusSelection::Remembered;
 
         if destination.index >= destination.windows.len() {
             destination.index = 0;
@@ -126,6 +134,7 @@ impl Desktop {
 
         let mut window = self.spaces[source].remove(id).unwrap();
         window.column = None;
+        window.reservation = None;
         window.placed_by_drop = false;
 
         if let Some(other) = self
@@ -142,6 +151,7 @@ impl Desktop {
         self.fit(workspace, self.monitors[monitor]);
         let destination = &mut self.spaces[workspace];
         destination.index = destination.windows.len();
+        destination.focus_selection = FocusSelection::Remembered;
         destination.windows.push(window);
         self.focused = monitor;
 
@@ -169,6 +179,7 @@ impl Desktop {
         let old = self.spaces[active].area;
         let destination = &mut self.spaces[workspace];
         window.column = None;
+        window.reservation = None;
         window.placed_by_drop = false;
         window.floating |= destination.floating_mode;
 
@@ -182,6 +193,7 @@ impl Desktop {
             self.layouts[destination.layout].opening_slot(destination.tiled())
         };
         destination.windows.insert(destination.index, window);
+        destination.focus_selection = FocusSelection::Remembered;
 
         self.retile(workspace);
 
