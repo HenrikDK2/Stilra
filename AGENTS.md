@@ -87,6 +87,8 @@ Record call counts, verification runs and wall time with results.
 
 ## Tokens
 
+Correctness and verification take priority over token limits.
+
 - Search narrow; read relevant parts first, expand for dependencies, constraints, failures. Files over 150 lines: outline, then show or read range. No multi-file dumps or ranges covering whole file. Docs: task-named sections only via `just section`. Use `--all` or guard bypass `# allow-read` only when full file needed. `token-guard.py` blocks unbounded reads and sleep loops.
 - No rereads or unchanged read-only reruns. AGENTS.md is already in context. After edit/rebase use `just review` for changed paths. Images once per change, ≤1000 px wide, crop changed region.
 - Use Edit for patches; no heredoc rewrites (hook blocks them) or unchanged failed patch retries.
