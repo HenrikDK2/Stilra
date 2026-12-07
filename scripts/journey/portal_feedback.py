@@ -122,7 +122,25 @@ def region_controls(desktop):
     assert_crosshair(desktop, 300, 300)
     desktop.pointer("button left down", "move 1150 987")
     assert_crosshair(desktop, 1150, 987)
-    desktop.pointer("move 650 500", "button left up")
+
+    # The release removes the thirds grid. Wait for that frame before
+    # capturing the resize cursor that replaces the drag crosshair.
+    edge = (450, 496, 24, 9)
+    grid = (412, 387, 10, 20)
+    before = desktop.until_frame(lambda _: True).crop(*edge)
+
+    with deadline("the dragged region did not shrink to the pointer"):
+        held = desktop.until_frame(
+            lambda frame: frame.crop(*edge).max_difference(before) > 10,
+            trigger=lambda: desktop.pointer("move 650 500"),
+        ).crop(*grid)
+
+    with deadline("the region guides did not clear after release"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*grid).max_difference(held) > 3,
+            trigger=lambda: desktop.pointer("button left up"),
+        )
+
     assert_cursor(desktop, 650, 500, "nwse-resize", "bottom_right_corner")
     portal_button(desktop, 1000, 858)
     portal_button(desktop, 893, 858)
