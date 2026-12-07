@@ -26,7 +26,7 @@ enum Stage {
 }
 
 impl SecretAgent {
-    fn active_get(&mut self) -> Option<&mut Get> {
+    pub(super) fn active_get(&mut self) -> Option<&mut Get> {
         match &mut self.active.as_mut()?.request {
             Request::Get(get) => Some(get),
             Request::Change(_) => None,
@@ -165,13 +165,7 @@ impl SecretAgent {
                 update.stage = Stage::Commit;
             }
             Stage::Commit => {
-                update.serial = self.bus.send(Message::call(
-                    self.owner.as_deref().unwrap(),
-                    "/org/freedesktop",
-                    "org.freedesktop.DBus.ObjectManager",
-                    "GetManagedObjects",
-                    vec![],
-                ))?;
+                update.serial = self.query_activations()?;
                 update.stage = Stage::Active;
             }
             Stage::Active => {

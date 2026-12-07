@@ -28,10 +28,17 @@ mod region;
 #[cfg(feature = "ui")]
 pub(crate) use damage::buffer_damage;
 
-/// A role accepted by a named view. Pass a layer or popup directly to `new`.
+/// A role accepted by a named view. Pass the role directly to `new`.
 pub enum ViewRole {
     Layer(LayerSurface),
     Popup(Popup),
+    Window(Window),
+}
+
+impl From<Window> for ViewRole {
+    fn from(role: Window) -> Self {
+        Self::Window(role)
+    }
 }
 
 impl From<LayerSurface> for ViewRole {
@@ -51,11 +58,12 @@ impl ViewRole {
         match self {
             Self::Layer(role) => role.surface(),
             Self::Popup(role) => role.surface(),
+            Self::Window(role) => role.surface(),
         }
     }
 }
 
-/// One scaled layer or popup. Its key routes seat and configure events.
+/// One scaled surface. Its key routes seat and configure events.
 ///
 /// ```ignore
 /// let mut picker = NamedView::new(Kind::Picker, layer, &scaling, &queue);
@@ -175,6 +183,14 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
 
     pub fn surface(&self) -> &WlSurface {
         self.role.surface()
+    }
+
+    #[cfg(feature = "ui")]
+    pub(crate) fn window(&self) -> Option<&Window> {
+        match &self.role {
+            ViewRole::Window(window) => Some(window),
+            _ => None,
+        }
     }
 
     /// Content needs painting and has received a nonempty configure.

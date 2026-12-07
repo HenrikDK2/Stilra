@@ -173,6 +173,8 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/openvpn-secret-loop` | polkit |
 | `bug/prompt-surface-size` | polkit |
 | `bug/nm-prompt-fields` | polkit |
+| VPN prompt takes focus on map, yields it across Foot redraws, regains it on click and moves by its heading | polkit |
+| VPN Cancel replies with `UserCanceled`, deactivates the connection and rejects a repeat request during teardown | polkit |
 | `bug/polkit-fractional-footer` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
