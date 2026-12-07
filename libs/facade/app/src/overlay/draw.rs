@@ -1,0 +1,80 @@
+use super::{Overlay, Result, Scale, Size};
+use crate::RegionBackdrop;
+use stilra_ui::Painter;
+
+impl Overlay {
+    pub(crate) fn invalidate(&mut self) {
+        if let Some(view) = &mut self.view {
+            view.invalidate();
+        }
+    }
+
+    /// Paints the dirty overlay once the compositor has released a slot.
+    pub(crate) fn draw(&mut self, paint: impl FnOnce(&mut Painter, Size)) -> Result<()> {
+        self.draw_region(None, paint)
+    }
+
+    pub(super) fn draw_region(
+        &mut self,
+        bounds: Option<stilra_ui::Rect>,
+        paint: impl FnOnce(&mut Painter, Size),
+    ) -> Result<()> {
+        let Some(view) = self.view.as_mut().filter(|view| view.pending()) else {
+            return Ok(());
+        };
+
+        let fallback = self
+            .outputs
+            .iter()
+            .map(|output| output.scale())
+            .max()
+            .unwrap_or(1);
+        view.set_fallback(Scale::from_integer(fallback));
+        let scale = view.scale();
+        let size = view.size();
+        let logical = (size.width as i32, size.height as i32);
+        let frost = &self.frost;
+        let frost_region = &mut self.frost_region;
+        let shapes = &mut self.shapes;
+        let queue = &self.queue;
+
+        if let Some(bounds) = bounds {
+            let surface = stilra_ui::Rect::new(0, 0, logical.0, logical.1);
+            let bounds = bounds.intersection(surface);
+            let backdrop = RegionBackdrop {
+                region: bounds,
+                color: self.background,
+            };
+
+            let (surface, origin) = view.region_surface(backdrop);
+            let surface = surface.clone();
+            view.paint_region(&self.shm, queue, &mut self.canvas, backdrop, |pixels| {
+                shapes.begin_frost(frost.supported());
+                paint(&mut Painter::in_region(pixels, bounds, scale, shapes), size);
+                frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), origin);
+            })?;
+            return Ok(());
+        }
+
+        let surface = view.surface().clone();
+        view.paint(&self.shm, queue, |physical, memory| {
+            self.canvas.paint(physical, memory, |pixels| {
+                shapes.begin_frost(frost.supported());
+                pixels.fill(self.background);
+                paint(
+                    &mut Painter::in_buffer(
+                        pixels,
+                        logical,
+                        (physical.width, physical.height),
+                        scale,
+                        shapes,
+                    ),
+                    size,
+                );
+                frost.stage(frost_region, &surface, queue, shapes.frost_shapes(), (0, 0));
+            });
+        })?;
+
+        Ok(())
+    }
+}
