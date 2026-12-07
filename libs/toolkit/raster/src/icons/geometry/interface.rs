@@ -1,5 +1,26 @@
 use super::{IconKind, Path, polyline, rounded_rect};
 
+pub(super) fn processor(outline: &mut Path) {
+    rounded_rect(outline, 6., 6., 12., 12., 0.);
+    rounded_rect(outline, 9., 9., 6., 6., 0.);
+
+    for pos in [9., 15.] {
+        polyline(outline, &[(pos, 3.), (pos, 6.)]);
+        polyline(outline, &[(pos, 18.), (pos, 21.)]);
+        polyline(outline, &[(3., pos), (6., pos)]);
+        polyline(outline, &[(18., pos), (21., pos)]);
+    }
+}
+
+pub(super) fn memory(outline: &mut Path) {
+    rounded_rect(outline, 2.5, 7., 19., 10., 0.);
+
+    for x in [6., 10., 14., 18.] {
+        polyline(outline, &[(x, 10.), (x, 13.)]);
+        polyline(outline, &[(x, 17.), (x, 19.)]);
+    }
+}
+
 /// Three by three grid of dots.
 pub(super) fn grid_launcher(solid: &mut Path) {
     for x in [6., 12., 18.] {

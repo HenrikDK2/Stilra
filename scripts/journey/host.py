@@ -11,6 +11,7 @@ from pathlib import Path
 
 from desktop import CASES, Desktop
 import chromium_rgba
+import panel_resources
 from drag_cadence import check_drag_cadence
 from callback_probe import verify_pacing
 from failure_report import report
@@ -43,6 +44,9 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
 
         if "webrtc-share" in cases:
             env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
+
+        if "panel-dashboard" in cases and shot is None:
+            panel_resources.prepare(root, env)
 
         chromium = output_size and cases == ["dmabuf-rgba"]
 

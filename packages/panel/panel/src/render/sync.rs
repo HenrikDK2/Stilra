@@ -115,6 +115,7 @@ impl State {
             |output, screen, frame| {
                 screen.set_scale(frame.scale());
                 screen.set_session_actions(self.session_actions);
+                screen.set_resource_usage(self.resources.usage);
                 screen.refresh_details(&content.services, false);
                 screen.check_app_menu();
                 screen.sync_live(&self.live);

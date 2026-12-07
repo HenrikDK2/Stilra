@@ -60,6 +60,7 @@ impl Screen {
             focus: self.drawer_focus.current(),
             open: self.drawer.and(self.expand.slot),
             battery: self.drawer_battery(),
+            usage: self.resource_usage(),
             actions: self.drawer_actions(),
         }
     }

@@ -10,6 +10,10 @@ pub struct Label {
 }
 
 impl Label {
+    pub(crate) fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
+        self.mask.horizontal_ink(minimum)
+    }
+
     pub(crate) fn ink_bounds(&self) -> Rect {
         let mut left = self.width();
         let mut right = 0;

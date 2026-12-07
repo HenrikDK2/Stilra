@@ -16,6 +16,7 @@ from dock_launch import appimage_launch, dock_launch, keep_dock_app
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
+from panel_resources import exercise as resource_readings
 from panel_sections import (
     DRAWER,
     WALLPAPER,
@@ -232,24 +233,14 @@ def panel_interactions(desktop, audio):
 
 
 def dashboard_controls(desktop, closed, audio):
-    desktop.step("show the full battery percentage in the dashboard")
+    desktop.step("show full battery charge and update CPU and RAM in the dashboard")
     open_drawer(desktop)
     changed(desktop, DRAWER, closed)
     # The dashboard is bottom anchored. Its rows are measured in logical
     # pixels and compositor frames and pointer events use physical pixels.
     bottom = 1080 / 1.15
     top = bottom - (14 + 40 + 2 * 48 + 3 * 60 + 68 + 48 + 14)
-    header = (144, round((top + 14) * 1.15), 60, 32)
-    battery = desktop.region(
-        header,
-        lambda shot: (
-            shot.max_difference(
-                closed.crop(header[0] - DRAWER[0], header[1] - DRAWER[1], *header[2:])
-            )
-            > 25
-        ),
-    )
-    assert_full_charge(battery)
+    resource_readings(desktop, round((top + 14) * 1.15))
 
     desktop.step("change dashboard volume and brightness")
     click_logical(desktop, 292, top + 74)
@@ -278,15 +269,6 @@ def dashboard_controls(desktop, closed, audio):
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
     desktop.key("Escape")
-
-
-def assert_full_charge(battery):
-    # At full charge the percent sign sits beyond three digits, with ink
-    # above the baseline where the truncated label only drew an ellipsis.
-    percent = battery.crop(32, 9, 15, 11)
-    assert any(
-        min(percent.pixel(x, y)) > 150 for y in range(percent.height) for x in range(percent.width)
-    ), "full battery label must show 100 % without truncation"
 
 
 def rail_media(desktop):

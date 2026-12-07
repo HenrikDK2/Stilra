@@ -43,6 +43,7 @@ packages/<component>/<crate>/
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel
+      src/dashboard/resources.rs  on-demand sampling and refresh policy for the full dashboard
       src/session/desktop/launch.rs  launch feedback state, pulse and expiry
       src/rail/{tray,tray_menu}.rs  StatusNotifier placement, visibility and menu presentation
       examples/panel-fixtures/  private desktop and panel service peers
@@ -83,7 +84,7 @@ libs/                shared libraries
       src/vk/profile_fences.rs  Nonblocking sync_file signal timestamps for Vulkan jobs
       src/vk/profile_wait.rs  Timeline semaphore dependency probe for private journeys
       src/vk/pipeline_timing.rs  Scoped Vulkan pipeline timing observer
-    os/              lib `stilra-os`: XDG directories and path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`)
+    os/              lib `stilra-os`: XDG directories and path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`), Linux CPU and RAM samples (`usage`)
       src/{file_usage,permissions}.rs  cancellable size walk and batch filesystem permission edits
     scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) and output crop edges for wm capture, orthogonal output transforms, integer `Rect` and `Region` operations
     time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` and `MonthSelection`, clock/file-name formats
@@ -113,6 +114,7 @@ libs/                shared libraries
       src/widgets/breadcrumb/layout.rs  breadcrumb content measurements and middle collapse
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/badge.rs  themed status labels, readouts, counts and fallback initials
+      src/widgets/readings.rs  compact icon and percentage readouts in a shared badge
       src/widgets/calendar_day.rs  day cell with today, selection and adjacent-month states
       src/widgets/crop_frame.rs  selection outline, resize handles and optional pixel readout
       src/widgets/destination_dialog.rs  compact folder destination dialog and action bounds
@@ -189,6 +191,7 @@ libs/                shared libraries
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     panel_sections.py  Quick Settings section and full dashboard interactions
+    panel_resources.py  Quick Settings resource readings and private kernel counters
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
     shot.py, shot_surfaces.py  default-theme capture command and surface states

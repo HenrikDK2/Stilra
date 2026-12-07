@@ -335,7 +335,7 @@ impl crate::Screen {
         Layout::new(
             self.logical.1 as i32,
             &self.drawer_tiles(),
-            self.drawer_battery().is_some() || self.drawer_actions().shown(),
+            self.drawer_battery().is_some() || self.resource_usage().is_some(),
             opened,
         )
     }
@@ -356,7 +356,7 @@ impl crate::Screen {
             return;
         }
 
-        let moved = !self.session_actions.shown() && self.battery.is_some() != battery.is_some();
+        let moved = self.resource_usage().is_none() && self.battery.is_some() != battery.is_some();
         self.battery = battery;
 
         if battery.is_none() && self.drawer == Some(View::Section(Control::Battery)) {

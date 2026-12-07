@@ -21,6 +21,7 @@ pub mod mountinfo;
 pub mod permissions;
 pub mod random;
 pub mod time;
+pub mod usage;
 pub mod xdg;
 
 pub use atomic::AtomicWrite;

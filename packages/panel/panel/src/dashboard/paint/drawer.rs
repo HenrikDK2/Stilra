@@ -19,6 +19,7 @@ pub struct Marks {
     pub open: Option<usize>,
     /// Battery level and charging state for the header pill.
     pub battery: Option<(u8, bool)>,
+    pub usage: Option<stilra_os::usage::Usage>,
     pub actions: crate::drawer::Header,
 }
 

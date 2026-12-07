@@ -14,10 +14,6 @@ pub struct Header {
 }
 
 impl Header {
-    pub fn shown(self) -> bool {
-        self.lock || self.power
-    }
-
     pub fn slots(self) -> impl Iterator<Item = usize> {
         [self.lock.then_some(LOCK), self.power.then_some(POWER)]
             .into_iter()
@@ -60,6 +56,24 @@ impl crate::Screen {
             self.session_actions
         } else {
             Header::default()
+        }
+    }
+
+    pub fn resource_usage(&self) -> Option<stilra_os::usage::Usage> {
+        (self.drawer == Some(super::View::Dashboard)).then_some(self.usage)
+    }
+
+    pub fn set_resource_usage(&mut self, usage: stilra_os::usage::Usage) {
+        if self.usage == usage {
+            return;
+        }
+
+        self.usage = usage;
+
+        if self.drawer == Some(super::View::Dashboard)
+            && let Some(rail) = &self.rail
+        {
+            self.dirty[rail.widgets.len() + 2] = true;
         }
     }
 
