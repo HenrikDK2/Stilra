@@ -21,8 +21,11 @@ pub fn run() -> Result<()> {
     }
 }
 
-/// Shows the menu until it ends. Returns the chosen item and the compositor's pid.
-fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
+/// Return the chosen action and the peer serving this menu.
+fn choose() -> Result<(
+    Option<menu::Item>,
+    Option<stilra_sys::peercred::PeerProcess>,
+)> {
     let mut menu = Menu::new();
     let compositor = Overlay::menu("osd-power")
         .background(|theme| theme.overlay_scrim)

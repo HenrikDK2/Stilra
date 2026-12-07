@@ -199,7 +199,7 @@ pub(crate) struct OverlaySession<'a> {
     pub runtime: Runtime<'a, Overlay>,
     window: Overlay,
     _signals: Option<Signals>,
-    pub compositor_pid: Option<u32>,
+    compositor: Option<peercred::PeerProcess>,
 }
 
 impl OverlaySession<'_> {
@@ -248,10 +248,8 @@ impl Overlay {
         };
         let (source, window) = Self::connect(role, with_seat, solid, fractional, clipboard)?;
 
-        let compositor_pid = if with_seat {
-            peercred::peer_credentials(source.as_fd())
-                .ok()
-                .map(|peer| peer.pid)
+        let compositor = if with_seat {
+            peercred::PeerProcess::from_socket(source.as_fd()).ok()
         } else {
             None
         };
@@ -273,7 +271,7 @@ impl Overlay {
             runtime,
             window,
             _signals: signals,
-            compositor_pid,
+            compositor,
         })
     }
 

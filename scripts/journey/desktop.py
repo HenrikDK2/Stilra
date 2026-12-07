@@ -30,6 +30,7 @@ import polkit_cases
 from profile_case import terminal_profile
 import profile_gpu
 import shell_cases
+from input_devices import Fake
 
 
 class Desktop:
@@ -163,6 +164,24 @@ def portal(desktop):
 
 def power_menu(desktop):
     shell_cases.osd(desktop)
+
+
+def logout(desktop, root, *, power_menu):
+    if not power_menu:
+        # The compositor can close the device as soon as the logout binding fires.
+        with closing(Fake(root / "keyboard")) as keyboard:
+            keyboard.send(
+                2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
+            )
+
+        return
+
+    with portal_cases.next_overlay(desktop, "osd-power") as mapped:
+        menu = greeter_cases.child(desktop.stack, ["osd", "power"], desktop.env)
+        mapped()
+
+    desktop.key("Down", "Return", "Right", "Return")
+    assert menu.wait(timeout=10 * visuals.TIMEOUT_SCALE) == 0
 
 
 def calibrate(desktop):
