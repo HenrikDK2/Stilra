@@ -106,6 +106,8 @@ libs/                shared libraries
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
       src/widgets/badge.rs  themed status labels, readouts, counts and fallback initials
       src/widgets/calendar_day.rs  day cell with today, selection and adjacent-month states
+      src/widgets/crop_frame.rs  selection outline, resize handles and optional pixel readout
+      src/widgets/dock_mark.rs  running, minimized and focused dock marks
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/menu/popup/item.rs  context menu item and icon types
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
@@ -117,8 +119,7 @@ libs/                shared libraries
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
-      src/widgets/crop_frame.rs  selection outline, resize handles and optional pixel readout
-      src/widgets/settings_tile.rs  regular and wide dashboard settings tiles with optional expanders
+      src/widgets/settings_tile.rs  dashboard settings tiles with expanders or media transport actions
       src/widgets/slider.rs  horizontal level bars, settings slider controls and input geometry
       src/widgets/status_chip.rs  live-status chip with a dot, label and count badge
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)

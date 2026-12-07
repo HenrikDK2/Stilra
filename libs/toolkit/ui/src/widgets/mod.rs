@@ -33,6 +33,7 @@ mod dialog;
 mod dialog_controls;
 mod dialog_form;
 mod disclosure;
+mod dock_mark;
 mod drag_feedback;
 mod dropdown;
 mod form;
@@ -72,6 +73,7 @@ pub use dialog::{DialogCard, DialogFrame, progress_bar};
 pub use dialog_controls::{DialogActions, DialogHeading};
 pub use dialog_form::FormRow;
 pub use disclosure::Disclosure;
+pub use dock_mark::DockMark;
 #[cfg(feature = "icons")]
 pub use drag_feedback::insert_ghost;
 pub use drag_feedback::{drag_icon, drop_highlight};

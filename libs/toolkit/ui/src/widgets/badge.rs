@@ -1,4 +1,4 @@
-use crate::{Brush, IconKind, Rect, Rgba, text::Style};
+use crate::{Brush, IconKind, Painter, Rect, Rgba, text::Style};
 
 /// A compact status label, count or fallback initial.
 ///
@@ -29,6 +29,11 @@ enum Surface {
 }
 
 impl<'a> Badge<'a> {
+    /// Paint an attention dot against the top-right corner of a tile.
+    pub fn attention(painter: &mut Painter, tile: Rect, ink: Rgba) {
+        painter.fill(Rect::new(tile.right() - 6, tile.y + 2, 5, 5), 3, ink);
+    }
+
     pub fn new(area: Rect, text: &'a str) -> Self {
         Self {
             area,

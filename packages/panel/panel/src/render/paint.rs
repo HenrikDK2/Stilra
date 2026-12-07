@@ -28,7 +28,11 @@ use crate::{
 
 use stilra_color::Rgba;
 use stilra_raster::IconKind;
-use stilra_ui::{Brush, Rect, Text, Theme, interact::State, widgets::Button};
+use stilra_ui::{
+    Brush, Rect, Text, Theme,
+    interact::State,
+    widgets::{Button, DockMark},
+};
 
 /// Rail width in logical pixels; also its exclusive zone.
 pub const RAIL_WIDTH: i32 = 72;
@@ -104,30 +108,10 @@ impl<'a> Painter<'a> {
                 0,
             ),
             Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
-            Kind::Dock(windows) if windows.count > 0 => {
-                let all_minimized = windows.minimized == windows.count;
-
-                let h = if windows.focused || all_minimized {
-                    20
-                } else {
-                    6
-                };
-                self.round(
-                    Rect::new(1, rect.y + (rect.height - h) / 2, 3, h),
-                    2,
-                    colors.icon,
-                    i32::from(all_minimized),
-                );
-
-                if windows.count > 1 {
-                    self.round(
-                        Rect::new(1, rect.y + rect.height / 2 - 9, 3, 4),
-                        2,
-                        colors.detail,
-                        0,
-                    )
-                }
-            }
+            Kind::Dock(windows) => DockMark::new(rect, windows.count)
+                .minimized(windows.minimized)
+                .focused(windows.focused)
+                .paint(&mut self.ui, colors.icon, colors.detail),
             Kind::Status(indicator) => {
                 self.status_cell(index, rect, indicator, colors, drawer_open);
             }
