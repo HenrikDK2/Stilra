@@ -53,6 +53,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
+- Files sidebar divider gallery b7c15161 is queued for independent review in the author workspace.
+
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
 - Screenshot toolbar and native Files destination approved and merged at d5bf99612.

@@ -58,6 +58,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Files Details columns resize by dragging their header edges and restore saved widths on restart.
+
 - External applications can open files, save files and choose folders through the native Files picker using the desktop portal.
 
 - Desktop reuse audit implemented. Portal and editor share file URI and atomic PNG publication helpers where applicable. Files uses shared text clipboard policy, panel and OSD use common Pulse conversions, capture paths share cursor pixel spans, and RAM benchmarks use the profiler’s memory-map parser.
