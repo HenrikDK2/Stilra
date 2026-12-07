@@ -59,7 +59,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 ## Workflow
 
-- All perf agents may independently find and fix slow real-app interactions using WM_PROFILE in private headless sandboxes.
+- Profile real apps with WM_PROFILE in private headless sandboxes across startup, bursts, sustained load, idle and teardown.
 - Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
 - Run smoke rows and checklist. Pin paired revisions. Between rounds, rebase when local main advances and refresh affected baselines.
 - Check active claims and merged fixes before each new round or focus. Record wins, rejects and noise; exhaust current costs, then claim the next ranked unowned area.

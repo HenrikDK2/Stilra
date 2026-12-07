@@ -21,7 +21,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Goal: fastest WM, every feature on. Frame budget is alarm, not target; compare against KWin, sway, Hyprland, niri.
 - Latency first: frame- and input-to-photon p50/p99 at 120 Hz, never costing fps. Screen sharing may add ms to cut wm CPU.
 - Very low RAM for whole DE: RAM growth is a cost in every report; no always-on reservation without budget.
-- Give every perf agent the sandbox profiling workflow in docs/performance.md. Owner captures (`~/.local/state/stilra/profiles`, `logs/wm.log`) supplement independent exploration. Follow the perf-phase attribution and stop rules.
+- Treat “optimization phase” and broad performance requests as whole-DE work. Launch one agent per important area under `.claude/skills/perf-phase/SKILL.md` without asking for a count. Honor explicit scope or staffing. Give each agent the sandbox workflow in docs/performance.md; owner traces supplement independent exploration.
 - Order: roadmap stages. Finish current feature's parallel slices before next feature. Files low priority.
 - After feature queue: high-level API phase (packages/ wiring → libs/ builders, then libs/ itself), no benches; then perf.
 
