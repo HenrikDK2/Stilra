@@ -55,6 +55,7 @@ Update per merge wave; current only.
 - Awaiting revision: center the Shift+Tab grid, visibly blur the scene, enlarge previews for fewer workspaces, support click and show smooth transitions. Prior clip: `/tmp/workspace-switch-preview-mockup/shift-tab-overview-review.mp4`.
 - Awaiting revision: screenshot tool opens with Region, Fullscreen, Window and all capture options visible. Group controls by purpose and show each mode through Save or Edit. Owner superseded the Region-only storyboard `/tmp/stilra-shot/screenshot-region-save-storyboard.png`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
+- Awaiting final owner approval: built compact panel previews, panel-pin-previews/.target/preview-grid-1-grid.png at 5cd6b6918.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.

@@ -58,6 +58,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Raising a floating window repaints its overlap on hover and Alt+Tab. Paseo-specific layout remains unverified.
 - Tray buttons open individual dashboard sections. Chevron and Super+S open the full dashboard.
 - Callback-only presentation pacing lets ready redraws reach the same refresh. Direct DRM confirmation remains pending.
 - Window management and input: tiling, floating, drag previews, animations, focus policies, gestures, tablet, touchscreen, IME and XWayland.
