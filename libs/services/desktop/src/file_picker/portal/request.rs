@@ -1,0 +1,217 @@
+use std::{
+    ffi::OsString,
+    os::unix::ffi::OsStringExt,
+    path::{Component, Path, PathBuf},
+};
+
+use stilra_dbus::Value;
+
+use super::super::{DirectoryAction, FileType, Mode, PickerRequest};
+
+pub(super) struct Selection {
+    pub filters: Vec<Value>,
+    names: Vec<OsString>,
+}
+
+impl Selection {
+    pub fn paths(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
+        if self.names.is_empty() {
+            return paths;
+        }
+
+        let Some(directory) = paths.first() else {
+            return Vec::new();
+        };
+
+        let mut selected = Vec::new();
+
+        for name in &self.names {
+            let path = Path::new(name);
+            let stem = path.file_stem().unwrap_or(name);
+            let mut candidate = directory.join(name);
+            let mut number = 1;
+
+            while candidate.symlink_metadata().is_ok() || selected.contains(&candidate) {
+                let mut unique = stem.to_os_string();
+                unique.push(format!(" ({number})"));
+
+                if let Some(extension) = path.extension() {
+                    unique.push(".");
+                    unique.push(extension);
+                }
+
+                candidate = directory.join(unique);
+                number += 1;
+            }
+
+            selected.push(candidate);
+        }
+
+        selected
+    }
+}
+
+pub(super) fn decode(method: &str, body: &[Value]) -> Option<(String, PickerRequest, Selection)> {
+    let [
+        Value::Path(handle),
+        Value::String(_),
+        Value::String(_),
+        Value::String(_),
+        options,
+    ] = body
+    else {
+        return None;
+    };
+    let options = options.as_dict_sv().ok()?;
+    let flag = |name| matches!(options.get(name), Some(Value::Bool(true)));
+    let current_file = options
+        .get("current_file")
+        .and_then(|value| bytes(value))
+        .map(PathBuf::from);
+    let initial = current_file
+        .as_deref()
+        .and_then(Path::parent)
+        .map(Path::to_owned)
+        .or_else(|| {
+            options
+                .get("current_folder")
+                .and_then(|value| bytes(value))
+                .map(PathBuf::from)
+        })
+        .filter(|path| path.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+        .unwrap_or_else(|| PathBuf::from("/"));
+    let mut names = Vec::new();
+
+    let mut request = match method {
+        "OpenFile" if flag("directory") && flag("multiple") => {
+            let mut request = PickerRequest::directory(initial, DirectoryAction::SelectFolder);
+            request.mode = Mode::Directories;
+            request
+        }
+        "OpenFile" if flag("directory") => {
+            PickerRequest::directory(initial, DirectoryAction::SelectFolder)
+        }
+        "OpenFile" if flag("multiple") => PickerRequest::files(initial, Vec::new()).multiple(),
+        "OpenFile" => PickerRequest::files(initial, Vec::new()),
+        "SaveFile" => {
+            let mut request = PickerRequest::files(initial, Vec::new());
+            request.mode = Mode::SaveFile;
+            request.name = match options.get("current_name") {
+                Some(Value::String(name)) => OsString::from(name),
+                _ => current_file
+                    .as_deref()
+                    .and_then(Path::file_name)
+                    .map_or_else(OsString::new, ToOwned::to_owned),
+            };
+            request
+        }
+        "SaveFiles" => {
+            let Value::Array(_, files) = options.get("files")? else {
+                return None;
+            };
+
+            for name in files {
+                let name = bytes(name)?;
+
+                if !filename(Path::new(&name)) {
+                    return None;
+                }
+
+                names.push(name);
+            }
+
+            if names.is_empty() {
+                return None;
+            }
+
+            PickerRequest::directory(initial, DirectoryAction::SaveHere)
+        }
+        _ => return None,
+    };
+
+    let mut accepted_filters = Vec::new();
+
+    if !request.mode.directories_only() {
+        let current = options.get("current_filter").copied();
+
+        let filters = match options.get("filters") {
+            Some(Value::Array(_, filters)) if !filters.is_empty() => filters.as_slice(),
+            _ => current.map_or(&[][..], std::slice::from_ref),
+        };
+
+        for item in filters {
+            if let Some(file_type) = filter(item) {
+                request.types.push(file_type);
+                accepted_filters.push(item.clone());
+
+                if current == Some(item) {
+                    request.filter = request.types.len();
+                }
+            }
+        }
+    }
+
+    Some((
+        handle.clone(),
+        request,
+        Selection {
+            filters: accepted_filters,
+            names,
+        },
+    ))
+}
+
+fn filter(value: &Value) -> Option<FileType> {
+    let Value::Struct(fields) = value else {
+        return None;
+    };
+
+    let [Value::String(label), Value::Array(_, rules)] = fields.as_slice() else {
+        return None;
+    };
+
+    let mut patterns = Vec::new();
+    let mut mimes = Vec::new();
+
+    for rule in rules {
+        if let Value::Struct(fields) = rule
+            && let [Value::U32(kind), Value::String(rule)] = fields.as_slice()
+        {
+            match kind {
+                0 => patterns.push(rule.clone()),
+                1 => mimes.push(rule.clone()),
+                _ => {}
+            }
+        }
+    }
+
+    Some(
+        FileType::new(label, [] as [&str; 0])
+            .patterns(patterns)
+            .mimes(mimes),
+    )
+}
+
+fn bytes(value: &Value) -> Option<OsString> {
+    let Value::Array(_, bytes) = value else {
+        return None;
+    };
+
+    let (Value::Byte(0), bytes) = bytes.split_last()? else {
+        return None;
+    };
+
+    bytes
+        .iter()
+        .map(|byte| match byte {
+            Value::Byte(byte) if *byte != 0 => Some(*byte),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(OsString::from_vec)
+}
+
+fn filename(path: &Path) -> bool {
+    matches!(path.components().next(), Some(Component::Normal(name)) if name == path.as_os_str())
+}

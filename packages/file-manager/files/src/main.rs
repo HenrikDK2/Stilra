@@ -16,6 +16,14 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = env::args_os().skip(1).peekable();
+
+    if args
+        .next_if(|argument| argument == "--file-chooser-portal")
+        .is_some()
+    {
+        return Ok(stilra_desktop::file_picker::portal::serve()?);
+    }
+
     let mut config = stilra_config::default_path();
 
     if args

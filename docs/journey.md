@@ -286,6 +286,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/menu-style-and-adjacent-submenu` | files-trash |
 | `files/open-with` | files-trash |
 | Native Files picker filters unsupported files, navigates folders, returns one or multiple selected paths, cancels and returns the current save destination at 1.15 | files-picker |
+| `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
 | `files/open-default-and-change-default` | files-trash |
 | `files/operation-error` | files-trash |
 | `files/properties` | files-trash |

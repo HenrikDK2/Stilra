@@ -14,8 +14,8 @@ in {
     home.packages = [ stilraPackages.compositor stilraPackages.stilra-profile pkgs.inter ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (_: enabled: enabled) cfg.components);
-    xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf cfg.components.portal {
-      source = "${stilraPackages.portal}/share/xdg-desktop-portal/wm-portals.conf";
+    xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {
+      source = ../packages/wm/wm-portal/data/wm-portals.conf;
     };
     xdg.configFile."stilra/config".source = import ./validated-config.nix {
       inherit pkgs;

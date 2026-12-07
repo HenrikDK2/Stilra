@@ -153,7 +153,7 @@ impl App {
             self.sidebar.width,
             self.settings.grid,
             self.details.widths,
-            self.picker.is_some(),
+            self.picker.as_ref().map(picker::Picker::mode),
         );
         self.list.scroll = self.list.scroll.clamp(
             0,

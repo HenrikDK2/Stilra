@@ -36,12 +36,14 @@ DAEMON_WARNINGS = {
         + MISSING_SERVICE.format(r"org\.freedesktop\.portal\.Documents")
         + r"|Failed to load RealtimeKit property: "
         + MISSING_SERVICE.format(r"org\.freedesktop\.RealtimeKit1")
+        # Firefox requests suspend inhibition during saves. Headless wm only inhibits idle.
+        + r"|A backend call failed: idle inhibition unavailable for these flags"
         + ")"
     ),
 }
 
 
-def prepare(root, env):
+def prepare(root, env, *, files=None):
     prepare_app_entries(env["XDG_DATA_HOME"])
     share = root / "share"
     config = share / "xdg-desktop-portal"
@@ -64,6 +66,13 @@ def prepare(root, env):
     (services / (name + ".service")).write_text(
         f"[D-BUS Service]\nName={name}\nExec={permission_store}\n"
     )
+
+    if files:
+        from file_chooser import install
+
+        install(root, files, SCRIPTS.parent / "packages/file-manager/files/data")
+        env["WM_FILES_TRACE"] = "1"
+
     env.update(
         XDG_DATA_DIRS=os.pathsep.join(
             (str(share), env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share")
@@ -74,7 +83,7 @@ def prepare(root, env):
     )
 
 
-def start_buses(stack, root, env):
+def start_buses(stack, root, env, *, chooser=False):
     config = root / "bus.conf"
     config.write_text(
         f"<busconfig><type>session</type><listen>unix:path={root}/bus</listen>"
@@ -85,7 +94,14 @@ def start_buses(stack, root, env):
 
     for variable in ("DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"):
         address = env[variable]
-        ready = stack.enter_context(private_bus(root, address, config=config, env=env))
+        stderr = None
+
+        if chooser and variable == "DBUS_SESSION_BUS_ADDRESS":
+            stderr = stack.enter_context((root / "file-chooser-activation.log").open("wb"))
+
+        ready = stack.enter_context(
+            private_bus(root, address, config=config, env=env, stderr=stderr)
+        )
         assert ready.startswith(address + ",")
 
 
@@ -107,11 +123,16 @@ def start_audio_video(stack, env, child, *, observe=lambda _: None):
     observe("WirePlumber spawned")
 
 
-def start_frontend(stack, env, child, *, activate=False):
+def start_frontend(stack, env, child, *, activate=False, chooser=False):
     if activate:
         from portal_cases import activate_portal
 
         activate_portal(Path(env["HOME"]), env)
+
+    if chooser:
+        from file_chooser import export_activation
+
+        export_activation(env)
 
     bus = Bus(env["DBUS_SESSION_BUS_ADDRESS"])
     stack.callback(bus.close)

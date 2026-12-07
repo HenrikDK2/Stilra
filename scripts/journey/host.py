@@ -28,7 +28,10 @@ from visuals import TIMEOUT_SCALE, first_map
 
 def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False, *, shot=None):
     setup = time.monotonic()
-    uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
+    file_chooser = "file-chooser" in cases
+    uses_portal = bool(
+        {"file-chooser", "panel-dashboard", "portal", "webrtc-share"}.intersection(cases)
+    )
 
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
@@ -82,7 +85,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             if renderer == "vulkan":
                 env["WM_TEST_DEVICE_LOST"] = f"submit:{root / 'lose-vulkan'}"
 
-        prepare(root, env)
+        prepare(root, env, files=binaries if file_chooser else None)
         profile_portal = profile_services.prepare(root, env, cases)
 
         if "greeter-login" in cases:
@@ -98,7 +101,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
                     "\noutput WM-2 {\n enabled = no\n mode = 960x1080@60\n scale = 1.5\n}\n"
                 )
 
-        start_buses(stack, root, env)
+        start_buses(stack, root, env, chooser=file_chooser)
 
         if uses_portal:
             start_audio_video(stack, env, child)
@@ -143,7 +146,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             stack.callback(capture.finish)
 
         if uses_portal:
-            start_frontend(stack, env, child, activate=profile_portal)
+            start_frontend(stack, env, child, activate=profile_portal, chooser=file_chooser)
 
         desktop = Desktop(env, stack, logs)
         desktop.audio = audio

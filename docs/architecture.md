@@ -62,7 +62,7 @@ packages/<component>/<crate>/
   screenshot/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/
-    files/           bin `files`: standalone file manager and native selection windows
+    files/           bin `files`: standalone file manager, native selection windows and activatable FileChooser backend
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
