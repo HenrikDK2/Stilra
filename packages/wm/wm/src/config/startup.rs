@@ -39,6 +39,14 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
             .expect("embedded greeter configuration");
         config.theme = Theme::for_greeter();
 
+        if options.backend == "headless"
+            && let Ok(scale) = std::env::var("WM_TEST_GREETER_SCALE_120")
+            && let Ok(scale) = scale.parse::<u32>()
+            && (60..=480).contains(&scale)
+        {
+            config.scale_120 = Some(scale);
+        }
+
         return Ok(Some(Startup {
             path: None,
             watch: None,

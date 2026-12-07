@@ -3,8 +3,6 @@
 import os
 import subprocess
 import sys
-from collections import deque
-from contextlib import contextmanager
 from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
@@ -27,7 +25,14 @@ from files_fixture import (
     fixture_icon_theme,
     fixture_png,
 )
-from files_launch import install_mime_apps, verify_default, install_run_app, keep_run_app, run_files
+from files_launch import (
+    file_window,
+    install_mime_apps,
+    verify_default,
+    install_run_app,
+    keep_run_app,
+    run_files,
+)
 from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
 from files_views import (
@@ -277,80 +282,51 @@ def files(desktop):
     env.pop("XDG_DOWNLOAD_DIR", None)
     expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
-    desktop.step("launch Files")
 
     with (
         DirectoryEvents(desktop.home, CREATE) as events,
-        subprocess.Popen(
-            ["files", "--config", str(config), str(desktop.home)], env=env, stderr=subprocess.PIPE
-        ) as process,
+        file_window(desktop, desktop.home, env, config) as (process, trace, listed),
     ):
-        recent = deque(maxlen=8)
+        wait_for(events, marker)
+        trace(b"files-symbols-ready")
+        edit_path(desktop, trace, FOCUS)
+        original_config = config.read_text()
+        dialog_config = original_config.replace("translucent = yes", "translucent = no")
+        config.write_text(dialog_config.replace("#493366", "#493366d9"))
+        trace(b"files-config-reloaded")
+        trash_cases(desktop, trash, listed, trace)
+        config.write_text(original_config)
+        trace(b"files-config-reloaded")
+        expand_path_field(desktop, expansion, listed, trace)
+        inspect_breadcrumb(desktop, listed)
+        drag_files(desktop, listed, trace)
+        inspect_views(desktop, trace)
+        config.write_text(options)
+        trace(b"files-config-reloaded")
+        inspect_properties(desktop, target, sample, listed, trace, open_row)
+        config.write_text(options + fixture_theme)
+        trace(b"files-config-reloaded")
+        install_mime_apps(desktop)
+        inspect_zoom(desktop)
+        inspect_grid_pitch(desktop, listed)
+        inspect_details(desktop, target, listed, open_row)
+        run_files(desktop, target, listed, trace)
+        desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
+        open_home_folder(desktop, appimages, listed, row=3)
+        desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
+        desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
+        browse(desktop, folder, image, listed)
+        inspect_menu(desktop, ROW, trace)
+        verify_default(desktop, image, trace)
+        operate(desktop, folder, image, target, listed, trace)
+        archives(desktop, folder, target, broken, listed, trace)
+        removable(desktop, images, listed, trace)
+        if "WM_PROFILE" in desktop.env:
+            from profile_services import retain_thumbnails
 
-        def trace(*parts):
-            try:
-                for line in process.stderr:
-                    if not line.startswith((b"files-frame ", b"files-presented", b"files-idle ")):
-                        recent.append(line.rstrip())
+            open_screenshots(desktop, folder, listed)
+            retain_thumbnails(desktop, process.pid, folder, listed, trace)
 
-                    if all(part in line for part in parts):
-                        return line
-            except TimeoutError as error:
-                error.add_note(f"Expected Files trace {parts!r}, recent events {list(recent)!r}")
-                raise
-
-            raise AssertionError(f"Files exited before tracing {parts!r}")
-
-        def listed(path):
-            trace(b"files-listed ", b'path="' + os.fsencode(path) + b'"')
-
-        try:
-            desktop.mapped(rb'app_id=Some\("files"\)')
-            listed(desktop.home)
-            wait_for(events, marker)
-            trace(b"files-symbols-ready")
-            edit_path(desktop, trace, FOCUS)
-            original_config = config.read_text()
-            dialog_config = original_config.replace("translucent = yes", "translucent = no")
-            config.write_text(dialog_config.replace("#493366", "#493366d9"))
-            trace(b"files-config-reloaded")
-            trash_cases(desktop, trash, listed, trace)
-            config.write_text(original_config)
-            trace(b"files-config-reloaded")
-            expand_path_field(desktop, expansion, listed, trace)
-            inspect_breadcrumb(desktop, listed)
-            drag_files(desktop, listed, trace)
-            inspect_views(desktop, trace)
-            config.write_text(options)
-            trace(b"files-config-reloaded")
-            inspect_properties(desktop, target, sample, listed, trace, open_row)
-            config.write_text(options + fixture_theme)
-            trace(b"files-config-reloaded")
-            install_mime_apps(desktop)
-            inspect_zoom(desktop)
-            inspect_grid_pitch(desktop, listed)
-            inspect_details(desktop, target, listed, open_row)
-            run_files(desktop, target, listed, trace)
-            desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
-            open_home_folder(desktop, appimages, listed, row=3)
-            desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
-            desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
-            browse(desktop, folder, image, listed)
-            inspect_menu(desktop, ROW, trace)
-            verify_default(desktop, image, trace)
-            operate(desktop, folder, image, target, listed, trace)
-            archives(desktop, folder, target, broken, listed, trace)
-            removable(desktop, images, listed, trace)
-
-            if "WM_PROFILE" in desktop.env:
-                from profile_services import retain_thumbnails
-
-                open_screenshots(desktop, folder, listed)
-                retain_thumbnails(desktop, process.pid, folder, listed, trace)
-
-            keep_run_app(desktop, open_home_folder, listed, process)
-        finally:
-            process.terminate()
-            process.wait(timeout=10)
+        keep_run_app(desktop, open_home_folder, listed, process)
 
     scroll_retained_rows(desktop, target / "scroll", config)

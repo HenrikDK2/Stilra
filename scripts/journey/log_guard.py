@@ -34,6 +34,17 @@ def assert_sandbox_log_isolation():
         assert not marker.exists(), marker
 
 
+def inspect_diagnostics(root, env):
+    logs_cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
+    bundle = root / "logs.tar.gz"
+    subprocess.run(["bash", logs_cli, "--bundle", bundle], check=True, env=env)
+    assert bundle.stat().st_size > 0
+    problems = subprocess.check_output(
+        ["bash", logs_cli, "--problems", "--level", "error"], env=env, text=True
+    )
+    assert "level=Error" not in problems, problems
+
+
 class LogGuard:
     def __init__(self, *directories, daemon_warnings=None):
         self.directories = directories

@@ -199,6 +199,15 @@ impl App {
     }
 }
 
+fn greeter_screen_scale(screens: LockViews<App, Screen>) -> LockViews<App, Screen> {
+    // Fractional headless captures need the same logical scale as the desktop.
+    if std::env::var_os("WM_TEST_GREETER_SCALE_120").is_some() {
+        screens
+    } else {
+        screens.native_scale()
+    }
+}
+
 fn run() -> Result<i32> {
     let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
 
@@ -258,8 +267,9 @@ fn run() -> Result<i32> {
         })
         .collect();
 
+    let screens = greeter_screen_scale(LockViews::request(&globals, &queue)?);
     let mut app = App {
-        screens: LockViews::request(&globals, &queue)?.native_scale(),
+        screens,
         seat,
         queue,
         clipboard,

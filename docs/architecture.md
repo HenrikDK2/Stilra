@@ -187,11 +187,12 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
+    shot.py, shot_surfaces.py  default-theme capture command and surface states
     launch_survival.py  app lifetime across Files and panel exits
     dock_launch.py   dock launch pulse, first window settle and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
     apps.py          terminal, launcher, browser and application logs
-    files_launch.py  run scripts, AppImages and a real terminal from Files
+    files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
     files_details.py  Files detail column text and sort probes
@@ -237,7 +238,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 
 - [Desktop journey coverage](journey.md)
 - [Widget inventory](research/widget-inventory.md)
-- [Shell client API](design/app-api.md): client facade
+- [Shell client API](app-api.md): client facade
 - [code-style.md](code-style.md): source readability rules
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
 - [behavior.md](behavior.md): behavior and configuration
@@ -248,5 +249,4 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order
 - decisions: [0001](decisions/0001-dependency-policy.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
-- designs: [polkit](design/polkit/README.md), [greeter](design/greeter.md), [files](design/files/README.md), [multi-output](design/multi-output.md), [panel](design/panel/README.md), [screenshare](design/screenshare/README.md), [screenshot](design/screenshot/README.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)

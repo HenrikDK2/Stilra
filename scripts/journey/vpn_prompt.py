@@ -5,9 +5,20 @@ from contextlib import ExitStack
 from jeepney import HeaderFields, new_method_return
 
 from drag_cadence import held_drag
-from network_secrets import AGENT, activations, get, search
-from polkit_cases import response
+from network_secrets import (
+    AGENT,
+    PROFILE_PATH,
+    activations,
+    expect_secret,
+    get,
+    prompt_frame,
+    search,
+    settings,
+    username_update,
+)
+from polkit_cases import call_from, response
 from screenshot import click
+from shell_cases import CENTER
 from visuals import config_edit, deadline, focus_outline, focused_bounds, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
@@ -75,3 +86,46 @@ def movable_vpn(desktop, connection, agent):
         assert rejected.header.fields[HeaderFields.error_name] == canceled
         connection.send(new_method_return(deactivate))
         outline(desktop, "cancel did not dismiss VPN prompt", lambda box: box == foot)
+
+
+def vpn_form(desktop, connection, agent, before):
+    desktop.step("submit username and password together for OpenVPN")
+    serial = get(
+        connection,
+        agent,
+        "missing",
+        1,
+        hints=("username", "password"),
+        openvpn=True,
+        username=None,
+        save=False,
+    )
+    search(connection, "missing", [])
+
+    if desktop.shot:
+        frame = desktop.shot.changed(desktop, before, CENTER)
+        desktop.shot.save(frame, (650, 310, 620, 460))
+        return
+
+    prompt_frame(desktop, before, 276)
+    desktop.text("typed-user")
+    desktop.key("Tab")
+    desktop.text("typed-secret")
+    desktop.key("Return")
+    profile = settings("missing", openvpn=True, username=None, save=False)
+    active_path = username_update(connection, profile)
+
+    # Like libnm, only accept a secrets map. OpenVPN takes the username from
+    # the applied profile. The replacement activation gets the updated data.
+    expect_secret(connection, serial, "typed-secret")
+    deactivate = call_from(connection, "DeactivateConnection")
+    assert deactivate.body == (active_path,)
+    connection.send(new_method_return(deactivate))
+    activate = call_from(connection, "ActivateConnection")
+    assert activate.body == (PROFILE_PATH, "/", "/")
+    connection.send(new_method_return(activate, "o", (active_path + "2",)))
+    username = profile["vpn"]["data"][1]["username"]
+    assert username == "typed-user"
+    serial = get(connection, agent, "missing", 1, openvpn=True, username=username, save=False)
+    search(connection, "missing", [])
+    expect_secret(connection, serial, "typed-secret")

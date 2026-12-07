@@ -75,7 +75,9 @@ def assert_activation_lifecycle(root):
     ]
 
 
-def environment(root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False):
+def environment(
+    root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False, default_theme=False
+):
     env = {
         key: os.environ[key]
         for key in (
@@ -174,7 +176,7 @@ def environment(root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=Fa
     (pictures / "blue.ppm").write_bytes(b"P6\n2 1\n255\n" + bytes((34, 96, 142)) * 2)
     wallpaper = f"wallpaper {{\n path = {pictures}\n mode = fill\n interval = 1h\n}}\n"
 
-    if "webrtc-share" in cases and os.environ.get("JOURNEY_PICKER_FRAMES"):
+    if default_theme or ("webrtc-share" in cases and os.environ.get("JOURNEY_PICKER_FRAMES")):
         wallpaper = ""
 
     config.write_text(

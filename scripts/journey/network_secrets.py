@@ -184,43 +184,6 @@ def username_update(connection, profile, *, denied=False):
     return activations(connection)
 
 
-def vpn_form(desktop, connection, agent, before):
-    desktop.step("submit username and password together for OpenVPN")
-    serial = get(
-        connection,
-        agent,
-        "missing",
-        1,
-        hints=("username", "password"),
-        openvpn=True,
-        username=None,
-        save=False,
-    )
-    search(connection, "missing", [])
-    prompt_frame(desktop, before, 276)
-    desktop.text("typed-user")
-    desktop.key("Tab")
-    desktop.text("typed-secret")
-    desktop.key("Return")
-    profile = settings("missing", openvpn=True, username=None, save=False)
-    active_path = username_update(connection, profile)
-
-    # Like libnm, only accept a secrets map. OpenVPN takes the username from
-    # the applied profile. The replacement activation gets the updated data.
-    expect_secret(connection, serial, "typed-secret")
-    deactivate = call_from(connection, "DeactivateConnection")
-    assert deactivate.body == (active_path,)
-    connection.send(new_method_return(deactivate))
-    activate = call_from(connection, "ActivateConnection")
-    assert activate.body == (PROFILE_PATH, "/", "/")
-    connection.send(new_method_return(activate, "o", (active_path + "2",)))
-    username = profile["vpn"]["data"][1]["username"]
-    assert username == "typed-user"
-    serial = get(connection, agent, "missing", 1, openvpn=True, username=username, save=False)
-    search(connection, "missing", [])
-    expect_secret(connection, serial, "typed-secret")
-
-
 def denied_identity(desktop, connection, agent, before):
     desktop.step("keep the VPN form open when profile authorization is denied")
     serial = get(connection, agent, "missing", 1, openvpn=True)
@@ -269,7 +232,7 @@ def run(desktop, address, environment, baseline):
 
 
 def exercise(desktop, connection, baseline):
-    from vpn_prompt import movable_vpn
+    from vpn_prompt import movable_vpn, vpn_form
 
     desktop.step("register NetworkManager secret agent")
     register = call_from(connection, "RegisterWithCapabilities")
@@ -278,10 +241,16 @@ def exercise(desktop, connection, baseline):
     owner = register.header.fields[HeaderFields.sender]
     agent = DBusAddress("/org/freedesktop/NetworkManager/SecretAgent", owner, AGENT)
 
-    movable_vpn(desktop, connection, agent)
-    desktop.golden(CENTER, baseline, tolerance=2)
+    if not desktop.shot:
+        movable_vpn(desktop, connection, agent)
+        desktop.golden(CENTER, baseline, tolerance=2)
+
     before = desktop.until_frame(lambda _: True)
     vpn_form(desktop, connection, agent, before)
+
+    if desktop.shot:
+        return
+
     desktop.golden(CENTER, baseline, tolerance=2)
     denied_identity(desktop, connection, agent, before)
     desktop.golden(CENTER, baseline, tolerance=2)

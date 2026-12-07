@@ -15,8 +15,8 @@ from drag_cadence import check_drag_cadence
 from failure_report import report
 from greeter_cases import child, greeter, login
 from input_devices import Fake
-from log_guard import LogGuard, assert_sandbox_log_isolation
 import profile_services
+from log_guard import LogGuard, assert_sandbox_log_isolation, inspect_diagnostics
 from pulse_case import pulse
 from session_env import assert_activation_lifecycle, environment, reject_foreign_activation
 from shell_cases import SIMULATED_DEVICE_LOSS
@@ -24,12 +24,18 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False):
+def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False, *, shot=None):
     setup = time.monotonic()
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
     with ExitStack() as stack:
-        env = environment(root, binaries, renderer, cases=cases, lavapipe=lavapipe)
+        # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
+        scale = "1.2" if "lock" in cases else "1.15"
+        env = (
+            shot.environment(root, binaries, renderer, cases)
+            if shot
+            else environment(root, binaries, renderer, scale=scale, cases=cases, lavapipe=lavapipe)
+        )
 
         if "terminal" in cases:
             env["WM_TEST_PROFILE_STALL_NS"] = "250000000"
@@ -151,6 +157,9 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         print(selected.split("category=renderer ", 1)[1], flush=True)
         print(f"{renderer} {' '.join(cases)} setup {time.monotonic() - setup:.2f}s", flush=True)
 
+        if shot:
+            return shot.capture(desktop)
+
         for case in cases:
             started = time.monotonic()
             logs.begin(case)
@@ -242,21 +251,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         logs.begin("return to greeter")
         greeter(stack, env, renderer, child)
         logs.begin("inspect and bundle diagnostics")
-        logs_cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
-        subprocess.run(["bash", logs_cli, "--bundle", root / "logs.tar.gz"], check=True, env=env)
-        assert (root / "logs.tar.gz").stat().st_size > 0
-        problems = subprocess.check_output(
-            [
-                "bash",
-                Path(__file__).resolve().parents[1] / "dev/stilra-logs",
-                "--problems",
-                "--level",
-                "error",
-            ],
-            env=env,
-            text=True,
-        )
-        assert "level=Error" not in problems, problems
+        inspect_diagnostics(root, env)
 
 
 def timeout(*_):

@@ -1,6 +1,6 @@
 # 0005: Worker lanes in the files process
 
-2026-12-04, accepted (lead, owner-approved design: `docs/design/files/README.md`). Behavior: `docs/behavior.md` `## Files`.
+2026-12-04, accepted. Behavior: `docs/behavior.md` `## Files`.
 
 ## Decision
 
