@@ -57,6 +57,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 | KMS session, live `GAMMA_LUT`, HDR scanout, VRR, KMS timing, device-lost, explicit sync, DRM lease, disjoint YUV import, KMS input hotplug | hardware run (`hardware-test.md`) |
 
 ## Done
+
+- Screenshot saves in one click. Save As opens Files directly when installed. Standalone Save works without Files.
 - Super+M toggles the default microphone and shows confirmed mute state in a frosted corner indicator.
 - Native Files picker supports single files, multiple files and destination folders through the shared desktop API.
 - Desktop security review: PAM enforces unlock and account policy, production credential helpers and capture consent are constrained, and restricted clients cannot control output power.
