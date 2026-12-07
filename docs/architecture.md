@@ -196,6 +196,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     dock_launch.py   dock launch pulse, restart survival, Do Not Disturb restoration and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
     dock_drag_fixture.py  Files drag input and dock app artwork fixtures
+    dock_preview_grid.py  live overflow thumbnails, keyboard focus and scrolling
     apps.py          terminal, launcher, browser and application logs
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
     files_scroll.py  retained Files rows after wheel input

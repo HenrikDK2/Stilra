@@ -85,6 +85,10 @@ switches workspaces and focuses the window.
 It restores the minimized window from its preview, closes it with the hover
 button, and checks that the remaining single preview closes after the pointer
 moves away.
+It opens six GTK windows in one dock group, checks four real thumbnails and
+their aspect-fit bounds, and reaches the last row with arrow keys and the wheel.
+It checks visible keyboard focus, activates the selection, clicks the scrollbar
+to return to the first row and closes a window with its visible close button.
 
 `webrtc-share` checks that resizing a shared window updates the negotiated
 PipeWire dimensions and that frames resume after renegotiation.

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from apps import application
 from chromium_rgba import profile_command
+from dock_preview_grid import preview_grid
 from files_cases import click
 from frame_pixels import Frame
 from screenshot import live_chip
@@ -55,7 +56,7 @@ def preview_interactions(desktop):
     def hover(frame):
         return all(color_at(frame, point, color) for point, color in zip(frames, (first, second)))
 
-    def launch(color):
+    def launch(color, *, expect_focus=True):
         renderer = "gl" if gpu else "cairo"
         env = dict(desktop.env, GDK_BACKEND="wayland", GSK_RENDERER=renderer, GTK_A11Y="none")
 
@@ -71,8 +72,9 @@ def preview_interactions(desktop):
         with deadline("GTK preview window did not map"):
             row = first_map(desktop, rb"(?i:minimize)", started)
 
-        with deadline("mapped GTK preview window did not paint its focused frame"):
-            desktop.until_frame(window(color))
+        if expect_focus:
+            with deadline("mapped GTK preview window did not paint its focused frame"):
+                desktop.until_frame(window(color))
 
         return process, int(re.search(rb"\bsurface=(\d+)", row)[1])
 
@@ -187,7 +189,7 @@ def preview_interactions(desktop):
         return color_at(frame, frames[0], first) and not color_at(frame, frames[1], second)
 
     with deadline("dock did not show a single remaining live preview"):
-        desktop.until_frame(
+        single = desktop.until_frame(
             single_preview,
             trigger=lambda: desktop.pointer(f"move {dock[0]} {dock[1]}"),
         )
@@ -200,6 +202,7 @@ def preview_interactions(desktop):
             trigger=lambda: desktop.pointer("move 900 410"),
         )
 
+    preview_grid(desktop, dock, first, single, launch)
     direct_preview(desktop, first, color_at, close=one)
     desktop.key("Super+1")
 
