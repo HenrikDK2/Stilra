@@ -1,13 +1,37 @@
 use super::{Dialog, FIELD_HEIGHT};
-use stilra_app::Size;
+use stilra_app::{Size, overlay::PointerPaint};
 use stilra_ui::{
     Brush, Rect,
-    interact::State,
+    interact::{PointerHit, State},
     text::Style,
     widgets::{Checkbox, DialogActions, DialogCard, DialogHeading, FormNotice, LabeledInput},
 };
 
 impl Dialog {
+    pub(super) fn complete(&self) -> bool {
+        self.identity
+            .as_ref()
+            .is_none_or(|edit| !edit.value().is_empty())
+            && self.fields.iter().all(|field| !field.value.is_empty())
+    }
+
+    pub(super) fn hit(&self, _: &Size, x: f64, y: f64) -> PointerHit<usize> {
+        let controls = self.controls.borrow();
+        let index = controls
+            .iter()
+            .position(|rect| rect.contains(x as i32, y as i32));
+        let cancel = self.cancel_index();
+
+        match index {
+            Some(index) if index == cancel => PointerHit::Action(index),
+            Some(index) if !self.busy && index < self.edit_count() => PointerHit::Text,
+            Some(index) if !self.busy && (index < cancel || self.complete()) => {
+                PointerHit::Action(index)
+            }
+            _ => PointerHit::None,
+        }
+    }
+
     pub(super) fn heading(size: Size) -> Rect {
         Rect::new(20, 20, (size.width as i32 - 40).max(0), 44)
     }
@@ -21,7 +45,13 @@ impl Dialog {
         Size::new(crate::view::WIDTH, height as u32)
     }
 
-    pub(super) fn paint(&self, brush: &mut Brush, size: Size, focused: bool) {
+    pub(super) fn paint(
+        &self,
+        brush: &mut Brush,
+        size: Size,
+        focused: bool,
+        pointer: PointerPaint<'_>,
+    ) {
         let panel = DialogCard::within(
             Rect::new(0, 0, size.width as i32, size.height as i32),
             size.height as i32,
@@ -71,6 +101,7 @@ impl Dialog {
 
         if let Some(remember) = self.remember {
             let option = row(top, 24);
+            brush.tint(option, 5, brush.theme.hover, pointer.amount(index));
             Checkbox::new(option, remember)
                 .label("Remember password")
                 .paint(
@@ -91,7 +122,11 @@ impl Dialog {
 
         let mut actions = DialogActions::new("Connect")
             .enabled(self.complete())
-            .focus(self.focus.checked_sub(self.cancel_index()));
+            .focus(self.focus.checked_sub(self.cancel_index()))
+            .pointer_tint([
+                pointer.amount(self.cancel_index()),
+                pointer.amount(self.cancel_index() + 1),
+            ]);
 
         if self.busy {
             actions = actions.busy("Connecting…");

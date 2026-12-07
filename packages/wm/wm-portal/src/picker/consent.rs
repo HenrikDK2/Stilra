@@ -11,8 +11,9 @@ use super::{
 
 use stilra_ui::{
     Rect,
+    interact::PointerFeedback,
     text::Style,
-    widgets::{ConfirmDialog, Decision as Choice},
+    widgets::{ConfirmDialog, Decision as Choice, Segmented},
 };
 
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};
@@ -32,11 +33,11 @@ pub struct Consent {
     confirm: ConfirmDialog,
     /// Remember segment: 0 this time, 1 while client runs, 2 always.
     pub remember: usize,
-    hover: Option<Button>,
+    pub(super) feedback: PointerFeedback<Button>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Button {
+pub(super) enum Button {
     Confirm(Choice),
     Remember(usize),
 }
@@ -76,7 +77,7 @@ impl Consent {
             label,
             confirm: ConfirmDialog::new().gap(12).accept_enabled(false),
             remember: 0,
-            hover: None,
+            feedback: PointerFeedback::default(),
         }
     }
 
@@ -117,6 +118,10 @@ impl Consent {
         }
     }
 
+    pub fn pointer_over_action(&self) -> bool {
+        self.feedback.hovered().is_some()
+    }
+
     pub fn pointer(
         &mut self,
         width: i32,
@@ -126,7 +131,7 @@ impl Consent {
         let areas = areas(width, height);
         let at = |x: i32, y: i32| {
             if let Some(choice) = self.confirm.hit(x, y, areas.footer) {
-                Some(Button::Confirm(choice))
+                self.confirm.choose(choice).map(Button::Confirm)
             } else {
                 segments(areas.remember, 3)
                     .iter()
@@ -135,34 +140,28 @@ impl Consent {
             }
         };
 
-        match event {
-            Pointer::Move(x, y) => {
-                let now = at(x, y);
-                let changed = now != self.hover;
+        let (changed, activated) = event.feedback(&mut self.feedback, at);
 
-                self.hover = now;
-
-                (if changed { Reply::Redraw } else { Reply::None }, None)
+        let decision = match activated {
+            Some(Button::Confirm(choice)) => Some(self.answer(choice)),
+            Some(Button::Remember(index)) => {
+                self.remember = index;
+                None
             }
-            Pointer::Down(x, y) => match at(x, y) {
-                Some(Button::Confirm(choice)) => (
-                    Reply::Redraw,
-                    self.confirm
-                        .choose(choice)
-                        .map(|choice| self.answer(choice)),
-                ),
-                Some(Button::Remember(index)) => {
-                    self.remember = index;
+            None => None,
+        };
 
-                    (Reply::Redraw, None)
-                }
-                None => (Reply::None, None),
+        (
+            if changed || activated.is_some() {
+                Reply::Redraw
+            } else {
+                Reply::None
             },
-            _ => (Reply::None, None),
-        }
+            decision,
+        )
     }
 
-    pub fn paint(&self, painter: &mut Painter<'_>, width: i32, height: i32) {
+    pub fn paint(&self, painter: &mut Painter<'_>, width: i32, height: i32, now: u64) {
         let areas = areas(width, height);
         let theme = painter.theme;
         let dialog = areas.dialog;
@@ -207,7 +206,11 @@ impl Consent {
 
         let labels = ["This time", "While app runs", "Always"];
 
-        painter.segmented(areas.remember, &labels, self.remember, None);
+        Segmented::new(areas.remember, &labels, self.remember).paint_feedback(
+            &mut painter.brush(),
+            None,
+            |index| self.feedback.amount(Button::Remember(index), now),
+        );
         painter.label(
             "Allow is ready after half a second",
             SMALL,
@@ -216,12 +219,9 @@ impl Consent {
             theme.text3,
         );
 
-        let hover = match self.hover {
-            Some(Button::Confirm(choice)) => Some(choice),
-            _ => None,
-        };
-
+        let tint = [Choice::Cancel, Choice::Accept]
+            .map(|choice| self.feedback.amount(Button::Confirm(choice), now));
         self.confirm
-            .paint(&mut painter.brush(), areas.footer, ["Deny", "Allow"], hover);
+            .paint_feedback(&mut painter.brush(), areas.footer, ["Deny", "Allow"], tint);
     }
 }

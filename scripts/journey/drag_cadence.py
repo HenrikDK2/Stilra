@@ -60,10 +60,15 @@ def pause_recording(desktop):
         pause.unlink()
 
 
-def pointer_drag(desktop, button, start, positions, changes):
+def pointer_drag(desktop, button, start, positions, changes, *, cursor=()):
     timings = []
 
     with held_drag(desktop, button, start) as send:
+        if cursor:
+            from pointer_feedback import assert_cursor
+
+            assert_cursor(desktop, *start, *cursor)
+
         for x, y in positions:
             sent = send(f"move {x} {y}")
             outline(desktop, f"{button} drag did not update window geometry", changes)

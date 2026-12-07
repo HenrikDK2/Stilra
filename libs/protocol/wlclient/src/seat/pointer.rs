@@ -31,6 +31,7 @@ where
 
                 seat.pointer_focus = key;
                 seat.pointer_enter = serial;
+                seat.cursor_shape = None;
                 seat.position = (x, y);
 
                 if let Some(key) = key {
@@ -64,6 +65,10 @@ where
                 app.seat().serial = serial;
                 let (x, y) = app.seat().position;
                 let pressed = state == wl_pointer::ButtonState::Pressed;
+
+                if pressed {
+                    app.seat().press_serial = serial;
+                }
 
                 if let Some(key) = app.seat().pointer_focus {
                     app.pointer_event(

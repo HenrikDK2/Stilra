@@ -1,4 +1,6 @@
 mod details;
+mod feedback;
+pub(super) use feedback::paint_header;
 mod item_click;
 mod keys;
 mod pointer;
@@ -9,7 +11,7 @@ use files_core::{Column, Kind};
 use files_ops::{lanes::Priority, loader::Task};
 use stilra_app::{
     ui::widgets::MenuAction,
-    wl::{BUTTON_LEFT, KeyMods, PointerEvent},
+    wl::{KeyMods, PointerEvent},
 };
 
 use super::{
@@ -26,11 +28,11 @@ pub(super) struct Input {
     last_click: Option<(usize, u64)>,
     header_click: Option<u64>,
     details_gesture: Option<details::Gesture>,
-    details_cursor: Option<stilra_app::wl::cursor_shapes::wp_cursor_shape_device_v1::Shape>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,
     pub(super) scroll_rest: f64,
     pub keyboard_active: bool,
+    pub(super) header_feedback: feedback::HeaderFeedback,
 }
 
 impl Input {
@@ -145,28 +147,41 @@ impl App {
             return;
         };
 
-        if let Some(edit) = menu.open_with.active_edit()
-            && stilra_app::text_field::pointer(edit, &mut self.text, event)
-        {
-            menu.damage.add(menu.area);
-            return;
-        }
+        let mut text = false;
 
-        match event {
-            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                menu.hover(Some((x as i32, y as i32)), self.settings.hidden);
+        if let Some(edit) = menu.open_with.active_edit() {
+            let handled = stilra_app::text_field::pointer(edit, &mut self.text, event);
+            text = event
+                .position()
+                .is_some_and(|(x, y)| edit.pointer_over(x as i32, y as i32));
+            if handled {
+                menu.damage.add(menu.area);
             }
-            PointerEvent::Leave => menu.hover(None, self.settings.hidden),
-            _ => {}
         }
 
-        if let PointerEvent::Button {
-            pressed: true,
-            button: BUTTON_LEFT,
-            x,
-            y,
-        } = event
-        {
+        let (action, activate) = menu.pointer(
+            if text { PointerEvent::Leave } else { event },
+            self.settings.hidden,
+        );
+
+        if event != PointerEvent::Leave {
+            use stilra_app::wl::cursor_shapes::wp_cursor_shape_device_v1::Shape;
+
+            let shape = if text {
+                Shape::Text
+            } else if action {
+                Shape::Pointer
+            } else {
+                Shape::Default
+            };
+            self.seat.set_pointer_cursor(
+                self.window.cursor_shapes.as_ref(),
+                &self.window.shell.queue,
+                shape,
+            );
+        }
+
+        if activate && let Some((x, y)) = event.position() {
             let action = menu.click(x as i32, y as i32, self.settings.hidden);
             menu.damage.add(menu.area);
             self.menu_action(token, action);

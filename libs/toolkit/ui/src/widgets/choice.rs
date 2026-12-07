@@ -144,6 +144,15 @@ impl<'a> Segmented<(Rect, &'a [&'a str])> {
 
     /// `focus` is the segment with keyboard focus.
     pub fn paint(&self, brush: &mut Brush, focus: Option<usize>) {
+        self.paint_feedback(brush, focus, |_| 0.0);
+    }
+
+    pub fn paint_feedback(
+        &self,
+        brush: &mut Brush,
+        focus: Option<usize>,
+        tint: impl Fn(usize) -> f32,
+    ) {
         let theme = brush.theme;
         let (rect, labels) = self.items;
 
@@ -160,6 +169,7 @@ impl<'a> Segmented<(Rect, &'a [&'a str])> {
                 brush.painter.ring(cell.inset(2), 7, 2, theme.accent);
             }
 
+            brush.tint(cell.inset(2), 7, theme.hover, tint(index));
             let ink = if on { theme.text1 } else { theme.text2 };
 
             brush.painter.caption(brush.text, label, SMALL, cell, ink);

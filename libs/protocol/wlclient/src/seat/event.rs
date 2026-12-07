@@ -51,6 +51,16 @@ pub enum PointerEvent {
     Scroll { vertical: f64 },
 }
 
+impl PointerEvent {
+    /// Logical position supplied by a hit-testable pointer event.
+    pub fn position(self) -> Option<(f64, f64)> {
+        match self {
+            Self::Enter { x, y } | Self::Move { x, y } | Self::Button { x, y, .. } => Some((x, y)),
+            Self::Leave | Self::Scroll { .. } => None,
+        }
+    }
+}
+
 /// A key press after keymap lookup.
 ///
 /// Without a usable keymap `sym` is 0 and `text` is `None`; `key` still

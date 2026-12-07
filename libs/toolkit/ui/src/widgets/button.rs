@@ -304,7 +304,13 @@ impl<'a> Button<'a> {
 
     /// Tint while hovered or pressed.
     pub fn hover(&self, brush: &mut Brush, state: State) {
-        if (state.hover || state.pressed) && !state.disabled {
+        if state.disabled {
+            return;
+        }
+
+        if let Some([amount, _]) = self.toolbar_feedback {
+            brush.tint(self.rect, self.radius, brush.theme.hover, amount);
+        } else if state.hover || state.pressed {
             brush.painter.hover(self.rect, self.radius, brush.theme);
         }
     }

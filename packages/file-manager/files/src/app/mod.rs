@@ -170,6 +170,7 @@ impl App {
         );
         self.layout_pathbar();
         self.drop_layout_changed();
+        self.refresh_main_feedback();
         self.invalidate();
     }
 

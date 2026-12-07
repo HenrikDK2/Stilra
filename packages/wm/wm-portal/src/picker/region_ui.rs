@@ -9,7 +9,11 @@ use super::{
     },
 };
 
-use stilra_ui::{Rect, RegionSelection, Rgba, Scale, text::Style};
+use stilra_ui::{
+    Rect, RegionSelection, Rgba, Scale,
+    interact::{PointerFeedback, PointerHit},
+    text::Style,
+};
 
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
 
@@ -25,11 +29,11 @@ pub struct RegionUi {
     pub last: Option<Rect>,
     width: i32,
     height: i32,
-    hover: Option<Button>,
+    pub feedback: PointerFeedback<Button>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Button {
+pub(super) enum Button {
     Last,
     Back,
     Share,
@@ -44,7 +48,7 @@ impl RegionUi {
             last,
             width,
             height,
-            hover: None,
+            feedback: PointerFeedback::default(),
         }
     }
 
@@ -89,26 +93,47 @@ impl RegionUi {
     }
 
     pub fn pointer(&mut self, event: Pointer) -> Reply {
-        match event {
-            Pointer::Down(x, y) => {
-                if let Some(button) = self.button_at(x, y) {
-                    return self.press(button);
-                }
+        let mut feedback = self.feedback;
+        let (changed, action) = event.feedback(&mut feedback, |x, y| self.enabled_button(x, y));
+        self.feedback = feedback;
 
+        if let Some(action) = action {
+            return self.press(action);
+        }
+
+        match event {
+            Pointer::Down(x, y) if !self.toolbar().contains(x, y) => {
                 self.tool.press(x, y);
                 Reply::Redraw
             }
-            Pointer::Move(x, y) => {
-                self.hover = self.button_at(x, y);
+            Pointer::Move(x, y) if self.tool.dragging() => {
                 self.tool.motion(x, y);
                 Reply::Redraw
             }
-            Pointer::Up(..) => {
+            Pointer::Up(..) | Pointer::Leave if self.tool.dragging() => {
                 self.tool.release();
                 Reply::Redraw
             }
+            _ if changed => Reply::Redraw,
             _ => Reply::None,
         }
+    }
+
+    pub fn cursor(&self, x: i32, y: i32) -> PointerHit<Button> {
+        if self.tool.dragging() || !self.toolbar().contains(x, y) {
+            return self.tool.pointer_hit(x, y);
+        }
+
+        self.enabled_button(x, y)
+            .map_or(PointerHit::None, PointerHit::Action)
+    }
+
+    fn enabled_button(&self, x: i32, y: i32) -> Option<Button> {
+        self.button_at(x, y).filter(|button| match button {
+            Button::Last => self.last.is_some(),
+            Button::Share => !self.tool.too_small(MIN_SIZE),
+            Button::Back => true,
+        })
     }
 
     fn button_at(&self, x: i32, y: i32) -> Option<Button> {
@@ -141,7 +166,7 @@ impl RegionUi {
     }
 
     /// Draws the tool and toolbar over the scrim.
-    pub fn paint(&self, painter: &mut Painter<'_>) {
+    pub fn paint(&self, painter: &mut Painter<'_>, now: u64) {
         let readout = match self.tool.rect() {
             Some(rect) => format!("{} × {}", rect.width, rect.height),
             None => "Drag to select".into(),
@@ -165,43 +190,23 @@ impl RegionUi {
         painter.dialog(bar);
 
         for (button, rect) in self.buttons() {
-            let hover = self.hover == Some(button);
+            let (label, kind, disabled) = match button {
+                Button::Last => ("Last", Kind::Secondary, self.last.is_none()),
+                Button::Back if self.back => ("Back", Kind::Secondary, false),
+                Button::Back => ("Cancel", Kind::Secondary, false),
+                Button::Share => ("Share region", Kind::Primary, self.tool.too_small(MIN_SIZE)),
+            };
 
-            match button {
-                Button::Last => painter.button(
-                    rect,
-                    "Last",
-                    Kind::Secondary,
-                    State {
-                        hover,
-                        disabled: self.last.is_none(),
-                        ..State::default()
-                    },
-                ),
-                Button::Back => {
-                    let label = if self.back { "Back" } else { "Cancel" };
-
-                    painter.button(
-                        rect,
-                        label,
-                        Kind::Secondary,
-                        State {
-                            hover,
-                            ..State::default()
-                        },
-                    );
-                }
-                Button::Share => painter.button(
-                    rect,
-                    "Share region",
-                    Kind::Primary,
-                    State {
-                        hover,
-                        disabled: self.tool.too_small(MIN_SIZE),
-                        ..State::default()
-                    },
-                ),
-            }
+            painter.button_feedback(
+                rect,
+                label,
+                kind,
+                State {
+                    disabled,
+                    ..State::default()
+                },
+                self.feedback.amount(button, now),
+            );
         }
 
         let hint = "Esc back   Enter share   Arrows nudge   Shift resize";

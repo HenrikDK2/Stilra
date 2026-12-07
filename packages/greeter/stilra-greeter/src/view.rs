@@ -4,7 +4,7 @@ use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_app::lock_screen::{
     Identity,
-    sign_in::{Account, AccountRow, Answer, Control, Surface, View},
+    sign_in::{Account, AccountRow, Answer, Control, PointerPaint, Surface, View},
     wallpaper::Wallpaper,
 };
 
@@ -189,19 +189,10 @@ impl App {
 
         self.update_clock(now);
         let frame = self.motion.frame(now);
+        let pointer_moving = self.advance_pointer_feedback(now, frame.changed);
         let position = frame.position;
 
-        if frame.changed {
-            self.screens.invalidate();
-        }
-
-        let mut enabled = [Control::Answer; Control::ALL.len()];
-        let mut count = 0;
-
-        for (control, slot) in self.enabled().zip(&mut enabled) {
-            *slot = control;
-            count += 1;
-        }
+        let (enabled, count) = self.paint_controls();
 
         let keyboard = self.seat.keyboard_focus();
         let caret_due = self.advance_caret(now, keyboard);
@@ -262,23 +253,30 @@ impl App {
             focus: self.focus,
             field_focused: false,
             enabled: &enabled[..count],
+            pointer: None,
         };
 
         let painting = &mut self.painting;
         let revision = self.background.wallpaper_revision;
         let wallpaper = &mut self.background.wallpaper;
-        let painted =
-            self.screens
-                .paint_scaled_paced(frame.moving, |id, screen, size, scale, memory| {
-                    view.field_focused = keyboard == Some(id);
-                    screen.draw(
-                        Surface { size, scale },
-                        memory,
-                        painting,
-                        &view,
-                        (revision, wallpaper.as_mut()),
-                    );
-                })?;
+        let painted = self.screens.paint_scaled_paced(
+            frame.moving || pointer_moving,
+            |id, screen, size, scale, memory| {
+                view.field_focused = keyboard == Some(id);
+                view.pointer = Some(PointerPaint {
+                    tint: &self.pointer.tint,
+                    output: id,
+                    now: if self.motion.enabled() { now } else { u64::MAX },
+                });
+                screen.draw(
+                    Surface { size, scale },
+                    memory,
+                    painting,
+                    &view,
+                    (revision, wallpaper.as_mut()),
+                );
+            },
+        )?;
 
         if painted != 0
             && let Some(wallpaper) = wallpaper
@@ -290,5 +288,27 @@ impl App {
             self.deadline.min(caret_due),
             painted > 0,
         )))
+    }
+
+    fn advance_pointer_feedback(&mut self, now: u64, motion_changed: bool) -> bool {
+        if motion_changed || self.pointer.moving {
+            self.screens.invalidate();
+        }
+
+        self.pointer.moving = self.motion.enabled() && self.pointer.tint.moving(now, |_| true);
+
+        self.pointer.moving
+    }
+
+    fn paint_controls(&self) -> ([Control; Control::ALL.len()], usize) {
+        let mut enabled = [Control::Answer; Control::ALL.len()];
+        let mut count = 0;
+
+        for (control, slot) in self.enabled().zip(&mut enabled) {
+            *slot = control;
+            count += 1;
+        }
+
+        (enabled, count)
     }
 }

@@ -75,6 +75,7 @@ pub struct DialogActions<'a> {
     submit: &'a str,
     enabled: bool,
     focus: Option<usize>,
+    tint: [f32; 2],
 }
 
 impl<'a> DialogActions<'a> {
@@ -83,6 +84,7 @@ impl<'a> DialogActions<'a> {
             submit,
             enabled: true,
             focus: None,
+            tint: [0.0; 2],
         }
     }
 
@@ -104,20 +106,30 @@ impl<'a> DialogActions<'a> {
         self
     }
 
+    pub fn pointer_tint(mut self, tint: [f32; 2]) -> Self {
+        self.tint = tint;
+        self
+    }
+
     pub fn paint(&self, brush: &mut Brush, row: Rect) -> [Rect; 2] {
         let mut width = |label| brush.text.measure(label, super::BUTTON) + 32;
         let [cancel, submit] = trailing_actions(row, 8, [width("Cancel"), width(self.submit)]);
-        Button::new(cancel, "Cancel").radius(8).focus_gap(0).paint(
-            brush,
-            State {
-                focus: self.focus == Some(0),
-                ..State::default()
-            },
-        );
+        Button::new(cancel, "Cancel")
+            .radius(8)
+            .focus_gap(0)
+            .pointer_tint(self.tint[0])
+            .paint(
+                brush,
+                State {
+                    focus: self.focus == Some(0),
+                    ..State::default()
+                },
+            );
         Button::new(submit, self.submit)
             .primary()
             .radius(8)
             .focus_gap(0)
+            .pointer_tint(self.tint[1])
             .paint(
                 brush,
                 State {

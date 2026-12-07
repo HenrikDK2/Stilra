@@ -5,7 +5,7 @@ use stilra_ui::{
     Rect, Rgba,
     interact::State,
     text::Style,
-    widgets::{Button, Segmented, Toggle},
+    widgets::{Button, Toggle},
 };
 
 pub use stilra_ui::widgets::{Kind, segments};
@@ -19,15 +19,18 @@ impl Painter<'_> {
             .paint(&mut self.brush(), state);
     }
 
-    /// Row of mutually exclusive segments; hit areas are [`segments`].
-    pub fn segmented(
+    pub fn button_feedback(
         &mut self,
         rect: Rect,
-        labels: &[&str],
-        selected: usize,
-        focus: Option<usize>,
+        label: &str,
+        kind: Kind,
+        state: State,
+        tint: f32,
     ) {
-        Segmented::new(rect, labels, selected).paint(&mut self.brush(), focus);
+        Button::new(rect, label)
+            .kind(kind)
+            .pointer_tint(tint)
+            .paint(&mut self.brush(), state);
     }
 
     /// Switch with a knob; 36x20.

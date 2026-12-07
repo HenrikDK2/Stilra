@@ -1,6 +1,10 @@
 //! Thumbnail subscriptions and deadlines for thumbnail pacing, consent arming,
 //! and releasing idle overlay buffers.
-use super::{host::Host, images::Subject, layout::Layout, model::Tab, thumbs};
+use super::{
+    host::Host, images::Subject, layout::Layout, model::Tab, surface::Kind, thumbs,
+    ui::input::Pointer,
+};
+
 use std::time::{Duration, Instant};
 use stilra_app::PixelCanvas;
 
@@ -121,6 +125,19 @@ impl Host {
             consent.consent.arm();
             self.arm_at = None;
             consent.surface.invalidate();
+
+            if let Some(link) = &self.link
+                && link.state.seat.pointer_focus() == Some(Kind::Consent)
+            {
+                let (x, y) = link.state.seat.position();
+                let pointer = Pointer::Move(x as i32, y as i32);
+                let size = consent.surface.size();
+                consent
+                    .consent
+                    .pointer(size.width as i32, size.height as i32, pointer);
+                self.update_pointer_cursor(Kind::Consent, pointer);
+            }
+
             self.paint_all(false);
         }
     }

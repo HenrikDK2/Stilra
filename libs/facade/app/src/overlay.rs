@@ -9,6 +9,10 @@ use stilra_ui::Shapes;
 use stilra_wlclient::{
     BUTTON_LEFT, Configure, KeyEvent, LayerHandler, OutputHandler, OutputId, Outputs, PointerEvent,
     Scale, ScaleHandler, Scaling, Seat, SeatHandler, Size, Source, Window, XdgHandler,
+    cursor_shapes::{
+        wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
     layer::{LayerBuilder, ZwlrLayerShellV1},
     wayland_client::{
         QueueHandle,
@@ -20,6 +24,9 @@ use stilra_wlclient::{
 };
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+stilra_wlclient::wayland_client::delegate_noop!(Overlay: ignore WpCursorShapeManagerV1);
+stilra_wlclient::wayland_client::delegate_noop!(Overlay: ignore WpCursorShapeDeviceV1);
 
 /// Highest versions bound.
 const COMPOSITOR_VERSION: u32 = 4;
@@ -43,9 +50,10 @@ pub enum Input {
 /// # use stilra_app::overlay::Overlay;
 /// # use std::ops::ControlFlow;
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// Overlay::menu("dismiss").run(&mut false, |_| (), |closed, _, _| *closed = true,
+/// Overlay::menu("dismiss").run(&mut false, |_| (), (|closed, _, _| *closed = true,
+///     |_, _, _, _| stilra_app::ui::interact::PointerHit::None),
 ///     |closed| if *closed { ControlFlow::Break(()) } else { ControlFlow::Continue(false) },
-///     |_, _, _| {})?;
+///     |_, _, _, _| {})?;
 /// # Ok(()) }
 /// ```
 pub struct Overlay {
@@ -54,6 +62,8 @@ pub struct Overlay {
     queue: QueueHandle<Self>,
     outputs: Outputs,
     seat: Seat<()>,
+    cursor_shapes: Option<WpCursorShapeManagerV1>,
+    pointer_motion: Option<crate::pointer::Motion>,
     view: Option<NamedView<()>>,
     canvas: PixelCanvas,
     shapes: Shapes,
@@ -212,7 +222,7 @@ impl OverlaySession<'_> {
 
 mod draw;
 mod menu;
-pub use menu::Menu;
+pub use menu::{Menu, PointerPaint};
 
 impl Overlay {
     pub(crate) fn open<'a>(
@@ -284,6 +294,8 @@ impl Overlay {
             queue: queue.clone(),
             outputs: Outputs::new(&globals, &queue),
             seat: Seat::<()>::builder().pointer().keyboard().repeat().build(),
+            cursor_shapes: with_seat.then(|| globals.try_bind(&queue, 1)).flatten(),
+            pointer_motion: with_seat.then(crate::pointer::Motion::new),
             view: None,
             canvas: PixelCanvas::default(),
             shapes: Shapes::default(),

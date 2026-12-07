@@ -27,6 +27,7 @@ pub enum AccountsMenu<'a> {
 /// use stilra_app::lock_screen::sign_in::AccountAction;
 /// let action = AccountAction::Other;
 /// ```
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum AccountAction {
     Back,
     Select(usize),
@@ -58,19 +59,31 @@ impl AccountsMenu<'_> {
                             .then_some(AccountAction::Select(matches[index]))
                     })
             }
-            Self::Manual { .. } => panel
-                .other
-                .contains(x, y)
-                .then_some(AccountAction::Continue),
+            Self::Manual { name } => {
+                (!name.is_empty() && panel.other.contains(x, y)).then_some(AccountAction::Continue)
+            }
         }
     }
 
-    pub(super) fn paint(&self, brush: &mut Brush, layout: &Layout, focused: bool) {
+    pub(super) fn paint(
+        &self,
+        brush: &mut Brush,
+        layout: &Layout,
+        focused: bool,
+        pointer: Option<super::PointerPaint<'_>>,
+    ) {
         let panel = Panel::new(layout);
         let theme = brush.theme;
         let label = Style::new(layout.px(16).max(10), 500);
+        let tint = |brush: &mut Brush, bounds, action| {
+            let amount =
+                super::PointerPaint::amount(pointer, super::PointerTarget::Account(action));
+            brush.tint(bounds, layout.px(8), theme.hover, amount);
+        };
+
         brush.prefiltered_glass(panel.frame, layout.px(17), theme.popover, true);
         tile(brush, panel.back, layout.px(8), theme.card);
+        tint(brush, panel.back, AccountAction::Back);
         brush.caption("Back", label, panel.back, theme.text2);
 
         let heading = match self {
@@ -108,6 +121,7 @@ impl AccountsMenu<'_> {
                         brush.painter.ring(row, layout.px(8), 1, theme.focus);
                     }
 
+                    tint(brush, row, AccountAction::Select(matches[index]));
                     let side = row.height * 3 / 4;
                     let avatar = Rect::new(row.x + panel.padding / 2, row.y, side, row.height)
                         .place(side, side, 0.5, 0.5);
@@ -125,6 +139,7 @@ impl AccountsMenu<'_> {
                 }
 
                 tile(brush, panel.other, layout.px(8), theme.card);
+                tint(brush, panel.other, AccountAction::Other);
 
                 if *cursor == matches.len() {
                     brush
@@ -137,6 +152,11 @@ impl AccountsMenu<'_> {
             Self::Manual { name } => {
                 field.placeholder("Username").paint(brush, name, focused);
                 tile(brush, panel.other, layout.px(8), theme.card);
+
+                if !name.is_empty() {
+                    tint(brush, panel.other, AccountAction::Continue);
+                }
+
                 brush.caption(
                     "Continue",
                     label,

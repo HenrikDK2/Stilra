@@ -92,7 +92,7 @@ def move_and_resize(desktop, tiled):
         return True
 
     positions = [(center[0] + offset, center[1]) for offset in (80, 160)]
-    timings = pointer_drag(desktop, "left", center, positions, crossed)
+    timings = pointer_drag(desktop, "left", center, positions, crossed, cursor=("grabbing",))
     left, top, right, bottom = moved
     width = right - left
     corner = (right - 20, bottom - 20)
@@ -102,6 +102,7 @@ def move_and_resize(desktop, tiled):
         corner,
         [(corner[0] + 90, corner[1] + 45)],
         lambda box: box[2] - box[0] >= width + 50,
+        cursor=("nwse-resize", "bd_double_arrow"),
     )
     elapsed = ", ".join(f"{elapsed:.2f} ms" for elapsed in timings)
     print(f"drag input-to-frame {elapsed}", flush=True)

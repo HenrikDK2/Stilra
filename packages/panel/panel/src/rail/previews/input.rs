@@ -1,0 +1,108 @@
+//! Route dock preview pointer and keyboard input.
+
+use super::{Desktop, Detail, Screen, Step, Target};
+use stilra_ui::interact::PointerHit;
+use stilra_wlclient::{BUTTON_LEFT, PointerEvent, monotonic_ns};
+
+impl Screen {
+    pub fn preview_pointer_over_action(&self) -> bool {
+        self.previews
+            .as_ref()
+            .is_some_and(|previews| previews.target().is_some())
+    }
+
+    pub fn preview_pointer(&mut self, event: PointerEvent, desktop: &Desktop) -> bool {
+        let Some((previews, _)) = self
+            .previews
+            .as_mut()
+            .zip(self.popup.as_ref())
+            .filter(|(_, popup)| matches!(popup.detail, Detail::Previews(_)))
+        else {
+            return false;
+        };
+
+        if let Some((x, y)) = event.position() {
+            previews.pointer = Some((x.floor() as i32, y.floor() as i32));
+        }
+
+        let now = monotonic_ns();
+        let mut changed = false;
+
+        if let PointerEvent::Button {
+            button: BUTTON_LEFT,
+            pressed,
+            ..
+        } = event
+        {
+            let hit = previews
+                .target()
+                .map_or(PointerHit::None, PointerHit::Action);
+            let (repaint, target) = previews.feedback.button(hit, pressed, now);
+            changed = repaint;
+
+            match target {
+                Some(Target::Window(index, _, close)) if previews.action(desktop, index, close) => {
+                    self.tip_hovered(None);
+                    return true;
+                }
+                Some(Target::Scrollbar) => {
+                    if let Some((x, y)) = previews.pointer
+                        && previews.layout.seek(x, y)
+                    {
+                        changed = true;
+                    }
+                }
+                _ => {}
+            }
+        } else if let PointerEvent::Scroll { vertical } = event
+            && vertical != 0.
+        {
+            changed = previews.layout.scroll_rows(vertical.signum() as i32);
+        } else if event == PointerEvent::Leave {
+            previews.pointer = None;
+        }
+
+        changed |= previews.feedback.track(previews.target(), now);
+
+        if changed {
+            self.dirty_previews();
+        }
+
+        true
+    }
+
+    pub fn preview_key(&mut self, key: u32, desktop: &Desktop) -> bool {
+        use crate::input::keyboard::{
+            KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP,
+        };
+
+        let Some(previews) = self.previews.as_mut() else {
+            return false;
+        };
+
+        match key {
+            KEY_ESCAPE => self.tip_hovered(None),
+            KEY_LEFT | KEY_UP | KEY_RIGHT | KEY_DOWN => {
+                previews.select(match key {
+                    KEY_LEFT => Step::Left,
+                    KEY_RIGHT => Step::Right,
+                    KEY_UP => Step::Up,
+                    _ => Step::Down,
+                });
+                self.dirty_previews();
+            }
+            KEY_ENTER => {
+                let index = previews
+                    .selected
+                    .unwrap_or_else(|| previews.layout.visible().start);
+
+                if previews.action(desktop, index, false) {
+                    self.tip_hovered(None);
+                }
+            }
+            _ => return false,
+        }
+
+        true
+    }
+}

@@ -7,6 +7,7 @@ from itertools import islice
 from pathlib import Path
 
 from frame_pixels import Frame
+from pointer_feedback import check_save_as_feedback
 from screenshot_destination import (
     assert_save_as_state,
     blocked_destination,
@@ -248,6 +249,7 @@ def exercise_editor(desktop):
         idle = desktop.until_frame(lambda _: True).crop(*menu)
         desktop.pointer(f"move {x} {y}", "button right down", "button right up")
         desktop.region(menu, lambda frame: frame.max_difference(idle) > 24)
+        check_save_as_feedback(desktop, x, y, children)
         click(desktop, x + 40, y + 16)
         files_listed(rows, folder, opening=True)
         desktop.key("Alt+Up")

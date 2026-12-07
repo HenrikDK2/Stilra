@@ -1,5 +1,9 @@
 use super::{Brush, Row, Slider, TextField, Toggle};
-use crate::{IconKind, Rect, TextEdit, ViewportGrid, interact::State, text::Style};
+use crate::{
+    IconKind, Rect, TextEdit, ViewportGrid,
+    interact::{PointerFeedback, State},
+    text::Style,
+};
 
 mod actions;
 mod popup;
@@ -59,6 +63,8 @@ pub struct Menu {
     focus: usize,
     scroll: i32,
     hover: Option<usize>,
+    popup_tint: Option<(usize, f32)>,
+    pointer_feedback: Option<(PointerFeedback<usize>, u64)>,
     action_rows: ActionRows,
     popup: bool,
 }
@@ -168,6 +174,15 @@ impl Menu {
             .then(|| ((y - area.y + self.scroll) / self.item_height()) as usize)
     }
 
+    pub fn pointer_feedback(&mut self, feedback: PointerFeedback<usize>, now: u64) {
+        self.pointer_feedback = Some((feedback, now));
+    }
+
+    fn pointer_tint(&self, index: usize) -> Option<f32> {
+        self.pointer_feedback
+            .map(|(feedback, now)| feedback.amount(index, now))
+    }
+
     pub fn click(&mut self, area: Rect, items: &[MenuItem], x: i32, y: i32) -> MenuAction {
         let Some((index, item)) = self
             .item_at(area, x, y)
@@ -253,7 +268,10 @@ impl Menu {
             let label_area = Rect::from_edges(row.x, row.y, right, row.bottom());
 
             if self.popup {
-                paint_popup_row(brush, label_area, label, item, state, index == 0);
+                let tint = self
+                    .pointer_tint(index)
+                    .unwrap_or(if state.hover { 1.0 } else { 0.0 });
+                paint_popup_row(brush, label_area, label, (item, index == 0), state, tint);
             } else {
                 Row::new(label_area, label).paint(brush, state);
             }
@@ -267,17 +285,20 @@ fn paint_popup_row(
     brush: &mut Brush,
     mut label_area: Rect,
     label: &str,
-    item: MenuItem<'_>,
+    (item, first): (MenuItem<'_>, bool),
     state: State,
-    first: bool,
+    tint: f32,
 ) {
     let ink = if state.disabled {
         brush.theme.text3
-    } else if state.hover || state.focus {
+    } else if tint > 0.0 || state.focus {
         // Keep controls visible over the selected row.
-        brush
-            .painter
-            .fill(label_area.inset(1), 7, brush.theme.accent);
+        brush.tint(
+            label_area.inset(1),
+            7,
+            brush.theme.accent,
+            if state.focus { 1.0 } else { tint },
+        );
         brush.theme.ink
     } else {
         brush.theme.text1

@@ -136,18 +136,28 @@ impl Agent {
                     .run_edit(
                         self,
                         |size| size,
-                        |agent, event, _| {
-                            let dialog = agent.active.as_mut().unwrap();
+                        (
+                            |agent: &mut Agent, event, _| {
+                                let dialog = agent.active.as_mut().unwrap();
 
-                            if dialog.outcome == Outcome::Open {
-                                dialog.input(event, &hitboxes.get(), &agent.signals, &agent.poll);
-                            }
-                        },
+                                if dialog.outcome == Outcome::Open {
+                                    dialog.input(
+                                        event,
+                                        &hitboxes.get(),
+                                        &agent.signals,
+                                        &agent.poll,
+                                    );
+                                }
+                            },
+                            |agent: &Agent, _, x, y| {
+                                agent.active.as_ref().unwrap().hit(&hitboxes.get(), x, y)
+                            },
+                        ),
                         Agent::update,
                         (
-                            |agent, brush, size, focused| {
+                            |agent, brush, size, focused, pointer| {
                                 let dialog = agent.active.as_ref().unwrap();
-                                hitboxes.set(view::paint(dialog, brush, *size, focused));
+                                hitboxes.set(view::paint(dialog, brush, *size, focused, pointer));
                             },
                             |agent, _| {
                                 let dialog = agent.active.as_mut()?;

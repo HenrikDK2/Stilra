@@ -20,11 +20,7 @@ impl FixedAxis {
 
 pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
     if direction == 11 {
-        if s.drag.is_some_and(|drag| drag.id == id) {
-            s.drag = None;
-            s.refresh_tile_preview();
-        }
-
+        s.cancel_window_drag(id);
         return;
     }
 

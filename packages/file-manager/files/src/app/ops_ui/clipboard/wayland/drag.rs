@@ -69,7 +69,10 @@ impl App {
                 clipboard.press.take()
             }
 
-            PointerEvent::Leave => clipboard.press.take(),
+            PointerEvent::Leave => {
+                clipboard.press = None;
+                return false;
+            }
             _ => return false,
         };
 

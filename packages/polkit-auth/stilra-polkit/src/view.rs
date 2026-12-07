@@ -1,5 +1,5 @@
 use super::dialog::{Dialog, NoticeKind};
-use stilra_app::Size;
+use stilra_app::{Size, overlay::PointerPaint};
 use stilra_ui::{
     Brush, IconKind, Rect,
     interact::State,
@@ -80,7 +80,13 @@ fn custom_prompt(dialog: &Dialog) -> Option<&str> {
     .then_some(prompt)
 }
 
-pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size, focused: bool) -> Layout {
+pub fn paint(
+    dialog: &Dialog,
+    brush: &mut Brush,
+    size: Size,
+    focused: bool,
+    pointer: PointerPaint<'_>,
+) -> Layout {
     let area = Rect::new(0, 0, size.width as i32, size.height as i32);
     let width = (area.width - PAD * 2).max(0);
     let challenge = &dialog.request.challenge;
@@ -120,6 +126,7 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size, focused: bool) -> L
         ..State::default()
     };
 
+    brush.tint(info, 8, brush.theme.hover, pointer.amount(0));
     Disclosure::new(info, "Details", dialog.details).paint(brush, focus(0));
 
     paint_details(
@@ -132,6 +139,7 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size, focused: bool) -> L
     let identity = row(rows.identity, CONTROL_HEIGHT);
     let picker = Dropdown::new(identity, challenge.users.len());
     picker.paint(brush, &challenge.users[dialog.user].display, focus(1));
+    brush.tint(identity, 8, brush.theme.hover, pointer.amount(1));
     let field = LabeledInput::new(
         row(rows.field - DETAIL_HEIGHT, CONTROL_HEIGHT + DETAIL_HEIGHT),
         prompt.unwrap_or("Password"),
@@ -156,7 +164,8 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size, focused: bool) -> L
 
     let mut actions = DialogActions::new("Authenticate")
         .enabled(dialog.can_submit())
-        .focus(dialog.focus.checked_sub(3));
+        .focus(dialog.focus.checked_sub(3))
+        .pointer_tint([pointer.amount(3), pointer.amount(4)]);
 
     if busy {
         actions = actions.busy("Authenticating…");
@@ -166,6 +175,10 @@ pub fn paint(dialog: &Dialog, brush: &mut Brush, size: Size, focused: bool) -> L
 
     if let Some(selected) = dialog.picker {
         picker.paint_options(brush, selected, |index| &challenge.users[index].display);
+
+        for (index, area) in picker.options(selected) {
+            brush.tint(area, 8, brush.theme.hover, pointer.amount(5 + index));
+        }
     }
 
     Layout {

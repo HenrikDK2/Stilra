@@ -231,12 +231,14 @@ impl SeatBuilder {
             seat: None,
             pointer: None,
             cursor: None,
+            cursor_shape: None,
             pointer_enter: 0,
             keyboard: None,
             pointer_focus: None,
             keyboard_focus: None,
             position: (0.0, 0.0),
             serial: 0,
+            press_serial: 0,
             keys: Keys::default(),
         }
     }
@@ -260,12 +262,14 @@ pub struct Seat<K> {
     seat: Option<WlSeat>,
     pointer: Option<WlPointer>,
     cursor: Option<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1>,
+    cursor_shape: Option<wp_cursor_shape_device_v1::Shape>,
     pointer_enter: u32,
     keyboard: Option<WlKeyboard>,
     pointer_focus: Option<K>,
     keyboard_focus: Option<K>,
     position: (f64, f64),
     serial: u32,
+    press_serial: u32,
     keys: Keys,
 }
 
@@ -301,10 +305,12 @@ impl<K> Seat<K> {
         D: Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> + 'static,
     {
         if let (Some(shapes), Some(pointer), Some(_)) = (shapes, &self.pointer, &self.pointer_focus)
+            && self.cursor_shape != Some(shape)
         {
             self.cursor
                 .get_or_insert_with(|| shapes.get_pointer(pointer, queue, ()))
                 .set_shape(self.pointer_enter, shape);
+            self.cursor_shape = Some(shape);
         }
     }
 
@@ -322,9 +328,14 @@ impl<K> Seat<K> {
         self.seat.is_some()
     }
 
-    /// Serial of the last button or key event; what `xdg_popup.grab` asks for.
+    /// Serial of the last button or key event.
     pub fn serial(&self) -> u32 {
         self.serial
+    }
+
+    /// Serial of the last press, for requests such as `xdg_popup.grab`.
+    pub fn press_serial(&self) -> u32 {
+        self.press_serial
     }
 
     /// Last pointer position in the focused window's logical pixels.
@@ -412,6 +423,7 @@ fn drop_pointer<H: SeatHandler>(app: &mut H) {
     let seat = app.seat();
 
     seat.pointer_focus = None;
+    seat.cursor_shape = None;
 
     if let Some(cursor) = seat.cursor.take() {
         cursor.destroy();

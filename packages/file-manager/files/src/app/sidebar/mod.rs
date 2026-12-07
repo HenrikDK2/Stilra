@@ -54,6 +54,24 @@ impl Sidebar {
             .position(|(rect, _)| rect.contains(at.0, at.1))
     }
 
+    pub fn pointer_over_action(&self, area: Rect, at: (i32, i32)) -> bool {
+        self.rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))
+            .is_some_and(|(rect, row)| match row {
+                Row::Section(..) => true,
+                Row::Place(place) => {
+                    place.available
+                        || place.trash_count.is_some_and(|count| count > 0)
+                            && places::empty_button(rect).contains(at.0, at.1)
+                }
+                Row::Bookmark(place) => place.available,
+                Row::Drive(drive) => {
+                    self.devices
+                        .pointer_over_action(drive, &self.spaces, rect, at)
+                }
+            })
+    }
+
     fn rows(&self, area: Rect) -> impl Iterator<Item = (Rect, Row<'_>)> {
         let places = self.sections.section(
             0,

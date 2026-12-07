@@ -248,10 +248,7 @@ impl Manager {
                         }
                     }
 
-                    if s.drag.is_some_and(|drag| drag.id == surf.id) {
-                        s.drag = None;
-                    }
-
+                    let id = surf.id;
                     surf.xwindow = None;
                     surf.xtransient_minimized = false;
                     s.model.remove(surf.id);
@@ -261,6 +258,7 @@ impl Manager {
                     }
 
                     surf.mapped = false;
+                    s.cancel_window_drag(id);
                     s.arrange();
                 }
             }

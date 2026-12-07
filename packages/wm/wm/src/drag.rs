@@ -1,5 +1,6 @@
 use crate::state::{State, Surface};
 use crate::trace::Event;
+use wayland_protocols::wp::cursor_shape::v1::server::wp_cursor_shape_device_v1::Shape;
 use wm_core::floating::Grab;
 use wm_core::layout::Rect;
 
@@ -17,6 +18,28 @@ pub struct Drag {
 }
 
 impl State {
+    pub(crate) fn cancel_unmapped_window_drag(&mut self) {
+        if let Some(drag) = self.drag
+            && !self
+                .surfaces
+                .iter()
+                .any(|surface| surface.id == drag.id && surface.mapped)
+        {
+            self.cancel_window_drag(drag.id);
+        }
+    }
+
+    pub(crate) fn cancel_window_drag(&mut self, id: u32) {
+        if self.drag.is_some_and(|drag| drag.id == id) {
+            let drag = self.drag.take().expect("active window drag");
+            self.show_tile_preview(None);
+
+            if drag.consumed {
+                self.set_cursor_shape(Shape::Default as u32);
+            }
+        }
+    }
+
     pub fn update_stack_roots(&mut self) {
         for i in 0..self.surfaces.len() {
             let mut s = &self.surfaces[i];
@@ -109,15 +132,30 @@ impl State {
         self.dirty.add(old);
         self.arrange();
         let rect = self.model.rect(id).unwrap();
+        let geometry = Grab::new((x, y), old, rect);
         self.drag = Some(Drag {
             id,
             button,
             consumed,
             resize,
             edge: Default::default(),
-            geometry: Grab::new((x, y), old, rect),
+            geometry,
             placement: tile::Placement::new(self.tile_key_held()),
         });
+
+        if consumed {
+            self.pointer_leave();
+
+            let shape = if !resize {
+                Shape::Grabbing
+            } else if geometry.left == geometry.top {
+                Shape::NwseResize
+            } else {
+                Shape::NeswResize
+            };
+            self.set_cursor_shape(shape as u32);
+        }
+
         self.refresh_tile_preview();
     }
 
@@ -172,6 +210,7 @@ impl State {
                 }
 
                 if d.consumed {
+                    self.set_cursor_shape(Shape::Default as u32);
                     self.repoint(0, self.host.position.0, self.host.position.1);
                 }
 

@@ -1,6 +1,8 @@
 //! Single-surface shell clients with an optional raw keyboard.
 //! The app owns its model and may add protocol dispatch to its local driver.
 
+#[cfg(feature = "ui")]
+mod animations;
 mod command_socket;
 mod desktop_shell;
 pub use desktop_shell::DesktopShell;
@@ -71,6 +73,8 @@ pub mod lock_watch;
 mod named;
 #[cfg(feature = "ui")]
 pub mod overlay;
+#[cfg(feature = "ui")]
+pub mod pointer;
 #[cfg(feature = "ui")]
 mod solid_overlay;
 #[cfg(feature = "ui")]

@@ -1,12 +1,7 @@
 use std::borrow::Cow;
 
 use stilra_app::{
-    ui::{
-        Brush, IconKind, Rect, Widgets,
-        interact::State,
-        text::Style,
-        widgets::{Button, Segmented},
-    },
+    ui::{Brush, Rect, Widgets, text::Style},
     wl::Error,
 };
 
@@ -14,6 +9,7 @@ use stilra_sys::time::monotonic_ns;
 
 use super::{
     App,
+    input::paint_header,
     layout::Layout,
     list::bytes,
     sidebar::{Sidebar, gauge},
@@ -44,15 +40,15 @@ impl App {
             return Ok(None);
         }
 
-        let (start, available) = (monotonic_ns(), self.navigation_buttons());
+        let start = monotonic_ns();
+        let header = self.header_paint_state(start);
+        let picker_tint = self.picker_pointer_tint(start);
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
         let (layout, grid, thumbs) = (self.layout, self.settings.grid, &self.thumbnails);
-        let (count, query) = (
-            self.list.entries.visible().len(),
-            self.filter.query.as_ref(),
-        );
+        let count = self.list.entries.visible().len();
+        let query = self.filter.query.as_ref();
 
         let translucent = self.settings.translucent;
         let background = Brush::solid_window_color(theme, translucent);
@@ -106,7 +102,7 @@ impl App {
                 brush.window_background(layout.full, translucent);
 
                 if layout.header.intersects(clip) {
-                    header(brush, layout, available, view_toggle, start);
+                    paint_header(brush, layout, header, view_toggle, start);
                     let path = (layout.path, query, self.input.keyboard_active);
                     pathbar.paint(brush, path, (start, drop_highlight));
                 }
@@ -131,7 +127,7 @@ impl App {
                 }
 
                 if let Some(picker) = &mut self.picker {
-                    picker.paint(brush, layout, picker_enabled, self.input.at);
+                    picker.paint(brush, layout, picker_enabled, &picker_tint);
                 } else if layout.footer.intersects(clip) {
                     let state = (row_labels.0, query.is_some(), grid.active);
                     paint_status(brush, layout, &list.entries, sidebar, current, state);
@@ -145,7 +141,7 @@ impl App {
                 self.flash.paint(brush, layout);
 
                 if let Some(picker) = &mut self.picker {
-                    picker.paint_modal(brush, layout.full);
+                    picker.paint_modal(brush, layout.full, &picker_tint);
                 }
             },
         )?;
@@ -169,6 +165,14 @@ impl App {
 
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());
+        }
+
+        if self.input.header_feedback.needs_frame {
+            self.damage.add(self.layout.header);
+        }
+
+        if self.input.header_feedback.picker_needs_frame {
+            self.damage.add(self.layout.full);
         }
 
         if let Some(area) = self.pathbar.advance() {
@@ -195,7 +199,7 @@ impl App {
         !self.damage.is_empty() || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true })
     }
 
-    fn navigation_buttons(&self) -> [bool; 3] {
+    pub(super) fn navigation_buttons(&self) -> [bool; 3] {
         let history = &self.navigation.history;
 
         [
@@ -277,46 +281,6 @@ fn paint_status(
     });
 
     paint_footer(brush, layout, &text, device.as_ref());
-}
-
-fn header(
-    brush: &mut Brush,
-    layout: Layout,
-    available: [bool; 3],
-    view_toggle: &mut Segmented<[IconKind; 2]>,
-    now: u64,
-) {
-    let icons = [
-        IconKind::ChevronLeft,
-        IconKind::ChevronRight,
-        IconKind::ChevronUp,
-        IconKind::Search,
-        IconKind::Minus,
-        IconKind::Close,
-    ];
-
-    for (index, icon) in icons.into_iter().enumerate() {
-        let area = layout.header_button(index);
-
-        let state = State {
-            disabled: !available.get(index).copied().unwrap_or(true),
-            ..State::default()
-        };
-
-        Button::icon(area, icon, 0).radius(7).paint(brush, state);
-    }
-
-    let area = layout.header;
-    brush.painter.line(
-        Rect::new(area.x, area.bottom() - 1, area.width, 1),
-        brush.theme.separator,
-    );
-
-    let toggle = layout.view_toggle();
-
-    if toggle.intersects(brush.painter.clip()) {
-        view_toggle.paint(brush, toggle, now);
-    }
 }
 
 pub(super) const DEVICE_FOOTER_TEXT: Style = Style::new(11, 450);

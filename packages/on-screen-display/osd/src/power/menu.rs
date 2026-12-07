@@ -86,6 +86,18 @@ pub struct Menu {
 }
 
 impl Menu {
+    pub fn hit(&self, layout: &Layout, x: f64, y: f64) -> stilra_ui::interact::PointerHit<usize> {
+        use stilra_ui::interact::PointerHit;
+
+        match layout.target(self.view, self.confirm, x, y) {
+            Target::Row(index) => PointerHit::Action(index),
+            Target::Confirm(choice) if self.confirm.choose(choice).is_some() => {
+                PointerHit::Action(ITEMS.len() + usize::from(choice == Decision::Accept))
+            }
+            _ => PointerHit::None,
+        }
+    }
+
     pub fn new() -> Self {
         Self {
             view: View::List,
@@ -163,29 +175,19 @@ impl Menu {
     }
 
     fn pointer(&mut self, event: PointerEvent, layout: &Layout) {
-        match event {
-            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                self.dirty |= match layout.target(self.view, self.confirm, x, y) {
-                    Target::Row(index) if self.focus != index => {
-                        self.focus = index;
-                        true
-                    }
-                    Target::Confirm(choice) => self.confirm.focus_on(choice),
-                    _ => false,
-                };
-            }
-            PointerEvent::Button {
-                button: BUTTON_LEFT,
-                pressed: true,
-                x,
-                y,
-            } => match layout.target(self.view, self.confirm, x, y) {
+        if let PointerEvent::Button {
+            button: BUTTON_LEFT,
+            pressed: true,
+            x,
+            y,
+        } = event
+        {
+            match layout.target(self.view, self.confirm, x, y) {
                 Target::Row(index) => self.activate_row(index),
                 Target::Confirm(choice) => self.decide(self.confirm.choose(choice)),
                 Target::Card => {}
                 Target::Outside => self.outcome = Outcome::Closed,
-            },
-            _ => {}
+            }
         }
     }
 }

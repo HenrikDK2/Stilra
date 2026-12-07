@@ -232,10 +232,7 @@ impl SeatHandler for App {
 
     fn pointer_event(&mut self, role: Role, event: PointerEvent) {
         match role {
-            Role::Main => {
-                self.pointer(event);
-                self.refresh_details_cursor(Some(event));
-            }
+            Role::Main => self.pointer(event),
             Role::Menu(token) => self.popup_pointer(token, event),
             Role::Properties(id) => self.properties_pointer(id, event),
         }

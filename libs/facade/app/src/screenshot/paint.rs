@@ -10,7 +10,7 @@ use super::{
     Mode, Selection, Size, Tool, Topology,
     annotations::Point,
     extent,
-    input::SAVE_AS,
+    input::{Hit, SAVE_AS},
     raster::{blit, copy_shaded, shade},
     selection::{logical_rect, pixel_rect},
     toolbar::{self, Toolbar},
@@ -25,8 +25,8 @@ pub(super) struct Model<'a> {
     pub width: i32,
     pub selection: Option<&'a Selection>,
     pub pointer: Option<(u32, Point)>,
-    pub pressed: Option<(u32, toolbar::Action)>,
-    pub feedback: &'a stilra_ui::interact::PointerFeedback<(u32, toolbar::Action)>,
+    pub pressed: Option<(u32, Hit)>,
+    pub feedback: &'a stilra_ui::interact::PointerFeedback<(u32, Hit)>,
     pub now: u64,
     pub target: Option<(u32, Point)>,
     pub controls: toolbar::Controls,
@@ -179,7 +179,7 @@ impl Model<'_> {
             self.paint_crop(&mut brush, (name, selection), bounds, area, obstruction);
         }
 
-        let feedback = |action| self.feedback.amount((id, action), self.now);
+        let feedback = |action| self.feedback.amount((id, Hit::Toolbar(action)), self.now);
         toolbar.paint(
             &mut brush,
             toolbar::Style {
@@ -187,12 +187,12 @@ impl Model<'_> {
                 tool: self.tool,
                 color: self.color,
                 width: self.width,
-                pointer,
+                pointer: pointer.filter(|_| self.context.is_none() && self.typing.is_none()),
                 feedback: &feedback,
-                pressed: self
-                    .pressed
-                    .filter(|(output, _)| *output == id)
-                    .map(|(_, action)| action),
+                pressed: self.pressed.and_then(|(output, hit)| match hit {
+                    Hit::Toolbar(action) if output == id => Some(action),
+                    _ => None,
+                }),
                 focus: self.focus.filter(|_| self.focused_output == Some(id)),
                 history: selection.map_or((false, false), |selection| selection.marks.available()),
                 controls,
@@ -200,7 +200,7 @@ impl Model<'_> {
             },
         );
 
-        self.draw_dialogs(&mut brush, bounds, id, pointer, selection.is_some());
+        self.draw_dialogs(&mut brush, bounds, id, selection.is_some());
     }
 
     fn paint_crop(
@@ -239,12 +239,11 @@ impl Model<'_> {
         brush: &mut stilra_ui::Brush<'_, '_>,
         bounds: Rect,
         id: u32,
-        pointer: Option<Point>,
         selected: bool,
     ) {
         if let Some((_, menu)) = self.context.filter(|(output, _)| *output == id) {
             let mut view = Menu::default();
-            view.hover_popup(menu, pointer, 1, |_| SAVE_AS);
+            view.popup_tint(0, self.feedback.amount((id, Hit::SaveAsMenu), self.now));
             view.paint_popup(brush, menu, None, 1, |_| SAVE_AS);
         }
 

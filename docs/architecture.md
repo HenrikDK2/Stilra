@@ -40,12 +40,14 @@ packages/<component>/<crate>/
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings), grants, PipeWire stream producer, picker
       src/dbus/portal/settings.rs  appearance snapshot for the Settings portal
       src/picker/host_configure.rs  picker surface configure handling
+      src/picker/host_cursor.rs  cursor routing for portal picker and consent surfaces
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   panel/
     panel/           bin `panel`: layer-shell panel
       src/dashboard/resources.rs  on-demand sampling and refresh policy for the full dashboard
       src/session/desktop/launch.rs  launch feedback state, pulse and expiry
       src/rail/{tray,tray_menu}.rs  StatusNotifier placement, visibility and menu presentation
+      src/rail/previews/input.rs  dock preview card, close action and scrollbar input
       examples/panel-fixtures/  private desktop and panel service peers
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
@@ -56,6 +58,7 @@ packages/<component>/<crate>/
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
   greeter/
     stilra-greeter/  greetd login screen
+      src/pointer.rs  sign-in cursor, action routing and tint
   lock-screen/
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock
                      PAM owns unlock authentication and account validation
@@ -64,6 +67,7 @@ packages/<component>/<crate>/
   file-manager/
     files/           bin `files`: standalone file manager, native selection windows and activatable FileChooser backend
       src/app/input/details.rs  Details heading clicks, divider grabs and resize damage
+      src/app/input/feedback.rs  main surface cursor, toolbar and picker pointer feedback
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
@@ -110,6 +114,7 @@ libs/                shared libraries
     svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
     font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
     ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets and text
+      src/interact/pointer_feedback.rs  typed pointer hits, press cancellation and tint interpolation
       src/painter/text.rs  painter label fitting and placement
       src/text/fit.rs  cached line limits and ellipsis fitting
       src/text/label.rs  shaped label coverage, ink bounds and buffer-pixel drawing
@@ -168,6 +173,9 @@ libs/                shared libraries
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/overlay.rs   Shared layer menu and window dialog presentation
       src/overlay/draw.rs  Buffered overlay painting and frost regions
+      src/overlay/menu/pointer.rs  required overlay hit routing and feedback invalidation
+      src/pointer.rs  Wayland cursor mapping and pointer frame pacing
+      src/animations.rs  shared animation preference
       src/named/region.rs  named surface painting over a uniform backdrop
       src/text_field/  Wayland clipboard transfers for toolkit text fields
       src/text_field.rs  Wayland editing input and credential storage
@@ -253,6 +261,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 ## Docs
 
 - [Whole desktop reuse audit](research/2026-12-07-whole-de-reuse-audit.md)
+- [Pointer feedback coverage](research/2026-12-07-pointer-feedback.md)
 - [Desktop security review](research/2026-12-07-desktop-security.md)
 
 - [Desktop journey coverage](journey.md)

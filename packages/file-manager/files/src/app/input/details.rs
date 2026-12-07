@@ -4,7 +4,7 @@ use stilra_app::{
     wl::{BUTTON_LEFT, PointerEvent, cursor_shapes::wp_cursor_shape_device_v1::Shape},
 };
 
-use super::super::{App, layout::details_layout, list::COLUMNS, window::Role};
+use super::super::{App, layout::details_layout, list::COLUMNS};
 
 pub(super) enum Gesture {
     Resize(ColumnDrag<4>),
@@ -47,40 +47,10 @@ impl App {
             .map(|_| Shape::Pointer)
     }
 
-    pub(in crate::app) fn refresh_details_cursor(&mut self, event: Option<PointerEvent>) {
-        if matches!(event, Some(PointerEvent::Leave)) {
-            self.input.details_cursor = None;
-            return;
-        }
-
-        if self.seat.pointer_focus() != Some(Role::Main) {
-            return;
-        }
-
-        let (x, y) = self.seat.position();
-        let shape = self.details_cursor(x, y);
-
-        let entering = matches!(event, Some(PointerEvent::Enter { .. }));
-
-        if shape != self.input.details_cursor || (entering && shape.is_some()) {
-            self.input.details_cursor = shape;
-            let shape = shape.unwrap_or(Shape::Default);
-            self.seat.set_pointer_cursor(
-                self.window.cursor_shapes.as_ref(),
-                &self.window.shell.queue,
-                shape,
-            );
-            self.trace
-                .emit(format_args!("files-details-cursor {shape:?}"));
-        }
-    }
-
     pub(in crate::app) fn cancel_details_gesture(&mut self) {
         if self.input.details_gesture.is_some() {
             self.input.details_gesture = Some(Gesture::Cancelled);
         }
-
-        self.refresh_details_cursor(None);
     }
 
     pub(super) fn details_pointer(&mut self, event: PointerEvent) -> bool {

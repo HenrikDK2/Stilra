@@ -1,6 +1,6 @@
 //! Account transition timing and the greeter's system motion preference.
 
-use std::{fs, time::Duration};
+use std::time::Duration;
 
 /// Account row position and frame scheduling for one paint.
 ///
@@ -35,9 +35,13 @@ pub struct AccountMotion {
 }
 
 impl AccountMotion {
+    pub fn enabled(&self) -> bool {
+        self.duration != 0
+    }
+
     pub fn new(target: usize) -> Self {
         Self {
-            duration: duration(),
+            duration: crate::animations::duration(Duration::from_millis(220)),
             origin: target as f32,
             target,
             started: 0,
@@ -77,41 +81,5 @@ impl AccountMotion {
         let eased = progress * progress * (3.0 - 2.0 * progress);
 
         (self.origin + (target - self.origin) * eased, true)
-    }
-}
-
-fn duration() -> u64 {
-    if std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
-        return 0;
-    }
-
-    let system = fs::read_to_string("/etc/stilra/config").unwrap_or_default();
-    let defaults = std::env::var_os("STILRA_DEFAULT_CONFIG")
-        .and_then(|path| fs::read_to_string(path).ok())
-        .unwrap_or_default();
-    let mut enabled = true;
-    let mut speed = 1.0;
-
-    for (key, value) in stilra_config::block_settings(&defaults, "animations")
-        .chain(stilra_config::block_settings(&system, "animations"))
-    {
-        match (key, value) {
-            ("enabled", "no") => enabled = false,
-            ("enabled", "yes") => enabled = true,
-            ("speed", value) => {
-                if let Ok(multiplier) = value.parse::<f32>()
-                    && (0.1..=10.0).contains(&multiplier)
-                {
-                    speed = multiplier;
-                }
-            }
-            _ => {}
-        }
-    }
-
-    if enabled {
-        Duration::from_millis(220).div_f32(speed).as_nanos() as u64
-    } else {
-        0
     }
 }

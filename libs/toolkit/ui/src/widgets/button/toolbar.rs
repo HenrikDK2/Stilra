@@ -13,6 +13,15 @@ fn caption_width(text: &mut Text, label: &str, scale: Scale) -> i32 {
 }
 
 impl<'a> Button<'a> {
+    /// Set the sampled tint for a single action, including its exit transition.
+    /// ```
+    /// use stilra_ui::{Rect, widgets::Button};
+    /// let button = Button::new(Rect::new(0, 0, 80, 32), "Open").pointer_tint(0.65);
+    /// ```
+    pub fn pointer_tint(self, amount: f32) -> Self {
+        self.toolbar_feedback(amount, 0.0)
+    }
+
     /// Natural width of a labeled toolbar icon, including equal side insets.
     pub fn toolbar_icon_width(text: &mut Text, label: &str) -> i32 {
         TOOL_ICON + CAPTION_GAP + caption_width(text, label, Scale::ONE) + 2 * CAPTION_INSET

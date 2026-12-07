@@ -140,6 +140,7 @@ impl Host {
 
         self.consent = Some(super::host::ActiveConsent {
             consent: Consent::new(request.exe, request.app_id, kind, request.label),
+            motion: stilra_app::pointer::Motion::new(),
             object: request.object,
             surface,
         });

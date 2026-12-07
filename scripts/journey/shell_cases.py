@@ -9,6 +9,7 @@ from contextlib import ExitStack, closing, contextmanager
 from apps import application
 from input_devices import EV_KEY, KEY_A, Fake
 from lock_policy import check_fingerprint, helper_for
+from pointer_feedback import check_power_menu_feedback
 from session_io import log_lines
 from visuals import TIMEOUT_SCALE, first_map, wm_event
 
@@ -238,6 +239,7 @@ def osd(desktop):
         desktop.step("open and cancel power menu")
         desktop.key("Super+Escape")
         changed(desktop, CENTER, base.crop(*CENTER))
+        check_power_menu_feedback(desktop)
         desktop.key("Escape")
         desktop.golden(CENTER, base.crop(*CENTER), tolerance=2)
 

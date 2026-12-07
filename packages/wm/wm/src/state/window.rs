@@ -174,8 +174,8 @@ impl State {
             self.demand_focus = None;
         }
 
-        if minimized && self.drag.is_some_and(|drag| drag.id == id) {
-            self.drag = None;
+        if minimized {
+            self.cancel_window_drag(id);
         }
 
         self.arrange();

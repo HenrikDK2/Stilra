@@ -23,7 +23,7 @@ impl ClipboardClient for State {
     }
 }
 
-fn editable(prompt: &Prompt) -> bool {
+pub(super) fn editable(prompt: &Prompt) -> bool {
     use panel_system::bluetooth::PairingPrompt;
     !matches!(
         prompt,

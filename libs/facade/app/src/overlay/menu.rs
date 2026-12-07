@@ -1,7 +1,27 @@
 use super::{ControlFlow, Input, Overlay, Result, Role, Size, WindowDialog};
 use crate::{text_field::Credential, ui::TextEdit};
+use stilra_ui::interact::{PointerFeedback, PointerHit};
+
+mod pointer;
 
 type ActiveField<'a> = (&'a mut TextEdit<Credential>, bool, bool);
+
+/// Shared menu feedback sampled at the frame's presentation time.
+/// ```
+/// use stilra_app::overlay::PointerPaint;
+/// let tint = |sample: PointerPaint<'_>| sample.amount(0);
+/// ```
+#[derive(Clone, Copy)]
+pub struct PointerPaint<'a> {
+    feedback: &'a PointerFeedback<usize>,
+    now: u64,
+}
+
+impl PointerPaint<'_> {
+    pub fn amount(self, action: usize) -> f32 {
+        self.feedback.amount(action, self.now)
+    }
+}
 
 impl Overlay {
     /// Configure a fullscreen keyboard menu with a transparent background.
@@ -87,9 +107,12 @@ impl<'a> Menu<'a> {
         self,
         model: &mut M,
         layout: impl Fn(Size) -> L,
-        input: impl FnMut(&mut M, Input, &L),
+        input: (
+            impl FnMut(&mut M, Input, &L),
+            impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
+        ),
         update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
-        mut paint: impl FnMut(&M, &mut stilra_ui::Brush, &L),
+        mut paint: impl FnMut(&M, &mut stilra_ui::Brush, &L, PointerPaint<'_>),
     ) -> Result<Option<u32>> {
         self.run_inner(
             model,
@@ -97,7 +120,7 @@ impl<'a> Menu<'a> {
             input,
             update,
             (
-                |model, brush, layout, _| paint(model, brush, layout),
+                |model, brush, layout, _, pointer| paint(model, brush, layout, pointer),
                 None::<fn(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
             ),
         )
@@ -109,10 +132,13 @@ impl<'a> Menu<'a> {
         self,
         model: &mut M,
         layout: impl Fn(Size) -> L,
-        input: impl FnMut(&mut M, Input, &L),
+        input: (
+            impl FnMut(&mut M, Input, &L),
+            impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
+        ),
         update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
         (paint, field): (
-            impl FnMut(&M, &mut stilra_ui::Brush, &L, bool),
+            impl FnMut(&M, &mut stilra_ui::Brush, &L, bool, PointerPaint<'_>),
             impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>,
         ),
     ) -> Result<Option<u32>> {
@@ -144,10 +170,13 @@ impl<'a> Menu<'a> {
         self,
         model: &mut M,
         layout: impl Fn(Size) -> L,
-        mut input: impl FnMut(&mut M, Input, &L),
+        (mut input, hit): (
+            impl FnMut(&mut M, Input, &L),
+            impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
+        ),
         mut update: impl FnMut(&mut M) -> ControlFlow<(), bool>,
         (mut paint, mut field): (
-            impl FnMut(&M, &mut stilra_ui::Brush, &L, bool),
+            impl FnMut(&M, &mut stilra_ui::Brush, &L, bool, PointerPaint<'_>),
             Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_>>>,
         ),
     ) -> Result<Option<u32>> {
@@ -166,34 +195,36 @@ impl<'a> Menu<'a> {
         let pid = session.compositor_pid;
         let mut text = stilra_ui::Text::from_look(&look);
         let mut had_focus = false;
+        let mut feedback = PointerFeedback::default();
         session.run(|window| {
             let layout = layout(window.size());
             let mut field_changed = false;
 
             for slot in &mut window.input {
-                let event = stilra_sys::secret::take_input(
+                let mut event = stilra_sys::secret::take_input(
                     slot,
                     Input::Pointer(stilra_wlclient::PointerEvent::Leave),
                 );
 
-                if let Some((edit, editing, export)) =
-                    field.as_mut().and_then(|field| field(model, Some(event)))
+                if let Input::Pointer(event) = &mut event
+                    && pointer::route(event, &mut feedback, &mut field_changed, |x, y| {
+                        let dragging =
+                            pointer::dragging(field.as_mut().and_then(|field| field(model, None)));
+                        pointer::hit(dragging, || hit(model, &layout, x, y))
+                    })
                 {
-                    let handled = match event {
-                        Input::Key(key) if editing => match &mut window.clipboard {
-                            Some(clipboard) => clipboard.key(
-                                &window.queue,
-                                window.seat.serial(),
-                                edit,
-                                key,
-                                export,
-                            ),
-                            None => false,
-                        },
-                        Input::Key(_) => false,
-                        Input::Pointer(event) => crate::text_field::pointer(edit, &mut text, event),
-                    };
+                    continue;
+                }
 
+                if let Some(field) = field.as_mut().and_then(|field| field(model, Some(event))) {
+                    let (handled, editing) = edit_event(
+                        field,
+                        &mut window.clipboard,
+                        &window.queue,
+                        window.seat.serial(),
+                        &mut text,
+                        event,
+                    );
                     field_changed |= handled;
 
                     if handled && editing {
@@ -224,6 +255,12 @@ impl<'a> Menu<'a> {
             };
 
             let now = stilra_wlclient::monotonic_ns();
+            let dragging = pointer::dragging(field.as_mut().and_then(|field| field(model, None)));
+            let (pointer_changed, pointer_sample) =
+                pointer::refresh(window, &mut feedback, now, dragging, |x, y| {
+                    hit(model, &layout, x, y)
+                });
+
             let (deadline, damage) = field
                 .as_mut()
                 .and_then(|field| field(model, None))
@@ -231,7 +268,7 @@ impl<'a> Menu<'a> {
                     crate::text_field::advance(edit, focused && editing, now)
                 });
 
-            if dirty || field_changed || had_focus != focused {
+            if dirty || field_changed || pointer_changed || had_focus != focused {
                 window.invalidate();
             } else if let Some(rect) = damage
                 && let Some(view) = &mut window.view
@@ -242,16 +279,39 @@ impl<'a> Menu<'a> {
             had_focus = focused;
 
             let bounds = self.bounds.map(|bounds| bounds(window.size()));
-            window.draw_region(bounds, |painter, _| {
+            window.draw_region(bounds, Some((&feedback, now)), |painter, _| {
                 paint(
                     model,
                     &mut painter.widgets(&mut text, &look.theme),
                     &layout,
                     focused,
+                    PointerPaint {
+                        feedback: &feedback,
+                        now: pointer_sample,
+                    },
                 )
             })?;
             Ok(ControlFlow::Continue(deadline))
         })?;
         Ok(pid)
     }
+}
+
+fn edit_event(
+    (edit, editing, export): ActiveField<'_>,
+    clipboard: &mut Option<crate::text_field::Clipboard>,
+    queue: &stilra_wlclient::wayland_client::QueueHandle<Overlay>,
+    serial: u32,
+    text: &mut stilra_ui::Text,
+    event: Input,
+) -> (bool, bool) {
+    let handled = match event {
+        Input::Key(key) if editing => clipboard
+            .as_mut()
+            .is_some_and(|clipboard| clipboard.key(queue, serial, edit, key, export)),
+        Input::Key(_) => false,
+        Input::Pointer(event) => crate::text_field::pointer(edit, text, event),
+    };
+
+    (handled, editing)
 }

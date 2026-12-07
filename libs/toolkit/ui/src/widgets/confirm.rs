@@ -177,6 +177,27 @@ impl ConfirmDialog {
         labels: [&str; 2],
         hover: Option<Decision>,
     ) {
+        self.paint_buttons(brush, footer, labels, hover, None);
+    }
+
+    pub fn paint_feedback(
+        self,
+        brush: &mut Brush,
+        footer: Rect,
+        labels: [&str; 2],
+        tint: [f32; 2],
+    ) {
+        self.paint_buttons(brush, footer, labels, None, Some(tint));
+    }
+
+    fn paint_buttons(
+        self,
+        brush: &mut Brush,
+        footer: Rect,
+        labels: [&str; 2],
+        hover: Option<Decision>,
+        tint: Option<[f32; 2]>,
+    ) {
         let state = |choice| State {
             focus: self.focus == choice,
             hover: hover == Some(choice),
@@ -195,6 +216,14 @@ impl ConfirmDialog {
             accept.destructive()
         } else {
             accept.primary()
+        };
+
+        let (cancel, accept) = match tint {
+            Some([cancel_tint, accept_tint]) => (
+                cancel.pointer_tint(cancel_tint),
+                accept.pointer_tint(accept_tint),
+            ),
+            None => (cancel, accept),
         };
 
         cancel.paint(brush, state(Decision::Cancel));

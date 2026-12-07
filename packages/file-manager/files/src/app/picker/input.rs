@@ -1,6 +1,38 @@
-use super::{App, Kind, Mode, Path, PathBuf};
+use super::{App, Kind, Mode, Path, PathBuf, Target};
 
 impl App {
+    pub(in crate::app) fn picker_pointer_target(&self, x: i32, y: i32) -> Option<Option<Target>> {
+        let picker = self.picker.as_ref()?;
+
+        if let Some(save) = picker.save.as_ref().filter(|save| save.replacing()) {
+            return Some(save.replace_button(x, y).map(Target::Replace));
+        }
+
+        if let Some((area, dropdown)) = picker.dropdown {
+            if let Some(focus) = picker.menu {
+                return Some(
+                    dropdown
+                        .options(focus)
+                        .find(|(_, row)| row.contains(x, y))
+                        .map(|(index, _)| Target::Option(index)),
+                );
+            }
+
+            if area.contains(x, y) {
+                return Some(Some(Target::Filter));
+            }
+        }
+
+        self.layout.footer.contains(x, y).then(|| {
+            picker
+                .buttons
+                .iter()
+                .position(|button| button.contains(x, y))
+                .filter(|&index| index == 0 || self.picker_enabled())
+                .map(Target::Footer)
+        })
+    }
+
     pub(in crate::app) fn picker_enabled(&self) -> bool {
         self.picker.as_ref().is_some_and(|picker| {
             if let Some(save) = &picker.save {

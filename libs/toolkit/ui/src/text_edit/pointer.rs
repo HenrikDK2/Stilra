@@ -38,6 +38,21 @@ pub(super) struct PointerState {
 }
 
 impl<B: TextStorage> TextEdit<B> {
+    /// An active selection drag keeps the text cursor across neighboring controls.
+    pub fn pointer_dragging(&self) -> bool {
+        self.pointer.dragging
+    }
+
+    /// Whether this point is inside the field or a text selection is being dragged.
+    pub fn pointer_over(&self, x: i32, y: i32) -> bool {
+        self.pointer.dragging
+            || self
+                .pointer
+                .layout
+                .get()
+                .is_some_and(|(bounds, _)| bounds.contains(x, y))
+    }
+
     pub fn pointer(&mut self, text: &mut Text, event: FieldPointer, now: u64) -> bool {
         let Some((bounds, content)) = self.pointer.layout.get() else {
             return false;

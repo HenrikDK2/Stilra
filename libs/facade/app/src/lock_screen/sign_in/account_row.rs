@@ -64,8 +64,19 @@ impl<'a> AccountRow<'a> {
             })
     }
 
-    pub(super) fn paint(&self, brush: &mut Brush, layout: &Layout) {
-        for (account, tile) in self.entries(layout) {
+    pub(super) fn paint(
+        &self,
+        brush: &mut Brush,
+        layout: &Layout,
+        pointer: Option<super::PointerPaint<'_>>,
+    ) {
+        for (index, (account, tile)) in
+            Self::visible(self.position, self.count).zip(self.entries(layout))
+        {
+            let amount =
+                super::PointerPaint::amount(pointer, super::PointerTarget::Carousel(index));
+            brush.tint(tile.name, layout.px(8), brush.theme.hover, amount);
+
             if account.picture.is_none() {
                 paint_placeholder(brush, tile.avatar, tile.opacity);
             }

@@ -46,6 +46,8 @@ pub struct OutputName {
 
 #[derive(Default)]
 pub struct Globals {
+    pub cursor_shapes:
+        Option<stilra_wlclient::cursor_shapes::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
     pub compositor: Option<WlCompositor>,
     pub shm: Option<WlShm>,
     pub shell: Option<ZwlrLayerShellV1>,
@@ -103,6 +105,9 @@ impl Dispatch<WlRegistry, ()> for State {
         let globals = &mut state.globals;
 
         match interface.as_str() {
+            "wp_cursor_shape_manager_v1" => {
+                globals.cursor_shapes = Some(registry.bind(name, 1, queue, ()))
+            }
             "wl_compositor" => {
                 globals.compositor = Some(registry.bind(name, version.min(6), queue, ()))
             }

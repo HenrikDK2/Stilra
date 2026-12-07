@@ -4,6 +4,7 @@ mod accounts;
 mod auth;
 mod choices;
 mod input;
+mod pointer;
 mod remember;
 mod view;
 
@@ -40,6 +41,7 @@ enum Stage {
 struct App {
     screens: LockViews<Self, Screen>,
     seat: Seat<OutputId>,
+    pointer: pointer::Feedback,
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     clipboard: Option<Clipboard>,
     stage: Stage,
@@ -271,6 +273,7 @@ fn run() -> Result<i32> {
     let mut app = App {
         screens,
         seat,
+        pointer: pointer::Feedback::new(&globals, &queue),
         queue,
         clipboard,
         stage: Stage::Locking,

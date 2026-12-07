@@ -11,6 +11,7 @@ use super::{
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB};
 use stilra_ui::{
     Rect,
+    interact::PointerFeedback,
     text::Style,
     widgets::{ConfirmDialog, Decision, DialogCard},
 };
@@ -34,7 +35,8 @@ pub(super) struct AccessDialog {
     pub request: AccessRequest,
     pub surface: Surface,
     pub confirm: ConfirmDialog,
-    pub hover: Option<Decision>,
+    pub feedback: PointerFeedback<Decision>,
+    pub motion: stilra_app::pointer::Motion,
 }
 
 impl AccessDialog {
@@ -63,28 +65,17 @@ impl AccessDialog {
         let size = self.surface.size();
         let footer = Self::footer(Self::card(size.width as i32, size.height as i32));
 
-        match event {
-            Pointer::Move(x, y) => {
-                let hover = self.confirm.hit(x, y, footer);
-                let redraw = self.hover != hover;
-                self.hover = hover;
-                (redraw, None)
-            }
-            Pointer::Down(x, y) => (
-                false,
-                self.confirm
-                    .hit(x, y, footer)
-                    .and_then(|choice| self.confirm.choose(choice)),
-            ),
-            Pointer::Leave => (self.hover.take().is_some(), None),
-            _ => (false, None),
-        }
+        event.feedback(&mut self.feedback, |x, y| {
+            self.confirm
+                .hit(x, y, footer)
+                .and_then(|choice| self.confirm.choose(choice))
+        })
     }
 
     pub fn paint(
         request: &AccessRequest,
         confirm: &ConfirmDialog,
-        hover: Option<Decision>,
+        tint: [f32; 2],
         painter: &mut Painter<'_>,
         width: i32,
         height: i32,
@@ -113,11 +104,11 @@ impl AccessDialog {
             3,
             painter.theme.text2,
         );
-        confirm.paint(
+        confirm.paint_feedback(
             &mut painter.brush(),
             Self::footer(card),
             [&request.deny, &request.grant],
-            hover,
+            tint,
         );
     }
 }
@@ -171,7 +162,8 @@ impl Host {
                 request,
                 surface,
                 confirm: ConfirmDialog::new(),
-                hover: None,
+                feedback: PointerFeedback::default(),
+                motion: stilra_app::pointer::Motion::new(),
             });
             let _ = link.connection.flush();
             break;

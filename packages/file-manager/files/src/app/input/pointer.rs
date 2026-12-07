@@ -10,6 +10,7 @@ const DOUBLE_CLICK_NS: u64 = 400_000_000;
 impl App {
     pub fn pointer(&mut self, event: PointerEvent) {
         if self.details_pointer(event) {
+            self.update_main_feedback(event);
             return;
         }
 
@@ -17,6 +18,17 @@ impl App {
             && matches!(event, PointerEvent::Button { pressed: true, .. })
         {
             self.hide_menu();
+        }
+
+        let (consumed, activated) = self.update_main_feedback(event);
+
+        if activated && let Some((x, y)) = event.position() {
+            self.click(BUTTON_LEFT, x as i32, y as i32);
+            self.refresh_main_feedback();
+        }
+
+        if consumed {
+            return;
         }
 
         if self.text_pointer(event) {
@@ -261,6 +273,10 @@ impl App {
         }
 
         let button = (0..6).find(|&index| self.layout.header_button(index).contains(x, y));
+
+        if button.is_some_and(|index| !self.header_button_enabled(index)) {
+            return;
+        }
 
         match button {
             Some(0) => self.relative_navigation(Direction::Back),

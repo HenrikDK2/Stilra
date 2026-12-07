@@ -22,6 +22,16 @@ impl Menu {
     /// Distance between the surface edge and its first menu row.
     pub const POPUP_ROW_INSET: i32 = INSET + SHADOW;
 
+    /// Paint a pointer-driven popup with a sampled row tint.
+    /// ```
+    /// use stilra_ui::widgets::Menu;
+    /// let mut menu = Menu::default();
+    /// menu.popup_tint(0, 0.65);
+    /// ```
+    pub fn popup_tint(&mut self, index: usize, amount: f32) {
+        self.popup_tint = Some((index, amount.clamp(0.0, 1.0)));
+    }
+
     /// Measure the widest row and the exact stack of rows and separators.
     pub fn popup_size<'a>(
         text: &mut Text,
@@ -202,12 +212,27 @@ impl Menu {
             y += ROW_HEIGHT;
 
             if row.intersects(inner) {
-                let selected = item.enabled && self.hover.or(focus) == Some(index);
+                let tint = if !item.enabled {
+                    0.0
+                } else if let Some(tint) = self.pointer_tint(index) {
+                    if self.hover.is_none() && focus == Some(index) {
+                        1.0
+                    } else {
+                        tint
+                    }
+                } else if let Some((hovered, amount)) = self.popup_tint {
+                    if hovered == index { amount } else { 0.0 }
+                } else if self.hover.or(focus) == Some(index) {
+                    1.0
+                } else {
+                    0.0
+                };
+
                 draw_row(
                     brush,
                     row,
                     item,
-                    selected,
+                    tint,
                     leading,
                     #[cfg(feature = "icons")]
                     icons.as_deref_mut(),
@@ -236,13 +261,11 @@ fn draw_row(
     brush: &mut Brush,
     row: Rect,
     item: PopupItem<'_>,
-    selected: bool,
+    tint: f32,
     leading: bool,
     #[cfg(feature = "icons")] icons: Option<&mut Icons>,
 ) {
-    if selected {
-        brush.painter.fill(row, 8, brush.theme.hover);
-    }
+    brush.tint(row, 8, brush.theme.hover, tint);
 
     let ink = if !item.enabled {
         brush.theme.text3

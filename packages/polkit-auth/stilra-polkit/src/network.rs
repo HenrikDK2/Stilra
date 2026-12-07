@@ -149,13 +149,6 @@ impl Dialog {
         self.edit_count() + usize::from(self.remember.is_some())
     }
 
-    fn complete(&self) -> bool {
-        self.identity
-            .as_ref()
-            .is_none_or(|edit| !edit.value().is_empty())
-            && self.fields.iter().all(|field| !field.value.is_empty())
-    }
-
     fn activate(&mut self, enter: bool) {
         let cancel = self.cancel_index();
 
@@ -246,7 +239,10 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog, vpn: bool) -> io::
     let result = menu.wake_on(readiness.as_fd()).run_edit(
         &mut dialog,
         |size| size,
-        |dialog, input, _| dialog.input(input),
+        (
+            |dialog: &mut Dialog, input, _| dialog.input(input),
+            Dialog::hit,
+        ),
         |dialog| {
             event = (|| {
                 if !agent.dispatch(false)? {
@@ -291,7 +287,7 @@ fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog, vpn: bool) -> io::
             ControlFlow::Break(())
         },
         (
-            |dialog, brush, size, focused| dialog.paint(brush, *size, focused),
+            |dialog, brush, size, focused, pointer| dialog.paint(brush, *size, focused, pointer),
             Dialog::overlay_field,
         ),
     );

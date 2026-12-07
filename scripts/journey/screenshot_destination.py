@@ -14,7 +14,7 @@ from visuals import config_edit, deadline
 
 @contextmanager
 def screenshot_process(desktop, *, files=True):
-    env = desktop.env | {"WM_FILES_TRACE": "1"}
+    env = desktop.env | {"WM_FILES_TRACE": "1", "WM_TEST_ANIMATIONS": "on"}
     binary = shutil.which("screenshot", path=env["PATH"])
     assert binary is not None
 
@@ -23,7 +23,7 @@ def screenshot_process(desktop, *, files=True):
         empty_path.mkdir(exist_ok=True)
         env["PATH"] = str(empty_path)
 
-    direct = "\napp screenshot {\n share-direct = allow\n}\n"
+    direct = "\napp screenshot {\n share-direct = allow\n}\napp grim {\n share-direct = allow\n}\n"
 
     with ExitStack() as stack:
         stack.enter_context(config_edit(desktop, lambda config: config + direct))

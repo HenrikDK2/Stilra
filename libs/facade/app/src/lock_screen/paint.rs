@@ -110,6 +110,7 @@ impl Painting {
                 shake: view.shake,
                 focus: Control::Answer,
                 field_focused: view.focused,
+                pointer: None,
                 enabled: if view.focused {
                     &[Control::Answer]
                 } else {

@@ -9,11 +9,13 @@ mod account_row;
 mod accounts;
 mod layout;
 mod motion;
+mod pointer;
 mod screen;
 pub use account_row::{Account, AccountRow};
 pub use accounts::{AccountAction, AccountsMenu};
 pub use layout::{Answer, Control, Layout};
 pub use motion::{AccountFrame, AccountMotion};
+pub use pointer::{PointerPaint, PointerTarget};
 pub use screen::{Screen, Surface};
 
 /// Content for the sign-in panel. The caller owns focus and authentication.
@@ -39,6 +41,16 @@ pub struct View<'a> {
     pub focus: Control,
     pub field_focused: bool,
     pub enabled: &'a [Control],
+    pub pointer: Option<PointerPaint<'a>>,
+}
+
+impl View<'_> {
+    fn tint(&self, brush: &mut Brush, bounds: Rect, radius: i32, control: Control) {
+        if self.enabled.contains(&control) {
+            let amount = PointerPaint::amount(self.pointer, PointerTarget::Control(control));
+            brush.tint(bounds, radius, brush.theme.hover, amount);
+        }
+    }
 }
 
 impl Painting {
@@ -72,10 +84,10 @@ impl Painting {
                 paint_clock(brush, layout, view);
 
                 if let Some(accounts) = &view.accounts {
-                    accounts.paint(brush, layout, view.field_focused);
+                    accounts.paint(brush, layout, view.field_focused, view.pointer);
                 } else {
                     if let Some(row) = &view.row {
-                        row.paint(brush, layout);
+                        row.paint(brush, layout, view.pointer);
                     } else {
                         paint_identity(brush, layout, view);
                     }
@@ -183,6 +195,7 @@ fn paint_answer(brush: &mut Brush, layout: &Layout, view: &View) {
     if submit_visible {
         let radius = layout.px(7);
         tile(brush, submit, radius, theme.hover);
+        view.tint(brush, submit, radius, Control::Submit);
         brush.painter.glyph(
             0,
             IconKind::ChevronRight,
@@ -234,6 +247,7 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
         && view.accounts.is_none()
     {
         brush.prefiltered_glass(layout.user, radius, theme.glass, true);
+        view.tint(brush, layout.user, radius, Control::User);
         brush.caption(text, label, layout.user, theme.text1);
 
         if view.focus == Control::User && view.enabled.contains(&Control::User) {
@@ -243,6 +257,7 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
 
     let session = layout.session;
     brush.prefiltered_glass(session, radius, theme.glass, true);
+    view.tint(brush, session, radius, Control::Session);
     let arrow = session.place(session.height, session.height, 1.0, 0.5);
     let text = Rect::from_edges(
         session.x + layout.px(11),
@@ -267,6 +282,8 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
                 brush.painter.fill(row, layout.px(10), theme.hover);
             }
 
+            let amount = PointerPaint::amount(view.pointer, PointerTarget::Session(index));
+            brush.tint(row, layout.px(10), theme.hover, amount);
             brush.label_left(&view.sessions[index], label, row.inset(7), theme.text1);
         }
     }
@@ -290,6 +307,7 @@ fn paint_power(brush: &mut Brush, layout: &Layout, view: &View) {
         let ink = if enabled { theme.text1 } else { theme.text3 };
         let radius = layout.px(11);
         brush.prefiltered_glass(bounds, radius, theme.glass, true);
+        view.tint(brush, bounds, radius, control);
         brush
             .painter
             .glyph(2 + control as usize, glyph, bounds, layout.px(21), ink);

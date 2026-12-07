@@ -16,6 +16,14 @@ use super::{App, layout::Layout};
 mod input;
 mod save;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Target {
+    Footer(usize),
+    Filter,
+    Option(usize),
+    Replace(usize),
+}
+
 pub(super) struct Picker {
     request: PickerRequest,
     mime: Option<MimeGlobs>,
@@ -86,7 +94,13 @@ impl Picker {
             || (kind == Kind::File && !self.mode().directories_only() && self.accepts(name))
     }
 
-    pub fn paint(&mut self, brush: &mut Brush, layout: Layout, enabled: bool, pointer: (i32, i32)) {
+    pub fn paint(
+        &mut self,
+        brush: &mut Brush,
+        layout: Layout,
+        enabled: bool,
+        tint: impl Fn(Target) -> f32,
+    ) {
         let footer = layout.footer;
         brush.painter.line(
             Rect::new(footer.x, footer.y, footer.width, 1),
@@ -106,6 +120,7 @@ impl Picker {
         self.buttons = DialogActions::new(self.mode().label())
             .enabled(enabled)
             .focus(self.focus.checked_sub(2))
+            .pointer_tint([tint(Target::Footer(0)), tint(Target::Footer(1))])
             .paint(brush, row);
         if self.request.types.is_empty() {
             return;
@@ -119,38 +134,40 @@ impl Picker {
         let width = width.min((right - row.x).max(0));
         let area = Rect::new(right - width, row.y, width, row.height);
         let dropdown = Dropdown::new(area, self.request.types.len() + 1).in_menu(layout.full);
-        dropdown.paint(
+        dropdown.paint_feedback(
             brush,
             self.label(self.filter),
             State {
-                hover: area.contains(pointer.0, pointer.1),
                 selected: self.menu.is_some(),
                 focus: self.focus == 1,
                 ..State::default()
             },
+            Some(tint(Target::Filter)),
         );
 
         if let Some(focus) = self.menu {
-            dropdown.paint_menu(
+            dropdown.paint_menu_feedback(
                 brush,
                 focus,
                 |index| State {
                     focus: focus == index,
-                    hover: dropdown.options(focus).any(|(option, area)| {
-                        option == index && area.contains(pointer.0, pointer.1)
-                    }),
                     ..State::default()
                 },
                 |index| self.label(index),
+                |index| Some(tint(Target::Option(index))),
             );
         }
 
         self.dropdown = Some((area, dropdown));
     }
 
-    pub fn paint_modal(&mut self, brush: &mut Brush, bounds: Rect) {
+    pub fn paint_modal(&mut self, brush: &mut Brush, bounds: Rect, tint: impl Fn(Target) -> f32) {
         if let Some(save) = &mut self.save {
-            save.paint_replace(brush, bounds);
+            save.paint_replace(
+                brush,
+                bounds,
+                [tint(Target::Replace(0)), tint(Target::Replace(1))],
+            );
         }
     }
 }

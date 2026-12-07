@@ -11,14 +11,23 @@ use stilra_share_protocol::thumbnail::Thumbnail;
 
 use stilra_ui::{
     grid::Step,
+    interact::PointerFeedback,
     widgets::{Brush, WindowPreviews},
 };
 
-use stilra_wlclient::Output;
+use stilra_wlclient::{Output, monotonic_ns};
 use wayland_client::{Proxy, QueueHandle};
 
 #[path = "previews/events.rs"]
 mod events;
+#[path = "previews/input.rs"]
+mod input;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    Window(usize, u32, bool),
+    Scrollbar,
+}
 
 pub struct Previews {
     app: String,
@@ -28,6 +37,7 @@ pub struct Previews {
     layout: WindowPreviews,
     selected: Option<usize>,
     pointer: Option<(i32, i32)>,
+    pub(crate) feedback: PointerFeedback<Target>,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
     pub(crate) dismiss_at: Option<u64>,
 }
@@ -43,6 +53,7 @@ impl Previews {
             layout,
             selected: None,
             pointer: None,
+            feedback: PointerFeedback::default(),
             dismiss_at: None,
         }
     }
@@ -99,6 +110,8 @@ impl Previews {
         if let Some(index) = self.selected {
             self.layout.reveal(index);
         }
+
+        self.feedback.track(self.target(), monotonic_ns());
     }
 
     fn select(&mut self, step: Step) {
@@ -110,9 +123,17 @@ impl Previews {
         self.layout.reveal(index);
     }
 
-    fn hover(&self) -> Option<(usize, bool)> {
-        let (x, y) = self.pointer.filter(|_| self.selected.is_none())?;
-        self.layout.hit(x, y)
+    fn target(&self) -> Option<Target> {
+        let (x, y) = self.pointer?;
+
+        if self.layout.scrollbar_hit(x, y) {
+            return Some(Target::Scrollbar);
+        }
+
+        let (index, close) = self.layout.hit(x, y)?;
+        let handle = self.windows.get(index)?.handle.as_ref()?;
+
+        Some(Target::Window(index, handle.id().protocol_id(), close))
     }
 
     fn action(&self, desktop: &Desktop, index: usize, close: bool) -> bool {
@@ -133,9 +154,8 @@ impl Previews {
         }
     }
 
-    pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons) {
+    pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons, now: u64) {
         self.layout.paint(brush);
-        let hover = self.hover();
 
         for index in self.layout.visible() {
             let window = &self.windows[index];
@@ -150,15 +170,29 @@ impl Previews {
             } else {
                 &window.title
             };
-            let hover = hover
-                .filter(|(pointed, _)| *pointed == index)
-                .map(|(_, close)| close);
+            let (hover, tint) = window
+                .handle
+                .as_ref()
+                .map_or((false, (0.0, 0.0)), |handle| {
+                    let id = handle.id().protocol_id();
+                    let card = Target::Window(index, id, false);
+                    let close = Target::Window(index, id, true);
+                    let hover = self
+                        .feedback
+                        .hovered()
+                        .is_some_and(|hit| hit == card || hit == close);
+                    let close_tint = self.feedback.amount(close, now);
+                    (
+                        hover,
+                        (self.feedback.amount(card, now).max(close_tint), close_tint),
+                    )
+                });
             self.layout.paint_card(
                 brush,
                 (icons, &self.app),
                 title,
                 image,
-                (index, hover, self.selected == Some(index)),
+                (index, hover, self.selected == Some(index), tint),
             );
         }
     }
@@ -236,103 +270,5 @@ impl Screen {
         {
             popup.dirty = true;
         }
-    }
-
-    pub fn preview_pointer(
-        &mut self,
-        event: stilra_wlclient::PointerEvent,
-        desktop: &Desktop,
-    ) -> bool {
-        use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
-        let Some((previews, _)) = self
-            .previews
-            .as_mut()
-            .zip(self.popup.as_ref())
-            .filter(|(_, popup)| matches!(popup.detail, Detail::Previews(_)))
-        else {
-            return false;
-        };
-
-        let changed = match event {
-            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                let old = previews.hover();
-                previews.pointer = Some((x.floor() as i32, y.floor() as i32));
-                let selected = previews.selected.take().is_some();
-                old != previews.hover() || selected
-            }
-            PointerEvent::Leave => {
-                let hover = previews.hover().is_some();
-                previews.pointer = None;
-                hover
-            }
-            PointerEvent::Button {
-                button: BUTTON_LEFT,
-                pressed: true,
-                x,
-                y,
-            } => {
-                let (x, y) = (x.floor() as i32, y.floor() as i32);
-
-                if let Some((index, close)) = previews.layout.hit(x, y)
-                    && previews.action(desktop, index, close)
-                {
-                    self.tip_hovered(None);
-                    return true;
-                }
-
-                if previews.layout.seek(x, y) {
-                    previews.selected = None;
-                    true
-                } else {
-                    false
-                }
-            }
-            PointerEvent::Scroll { vertical } if vertical != 0. => {
-                let selected = previews.selected.take().is_some();
-                previews.layout.scroll_rows(vertical.signum() as i32) || selected
-            }
-            _ => false,
-        };
-
-        if changed {
-            self.dirty_previews();
-        }
-
-        true
-    }
-
-    pub fn preview_key(&mut self, key: u32, desktop: &Desktop) -> bool {
-        use crate::input::keyboard::{
-            KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP,
-        };
-
-        let Some(previews) = self.previews.as_mut() else {
-            return false;
-        };
-
-        match key {
-            KEY_ESCAPE => self.tip_hovered(None),
-            KEY_LEFT | KEY_UP | KEY_RIGHT | KEY_DOWN => {
-                previews.select(match key {
-                    KEY_LEFT => Step::Left,
-                    KEY_RIGHT => Step::Right,
-                    KEY_UP => Step::Up,
-                    _ => Step::Down,
-                });
-                self.dirty_previews();
-            }
-            KEY_ENTER => {
-                let index = previews
-                    .selected
-                    .unwrap_or_else(|| previews.layout.visible().start);
-
-                if previews.action(desktop, index, false) {
-                    self.tip_hovered(None);
-                }
-            }
-            _ => return false,
-        }
-
-        true
     }
 }

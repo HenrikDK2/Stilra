@@ -14,7 +14,38 @@ use super::{
     toolbar::{Action, COLORS, OptionsMenu, Toolbar},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Hit {
+    Toolbar(Action),
+    SaveAsMenu,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) enum Press {
+    #[default]
+    None,
+    Action(u32, Hit),
+    Cancelled,
+}
+
+impl Press {
+    pub fn target(self) -> Option<(u32, Hit)> {
+        match self {
+            Self::Action(output, hit) => Some((output, hit)),
+            _ => None,
+        }
+    }
+}
+
 impl Editor {
+    fn context_hit(&self, id: u32, point: Point) -> bool {
+        self.context.is_some_and(|(output, area)| {
+            let mut menu = Menu::default();
+            menu.hover_popup(area, Some(point), 1, |_| SAVE_AS);
+            output == id && menu.hovered_action().is_some()
+        })
+    }
+
     fn action_enabled(&self, id: u32, action: Action) -> bool {
         let history = self
             .selection
@@ -76,13 +107,13 @@ impl Editor {
         };
 
         self.pointer = Some((id, point));
+        self.pressed = Press::None;
 
-        if let Some((output, menu)) = self.context.take() {
-            let mut view = Menu::default();
-            view.hover_popup(menu, Some(point), 1, |_| SAVE_AS);
-
-            if output == id && view.hovered_action().is_some() {
-                self.action(Action::SaveAs);
+        if self.context.is_some() {
+            if self.context_hit(id, point) {
+                self.pressed = Press::Action(id, Hit::SaveAsMenu);
+            } else {
+                self.context = None;
             }
 
             return;
@@ -98,7 +129,7 @@ impl Editor {
 
         if let Some((_, action)) = toolbar.hit(point) {
             if self.action_enabled(id, action) {
-                self.pressed = Some((id, action));
+                self.pressed = Press::Action(id, Hit::Toolbar(action));
             }
 
             return;
@@ -199,15 +230,21 @@ impl Editor {
     }
 
     fn release(&mut self, id: u32, point: Point) {
-        if let Some((output, action)) = self.pressed.take() {
-            if output == id
-                && self.action_enabled(id, action)
-                && self
-                    .toolbar(id)
-                    .and_then(|toolbar| toolbar.hit(point))
-                    .is_some_and(|(_, hit)| hit == action)
-            {
-                self.action(action);
+        let press = std::mem::take(&mut self.pressed);
+
+        if matches!(press, Press::Cancelled) {
+            return;
+        }
+
+        if let Some(press) = press.target() {
+            if self.action_target(id, point) == Some(press) {
+                match press.1 {
+                    Hit::Toolbar(action) => self.action(action),
+                    Hit::SaveAsMenu => {
+                        self.context = None;
+                        self.action(Action::SaveAs);
+                    }
+                }
             }
 
             return;

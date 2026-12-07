@@ -50,6 +50,8 @@ def inspect_menu(desktop, row, trace):
     desktop.pointer(f"move {x + 80} {y + 60}")
     hover = desktop.region(rect, lambda area: area.pixel(width - 28, 61) != CARD)
     assert hover.pixel(width - 28, 61) != ACCENT
+    desktop.pointer("button left down", f"move {x + 80} {y + 6}", "button left up")
+    desktop.region(rect, lambda area: area.pixel(width + 18, 74) == baseline.pixel(width + 18, 74))
     click(desktop, x + 80, y + 60)
     line = trace(b"files-menu-ready", b"child=true")
     height = round(int(line.split(b"height=")[1].split()[0]) * 1.15)

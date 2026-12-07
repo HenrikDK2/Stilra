@@ -3,13 +3,8 @@ use crate::{Rect, Rgba};
 use super::Brush;
 
 impl Brush<'_, '_> {
-    pub(in crate::widgets) fn tint(
-        &mut self,
-        area: Rect,
-        radius: i32,
-        mut color: Rgba,
-        amount: f32,
-    ) {
+    /// Paint a themed tint with a sampled pointer-feedback amount.
+    pub fn tint(&mut self, area: Rect, radius: i32, mut color: Rgba, amount: f32) {
         color.alpha = (f32::from(color.alpha) * amount) as u8;
 
         if color.alpha != 0 {

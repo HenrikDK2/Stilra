@@ -225,6 +225,10 @@ impl BindUi {
             .take(self.rows)
     }
 
+    pub fn pointer_over_action(&self) -> bool {
+        self.hover.is_some_and(|hit| hit != Hit::Search)
+    }
+
     pub fn pointer(
         &mut self,
         width: i32,

@@ -38,6 +38,9 @@ enum Stage {
 pub struct App {
     stage: Stage,
     seat: Seat<OutputId>,
+    cursor_shapes:
+        Option<stilra_wlclient::cursor_shapes::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+    text_cursor: bool,
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
@@ -246,6 +249,8 @@ pub fn run() -> Result<i32> {
     let mut app = App {
         stage: Stage::Locking,
         seat,
+        cursor_shapes: globals.try_bind(&queue, 1),
+        text_cursor: false,
         queue,
         clipboard,
         screens,

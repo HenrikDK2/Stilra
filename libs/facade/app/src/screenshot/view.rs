@@ -81,9 +81,9 @@ impl Editor {
             width: self.width,
             selection: self.selection.as_ref(),
             pointer: self.pointer,
-            pressed: self.pressed,
+            pressed: self.pressed.target(),
             feedback: &self.pointer_feedback,
-            now,
+            now: if self.animate_pointer { now } else { u64::MAX },
             target: self.target,
             controls: self.toolbar_controls(),
             mode_widths: self.mode_widths,
@@ -122,9 +122,10 @@ impl Editor {
                 if display.revision != self.revision || caret.is_some() || display.animated {
                     let size = view.size();
                     let scale = view.scale();
-                    let animated = self
-                        .pointer_feedback
-                        .moving(now, |(id, _)| id == output.id());
+                    let animated = self.animate_pointer
+                        && self
+                            .pointer_feedback
+                            .moving(now, |(id, _)| id == output.id());
                     let presented = view.paint(
                         |memory, _| {
                             display.pixels.resize(size.area(), 0);

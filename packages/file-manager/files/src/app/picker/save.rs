@@ -46,7 +46,7 @@ impl Save {
             .paint(brush, &self.name, self.focused);
     }
 
-    pub fn paint_replace(&mut self, brush: &mut Brush, bounds: Rect) {
+    pub fn paint_replace(&mut self, brush: &mut Brush, bounds: Rect, tint: [f32; 2]) {
         let Some(path) = self.replace.as_ref() else {
             return;
         };
@@ -62,6 +62,7 @@ impl Save {
         );
         self.buttons = DialogActions::new("Replace")
             .focus(Some(usize::from(self.replace_focused)))
+            .pointer_tint(tint)
             .paint(brush, dialog.footer());
     }
 
@@ -99,6 +100,10 @@ impl Save {
 
     pub fn replacing(&self) -> bool {
         self.replace.is_some()
+    }
+
+    pub fn replace_button(&self, x: i32, y: i32) -> Option<usize> {
+        self.buttons.iter().position(|button| button.contains(x, y))
     }
 
     pub fn replace_key(&mut self, event: KeyEvent) -> Option<PathBuf> {

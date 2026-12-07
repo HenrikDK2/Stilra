@@ -24,6 +24,8 @@ wayland_client::delegate_dispatch!(State:
 type DockLaunch = (String, u64, Option<PathBuf>);
 
 pub(crate) struct State {
+    pub(crate) cursor_shapes:
+        Option<stilra_wlclient::cursor_shapes::wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
     pub(crate) activation: Option<stilra_wlclient::activation::Activation<State>>,
     pub(crate) frost: Frost,
     pub(crate) desktop: desktop::Desktop,
@@ -68,6 +70,7 @@ impl State {
     ) -> Result<Self> {
         let compositor = globals.bind(queue, 4)?;
         let mut state = Self {
+            cursor_shapes: globals.try_bind(queue, 1),
             activation: stilra_wlclient::activation::Activation::bind(globals, queue),
             frost: Frost::bind(globals, &compositor, queue),
             desktop: Default::default(),

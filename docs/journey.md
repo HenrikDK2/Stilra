@@ -275,6 +275,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/compress-extract` | files-trash |
 | `files/flash` | files-trash |
 | `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
+| Files Open With menu row cancels on release in padding and still opens the submenu on an intact click | files-trash |
 | Files restart restores the clicked Grid view and both zoom levels. Sort and hidden files save. First write from a system default preserves unrelated lines and the system source. | files-trash |
 | Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
@@ -319,6 +320,7 @@ renderers must suppress the stripe energy inside each surface.
 | `osd/caps-lock-quiet-typing` | osd-power |
 | `osd/microphone-readback-pointer-focus-dismissal` | osd-power |
 | `osd/power` | osd-power |
+| Power menu row shows hover and cancels release below the row without opening confirmation | osd-power |
 | `osd/volume` | osd-power |
 | `panel/audio` | panel-dashboard |
 | `panel/battery` | panel-dashboard |
@@ -361,12 +363,14 @@ renderers must suppress the stripe energy inside each surface.
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` including one-click PNG export, blocked destination and retry | screenshot-region |
 | `screenshot/save-as` including Files handoff and process exit, cancel, parent navigation, and direct save with browsing disabled when Files is absent | screenshot-region |
+| Screenshot Save As hover and press pixels, pointing hand, drag-off cancellation and restored arrow at 1.15 | screenshot-region |
 | `screenshot/save-context-menu` | screenshot-region |
 | `screenshot/undo-redo` | screenshot-region |
 | `screenshot/window` | screenshot-region |
 | `tool/stilra-logs` | logs |
 | `wallpaper/advance` | wallpaper |
 | `wm/gestures` | windows |
+| Compositor move and resize show the drag or resize cursor during the grab | windows |
 | `wm/reload` | reload |
 
 ## NixOS VM

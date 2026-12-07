@@ -68,6 +68,8 @@ pub(super) struct PopupMenu {
     pub area: Rect,
     pub data: MenuData,
     pub model: Menu,
+    feedback: stilra_app::ui::interact::PointerFeedback<usize>,
+    motion: stilra_app::pointer::Motion,
     pub token: u64,
     pub open_with: OpenWith,
     pub keyboard_focus: Option<Role>,
@@ -146,28 +148,13 @@ impl PopupMenu {
             paste,
         };
 
-        let declaration = data.declaration(app.settings.hidden);
-
-        let size = if matches!(kind, MenuKind::OpenWith) {
-            Size::new(360, 368)
-        } else {
-            let rows = declaration.rows();
-            let (width, height) = Menu::popup_size(
-                &mut app.text,
-                app.window.target.scale(),
-                rows.len(),
-                |index| rows.at(index).1,
-            );
-            Size::new(
-                width as u32,
-                height.min(app.view_size.height.max(160) as i32) as u32,
-            )
-        };
+        let size = data.popup_size(app);
         let window = &app.window;
 
         let serial = match kind {
             MenuKind::Archive(_, press) | MenuKind::Context(press, _) => press,
             MenuKind::Bookmark(_, Some(press)) => press,
+            MenuKind::Applications | MenuKind::Sort => app.seat.press_serial(),
             _ => app.seat.serial(),
         };
 
@@ -208,6 +195,8 @@ impl PopupMenu {
             area,
             data,
             model: Menu::popup(),
+            feedback: Default::default(),
+            motion: Default::default(),
             token,
             open_with: OpenWith::default(),
             keyboard_focus: app.seat.keyboard_focus(),
@@ -293,6 +282,26 @@ impl PopupMenu {
 }
 
 impl MenuData {
+    fn popup_size(&self, app: &mut App) -> Size {
+        if matches!(self.kind, MenuKind::OpenWith) {
+            return Size::new(360, 368);
+        }
+
+        let declaration = self.declaration(app.settings.hidden);
+        let rows = declaration.rows();
+        let (width, height) = Menu::popup_size(
+            &mut app.text,
+            app.window.target.scale(),
+            rows.len(),
+            |index| rows.at(index).1,
+        );
+
+        Size::new(
+            width as u32,
+            height.min(app.view_size.height.max(160) as i32) as u32,
+        )
+    }
+
     fn declaration(&self, hidden: bool) -> rows::Declaration<'_> {
         rows::Declaration {
             kind: self.kind,

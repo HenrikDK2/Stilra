@@ -4,54 +4,121 @@ use stilra_wlclient::{
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
-use super::{Action, Editor, SAVE_AS, Toolbar};
+use super::{
+    super::{Mode, Tool},
+    Action, Editor, Hit, Press, SAVE_AS, Toolbar,
+};
+
+use stilra_ui::interact::PointerHit;
 use stilra_ui::widgets::{Menu, MenuAction};
 
 impl Editor {
-    fn toolbar_cursor(&mut self) {
-        let toolbar_active = self.context.is_none() && self.typing.is_none();
+    pub(super) fn action_target(&self, id: u32, point: (i32, i32)) -> Option<(u32, Hit)> {
+        if self.context.is_some() {
+            return self.context_hit(id, point).then_some((id, Hit::SaveAsMenu));
+        }
+
+        if self.typing.is_some()
+            || self
+                .selection
+                .as_ref()
+                .is_some_and(|selection| selection.crop.dragging())
+            || !self.bounds(id).is_some_and(|bounds| {
+                Toolbar::may_hit(bounds, self.controls_on(id), self.mode_widths, point)
+            })
+        {
+            return None;
+        }
+
+        self.toolbar(id)
+            .and_then(|toolbar| toolbar.hit(point))
+            .filter(|(_, action)| self.action_enabled(id, *action))
+            .map(|(_, action)| (id, Hit::Toolbar(action)))
+    }
+
+    fn update_pointer_feedback(&mut self) {
         let target = self
             .pointer
-            .filter(|_| toolbar_active)
-            .and_then(|(id, point)| {
-                if !self.bounds(id).is_some_and(|bounds| {
-                    Toolbar::may_hit(bounds, self.controls_on(id), self.mode_widths, point)
-                }) {
-                    return None;
-                }
+            .and_then(|(id, point)| self.action_target(id, point));
+        if self.pressed.target().is_some() && self.pressed.target() != target {
+            self.pressed = Press::Cancelled;
+        }
 
-                self.toolbar(id)
-                    .and_then(|toolbar| toolbar.hit(point))
-                    .filter(|(_, action)| self.action_enabled(id, *action))
-                    .map(|(_, action)| (id, action))
-            });
         self.pointer_feedback.update(
             target,
-            target.is_some() && self.pressed == target,
+            target.is_some() && self.pressed.target() == target,
             stilra_wlclient::monotonic_ns(),
         );
 
-        let dialog_action = self.pointer.is_some_and(|(id, point)| {
-            if let Some((output, menu)) = self.context {
-                let mut view = Menu::default();
-                view.hover_popup(menu, Some(point), 1, |_| SAVE_AS);
-                return id == output && view.hovered_action().is_some();
-            }
-
-            false
+        let text = self.pointer.is_some_and(|(id, (x, y))| {
+            self.selection
+                .as_ref()
+                .is_some_and(|selection| selection.output == id)
+                && self
+                    .typing
+                    .as_ref()
+                    .is_some_and(|edit| edit.pointer_over(x, y))
         });
 
-        let shape = if target.is_some() || dialog_action {
+        let shape = if text {
+            Shape::Text
+        } else if target.is_some() {
             Shape::Pointer
         } else {
-            Shape::Default
+            self.pointer
+                .map_or(Shape::Default, |(id, point)| self.canvas_cursor(id, point))
         };
 
-        if self.pointer_shape != Some(shape) {
-            self.pointer_shape = Some(shape);
-            self.seat
-                .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
+        self.seat
+            .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
+    }
+
+    fn canvas_cursor(&self, id: u32, point: (i32, i32)) -> Shape {
+        if self.context.is_some() || self.typing.is_some() {
+            return Shape::Default;
         }
+
+        let (x, y) = point;
+        let selection = self
+            .selection
+            .as_ref()
+            .filter(|selection| selection.output == id);
+        let crop = selection.map(|selection| &selection.crop);
+
+        if let Some(crop) = crop.filter(|crop| crop.dragging()) {
+            return crate::pointer::shape(crop.pointer_hit::<()>(x, y));
+        }
+
+        if self
+            .toolbar(id)
+            .is_some_and(|toolbar| toolbar.covers(point))
+        {
+            return Shape::Default;
+        }
+
+        if self.controls.editing() && self.tool == Tool::Select && !self.controls.cropping() {
+            return crop
+                .filter(|crop| self.mode == Mode::Region && crop.resize_hit(x, y))
+                .map_or(Shape::Default, |crop| {
+                    crate::pointer::shape(crop.pointer_hit::<()>(x, y))
+                });
+        }
+
+        if self.controls.editing() && !self.controls.cropping() {
+            return if self.active_crop(id).is_some_and(|rect| rect.contains(x, y)) {
+                Shape::Crosshair
+            } else {
+                Shape::Default
+            };
+        }
+
+        if self.mode == Mode::Region || self.controls.cropping() {
+            return crate::pointer::shape(
+                crop.map_or(PointerHit::<()>::Crosshair, |crop| crop.pointer_hit(x, y)),
+            );
+        }
+
+        Shape::Default
     }
 }
 
@@ -82,8 +149,12 @@ impl SeatHandler for Editor {
                 .as_ref()
                 .is_some_and(|selection| selection.output == id)
             && crate::text_field::pointer(edit, &mut self.text, event)
+            && !matches!(event, PointerEvent::Leave)
         {
+            let (x, y) = self.seat.position();
+            self.pointer = Some((id, (x.floor() as i32, y.floor() as i32)));
             self.change();
+            self.update_pointer_feedback();
             return;
         }
 
@@ -116,6 +187,7 @@ impl SeatHandler for Editor {
                                 Menu::popup_size(&mut self.text, display.scale, 1, |_| SAVE_AS);
                             self.context =
                                 Some((id, Menu::place_popup(display.bounds, point, size)));
+                            self.pressed = Press::None;
                         }
                     }
 
@@ -126,17 +198,14 @@ impl SeatHandler for Editor {
             }
             PointerEvent::Leave => {
                 self.pointer = None;
-                self.pressed = None;
-                self.pointer_shape = None;
-                self.pointer_feedback
-                    .update(None, false, stilra_wlclient::monotonic_ns());
+                self.update_pointer_feedback();
                 self.change();
                 return;
             }
             PointerEvent::Scroll { .. } => {}
         }
 
-        self.toolbar_cursor();
+        self.update_pointer_feedback();
     }
 
     fn key_event(&mut self, id: u32, event: KeyEvent) {
@@ -155,7 +224,8 @@ impl SeatHandler for Editor {
             }
 
             self.change();
-            self.toolbar_cursor();
+            self.pressed = Press::None;
+            self.update_pointer_feedback();
             return;
         }
 
@@ -168,7 +238,7 @@ impl SeatHandler for Editor {
         }
 
         self.handle_key(id, event);
-        self.toolbar_cursor();
+        self.update_pointer_feedback();
     }
 
     fn keyboard_leave(&mut self, _: u32) {

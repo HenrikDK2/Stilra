@@ -1,4 +1,7 @@
-use crate::Rect;
+use crate::{
+    Rect,
+    interact::{PointerHit, ResizeCursor},
+};
 
 const GRAB: i32 = 9;
 
@@ -69,6 +72,31 @@ impl RegionSelection {
         self.rect
             .and_then(|rect| grab(rect, x, y))
             .is_some_and(|edges| edges != (Edge::None, Edge::None))
+    }
+
+    /// Hit the same handles used by a drag, retaining their cursor while grabbed.
+    pub fn pointer_hit<K>(&self, x: i32, y: i32) -> PointerHit<K> {
+        let edges = match self.drag {
+            Some(Drag::Move { .. }) => return PointerHit::Grabbing,
+            Some(Drag::New { .. }) => return PointerHit::Crosshair,
+            Some(Drag::Resize {
+                horizontal,
+                vertical,
+                ..
+            }) => Some((horizontal, vertical)),
+            None => self.rect.and_then(|rect| grab(rect, x, y)),
+        };
+
+        match edges {
+            None => PointerHit::Crosshair,
+            Some((Edge::None, Edge::None)) => PointerHit::Drag,
+            Some((_, Edge::None)) => PointerHit::Resize(ResizeCursor::Horizontal),
+            Some((Edge::None, _)) => PointerHit::Resize(ResizeCursor::Vertical),
+            Some((horizontal, vertical)) if horizontal == vertical => {
+                PointerHit::Resize(ResizeCursor::DownRight)
+            }
+            Some(_) => PointerHit::Resize(ResizeCursor::DownLeft),
+        }
     }
 
     /// Below the minimum in either edge (or nothing drawn yet).

@@ -3,7 +3,7 @@ use std::os::fd::AsFd;
 use stilra_app::{
     overlay::Input,
     text_field::{self, Credential},
-    ui::TextEdit,
+    ui::{TextEdit, interact::PointerHit},
 };
 
 use stilra_polkit_agent::helper::{Event, Helper};
@@ -286,6 +286,34 @@ impl Dialog {
                 }
             }
             _ => {}
+        }
+    }
+
+    pub fn hit(&self, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
+        let (x, y) = (x as i32, y as i32);
+
+        if self.outcome != Outcome::Open {
+            return PointerHit::None;
+        }
+
+        if let Some(selected) = self.picker {
+            let count = self.request.challenge.users.len();
+
+            if layout.controls[1].contains(x, y) {
+                return PointerHit::Action(1);
+            }
+
+            return layout
+                .options(selected, count)
+                .find(|(_, rect)| rect.contains(x, y))
+                .map_or(PointerHit::None, |(index, _)| PointerHit::Action(5 + index));
+        }
+
+        match layout.controls.iter().position(|rect| rect.contains(x, y)) {
+            Some(2) if self.prompt.is_some() => PointerHit::Text,
+            Some(2) => PointerHit::None,
+            Some(index) if self.enabled(index) => PointerHit::Action(index),
+            _ => PointerHit::None,
         }
     }
 }

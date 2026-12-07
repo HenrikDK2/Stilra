@@ -54,7 +54,16 @@ impl Host {
         redraw |= self.preselect();
 
         for event in events {
+            let pointer = match &event {
+                Event::Pointer(kind, pointer) => Some((*kind, *pointer)),
+                _ => None,
+            };
+
             redraw |= self.handle(event);
+
+            if let Some((kind, pointer)) = pointer {
+                self.update_pointer_cursor(kind, pointer);
+            }
         }
 
         redraw |= self.field_frame();
@@ -198,7 +207,7 @@ impl Host {
     }
 
     /// Runs `step` over the picker's model, catalog, layout and hover.
-    fn with_picker(
+    pub(super) fn with_picker(
         &mut self,
         step: impl FnOnce(&mut Model, &Catalog, &Layout, &mut Option<super::hit::Hit>) -> Reply,
     ) -> Reply {

@@ -34,7 +34,7 @@ fn choose() -> Result<(Option<menu::Item>, Option<u32>)> {
         .run(
             &mut menu,
             |size| Layout::new(size.width as i32, size.height as i32),
-            Menu::handle,
+            (Menu::handle, Menu::hit),
             |menu| {
                 if menu.outcome == Outcome::Open {
                     ControlFlow::Continue(std::mem::take(&mut menu.dirty))

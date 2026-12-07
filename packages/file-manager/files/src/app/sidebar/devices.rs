@@ -94,6 +94,26 @@ impl Devices {
         (root(drive, spaces).cloned(), None)
     }
 
+    pub(super) fn pointer_over_action(
+        &self,
+        drive: &Drive,
+        spaces: &BTreeMap<PathBuf, Space>,
+        area: Rect,
+        (x, y): (i32, i32),
+    ) -> bool {
+        if y >= area.y + DRIVE_HEIGHT {
+            return terminal_rect(area).contains(x, y)
+                && self
+                    .error_for(drive)
+                    .is_some_and(|error| error.terminal.is_some());
+        }
+
+        drive.service.is_some()
+            && (drive.points.is_empty()
+                || controls(area, drive).any(|(rect, _, _)| rect.contains(x, y)))
+            || root(drive, spaces).is_some()
+    }
+
     pub(super) fn queue(&mut self, request: Option<Request>) {
         if request.is_some() {
             self.request = request;

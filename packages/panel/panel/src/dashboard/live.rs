@@ -164,8 +164,19 @@ impl Capture {
     /// Pointer at body-space `at` (`None`: left the popup). True when the popover must repaint.
     pub fn point(&mut self, at: Option<(i32, i32)>) -> bool {
         let hit = at.and_then(|(x, y)| self.popover().hit(x, y));
+        let cancelled = at.is_none() && self.pointer.pressed().is_some();
 
-        self.pointer.hover(hit).is_some()
+        let changed = self.pointer.hover(hit).is_some();
+
+        if cancelled {
+            self.pointer.release();
+        }
+
+        changed || cancelled
+    }
+
+    pub fn pointer_over_action(&self) -> bool {
+        self.pointer.hovered().is_some()
     }
 
     /// Left button down over a popover button. True when the popover must repaint.

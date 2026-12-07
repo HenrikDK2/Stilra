@@ -55,6 +55,7 @@ pub struct Popup {
     target: BufferedSurface,
     frost_region: stilra_app::FrostRegion,
     pixels: Vec<u32>,
+    pointer_motion: stilra_app::pointer::Motion,
 }
 
 impl Screen {
@@ -204,6 +205,7 @@ impl Screen {
                 .scale(scale)
                 .build(),
             pixels: Vec::new(),
+            pointer_motion: Default::default(),
         });
     }
 }
@@ -247,7 +249,7 @@ impl Popup {
         data: crate::details::DetailData<'_>,
         (shapes, frost): (&mut Shapes, &stilra_app::Frost),
     ) -> Result<()> {
-        if !self.configured || !self.dirty {
+        if !self.configured || !(self.dirty || self.pointer_motion.frame_due()) {
             return Ok(());
         }
 
@@ -260,6 +262,8 @@ impl Popup {
         };
 
         let start = content.measure.then(std::time::Instant::now);
+        let now = stilra_wlclient::monotonic_ns();
+        let sample = self.pointer_motion.sample(now);
         let size = slot.size();
         self.pixels
             .resize(size.width as usize * size.height as usize, 0);
@@ -285,7 +289,7 @@ impl Popup {
                     tip.widget().paint(&mut brush, body);
                 } else if let (Detail::Previews(_), Some(previews)) = (self.detail, data.previews) {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
-                    previews.paint(&mut brush, &mut content.icons);
+                    previews.paint(&mut brush, &mut content.icons, sample);
                 } else if self.detail == Detail::Calendar {
                     painter.calendar_popup(content, data.calendar, body);
                 } else {
@@ -296,6 +300,11 @@ impl Popup {
         slot.write_pixels(&self.pixels);
         self.surface.damage(0, 0, width, height);
         slot.present_with(SurfaceDamage::None, false, |surface| {
+            if let Some(previews) = data.previews {
+                self.pointer_motion
+                    .present(&previews.feedback, now, surface, queue);
+            }
+
             if start.is_some() {
                 // The reply tells flows the compositor presented this commit.
                 surface.frame(queue, crate::protocol::PopupFrame);

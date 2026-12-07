@@ -3,7 +3,7 @@
 //! indices; this module keeps the state and reports what to repaint.
 
 mod pointer_feedback;
-pub use pointer_feedback::PointerFeedback;
+pub use pointer_feedback::{PointerFeedback, PointerHit, ResizeCursor};
 
 /// A hover or focus move: the widgets that lost and gained the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -86,10 +86,19 @@ impl Dropdown {
     }
 
     pub fn paint(&self, brush: &mut Brush, label: &str, state: State) {
+        self.paint_feedback(brush, label, state, None);
+    }
+
+    /// Draw the trigger with optional interpolated pointer feedback.
+    pub fn paint_feedback(&self, brush: &mut Brush, label: &str, state: State, tint: Option<f32>) {
         let theme = brush.theme;
 
         if self.menu_limit.is_some() {
-            if state.selected || state.hover {
+            if state.selected {
+                brush.painter.fill(self.anchor, 7, theme.hover);
+            } else if let Some(tint) = tint {
+                brush.tint(self.anchor, 7, theme.hover, tint);
+            } else if state.hover {
                 brush.painter.fill(self.anchor, 7, theme.hover);
             }
 
@@ -121,9 +130,8 @@ impl Dropdown {
         let mut text = self.anchor.inset(8);
 
         if self.count > 1 {
-            Button::tile(self.anchor, theme.card)
-                .radius(8)
-                .focus_gap(0)
+            let button = Button::tile(self.anchor, theme.card).radius(8).focus_gap(0);
+            tint.map_or(button, |tint| button.pointer_tint(tint))
                 .paint(brush, state);
             let arrow = Rect::new(
                 self.anchor.right() - 28,

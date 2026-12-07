@@ -1,7 +1,7 @@
 //! Keyboard traversal, pointer hit testing, and answers to PAM prompts.
 
 use super::{App, Stage, auth};
-use stilra_app::lock_screen::sign_in::{Control, Layout};
+use stilra_app::lock_screen::sign_in::Control;
 use stilra_app::text_field::{self, Credential};
 use stilra_greetd::Prompt;
 use stilra_login::PowerAction;
@@ -18,7 +18,6 @@ const LEFT: u32 = 105;
 const RIGHT: u32 = 106;
 pub(super) const UP: u32 = 103;
 pub(super) const DOWN: u32 = 108;
-const PRIMARY_BUTTON: u32 = 272;
 pub(super) const MAX_ANSWER: usize = 4096;
 
 impl App {
@@ -29,7 +28,7 @@ impl App {
             && self.enabled().any(|control| control == Control::Answer)
     }
 
-    fn activate(&mut self) {
+    pub(super) fn activate(&mut self) {
         if !self.enabled().any(|control| control == self.focus) {
             return;
         }
@@ -146,7 +145,7 @@ impl App {
         self.screens.invalidate();
     }
 
-    fn select_session(&mut self, index: usize) {
+    pub(super) fn select_session(&mut self, index: usize) {
         self.session = index;
         self.menu = None;
         self.focus = Control::Answer;
@@ -224,76 +223,6 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {
-        if self.seat.keyboard_focus() == Some(output) {
-            let edit = if let Some(picker) = &mut self.picker {
-                self.painting.text_pointer(picker.field(), event)
-            } else {
-                self.answer_focused() && self.painting.text_pointer(&mut self.secret, event)
-            };
-
-            if edit {
-                self.screens.invalidate();
-                return;
-            }
-        }
-
-        let PointerEvent::Button {
-            button: PRIMARY_BUTTON,
-            pressed: false,
-            x,
-            y,
-        } = event
-        else {
-            return;
-        };
-        let Some(size) = self.screens.size(output) else {
-            return;
-        };
-
-        let layout = Layout::new(size, self.suspend);
-        let (x, y) = (x as i32, y as i32);
-
-        if let Some(picker) = &self.picker {
-            if let Some(action) = picker.view(&self.user_labels).hit(&layout, x, y) {
-                self.account_action(action);
-            }
-
-            return;
-        }
-
-        if let Some(cursor) = self.menu.take() {
-            if let Some(index) = layout.session_at(x, y, cursor, self.sessions.len()) {
-                self.select_session(index);
-            }
-
-            self.screens.invalidate();
-            return;
-        }
-
-        if self.stage == Stage::Choose
-            && self.other.is_none()
-            && let Some(position) = self
-                .screens
-                .view(output)
-                .and_then(|view| view.account_position())
-            && let Some(index) = layout.account_at(x, y, position, self.users.len())
-        {
-            self.switch_account(index);
-            return;
-        }
-
-        let submit_visible = Self::answer(self.stage, &self.secret, self.caps).submit_visible();
-
-        if let Some(control) = layout.hit(x, y, submit_visible)
-            && self.enabled().any(|enabled| enabled == control)
-        {
-            self.focus = control;
-
-            if control == Control::Answer {
-                self.screens.invalidate();
-            } else {
-                self.activate();
-            }
-        }
+        self.sign_in_pointer(output, event);
     }
 }

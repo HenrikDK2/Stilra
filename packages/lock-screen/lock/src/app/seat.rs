@@ -3,8 +3,15 @@
 use super::{App, Stage};
 use stilra_wlclient::{
     KeyEvent, KeyMods, OutputId, PointerEvent, Seat, SeatHandler,
-    wayland_client::protocol::wl_surface::WlSurface,
+    cursor_shapes::{
+        wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
+    wayland_client::{delegate_noop, protocol::wl_surface::WlSurface},
 };
+
+delegate_noop!(App: ignore WpCursorShapeManagerV1);
+delegate_noop!(App: ignore WpCursorShapeDeviceV1);
 
 impl SeatHandler for App {
     type Key = OutputId;
@@ -29,11 +36,24 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, output: OutputId, event: PointerEvent) {
-        if self.stage == Stage::Ready
-            && self.seat.keyboard_focus() == Some(output)
-            && self.painting.text_pointer(&mut self.secret, event)
-        {
+        let editable = self.stage == Stage::Ready && self.seat.keyboard_focus() == Some(output);
+
+        if editable && self.painting.text_pointer(&mut self.secret, event) {
             self.redraw();
+        }
+
+        if matches!(event, PointerEvent::Leave) {
+            self.text_cursor = false;
+            return;
+        }
+
+        let (x, y) = self.seat.position();
+        let text = editable && self.secret.pointer_over(x as i32, y as i32);
+
+        if self.text_cursor != text || matches!(event, PointerEvent::Enter { .. }) {
+            self.text_cursor = text;
+            self.seat
+                .set_text_cursor(self.cursor_shapes.as_ref(), &self.queue, text);
         }
     }
 

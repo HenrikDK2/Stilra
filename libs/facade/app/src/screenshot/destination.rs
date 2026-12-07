@@ -38,8 +38,7 @@ impl Editor {
 
         self.destination_pending = Some(intent);
         self.pointer = None;
-        self.pressed = None;
-        self.pointer_shape = None;
+        self.pressed = super::input::Press::None;
         self.pointer_feedback = Default::default();
         self.displays.hide();
 

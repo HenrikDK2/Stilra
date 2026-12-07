@@ -199,6 +199,7 @@ where
                     return;
                 };
 
+                seat.press_serial = serial;
                 let event = seat.keys.event(key, false);
 
                 if seat.wants.keyboard == KeyboardMode::Repeat {

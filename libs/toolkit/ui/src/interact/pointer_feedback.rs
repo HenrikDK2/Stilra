@@ -1,5 +1,47 @@
 const DURATION_NS: u64 = 80_000_000;
 
+/// Hit result for one interactive surface. Enabled actions carry the same ID
+/// through activation and paint. Other hits keep their purpose-specific cursor.
+/// ```
+/// use stilra_ui::interact::PointerHit;
+/// let save = PointerHit::Action(0);
+/// assert_eq!(save.action(), Some(0));
+/// ```
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum PointerHit<K> {
+    #[default]
+    None,
+    Action(K),
+    Text,
+    Drag,
+    Grabbing,
+    Crosshair,
+    Resize(ResizeCursor),
+}
+
+/// Cursor axes for a resize target or an active resize.
+/// ```
+/// use stilra_ui::interact::{PointerHit, ResizeCursor};
+/// let hit = PointerHit::<()>::Resize(ResizeCursor::Horizontal);
+/// assert_eq!(hit.action(), None);
+/// ```
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ResizeCursor {
+    Horizontal,
+    Vertical,
+    DownRight,
+    DownLeft,
+}
+
+impl<K: Copy> PointerHit<K> {
+    pub fn action(self) -> Option<K> {
+        match self {
+            Self::Action(key) => Some(key),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Tint<K> {
     key: K,
@@ -33,6 +75,7 @@ impl<K> Tint<K> {
 pub struct PointerFeedback<K> {
     current: Option<Tint<K>>,
     previous: Option<Tint<K>>,
+    pressed: Option<K>,
 }
 
 impl<K> Default for PointerFeedback<K> {
@@ -40,18 +83,55 @@ impl<K> Default for PointerFeedback<K> {
         Self {
             current: None,
             previous: None,
+            pressed: None,
         }
     }
 }
 
 impl<K: Copy + Eq> PointerFeedback<K> {
+    /// Currently hovered enabled action.
+    pub fn hovered(&self) -> Option<K> {
+        self.current.map(|tint| tint.key)
+    }
+
+    /// Resolve a primary button event against the same enabled hit used for paint.
+    /// Activation occurs on release only while the original press is still live.
+    pub fn button(&mut self, hit: PointerHit<K>, pressed: bool, now: u64) -> (bool, Option<K>) {
+        let target = hit.action();
+
+        let activated = if pressed {
+            self.press(target);
+            None
+        } else {
+            self.take_press().filter(|key| Some(*key) == target)
+        };
+
+        (self.track(target, now), activated)
+    }
+
+    /// Begin a press on an enabled target.
+    pub fn press(&mut self, target: Option<K>) {
+        self.pressed = target;
+    }
+
+    /// End the press and return its origin for release hit testing.
+    pub fn take_press(&mut self) -> Option<K> {
+        self.pressed.take()
+    }
+
+    /// Cancel an action once the pointer leaves its enabled hit area.
+    pub fn track(&mut self, target: Option<K>, now: u64) -> bool {
+        self.pressed = self.pressed.filter(|key| Some(*key) == target);
+        self.update(target, self.pressed.is_some(), now)
+    }
+
     /// Pass only enabled buttons. An empty target starts the exit transition.
-    pub fn update(&mut self, target: Option<K>, pressed: bool, now: u64) {
+    pub fn update(&mut self, target: Option<K>, pressed: bool, now: u64) -> bool {
         let strength = if pressed { 1.0 } else { 0.65 };
         let key = self.current.map(|tint| tint.key);
 
         if target == key && self.current.is_none_or(|tint| tint.to == strength) {
-            return;
+            return false;
         }
 
         let next = target.map(|key| Tint {
@@ -73,6 +153,8 @@ impl<K: Copy + Eq> PointerFeedback<K> {
         }
 
         self.current = next;
+
+        true
     }
 
     pub fn amount(&self, key: K, now: u64) -> f32 {

@@ -33,6 +33,7 @@ pub(super) struct Active {
     pub initialized: bool,
     pub surface: Option<Surface>,
     pub region: Option<RegionUi>,
+    pub region_motion: stilra_app::pointer::Motion,
     pub region_surface: Option<Surface>,
     /// Output the region overlay covers, until its first configure builds the tool.
     pub region_output: Option<String>,
@@ -49,6 +50,7 @@ pub(super) struct Active {
 
 pub(super) struct ActiveConsent {
     pub consent: Consent,
+    pub motion: stilra_app::pointer::Motion,
     pub object: crate::protocol::share::wm_share_consent_v1::WmShareConsentV1,
     pub surface: Surface,
 }
@@ -275,6 +277,7 @@ impl Host {
             initialized: false,
             surface: picker_surface,
             region: None,
+            region_motion: stilra_app::pointer::Motion::new(),
             region_surface: None,
             region_output: None,
             hover: None,

@@ -159,7 +159,7 @@ impl WindowPreviews {
         let max = self.grid.max_scroll(self.count);
         let track = self.track();
 
-        if !self.compact() || max == 0 || !track.inset(-6).contains(x, y) {
+        if !self.scrollbar_hit(x, y) {
             return false;
         }
 
@@ -167,6 +167,13 @@ impl WindowPreviews {
         let row = ((y - track.y) * last + track.height / 2) / track.height;
 
         self.scroll_rows(row - self.grid.row_at(self.scroll))
+    }
+
+    /// Hit area for the scrollbar's seek action.
+    pub fn scrollbar_hit(&self, x: i32, y: i32) -> bool {
+        self.compact()
+            && self.grid.max_scroll(self.count) != 0
+            && self.track().inset(-6).contains(x, y)
     }
 
     fn close(card: Rect) -> Rect {
@@ -205,20 +212,23 @@ impl WindowPreviews {
         (icons, app): (&mut Icons, &str),
         title: &str,
         image: Option<((usize, usize), &[u32])>,
-        (index, hover, selected): (usize, Option<bool>, bool),
+        (index, hover, selected, (card_tint, close_tint)): (usize, bool, bool, (f32, f32)),
     ) {
         let card = self.card(index);
 
-        if hover.is_some() || selected {
-            brush.painter.fill(
-                card,
-                8,
-                Rgba {
-                    alpha: 30,
-                    ..brush.theme.text1
-                },
-            );
-        }
+        brush.tint(
+            card,
+            8,
+            Rgba {
+                alpha: 47,
+                ..brush.theme.text1
+            },
+            if selected {
+                0.65_f32.max(card_tint)
+            } else {
+                card_tint
+            },
+        );
 
         if selected && self.compact() {
             brush.painter.focus_ring_gap(card, 8, 3, brush.theme);
@@ -236,14 +246,10 @@ impl WindowPreviews {
         let label = Rect::new(icon.right() + 5, card.y, close.x - icon.right() - 9, HEADER);
         brush.label_left(title, Style::new(13, 500), label, brush.theme.text1);
 
-        if hover.is_some() || self.compact() {
-            Button::icon(close, IconKind::Close, 1).paint(
-                brush,
-                State {
-                    hover: hover == Some(true),
-                    ..State::default()
-                },
-            );
+        if hover || self.compact() || card_tint > 0.0 {
+            Button::icon(close, IconKind::Close, 1)
+                .pointer_tint(close_tint)
+                .paint(brush, State::default());
         }
 
         if let Some(((width, height), pixels)) = image.filter(|((w, h), _)| *w != 0 && *h != 0) {

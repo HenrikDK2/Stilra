@@ -60,6 +60,10 @@ impl OpenWith {
         self.choices.as_ref().map(|_| &mut self.query)
     }
 
+    pub fn row_is_action(&self, index: usize) -> bool {
+        self.choices.is_some() && (1..self.matches.len() + 2).contains(&index)
+    }
+
     pub fn items(&self, focused: bool) -> Vec<MenuItem<'_>> {
         let Some(choices) = &self.choices else {
             return vec![MenuItem::Label("Loading…")];

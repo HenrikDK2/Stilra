@@ -5,6 +5,7 @@ use super::{
     menu::{ITEMS, Item, Menu, View},
 };
 
+use stilra_app::overlay::PointerPaint;
 use stilra_ui::{Brush, IconKind, Rect, interact::State, text::Style, widgets::Button};
 
 const CARD_RADIUS: i32 = 18;
@@ -21,32 +22,31 @@ fn icon(item: Item) -> IconKind {
     }
 }
 
-fn highlighted(on: bool) -> State {
-    State {
-        hover: on,
-        focus: on,
-        ..State::default()
-    }
-}
-
-pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout) {
+pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout, pointer: PointerPaint<'_>) {
     let card = layout.card(menu.view);
     brush.popover(card, CARD_RADIUS, true);
 
     match menu.view {
-        View::List => rows(brush, menu, layout),
-        View::Confirm(item) => confirm(brush, item, menu, layout),
+        View::List => rows(brush, menu, layout, pointer),
+        View::Confirm(item) => confirm(brush, item, menu, layout, pointer),
     }
 }
 
-fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout) {
+fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout, pointer: PointerPaint<'_>) {
     for (index, item) in ITEMS.iter().enumerate() {
         Button::leading_icon(layout.row(index), item.label(), icon(*item), index)
-            .paint(brush, highlighted(menu.focus == index));
+            .pointer_tint(pointer.amount(index))
+            .paint(
+                brush,
+                State {
+                    focus: menu.focus == index,
+                    ..State::default()
+                },
+            );
     }
 }
 
-fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout) {
+fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout, pointer: PointerPaint<'_>) {
     let message = layout.message(menu.view);
     let title = Rect::new(message.x, message.y, message.width, 32);
     let warning = Rect::new(message.x, message.y + 40, message.width, 24);
@@ -56,10 +56,10 @@ fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout) {
     brush.label_ellipsized(&question, TITLE, title, text1);
     brush.label_ellipsized(item.warning(), WARNING, warning, text2);
 
-    menu.confirm.paint(
+    menu.confirm.paint_feedback(
         brush,
         layout.footer(menu.view),
         ["Cancel", item.label()],
-        Some(menu.confirm.focus()),
+        [pointer.amount(ITEMS.len()), pointer.amount(ITEMS.len() + 1)],
     );
 }

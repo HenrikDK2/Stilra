@@ -202,6 +202,9 @@ impl State {
         s.configured = None;
         s.next_configure = None;
 
+        let id = s.id;
+        self.cancel_window_drag(id);
+
         true
     }
 
@@ -308,6 +311,8 @@ impl State {
         if !has_alpha && !self.row_scratch.is_empty() {
             self.row_scratch = PixelStorage::default();
         }
+
+        self.cancel_unmapped_window_drag();
 
         if changed {
             self.arrange()

@@ -1,6 +1,6 @@
 //! Painting of the host's overlays into shm buffers.
 use super::{
-    host::Host,
+    host::{ActiveConsent, Host},
     layout::Layout,
     paint::{self, View},
     session::State,
@@ -68,16 +68,9 @@ impl Host {
                 }
             }
 
-            if let (Some(region), Some(surface)) = (&active.region, &mut active.region_surface) {
-                paint.view(
-                    surface,
-                    None,
-                    |pixels, scale, look| {
-                        pixels.fill(0);
-                        region.paint_scrim(pixels, scale, look.theme.region_scrim);
-                    },
-                    |painter, _, _| region.paint(painter),
-                );
+            if let (Some(region), Some(surface)) = (&mut active.region, &mut active.region_surface)
+            {
+                paint.region(region, surface, &mut active.region_motion);
             }
 
             if let (Some(color), Some(surface)) = (&active.color, &mut active.color_surface) {
@@ -100,9 +93,7 @@ impl Host {
         }
 
         if let Some(consent) = &mut self.consent {
-            paint.view(&mut consent.surface, None, dim, |painter, width, height| {
-                consent.consent.paint(painter, width, height);
-            });
+            paint.consent(consent);
         }
 
         if let Some(bind) = &mut self.bind {
@@ -115,9 +106,24 @@ impl Host {
         if let Some(dialog) = &mut self.access {
             let request = &dialog.request;
             let confirm = &dialog.confirm;
-            let hover = dialog.hover;
+
+            if dialog.motion.frame_due() {
+                dialog.surface.invalidate();
+            }
+
+            let now = stilra_wlclient::monotonic_ns();
+            let sample = dialog.motion.sample(now);
+            let tint = [
+                stilra_ui::widgets::Decision::Cancel,
+                stilra_ui::widgets::Decision::Accept,
+            ]
+            .map(|choice| dialog.feedback.amount(choice, sample));
+            let root = dialog.surface.surface().clone();
             paint.view(&mut dialog.surface, None, dim, |painter, width, height| {
-                super::access::AccessDialog::paint(request, confirm, hover, painter, width, height);
+                dialog
+                    .motion
+                    .present(&dialog.feedback, now, &root, &link.queue.handle());
+                super::access::AccessDialog::paint(request, confirm, tint, painter, width, height);
             });
         }
 
@@ -139,6 +145,52 @@ struct OverlayPaint<'a> {
 }
 
 impl OverlayPaint<'_> {
+    fn consent(&mut self, consent: &mut ActiveConsent) {
+        if consent.motion.frame_due() {
+            consent.surface.invalidate();
+        }
+
+        let now = stilra_wlclient::monotonic_ns();
+        let sample = consent.motion.sample(now);
+        let root = consent.surface.surface().clone();
+        let queue = self.queue.handle();
+        self.view(&mut consent.surface, None, dim, |painter, width, height| {
+            consent
+                .motion
+                .present(&consent.consent.feedback, now, &root, &queue);
+            consent.consent.paint(painter, width, height, sample);
+        });
+    }
+
+    fn region(
+        &mut self,
+        region: &super::region_ui::RegionUi,
+        surface: &mut Surface,
+        motion: &mut stilra_app::pointer::Motion,
+    ) {
+        if motion.frame_due() {
+            surface.invalidate();
+        }
+
+        let now = stilra_wlclient::monotonic_ns();
+        let sample = motion.sample(now);
+        let root = surface.surface().clone();
+        let queue = self.queue.handle();
+
+        self.view(
+            surface,
+            None,
+            |pixels, scale, look| {
+                pixels.fill(0);
+                region.paint_scrim(pixels, scale, look.theme.region_scrim);
+            },
+            |painter, _, _| {
+                motion.present(&region.feedback, now, &root, &queue);
+                region.paint(painter, sample);
+            },
+        );
+    }
+
     fn view(
         &mut self,
         surface: &mut Surface,
