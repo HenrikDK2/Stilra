@@ -56,7 +56,8 @@ gap opening, verifies saved order and AppImage artwork on the rail, and launches
 both pins. It rejects a text-file drop, reorders a pin and pins an installed
 running app by dropping them after the final tile. It checks the rest of the
 config after each pin write, including a temporarily missing pin, and launches
-the final pins after panel restarts.
+the final pins after panel restarts. The running-app drop seeds the first XDG
+override from the installed config and leaves the system file untouched.
 It also pins a desktop entry dragged from Firefox.
 It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after

@@ -1,24 +1,25 @@
 """Drag real file and browser offers onto the panel at fractional scale."""
 
 import json
-import os
 import re
-import select
 import shutil
 import time
 from contextlib import ExitStack
 from pathlib import Path
 
 from apps import application
-from directory_events import MOVED_TO, DirectoryEvents
 from dock_drag_fixture import (
     INSERT,
     TERMINAL_COLORS,
     calendar_art,
     drag,
     drag_from_files,
+    drop,
     marker,
+    order,
+    panel_stopped,
     pin_badge,
+    system_panel,
     terminal_art,
 )
 from files_cases import click
@@ -38,48 +39,6 @@ def save(desktop, frame, name):
     if artifacts.is_dir():
         renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
         (artifacts / f"dock-drag-{renderer}-{name}.ppm").write_bytes(frame.crop(*RAIL).ppm())
-
-
-def order(config):
-    return re.search(r"(?m)^\s*dock\s*=\s*(.+)$", config.read_text())[1].split()
-
-
-def drop(desktop, config):
-    before = without_dock(config)
-
-    with (
-        deadline("dock did not persist the drop"),
-        DirectoryEvents(config.parent, MOVED_TO) as events,
-    ):
-        desktop.pointer("button left up")
-        next(name for name in events.names() if name == os.fsencode(config.name))
-
-    assert without_dock(config) == before, "pin write changed other config settings"
-
-    return order(config)
-
-
-def without_dock(config):
-    return re.sub(r"(?m)^[ \t]*dock[ \t]*=.*$", "", config.read_text())
-
-
-def restart_panel(desktop):
-    log = desktop.log.with_name("panel.log")
-    startup = re.findall(r"\bpid=(\d+) .*msg=panel configuration", log.read_text())
-
-    with deadline("panel did not restart with the saved pins"):
-        fd = os.pidfd_open(int(startup[-1]))
-
-        try:
-            with config_edit(
-                desktop, lambda text: text.replace("\npanel {", "\npanel {\n enabled = no", 1)
-            ):
-                assert select.select([fd], [], [], 5)[0], "panel did not stop"
-                restarted = time.monotonic_ns()
-
-            first_map(desktop, rb'namespace="panel"', restarted)
-        finally:
-            os.close(fd)
 
 
 def launch_pin(desktop, position, app):
@@ -260,20 +219,45 @@ def dock_drag(desktop):
         desktop.until_frame(lambda shot: 0 < (marker(shot) or 0) < position - 8)
         assert drop(desktop, config) == [before[0], *before[2:], before[1]]
         desktop.step("restart the panel and launch the reordered final pin")
-        restart_panel(desktop)
+
+        with panel_stopped(desktop):
+            pass
+
         launch_pin(desktop, 290, rb'app_id=Some\("foot"\)')
-        desktop.step("drop an installed running app after the last tile to keep it pinned")
-        pin_running(desktop, config)
+        redirected_pin(desktop, root, config)
         desktop.step("pin a desktop file dragged from Firefox")
         browser_pin(desktop, root, entry, config)
 
 
-def pin_running(desktop, config):
+def redirected_pin(desktop, root, config):
+    desktop.step("drop a running app after the last pin and seed the first XDG config")
+    source = root / "system.conf"
+    source_text = config.read_text() + "\n# Installed config stays intact on the first pin write\n"
+    source.write_text(source_text)
+    source.chmod(0o444)
+    xdg = root / "xdg"
+    target = xdg / "stilra/config"
+    target.parent.mkdir(parents=True)
+    app = rb'app_id=Some\("dock-drag-running"\)'
+
+    with panel_stopped(desktop):
+        with system_panel(desktop, source, xdg):
+            assert not target.exists(), "panel seeded the XDG config before the first write"
+            pin_running(desktop, source, target)
+            assert source.read_text() == source_text, "pin drop modified the system config"
+
+        desktop.step("restart the panel from the system config and launch the redirected pin")
+
+        with system_panel(desktop, source, xdg):
+            launch_pin(desktop, 345, app)
+
+
+def pin_running(desktop, source, target):
     app = rb'app_id=Some\("dock-drag-running"\)'
     tile = (19, 324, 45, 43)
     empty = desktop.until_frame(lambda _: True).crop(*tile)
     started = time.monotonic_ns()
-    before = order(config)
+    before = order(source)
 
     with application(desktop, ["foot", "-a", "dock-drag-running"]):
         first_map(desktop, app, started)
@@ -282,10 +266,7 @@ def pin_running(desktop, config):
             desktop.until_frame(lambda frame: frame.crop(*tile).max_difference(empty) > 40)
 
         drag(desktop, (42, 345), (66, 393))
-        assert drop(desktop, config) == [*before, "dock-drag-running"]
-
-    restart_panel(desktop)
-    launch_pin(desktop, 345, app)
+        assert drop(desktop, target, source=source) == [*before, "dock-drag-running"]
 
 
 def browser_pin(desktop, root, entry, config):

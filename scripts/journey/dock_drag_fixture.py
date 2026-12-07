@@ -1,17 +1,85 @@
 """Real Files drags and app artwork for the dock journey."""
 
 import os
+import re
+import select
 import subprocess
 import time
+from contextlib import contextmanager
 
 from apps import application
+from directory_events import MOVED_TO, DirectoryEvents
 from files_fixture import fixture_png
-from visuals import deadline, first_map
+from visuals import config_edit, deadline, first_map
 
 
 MARK = (142, 149, 163)
 INSERT = (80, 156)
 TERMINAL_COLORS = ((119, 90, 187), (32, 24, 51), (238, 221, 255))
+
+
+def order(config):
+    return re.search(r"(?m)^\s*dock\s*=\s*(.+)$", config.read_text())[1].split()
+
+
+def drop(desktop, config, *, source=None):
+    def without_dock(path):
+        return re.sub(r"(?m)^[ \t]*dock[ \t]*=.*$", "", path.read_text())
+
+    before = without_dock(source or config)
+
+    with (
+        deadline("dock did not persist the drop"),
+        DirectoryEvents(config.parent, MOVED_TO) as events,
+    ):
+        desktop.pointer("button left up")
+        next(name for name in events.names() if name == os.fsencode(config.name))
+
+    assert without_dock(config) == before, "pin write changed other config settings"
+
+    return order(config)
+
+
+@contextmanager
+def panel_stopped(desktop):
+    log = desktop.log.with_name("panel.log")
+    startup = re.findall(r"\bpid=(\d+) .*msg=panel configuration", log.read_text())
+    fd = os.pidfd_open(int(startup[-1]))
+
+    try:
+        with config_edit(
+            desktop, lambda text: text.replace("\npanel {", "\npanel {\n enabled = no", 1)
+        ):
+            with deadline("panel did not stop"):
+                assert select.select([fd], [], [], 5)[0], "panel did not stop"
+
+            yield
+            restarted = time.monotonic_ns()
+
+        with deadline("panel did not restart with the saved pins"):
+            first_map(desktop, rb'namespace="panel"', restarted)
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def system_panel(desktop, source, xdg):
+    # Give the real panel a fresh XDG config without disturbing the compositor's config watcher.
+    command = [
+        "env",
+        f"STILRA_DEFAULT_CONFIG={source}",
+        f"XDG_CONFIG_HOME={xdg}",
+        "panel",
+        "--config",
+        source,
+    ]
+    started = time.monotonic_ns()
+
+    with application(desktop, command):
+        with deadline("panel did not map with the installed config path"):
+            first_map(desktop, rb'namespace="panel"', started)
+
+        yield
 
 
 def marker(frame):
