@@ -1,12 +1,9 @@
 use stilra_app::wl::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
-use stilra_sys::time::monotonic_ns;
 
 use super::super::{
     App, bindings::Action, grid::Zoom, layout::HeaderButton, menu::MenuKind, navigation::Direction,
     paint::ScrollPaint,
 };
-
-const DOUBLE_CLICK_NS: u64 = 400_000_000;
 
 // Linux evdev button codes carried by wl_pointer.button.
 const BTN_SIDE: u32 = 0x113;
@@ -297,13 +294,13 @@ impl App {
             Some(HeaderButton::Close) => self.window.closed = true,
             _ if self.layout.path.contains(x, y) => self.perform(Action::EditPath),
             _ => {
-                let now = monotonic_ns();
+                let now = self.seat.button_time();
 
                 if self
                     .input
                     .header_click
                     .replace(now)
-                    .is_some_and(|previous| now - previous <= DOUBLE_CLICK_NS)
+                    .is_some_and(|previous| self.double_click(previous, now))
                 {
                     self.input.header_click = None;
 
@@ -332,12 +329,12 @@ impl App {
             multiple && mods.ctrl(),
             multiple && mods.shift(),
         );
-        let now = monotonic_ns();
+        let now = self.seat.button_time();
         let twice = self
             .input
             .last_click
             .take()
-            .is_some_and(|(previous, time)| previous == index && now - time <= DOUBLE_CLICK_NS);
+            .is_some_and(|(previous, time)| previous == index && self.double_click(time, now));
         if !mods.ctrl() && !mods.shift() && (self.settings.single_click || twice) {
             self.open_row(index);
         } else {

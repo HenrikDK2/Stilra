@@ -27,10 +27,11 @@ use super::{
 pub(super) struct Input {
     pub mods: KeyMods,
     pub(super) at: (i32, i32),
-    last_click: Option<(usize, u64)>,
-    header_click: Option<u64>,
+    last_click: Option<(usize, u32)>,
+    header_click: Option<u32>,
     details_gesture: Option<details::Gesture>,
     sidebar_drag: Option<f64>,
+    pub(super) divider_active: Option<usize>,
     marquee: Option<marquee::Marquee>,
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,

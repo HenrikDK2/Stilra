@@ -17,7 +17,8 @@ use stilra_app::ui::{
 use stilra_sys::fs::Space;
 use stilra_udisks::Action;
 
-const DRIVE_HEIGHT: i32 = 56;
+const DRIVE_HEIGHT: i32 = 60;
+const CAPACITY_TEXT: Style = Style::new(11, 400);
 const ERROR_HEIGHT: i32 = 44;
 const CONTROL_WIDTH: i32 = 24;
 
@@ -238,14 +239,18 @@ pub(super) fn paint(
             }
         },
         |space| {
-            format!(
-                "{} free of {}",
-                super::super::list::bytes(space.available),
-                super::super::list::bytes(space.total)
-            )
+            let free = super::super::list::bytes(space.available);
+            let full = format!("{free} free of {}", super::super::list::bytes(space.total));
+
+            // A narrow sidebar drops the total instead of ending in an ellipsis.
+            if brush.text.measure(&full, CAPACITY_TEXT) <= value.width {
+                full
+            } else {
+                format!("{free} free")
+            }
         },
     );
-    brush.label_left(&label, Style::new(11, 400), value, brush.theme.text2);
+    brush.label_left(&label, CAPACITY_TEXT, value, brush.theme.text2);
 
     if let Some(error) = devices.error_for(drive) {
         let text = Rect::new(bar.x, area.y + DRIVE_HEIGHT, bar.width, 22);

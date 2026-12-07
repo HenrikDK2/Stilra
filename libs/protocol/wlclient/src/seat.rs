@@ -239,6 +239,7 @@ impl SeatBuilder {
             position: (0.0, 0.0),
             serial: 0,
             press_serial: 0,
+            button_time: 0,
             keys: Keys::default(),
         }
     }
@@ -270,6 +271,7 @@ pub struct Seat<K> {
     position: (f64, f64),
     serial: u32,
     press_serial: u32,
+    button_time: u32,
     keys: Keys,
 }
 
@@ -336,6 +338,13 @@ impl<K> Seat<K> {
     /// Serial of the last press, for requests such as `xdg_popup.grab`.
     pub fn press_serial(&self) -> u32 {
         self.press_serial
+    }
+
+    /// Compositor timestamp in milliseconds of the last pointer button event.
+    /// The origin is arbitrary, so compare only with other button times using
+    /// `wrapping_sub`.
+    pub fn button_time(&self) -> u32 {
+        self.button_time
     }
 
     /// Last pointer position in the focused window's logical pixels.

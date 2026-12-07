@@ -12,6 +12,7 @@ delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 const COMMAND_USAGE: &str = concat!(
     "pointer move X Y | button left|middle|right|CODE down|up | drag left|right X Y",
     " | scroll DY | scroll up|down [NOTCHES] | key CODE down|up | modifiers MASK",
+    "; a leading @MS stamps the event with that protocol time",
 );
 
 const BTN_LEFT: u32 = 272;
@@ -148,7 +149,17 @@ pub fn run(args: &[String]) -> Result<()> {
 
     let mut send = |line: &str| -> Result<()> {
         let sent_at_nanos = monotonic_ns();
-        let protocol_time_ms = (sent_at_nanos / 1_000_000) as u32;
+        let mut protocol_time_ms = (sent_at_nanos / 1_000_000) as u32;
+        let mut line = line;
+
+        if let Some((stamp, rest)) = line
+            .strip_prefix('@')
+            .and_then(|stamped| stamped.split_once(' '))
+        {
+            protocol_time_ms = stamp.parse()?;
+            line = rest;
+        }
+
         injector.apply(line, protocol_time_ms)?;
         injector.pointer.frame();
         queue.roundtrip(&mut State)?;

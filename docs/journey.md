@@ -395,6 +395,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `files/menu-style-and-adjacent-submenu` | files-trash |
 | `files/open-with` | files-trash |
 | Image Viewer embedded by double-click and Enter with clean MIME settings, Escape restores the listing, and explicit MIME defaults launch their application | files-trash |
+| Files sidebar edge drag with cursor and saved width, Details divider strokes with hover, drive capacity inset, and stamped double-click boundary at 500 ms | files-trash |
 | Clicking the embedded Image Viewer right arrow at 4 / 4 shows the first image and restores the 1 / 4 counter | files-trash |
 | Embedded Image Viewer slides Next in from the right and Previous from the left, stays inside the stage, wraps from the last image rightward and settles after a mid-slide reversal | files-trash |
 | Files restarted with an explicit `--config` opens its first image with the persisted fade, then none, image transition | files-trash |

@@ -107,7 +107,10 @@ pub use text_field::TextField;
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
 pub use tooltip::Tooltip;
-pub use views::{ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_headers};
+pub use views::{
+    ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,
+};
+
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
 #[cfg(feature = "icons")]
 pub use window_previews::{PreviewAction, WindowPreviews};

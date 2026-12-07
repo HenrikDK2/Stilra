@@ -5,7 +5,10 @@ use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
     Brush, IconKind, Rect, Rgba,
     text::Style,
-    widgets::{ColumnHeading, ItemClick, ItemPreview, ItemSelection, ListView, column_headers},
+    widgets::{
+        ColumnHeading, ItemClick, ItemPreview, ItemSelection, ListView, column_dividers,
+        column_headers,
+    },
 };
 
 use super::layout::Layout;
@@ -141,7 +144,13 @@ impl List {
         !self.size_fades.is_empty()
     }
 
-    pub fn paint_columns(&self, brush: &mut Brush, layout: Layout, sort: Sort) {
+    pub fn paint_columns(
+        &self,
+        brush: &mut Brush,
+        layout: Layout,
+        (sort, input): (Sort, &super::input::Input),
+    ) {
+        let active = input.divider_active;
         let columns = COLUMNS.into_iter().zip(layout.fields(layout.columns)).map(
             |((column, title), mut area)| {
                 let heading = ColumnHeading::new(title)
@@ -159,6 +168,12 @@ impl List {
             },
         );
         column_headers(brush, layout.columns, columns);
+        column_dividers(
+            brush,
+            layout.columns,
+            layout.details.dividers(layout.columns),
+            active,
+        );
     }
 
     pub fn paint_rows(

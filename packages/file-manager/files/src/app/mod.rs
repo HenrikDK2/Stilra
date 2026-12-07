@@ -1,4 +1,5 @@
 mod bindings;
+mod click;
 mod filter;
 mod flash;
 mod grid;

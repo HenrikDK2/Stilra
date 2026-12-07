@@ -5,6 +5,7 @@ use super::Brush;
 const MARKER: i32 = 16;
 const DIVIDER_INSET: i32 = 4;
 const DIVIDER_RADIUS: i32 = 6;
+const DIVIDER_STROKE_INSET: i32 = 8;
 
 /// Details columns with a flexible leading column and fixed content widths.
 ///
@@ -121,23 +122,36 @@ impl<const N: usize> ColumnLayout<N> {
         })
     }
 
-    /// Resolve the nearest reachable divider, including the final column edge.
-    pub fn grab(self, header: Rect, x: f64, y: i32) -> Option<ColumnDrag<N>> {
-        if !header.contains(x.floor() as i32, y)
-            || (0..N).any(|index| self.widths[index] < self.minimum[index])
-        {
+    /// Divider centers, including the final column edge. A divider is `None`
+    /// when the columns are squeezed below their minimum widths and cannot be
+    /// resized.
+    pub fn dividers(self, header: Rect) -> [Option<i32>; N] {
+        let reachable = (0..N).all(|index| self.widths[index] >= self.minimum[index]);
+        let fields = self.fields(header);
+
+        std::array::from_fn(|index| reachable.then(|| fields[index].right() + DIVIDER_INSET))
+    }
+
+    /// Index of the divider nearest to a pointer position, if one is reachable.
+    pub fn divider_at(self, header: Rect, x: f64, y: i32) -> Option<usize> {
+        let x_pixel = x.floor() as i32;
+
+        if !header.contains(x_pixel, y) {
             return None;
         }
 
-        let x_pixel = x.floor() as i32;
-        let index = self
-            .fields(header)
+        self.dividers(header)
             .into_iter()
             .enumerate()
-            .map(|(index, field)| (index, (field.right() + DIVIDER_INSET - x_pixel).abs()))
+            .filter_map(|(index, center)| Some((index, (center? - x_pixel).abs())))
             .filter(|&(_, distance)| distance <= DIVIDER_RADIUS)
-            .min_by_key(|&(_, distance)| distance)?
-            .0;
+            .min_by_key(|&(_, distance)| distance)
+            .map(|(index, _)| index)
+    }
+
+    /// Resolve the nearest reachable divider, including the final column edge.
+    pub fn grab(self, header: Rect, x: f64, y: i32) -> Option<ColumnDrag<N>> {
+        let index = self.divider_at(header, x, y)?;
         let free = self.available
             - self.widths.iter().sum::<i32>()
             - self.gap * N.saturating_sub(1) as i32;
@@ -174,6 +188,11 @@ pub struct ColumnDrag<const N: usize> {
 }
 
 impl<const N: usize> ColumnDrag<N> {
+    /// Index of the grabbed divider, matching [`ColumnLayout::dividers`].
+    pub fn index(self) -> usize {
+        self.index
+    }
+
     pub fn widths(self, x: f64) -> [i32; N] {
         let mut widths = self.widths;
         let original = widths[self.index];
@@ -182,6 +201,44 @@ impl<const N: usize> ColumnDrag<N> {
             .clamp(self.minimum, self.maximum);
 
         widths
+    }
+}
+
+/// Paints a one-pixel stroke at each resizable divider. `active` is the hovered
+/// or dragged divider and gets a stronger stroke.
+///
+/// ```
+/// # use stilra_ui::{Brush, Rect, widgets::{ColumnLayout, column_dividers}};
+/// # fn draw(brush: &mut Brush, header: Rect) {
+/// let columns = ColumnLayout::fit(320, 24, [140, 80], [72, 48]);
+/// column_dividers(brush, header, columns.dividers(header), Some(0));
+/// # }
+/// ```
+pub fn column_dividers(
+    brush: &mut Brush,
+    header: Rect,
+    dividers: impl IntoIterator<Item = Option<i32>>,
+    active: Option<usize>,
+) {
+    if !header.intersects(brush.painter.clip()) {
+        return;
+    }
+
+    let height = (header.height - 2 * DIVIDER_STROKE_INSET).max(0);
+
+    for (index, center) in dividers.into_iter().enumerate() {
+        let Some(x) = center else { continue };
+
+        let color = if active == Some(index) {
+            brush.theme.text2
+        } else {
+            brush.theme.separator
+        };
+
+        brush.painter.line(
+            Rect::new(x, header.y + DIVIDER_STROKE_INSET, 1, height),
+            color,
+        );
     }
 }
 

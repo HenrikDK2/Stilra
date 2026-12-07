@@ -5,8 +5,14 @@ import re
 from datetime import datetime, timezone
 
 from files_drag_trash import click
+from files_double_click import double_click_interval
+from files_drive_layout import assert_resting_dividers
 from files_views import RULE, row_pitch
 from visuals import deadline
+
+
+# Divider stroke colours at rest and hovered, which are not heading text.
+STROKES = [RULE]
 
 
 def inspect_details(desktop, target, listed, open_row):
@@ -41,6 +47,7 @@ def ink(frame, x, y, width, height):
         for row in range(height)
         for column in range(width)
         if min(frame.pixel(x + column, y + row)) > 85
+        and frame.pixel(x + column, y + row) not in STROKES
     }
 
 
@@ -194,6 +201,21 @@ def resize_details(desktop, env, config, file_window):
             return 0
 
         frame = desktop.until_frame(lambda frame: len(metadata(frame)) == 3)
+        desktop.step("see thin resting dividers on every heading and stronger hover feedback")
+        heading_y = 77
+        dividers = assert_resting_dividers(frame, RULE, left, heading_y, 4)
+        divider_x = dividers[0][0]
+        hovered = desktop.until_frame(
+            lambda frame: (
+                frame.pixel(divider_x, heading_y) not in (RULE, frame.pixel(left, heading_y))
+            ),
+            trigger=lambda: desktop.pointer(f"move {divider_x} {heading_y}"),
+        )
+        STROKES.append(hovered.pixel(divider_x, heading_y))
+        desktop.until_frame(
+            lambda frame: frame.pixel(divider_x, heading_y) == RULE,
+            trigger=lambda: desktop.pointer("move 1000 500"),
+        )
         first_type_end = type_end(frame)
         frame = desktop.until_frame(
             lambda frame: type_end(frame) > first_type_end + 6,
@@ -306,3 +328,5 @@ def resize_sidebar(desktop, env, config, file_window):
 
     with file_window(desktop, folder, env, config):
         desktop.until_frame(lambda frame: abs(name_left(frame) - original - 60) <= 2)
+
+    double_click_interval(desktop, env, config, file_window)

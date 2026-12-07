@@ -25,6 +25,7 @@ pub(super) struct Settings {
     pub sort: Sort,
     pub details_widths: Option<[i32; 4]>,
     pub sidebar_width: Option<i32>,
+    pub double_click_ms: u32,
     pub hidden: bool,
     pub single_click: bool,
     pub translucent: bool,
@@ -87,6 +88,7 @@ impl Settings {
             sort: Sort::default(),
             details_widths: None,
             sidebar_width: None,
+            double_click_ms: super::click::desktop_interval().unwrap_or(super::click::DEFAULT_MS),
             hidden: false,
             single_click: false,
             translucent: false,
@@ -273,6 +275,18 @@ impl Settings {
                 };
 
                 self.details_widths = Some(widths);
+                return true;
+            }
+            "double-click" => {
+                let Some(ms) = value
+                    .parse()
+                    .ok()
+                    .filter(|ms| super::click::RANGE_MS.contains(ms))
+                else {
+                    return false;
+                };
+
+                self.double_click_ms = ms;
                 return true;
             }
             "sidebar-width" => {

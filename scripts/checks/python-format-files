@@ -277,3 +277,5 @@ packages/wm/stilra-profile/cli.py
 scripts/journey/profile_case.py
 scripts/journey/profile_frames.py
 scripts/journey/profile_services.py
+scripts/journey/files_double_click.py
+scripts/journey/files_drive_layout.py

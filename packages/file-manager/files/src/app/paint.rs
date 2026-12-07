@@ -112,7 +112,7 @@ impl App {
                 sidebar.paint(brush, layout.sidebar, current, &self.input, &sidebar_tint);
 
                 if !grid.active {
-                    list.paint_columns(brush, layout, self.settings.sort);
+                    list.paint_columns(brush, layout, (self.settings.sort, &self.input));
                 }
 
                 if !viewport {

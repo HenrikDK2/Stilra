@@ -200,6 +200,13 @@ impl App {
                 .or_else(|| self.details_cursor(x, y))
         });
 
+        let divider = self.divider_hover(point);
+
+        if divider != self.input.divider_active {
+            self.input.divider_active = divider;
+            self.damage.add(self.layout.columns);
+        }
+
         let hit = match (details, point) {
             (None, Some((x, y))) => self.main_pointer_target(x as i32, y as i32),
             _ => PointerHit::None,

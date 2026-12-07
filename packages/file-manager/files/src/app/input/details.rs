@@ -47,6 +47,23 @@ impl App {
             .map(|_| Shape::Pointer)
     }
 
+    /// The divider to highlight: the dragged one, else the one under the pointer.
+    pub(super) fn divider_hover(&self, point: Option<(f64, f64)>) -> Option<usize> {
+        if !self.details_enabled() {
+            return None;
+        }
+
+        if let Some(Gesture::Resize(drag)) = &self.input.details_gesture {
+            return Some(drag.index());
+        }
+
+        let (x, y) = point?;
+
+        self.layout
+            .details
+            .divider_at(self.layout.columns, x, y.floor() as i32)
+    }
+
     pub(in crate::app) fn cancel_details_gesture(&mut self) {
         if self.input.details_gesture.is_some() {
             self.input.details_gesture = Some(Gesture::Cancelled);

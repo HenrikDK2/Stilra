@@ -8,6 +8,7 @@ from pathlib import Path
 from files_fixture import DISABLED_RGB
 from files_feedback import check_disabled, discard_old_frames, hover_action, hover_and_cancel
 from files_drag_trash import click, open_path
+from files_drive_layout import assert_drive_alignment
 from files_sidebar import inspect_devices
 from files_views import ACCENT, context_menu
 from shell_cases import changed
@@ -109,6 +110,7 @@ def capture_removable(desktop, row, images, listed, trace):
             trace(b"files-devices rows=", b" managed=1")
             changed(desktop, sidebar, baseline)
             eject_x, controls_y = inspect_devices(desktop)
+            assert_drive_alignment(desktop.until_frame(lambda _: True), (eject_x, controls_y))
             mount_row = (170, controls_y)
             unmount = (eject_x - round(24 * 1.15), controls_y)
             hover_action(desktop, mount_row)

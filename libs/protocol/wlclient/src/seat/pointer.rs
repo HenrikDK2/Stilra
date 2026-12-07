@@ -58,11 +58,12 @@ where
             }
             wl_pointer::Event::Button {
                 serial,
+                time,
                 button,
                 state: WEnum::Value(state),
-                ..
             } => {
                 app.seat().serial = serial;
+                app.seat().button_time = time;
                 let (x, y) = app.seat().position;
                 let pressed = state == wl_pointer::ButtonState::Pressed;
 
