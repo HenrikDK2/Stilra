@@ -2,6 +2,12 @@
 
 Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here, in the [roadmap](roadmap.md) or the relevant skill.
 
+## Startup
+
+- Run `nix develop -c just start`. Read this guide, State and roadmap Now/Blocked. Compare local branch tips and dirty worktrees with recorded evidence. An empty agent list means sessions are gone; Git still owns the work.
+- Resume the first blocked gate, review or dependency with a fresh agent in the same role. Carry forward scope, approved decisions and unfinished checks. Verify ancestry before merging or redispatching. Keep the owner’s review queue in order.
+- Before workspace deletion, save local refs, detached tips, dirty patches, untracked source, gate logs and queued review media outside the checkout and Paseo. Verify restoration and record the location in State. Recreate missing media from its branch and repeat private review before presentation.
+
 ## Owner
 
 - Correct mistakes the same turn. Fix the work, amend the rule that missed it, commit and steer affected agents once. Name reusable visual principles in [design language](design-language.md) and cite them in the brief. Keep local preferences scoped.
@@ -43,6 +49,10 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 - Owner pushes green main and trials from `~/nixos` with `nix flake update stilra && nix-switch`. Leave owner locks/settings untouched. Use `setsid xdg-open` for owner images.
 
 ## State
+
+- December 7 reset checkpoint: `~/Documents/DE-recovery-20261207/` holds an independent Git mirror, worktree inventory, pending edits, review galleries and gate logs. Start with its `RESTORE.md` if local branches or worktrees are missing.
+- First gate: Files pointer coverage is merged at `0c61de30d`. Software files-trash timed out checking the disabled Flash button (`files_removable.py`, `capture_flash_target`). Resume the Files owner role, diagnose the failed pixel assertion and verify files-trash, files-picker and file-chooser on both renderers before push.
+- Continue whole-DE bug/security fixes from `desktop-security-followup`, including its uncommitted changes. Check `hdr-game-compat` (Wine/native/Firefox HDR) and `tool-speed-iteration-cost` for unintegrated work. For Seek preserve the optional package, app icons and image previews, plus the owner's Stilra-only Super+Space replacement for Look in `~/nixos`.
 
 - Files Details 1570368943537931f7a9e1676cd2eff7a4e1a1e173e4d874817ef0f9be83b8db awaits firsthand private lead inspection. Prior 2c247f9c failed alignment. Compare rendered dividers, headings and first values with Dolphin at rest and after drag. Sidebar 21be131f undecided.
 - Seek v3 (91d35281) approved. Artwork `native-search-launcher/.target/seek-artwork-settled/index.html` (e0268f9f0de0e6f33f32a3ac709304a2c8c4979f4ee5e132b6f2d0b6669806d4) awaits firsthand private lead inspection before presentation.
