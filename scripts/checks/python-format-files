@@ -213,3 +213,4 @@ libs/support/profile/stilra_profile/session.py
 libs/support/profile/stilra_profile/trace.py
 packages/wm/stilra-profile/cli.py
 scripts/journey/profile_case.py
+scripts/journey/profile_frames.py

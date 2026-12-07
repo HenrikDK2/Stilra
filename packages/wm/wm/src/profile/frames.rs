@@ -73,7 +73,11 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     let mut gpu = HashMap::<_, u64>::new();
 
     for sample in snapshot.samples().iter().filter(|sample| {
-        sample.name.starts_with("gpu-") && sample.name != "gpu-done" && sample.args[1] != 0
+        sample.name.starts_with("gpu-")
+            && !sample.name.starts_with("gpu-job-")
+            && !sample.name.starts_with("gpu-pipeline-")
+            && sample.name != "gpu-done"
+            && sample.args[1] != 0
     }) {
         let total = gpu.entry(sample.args[0]).or_default();
         *total = total.saturating_add(sample.args[1]);

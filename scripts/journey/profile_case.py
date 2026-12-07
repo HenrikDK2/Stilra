@@ -11,6 +11,7 @@ import sys
 import time
 
 from directory_events import DirectoryEvents, MOVED_TO
+from profile_frames import verify as verify_frames
 from visuals import BLUE, deadline
 
 
@@ -98,6 +99,7 @@ def terminal_profile(desktop):
     links = attribution["keyboard_input"]["latest_candidates"]
     assert any(row["dispatch_ns"] <= row["delivery_ns"] <= row["commit_ns"] for row in links)
     frames = [json.loads(line) for line in (folder / "frames.jsonl").read_text().splitlines()]
+    verify_frames(desktop, result, frames)
     assert {row["output"] for row in frames} == {
         row["name"] for row in result["session"]["outputs"]
     }

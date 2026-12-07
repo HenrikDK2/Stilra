@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from .analysis import distribution
 
 CAUSE_STAGES = {
+    "input-dispatch": {"input dispatch delay"},
     "client-late": {"client deadline overrun"},
     "buffer-not-ready": {"buffer readiness wait"},
     "wm-cpu": {"compose CPU"},
@@ -45,6 +46,9 @@ def intervals(frame):
     if frame.get("scheduler_delay_ns") is not None:
         yield "runnable off CPU", frame["scheduler_delay_ns"]
 
+    if frame.get("input_dispatch_delay_ns") is not None:
+        yield "input dispatch delay", frame["input_dispatch_delay_ns"]
+
 
 def summary(frames):
     outputs = defaultdict(list)
@@ -81,6 +85,17 @@ def output(frames):
         "frames": len(frames),
         "attributed_frames": missed,
         "missed_vblanks": sum(bool(frame.get("missed_vblank")) for frame in frames),
+        "presentation_basis": dict(
+            Counter(frame.get("presentation_basis", "unavailable") for frame in frames)
+        ),
+        "kms_present_modes": [
+            {"mode": dict(mode), "frames": count}
+            for mode, count in Counter(
+                tuple(sorted(row["kms_present_mode"].items()))
+                for row in frames
+                if row.get("kms_present_mode") is not None
+            ).items()
+        ],
         "wm_cpus": sorted({row["wm_cpu"] for row in frames if row.get("wm_cpu") is not None}),
         "wm_scheduler_policies": sorted(
             {
@@ -144,10 +159,16 @@ def markdown(outputs):
             )
 
         if row["stages_ns"]:
-            lines.extend(["", "| Stage | p50 ms | p95 ms | p99 ms |", "|---|---:|---:|---:|"])
+            lines.extend(
+                [
+                    "",
+                    "| Stage | Count | p50 ms | p99 ms | Max ms |",
+                    "|---|---:|---:|---:|---:|",
+                ]
+            )
 
         for stage, values in row["stages_ns"].items():
-            percentiles = " | ".join(f"{values[key] / 1e6:.3f}" for key in ("p50", "p95", "p99"))
-            lines.append(f"| {stage} | {percentiles} |")
+            percentiles = " | ".join(f"{values[key] / 1e6:.3f}" for key in ("p50", "p99", "max"))
+            lines.append(f"| {stage} | {values['samples']} | {percentiles} |")
 
     return lines

@@ -85,6 +85,7 @@ impl FrameTimes {
                 && commits.last_received.is_none(),
             last_received: commits.last_received,
             buffer_ready: commits.buffer_ready,
+            input_dispatch_delay: commits.input_dispatch_delay,
         })
     }
 }
@@ -104,6 +105,7 @@ struct CauseEvidence {
     idle: bool,
     last_received: Option<u64>,
     buffer_ready: Option<u64>,
+    input_dispatch_delay: Option<u64>,
 }
 
 fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
@@ -133,8 +135,16 @@ fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
     // A late wake can leave too little time for GPU work even when CPU compose fits.
     let scheduling_miss = (overrun > 0 && evidence.scheduling >= overrun)
         || (gpu_overrun > 0 && evidence.wake_delay >= gpu_overrun)
-        || (late_wake && evidence.wake_delay > 0);
+        || (late_wake
+            && evidence
+                .planned
+                .zip(evidence.wake)
+                .is_some_and(|(target, wake)| {
+                    wake > target && evidence.wake_delay >= wake - target
+                }));
     let mut causes: Vec<_> = [
+        ("input-dispatch", evidence.input_dispatch_delay.is_some()),
+        ("kms-commit", evidence.rejected),
         ("scheduling", scheduling_miss),
         (
             "client-late",
@@ -142,7 +152,8 @@ fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
         ),
         (
             "buffer-not-ready",
-            after(evidence.deadline, evidence.buffer_ready),
+            after(evidence.deadline, evidence.buffer_ready)
+                || after(evidence.target, evidence.buffer_ready),
         ),
         ("deadline-plan", late_wake),
         (
@@ -152,7 +163,7 @@ fn classify(evidence: CauseEvidence) -> Vec<&'static str> {
         ("gpu", late_gpu),
         (
             "kms-commit",
-            evidence.rejected || (after_vblank(evidence.atomic_end) && !late_compose && !late_gpu),
+            !evidence.rejected && after_vblank(evidence.atomic_end) && !late_compose && !late_gpu,
         ),
         ("idle", evidence.idle),
     ]

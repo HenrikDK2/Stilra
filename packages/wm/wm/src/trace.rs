@@ -2,6 +2,7 @@ use std::{
     io::{self, Write},
     path::PathBuf,
 };
+
 use wayland_server::Resource;
 
 pub enum Event {
@@ -152,6 +153,10 @@ fn profile_event(event: &Event) -> Option<(&'static str, [u64; 4])> {
 impl crate::State {
     pub(crate) fn trace_frame(&mut self, output: Option<u32>, sequence: u64, awaits_flip: bool) {
         if stilra_trace::profile::enabled() {
+            if output.is_none() && !awaits_flip {
+                stilra_trace::profile::instant!("headless-composited", [sequence, 0, 0, 0]);
+            }
+
             for head in self
                 .outputs
                 .iter()

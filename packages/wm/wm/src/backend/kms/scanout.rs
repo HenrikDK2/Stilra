@@ -288,7 +288,7 @@ impl State {
                 .push(Event::Number("kms-test", scanout.request.len() as u64));
 
             if super::frame_trace::test_planes(device, &scanout.request, self.seq).is_err() {
-                return Err(scanout.culprit());
+                return Err(request::profile_refusal(scanout, self.seq));
             }
 
             scanout.tested = Some(scanout.keys);

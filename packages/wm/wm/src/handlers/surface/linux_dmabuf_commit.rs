@@ -172,6 +172,12 @@ impl Commit {
 
     pub(super) fn enqueue(mut self, surface: &mut Surface, scheduler: &mut Scheduler) {
         self.swap(surface);
+        crate::profile::surfaces::queued(
+            surface.id,
+            self.profile_received_ns,
+            self.fence.is_some(),
+            self.timing_blocked,
+        );
         scheduler.queued |= self.timing_blocked;
         surface.dma.queue.push_back(self);
     }

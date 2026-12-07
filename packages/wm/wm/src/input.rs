@@ -238,6 +238,18 @@ impl State {
                 source.unwrap_or(0)
             ]
         );
+
+        if self.fake_kms_clock
+            && let Some(dispatch) = &dispatch
+            && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("input")
+        {
+            let _delay = stilra_trace::profile::span!(
+                "input-dispatch-delay",
+                [dispatch.timestamp_ns(), u64::from(key), 0, 0]
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+
         self.note_input();
         self.trace.key(key, down);
         let i = key as usize;

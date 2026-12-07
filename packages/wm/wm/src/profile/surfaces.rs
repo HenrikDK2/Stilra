@@ -10,7 +10,50 @@ use wm_core::layout::Rect;
 pub(crate) fn owner_start_ticks(pid: u32) -> Option<u64> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // Field 2 can contain spaces and closing parentheses. Count from field 3.
-    stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()
+    stat.rsplit_once(')')?
+        .1
+        .split_whitespace()
+        .nth(19)?
+        .parse()
+        .ok()
+}
+
+pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
+    if surface.profile_received_ns != 0 && cached {
+        stilra_trace::profile::instant!(
+            "surface-superseded",
+            [surface.id.into(), surface.profile_received_ns, receipt, 0]
+        );
+    }
+
+    surface.profile_received_ns = receipt;
+    xwayland_identity(surface);
+}
+
+pub(crate) fn queued(id: u32, receipt: u64, fence: bool, timed: bool) {
+    stilra_trace::profile::instant!(
+        "surface-queued",
+        [id.into(), receipt, u64::from(fence), u64::from(timed)]
+    );
+}
+
+pub(crate) fn cached(surface: &Surface) {
+    queued(surface.id, surface.profile_received_ns, false, false);
+}
+
+pub(crate) fn xwayland_identity(surface: &Surface) {
+    stilra_trace::profile::observe(false, || {
+        let xid = surface.xwindow?;
+        Some((
+            "surface-xwayland",
+            [
+                surface.id.into(),
+                xid.into(),
+                surface.xpid.into(),
+                surface.xowner.into(),
+            ],
+        ))
+    });
 }
 
 pub(crate) fn applied(surface: &mut Surface) {

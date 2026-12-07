@@ -1,4 +1,5 @@
 mod evidence;
+mod presentation;
 
 use super::{optional, surfaces::Commits};
 use evidence::FrameTimes;
@@ -23,6 +24,11 @@ struct Frame<'a> {
     planes: Option<&'a Sample>,
     direct: Option<u64>,
     commits: Vec<&'a Sample>,
+    present_mode: Option<&'a Sample>,
+    refused_planes: Vec<&'a Sample>,
+    fake_kms: bool,
+    headless_composited: Option<u64>,
+    submit_id: Option<u64>,
 }
 
 pub(super) struct Timeline<'a> {
@@ -35,7 +41,11 @@ impl<'a> Timeline<'a> {
         let mut composing = HashMap::new();
 
         for sample in snapshot.samples() {
-            let [mut seq, value, _, _] = sample.args;
+            let [mut seq, mut value, _, _] = sample.args;
+
+            if sample.name == "gpu-job-submit" {
+                std::mem::swap(&mut seq, &mut value);
+            }
 
             if sample.name == "frame-compose" {
                 composing.insert(sample.thread, sample);
@@ -61,6 +71,11 @@ impl<'a> Timeline<'a> {
                     | "frame-planes"
                     | "frame-direct"
                     | "frame-atomic"
+                    | "kms-present-mode"
+                    | "kms-test-refused-plane"
+                    | "fake-kms-frame"
+                    | "headless-composited"
+                    | "gpu-job-submit"
             ) || seq == 0
             {
                 continue;
@@ -84,6 +99,11 @@ impl<'a> Timeline<'a> {
                 "frame-planes" => frame.planes = Some(sample),
                 "frame-direct" => frame.direct = Some(value),
                 "frame-atomic" => frame.commits.push(sample),
+                "kms-present-mode" => frame.present_mode = Some(sample),
+                "kms-test-refused-plane" => frame.refused_planes.push(sample),
+                "fake-kms-frame" => frame.fake_kms = true,
+                "headless-composited" => frame.headless_composited = Some(sample.timestamp_ns),
+                "gpu-job-submit" => frame.submit_id = Some(value),
                 _ => {}
             }
         }
@@ -133,7 +153,14 @@ impl<'a> Timeline<'a> {
             .or(compose_ns);
         let slow_compose = refresh != 0 && compose_duration.is_some_and(|ns| ns > refresh);
 
-        let causes = if missed || stale || rejected || slow_compose {
+        let failed_atomic = frame.commits.iter().any(|attempt| attempt.args[1] != 0);
+        let causes = if missed
+            || stale
+            || rejected
+            || slow_compose
+            || failed_atomic
+            || commits.input_dispatch_delay.is_some()
+        {
             times.causes(frame, commits, rejected, slow_compose)
         } else {
             Vec::new()
@@ -142,6 +169,7 @@ impl<'a> Timeline<'a> {
         for (name, value) in [
             ("input_arrival_ns", commits.input),
             ("input_to_photon_ns", input_to_photon),
+            ("input_dispatch_delay_ns", commits.input_dispatch_delay),
             ("first_commit_applied_ns", commits.first_applied),
             ("last_commit_applied_ns", commits.last_applied),
             ("last_commit_received_ns", commits.last_received),
@@ -183,12 +211,15 @@ impl<'a> Timeline<'a> {
                     .filter(|&policy| policy != u64::MAX),
             ),
             ("direct_surface_id", frame.direct),
+            ("composited_ns", frame.headless_composited),
+            ("submit_id", frame.submit_id),
         ] {
             write!(out, ",\"{name}\":")?;
             optional(out, value)?;
         }
 
         frame.write_flags(out, variable, missed, stale, &causes)?;
+        frame.write_present_mode(out, flip)?;
         write_atomic(out, &frame.commits)
     }
 }

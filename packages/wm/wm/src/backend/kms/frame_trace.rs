@@ -1,3 +1,4 @@
+use super::{FlipMode, plan::vrr};
 use crate::State;
 use std::{
     cell::{Cell, RefCell},
@@ -10,6 +11,39 @@ use stilra_sys::{scheduling, time::monotonic_ns};
 use stilra_trace::profile;
 
 pub(super) const EBUSY: i32 = 16;
+
+pub(super) fn present_mode(
+    sequence: u64,
+    state: &State,
+    plan: &vrr::Plan,
+    modeset: bool,
+    flip_mode: &FlipMode,
+    enabled: bool,
+) {
+    profile::observe(false, || {
+        let vrr = plan.requested(state);
+
+        let fallback = if modeset && state.async_flip && !enabled {
+            1
+        } else if *flip_mode == FlipMode::AsyncRejected && state.async_flip && !enabled {
+            2
+        } else if vrr && !enabled {
+            3
+        } else {
+            0
+        };
+        Some((
+            "kms-present-mode",
+            [
+                sequence,
+                u64::from(state.async_flip) | (u64::from(vrr) << 1),
+                u64::from(!modeset && *flip_mode == FlipMode::Async && !enabled)
+                    | (u64::from(enabled) << 1),
+                fallback,
+            ],
+        ))
+    });
+}
 
 thread_local! {
     static SCHEDSTAT: RefCell<Option<File>> = const { RefCell::new(None) };

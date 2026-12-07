@@ -13,6 +13,7 @@ pub(super) struct Commits {
     pub last_received: Option<u64>,
     pub buffer_ready: Option<u64>,
     pub input: Option<u64>,
+    pub input_dispatch_delay: Option<u64>,
     pub longest_ready: Option<u64>,
     pub oldest_received: Option<u64>,
     pub oldest_surface: Option<u64>,
@@ -20,7 +21,8 @@ pub(super) struct Commits {
 
 pub(super) struct Surfaces<'a> {
     frames: HashMap<(u64, u64), Vec<&'a Sample>>,
-    inputs: HashMap<u64, Vec<(u64, u64)>>,
+    inputs: HashMap<u64, Vec<Input>>,
+    dispatch_delays: HashMap<u64, u64>,
     ready: HashMap<(u64, u64), u64>,
     commits: HashMap<(u64, u64), (u64, u64, u64)>,
     rendered: HashSet<(u64, u64, u64)>,
@@ -28,6 +30,13 @@ pub(super) struct Surfaces<'a> {
     first_receipts: HashMap<u64, u64>,
     first_presents: HashMap<u64, (u64, u64, u64)>,
     owners: HashMap<u64, (u64, u64)>,
+    xwayland: HashMap<u64, [u64; 4]>,
+}
+
+struct Input {
+    delivery: u64,
+    arrival: u64,
+    dispatch: u64,
 }
 
 impl<'a> Surfaces<'a> {
@@ -37,12 +46,14 @@ impl<'a> Surfaces<'a> {
         let mut applied = HashMap::new();
 
         let mut inputs = HashMap::<_, Vec<_>>::new();
+        let mut dispatch_delays = HashMap::new();
         let mut kernel_input = HashMap::new();
         let mut ready = HashMap::new();
         let mut previous_receipts = HashMap::new();
         let mut first_receipts = HashMap::new();
         let mut first_presents = HashMap::new();
         let mut owners = HashMap::new();
+        let mut xwayland = HashMap::new();
         let presents: HashMap<_, _> = snapshot
             .samples()
             .iter()
@@ -66,13 +77,22 @@ impl<'a> Surfaces<'a> {
                                 && input.timestamp_ns <= dispatch
                         })
                         .map_or(dispatch, |input| input.args[0]);
-                    inputs
-                        .entry(surface)
-                        .or_default()
-                        .push((sample.timestamp_ns, arrival));
+                    inputs.entry(surface).or_default().push(Input {
+                        delivery: sample.timestamp_ns,
+                        arrival,
+                        dispatch,
+                    });
+                }
+                "input-dispatch-delay" => {
+                    if let Some(duration) = sample.duration_ns {
+                        dispatch_delays.insert(sample.args[0], duration);
+                    }
                 }
                 "buffer-ready" => {
                     ready.insert((sample.args[0], sample.args[1]), sample.timestamp_ns);
+                }
+                "surface-xwayland" => {
+                    xwayland.insert(sample.args[0], sample.args);
                 }
                 "surface-owner" => {
                     let [surface, pid, ticks, _] = sample.args;
@@ -93,7 +113,9 @@ impl<'a> Surfaces<'a> {
 
                     if sample.args[2] == 0 && snapshot.dropped() == 0 && snapshot.overwritten() == 0
                     {
-                        first_receipts.entry(sample.args[0]).or_insert(sample.timestamp_ns);
+                        first_receipts
+                            .entry(sample.args[0])
+                            .or_insert(sample.timestamp_ns);
                     }
                 }
                 "surface-applied" => {
@@ -111,6 +133,7 @@ impl<'a> Surfaces<'a> {
         Self {
             frames,
             inputs,
+            dispatch_delays,
             ready,
             commits: applied,
             rendered: HashSet::new(),
@@ -118,6 +141,7 @@ impl<'a> Surfaces<'a> {
             first_receipts,
             first_presents,
             owners,
+            xwayland,
         }
     }
 
@@ -158,7 +182,11 @@ impl<'a> Surfaces<'a> {
             let first_visible = presented_ns
                 .filter(|_| self.first_receipts.contains_key(&id))
                 .map(|time| self.first_presents.get(&id) == Some(&(time, frame, output)));
-            write!(out, r#","surface_generation":{id},"output_id":{output},"frame_id":{frame},"first_visible":"#)?;
+            write!(
+                out,
+                r#","surface_generation":{id},"output_id":{output},"frame_id":{frame}"#
+            )?;
+            out.write_all(br#","first_visible":"#)?;
 
             match first_visible {
                 Some(visible) => write!(out, "{visible}")?,
@@ -170,6 +198,13 @@ impl<'a> Surfaces<'a> {
             optional(out, (pid != 0).then_some(pid))?;
             out.write_all(br#","owner_process_start_ticks":"#)?;
             optional(out, (ticks != u64::MAX).then_some(ticks))?;
+
+            if let Some(&[_, xid, pid, owner]) = self.xwayland.get(&id) {
+                write!(out, r#","xwayland":{{"xid":{xid},"resource_owner":{owner}"#)?;
+                out.write_all(br#","producer_pid":"#)?;
+                optional(out, (pid != 0).then_some(pid))?;
+                out.write_all(b"}")?;
+            }
 
             let commit = self.commits.get(&(id, generation));
             out.write_all(br#","commit_received_ns":"#)?;
@@ -205,13 +240,16 @@ impl<'a> Surfaces<'a> {
                 }
 
                 if let Some(inputs) = self.inputs.get(&id) {
-                    let before = inputs.partition_point(|&(delivery, _)| delivery <= received);
+                    let before = inputs.partition_point(|input| input.delivery <= received);
 
-                    if let Some(&(_, input)) = inputs[..before]
+                    if let Some(input) = inputs[..before]
                         .last()
-                        .filter(|&&(delivery, _)| delivery > previous)
+                        .filter(|input| input.delivery > previous)
                     {
-                        commits.input = commits.input.max(Some(input));
+                        commits.input = commits.input.max(Some(input.arrival));
+                        commits.input_dispatch_delay = commits
+                            .input_dispatch_delay
+                            .max(self.dispatch_delays.get(&input.dispatch).copied());
                     }
                 }
             }

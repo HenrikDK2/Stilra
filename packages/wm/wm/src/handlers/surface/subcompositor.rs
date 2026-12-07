@@ -177,7 +177,8 @@ impl State {
         );
 
         if let Some(span) = &commit {
-            s.profile_received_ns = span.timestamp_ns();
+            let cached = s.sub.as_ref().is_some_and(|sub| sub.cached);
+            crate::profile::surfaces::received(s, span.timestamp_ns(), cached);
         }
 
         if !s.commit_sync(&mut self.dma_release.syncobj) {
@@ -243,6 +244,7 @@ impl State {
             if self.synchronized(obj) {
                 if let Some(surface) = self.surface_mut(obj) {
                     surface.timing.cached.wait = false;
+                    crate::profile::surfaces::cached(surface);
                 }
 
                 return;

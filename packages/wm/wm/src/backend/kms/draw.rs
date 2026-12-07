@@ -260,6 +260,15 @@ impl Session<'_> {
                 .submit(req, flags, seq, s.async_flip && !enabled)
         };
 
+        frame_trace::present_mode(
+            seq,
+            s,
+            &self.plan.vrr,
+            self.modeset,
+            &self.flip_mode,
+            enabled,
+        );
+
         if let Err(e) = result {
             if !self.modeset {
                 stilra_trace::profile::instant!(

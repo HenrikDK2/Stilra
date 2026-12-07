@@ -44,6 +44,11 @@ def evidence(events, frames):
         span = blocking_work(work, ends, start, stop)
 
         if span:
+            if cause != "unobserved":
+                frame["contributing_causes"] = list(
+                    dict.fromkeys([cause, *frame.get("contributing_causes", ())])
+                )
+
             frame["primary_cause"], frame["cause_span_ns"] = span
         elif cause == "unobserved" and not missed and frame.get("stale_content"):
             frame["primary_cause"] = "stale-content"

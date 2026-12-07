@@ -115,6 +115,7 @@ impl Manager {
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned);
                 surf.xowner = id & !self.conn.setup().unwrap().resource_mask;
+                crate::profile::surfaces::xwayland_identity(surf);
                 surf.xoverride = w.override_redirect;
                 surf.xfloating = w.override_redirect || w.parent.is_some() || w.dialog;
                 w.class_changed = true;
