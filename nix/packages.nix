@@ -126,14 +126,12 @@ let
   # On-screen indicators and power menu.
   osd = component { pname = "osd"; crates = [ "osd" ]; };
 
-  polkit = component {
+  polkit = (component {
     pname = "polkit";
     crates = [ "stilra-polkit" ];
-    postInstall = ''
-      wrapProgram "$out/bin/stilra-polkit" \
-        --set-default STILRA_OPENVPN_AUTH_DIALOG ${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog
-    '';
-  };
+  }).overrideAttrs (_: {
+    STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
+  });
 
   greeter = component {
     pname = "stilra-greeter";

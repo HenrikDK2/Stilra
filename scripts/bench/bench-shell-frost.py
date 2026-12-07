@@ -127,7 +127,6 @@ def bench(renderer, side, binaries):
                 env = desktop.env | {
                     "DBUS_SYSTEM_BUS_ADDRESS": address,
                     "DBUS_SESSION_BUS_ADDRESS": address,
-                    "STILRA_OPENVPN_AUTH_DIALOG": os.environ["STILRA_OPENVPN_AUTH_DIALOG"],
                 }
 
                 with closing(open_dbus_connection(address)) as c:

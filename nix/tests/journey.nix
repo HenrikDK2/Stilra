@@ -9,6 +9,7 @@ let
       fileset = pkgs.lib.fileset.unions [ ../../Cargo.toml ../../Cargo.lock ../../packages ../../libs ];
     };
     inherit buildInputs;
+    STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
     nativeBuildInputs = [ pkgs.pkg-config ];
     cargoLock.lockFile = ../../Cargo.lock;
     cargoBuildFlags = [ "--workspace" "--bins" "--example" "panel-fixtures" "--example" "flow-client" ];
@@ -77,7 +78,6 @@ in pkgs.writeShellScript "guest-journey" ''
   export PATH=${path}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.symlinkJoin { name = "stilra-journey-fonts"; paths = fonts; }}/share/fonts
-  export STILRA_OPENVPN_AUTH_DIALOG=${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog
   export XCURSOR_PATH=${cursors}/share/icons
   # Workers have private caches. Reuse the read-only cache for guest store fonts.
   export FONTCONFIG_FILE=${fontConfig}

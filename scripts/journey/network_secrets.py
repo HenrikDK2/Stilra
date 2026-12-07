@@ -214,7 +214,6 @@ def denied_identity(desktop, connection, agent, before):
 def run(desktop, address, environment, baseline):
     env = environment | {
         "DBUS_SESSION_BUS_ADDRESS": address,
-        "STILRA_OPENVPN_AUTH_DIALOG": os.environ["STILRA_OPENVPN_AUTH_DIALOG"],
     }
 
     with closing(open_dbus_connection(address)) as connection:

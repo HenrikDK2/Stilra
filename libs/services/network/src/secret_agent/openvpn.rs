@@ -79,7 +79,7 @@ impl OpenVpn {
         input.rewind()?;
         let (output, writer) = UnixStream::pair()?;
         output.set_nonblocking(true)?;
-        let mut command = Command::new(helper());
+        let mut command = Command::new(helper()?);
         command.args(["-u", uuid, "-n", name, "-s", SERVICE, "--external-ui-mode"]);
 
         if flags & ALLOW_INTERACTION != 0 {
@@ -136,9 +136,13 @@ impl Drop for Dialog {
     }
 }
 
-fn helper() -> std::path::PathBuf {
-    if let Some(path) = std::env::var_os("STILRA_OPENVPN_AUTH_DIALOG") {
-        return path.into();
+fn helper() -> io::Result<std::path::PathBuf> {
+    if let Some(path) = option_env!("STILRA_OPENVPN_AUTH_DIALOG") {
+        let path = std::path::Path::new(path);
+
+        if path.is_absolute() {
+            return Ok(path.to_owned());
+        }
     }
 
     [
@@ -149,7 +153,7 @@ fn helper() -> std::path::PathBuf {
     .into_iter()
     .map(|dir| std::path::Path::new(dir).join("nm-openvpn-auth-dialog"))
     .find(|path| path.is_file())
-    .unwrap_or_else(|| "nm-openvpn-auth-dialog".into())
+    .ok_or_else(|| io::Error::other("OpenVPN authentication dialog unavailable"))
 }
 
 fn parse(bytes: &[u8], fresh: bool) -> io::Result<Fields> {
