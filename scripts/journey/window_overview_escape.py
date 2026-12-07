@@ -22,26 +22,32 @@ def carry_escape_origin(desktop):
     desktop.step("cancel a carry overview with Escape and return to the workspace it opened on")
 
     with ExitStack() as stack:
-        desktop.key("Super+6")
+        desktop.key("Super+4")
         stack.callback(desktop.key, "Super+1")
         client(stack, desktop, FOOT, FOOT_MAP)
         desktop.key("Super+5")
         client(stack, desktop, GTK, rb"(?i:minimize)")
         bounds = outline(desktop, "GTK window did not appear before its move")
         x, y = (bounds[0] + bounds[2]) // 2, bounds[1] + 24
+        source = active_rail(desktop.until_frame(lambda frame: True), desktop)
 
         with held_drag(desktop, "left", (x, y)) as send:
             send(f"move {x + 42} {y + 28}")
             before = outline(
                 desktop, "GTK did not move", lambda box: box != bounds and box[2] - box[0] < 1300
             )
-            desktop.key("Super+6")
+            desktop.key("Super+4")
             send(f"move {x + 66} {y + 42}")
             moved = (before[0] + 24, before[1] + 14, before[2] + 24, before[3] + 14)
             outline(desktop, "GTK lost its grab during the switch", lambda box: box == moved)
-            # Foot shares the origin, so carrying GTK away changes the rail's rows.
-            origin = active_rail(desktop.until_frame(lambda frame: True), desktop)
-            assert origin, "the panel rail shows no active workspace"
+
+            # The panel repaints after the workspace event; wait for the new rows.
+            with deadline("panel rail did not show workspace 4 as active"):
+                frame = desktop.until_frame(
+                    lambda frame: active_rail(frame, desktop) not in ((), source)
+                )
+
+            origin = active_rail(frame, desktop)
             send("key 42 down")
 
             with deadline("carry overview did not leave the origin workspace"):
