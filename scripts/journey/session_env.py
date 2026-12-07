@@ -142,6 +142,17 @@ def worker_env(case):
     return env
 
 
+def use_packaged_wm(binaries, shims, env, package):
+    # stilra-session starts its sibling wm. Keep the unwrapped session binary
+    # so the private systemctl and activation shims still receive its calls.
+    shutil.copy2(binaries / "stilra-session", shims / "stilra-session")
+    (shims / "wm").symlink_to(Path(package) / "bin/wm")
+    env["PATH"] = os.pathsep.join(
+        entry for entry in env["PATH"].split(os.pathsep) if not (Path(entry) / "Xwayland").exists()
+    )
+    assert shutil.which("Xwayland", path=env["PATH"]) is None
+
+
 def environment(
     root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False, demo_wallpaper=False
 ):
@@ -241,6 +252,9 @@ def environment(
 
     for name in ("systemctl", "dbus-update-activation-environment"):
         assert Path(shutil.which(name, path=env["PATH"])) == shims / name
+
+    if "greeter-login" in cases and (package := os.environ.get("JOURNEY_COMPOSITOR")):
+        use_packaged_wm(binaries, shims, env, package)
 
     config = root / "config/stilra/config"
     config.parent.mkdir(parents=True)

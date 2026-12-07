@@ -224,6 +224,7 @@ def run():
     clean["XDG_DATA_DIRS"] = "/usr/share:" + clean.get("XDG_DATA_DIRS", "")
 
     for key in (
+        "JOURNEY_COMPOSITOR",
         "JOURNEY_RENDERERS",
         "JOURNEY_TIMEOUT_SCALE",
         "JOURNEY_WORKERS",

@@ -169,6 +169,7 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 ## XWayland
 
 - `--xwayland lazy` (default) reserves a display and starts rootless Xwayland on the first connection. `on` starts it at startup. `off` disables the display. Children inherit `DISPLAY` and `XAUTHORITY` when enabled.
+- The Nix `wm` package supplies Xwayland independently of the session `PATH`.
 - wm retains the display listeners after Xwayland exits. The next connection starts a fresh server. Session shutdown removes the sockets, lock and authority file.
 - X11 toplevels share layout, borders, focus, close, fullscreen, workspaces and trace events with native windows. Transient, dialog and utility windows use their requested size. Override-redirect windows use X root coordinates. Units at output scale: see Scale.
 - Client-provided frame extents (left, right, top, bottom in X units) use `_GTK_FRAME_EXTENTS` first and `_NET_FRAME_EXTENTS` as a fallback. The window geometry excludes these margins for borders, layout and hit testing. A floating window requested at W×H gets a tile of W-left-right × H-top-bottom, and X configure sizes include the margins. Changes apply live. An X-initiated edge resize starts from the current extent-adjusted tile and keeps the opposite edge fixed.

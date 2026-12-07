@@ -72,7 +72,7 @@ let
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       install -Dm644 packages/wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       wrapProgram "$out/bin/wm" --run ${cursorEnvironment} \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon ]} \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \

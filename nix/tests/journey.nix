@@ -1,4 +1,4 @@
-{ pkgs, rust, buildInputs, libraries, cursors, journeyGtk }:
+{ pkgs, rust, buildInputs, libraries, cursors, journeyGtk, compositor }:
 let
   platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
   bins = platform.buildRustPackage {
@@ -81,6 +81,7 @@ in pkgs.writeShellScript "guest-journey" ''
   export XDG_DATA_DIRS=${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.gsettings-desktop-schemas}/share
   export XDG_DESKTOP_PORTAL_LIBEXEC=${pkgs.xdg-desktop-portal}/libexec
   export JOURNEY_WORKERS=1 JOURNEY_GPU=cpu
+  export JOURNEY_COMPOSITOR=${compositor}
   # TCG runs both the compositor and lavapipe on emulated CPUs.
   export JOURNEY_TIMEOUT_SCALE=8 WM_TEST_TIME_SCALE=8
   if ! scripts/dev/sandbox env VK_DRIVER_FILES=${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json \

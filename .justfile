@@ -108,7 +108,11 @@ journey *cases:
     @cargo flow-build --quiet --locked --workspace --bins
     @cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client
     @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
-    @python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
+    @case " $* " in "  "|*" greeter-login "*) \
+      JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(nix build --no-link --print-out-paths .#compositor)}" || exit; \
+      export JOURNEY_COMPOSITOR;; \
+    esac; \
+    python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
 journey-list hint="":
     @python3 scripts/checks/check-journey.py --list "{{hint}}"

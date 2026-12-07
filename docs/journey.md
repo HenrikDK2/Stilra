@@ -6,8 +6,9 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 starting the graphical session target, then stops the target on logout. The KMS
 guest checks that the target is active and queries the ScreenCast portal version
 through the frontend after login. The headless run opens GTK dialogs through
-Xwayland from a compositor shortcut, real private D-Bus activation and autostart. It
-checks the startup diagnostics and verifies that logout clears both X11
+Xwayland from a compositor shortcut, real private D-Bus activation and autostart.
+It runs the packaged compositor with Xwayland absent from the incoming session
+`PATH`, checks startup diagnostics and verifies that logout clears both X11
 environment keys.
 
 `greeter-choices` exercises authentication, restart, and session selection
