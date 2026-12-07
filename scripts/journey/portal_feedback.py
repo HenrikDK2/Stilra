@@ -7,6 +7,28 @@ from visuals import deadline
 SCALE = 1.15
 
 
+def frontend_restart(desktop, bus):
+    from host import child
+    from portal_cases import SCREENSHOT, next_overlay
+    from sharing import start_frontend
+
+    desktop.step("dismiss a pending color pick when its private portal frontend exits")
+    point = (120, 120)
+    original = desktop.until_frame(lambda _: True).pixel(*point)
+
+    with next_overlay(desktop, "wm-share") as mapped:
+        bus.call("PickColor", "sa{sv}", ("", {}), SCREENSHOT)
+        mapped()
+
+    desktop.pointer("move 120 120")
+    assert_crosshair(desktop, *point)
+    desktop.portal_frontend.terminate()
+    desktop.portal_frontend.wait(timeout=10)
+    desktop.until_frame(lambda frame: frame.pixel(*point) == original)
+    assert_cursor(desktop, *point, "default", "left_ptr")
+    desktop.portal_frontend = start_frontend(desktop.stack, desktop.env, child)
+
+
 def click(desktop, x, y):
     desktop.pointer(
         f"move {round(x * SCALE)} {round(y * SCALE)}", "button left down", "button left up"

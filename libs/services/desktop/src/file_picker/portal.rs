@@ -3,7 +3,7 @@
 use std::{collections::BTreeMap, io, os::fd::AsFd};
 
 use stilra_dbus::{Connection, DO_NOT_QUEUE, Kind, Message, NameWatch, Ownership, Value, own_name};
-use stilra_os::file_uri::encode_path;
+use stilra_os::file_uri;
 use stilra_sys::event::Poll;
 
 use super::{PendingPicker, PickerOutcome};
@@ -161,15 +161,20 @@ fn finish(jobs: &mut BTreeMap<u64, Job>, token: u64, bus: &mut Connection) -> io
         return Ok(());
     };
 
-    let (status, results) = match job.picker.read_ready() {
+    let outcome = job.picker.read_ready().and_then(|outcome| match outcome {
+        Some(PickerOutcome::Selected(paths)) => {
+            Ok(Some(PickerOutcome::Selected(job.selection.paths(paths)?)))
+        }
+        other => Ok(other),
+    });
+
+    let (status, results) = match outcome {
         Ok(None) => return Ok(()),
         Ok(Some(PickerOutcome::Cancelled)) => (1, vec![]),
         Ok(Some(PickerOutcome::Selected(paths))) => {
-            let uris = job
-                .selection
-                .paths(paths)
+            let uris = paths
                 .into_iter()
-                .map(|path| Value::String(format!("file://{}", encode_path(&path))))
+                .map(|path| Value::String(file_uri::encode(&path)))
                 .collect::<Vec<_>>();
             if uris.is_empty() {
                 (2, vec![])

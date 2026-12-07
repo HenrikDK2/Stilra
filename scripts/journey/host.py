@@ -145,10 +145,13 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             capture = Capture(env, label=f"{renderer}-{'-'.join(cases)}{variant}")
             stack.callback(capture.finish)
 
-        if uses_portal:
-            start_frontend(stack, env, child, activate=profile_portal, chooser=file_chooser)
-
         desktop = Desktop(env, stack, logs)
+
+        if uses_portal:
+            desktop.portal_frontend = start_frontend(
+                stack, env, child, activate=profile_portal, chooser=file_chooser
+            )
+
         desktop.audio = audio
         desktop.panel_peers = peers
         desktop.mapped(b'namespace="panel"')

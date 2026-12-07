@@ -72,6 +72,19 @@ fn picker_types(target: u32) -> u32 {
 }
 
 impl Screenshots {
+    pub fn close_all(&mut self, env: &mut Env) -> io::Result<()> {
+        while let Some(key) = self.jobs.last().map(|job| job.key) {
+            self.cancel(key, env)?;
+        }
+
+        Ok(())
+    }
+
+    fn cancel(&mut self, key: Key, env: &mut Env) -> io::Result<()> {
+        env.picker.close(key);
+        self.finish(key, Outcome::Cancelled, env)
+    }
+
     /// The call is a Screenshot method or a Request on one of our jobs.
     pub fn handles(&self, call: &Message) -> bool {
         match call.interface.as_deref() {
@@ -111,8 +124,7 @@ impl Screenshots {
                 let handle = call.path.as_deref().unwrap_or("");
 
                 if let Some(key) = self.job_of_handle(handle) {
-                    env.picker.close(key);
-                    self.finish(key, Outcome::Cancelled, env)?;
+                    self.cancel(key, env)?;
                 }
 
                 env.bus.send(call.reply(vec![]))

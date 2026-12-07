@@ -72,7 +72,7 @@ impl App {
                 .expect("save mode");
             if let Some(path) = activated {
                 if let Some(name) = path.file_name() {
-                    *save = super::save::Save::new(name.to_string_lossy().into_owned());
+                    *save = super::save::Save::new(name);
                 }
             } else if let Some(path) = save.choose(&folder) {
                 self.finish_save(path);

@@ -11,7 +11,8 @@
 - Name protocol and ABI constants (e.g. `KEY_ENTER`).
 - Put comments about a block above the code they explain.
 - Use named structs for cross-function tuples with three fields or two of the same type.
-- Model states with an enum, for example `State::Ready` instead of `"ready"`.
+- Model distinct outcomes with enums. For lookups, test absence and failure separately.
+- Preserve native identities through storage and dispatch. Test exact round trips and reject unrepresentable values before conversion.
 - Extract repeated logic into a helper on the second copy.
 - Prefer plain implementations to macros.
 - Format macro bodies like expanded Rust and document an example expansion.

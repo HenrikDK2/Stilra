@@ -10,7 +10,7 @@ use crate::{handlers::share::consent::Pending, state::State, trace::Event};
 use std::{
     fs,
     io::{self, Write},
-    os::unix::{fs::OpenOptionsExt, net::UnixStream},
+    os::unix::net::UnixStream,
     path::PathBuf,
     sync::atomic::{AtomicBool, Ordering},
 };
@@ -184,12 +184,7 @@ impl Policy {
         let saved = file
             .as_ref()
             .and_then(|path| fs::read_to_string(path).ok())
-            .map(|text| {
-                text.lines()
-                    .filter(|l| !l.is_empty())
-                    .map(String::from)
-                    .collect()
-            })
+            .map(|text| saved_records(&text).map(String::from).collect())
             .unwrap_or_default();
 
         Self {
@@ -255,10 +250,7 @@ impl Policy {
 
     /// Remember `exe` as always allowed; the answer still applies if the file cannot be written.
     pub(crate) fn save(&mut self, exe: &str) {
-        if exe.is_empty()
-            || exe.contains(['\n', '\r'])
-            || self.saved.iter().any(|saved| saved == exe)
-        {
+        if !recordable(exe) || self.saved.iter().any(|saved| saved == exe) {
             return;
         }
 
@@ -299,18 +291,35 @@ fn saved_file() -> Option<PathBuf> {
     Some(state.join("stilra/share-direct"))
 }
 
-fn append_line(path: &std::path::Path, line: &str) -> io::Result<()> {
-    if let Some(directory) = path.parent() {
-        fs::create_dir_all(directory)?;
-    }
+fn recordable(exe: &str) -> bool {
+    exe.starts_with('/') && !exe.contains(['\n', '\r', '\0'])
+}
 
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .mode(0o600)
-        .open(path)?;
+fn saved_records(text: &str) -> impl Iterator<Item = &str> {
+    text.split_inclusive('\n')
+        .filter_map(|line| line.strip_suffix('\n'))
+        .filter(|exe| recordable(exe))
+}
 
-    writeln!(file, "{line}")
+fn append_line(path: &std::path::Path, exe: &str) -> io::Result<()> {
+    let directory = path.parent().expect("state file has a parent");
+    fs::create_dir_all(directory)?;
+    let guard = fs::File::open(directory)?;
+    guard.try_lock()?;
+
+    let saved = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error),
+    };
+
+    stilra_os::AtomicWrite::private(path).write_with(|file| {
+        for record in saved_records(&saved).filter(|record| *record != exe) {
+            writeln!(file, "{record}")?;
+        }
+
+        writeln!(file, "{exe}")
+    })
 }
 
 impl State {
@@ -345,5 +354,23 @@ impl State {
 
         self.trace
             .push(Event::Capture(CaptureEvent::Stop { id, reason }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{recordable, saved_records};
+
+    #[test]
+    fn only_complete_representable_grants_round_trip() {
+        let exe = "/opt/é ditor";
+        assert!(recordable(exe));
+
+        for invalid in ["", "relative", "/a\rb", "/a\nb", "/a\0b"] {
+            assert!(!recordable(invalid));
+        }
+
+        let text = format!("{exe}\n/old\r\n\n/unfinished");
+        assert_eq!(saved_records(&text).collect::<Vec<_>>(), [exe]);
     }
 }

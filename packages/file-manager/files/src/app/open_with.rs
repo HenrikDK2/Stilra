@@ -321,19 +321,10 @@ impl App {
     }
 
     pub(super) fn launch_file(&mut self, app: &DesktopEntry, path: &std::path::Path) {
-        let Some(path_text) = path.to_str() else {
-            self.report("The application cannot open this file name".to_owned());
-            return;
-        };
-
-        let Some(mut argv) = app.command(&[path_text]) else {
+        let Some(argv) = app.file_command(path) else {
             self.report("The application has no launch command".to_owned());
             return;
         };
-
-        if !app.takes_files() {
-            argv.push(path_text.to_owned());
-        }
 
         if app.terminal {
             let Some(mut launch) = Launch::from_argv(&self.settings.terminal) else {

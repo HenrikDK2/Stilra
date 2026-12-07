@@ -371,7 +371,7 @@ impl Launch {
 impl DesktopEntry {
     /// A launch of the entry with `targets` filling its file codes. `None` without an `Exec`.
     pub fn launch(&self, targets: &[&str]) -> Option<Launch> {
-        Launch::from_argv(&self.command(targets)?).map(|launch| launch.app_id(&self.id))
+        Launch::from_argv(&self.native_command(targets)?).map(|launch| launch.app_id(&self.id))
     }
 }
 

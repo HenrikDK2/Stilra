@@ -44,8 +44,7 @@ impl Picker {
             .any(|kind| kind.uses_mime())
             .then(MimeGlobs::installed);
         let filter = request.filter.min(request.types.len());
-        let save = (request.mode == Mode::SaveFile)
-            .then(|| save::Save::new(request.name.to_string_lossy().into_owned()));
+        let save = (request.mode == Mode::SaveFile).then(|| save::Save::new(&request.name));
 
         Self {
             request,

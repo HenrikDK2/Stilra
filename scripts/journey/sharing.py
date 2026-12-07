@@ -110,7 +110,7 @@ def daemon(stack, env, child, argv):
     log = Path(env["XDG_STATE_HOME"]) / "stilra/logs" / (Path(argv[0]).name + ".log")
 
     with log.open("wb") as stderr:
-        child(stack, argv, env, stderr=stderr)
+        return child(stack, argv, env, stderr=stderr)
 
 
 def start_audio_video(stack, env, child, *, observe=lambda _: None):
@@ -139,8 +139,10 @@ def start_frontend(stack, env, child, *, activate=False, chooser=False):
     stack.callback(bus.close)
     bus.wait_owner("org.freedesktop.impl.portal.desktop.wm")
     frontend = Path(os.environ["XDG_DESKTOP_PORTAL_LIBEXEC"]) / "xdg-desktop-portal"
-    daemon(stack, env, child, [frontend])
+    process = daemon(stack, env, child, [frontend])
     bus.wait_owner(DESKTOP)
+
+    return process
 
 
 SESSION = "org.freedesktop.portal.Session"

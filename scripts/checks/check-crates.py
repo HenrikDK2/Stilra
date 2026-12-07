@@ -108,6 +108,17 @@ def scan(packages, groups, sources, probes):
 
     for name, crate_dir, source in sources:
         text = probes.read(source)
+
+        if re.search(r"\.symlink_metadata\(\)\s*\.is_ok\(\)", text):
+            problems.append(
+                f"{source.relative_to(root)}: use file_tree::entry_exists to retain lookup errors"
+            )
+
+        if source != root / "libs/platform/os/src/file_uri.rs" and re.search(
+            r'(?:format!\s*\(\s*"file://\{|push_str\(\s*"file://")', text
+        ):
+            problems.append(f"{source.relative_to(root)}: use stilra_os::file_uri::encode(path)")
+
         # Includes resolve against the file, scanner macros against the crate.
         includes = [
             (source.parent, match.group(1) or match.group(2)) for match in INCLUDE.finditer(text)

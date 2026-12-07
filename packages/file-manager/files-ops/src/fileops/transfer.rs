@@ -131,7 +131,7 @@ impl<'a> Transfer<'a> {
         let names = files_core::conflict_names(self.destination).skip(2);
 
         for candidate in names {
-            if candidate.symlink_metadata().is_ok() {
+            if file_tree::entry_exists(&candidate)? {
                 continue;
             }
 

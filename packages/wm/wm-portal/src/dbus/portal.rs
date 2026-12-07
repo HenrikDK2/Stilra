@@ -319,6 +319,7 @@ impl Portal {
             let (mut services, screencast) = self.services();
 
             screencast.close_all(&mut services);
+            self.screenshots_close_all()?;
             self.access_close_all();
             self.shortcuts_close_all()?;
             self.clear_inhibits();

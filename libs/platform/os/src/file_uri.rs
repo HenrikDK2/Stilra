@@ -8,6 +8,11 @@ use std::{
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
+/// Formats a filesystem path as a file URI, retaining its exact Unix bytes.
+pub fn encode(path: &Path) -> String {
+    format!("file://{}", encode_path(path))
+}
+
 /// Encodes path bytes for URI and freedesktop Trash records.
 pub fn encode_path(path: &Path) -> String {
     let bytes = path.as_os_str().as_bytes();
@@ -62,8 +67,7 @@ pub fn encode_list(paths: &[PathBuf]) -> String {
     let mut list = String::new();
 
     for path in paths {
-        list.push_str("file://");
-        list.push_str(&encode_path(path));
+        list.push_str(&encode(path));
         list.push_str("\r\n");
     }
 

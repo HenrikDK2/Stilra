@@ -27,6 +27,10 @@ impl Portal {
         self.with_screenshots(|screenshots, env| screenshots.call(call, env))
     }
 
+    pub(super) fn screenshots_close_all(&mut self) -> io::Result<()> {
+        self.with_screenshots(|screenshots, env| screenshots.close_all(env))
+    }
+
     pub(super) fn screenshot_pick(&mut self, ticket: u64, outcome: PickOutcome) -> io::Result<()> {
         self.with_screenshots(|screenshots, env| screenshots.pick_outcome(ticket, outcome, env))
     }
