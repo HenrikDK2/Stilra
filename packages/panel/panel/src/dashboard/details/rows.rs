@@ -108,7 +108,7 @@ fn volume(rows: &mut Rows, services: &Services) {
 fn percent(endpoint: &panel_media::Endpoint) -> u8 {
     let level = endpoint.volume.iter().copied().max().unwrap_or(0);
 
-    (u64::from(level) * 100 / 65536).min(100) as u8
+    panel_media::volume_percent(level, panel_media::VolumeRounding::Down).min(100) as u8
 }
 
 /// Networks strongest first, with signal bars, a lock on secured ones and a check on the

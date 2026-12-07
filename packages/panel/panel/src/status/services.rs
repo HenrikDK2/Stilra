@@ -98,7 +98,7 @@ impl Services {
         command: crate::drawer::Command,
     ) -> io::Result<bool> {
         use crate::{details::LevelTarget, drawer::Command, popup::Control};
-        use panel_media::AudioCommand;
+        use panel_media::{AudioCommand, VolumeRounding, volume_raw};
 
         let command = match command {
             Command::Session(action) => {
@@ -168,9 +168,10 @@ impl Services {
             Command::Level(Control::Volume, level)
                 if self.media.audio().default_sink().is_some() =>
             {
-                self.media.audio_command(AudioCommand::Volume(
-                    (u32::from(level) * 65536).div_ceil(100),
-                ))?
+                self.media.audio_command(AudioCommand::Volume(volume_raw(
+                    u16::from(level),
+                    VolumeRounding::Up,
+                )))?
             }
 
             Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
@@ -178,7 +179,7 @@ impl Services {
             Command::Transport(button) => self.media.transport(button)?,
             Command::Step(control, direction) => self.step(control, direction)?,
             Command::CardLevel(target, level) => {
-                let volume = (u32::from(level) * 65536).div_ceil(100);
+                let volume = volume_raw(u16::from(level), VolumeRounding::Up);
 
                 self.media.audio_command(match target {
                     LevelTarget::Stream(index) => AudioCommand::StreamVolume { index, volume },

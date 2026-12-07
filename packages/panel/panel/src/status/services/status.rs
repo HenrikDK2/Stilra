@@ -1,6 +1,6 @@
 use super::Services;
 use crate::providers::{Indicator, Status};
-use panel_media::Playback;
+use panel_media::{Playback, VolumeRounding, volume_percent};
 use panel_system::brightness::Brightness;
 use stilra_raster::IconKind::*;
 
@@ -40,6 +40,7 @@ impl Status for Services {
             .filter(|_| audio.available)
             .map(|sink| {
                 let level = sink.volume.iter().copied().max().unwrap_or_default();
+                let percent = volume_percent(level, VolumeRounding::Down);
 
                 let icon = if sink.muted || level == 0 {
                     VolumeMute
@@ -49,7 +50,7 @@ impl Status for Services {
                     VolumeHigh
                 };
                 Indicator {
-                    percent: Some((u64::from(level) * 100 / 65536).min(u64::from(u16::MAX)) as u16),
+                    percent: Some(percent.min(u32::from(u16::MAX)) as u16),
                     ..indicator(icon, !sink.muted)
                 }
             });

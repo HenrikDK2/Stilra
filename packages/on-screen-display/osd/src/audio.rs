@@ -3,10 +3,9 @@
 use crate::{command::Command, reading::Reading};
 use std::io;
 
-use stilra_app::pulse::{AudioCommand, Client, Endpoint};
-
-/// Pulse volume at 100 percent.
-const UNITY: u64 = 65536;
+use stilra_app::pulse::{
+    AudioCommand, Client, Endpoint, VolumeRounding, volume_percent, volume_raw,
+};
 
 /// Percent per volume key press.
 const STEP: i32 = 5;
@@ -16,7 +15,7 @@ fn percent(sink: &Endpoint) -> i32 {
     let total: u64 = sink.volume.iter().map(|&volume| u64::from(volume)).sum();
     let mean = total / sink.volume.len().max(1) as u64;
 
-    ((mean * 100 + UNITY / 2) / UNITY) as i32
+    volume_percent(mean as u32, VolumeRounding::Nearest) as i32
 }
 
 /// Runs an audio command and returns what to show.
@@ -40,7 +39,7 @@ pub fn apply(client: &mut Client, command: &Command) -> io::Result<Reading> {
                 client.command(AudioCommand::Mute(false))?;
             }
 
-            let raw = u32::from(target) * UNITY as u32 / 100;
+            let raw = volume_raw(target, VolumeRounding::Down);
             client.command(AudioCommand::Volume(raw))?;
 
             Ok(Reading::Volume {

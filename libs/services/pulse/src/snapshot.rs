@@ -1,6 +1,38 @@
 use super::wire::{Fields, SAMPLE_SPEC_LEN, TAG_SAMPLE_SPEC, TAG_USEC, USEC_LEN};
 use std::io;
 
+const VOLUME_UNITY: u64 = 65_536;
+
+/// Rounding when converting between Pulse units and percent.
+///
+/// For example, `volume_percent(32768, VolumeRounding::Down)` returns 50.
+#[derive(Clone, Copy)]
+pub enum VolumeRounding {
+    Down,
+    Nearest,
+    Up,
+}
+
+impl VolumeRounding {
+    fn divide(self, numerator: u64, denominator: u64) -> u64 {
+        match self {
+            Self::Down => numerator / denominator,
+            Self::Nearest => (numerator + denominator / 2) / denominator,
+            Self::Up => numerator.div_ceil(denominator),
+        }
+    }
+}
+
+/// Convert a raw channel level to whole percent, including over-unity levels.
+pub fn volume_percent(raw: u32, rounding: VolumeRounding) -> u32 {
+    rounding.divide(u64::from(raw) * 100, VOLUME_UNITY) as u32
+}
+
+/// Convert whole percent to raw Pulse volume.
+pub fn volume_raw(percent: u16, rounding: VolumeRounding) -> u32 {
+    rounding.divide(u64::from(percent) * VOLUME_UNITY, 100) as u32
+}
+
 /// Latest Pulse state. Unavailable until all initial queries answer.
 #[derive(Default, Debug)]
 pub struct Audio {

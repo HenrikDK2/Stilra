@@ -2,7 +2,7 @@
 
 use super::Services;
 use crate::popup::Control;
-use panel_media::AudioCommand;
+use panel_media::{AudioCommand, VolumeRounding, volume_percent, volume_raw};
 use panel_system::brightness::Brightness;
 use std::io;
 use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
@@ -18,7 +18,7 @@ impl Services {
                 let sink = self.media.audio().default_sink()?;
                 let volume = sink.volume.iter().copied().max()?;
 
-                Some((u64::from(volume) * 100 / 65536).min(100) as u8)
+                Some(volume_percent(volume, VolumeRounding::Down).min(100) as u8)
             }
             Control::Brightness => match self.system.brightness(false) {
                 Brightness::Percent(level) => Some(level),
@@ -141,10 +141,13 @@ impl Services {
                     return Ok(());
                 };
 
-                let percent = ((i64::from(level) * 100 / 65536) as i32 + delta).clamp(0, 100);
+                let percent =
+                    (volume_percent(level, VolumeRounding::Down) as i32 + delta).clamp(0, 100);
 
-                self.media
-                    .audio_command(AudioCommand::Volume(percent as u32 * 65536 / 100))
+                self.media.audio_command(AudioCommand::Volume(volume_raw(
+                    percent as u16,
+                    VolumeRounding::Down,
+                )))
             }
             Control::Brightness => {
                 let Brightness::Percent(level) = self.system.brightness(false) else {
