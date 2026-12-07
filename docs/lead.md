@@ -46,7 +46,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Run one combined verification after merges. Route failures to their owners. Docs-only changes use `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. Apply local consistency by naming the nearest shipped peer with the same role and reviewing the change beside it in the full surface. Check spacing with typical and widest values before presenting dynamic indicators. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
+- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. Apply local consistency by naming the nearest shipped peer with the same role and reviewing the change beside it in the full surface. Personally inspect typical and widest values at native scale. Hold the draft if an inset collapses, even when every glyph fits. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
 
 ## State
 
@@ -54,7 +54,7 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
-- In revision: owner requests a cleaner icon-led design across the whole screenshot interface, including annotation, options and export. Preserve capture modes and direct Save.
+- In revision: screenshot icon-led walkthrough held in lead review. Initial toolbar spans 890 of 960 px. Reduce initial density and verify compact-width selection and save.
 - In revision: CPU/RAM beside battery. Owner rejected v4 spacing as cramped. Review outer insets and gaps between readings at typical and maximum values.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
