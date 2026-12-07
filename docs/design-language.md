@@ -1,6 +1,6 @@
 # Design language
 
-Apply these principles to every surface. Cite them by name in reviews. Visual references include GNOME HIG, KDE HIG and Windows 11 Fluent.
+Apply these principles to every surface. Cite them by name in reviews.
 
 ## Principles
 
