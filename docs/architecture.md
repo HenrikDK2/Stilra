@@ -116,6 +116,7 @@ libs/                shared libraries
       src/widgets/{dialog_controls,disclosure,dropdown}.rs  dialog headings and actions, expanders and choice lists
       src/widgets/{settings_group.rs,dropdown/search.rs}  boxed settings rows and searchable grouped choice lists
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
+      src/widgets/crop_frame.rs  selection outline, resize handles and optional pixel readout
       src/widgets/settings_tile.rs  regular and wide dashboard settings tiles with optional expanders
       src/widgets/slider.rs  horizontal level bars, settings slider controls and input geometry
       src/widgets/status_chip.rs  live-status chip with a dot, label and count badge
