@@ -8,12 +8,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+import jeepney
+
 from private_bus import private_bus
 
 
 EXACT_WALLPAPER_CASES = {
     "calibrate",
     "files-trash",
+    "greeter-login",
     "launcher",
     "lock",
     "osd-power",
@@ -81,7 +84,15 @@ def reject_foreign_activation(root, binaries, env):
 def assert_activation_lifecycle(root):
     calls = [row.split() for row in (root / "activation").read_text().splitlines()]
     imported = calls[0][2:]
-    expected = {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME", "STILRA_SESSION"}
+    expected = {
+        "SHELL",
+        "PATH",
+        "WAYLAND_DISPLAY",
+        "XCURSOR_THEME",
+        "STILRA_SESSION",
+        "DISPLAY",
+        "XAUTHORITY",
+    }
     assert expected <= set(imported)
     assert calls == [
         ["dbus-update-activation-environment", "--systemd", *imported],
@@ -90,6 +101,28 @@ def assert_activation_lifecycle(root):
         ["dbus-update-activation-environment", *(key + "=" for key in imported)],
         ["systemctl", "--user", "unset-environment", *imported],
     ]
+
+
+def prepare_x11_activation(root):
+    helper = root / "x11-activation.py"
+    helper.write_text(
+        "import os, subprocess, sys\n"
+        "from contextlib import closing\n"
+        f"sys.path.insert(0, {str(Path(jeepney.__file__).resolve().parents[1])!r})\n"
+        "from jeepney import DBusAddress, new_method_call\n"
+        "from jeepney.io.blocking import open_dbus_connection\n"
+        "with closing(open_dbus_connection()) as bus, open(os.environ['HOME'] + "
+        "'/x11-activation.stderr', 'w') as stderr:\n"
+        "    daemon = DBusAddress('/org/freedesktop/DBus', bus_name='org.freedesktop.DBus', "
+        "interface='org.freedesktop.DBus')\n"
+        "    bus.send_and_get_reply(new_method_call(daemon, 'RequestName', 'su', "
+        "('org.stilra.JourneyX11', 0)))\n"
+        "    subprocess.run(['zenity', '--info'], stderr=stderr, timeout=30, env=os.environ | "
+        "{'GDK_BACKEND': 'x11', 'GSK_RENDERER': 'cairo', 'GTK_A11Y': 'none'})\n"
+    )
+    (root / "services/org.stilra.JourneyX11.service").write_text(
+        f"[D-BUS Service]\nName=org.stilra.JourneyX11\nExec={sys.executable} {helper}\n"
+    )
 
 
 def environment(
@@ -147,10 +180,16 @@ def environment(
 
     for name in ("systemctl", "dbus-update-activation-environment"):
         path = shims / name
+        delegate = ""
+
+        if name == "dbus-update-activation-environment" and "greeter-login" in cases:
+            binary = shutil.which(name, path=env["PATH"])
+            delegate = f'[ "${{1:-}}" != --systemd ] || shift\nexec {shlex.quote(binary)} "$@"\n'
+
         path.write_text(
             "#!/bin/sh\n"
             'test "$DBUS_SESSION_BUS_ADDRESS" = "unix:path=$HOME/bus" || exit 75\n'
-            'printf "%s %s\\n" "${0##*/}" "$*" >> "$HOME/activation"\n'
+            'printf "%s %s\\n" "${0##*/}" "$*" >> "$HOME/activation"\n' + delegate
         )
         path.chmod(0o700)
 

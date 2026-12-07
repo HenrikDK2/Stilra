@@ -198,7 +198,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         &mut handle,
         &s.programs.signals,
     )?;
-    session::ready(name)?;
+    session::ready(name, xserver.as_ref())?;
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
 
     starts.configure(&s)?;

@@ -19,7 +19,12 @@ from greeter_cases import child, greeter, login
 import profile_services
 from log_guard import LogGuard, assert_sandbox_log_isolation, inspect_diagnostics
 from pulse_case import pulse
-from session_env import assert_activation_lifecycle, environment, reject_foreign_activation
+from session_env import (
+    assert_activation_lifecycle,
+    environment,
+    prepare_x11_activation,
+    reject_foreign_activation,
+)
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import TIMEOUT_SCALE, first_map
@@ -90,6 +95,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         if "greeter-login" in cases:
             logs.begin("reject Stilra activation in a KDE environment")
             reject_foreign_activation(root, binaries, env)
+            prepare_x11_activation(root)
 
         if "wallpaper" in cases:
             env["STILRA_HEADLESS_OUTPUTS"] = "2"

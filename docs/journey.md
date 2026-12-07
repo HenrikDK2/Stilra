@@ -5,8 +5,10 @@ Each row names the interaction that exercises a desktop surface. Pending rows fa
 `greeter-login` checks that the session imports its activation environment before
 starting the graphical session target, then stops the target on logout. The KMS
 guest checks that the target is active and queries the ScreenCast portal version
-through the frontend after login. The headless run opens a GTK dialog through
-Xwayland and checks its startup diagnostics.
+through the frontend after login. The headless run opens GTK dialogs through
+Xwayland from a compositor shortcut, real private D-Bus activation and autostart. It
+checks the startup diagnostics and verifies that logout clears both X11
+environment keys.
 
 `greeter-choices` exercises authentication, restart, and session selection
 with the public desktop portal and PipeWire absent. Its private reduced-motion
@@ -236,6 +238,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/firefox-content` | firefox |
 | `bug/greetd-command` | authenticate at the greeter |
 | `bug/foreign-session-activation` | greeter-login |
+| `bug/x11-session-activation` | greeter-login |
 | `bug/last-session` | greeter-choices |
 | `bug/launcher-blur` | launcher |
 | `bug/live-keyboard-layout` | windows |
