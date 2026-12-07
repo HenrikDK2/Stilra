@@ -233,10 +233,10 @@ impl<'a> GridItem<'a> {
 /// Clips and paints visible tiles with selection and hover treatment.
 ///
 /// ```
-/// use stilra_ui::{Rect, widgets::{GridView, ListView}};
+/// use stilra_ui::{Rect, widgets::GridView};
 /// let preview = (96, 80);
 /// let cells = GridView::geometry(Rect::new(0, 0, 360, 240), preview);
-/// let grid = GridView::new(ListView::new(cells, 9), preview);
+/// let grid = GridView::new(cells, 9, preview).position(0, Some(3));
 /// ```
 pub struct GridView {
     view: ListView,
@@ -271,12 +271,18 @@ impl GridView {
             .column_gap(Self::COLUMN_GAP)
     }
 
-    pub fn new(view: ListView, preview_size: (i32, i32)) -> Self {
+    pub fn new(geometry: ViewportGrid, count: usize, preview_size: (i32, i32)) -> Self {
         Self {
-            view,
+            view: ListView::new(geometry, count),
             preview_size,
             icon_size: crate::Theme::GRID_ICON_SIZE,
         }
+    }
+
+    pub fn position(mut self, scroll: i32, hover: Option<usize>) -> Self {
+        self.view = self.view.position(scroll, hover);
+
+        self
     }
 
     pub fn icon_size(mut self, size: i32) -> Self {
