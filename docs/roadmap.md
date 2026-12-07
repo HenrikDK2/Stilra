@@ -59,6 +59,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Restored the standalone Image Viewer and its launcher entry. Files opens images in its embedded viewer when no explicit MIME default takes precedence.
+- Packaged Xwayland with the compositor. Steam reached sign-in on both headless renderers with a minimal session PATH.
 - Native tray popovers open at their rail controls, keep details collapsed on reopen and share controls with Dashboard. LIVE uses the frosted sharing and permissions surface.
 - Fixed a compositor panic during Wayland subsurface creation. Audited related constructors and corrected six more handlers so request errors stay local to the client.
 - Audited coding rules across 57 crates. Files and panel dispatch actions by identity, and compositor replay carries explicit surface updates. Physical KMS and deferred input-region clearing still need dedicated coverage.
