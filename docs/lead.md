@@ -55,7 +55,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
-- Awaiting revision: workspace switcher must show all workspace previews together over the frosted scene. Desktop-plus-label mockup superseded.
+- Awaiting owner decision: Shift+Tab full-output flow, `/tmp/workspace-switch-preview-mockup/shift-tab-overview-review.mp4`. Shows all ten workspaces, cycling, release fade, cancel and carrying a window.
 - Awaiting revision: screenshot tool opens with Region, Fullscreen, Window and all capture options visible. Group controls by purpose and show each mode through Save or Edit. Owner superseded the Region-only storyboard `/tmp/stilra-shot/screenshot-region-save-storyboard.png`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 
