@@ -339,6 +339,12 @@ def candidate(branch, record, snapshot):
 
     confirm_idle(agent)
 
+    reviews = record.get("sessionReviews", {})
+    require(
+        all(reviews.get(row["id"], {}).get("activity") == row["updatedAt"] for row in history),
+        f"session review missing or stale; run just session-review {branch} {sha} <findings.json>",
+    )
+
     return Candidate(main, agent, workspace_active=True, retained=retained)
 
 

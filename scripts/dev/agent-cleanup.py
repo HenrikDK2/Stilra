@@ -9,6 +9,8 @@ from pathlib import Path
 import subprocess
 import sys
 
+from agent_session_review import record_reviews
+
 from agent_cleanup_state import (
     DEFERRED,
     HANDOFF,
@@ -328,6 +330,12 @@ def main(command, *args):
                     raise ValueError("review requires evidence and a single managed assignment")
 
                 print(f"Review ready. {RECORD + branch}")
+        elif command == "session-review":
+            branch, sha, evidence = args
+            ref = RECORD + branch
+            record = load(ref)
+            record_reviews(record, git("rev-parse", "--verify", sha + "^{commit}"), evidence)
+            save(ref, record)
         elif command == "verified":
             branch, sha, tested = args
             verify(

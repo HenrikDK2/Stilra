@@ -234,6 +234,16 @@ handoff-ready:
 handoff-review evidence:
     @python3 -B scripts/dev/agent-cleanup.py review "$1"
 
+# Record lead findings for every session on this handoff.
+[positional-arguments]
+session-digest branch *selection:
+    @python3 -B scripts/dev/session-digest.py "$@"
+
+# Store the lead's findings in the assignment record.
+[positional-arguments]
+session-review branch sha evidence:
+    @python3 -B scripts/dev/agent-cleanup.py session-review "$1" "$2" "$3"
+
 # Clear only the reviewed handoff, after its passing gate reaches local main.
 [positional-arguments]
 handoff-verified branch sha tested:

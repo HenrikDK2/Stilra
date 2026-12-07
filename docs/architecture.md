@@ -292,7 +292,10 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   dev/               development, review, merge and session helpers
     agent-cleanup.py  Paseo assignment reclamation after handoff verification, merge and startup
     agent_cleanup_cache.py  disposable tool cache classification for assignment reclamation
+    agent_cleanup_fixture.py  private mock workspaces and assertions for cleanup tests
     agent_cleanup_state.py  Git checkout identity and Paseo workspace inventory for reclamation
+    agent_session_review.py  record per-session transcript findings before assignment cleanup
+    session-digest.py  compact assignment timelines and indexed evidence lookup
     test-agent-cleanup.py  private daemon integration check for assignment cleanup
     stilra-logs      log reader and support bundler installed by the wm package
 ```

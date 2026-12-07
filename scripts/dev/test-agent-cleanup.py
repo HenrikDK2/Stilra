@@ -6,77 +6,12 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import tempfile
+
+from agent_cleanup_fixture import assert_state, command, fixture, pase, review_sessions
 
 
 SOURCE = Path(__file__).resolve().parents[2]
-
-
-def command(*args, cwd=None, check=True):
-    result = subprocess.run(args, cwd=cwd, text=True, capture_output=True, timeout=160)
-
-    if check and result.returncode:
-        raise RuntimeError(f"{cwd} {args}: {result.stdout}\n{result.stderr}")
-
-    return result
-
-
-def pase(*args, cwd=None):
-    return json.loads(command(os.environ["PASEO_CLI"], *args, "--json", cwd=cwd).stdout)
-
-
-def fixture(repo, project, name, prompt="Finish review", wait=True):
-    workspace = pase(
-        "workspace",
-        "create",
-        "--project",
-        project,
-        "--isolation",
-        "worktree",
-        "--mode",
-        "branch-off",
-        "--new-branch",
-        f"test/{name}",
-        "--base",
-        "refs/heads/main",
-        cwd=repo,
-    )
-    path = Path(workspace["cwd"])
-    workspace_id = workspace["workspaceId"]
-
-    if name in ("completed", "retry", "adopt-review"):
-        start_agent(workspace_id, path, "Archived predecessor")
-        (previous,) = [row for row in pase("ls", cwd=path) if row["workspaceId"] == workspace_id]
-        pase("agent", "archive", previous["id"], cwd=path)
-
-    start_agent(workspace_id, path, prompt, wait=wait)
-
-    return workspace_id, path
-
-
-def start_agent(workspace_id, path, prompt, *, wait=True):
-    args = () if wait else ("--no-wait",)
-    pase(
-        "run",
-        "--workspace",
-        workspace_id,
-        "--provider",
-        "mock/e2e-fast-stream",
-        *args,
-        prompt,
-        cwd=path,
-    )
-
-
-def assert_state(repo, workspace, path, branch, *, present):
-    rows = pase("workspace", "ls", "--background", cwd=repo)
-    tree = command("git", "worktree", "list", "--porcelain", cwd=repo).stdout
-    ref = command("git", "show-ref", "--verify", f"refs/heads/test/{branch}", cwd=repo, check=False)
-    assert any(row["workspaceId"] == workspace for row in rows) == present, workspace
-    assert path.exists() == present, path
-    assert (f"worktree {path}\n" in tree) == present, tree
-    assert (ref.returncode == 0) == present, ref
 
 
 def exercise(private):
@@ -92,6 +27,8 @@ def exercise(private):
         "scripts/dev/agent-cleanup.py",
         "scripts/dev/agent_cleanup_cache.py",
         "scripts/dev/agent_cleanup_state.py",
+        "scripts/dev/agent_session_review.py",
+        "scripts/dev/session-digest.py",
         "scripts/dev/lead-merge",
         "scripts/dev/start.py",
     ):
@@ -203,6 +140,14 @@ def exercise(private):
             (checkout / ".target/flow/review/capture.png").write_bytes(b"Pending review capture")
 
     # Lose the archive acknowledgment after the real daemon archives the worktree.
+    review_sessions(repo, completed, "completed", sha)
+
+    for name in ("review", "retry"):
+        workspace, checkout = fixtures[name]
+        review_sessions(
+            repo, workspace, name, command("git", "rev-parse", "HEAD", cwd=checkout).stdout.strip()
+        )
+
     real_paseo = os.environ["PASEO_CLI"]
     wrapper = private / "paseo"
     wrapper.write_text(
@@ -247,14 +192,23 @@ def exercise(private):
         assert_state(repo, workspace, checkout, name, present=name not in ("review", "retry"))
 
     listing = command("just", "cleanup-list", cwd=repo).stdout
-    assert "Eligible test/artifact; apply will retain .target/flow/review" in listing, listing
+    assert "Held test/artifact: session review missing or stale" in listing, listing
     assert "Held test/dirty: checkout has tracked changes or untracked files" in listing, listing
     assert "Held test/terminal: client terminal still open" in listing, listing
     assert "Held test/legacy (" in listing and "no matching final handoff record" in listing, (
         listing
     )
     workspace, checkout = fixtures["artifact"]
+    command("just", "cleanup-apply", cwd=repo)
     assert_state(repo, workspace, checkout, "artifact", present=True)
+    digest = command("just", "session-digest", "test/artifact", cwd=repo).stdout
+    assert "tool calls" in digest and len(digest) < 1800, digest
+    review_sessions(
+        repo,
+        workspace,
+        "artifact",
+        command("git", "rev-parse", "HEAD", cwd=checkout).stdout.strip(),
+    )
     assert "Cleaned assignment test/artifact" in command("just", "cleanup-apply", cwd=repo).stdout
     assert_state(repo, workspace, checkout, "artifact", present=False)
 
@@ -312,6 +266,8 @@ def exercise_adoption(private):
         ref = "refs/stilra/assignments/test/adopt"
         record = json.loads(command("git", "cat-file", "blob", ref, cwd=repo).stdout)
         assert record["generation"] is None and record["sha"] == sha and record["settled"]
+        review_sessions(repo, workspace, "adopt", sha)
+        review_sessions(repo, review, "adopt-review", sha)
         command("just", "handoff-verified", "test/adopt", sha, sha, cwd=review_path)
         assert_state(repo, workspace, path, "adopt", present=False)
         record = json.loads(command("git", "cat-file", "blob", ref, cwd=repo).stdout)
@@ -325,6 +281,9 @@ def exercise_adoption(private):
         command("just", "start", cwd=repo)
         assert_state(repo, review, review_path, "adopt-review", present=True)
         command("just", "handoff-adopt", "test/adopt-review", sha, cwd=repo)
+        assert_state(repo, review, review_path, "adopt-review", present=True)
+        review_sessions(repo, review, "adopt-review", sha)
+        command("just", "start", cwd=repo)
         assert_state(repo, review, review_path, "adopt-review", present=False)
     finally:
         os.environ["PASEO_CLI"] = real_paseo

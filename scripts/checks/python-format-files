@@ -126,7 +126,10 @@ scripts/dev/ppm2png
 scripts/dev/lead-merge
 scripts/dev/agent-cleanup.py
 scripts/dev/agent_cleanup_cache.py
+scripts/dev/agent_cleanup_fixture.py
 scripts/dev/agent_cleanup_state.py
+scripts/dev/agent_session_review.py
+scripts/dev/session-digest.py
 scripts/dev/test-agent-cleanup.py
 scripts/dev/check-gate.py
 scripts/dev/check_gate_cache.py
