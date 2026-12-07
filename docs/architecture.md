@@ -174,6 +174,7 @@ libs/                shared libraries
     greetd/          lib `stilra-greetd`: framed greetd JSON requests and PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion and change FD
     config/          lib `stilra-config`: lexer, UTF-8 and parser diagnostics, value parsers, shared `Theme` tokens and defaults, layout-preserving edits, atomic default file creation and component block insertion
+      src/managed.rs   Home Manager defaults and writable setting overlays
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; source_mute confirms default-source toggles after write acknowledgement
   facade/
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
@@ -239,6 +240,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     profile_gpu.py  GPU attribution through profiled terminal repaints
     profile_services.py  component milestones and exit evidence from desktop interactions
     visuals.py       wallpaper, frame predicates and config reload
+    config_reload.py  visible managed config reloads and generation changes
     windows.py       window actions and drag frame observations
     window_retile.py  terminal outline checks during layout changes
   fixtures/          headless display and input helpers

@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
 };
 
@@ -67,32 +67,19 @@ pub fn explicit_path() -> Result<Option<PathBuf>, &'static str> {
 
 pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {
     let path = explicit.map(Path::to_path_buf).or_else(default_path);
-    let source_path = path.as_deref().map(read_path);
-    let source = stilra_config::load_block(explicit.and(source_path.as_deref()), "panel", DEFAULT)
-        .and_then(|_| stilra_ui::Look::load_theme(source_path.as_deref()))
+    let source = stilra_config::load_block(explicit, "panel", DEFAULT)
+        .and_then(|_| stilra_ui::Look::load_theme(path.as_deref()))
         .unwrap_or_else(|error| {
             stilra_log::warn!("config", "panel: cannot load defaults: {error}");
 
-            source_path
-                .as_deref()
-                .and_then(|path| fs::read_to_string(path).ok())
+            path.as_deref()
+                .and_then(|path| stilra_config::read_to_string(path).ok())
                 .unwrap_or_else(|| DEFAULT.to_owned())
         });
 
     let config = parse(&source);
 
     (path, config)
-}
-
-fn read_path(path: &Path) -> std::borrow::Cow<'_, Path> {
-    let target = stilra_config::edit_path(path);
-    let metadata = target.symlink_metadata();
-
-    if matches!(metadata, Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
-        return std::borrow::Cow::Borrowed(path);
-    }
-
-    target
 }
 
 #[derive(PartialEq)]
@@ -164,7 +151,7 @@ impl DoNotDisturb {
 
 pub fn load(path: Option<&Path>) -> Config {
     let source = path
-        .and_then(|p| match fs::read_to_string(read_path(p)) {
+        .and_then(|p| match stilra_config::read_to_string(p) {
             Ok(s) => Some(s),
             Err(e) => {
                 if e.kind() != std::io::ErrorKind::NotFound {

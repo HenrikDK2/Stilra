@@ -312,7 +312,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
 | Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-trash |
 | Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-trash |
-| Files restart restores the clicked Grid view and both zoom levels. Sort and hidden files save. First write from a system default preserves unrelated lines and the system source. | files-trash |
+| Files restart restores the clicked Grid view and both zoom levels. First write saves sort and hidden files in a sparse local file and preserves the managed source. | files-trash |
 | Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels, parent segment cursor, press, canceled release and activation, and path field text cursor at 1.15 | files-trash |
@@ -420,6 +420,8 @@ renderers must suppress the stripe energy inside each surface.
 | `wm/gestures` | windows |
 | Compositor move and resize show the drag or resize cursor during the grab and restore the arrow over the desktop after release | windows |
 | `wm/reload` | reload |
+| Managed wallpaper takes precedence over stale embedded defaults, reloads local overrides and picks up a later generation. | reload |
+| Greeter shows wallpaper from legacy and fresh Home Manager account configs before the login flow. | greeter-login |
 
 ## NixOS VM
 

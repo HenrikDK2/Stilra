@@ -11,6 +11,7 @@ from pathlib import Path
 
 from desktop import CASES, Desktop, logout
 import chromium_rgba
+import config_reload
 import panel_resources
 from drag_cadence import check_drag_cadence
 from callback_probe import verify_pacing
@@ -128,10 +129,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         frames = root / "frames"
         frames.mkdir()
         frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
-        session_stderr = None
-
-        if "greeter-login" in cases:
-            session_stderr = stack.enter_context((root / "session.stderr").open("wb"))
+        session_stderr = config_reload.prepare_login(stack, binaries, env, renderer, cases, shot)
 
         startup_ns = time.monotonic_ns()
         session = login(

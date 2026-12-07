@@ -1,5 +1,5 @@
 use std::{
-    env, fs,
+    env,
     path::{Path, PathBuf},
 };
 
@@ -67,7 +67,7 @@ impl Animations {
 
 impl Settings {
     pub fn load(path: &Path) -> Self {
-        Self::parse(&fs::read_to_string(path).unwrap_or_default())
+        Self::parse(&stilra_config::read_to_string(path).unwrap_or_default())
     }
 
     pub fn parse(source: &str) -> Self {

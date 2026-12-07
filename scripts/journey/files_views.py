@@ -231,16 +231,18 @@ def verify_view_restart(desktop, env, config, source, file_window):
     folder = desktop.home / ".preferences"
     folder.mkdir()
     user_config = desktop.home / ".preferences-config"
-    env = env | {
-        "STILRA_DEFAULT_CONFIG": str(config),
-        "XDG_CONFIG_HOME": str(user_config),
-    }
+    env = env | {"XDG_CONFIG_HOME": str(user_config)}
 
     for name in ("01", "02", "03", ".hidden"):
         (folder / name).mkdir()
 
     source = "# Distribution defaults\n" + source
     config.write_text(source)
+    managed = user_config / "stilra/config.managed"
+    managed.parent.mkdir(parents=True)
+    managed.symlink_to(config)
+    local = managed.with_name("config.local")
+    assert not local.exists()
     desktop.step("change Files view, zoom and hidden files, then close the last window")
 
     def large_grid(frame):
@@ -269,10 +271,11 @@ def verify_view_restart(desktop, env, config, source, file_window):
         )
 
     assert config.read_text() == source
-    saved = (user_config / "stilra/config").read_text()
+    saved = local.read_text()
     assert "hidden = yes" in saved
     assert "sort = name desc" in saved
-    assert all(line in saved for line in source.splitlines())
+    assert "archiver =" in source and "archiver =" not in saved
+    assert not managed.with_name("config").exists()
 
 
 def inspect_zoom(desktop):

@@ -16,6 +16,7 @@ from directory_events import DELETE, MOVED_TO, DirectoryEvents
 
 
 import apps
+import config_reload
 import visuals
 import windows as window_cases
 import portal_cases
@@ -321,6 +322,9 @@ def wallpaper(desktop):
 
 def reload_config(desktop):
     visuals.reload_config(desktop)
+
+    if (Path(desktop.env["XDG_CONFIG_HOME"]) / "stilra/config.managed").is_symlink():
+        config_reload.reload_managed_config(desktop)
 
 
 def windows(desktop):

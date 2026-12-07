@@ -21,6 +21,7 @@ mod duration;
 mod edit;
 mod file;
 mod lexer;
+mod managed;
 mod theme;
 #[cfg(feature = "watch")]
 mod watch;
@@ -33,7 +34,11 @@ pub use edit::{EditError, set_block_settings};
 pub use theme::Theme;
 mod command;
 pub use command::command_words;
-pub use file::{create_default, default_path, edit_file, edit_path, ensure_block, load_block};
+pub use file::{
+    create_default, default_path, edit_file, edit_path, ensure_block, load_block, read_bytes,
+    read_to_string, read_user_config,
+};
+
 pub use lexer::{block_header, block_settings, first_word, uncomment, uncomment_color_value};
 #[cfg(feature = "watch")]
 pub use watch::WatchedConfig;

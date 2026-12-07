@@ -21,6 +21,12 @@ Expected behavior and configuration for Stilra components.
 
 wm reads `--config <file>` or `$XDG_CONFIG_HOME/stilra/config` (default `~/.config/stilra/config`). A missing explicit path is an error. For a missing default path, wm creates parents and installs embedded defaults atomically. Installation failure logs once and parses the embedded text in memory.
 
+The Home Manager module installs `stilra/config.managed` and the embedded defaults used to recognize settings in older generated files. When the managed source is present, Stilra loads it first, applies existing choices from `stilra/config`, then applies `stilra/config.local`. Settings in an old generated file that match the installed embedded defaults inherit the managed value. The original file stays on disk, including comments and ambiguous edits. An explicit `--config ~/.config/stilra/config` uses that file on its own.
+
+Settings controls write only their changed keys to `config.local`. They preserve unrelated settings and leave Home Manager's source intact. A running compositor, Panel and Files session using the managed source reloads when a managed generation or local settings change. Restart the session when first enabling or removing Home Manager config management.
+
+The greeter reads the selected account's config using the same managed precedence and a single 1 MiB read limit. It resolves relative wallpaper paths from that account's home.
+
 `wm --default-config` prints documented defaults. User settings override them. `@default` keeps an optional value unset or follows the backend or base palette. Named rules require a name or match.
 
 When the user path has no entry, `STILRA_DEFAULT_CONFIG` can name an existing system default. A settings write to that default publishes a user file seeded from the system text and preserves its other settings and comments. An explicitly chosen custom file is edited in place. Restart the session to pick up a newly added user file when wm started with the system default.

@@ -18,10 +18,17 @@ in {
     xdg.configFile."xdg-desktop-portal/wm-portals.conf" = lib.mkIf (cfg.components.portal || cfg.components.files) {
       source = ../packages/wm/wm-portal/data/wm-portals.conf;
     };
-    xdg.configFile."stilra/config".source = import ./validated-config.nix {
+    xdg.configFile."stilra/config.managed".source = import ./validated-config.nix {
       inherit pkgs;
       inherit (cfg) settings extraConfig;
       wm = stilraPackages.compositor;
     };
+    xdg.configFile."stilra/config.embedded".source = pkgs.runCommand "stilra-embedded-config" {} ''
+      ${stilraPackages.compositor}/bin/wm --default-config > "$out"
+      cat ${../packages/panel/panel/src/config/default.conf} \
+          ${../libs/toolkit/ui/src/default-theme.conf} \
+          ${../packages/wm/wm-wallpaper/src/default.conf} \
+          ${../packages/wm/wm-portal/src/config/default.conf} >> "$out"
+    '';
   };
 }
