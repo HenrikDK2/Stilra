@@ -5,7 +5,7 @@ use panel_media::Transport;
 use stilra_ui::{Rect, widgets::Slider};
 
 /// Right end of a split tile and of the volume row that opens the detail card.
-pub const CHEVRON_ZONE: i32 = 36;
+const CHEVRON_ZONE: i32 = stilra_ui::widgets::SettingsTile::CHEVRON_WIDTH;
 
 /// Rows that open a detail card under them.
 pub fn has_chevron(control: Control) -> bool {

@@ -1,13 +1,11 @@
 use super::{Painter, Rect, Style};
-use crate::{
-    Content,
-    drawer::{CHEVRON_ZONE, Layout},
-    popup::Control,
-    providers::Indicator,
-};
+use crate::{Content, drawer::Layout, popup::Control, providers::Indicator};
 
 use stilra_raster::IconKind;
-use stilra_ui::{interact::State, widgets::Slider};
+use stilra_ui::{
+    interact::State,
+    widgets::{SettingsTile, Slider},
+};
 
 #[path = "drawer/header.rs"]
 mod header;
@@ -146,132 +144,49 @@ impl Painter<'_> {
         self.icon(120 + slot, kind, cell, 14, color);
     }
 
-    /// Pill toggle: icon, title and state on the left; a chevron part on the right for
-    /// controls with a detail card. Accent fill while the service is on.
     fn tile(&mut self, content: &mut Content, row: Row) {
-        let Row {
-            slot, rect, state, ..
-        } = row;
-        let control = crate::drawer::CONTROLS[slot];
-        let on = control.active(&content.services);
-        let subtitle = control.subtitle(&content.services).into_owned();
+        let control = crate::drawer::CONTROLS[row.slot];
         let (title, _) = control.description(&content.services);
-        let theme = &content.config.theme;
-        let radius = rect.height / 2;
-
-        let (fill, ink, soft) = if on {
-            (theme.accent, theme.ink, theme.ink)
-        } else {
-            (theme.card, theme.text1, theme.text2)
-        };
-
-        self.round(rect, radius, fill, 0);
-        self.row_marks(content, rect, radius, state);
-
+        let subtitle = control.subtitle(&content.services);
         let icon = row
             .indicator
             .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
-        let glyph = Rect::new(rect.x + 12, rect.y, 22, rect.height);
+        let mut setting = SettingsTile::new(row.rect, title, &subtitle, icon, 100 + row.slot)
+            .active(control.active(&content.services));
 
-        self.icon(100 + slot, icon, glyph, GLYPH, ink);
-
-        let chevron = crate::drawer::has_chevron(control);
-        let reserved = if chevron { CHEVRON_ZONE } else { 14 };
-        let text_x = rect.x + 42;
-        let width = rect.x + rect.width - reserved - text_x - 2;
-        let line = |top: i32, height: i32| Rect::new(text_x, rect.y + top, width, height);
-        let theme = &content.config.theme;
-
-        self.brush(&mut content.text, theme)
-            .label_left(title, Style::Title, line(8, 19), ink);
-        self.brush(&mut content.text, theme).label_left(
-            &subtitle,
-            Style::Caption,
-            line(27, 16),
-            soft,
-        );
-
-        if !chevron {
-            return;
+        if crate::drawer::has_chevron(control) {
+            setting = setting.expander(row.open, crate::drawer::is_split(control), 120 + row.slot);
         }
 
-        let zone = Rect::new(
-            rect.x + rect.width - CHEVRON_ZONE,
-            rect.y,
-            CHEVRON_ZONE - 4,
-            rect.height,
+        setting.paint(
+            &mut self.brush(&mut content.text, &content.config.theme),
+            row.state,
         );
-
-        if crate::drawer::is_split(control) {
-            // On the accent fill the divider is faint ink.
-            let divider = if on {
-                stilra_ui::Rgba {
-                    alpha: 60,
-                    ..theme.ink
-                }
-            } else {
-                theme.separator
-            };
-            let line = Rect::new(zone.x, rect.y + 14, 1, rect.height - 28);
-
-            self.ui.line(line, divider);
-        }
-
-        self.chevron(slot, zone, row.open, ink);
     }
 
-    /// Full-width card: the media player or the newest notification.
     fn wide_row(&mut self, content: &mut Content, row: Row) {
-        let Row {
-            slot, rect, state, ..
-        } = row;
-        let control = crate::drawer::CONTROLS[slot];
+        let control = crate::drawer::CONTROLS[row.slot];
         let (title, value) = control.description(&content.services);
-        let theme = &content.config.theme;
-
-        self.round(rect, 18, theme.card, 0);
-        self.row_marks(content, rect, 18, state);
-
         let icon = row
             .indicator
             .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
-        let art = Rect::new(rect.x + 10, rect.y + (rect.height - 36) / 2, 36, 36);
-
-        self.round(art, 12, theme.soft, 0);
-        self.icon(100 + slot, icon, art, GLYPH, theme.accent_text);
-
-        let media = control == Control::Media;
-        let reserved = if media { 112 } else { CHEVRON_ZONE + 4 };
-        let text_x = art.x + art.width + 12;
-        let width = rect.x + rect.width - reserved - text_x;
-        let middle = rect.y + rect.height / 2;
-        let theme = &content.config.theme;
-
         let (first, second) = if value.is_empty() {
             (title, "")
         } else {
             (value, title)
         };
+        let media = control == Control::Media;
+        let mut setting = SettingsTile::new(row.rect, first, second, icon, 100 + row.slot).wide(112);
 
-        self.brush(&mut content.text, theme).label_left(
-            first,
-            Style::Title,
-            Rect::new(text_x, middle - 18, width, 19),
-            theme.text1,
-        );
-        self.brush(&mut content.text, theme).label_left(
-            second,
-            Style::Caption,
-            Rect::new(text_x, middle + 1, width, 16),
-            theme.text2,
-        );
+        if !media {
+            setting = setting.expander(row.open, false, 120 + row.slot);
+        }
+
+        let theme = &content.config.theme;
+        setting.paint(&mut self.brush(&mut content.text, theme), row.state);
 
         if media {
-            self.transport_buttons(rect, icon, theme.text1, slot);
-        } else {
-            let zone = Rect::new(rect.x + rect.width - CHEVRON_ZONE, rect.y, 36, rect.height);
-
-            self.chevron(slot, zone, row.open, theme.text2);
+            self.transport_buttons(row.rect, icon, theme.text1, row.slot);
         }
     }
 

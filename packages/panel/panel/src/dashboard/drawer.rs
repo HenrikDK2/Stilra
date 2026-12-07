@@ -20,7 +20,7 @@ pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};
 pub use expand::Expand;
 pub use header::Header;
 pub use layout::{
-    CHEVRON_ZONE, EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
+    EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, media_buttons, slider_track,
 };
 
 pub use slider_keys::SliderKey;

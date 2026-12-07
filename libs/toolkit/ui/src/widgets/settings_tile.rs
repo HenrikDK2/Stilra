@@ -1,0 +1,151 @@
+use crate::{Brush, IconKind, Rect, Rgba, interact::State, text::Style};
+
+const TITLE: Style = Style::new(13, 600);
+const DETAIL: Style = Style::new(11, 500);
+const GLYPH: i32 = 18;
+
+/// A dashboard setting with artwork, a title and a detail line.
+///
+/// ```ignore
+/// SettingsTile::new(area, "Wi-Fi", "Connected", IconKind::Lock, 0)
+///     .active(true).expander(false, true, 1).paint(brush, state);
+/// ```
+pub struct SettingsTile<'a> {
+    area: Rect,
+    title: &'a str,
+    detail: &'a str,
+    icon: IconKind,
+    slot: usize,
+    active: bool,
+    wide: bool,
+    trailing_width: i32,
+    expander: Option<Expander>,
+}
+
+struct Expander {
+    open: bool,
+    divider: bool,
+    slot: usize,
+}
+
+impl<'a> SettingsTile<'a> {
+    pub const CHEVRON_WIDTH: i32 = 36;
+
+    pub fn new(area: Rect, title: &'a str, detail: &'a str, icon: IconKind, slot: usize) -> Self {
+        Self {
+            area,
+            title,
+            detail,
+            icon,
+            slot,
+            active: false,
+            wide: false,
+            trailing_width: 14,
+            expander: None,
+        }
+    }
+
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// Use the wide tile layout, reserving room for trailing controls.
+    pub fn wide(mut self, trailing_width: i32) -> Self {
+        self.wide = true;
+        self.trailing_width = trailing_width;
+
+        self
+    }
+
+    pub fn expander(mut self, open: bool, divider: bool, slot: usize) -> Self {
+        self.expander = Some(Expander {
+            open,
+            divider,
+            slot,
+        });
+        self
+    }
+
+    pub fn paint(self, brush: &mut Brush, state: State) {
+        let area = self.area;
+        let theme = brush.theme;
+        let radius = if self.wide { 18 } else { area.height / 2 };
+
+        let (fill, ink, detail) = if self.active {
+            (theme.accent, theme.ink, theme.ink)
+        } else {
+            (theme.card, theme.text1, theme.text2)
+        };
+        brush.painter.fill(area, radius, fill);
+
+        if state.hover {
+            brush.painter.hover(area, radius, theme);
+        }
+
+        if state.focus {
+            brush.painter.focus_ring_gap(area, radius, 2, theme);
+        }
+
+        let (left, top, padding) = if self.wide {
+            let art = Rect::new(area.x + 10, area.y + (area.height - 36) / 2, 36, 36);
+            brush.painter.fill(art, 12, theme.soft);
+            brush
+                .painter
+                .glyph(self.slot, self.icon, art, GLYPH, theme.accent_text);
+            (art.right() + 12, area.center().1 - 18, 0)
+        } else {
+            let glyph = Rect::new(area.x + 12, area.y, 22, area.height);
+            brush.painter.glyph(self.slot, self.icon, glyph, GLYPH, ink);
+            (area.x + 42, area.y + 8, 2)
+        };
+
+        let trailing_width = if self.expander.is_some() {
+            Self::CHEVRON_WIDTH + if self.wide { 4 } else { 0 }
+        } else {
+            self.trailing_width
+        };
+        let width = area.right() - trailing_width - left - padding;
+        brush.label_left(self.title, TITLE, Rect::new(left, top, width, 19), ink);
+        brush.label_left(
+            self.detail,
+            DETAIL,
+            Rect::new(left, top + 19, width, 16),
+            detail,
+        );
+
+        if let Some(expander) = &self.expander {
+            self.paint_expander(brush, expander, if self.wide { detail } else { ink });
+        }
+    }
+
+    fn paint_expander(&self, brush: &mut Brush, expander: &Expander, ink: Rgba) {
+        let area = self.area;
+        let left = area.right() - Self::CHEVRON_WIDTH;
+        let width = Self::CHEVRON_WIDTH - if self.wide { 0 } else { 4 };
+        let cell = Rect::new(left, area.y, width, area.height);
+
+        if expander.divider {
+            let theme = brush.theme;
+
+            let ink = if self.active {
+                Rgba {
+                    alpha: 60,
+                    ..theme.ink
+                }
+            } else {
+                theme.separator
+            };
+            brush
+                .painter
+                .line(Rect::new(left, area.y + 14, 1, area.height - 28), ink);
+        }
+
+        let icon = if expander.open {
+            IconKind::ChevronUp
+        } else {
+            IconKind::ChevronDown
+        };
+        brush.painter.glyph(expander.slot, icon, cell, 14, ink);
+    }
+}

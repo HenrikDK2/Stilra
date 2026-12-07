@@ -44,6 +44,7 @@ mod row;
 mod section_list;
 mod settings_group;
 mod settings_popover;
+mod settings_tile;
 mod slider;
 mod text_field;
 #[cfg(feature = "timed")]
@@ -79,6 +80,7 @@ pub use row::Row;
 pub use section_list::SectionList;
 pub use settings_group::SettingsGroup;
 pub use settings_popover::SettingsPopover;
+pub use settings_tile::SettingsTile;
 pub use slider::Slider;
 pub use text_field::TextField;
 #[cfg(feature = "timed")]
