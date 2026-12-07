@@ -9,7 +9,7 @@ Every surface follows these named principles. Reviews cite them by name. Referen
 - **Grid alignment / Gestalt continuity**: edges share lines. Popover and menu edges align with their trigger and the content grid. Row text aligns with column text. No columns floating apart.
 - **Local consistency**: extend the visual pattern of peers in the same row or group. Match their hierarchy, baseline, grouping and interaction cues. Compare the addition in the full surface as well as in detail.
 - **Sidebar rhythm**: keep disclosure headers visually quieter than destinations. Align header and item labels to the same leading grid, center icons and chevrons in their shared column, and use one gap between groups in both expanded and collapsed states. Hover changes paint without moving or enlarging a row.
-- **8-point spacing system**: use symmetric 4/8 px spacing, consistent icon–label and divider gaps, square chevron segments and ≥24 px between label and shortcut.
+- **8-point spacing system**: use symmetric 4/8 px spacing, consistent icon–label and divider gaps, square chevron segments and ≥24 px between label and shortcut. For grouped readings, leave more space between readings than within each icon–value pair. Reserve balanced outer insets at the widest supported values.
 - **Visual hierarchy / restraint**:
   - accent used sparingly; no oversized accent blocks or heavy boxes and outlines
   - primary buttons match their peers' height and weight
