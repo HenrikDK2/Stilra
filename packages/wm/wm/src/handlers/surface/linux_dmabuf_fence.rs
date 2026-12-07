@@ -3,7 +3,7 @@ mod ready;
 
 use super::{Image, commit::Commit};
 
-use crate::handlers::linux_drm_syncobj::Acquire;
+use crate::handlers::linux_drm_syncobj::{Acquire, FenceWaiter, ShownAcquire};
 use crate::state::State;
 
 use std::{
@@ -83,12 +83,7 @@ impl State {
         // a pending acquire fence itself.
         let gpu_reader =
             idle && gpu_image.is_none() && image.is_some_and(|image| image.map.is_none());
-
-        let (fence, shown) = match acquire.wait(gpu_reader, &self.dma_poll) {
-            Ok(Some(explicit)) => (Ok(explicit.wait), Some(explicit.shown)),
-            Ok(None) => (implicit_fence(image, &self.dma_poll), None),
-            Err(error) => (Err(error), None),
-        };
+        let (fence, shown) = pending_acquire(acquire, image, &self.dma_poll, gpu_reader);
 
         let fence = match fence.and_then(|fence| {
             if stilra_trace::profile::enabled()
@@ -119,7 +114,8 @@ impl State {
 
         // The copier waits on implicit fences only: behind a pending acquire point it
         // starts once the point signaled.
-        let explicit_wait = shown.is_some() && fence.is_some();
+        let explicit = !matches!(shown, ShownAcquire::Implicit);
+        let explicit_wait = explicit && fence.is_some();
         let needs_copy = gpu_image.is_some() && (!idle || explicit_wait);
 
         if idle {
@@ -158,7 +154,7 @@ impl State {
                 .push(crate::trace::Event::Number("syncobj-wait", id));
         }
 
-        let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, shown.is_some());
+        let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, explicit);
         commit.tree = tree.cloned();
         commit.timing_blocked |= tree.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
@@ -176,10 +172,11 @@ impl State {
             return Some(acquire);
         }
 
-        let shown = match acquire.wait(true, &self.dma_poll) {
-            Ok(explicit) => explicit.map(|explicit| explicit.shown),
-            Err(_) => None,
-        };
+        let shown = acquire
+            .wait(FenceWaiter::Reader, &self.dma_poll)
+            .ok()
+            .flatten()
+            .map_or(ShownAcquire::Implicit, |explicit| explicit.shown);
 
         self.surfaces[index].show_acquire(shown);
 
@@ -233,6 +230,25 @@ fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
 
 /// The implicit write fence of a CPU-readable dma-buf, watched by `poll`, or `None`
 /// once its rendering finished.
+fn pending_acquire(
+    acquire: Acquire,
+    image: Option<&Image>,
+    poll: &Poll,
+    gpu_reader: bool,
+) -> (io::Result<Option<OwnedFd>>, ShownAcquire<OwnedFd>) {
+    let waiter = if gpu_reader {
+        FenceWaiter::Reader
+    } else {
+        FenceWaiter::Compositor
+    };
+
+    match acquire.wait(waiter, poll) {
+        Ok(Some(explicit)) => (Ok(explicit.wait), explicit.shown),
+        Ok(None) => (implicit_fence(image, poll), ShownAcquire::Implicit),
+        Err(error) => (Err(error), ShownAcquire::Implicit),
+    }
+}
+
 fn implicit_fence(
     image: Option<&Image>,
     poll: &stilra_sys::event::Poll,

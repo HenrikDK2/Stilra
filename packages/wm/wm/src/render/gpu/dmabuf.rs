@@ -5,6 +5,7 @@ mod color;
 
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
+use crate::handlers::linux_drm_syncobj::ShownAcquire;
 use crate::state::{State, Surface};
 use crate::trace::{Event, Trace};
 use color::signal_gain;
@@ -118,9 +119,10 @@ impl Imports {
             return Ok(false);
         };
 
-        let writes = match surface.explicit_acquire() {
-            Some(fence) => WriteFence::Explicit(fence),
-            None => WriteFence::Implicit,
+        let writes = match surface.shown_acquire() {
+            ShownAcquire::Implicit => WriteFence::Implicit,
+            ShownAcquire::Signaled => WriteFence::Explicit(None),
+            ShownAcquire::Fence(fence) => WriteFence::Explicit(Some(fence)),
         };
 
         let crop = surface.scaling.placement.map(|placement| {
