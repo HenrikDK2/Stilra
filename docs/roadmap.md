@@ -49,6 +49,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Blocked
 
+- Exposing tray selection to assistive technology requires toolkit accessibility nodes and a protocol bridge.
 | Work | Waits for |
 | --- | --- |
 | Files view persistence (flow gap) | file manager |
@@ -58,6 +59,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Native tray popovers open at their rail controls, keep details collapsed on reopen and share controls with Dashboard. LIVE uses the frosted sharing and permissions surface.
 - Fixed a compositor panic during Wayland subsurface creation. Audited related constructors and corrected six more handlers so request errors stay local to the client.
 - Audited coding rules across 57 crates. Files and panel dispatch actions by identity, and compositor replay carries explicit surface updates. Physical KMS and deferred input-region clearing still need dedicated coverage.
 - Files Details columns resize by dragging their header edges and restore saved widths on restart.
