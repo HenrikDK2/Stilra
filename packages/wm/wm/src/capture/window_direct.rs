@@ -242,6 +242,7 @@ impl State {
             hdr: None,
             lender: Some(Lender {
                 jobs: &mut self.capture.jobs,
+                idle_pages: &mut self.capture.idle_pages,
                 frame: pixels,
                 offset,
             }),

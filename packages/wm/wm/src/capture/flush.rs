@@ -37,11 +37,9 @@ impl State {
         self.refresh_cursor_sprite();
         let locked = self.session_lock.locked();
 
-        let pointer = if locked {
-            None
-        } else {
-            cursor::sprite_rect(self.host.position, bounds, &self.cursor)
-        };
+        let pointer = (!locked)
+            .then(|| cursor::sprite_rect(self.host.position, bounds, &self.cursor))
+            .flatten();
         let moved_ns = self.capture.pointer.update(pointer.as_ref());
         self.report_cursors(pointer.as_ref());
         self.flush_window_capture();
@@ -133,6 +131,7 @@ impl State {
                 poll: &self.dma_poll,
                 lender: (session.content != Content::Cursor).then_some(Lender {
                     jobs: &mut self.capture.jobs,
+                    idle_pages: &mut self.capture.idle_pages,
                     frame: &self.frame,
                     offset: 0,
                 }),
@@ -323,7 +322,7 @@ pub(super) fn deliver(session: &mut Session, delivery: Delivery<'_>) -> Result<(
         trace_idle(session, delivery.trace);
 
         if let Some(lender) = delivery.lender {
-            handoff::release_idle_pages(session, lender, delivery.poll);
+            handoff::defer_page_release(session, lender, delivery.poll);
         }
 
         return Ok(());

@@ -219,6 +219,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             handlers::commit_timing::TOKEN => s.timing_wake()?,
             diagnostics::MAP_TIMEOUT => s.map_timeout()?,
             capture::TOKEN => s.capture_fence_ready(),
+            capture::IDLE_PAGES => s.capture_idle_pages_ready()?,
             effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
             token @ gpu::COMPLETE..=gpu::STAGING_IDLE => s.gpu_wake(token, &poll, refresh)?,
             token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,

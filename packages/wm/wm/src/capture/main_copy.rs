@@ -1,6 +1,6 @@
 //! Main-thread frame copy and the session bookkeeping around a delivery.
 
-use super::{CaptureEvent, Session, copy, cursor, flush::Delivery, handoff};
+use super::{CaptureEvent, Session, copy, cursor, flush::Delivery, handoff, session::Residency};
 
 use crate::trace::{Event, Trace};
 
@@ -12,8 +12,14 @@ use wm_core::layout::Rect;
 pub(super) fn copy_here(
     session: &mut Session,
     job: &handoff::Job,
-    delivery: Delivery<'_>,
+    mut delivery: Delivery<'_>,
 ) -> Result<(), ()> {
+    if session.release_at.is_some()
+        && let Some(lender) = delivery.lender.as_mut()
+    {
+        handoff::release_idle_pages(session, lender.jobs, delivery.poll);
+    }
+
     let index = job.index;
     let damage = &job.damage;
     let target = &session.slots[index].target;
@@ -41,8 +47,14 @@ pub(super) fn copy_here(
     }
 
     let copy_ns = stilra_sys::time::monotonic_ns() - start + delivery.prepare_ns;
-    let crop = session.slots[index].crop;
-    session.slots[index].cursor = job.draw.as_ref().map(cursor::Draw::drawn);
+    let slot = &mut session.slots[index];
+    let crop = slot.crop;
+    slot.cursor = job.draw.as_ref().map(cursor::Draw::drawn);
+
+    if slot.resident != Residency::Empty {
+        slot.resident = Residency::Mixed;
+    }
+
     session.seq += 1;
     session.mark_used(index);
 

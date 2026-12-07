@@ -50,6 +50,9 @@ pub(crate) const MAX_SESSIONS: usize = 16;
 /// Epoll token for write fences of busy dma-buf capture targets and capture worker completions.
 pub(crate) const TOKEN: u64 = 12;
 
+/// Epoll token for deferred release of idle capture buffer pages.
+pub(crate) const IDLE_PAGES: u64 = 19;
+
 /// What a capture source shows.
 #[derive(Clone, Copy)]
 pub(crate) enum Source {
@@ -85,6 +88,7 @@ pub(crate) struct Capture {
     underlay: underlay::Underlay,
     /// Copies running on the capture worker.
     pub(crate) jobs: jobs::Jobs,
+    idle_pages: handoff::IdlePages,
     /// Results the worker returned, kept to reuse the allocation.
     finished: Vec<jobs::Finished>,
     /// PQ pixels of the output as bytes, refilled each frame an HDR buffer waits for.

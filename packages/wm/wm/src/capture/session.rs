@@ -15,6 +15,15 @@ use wm_core::layout::Rect;
 /// Client buffers whose damage a session tracks; clients rotate two to four.
 pub(crate) const SLOTS: usize = 4;
 
+/// Capture worker writes since the target's pages were last discarded.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum Residency {
+    #[default]
+    Empty,
+    Rectangle(Rect),
+    Mixed,
+}
+
 /// One client buffer known to a session, with damage since its last write.
 pub(crate) struct Slot {
     pub(crate) buffer: WlBuffer,
@@ -26,8 +35,7 @@ pub(crate) struct Slot {
     pub(crate) cursor: Option<super::cursor::Drawn>,
     /// Session frame sequence of the last write, for least-recently-used replacement.
     pub(crate) used: u64,
-    /// A worker copy wrote the buffer since its pages were last discarded.
-    pub(crate) resident: bool,
+    pub(super) resident: Residency,
     /// The buffer is XRGB2101010: it receives the output's PQ pixels, not the SDR frame.
     pub(crate) hdr: bool,
 }
@@ -102,6 +110,8 @@ pub(crate) struct Session {
     pub(crate) held: bool,
     /// Copy running on the capture worker; frames wait until it finishes.
     pub(crate) copying: Option<InFlight>,
+    /// Earliest time to release the compositor's mappings after a request waits for damage.
+    pub(crate) release_at: Option<u64>,
     /// The last worker copy stopped early: the next runs to the end.
     pub(crate) protect: bool,
     /// The session advertises XRGB2101010 beside XRGB8888 (HDR output, readable pixels).
@@ -129,6 +139,7 @@ impl Session {
             output: None,
             held: false,
             copying: None,
+            release_at: None,
             protect: false,
             formats: Formats::Sdr,
         }
@@ -190,7 +201,7 @@ impl Session {
             crop,
             cursor: None,
             used: self.seq,
-            resident: false,
+            resident: Residency::Empty,
             hdr: buffer
                 .data::<crate::handlers::Buffer>()
                 .is_some_and(|shm| shm.ten_bit),
