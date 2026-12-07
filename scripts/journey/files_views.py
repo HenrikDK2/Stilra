@@ -17,14 +17,17 @@ ACCENT = (18, 102, 170)
 def context_menu(desktop, row, trace):
     x, y = row
     offset = (12, 14, 312, 180)
+
     if desktop.shot:
         # A right click can highlight the row before the popup reaches the compositor.
         offset = tuple(map(desktop.shot.px, (40, 155, 150, 85)))
+
     dx, dy, width, height = offset
     bounds = (x + dx, y + dy, width, height)
     baseline = desktop.until_frame(lambda _: True).crop(*bounds)
     click(desktop, x, y, "right")
     trace(b"files-menu-ready")
+
     if desktop.shot:
         return desktop.until_frame(lambda frame: frame.crop(*bounds).max_difference(baseline) > 20)
 

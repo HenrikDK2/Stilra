@@ -52,8 +52,10 @@ def editor(desktop, *, check_live=False, ready=True):
         prior = desktop.log.read_bytes().count(b"\n")
         rows = islice(log_lines(desktop.log, stack), prior, None)
         modes = (834, 1010, 130, 23)
+
         if desktop.shot:
             modes = desktop.shot.rect(modes)
+
         idle = desktop.until_frame(lambda _: True).crop(*modes)
         frames = (
             stack.enter_context(closing(recorded_frames(desktop.frames))) if check_live else None

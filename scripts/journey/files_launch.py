@@ -26,6 +26,7 @@ def file_window(desktop, folder, env, config=None, *, ready=()):
             try:
                 for line in process.stderr:
                     pending.discard(line.rstrip())
+
                     if not line.startswith((b"files-frame ", b"files-presented", b"files-idle ")):
                         recent.append(line.rstrip())
 
@@ -47,8 +48,10 @@ def file_window(desktop, folder, env, config=None, *, ready=()):
         try:
             desktop.mapped(rb'app_id=Some\("files"\)')
             listed(folder)
+
             if pending:
                 trace()
+
             yield process, trace, listed
         finally:
             process.terminate()

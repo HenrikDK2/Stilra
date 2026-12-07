@@ -15,6 +15,7 @@ def rgb_png(width, height, rows):
 
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     data = b"".join(b"\x00" + row for row in rows)
+
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)

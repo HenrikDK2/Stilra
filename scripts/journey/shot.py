@@ -37,8 +37,10 @@ SURFACES = {
 def output_scale(value):
     try:
         scale = Decimal(value)
+
         if scale.is_finite() and Decimal("0.5") <= scale <= 4:
             units = scale * 120
+
             if abs(units - round(units)) < Decimal("0.000001"):
                 return value
     except InvalidOperation:
@@ -62,11 +64,13 @@ class Shot:
     def rect(self, bounds):
         x, y, width, height = bounds
         left, top = self.px(x), self.px(y)
+
         return left, top, self.px(x + width) - left, self.px(y + height) - top
 
     def changed(self, desktop, baseline, bounds, trigger=None):
         area = self.rect(bounds)
         before = baseline.crop(*area)
+
         return desktop.until_frame(
             lambda frame: frame.crop(*area).max_difference(before) > 24, trigger=trigger
         )
@@ -77,6 +81,7 @@ class Shot:
 
         desktop.shot = self
         desktop.step(f"capture {self.surface} {self.state}")
+
         with deadline(f"capture {self.surface} {self.state}: timed out", seconds=8):
             desktop.mapped(rb'namespace="wallpaper"')
             DRIVERS[self.surface](desktop)
@@ -88,6 +93,7 @@ class Shot:
             root, binaries, renderer, scale=self.scale, cases=cases, default_theme=True
         )
         env.update(STILRA_HEADLESS_SIZE=self.size, WM_BENCH_SIZE=self.size)
+
         return env
 
     def greeter(self, root, stack, env, renderer, frames):
@@ -113,9 +119,11 @@ class Shot:
                 child,
                 size=size,
             )
+
             for frame in map(Frame.parse, recorded):
                 # The compositor can record a blank frame before the greeter maps.
                 width, height = frame.width // 3, frame.height // 3
+
                 if (
                     max(frame.crop(width, height, width, height).data) > 160
                     and max(frame.pixel(frame.width - 8, frame.height - 8)) > 8
@@ -156,14 +164,17 @@ def worker(binaries, surface, state, renderer, scale, output):
     with tempfile.TemporaryDirectory(prefix="stilra-shot-") as home:
         signal.alarm(90)
         root, binaries = Path(home), Path(binaries)
+
         if surface == "greeter":
             env = shot.environment(root, binaries, renderer, [])
             frames = root / "frames"
             frames.mkdir()
+
             with ExitStack() as stack:
                 shot.save(shot.greeter(root, stack, env, renderer, frames))
         else:
             run(root, binaries, renderer, cases.get(surface, []), shot=shot)
+
         signal.alarm(0)
 
 
@@ -179,12 +190,15 @@ def main(binaries, argv):
     if args.list:
         for surface, states in SURFACES.items():
             print(f"{surface}: {', '.join(states)}")
+
         return
 
     if args.surface is None:
         parser.error("choose a surface or use --list")
+
     states = SURFACES[args.surface]
     state = args.state or states[0]
+
     if state not in states:
         parser.error(f"{args.surface} states: {', '.join(states)}")
 
@@ -192,6 +206,7 @@ def main(binaries, argv):
     binaries = Path(binaries).resolve()
     destination = Path("/tmp/stilra-shot")
     destination.mkdir(mode=0o700, exist_ok=True)
+
     if destination.is_symlink() or destination.stat().st_uid != os.getuid():
         parser.error(f"{destination} must be a directory owned by the current user")
 
@@ -213,6 +228,7 @@ def main(binaries, argv):
     )
 
     stem = f"{args.surface}-{state}"
+
     with (
         tempfile.TemporaryDirectory(prefix="shot-", dir=binaries.parent) as output,
         tempfile.TemporaryFile() as logs,
@@ -233,6 +249,7 @@ def main(binaries, argv):
             stdout=logs,
             stderr=subprocess.STDOUT,
         )
+
         if result.returncode:
             logs.seek(max(0, logs.tell() - 24_000))
             print(logs.read().decode(errors="replace").strip(), file=sys.stderr)
@@ -240,14 +257,17 @@ def main(binaries, argv):
 
         for suffix in ("", "-2x"):
             path = destination / f"{stem}{suffix}.png"
+
             with tempfile.NamedTemporaryFile(dir=destination, delete=False) as staged:
                 temporary = Path(staged.name)
+
                 try:
                     staged.write((Path(output) / f"crop{suffix}.png").read_bytes())
                     staged.close()
                     temporary.replace(path)
                 finally:
                     temporary.unlink(missing_ok=True)
+
             print(path)
 
     print(f"shot wall time {time.monotonic() - started:.2f} s")

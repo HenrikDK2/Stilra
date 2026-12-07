@@ -19,14 +19,18 @@ from shell_cases import lock, osd
 
 def panel(desktop):
     shot = desktop.shot
+
     if shot.state == "tray-menu":
         return tray(desktop)
+
     if shot.state == "dock-preview":
         return dock_previews(desktop)
 
     before = desktop.until_frame(lambda _: True)
+
     if shot.state == "rail":
         return shot.save(before, (0, 0, 84, 1080))
+
     if shot.state == "drawer":
         frame = shot.changed(desktop, before, (120, 650, 310, 380), lambda: open_drawer(desktop))
         return shot.save(frame, (0, 490, 490, 590))
@@ -50,6 +54,7 @@ def files(desktop):
         config = desktop.home / "files-grid.conf"
         config.write_text("files {\n view = grid\n}\n")
         ready.append(b"files-tile-symbols-ready")
+
     if shot.state == "trash":
         (folder, _) = seed_trash(env)
 
@@ -72,6 +77,7 @@ def properties(desktop, trace):
     tabs = ("General", "Permissions", "Details", "Storage")
     tab = tabs.index(shot.state.removeprefix("properties-").capitalize())
     open_properties(desktop, "Home", "Down")
+
     if tab:
         desktop.key(*(["Ctrl+Tab"] * tab))
 
@@ -96,13 +102,17 @@ def screenshot(desktop):
             (642, 600, 16, 280),
             lambda: drag(desktop, *map(shot.px, (650, 600, 1240, 880))),
         )
+
         if shot.state == "options":
             frame = shot.changed(desktop, frame, (980, 878, 119, 108), lambda: press(969, 1022))
         elif shot.state == "editor":
             frame = shot.changed(desktop, frame, (604, 1010, 28, 24), lambda: press(1064, 1022))
+
         shot.save(frame, (530, 535, 860, 545))
+
         if shot.state == "options":
             desktop.key("Escape")
+
         desktop.key("Escape")
 
 

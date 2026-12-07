@@ -126,8 +126,10 @@ def lock(desktop):
 
     with shim(desktop, "lock", script), ExitStack() as stack:
         drawn = (line for line in log_lines(marker, stack) if line == b"drawn\n")
+
         if not desktop.shot:
             wallpaper_pixel(desktop)
+
         before = desktop.until_frame(lambda _: True)
         baseline = before.crop(*CENTER)
         desktop.step("lock with Super+L and unlock with password")
@@ -136,6 +138,7 @@ def lock(desktop):
         with configuration(desktop, f"\nkeybinds {{\n Mod+L = spawn {lock_path}\n}}\n"):
             desktop.key("Super+l")
             next(drawn)
+
             if desktop.shot:
                 frame = desktop.shot.changed(desktop, before, CENTER)
                 desktop.shot.save(frame, (650, 240, 620, 630))
@@ -165,6 +168,7 @@ def osd(desktop):
 
     if not desktop.shot:
         wallpaper_pixel(desktop)
+
     base = desktop.until_frame(lambda _: True)
     desktop.step("volume key changes volume and shows the indicator")
 
@@ -172,11 +176,13 @@ def osd(desktop):
         started = time.monotonic_ns()
         desktop.key("code115")
         assert events.readline() == b"volume 36044\n"
+
         if desktop.shot:
             frame = desktop.shot.changed(desktop, base, INDICATOR)
             desktop.shot.save(frame, INDICATOR)
             wm_event(desktop, rb'exe="[^"]*/osd" msg=client disconnected', started)
             return
+
         changed(desktop, INDICATOR, base.crop(*INDICATOR))
         desktop.golden(INDICATOR, base.crop(*INDICATOR), tolerance=2)
 

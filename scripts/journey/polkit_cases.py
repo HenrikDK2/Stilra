@@ -55,6 +55,7 @@ def request_challenge(connection, agent, cookie):
     )
     serial = next(connection.outgoing_serial)
     connection.send(request, serial=serial)
+
     return serial
 
 
@@ -124,6 +125,7 @@ def polkit(desktop):
     with ExitStack() as stack:
         if not desktop.shot:
             stack.enter_context(config_edit(desktop, selection_theme))
+
         bus = child(
             stack,
             [
@@ -145,6 +147,7 @@ def polkit(desktop):
 
         if not desktop.shot:
             wallpaper_pixel(desktop)
+
         idle_frame = desktop.until_frame(lambda _: True)
         baseline = idle_frame.crop(*CENTER)
 
@@ -168,6 +171,7 @@ def polkit(desktop):
                 destination = DBusAddress(PATH, register.header.fields[HeaderFields.sender], AGENT)
 
                 desktop.step("cancel the polkit action")
+
                 if desktop.shot:
                     frame = desktop.shot.changed(
                         desktop,

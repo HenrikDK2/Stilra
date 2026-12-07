@@ -44,8 +44,10 @@ def preview_interactions(desktop):
 
     def launch(color):
         env = dict(desktop.env, GDK_BACKEND="wayland", GSK_RENDERER="cairo", GTK_A11Y="none")
+
         if not shot:
             env["WM_JOURNEY_MINIMIZE_COLOR"] = "#%02x%02x%02x" % color
+
         started = time.monotonic_ns()
         process = subprocess.Popen(["journey-minimize"], env=env)
         desktop.stack.callback(process.wait, timeout=5)

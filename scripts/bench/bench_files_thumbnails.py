@@ -24,6 +24,7 @@ def sample_png():
         bytes(channel for x in range(width) for channel in (x % 256, y, (x + y) % 256))
         for y in range(height)
     )
+
     return rgb_png(width, height, rows)
 
 

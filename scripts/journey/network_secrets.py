@@ -197,6 +197,7 @@ def vpn_form(desktop, connection, agent, before):
         save=False,
     )
     search(connection, "missing", [])
+
     if desktop.shot:
         frame = desktop.shot.changed(desktop, before, CENTER)
         desktop.shot.save(frame, (650, 310, 620, 460))
@@ -287,8 +288,10 @@ def exercise(desktop, connection, baseline):
     desktop.golden(CENTER, baseline, tolerance=2)
     before = desktop.until_frame(lambda _: True)
     vpn_form(desktop, connection, agent, before)
+
     if desktop.shot:
         return
+
     desktop.golden(CENTER, baseline, tolerance=2)
     denied_identity(desktop, connection, agent, before)
     desktop.golden(CENTER, baseline, tolerance=2)

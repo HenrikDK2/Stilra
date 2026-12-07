@@ -141,6 +141,10 @@ def start_cast(desktop, cast, source, token):
 
     with prompt(desktop, cast) as result:
         single_source(desktop, source)
+
+        if desktop.shot:
+            return
+
         return result.result()
 
 

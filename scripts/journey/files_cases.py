@@ -282,6 +282,7 @@ def files(desktop):
     env.pop("XDG_DOWNLOAD_DIR", None)
     expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
+
     with (
         DirectoryEvents(desktop.home, CREATE) as events,
         file_window(desktop, desktop.home, env, config) as (process, trace, listed),

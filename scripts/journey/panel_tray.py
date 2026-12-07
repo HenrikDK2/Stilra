@@ -206,6 +206,7 @@ def tray(desktop):
         layout = receive(connection, "GetLayout")
         assert layout.body[:2] == (0, 1)
         connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (0, {}, [SUBMENU]))))
+
         if desktop.shot:
             top = max(0, y - scale(210))
             area = (scale(90), top, scale(270), shown.height - top)
