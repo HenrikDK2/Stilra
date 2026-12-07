@@ -29,7 +29,7 @@ Prefix `nix develop -c`.
 ## Rules
 
 - For bug fixes, correctness investigations and security work, follow [issue review](docs/issue-review.md).
-- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Rebase once at end, earlier if main touches your files or rules. Optimization agents also rebase between rounds per docs/performance.md. Same conflict twice: report, stop. Fix merge-gate failures routed back.
+- Branch from current `main` tip in own worktree. Never edit main checkout or another agent's worktree. Rebase once at end, earlier if main touches your files or rules. Optimization agents also rebase between rounds per the performance workflow. Same conflict twice: report, stop. Fix merge-gate failures routed back.
 - One owner per module. Stay in task paths; report needed edits elsewhere. Flow tests/support and one-line hooks into own module allowed.
 - Apply main's rule changes immediately (AGENTS.md, code style, quality gates).
 - Never test against or send input to live session. Headless only; stop every process you start, by its PID; never `pkill`/`killall` by name or pattern (kills other agents' sessions).
@@ -41,15 +41,14 @@ Prefix `nix develop -c`.
 - Each component builds, installs and runs alone. Flake packages: `wm` (compositor, screenshare portal, wallpaper, calibrate), `panel`, `files`, one per later app; `desktop` bundles all. wm works with components absent, disabling features quietly if binaries are missing. Components depend only on `libs/*/*` and `stilra-sys`, talk via protocols/D-Bus. Lint enforces graph. Small shared crates, one concern, optional heavy parts behind cargo features.
 - Keep policy in `packages/`. Build reusable GUI, logic, service and test APIs in `libs/<layer>/<part>` from first use. Supply defaults, builders, few arguments and an example per public type. Record extraction and common caller line counts in the commit.
 - Implement each GUI control once as a themed `libs/toolkit/ui` widget. Extract missing app-local controls before use.
-- Follow `docs/code-style.md`. Preserve code clarity over prose or token limits.
+- Follow [code style](docs/coding-guidance.md#code-style). Preserve code clarity over prose or token limits.
 - Limit files to 300 code lines, excluding blanks/comments. Split by concern in a separate behavior-preserving commit. Exempt files may only shrink. Preserve readability.
 - Behavior change: read relevant `docs/behavior.md` section; update it when specified behavior changes.
 - Limit visuals to the requested surface. Reuse section content and styling; preserve adjacent layout when adding indicators. Research real DEs and follow [design language](docs/design-language.md). Before each handoff, privately open the exact artifact in its intended viewer in your workspace. Check every state against the brief at native size and 2×; exercise paths, focus and dismissal. Label simulations, fix defects and repeat. Obtain independent review before build-out. Journey-test every implemented control.
 - Preserve state ownership and event order. Handle partial init, disconnect and teardown. Input/window-event/render: reuse readiness signals and buffers; justify new blocking ops, per-event allocations or wakeups in report.
 - Restore durable user settings from the owning component’s config. Preserve unrelated settings on save. Journey-test restart. Leave service-owned settings with the service.
-- Read [performance rules](docs/performance.md) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
+- Read [performance rules](docs/coding-guidance.md#performance) before hot-path features (input/commit/render/effects/event/decode), feature reports, benchmarks or perf work; apply design rules from first version.
 - Start every optimization round with fresh primary-source research on the measured cost. Record links, candidates and results with benchmarks. For RAM, research Rust layouts and lossless representations.
-- performance.md: rules only, one line each; evidence in commits/benchmarks.
 - Record verification, optimization entry points, commands, slow spots and a one-line `roadmap:` outcome in the commit or existing results. Lead owns roadmap.md.
 - At ≥200k context (~150 calls without meter), finish step, record leftovers in the commit and stop. Use the Talk handoff.
 - Keep `Cargo.lock`, `flake.lock` tracked.

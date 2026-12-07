@@ -1,8 +1,29 @@
-# Performance
+# Coding guidance
+
+## Code style
+
+- Use blank lines between items, methods and logical phases.
+- Separate block statements except at block entry; keep leading comments attached. Separate a tail expression or final return after ≥2 statements. Apply to Python compound statements too.
+- Run `scripts/checks/check-quality.py --fix <changed files>` for `packed-items` and `body-spacing`. Only lead may run it without paths.
+- Write one statement per line, including the body of a Python conditional or loop.
+- Use descriptive names beyond five lines. Reserve single letters for short closures, indices, dimensions and coordinates.
+- Aim for ≤80 code lines per function. Extract named steps.
+- Name protocol and ABI constants (e.g. `KEY_ENTER`).
+- Put comments about a block above the code they explain.
+- Use named structs for cross-function tuples with three fields or two of the same type.
+- Model states with an enum, for example `State::Ready` instead of `"ready"`.
+- Extract repeated logic into a helper on the second copy.
+- Prefer plain implementations to macros.
+- Format macro bodies like expanded Rust and document an example expansion.
+- Document central state structs, non-obvious fields, and invariants with `///`.
+- Use `#[expect(lint, reason = "...")]` for justified exceptions.
+- Fix quality lint failures in code. Keep existing backlog limits from growing.
+
+## Performance
 
 Read before hot-path work. See [benchmark commands, slots and scenarios](benchmarks/README.md).
 
-## Architecture
+### Architecture
 
 - One thread and epoll loop for events, protocol, state and input. Zero idle wakes.
 - Batch composition damage. Separate scene and target catch-up damage. Pace callbacks by each output’s monotonic grid (`--refresh`, default 120) or nested host callbacks.
@@ -13,7 +34,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Thread only full-frame kernels that miss single-thread budget. Fixed `stilra-sys` pool, row splits, futex idle. Disable with `--render-threads 1`.
 - Use `stilra-sys` Vulkan FFI. Software is pixel reference, fallback and test default. KMS auto selects Vulkan after successful init.
 
-## Hot-path checklist
+### Hot-path checklist
 
 - Trace source, copies, conversions and destination. Target one copy into final storage.
 - Give each datum one owner and source of truth. Keep APIs storage-independent.
@@ -22,7 +43,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Memory: peak and retained bytes, owner, release point.
 - Wakeups: zero idle; every wake has an fd or deadline.
 
-## Rules
+### Rules
 
 - Work only on visible damage and skip unchanged inputs. Pan retained opaque content or repaint exposed bands when cropping is unavailable.
 - Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
@@ -42,7 +63,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Arm absolute-grid deadlines for pending work. Skip redundant syscalls and empty flushes. Pace refused work by deadline.
 - Cut complexity, hoist invariants, specialize common exact cases, skip identity filters and use bulk contiguous copies, fills and SIMD. Preserve tap order, tails, rounding and output.
 
-## Measuring honestly
+### Measuring honestly
 
 - Bench hot-path changes. Verify paths and pixels on realistic content, including neighbours and scroll modes at each size. Repeat mismatched baseline captures.
 - At both sizes report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
@@ -57,7 +78,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Score CPU per event. Count shared workload samples once.
 - Proxies exclude input hardware, scanout and panel. PSS splits shared pages. Context switches approximate wakes. Verify baseline ISA (SSE2) for SIMD wins.
 
-## Workflow
+### Workflow
 
 - Profile real apps with WM_PROFILE in private headless sandboxes across startup, bursts, sustained load, idle and teardown.
 - Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
@@ -69,7 +90,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Exclude optional startup instrumentation and unused interpreter site initialization from default startup.
 - Before combining builds, compare resolved Cargo features to preserve checked variants.
 
-## Keeping this file current
+### Maintaining performance rules
 
-- Fold lessons into generic one-line rules. Cite commits when correcting disproved rules.
+- Fold lessons into generic one-line rules. Keep evidence in commits or benchmarks. Cite commits when correcting disproved rules.
 - Measured commits give numbers with units and a rule update or `Perf-doc:` reason.

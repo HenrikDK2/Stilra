@@ -471,7 +471,7 @@ Save updates `reference-white`, `peak` and `min` in the config’s `output` bloc
 
 ## Performance rules
 
-See [performance](performance.md#architecture).
+See [performance architecture](coding-guidance.md#architecture).
 
 ## Linux DMA-BUF
 

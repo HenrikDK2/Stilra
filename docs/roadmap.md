@@ -122,7 +122,7 @@ Method:
 2. Weight by frequency (`benchmarks/usage-profile.md`), rank in `benchmarks/cost-ranking.md`; missed frames and game latency first.
 3. Take the top row, fix, keep wins beyond noise, one commit per change with before/after.
 
-Use the [performance workflow](performance.md#workflow) to decide when to advance to the next ranked area.
+Use the [performance workflow](coding-guidance.md#workflow) to decide when to advance to the next ranked area.
 
 Areas to optimize: capture ring while sharing (lavapipe p99 +181 µs at 1080p, +1254 µs at 5120x1440; `capture/indicator.rs`, `vk/display_overlay.rs`, `bench-capture --ring`), resize at 5120x1440 (p99 97.6 ms effects off, 113 ms on; ranking in `benchmarks/cost-ranking.md`), rotated wlr capture at 5120x1440 (p99 1.1 ms), resample on GPU, staging copy, submit floor, swipe preview under load (round 2 running).
 

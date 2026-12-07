@@ -4,7 +4,7 @@
 A commit records a measurement when its message contains a before -> after pair
 with a unit, for example "9.95 -> 1.85 ms" or "PSS 29 MiB -> 0.8 MiB".
 The branch (commits since it left main) passes when one of its commits changes
-docs/performance.md, or when a commit carries the trailer
+the Performance section of the coding guide, or when a commit carries the trailer
 "Perf-doc: <why the finding is not generic>".
 """
 
@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PERFORMANCE_DOC = "docs/performance.md"
+PERFORMANCE_DOC = "docs/coding-guidance.md"
 MAX_WORDS = 900
 MAX_BULLET_CHARS = 200
 EVIDENCE_DESTINATION = "Put numbers in the commit message or docs/benchmarks."
@@ -59,9 +59,25 @@ def branch_commits():
     return commits
 
 
+def performance_rules(markdown):
+    """Return the Performance section, including its subheadings."""
+    section = re.search(r"^## Performance\n(.*?)(?=^#{1,2} |\Z)", markdown, re.M | re.S)
+    return section.group(1).strip() if section else ""
+
+
 def touches_performance_doc(sha):
-    changed = git("diff-tree", "--no-commit-id", "--name-only", "-r", sha).split()
-    return PERFORMANCE_DOC in changed
+    status = git("diff", "--no-renames", "--name-status", f"{sha}^", sha, "--", PERFORMANCE_DOC)
+
+    if not status or status.startswith("D"):
+        return False
+
+    after = performance_rules(git("show", f"{sha}:{PERFORMANCE_DOC}"))
+    before = (
+        ""
+        if status.startswith("A")
+        else performance_rules(git("show", f"{sha}^:{PERFORMANCE_DOC}"))
+    )
+    return bool(after) and after != before
 
 
 # File paths, source files and Rust paths do not belong in generic rules.
@@ -97,7 +113,8 @@ def main(cache=None):
     path = Path(PERFORMANCE_DOC)
 
     def inspect(source):
-        return list(doc_errors(source.read_text(encoding="utf-8")))
+        rules = performance_rules(source.read_text(encoding="utf-8"))
+        return list(doc_errors(rules)) if rules else ["Restore the Performance section."]
 
     errors = (
         inspect(path)
@@ -126,7 +143,7 @@ def main(cache=None):
     short = ", ".join(sha[:7] for sha in measured)
     print(
         f"perf doc: commits {short} record a measured change, but no branch commit updates "
-        f"{PERFORMANCE_DOC}. Add a one-line generic rule there, or add the trailer "
+        f"the Performance section of {PERFORMANCE_DOC}. Add a generic rule there or the trailer "
         "'Perf-doc: <why it is not generic>' to a commit."
     )
 

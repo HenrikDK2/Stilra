@@ -1,6 +1,6 @@
 # Benchmarks
 
-Use the [performance rules](../performance.md) and [cost ranking](cost-ranking.md).
+Use the [performance rules](../coding-guidance.md#performance) and [cost ranking](cost-ranking.md).
 
 ## Run
 
