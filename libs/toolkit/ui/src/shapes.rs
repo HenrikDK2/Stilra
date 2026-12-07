@@ -3,6 +3,8 @@
 use std::{collections::HashMap, mem::Discriminant};
 use stilra_raster::{Cap, FillRule, Icon, IconKind, Mask, Path};
 
+use crate::Rect;
+
 /// Rounded-shape masks kept; past this the cache restarts.
 const MASK_CACHE: usize = 512;
 
@@ -35,6 +37,7 @@ struct ShapeKey {
 pub struct Shapes {
     frost: Option<Vec<(crate::Rect, i32)>>,
     masks: HashMap<ShapeKey, Mask>,
+    stacked: HashMap<([Rect; 3], i32, i32), Mask>,
     arcs: HashMap<(i32, i32, u16), Mask>,
     glyphs: HashMap<(usize, Discriminant<IconKind>), Icon>,
     #[cfg(feature = "icons")]
@@ -110,6 +113,55 @@ impl Shapes {
     /// pixels wide inside it.
     pub(crate) fn rounded(&mut self, width: i32, height: i32, radius: i32, ring: i32) -> &Mask {
         Self::rounded_mask(&mut self.masks, width, height, radius, ring)
+    }
+
+    pub(crate) fn stacked(
+        &mut self,
+        rows: [Rect; 3],
+        bounds: Rect,
+        radius: i32,
+        ring: i32,
+    ) -> &Mask {
+        let key = (rows, radius, ring);
+
+        if self.stacked.len() >= 24 && !self.stacked.contains_key(&key) {
+            self.stacked.clear();
+        }
+
+        self.stacked.entry(key).or_insert_with(|| {
+            let size = (bounds.width as usize, bounds.height as usize);
+            let mut mask = Mask::new(size.0, size.1);
+            Self::stacked_fill(&mut mask, rows, radius, 0);
+
+            if ring > 0 {
+                let mut inside = Mask::new(size.0, size.1);
+                Self::stacked_fill(&mut inside, rows, radius, ring);
+
+                for (outer, inner) in mask.pixels.iter_mut().zip(inside.pixels) {
+                    *outer = outer.saturating_sub(inner);
+                }
+            }
+
+            mask
+        })
+    }
+
+    fn stacked_fill(mask: &mut Mask, rows: [Rect; 3], radius: i32, inset: i32) {
+        let mut path = Path::new();
+        let corner = (radius - inset).max(0) as f32;
+
+        for row in rows {
+            let row = row.inset(inset);
+            path.rounded_rect(
+                row.x as f32,
+                row.y as f32,
+                row.width as f32,
+                row.height as f32,
+                [corner; 4],
+            );
+        }
+
+        mask.fill(&path, FillRule::NonZero);
     }
 
     fn rounded_mask(

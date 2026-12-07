@@ -50,6 +50,7 @@ pub struct Button<'a> {
     fill: Option<Rgba>,
     gap: i32,
     face: Face,
+    toolbar_feedback: Option<[f32; 2]>,
     danger_ink: bool,
 }
 
@@ -91,6 +92,7 @@ impl<'a> Button<'a> {
             fill: None,
             gap: 4,
             face: Face::Caption,
+            toolbar_feedback: None,
             danger_ink: false,
         }
     }

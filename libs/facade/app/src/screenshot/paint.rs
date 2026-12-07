@@ -16,8 +16,6 @@ use super::{
     toolbar::{self, Toolbar},
 };
 
-use crate::folder_picker::FolderPicker;
-
 pub(super) struct Model<'a> {
     pub frames: &'a std::collections::BTreeMap<String, Still>,
     pub topology: &'a Topology,
@@ -27,14 +25,16 @@ pub(super) struct Model<'a> {
     pub width: i32,
     pub selection: Option<&'a Selection>,
     pub pointer: Option<(u32, Point)>,
+    pub pressed: Option<(u32, toolbar::Action)>,
+    pub feedback: &'a stilra_ui::interact::PointerFeedback<(u32, toolbar::Action)>,
+    pub now: u64,
     pub target: Option<(u32, Point)>,
     pub controls: toolbar::Controls,
+    pub mode_widths: [i32; 3],
     pub folder: &'a str,
-    pub can_capture: bool,
-    pub choosing_destination: bool,
     pub focus: Option<usize>,
+    pub focused_output: Option<u32>,
     pub context: Option<(u32, Rect)>,
-    pub picker: Option<&'a FolderPicker>,
     pub typing: Option<&'a TextEdit>,
     pub typing_focused: bool,
     pub notice: Option<&'a str>,
@@ -164,28 +164,6 @@ impl Model<'_> {
 
         let mut canvas = Painter::new(pixels, (bounds.width, bounds.height), scale, shapes);
         let mut brush = canvas.widgets(text, &look.theme);
-        let confirmed = selection.is_some_and(|selection| selection.confirmed);
-
-        if let Some(area) = candidate.filter(|rect| !rect.is_empty()) {
-            let crop_frame = CropFrame::new(bounds, area).resizable(confirmed);
-
-            if let Some(frame) = self.frames.get(name) {
-                let (source_area, source) =
-                    selection.map_or((bounds, frame), |s| s.source(bounds, frame));
-                let rect = pixel_rect(area, source_area, source);
-                let connector = (self.mode == Mode::Output).then_some(name);
-                let mark = selection
-                    .and_then(|s| s.marks.selected())
-                    .map(|(outline, _)| logical_rect(outline, source_area, source));
-                crop_frame
-                    .readout(rect, connector)
-                    .mark(mark)
-                    .paint(&mut brush);
-            } else {
-                crop_frame.paint(&mut brush);
-            }
-        }
-
         let mut controls = self.controls;
 
         if selection.is_none() {
@@ -193,7 +171,16 @@ impl Model<'_> {
         }
 
         let selected_tool = selection.and_then(|s| s.marks.selected().map(|(_, tool)| tool));
-        Toolbar::new(bounds, controls, selected_tool.unwrap_or(self.tool)).paint(
+        let tool = selected_tool.unwrap_or(self.tool);
+        let toolbar = Toolbar::new(bounds, controls, tool, self.mode_widths);
+
+        if let Some(area) = candidate.filter(|rect| !rect.is_empty()) {
+            let obstruction = toolbar.readout_obstruction();
+            self.paint_crop(&mut brush, (name, selection), bounds, area, obstruction);
+        }
+
+        let feedback = |action| self.feedback.amount((id, action), self.now);
+        toolbar.paint(
             &mut brush,
             toolbar::Style {
                 mode: self.mode,
@@ -201,15 +188,50 @@ impl Model<'_> {
                 color: self.color,
                 width: self.width,
                 pointer,
-                focus: self.focus.filter(|_| pointer.is_some()),
+                feedback: &feedback,
+                pressed: self
+                    .pressed
+                    .filter(|(output, _)| *output == id)
+                    .map(|(_, action)| action),
+                focus: self.focus.filter(|_| self.focused_output == Some(id)),
                 history: selection.map_or((false, false), |selection| selection.marks.available()),
                 controls,
-                can_capture: self.can_capture,
                 folder: self.folder,
             },
         );
 
         self.draw_dialogs(&mut brush, bounds, id, pointer, selection.is_some());
+    }
+
+    fn paint_crop(
+        &self,
+        brush: &mut stilra_ui::Brush<'_, '_>,
+        source: (&str, Option<&Selection>),
+        bounds: Rect,
+        area: Rect,
+        obstruction: Rect,
+    ) {
+        let (name, selection) = source;
+        let confirmed = selection.is_some_and(|selection| selection.confirmed);
+        let crop = CropFrame::new(bounds, area)
+            .resizable(confirmed)
+            .fixed_target(self.mode != Mode::Region);
+
+        if let Some(frame) = self.frames.get(name) {
+            let (source_area, source) =
+                selection.map_or((bounds, frame), |s| s.source(bounds, frame));
+            let rect = pixel_rect(area, source_area, source);
+            let connector = (self.mode == Mode::Output).then_some(name);
+            let mark = selection
+                .and_then(|s| s.marks.selected())
+                .map(|(outline, _)| logical_rect(outline, source_area, source));
+            crop.readout(rect, connector)
+                .avoid_for_readout(obstruction)
+                .mark(mark)
+                .paint(brush);
+        } else {
+            crop.paint(brush);
+        }
     }
 
     fn draw_dialogs(
@@ -238,18 +260,6 @@ impl Model<'_> {
                 .style(Style::new(14, 550))
                 .placeholder("Type annotation, then press Enter")
                 .paint(brush, typing, self.typing_focused);
-        }
-
-        if let Some(picker) = self
-            .picker
-            .filter(|_| selected || self.choosing_destination)
-        {
-            let (title, action) = if self.choosing_destination {
-                ("Save location", "Use folder")
-            } else {
-                ("Save screenshot", "Save here")
-            };
-            picker.paint(brush, bounds, pointer, title, action);
         }
 
         if let Some(notice) = self.notice {

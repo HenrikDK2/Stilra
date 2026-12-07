@@ -33,6 +33,7 @@ pub struct Painter<'a> {
 
 mod gauge;
 mod image;
+mod stacked;
 mod text;
 
 impl<'a> Painter<'a> {

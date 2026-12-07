@@ -96,19 +96,19 @@ def screenshot(desktop):
 
     with editor(desktop):
         before = desktop.until_frame(lambda _: True)
-        frame = shot.changed(
-            desktop,
-            before,
-            (682, 600, 16, 280),
-            lambda: drag(desktop, *map(shot.px, (690, 600, 1225, 880))),
-        )
+        frame = before
 
         if shot.state == "options":
-            frame = shot.changed(desktop, frame, (980, 878, 119, 108), lambda: press(969, 1022))
+            frame = shot.changed(desktop, frame, (1085, 885, 70, 50), lambda: press(1143, 1025))
         elif shot.state == "editor":
-            frame = shot.changed(desktop, frame, (604, 1010, 28, 24), lambda: press(1064, 1022))
+            frame = shot.changed(
+                desktop,
+                before,
+                (700, 600, 16, 280),
+                lambda: drag(desktop, *map(shot.px, (690, 600, 1225, 880))),
+            )
 
-        shot.save(frame, (530, 535, 860, 545))
+        shot.save(frame, (560, 535, 800, 545))
 
         if shot.state == "options":
             desktop.key("Escape")

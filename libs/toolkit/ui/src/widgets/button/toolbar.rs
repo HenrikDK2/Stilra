@@ -1,8 +1,23 @@
+use crate::{Scale, Text};
+
 use super::{BUTTON, Brush, Button, Face, IconKind, Kind, Rect, Rgba, State, Style};
 
 const CAPTION: Style = Style::new(12, 550);
+const TOOL_ICON: i32 = 18;
+const CAPTION_GAP: i32 = 8;
+const CAPTION_INSET: i32 = 12;
+const OPTICAL_SHIFT: i32 = 1;
+
+fn caption_width(text: &mut Text, label: &str, scale: Scale) -> i32 {
+    scale.logical_ceil(text.measure(label, CAPTION.scaled(scale)))
+}
 
 impl<'a> Button<'a> {
+    /// Natural width of a labeled toolbar icon, including equal side insets.
+    pub fn toolbar_icon_width(text: &mut Text, label: &str) -> i32 {
+        TOOL_ICON + CAPTION_GAP + caption_width(text, label, Scale::ONE) + 2 * CAPTION_INSET
+    }
+
     /// Flat toolbar action with a regular-weight caption.
     pub fn toolbar_caption(area: Rect, label: &'a str) -> Self {
         Self {
@@ -46,6 +61,12 @@ impl<'a> Button<'a> {
             *split = Some(state);
         }
 
+        self
+    }
+
+    /// Set interpolated pointer tints for the primary and split hit areas.
+    pub fn toolbar_feedback(mut self, main: f32, split: f32) -> Self {
+        self.toolbar_feedback = Some([main, split]);
         self
     }
 
@@ -122,9 +143,11 @@ impl<'a> Button<'a> {
         let (body, split) = self.parts(split_state.is_some());
         let theme = brush.theme;
 
+        let quiet = self.role() == Kind::Secondary;
+
         let ink = if state.disabled {
             theme.text3
-        } else if state.selected || split.is_some() {
+        } else if !quiet && (state.selected || split.is_some()) {
             theme.accent_text
         } else {
             theme.text1
@@ -132,40 +155,70 @@ impl<'a> Button<'a> {
         let radius = 7;
 
         if split.is_some() || state.selected {
-            let fill = theme
-                .popover
-                .lerp(theme.accent, if split.is_some() { 0.18 } else { 0.13 });
+            let fill = if state.disabled && !state.selected {
+                theme.popover
+            } else if quiet {
+                theme.popover.lerp(theme.text1, 0.08)
+            } else {
+                theme
+                    .popover
+                    .lerp(theme.accent, if split.is_some() { 0.18 } else { 0.13 })
+            };
             brush.painter.fill(self.rect, radius, fill);
         }
 
         let tile = Button::tile(body, Rgba::default())
             .radius(radius)
             .focus_gap(0);
-        tile.hover(brush, state);
+        tile.paint_toolbar_feedback(brush, state, self.toolbar_feedback.map(|tints| tints[0]));
         tile.focus(brush, state);
 
         let icon_bounds = if self.label.is_empty() {
             body
         } else {
             let scale = brush.painter.scale();
-            let width = scale.logical_ceil(brush.text.measure(self.label, CAPTION.scaled(scale)));
-            let left = body.x + (body.width - (18 + 7 + width)) / 2;
-            let caption = Rect::new(left + 25, body.y, width, body.height);
+            let width = caption_width(brush.text, self.label, scale);
+            // The vector icon leaves more unused space at its outer edge than the caption.
+            let content = TOOL_ICON + CAPTION_GAP + width;
+            let left = body.x + (body.width - content) / 2 - OPTICAL_SHIFT;
+            let caption = Rect::new(left + TOOL_ICON + CAPTION_GAP, body.y, width, body.height);
             brush.caption(self.label, CAPTION, caption, ink);
-            Rect::new(left, body.y, 18, body.height)
+            Rect::new(left, body.y, TOOL_ICON, body.height)
         };
-        brush.painter.glyph(slot, icon, icon_bounds, 18, ink);
+        brush.painter.glyph(slot, icon, icon_bounds, TOOL_ICON, ink);
 
         if let (Some(tail), Some(split_state)) = (split, split_state) {
             let tile = Button::tile(tail, Rgba::default())
                 .radius(radius)
                 .focus_gap(0);
-            tile.hover(brush, split_state);
+            tile.paint_toolbar_feedback(
+                brush,
+                split_state,
+                self.toolbar_feedback.map(|tints| tints[1]),
+            );
             tile.focus(brush, split_state);
             Self::toolbar_divider(brush, tail.x, tail);
+
+            let arrow_ink = if split_state.disabled {
+                theme.text3
+            } else {
+                ink
+            };
             brush
                 .painter
-                .glyph(slot + 1, IconKind::ChevronDown, tail, 14, ink);
+                .glyph(slot + 1, IconKind::ChevronDown, tail, 14, arrow_ink);
+        }
+    }
+
+    fn paint_toolbar_feedback(&self, brush: &mut Brush, state: State, amount: Option<f32>) {
+        if state.disabled {
+            return;
+        }
+
+        if let Some(amount) = amount {
+            brush.tint(self.rect, self.radius, brush.theme.hover, amount);
+        } else {
+            self.hover(brush, state);
         }
     }
 
@@ -179,7 +232,7 @@ impl<'a> Button<'a> {
     /// Paint a flat palette action, with a ring for the current choice.
     pub(super) fn paint_swatch(&self, brush: &mut Brush, color: Rgba, state: State) {
         let area = self.rect;
-        self.hover(brush, state);
+        self.paint_toolbar_feedback(brush, state, self.toolbar_feedback.map(|tints| tints[0]));
         self.focus(brush, state);
         let size = 14.min(area.width).min(area.height);
         let chip = Rect::new(

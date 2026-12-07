@@ -287,14 +287,24 @@ impl<K> Seat<K> {
     {
         use wp_cursor_shape_device_v1::Shape;
 
+        let shape = if text { Shape::Text } else { Shape::Default };
+        self.set_pointer_cursor(shapes, queue, shape);
+    }
+
+    /// Set a named cursor on the surface that owns pointer focus.
+    pub fn set_pointer_cursor<D>(
+        &mut self,
+        shapes: Option<&wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
+        queue: &QueueHandle<D>,
+        shape: wp_cursor_shape_device_v1::Shape,
+    ) where
+        D: Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> + 'static,
+    {
         if let (Some(shapes), Some(pointer), Some(_)) = (shapes, &self.pointer, &self.pointer_focus)
         {
             self.cursor
                 .get_or_insert_with(|| shapes.get_pointer(pointer, queue, ()))
-                .set_shape(
-                    self.pointer_enter,
-                    if text { Shape::Text } else { Shape::Default },
-                );
+                .set_shape(self.pointer_enter, shape);
         }
     }
 

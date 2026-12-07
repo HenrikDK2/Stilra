@@ -9,8 +9,34 @@ use super::{
 };
 
 impl Editor {
+    pub(super) fn advance_caret(&mut self) -> Option<u64> {
+        let focused = self.typing.is_some() && self.seat.keyboard_focus().is_some();
+
+        if focused != self.typing_focused {
+            self.typing_focused = focused;
+            self.change();
+        }
+
+        let edit = self.typing.as_mut()?;
+        let (due, damage) =
+            crate::text_field::advance(edit, focused, stilra_wlclient::monotonic_ns());
+
+        if let Some(rect) = damage {
+            self.caret_damage = Some(rect);
+        }
+
+        due
+    }
+
+    fn toolbar_controls(&self) -> Controls {
+        Controls {
+            browse_destination: self.files.is_some(),
+            ..self.controls
+        }
+    }
+
     pub(super) fn controls_on(&self, id: u32) -> Controls {
-        let mut controls = self.controls;
+        let mut controls = self.toolbar_controls();
 
         if self
             .selection
@@ -45,6 +71,7 @@ impl Editor {
             return Ok(None);
         }
 
+        let now = stilra_wlclient::monotonic_ns();
         let model = paint::Model {
             frames: &self.frames,
             topology: &self.topology,
@@ -54,18 +81,20 @@ impl Editor {
             width: self.width,
             selection: self.selection.as_ref(),
             pointer: self.pointer,
+            pressed: self.pressed,
+            feedback: &self.pointer_feedback,
+            now,
             target: self.target,
-            controls: self.controls,
+            controls: self.toolbar_controls(),
+            mode_widths: self.mode_widths,
             folder: self
                 .folder
                 .file_name()
                 .and_then(|name| name.to_str())
                 .unwrap_or("Folder"),
-            can_capture: self.can_capture(),
-            choosing_destination: self.choosing_destination,
             focus: self.focus,
+            focused_output: self.focused_output(),
             context: self.context,
-            picker: self.picker.as_ref(),
             typing: self.typing.as_ref(),
             typing_focused: self.typing_focused,
             notice: self.notice.as_deref(),
@@ -90,9 +119,12 @@ impl Editor {
                         .is_some_and(|selection| selection.output == output.id())
                 });
 
-                if display.revision != self.revision || caret.is_some() {
+                if display.revision != self.revision || caret.is_some() || display.animated {
                     let size = view.size();
                     let scale = view.scale();
+                    let animated = self
+                        .pointer_feedback
+                        .moving(now, |(id, _)| id == output.id());
                     let presented = view.paint(
                         |memory, _| {
                             display.pixels.resize(size.area(), 0);
@@ -108,20 +140,21 @@ impl Editor {
                                 &self.look,
                             );
                             let damage = caret
-                                .filter(|_| display.revision == self.revision)
+                                .filter(|_| display.revision == self.revision && !display.animated)
                                 .map_or_else(
                                     || paint::damage(&display.previous, &display.pixels, size),
                                     |rect| crate::named::buffer_damage(rect, scale),
                                 );
                             memory.copy_pixels(0, &display.pixels);
                             std::mem::swap(&mut display.previous, &mut display.pixels);
-                            (damage, false)
+                            (damage, animated)
                         },
                         |_| {},
                     )?;
 
                     if presented {
                         display.revision = self.revision;
+                        display.animated = animated;
 
                         if caret.is_some() {
                             self.caret_damage = None;
@@ -134,5 +167,11 @@ impl Editor {
         )?;
 
         Ok(Some(()))
+    }
+
+    fn focused_output(&self) -> Option<stilra_wlclient::OutputId> {
+        self.pointer
+            .map(|(output, _)| output)
+            .or_else(|| self.seat.keyboard_focus())
     }
 }

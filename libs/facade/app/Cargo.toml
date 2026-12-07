@@ -9,6 +9,7 @@ workspace = true
 [dependencies]
 stilra-trace.workspace = true
 stilra-log.workspace = true
+stilra-desktop = { workspace = true, optional = true }
 stilra-login = { workspace = true, optional = true }
 stilra-image = { workspace = true, optional = true }
 stilra-os.workspace = true
@@ -30,7 +31,7 @@ clock = ["dep:stilra-time"]
 lock-watch = ["dep:stilra-login", "dep:stilra-dbus"]
 lock-screen = ["ui", "dep:stilra-config", "dep:stilra-image", "dep:stilra-login", "dep:stilra-time"]
 ui = ["dep:stilra-ui"]
-screenshot = ["ui", "dbus", "dep:stilra-image", "dep:stilra-raster", "dep:stilra-time"]
+screenshot = ["ui", "dbus", "dep:stilra-desktop", "dep:stilra-image", "dep:stilra-raster", "dep:stilra-time"]
 audio = ["dep:stilra-pulse"]
 config = ["dep:stilra-config"]
 dbus = ["dep:stilra-dbus"]

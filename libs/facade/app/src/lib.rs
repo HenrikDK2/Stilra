@@ -56,8 +56,6 @@ mod driver;
 #[cfg(feature = "ui")]
 pub use stilra_ui as ui;
 mod deadline;
-#[cfg(feature = "ui")]
-pub mod folder_picker;
 mod instance;
 mod layer_dispatch;
 mod layers;

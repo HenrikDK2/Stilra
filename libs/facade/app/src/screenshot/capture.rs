@@ -14,17 +14,6 @@ pub(super) enum Target {
 }
 
 impl Editor {
-    pub(super) fn can_capture(&self) -> bool {
-        match self.mode {
-            Mode::Region => self
-                .selection
-                .as_ref()
-                .is_some_and(|selection| selection.confirmed),
-            Mode::Output => self.pointer.is_some() || self.target.is_some(),
-            Mode::Window => self.target_window().is_some(),
-        }
-    }
-
     fn target_window(&self) -> Option<(OutputId, &Window)> {
         let (id, point) = self.target?;
         let name = self.displays.output(id)?.name();
