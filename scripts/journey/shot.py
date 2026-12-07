@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import shlex
 import signal
 import subprocess
 import sys
@@ -12,8 +13,55 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 
+TRAY_SECTIONS = {
+    "wifi": (22, 224),
+    "ethernet": (50, 224),
+    "vpn": (22, 196),
+    "bluetooth": (50, 196),
+    "brightness": (50, 168),
+    "notifications": (22, 140),
+    "battery": (50, 140),
+    "media": (43, 112),
+}
+
 SURFACES = {
-    "panel": ("rail", "drawer", "dock-menu", "tray-menu", "dock-preview"),
+    "panel": (
+        "rail",
+        "drawer",
+        "drawer-sound",
+        "drawer-sound-applications",
+        "drawer-wifi",
+        "drawer-ethernet",
+        "drawer-vpn",
+        "drawer-bluetooth",
+        "drawer-notifications",
+        "dock-menu",
+        "tray-menu",
+        "dock-preview",
+        "sound",
+        "sound-details",
+        "sound-usb-input",
+        "sound-applications",
+        "sound-no-applications",
+        "sound-name",
+        "sound-motion",
+        "media-name",
+        "wifi-switched",
+        "ethernet-switched",
+        "vpn-switched",
+        "bluetooth-switched",
+        "notifications-switched",
+        "brightness-half",
+        "brightness-full",
+        "brightness-min",
+        "battery-charging",
+        "battery-full-charge",
+        "battery-plugged",
+        "battery-estimate-unavailable",
+        "battery-charging-closed",
+        "battery-plugged-closed",
+        *TRAY_SECTIONS,
+    ),
     "files": (
         "grid",
         "list",
@@ -25,7 +73,7 @@ SURFACES = {
         "trash",
     ),
     "screenshot": ("selection", "options", "editor"),
-    "screenshare": ("picker",),
+    "screenshare": ("picker", "live", "live-name", "live-permissions"),
     "polkit": ("prompt",),
     "nm-secret": ("prompt",),
     "greeter": ("sign-in",),
@@ -97,11 +145,15 @@ class Shot:
 
     def environment(self, root, binaries, renderer, cases):
         from session_env import environment
+        from shot_surfaces import panel_environment
 
         env = environment(
             root, binaries, renderer, scale=self.scale, cases=cases, demo_wallpaper=True
         )
         env.update(STILRA_HEADLESS_SIZE=self.size, WM_BENCH_SIZE=self.size)
+
+        if self.surface == "panel":
+            panel_environment(env, self.state)
 
         return env
 
@@ -262,6 +314,21 @@ def main(binaries, argv):
         ],
         check=True,
     )
+
+    if args.surface == "screenshare" and state == "live":
+        flags = subprocess.check_output(
+            ["pkg-config", "--cflags", "--libs", "libpipewire-0.3"], text=True
+        )
+        subprocess.run(
+            [
+                "cc",
+                "scripts/bench/share_real_consumer.c",
+                "-o",
+                binaries / "share-consumer",
+                *shlex.split(flags),
+            ],
+            check=True,
+        )
 
     stem = f"{args.surface}-{state}"
 

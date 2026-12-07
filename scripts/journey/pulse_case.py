@@ -44,6 +44,24 @@ def device(index, name, label, volume, related, related_name, muted=False):
     )
 
 
+def playback(volume, muted, *, index=25, label=b"Journey video player playback stream"):
+    return (
+        number(index)
+        + string(label)
+        + number(7)
+        + number(3)
+        + number(1)
+        + SAMPLE
+        + b"m\x02\x01\x02v\x02"
+        + struct.pack(">II", volume, volume)
+        + LATENCY * 2
+        + string(b"auto")
+        + string(b"PipeWire")
+        + (b"1" if muted else b"0")
+        + b"PN"
+    )
+
+
 class Client(socketserver.StreamRequestHandler):
     def handle(self):
         source_changed = number(66) + number(0xFFFFFFFF) + number(0x11) + number(10)
@@ -61,6 +79,11 @@ class Client(socketserver.StreamRequestHandler):
                 wire = struct.pack(">II", len(source_changed), 0xFFFFFFFF) + bytes(12)
                 self.wfile.write(wire + source_changed)
 
+            if command in (37, 69):
+                changed = number(66) + number(0xFFFFFFFF) + number(0x12) + number(25)
+                wire = struct.pack(">II", len(changed), 0xFFFFFFFF) + bytes(12)
+                self.wfile.write(wire + changed)
+
             if command == 24 and "WM_BENCH_WATCHERS" in os.environ:  # Initial source list
                 print(f"audio_snapshot {time.monotonic_ns()}", flush=True)
 
@@ -72,16 +95,30 @@ class Client(socketserver.StreamRequestHandler):
             return number(3)
 
         if command == 20:  # GET_SERVER_INFO
+            default_source = b"usb-mic" if self.server.preview == "usb" else b"mic"
             return (
                 b"".join(map(string, (b"Journey", b"1", b"user", b"host")))
                 + SAMPLE
                 + string(b"analog")
-                + (string(b"mic") if self.server.microphone else b"N")
+                + (string(default_source) if self.server.microphone else b"N")
                 + number(335)
             )
 
         if command == 22:  # GET_SINK_INFO_LIST
-            return device(1, b"analog", b"Speakers", self.server.volume, 8, string(b"monitor"))
+            label = (
+                b"Speakers on the built-in studio audio interface"
+                if self.server.dashboard and not self.server.preview
+                else b"Speakers"
+            )
+            speakers = device(1, b"analog", label, self.server.volume, 8, string(b"monitor"))
+
+            if self.server.dashboard:
+                volume = 24904 if self.server.preview else 45056
+                return speakers + device(
+                    2, b"usb", b"Headphones", volume, 9, string(b"usb-monitor")
+                )
+
+            return speakers
 
         if command == 24 and self.server.microphone:
             monitor = device(8, b"monitor", b"Monitor", 65536, 1, string(b"analog"))
@@ -89,7 +126,23 @@ class Client(socketserver.StreamRequestHandler):
                 10, b"mic", b"Microphone", 65536, 0xFFFFFFFF, b"N", self.server.muted
             )
 
+            if self.server.dashboard:
+                volume = 42599 if self.server.preview else 45056
+                usb = device(11, b"usb-mic", b"USB microphone", volume, 0xFFFFFFFF, b"N")
+                return monitor + microphone + usb
+
             return monitor + microphone
+
+        if command == 30 and self.server.dashboard:
+            if self.server.preview == "silent":
+                return b""
+
+            if self.server.preview:
+                return playback(
+                    39322, False, label="Firefox — Weekly design review in the browser".encode()
+                ) + playback(27526, False, index=26, label=b"Music")
+
+            return playback(self.server.stream_volume, self.server.stream_muted)
 
         if command == 36:  # SET_SINK_VOLUME
             assert body[-10:-8] == b"v\x02", body
@@ -103,6 +156,14 @@ class Client(socketserver.StreamRequestHandler):
                 self.server.muted = body.endswith(b"1")
 
             print(f"source mic muted={int(self.server.muted)}", flush=True)
+        elif command == 37 and self.server.dashboard:
+            assert body.startswith(number(25) + b"v\x02"), body
+            self.server.stream_volume = struct.unpack_from(">I", body, 7)[0]
+            print(f"playback volume {self.server.stream_volume}", flush=True)
+        elif command == 69 and self.server.dashboard:
+            assert body in (number(25) + b"0", number(25) + b"1"), body
+            self.server.stream_muted = body.endswith(b"1")
+            print(f"playback muted {int(self.server.stream_muted)}", flush=True)
         else:
             assert command in (24, 30, 35), command  # sources, sink inputs, subscribe
 
@@ -110,12 +171,15 @@ class Client(socketserver.StreamRequestHandler):
 
 
 @contextmanager
-def pulse(env, *, microphone=False):
+def pulse(env, *, microphone=False, dashboard=False):
     socket_path = Path(env["HOME"]) / "pulse"
     command = [sys.executable, Path(__file__).resolve(), socket_path]
 
     if microphone:
         command.append("--microphone")
+
+    if dashboard:
+        command.append("--dashboard")
 
     with subprocess.Popen(command, stdout=subprocess.PIPE, env=env) as peer:
         try:
@@ -129,11 +193,22 @@ def pulse(env, *, microphone=False):
                 socket_path.unlink()
 
 
+def dashboard_audio(stack, env, cases):
+    if "panel-dashboard" in cases:
+        return stack.enter_context(
+            pulse(env, dashboard=True, microphone=env.get("WM_TEST_PANEL_AUDIO_INPUTS") == "yes")
+        )
+
+
 if __name__ == "__main__":
     with socketserver.ThreadingUnixStreamServer(sys.argv[1], Client) as server:
         server.daemon_threads = True
         server.volume = 32768
         server.microphone = "--microphone" in sys.argv
+        server.dashboard = "--dashboard" in sys.argv
+        server.preview = os.environ.get("WM_TEST_PANEL_AUDIO_PREVIEW")
+        server.stream_volume = 32768
+        server.stream_muted = False
         server.muted = False
         server.source_writes = 0
         print("ready", flush=True)

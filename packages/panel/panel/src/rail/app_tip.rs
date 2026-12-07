@@ -120,6 +120,7 @@ impl Screen {
             .tray_tip(index)
             .map(|(name, description)| (name.into(), description.into()))
             .or_else(|| indicator_tip(rail.widgets[index].kind, content))
+            && (!name.trim().is_empty() || !description.trim().is_empty())
         {
             self.tip = Some(Tip { name, description });
             self.detail = Some(Detail::AppTip(index));
@@ -247,6 +248,15 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
             }
 
             let (name, description) = control.description(&content.services);
+
+            if control == Control::Battery
+                && let Some(battery) = content.services.system.battery()
+            {
+                return Some((
+                    name.into(),
+                    crate::popup::battery_power_name(battery).into(),
+                ));
+            }
 
             if indicator.icon == IconKind::VolumeMute {
                 return Some((name.into(), "Muted".into()));

@@ -59,6 +59,8 @@ pub struct Capture {
     panel: Option<WmPanelV1>,
     /// Pointer hover and press over the buttons of the cached popover.
     pub pointer: PointerFeedback<usize>,
+    pub tip_line: Option<usize>,
+    pub focus: Option<usize>,
     popover: Option<Popover>,
     /// Session list or grants changed since the main loop last looked.
     pub changed: bool,
@@ -154,7 +156,49 @@ impl Capture {
     /// Drops the cached layout and pointer state when the buttons can change.
     pub fn invalidate(&mut self) {
         self.pointer = PointerFeedback::default();
+        self.tip_line = None;
+        self.focus = None;
         self.refresh_popover();
+    }
+
+    pub fn reset_page(&mut self) {
+        self.page = Page::Sessions;
+        self.invalidate();
+    }
+
+    pub fn key(&mut self, event: stilra_wlclient::KeyEvent) -> bool {
+        use crate::input::keyboard::{KEY_DOWN, KEY_ENTER, KEY_UP};
+        const TAB: u32 = 15;
+        const SPACE: u32 = 57;
+        let count = self.popover().buttons.len();
+
+        if count == 0 {
+            return false;
+        }
+
+        match event.key {
+            KEY_UP | KEY_DOWN | TAB => {
+                let back = event.key == KEY_UP || event.key == TAB && event.mods.shift();
+                self.focus = Some(match (self.focus, back) {
+                    (None, false) => 0,
+                    (None, true) => count - 1,
+                    (Some(index), false) => (index + 1) % count,
+                    (Some(index), true) => (index + count - 1) % count,
+                });
+            }
+            KEY_ENTER | SPACE if let Some(index) = self.focus => {
+                let action = self.popover().buttons[index].action.clone();
+                self.act(&action);
+                self.focus = match action {
+                    Action::OpenSaved => Some(0),
+                    Action::Back => self.popover().buttons.len().checked_sub(1),
+                    _ => None,
+                };
+            }
+            _ => return false,
+        }
+
+        true
     }
 
     fn refresh_popover(&mut self) {
@@ -165,7 +209,17 @@ impl Capture {
     /// Pointer at body-space `at` (`None`: left the popup). True when the popover must repaint.
     pub fn point(&mut self, at: Option<(i32, i32)>) -> bool {
         let target = at.and_then(|(x, y)| self.hit(x, y).action());
-        self.pointer.track(target, monotonic_ns())
+        let line = at.and_then(|(x, y)| {
+            self.popover()
+                .lines
+                .iter()
+                .position(|line| line.rect.contains(x, y))
+        });
+        let tip_changed = self.tip_line != line;
+        self.tip_line = line;
+        let focus_changed = self.focus.take().is_some();
+
+        self.pointer.track(target, monotonic_ns()) || tip_changed || focus_changed
     }
 
     fn hit(&mut self, x: i32, y: i32) -> PointerHit<usize> {

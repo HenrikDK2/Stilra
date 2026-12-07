@@ -29,6 +29,7 @@ pub struct Screen {
     frost_region: stilra_app::FrostRegion,
     /// Part of the open detail card under the pointer.
     pub card_hit: Option<crate::drawer::CardHit>,
+    pub card_drag: Option<(usize, crate::details::LevelTarget, u8)>,
     pub options: crate::details::Options,
     pub drawer_click: Option<crate::drawer::Hit>,
     /// Slider row held by the pointer, and the last level sent while dragging it.
@@ -42,6 +43,8 @@ pub struct Screen {
     clock_open: bool,
     /// Dashboard glass painted last; a change repaints the surface.
     glass: stilra_ui::Rect,
+    pub(crate) section_motion: crate::drawer::Expand,
+    pub(crate) section_closing: bool,
     /// Context menu of an app tile while its popup is open.
     pub app_menu: Option<crate::app_menu::AppMenu>,
     pub tray_commands: Vec<crate::tray::Command>,
@@ -98,6 +101,7 @@ impl Default for Screen {
         Self {
             frost_region: Default::default(),
             card_hit: None,
+            card_drag: None,
             options: Default::default(),
             drawer_click: None,
             slider_drag: None,
@@ -111,6 +115,8 @@ impl Default for Screen {
             }),
             clock_open: false,
             glass: Default::default(),
+            section_motion: Default::default(),
+            section_closing: false,
             app_menu: None,
             tray_commands: Vec::new(),
             tray_tips: Vec::new(),
@@ -157,45 +163,85 @@ impl stilra_app::OutputModel for Screen {
 }
 
 impl Screen {
-    pub fn resize(&self, drawer: bool) {
+    fn resize(&self, view: Option<crate::drawer::View>) {
         if let (Some(surface), Some(role)) = (&self.surface, &self.role) {
-            role.set_size(if drawer { 404 } else { 72 }, 0);
+            use crate::{drawer::View, popup::Control};
+
+            let width = match view {
+                Some(View::Dashboard) => 412,
+                Some(View::Section(Control::Volume)) => 480,
+                Some(View::Section(_)) => 384,
+                None => 72,
+            };
+
+            let shadow = if view.is_some() {
+                crate::drawer::POPOVER_SHADOW as u32
+            } else {
+                0
+            };
+            role.set_size(width + shadow, 0);
             surface.commit()
         }
     }
 
     pub fn set_drawer(&mut self, view: Option<crate::drawer::View>) {
         if self.drawer == view {
+            if std::mem::take(&mut self.section_closing)
+                && let Some(full) = self.dirty.first_mut()
+            {
+                *full = true;
+            }
+
             return;
         }
 
-        let resize = self.drawer.is_some() != view.is_some();
         self.tip_hovered(None);
         self.answer_pairing(false);
         self.detail = None;
         self.drawer = view;
+        self.section_motion = Default::default();
+        self.section_closing = false;
         self.expand = Default::default();
         self.drawer_focus = Focus::default();
         self.drawer_pointer = Default::default();
         self.card_pointer = Default::default();
         self.card_hit = None;
+        self.card_drag = None;
         self.drawer_click = None;
         self.slider_drag = None;
 
-        if resize {
-            self.resize(view.is_some());
-        } else if let Some(full) = self.dirty.first_mut() {
-            // The row set can change while the layer surface keeps the same width.
+        self.resize(view);
+
+        if let Some(full) = self.dirty.first_mut() {
             *full = true;
         }
     }
 
     pub fn close_drawer(&mut self) {
+        if self.drawer.is_some() {
+            self.section_closing = true;
+            self.answer_pairing(false);
+
+            if let Some(full) = self.dirty.first_mut() {
+                *full = true;
+            }
+
+            return;
+        }
+
+        self.finish_drawer();
+    }
+
+    fn finish_drawer(&mut self) {
         if self.drawer.is_some()
+            && self
+                .rail
+                .as_ref()
+                .is_none_or(|rail| rail.focus.current().is_none())
             && let (Some(surface), Some(role)) = (&self.surface, &self.role)
             && role.version() >= 4
         {
-            // Release focus before the resize commit makes the compact rail clickable again.
+            // Mouse-opened drawers return keyboard input to the previous surface.
             role.set_keyboard_interactivity(KeyboardInteractivity::None);
             surface.commit();
             role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);

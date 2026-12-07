@@ -199,6 +199,7 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
             return;
         }
         Kind::Live(_) => {
+            screen.set_drawer(None);
             let detail = crate::popup::Detail::Live;
             screen.detail = (screen.detail != Some(detail)).then_some(detail);
             return;
@@ -226,7 +227,7 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
         _ => return,
     };
 
-    if screen.drawer == Some(view) {
+    if screen.drawer == Some(view) && !screen.section_closing {
         screen.close_drawer();
     } else {
         screen.set_drawer(Some(view));

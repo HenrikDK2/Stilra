@@ -45,6 +45,8 @@ packages/<component>/<crate>/
   panel/
     panel/           bin `panel`: layer-shell panel
       src/dashboard/resources.rs  on-demand sampling and refresh policy for the full dashboard
+      src/dashboard/paint/card/   sound names and levels, credential and reply controls
+      src/dashboard/drawer/card/   detail list geometry and scrolling window
       src/session/desktop/launch.rs  launch feedback state, pulse and expiry
       src/rail/{tray,tray_menu}.rs  StatusNotifier placement, visibility and menu presentation
       src/rail/previews/input.rs  dock preview card, close action and scrollbar input

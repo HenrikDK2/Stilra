@@ -44,8 +44,11 @@ DAEMON_WARNINGS = {
 }
 
 
+LONG_CAPTURER = "CaptureStudio.PresentationEngine"
+
+
 def prepare(root, env, *, files=None):
-    prepare_app_entries(env["XDG_DATA_HOME"])
+    prepare_app_entries(env["XDG_DATA_HOME"], LONG_CAPTURER)
     share = root / "share"
     config = share / "xdg-desktop-portal"
     portals = config / "portals"
@@ -57,6 +60,7 @@ def prepare(root, env, *, files=None):
     with (root / "config/stilra/config").open("a") as settings:
         settings.write(
             "\napp org.stilra.JourneyCapture {\n share-dmabuf = yes\n}\n"
+            f"app org.stilra.Journey{LONG_CAPTURER} {{\n share-dmabuf = yes\n}}\n"
             "app picker-* {\n floating = yes\n}\n"
         )
 
@@ -172,7 +176,7 @@ def start_cast(desktop, cast, source, token):
     with prompt(desktop, cast) as result:
         single_source(desktop, source)
 
-        if desktop.shot:
+        if desktop.shot and desktop.shot.state == "picker":
             return
 
         return result.result()
@@ -294,7 +298,7 @@ def exercise_window(desktop, lines, size):
 
 def share_window(desktop):
     with cursor_capture(desktop), closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
-        register_app(bus)
+        register_app(bus, LONG_CAPTURER)
         token = None
 
         for source, restore in ((WINDOW, False), (WINDOW, True), (MONITOR, False)):

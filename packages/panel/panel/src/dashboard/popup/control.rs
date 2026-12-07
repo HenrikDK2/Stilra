@@ -1,4 +1,51 @@
 use std::borrow::Cow;
+use stilra_raster::IconKind;
+
+pub fn battery_glyph(battery: panel_system::battery::Battery) -> IconKind {
+    let level = battery.percent.round().clamp(0., 100.) as u8;
+    let charging = battery.charging;
+
+    if charging || battery.external_power == Some(true) {
+        IconKind::BatteryExternal { level, charging }
+    } else {
+        IconKind::Battery { level, charging }
+    }
+}
+
+pub fn battery_status(battery: panel_system::battery::Battery) -> String {
+    let (seconds, suffix) = if battery.charging {
+        (battery.time_to_full, "to full")
+    } else if battery.external_power == Some(true) {
+        (None, "")
+    } else {
+        (battery.time_to_empty, "left")
+    };
+
+    if let Some(seconds) = seconds {
+        let minutes = (seconds as u64).div_ceil(60);
+        return match (minutes / 60, minutes % 60) {
+            (0, mins) => format!("{mins} min {suffix}"),
+            (hours, 0) => format!("{hours} h {suffix}"),
+            (hours, mins) => format!("{hours} h {mins} min {suffix}"),
+        };
+    }
+
+    battery_power_name(battery).into()
+}
+
+pub fn battery_power_name(battery: panel_system::battery::Battery) -> &'static str {
+    if battery.charging {
+        "Charging"
+    } else if battery.full {
+        "Fully charged"
+    } else if battery.external_power == Some(true) {
+        "Plugged in"
+    } else if battery.external_power == Some(false) {
+        "On battery"
+    } else {
+        "Power state unknown"
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Control {
@@ -168,7 +215,7 @@ impl Control {
             VolumeMute | VolumeLow | VolumeHigh => Self::Volume,
             Brightness => Self::Brightness,
             Bell | DoNotDisturb => Self::Notifications,
-            Battery { .. } => Self::Battery,
+            Battery { .. } | BatteryExternal { .. } => Self::Battery,
             Pause | Play => Self::Media,
             _ => return None,
         })

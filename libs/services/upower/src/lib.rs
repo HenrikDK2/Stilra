@@ -12,6 +12,7 @@ pub use model::Battery;
 
 const SERVICE: &str = "org.freedesktop.UPower";
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
+const ROOT: &str = "/org/freedesktop/UPower";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
 /// Tracks UPower's aggregate battery. Dispatch messages in receive order.
 ///
@@ -62,6 +63,7 @@ impl BatteryMonitor {
             self.battery = None;
 
             if self.mirror.owner().is_some() {
+                self.request(bus, ROOT.into(), SERVICE.into())?;
                 self.request(bus, DISPLAY.into(), DEVICE.into())?;
             }
 
@@ -80,10 +82,13 @@ impl BatteryMonitor {
             return Ok(false);
         }
 
-        self.battery = self
-            .mirror
-            .properties(DISPLAY, DEVICE)
-            .and_then(model::decode);
+        self.battery = self.mirror.properties(DISPLAY, DEVICE).and_then(|props| {
+            let on_battery = self
+                .mirror
+                .properties(ROOT, SERVICE)
+                .and_then(|root| root.flag("OnBattery"));
+            model::decode(props, on_battery)
+        });
 
         Ok(true)
     }

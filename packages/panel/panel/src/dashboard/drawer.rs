@@ -16,14 +16,14 @@ mod slider_keys;
 #[path = "drawer/tiles.rs"]
 mod tiles;
 
-pub use card::{Card, CardHit, has_switch, level_icon, level_mute, level_track};
-pub use expand::Expand;
+pub use card::{Card, CardHit, level_mute, level_track, password_buttons, trust};
+pub use expand::{Expand, POPOVER_GAP, POPOVER_SHADOW};
 pub use header::Header;
-pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split};
+pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, section_level_track};
 
 pub use slider_keys::SliderKey;
 
-pub use tiles::{SLIDERS, Tiles};
+pub use tiles::{SLIDERS, Tiles, Value};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum View {
@@ -74,14 +74,6 @@ impl Command {
     }
 }
 
-/// What a dashboard row showed when it was last painted.
-#[derive(Default)]
-pub struct Value {
-    indicator: Option<crate::providers::Indicator>,
-    subtitle: String,
-    active: bool,
-}
-
 /// Part of a dashboard row under the pointer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Zone {
@@ -95,6 +87,8 @@ pub enum Zone {
     Chevron,
     /// A transport button of the media card.
     Transport(panel_media::Transport),
+    /// The playback title in the standalone Media popover.
+    MediaName,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -108,6 +102,10 @@ impl Hit {
         match self.zone {
             Zone::Track(_) => PointerHit::Resize(ResizeCursor::Horizontal),
             Zone::Icon if CONTROLS[self.index] == Control::Brightness => PointerHit::None,
+            Zone::MediaName => PointerHit::Action(Self {
+                zone: Zone::Body,
+                ..self
+            }),
             _ => PointerHit::Action(self),
         }
     }
@@ -173,46 +171,6 @@ pub fn fallback_icon(control: Control) -> stilra_raster::IconKind {
 }
 
 impl crate::Screen {
-    pub fn update_controls(
-        &mut self,
-        services: &crate::services::Services,
-        indicators: &[Option<crate::providers::Indicator>; 10],
-    ) {
-        if self.rail.is_none() {
-            return;
-        }
-
-        self.set_tiles(Tiles::from_services(services, indicators));
-
-        let battery = services
-            .system
-            .battery()
-            .map(|battery| (battery.percent.round() as u8, battery.charging));
-
-        self.set_header(battery);
-
-        let Some(rail) = &self.rail else { return };
-
-        if self.drawer.is_none() {
-            return;
-        }
-
-        for (index, control) in CONTROLS.into_iter().enumerate() {
-            let indicator = indicator(services, indicators, control);
-            let subtitle = control.subtitle(services);
-            let active = control.active(services);
-            let old = &mut self.control_values[index];
-
-            if old.indicator != indicator || old.subtitle != subtitle || old.active != active {
-                old.indicator = indicator;
-                old.subtitle.clear();
-                old.subtitle.push_str(&subtitle);
-                old.active = active;
-                self.dirty[rail.widgets.len() + 4 + index] = true;
-            }
-        }
-    }
-
     /// Acts on a click in `zone` of control `index`; `None` is the keyboard.
     pub fn activate_control(&mut self, index: usize, zone: Option<Zone>) {
         if index >= CONTROLS.len() {
@@ -272,7 +230,7 @@ impl crate::Screen {
         self.detail = (self.detail != Some(detail)).then_some(detail);
 
         if self.detail.is_some() {
-            self.options.keyboard = false;
+            self.options.focus = crate::details::CardFocus::None;
         }
 
         if let Some(rail) = &self.rail {
@@ -298,6 +256,10 @@ impl crate::Screen {
         self.drawer?;
         let layout = self.drawer_layout();
 
+        if self.section_closing || !layout.glass.contains(x, y) {
+            return None;
+        }
+
         if let Some((index, _)) = self
             .drawer_actions()
             .buttons(layout.header)
@@ -319,6 +281,36 @@ impl crate::Screen {
 
     /// Dashboard geometry for the current output and card animation.
     pub fn drawer_layout(&self) -> Layout {
+        let mut layout = self.full_drawer_layout();
+
+        layout.glass = self.section_motion.revealed(layout.glass, layout.origin_y);
+
+        layout
+    }
+
+    pub fn full_drawer_layout(&self) -> Layout {
+        if let Some(View::Section(control)) = self.drawer {
+            let anchor = self.rail.as_ref().and_then(|rail| {
+                rail.widgets.iter().find(|widget| {
+                    matches!(widget.kind, crate::widgets::Kind::Status(item)
+                        if Control::from_icon(item.icon) == Some(control))
+                })
+            });
+
+            let detail = if control == Control::Volume && self.detail.is_none() {
+                0
+            } else {
+                self.wanted_card().map_or(0, |(_, height)| height)
+            };
+            return Layout::section(
+                self.logical.1 as i32,
+                anchor.map_or(Default::default(), |widget| widget.rect),
+                control,
+                self.drawer_tiles(),
+                (detail, self.options.audio_device_height),
+            );
+        }
+
         let opened = self.expand.slot.map(|slot| Opened {
             slot,
             height: self.expand.height,
@@ -339,30 +331,12 @@ impl crate::Screen {
 
         let layout = self.drawer_layout();
 
-        Some(Card::new(layout.detail, &self.options))
-    }
-
-    /// Keeps the header battery pill current: a new level repaints the header, a battery
-    /// that comes or goes repaints the whole dashboard because rows move.
-    fn set_header(&mut self, battery: Option<(u8, bool)>) {
-        if self.battery == battery {
-            return;
-        }
-
-        let moved = self.resource_usage().is_none() && self.battery.is_some() != battery.is_some();
-        self.battery = battery;
-
-        if battery.is_none() && self.drawer == Some(View::Section(Control::Battery)) {
-            self.close_drawer();
-            return;
-        }
-
-        let Some(rail) = &self.rail else { return };
-
-        if moved {
-            self.dirty[0] = true;
-        } else {
-            self.dirty[rail.widgets.len() + 2] = true;
-        }
+        (layout.detail.height > 0).then(|| {
+            Card::new(
+                layout.detail,
+                &self.options,
+                matches!(self.drawer, Some(View::Section(_))),
+            )
+        })
     }
 }

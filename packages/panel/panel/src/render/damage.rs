@@ -19,7 +19,7 @@ pub fn bounds(
         };
 
         match index - rail.widgets.len() {
-            1 => Rect::new(crate::paint::RAIL_WIDTH, 0, 332, height),
+            1 => layout.glass,
             2 => layout.header,
             3 => layout.detail,
             i => layout.controls[i - 4].inset(-2),

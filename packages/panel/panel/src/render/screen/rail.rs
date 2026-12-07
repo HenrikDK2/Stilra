@@ -4,9 +4,42 @@ use super::*;
 use crate::popup::Detail;
 
 impl Screen {
+    /// Advances the detail card animation; true while it needs another frame. Each
+    /// animation frame repaints the whole surface because the rows move.
+    pub(super) fn sync_card(&mut self) -> bool {
+        let wanted = self.wanted_card();
+        let moving = self.expand.step(wanted, std::time::Instant::now());
+
+        if moving && let Some(first) = self.dirty.first_mut() {
+            *first = true;
+        }
+
+        moving
+    }
+
+    /// Repaints the surface when the dashboard glass grows or shrinks, for example
+    /// when a detail card opens.
+    pub(super) fn sync_glass(&mut self) {
+        let glass = match self.drawer {
+            Some(_) => self.drawer_layout().glass,
+            None => Default::default(),
+        };
+
+        if glass != self.glass {
+            self.glass = glass;
+
+            if let Some(first) = self.dirty.first_mut() {
+                *first = true;
+            }
+        }
+    }
+
     pub(super) fn drawer_marks(&self, sample: u64) -> crate::paint::Marks {
         crate::paint::Marks {
             pointer: self.drawer_pointer,
+            media_name_hovered: self
+                .drawer_click
+                .is_some_and(|hit| hit.zone == crate::drawer::Zone::MediaName),
             sample,
             track: self.slider_drag.map(|(slot, _)| (slot, 1.)).or_else(|| {
                 self.drawer_click
@@ -82,16 +115,6 @@ impl Screen {
             && let Some(popup) = &mut self.popup
         {
             popup.dirty = true;
-        }
-
-        if self.drawer.is_some()
-            && self
-                .options
-                .rows
-                .iter()
-                .any(|row| row.app_icon.as_deref() == Some(app_id))
-        {
-            self.damage_detail();
         }
     }
 

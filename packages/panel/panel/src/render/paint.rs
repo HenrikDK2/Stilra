@@ -55,6 +55,10 @@ pub struct Painter<'a> {
 }
 
 impl<'a> Painter<'a> {
+    pub fn clip_to(&mut self, bounds: Rect) {
+        self.ui.set_clip(self.clip.intersection(bounds));
+    }
+
     pub fn new(
         pixels: &'a mut [u32],
         width: i32,
@@ -123,13 +127,14 @@ impl<'a> Painter<'a> {
         &mut self,
         rail: &Rail,
         content: &mut Content,
-        drawer_open: bool,
+        drawer: Option<crate::drawer::View>,
         calendar_open: bool,
         (launching, preview): (
             Option<(&crate::desktop::Launches, std::time::Instant)>,
             &crate::dock_drop::Preview,
         ),
     ) {
+        let drawer_open = drawer == Some(crate::drawer::View::Dashboard);
         let theme = &content.config.theme;
         // Flush with the screen edge: square glass, one border line on the inner edge.
         let glass = Rect::new(0, 0, RAIL_WIDTH, self.height);
@@ -165,6 +170,13 @@ impl<'a> Painter<'a> {
 
             if (matches!(widget.kind, Kind::Clock) && calendar_open) || (chevron && drawer_open) {
                 colors.fill = theme.soft;
+            }
+
+            if let (Kind::Status(indicator), Some(crate::drawer::View::Section(control))) =
+                (widget.kind, drawer)
+                && crate::popup::Control::from_icon(indicator.icon) == Some(control)
+            {
+                colors.fill = theme.occupied;
             }
 
             let rect = widget.rect;

@@ -15,6 +15,8 @@ from dock_launch import appimage_launch, dock_launch, keep_dock_app
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
+from panel_resources import property_changed, watch_properties
+from panel_sound import check_name_tip, check_track_title
 from panel_sections import (
     DRAWER,
     WALLPAPER,
@@ -25,10 +27,8 @@ from panel_sections import (
     dashboard_controls,
     open_drawer,
     open_tray_section,
-    property_changed,
     status_point,
     tray_sections,
-    watch_properties,
 )
 from portal_cases import register_app
 from pointer_feedback import assert_cursor
@@ -284,9 +284,8 @@ def panel_interactions(desktop, audio):
             assert_frost(frame, backdrop, area, limit=9)
 
         wallpaper_pixel(desktop)
-        open_tray_section(desktop, 22, 140, 180, 350)
-        check_button_feedback(desktop, (261, 1040), (93, 1040))
-        click(desktop, 261, 1040)
+        open_tray_section(desktop, 22, 140)
+        desktop.key("Tab", "Tab", "Return")
 
         while True:
             message = connection.receive(timeout=5)
@@ -315,34 +314,37 @@ def rail_media(desktop):
         desktop.step("open only the media card from the rail media button")
         media = status_point(43, 112)
         check_button_feedback(desktop, media, (77, media[1]))
-        open_tray_section(desktop, 43, 112, 75, 100)
-        desktop.step("pause the private MPRIS player from the media card")
+        open_tray_section(desktop, 43, 112)
+        desktop.step("reveal the full Media title by hover and keyboard focus")
+        check_name_tip(desktop, (104, 846, 322, 68), (185, 944), (78, 944), ("Tab",))
 
         with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
             watch_properties(connection)
-            check_button_feedback(desktop, status_point(338, 44), status_point(76, 44))
-            click_status(desktop, 338, 44)
+            check_button_feedback(desktop, status_point(329, 110), status_point(76, 110))
+            click_status(desktop, 329, 110)
             assert property_changed(
                 connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
             ) == ("s", "Paused")
 
-            for x, track in ((308, "/track/2"), (368, "/track/0")):
-                check_button_feedback(desktop, status_point(x, 44), status_point(76, 44))
-                title = (174, 1010, 130, 24)
+            for x, track in ((299, "/track/3"), (359, "/track/0"), (359, "/track/1")):
+                if track != "/track/1":
+                    check_button_feedback(desktop, status_point(x, 110), status_point(76, 110))
+
+                title = (174, 935, 130, 24)
                 previous = appearance(desktop, title)
-                click_status(desktop, x, 44)
+                click_status(desktop, x, 110)
                 signature, metadata = property_changed(
                     connection, "org.mpris.MediaPlayer2.Player", "Metadata"
                 )
                 assert signature == "a{sv}" and metadata["mpris:trackid"] == ("o", track)
-                changed(desktop, title, previous)
+                check_track_title(desktop, title, previous, metadata["xesam:title"][1])
 
         desktop.step("focus the media window on another workspace from the media card")
-        check_button_feedback(desktop, status_point(165, 44), status_point(76, 44))
+        check_button_feedback(desktop, status_point(165, 110), status_point(76, 110))
         outline(
             desktop,
             "media card did not switch to workspace 2 and focus the media window",
-            trigger=lambda: click_status(desktop, 165, 44),
+            trigger=lambda: click_status(desktop, 165, 110),
         )
 
     desktop.key("Super+1")

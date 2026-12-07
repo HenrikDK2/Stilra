@@ -18,6 +18,7 @@ pub struct SettingsTile<'a> {
     slot: usize,
     active: bool,
     wide: bool,
+    flat: bool,
     trailing_width: i32,
     expander: Option<Expander>,
     transport: Option<(IconKind, usize)>,
@@ -42,6 +43,7 @@ impl<'a> SettingsTile<'a> {
             slot,
             active: false,
             wide: false,
+            flat: false,
             trailing_width: 14,
             expander: None,
             transport: None,
@@ -77,6 +79,14 @@ impl<'a> SettingsTile<'a> {
         self.wide(112)
     }
 
+    /// Lay the controls directly on the host surface.
+    pub fn flat(mut self) -> Self {
+        self.flat = true;
+        self.trailing_width = 100;
+
+        self
+    }
+
     /// Bounds of the three transport actions in paint and hit order.
     pub fn transport_bounds(area: Rect) -> [Rect; 3] {
         const SIZE: i32 = 30;
@@ -104,17 +114,25 @@ impl<'a> SettingsTile<'a> {
         let theme = brush.theme;
         let radius = if self.wide { 18 } else { area.height / 2 };
 
-        let (fill, ink, detail) = if self.active {
+        let (fill, mut ink, detail) = if self.active {
             (theme.accent, theme.ink, theme.ink)
         } else {
             (theme.card, theme.text1, theme.text2)
         };
-        brush.painter.fill(area, radius, fill);
 
-        if let Some(tint) = self.tint {
-            brush.tint(area, radius, theme.hover, tint[0]);
-        } else if state.hover {
-            brush.painter.hover(area, radius, theme);
+        if self.flat {
+            let tint = self
+                .tint
+                .map_or_else(|| if state.hover { 1. } else { 0. }, |tint| tint[0]);
+            ink = ink.lerp(theme.accent_text, tint);
+        } else {
+            brush.painter.fill(area, radius, fill);
+
+            if let Some(tint) = self.tint {
+                brush.tint(area, radius, theme.hover, tint[0]);
+            } else if state.hover {
+                brush.painter.hover(area, radius, theme);
+            }
         }
 
         if state.focus {
@@ -162,9 +180,13 @@ impl<'a> SettingsTile<'a> {
                     brush.tint(rect, 8, theme.hover, tint[2 + index]);
                 }
 
-                brush
-                    .painter
-                    .glyph(first_slot + index, icon, rect, GLYPH, theme.text1);
+                brush.painter.glyph(
+                    first_slot + index,
+                    icon,
+                    rect,
+                    if self.flat { 16 } else { GLYPH },
+                    theme.text1,
+                );
             }
         }
     }

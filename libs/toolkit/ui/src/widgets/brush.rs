@@ -238,6 +238,16 @@ impl<'a, 'p> Brush<'a, 'p> {
         self.glass_surface(area, 0, self.theme.glass, border, false);
     }
 
+    /// Paint rounded panel glass with a tint and a soft shadow in its transparent margin.
+    pub fn shadowed_panel_glass(&mut self, area: Rect, radius: i32, margin: i32, tint: Rgba) {
+        if area.is_empty() {
+            return;
+        }
+
+        self.paint_shadow(area, radius, margin, 10);
+        self.glass_surface(area, radius, tint, true, false);
+    }
+
     /// Paint the window background, optionally using the glass theme color.
     pub fn window_background(&mut self, area: Rect, translucent: bool) {
         if translucent {
@@ -303,6 +313,10 @@ impl<'a, 'p> Brush<'a, 'p> {
     }
 
     pub(super) fn popover_shadow(&mut self, area: Rect, radius: i32, margin: i32) {
+        self.paint_shadow(area, radius, margin, 5);
+    }
+
+    fn paint_shadow(&mut self, area: Rect, radius: i32, margin: i32, divisor: u8) {
         let strength = self.theme.shadow;
 
         for spread in [margin, margin / 2, margin / 4] {
@@ -310,7 +324,7 @@ impl<'a, 'p> Brush<'a, 'p> {
                 area.inset(-spread),
                 radius + spread,
                 Rgba {
-                    alpha: strength.alpha / 5,
+                    alpha: strength.alpha / divisor,
                     ..strength
                 },
             );
@@ -324,6 +338,16 @@ impl<'a, 'p> Brush<'a, 'p> {
         if let Some(border) = border {
             self.painter.ring(area, radius, 1, border);
         }
+    }
+
+    /// Selected choice with neutral tint and an accent along its leading edge.
+    pub fn choice_surface(&mut self, area: Rect) {
+        let clip = self.painter.clip();
+        self.painter.fill(area, 6, self.theme.card);
+        self.painter
+            .set_clip(clip.intersection(Rect::new(area.x, area.y, 2, area.height)));
+        self.painter.fill(area, 6, self.theme.accent);
+        self.painter.set_clip(clip);
     }
 
     /// Paint wrapped lines and return their height in logical pixels.

@@ -10,8 +10,11 @@ use std::time::Instant;
 /// Body width of the popover.
 pub const WIDTH: i32 = 320;
 
-const PAD: i32 = 12;
+const PAD: i32 = 18;
 const ROW: i32 = 24;
+const HEADER_Y: i32 = 16;
+/// Align the heading on both pages with the rail chip.
+pub const HEADER_CENTER: i32 = HEADER_Y + ROW / 2;
 const SAVED_ROW: i32 = 44;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -86,39 +89,34 @@ impl Popover {
     /// Header, one block per session with its extra viewers, and the footer.
     pub fn sessions(sessions: &[Session], saved: usize, now: Instant) -> Self {
         let mut page = Self::new();
-        let mut y = PAD;
+        let mut y = HEADER_Y;
         let apps = if sessions.len() == 1 { "app" } else { "apps" };
 
-        page.line(Rect::new(PAD, y, 70, ROW), "Sharing", Tone::Primary);
+        page.line(Rect::new(60, y, 98, ROW), "Sharing", Tone::Primary);
         page.line(
-            Rect::new(PAD + 74, y, 80, ROW),
+            Rect::new(198, y, 56, ROW),
             format!("{} {apps}", sessions.len()),
             Tone::Secondary,
         );
         page.button(
-            Rect::new(WIDTH - PAD - 76, y, 76, ROW),
+            Rect::new(WIDTH - PAD - 62, y, 62, ROW),
             "Stop all",
             Action::StopAll,
             true,
         );
-        y += ROW + 8;
+        y += ROW + 24;
 
         for session in sessions {
-            page.rule(y);
-            y += 8;
             y = page.session(session, y, now);
         }
 
-        page.rule(y);
-        y += 6;
-
         page.button(
             Rect::new(PAD - 4, y, WIDTH - 2 * PAD + 8, 28),
-            &format!("Saved permissions · {saved}  ›"),
+            &format!("Saved permissions · {saved}"),
             Action::OpenSaved,
             false,
         );
-        page.height = y + 28 + 8;
+        page.height = y + 28 + 16;
 
         page
     }
@@ -174,30 +172,23 @@ impl Popover {
     /// Saved permissions: one row per grant with Revoke.
     pub fn saved(grants: &[Grant]) -> Self {
         let mut page = Self::new();
-        let mut y = PAD;
+        let mut y = HEADER_Y;
 
-        page.button(
-            Rect::new(PAD - 4, y, 64, ROW),
-            "‹ Back",
-            Action::Back,
-            false,
-        );
+        page.button(Rect::new(16, y - 4, 32, 32), "Back", Action::Back, false);
         page.line(
-            Rect::new(PAD + 68, y, WIDTH - 2 * PAD - 68, ROW),
+            Rect::new(60, y, WIDTH - PAD - 60, ROW),
             "Saved permissions",
             Tone::Primary,
         );
-        y += ROW + 8;
+        y += ROW + 20;
 
         if grants.is_empty() {
-            page.rule(y);
-            y += 8;
             page.line(
                 Rect::new(PAD, y, WIDTH - 2 * PAD, 20),
                 "No saved permissions",
                 Tone::Secondary,
             );
-            y += 28;
+            y += 18;
         }
 
         for grant in grants {

@@ -1,5 +1,27 @@
 use super::{IconKind, Path, polyline, rounded_rect};
 
+pub(super) fn lock(outline: &mut Path, open: bool) {
+    rounded_rect(outline, 6., 11., 12., 9., 2.);
+
+    // Shackle.
+    outline.move_to(8.8, 11.);
+    outline.line_to(8.8, 8.4);
+
+    if open {
+        outline.cubic_to(8.8, 4., 14.8, 3.8, 15.6, 6.8);
+    } else {
+        outline.cubic_to(8.8, 4., 15.2, 4., 15.2, 8.4);
+        outline.line_to(15.2, 11.);
+    }
+}
+
+pub(super) fn plug(outline: &mut Path) {
+    rounded_rect(outline, 7., 8., 10., 9., 3.);
+    polyline(outline, &[(9., 8.), (9., 4.)]);
+    polyline(outline, &[(15., 8.), (15., 4.)]);
+    polyline(outline, &[(12., 17.), (12., 21.)]);
+}
+
 pub(super) fn processor(outline: &mut Path) {
     rounded_rect(outline, 6., 6., 12., 12., 0.);
     rounded_rect(outline, 9., 9., 6., 6., 0.);

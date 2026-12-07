@@ -65,6 +65,7 @@ pub enum Kind {
 pub enum LevelTarget {
     Stream(u32),
     Input(u32),
+    Output,
 }
 
 #[derive(PartialEq)]
@@ -75,18 +76,32 @@ pub struct Row {
     pub active: bool,
     pub kind: Kind,
     pub icon: Option<IconKind>,
-    /// Theme icon name of the application a volume row belongs to.
-    pub app_icon: Option<String>,
     /// Painted with a lock at the right end.
     pub secured: bool,
-    /// Short state text at the right end, such as "Paired".
-    pub note: &'static str,
+    /// Supporting text aligned to the trailing edge.
+    pub note: std::borrow::Cow<'static, str>,
 }
 
 impl Row {
     pub fn selectable(&self) -> bool {
         self.action.is_some() || matches!(self.kind, Kind::Level(..))
     }
+}
+
+#[derive(Default)]
+enum AudioPage {
+    #[default]
+    Devices,
+    Applications,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub enum CardFocus {
+    #[default]
+    None,
+    Row,
+    Switch,
+    AudioTab,
 }
 
 #[derive(Default)]
@@ -100,11 +115,18 @@ pub struct Options {
         stilra_ui::TextEdit<stilra_app::text_field::Credential>,
     )>,
     pub reply_focused: bool,
-    /// The selection moved by key: it is highlighted until the pointer moves over a row.
-    pub keyboard: bool,
+    pub focus: CardFocus,
+    /// Height of the Devices card most recently shown in this Sound popover.
+    pub audio_device_height: i32,
+    audio: AudioPage,
+    next_audio: Option<AudioPage>,
 }
 
 impl Options {
+    pub fn applications(&self) -> bool {
+        matches!(self.audio, AudioPage::Applications)
+    }
+
     /// Next selectable row after `from` (or before it when `forward` is false), staying
     /// put at either end.
     pub fn step(&self, from: usize, forward: bool) -> usize {
@@ -124,6 +146,18 @@ impl Options {
 }
 
 impl Screen {
+    pub fn audio_tab(&mut self, applications: bool) {
+        if self.options.applications() != applications {
+            self.options.next_audio = Some(if applications {
+                AudioPage::Applications
+            } else {
+                AudioPage::Devices
+            });
+            self.options.selected = 0;
+            self.damage_detail();
+        }
+    }
+
     pub fn refresh_details(&mut self, services: &Services, service_event: bool) {
         let control = match self.detail {
             Some(Detail::Status(control)) => Some(control),
@@ -132,16 +166,26 @@ impl Screen {
 
         let switched = self.options.control != control;
 
-        if !switched && (!service_event || control.is_none()) {
+        let next_audio = self.options.next_audio.take();
+
+        if !switched && next_audio.is_none() && (!service_event || control.is_none()) {
             return;
         }
 
-        let rows = rows::snapshot(control, services);
-
         if switched {
             self.options.reply = None;
-            self.options.keyboard = false;
+            self.options.focus = CardFocus::None;
+            self.options.audio = AudioPage::Devices;
+            self.options.audio_device_height = 0;
+        } else if let Some(page) = next_audio {
+            if matches!(page, AudioPage::Applications) {
+                self.options.audio_device_height = crate::drawer::Card::height(&self.options);
+            }
+
+            self.options.audio = page;
         }
+
+        let rows = rows::snapshot(control, services, self.options.applications());
 
         let pairing = if control == Some(Control::Bluetooth) {
             self.refresh_pairing(services, &rows)

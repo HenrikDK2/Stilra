@@ -1,17 +1,23 @@
 //! The detail card that opens under a dashboard row.
 
 use super::{Painter, Rect, Style};
+#[path = "card/audio.rs"]
+mod audio;
+#[path = "card/entry.rs"]
+mod entry;
+
 use crate::{
     Content,
-    details::{Kind, Options, Prompt, Row},
+    details::{Kind, Options, Row},
     drawer::{Card, CardHit},
     popup::Control,
 };
 
 use stilra_raster::IconKind;
+use stilra_ui::text::Style as TextStyle;
 use stilra_ui::{
     interact::{PointerFeedback, State},
-    widgets::{Button, Row as ChoiceRow, Slider, TextField, Toggle},
+    widgets::{Button, Row as ChoiceRow, Toggle},
 };
 
 /// What the card shows: its geometry and the control it belongs to.
@@ -58,16 +64,34 @@ fn empty_note(control: Control) -> &'static str {
 impl Painter<'_> {
     /// Card background, header with icon, title and switch, then the list rows. Only the
     /// part inside the (animated) card rectangle paints.
-    pub fn card(&mut self, content: &mut Content, view: CardView, options: &Options) {
+    pub fn card(
+        &mut self,
+        content: &mut Content,
+        view: CardView,
+        options: &Options,
+        drawer: crate::drawer::View,
+    ) {
         let card = view.card;
         let outer = self.ui.clip();
 
         self.ui.set_clip(outer.intersection(card.rect));
-        self.round(card.rect, 18, content.config.theme.card, 0);
+        let standalone = matches!(drawer, crate::drawer::View::Section(_));
+
+        if !standalone {
+            self.round(card.rect, 12, content.config.theme.card, 0);
+        }
+
+        self.card_heading(content, view, options);
+        self.card_rows(content, view, options);
+
+        self.ui.set_clip(outer);
+    }
+
+    fn card_heading(&mut self, content: &mut Content, view: CardView, options: &Options) {
+        let card = view.card;
 
         let on = match view.control {
-            // The switch shows whether notifications pop up: off in Do not disturb.
-            Control::Notifications => !content.services.media.notifications().dnd(),
+            Control::Notifications => content.services.media.notifications().dnd(),
             control => control.active(&content.services),
         };
 
@@ -75,35 +99,61 @@ impl Painter<'_> {
         let theme = &content.config.theme;
         let icon = card.icon();
 
-        let (fill, ink) = if on {
+        let (fill, ink) = if card.has_switch() && on {
             (theme.accent, theme.ink)
         } else {
             (theme.off, theme.text2)
         };
 
-        self.round(icon, icon.width / 2, fill, 0);
-        self.icon(190, glyph, icon, 18, ink);
-        self.brush(&mut content.text, theme).label_left(
-            title,
-            Style::Heading,
-            card.title(),
-            theme.text1,
-        );
+        if view.control == Control::Volume {
+            self.audio_tabs(&mut content.text, theme, view, options);
+        } else {
+            self.round(icon, icon.width / 2, fill, 0);
+            self.icon(190, glyph, icon, 18, ink);
+            self.brush(&mut content.text, theme).label_left(
+                title,
+                TextStyle::new(15, 400),
+                card.title(),
+                theme.text1,
+            );
+        }
 
-        if crate::drawer::has_switch(view.control) {
-            Toggle::new(card.switch(), on).paint_feedback(
+        if card.has_switch() {
+            if view.control == Control::Notifications {
+                let switch = card.switch();
+                self.brush(&mut content.text, theme).label_right(
+                    "Do not disturb",
+                    Style::Caption.into(),
+                    Rect::new(switch.x - 96, switch.y, 100, switch.height),
+                    theme.text2,
+                );
+            }
+
+            Toggle::new(card.switch(), on).compact().paint_feedback(
                 &mut self.brush(&mut content.text, theme),
-                Default::default(),
+                State {
+                    focus: options.focus == crate::details::CardFocus::Switch,
+                    ..State::default()
+                },
                 view.tint(CardHit::Switch),
             );
         }
+    }
+
+    fn card_rows(&mut self, content: &mut Content, view: CardView, options: &Options) {
+        let card = view.card;
+        let theme = &content.config.theme;
 
         if options.rows.is_empty() {
             let note = card.empty();
             let text = Rect::new(note.x + 12, note.y, note.width - 24, note.height);
 
             self.brush(&mut content.text, theme).label_left(
-                empty_note(view.control),
+                if view.control == Control::Volume && options.applications() {
+                    "No applications playing audio"
+                } else {
+                    empty_note(view.control)
+                },
                 Style::Row,
                 text,
                 theme.text3,
@@ -112,11 +162,11 @@ impl Painter<'_> {
 
         for (index, rect) in card.rows(options) {
             let row = &options.rows[index];
-            let selected = options.keyboard && index == options.selected;
+            let selected =
+                options.focus == crate::details::CardFocus::Row && index == options.selected;
             let tint = view
                 .tint(CardHit::Row(index))
                 .max(if selected { 1. } else { 0. });
-
             if let Kind::Level(target, percent, muted) = row.kind {
                 let mute = view.tint(CardHit::Mute {
                     row: index,
@@ -136,8 +186,14 @@ impl Painter<'_> {
                     (percent, muted),
                     (selected, mute, track),
                 );
+            } else if view.control == Control::Volume {
+                self.audio_row(content, (index, rect), row, (tint, selected));
             } else {
-                self.card_row(content, (index, rect), row, tint);
+                let trust = options
+                    .rows
+                    .get(index + 1)
+                    .is_some_and(crate::drawer::trust);
+                self.card_row(content, (index, rect), row, (tint, selected, trust));
             }
         }
 
@@ -145,57 +201,9 @@ impl Painter<'_> {
             self.entry(content, entry, options, view);
         }
 
-        self.ui.set_clip(outer);
-    }
-
-    /// Application volume row: app icon, name, slider track and mute button.
-    fn level_row(
-        &mut self,
-        content: &mut Content,
-        (index, rect): (usize, Rect),
-        row: &Row,
-        (percent, muted): (u8, bool),
-        (focused, mute, track_tint): (bool, f32, f32),
-    ) {
-        let theme = &content.config.theme;
-        let label = Rect::new(rect.x + 38, rect.y, 84, rect.height);
-
-        if let Some(app) = &row.app_icon {
-            let cell = crate::drawer::level_icon(rect);
-
-            self.dock_icon(
-                cell,
-                app,
-                &mut content.icons,
-                (&mut content.text, theme),
-                theme.text2,
-            );
+        if view.control == Control::Volume {
+            self.audio_tip(content, view, options);
         }
-
-        let glyph = if muted {
-            IconKind::VolumeMute
-        } else {
-            IconKind::VolumeHigh
-        };
-
-        Button::glyph(crate::drawer::level_mute(rect), glyph, 300 + index % 24, 16)
-            .pointer_tint(mute)
-            .paint(&mut self.brush(&mut content.text, theme), State::default());
-
-        self.brush(&mut content.text, theme).label_left(
-            &row.label,
-            Style::Caption,
-            label,
-            theme.text2,
-        );
-
-        let track = crate::drawer::level_track(rect);
-
-        Slider::new(track, percent)
-            .knob(14)
-            .focused(focused)
-            .pointer_tint(0., 0., track_tint)
-            .paint(&mut self.brush(&mut content.text, theme));
     }
 
     /// One list row: icon, label, and a note, lock or check at the right end.
@@ -204,9 +212,24 @@ impl Painter<'_> {
         content: &mut Content,
         (index, rect): (usize, Rect),
         row: &Row,
-        tint: f32,
+        (tint, focused, trust): (f32, bool, bool),
     ) {
         let theme = &content.config.theme;
+
+        if crate::drawer::trust(row) {
+            Button::new(rect.inset(3), &row.label)
+                .kind(stilra_ui::widgets::Kind::Plain)
+                .pointer_tint(tint)
+                .paint(
+                    &mut self.brush(&mut content.text, theme),
+                    State {
+                        focus: focused,
+                        ..State::default()
+                    },
+                );
+            return;
+        }
+
         let text = |left: i32, right: i32| {
             Rect::new(
                 rect.x + left,
@@ -218,7 +241,7 @@ impl Painter<'_> {
 
         match row.kind {
             Kind::Section => {
-                let area = Rect::new(rect.x + 12, rect.y + 10, rect.width - 24, 16);
+                let area = text(6, 6);
 
                 self.brush(&mut content.text, theme).label_left(
                     &row.label,
@@ -229,12 +252,25 @@ impl Painter<'_> {
                 return;
             }
             Kind::Text => {
-                self.brush(&mut content.text, theme).label_left(
-                    &row.label,
-                    Style::Row,
-                    text(12, 12),
-                    theme.text2,
-                );
+                let mut brush = self.brush(&mut content.text, theme);
+
+                if row.note.is_empty() {
+                    brush.label_left(&row.label, TextStyle::new(14, 400), text(6, 6), theme.text2);
+                } else {
+                    brush.label_left(
+                        &row.label,
+                        TextStyle::new(14, 400),
+                        text(6, rect.width / 2),
+                        theme.text1,
+                    );
+                    brush.label_right(
+                        &row.note,
+                        TextStyle::new(12, 400),
+                        text(rect.width / 2, 6),
+                        theme.text2,
+                    );
+                }
+
                 return;
             }
             Kind::Level(..) => return,
@@ -242,102 +278,28 @@ impl Painter<'_> {
         }
 
         ChoiceRow::choice(rect, &row.label, 200 + index % 24)
-            .style(Style::Row)
+            .style(TextStyle::new(14, 400))
             .active(row.active)
+            .highlight_active()
             .leading_icon(row.icon)
-            .trailing_icon(row.secured.then_some(IconKind::Lock))
-            .note(row.note)
-            .pointer_tint(tint)
-            .paint(&mut self.brush(&mut content.text, theme), State::default());
-    }
-
-    /// Password or reply field: masked password, typed reply or a placeholder.
-    fn entry(&mut self, content: &mut Content, rect: Rect, options: &Options, view: CardView) {
-        let Some((prompt, typed)) = &options.reply else {
-            return;
-        };
-
-        let theme = &content.config.theme;
-
-        let mut brush = self.brush(&mut content.text, theme);
-
-        if let Prompt::Bluetooth(_, kind) = prompt {
-            self.pairing_entry(content, rect, *kind, typed, (options.reply_focused, view));
-            return;
-        }
-
-        if matches!(prompt, Prompt::Password(_)) {
-            TextField::authentication(rect, false).paint(&mut brush, typed, options.reply_focused);
-        } else {
-            TextField::new(rect)
-                .rounded(10, 12)
-                .style(Style::Row.into())
-                .placeholder("Type a reply…")
-                .paint(&mut brush, typed, options.reply_focused);
-        }
-    }
-
-    fn pairing_entry(
-        &mut self,
-        content: &mut Content,
-        rect: Rect,
-        kind: panel_system::bluetooth::PairingPrompt,
-        typed: &stilra_ui::TextEdit<stilra_app::text_field::Credential>,
-        (focused, view): (bool, CardView),
-    ) {
-        use panel_system::bluetooth::PairingPrompt;
-
-        let theme = &content.config.theme;
-
-        let label = Rect::new(rect.x + 12, rect.y, rect.width - 108, rect.height);
-        let mut brush = self.brush(&mut content.text, theme);
-
-        match kind {
-            PairingPrompt::Confirm(key) => {
-                brush.label_left(
-                    &format!("Confirm {key:06}"),
-                    Style::Caption,
-                    label,
-                    theme.text1,
-                );
-            }
-            PairingPrompt::DisplayPasskey(key) => {
-                brush.label_left(
-                    &format!("Type {key:06} on device"),
-                    Style::Caption,
-                    label,
-                    theme.text1,
-                );
-            }
-            PairingPrompt::Pin | PairingPrompt::Passkey => {
-                let placeholder = if matches!(kind, PairingPrompt::Pin) {
-                    "Enter PIN"
+            .leading_badge(!matches!(row.icon, Some(IconKind::Wifi(_))))
+            .trailing_icon(match row.icon {
+                Some(IconKind::Wifi(_)) => Some(if row.secured {
+                    IconKind::Lock
                 } else {
-                    "Enter passkey"
-                };
-                TextField::new(rect)
-                    .rounded(10, 12)
-                    .reserve_right(96)
-                    .style(Style::Caption.into())
-                    .placeholder(placeholder)
-                    .paint(&mut brush, typed, focused);
-            }
-        }
-
-        for (index, text) in ["OK", "Cancel"].into_iter().enumerate() {
-            if index == 0 && matches!(kind, PairingPrompt::DisplayPasskey(_)) {
-                continue;
-            }
-
-            let button = Rect::new(
-                rect.x + rect.width - 96 + index as i32 * 48,
-                rect.y + 3,
-                44,
-                rect.height - 6,
+                    IconKind::LockOpen
+                }),
+                _ => None,
+            })
+            .note(&row.note)
+            .trailing_space(if trust { 64 } else { 0 })
+            .pointer_tint(tint)
+            .paint(
+                &mut self.brush(&mut content.text, theme),
+                State {
+                    focus: focused,
+                    ..State::default()
+                },
             );
-            Button::inline(button, text, Style::Caption)
-                .pointer_tint(view.tint(CardHit::PairingAnswer(index == 0)))
-                .paint(&mut brush, State::default());
-        }
     }
 }

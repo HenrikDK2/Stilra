@@ -70,9 +70,11 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
         }
         Bell => bell(outline),
         Battery { level, charging } => battery(outline, solid, level, charging),
+        BatteryExternal { level, .. } => battery(outline, solid, level, false),
         Processor => interface::processor(outline),
         Memory => interface::memory(outline),
-        Lock => lock(outline),
+        Lock | LockOpen => interface::lock(outline, kind == LockOpen),
+        Plug => interface::plug(outline),
         Power => power(outline),
         ChevronLeft => polyline(outline, &[(14.5, 6.5), (9., 12.), (14.5, 17.5)]),
         ChevronRight => polyline(outline, &[(9.5, 6.5), (15., 12.), (9.5, 17.5)]),
@@ -274,16 +276,6 @@ fn battery(outline: &mut Path, solid: &mut Path, level: u8, charging: bool) {
         // Extend the bolt above and below the charge bar.
         polyline(outline, &[(13., 4.5), (9., 11.5), (14., 11.5), (10., 19.5)]);
     }
-}
-
-fn lock(outline: &mut Path) {
-    rounded_rect(outline, 6., 11., 12., 9., 2.);
-
-    // Shackle.
-    outline.move_to(8.8, 11.);
-    outline.line_to(8.8, 8.4);
-    outline.cubic_to(8.8, 4., 15.2, 4., 15.2, 8.4);
-    outline.line_to(15.2, 11.);
 }
 
 fn power(outline: &mut Path) {

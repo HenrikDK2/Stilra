@@ -184,11 +184,13 @@ impl Services {
                 self.media.audio_command(match target {
                     LevelTarget::Stream(index) => AudioCommand::StreamVolume { index, volume },
                     LevelTarget::Input(index) => AudioCommand::SourceVolume { index, volume },
+                    LevelTarget::Output => AudioCommand::Volume(volume),
                 })?
             }
             Command::CardMute(target, mute) => self.media.audio_command(match target {
                 LevelTarget::Stream(index) => AudioCommand::StreamMute { index, mute },
                 LevelTarget::Input(index) => AudioCommand::SourceMute { index, mute },
+                LevelTarget::Output => AudioCommand::Mute(mute),
             })?,
             _ => {}
         }

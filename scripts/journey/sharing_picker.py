@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from files_cases import click as click_pixels
 from pointer_feedback import assert_cursor
 from portal_cases import PortalError, next_overlay
 from portal_feedback import SCALE, click, portal_button, portal_disabled, region_controls
@@ -98,8 +99,12 @@ def single_source(desktop, source):
     with deadline("source picker did not paint a whole selected tile"):
         frame = desktop.until_frame(selected)
 
-    if shot:
+    if shot and shot.state == "picker":
         shot.save(frame, (340, 310, 1240, 480), left_aligned=True)
+        return
+
+    if shot:
+        click_pixels(desktop, round(1293 * scale), round(643 * scale))
         return
 
     click(desktop, 460, 425)
@@ -238,10 +243,10 @@ def many_windows(desktop, bus):
             thumb = (x - 1, round(450 * SCALE), 3, 5)
             idle_thumb = scrolled.crop(*thumb)
             desktop.pointer(f"move {x} {y}")
-            assert_cursor(desktop, x, y, "ns-resize", "sb_v_double_arrow")
             hovered_thumb = desktop.region(
                 thumb, lambda frame: frame.max_difference(idle_thumb) > 3
             )
+            assert_cursor(desktop, x, y, "ns-resize", "sb_v_double_arrow")
             desktop.pointer("button left down")
             desktop.region(thumb, lambda frame: frame.max_difference(hovered_thumb) > 3)
             cx, cy = round(420 * SCALE), round(200 * SCALE)

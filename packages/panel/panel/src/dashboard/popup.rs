@@ -38,7 +38,7 @@ pub enum Detail {
 mod control;
 #[path = "popup/state.rs"]
 mod state;
-pub use control::Control;
+pub use control::{Control, battery_glyph, battery_power_name, battery_status};
 
 /// One child role and its independently released pixel buffer.
 pub struct Popup {
@@ -48,7 +48,8 @@ pub struct Popup {
     xdg: xdg_surface::XdgSurface,
     role: xdg_popup::XdgPopup,
     size: (i32, i32),
-    /// Size asked of the compositor; a change of content size recreates the popup.
+    top: i32,
+    /// Full size requested from the compositor, before any output constraints.
     requested: (i32, i32),
     configured: bool,
     pub dirty: bool,
@@ -56,42 +57,11 @@ pub struct Popup {
     frost_region: stilra_app::FrostRegion,
     pixels: Vec<u32>,
     pointer_motion: stilra_app::pointer::Motion,
+    motion: crate::drawer::Expand,
+    closing: bool,
 }
 
 impl Screen {
-    fn popup_anchor(&self, detail: Detail) -> Option<Rect> {
-        let rail = self.rail.as_ref()?;
-
-        let widget = match detail {
-            Detail::Workspace(number) => rail
-                .plan
-                .numbers
-                .iter()
-                .position(|shown| *shown == number)
-                .and_then(|index| rail.widgets.get(index)),
-            // Status detail cards open inside the dashboard.
-            Detail::Status(_) => None,
-            Detail::Calendar => rail
-                .widgets
-                .iter()
-                .find(|widget| matches!(widget.kind, crate::widgets::Kind::Clock)),
-            Detail::AppTip(index) | Detail::AppMenu(index) | Detail::Previews(index) => {
-                rail.widgets.get(index)
-            }
-            Detail::Live => rail
-                .widgets
-                .iter()
-                .find(|widget| matches!(widget.kind, crate::widgets::Kind::Live(_))),
-        }?;
-
-        Some(Rect::new(
-            0,
-            widget.rect.y,
-            crate::paint::RAIL_WIDTH,
-            widget.rect.height,
-        ))
-    }
-
     pub fn update_popup(
         &mut self,
         output: &Output,
@@ -105,6 +75,10 @@ impl Screen {
         }
 
         let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
+
+        if self.sync_live_popup(live) {
+            return;
+        }
 
         let (width, height) = self.popup_size(live, text);
 
@@ -144,22 +118,17 @@ impl Screen {
             position.set_gravity(xdg_positioner::Gravity::Right);
         }
 
-        let offset_y = if matches!(detail, Detail::Workspace(_)) {
-            (24 + height / 2 - anchor.y - anchor.height / 2).max(0)
-        } else {
-            0
-        };
-        // Flush against the rail: the popup's left edge is the rail's right edge.
-        position.set_offset(0, offset_y);
+        position.set_offset(0, detail.vertical_offset(height, anchor));
         position.set_constraint_adjustment(
             xdg_positioner::ConstraintAdjustment::SlideY
                 | xdg_positioner::ConstraintAdjustment::ResizeX,
         );
 
-        if self
-            .app_menu
-            .as_ref()
-            .is_some_and(|menu| menu.tray.is_some())
+        if (detail == Detail::Live
+            || self
+                .app_menu
+                .as_ref()
+                .is_some_and(|menu| menu.tray.is_some()))
             && let Some(popup) = self.popup.as_mut()
             && popup.detail == detail
             && popup.anchor == anchor
@@ -167,6 +136,7 @@ impl Screen {
         {
             popup.role.reposition(&position, 0);
             popup.requested = (width, height);
+            popup.configured = detail != Detail::Live && popup.configured;
             position.destroy();
             return;
         }
@@ -195,6 +165,7 @@ impl Screen {
             role,
             detail,
             size: (width, height),
+            top: 0,
             requested: (width, height),
             configured: false,
             dirty: true,
@@ -206,6 +177,8 @@ impl Screen {
                 .build(),
             pixels: Vec::new(),
             pointer_motion: Default::default(),
+            motion: Default::default(),
+            closing: false,
         });
     }
 }
@@ -219,18 +192,25 @@ impl Popup {
         mut data: crate::details::DetailData<'_>,
         (shapes, frost): (&mut Shapes, &stilra_app::Frost),
     ) -> Result<()> {
-        if !self.configured || !(self.dirty || self.pointer_motion.frame_due()) {
+        if !self.repaint_due() {
             return Ok(());
         }
 
         let (width, height) = self.size;
         let body = self.bounds();
+        let origin = self.origin_y();
         let scale = self.target.scale();
         let logical = Size::new(width as u32, height as u32);
         let Some(mut slot) = self.target.acquire(&self.surface, logical, shm, queue)? else {
             return Ok(());
         };
 
+        let moving = self.detail == Detail::Live
+            && self
+                .motion
+                .reveal_step(!self.closing, std::time::Instant::now());
+
+        let visible = self.motion.revealed(body, origin);
         let start = content.measure.then(std::time::Instant::now);
         let now = stilra_wlclient::monotonic_ns();
         let sample = content
@@ -251,10 +231,7 @@ impl Popup {
                     Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
 
                 if self.detail == Detail::Live {
-                    let hover = data.live.pointer;
-                    let page = data.live.popover();
-                    let theme = &content.config.theme;
-                    painter.live_popover(&mut content.text, theme, body, page, (&hover, sample));
+                    painter.live_popover(content, (visible, body), data.live, sample);
                 } else if let (Detail::AppMenu(_), Some(menu)) =
                     (self.detail, data.menu.as_deref_mut())
                 {
@@ -274,7 +251,7 @@ impl Popup {
         );
         slot.write_pixels(&self.pixels);
         self.surface.damage(0, 0, width, height);
-        slot.present_with(SurfaceDamage::None, false, |surface| {
+        slot.present_with(SurfaceDamage::None, moving, |surface| {
             match self.detail {
                 Detail::Live => {
                     self.pointer_motion
@@ -315,15 +292,6 @@ impl Popup {
         }
 
         Ok(())
-    }
-}
-
-impl Drop for Popup {
-    fn drop(&mut self) {
-        self.frost_region = Default::default();
-        self.role.destroy();
-        self.xdg.destroy();
-        self.surface.destroy();
     }
 }
 

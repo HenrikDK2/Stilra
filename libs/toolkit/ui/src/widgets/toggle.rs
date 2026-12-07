@@ -14,11 +14,22 @@ use crate::{Rect, interact::State};
 pub struct Toggle {
     rect: Rect,
     on: bool,
+    compact: bool,
 }
 
 impl Toggle {
     pub fn new(rect: Rect, on: bool) -> Self {
-        Self { rect, on }
+        Self {
+            rect,
+            on,
+            compact: false,
+        }
+    }
+
+    /// Use a solid neutral off track with a light thumb on a glass surface.
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
+        self
     }
 
     /// The switch itself inside the row rectangle.
@@ -33,18 +44,34 @@ impl Toggle {
     pub fn paint_feedback(&self, brush: &mut Brush, state: State, tint: f32) {
         let theme = brush.theme;
         let track = self.track();
-        let fill = if self.on { theme.accent } else { theme.off };
+
+        let fill = match (self.on, self.compact) {
+            (true, _) => theme.accent,
+            (false, true) => crate::Rgba {
+                alpha: 255,
+                ..theme.glass.lerp(theme.text2, 0.53)
+            },
+            (false, false) => theme.off,
+        };
 
         brush.painter.fill(track, 10, fill);
         brush.tint(track, 10, theme.hover, tint);
-        brush.painter.ring(track, 10, 1, theme.border);
+
+        if !self.compact {
+            brush.painter.ring(track, 10, 1, theme.border);
+        }
 
         let knob_x = if self.on {
             track.right() - 17
         } else {
             track.x + 3
         };
-        let knob_ink = if self.on { theme.ink } else { theme.text2 };
+
+        let knob_ink = match (self.on, self.compact) {
+            (true, _) => theme.ink,
+            (false, true) => theme.text1,
+            (false, false) => theme.text2,
+        };
 
         brush
             .painter
