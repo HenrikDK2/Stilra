@@ -36,6 +36,7 @@ from files_fixture import (
     fixture_theme,
     hold_archive,
 )
+from files_folder_sizes import inspect_folder_sizes
 from files_grid_caption import inspect_caption
 from files_launch import (
     file_window,
@@ -321,8 +322,7 @@ def files(desktop):
         config.write_text(options)
         trace(b"files-config-reloaded")
         inspect_properties(desktop, target, sample, listed, trace, open_row)
-        config.write_text(options + theme)
-        trace(b"files-config-reloaded")
+        inspect_folder_sizes(desktop, listed, config, options + theme, trace)
         install_mime_apps(desktop)
         inspect_zoom(desktop)
         inspect_grid_pitch(desktop, listed)

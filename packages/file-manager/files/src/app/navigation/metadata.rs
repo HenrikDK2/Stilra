@@ -82,11 +82,20 @@ impl App {
 
             if change && let Some(id) = id {
                 self.thumbnails.invalidate(id);
+
+                if entries.kind(id).is_some_and(files_core::Kind::is_directory) {
+                    self.navigation.folder_sizes.invalidate(Some(id));
+                    entries.reset_directory_size(id);
+                }
             }
 
             match data {
                 Some(data) => {
                     if let Some(id) = id.or_else(|| entries.push(&name, data.kind)) {
+                        if change && data.kind.is_directory() {
+                            self.navigation.folder_sizes.rewind();
+                        }
+
                         reorder |= entries.kind(id) != Some(data.kind);
                         entries.set_kind(id, data.kind);
                         entries.set_metadata(id, data.size, data.modified);

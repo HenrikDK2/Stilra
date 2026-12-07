@@ -18,6 +18,7 @@ use std::{
 use crate::syscall::{O_NONBLOCK, check};
 
 const O_NOFOLLOW: i32 = 0o400000;
+const O_DIRECTORY: i32 = 0o200000;
 const O_PATH: i32 = 0o10000000;
 pub const OPEN_EXCLUSIVE: i32 = 0o200;
 const O_TMPFILE: i32 = 0o20200000;
@@ -59,6 +60,14 @@ pub fn open_regular(path: &Path) -> io::Result<File> {
             "Not a regular file",
         ))
     }
+}
+
+/// Open the directory itself, rejecting a final symlink and all other file types.
+pub fn open_directory(path: &Path) -> io::Result<File> {
+    OpenOptions::new()
+        .read(true)
+        .custom_flags(O_DIRECTORY | O_NOFOLLOW)
+        .open(path)
 }
 
 /// Edit only the requested mode bits on the opened inode. Ignore symbolic links.

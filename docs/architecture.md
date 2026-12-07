@@ -72,6 +72,7 @@ packages/<component>/<crate>/
       src/app/input/feedback.rs  main surface cursor and enabled action feedback
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
+      src/app/navigation/folder_sizes.rs  visible-first folder measurement and listing cancellation policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
       src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy

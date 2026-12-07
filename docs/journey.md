@@ -321,6 +321,7 @@ renderers must suppress the stripe energy inside each surface.
 | Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
 | Show hidden files, right-aligned sizes, full Modified date pixels and both Modified sort directions at 1.15 | files-trash |
 | Drag all four Details dividers, see live cell and sort marker alignment, verify cursor changes and restore widths after switching views and restarting at 1.15 | files-trash |
+| Details shows recursive logical folder sizes, including an empty folder and a symbolic link loop, sorts measured values within folder grouping, and measures again after navigation at 1.15 | files-trash |
 | `files/list-grid-boundaries` | files-trash |
 | `files/menu` | files-trash |
 | `files/menu-style-and-adjacent-submenu` | files-trash |
