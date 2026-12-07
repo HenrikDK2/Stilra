@@ -1,8 +1,8 @@
 //! Appearance read from the user's config: theme tokens and font families.
 
 use crate::Theme;
-use std::{fs, path::Path};
-use stilra_config::{block_settings, default_path, load_block};
+use std::path::Path;
+use stilra_config::{block_settings, default_path, load_block, read_to_string};
 
 const DEFAULT_THEME: &str = include_str!("default-theme.conf");
 
@@ -51,7 +51,9 @@ impl Look {
     }
 
     pub fn load_from(path: &Path) -> Self {
-        Self::parse(&fs::read_to_string(path).unwrap_or_else(|_| DEFAULT_THEME.to_owned()))
+        let source = read_to_string(path).unwrap_or_else(|_| DEFAULT_THEME.to_owned());
+
+        Self::parse(&source)
     }
 
     pub fn parse(source: &str) -> Self {

@@ -24,17 +24,10 @@ pub struct Wallpaper {
 impl Wallpaper {
     /// Resolve relative paths and `~/` against the account's home directory.
     pub fn load(home: Option<&Path>) -> Option<Self> {
-        let source = home
-            .and_then(|home| read(&home.join(".config/stilra/config"), 1024 * 1024))
-            .or_else(|| {
-                read(
-                    &PathBuf::from(std::env::var_os("STILRA_DEFAULT_CONFIG")?),
-                    1024 * 1024,
-                )
-            })?;
-        let source = std::str::from_utf8(&source).ok()?;
+        let config_home = home.map(|home| home.join(".config"));
+        let source = stilra_config::read_user_config(config_home.as_deref(), 1024 * 1024).ok()?;
         let (_, value) =
-            stilra_config::block_settings(source, "wallpaper").find(|(key, _)| *key == "path")?;
+            stilra_config::block_settings(&source, "wallpaper").find(|(key, _)| *key == "path")?;
 
         if value.is_empty() || value == "@default" {
             return None;

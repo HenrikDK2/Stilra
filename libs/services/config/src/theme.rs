@@ -117,7 +117,7 @@ impl Theme {
             .map(std::path::Path::to_path_buf)
             .or_else(crate::default_path);
 
-        match path.and_then(|path| std::fs::read_to_string(path).ok()) {
+        match path.and_then(|path| crate::read_to_string(&path).ok()) {
             Some(source) => Self::parse(&source, "stilra"),
             None => Self::default(),
         }

@@ -70,7 +70,6 @@ fn run() -> Result<()> {
     let explicit = config::explicit_path()?;
     let (path, config) = config::startup(explicit.as_deref());
     let config_path = path.as_deref();
-    let watched_path = config_path.map(stilra_config::edit_path);
     stilra_log::info!("startup", config = path, "panel configuration");
     let timer = MinuteClock::new()?;
     let content = RefCell::new(Content::new(config, &timer)?);
@@ -110,12 +109,7 @@ fn run() -> Result<()> {
     })?;
     tooltip.cancel()?;
 
-    watch_config(
-        &mut runtime,
-        config_path,
-        watched_path.as_deref(),
-        events.clone(),
-    )?;
+    watch_config(&mut runtime, config_path, events.clone())?;
     watch_applications(&mut runtime, &content)?;
 
     runtime.run_with_idle(
@@ -199,17 +193,24 @@ fn watch_icons<'a>(
 fn watch_config<'a>(
     runtime: &mut Runtime<'a, State>,
     path: Option<&'a Path>,
-    watched_path: Option<&'a Path>,
     events: ServiceHandle<services::ServiceEvents<'a>>,
 ) -> Result<()> {
-    runtime.watch_file(watched_path, move |state, _| {
-        events.command(|source| {
-            let mut content = source.0.borrow_mut();
-            state.apply_config(&mut content, config::load(path));
-            state.sync_tray(&content);
-            Ok(())
-        })?;
-        Ok(())
+    let Some(path) = path else {
+        return Ok(());
+    };
+
+    let watch = stilra_config::WatchedConfig::open_writeback(path)?;
+    runtime.on_readable(watch, move |state, watch| {
+        if let Some(next) = watch.on_ready(|path| config::load(Some(path)))? {
+            events.command(|source| {
+                let mut content = source.0.borrow_mut();
+                state.apply_config(&mut content, next);
+                state.sync_tray(&content);
+                Ok(())
+            })?;
+        }
+
+        Ok(true)
     })?;
     Ok(())
 }

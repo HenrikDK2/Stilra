@@ -136,7 +136,7 @@ pub(crate) fn read_config(
     let parse = |source: &str| Config::parse(source, modifier);
 
     let parsed = if let Some(path) = path {
-        match std::fs::read(path) {
+        match stilra_config::read_bytes(path) {
             Ok(bytes) => stilra_config::parse_utf8(&bytes, parse),
             Err(error) if !required && error.kind() == io::ErrorKind::NotFound => {
                 parse(DEFAULT_CONFIG)

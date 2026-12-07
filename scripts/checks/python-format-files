@@ -153,6 +153,7 @@ scripts/fixtures/icc_fixture.py
 scripts/journey/host.py
 scripts/journey/apps.py
 scripts/journey/chromium_rgba.py
+scripts/journey/config_reload.py
 scripts/journey/drag_cadence.py
 scripts/journey/dock_drag.py
 scripts/journey/dock_drag_fixture.py

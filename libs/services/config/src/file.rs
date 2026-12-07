@@ -1,10 +1,10 @@
 //! The configuration file on disk.
 
-use crate::{EditError, set_block_settings};
+use crate::{EditError, managed, set_block_settings};
 use std::{
     borrow::Cow,
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -12,6 +12,10 @@ use stilra_os::{AtomicWrite, xdg};
 
 /// Installs the embedded configuration only if no directory entry exists at `path`.
 pub fn create_default(path: &Path, text: &str) -> io::Result<()> {
+    if is_managed(path) {
+        return Ok(());
+    }
+
     match fs::symlink_metadata(path) {
         Ok(_) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -34,6 +38,10 @@ pub fn create_default(path: &Path, text: &str) -> io::Result<()> {
 /// stilra_config::ensure_block(Path::new("config"), "panel", "panel { }\n").unwrap();
 /// ```
 pub fn ensure_block(path: &Path, name: &str, text: &str) -> io::Result<()> {
+    if is_managed(path) {
+        return Ok(());
+    }
+
     let path = fs::canonicalize(path)?;
     let read = || fs::read_to_string(&path);
 
@@ -77,9 +85,14 @@ pub fn load_block(explicit: Option<&Path>, name: &str, text: &str) -> io::Result
         &default
     };
 
-    ensure_block(path, name, text)?;
+    let target = if is_managed(path) {
+        Cow::Borrowed(path)
+    } else {
+        read_path(path)
+    };
+    ensure_block(&target, name, text)?;
 
-    fs::read_to_string(path)
+    read_to_string(path)
 }
 
 fn has_block(source: &str, name: &str) -> bool {
@@ -120,12 +133,17 @@ fn lock_directory(path: &Path) -> io::Result<fs::File> {
 /// ```
 pub fn default_path() -> Option<PathBuf> {
     let user = user_path();
+
+    if let Some(path) = user.as_deref().and_then(managed_path) {
+        return Some(path);
+    }
+
     let Some(system) = std::env::var_os("STILRA_DEFAULT_CONFIG") else {
         return user;
     };
 
     if let Some(path) = &user
-        && !matches!(path.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
+        && entry_exists(path)
     {
         return user;
     }
@@ -140,7 +158,105 @@ pub fn default_path() -> Option<PathBuf> {
 }
 
 fn user_path() -> Option<PathBuf> {
-    xdg::config_home().map(|dir| dir.join("stilra/config"))
+    xdg::config_home().map(|dir| dir.join("stilra").join(managed::LEGACY))
+}
+
+fn managed_path(user: &Path) -> Option<PathBuf> {
+    let path = user.with_file_name(managed::SOURCE);
+    entry_exists(&path).then_some(path)
+}
+
+/// Reads a user's config or the system default, sharing a byte limit across all inputs.
+/// The caller supplies the account's config home and retains its current file access.
+///
+/// ```no_run
+/// # use std::path::Path;
+/// let home = Path::new("/home/alice/.config");
+/// let source = stilra_config::read_user_config(Some(home), 1024 * 1024)?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub fn read_user_config(config_home: Option<&Path>, limit: u64) -> io::Result<String> {
+    let mut remaining = limit;
+    let mut read = |path: &Path| {
+        let metadata = path.metadata()?;
+
+        if !metadata.is_file() || metadata.len() > remaining {
+            return Err(io::Error::from(io::ErrorKind::InvalidData));
+        }
+
+        if remaining == 0 {
+            return Ok(String::new());
+        }
+
+        let mut bytes = Vec::new();
+        let result = fs::File::open(path)?
+            .take(remaining.saturating_add(1))
+            .read_to_end(&mut bytes);
+        let consumed = bytes.len() as u64;
+        let exceeded = consumed > remaining;
+        remaining = remaining.saturating_sub(consumed);
+        result?;
+
+        if exceeded {
+            return Err(io::Error::from(io::ErrorKind::InvalidData));
+        }
+
+        String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    };
+
+    let user = config_home.map(|directory| {
+        let path = directory.join("stilra").join(managed::LEGACY);
+
+        match managed_path(&path) {
+            Some(path) => managed::read(&path, &mut read),
+            None => read(&path),
+        }
+    });
+
+    match user {
+        Some(Ok(source)) => Ok(source),
+        _ => match std::env::var_os("STILRA_DEFAULT_CONFIG") {
+            Some(system) => read(Path::new(&system)),
+            None => user.unwrap_or_else(|| Err(io::ErrorKind::NotFound.into())),
+        },
+    }
+}
+
+fn entry_exists(path: &Path) -> bool {
+    !matches!(path.symlink_metadata(), Err(error) if error.kind() == io::ErrorKind::NotFound)
+}
+
+pub(super) fn is_managed(path: &Path) -> bool {
+    user_path().is_some_and(|user| user.with_file_name(managed::SOURCE) == path)
+}
+
+fn read_path(path: &Path) -> Cow<'_, Path> {
+    let target = edit_path(path);
+
+    if !entry_exists(&target) {
+        return Cow::Borrowed(path);
+    }
+
+    target
+}
+
+/// Reads the shared config, applying Home Manager overrides where configured.
+/// See [`default_path`] for source selection.
+pub fn read_to_string(path: &Path) -> io::Result<String> {
+    if is_managed(path) {
+        return managed::read(path, |path| fs::read_to_string(path));
+    }
+
+    fs::read_to_string(read_path(path))
+}
+
+/// Reads the compositor snapshot while preserving UTF-8 diagnostics for ordinary files.
+pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
+    if is_managed(path) {
+        return read_to_string(path).map(String::into_bytes);
+    }
+
+    fs::read(path)
 }
 
 /// Returns the write path for a config, redirecting the installed system default
@@ -152,6 +268,10 @@ fn user_path() -> Option<PathBuf> {
 /// assert!(path.is_absolute());
 /// ```
 pub fn edit_path(path: &Path) -> Cow<'_, Path> {
+    if is_managed(path) {
+        return Cow::Owned(path.with_file_name(managed::LOCAL));
+    }
+
     if std::env::var_os("STILRA_DEFAULT_CONFIG").as_deref() == Some(path.as_os_str())
         && let Some(user) = user_path()
     {
@@ -180,8 +300,13 @@ pub fn edit_file<V: AsRef<str>>(
     settings: &[(&str, V)],
 ) -> Result<bool, EditError> {
     let target = edit_path(path);
-    let system = (target.as_ref() != path).then_some(path);
+    let managed = is_managed(path);
+    let system = (!managed && target.as_ref() != path).then_some(path);
     let path = target.as_ref();
+
+    if managed && path.is_symlink() {
+        return Err(io::Error::other("managed overrides must be a regular file").into());
+    }
 
     let path = match fs::canonicalize(path) {
         Ok(resolved) => resolved,

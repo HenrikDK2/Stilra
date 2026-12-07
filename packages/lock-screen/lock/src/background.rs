@@ -27,7 +27,7 @@ fn wallpaper_path() -> Option<PathBuf> {
     let path = std::env::var_os("LOCK_WALLPAPER")
         .map(PathBuf::from)
         .or_else(|| {
-            configured_path(&std::fs::read_to_string(stilra_config::default_path()?).ok()?)
+            configured_path(&stilra_config::read_to_string(&stilra_config::default_path()?).ok()?)
         })?;
 
     if path.is_dir() {
