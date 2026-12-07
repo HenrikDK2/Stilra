@@ -148,6 +148,24 @@ impl SecretAgent {
     /// Cancel the visible request, including an outstanding profile authorization.
     pub fn cancel_prompt(&mut self) -> io::Result<()> {
         if self.prompt().is_some() {
+            if let Some(get) = self.active_get().filter(|get| get.setting == profile::VPN) {
+                let path = get.path.clone();
+                self.cancel_vpn_activation(path.clone())?;
+
+                while let Some(index) = self
+                    .queue
+                    .iter()
+                    .position(|job| job.matches(&path, profile::VPN))
+                {
+                    let job = self.queue.remove(index).unwrap();
+
+                    for call in job.calls {
+                        self.bus
+                            .send(call.error(USER_CANCELED, "Canceled by user"))?;
+                    }
+                }
+            }
+
             self.clear_identity_update()?;
             self.clear_store()?;
             self.finish_error(USER_CANCELED, "Canceled by user")?;

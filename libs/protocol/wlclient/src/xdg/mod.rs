@@ -146,6 +146,7 @@ pub struct WindowBuilder<'a> {
     parent: Option<&'a Window>,
     app_id: Option<&'a str>,
     min_size: Option<Size>,
+    max_size: Option<Size>,
     fullscreen: bool,
 }
 
@@ -176,6 +177,14 @@ impl<'a> WindowBuilder<'a> {
 
     pub fn min_size(mut self, size: Size) -> Self {
         self.min_size = Some(size);
+        self
+    }
+
+    /// Request a fixed logical size by setting both size limits.
+    pub fn fixed_size(mut self, size: Size) -> Self {
+        self.min_size = Some(size);
+        self.max_size = Some(size);
+
         self
     }
 
@@ -219,6 +228,10 @@ impl<'a> WindowBuilder<'a> {
 
         if let Some(size) = self.min_size {
             toplevel.set_min_size(size.width as i32, size.height as i32);
+        }
+
+        if let Some(size) = self.max_size {
+            toplevel.set_max_size(size.width as i32, size.height as i32);
         }
 
         if self.fullscreen {

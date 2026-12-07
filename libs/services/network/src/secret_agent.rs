@@ -110,6 +110,7 @@ pub struct SecretAgent {
     dialog: Option<openvpn::Dialog>,
     prompt_id: u64,
     restarts: Vec<restart::Restart>,
+    vpn_cancels: Vec<restart::VpnCancel>,
     restart_timer: Timer,
 }
 
@@ -135,6 +136,7 @@ impl SecretAgent {
             dialog: None,
             prompt_id: 0,
             restarts: Vec::new(),
+            vpn_cancels: Vec::new(),
             restart_timer,
         })
     }

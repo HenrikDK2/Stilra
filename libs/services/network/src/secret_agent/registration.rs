@@ -1,6 +1,7 @@
 use super::{
     AGENT, AGENT_CANCELED, ALLOW_INTERACTION, Get, INVALID, Job, MANAGER, MANAGER_PATH, NO_SECRETS,
-    ONLY_SYSTEM, Operation, PATH, Profile, REQUEST_NEW, Request, SecretAgent, Secrets, VPN_HINTS,
+    ONLY_SYSTEM, Operation, PATH, Profile, REQUEST_NEW, Request, SecretAgent, Secrets,
+    USER_CANCELED, VPN_HINTS, profile,
 };
 
 use std::io;
@@ -22,7 +23,10 @@ impl SecretAgent {
             }
         }
 
-        if self.identity_reply(&mut call)? || self.restart_reply(&call)? {
+        if self.identity_reply(&mut call)?
+            || self.restart_reply(&call)?
+            || self.vpn_cancel_reply(&mut call)?
+        {
             return Ok(());
         }
 
@@ -51,6 +55,14 @@ impl SecretAgent {
                     Value::U32(flags),
                 ],
             ) => {
+                if setting == profile::VPN
+                    && self.vpn_cancels.iter().any(|cancel| cancel.path == *path)
+                {
+                    self.bus
+                        .send(call.error(USER_CANCELED, "Canceled by user"))?;
+                    return Ok(());
+                }
+
                 if flags & ONLY_SYSTEM != 0 {
                     self.bus
                         .send(call.error(NO_SECRETS, "Only system secrets requested"))?;

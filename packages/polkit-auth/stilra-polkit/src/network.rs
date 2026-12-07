@@ -233,63 +233,68 @@ impl Dialog {
     }
 }
 
-fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog) -> io::Result<bool> {
+fn show(agent: &mut SecretAgent, id: u64, mut dialog: Dialog, vpn: bool) -> io::Result<bool> {
     let readiness = agent.as_fd().try_clone_to_owned()?;
     let mut event: io::Result<bool> = Ok(true);
-    let result = Overlay::dialog("stilra-network-secret", dialog.size())
-        .wake_on(readiness.as_fd())
-        .run_edit(
-            &mut dialog,
-            |size| size,
-            |dialog, input, _| dialog.input(input),
-            |dialog| {
-                event = (|| {
-                    if !agent.dispatch(false)? {
-                        return Ok(false);
-                    }
+    let menu = Overlay::dialog("stilra-network-secret", dialog.size());
 
-                    let action = std::mem::replace(&mut dialog.action, Action::Edit);
-
-                    if agent.prompt().is_none_or(|prompt| prompt.id != id) {
-                        return Ok(true);
-                    }
-
-                    match action {
-                        Action::Submit => {
-                            let answers: Vec<_> = dialog
-                                .fields
-                                .iter()
-                                .map(|field| field.value.value())
-                                .collect();
-                            agent.answer(
-                                dialog.identity.as_ref().map(TextEdit::value),
-                                &answers,
-                                dialog.remember.unwrap_or(false),
-                            )?;
-                        }
-                        Action::Cancel => agent.cancel_prompt()?,
-                        Action::Edit => {}
-                    }
-
-                    Ok(true)
-                })();
-
-                if let Ok(true) = event
-                    && let Some(prompt) = agent.prompt().filter(|prompt| prompt.id == id)
-                {
-                    dialog.dirty |= dialog.busy != prompt.busy || dialog.error != prompt.error;
-                    dialog.busy = prompt.busy;
-                    dialog.error = prompt.error;
-                    return ControlFlow::Continue(std::mem::take(&mut dialog.dirty));
+    let menu = if vpn {
+        menu.movable(dialog.title, Dialog::heading(dialog.size()))
+    } else {
+        menu
+    };
+    let result = menu.wake_on(readiness.as_fd()).run_edit(
+        &mut dialog,
+        |size| size,
+        |dialog, input, _| dialog.input(input),
+        |dialog| {
+            event = (|| {
+                if !agent.dispatch(false)? {
+                    return Ok(false);
                 }
 
-                ControlFlow::Break(())
-            },
-            (
-                |dialog, brush, size, focused| dialog.paint(brush, *size, focused),
-                Dialog::overlay_field,
-            ),
-        );
+                let action = std::mem::replace(&mut dialog.action, Action::Edit);
+
+                if agent.prompt().is_none_or(|prompt| prompt.id != id) {
+                    return Ok(true);
+                }
+
+                match action {
+                    Action::Submit => {
+                        let answers: Vec<_> = dialog
+                            .fields
+                            .iter()
+                            .map(|field| field.value.value())
+                            .collect();
+                        agent.answer(
+                            dialog.identity.as_ref().map(TextEdit::value),
+                            &answers,
+                            dialog.remember.unwrap_or(false),
+                        )?;
+                    }
+                    Action::Cancel => agent.cancel_prompt()?,
+                    Action::Edit => {}
+                }
+
+                Ok(true)
+            })();
+
+            if let Ok(true) = event
+                && let Some(prompt) = agent.prompt().filter(|prompt| prompt.id == id)
+            {
+                dialog.dirty |= dialog.busy != prompt.busy || dialog.error != prompt.error;
+                dialog.busy = prompt.busy;
+                dialog.error = prompt.error;
+                return ControlFlow::Continue(std::mem::take(&mut dialog.dirty));
+            }
+
+            ControlFlow::Break(())
+        },
+        (
+            |dialog, brush, size, focused| dialog.paint(brush, *size, focused),
+            Dialog::overlay_field,
+        ),
+    );
 
     if !event? {
         return Ok(false);
@@ -328,10 +333,10 @@ pub fn run() -> io::Result<()> {
 
     loop {
         if let Some(prompt) = agent.prompt() {
-            let id = prompt.id;
+            let (id, vpn) = (prompt.id, prompt.setting == "vpn");
             let dialog = Dialog::new(prompt);
 
-            if !show(&mut agent, id, dialog)? {
+            if !show(&mut agent, id, dialog, vpn)? {
                 break;
             }
         } else if !agent.dispatch(true)? {

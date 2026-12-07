@@ -45,7 +45,7 @@ packages/<component>/<crate>/
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
   polkit-auth/
-    stilra-polkit/   PolicyKit challenge and NetworkManager secret dialog policy and layer UI
+    stilra-polkit/   PolicyKit challenge and NetworkManager secret dialog policy
       src/network/view.rs        Network credential card rendering
   on-screen-display/
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
@@ -129,7 +129,7 @@ libs/                shared libraries
       src/secret_agent/profile/fields.rs  Credential fields and secret flags
       src/secret_agent/prompt.rs    Prompt state and credential submission
       src/secret_agent/identity.rs  Profile identity edits over NetworkManager Settings
-      src/secret_agent/restart.rs   Activation restart with transient credential reuse
+      src/secret_agent/restart.rs   Activation cancellation and restart with transient credential reuse
     bluetooth/       lib `stilra-bluetooth`: BlueZ mirror, borrowed adapter and device models, and outgoing pairing agent
     upower/          lib `stilra-upower`: aggregate battery snapshot and ownership tracking
     udisks/          lib `stilra-udisks`: filtered UDisks2 drive and filesystem mirror, asynchronous mount and sequential unmount/power-off commands
@@ -143,6 +143,8 @@ libs/                shared libraries
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
       src/profiling.rs  toolkit owner counters for the profile collector
       src/drag_icon.rs  Wayland drag icon surface and repaint
+      src/overlay.rs   Shared layer menu and window dialog presentation
+      src/overlay/draw.rs  Buffered overlay painting and frost regions
       src/named/region.rs  named surface painting over a uniform backdrop
       src/text_field/  Wayland clipboard transfers for toolkit text fields
       src/text_field.rs  Wayland editing input and credential storage
@@ -155,6 +157,7 @@ libs/                shared libraries
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
+    vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     launch_survival.py  app lifetime across Files and panel exits
     dock_launch.py   dock launch pulse, first window settle and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
