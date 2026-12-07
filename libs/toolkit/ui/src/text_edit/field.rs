@@ -2,7 +2,11 @@ use std::cell::Cell;
 
 use crate::{Brush, Rect, Rgba, Scale, Text, TextStorage, text::Style};
 
-use super::TextEdit;
+use super::{EditSelection, TextEdit};
+
+const BLINK_PERIOD_NS: u64 = 1_100_000_000;
+const BLINK_VISIBLE_NS: u64 = BLINK_PERIOD_NS * 2 / 3;
+const BLINK_IDLE_NS: u64 = 10_000_000_000;
 
 /// Shared blink schedule and last painted caret bounds.
 ///
@@ -15,36 +19,40 @@ use super::TextEdit;
 #[derive(Default)]
 pub struct Caret {
     rect: Cell<Option<Rect>>,
-    start: Option<u64>,
+    start_monotonic_ns: Option<u64>,
     hidden: bool,
     idle: bool,
 }
 
 impl Caret {
-    pub fn restart(&mut self, now: u64) {
-        self.start = Some(now);
+    pub fn restart(&mut self, monotonic_ns: u64) {
+        self.start_monotonic_ns = Some(monotonic_ns);
         self.hidden = false;
         self.idle = false;
     }
 
-    pub fn advance(&mut self, now: u64, time_scale: u32) -> (Option<u64>, Option<Rect>) {
+    /// Return the next monotonic deadline in nanoseconds and any caret damage.
+    pub fn advance(&mut self, monotonic_ns: u64, time_scale: u32) -> (Option<u64>, Option<Rect>) {
         if self.idle {
             return (None, None);
         }
 
-        let start = *self.start.get_or_insert(now);
+        let start = *self.start_monotonic_ns.get_or_insert(monotonic_ns);
         let scale = u64::from(time_scale.max(1));
-        let elapsed = now.saturating_sub(start).saturating_mul(scale);
-        let period = 1_100_000_000;
-        let on = period * 2 / 3;
-        let idle = 10_000_000_000;
-        let phase = elapsed % period;
-        self.idle = elapsed >= idle;
-        let hidden = !self.idle && phase >= on;
+        let elapsed_ns = monotonic_ns.saturating_sub(start).saturating_mul(scale);
+        let phase_ns = elapsed_ns % BLINK_PERIOD_NS;
+        self.idle = elapsed_ns >= BLINK_IDLE_NS;
+        let hidden = !self.idle && phase_ns >= BLINK_VISIBLE_NS;
         let changed = std::mem::replace(&mut self.hidden, hidden) != hidden;
-        let next = if phase < on { on } else { period };
-        let deadline =
-            (!self.idle).then(|| start + (elapsed - phase + next).min(idle).div_ceil(scale));
+        let deadline = (!self.idle).then(|| {
+            let next_phase_ns = if phase_ns < BLINK_VISIBLE_NS {
+                BLINK_VISIBLE_NS
+            } else {
+                BLINK_PERIOD_NS
+            };
+            let offset_ns = (elapsed_ns - phase_ns + next_phase_ns).min(BLINK_IDLE_NS);
+            start.saturating_add(offset_ns.div_ceil(scale))
+        });
 
         (deadline, if changed { self.rect.get() } else { None })
     }
@@ -113,8 +121,30 @@ impl<B: TextStorage> TextEdit<B> {
         if clicks == 2 {
             self.select_word(left);
         } else {
-            self.move_to(left, clicks == 0);
+            self.move_to(left, EditSelection::from(clicks == 0));
         }
+    }
+
+    pub(super) fn select_word(&mut self, position: usize) {
+        let word = |character: char| character.is_alphanumeric() || character == '_';
+        let class = self.value()[position..]
+            .chars()
+            .next()
+            .or_else(|| self.value()[..position].chars().next_back())
+            .is_some_and(word);
+        let left: usize = self.value()[..position]
+            .chars()
+            .rev()
+            .take_while(|character| word(*character) == class)
+            .map(char::len_utf8)
+            .sum();
+        let right: usize = self.value()[position..]
+            .chars()
+            .take_while(|character| word(*character) == class)
+            .map(char::len_utf8)
+            .sum();
+        self.anchor = position - left;
+        self.cursor = position + right;
     }
 
     pub(crate) fn paint_content(

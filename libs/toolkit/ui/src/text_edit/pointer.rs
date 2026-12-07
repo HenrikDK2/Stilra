@@ -2,7 +2,9 @@ use std::cell::Cell;
 
 use crate::{Rect, Scale, Text, TextStorage, text::Style};
 
-use super::TextEdit;
+use super::{EditSelection, TextEdit};
+
+const MULTI_CLICK_NS: u64 = 400_000_000;
 
 /// Pointer actions for a single-line text edit.
 ///
@@ -33,8 +35,15 @@ enum Content {
 #[derive(Default)]
 pub(super) struct PointerState {
     layout: Cell<Option<(Rect, Content)>>,
-    click: Option<(i32, i32, u64, u8)>,
+    click: Option<Click>,
     dragging: bool,
+}
+
+struct Click {
+    x: i32,
+    y: i32,
+    monotonic_ns: u64,
+    count: u8,
 }
 
 impl<B: TextStorage> TextEdit<B> {
@@ -53,7 +62,7 @@ impl<B: TextStorage> TextEdit<B> {
                 .is_some_and(|(bounds, _)| bounds.contains(x, y))
     }
 
-    pub fn pointer(&mut self, text: &mut Text, event: FieldPointer, now: u64) -> bool {
+    pub fn pointer(&mut self, text: &mut Text, event: FieldPointer, monotonic_ns: u64) -> bool {
         let Some((bounds, content)) = self.pointer.layout.get() else {
             return false;
         };
@@ -63,13 +72,19 @@ impl<B: TextStorage> TextEdit<B> {
                 let count = self
                     .pointer
                     .click
-                    .filter(|&(last_x, last_y, time, _)| {
-                        x.abs_diff(last_x) <= 4
-                            && y.abs_diff(last_y) <= 4
-                            && now.saturating_sub(time) <= 400_000_000
+                    .as_ref()
+                    .filter(|click| {
+                        x.abs_diff(click.x) <= 4
+                            && y.abs_diff(click.y) <= 4
+                            && monotonic_ns.saturating_sub(click.monotonic_ns) <= MULTI_CLICK_NS
                     })
-                    .map_or(1, |(_, _, _, count)| count % 3 + 1);
-                self.pointer.click = Some((x, y, now, count));
+                    .map_or(1, |click| click.count % 3 + 1);
+                self.pointer.click = Some(Click {
+                    x,
+                    y,
+                    monotonic_ns,
+                    count,
+                });
                 self.pointer.dragging = count == 1;
                 (x, count)
             }
@@ -98,12 +113,12 @@ impl<B: TextStorage> TextEdit<B> {
                 match count {
                     3 => self.select_all(),
                     2 => self.select_word(index),
-                    _ => self.move_to(index, count == 0),
+                    _ => self.move_to(index, EditSelection::from(count == 0)),
                 }
             }
         }
 
-        self.restart_caret(now);
+        self.restart_caret(monotonic_ns);
 
         true
     }

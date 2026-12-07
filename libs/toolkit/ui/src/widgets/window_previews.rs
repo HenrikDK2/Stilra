@@ -14,6 +14,18 @@ const GRID_INSET: i32 = 12;
 const GRID_GAP: i32 = 16;
 const SCROLL_GUTTER: i32 = 12;
 
+/// Action hit in the current preview layout, carrying its card index.
+/// ```
+/// use stilra_ui::widgets::{PreviewAction, WindowPreviews};
+/// let previews = WindowPreviews::new(1);
+/// assert_eq!(previews.hit_action(16, 50), Some(PreviewAction::Activate(0)));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewAction {
+    Activate(usize),
+    Close(usize),
+}
+
 /// A preview row for one or two windows, or a compact scrollable grid for larger groups.
 ///
 /// ```
@@ -182,8 +194,20 @@ impl WindowPreviews {
 
     /// Returns the card and whether the pointer is over its close button.
     pub fn hit(&self, x: i32, y: i32) -> Option<(usize, bool)> {
+        self.hit_action(x, y).map(|action| match action {
+            PreviewAction::Activate(index) => (index, false),
+            PreviewAction::Close(index) => (index, true),
+        })
+    }
+
+    pub fn hit_action(&self, x: i32, y: i32) -> Option<PreviewAction> {
         let index = self.grid.hit(x, y, self.scroll, self.count)?;
-        Some((index, Self::close(self.card(index)).contains(x, y)))
+
+        Some(if Self::close(self.card(index)).contains(x, y) {
+            PreviewAction::Close(index)
+        } else {
+            PreviewAction::Activate(index)
+        })
     }
 
     pub fn paint(&self, brush: &mut Brush, scrollbar_tint: f32) {

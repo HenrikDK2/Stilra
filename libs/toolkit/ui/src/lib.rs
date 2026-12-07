@@ -50,3 +50,4 @@ pub use text::Text;
 pub use widgets::{Brush, Widgets};
 mod text_edit;
 pub use text_edit::{Caret, FieldPointer, TextEdit, TextStorage};
+pub use text_edit::{EditDirection, EditSelection, EditUnit};
