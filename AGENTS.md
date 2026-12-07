@@ -82,7 +82,7 @@ Default 60 calls per slice: 40 planning/review, 10 edits/handoff, 10 verificatio
 2. Write: whole slice in one pass, journey steps and docs included. Prefer types, exhaustive matches and existing helpers so compiler catches mistakes. No builds, tests or flows while writing.
 3. Review: use `just review`. Walk each requested interaction through the diff and its assertion before running the gate. Check callers, event order, error and teardown paths, code style and performance. Derive test inputs from the fixture’s actual state, geometry and readiness. Fix omissions in this pass.
 4. Verify with `just lint` and touched journeys in one dev shell per round. Reproduce bugs on base first. After failure, inspect the first unexpected event or frame; distinguish a product defect from a faulty probe or environment. Before rerunning, identify the evidence for the correction and the result it should change. Rerun affected checks until green, preserving visible assertions and required coverage. Escalate only external blockers, scope decisions or unclear intent.
-5. Resolve each required review item, or state in the commit why it remains open. Commit, rebase, hand off with SHA.
+5. Resolve each item the lead returns, or state in the commit why it remains open. Commit, rebase, hand off with SHA. Never start reviewer agents or subagents; step 3 is the author review and the lead reviews the handoff.
 Record call counts, verification runs and wall time with results.
 
 ## Tokens
