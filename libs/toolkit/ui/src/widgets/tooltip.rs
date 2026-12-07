@@ -67,4 +67,50 @@ impl<'a> Tooltip<'a> {
         brush.popover(area, 7, false);
         brush.label(self.title, self.style, area, brush.theme.text1);
     }
+
+    /// Show a truncated label in a name bubble. Wrap when it cannot fit on one line.
+    pub fn overflow_name(self, brush: &mut Brush, label: Rect, bounds: Rect) {
+        const PADDING: i32 = 12;
+
+        if self.title.is_empty() || bounds.width <= 2 * PADDING || bounds.height <= PADDING {
+            return;
+        }
+
+        let measured = brush.text.measure(self.title, self.style);
+
+        if measured <= label.width {
+            return;
+        }
+
+        if measured + 28 <= bounds.width && bounds.height >= 28 {
+            self.above(brush, label, bounds);
+            return;
+        }
+
+        let width = bounds.width - 2 * PADDING;
+        let scale = brush.painter.scale();
+        let style = self.style.scaled(scale);
+        let lines = (scale.physical(bounds.height - PADDING) / style.line()).max(0) as usize;
+
+        if lines == 0 {
+            return;
+        }
+
+        let (_, physical_width) = scale.physical_span(bounds.x + PADDING, width);
+        let count = brush
+            .text
+            .wrap(self.title, style, physical_width, lines)
+            .len() as i32;
+
+        if count == 0 {
+            return;
+        }
+
+        let height = (scale.logical_ceil(count * style.line()) + PADDING).min(bounds.height);
+        let y = (label.y - height - 6).clamp(bounds.y, bounds.bottom() - height);
+        let area = Rect::new(bounds.x, y, bounds.width, height);
+        let body = Rect::new(bounds.x + PADDING, y + 6, width, height - PADDING);
+        brush.popover(area, 7, false);
+        brush.paragraph(self.title, self.style, body, lines, brush.theme.text1);
+    }
 }
