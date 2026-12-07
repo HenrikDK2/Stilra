@@ -201,6 +201,8 @@ libs/                shared libraries
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/overlay.rs   Shared layer menu and window dialog presentation
       src/overlay/draw.rs  Buffered overlay painting and frost regions
+      src/overlay/place.rs  top-anchored dialog placed a fraction down the measured output
+      src/overlay/role.rs  surface role and window dialog description
       src/overlay/activation.rs  fresh activation tokens on menu confirmation
       src/overlay/clipboard.rs  clipboard dispatch for overlays
       src/overlay/menu/input.rs  menu input dispatch and editable fields

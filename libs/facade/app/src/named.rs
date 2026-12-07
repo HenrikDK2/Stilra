@@ -185,6 +185,14 @@ impl<K: Copy + Send + Sync + 'static> NamedView<K> {
         self.role.surface()
     }
 
+    /// The layer-shell role, when this view has one.
+    pub fn layer(&self) -> Option<&LayerSurface> {
+        match &self.role {
+            ViewRole::Layer(layer) => Some(layer),
+            _ => None,
+        }
+    }
+
     #[cfg(feature = "ui")]
     pub(crate) fn window(&self) -> Option<&Window> {
         match &self.role {

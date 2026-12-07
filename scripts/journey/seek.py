@@ -14,11 +14,17 @@ SEEK = rb'namespace="stilra-seek"'
 SCALE = 1.15
 
 
+def top_inset(frame, scale=SCALE):
+    """Logical top of the query field: a quarter of the output, kept fully on screen."""
+    height = round(frame.height / scale)
+    return max(0, min(round(height * 0.25), height - 272 - 16))
+
+
 def position(frame, x, y, scale=SCALE):
     width = min(560, round(frame.width / scale) - 32)
     return (
         round(frame.width / 2 + (x - width / 2) * scale),
-        round((72 + y) * scale),
+        round((top_inset(frame, scale) + y) * scale),
     )
 
 
@@ -222,23 +228,26 @@ def clipboard_and_focus(desktop, app, root):
             assert event_value(focus, events) == "x"
 
 
-def placement(desktop, key="Super+space"):
-    with deadline("Seek did not open at the top and dismiss"):
+def placement(desktop, key="Super+space", scale=SCALE):
+    with deadline("Seek did not open a quarter down the output and dismiss"):
         before = desktop.until_frame(
             lambda frame: (
-                frame.pixel(frame.width // 2, 110) == BLUE
-                and (frame.width >= 600 or frame.pixel(4, 115) == BLUE)
+                frame.pixel(frame.width // 2, position(frame, 0, 38, scale)[1]) == BLUE
+                and (frame.width >= 600 or frame.pixel(4, position(frame, 0, 38, scale)[1]) == BLUE)
             )
         )
-        width = min(560, round(before.width / SCALE) - 32)
-        area = (*position(before, width // 2 + 20, 24), 16, 16)
+        width = min(560, round(before.width / scale) - 32)
+        area = (*position(before, width // 2 + 20, 24, scale), 16, 16)
         expected = before.crop(*area)
         opened = desktop.until_frame(
             lambda frame: frame.crop(*area).max_difference(expected) > 24,
             trigger=lambda: open_seek(desktop, key),
         )
-        left, top = position(opened, 0, 0)
-        right, _ = position(opened, width, 0)
+        left, top = position(opened, 0, 0, scale)
+        right, _ = position(opened, width, 0, scale)
+
+        if opened.height / scale >= 384:  # tall enough that the quarter is not clamped
+            assert abs(top - opened.height / 4) <= 2, (top, opened.height)
 
         for x in (left - 15, right + 11):
             margin = (x, top + 32, 4, 8)
@@ -250,10 +259,39 @@ def placement(desktop, key="Super+space"):
         assert opened.pixel(left + 8, top + 36) != BLUE
         assert opened.pixel(right - 8, top + 36) != BLUE
         desktop.text("8*8")
-        desktop.until_frame(lambda frame: answer_visible(frame, opened, width))
+        desktop.until_frame(lambda frame: answer_visible(frame, opened, width, scale))
         desktop.key("Escape")
         desktop.golden(area, expected, tolerance=2)
         return before, area
+
+
+def placement_at_native_scales(desktop):
+    for scale in (1, 2):
+        desktop.step(f"open Seek a quarter down the output at {scale}×")
+
+        with config_edit(desktop, lambda text: text.replace("scale = 1.15", f"scale = {scale}")):
+            placement(desktop, scale=scale)
+
+    desktop.step("keep the Seek field a quarter down when the output scale changes while open")
+
+    with deadline("Seek did not follow the output scale change"):
+        open_seek(desktop, "Super+space")
+
+        with config_edit(desktop, lambda text: text.replace("scale = 1.15", "scale = 2")):
+
+            def moved(frame):
+                _, top = position(frame, 0, 0, 2)
+                middle = frame.width // 2
+
+                # Only the 2x field spans 500 px right of center, so earlier frames never match.
+                return (
+                    frame.pixel(middle, top - 8) == BLUE
+                    and frame.pixel(middle, top + 3) != BLUE
+                    and frame.pixel(middle + 500, top + 36) != BLUE
+                )
+
+            desktop.until_frame(moved)
+            desktop.key("Escape")
 
 
 def journey(desktop, app):
@@ -261,6 +299,7 @@ def journey(desktop, app):
 
     desktop.step("open Seek with the default Super+Space shortcut")
     before, area = placement(desktop)
+    placement_at_native_scales(desktop)
 
     desktop.step("open Seek from a legacy generated Look setting")
     header = "# Generated defaults. Edit freely. Delete a line to keep the built-in default.\n"

@@ -77,21 +77,7 @@ pub struct Overlay {
     activation: Option<activation::Protocol>,
     activation_reply: Option<String>,
     dialog: Option<WindowDialog>,
-}
-
-#[derive(Clone, Copy)]
-struct WindowDialog {
-    size: Size,
-    drag: stilra_ui::Rect,
-}
-
-enum Role<'a> {
-    Layer(LayerBuilder<'a>),
-    Dialog {
-        name: &'a str,
-        title: &'a str,
-        dialog: WindowDialog,
-    },
+    placed: Option<place::Placed>,
 }
 
 stilra_wlclient::delegate_core!(Overlay);
@@ -109,7 +95,9 @@ impl OutputHandler for Overlay {
         &mut self.outputs
     }
 
-    fn output_changed(&mut self, _: OutputId) {}
+    fn output_changed(&mut self, _: OutputId) {
+        self.remeasure();
+    }
 
     fn output_removed(&mut self, _: OutputId) {}
 }
@@ -118,6 +106,10 @@ impl LayerHandler for Overlay {
     type Key = ();
 
     fn layer_configure(&mut self, _: (), size: Size) {
+        if self.measured(size) {
+            return;
+        }
+
         if let Some(view) = &mut self.view {
             view.configure(size);
         }
@@ -132,6 +124,7 @@ impl ScaleHandler for Overlay {
     type Key = ();
 
     fn scale_changed(&mut self, _: (), _: Scale) {
+        self.remeasure_if_scaled();
         self.invalidate();
     }
 }
@@ -216,7 +209,10 @@ mod activation;
 mod clipboard;
 mod draw;
 mod menu;
+mod place;
+mod role;
 pub use menu::{Menu, MenuExit, PointerPaint};
+use role::{Role, WindowDialog};
 
 impl Overlay {
     pub(crate) fn open<'a>(
@@ -300,6 +296,7 @@ impl Overlay {
             activation: None,
             activation_reply: None,
             dialog: None,
+            placed: None,
         };
 
         if with_seat {
@@ -323,6 +320,10 @@ impl Overlay {
             Role::Layer(role) => {
                 let shell: ZwlrLayerShellV1 = globals.bind(&queue, SHELL_VERSION)?;
                 ViewRole::from(role.build(&compositor, &shell, &queue, ()))
+            }
+            Role::Proportional(place) => {
+                let shell: ZwlrLayerShellV1 = globals.bind(&queue, SHELL_VERSION)?;
+                ViewRole::from(app.place_top(place, (&compositor, &shell), &queue))
             }
             Role::Dialog {
                 name,
