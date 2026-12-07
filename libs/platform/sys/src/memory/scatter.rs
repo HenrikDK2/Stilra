@@ -1,9 +1,10 @@
 //! Scatter shm pool rows into several destination slices per row.
 
-use super::Mapping;
+use super::{Mapping, rectangle_span};
 use crate::syscall::IoVec;
 
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, AsRawFd};
 
 unsafe extern "C" {
@@ -80,10 +81,75 @@ const RWF_NOWAIT: i32 = 0x0000_0008;
 /// Keep all three destination slices per row below Linux's 1024-vector limit.
 const ROWS_PER_BATCH: usize = 256;
 
+/// Most pitched source rows gathered into one packed-destination copy.
+const PACKED_ROWS_PER_BATCH: usize = 128;
+
 /// Destination slices per row, as yielded by the row iterator.
 const SLICES_PER_ROW: usize = 3;
 
 impl Mapping {
+    /// Copy pitched rows into one packed image. Returns false if the pitches
+    /// or backing storage cannot supply the entire destination.
+    pub fn copy_packed_rows(
+        &self,
+        offset: usize,
+        stride: usize,
+        width: usize,
+        dst: &mut [u8],
+    ) -> bool {
+        if dst.is_empty() {
+            return true;
+        }
+
+        if width == 0 || !dst.len().is_multiple_of(width) {
+            return false;
+        }
+
+        let rows = dst.len() / width;
+        let end = rectangle_span(rows, stride, width).and_then(|span| offset.checked_add(span));
+
+        if end.is_none_or(|end| end > self.len) {
+            eprintln!(
+                "SHM source out of range: pool={} offset={offset} \
+                 stride={stride} width={width} rows={rows}",
+                self.len
+            );
+            return false;
+        }
+
+        let mut source = [MaybeUninit::<IoVec>::uninit(); PACKED_ROWS_PER_BATCH];
+        let batch_rows = rows.min(PACKED_ROWS_PER_BATCH);
+
+        for (batch, bytes) in dst.chunks_mut(batch_rows * width).enumerate() {
+            let count = bytes.len() / width;
+            let start = offset + batch * batch_rows * stride;
+
+            for (row, slot) in source[..count].iter_mut().enumerate() {
+                slot.write(IoVec {
+                    ptr: (self.base + start + row * stride) as *mut _,
+                    len: width,
+                });
+            }
+
+            let target = IoVec {
+                ptr: bytes.as_mut_ptr().cast(),
+                len: bytes.len(),
+            };
+
+            // SAFETY: exactly `count` entries are initialized above. The
+            // checked span covers their source rows, and `bytes` is exclusively
+            // borrowed until the synchronous kernel copy returns.
+            if !unsafe {
+                let source = std::slice::from_raw_parts(source.as_ptr().cast::<IoVec>(), count);
+                copy_vectors(source, &[target], bytes.len())
+            } {
+                return false;
+            }
+        }
+
+        true
+    }
+
     /// Copy packed source bytes into contiguous destination bands in source order.
     pub fn copy_packed_bands(
         &self,

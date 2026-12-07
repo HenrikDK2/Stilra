@@ -45,6 +45,15 @@ impl Buffer {
         let src = self.offset + y * self.stride + x;
         let dst = y * stride + x;
 
+        if !new_image && !self.alpha && width == stride && self.stride > width {
+            return self.map.copy_packed_rows(
+                src,
+                self.stride,
+                width,
+                &mut pixels[dst..dst + rows * width],
+            );
+        }
+
         if !self.alpha || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
             if !self
                 .map
