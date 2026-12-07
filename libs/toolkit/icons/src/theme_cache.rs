@@ -99,7 +99,7 @@ impl ThemeCache {
     /// when the cache cannot be read and the caller must look at the directories.
     pub fn find(&mut self, name: &str) -> Option<Vec<Holding>> {
         let bucket = icon_name_hash(name) % self.bucket_count;
-        let mut chain = self.read_u32(self.hash_offset + 4 + 4 * bucket)?;
+        let mut chain = self.read_u32(list_entry_offset(self.hash_offset, bucket)?)?;
 
         for _ in 0..MAX_CHAIN {
             if chain == NO_OFFSET {
@@ -126,8 +126,8 @@ impl ThemeCache {
         }
 
         if !self.directory_names.contains_key(&index) {
-            let name = self
-                .read_u32(self.directory_list_offset + 4 + 4 * index)
+            let name = list_entry_offset(self.directory_list_offset, index)
+                .and_then(|offset| self.read_u32(offset))
                 .and_then(|offset| self.read_string(offset));
 
             self.directory_names.insert(index, name);
@@ -160,7 +160,7 @@ impl ThemeCache {
         }
 
         let mut raw = vec![0; count as usize * 8];
-        self.read(offset + 4, &mut raw)?;
+        self.read(offset.checked_add(4)?, &mut raw)?;
 
         Some(
             raw.as_chunks::<8>()
@@ -195,6 +195,10 @@ impl ThemeCache {
     }
 }
 
+fn list_entry_offset(list: u32, index: u32) -> Option<u32> {
+    list.checked_add(4)?.checked_add(index.checked_mul(4)?)
+}
+
 fn be32(bytes: &[u8]) -> u32 {
     u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
 }
@@ -209,4 +213,17 @@ fn icon_name_hash(name: &str) -> u32 {
     bytes.fold(first, |hash, byte| {
         (hash << 5).wrapping_sub(hash).wrapping_add(byte)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::list_entry_offset;
+
+    #[test]
+    fn cache_entry_offsets_reject_overflow() {
+        assert_eq!(list_entry_offset(12, 3), Some(28));
+        assert_eq!(list_entry_offset(u32::MAX - 3, 0), None);
+        assert_eq!(list_entry_offset(12, u32::MAX / 4), None);
+        assert_eq!(list_entry_offset(12, u32::MAX / 4 + 1), None);
+    }
 }

@@ -33,6 +33,9 @@ const KERN_HORIZONTAL_FORMAT_0: u16 = 0x0001;
 /// Legacy `kern` coverage flag: this subtable's value replaces the sum so far.
 const KERN_OVERRIDE: u16 = 0x0008;
 
+/// Size of a legacy subtable's version, length and coverage header.
+const KERN_SUBTABLE_HEADER: usize = 6;
+
 /// Size of one legacy `kern` pair: left, right and value.
 const KERN_PAIR_SIZE: usize = 6;
 
@@ -264,14 +267,21 @@ impl Font {
     fn legacy_kern(&self, left: u16, right: u16) -> Option<i16> {
         let kern = self.table(b"kern")?;
         let key = ((left as u32) << 16) | right as u32;
-        let mut subtable = kern.get(4..)?;
+        let mut remaining = kern.get(4..)?;
         let mut sum = 0i16;
 
         for _ in 0..kern.u16(2)? {
+            let length = usize::from(remaining.u16(2)?);
+
+            if length < KERN_SUBTABLE_HEADER {
+                return None;
+            }
+
+            let (subtable, tail) = remaining.split_at_checked(length)?;
             let coverage = subtable.u16(4)?;
 
             if coverage & KERN_FORMAT_MASK == KERN_HORIZONTAL_FORMAT_0
-                && let Some(value) = legacy_pair_value(subtable, key)?
+                && let Some(value) = legacy_pair_value(subtable, key).ok()?
             {
                 sum = if coverage & KERN_OVERRIDE != 0 {
                     value
@@ -280,7 +290,7 @@ impl Font {
                 };
             }
 
-            subtable = subtable.get(subtable.u16(2)? as usize..)?;
+            remaining = tail;
         }
 
         Some(sum)
@@ -289,17 +299,42 @@ impl Font {
 
 /// Value of a pair in a legacy format 0 subtable.
 ///
-/// The outer `None` reports a malformed subtable; the inner one an absent pair.
-fn legacy_pair_value(subtable: &[u8], key: u32) -> Option<Option<i16>> {
-    let pair_count = subtable.u16(6)? as usize;
-    let pair_at = |index: usize| KERN_PAIRS_START + index * KERN_PAIR_SIZE;
+/// A malformed record array is an error. A well-formed array can omit the pair.
+fn legacy_pair_value(subtable: &[u8], key: u32) -> Result<Option<i16>, MalformedKern> {
+    let pair_count = usize::from(subtable.u16(6).ok_or(MalformedKern)?);
+    let end = KERN_PAIRS_START + pair_count * KERN_PAIR_SIZE;
+    let records = subtable.get(KERN_PAIRS_START..end).ok_or(MalformedKern)?;
+    let (pairs, _) = records.as_chunks::<KERN_PAIR_SIZE>();
+    let pair_key = |record: &[u8; KERN_PAIR_SIZE]| {
+        u32::from_be_bytes([record[0], record[1], record[2], record[3]])
+    };
 
     // Pairs are sorted by the left and right glyph combined into one key.
-    let index = (0..pair_count).binary_first(|i| subtable.u32(pair_at(i)).unwrap_or(0) >= key);
+    let index = pairs.partition_point(|record| pair_key(record) < key);
 
-    if index < pair_count && subtable.u32(pair_at(index))? == key {
-        return Some(Some(subtable.i16(pair_at(index) + 4)?));
+    Ok(pairs.get(index).and_then(|record| {
+        (pair_key(record) == key).then(|| i16::from_be_bytes([record[4], record[5]]))
+    }))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct MalformedKern;
+
+#[cfg(test)]
+mod tests {
+    use super::{MalformedKern, legacy_pair_value};
+
+    #[test]
+    fn legacy_pair_distinguishes_absence_from_truncation() {
+        let subtable = [
+            0, 0, 0, 20, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0xff, 0xfc,
+        ];
+
+        assert_eq!(legacy_pair_value(&subtable, 0x0001_0002), Ok(Some(-4)));
+        assert_eq!(legacy_pair_value(&subtable, 0x0001_0003), Ok(None));
+        assert_eq!(
+            legacy_pair_value(&subtable[..19], 0x0001_0003),
+            Err(MalformedKern)
+        );
     }
-
-    Some(None)
 }

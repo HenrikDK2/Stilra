@@ -12,7 +12,7 @@ use super::Brush;
 /// ```
 #[derive(Clone, Copy)]
 pub struct ItemClick {
-    release: Option<u64>,
+    released_monotonic_ns: Option<u64>,
     fade: bool,
     instant: bool,
 }
@@ -22,7 +22,7 @@ impl ItemClick {
 
     pub fn press(already_selected: bool) -> Self {
         Self {
-            release: None,
+            released_monotonic_ns: None,
             fade: !already_selected,
             instant: false,
         }
@@ -31,27 +31,32 @@ impl ItemClick {
     /// Keep a visible held state without animating or scaling the item.
     pub fn press_without_motion() -> Self {
         Self {
-            release: None,
+            released_monotonic_ns: None,
             fade: false,
             instant: true,
         }
     }
 
-    pub fn release(&mut self, now: u64) {
-        self.release.get_or_insert(now);
+    pub fn release(&mut self, monotonic_ns: u64) {
+        self.released_monotonic_ns.get_or_insert(monotonic_ns);
     }
 
     pub fn released(self) -> bool {
-        self.release.is_some()
+        self.released_monotonic_ns.is_some()
     }
 
     pub fn without_motion(self) -> bool {
         self.instant
     }
 
-    pub fn finished(self, now: u64) -> bool {
-        self.release
-            .is_some_and(|start| now.saturating_sub(start) >= Self::RELEASE_NS)
+    pub fn finished(self, monotonic_ns: u64) -> bool {
+        self.release_elapsed_ns(monotonic_ns)
+            .is_some_and(|elapsed_ns| elapsed_ns >= Self::RELEASE_NS)
+    }
+
+    fn release_elapsed_ns(self, monotonic_ns: u64) -> Option<u64> {
+        self.released_monotonic_ns
+            .map(|release| monotonic_ns.saturating_sub(release))
     }
 }
 
@@ -70,11 +75,13 @@ pub struct ItemSelection {
 }
 
 impl ItemSelection {
-    pub fn new(selected: bool, click: Option<ItemClick>, now: u64) -> Self {
+    pub fn new(selected: bool, click: Option<ItemClick>, monotonic_ns: u64) -> Self {
         let progress = click.filter(|click| !click.instant).map_or(1.0, |click| {
-            click.release.map_or(0.0, |start| {
-                (now.saturating_sub(start) as f32 / ItemClick::RELEASE_NS as f32).min(1.0)
-            })
+            click
+                .release_elapsed_ns(monotonic_ns)
+                .map_or(0.0, |elapsed_ns| {
+                    (elapsed_ns as f32 / ItemClick::RELEASE_NS as f32).min(1.0)
+                })
         });
         let eased = 1.0 - (1.0 - progress).powi(2);
 

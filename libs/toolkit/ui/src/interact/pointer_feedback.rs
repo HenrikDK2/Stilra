@@ -1,4 +1,4 @@
-const DURATION_NS: u64 = 80_000_000;
+const TINT_DURATION_NS: u64 = 80_000_000;
 
 /// Hit result for one interactive surface. Enabled actions carry the same ID
 /// through activation and paint. Other hits keep their purpose-specific cursor.
@@ -45,27 +45,30 @@ impl<K: Copy> PointerHit<K> {
 #[derive(Clone, Copy)]
 struct Tint<K> {
     key: K,
-    start: u64,
+    start_monotonic_ns: u64,
     from: f32,
     to: f32,
 }
 
 impl<K> Tint<K> {
-    fn amount(self, now: u64) -> f32
+    fn amount(self, monotonic_ns: u64) -> f32
     where
         K: Copy,
     {
-        let progress = now.saturating_sub(self.start).min(DURATION_NS) as f32 / DURATION_NS as f32;
+        let elapsed_ns = monotonic_ns.saturating_sub(self.start_monotonic_ns);
+        let progress = elapsed_ns.min(TINT_DURATION_NS) as f32 / TINT_DURATION_NS as f32;
         progress.mul_add(self.to - self.from, self.from)
     }
 
-    fn moving(&self, now: u64) -> bool {
-        self.from != self.to && now < self.start.saturating_add(DURATION_NS)
+    fn moving(&self, monotonic_ns: u64) -> bool {
+        let deadline_ns = self.start_monotonic_ns.saturating_add(TINT_DURATION_NS);
+
+        self.from != self.to && monotonic_ns < deadline_ns
     }
 }
 
 /// Hover and press tint for the current button and the last button the pointer left.
-/// Use a monotonic clock and schedule another frame only while a tint is moving.
+/// Pass monotonic nanoseconds and schedule another frame only while a tint is moving.
 /// ```
 /// let mut feedback = stilra_ui::interact::PointerFeedback::default();
 /// feedback.update(Some(4), false, 1);
@@ -96,7 +99,12 @@ impl<K: Copy + Eq> PointerFeedback<K> {
 
     /// Resolve a primary button event against the same enabled hit used for paint.
     /// Activation occurs on release only while the original press is still live.
-    pub fn button(&mut self, hit: PointerHit<K>, pressed: bool, now: u64) -> (bool, Option<K>) {
+    pub fn button(
+        &mut self,
+        hit: PointerHit<K>,
+        pressed: bool,
+        monotonic_ns: u64,
+    ) -> (bool, Option<K>) {
         let target = hit.action();
 
         let activated = if pressed {
@@ -106,7 +114,7 @@ impl<K: Copy + Eq> PointerFeedback<K> {
             self.take_press().filter(|key| Some(*key) == target)
         };
 
-        (self.track(target, now), activated)
+        (self.track(target, monotonic_ns), activated)
     }
 
     /// Begin a press on an enabled target.
@@ -120,13 +128,13 @@ impl<K: Copy + Eq> PointerFeedback<K> {
     }
 
     /// Cancel an action once the pointer leaves its enabled hit area.
-    pub fn track(&mut self, target: Option<K>, now: u64) -> bool {
+    pub fn track(&mut self, target: Option<K>, monotonic_ns: u64) -> bool {
         self.pressed = self.pressed.filter(|key| Some(*key) == target);
-        self.update(target, self.pressed.is_some(), now)
+        self.update(target, self.pressed.is_some(), monotonic_ns)
     }
 
     /// Pass only enabled buttons. An empty target starts the exit transition.
-    pub fn update(&mut self, target: Option<K>, pressed: bool, now: u64) -> bool {
+    pub fn update(&mut self, target: Option<K>, pressed: bool, monotonic_ns: u64) -> bool {
         let strength = if pressed { 1.0 } else { 0.65 };
         let key = self.current.map(|tint| tint.key);
 
@@ -136,8 +144,8 @@ impl<K: Copy + Eq> PointerFeedback<K> {
 
         let next = target.map(|key| Tint {
             key,
-            start: now,
-            from: self.amount(key, now),
+            start_monotonic_ns: monotonic_ns,
+            from: self.amount(key, monotonic_ns),
             to: strength,
         });
 
@@ -145,8 +153,8 @@ impl<K: Copy + Eq> PointerFeedback<K> {
             && let Some(tint) = self.current
         {
             self.previous = Some(Tint {
-                start: now,
-                from: tint.amount(now),
+                start_monotonic_ns: monotonic_ns,
+                from: tint.amount(monotonic_ns),
                 to: 0.0,
                 ..tint
             });
@@ -157,18 +165,18 @@ impl<K: Copy + Eq> PointerFeedback<K> {
         true
     }
 
-    pub fn amount(&self, key: K, now: u64) -> f32 {
+    pub fn amount(&self, key: K, monotonic_ns: u64) -> f32 {
         [self.current, self.previous]
             .into_iter()
             .flatten()
             .find(|tint| tint.key == key)
-            .map_or(0.0, |tint| tint.amount(now))
+            .map_or(0.0, |tint| tint.amount(monotonic_ns))
     }
 
-    pub fn moving(&self, now: u64, includes: impl Fn(K) -> bool) -> bool {
+    pub fn moving(&self, monotonic_ns: u64, includes: impl Fn(K) -> bool) -> bool {
         [self.current, self.previous]
             .into_iter()
             .flatten()
-            .any(|tint| includes(tint.key) && tint.moving(now))
+            .any(|tint| includes(tint.key) && tint.moving(monotonic_ns))
     }
 }

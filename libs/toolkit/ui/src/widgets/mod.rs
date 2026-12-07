@@ -109,5 +109,5 @@ pub use tooltip::Tooltip;
 pub use views::{ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_headers};
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
 #[cfg(feature = "icons")]
-pub use window_previews::WindowPreviews;
+pub use window_previews::{PreviewAction, WindowPreviews};
 pub use workspace_preview::WorkspacePreview;

@@ -13,6 +13,27 @@ use crate::Rect;
 
 static NEXT_PASTE: AtomicU64 = AtomicU64::new(1);
 
+/// Direction along the text, from its start toward its end or vice versa.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EditDirection {
+    Backward,
+    Forward,
+}
+
+/// Distance of a single caret move or deletion.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EditUnit {
+    Character,
+    Word,
+}
+
+/// What a caret move does to the selection anchor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EditSelection {
+    Collapse,
+    Extend,
+}
+
 /// UTF-8 backing storage for a text field. Credentials use erasable storage.
 ///
 /// ```
@@ -106,7 +127,7 @@ impl<B: TextStorage> TextEdit<B> {
 
     /// Run a consuming storage operation and reset the editor positions.
     pub fn consume<R>(&mut self, use_value: impl FnOnce(&mut B) -> R) -> R {
-        self.move_to(0, false);
+        self.move_to(0, EditSelection::Collapse);
         self.scroll.set(0);
 
         use_value(&mut self.value)
@@ -164,23 +185,31 @@ impl<B: TextStorage> TextEdit<B> {
     }
 
     pub fn home(&mut self) {
-        self.move_to(0, false);
+        self.move_to(0, EditSelection::Collapse);
     }
 
     pub fn end(&mut self) {
-        self.move_to(self.value().len(), false);
+        self.move_to(self.value().len(), EditSelection::Collapse);
     }
 
     pub fn left(&mut self) {
-        self.arrow(false, false, false);
+        self.move_caret(
+            EditDirection::Backward,
+            EditUnit::Character,
+            EditSelection::Collapse,
+        );
     }
 
     pub fn right(&mut self) {
-        self.arrow(true, false, false);
+        self.move_caret(
+            EditDirection::Forward,
+            EditUnit::Character,
+            EditSelection::Collapse,
+        );
     }
 
     pub fn backspace(&mut self) {
-        self.delete(false, false);
+        self.delete_toward(EditDirection::Backward, EditUnit::Character);
     }
 
     pub fn insert(&mut self, character: char) {
@@ -194,72 +223,78 @@ impl<B: TextStorage> TextEdit<B> {
         let changed = self.value.replace_text(selection, value);
 
         if changed {
-            self.move_to(cursor, false);
+            self.move_to(cursor, EditSelection::Collapse);
         }
 
         changed
     }
 
     pub fn boundary(&mut self, end: bool, extend: bool) {
-        self.move_to(if end { self.value().len() } else { 0 }, extend);
+        self.move_to_edge(EditDirection::from(end), EditSelection::from(extend));
     }
 
-    fn select_word(&mut self, position: usize) {
-        let word = |character: char| character.is_alphanumeric() || character == '_';
-        let class = self.value()[position..]
-            .chars()
-            .next()
-            .or_else(|| self.value()[..position].chars().next_back())
-            .is_some_and(word);
-        let left: usize = self.value()[..position]
-            .chars()
-            .rev()
-            .take_while(|character| word(*character) == class)
-            .map(char::len_utf8)
-            .sum();
-        let right: usize = self.value()[position..]
-            .chars()
-            .take_while(|character| word(*character) == class)
-            .map(char::len_utf8)
-            .sum();
-        self.anchor = position - left;
-        self.cursor = position + right;
+    pub fn move_to_edge(&mut self, direction: EditDirection, selection: EditSelection) {
+        let edge = match direction {
+            EditDirection::Backward => 0,
+            EditDirection::Forward => self.value().len(),
+        };
+
+        self.move_to(edge, selection);
     }
 
     pub fn arrow(&mut self, forward: bool, word: bool, extend: bool) {
+        self.move_caret(forward.into(), word.into(), extend.into());
+    }
+
+    /// Move by one character or word, optionally retaining the anchor.
+    /// ```
+    /// use stilra_ui::{EditDirection, EditSelection, EditUnit, TextEdit};
+    /// let mut edit = TextEdit::new("one café".into(), 0);
+    /// edit.move_to_edge(EditDirection::Forward, EditSelection::Collapse);
+    /// edit.move_caret(EditDirection::Backward, EditUnit::Word, EditSelection::Extend);
+    /// assert_eq!(&edit.value()[edit.selection()], "café");
+    /// ```
+    pub fn move_caret(&mut self, direction: EditDirection, unit: EditUnit, anchor: EditSelection) {
         let selection = self.selection();
 
-        let position = if !extend && !word && !selection.is_empty() {
-            if forward {
-                selection.end
-            } else {
-                selection.start
+        let position = if anchor == EditSelection::Collapse
+            && unit == EditUnit::Character
+            && !selection.is_empty()
+        {
+            match direction {
+                EditDirection::Backward => selection.start,
+                EditDirection::Forward => selection.end,
             }
-        } else if word {
-            self.word_boundary(forward)
         } else {
-            self.character_boundary(forward)
+            match unit {
+                EditUnit::Character => self.character_boundary(direction),
+                EditUnit::Word => self.word_boundary(direction),
+            }
         };
-        self.move_to(position, extend);
+        self.move_to(position, anchor);
     }
 
     pub fn delete(&mut self, forward: bool, word: bool) {
+        self.delete_toward(forward.into(), word.into());
+    }
+
+    pub fn delete_toward(&mut self, direction: EditDirection, unit: EditUnit) {
         if self.selection().is_empty() {
-            self.arrow(forward, word, true);
+            self.move_caret(direction, unit, EditSelection::Extend);
         }
 
         self.replace("");
     }
 
     /// Start a fresh blink cycle after focus or editing input.
-    pub fn restart_caret(&mut self, now: u64) {
+    pub fn restart_caret(&mut self, monotonic_ns: u64) {
         self.paste = None;
-        self.caret.restart(now);
+        self.caret.restart(monotonic_ns);
     }
 
-    /// Return the next monotonic deadline and damage if visibility changed.
-    pub fn advance_caret(&mut self, now: u64, time_scale: u32) -> (Option<u64>, Option<Rect>) {
-        self.caret.advance(now, time_scale)
+    /// Return the next monotonic deadline in nanoseconds and damage if visibility changed.
+    pub fn advance_caret(&mut self, monotonic_ns: u64, scale: u32) -> (Option<u64>, Option<Rect>) {
+        self.caret.advance(monotonic_ns, scale)
     }
 
     pub fn stop_caret(&mut self) {
@@ -275,17 +310,17 @@ impl<B: TextStorage> TextEdit<B> {
         self.cursor
     }
 
-    fn move_to(&mut self, position: usize, extend: bool) {
+    fn move_to(&mut self, position: usize, selection: EditSelection) {
         self.paste = None;
         self.cursor = position;
 
-        if !extend {
+        if selection == EditSelection::Collapse {
             self.anchor = position;
         }
     }
 
-    fn character_boundary(&self, forward: bool) -> usize {
-        if forward {
+    fn character_boundary(&self, direction: EditDirection) -> usize {
+        if direction == EditDirection::Forward {
             self.cursor
                 + self.value()[self.cursor..]
                     .chars()
@@ -299,11 +334,11 @@ impl<B: TextStorage> TextEdit<B> {
         }
     }
 
-    fn word_boundary(&self, forward: bool) -> usize {
+    fn word_boundary(&self, direction: EditDirection) -> usize {
         let word = |character: char| character.is_alphanumeric() || character == '_';
         let bytes = |character: char| character.len_utf8();
 
-        if forward {
+        if direction == EditDirection::Forward {
             let tail = &self.value()[self.cursor..];
             let skip: usize = tail
                 .chars()
@@ -332,5 +367,27 @@ impl<B: TextStorage> TextEdit<B> {
                 .sum();
             self.cursor - skip - length
         }
+    }
+}
+
+impl From<bool> for EditDirection {
+    fn from(forward: bool) -> Self {
+        if forward {
+            Self::Forward
+        } else {
+            Self::Backward
+        }
+    }
+}
+
+impl From<bool> for EditUnit {
+    fn from(word: bool) -> Self {
+        if word { Self::Word } else { Self::Character }
+    }
+}
+
+impl From<bool> for EditSelection {
+    fn from(extend: bool) -> Self {
+        if extend { Self::Extend } else { Self::Collapse }
     }
 }
