@@ -180,7 +180,8 @@ checks the SHM path without readback.
 writable build mount before starting the desktop.
 
 `launcher` opens Seek with stock Super+Space, including after loading the old
-generated Look launcher stanza, and with a custom Alt+Space binding.
+generated Look launcher stanza, and with a custom Alt+Space binding. It also
+checks the query field sits a quarter down the output at scales 1, 1.15 and 2.
 It checks top placement, side clearance and keyboard dismissal on small and
 wide fractional-scale outputs. It opens Documents/Stilra and game folders from
 the default and a configured Steam library through the XDG folder handler,

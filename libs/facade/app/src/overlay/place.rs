@@ -1,0 +1,151 @@
+//! Top-anchored layer dialogs placed a fraction of the way down their output.
+//!
+//! The surface starts anchored to every edge so its first configure reports the
+//! output's logical size. The configure handler then anchors it to the top with
+//! the computed margin before any buffer is attached. Output or scale changes
+//! repeat the measurement.
+
+use super::Overlay;
+use stilra_wlclient::{
+    LayerSurface, Scale, Size,
+    layer::{Anchor, KeyboardInteractivity, Layer, ZwlrLayerShellV1},
+    wayland_client::{QueueHandle, protocol::wl_compositor::WlCompositor},
+};
+
+/// Gap kept between the dialog and the bottom edge and the sides.
+const CLEARANCE: i32 = 16;
+
+/// Dialog placement request.
+pub(super) struct TopPlacement<'a> {
+    pub name: &'a str,
+    pub size: Size,
+    pub fraction: f64,
+    /// Top margin used when the compositor reports no output height.
+    pub fallback: i32,
+}
+
+/// Placement progress of a live surface.
+pub(super) struct Placed {
+    size: Size,
+    fraction: f64,
+    fallback: i32,
+    /// Waiting for a fullscreen configure to learn the output size.
+    measuring: bool,
+    /// Measuring again: a configure still in flight can carry the dialog size.
+    remeasured: bool,
+    /// Surface scale when the margin was last computed.
+    scale: Option<Scale>,
+}
+
+/// Margin from the top edge: `fraction` of `height`, kept fully on screen.
+fn top_margin(height: u32, dialog: u32, fraction: f64) -> i32 {
+    let room = i64::from(height) - i64::from(dialog) - i64::from(CLEARANCE);
+    let top = (f64::from(height) * fraction).round() as i64;
+
+    top.clamp(0, room.max(0)) as i32
+}
+
+impl Overlay {
+    /// Create the fullscreen surface that measures the output before placement.
+    pub(super) fn place_top(
+        &mut self,
+        place: TopPlacement<'_>,
+        (compositor, shell): (&WlCompositor, &ZwlrLayerShellV1),
+        queue: &QueueHandle<Self>,
+    ) -> LayerSurface {
+        self.placed = Some(Placed {
+            size: place.size,
+            fraction: place.fraction,
+            fallback: place.fallback,
+            measuring: true,
+            remeasured: false,
+            scale: None,
+        });
+
+        LayerSurface::builder(Layer::Overlay)
+            .namespace(place.name)
+            .exclusive_zone(-1)
+            .keyboard(KeyboardInteractivity::Exclusive)
+            .anchor(Anchor::all())
+            .build(compositor, shell, queue, ())
+    }
+
+    /// Consume a configure that reports the measured output size.
+    pub(super) fn measured(&mut self, output: Size) -> bool {
+        let Some(placed) = self.placed.as_mut().filter(|placed| placed.measuring) else {
+            return false;
+        };
+
+        if placed.remeasured && output.height == placed.size.height {
+            return true;
+        }
+
+        let Some(view) = &mut self.view else {
+            return false;
+        };
+
+        let Some(layer) = view.layer() else {
+            return false;
+        };
+
+        let top = if output.height > 0 {
+            top_margin(output.height, placed.size.height, placed.fraction)
+        } else {
+            placed.fallback
+        };
+        let role = layer.role();
+        role.set_anchor(Anchor::Top | Anchor::Left | Anchor::Right);
+        role.set_size(placed.size.width, placed.size.height);
+        role.set_margin(top, CLEARANCE, 0, CLEARANCE);
+        layer.surface().commit();
+        placed.measuring = false;
+        placed.scale = Some(view.scale());
+        // An unmapped layer gets no second configure, so apply the size the
+        // compositor will grant: the dialog, narrowed by the side clearance.
+        let room = output.width.saturating_sub(2 * CLEARANCE as u32);
+        view.configure(Size::new(
+            placed.size.width.min(room.max(1)),
+            placed.size.height,
+        ));
+
+        true
+    }
+
+    /// Measure again after the output's size or scale changed.
+    pub(super) fn remeasure(&mut self) {
+        let Some(placed) = self.placed.as_mut().filter(|placed| !placed.measuring) else {
+            return;
+        };
+
+        // An unmapped layer gets no configure, so wait until a frame was painted.
+        let Some(layer) = self
+            .view
+            .as_ref()
+            .filter(|view| !view.pending() && !view.size().is_empty())
+            .and_then(|view| view.layer())
+        else {
+            return;
+        };
+
+        let role = layer.role();
+        role.set_anchor(Anchor::all());
+        role.set_size(0, 0);
+        role.set_margin(0, 0, 0, 0);
+        layer.surface().commit();
+        placed.measuring = true;
+        placed.remeasured = true;
+    }
+
+    /// Measure again when the surface scale differs from the one placement used.
+    pub(super) fn remeasure_if_scaled(&mut self) {
+        let scale = self.view.as_ref().map(|view| view.scale());
+
+        if self
+            .placed
+            .as_ref()
+            .is_some_and(|placed| placed.scale != scale)
+        {
+            self.remeasure();
+        }
+    }
+}

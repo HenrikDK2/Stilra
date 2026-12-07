@@ -4,6 +4,7 @@ use crate::{
     ui::{TextEdit, TextStorage},
 };
 
+use super::place::TopPlacement;
 use stilra_ui::interact::{PointerFeedback, PointerHit};
 
 mod entrypoints;
@@ -52,6 +53,7 @@ impl Overlay {
             size: None,
             window: None,
             top_inset: None,
+            top_fraction: None,
         }
     }
 
@@ -83,6 +85,7 @@ pub struct Menu<'a> {
     size: Option<Size>,
     window: Option<(&'a str, stilra_ui::Rect)>,
     top_inset: Option<i32>,
+    top_fraction: Option<f64>,
 }
 
 impl<'a> Menu<'a> {
@@ -94,6 +97,20 @@ impl<'a> Menu<'a> {
     /// ```
     pub fn top_inset(mut self, pixels: i32) -> Self {
         self.top_inset = Some(pixels);
+        self
+    }
+
+    /// Place a layer dialog so its top sits `fraction` of the output's logical
+    /// height down, clamped to keep the whole dialog on screen. Side clearance
+    /// matches [`Menu::top_inset`], which also sets the fallback when the output
+    /// height cannot be measured. The margin follows output size and scale changes.
+    ///
+    /// ```
+    /// use stilra_app::{Size, overlay::Overlay};
+    /// let search = Overlay::dialog("search", Size::new(560, 272)).top_fraction(0.25);
+    /// ```
+    pub fn top_fraction(mut self, fraction: f64) -> Self {
+        self.top_fraction = Some(fraction.clamp(0.0, 1.0));
         self
     }
 
@@ -149,6 +166,12 @@ impl<'a> Menu<'a> {
                 title,
                 dialog: WindowDialog { size, drag },
             },
+            (Some(size), None) if self.top_fraction.is_some() => Role::Proportional(TopPlacement {
+                name: self.name,
+                size,
+                fraction: self.top_fraction.unwrap_or_default(),
+                fallback: self.top_inset.unwrap_or(72),
+            }),
             (Some(size), None) => {
                 let mut role = role.size(size);
 
