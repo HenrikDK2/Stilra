@@ -75,7 +75,9 @@ def check_screenshot(shot, *, wallpaper=False):
         offset = (120 * width + 120) * 3
         assert pixels[offset : offset + 3] == bytes((34, 96, 142))
 
-    png.unlink()
+    assert png.stat().st_mode & 0o777 == 0o600
+
+    return png
 
 
 def prepare_activation(root, env):
@@ -203,10 +205,14 @@ def portal(desktop):
             result = worker.submit(screenshot_request, bus)
             mapped()
             desktop.key("Tab", "Return")
-            check_screenshot(result.result())
+            first = check_screenshot(result.result())
+            original = first.read_bytes()
 
         desktop.step("repeat the screenshot using the remembered app grant")
-        check_screenshot(screenshot_request(bus), wallpaper=True)
+        second = check_screenshot(screenshot_request(bus), wallpaper=True)
+        assert first != second and first.read_bytes() == original
+        first.unlink()
+        second.unlink()
         desktop.step("pick a color from the wallpaper")
         point = (120, 120)
         frame = desktop.until_frame(lambda frame: frame.pixel(*point) == (34, 96, 142))

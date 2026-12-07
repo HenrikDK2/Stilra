@@ -6,7 +6,7 @@ use stilra_os::AtomicWrite;
 use stilra_time::LocalTime;
 
 use std::{
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -28,26 +28,26 @@ pub(super) fn encode(image: &Image) -> io::Result<Vec<u8>> {
 
 /// Writes the PNG `bytes` as a new file in `folder`.
 pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
-    let path = free_name(folder, &LocalTime::now());
+    let stem = format!("Screenshot from {}", LocalTime::now().file_stamp());
+    let mut path = folder.join(format!("{stem}.png"));
+    AtomicWrite::private(&path).without_sync().publish(
+        |file| file.write_all(bytes),
+        |temporary, _| {
+            for number in 2.. {
+                match stilra_sys::rename::exclusive(temporary, &path) {
+                    Ok(()) => return Ok(()),
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        path = folder.join(format!("{stem} ({number}).png"));
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
 
-    AtomicWrite::new(&path).without_sync().write(bytes)?;
+            unreachable!()
+        },
+    )?;
 
     Ok(path)
-}
-
-/// A file name in `folder` that does not exist yet.
-fn free_name(folder: &Path, time: &LocalTime) -> PathBuf {
-    let stem = format!("Screenshot from {}", time.file_stamp());
-    let first = folder.join(format!("{stem}.png"));
-
-    if !first.exists() {
-        return first;
-    }
-
-    (2..)
-        .map(|number| folder.join(format!("{stem} ({number}).png")))
-        .find(|path| !path.exists())
-        .expect("unbounded range")
 }
 
 /// `file://` URI of `path`, percent-encoding everything but unreserved
