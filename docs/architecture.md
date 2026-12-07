@@ -118,6 +118,7 @@ libs/                shared libraries
       src/widgets/settings_popover.rs  compact settings rows with an anchored dropdown, switch and destination
       src/widgets/settings_tile.rs  regular and wide dashboard settings tiles with optional expanders
       src/widgets/slider.rs  horizontal level bars, settings slider controls and input geometry
+      src/widgets/status_chip.rs  live-status chip with a dot, label and count badge
     color/           lib `stilra-color`: pure color model and transforms (HDR/SDR)
   services/
     desktop/         lib `stilra-desktop`: key-file parser (`ini`), `.desktop` entries (localized Name, NoDisplay, Exec field codes, StartupWMClass), `Applications` (app ID lookup, menu, MIME handlers), `AppGroups` (bookmark and window grouping, detached launches), `wayland_sessions` (installed session entries), `MimeGlobs` (globs2), `Launch` + `Children` (clean-env spawn, optional setsid and activation token, captured app output, reaping)

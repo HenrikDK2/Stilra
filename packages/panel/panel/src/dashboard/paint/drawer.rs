@@ -4,7 +4,7 @@ use crate::{Content, drawer::Layout, popup::Control, providers::Indicator};
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::State,
-    widgets::{SettingsTile, Slider},
+    widgets::{Badge, SettingsTile, Slider},
 };
 
 #[path = "drawer/header.rs"]
@@ -101,21 +101,11 @@ impl Painter<'_> {
         let low = level < 15 && !charging;
         let color = if low { theme.danger } else { theme.text1 };
 
-        self.round(pill, pill.height / 2, theme.card, 0);
-
-        let glyph = Rect::new(pill.x + 10, pill.y, 20, pill.height);
-        let icon = IconKind::Battery { level, charging };
-
-        self.icon(180, icon, glyph, 16, color);
-
-        let text = Rect::new(pill.x + 34, pill.y, pill.width - 40, pill.height);
-
-        self.brush(&mut content.text, theme).label_left(
-            &format!("{level} %"),
-            Style::Title,
-            text,
-            color,
-        );
+        Badge::new(pill, &format!("{level} %"))
+            .style(Style::Title)
+            .tint(theme.card, color)
+            .leading_icon(IconKind::Battery { level, charging }, 180)
+            .paint(&mut self.brush(&mut content.text, theme));
     }
 
     fn tile(&mut self, content: &mut Content, row: Row) {

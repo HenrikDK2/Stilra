@@ -4,7 +4,7 @@ use stilra_color::Rgba;
 use stilra_ui::{
     Text, Theme,
     interact::Interact,
-    widgets::{Badge, Button},
+    widgets::{Button, StatusChip},
 };
 
 impl Painter<'_> {
@@ -21,23 +21,9 @@ impl Painter<'_> {
             return;
         };
 
-        let rect = widget.rect;
-        let dot = Rect::new(rect.x + rect.width / 2 - 5, rect.y + 9, 10, 10);
-        self.round(dot, 5, theme.on_rec, 0);
-
-        let caption = Rect::new(rect.x, rect.y + 24, rect.width, 14);
-        self.ui
-            .label(text, "LIVE", Style::Date, caption, theme.on_rec);
-
-        let size = 15;
-        let badge = Rect::new(rect.x + rect.width - size - 3, rect.y + 2, size, size);
-        Badge::new(badge, &count.to_string())
-            .style(Style::Date)
+        StatusChip::new(widget.rect, "LIVE", count)
+            .expanded(open)
             .paint(&mut self.brush(text, theme));
-
-        if open {
-            self.round(rect, 16, theme.on_rec, 1);
-        }
     }
 
     /// Sharing popover page inside `body`: rules, texts, then buttons.

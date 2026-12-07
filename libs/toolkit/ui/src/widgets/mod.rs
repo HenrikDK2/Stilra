@@ -46,6 +46,7 @@ mod settings_group;
 mod settings_popover;
 mod settings_tile;
 mod slider;
+mod status_chip;
 mod text_field;
 #[cfg(feature = "timed")]
 mod timed_indicator;
@@ -82,6 +83,7 @@ pub use settings_group::SettingsGroup;
 pub use settings_popover::SettingsPopover;
 pub use settings_tile::SettingsTile;
 pub use slider::Slider;
+pub use status_chip::StatusChip;
 pub use text_field::TextField;
 #[cfg(feature = "timed")]
 pub use timed_indicator::TimedIndicator;

@@ -1,4 +1,4 @@
-use crate::{Brush, Rect, Rgba, text::Style};
+use crate::{Brush, IconKind, Rect, Rgba, text::Style};
 
 /// A compact status label, count or fallback initial.
 ///
@@ -16,6 +16,7 @@ pub struct Badge<'a> {
     ink: Option<Rgba>,
     surface: Surface,
     caption: bool,
+    leading: Option<(IconKind, usize)>,
 }
 
 #[derive(Clone, Copy)]
@@ -37,6 +38,7 @@ impl<'a> Badge<'a> {
             ink: None,
             surface: Surface::Theme,
             caption: false,
+            leading: None,
         }
     }
 
@@ -85,6 +87,13 @@ impl<'a> Badge<'a> {
         self
     }
 
+    /// Add a leading status glyph and left-align the label.
+    pub fn leading_icon(mut self, icon: IconKind, slot: usize) -> Self {
+        self.leading = Some((icon, slot));
+
+        self
+    }
+
     pub fn paint(self, brush: &mut Brush) {
         let theme = brush.theme;
         let area = self.area;
@@ -104,7 +113,13 @@ impl<'a> Badge<'a> {
             _ => theme.ink,
         });
 
-        if self.caption {
+        if let Some((icon, slot)) = self.leading {
+            let glyph = Rect::new(area.x + 10, area.y, 20, area.height);
+            let label = Rect::new(area.x + 34, area.y, area.width - 40, area.height);
+
+            brush.painter.glyph(slot, icon, glyph, 16, ink);
+            brush.label_left(self.text, self.style, label, ink);
+        } else if self.caption {
             brush.caption(self.text, self.style, area, ink);
         } else {
             brush.label(self.text, self.style, area, ink);
