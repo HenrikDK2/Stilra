@@ -32,6 +32,7 @@ from window_retile import retile_outline
 from window_tiling import (
     FOOT,
     FOOT_MAP,
+    carry_workspace_move,
     client,
     normal_default,
     tile_gaps,
@@ -266,6 +267,7 @@ gestures {
             outline(desktop, "restoring layout did not restore foot", lambda box: box == tiled)
             workspace_cycle(desktop)
             workspace_switch_geometry(desktop, tiled)
+            carry_workspace_move(desktop)
             outline(desktop, "closing second foot did not restore tile", lambda box: box == tiled)
             move_and_resize(desktop, tiled)
             desktop.step("float and retile foot by changing workspace mode")

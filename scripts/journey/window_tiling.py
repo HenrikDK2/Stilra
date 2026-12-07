@@ -183,6 +183,58 @@ def workspace_switch_geometry(desktop, tiled):
                 desktop.until_frame(switched, trigger=lambda: desktop.key(key))
 
 
+def carry_workspace_move(desktop):
+    with ExitStack() as stack:
+        desktop.key("Super+5")
+        stack.callback(desktop.key, "Super+1")
+        gtk = [
+            "env",
+            "GDK_BACKEND=wayland",
+            "GSK_RENDERER=cairo",
+            "GTK_A11Y=none",
+            "journey-minimize",
+        ]
+        client(stack, desktop, gtk, rb"(?i:minimize)")
+
+        for modifier, source, target in ((False, 5, 6), (True, 6, 7)):
+            path = "Super+left" if modifier else "GTK title bar"
+            desktop.step(f"carry a {path} move across workspaces and release")
+            bounds = outline(desktop, "GTK window did not appear before its move")
+            x = (bounds[0] + bounds[2]) // 2
+            y = (bounds[1] + bounds[3]) // 2 if modifier else bounds[1] + 24
+
+            with held_drag(desktop, "left", (x, y), modifier=modifier) as send:
+                send(f"move {x + 42} {y + 28}")
+                before = outline(
+                    desktop,
+                    f"{path} did not move GTK",
+                    lambda box: box != bounds and box[2] - box[0] < 1300,
+                )
+                desktop.key(f"Super+{target}")
+                send(f"move {x + 66} {y + 42}")
+                moved = (before[0] + 24, before[1] + 14, before[2] + 24, before[3] + 14)
+                outline(
+                    desktop,
+                    f"{path} lost its offset or grab during switch",
+                    lambda box: box == moved,
+                )
+
+            desktop.pointer(f"move {x + 97} {y + 66}")
+
+            with deadline(f"{path} left a copy on the source workspace"):
+                desktop.until_frame(
+                    lambda frame: focused_bounds(frame) is None,
+                    trigger=lambda: desktop.key(f"Super+{source}"),
+                )
+
+            outline(
+                desktop,
+                f"{path} kept moving after button release",
+                lambda box: box == moved,
+                trigger=lambda: desktop.key(f"Super+{target}"),
+            )
+
+
 def tile_zones(desktop, baseline):
     desktop.key("Super+2")
 

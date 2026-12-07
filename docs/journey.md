@@ -27,6 +27,8 @@ capture. Software rendering reports GPU evidence as unavailable.
 checks that recent keys replace older keys, dispatch spans survive that wrap,
 and compositor residency stays flat across two dumps.
 It also clicks a minimized GTK tile after another dock tile disappears under a stationary pointer.
+It carries GTK across workspaces by its title bar and by Super+left, checking
+pointer offset during the move and fixed window geometry after release.
 
 `wallpaper` checks pixels across a fractional-scale 60 Hz output and the primary output
 after enabling the secondary, then checks the primary again after disabling it.
@@ -260,6 +262,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/vulkan-upload-region` | windows |
 | `bug/wallpaper-fill` | wallpaper |
 | `bug/workspace-switch-motion` | windows |
+| `window/workspace-carry` | windows |
 | `config/animations` | windows |
 | `config/app` | windows |
 | `config/files` | files-trash |

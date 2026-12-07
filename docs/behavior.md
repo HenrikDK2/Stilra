@@ -187,6 +187,7 @@ Set `STILRA_PROFILE=1` before starting the session to enable recording from star
 - `Mod+Left button` drag on any window: it becomes floating if tiled and follows the pointer.
 - `Mod+Right button` drag: resize from the corner nearest the pointer; a tiled window becomes floating first.
 - Client title bars (client-side decorations): `xdg_toplevel.move` and `.resize` requests do the same as the Mod drags, so dragging a title bar floats and moves the window. `set_maximized` returns it to tiling; `unset_maximized` floats it. X11 `_NET_WM_MOVERESIZE` maps the same way.
+- Switching workspaces during a left-button move carries the held window onto the destination. The pointer offset and grab stay in effect until button release. If the destination is on another output, the two outputs swap workspaces so the held window stays under the pointer.
 - Size on first float: the client's preferred size (configure 0x0), centered under the pointer for a drag, on the output for `Mod+T`. Later floats restore the last floating geometry.
 - Back to tiling: the window returns to its previous slot if it still exists, else the last slot.
 - While moving a floating window with the left button, press Shift to toggle the placement preview. Releasing Shift leaves it on. Press the key again or press Escape to turn it off and continue moving. Release the button with the preview on to tile at the highlighted slot with the retile animation. With the preview off, the window stays floating.
