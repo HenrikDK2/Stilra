@@ -3,6 +3,7 @@
 from itertools import groupby
 from pathlib import Path
 
+from directory_events import DirectoryEvents, OPEN
 from visuals import deadline
 
 
@@ -85,14 +86,21 @@ def masks_of(frame, groups):
     ]
 
 
-def exercise(desktop, header_y):
+def exercise(desktop, header_y, approach, show):
     area = (104, header_y + 7, 250, 22)
     directory = Path(desktop.env["WM_TEST_PANEL_PROC"])
 
     with deadline("the dashboard did not render the requested CPU and RAM readings"):
-        # The first memory result marks receipt of the CPU baseline sample.
-        visible(desktop, area, (4, 1, 3))
-        cpu(directory, 9, 191)
+        # A dashboard that starts reading only after the click will see the
+        # same counters twice. Prime while closed, then open with new counters.
+        with DirectoryEvents(directory, OPEN) as events:
+            approach()
+            names = events.names()
+            assert next(names) == b"stat"
+            assert next(names) == b"meminfo"
+            cpu(directory, 9, 191)
+            show()
+
         original = visible(desktop, area, (4, 2, 3))
         original_groups = readings(original)
 
