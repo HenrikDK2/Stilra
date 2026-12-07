@@ -8,7 +8,7 @@ from contextlib import ExitStack, closing, contextmanager
 
 from apps import application
 from input_devices import EV_KEY, KEY_A, Fake
-from lock_policy import check_fingerprint, check_password_cursor, lock_command
+from lock_policy import check_fingerprint, check_password_cursor, helper_lifetime, lock_command
 from pointer_feedback import allow_cursor_capture, check_power_menu_feedback
 from session_io import log_lines
 from visuals import TIMEOUT_SCALE, deadline, first_map, wm_event
@@ -119,7 +119,8 @@ def lock(desktop):
     marker = desktop.home / "lock-drawn"
     marker.touch()
     protocol = desktop.home / "lock-protocol"
-    script, helper = lock_command(desktop, installed(desktop, "lock"), marker, protocol)
+    binary = installed(desktop, "lock")
+    script, helper = lock_command(desktop, binary, marker, protocol)
 
     with shim(desktop, "lock", script), ExitStack() as stack:
         lines = log_lines(marker, stack)
@@ -145,6 +146,7 @@ def lock(desktop):
             changed(desktop, CENTER, baseline, 55)
 
         check_fingerprint(desktop, lines, CENTER, baseline)
+        helper_lifetime(desktop, binary, helper, baseline, CENTER)
 
         desktop.step("idle lock and unlock")
 

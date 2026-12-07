@@ -80,14 +80,14 @@ fn run_helper(helper: Option<PathBuf>, user: &str, mut password: TextEdit<Creden
         return Verdict::Unavailable("PAM service or helper unavailable".into());
     };
 
-    let child = Command::new(&helper)
+    let mut command = Command::new(&helper);
+    command
         .args([SERVICE, user, "authenticate", "acct_mgmt"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
+        .stderr(Stdio::null());
 
-    let mut child = match child {
+    let mut child = match stilra_sys::inherit::spawn_bound(command) {
         Ok(child) => child,
         Err(error) => return Verdict::Unavailable(format!("{}: {error}", helper.display())),
     };

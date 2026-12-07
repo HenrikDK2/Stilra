@@ -94,11 +94,11 @@ impl OpenVpn {
             command.arg(format!("--hint={hint}"));
         }
 
-        let child = command
+        command
             .stdin(input)
             .stdout(Stdio::from(OwnedFd::from(writer)))
-            .stderr(Stdio::null())
-            .spawn()?;
+            .stderr(Stdio::null());
+        let child = stilra_sys::inherit::spawn_bound(command)?;
 
         Ok(Dialog {
             child,
