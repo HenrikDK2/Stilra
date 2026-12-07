@@ -155,8 +155,7 @@ impl<'a> Declaration<'a> {
     }
 
     pub(super) fn items(&self) -> ([(Choice<'static>, MenuItem<'static>); 16], usize) {
-        let blank = (Choice::None, MenuItem::Row(""));
-        let mut items = [blank; 16];
+        let mut items = [(Choice::None, MenuItem::Row("")); 16];
 
         let [trash, delete] = self.removal;
         let extract = matches!(
@@ -216,7 +215,7 @@ impl<'a> Declaration<'a> {
                     MenuItem::Toggle(Choice::Hidden.label(), self.hidden),
                 ),
                 Choice::SortMenu.submenu(),
-            ][..7 + usize::from(show_sort)],
+            ][..8 + usize::from(show_sort)],
             MenuKind::Folder => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
