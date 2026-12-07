@@ -53,6 +53,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
+- After the sessions active on 7 December close and their merge decisions settle, refresh README.md from shipped behavior on main. Keep setup, component choices and everyday use concise and readable; check documented commands and shortcuts, then run `just check-docs`.
+
 - Files sidebar 21be131f has no owner decision. Revised Files review must show Details column resizing first.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
