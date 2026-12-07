@@ -3,6 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod layout;
+
 use files_core::{Column, Sort};
 use files_ops::{
     compress::{ArchiveFormat, Levels},
@@ -72,10 +74,6 @@ impl Animations {
 }
 
 impl Settings {
-    pub fn sidebar_edge(&self) -> i32 {
-        self.sidebar_width.unwrap_or(super::sidebar::DEFAULT_WIDTH)
-    }
-
     pub fn load(path: &Path) -> Self {
         Self::parse(&stilra_config::read_to_string(path).unwrap_or_default())
     }
@@ -246,6 +244,10 @@ impl Settings {
             };
         }
 
+        if let Some(applied) = self.layout_setting(key, value) {
+            return applied;
+        }
+
         if key == "archiver" {
             let Some(arguments) = command(value).filter(|arguments| !arguments.is_empty()) else {
                 return false;
@@ -269,38 +271,6 @@ impl Settings {
             "translucent" => &mut self.translucent,
             "folders-first" => &mut self.sort.folders_first,
             "sort" => return self.sort(value),
-            "details-widths" => {
-                let Some(widths) = super::list::parse_widths(value) else {
-                    return false;
-                };
-
-                self.details_widths = Some(widths);
-                return true;
-            }
-            "double-click" => {
-                let Some(ms) = value
-                    .parse()
-                    .ok()
-                    .filter(|ms| super::click::RANGE_MS.contains(ms))
-                else {
-                    return false;
-                };
-
-                self.double_click_ms = ms;
-                return true;
-            }
-            "sidebar-width" => {
-                let Some(width) = value
-                    .parse()
-                    .ok()
-                    .filter(|width| super::sidebar::WIDTHS.contains(width))
-                else {
-                    return false;
-                };
-
-                self.sidebar_width = Some(width);
-                return true;
-            }
             "compress-format" => {
                 let Some(format) = ArchiveFormat::parse(value) else {
                     return false;
