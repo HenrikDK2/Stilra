@@ -673,6 +673,8 @@ The locker derives the login name from the process UID through the system accoun
 
 ## Polkit agent
 
+The optional package also installs `stilra-ssh-askpass`. Set OpenSSH's `SSH_ASKPASS` to its absolute path. It reads the prompt from the argument, masks passwords and key passphrases, and writes the submitted answer to standard output. Host key and permission confirmations offer Cancel and Confirm. Cancel or Escape exits unsuccessfully with no answer. The helper works independently of PolicyKit.
+
 wm starts `stilra-polkit` when installed. The agent finds its logind session and registers with the system PolicyKit authority. Without an authority it exits quietly. Each challenge opens a centered, keyboard-exclusive layer dialog sized for its fields, details and footer. The buffer rounds up at fractional output scales. Concurrent challenges wait in arrival order. The administrator control selects among local users accepted by the authority, including primary and supplementary group members. Details reveals the action ID and supplied metadata, including a command when available. A single account appears as a caption. Multiple accounts open a picker. The dialog shows authentication progress and reports failed attempts inline. Hidden answers show dots and echo-on answers show text.
 
 Only the distribution helper verifies credentials. Failed authentication starts a fresh helper, up to three attempts per challenge. Escape, Cancel, authority cancellation and session teardown discard the answer and stop the helper. Closing the last dialog releases the surface. The idle agent waits on descriptors. A clean session shutdown unregisters the agent. For VPN credentials, see [NetworkManager secret agent](#networkmanager-secret-agent).

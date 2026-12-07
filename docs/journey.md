@@ -206,6 +206,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bin/screenshot` | screenshot-region |
 | `bin/stilra-greeter` | greeter-choices |
 | `bin/stilra-polkit` | polkit |
+| `bin/stilra-ssh-askpass` | polkit |
 | `bin/stilra-profile` | terminal |
 | `bin/stilra-session` | greeter-login |
 | `bin/wallpaper` | wallpaper |

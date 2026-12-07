@@ -106,6 +106,41 @@ def complete_footer(frame, resting, baseline):
     return frame.crop(*margin).max_difference(baseline.crop(*margin)) <= 2
 
 
+def ssh_askpass(desktop, baseline):
+    desktop.step("answer detached SSH credential and confirmation requests")
+
+    for prompt, hint, keys, answer in (
+        ("Enter passphrase for key 'fixture':", "", ["Return"], b"fixture\n"),
+        ("fixture@host's password:", "", ["Return"], b"fixture\n"),
+        ("Are you sure you want to continue connecting (yes/no)?", "", ["Tab", "Return"], b"yes\n"),
+        ("Allow key use?", "confirm", ["Return"], b""),
+        ("Password:", "", ["Escape"], b""),
+    ):
+        with subprocess.Popen(
+            ["stilra-ssh-askpass", prompt],
+            env=desktop.env | {"SSH_ASKPASS_PROMPT": hint},
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            start_new_session=True,
+        ) as process:
+            try:
+                changed(desktop, CENTER, baseline)
+
+                if answer.startswith(b"fixture") or keys == ["Escape"]:
+                    desktop.text("fixture")
+
+                for key in keys:
+                    desktop.key(key)
+
+                assert process.communicate(timeout=10)[0] == answer
+                assert (process.returncode == 0) == bool(answer)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+
+            desktop.golden(CENTER, baseline, tolerance=2)
+
+
 def polkit(desktop):
     address = f"unix:path={desktop.home}/polkit-system-bus"
     helper = desktop.home / "polkit-helper"
@@ -153,6 +188,9 @@ def polkit(desktop):
 
         idle_frame = desktop.until_frame(lambda _: True)
         baseline = idle_frame.crop(*CENTER)
+
+        if not desktop.shot:
+            ssh_askpass(desktop, baseline)
 
         if desktop.shot and desktop.shot.surface == "nm-secret":
             network_secrets(desktop, address, env, baseline)
