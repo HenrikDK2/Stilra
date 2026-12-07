@@ -33,6 +33,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Assign one agent per dash-separated owner block unless specified otherwise.
 - One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
+- If owner intent is unclear, ask a focused question before briefing agents or changing the work.
 - Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review. Name the existing native component to reuse in the brief when one fits. During review, verify the flow uses that component.
 - Use `notifyOnFinish: false` on sends. Include the AGENTS.md Talk message templates in every brief. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
 - Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
@@ -54,9 +55,9 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot static gallery b5c34183 passed private review and was presented for owner decision.
+- Screenshot revision requested: background hugs each row; capture and editing controls keep their positions.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Microphone red-review 588b19b6 passed private review. Queued behind the pending screenshot decision.
+- Microphone red-review 588b19b6 passed private review. Presented for owner decision.
 - Owner accepts image viewer appearance. Revise standalone opening with native Files picker mode, caller-supplied type filters and folder navigation. Remove the centered Open Image button.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.

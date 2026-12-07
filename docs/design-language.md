@@ -11,6 +11,7 @@ Every surface follows these named principles. Reviews cite them by name. Referen
 - **Sidebar rhythm**: keep disclosure headers visually quieter than destinations. Align header and item labels to the same leading grid, center icons and chevrons in their shared column, and use one gap between groups in both expanded and collapsed states. Hover changes paint without moving or enlarging a row.
 - **8-point spacing system**: use symmetric 4/8 px spacing, consistent icon–label and divider gaps, square chevron segments and ≥24 px between label and shortcut. For grouped readings, leave more space between readings than within each icon–value pair. Check live readings at typical, mixed-width and maximum values. Keep each icon visually tied to its value as digits change. Reserve room for wider numbers without spreading shorter readings across the spare space. Preserve balanced outer insets throughout. Size numeric readings for the complete maximum value and unit, including 100% battery.
 - **Visual hierarchy / restraint**:
+  - floating toolbar backgrounds hug each row of controls with consistent padding
   - accent used sparingly; no oversized accent blocks or heavy boxes and outlines
   - primary buttons match their peers' height and weight
   - no stacked outlined buttons as settings
