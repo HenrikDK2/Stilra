@@ -173,7 +173,7 @@ def windows(desktop):
         if desktop.env["WM_BENCH_SIZE"] == "1920x1080":
             verify_profile_wrap(desktop)
 
-    desktop.step("destroy surfaces before their pending frame callbacks commit")
+    desktop.step("destroy plain surfaces and subsurfaces with pending frame callbacks")
     verify_callbacks("wm-bench", desktop.env, 4 * TIMEOUT_SCALE)
 
     def settings(config):

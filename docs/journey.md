@@ -256,6 +256,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/live-keyboard-layout` | windows |
 | `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
+| `surface/subsurface-role-teardown` | windows |
 | `bug/retile-outline` | windows |
 | `bug/stale-blurred-backdrop` | windows |
 | `bug/menu-hover-icons` | files-trash |

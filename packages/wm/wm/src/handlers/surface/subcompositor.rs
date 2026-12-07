@@ -50,18 +50,21 @@ global!(wl_subcompositor::WlSubcompositor);
 requests!(
     wl_subcompositor::WlSubcompositor,
     (),
-    |s, _obj, req, _ud, init| {
+    |s, obj, req, _ud, init| {
         if let wl_subcompositor::Request::GetSubsurface {
             id,
             surface,
             parent,
         } = req
         {
+            // Request-created objects use Resource::post_error on the sender.
+            // DataInit::post_error only handles global binds.
+            let role = init.init(id, surface.clone());
             let mut ancestor = Some(&parent);
 
             while let Some(p) = ancestor {
                 if p == &surface {
-                    init.post_error(id, 0u32, "cyclic subsurface");
+                    obj.post_error(wl_subcompositor::Error::BadParent, "cyclic subsurface");
                     return;
                 }
 
@@ -76,11 +79,13 @@ requests!(
             if s.surface_mut(&surface)
                 .is_some_and(|surface| surface.has_role())
             {
-                init.post_error(id, 0u32, "surface already has a role");
+                obj.post_error(
+                    wl_subcompositor::Error::BadSurface,
+                    "surface already has a role",
+                );
                 return;
             }
 
-            let role = init.init(id, surface.clone());
             let damage = Damage::new(s.w, s.h);
 
             if let Some(index) = s.surfaces.iter().position(|w| w.obj == surface) {
