@@ -1,9 +1,15 @@
 use super::{Painter, Rect, Style};
-use crate::{Content, drawer::Layout, popup::Control, providers::Indicator};
+use crate::{
+    Content,
+    drawer::{Hit, Layout, Zone},
+    popup::Control,
+    providers::Indicator,
+};
 
+use panel_media::Transport;
 use stilra_raster::IconKind;
 use stilra_ui::{
-    interact::State,
+    interact::{PointerFeedback, State},
     widgets::{Badge, SettingsTile, Slider},
 };
 
@@ -13,7 +19,9 @@ mod header;
 /// Pointer, keyboard and expansion marks of the dashboard rows.
 #[derive(Clone, Copy)]
 pub struct Marks {
-    pub hover: Option<usize>,
+    pub pointer: PointerFeedback<Hit>,
+    pub sample: u64,
+    pub track: Option<(usize, f32)>,
     pub focus: Option<usize>,
     /// Slot whose detail card shows under it.
     pub open: Option<usize>,
@@ -21,6 +29,12 @@ pub struct Marks {
     pub battery: Option<(u8, bool)>,
     pub usage: Option<stilra_os::usage::Usage>,
     pub actions: crate::drawer::Header,
+}
+
+impl Marks {
+    fn tint(self, index: usize, zone: Zone) -> f32 {
+        self.pointer.amount(Hit { index, zone }, self.sample)
+    }
 }
 
 impl Painter<'_> {
@@ -70,7 +84,6 @@ impl Painter<'_> {
 
             let indicator = crate::drawer::indicator(&content.services, &indicators, control);
             let state = State {
-                hover: marks.hover == Some(slot),
                 focus: marks.focus == Some(slot),
                 ..State::default()
             };
@@ -81,6 +94,7 @@ impl Painter<'_> {
                 indicator,
                 state,
                 open: marks.open == Some(slot),
+                marks,
             };
 
             if crate::drawer::SLIDERS.contains(&slot) {
@@ -123,10 +137,12 @@ impl Painter<'_> {
             setting = setting.expander(row.open, crate::drawer::is_split(control), 120 + row.slot);
         }
 
-        setting.paint(
-            &mut self.brush(&mut content.text, &content.config.theme),
-            row.state,
-        );
+        setting
+            .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), [0.; 3])
+            .paint(
+                &mut self.brush(&mut content.text, &content.config.theme),
+                row.state,
+            );
     }
 
     fn wide_row(&mut self, content: &mut Content, row: Row) {
@@ -149,7 +165,11 @@ impl Painter<'_> {
         };
 
         let theme = &content.config.theme;
-        setting.paint(&mut self.brush(&mut content.text, theme), row.state);
+        let transport = [Transport::Previous, Transport::PlayPause, Transport::Next]
+            .map(|action| row.tint(Zone::Transport(action)));
+        setting
+            .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), transport)
+            .paint(&mut self.brush(&mut content.text, theme), row.state);
     }
 
     fn slider_row(&mut self, content: &mut Content, row: Row) {
@@ -166,6 +186,14 @@ impl Painter<'_> {
 
         slider
             .interaction(row.state)
+            .pointer_tint(
+                row.tint(Zone::Icon),
+                row.tint(Zone::Chevron),
+                row.marks
+                    .track
+                    .filter(|(slot, _)| *slot == row.slot)
+                    .map_or(0., |(_, tint)| tint),
+            )
             .paint(&mut self.brush(&mut content.text, &content.config.theme));
     }
 }
@@ -178,4 +206,11 @@ struct Row {
     indicator: Option<Indicator>,
     state: State,
     open: bool,
+    marks: Marks,
+}
+
+impl Row {
+    fn tint(self, zone: Zone) -> f32 {
+        self.marks.tint(self.slot, zone)
+    }
 }

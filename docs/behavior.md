@@ -292,6 +292,7 @@ theme {
 
 The standalone `panel` owns the rail and drawer.
 
+- Primary panel actions show hover and held tint. They activate on release over the original enabled target. Leaving the target cancels activation even if the pointer returns before release. Slider tracks adjust on press and keep the horizontal adjustment cursor during a drag. Text fields keep the text cursor.
 - Shape: the rail is flush with the left screen edge across the full output height, 72 px wide, with no outer margin, square corners and no floating shadow; one border line marks its inner edge. Frost covers its full width at every output scale. Its exclusive zone equals its width, so tiled and maximized windows start right after it; the configured window gap then applies between rail and windows. The drawer and popups attach to the rail's right edge with no notch. Dock previews and app and tray context menus use 12 px rounded corners. Context menu panels use an opaque theme popover fill so window content behind them stays hidden. The drawer and other popups use square corners.
 
 ```

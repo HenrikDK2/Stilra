@@ -4,13 +4,13 @@ use super::{Painter, Rect, Style};
 use crate::{
     Content,
     details::{Kind, Options, Prompt, Row},
-    drawer::Card,
+    drawer::{Card, CardHit},
     popup::Control,
 };
 
 use stilra_raster::IconKind;
 use stilra_ui::{
-    interact::State,
+    interact::{PointerFeedback, State},
     widgets::{Button, Row as ChoiceRow, Slider, TextField, Toggle},
 };
 
@@ -19,8 +19,15 @@ use stilra_ui::{
 pub struct CardView {
     pub card: Card,
     pub control: Control,
-    /// Row under the pointer.
-    pub hover: Option<usize>,
+    pub pointer: PointerFeedback<CardHit>,
+    pub sample: u64,
+    pub hit: Option<CardHit>,
+}
+
+impl CardView {
+    fn tint(self, hit: CardHit) -> f32 {
+        self.pointer.amount(hit, self.sample)
+    }
 }
 
 /// Card title and the header glyph while the service is on.
@@ -84,9 +91,10 @@ impl Painter<'_> {
         );
 
         if crate::drawer::has_switch(view.control) {
-            Toggle::new(card.switch(), on).paint(
+            Toggle::new(card.switch(), on).paint_feedback(
                 &mut self.brush(&mut content.text, theme),
                 Default::default(),
+                view.tint(CardHit::Switch),
             );
         }
 
@@ -105,17 +113,36 @@ impl Painter<'_> {
         for (index, rect) in card.rows(options) {
             let row = &options.rows[index];
             let selected = options.keyboard && index == options.selected;
-            let marked = view.hover == Some(index) || selected;
+            let tint = view
+                .tint(CardHit::Row(index))
+                .max(if selected { 1. } else { 0. });
 
-            if let Kind::Level(_, percent, muted) = row.kind {
-                self.level_row(content, (index, rect), row, (percent, muted), selected);
+            if let Kind::Level(target, percent, muted) = row.kind {
+                let mute = view.tint(CardHit::Mute {
+                    row: index,
+                    target,
+                    muted,
+                });
+                let track = if matches!(view.hit, Some(CardHit::Level { row, .. }) if row == index)
+                {
+                    0.65
+                } else {
+                    0.
+                };
+                self.level_row(
+                    content,
+                    (index, rect),
+                    row,
+                    (percent, muted),
+                    (selected, mute, track),
+                );
             } else {
-                self.card_row(content, (index, rect), row, marked);
+                self.card_row(content, (index, rect), row, tint);
             }
         }
 
         if let Some(entry) = card.entry(options) {
-            self.entry(content, entry, options);
+            self.entry(content, entry, options, view);
         }
 
         self.ui.set_clip(outer);
@@ -128,7 +155,7 @@ impl Painter<'_> {
         (index, rect): (usize, Rect),
         row: &Row,
         (percent, muted): (u8, bool),
-        focused: bool,
+        (focused, mute, track_tint): (bool, f32, f32),
     ) {
         let theme = &content.config.theme;
         let label = Rect::new(rect.x + 38, rect.y, 84, rect.height);
@@ -152,6 +179,7 @@ impl Painter<'_> {
         };
 
         Button::glyph(crate::drawer::level_mute(rect), glyph, 300 + index % 24, 16)
+            .pointer_tint(mute)
             .paint(&mut self.brush(&mut content.text, theme), State::default());
 
         self.brush(&mut content.text, theme).label_left(
@@ -166,6 +194,7 @@ impl Painter<'_> {
         Slider::new(track, percent)
             .knob(14)
             .focused(focused)
+            .pointer_tint(0., 0., track_tint)
             .paint(&mut self.brush(&mut content.text, theme));
     }
 
@@ -175,7 +204,7 @@ impl Painter<'_> {
         content: &mut Content,
         (index, rect): (usize, Rect),
         row: &Row,
-        marked: bool,
+        tint: f32,
     ) {
         let theme = &content.config.theme;
         let text = |left: i32, right: i32| {
@@ -218,17 +247,12 @@ impl Painter<'_> {
             .leading_icon(row.icon)
             .trailing_icon(row.secured.then_some(IconKind::Lock))
             .note(row.note)
-            .paint(
-                &mut self.brush(&mut content.text, theme),
-                State {
-                    hover: marked,
-                    ..State::default()
-                },
-            );
+            .pointer_tint(tint)
+            .paint(&mut self.brush(&mut content.text, theme), State::default());
     }
 
     /// Password or reply field: masked password, typed reply or a placeholder.
-    fn entry(&mut self, content: &mut Content, rect: Rect, options: &Options) {
+    fn entry(&mut self, content: &mut Content, rect: Rect, options: &Options, view: CardView) {
         let Some((prompt, typed)) = &options.reply else {
             return;
         };
@@ -238,7 +262,7 @@ impl Painter<'_> {
         let mut brush = self.brush(&mut content.text, theme);
 
         if let Prompt::Bluetooth(_, kind) = prompt {
-            self.pairing_entry(content, rect, *kind, typed, options.reply_focused);
+            self.pairing_entry(content, rect, *kind, typed, (options.reply_focused, view));
             return;
         }
 
@@ -259,7 +283,7 @@ impl Painter<'_> {
         rect: Rect,
         kind: panel_system::bluetooth::PairingPrompt,
         typed: &stilra_ui::TextEdit<stilra_app::text_field::Credential>,
-        focused: bool,
+        (focused, view): (bool, CardView),
     ) {
         use panel_system::bluetooth::PairingPrompt;
 
@@ -311,7 +335,9 @@ impl Painter<'_> {
                 44,
                 rect.height - 6,
             );
-            Button::inline(button, text, Style::Caption).paint(&mut brush, State::default());
+            Button::inline(button, text, Style::Caption)
+                .pointer_tint(view.tint(CardHit::PairingAnswer(index == 0)))
+                .paint(&mut brush, State::default());
         }
     }
 }

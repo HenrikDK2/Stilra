@@ -117,6 +117,16 @@ pub(crate) enum DockMotion {
     Immediate,
 }
 
+impl DockMotion {
+    /// Applies the panel's configured motion preference to its frame clock.
+    pub fn pointer_sample(self, motion: &stilra_app::pointer::Motion, now: u64) -> u64 {
+        match self {
+            Self::Animate => motion.sample(now),
+            Self::Immediate => u64::MAX,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum DoNotDisturb {
     Off,

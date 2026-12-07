@@ -1,5 +1,5 @@
 use crate::popup::{Control, Detail};
-use stilra_ui::interact::Change;
+use stilra_ui::interact::{PointerHit, ResizeCursor};
 
 #[path = "drawer/actions.rs"]
 mod actions;
@@ -97,10 +97,20 @@ pub enum Zone {
     Transport(panel_media::Transport),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Hit {
     pub index: usize,
     pub zone: Zone,
+}
+
+impl Hit {
+    pub fn pointer_hit(self) -> PointerHit<Self> {
+        match self.zone {
+            Zone::Track(_) => PointerHit::Resize(ResizeCursor::Horizontal),
+            Zone::Icon if CONTROLS[self.index] == Control::Brightness => PointerHit::None,
+            _ => PointerHit::Action(self),
+        }
+    }
 }
 
 /// Dashboard rows in visual order: sliders, toggle tiles, media, notifications.
@@ -243,23 +253,6 @@ impl crate::Screen {
 
             _ if has_chevron(control) => self.drawer_detail(index),
             _ => {}
-        }
-    }
-
-    /// Pointer moved over drawer control `index`.
-    pub fn hover_drawer(&mut self, index: Option<usize>) {
-        let change = self.drawer_pointer.hover(index);
-
-        self.mark_drawer(change);
-    }
-
-    /// Repaints the drawer controls a hover or focus move touched.
-    pub fn mark_drawer(&mut self, change: Option<Change>) {
-        let Some(rail) = &self.rail else { return };
-
-        for index in change.into_iter().flat_map(Change::ids) {
-            let slot = if index < CONTROLS.len() { 4 + index } else { 2 };
-            self.dirty[rail.widgets.len() + slot] = true;
         }
     }
 

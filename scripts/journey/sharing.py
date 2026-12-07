@@ -9,6 +9,7 @@ from pathlib import Path
 
 from directory_events import CREATE, DirectoryEvents
 from layout_flow import FOCUS
+from panel_sections import cursor_capture, stop_from_panel
 from portal_cases import DESKTOP, SCRIPTS, Bus, prepare_app_entries, register_app, signals
 from private_bus import private_bus
 from share_real_portal import Cast
@@ -289,31 +290,8 @@ def exercise_window(desktop, lines, size):
         )
 
 
-def stop_from_panel(desktop, cast):
-    # The LIVE chip moves vertically as service indicators change.
-    def live_row(frame):
-        return next((y for y in range(430, 940) if is_rose(frame.pixel(41, y))), None)
-
-    def stop_row(frame):
-        return next((y for y in range(400, 960) if is_rose(frame.pixel(410, y))), None)
-
-    def is_rose(rgb):
-        red, green, blue = rgb
-
-        return red > green + 35 and red > blue + 15
-
-    with signals(cast.bus, SESSION, "Closed", cast.session) as closed:
-        rail = desktop.until_frame(lambda frame: live_row(frame) is not None)
-        y = live_row(rail) + 10
-        desktop.pointer(f"move 41 {y}", "button left down", "button left up")
-        popup = desktop.until_frame(lambda frame: stop_row(frame) is not None)
-        y = stop_row(popup) + 5
-        desktop.pointer(f"move 410 {y}", "button left down", "button left up")
-        closed()
-
-
 def share_window(desktop):
-    with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
+    with cursor_capture(desktop), closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:
         register_app(bus)
         token = None
 
@@ -355,6 +333,8 @@ def share_window(desktop):
 
                     if source == WINDOW and not restore:
                         exercise_window(desktop, lines, size)
+                        desktop.step("cancel Stop across a clock tick, then stop the session")
+                        stop_from_panel(desktop, cast, all_sessions=False)
                     elif not restore:
                         desktop.step("redraw Files while sharing the monitor")
                         before = redraw_files(desktop, lines)
@@ -369,8 +349,8 @@ def share_window(desktop):
                         frame_value(lines, "size", "0")
 
                     if restore:
-                        desktop.step("stop the restored share from the panel across a clock tick")
-                        stop_from_panel(desktop, cast)
+                        desktop.step("stop the restored share from the panel")
+                        stop_from_panel(desktop, cast, all_sessions=True)
                     elif source == MONITOR:
                         desktop.step("stop the monitor share with the global shortcut")
 

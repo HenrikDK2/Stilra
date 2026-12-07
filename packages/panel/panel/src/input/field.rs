@@ -56,6 +56,9 @@ impl State {
             && editable(prompt)
             && stilra_app::text_field::pointer(edit, text, event)
         {
+            screen.hover_drawer(None);
+            screen.hover_card(None);
+            screen.hover_rail(None);
             screen.damage_detail();
             return true;
         }

@@ -23,7 +23,7 @@ pub enum Prompt {
 /// What the rail popups paint besides the shared content.
 pub struct DetailData<'a> {
     pub desktop: &'a crate::desktop::Desktop,
-    pub menu: Option<&'a crate::app_menu::AppMenu>,
+    pub menu: Option<&'a mut crate::app_menu::AppMenu>,
     pub tip: Option<&'a crate::app_tip::Tip>,
     pub previews: Option<&'a crate::previews::Previews>,
     pub calendar: &'a crate::calendar::Calendar,
@@ -173,6 +173,8 @@ impl Screen {
 
         self.options.control = control;
         self.options.rows = rows;
+        self.card_hit = None;
+        self.card_pointer = Default::default();
         self.options.selected = pairing.unwrap_or_else(|| match (switched, kept) {
             (false, Some(index)) => index,
             _ => self.options.first_selectable(),

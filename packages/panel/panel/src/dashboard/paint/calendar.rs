@@ -7,12 +7,18 @@ use crate::{
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::State,
-    widgets::{Badge, Button, CalendarDay},
+    widgets::{Button, CalendarDay},
 };
 
 impl Painter<'_> {
     /// Calendar popup body: big time, date, month title with navigation, month grid.
-    pub fn calendar_popup(&mut self, content: &mut Content, calendar: &Calendar, body: Rect) {
+    pub fn calendar_popup(
+        &mut self,
+        content: &mut Content,
+        calendar: &Calendar,
+        body: Rect,
+        sample: u64,
+    ) {
         let theme = &content.config.theme;
         let geometry = Geometry {
             body,
@@ -30,8 +36,8 @@ impl Painter<'_> {
             geometry.date(),
             content.config.theme.text2,
         );
-        self.calendar_navigation(content, calendar, &geometry);
-        self.calendar_grid(content, calendar, &geometry);
+        self.calendar_navigation(content, calendar, &geometry, sample);
+        self.calendar_grid(content, calendar, &geometry, sample);
     }
 
     fn calendar_time(&mut self, content: &mut Content, geometry: &Geometry) {
@@ -63,9 +69,9 @@ impl Painter<'_> {
         content: &mut Content,
         calendar: &Calendar,
         geometry: &Geometry,
+        sample: u64,
     ) {
         let theme = &content.config.theme;
-        let hovered = |target| calendar.hover == Some(target);
 
         self.brush(&mut content.text, theme).label_left(
             &calendar.month.shown().month_year(),
@@ -77,17 +83,15 @@ impl Painter<'_> {
         if calendar.month.away() {
             let pill = geometry.today();
 
-            let fill = if hovered(Target::Today) {
-                theme.hover
-            } else {
-                theme.soft
-            };
-
-            Badge::new(pill, "Today")
-                .style(Style::Date)
-                .radius(14)
-                .tint(fill, theme.accent_text)
-                .paint(&mut self.brush(&mut content.text, theme));
+            let mut brush = self.brush(&mut content.text, theme);
+            brush.painter.fill(pill, 14, theme.soft);
+            brush.tint(
+                pill,
+                14,
+                theme.hover,
+                calendar.pointer.amount(Target::Today, sample),
+            );
+            brush.label("Today", Style::Date, pill, theme.accent_text);
         }
 
         for (id, target, rect, icon) in [
@@ -99,17 +103,19 @@ impl Painter<'_> {
             ),
             (301, Target::Next, geometry.next(), IconKind::ChevronRight),
         ] {
-            let state = State {
-                hover: hovered(target),
-                ..State::default()
-            };
-
             Button::glyph(rect, icon, id, 14)
-                .paint(&mut self.brush(&mut content.text, theme), state);
+                .pointer_tint(calendar.pointer.amount(target, sample))
+                .paint(&mut self.brush(&mut content.text, theme), State::default());
         }
     }
 
-    fn calendar_grid(&mut self, content: &mut Content, calendar: &Calendar, geometry: &Geometry) {
+    fn calendar_grid(
+        &mut self,
+        content: &mut Content,
+        calendar: &Calendar,
+        geometry: &Geometry,
+        sample: u64,
+    ) {
         let theme = &content.config.theme;
         let shown = calendar.month.shown();
 
@@ -143,7 +149,6 @@ impl Painter<'_> {
                 let text =
                     std::str::from_utf8(&digits[usize::from(day.day < 10)..]).unwrap_or_default();
                 let state = State {
-                    hover: calendar.hover == Some(Target::Day(row, column)),
                     selected: calendar.month.selected == Some(*day),
                     ..State::default()
                 };
@@ -151,7 +156,11 @@ impl Painter<'_> {
                 CalendarDay::new(geometry.cell(row, column), text)
                     .today(*day == calendar.month.today)
                     .outside_month(day.month != shown.month)
-                    .paint(&mut self.brush(&mut content.text, theme), state);
+                    .paint_feedback(
+                        &mut self.brush(&mut content.text, theme),
+                        state,
+                        Some(calendar.pointer.amount(Target::Day(row, column), sample)),
+                    );
             }
         }
     }

@@ -4,6 +4,37 @@ use super::*;
 use crate::popup::Detail;
 
 impl Screen {
+    pub(super) fn drawer_marks(&self, sample: u64) -> crate::paint::Marks {
+        crate::paint::Marks {
+            pointer: self.drawer_pointer,
+            sample,
+            track: self.slider_drag.map(|(slot, _)| (slot, 1.)).or_else(|| {
+                self.drawer_click
+                    .filter(|hit| matches!(hit.zone, crate::drawer::Zone::Track(_)))
+                    .map(|hit| (hit.index, 0.65))
+            }),
+            focus: self.drawer_focus.current(),
+            open: self.drawer.and(self.expand.slot),
+            battery: self.drawer_battery(),
+            usage: self.resource_usage(),
+            actions: self.drawer_actions(),
+        }
+    }
+
+    /// What the open detail card paints, while one shows.
+    pub(super) fn card_view(&self, sample: u64) -> Option<crate::paint::CardView> {
+        let card = self.drawer.and(self.drawer_card())?;
+        let slot = self.expand.slot?;
+
+        Some(crate::paint::CardView {
+            card,
+            control: crate::drawer::CONTROLS[slot],
+            pointer: self.card_pointer,
+            sample,
+            hit: self.card_hit,
+        })
+    }
+
     pub fn damage_field_caret(&mut self, damage: stilra_ui::Rect) {
         self.reflow.expose(damage);
     }
@@ -80,42 +111,32 @@ impl Screen {
     /// Pointer moved over rail widget `index`.
     pub fn hover_rail(&mut self, index: Option<usize>) {
         let Some(rail) = &mut self.rail else { return };
-        let change = rail.pointer.hover(index);
+        let before = rail.pointer.hovered();
 
-        self.mark_rail(change);
-    }
-
-    /// Marks just the old and new pressed indicator cells.
-    pub fn press_indicator(&mut self, position: Option<(i32, i32)>) {
-        use crate::widgets::Kind;
-        let Some(rail) = &mut self.rail else { return };
-        let before = rail.pointer.pressed();
-
-        let mut hover = None;
-
-        if let Some((x, y)) = position {
-            if let Some(index) = rail.hit(x, y).filter(|&index| {
-                matches!(
-                    rail.widgets[index].kind,
-                    Kind::Status(_) | Kind::Tray(_) | Kind::Layout(_) | Kind::Clock
-                )
-            }) {
-                hover = rail.pointer.hover(Some(index));
-                rail.pointer.press();
-            }
-        } else {
-            rail.pointer.release();
-        }
-
-        let after = rail.pointer.pressed();
-        self.mark_rail(hover);
-
-        if before != after {
+        if rail.pointer.track(index, stilra_wlclient::monotonic_ns()) {
             self.mark_rail(Some(Change {
                 from: before,
-                to: after,
+                to: index,
             }));
         }
+    }
+
+    pub fn rail_button(&mut self, x: i32, y: i32, pressed: bool) -> Option<usize> {
+        let rail = self.rail.as_mut()?;
+        let before = rail.pointer.hovered();
+        let hit = rail.pointer_hit(x, y);
+        let (changed, action) = rail
+            .pointer
+            .button(hit, pressed, stilra_wlclient::monotonic_ns());
+
+        if changed {
+            self.mark_rail(Some(Change {
+                from: before,
+                to: hit.action(),
+            }));
+        }
+
+        action
     }
 
     /// Keyboard focus moved to rail widget `index`.

@@ -192,9 +192,10 @@ impl<'a> Painter<'a> {
             } else {
                 Button::tile(rect, colors.fill).radius(radius)
             };
+            let tile = tile.pointer_tint(rail.pointer.amount(i, rail.pointer_sample));
             let state = State {
                 focus: rail.focus.current() == Some(i),
-                ..rail.pointer.state(i)
+                ..State::default()
             };
 
             let mut brush = self.brush(&mut content.text, theme);

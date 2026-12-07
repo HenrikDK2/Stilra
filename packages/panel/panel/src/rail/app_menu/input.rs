@@ -1,5 +1,7 @@
 use super::{Kind, MenuAction, MenuInput, RailAction, Screen};
 use crate::popup::Detail;
+use stilra_ui::interact::PointerHit;
+use stilra_wlclient::monotonic_ns;
 
 impl Screen {
     /// Closes the menu when its tile is gone or replaced; call after the rail changes.
@@ -42,6 +44,7 @@ impl Screen {
             menu.parent_pages.truncate(index);
             menu.rows = page.rows;
             menu.view = page.view;
+            menu.feedback = page.feedback;
             menu.measured = None;
 
             if let Some((_, parents)) = menu.tray.as_mut() {
@@ -97,8 +100,34 @@ impl Screen {
                 });
         }
 
-        if changed {
-            popup.dirty = true;
+        let now = monotonic_ns();
+        changed |= menu.feedback.track(menu.view.hovered_action(), now);
+
+        for page in &mut menu.parent_pages {
+            changed |= page.feedback.track(page.view.hovered_action(), now);
+        }
+
+        popup.dirty |= changed;
+    }
+
+    pub fn app_menu_button(&mut self, position: (f64, f64), pressed: bool) {
+        self.hover_app_menu(Some(position));
+        let Some(menu) = &mut self.app_menu else {
+            return;
+        };
+
+        let hit = menu.hit().map_or(PointerHit::None, PointerHit::Action);
+        let feedback = menu.hovered_page.map_or(&mut menu.feedback, |index| {
+            &mut menu.parent_pages[index].feedback
+        });
+        let (changed, row) = feedback.button(hit, pressed, monotonic_ns());
+
+        if let Some(popup) = &mut self.popup {
+            popup.dirty |= changed;
+        }
+
+        if let Some(row) = row {
+            self.run_menu_row(row);
         }
     }
 
@@ -109,6 +138,12 @@ impl Screen {
         };
 
         menu.hovered_page = None;
+        menu.feedback = Default::default();
+
+        for page in &mut menu.parent_pages {
+            page.feedback = Default::default();
+        }
+
         let back = !menu.parent_pages.is_empty() && matches!(key, 1 | 105);
 
         if back {

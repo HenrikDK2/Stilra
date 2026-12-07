@@ -21,6 +21,7 @@ pub struct Row<'a> {
     text: &'a str,
     style: Style,
     active: bool,
+    pointer_tint: Option<f32>,
     choice: Option<Choice<'a>>,
 }
 
@@ -39,6 +40,7 @@ impl<'a> Row<'a> {
             text,
             style: Style::new(13, 500),
             active: false,
+            pointer_tint: None,
             choice: None,
         }
     }
@@ -46,6 +48,7 @@ impl<'a> Row<'a> {
     /// A choice row with a check beside the active option and room for icons or a note.
     pub fn choice(rect: Rect, text: &'a str, slot: usize) -> Self {
         Self {
+            pointer_tint: None,
             choice: Some(Choice {
                 slot,
                 leading: None,
@@ -95,6 +98,11 @@ impl<'a> Row<'a> {
     }
 
     /// Fill, outline for `state.selected` or `state.focus`, then the text.
+    pub fn pointer_tint(mut self, tint: f32) -> Self {
+        self.pointer_tint = Some(tint);
+        self
+    }
+
     pub fn paint(&self, brush: &mut Brush, state: State) {
         if let Some(choice) = self.choice {
             self.paint_choice(brush, state, choice);
@@ -118,7 +126,9 @@ impl<'a> Row<'a> {
         let theme = brush.theme;
         let rect = self.rect;
 
-        if state.hover || state.pressed {
+        if let Some(tint) = self.pointer_tint {
+            brush.tint(rect, 10, theme.hover, tint);
+        } else if state.hover || state.pressed {
             brush.painter.hover(rect, 10, theme);
         }
 

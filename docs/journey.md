@@ -340,6 +340,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/dock-icons` | panel-dashboard |
 | `panel/dock-drag` | panel-dashboard |
 | `panel/dock-previews` | panel-dashboard |
+| Dock preview activation, close buttons and compact scrollbar show cursor and visible pointer feedback. A canceled close leaves the window open. | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
 | Do Not Disturb survives a panel restart and preserves unrelated config. | panel-dashboard |
 | `panel/launch-feedback` | panel-dashboard |
@@ -351,6 +352,9 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/tray` | panel-dashboard |
 | `panel/tray-adjacent-submenu` | panel-dashboard |
 | `panel/workspaces` | panel-dashboard |
+| Workspace, clock, status, app-menu, tray-menu, calendar, media and dashboard buttons show hover and held tint and cancel on drag-off at 115% with animations off. Disabled Today, tray rows and the brightness glyph use the default cursor. | panel-dashboard |
+| Dashboard volume and brightness keep the horizontal cursor off the track until release and write through to the audio and backlight services. | panel-dashboard |
+| LIVE chip, per-session Stop and Stop All show hover and held tint, cancel on drag-off and activate on matching release at 115% with animations off. | webrtc-share |
 | `portal/GlobalShortcuts` | portal |
 | `portal/Access` | portal |
 | `portal/Inhibit` | portal |

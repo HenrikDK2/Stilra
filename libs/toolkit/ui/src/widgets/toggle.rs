@@ -27,11 +27,16 @@ impl Toggle {
     }
 
     pub fn paint(&self, brush: &mut Brush, state: State) {
+        self.paint_feedback(brush, state, 0.);
+    }
+
+    pub fn paint_feedback(&self, brush: &mut Brush, state: State, tint: f32) {
         let theme = brush.theme;
         let track = self.track();
         let fill = if self.on { theme.accent } else { theme.off };
 
         brush.painter.fill(track, 10, fill);
+        brush.tint(track, 10, theme.hover, tint);
         brush.painter.ring(track, 10, 1, theme.border);
 
         let knob_x = if self.on {

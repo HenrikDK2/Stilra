@@ -13,6 +13,7 @@ from chromium_rgba import profile_command
 from dock_preview_grid import preview_grid
 from files_cases import click
 from frame_pixels import Frame
+from panel_sections import check_button_feedback
 from screenshot import live_chip
 from visuals import config_edit, deadline, first_map, focus_outline, focused_bounds
 
@@ -142,7 +143,9 @@ def preview_interactions(desktop):
             trigger=lambda: desktop.pointer("move 75 220"),
         )
 
-    desktop.pointer("move 81 220", "move 90 220", "move 260 230", "move 455 250")
+    desktop.pointer("move 81 220", "move 90 220", "move 260 230")
+    check_button_feedback(desktop, (455, 250), (260, 230), (435, 125, 25, 22))
+    desktop.pointer("move 455 250")
 
     with deadline("second preview did not switch workspace and focus GTK"):
         desktop.until_frame(
@@ -179,7 +182,10 @@ def preview_interactions(desktop):
             trigger=lambda: desktop.pointer(f"move {frames[1][0]} {frames[1][1]}"),
         )
 
-    click(desktop, close[0] + close[2] // 2, close[1] + close[3] // 2)
+    close_point = (close[0] + close[2] // 2, close[1] + close[3] // 2)
+    check_button_feedback(desktop, close_point, frames[1], close, reenter=False)
+    assert two.poll() is None
+    click(desktop, *close_point)
     assert two.wait(timeout=5) == 0
 
     desktop.step("show the remaining window as a single preview")

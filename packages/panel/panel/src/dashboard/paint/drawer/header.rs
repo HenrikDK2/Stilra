@@ -14,12 +14,13 @@ impl Painter<'_> {
 
         for (slot, button) in marks.actions.buttons(row) {
             let state = State {
-                hover: marks.hover == Some(slot),
                 focus: marks.focus == Some(slot),
                 ..State::default()
             };
 
-            button.paint(&mut self.brush(&mut content.text, theme), state);
+            button
+                .pointer_tint(marks.tint(slot, crate::drawer::Zone::Body))
+                .paint(&mut self.brush(&mut content.text, theme), state);
         }
     }
 

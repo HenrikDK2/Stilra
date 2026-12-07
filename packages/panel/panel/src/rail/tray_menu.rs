@@ -45,6 +45,7 @@ impl Screen {
                 menu.parent_pages.push(crate::app_menu::MenuPage {
                     rows: std::mem::take(&mut menu.rows),
                     view: std::mem::take(&mut menu.view),
+                    feedback: std::mem::take(&mut menu.feedback),
                     bounds: menu.bounds,
                     anchor,
                 });
@@ -52,6 +53,7 @@ impl Screen {
 
             menu.parent_pages.truncate(parents.len());
             menu.hovered_page = None;
+            menu.feedback = Default::default();
             menu.rows.clear();
 
             if !parents.is_empty() {

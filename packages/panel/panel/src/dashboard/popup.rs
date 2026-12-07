@@ -210,43 +210,13 @@ impl Screen {
     }
 }
 
-impl Screen {
-    /// Paints the open popup, reusing the screen's retained shapes.
-    pub fn paint_popup(
-        &mut self,
-        shm: &WlShm,
-        queue: &QueueHandle<State>,
-        content: &mut Content,
-        (desktop, frost): (&crate::desktop::Desktop, &stilra_app::Frost),
-        live: &mut crate::live::Capture,
-    ) -> Result<()> {
-        let Some(popup) = &mut self.popup else {
-            return Ok(());
-        };
-
-        self.calendar.month.today = content.clock.local_date;
-        self.calendar.week_numbers = content.config.iso;
-
-        let data = crate::details::DetailData {
-            desktop,
-            menu: self.app_menu.as_ref(),
-            tip: self.tip.as_ref(),
-            previews: self.previews.as_ref(),
-            calendar: &self.calendar,
-            live,
-        };
-
-        popup.paint(shm, queue, content, data, (&mut self.popup_shapes, frost))
-    }
-}
-
 impl Popup {
     pub fn paint(
         &mut self,
         shm: &WlShm,
         queue: &QueueHandle<State>,
         content: &mut Content,
-        data: crate::details::DetailData<'_>,
+        mut data: crate::details::DetailData<'_>,
         (shapes, frost): (&mut Shapes, &stilra_app::Frost),
     ) -> Result<()> {
         if !self.configured || !(self.dirty || self.pointer_motion.frame_due()) {
@@ -263,7 +233,10 @@ impl Popup {
 
         let start = content.measure.then(std::time::Instant::now);
         let now = stilra_wlclient::monotonic_ns();
-        let sample = self.pointer_motion.sample(now);
+        let sample = content
+            .config
+            .dock_motion
+            .pointer_sample(&self.pointer_motion, now);
         let size = slot.size();
         self.pixels
             .resize(size.width as usize * size.height as usize, 0);
@@ -281,9 +254,11 @@ impl Popup {
                     let hover = data.live.pointer;
                     let page = data.live.popover();
                     let theme = &content.config.theme;
-                    painter.live_popover(&mut content.text, theme, body, page, &hover);
-                } else if let (Detail::AppMenu(_), Some(menu)) = (self.detail, data.menu) {
-                    painter.app_menu(body, menu, content);
+                    painter.live_popover(&mut content.text, theme, body, page, (&hover, sample));
+                } else if let (Detail::AppMenu(_), Some(menu)) =
+                    (self.detail, data.menu.as_deref_mut())
+                {
+                    painter.app_menu(body, menu, content, sample);
                 } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
                     tip.widget().paint(&mut brush, body);
@@ -291,7 +266,7 @@ impl Popup {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
                     previews.paint(&mut brush, &mut content.icons, sample);
                 } else if self.detail == Detail::Calendar {
-                    painter.calendar_popup(content, data.calendar, body);
+                    painter.calendar_popup(content, data.calendar, body, sample);
                 } else {
                     painter.detail(body, self.detail, content, data.desktop);
                 }
@@ -300,9 +275,32 @@ impl Popup {
         slot.write_pixels(&self.pixels);
         self.surface.damage(0, 0, width, height);
         slot.present_with(SurfaceDamage::None, false, |surface| {
-            if let Some(previews) = data.previews {
-                self.pointer_motion
-                    .present(&previews.feedback, now, surface, queue);
+            match self.detail {
+                Detail::Live => {
+                    self.pointer_motion
+                        .present(&data.live.pointer, sample, surface, queue)
+                }
+                Detail::Calendar => {
+                    self.pointer_motion
+                        .present(&data.calendar.pointer, sample, surface, queue)
+                }
+                Detail::Previews(_) => {
+                    if let Some(previews) = data.previews {
+                        self.pointer_motion
+                            .present(&previews.feedback, sample, surface, queue);
+                    }
+                }
+                Detail::AppMenu(_) => {
+                    if let Some(menu) = data.menu {
+                        let feedback = std::iter::once(&menu.feedback)
+                            .chain(menu.parent_pages.iter().map(|page| &page.feedback))
+                            .find(|feedback| feedback.moving(sample, |_| true))
+                            .unwrap_or(&menu.feedback);
+                        self.pointer_motion
+                            .present(feedback, sample, surface, queue);
+                    }
+                }
+                _ => {}
             }
 
             if start.is_some() {

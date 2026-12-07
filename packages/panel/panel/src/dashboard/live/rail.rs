@@ -54,7 +54,7 @@ impl Rail {
         self.live_open = open;
 
         if count == 0 {
-            self.pointer.forget(index);
+            self.forget_pointer(index);
             self.focus.forget(index);
         }
 

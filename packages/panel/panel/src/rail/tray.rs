@@ -55,7 +55,7 @@ impl Rail {
 
             if self.widgets[index].kind != kind {
                 self.widgets[index].kind = kind;
-                self.pointer.forget(index);
+                self.forget_pointer(index);
                 self.focus.forget(index);
                 changed = true;
             }
@@ -260,6 +260,7 @@ impl Screen {
                             opening: None,
                             bounds: stilra_ui::Rect::default(),
                             hovered_page: None,
+                            feedback: Default::default(),
                         });
                         self.detail = Some(Detail::AppMenu(index));
                         self.tip_hover = None;

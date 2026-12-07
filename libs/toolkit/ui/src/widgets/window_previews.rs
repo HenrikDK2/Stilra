@@ -186,7 +186,7 @@ impl WindowPreviews {
         Some((index, Self::close(self.card(index)).contains(x, y)))
     }
 
-    pub fn paint(&self, brush: &mut Brush) {
+    pub fn paint(&self, brush: &mut Brush, scrollbar_tint: f32) {
         brush.popover(self.bounds, RADIUS, true);
 
         let max = self.grid.max_scroll(self.count);
@@ -202,6 +202,15 @@ impl WindowPreviews {
                 },
             );
             brush.scroll_thumb(track, self.scroll, max);
+            brush.tint(
+                track,
+                2,
+                Rgba {
+                    alpha: 90,
+                    ..brush.theme.text1
+                },
+                scrollbar_tint,
+            );
         }
     }
 

@@ -23,6 +23,7 @@ pub struct Slider {
     knob: i32,
     focused: bool,
     controls: Option<Controls>,
+    tint: Option<[f32; 3]>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,6 +44,7 @@ impl Slider {
             knob: 0,
             focused: false,
             controls: None,
+            tint: None,
         }
     }
 
@@ -77,6 +79,12 @@ impl Slider {
             controls.hovered = state.hover;
         }
 
+        self
+    }
+
+    /// Tint for the leading button, the expander and the slider knob.
+    pub fn pointer_tint(mut self, icon: f32, expander: f32, track: f32) -> Self {
+        self.tint = Some([icon, expander, track]);
         self
     }
 
@@ -161,6 +169,10 @@ impl Slider {
         if let Some(knob) = self.knob_rect() {
             brush.painter.fill(knob, self.knob / 2, brush.theme.text1);
 
+            if let Some(tint) = self.tint {
+                brush.tint(knob, self.knob / 2, brush.theme.accent, tint[2]);
+            }
+
             if self.focused {
                 brush
                     .painter
@@ -174,13 +186,16 @@ impl Slider {
         let area = controls.area;
         let top = area.center().1 - SIZE / 2;
         let button = Rect::new(area.x + 4, top, SIZE, SIZE);
-        Button::icon(button, controls.icon, controls.slot).paint(
-            brush,
-            State {
-                hover: controls.hovered,
-                ..State::default()
-            },
-        );
+        let icon = Button::icon(button, controls.icon, controls.slot);
+        self.tint
+            .map_or(icon, |tint| icon.pointer_tint(tint[0]))
+            .paint(
+                brush,
+                State {
+                    hover: controls.hovered,
+                    ..State::default()
+                },
+            );
 
         if controls.available {
             self.paint_track(brush);
@@ -206,6 +221,11 @@ impl Slider {
             };
 
             brush.painter.fill(rect, SIZE / 2, fill);
+
+            if let Some(tint) = self.tint {
+                brush.tint(rect, SIZE / 2, brush.theme.hover, tint[1]);
+            }
+
             brush.painter.glyph(slot, icon, rect, 14, brush.theme.text1);
         }
     }

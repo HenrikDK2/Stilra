@@ -1,8 +1,9 @@
 //! Pointer input on the detail card and rail icons that open the dashboard.
 
-use super::{CONTROLS, CardHit, Command, View, has_chevron, has_switch, slot_of};
+use super::{CONTROLS, CardHit, Command, Hit, View, Zone, has_chevron, has_switch, slot_of};
 use crate::details::Kind;
 use crate::popup::Control;
+use stilra_ui::interact::{Change, PointerHit};
 
 /// Level change of one scroll notch on an application volume row, in percent.
 const STEP: i16 = 5;
@@ -35,7 +36,106 @@ impl crate::Screen {
 
         self.card_hit = hit;
 
+        if self.card_pointer.track(
+            hit.and_then(|hit| hit.pointer_hit().action()),
+            stilra_wlclient::monotonic_ns(),
+        ) {
+            self.damage_detail();
+        }
+
         over
+    }
+
+    /// Pointer moved over drawer control `index`.
+    pub fn hover_drawer(&mut self, target: Option<Hit>) {
+        let track = |hit: Hit| matches!(hit.zone, Zone::Track(_)).then_some(hit.index);
+        let from = self.drawer_click.and_then(track);
+        let to = target.and_then(track);
+
+        if from != to {
+            self.mark_drawer(Some(Change { from, to }));
+        }
+
+        self.drawer_click = target;
+        let before = self.drawer_pointer.hovered();
+        let target = target.and_then(|hit| hit.pointer_hit().action());
+
+        if self
+            .drawer_pointer
+            .track(target, stilra_wlclient::monotonic_ns())
+        {
+            self.mark_drawer(Some(Change {
+                from: before.map(|hit| hit.index),
+                to: target.map(|hit| hit.index),
+            }));
+        }
+    }
+
+    pub fn end_slider_drag(&mut self) -> bool {
+        let Some((index, _)) = self.slider_drag.take() else {
+            return false;
+        };
+
+        self.mark_drawer(Some(Change {
+            from: Some(index),
+            to: None,
+        }));
+
+        true
+    }
+
+    /// Repaints the drawer controls a hover or focus move touched.
+    pub fn mark_drawer(&mut self, change: Option<Change>) {
+        let Some(rail) = &self.rail else { return };
+
+        for index in change.into_iter().flat_map(Change::ids) {
+            let slot = if index < CONTROLS.len() { 4 + index } else { 2 };
+            self.dirty[rail.widgets.len() + slot] = true;
+        }
+    }
+
+    /// Routes a button edge through the current card or dashboard hit.
+    pub fn drawer_button(&mut self, pressed: bool) {
+        let now = stilra_wlclient::monotonic_ns();
+        let hit = self.card_hit.map_or(PointerHit::None, CardHit::pointer_hit);
+        let (changed, action) = self.card_pointer.button(hit, pressed, now);
+
+        if changed {
+            self.damage_detail();
+        }
+
+        if let Some(hit) = action.or_else(|| {
+            self.card_hit
+                .filter(|hit| pressed && matches!(hit, CardHit::Level { .. }))
+        }) {
+            self.click_card(hit);
+            return;
+        }
+
+        let hit = self.drawer_click.map_or(PointerHit::None, Hit::pointer_hit);
+        let before = self.drawer_pointer.hovered();
+        let (changed, action) = self.drawer_pointer.button(hit, pressed, now);
+
+        if changed {
+            self.mark_drawer(Some(Change {
+                from: before.map(|hit| hit.index),
+                to: hit.action().map(|hit| hit.index),
+            }));
+        }
+
+        if let Some(hit) = action.or_else(|| {
+            self.drawer_click
+                .filter(|hit| pressed && matches!(hit.zone, Zone::Track(_)))
+        }) {
+            if matches!(hit.zone, Zone::Track(_)) {
+                self.mark_drawer(Some(Change {
+                    from: None,
+                    to: Some(hit.index),
+                }));
+            }
+
+            self.activate_control(hit.index, Some(hit.zone));
+        }
     }
 
     /// Click on the card: the switch toggles the service, a row runs its action, an

@@ -54,29 +54,6 @@ impl Screen {
         moving
     }
 
-    fn drawer_marks(&self) -> crate::paint::Marks {
-        crate::paint::Marks {
-            hover: self.drawer_pointer.hovered(),
-            focus: self.drawer_focus.current(),
-            open: self.drawer.and(self.expand.slot),
-            battery: self.drawer_battery(),
-            usage: self.resource_usage(),
-            actions: self.drawer_actions(),
-        }
-    }
-
-    /// What the open detail card paints, while one shows.
-    fn card_view(&self) -> Option<crate::paint::CardView> {
-        let card = self.drawer.and(self.drawer_card())?;
-        let slot = self.expand.slot?;
-
-        Some(crate::paint::CardView {
-            card,
-            control: crate::drawer::CONTROLS[slot],
-            hover: self.card_hit.and_then(crate::drawer::CardHit::row),
-        })
-    }
-
     /// Repaints the surface when the dashboard glass grows or shrinks, for example
     /// when a detail card opens.
     fn sync_glass(&mut self) {
@@ -123,6 +100,34 @@ impl Screen {
         }
     }
 
+    fn sync_pointer_tints(&mut self, sample: u64) -> (bool, bool) {
+        let enabled = sample != u64::MAX;
+        let mut rail_moving = false;
+
+        if let Some(rail) = &mut self.rail {
+            rail_moving = enabled && rail.pointer.moving(sample, |_| true);
+
+            if self.pointer_paint.rail_pending || rail_moving {
+                for (index, dirty) in self.dirty.iter_mut().skip(1).enumerate() {
+                    *dirty |= rail.pointer.amount(index, sample)
+                        != rail.pointer.amount(index, rail.pointer_sample);
+                }
+            }
+
+            rail.pointer_sample = sample;
+        }
+
+        let drawer_moving = enabled
+            && (self.drawer_pointer.moving(sample, |_| true)
+                || self.card_pointer.moving(sample, |_| true));
+
+        if self.pointer_paint.drawer_pending || drawer_moving {
+            self.reflow.expose(self.glass);
+        }
+
+        (rail_moving, drawer_moving)
+    }
+
     pub fn paint(
         &mut self,
         mut frame: ViewFrame<'_, State, Option<stilra_ui::Damage>>,
@@ -138,6 +143,12 @@ impl Screen {
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
         let moving = self.sync_card();
+        let sample = content
+            .config
+            .dock_motion
+            .pointer_sample(&self.pointer_paint.motion, stilra_wlclient::monotonic_ns());
+        let (rail_moving, drawer_moving) = self.sync_pointer_tints(sample);
+
         self.sync_glass();
         let launching =
             (!desktop.launches.is_empty()).then(|| (&desktop.launches, std::time::Instant::now()));
@@ -195,7 +206,10 @@ impl Screen {
                         )
                     },
                 );
-                (SurfaceDamage::None, moving || !next_glow.is_empty())
+                (
+                    SurfaceDamage::None,
+                    moving || rail_moving || drawer_moving || !next_glow.is_empty(),
+                )
             },
             |_| {},
         );
@@ -204,6 +218,8 @@ impl Screen {
 
         if painted? {
             self.launch_damage = next_glow;
+            self.pointer_paint.rail_pending = rail_moving;
+            self.pointer_paint.drawer_pending = drawer_moving;
 
             if let Some((start, backing_bytes)) = measurement {
                 self.report_reflow(self.dirty[0]);
@@ -233,10 +249,11 @@ impl Screen {
         let size = slot.size();
         let width = size.width as usize;
         let drawer = self.drawer.map(|_| self.drawer_layout());
-        let marks = self.drawer_marks();
-        let view = self.card_view();
-        let surface = self.surface.as_ref().unwrap();
         let rail = self.rail.as_ref().unwrap();
+        let sample = rail.pointer_sample;
+        let marks = self.drawer_marks(sample);
+        let view = self.card_view(sample);
+        let surface = self.surface.as_ref().unwrap();
         let bounds = |index| damage::bounds(index, rail, w as i32, h as i32, drawer);
 
         let rows = |rect| stilra_ui::damage::pixel_rows(rect, self.scale, width);
