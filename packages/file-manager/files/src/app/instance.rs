@@ -101,12 +101,12 @@ pub(super) fn run_picker(
         poll.wait()?;
     }
 
-    let paths = window
+    let (paths, filter) = window
         .app
         .picker
         .take()
-        .map_or_else(Vec::new, |picker| picker.result);
-    stilra_desktop::file_picker::PickerRequest::reply(&paths, std::io::stdout().lock())?;
+        .map_or_else(<_>::default, |picker| (picker.result, picker.filter));
+    stilra_desktop::file_picker::portal::reply_paths(&paths, filter, std::io::stdout().lock())?;
     Ok(())
 }
 

@@ -14,6 +14,8 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
+pub mod portal;
+
 /// Directory confirmation intent, for example `DirectoryAction::SaveHere`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectoryAction {
@@ -26,6 +28,8 @@ pub enum DirectoryAction {
 pub enum Mode {
     Single,
     Multiple,
+    Directories,
+    SaveFile,
     Directory(DirectoryAction),
 }
 
@@ -34,6 +38,8 @@ impl Mode {
         match self {
             Self::Single => "Select File",
             Self::Multiple => "Select Files",
+            Self::Directories => "Select Folders",
+            Self::SaveFile => "Save",
             Self::Directory(DirectoryAction::SelectFolder) => "Select Folder",
             Self::Directory(DirectoryAction::SaveHere) => "Save here",
         }
@@ -43,9 +49,19 @@ impl Mode {
         match self {
             Self::Single => "single",
             Self::Multiple => "multiple",
+            Self::Directories => "directories",
+            Self::SaveFile => "save-file",
             Self::Directory(DirectoryAction::SelectFolder) => "directory",
             Self::Directory(DirectoryAction::SaveHere) => "save-here",
         }
+    }
+
+    pub fn multiple_selection(self) -> bool {
+        matches!(self, Self::Multiple | Self::Directories)
+    }
+
+    pub fn directories_only(self) -> bool {
+        matches!(self, Self::Directory(_) | Self::Directories)
     }
 }
 
@@ -86,7 +102,7 @@ impl FileType {
     }
 
     pub fn accepts(&self, path: &Path, mime: Option<&str>) -> bool {
-        let name = path.file_name().and_then(OsStr::to_str);
+        let name = path.file_name();
         self.mimes.iter().any(|allowed| {
             mime.is_some_and(|mime| {
                 allowed == mime
@@ -97,7 +113,7 @@ impl FileType {
         }) || self
             .patterns
             .iter()
-            .any(|pattern| name.is_some_and(|name| super::mime::wildcard_match(pattern, name)))
+            .any(|pattern| name.is_some_and(|name| stilra_sys::fs::filename_matches(pattern, name)))
             || path
                 .extension()
                 .and_then(OsStr::to_str)
@@ -123,6 +139,7 @@ pub struct PickerRequest {
     pub initial: PathBuf,
     pub mode: Mode,
     pub types: Vec<FileType>,
+    pub name: OsString,
     pub filter: usize,
 }
 
@@ -134,6 +151,7 @@ impl PickerRequest {
             initial: initial.into(),
             mode: Mode::Single,
             types,
+            name: OsString::new(),
             filter: 0,
         }
     }
@@ -148,6 +166,7 @@ impl PickerRequest {
             initial: initial.into(),
             mode: Mode::Directory(action),
             types: Vec::new(),
+            name: OsString::new(),
             filter: 0,
         }
     }
@@ -159,11 +178,21 @@ impl PickerRequest {
     }
 
     pub fn spawn_with(&self, executable: &Path) -> io::Result<PendingPicker> {
+        self.spawn_inner(executable, false)
+    }
+
+    fn spawn_inner(&self, executable: &Path, portal: bool) -> io::Result<PendingPicker> {
         let mut command = Command::new(executable);
+        command.env_remove(portal::REPLY_ENV);
+
+        if portal {
+            command.env(portal::REPLY_ENV, "1");
+        }
+
         command
             .args([Self::COMMAND, self.mode.argument()])
             .arg(&self.initial)
-            .arg("")
+            .arg(&self.name)
             .arg(self.filter.to_string());
         for kind in &self.types {
             command.arg(&kind.label);
@@ -181,6 +210,8 @@ impl PickerRequest {
             child: Some(command.spawn()?),
             reader,
             buffer: Vec::new(),
+            filter: None,
+            portal,
         })
     }
 
@@ -190,13 +221,15 @@ impl PickerRequest {
         let mode = match arguments.next().as_deref().and_then(OsStr::to_str) {
             Some("single") => Mode::Single,
             Some("multiple") => Mode::Multiple,
+            Some("directories") => Mode::Directories,
+            Some("save-file") => Mode::SaveFile,
             Some("directory") => Mode::Directory(DirectoryAction::SelectFolder),
             Some("save-here") => Mode::Directory(DirectoryAction::SaveHere),
             _ => return Err(invalid()),
         };
 
         let initial = PathBuf::from(arguments.next().ok_or_else(invalid)?);
-        arguments.next().ok_or_else(invalid)?;
+        let name = arguments.next().ok_or_else(invalid)?;
         let filter = arguments
             .next()
             .and_then(|value| value.to_str()?.parse().ok())
@@ -231,6 +264,7 @@ impl PickerRequest {
             initial,
             mode,
             types,
+            name,
             filter,
         })
     }
@@ -250,6 +284,8 @@ pub struct PendingPicker {
     child: Option<Child>,
     reader: UnixStream,
     buffer: Vec<u8>,
+    filter: Option<usize>,
+    portal: bool,
 }
 
 impl AsFd for PendingPicker {
@@ -308,9 +344,16 @@ impl PendingPicker {
             io::Error::new(io::ErrorKind::InvalidData, "Incomplete Files picker result")
         })?;
 
+        let mut paths = paths.split(|byte| *byte == 0);
+
+        if self.portal {
+            self.filter = paths
+                .next_back()
+                .and_then(|field| str::from_utf8(field).ok()?.parse().ok());
+        }
+
         Ok(PickerOutcome::Selected(
             paths
-                .split(|byte| *byte == 0)
                 .map(|path| PathBuf::from(OsString::from_vec(path.to_vec())))
                 .collect(),
         ))

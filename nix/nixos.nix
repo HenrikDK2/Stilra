@@ -24,10 +24,15 @@ in {
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];
-    xdg.portal = lib.mkIf cfg.components.portal {
+    xdg.portal = lib.mkIf (cfg.components.portal || cfg.components.files) {
       enable = true;
-      extraPortals = [ stilraPackages.portal ];
-      configPackages = [ stilraPackages.portal ];
+      extraPortals = lib.optional cfg.components.portal stilraPackages.portal
+        ++ lib.optional cfg.components.files stilraPackages.files;
+      configPackages = lib.optional cfg.components.portal stilraPackages.portal;
+      config.wm = lib.mkIf (!cfg.components.portal) {
+        default = [ "kde" "gtk" ];
+        "org.freedesktop.impl.portal.FileChooser" = [ "files" "kde" "gtk" ];
+      };
     };
     environment.sessionVariables.STILRA_DEFAULT_CONFIG = lib.mkIf cfg.installDefaults "/etc/stilra/config";
     environment.sessionVariables.XKB_DEFAULT_LAYOUT = lib.mkDefault config.services.xserver.xkb.layout;

@@ -143,6 +143,10 @@ impl App {
 
                 self.ops.paint(brush, layout, list.scroll, separate_dialog);
                 self.flash.paint(brush, layout);
+
+                if let Some(picker) = &mut self.picker {
+                    picker.paint_modal(brush, layout.full);
+                }
             },
         )?;
 

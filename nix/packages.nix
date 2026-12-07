@@ -144,6 +144,10 @@ let
     postInstall = ''
       data=packages/file-manager/files/data
       install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
+      install -Dm644 "$data/files.portal" -t "$out/share/xdg-desktop-portal/portals"
+      service=org.freedesktop.impl.portal.desktop.files.service
+      install -Dm644 "$data/$service" -t "$out/share/dbus-1/services"
+      substituteInPlace "$out/share/dbus-1/services/$service" --replace-fail @bindir@ "$out/bin"
       wrapProgram "$out/bin/files" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools ]} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'

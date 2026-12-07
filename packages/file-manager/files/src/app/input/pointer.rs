@@ -308,7 +308,7 @@ impl App {
         let multiple = self
             .picker
             .as_ref()
-            .is_none_or(|picker| picker.mode() == stilra_desktop::file_picker::Mode::Multiple);
+            .is_none_or(|picker| picker.mode().multiple_selection());
         self.list.choose(
             index,
             self.layout,

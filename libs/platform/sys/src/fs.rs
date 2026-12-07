@@ -99,10 +99,21 @@ struct RawSpace {
 }
 
 unsafe extern "C" {
+    fn fnmatch(pattern: *const c_char, name: *const c_char, flags: i32) -> i32;
     fn posix_fadvise(fd: i32, offset: i64, len: i64, advice: i32) -> i32;
     #[link_name = "statvfs"]
     fn raw_statvfs(path: *const c_char, result: *mut RawSpace) -> i32;
     fn mkdirat(directory: i32, name: *const c_char, mode: u32) -> i32;
+}
+
+/// Matches one filename against a shell glob using the system matcher.
+pub fn filename_matches(pattern: &str, name: &std::ffi::OsStr) -> bool {
+    let (Ok(pattern), Ok(name)) = (CString::new(pattern), CString::new(name.as_bytes())) else {
+        return false;
+    };
+
+    // SAFETY: Both pointers refer to NUL-terminated strings for the duration of this call.
+    unsafe { fnmatch(pattern.as_ptr(), name.as_ptr(), 0) == 0 }
 }
 
 /// Filesystem capacity and space available to an unprivileged user, in bytes.
