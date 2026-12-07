@@ -99,9 +99,9 @@ impl Search {
             };
 
             match self.advance(theme, &mut search, budget) {
-                Some(path) => return Step::Found(path),
-                None if search.finished() => self.theme += 1,
-                None => {
+                Step::Found(path) => return Step::Found(path),
+                Step::Missing => self.theme += 1,
+                Step::Pending => {
                     self.current = Some(search);
 
                     return Step::Pending;
@@ -126,16 +126,11 @@ impl Search {
     }
 
     /// Probes the candidate directories of `theme` until one has the icon or the budget ends.
-    fn advance(
-        &mut self,
-        theme: &mut Theme,
-        search: &mut ThemeSearch,
-        budget: &mut u32,
-    ) -> Option<PathBuf> {
+    fn advance(&mut self, theme: &mut Theme, search: &mut ThemeSearch, budget: &mut u32) -> Step {
         while let Some(&position) = search.order.get(search.directory) {
             while search.root < theme.roots.len() {
                 if *budget == 0 {
-                    return None;
+                    return Step::Pending;
                 }
 
                 let directory = &theme.directories[position];
@@ -156,7 +151,7 @@ impl Search {
                 *budget = budget.saturating_sub(1);
 
                 if let Some(path) = self.file_in(&root.path().join(&directory.path), formats) {
-                    return Some(path);
+                    return Step::Found(path);
                 }
             }
 
@@ -164,7 +159,7 @@ impl Search {
             search.root = 0;
         }
 
-        None
+        Step::Missing
     }
 
     /// The first existing `<dir>/<name>.<extension>` among the `formats`.
@@ -246,10 +241,6 @@ impl ThemeSearch {
             directory: 0,
             root: 0,
         }
-    }
-
-    fn finished(&self) -> bool {
-        self.directory >= self.order.len()
     }
 }
 

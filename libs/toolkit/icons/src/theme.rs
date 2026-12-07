@@ -43,21 +43,21 @@ impl Directory {
     /// Distance in device pixels between this directory's sizes and the request;
     /// zero when the directory matches (freedesktop `DirectorySizeDistance`).
     pub fn distance(&self, size: u32, scale: u32) -> u32 {
-        let wanted = size * scale;
+        let wanted = u64::from(size) * u64::from(scale);
 
         let (low, high) = match self.kind {
             Kind::Fixed => (self.size, self.size),
             Kind::Scalable => (self.min_size, self.max_size),
             Kind::Threshold => (
                 self.size.saturating_sub(self.threshold),
-                self.size + self.threshold,
+                self.size.saturating_add(self.threshold),
             ),
         };
 
-        let below = (low * self.scale).saturating_sub(wanted);
-        let above = wanted.saturating_sub(high * self.scale);
+        let below = (u64::from(low) * u64::from(self.scale)).saturating_sub(wanted);
+        let above = wanted.saturating_sub(u64::from(high) * u64::from(self.scale));
 
-        below.max(above)
+        u32::try_from(below.max(above)).unwrap_or(u32::MAX)
     }
 
     /// App icons are searched in these directories first.
@@ -176,4 +176,23 @@ pub fn chain(requested: &[&str], icon_dirs: &[PathBuf]) -> Vec<Theme> {
     }
 
     themes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Entry, directory};
+
+    #[test]
+    fn distance_handles_large_theme_metrics() {
+        let entry = Entry {
+            size: Some(u32::MAX),
+            scale: Some(2),
+            ..Entry::default()
+        };
+
+        let directory = directory("large/apps", &entry);
+
+        assert_eq!(directory.distance(u32::MAX, 2), 0);
+        assert_eq!(directory.distance(32, 1), u32::MAX);
+    }
 }

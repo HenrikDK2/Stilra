@@ -103,7 +103,7 @@ impl Icons {
             .get(app_id)
             .and_then(|source| source.pixels.as_ref())
         {
-            let extent = (size * scale).clamp(1, 512);
+            let extent = size.saturating_mul(scale).clamp(1, 512);
             icon.with_raster(extent, |pixels| {
                 canvas.draw_premultiplied(pixels, extent as usize, extent as usize, x, y);
             });
@@ -246,7 +246,13 @@ impl Icons {
             .and_then(|source| self.processes.get(&source.pid))
             .and_then(Option::as_deref);
         let mut budget = STEP_BUDGET;
-        let raster = resolver.advance(load, image, &mut budget)?;
+
+        let raster = match resolver.advance(load, image, &mut budget) {
+            resolver::LoadStep::Pending => return None,
+            resolver::LoadStep::Missing => None,
+            resolver::LoadStep::Decoded(raster) => Some(raster),
+        };
+
         let (key, _) = self.loading.take()?;
         let loaded = raster.is_some().then(|| key.app_id.clone());
 
