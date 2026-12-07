@@ -54,9 +54,10 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for implementation: dashboard resources v7, battery, CPU and RAM.
-- Screenshot separated gallery held for clipped resize handles in Fullscreen.
+- Screenshot separated gallery resubmitted for private review of Window and Fullscreen handles.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Microphone OSD held for terminal status overlap and non-toolkit text on light backgrounds.
+- Image viewer gallery in private review for Files and standalone flows.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
