@@ -52,7 +52,7 @@ packages/<component>/<crate>/
     panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
   polkit-auth/
-    stilra-polkit/   PolicyKit challenge and NetworkManager secret dialog policy
+    stilra-polkit/   PolicyKit challenge, NetworkManager secret dialog and standalone SSH askpass
       src/network/view.rs        Network credential card rendering
   on-screen-display/
     osd/             bin `osd`: command and device policy for TimedOverlay indicators and an Overlay power menu
