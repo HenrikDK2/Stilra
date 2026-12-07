@@ -56,7 +56,7 @@ Update per merge wave; current only.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
 - Screenshot gallery e3e7a778 held for double gold outlines on fullscreen captures.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Microphone frost-review b55b1ca0 in revision: owner requests a red muted glyph and slash.
+- Microphone red-review gallery in private review for muted glyph color and contrast.
 - Owner accepts image viewer appearance. Revise standalone opening with native Files picker mode, caller-supplied type filters and folder navigation. Remove the centered Open Image button.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
