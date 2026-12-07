@@ -58,6 +58,7 @@ packages/<component>/<crate>/
     stilra-greeter/  greetd login screen
   lock-screen/
     lock/            bin `lock`: session lock on stilra-app LockViews and Runtime::run_lock
+                     PAM owns unlock authentication and account validation
   screenshot/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
   file-manager/

@@ -99,7 +99,6 @@ version = "0.1.0"
 dependencies = [
  "stilra-app",
  "stilra-config",
- "stilra-dbus",
  "stilra-image",
  "stilra-log",
  "stilra-os",

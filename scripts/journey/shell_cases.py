@@ -8,6 +8,7 @@ from contextlib import ExitStack, closing, contextmanager
 
 from apps import application
 from input_devices import EV_KEY, KEY_A, Fake
+from lock_policy import check_fingerprint, helper_for
 from session_io import log_lines
 from visuals import TIMEOUT_SCALE, first_map, wm_event
 
@@ -81,12 +82,7 @@ def configuration(desktop, extra):
 
 
 def lock(desktop):
-    # unix_chkpwd's NUL-terminated password interface, without PAM or a host account.
-    helper = desktop.home / "check-journey-password"
-    helper.write_text(
-        "#!/usr/bin/env python3\nimport sys\nsys.exit(sys.stdin.buffer.read() != b'journey\\0')\n"
-    )
-    helper.chmod(0o700)
+    helper = helper_for(desktop)
 
     def unlock(baseline, device_loss=None):
         empty_answer = desktop.until_frame(lambda _: True).crop(*LOCK_ANSWER)
@@ -128,7 +124,8 @@ def lock(desktop):
     )
 
     with shim(desktop, "lock", script), ExitStack() as stack:
-        drawn = (line for line in log_lines(marker, stack) if line == b"drawn\n")
+        lines = log_lines(marker, stack)
+        drawn = (line for line in lines if line == b"drawn\n")
 
         if not desktop.shot:
             wallpaper_pixel(desktop)
@@ -149,7 +146,7 @@ def lock(desktop):
 
             changed(desktop, CENTER, baseline, 55)
 
-        unlock(baseline)
+        check_fingerprint(desktop, lines, CENTER, baseline)
 
         desktop.step("idle lock and unlock")
 

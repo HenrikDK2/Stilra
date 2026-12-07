@@ -1,8 +1,7 @@
 //! Lock screen client and the watcher that starts it.
 //!
 //! `lock` locks the session through ext-session-lock-v1, shows the clock, the
-//! user and a password field, and exits 0 after a correct password. Passwords
-//! are checked by the system's `unix_chkpwd` helper (see `auth.rs`).
+//! user and a password field, and exits 0 when PAM grants access.
 //! `lock --watch [--sleep on|off]` stays resident and starts the lock screen
 //! when logind asks (`loginctl lock-session`, suspend).
 
@@ -11,7 +10,6 @@
 mod app;
 mod auth;
 mod background;
-mod fingerprint;
 use stilra_app::lock_watch as watch;
 
 const USAGE: &str = "lock [--watch [--sleep on|off] [--idle SECONDS]]";

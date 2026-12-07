@@ -9,10 +9,11 @@ from flow_session import BIN, line
 
 CLIENT = 200
 
-# Stands in for unix_chkpwd: password and NUL on stdin, exit 0 for the right one.
+# Simulates the result of a PAM authentication and account check.
 FAKE_HELPER = """#!/usr/bin/env python3
 import sys
-sys.exit(0 if sys.stdin.buffer.read().rstrip(b"\\0") == b"secret" else 1)
+sys.exit(sys.argv[1:] != ["stilra-lock", "tester", "authenticate", "acct_mgmt"]
+         or sys.stdin.buffer.read() != b"secret\\n")
 """
 
 # Bound to Super+L: runs the lock screen with its stdout on a FIFO the flow reads.

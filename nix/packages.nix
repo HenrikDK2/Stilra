@@ -117,12 +117,11 @@ let
     '';
   };
 
-  # Lock screen and its logind watcher. Checks passwords through the system's setuid
-  # `unix_chkpwd` (NixOS: security.pam.services.<name> or security.wrappers.unix_chkpwd).
-  lock = component {
+  # Authenticate and check account status through the host's stilra-lock PAM service.
+  lock = (component {
     pname = "lock";
     crates = [ "lock" ];
-  };
+  }).overrideAttrs (_: { STILRA_PAMTESTER = pkgs.lib.getExe pkgs.pamtester; });
 
   # On-screen indicators and power menu.
   osd = component { pname = "osd"; crates = [ "osd" ]; };

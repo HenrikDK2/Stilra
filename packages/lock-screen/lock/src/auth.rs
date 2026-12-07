@@ -1,11 +1,4 @@
-//! Password check through the system's setuid `unix_chkpwd` helper.
-//!
-//! The dependency policy bans libpam, and an unprivileged process cannot read
-//! `/etc/shadow`, so the check runs the helper that PAM itself uses: it is
-//! started with the user name as its argument, reads the password and a
-//! terminating NUL from stdin, and exits 0 when the password matches. The
-//! helper must be installed setuid root (NixOS: `security.wrappers`, Arch and
-//! Debian ship it with PAM). `LOCK_HELPER` names another program, for tests.
+//! Run authentication and account validation in one system PAM transaction.
 
 use std::{
     io::Write,
@@ -13,14 +6,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-/// Where the helper lives on the common distributions.
-const HELPER_PATHS: [&str; 5] = [
-    "/run/wrappers/bin/unix_chkpwd",
-    "/usr/bin/unix_chkpwd",
-    "/usr/sbin/unix_chkpwd",
-    "/sbin/unix_chkpwd",
-    "/bin/unix_chkpwd",
-];
+const SERVICE: &str = "stilra-lock";
 
 /// What the helper said about one password.
 #[derive(Debug, PartialEq, Eq)]
@@ -43,10 +29,18 @@ impl Auth {
         let helper = stilra_os::fixture_var("LOCK_HELPER")
             .map(PathBuf::from)
             .or_else(|| {
-                HELPER_PATHS
+                let configured = ["/etc/pam.d/stilra-lock", "/usr/lib/pam.d/stilra-lock"]
                     .iter()
+                    .any(|path| std::path::Path::new(path).is_file());
+                if !configured {
+                    return None;
+                }
+
+                option_env!("STILRA_PAMTESTER")
+                    .into_iter()
+                    .chain(["/usr/bin/pamtester", "/run/current-system/sw/bin/pamtester"])
                     .map(PathBuf::from)
-                    .find(|path| path.exists())
+                    .find(|path| path.is_file())
             });
 
         Self {
@@ -76,16 +70,16 @@ impl Auth {
 }
 
 fn run_helper(helper: Option<PathBuf>, user: &str, password: String) -> Verdict {
-    if user.is_empty() || password.contains('\0') {
+    if user.is_empty() || password.contains(['\0', '\n', '\r']) {
         return Verdict::Denied;
     }
 
     let Some(helper) = helper else {
-        return Verdict::Unavailable("unix_chkpwd not found".into());
+        return Verdict::Unavailable("PAM service or helper unavailable".into());
     };
 
     let child = Command::new(&helper)
-        .args([user, "nonull"])
+        .args([SERVICE, user, "authenticate", "acct_mgmt"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -98,7 +92,11 @@ fn run_helper(helper: Option<PathBuf>, user: &str, password: String) -> Verdict 
 
     if let Some(mut stdin) = child.stdin.take() {
         let mut message = password.into_bytes();
-        message.push(0);
+
+        if !message.is_empty() {
+            message.push(b'\n');
+        }
+
         let _ = stdin.write_all(&message);
         message.fill(0);
     }

@@ -2,10 +2,7 @@
 
 mod seat;
 
-use crate::{
-    auth::{Auth, Verdict},
-    fingerprint::{Fingerprint, Verification},
-};
+use crate::auth::{Auth, Verdict};
 
 use std::{error::Error, ops::ControlFlow};
 
@@ -105,10 +102,6 @@ impl App {
     }
 
     fn submit(&mut self) {
-        if self.secret.is_empty() {
-            return;
-        }
-
         self.stage = Stage::Checking;
         self.note = Some("Checking…".into());
         self.auth
@@ -272,15 +265,6 @@ pub fn run() -> Result<i32> {
             Some(status) => Ok(ControlFlow::Break(status)),
             None => Ok(ControlFlow::Continue(app.update(now)?)),
         },
-        |app, runtime| {
-            if let Ok(reader) = Fingerprint::open(app.auth.user()) {
-                let _ = runtime.attach(Verification(Some(reader)), |app, ()| {
-                    app.verdict(Verdict::Granted);
-                    Ok(())
-                });
-            }
-
-            Ok(())
-        },
+        |_, _| Ok(()),
     )
 }

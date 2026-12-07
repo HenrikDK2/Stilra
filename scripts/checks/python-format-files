@@ -193,6 +193,7 @@ scripts/journey/window_focus.py
 scripts/journey/windows.py
 scripts/journey/window_tiling.py
 scripts/journey/desktop.py
+scripts/journey/lock_policy.py
 scripts/journey/log_guard.py
 scripts/journey/portal_cases.py
 scripts/journey/sharing.py
