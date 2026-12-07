@@ -9,7 +9,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
-- Brief the interaction, the exact surface the owner wants changed, and the existing UI to preserve. Read each request in context: opening a tray section, adding a battery-area indicator and redesigning a sharing dialog are separate changes. Review against the original capture and reject scope expansion before owner review.
+- Before assigning or steering an agent, turn the owner's shorthand into a self-contained brief. Use the conversation, screenshots, current behavior and relevant specs to name the surface, starting state, user action, intended visible result and how to verify it. Carry forward scope, approved details and constraints. For uncertain bugs, distinguish the reported symptom from possible causes and ask the agent to reproduce it. Resolve routine gaps from evidence, label assumptions, and ask the owner only when plausible readings would materially change the outcome. Read the outgoing prompt against the original request for omissions and invented requirements.
 - On rejection, record the specific treatment withdrawn and retain the underlying feature request. Preserve details the owner liked. Approval applies only to the named mockup and stage.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
 - "Run X phase" = skill `perf-phase`, `tooling-speed` or `token-optimizer`. Ask agent count first; fold lessons into the skill after.
