@@ -92,7 +92,13 @@ impl Content {
         let running = desktop.app_ids();
 
         let mut apps = match self.config.dock.as_deref() {
-            Some(bookmarks) => self.dock.plan(bookmarks, &running),
+            Some(bookmarks) => self.dock.plan_with_images(bookmarks, &running, |id| {
+                desktop
+                    .window_icons
+                    .process_for_app(id)
+                    .and_then(|pid| self.icons.process_app_image(pid))
+                    .or_else(|| desktop.launches.image_for_app(id))
+            }),
             None => self.dock.plan_defaults(&DEFAULT_GROUPS, &running),
         };
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from apps import application
 from directory_events import MOVED_TO, DirectoryEvents
-from dock_drag_fixture import drag_from_files, order, panel_stopped
+from dock_drag_fixture import TERMINAL_COLORS, drag_from_files, order, panel_stopped
 from files_cases import click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
 from visuals import deadline, first_map, wm_event
@@ -18,6 +18,113 @@ from visuals import deadline, first_map, wm_event
 TILE = (19, 212, 46, 46)
 TILE_Y = 235
 RUNNING_MARK = (1, 224, 4, 22)
+
+
+def check_appimage_pin(desktop, image, position, *, sibling=False):
+    mark = (1, position - 18, 4, 30)
+
+    def artwork(frame, colors):
+        tile = frame.crop(23, position - 25, 35, 38).data
+        return all(bytes(color) * 4 in tile for color in colors)
+
+    def pinned_artwork(frame):
+        return artwork(frame, TERMINAL_COLORS)
+
+    def save(frame, phase):
+        path = Path("/workspace/.target")
+
+        if path.is_dir():
+            renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
+            (path / f"dock-group-{renderer}-{phase}.ppm").write_bytes(
+                frame.crop(0, 90, 83, 285).ppm()
+            )
+
+    with deadline("the idle AppImage pin did not show its saved artwork"):
+        before = desktop.until_frame(pinned_artwork)
+
+    idle = before.crop(*mark)
+    save(before, "before" if sibling else "restart")
+
+    def running(frame):
+        return frame.crop(*mark).max_difference(idle) > 25
+
+    def focused(frame):
+        x, y = 2, position - 13
+        before = idle.pixel(x - mark[0], y - mark[1])
+
+        return max(abs(a - b) for a, b in zip(frame.pixel(x, y), before, strict=True)) > 25
+
+    def launch_and_close():
+        started = time.monotonic_ns()
+        click(desktop, 44, position)
+        first_map(desktop, rb'app_id=Some\("foot"\)', started)
+        desktop.pointer("move 120 380")
+
+        with deadline("the original AppImage pin never gained its running mark"):
+            desktop.until_frame(focused)
+
+        if sibling:
+            desktop.step("switch to the sibling window and reactivate the original pin")
+
+            with deadline("the original pin did not show focus leaving its window"):
+                desktop.until_frame(
+                    lambda frame: not focused(frame),
+                    trigger=lambda: desktop.key("Alt+Tab"),
+                )
+
+            with deadline("clicking the original pin did not restore its focus"):
+                desktop.until_frame(focused, trigger=lambda: click(desktop, 44, position))
+
+            desktop.pointer("move 120 380")
+
+        def running_artwork(frame):
+            # Foot's translucent terminal appears darker lower on the rail.
+            tile = frame.crop(23, position - 25, 35, 38).data
+            pixels = list(zip(tile[::3], tile[1::3], tile[2::3]))
+            screen = sum(r == g == b and 60 <= r <= 77 for r, g, b in pixels)
+            prompt = sum(r >= 240 and 220 <= g <= 234 and 137 <= b <= 155 for r, g, b in pixels)
+
+            return focused(frame) and screen >= 500 and prompt >= 30
+
+        with deadline("the running AppImage pin did not show terminal artwork"):
+            shot = desktop.until_frame(running_artwork)
+
+        save(shot, "running" if sibling else "relaunched")
+
+        with deadline("closing the last window did not restore the idle pin and its artwork"):
+            closed = desktop.until_frame(
+                lambda frame: not running(frame) and pinned_artwork(frame),
+                trigger=lambda: desktop.key("Alt+F4"),
+            )
+
+        if sibling:
+            save(closed, "closed")
+
+    if not sibling:
+        launch_and_close()
+        return
+
+    copy = image.parent.parent / "other" / image.name
+    copy.parent.mkdir()
+    shutil.copy2(image, copy)
+    started = time.monotonic_ns()
+    extra_mark = (1, 334, 4, 22)
+    extra_idle = desktop.until_frame(lambda _: True).crop(*extra_mark)
+
+    def extra_running(frame):
+        return frame.crop(*extra_mark).max_difference(extra_idle) > 25
+
+    with application(desktop, [str(copy), "-a", "dock-image-sibling"]):
+        first_map(desktop, rb'app_id=Some\("dock-image-sibling"\)', started)
+
+        with deadline("the same-named sibling AppImage did not get its own running tile"):
+            shot = desktop.until_frame(extra_running)
+
+        assert not running(shot)
+        launch_and_close()
+        desktop.until_frame(extra_running)
+
+    desktop.until_frame(lambda frame: not extra_running(frame))
 
 
 def menu_pin(desktop, config, *, running):
@@ -138,6 +245,8 @@ def portable_pin(desktop, root, apps, config, before):
         assert "StartupWMClass=portable-menu\n" in entry
         desktop.key("Alt+F4")
 
+        # Pins created by dropping an AppImage can predate any observed window ID.
+        launcher.write_text(entry.replace("StartupWMClass=portable-menu\n", ""))
         desktop.step("restart the panel and relaunch the portable AppImage from its pin")
 
         with panel_stopped(desktop):

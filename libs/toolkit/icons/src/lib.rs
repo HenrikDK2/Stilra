@@ -57,7 +57,7 @@ pub struct Icons {
     /// The request being loaded, which a few steps may span.
     loading: Option<(Key, Load)>,
     windows: HashMap<String, WindowIcon>,
-    processes: HashMap<u32, Option<Vec<u8>>>,
+    processes: HashMap<u32, window::ProcessArtwork>,
     app_images: VecDeque<(PathBuf, window::AppImageIcon)>,
 }
 
@@ -245,7 +245,7 @@ impl Icons {
             .windows
             .get(&key.app_id)
             .and_then(|source| self.processes.get(&source.pid))
-            .and_then(Option::as_deref);
+            .and_then(|process| process.icon.as_deref());
         let mut budget = STEP_BUDGET;
 
         let raster = match resolver.advance(load, image, &mut budget) {

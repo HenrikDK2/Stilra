@@ -175,6 +175,9 @@ fn watch_icons<'a>(
             icons, services, ..
         } = &mut *content;
         worker.complete(icons, |id| {
+            state.desktop.changed = true;
+            state.desktop.window_icons.changed = true;
+
             for (_, screen) in state.screens.iter_mut() {
                 screen.invalidate_app_icon(id);
                 screen.invalidate_tray_icon(id, services.tray.as_ref());

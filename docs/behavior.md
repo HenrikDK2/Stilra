@@ -342,6 +342,7 @@ panel {
 - Panel reads the `panel` and `theme` blocks from the wm config file (same path rules and syntax as `## Config`). Unknown keys or bad colors: warning on stderr, default kept.
 - Monospace labels use the configured UI body face and its fallbacks when no usable monospace family resolves.
 - Dock launches run the desktop entry's `Exec` with the panel's session environment and a fresh activation token when available. Apps stay open when the panel restarts.
+- A running AppImage joins the pin for its observed executable path. The pin shows the running indicator and activates or cycles through the app's windows. Closing the last window leaves the launcher in place for the next launch.
 - Right-click a dock tile to launch its app, open a new window, select an existing window or manage its pin and windows. Tray submenus open beside their parent row.
 - Pin a running app from its dock menu when the panel has a desktop entry or can match the window to an AppImage launched from Files. The pin relaunches the original AppImage file. A visible saved tile can be unpinned after its launcher disappears.
 - Drag a local desktop entry, executable or AppImage from a Wayland app onto the dock to pin it. Imported entries and generated launchers are saved under the user's applications directory. AppImage launchers use embedded artwork when it is available. Drag a pinned tile to reorder it, or drag an installed running app's tile to pin it.

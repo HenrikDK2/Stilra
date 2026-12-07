@@ -25,8 +25,14 @@ enum Job {
 }
 
 enum Artwork {
-    Process(u32, Option<Vec<u8>>),
+    Process(u32, ProcessArtwork),
     AppImage(PathBuf, Option<Vec<u32>>),
+}
+
+#[derive(Default)]
+pub(super) struct ProcessArtwork {
+    pub icon: Option<Vec<u8>>,
+    image: Option<PathBuf>,
 }
 
 pub(super) enum AppImageIcon {
@@ -75,8 +81,8 @@ impl ProcessIcons {
         self.0.finished(&mut results);
 
         for result in results {
-            let (pid, bytes) = match result {
-                Artwork::Process(pid, bytes) => (pid, bytes),
+            let (pid, artwork) = match result {
+                Artwork::Process(pid, artwork) => (pid, artwork),
                 Artwork::AppImage(path, pixels) => {
                     if let Some((_, entry)) =
                         icons.app_images.iter_mut().find(|(key, _)| *key == path)
@@ -94,9 +100,9 @@ impl ProcessIcons {
                 continue;
             };
 
-            *process = bytes;
+            *process = artwork;
 
-            if process.is_none() {
+            if process.icon.is_none() && process.image.is_none() {
                 continue;
             }
 
@@ -124,6 +130,15 @@ impl AsFd for ProcessIcons {
 }
 
 impl Icons {
+    /// AppImage executable path from cached process metadata.
+    /// ```
+    /// let icons = stilra_icons::Icons::default();
+    /// assert!(icons.process_app_image(42).is_none());
+    /// ```
+    pub fn process_app_image(&self, pid: u32) -> Option<&Path> {
+        self.processes.get(&pid)?.image.as_deref()
+    }
+
     /// Queue artwork for a launch, sharing results and misses by executable path.
     pub fn request_app_image(&mut self, path: &Path, worker: &ProcessIcons) {
         if self.app_images.iter().any(|(key, _)| key == path) {
@@ -187,11 +202,10 @@ impl Icons {
 
         for source in windows.values() {
             if source.pid != 0
-                && source.pixels.is_none()
                 && let std::collections::hash_map::Entry::Vacant(slot) =
                     self.processes.entry(source.pid)
             {
-                slot.insert(None);
+                slot.insert(ProcessArtwork::default());
                 worker.0.submit(Job::Process(source.pid));
             }
         }
@@ -212,17 +226,29 @@ fn app_image_pixels(path: &Path) -> Option<Vec<u32>> {
     Some(raster.pixels)
 }
 
-fn extract(pid: u32) -> Option<Vec<u8>> {
+fn extract(pid: u32) -> ProcessArtwork {
     let process = format!("/proc/{pid}");
-    let exe = File::open(format!("{process}/exe")).ok();
-
-    if let Some(icon) = exe
-        .as_ref()
-        .and_then(|file| stilra_desktop::read_app_image_icon(file, LIMIT))
+    let exe = format!("{process}/exe");
+    let image = std::fs::read_link(&exe)
+        .ok()
+        .filter(|path| path.is_absolute() && stilra_desktop::is_app_image(path));
+    if let Some(icon) = File::open(&exe)
+        .ok()
+        .and_then(|file| stilra_desktop::read_app_image_icon(&file, LIMIT))
     {
-        return Some(icon);
+        return ProcessArtwork {
+            icon: Some(icon),
+            image,
+        };
     }
 
+    let mut artwork = image_from_env(&process).unwrap_or_default();
+    artwork.image = artwork.image.or(image);
+
+    artwork
+}
+
+fn image_from_env(process: &str) -> Option<ProcessArtwork> {
     let mut env = Vec::new();
     File::open(format!("{process}/environ"))
         .ok()?
@@ -243,5 +269,8 @@ fn extract(pid: u32) -> Option<Vec<u8>> {
         return None;
     }
 
-    stilra_desktop::read_app_image_icon(&open_regular(path).ok()?, LIMIT)
+    let icon = stilra_desktop::read_app_image_icon(&open_regular(path).ok()?, LIMIT);
+    let image = stilra_desktop::is_app_image(path).then(|| path.to_owned());
+
+    Some(ProcessArtwork { icon, image })
 }

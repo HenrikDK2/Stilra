@@ -412,6 +412,7 @@ renderers must suppress the stripe energy inside each surface.
 | `panel/dock-menu-launch` | panel-dashboard |
 | `panel/dock-icons` | panel-dashboard |
 | `panel/dock-drag` | panel-dashboard |
+| An AppImage pin without a declared window class gains its running mark, activates independently of a same-named sibling and retains artwork through close, panel restart and relaunch | panel-dashboard |
 | `panel/dock-previews` | panel-dashboard |
 | Dock preview activation, close buttons and compact scrollbar show cursor and visible pointer feedback. A canceled close leaves the window open. | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |

@@ -12,6 +12,12 @@ pub(crate) struct WindowIcons {
 }
 
 impl WindowIcons {
+    pub(crate) fn process_for_app(&self, app_id: &str) -> Option<u32> {
+        self.windows
+            .values()
+            .find_map(|(id, icon)| (id == app_id && icon.pid != 0).then_some(icon.pid))
+    }
+
     fn apply(&mut self, event: panel::Event) -> Option<panel::Event> {
         match event {
             panel::Event::WindowIcon {

@@ -103,6 +103,10 @@ impl Launches {
         images.all(|(path, _)| path == first.0).then_some(first)
     }
 
+    pub fn image_for_app(&self, id: &str) -> Option<&Path> {
+        self.running_images.get(id).map(PathBuf::as_path)
+    }
+
     pub fn mapped_app(&mut self, app_id: &str) {
         if !self.is_empty() && !app_id.is_empty() {
             self.mapped_apps.push(app_id.to_owned());
@@ -214,6 +218,7 @@ impl Launches {
             {
                 self.running_images.insert(app.clone(), path.clone());
                 launch.mapped_app = None;
+                regroup = true;
             }
         }
 

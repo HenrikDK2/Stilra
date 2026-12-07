@@ -1,5 +1,6 @@
 use crate::{Applications, Launch};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 /// One application and the window app IDs that resolve to it.
 ///
@@ -41,6 +42,7 @@ pub struct AppGroups {
 struct Entry {
     name: String,
     startup_class: Option<String>,
+    executable: Option<PathBuf>,
 }
 
 impl Default for AppGroups {
@@ -61,6 +63,21 @@ impl AppGroups {
 
     /// Visible bookmarks first, followed by remaining apps in window order.
     pub fn plan(&mut self, bookmarks: &[impl AsRef<str>], running: &[&str]) -> Vec<AppGroup> {
+        self.plan_with_images(bookmarks, running, |_| None)
+    }
+
+    /// Groups running AppImages with a saved launcher for the observed executable path.
+    /// ```
+    /// use stilra_desktop::AppGroups;
+    /// let mut apps = AppGroups::default();
+    /// let tiles = apps.plan_with_images(&["foot"], &["foot"], |_| None);
+    /// ```
+    pub fn plan_with_images<'a>(
+        &mut self,
+        bookmarks: &[impl AsRef<str>],
+        running: &[&str],
+        image: impl Fn(&str) -> Option<&'a Path>,
+    ) -> Vec<AppGroup> {
         let saved: Vec<_> = bookmarks
             .iter()
             .filter_map(|id| {
@@ -82,6 +99,7 @@ impl AppGroups {
                 .iter()
                 .map(|(_, key, installed)| (key.clone(), *installed)),
             running,
+            image,
         );
         self.bookmarks = saved
             .into_iter()
@@ -114,13 +132,14 @@ impl AppGroups {
             .map(|key| (key, true))
             .collect();
 
-        self.group(keys, running)
+        self.group(keys, running, |_| None)
     }
 
-    fn group(
+    fn group<'a>(
         &mut self,
         keys: impl IntoIterator<Item = (String, bool)>,
         running: &[&str],
+        image: impl Fn(&str) -> Option<&'a Path>,
     ) -> Vec<AppGroup> {
         let mut slots: Vec<AppGroup> = Vec::new();
 
@@ -138,18 +157,31 @@ impl AppGroups {
 
         for app_id in running {
             let installed = self.resolve(app_id);
-            let key = installed.clone().unwrap_or_else(|| {
-                slots
-                    .iter()
-                    .filter(|slot| !slot.installed)
-                    .find(|slot| {
-                        self.bookmarks.values().any(|app| {
-                            slot.key == app.key
-                                && app.ids.iter().any(|id| id.eq_ignore_ascii_case(app_id))
-                        })
-                    })
-                    .map_or_else(|| app_id.to_string(), |slot| slot.key.clone())
+            let pinned_image = image(app_id).and_then(|path| {
+                slots.iter().find(|slot| {
+                    slot.bookmarked
+                        && self
+                            .entries
+                            .get(&slot.key)
+                            .and_then(|entry| entry.executable.as_deref())
+                            == Some(path)
+                })
             });
+            let key = pinned_image
+                .map(|slot| slot.key.clone())
+                .or_else(|| installed.clone())
+                .unwrap_or_else(|| {
+                    slots
+                        .iter()
+                        .filter(|slot| !slot.installed)
+                        .find(|slot| {
+                            self.bookmarks.values().any(|app| {
+                                slot.key == app.key
+                                    && app.ids.iter().any(|id| id.eq_ignore_ascii_case(app_id))
+                            })
+                        })
+                        .map_or_else(|| app_id.to_string(), |slot| slot.key.clone())
+                });
 
             match slots.iter_mut().find(|slot| slot.key == key) {
                 Some(slot) => slot.ids.push(app_id.to_string()),
@@ -223,11 +255,17 @@ impl AppGroups {
         let key = entry.as_ref().map(|entry| entry.id.clone());
 
         if let Some(entry) = entry {
+            let executable = entry
+                .command(&[])
+                .and_then(|command| command.into_iter().next())
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute() && crate::is_app_image(path));
             self.entries.insert(
                 entry.id,
                 Entry {
                     name: entry.name,
                     startup_class: entry.startup_wm_class,
+                    executable,
                 },
             );
         }

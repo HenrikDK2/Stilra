@@ -22,7 +22,7 @@ from dock_drag_fixture import (
     system_panel,
     terminal_art,
 )
-from dock_menu_pin import dock_menu_pin
+from dock_menu_pin import check_appimage_pin, dock_menu_pin
 from files_cases import click
 from files_fixture import executable_appimage
 from frame_pixels import Frame
@@ -213,7 +213,9 @@ def dock_drag(desktop):
         drag_from_files(desktop, invalid, reject_file)
         desktop.step("drag an AppImage from Files between pinned apps and launch it")
         drag_from_files(desktop, image_folder, pin_image)
-        launch_pin(desktop, 180, rb'app_id=Some\("foot"\)')
+        launcher_path = apps / (order(config)[1] + ".desktop")
+        launcher_bytes = launcher_path.read_bytes()
+        check_appimage_pin(desktop, image, 180, sibling=True)
         desktop.step("reorder a pinned app by dropping into blank rail space after the last tile")
         before = order(config)
         position = marker(desktop.until_frame(lambda shot: marker(shot) is not None))
@@ -225,7 +227,9 @@ def dock_drag(desktop):
         with panel_stopped(desktop):
             pass
 
-        launch_pin(desktop, 290, rb'app_id=Some\("foot"\)')
+        assert launcher_path.read_bytes() == launcher_bytes
+        assert order(config)[-1] + ".desktop" == launcher_path.name
+        check_appimage_pin(desktop, image, 290)
         redirected_pin(desktop, root, config)
         desktop.step("pin a desktop file dragged from Firefox")
         browser_pin(desktop, root, entry, config)
