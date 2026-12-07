@@ -273,10 +273,14 @@ def main():
     parser.add_argument("--slideshow", action="store_true", help="measure slideshow idle")
     parser.add_argument("--greeter-only", action="store_true", help="stop at the greetd handoff")
     parser.add_argument("--pixels", action="store_true", help="hash the visible greeter frame")
+    parser.add_argument(
+        "--redraws", action="store_true", help="time greeter input after caret idle"
+    )
+    parser.add_argument("--photo", action="store_true", help="load a private greeter wallpaper")
     args = parser.parse_args()
 
-    if args.pixels and not args.greeter_only:
-        parser.error("--pixels requires --greeter-only")
+    if (args.pixels or args.redraws or args.photo) and not args.greeter_only:
+        parser.error("--pixels, --redraws, and --photo require --greeter-only")
 
     if args.greeter_only and (args.slideshow or args.watchers):
         parser.error("--greeter-only ends before slideshow and watcher startup")
@@ -289,7 +293,7 @@ def main():
     if args.candidate:
         versions.append(("candidate", args.candidate.resolve()))
 
-    option_names = ("watchers", "slideshow", "greeter_only", "pixels")
+    option_names = ("watchers", "slideshow", "greeter_only", "pixels", "redraws", "photo")
     options = {name: True for name in option_names if getattr(args, name)}
     pending = scenarios(args.pairs, versions, options)
 
@@ -328,7 +332,7 @@ def main():
                 )
 
                 if args.greeter_only:
-                    rows, peaks = measure_greeter(*inputs, args.pixels)
+                    rows, peaks = measure_greeter(*inputs, args.pixels, args.redraws, args.photo)
                 else:
                     rows, peaks = measure(*inputs, args.watchers, args.slideshow)
 

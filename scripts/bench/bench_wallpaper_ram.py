@@ -29,10 +29,12 @@ def first_frame(client):
         line = bench.receive(client)
 
         if ".attach(wl_buffer" in line:
-            return time.monotonic_ns()
+            stamp = re.match(TIMESTAMP_PATTERN, line)
+            assert stamp, line
+            return time.monotonic_ns(), round(float(stamp[1]) * 1_000_000)
 
 
-def measure_frames(client):
+def measure_frames(client, first):
     commits = []
     callback = None
     done = None
@@ -61,10 +63,15 @@ def measure_frames(client):
 
     intervals = [second - first for first, second in zip(commits, commits[1:])]
 
-    return dict(frame=bench.stats(costs), interval=bench.stats(intervals))
+    return dict(
+        frame=bench.stats(costs),
+        interval=bench.stats(intervals),
+        frame_rate_hz=len(intervals) * 1_000_000_000 / sum(intervals),
+        first_transition_ns=commits[0] - first,
+    )
 
 
-def measure(binaries, jpeg):
+def measure(binaries, jpeg, cut):
     with bench.session(wallpaper=False) as session:
         slides = session.path / "slides"
         write_slides(session, slides)
@@ -88,9 +95,9 @@ def measure(binaries, jpeg):
                 "--interval",
                 "2s",
                 "--duration",
-                "3s",
+                "0ms" if cut else "3s",
                 "--transition",
-                "fade",
+                "slide" if cut else "fade",
             ],
             env=session.env
             | {
@@ -102,7 +109,7 @@ def measure(binaries, jpeg):
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
         )
-        mapped = first_frame(client)
+        mapped, first_commit = first_frame(client)
         deadline = time.monotonic() + 0.25
 
         while (remaining := deadline - time.monotonic()) > 0:
@@ -111,12 +118,19 @@ def measure(binaries, jpeg):
 
             bench.receive(client)
 
-        settled = resident(fields(Path(f"/proc/{client.pid}/smaps_rollup")))
+        before_idle = counters(client.pid)
+        time.sleep(0.25)
         parked = counters(client.pid)
+        settled = resident(fields(Path(f"/proc/{client.pid}/smaps_rollup")))
 
         with process_peak(client.pid) as peak:
-            timings = measure_frames(client)
+            if cut:
+                _, second_commit = first_frame(client)
+                timings = dict(first_transition_ns=second_commit - first_commit)
+            else:
+                timings = measure_frames(client, first_commit)
 
+        peak["peak_rss"] = fields(Path(f"/proc/{client.pid}/status"))["VmHWM"]
         running = counters(client.pid)
         profile = Session(session.env)
         profile.request(f"dump {session.path}", profile.components()[client.pid])
@@ -127,6 +141,16 @@ def measure(binaries, jpeg):
             if event["ph"] == "X" and event["name"] == "service:wallpaper-prepare"
         ]
         assert len(prepare) == 2, prepare
+        packs = [
+            round(event["dur"] * 1000)
+            for event in trace["traceEvents"]
+            if event["ph"] == "X" and event["name"] == "service:wallpaper-pack"
+        ]
+        unpacks = [
+            round(event["dur"] * 1000)
+            for event in trace["traceEvents"]
+            if event["ph"] == "X" and event["name"] == "service:wallpaper-unpack"
+        ]
         client.send_signal(signal.SIGTERM)
         assert client.wait(timeout=bench.TIMEOUT) == 0
         session.finish()
@@ -135,6 +159,10 @@ def measure(binaries, jpeg):
             peak=peak,
             first_attach_ns=mapped - start,
             prepare_ns=prepare,
+            pack_ns=packs,
+            unpack_ns=unpacks,
+            idle_cpu_ns=parked.cpu_ns - before_idle.cpu_ns,
+            idle_switches=parked.voluntary_switches - before_idle.voluntary_switches,
             rotation_cpu_ns=running.cpu_ns - parked.cpu_ns,
             rotation_switches=running.voluntary_switches - parked.voluntary_switches,
             **timings,
@@ -147,6 +175,9 @@ def main():
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--pairs", type=int, default=8, choices=range(1, 101))
     parser.add_argument("--jpeg", action="store_true", help="encode the seeded photos as JPEG")
+    parser.add_argument("--cut", action="store_true", help="rotate with a zero-duration slide")
+    parser.add_argument("--size", choices=("1920x1080", "5120x1440"), action="append")
+    parser.add_argument("--renderer", choices=("software", "vulkan"), action="append")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     versions = [("base", args.base.resolve()), ("candidate", args.candidate.resolve())]
@@ -154,10 +185,10 @@ def main():
 
     with args.output.open("x") as output:
         for pair in range(1, args.pairs + 1):
-            for size in ("1920x1080", "5120x1440"):
+            for size in args.size or ("1920x1080", "5120x1440"):
                 bench.SIZE = size
 
-                for renderer in ("software", "vulkan"):
+                for renderer in args.renderer or ("software", "vulkan"):
                     os.environ["WM_BENCH_RENDERER"] = renderer
 
                     for version, binaries in versions[:: 1 if pair % 2 else -1]:
@@ -167,12 +198,14 @@ def main():
                             renderer=renderer,
                             version=version,
                             image_format="jpeg" if args.jpeg else "ppm",
+                            cut=args.cut,
                         )
                         print(row, file=sys.stderr, flush=True)
 
                         with scenario_deadline(30, label="wallpaper rotation"):
-                            output.write(json.dumps(row | measure(binaries, args.jpeg)) + "\n")
+                            row.update(measure(binaries, args.jpeg, args.cut))
 
+                        output.write(json.dumps(row) + "\n")
                         output.flush()
 
 

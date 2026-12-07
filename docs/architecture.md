@@ -99,7 +99,7 @@ libs/                shared libraries
     wlclient/        lib `stilra-wlclient`: app-owned Wayland loops (`Source`, `Deadline`, `ClientWait`)
       src/activation.rs  asynchronous activation tokens for client launchers
   toolkit/
-    image/           lib `stilra-image`: image codecs, scaling, previews, backdrop blur and slideshows
+    image/           lib `stilra-image`: image codecs, opaque raster packing, scaling, previews, backdrop blur and slideshows
       examples/wallpaper-kernels.rs  isolated wallpaper decode, placement and first slide timings
     raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
     icons/           lib `stilra-icons`: cached window and freedesktop app icons, AppImage icon worker, PNG/SVG loading, worker-loaded file symbols
@@ -211,6 +211,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture and comparisons
+    bench_files_ram.py  isolated thumbnail residency, frame pixels and fill time across Files views
     bench_color.py   matched ICC, night-light and uncorrected output workloads
     bench_ram.py     paired private desktop workloads and per-process memory reports
     bench_ram_capture.py  screenshot editor and clipboard memory milestones
