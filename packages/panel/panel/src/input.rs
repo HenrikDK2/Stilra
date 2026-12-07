@@ -280,8 +280,8 @@ fn middle_click(screen: &mut crate::Screen) {
 }
 
 fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
+    use crate::drawer::View;
     use crate::widgets::Kind;
-    use stilra_panel_protocol::panel::wm_panel_v1::Origin;
 
     if pointer.is_some()
         && let Some(hit) = screen.drawer_click
@@ -301,7 +301,7 @@ fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
 
     let Some(index) = index else { return };
 
-    let origin = match rail.widgets[index].kind {
+    let view = match rail.widgets[index].kind {
         Kind::Clock => {
             screen.toggle_calendar();
             return;
@@ -318,7 +318,7 @@ fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
 
             return;
         }
-        Kind::Status(_) => Origin::Status,
+        Kind::Status(_) => View::Dashboard,
         Kind::Layout(_) => {
             screen
                 .rail_actions
@@ -334,9 +334,9 @@ fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
         _ => return,
     };
 
-    if screen.drawer == Some(origin) {
+    if screen.drawer == Some(view) {
         screen.close_drawer();
     } else {
-        screen.set_drawer(Some(origin));
+        screen.set_drawer(Some(view));
     }
 }

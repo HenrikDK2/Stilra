@@ -88,7 +88,7 @@ impl Screen {
                     )
                 })
             })
-            .filter(|_| self.app_menu.is_none());
+            .filter(|_| self.app_menu.is_none() && self.drawer.is_none());
 
         if self.tip_hover == tile {
             return;

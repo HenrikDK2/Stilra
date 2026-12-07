@@ -25,6 +25,12 @@ pub use slider_keys::SliderKey;
 
 pub use tiles::{SLIDERS, Tiles};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum View {
+    Dashboard,
+    Section(Control),
+}
+
 pub enum Command {
     Session(stilra_panel_protocol::panel::wm_panel_v1::SessionAction),
     Choose(crate::details::Action),
@@ -200,7 +206,7 @@ impl crate::Screen {
     /// Acts on a click in `zone` of control `index`; `None` is the keyboard.
     pub fn activate_control(&mut self, index: usize, zone: Option<Zone>) {
         if index >= CONTROLS.len() {
-            if let Some(action) = self.session_actions.action(index) {
+            if let Some(action) = self.drawer_actions().action(index) {
                 self.commands.push(Command::Session(action));
                 self.close_drawer();
             }
@@ -289,7 +295,7 @@ impl crate::Screen {
             return None;
         };
 
-        let slot = slot_of(control).filter(|slot| self.tiles.shown(*slot))?;
+        let slot = slot_of(control).filter(|slot| self.drawer_tiles().shown(*slot))?;
 
         Some((slot, Card::height(&self.options)))
     }
@@ -300,7 +306,7 @@ impl crate::Screen {
         let layout = self.drawer_layout();
 
         if let Some((index, _)) = self
-            .session_actions
+            .drawer_actions()
             .buttons(layout.header)
             .find(|(_, button)| button.bounds().contains(x, y))
         {
@@ -328,8 +334,8 @@ impl crate::Screen {
 
         Layout::new(
             self.logical.1 as i32,
-            &self.tiles,
-            self.battery.is_some() || self.session_actions.shown(),
+            &self.drawer_tiles(),
+            self.drawer_battery().is_some() || self.drawer_actions().shown(),
             opened,
         )
     }
@@ -352,6 +358,11 @@ impl crate::Screen {
 
         let moved = !self.session_actions.shown() && self.battery.is_some() != battery.is_some();
         self.battery = battery;
+
+        if battery.is_none() && self.drawer == Some(View::Section(Control::Battery)) {
+            self.close_drawer();
+            return;
+        }
 
         let Some(rail) = &self.rail else { return };
 

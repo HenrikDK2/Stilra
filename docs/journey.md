@@ -59,9 +59,15 @@ It checks that the rail's edge columns and corner pixels
 are panel glass (flush, square), then that the Files window starts right after
 the rail with no wallpaper between them.
 It checks that frost softens striped wallpaper across every rail column at scale 1.15.
-It opens Quick Settings from the rail media indicator, clicks play/pause on the
-media card and checks that the private MPRIS player reports Paused. It clicks
-the card body and checks that the matching window gains focus on another workspace.
+It opens Wi-Fi, Ethernet, VPN, Bluetooth, sound, brightness, notifications,
+battery and media from their rail indicators and checks that each drawer fits
+only that section. It switches sections, dismisses one with a second click and
+opens the full dashboard from a section with both the chevron and Super+S.
+It waits for each Escape dismissal before opening the next section and checks
+that tray menu padding fully covers both light and dark wallpaper stripes.
+It clears a notification from the rail's notification section. It clicks
+play/pause in the media section and checks that the private MPRIS player reports
+Paused, then clicks the card body to focus the matching window on another workspace.
 It launches foot from the dock and closes it after restarting the panel.
 It hovers a dock app with two GTK windows
 on separate workspaces, checks both preview frames and the absence of a share

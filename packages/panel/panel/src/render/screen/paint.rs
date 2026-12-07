@@ -59,8 +59,8 @@ impl Screen {
             hover: self.drawer_pointer.hovered(),
             focus: self.drawer_focus.current(),
             open: self.drawer.and(self.expand.slot),
-            battery: self.battery,
-            actions: self.session_actions,
+            battery: self.drawer_battery(),
+            actions: self.drawer_actions(),
         }
     }
 
@@ -275,7 +275,7 @@ impl Screen {
                 painter.rail(
                     rail,
                     content,
-                    self.drawer,
+                    self.drawer == Some(crate::drawer::View::Dashboard),
                     self.clock_open,
                     (launching, &self.dock_preview),
                 )

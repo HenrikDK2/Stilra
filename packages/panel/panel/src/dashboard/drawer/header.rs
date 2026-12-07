@@ -46,6 +46,23 @@ impl Header {
 }
 
 impl crate::Screen {
+    pub fn drawer_battery(&self) -> Option<(u8, bool)> {
+        match self.drawer {
+            Some(super::View::Dashboard | super::View::Section(crate::popup::Control::Battery)) => {
+                self.battery
+            }
+            _ => None,
+        }
+    }
+
+    pub fn drawer_actions(&self) -> Header {
+        if self.drawer == Some(super::View::Dashboard) {
+            self.session_actions
+        } else {
+            Header::default()
+        }
+    }
+
     pub fn set_session_actions(&mut self, actions: Header) {
         if self.session_actions == actions {
             return;
@@ -53,7 +70,7 @@ impl crate::Screen {
 
         self.session_actions = actions;
 
-        if self.drawer.is_some() {
+        if self.drawer == Some(super::View::Dashboard) {
             if let Some(full) = self.dirty.first_mut() {
                 *full = true;
             }
@@ -66,7 +83,8 @@ impl crate::Screen {
 
     /// Keep the default focus on the controls and include the header in keyboard navigation.
     pub fn drawer_step(&self, from: Option<usize>, forward: bool) -> Option<usize> {
-        let slots = || self.tiles.slots().chain(self.session_actions.slots());
+        let tiles = self.drawer_tiles();
+        let slots = || tiles.slots().chain(self.drawer_actions().slots());
 
         match from {
             Some(at) if forward => slots().find(|&slot| slot > at).or_else(|| slots().next()),

@@ -110,6 +110,14 @@ fn calendar_key(screen: &mut crate::Screen, key: u32) -> bool {
 fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     let Some(rail) = &screen.rail else { return };
 
+    if key == KEY_ESCAPE
+        && matches!(screen.drawer, Some(crate::drawer::View::Section(_)))
+        && matches!(screen.detail, None | Some(crate::popup::Detail::Status(_)))
+    {
+        screen.close_drawer();
+        return;
+    }
+
     if key == KEY_ESCAPE && screen.detail.take().is_some() {
         if screen.drawer.is_some() {
             screen.dirty[rail.widgets.len() + 3] = true;
@@ -125,9 +133,9 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
 
     if screen.drawer.is_some() {
         let current = screen.drawer_focus.current();
-        let index = current
-            .or_else(|| screen.drawer_step(None, true))
-            .unwrap_or(0);
+        let Some(index) = current.or_else(|| screen.drawer_step(None, true)) else {
+            return;
+        };
 
         let change = match key {
             KEY_TAB if shift => screen.drawer_focus.set(screen.drawer_step(current, false)),

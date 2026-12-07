@@ -166,6 +166,7 @@ scripts/journey/greeter_cases.py
 scripts/journey/launch_survival.py
 scripts/journey/network_secrets.py
 scripts/journey/panel_cases.py
+scripts/journey/panel_sections.py
 scripts/journey/dock_previews.py
 scripts/journey/panel_tray.py
 scripts/journey/polkit_cases.py

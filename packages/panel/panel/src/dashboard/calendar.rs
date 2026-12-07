@@ -166,7 +166,7 @@ impl crate::Screen {
 
         match origin {
             Origin::Clock => self.open_calendar(),
-            Origin::Status => self.set_drawer(Some(origin)),
+            Origin::Status => self.set_drawer(Some(crate::drawer::View::Dashboard)),
             _ => {}
         }
     }

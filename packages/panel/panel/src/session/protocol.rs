@@ -199,13 +199,11 @@ impl LayerHandler for State {
             return;
         };
 
-        let collapsed = size.width == 72 && screen.drawer.is_none() && screen.logical.0 > 72;
-
-        if (screen.surface.is_none() || collapsed) && role.version() >= 4 {
-            role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
-        }
-
         if screen.surface.is_none() {
+            if role.version() >= 4 {
+                role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+            }
+
             screen.surface = Some(surface);
             screen.role = Some(role);
         }
