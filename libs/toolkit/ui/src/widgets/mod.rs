@@ -58,6 +58,7 @@ mod tooltip;
 mod views;
 #[cfg(feature = "icons")]
 mod window_previews;
+mod workspace_preview;
 
 pub use badge::Badge;
 pub use breadcrumb::{Breadcrumb, Crumb};
@@ -95,6 +96,7 @@ pub use text_field::TextField;
 pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
 pub use tooltip::Tooltip;
+pub use workspace_preview::WorkspacePreview;
 pub use views::{ColumnHeading, ListColumns, column_headers};
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
 #[cfg(feature = "icons")]

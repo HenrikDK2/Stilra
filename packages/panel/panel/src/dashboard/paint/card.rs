@@ -151,13 +151,8 @@ impl Painter<'_> {
             IconKind::VolumeHigh
         };
 
-        self.icon(
-            300 + index % 24,
-            glyph,
-            crate::drawer::level_mute(rect),
-            16,
-            theme.text2,
-        );
+        Button::glyph(crate::drawer::level_mute(rect), glyph, 300 + index % 24, 16)
+            .paint(&mut self.brush(&mut content.text, theme), State::default());
 
         self.brush(&mut content.text, theme).label_left(
             &row.label,
