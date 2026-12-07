@@ -18,7 +18,7 @@ from flow_session import line
 from layout_flow import FOCUS
 from picker_flow import read_png
 from pointer_feedback import assert_cursor
-from portal_feedback import assert_crosshair, portal_button
+from portal_feedback import assert_crosshair, frontend_restart, portal_button
 from session_io import log_lines
 from visuals import config_edit, deadline, first_map, outline_bounds
 
@@ -253,6 +253,9 @@ def portal_requests(desktop):
         assert all(abs(a * 255 - b) < 1 for a, b in zip(picked, frame.pixel(*point), strict=True))
         bind_shortcut(desktop, bus)
         direct_consent(desktop)
+
+        if hasattr(desktop, "portal_frontend"):
+            frontend_restart(desktop, bus)
 
 
 def bind_shortcut(desktop, bus):
