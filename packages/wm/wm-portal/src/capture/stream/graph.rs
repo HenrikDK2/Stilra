@@ -57,6 +57,7 @@ impl Stream {
                     .reoffered(n_buffers as usize, self.pointer.enabled);
                 self.buffers = Buffers::Ready;
                 self.last_pts = None;
+                self.profile_frame = None;
                 self.pointer.resend_sprite();
                 self.arm(now_ns, requests);
             }
@@ -69,6 +70,7 @@ impl Stream {
             Event::Started => {
                 self.running = true;
                 self.last_pts = None;
+                self.profile_frame = None;
                 requests.push(WmRequest::Refresh { key: self.key });
                 self.arm(now_ns, requests);
             }
@@ -120,6 +122,10 @@ impl Stream {
         };
 
         self.phase = Phase::Live;
+        stilra_app::profiling::milestone(
+            "service:pipewire-bound",
+            [self.key, u64::from(global_id), 0],
+        );
         self.pending_start = Some(StreamEvent::Started {
             ticket: self.key,
             streams: vec![stream],

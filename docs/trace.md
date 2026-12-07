@@ -121,6 +121,65 @@ unavailable. The heap samples carry the driver's estimates when supported.
 - `kms-present-mode` carries frame ID, requested flags, effective flags and fallback code. Flags use bit 0 for async and bit 1 for VRR. Fallback codes are 0 absent, 1 modeset, 2 async refused and 3 VRR unavailable. `kms-test-refused-plane` carries frame ID, suspected plane ID, fourcc and modifier. Atomic TEST_ONLY reports request failure, with plane selection inferred by the compositor.
 - `headless-composited` and `fake-kms-frame` carry the frame ID. Headless output uses a compose timestamp, and fake KMS marks simulated flips. Surface presentation records repeat the frame's `args.presentation_basis`. Hardware present mode is unavailable in both.
 - `input-dispatch-delay` carries dispatch ns and key code for the fake-clock dispatch injection. `gpu-job-submit` joins by frame ID to expose `submit_id`.
+### Services and resources
+
+Component records use raw numeric keys in `args.arg0` through `args.arg3`.
+Unspecified arguments are zero. Request keys are scoped to a process generation.
+Facade app spans carry the Linux thread ID in `arg3`, including in exit tails.
+The analyzer exposes that ID as `tid`. The image read span uses its recorder lane.
+
+| Kind | arg0 | arg1 | arg2 | arg3 |
+| --- | --- | --- | --- | --- |
+| `service:wayland-connect`, `service:panel-clock`, `service:image-read` | — | — | — | — |
+| `service:image-decode` (adapted wallpaper `decode` span) | input bytes | — | — | — |
+| `service:minute-clock-fire` | armed deadline in monotonic ns | — | — | — |
+| `service:files-submit` | request | priority | — | — |
+| `service:files-enumerate`, `service:files-stat`, `service:files-thumbnail` | request | — | — | — |
+| `service:wallpaper-prepare` | configuration generation | output | — | — |
+| `service:greeter-auth`, `service:lock-auth`, `service:overlay-show`, `service:overlay-menu-ready` | — | — | — | — |
+| `service:screenshot-queued`, `service:screenshot-encode`, `service:screenshot-write` | screenshot key | — | — | — |
+| `service:portal-start`, `service:portal-picker-result`, `service:pipewire-connect` | portal ticket | — | — | — |
+| `service:pipewire-bound` | portal ticket | PipeWire global ID | — | — |
+| `service:pipewire-buffer-ready`, `service:pipewire-published` | portal ticket | PTS in ns | frame sequence | slot |
+| `service:portal-name-state` | reply serial, or 0 for signal | — | — | — |
+| `service:portal-ensure` | — | — | — | — |
+| `service:capture-ready` | compositor stream ID | Wayland object ID | frame sequence | PTS in ns |
+| `service:portal-frame-ready` | portal ticket | Wayland object ID | frame sequence | PTS in ns |
+
+`services.analyze_services(records)` accepts contract records from one
+validated capture. `services.component_records(trace, component)` adapts one
+native-clock component Chrome export with recorded process generation.
+`services.exit_records(tail)` adapts ingested process-exit records to the same kinds.
+`args.trace_lane` identifies the recorder lane. It cannot be used as a Linux TID.
+Wallpaper prepare joins to reads and decodes on the same lane within the span.
+Startup joins `service:wayland-connect` to the earliest
+confirmed `surface-presented` by `args.owner_pid` and
+`args.owner_process_start_ticks`. The latest preceding `service:overlay-show`
+joins to the same owner's first presentation. Capture ready joins on object ID, sequence and
+PTS only when the pair is unique in the capture. Joined durations require known,
+nonoverlapping timestamp uncertainty bounds. A Files submit can be rejected
+and may therefore have no worker stage. PipeWire publication is evidence that
+the node supplied a buffer to its graph, with consumer use unmeasured.
+
+`resources.write_service_evidence(directory, events, capture, session, coverage, frames)`
+publishes `services.evidence.json` for the collector analyzer registry.
+`service-latency` records carry the joined records in `args.origin` and `args.target`.
+Their process is the origin and their output and frame identify the target.
+The latency is `duration_ns` from the origin's monotonic timestamp.
+
+`resources.summarize_resources(samples, frames, ticks)` keeps its existing
+signature. Process entries join by `pid` and `started` (process start ticks).
+`mean_runqueue_ns_per_schedule` is sampled Linux scheduler delay per dispatch,
+and `wakeups_per_s` is a voluntary-context-switch proxy. The idle energy
+intervals contain domain, start and end monotonic nanoseconds, and microjoules.
+Missing or reset energy counters have unknown deltas. Power domains can
+overlap.
+
+`memory.summarize(samples, events, surfaces, idle_periods=())` accepts idle
+windows from the resource summary. Existing `memory:<owner>` counters retain
+their names and byte units, with `memory:Sample` completing an owner inventory.
+These are retained byte gauges. Allocation and free lifetimes come from the
+stack producer and can be joined by process generation and allocation ID.
 
 ## Legacy event stream
 

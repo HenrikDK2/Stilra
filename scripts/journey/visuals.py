@@ -244,6 +244,11 @@ def wallpaper(desktop):
             ):
                 desktop_color(desktop, BLUE)
 
+            restoring = time.monotonic_ns()
+
+    with deadline("restored wallpaper did not map"):
+        first_map(desktop, rb'namespace="wallpaper"', restoring)
+
     desktop_color(desktop, BLUE)
 
 

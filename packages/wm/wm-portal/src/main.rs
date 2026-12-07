@@ -15,11 +15,11 @@ fn main() {
 
     match arguments.as_slice() {
         [] => command_status("wm-portal", || {
-            wm_portal::serve()?;
+            stilra_app::profiling::on_exit("wm-portal", wm_portal::serve)?;
             Ok(0)
         }),
         [flag] if flag == "--ensure" => command_status("wm-portal --ensure", || {
-            if wm_portal::ensure()? {
+            if stilra_app::profiling::on_exit("wm-portal", wm_portal::ensure)? {
                 Ok(0)
             } else {
                 Err("portal did not appear".into())

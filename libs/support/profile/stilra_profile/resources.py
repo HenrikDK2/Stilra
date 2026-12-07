@@ -3,6 +3,11 @@
 from collections import defaultdict
 from itertools import pairwise
 
+from .services import write_service_evidence as write_service_evidence
+
+IO_FIELDS = ("read_bytes", "write_bytes")
+FAULT_FIELDS = ("minor_faults", "major_faults")
+
 
 def identity(process):
     return process["pid"], process["started"]
@@ -25,8 +30,8 @@ def interval(before, after, duration, ticks):
         if (previous := threads.get((row["tid"], row["started"]))) is not None
     ]
     switches = {
-        key: optional_sum(delta(previous[key], row[key]) for previous, row in pairs)
-        for key in ("voluntary", "involuntary", "runqueue_ns")
+        key: optional_sum(delta(previous.get(key), row.get(key)) for previous, row in pairs)
+        for key in ("voluntary", "involuntary", "runqueue_ns", "scheduled")
     }
     engines = before["gpu_engine_ns"]
     gpu_ns = optional_sum(
@@ -38,6 +43,11 @@ def interval(before, after, duration, ticks):
         "seconds": duration,
         "cpu_seconds": cpu_ticks / ticks if cpu_ticks is not None else None,
         "gpu_ns": gpu_ns,
+        **{
+            key: delta(before.get("io_bytes", {}).get(key), after.get("io_bytes", {}).get(key))
+            for key in IO_FIELDS
+        },
+        **{key: delta(before.get(key), after.get(key)) for key in FAULT_FIELDS},
         **switches,
     }
 
@@ -112,21 +122,75 @@ def gpu_memory(process):
     return optional_sum(gpu_memory_regions(process).values())
 
 
+def idle_energy(samples, idle):
+    readings = []
+    available = any(sample.get("system", {}).get("energy_domains") for sample in samples)
+
+    for before, after in pairwise(samples):
+        begin, end = before["mono_ns"], after["mono_ns"]
+
+        if end <= begin or not any(
+            begin >= span["start_ns"] and end <= span["end_ns"] for span in idle
+        ):
+            continue
+
+        old = before.get("system", {}).get("energy_domains", {})
+        current = after.get("system", {}).get("energy_domains", {})
+
+        for key in old.keys() & current.keys():
+            earlier, later = old[key], current[key]
+
+            if earlier["name"] != later["name"]:
+                continue
+
+            energy = delta(earlier["energy_uj"], later["energy_uj"])
+            readings.append(
+                {
+                    "domain": key,
+                    "name": later["name"],
+                    "start_ns": begin,
+                    "end_ns": end,
+                    "energy_uj": energy,
+                }
+            )
+
+    return {
+        "status": "sampled" if available else "unavailable",
+        "reason": None if available else "no readable powercap energy counter",
+        "intervals": readings,
+    }
+
+
+def mean_runqueue_ns(rows):
+    matched = [
+        row for row in rows if row["scheduled"] is not None and row["runqueue_ns"] is not None
+    ]
+    scheduled = sum(row["scheduled"] for row in matched)
+
+    return sum(row["runqueue_ns"] for row in matched) / scheduled if scheduled else None
+
+
 def summarize_resources(samples, frames, ticks):
     if not samples:
-        return {"processes": [], "idle": {"basis": None, "periods": [], "sources": []}}
+        return {
+            "processes": [],
+            "idle": {"basis": None, "periods": [], "sources": [], "energy": idle_energy([], [])},
+        }
 
     basis, idle = spans_idle(frames, samples[0]["mono_ns"], samples[-1]["mono_ns"])
     profiles = defaultdict(list)
     idle_profiles = defaultdict(list)
     last_seen = {}
+    first_seen = {}
     peaks = defaultdict(dict)
 
     for sample in samples:
         for process in sample["processes"]:
             key = identity(process)
             last_seen[key] = process
+            first_seen.setdefault(key, sample["mono_ns"])
             metrics = {field: process[field] for field in ("pss_kib", "uss_kib", "rss_kib", "fds")}
+            metrics.update(process.get("memory_rollup_kib", {}))
             metrics["gpu_memory_bytes"] = gpu_memory(process)
 
             for field, value in metrics.items():
@@ -152,18 +216,30 @@ def summarize_resources(samples, frames, ticks):
                 "pid": process["pid"],
                 "started": process["started"],
                 "name": process["name"],
+                "first_sample_ns": first_seen[key],
                 "seconds_observed": sum(row["seconds"] for row in rows),
                 "cpu_percent": rate(rows, "cpu_seconds", 100),
                 "wakeups_per_s": rate(rows, "voluntary"),
                 "involuntary_per_s": rate(rows, "involuntary"),
                 "runqueue_ns": optional_sum(row["runqueue_ns"] for row in rows),
+                "mean_runqueue_ns_per_schedule": mean_runqueue_ns(rows),
+                **{
+                    field: optional_sum(row[field] for row in rows)
+                    for field in IO_FIELDS + FAULT_FIELDS
+                },
                 "gpu_ns": optional_sum(row["gpu_ns"] for row in rows),
                 "peak": peaks[key],
             }
         )
 
     sources = [
-        {"pid": key[0], "name": last_seen[key]["name"], "wakeups_per_s": rate(rows, "voluntary")}
+        {
+            "pid": key[0],
+            "started": key[1],
+            "name": last_seen[key]["name"],
+            "wakeups_per_s": rate(rows, "voluntary"),
+            "mean_runqueue_ns_per_schedule": mean_runqueue_ns(rows),
+        }
         for key, rows in idle_profiles.items()
     ]
 
@@ -172,6 +248,7 @@ def summarize_resources(samples, frames, ticks):
         "idle": {
             "basis": basis,
             "periods": idle,
+            "energy": idle_energy(samples, idle),
             "sources": sorted(sources, key=lambda row: -(row["wakeups_per_s"] or 0)),
         },
     }

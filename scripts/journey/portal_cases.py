@@ -1,5 +1,6 @@
 """Screenshot, color picking and global shortcuts through the private portal."""
 
+import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -10,6 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 from jeepney import DBusAddress, MatchRule, new_method_call
 from jeepney.low_level import MessageType
+from directory_events import CREATE, DirectoryEvents
 from layout_flow import FOCUS
 from picker_flow import read_png
 from session_io import log_lines
@@ -76,7 +78,51 @@ def check_screenshot(shot, *, wallpaper=False):
     png.unlink()
 
 
+def prepare_activation(root, env):
+    gate = root / "portal-gate"
+    os.mkfifo(gate, 0o600)
+    backend = root / "bin/portal-await-activation"
+    backend.write_text('#!/bin/sh\nread -r _ < "$HOME/portal-gate"\nexec wm-portal "$@"\n')
+    backend.chmod(0o700)
+    env["WM_PORTAL"] = str(backend)
+    activate = root / "bin/portal-activate"
+    activate.write_text(
+        '#!/bin/sh\nset -e\nprintf "start\\n" > "$HOME/portal-gate"\n'
+        'wm-portal --ensure\n: > "$HOME/portal-activation-complete"\n'
+    )
+    activate.chmod(0o700)
+    name = "org.freedesktop.impl.portal.desktop.wm"
+    (root / "services" / (name + ".service")).write_text(
+        f"[D-BUS Service]\nName={name}\nExec={activate}\n"
+    )
+
+
+def activate_portal(root, env):
+    daemon = "org.freedesktop.DBus"
+    address = DBusAddress("/org/freedesktop/DBus", bus_name=daemon, interface=daemon)
+    backend = "org.freedesktop.impl.portal.desktop.wm"
+
+    def call(bus, method, signature, args):
+        response = bus.connection.send_and_get_reply(
+            new_method_call(address, method, signature, args), timeout=10
+        )
+        assert response.header.message_type == MessageType.method_return, response.body
+
+        return response.body
+
+    with (
+        closing(Bus(env["DBUS_SESSION_BUS_ADDRESS"])) as bus,
+        DirectoryEvents(root, CREATE) as events,
+    ):
+        assert call(bus, "NameHasOwner", "s", (backend,)) == (False,)
+        activation = {key: env[key] for key in ("WAYLAND_DISPLAY", "STILRA_SESSION")}
+        call(bus, "UpdateActivationEnvironment", "a{ss}", (activation,))
+        assert call(bus, "StartServiceByName", "su", (backend, 0)) == (1,)
+        assert b"portal-activation-complete" in events.names(timeout=10)
+
+
 def portal(desktop):
+
     desktop.step("read dark appearance through the Settings portal")
 
     with closing(Bus(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as bus:

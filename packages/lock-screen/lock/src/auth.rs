@@ -67,7 +67,9 @@ impl Auth {
         let user = self.user.clone();
 
         std::thread::spawn(move || {
-            let verdict = run_helper(helper, &user, password);
+            let verdict = stilra_app::profiling::stage("service:lock-auth", [0; 3], || {
+                run_helper(helper, &user, password)
+            });
             let _ = verdicts.send(verdict);
         });
     }

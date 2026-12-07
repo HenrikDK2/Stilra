@@ -16,8 +16,9 @@ from failure_report import report
 from greeter_cases import child, greeter, login
 from input_devices import Fake
 from log_guard import LogGuard, assert_sandbox_log_isolation
+import profile_services
 from pulse_case import pulse
-from session_env import environment, reject_foreign_activation
+from session_env import assert_activation_lifecycle, environment, reject_foreign_activation
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import TIMEOUT_SCALE, first_map
@@ -28,9 +29,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
     uses_portal = bool({"panel-dashboard", "portal", "webrtc-share"}.intersection(cases))
 
     with ExitStack() as stack:
-        # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
-        scale = "1.2" if "lock" in cases else "1.15"
-        env = environment(root, binaries, renderer, scale=scale, cases=cases, lavapipe=lavapipe)
+        env = environment(root, binaries, renderer, cases=cases, lavapipe=lavapipe)
 
         if "terminal" in cases:
             env["WM_TEST_PROFILE_STALL_NS"] = "250000000"
@@ -73,6 +72,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
                 env["WM_TEST_DEVICE_LOST"] = f"submit:{root / 'lose-vulkan'}"
 
         prepare(root, env)
+        profile_portal = profile_services.prepare(root, env, cases)
 
         if "greeter-login" in cases:
             logs.begin("reject Stilra activation in a KDE environment")
@@ -112,6 +112,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         if "greeter-login" in cases:
             session_stderr = stack.enter_context((root / "session.stderr").open("wb"))
 
+        startup_ns = time.monotonic_ns()
         session = login(
             root, stack, env, renderer, session_env=frame_environment, stderr=session_stderr
         )
@@ -130,7 +131,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             stack.callback(capture.finish)
 
         if uses_portal:
-            start_frontend(stack, env, child)
+            start_frontend(stack, env, child, activate=profile_portal)
 
         desktop = Desktop(env, stack, logs)
         desktop.audio = audio
@@ -182,6 +183,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
 
         if capture is not None:
             capture.finish()
+            profile_services.verify(capture, cases, startup_ns)
 
         # The compositor can close the device as soon as the logout binding fires.
         with closing(Fake(root / "keyboard")) as keyboard:
@@ -236,17 +238,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         if "WM_TEST_KMS_TRACE" in env and "windows" in cases:
             check_drag_cadence(desktop)
 
-        calls = [row.split() for row in (root / "activation").read_text().splitlines()]
-        imported = calls[0][2:]
-        expected = {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME", "STILRA_SESSION"}
-        assert expected <= set(imported)
-        assert calls == [
-            ["dbus-update-activation-environment", "--systemd", *imported],
-            ["systemctl", "--user", "start", "stilra-session.target"],
-            ["systemctl", "--user", "stop", "stilra-session.target", "graphical-session.target"],
-            ["dbus-update-activation-environment", *(key + "=" for key in imported)],
-            ["systemctl", "--user", "unset-environment", *imported],
-        ]
+        assert_activation_lifecycle(root)
         logs.begin("return to greeter")
         greeter(stack, env, renderer, child)
         logs.begin("inspect and bundle diagnostics")

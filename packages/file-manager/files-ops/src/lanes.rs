@@ -7,6 +7,7 @@ use std::{
 use stilra_app::{
     Completions, Lane, WorkerPool,
     priority_lanes::{Job, PriorityLanes},
+    profiling,
 };
 
 use stilra_desktop::Launch;
@@ -87,10 +88,13 @@ enum Work {
     Operation(Box<Operation>),
 }
 
+type LoaderTask = (Task, profiling::Request);
+type LoaderLane = Lane<Job<LoaderTask, Device>>;
+
 pub struct Lanes {
     workers: WorkerPool<Reply>,
     watch: Arc<DirectoryWatch>,
-    loaders: PriorityLanes<Task, Device>,
+    loaders: PriorityLanes<LoaderTask, Device>,
     operations: Lane<Work>,
     properties: Lane<(u64, PropertyTask)>,
     thumbnails: Arc<Mutex<Thumbnails>>,
@@ -145,7 +149,10 @@ impl Lanes {
         priority: Priority,
         task: Task,
     ) -> bool {
-        self.loaders.submit(token, device, priority as usize, task)
+        let request = profiling::Request::new();
+        request.mark("service:files-submit", priority as u64);
+        self.loaders
+            .submit(token, device, priority as usize, (task, request))
     }
 
     pub fn cancel(&mut self, token: u64) {
@@ -186,14 +193,15 @@ fn open_loader(
     watch: &Arc<DirectoryWatch>,
     thumbnails: &Arc<Mutex<Thumbnails>>,
     index: usize,
-) -> io::Result<Lane<Job<Task, Device>>> {
+) -> io::Result<LoaderLane> {
     let watch = watch.clone();
     let thumbnails = thumbnails.clone();
-    workers.lane("files-loader", 1, move |job: Job<Task, Device>| {
+    workers.lane("files-loader", 1, move |job: Job<LoaderTask, Device>| {
+        let (task, request) = job.task;
         Reply::Loaded {
             worker: index,
             token: job.token,
-            result: job.task.run(&watch, &thumbnails),
+            result: task.run(request, &watch, &thumbnails),
         }
     })
 }

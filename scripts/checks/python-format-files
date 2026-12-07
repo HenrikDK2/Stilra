@@ -199,6 +199,8 @@ libs/support/profile/stilra_profile/contract.py
 libs/support/profile/stilra_profile/evidence.py
 libs/support/profile/stilra_profile/frame_evidence.py
 libs/support/profile/stilra_profile/frame_misses.py
+libs/support/profile/stilra_profile/contract.py
+libs/support/profile/stilra_profile/evidence.py
 libs/support/profile/stilra_profile/gpu_clients.py
 libs/support/profile/stilra_profile/gpu_jobs.py
 libs/support/profile/stilra_profile/gpu_state.py
@@ -214,6 +216,7 @@ libs/support/profile/stilra_profile/report.py
 libs/support/profile/stilra_profile/resources.py
 libs/support/profile/stilra_profile/rolling.py
 libs/support/profile/stilra_profile/sandbox.py
+libs/support/profile/stilra_profile/services.py
 libs/support/profile/stilra_profile/session.py
 libs/support/profile/stilra_profile/stack_windows.py
 libs/support/profile/stilra_profile/stacks.py
@@ -221,3 +224,4 @@ libs/support/profile/stilra_profile/trace.py
 packages/wm/stilra-profile/cli.py
 scripts/journey/profile_case.py
 scripts/journey/profile_frames.py
+scripts/journey/profile_services.py

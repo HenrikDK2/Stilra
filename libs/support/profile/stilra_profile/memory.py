@@ -84,10 +84,34 @@ def update(series, key, value, **labels):
     row["growth"] = value - row["first"]
 
 
-def summarize(samples, events, surfaces):
+def update_retained(series, key, value, stamp, idle_periods, **labels):
+    previous = series.get(key)
+    elapsed_growth = value - previous["last"] if previous else 0
+    before = previous.get("last_sample_ns") if previous else None
+    update(series, key, value, **labels)
+    row = series[key]
+    row.setdefault("first_sample_ns", stamp)
+    row["last_sample_ns"] = stamp
+    row["samples"] = row.get("samples", 0) + 1
+
+    if before is None or stamp is None or before >= stamp:
+        return
+
+    idle = any(span["start_ns"] <= before and stamp <= span["end_ns"] for span in idle_periods)
+    phase = "idle" if idle else "other"
+    growth = row.setdefault("growth_by_phase", {}).setdefault(
+        phase, {"net_bytes": 0, "increases": 0, "decreases": 0, "intervals": 0}
+    )
+    growth["net_bytes"] += elapsed_growth
+    growth["increases"] += int(elapsed_growth > 0)
+    growth["decreases"] += int(elapsed_growth < 0)
+    growth["intervals"] += 1
+
+
+def summarize(samples, events, surfaces, idle_periods=()):
     overall = {}
     processes = {}
-    names = {}
+    identities = defaultdict(dict)
     owners = {}
     live_owners = defaultdict(set)
     sampled_owners = defaultdict(set)
@@ -99,8 +123,8 @@ def summarize(samples, events, surfaces):
 
         for process in sample["processes"]:
             pid = process["pid"]
-            names[pid] = process["name"]
             identity = pid, process["started"]
+            identities[pid][process["started"]] = process["name"]
             regions = defaultdict(int)
 
             for (_, _, region), size in gpu_memory_regions(process).items():
@@ -159,13 +183,24 @@ def summarize(samples, events, surfaces):
 
     for event in events:
         pid = event["pid"]
+        generations = identities[pid]
+        start = event.get("process_start_ticks")
+
+        if start is None and len(generations) == 1:
+            start = next(iter(generations))
+
+        if start is None and len(generations) > 1:
+            continue
+
+        process_key = pid, start
         source = event["name"].removeprefix("memory:")
+        stamp = round(event["ts"] * 1000) if "ts" in event else None
 
         if source == "Sample":
-            for key in live_owners[pid] - sampled_owners[pid]:
-                update(owners, key, 0)
+            for key in live_owners[process_key] - sampled_owners[process_key]:
+                update_retained(owners, key, 0, stamp, idle_periods)
 
-            live_owners[pid] = sampled_owners.pop(pid, set())
+            live_owners[process_key] = sampled_owners.pop(process_key, set())
             continue
 
         args = event["args"]
@@ -185,19 +220,22 @@ def summarize(samples, events, surfaces):
         elif owner_id:
             detail = f"#{owner_id}"
 
-        key = pid, source, owner_id
-        sampled_owners[pid].add(key)
+        key = process_key, source, owner_id
+        sampled_owners[process_key].add(key)
         previous = owners.get(key)
 
         if previous is not None and args["value"] < previous["peak"]:
             detail = previous["detail"]
 
-        update(
+        update_retained(
             owners,
             key,
             args["value"],
+            stamp,
+            idle_periods,
             pid=pid,
-            name=names.get(pid, str(pid)),
+            process_start_ticks=start,
+            name=generations.get(start, str(pid)),
             source=source,
             detail=detail,
         )

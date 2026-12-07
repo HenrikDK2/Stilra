@@ -142,6 +142,7 @@ impl<R: Card> Popup<R> {
     }
 
     fn show(&mut self, reading: R) {
+        crate::profiling::milestone("service:overlay-show", [0; 3]);
         let duration = u64::try_from(self.duration.as_nanos()).unwrap_or(u64::MAX);
         self.visible = Some((reading, monotonic_ns().saturating_add(duration)));
         self.dirty = true;

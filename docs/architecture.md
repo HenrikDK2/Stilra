@@ -157,7 +157,7 @@ libs/                shared libraries
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams
   facade/
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
-      src/profiling.rs  toolkit owner counters for the profile collector
+      src/profiling.rs  component milestones, worker request keys and toolkit owner counters
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/overlay.rs   Shared layer menu and window dialog presentation
       src/overlay/draw.rs  Buffered overlay painting and frost regions
@@ -182,6 +182,7 @@ libs/                shared libraries
       stilra_profile/repaint.py  repaint wait coverage, deadline evidence and surface paths
       stilra_profile/stack_windows.py  stack window joins and exclusive CPU attribution
       stilra_profile/stacks.py  stack report and retained heap evidence
+      stilra_profile/services.py  observed service stages and process, request and surface joins
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
@@ -198,6 +199,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     profile_stacks.py  stack capabilities and symbol build identity in the terminal journey
     profile_wrap.py  rolling profile retention and compositor residency with keyboard input
     profile_gpu.py  GPU attribution through profiled terminal repaints
+    profile_services.py  component milestones and exit evidence from desktop interactions
     visuals.py       wallpaper, frame predicates and config reload
     windows.py       window actions and drag frame observations
   fixtures/          headless display and input helpers

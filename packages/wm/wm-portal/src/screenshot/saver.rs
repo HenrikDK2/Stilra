@@ -1,6 +1,7 @@
 //! Encodes and writes screenshots on a worker thread, so the portal loop
 //! keeps serving the bus, wm and PipeWire meanwhile.
 use super::save;
+use stilra_app::profiling::{milestone, stage};
 use stilra_image::Image;
 use stilra_wlclient::clipboard;
 
@@ -49,14 +50,18 @@ impl Saver {
     pub(super) fn start(&self, key: u64, image: Image, copy: bool) -> io::Result<()> {
         let sender = self.sender.clone();
         let wake = self.wake.try_clone()?;
+        milestone("service:screenshot-queued", [key, 0, 0]);
 
         thread::Builder::new()
             .name("screenshot".into())
             .spawn(move || {
-                let (result, png) = match save::encode(&image) {
+                let (result, png) = match stage("service:screenshot-encode", [key, 0, 0], || {
+                    save::encode(&image)
+                }) {
                     Ok(bytes) => {
-                        let written =
-                            save::folder().and_then(|folder| save::write(&bytes, &folder));
+                        let written = stage("service:screenshot-write", [key, 0, 0], || {
+                            save::folder().and_then(|folder| save::write(&bytes, &folder))
+                        });
 
                         (written, Some(bytes))
                     }

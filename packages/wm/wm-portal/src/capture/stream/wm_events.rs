@@ -149,6 +149,7 @@ impl Stream {
         // Stop keepalives from republishing the last desktop frame.
         self.last_published = None;
         self.last_pts = None;
+        self.profile_frame = None;
         self.arm(now_ns, requests);
     }
 

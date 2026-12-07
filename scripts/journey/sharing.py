@@ -107,7 +107,12 @@ def start_audio_video(stack, env, child, *, observe=lambda _: None):
     observe("WirePlumber spawned")
 
 
-def start_frontend(stack, env, child):
+def start_frontend(stack, env, child, *, activate=False):
+    if activate:
+        from portal_cases import activate_portal
+
+        activate_portal(Path(env["HOME"]), env)
+
     bus = Bus(env["DBUS_SESSION_BUS_ADDRESS"])
     stack.callback(bus.close)
     bus.wait_owner("org.freedesktop.impl.portal.desktop.wm")

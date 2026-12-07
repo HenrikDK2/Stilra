@@ -102,7 +102,9 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 wayland_client::globals::GlobalListContents,
             >,
     {
-        let (source, globals) = Source::connect()?;
+        let profile = crate::profiling::endpoint();
+        let (source, globals) =
+            crate::profiling::stage("service:wayland-connect", [0; 3], Source::connect)?;
         stilra_log::info!(
             "startup",
             backend = "wayland",
@@ -113,7 +115,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
                 .count()),
             "Wayland connection ready"
         );
-        Ok((Self::new_profiled(source, sample)?, globals))
+        Ok((Self::new_profiled(source, sample, profile)?, globals))
     }
 
     /// Create model-specific protocol objects on this runtime's queue.
@@ -127,10 +129,14 @@ impl<'a, M: 'static> Runtime<'a, M> {
     }
 
     pub fn new(source: Source<M>) -> Result<Self> {
-        Self::new_profiled(source, |_| {})
+        Self::new_profiled(source, |_| {}, crate::profiling::endpoint())
     }
 
-    fn new_profiled(source: Source<M>, mut sample: impl FnMut(&M) + 'a) -> Result<Self> {
+    fn new_profiled(
+        source: Source<M>,
+        sample: impl FnMut(&M) + 'a,
+        profile: Option<stilra_trace::profile::Endpoint>,
+    ) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
         let mut runtime = Self {
             #[cfg(feature = "dbus")]
@@ -142,12 +148,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
             callbacks: Vec::new(),
         };
 
-        if let Ok(Some(profile)) = stilra_trace::profile::Endpoint::component() {
-            runtime.on_readable(profile, move |model, control| {
-                control.dispatch_component_with(|| sample(model))?;
-                Ok(true)
-            })?;
-        }
+        crate::profiling::attach(&mut runtime, profile, sample)?;
 
         Ok(runtime)
     }

@@ -161,6 +161,7 @@ impl<'a> Menu<'a> {
             self.size.is_some(),
             field.is_some(),
         )?;
+        crate::profiling::milestone("service:overlay-menu-ready", [0; 3]);
         session.window.background = background;
         let pid = session.compositor_pid;
         let mut text = stilra_ui::Text::from_look(&look);

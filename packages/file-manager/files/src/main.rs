@@ -9,7 +9,7 @@ fn main() {
 
     let _logs = stilra_log::init("files");
 
-    stilra_app::command("files", run);
+    stilra_app::command("files", || stilra_app::profiling::on_exit("files", run));
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {

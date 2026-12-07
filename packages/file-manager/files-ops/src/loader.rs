@@ -7,7 +7,11 @@ use std::{
 
 use files_core::Entries;
 use files_core::bookmarks::Bookmark;
-use stilra_app::ui::{Text, text::Style};
+use stilra_app::{
+    profiling::Request as ProfileRequest,
+    ui::{Text, text::Style},
+};
+
 use stilra_os::{mountinfo::Mount, xdg};
 use stilra_sys::{
     fs::Space,
@@ -127,6 +131,7 @@ pub enum Loaded {
 impl Task {
     pub(crate) fn run(
         self,
+        profile: ProfileRequest,
         watch: &Arc<DirectoryWatch>,
         thumbnails: &Mutex<thumb::Loader>,
     ) -> Loaded {
@@ -161,14 +166,18 @@ impl Task {
             }
             Self::FileSymbols => Loaded::FileSymbols(stilra_icons::FileSymbols::load()),
             Self::TileSymbols => Loaded::TileSymbols(stilra_icons::FileSymbols::load_tiles()),
-            Self::Thumbnail(request) => Loaded::Thumbnail(thumbnails.lock().unwrap().load(request)),
+            Self::Thumbnail(request) => profile.measure("service:files-thumbnail", || {
+                Loaded::Thumbnail(thumbnails.lock().unwrap().load(request))
+            }),
             Self::FlushThumbnails => {
                 thumbnails.lock().unwrap().flush();
                 Loaded::ThumbnailsFlushed
             }
             Self::List(path) => {
                 let id = watch.add(&path).ok();
-                Loaded::Listed(listing::list(&path), id)
+                profile.measure("service:files-enumerate", || {
+                    Loaded::Listed(listing::list(&path), id)
+                })
             }
             Self::ExpandPath(current, query) => {
                 Loaded::PathExpanded(xdg::resolve_path(&query.value, &current), query)
@@ -178,7 +187,9 @@ impl Task {
                 let directory = path.is_dir();
                 Loaded::LinkTarget(path, directory)
             }
-            Self::Metadata(path, names) => Loaded::Metadata(listing::metadata(path, names)),
+            Self::Metadata(path, names) => profile.measure("service:files-stat", || {
+                Loaded::Metadata(listing::metadata(path, names))
+            }),
             Self::Places(bookmark_file) => {
                 let watched = bookmark_file
                     .as_deref()

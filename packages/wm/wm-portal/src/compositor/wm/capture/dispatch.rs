@@ -12,7 +12,7 @@ use crate::{
     wm::{State, WmEvent},
 };
 
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
 impl Captures {
     fn is_current_session(&self, key: Key, session: &WmShareSessionV1) -> bool {
@@ -202,15 +202,27 @@ impl Dispatch<WmSharePoolV1, PoolData> for State {
                 pts_hi,
                 pts_lo,
                 seq,
-            } => CaptureEvent::Ready {
-                slot,
-                crop_x,
-                crop_y,
-                crop_width,
-                crop_height,
-                pts: join_words(pts_hi, pts_lo),
-                seq,
-            },
+            } => {
+                let pts = join_words(pts_hi, pts_lo);
+                stilra_app::profiling::wire_milestone("service:portal-frame-ready", || {
+                    let session = &state.captures.sessions[&data.key].session;
+                    [
+                        data.key,
+                        u64::from(session.id().protocol_id()),
+                        u64::from(seq),
+                        pts,
+                    ]
+                });
+                CaptureEvent::Ready {
+                    slot,
+                    crop_x,
+                    crop_y,
+                    crop_width,
+                    crop_height,
+                    pts,
+                    seq,
+                }
+            }
             wm_share_pool_v1::Event::CaptureFailed { slot, reason } => {
                 CaptureEvent::CaptureFailed {
                     slot,

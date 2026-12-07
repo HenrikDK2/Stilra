@@ -311,5 +311,7 @@ fn run() -> Result<i32> {
 fn main() {
     let _logs = stilra_log::init_session("stilra-greeter");
 
-    stilra_app::command_status("stilra-greeter", run);
+    stilra_app::command_status("stilra-greeter", || {
+        stilra_app::profiling::on_exit("stilra-greeter", run)
+    });
 }

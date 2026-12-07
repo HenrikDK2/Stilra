@@ -139,6 +139,8 @@ pub(super) struct Stream {
     /// Compose time of the newest frame queued or published since the
     /// graph buffers or the refresh; a fill with the same pts repeats it.
     pub last_pts: Option<u64>,
+    /// Identity of a traced video frame waiting for PipeWire publication.
+    pub profile_frame: Option<(u32, u32, u64)>,
     /// When a refused publish or an empty cycle that lets the consumer
     /// hand a buffer back is tried again.
     pub retry_at: Option<u64>,
@@ -212,6 +214,7 @@ impl Stream {
             last_publish_ns: 0,
             last_published: None,
             last_pts: None,
+            profile_frame: None,
             retry_at: None,
             watching: Watching::default(),
             node_events: Vec::new(),

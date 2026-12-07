@@ -29,6 +29,11 @@ It also clicks a minimized GTK tile after another dock tile disappears under a s
 after enabling the secondary, then checks the primary again after disabling it.
 
 `terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration. It checks timed recording from a real terminal on the session PATH, opt-in stack capabilities, split-symbol build ID rejection, the rolling dump shortcut, injected-stall auto-dump and cooldown, per-output cadence and frame attribution, guided phase markers, and live bisect scale restoration.
+With `WM_PROFILE` enabled, desktop journeys check greeter authentication in its
+exit tail and the service stages exercised by Files, the panel timer, lock, OSD,
+wallpaper, screenshots, cold portal activation on the private bus and PipeWire publication.
+Files loads two more thumbnail batches and checks that retained bytes stop growing at idle.
+
 The profile gate checks a clean pair, injected frame regression, mismatched scale and foreign clock. The rolling report checks exhausted producer lanes. The windows ring-wrap step checks that overwritten history makes the outcome inconclusive.
 
 `terminal` also checks input stage distributions, named response outliers, surface generation joins and unavailable hardware presentation modes on both headless renderers.

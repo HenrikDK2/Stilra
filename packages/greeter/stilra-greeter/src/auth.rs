@@ -33,6 +33,10 @@ pub struct Result {
 
 impl Request {
     pub fn run(self, client: Option<Client>) -> Result {
+        stilra_app::profiling::stage("service:greeter-auth", [0; 3], || self.exchange(client))
+    }
+
+    fn exchange(self, client: Option<Client>) -> Result {
         let result = client
             .map_or_else(Client::connect, Ok)
             .and_then(|mut client| {

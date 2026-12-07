@@ -3,7 +3,7 @@
 fn main() -> std::process::ExitCode {
     let _logs = stilra_log::init("screenshot");
 
-    match run() {
+    match stilra_app::profiling::on_exit("screenshot", run) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
             stilra_log::error!("action", operation = "capture", "{error}");
