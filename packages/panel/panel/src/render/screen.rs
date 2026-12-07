@@ -177,10 +177,13 @@ impl Screen {
 
     pub fn close_drawer(&mut self) {
         if self.drawer.is_some()
-            && let Some(role) = &self.role
+            && let (Some(surface), Some(role)) = (&self.surface, &self.role)
             && role.version() >= 4
         {
+            // Release focus before the resize commit makes the compact rail clickable again.
             role.set_keyboard_interactivity(KeyboardInteractivity::None);
+            surface.commit();
+            role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
         }
 
         self.set_drawer(None);

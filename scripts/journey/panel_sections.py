@@ -52,8 +52,11 @@ def tray_sections(desktop, closed):
         with deadline(f"the {name} rail button did not open only its section"):
             open_tray_section(desktop, x, from_bottom, min_height, max_height)
 
-        desktop.key("Escape")
-        desktop.golden(DRAWER, closed, tolerance=12)
+        with deadline(f"Escape did not close the {name} section"):
+            desktop.until_frame(
+                lambda shot: shot.crop(*DRAWER).max_difference(closed) <= 12,
+                trigger=lambda: desktop.key("Escape"),
+            )
 
     desktop.step("switch between rail sections and dismiss by clicking the same button")
     open_tray_section(desktop, 50, 140, 50, 67)

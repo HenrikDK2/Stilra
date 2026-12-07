@@ -110,6 +110,10 @@ impl Screen {
 
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
     fn show_tip(&mut self, content: &Content, desktop: &crate::desktop::Desktop, previews: bool) {
+        if matches!(self.drawer, Some(crate::drawer::View::Section(_))) {
+            return;
+        }
+
         let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {
             return;
         };
