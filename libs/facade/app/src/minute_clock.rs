@@ -102,12 +102,14 @@ impl MinuteClock {
 
     /// Consume the readiness event, update the reading and arm the next tick.
     pub fn tick(&mut self, zone: &TimeZone) -> io::Result<ClockReading> {
-        self.timer.consume()?;
-        crate::profiling::wire_milestone("service:minute-clock-fire", || {
-            [self.deadline.get(), 0, 0, 0]
-        });
+        crate::profiling::stage("service:panel-clock", [0; 3], || {
+            self.timer.consume()?;
+            crate::profiling::wire_milestone("service:minute-clock-fire", || {
+                [self.deadline.get(), 0, 0, 0]
+            });
 
-        self.arm(zone, None)
+            self.arm(zone, None)
+        })
     }
 }
 
