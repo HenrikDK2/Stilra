@@ -74,6 +74,19 @@ impl App {
         let sort = &mut self.settings.sort;
         sort.descending = sort.column == column && !sort.descending;
         sort.column = column;
+
+        let value = match (column, sort.descending) {
+            (Column::Name, false) => "name",
+            (Column::Name, true) => "name desc",
+            (Column::Size, false) => "size",
+            (Column::Size, true) => "size desc",
+            (Column::Modified, false) => "modified",
+            (Column::Modified, true) => "modified desc",
+            (Column::Type, false) => "type",
+            (Column::Type, true) => "type desc",
+        };
+
+        self.instance.remember("sort", value);
         self.apply_filter();
         self.damage.add(self.layout.columns);
         self.list_changed();
@@ -218,6 +231,8 @@ impl App {
 
     fn show_hidden(&mut self, hidden: bool) {
         self.settings.hidden = hidden;
+        self.instance
+            .remember("hidden", if hidden { "yes" } else { "no" });
         self.apply_filter();
         self.list_changed();
     }

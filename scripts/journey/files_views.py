@@ -89,6 +89,15 @@ def details_selection(frame):
     return LIST_SOFT * 16 in frame.crop(850, 110, 16, 6).data
 
 
+def view_segments(frame):
+    list_x, y = next(
+        (620 + offset // 3 + 10, y)
+        for y in range(14, 58)
+        if (offset := frame.row(y)[3 * 620 :].find(bytes(SELECTION) * 20)) >= 0 and offset % 3 == 0
+    )
+    return list_x, list_x + 37, y
+
+
 def inspect_views(desktop, trace):
     def show_grid():
         click(desktop, grid_x, toggle_y)
@@ -100,13 +109,7 @@ def inspect_views(desktop, trace):
     with deadline("Details keyboard selection did not fill the row"):
         list_frame = desktop.until_frame(details_selection, trigger=lambda: desktop.key("Home"))
 
-    list_x, toggle_y = next(
-        (620 + offset // 3 + 10, y)
-        for y in range(14, 58)
-        if (offset := list_frame.row(y)[3 * 620 :].find(bytes(SELECTION) * 20)) >= 0
-        and offset % 3 == 0
-    )
-    grid_x = list_x + 37
+    list_x, grid_x, toggle_y = view_segments(list_frame)
 
     row_rules = [y for y in range(124, 275) if list_frame.pixel(600, y) == RULE]
 
@@ -170,6 +173,54 @@ def row_pitch(frame):
     ]
 
     return rules[1] - rules[0] if len(rules) >= 2 else 0
+
+
+def verify_view_restart(desktop, env, config, source, file_window):
+    folder = desktop.home / ".preferences"
+    folder.mkdir()
+    user_config = desktop.home / ".preferences-config"
+    env = env | {
+        "STILRA_DEFAULT_CONFIG": str(config),
+        "XDG_CONFIG_HOME": str(user_config),
+    }
+
+    for name in ("01", "02", "03", ".hidden"):
+        (folder / name).mkdir()
+
+    source = "# Distribution defaults\n" + source
+    config.write_text(source)
+    desktop.step("change Files view, zoom and hidden files, then close the last window")
+
+    def large_grid(frame):
+        return any(bytes(FOLDER_RGB) * 115 in frame.row(y)[3 * 235 :] for y in range(80, 205))
+
+    with file_window(desktop, folder, env) as (process, _, _):
+        frame = desktop.until_frame(lambda frame: row_pitch(frame) in (48, 49))
+        _, grid_x, toggle_y = view_segments(frame)
+        click(desktop, 400, 77)
+        desktop.key("Ctrl+-")
+        click(desktop, grid_x, toggle_y)
+        desktop.until_frame(
+            large_grid,
+            trigger=lambda: desktop.key("Ctrl+=", "Ctrl+h", "Home"),
+        )
+        desktop.key("Ctrl+w")
+        assert process.wait(timeout=5) == 0
+
+    desktop.step("reopen Files in Grid with both zoom levels and unrelated config intact")
+
+    with file_window(desktop, folder, env) as (_, _, _):
+        desktop.until_frame(large_grid)
+        desktop.until_frame(
+            lambda frame: row_pitch(frame) in (43, 44),
+            trigger=lambda: desktop.key("Ctrl+1"),
+        )
+
+    assert config.read_text() == source
+    saved = (user_config / "stilra/config").read_text()
+    assert "hidden = yes" in saved
+    assert "sort = name desc" in saved
+    assert all(line in saved for line in source.splitlines())
 
 
 def inspect_zoom(desktop):

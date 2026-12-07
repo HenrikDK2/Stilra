@@ -1,6 +1,9 @@
 use std::{collections::BTreeMap, ffi::OsString, path::PathBuf, process::Command};
 
-use super::{super::App, Shared};
+use super::{
+    super::{App, theme::Settings},
+    Shared,
+};
 
 #[derive(Clone, Copy)]
 pub(super) enum Action {
@@ -78,17 +81,12 @@ impl WindowRequests {
         }
     }
 
-    pub fn zoom(&self) -> [Option<usize>; 2] {
-        self.shared.zoom()
+    pub fn apply_preferences(&self, settings: &mut Settings) {
+        self.shared.preferences().apply(settings);
     }
 
-    pub fn remember_zoom(&self, mode: usize, step: usize) {
-        let mut steps = self.shared.zoom();
-        steps[mode] = Some(step);
-        self.shared.0.zoom.set(steps);
-        let mut changed = self.shared.0.zoom_changed.get();
-        changed[mode] = true;
-        self.shared.0.zoom_changed.set(changed);
+    pub fn remember(&self, key: &str, value: &'static str) {
+        self.shared.preferences().remember(key, value);
     }
 
     pub fn open(&self, path: PathBuf) {
