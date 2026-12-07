@@ -23,7 +23,7 @@ def command(*args, cwd=None, check=True):
 
 
 def pase(*args, cwd=None):
-    return json.loads(command("paseo", *args, "--json", cwd=cwd).stdout)
+    return json.loads(command(os.environ["PASEO_CLI"], *args, "--json", cwd=cwd).stdout)
 
 
 def fixture(repo, project, name, prompt="Finish review", wait=True):
@@ -85,7 +85,14 @@ def exercise(private):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(SOURCE / file, dest)
 
-    (repo / ".gitignore").write_text("/.target/\n")
+    (repo / ".gitignore").write_text("/.target/\n/.ruff_cache/\n__pycache__/\n")
+    (repo / "src").mkdir()
+    (repo / "src/main.rs").write_text("fn main() {}\n")
+    (repo / "Cargo.toml").write_text(
+        '[package]\nname = "cleanup-fixture"\nversion = "0.1.0"\nedition = "2021"\n'
+        '[profile.flow]\ninherits = "dev"\n'
+    )
+    command("cargo", "generate-lockfile", "--offline", cwd=repo)
     command("git", "add", ".", cwd=repo)
     command("git", "commit", "-qm", "Fixture", cwd=repo)
     project = pase("project", "create", str(repo), cwd=repo)["projectId"]
@@ -95,6 +102,24 @@ def exercise(private):
     completed, path = fixture(repo, project, "completed")
     (path / ".target").mkdir()
     (path / ".target" / ".seed-head").touch()
+    command(
+        "cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "--profile",
+        "flow",
+        "--target-dir",
+        ".target",
+        cwd=path,
+    )
+    command("ruff", "check", "scripts/dev/agent_cleanup_state.py", cwd=path)
+    command("python3", "-m", "py_compile", "scripts/dev/start.py", cwd=path)
+    assert (path / ".target/flow/cleanup-fixture").is_file()
+    assert (path / ".ruff_cache").is_dir()
+    assert (path / "scripts/dev/__pycache__").is_dir()
+    (path / ".target/lint").mkdir()
+    (path / ".target/lint/results.json").write_text("{}")
     (path / "change").write_text("Integrated work")
     command("git", "add", "change", cwd=path)
     command("git", "commit", "-qm", "Complete assignment", cwd=path)
@@ -130,11 +155,22 @@ def exercise(private):
         command("just", "handoff-review", str(evidence), cwd=checkout)
 
         if name == "dirty":
-            (checkout / ".target").mkdir()
-            (checkout / ".target" / "pending-artifact").write_text("Keep pending evidence")
+            command(
+                "cargo",
+                "build",
+                "--offline",
+                "--locked",
+                "--profile",
+                "flow",
+                "--target-dir",
+                ".target",
+                cwd=checkout,
+            )
+            (checkout / ".target/flow/review").mkdir(parents=True)
+            (checkout / ".target/flow/review/capture.png").write_bytes(b"Pending review capture")
 
     # Lose the archive acknowledgment after the real daemon archives the worktree.
-    real_paseo = shutil.which("paseo")
+    real_paseo = os.environ["PASEO_CLI"]
     wrapper = private / "paseo"
     wrapper.write_text(
         "#!/bin/sh\n"
@@ -144,15 +180,14 @@ def exercise(private):
         f'exec "{real_paseo}" "$@"\n'
     )
     wrapper.chmod(0o700)
-    old_path = os.environ["PATH"]
-    os.environ["PATH"] = f"{private}:{old_path}"
+    os.environ["PASEO_CLI"] = str(wrapper)
 
     try:
         output = command("just", "handoff-verified", "test/completed", sha, sha, cwd=repo)
         assert "Cleaned assignment test/completed" in output.stdout, output
         assert "Cleanup deferred for test/retry" in output.stderr, output
     finally:
-        os.environ["PATH"] = old_path
+        os.environ["PASEO_CLI"] = real_paseo
 
     assert_state(repo, completed, path, "completed", present=False)
     assert command("git", "show-ref", "--verify", "refs/heads/test/retry", cwd=repo).returncode == 0
@@ -165,6 +200,7 @@ def exercise(private):
     for name, (workspace, checkout) in fixtures.items():
         assert_state(repo, workspace, checkout, name, present=name not in ("review", "retry"))
 
+    assert (fixtures["dirty"][1] / ".target/flow/review/capture.png").is_file()
     assert (
         evidence.read_text().strip()
         in json.loads(
@@ -188,11 +224,13 @@ if __name__ == "__main__":
         os.environ.pop("PASEO_WORKSPACE_ID", None)
         os.environ["PASEO_HOME"] = str(private / "daemon")
         os.environ["PASEO_NODE_ENV"] = "development"
-        command("paseo", "daemon", "config", "set", "daemon.listen", str(private / "paseo.sock"))
-        command("paseo", "daemon", "config", "set", "daemon.relay.enabled", "false")
+        cli = os.environ["PASEO_CLI"]
+        assert Path(cli).is_absolute() and shutil.which("paseo") is None
+        command(cli, "daemon", "config", "set", "daemon.listen", str(private / "paseo.sock"))
+        command(cli, "daemon", "config", "set", "daemon.relay.enabled", "false")
         try:
-            command("paseo", "start", "--timeout", "25")
+            command(cli, "start", "--timeout", "25")
             exercise(private)
         finally:
-            command("paseo", "daemon", "stop")
+            command(cli, "daemon", "stop")
         print("Assignment cleanup integration passed")
