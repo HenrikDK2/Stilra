@@ -245,7 +245,10 @@ def main() -> None:
     cwd = pathlib.Path(event.get("cwd") or ".")
 
     if SLEEP.search(command) or UNTIL_LOOP.search(command) or PID_POLL.search(command):
-        block("sleep or polling loop. Use a background job and a completion notification or wait")
+        block(
+            "sleep or polling loop. A run_in_background job notifies you when it exits; "
+            "end the turn or read code until then instead of waiting"
+        )
 
     if "# allow-read" in command:
         return
