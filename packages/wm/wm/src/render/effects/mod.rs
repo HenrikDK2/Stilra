@@ -1,6 +1,7 @@
 mod area;
 pub use area::{BackgroundBlur, REGION_RADIUS};
 mod geometry;
+pub(crate) use geometry::GeometryMode;
 pub use geometry::History;
 mod sample;
 mod scene;

@@ -1,6 +1,7 @@
 mod batch;
 mod build;
 mod prewarm;
+use super::GeometryMode::Layout;
 use super::blur::{Grid, TILE};
 use super::sample::{SampleCache, SampledTile, Source, opaque};
 use super::tile::{Entry, PendingBackdrop};
@@ -89,29 +90,31 @@ impl Cache {
                     && (s.effects.blur, s.effects.frost) == (radius, frost)
             })
         });
-        self.history.update(scene, dirty, |id, area, dirty| {
-            self.tiles.retain(|key, entry| {
-                if overlaps(entry.input, area) && entry.sources.iter().any(|source| source.0 == id)
-                {
-                    dirty.add(Rect::new(key.x, key.y, TILE, TILE));
-
-                    if key.sole
-                        && scene
-                            .surfaces
-                            .iter()
-                            .any(|p| p.id == id && p.commit_generation == entry.generation)
+        self.history
+            .update(scene, Layout, dirty, |id, area, dirty| {
+                self.tiles.retain(|key, entry| {
+                    if overlaps(entry.input, area)
+                        && entry.sources.iter().any(|source| source.0 == id)
                     {
-                        entry.displaced.set(true);
-                        return true;
-                    }
+                        dirty.add(Rect::new(key.x, key.y, TILE, TILE));
 
-                    self.retained -= entry.bytes();
-                    false
-                } else {
-                    true
-                }
+                        if key.sole
+                            && scene
+                                .surfaces
+                                .iter()
+                                .any(|p| p.id == id && p.commit_generation == entry.generation)
+                        {
+                            entry.displaced.set(true);
+                            return true;
+                        }
+
+                        self.retained -= entry.bytes();
+                        false
+                    } else {
+                        true
+                    }
+                });
             });
-        });
 
         if !self.prewarm.disabled {
             self.prewarm.start(poll, scene.bounds);
