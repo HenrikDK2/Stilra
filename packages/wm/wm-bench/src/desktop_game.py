@@ -36,6 +36,7 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
         receipts = []
         callbacks = []
         feedback = []
+        render_done = []
 
         for _ in s.trials(count):
             presses.append(s.send("a"))
@@ -50,11 +51,15 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
             callbacks.append(int(stamp))
 
             if gpu:
-                flip, sequence, direct = map(int, presented)
+                flip, sequence, direct, done = map(int, presented)
 
                 if not direct:
                     raise ValueError("GPU game did not present directly")
 
+                if not done:
+                    raise ValueError("GPU completion fence has no signal timestamp at feedback")
+
+                render_done.append(done)
                 feedback.append((flip, sequence))
 
             receive(client, "shown")
@@ -173,6 +178,10 @@ def game_fixed_input(count, load=True, damage="full", mapped=False, gpu=False):
     }
 
     if gpu:
+        result[f"Fixed game render done->flip{suffix}"] = [
+            elapsed(done, flip, "flip")
+            for done, flip in zip(render_done[WARMUP:], flips, strict=True)
+        ]
         result[f"Fixed game flip interval{suffix}"] = [
             after[0] - before[0] for before, after in zip(feedback[WARMUP - 1 :], feedback[WARMUP:])
         ]

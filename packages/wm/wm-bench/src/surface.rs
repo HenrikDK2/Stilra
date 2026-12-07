@@ -50,15 +50,12 @@ pub(crate) struct Surface {
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        self.waiting_for_release = self
+        let frame = self
             .buffers
             .attach(&self.surface, queue_handle, self.sync.as_mut())
-            .expect("update frame buffer")
-            .is_none();
-
-        if self.waiting_for_release {
-            return;
-        }
+            .expect("update frame buffer");
+        self.waiting_for_release = frame.is_none();
+        let Some(frame) = frame else { return };
 
         let wants_callback = self.mode.animates()
             || self.mode == Mode::ResizeFrames
@@ -67,10 +64,8 @@ impl Surface {
             self.surface.frame(queue_handle, ());
         }
 
-        if let Some(presentation) = &self.presentation {
-            presentation
-                .manager
-                .feedback(&self.surface, queue_handle, ());
+        if let Some(presentation) = &mut self.presentation {
+            presentation.request(&self.surface, queue_handle, frame.render_fence);
         }
 
         let commit_stamp = matches!(

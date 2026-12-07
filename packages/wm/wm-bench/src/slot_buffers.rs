@@ -117,6 +117,11 @@ impl<'a> SlotBuffers<'a> {
     }
 }
 
+/// A slot attached for commit, with the producer's fence for GPU-rendered content.
+pub(crate) struct AttachedFrame {
+    pub(crate) render_fence: Option<OwnedFd>,
+}
+
 /// One buffer slot, reusable only after the compositor releases it.
 pub(crate) struct Slot {
     pub(crate) buffer: wl_buffer::WlBuffer,

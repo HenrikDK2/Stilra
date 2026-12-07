@@ -1,9 +1,11 @@
 use crate::surface::Surface;
-use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
+use std::os::fd::{AsFd, OwnedFd};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, protocol::wl_surface::WlSurface};
 use wayland_protocols::wp::presentation_time::client::{wp_presentation, wp_presentation_feedback};
 
 pub(crate) struct Presentation {
-    pub(crate) manager: wp_presentation::WpPresentation,
+    manager: wp_presentation::WpPresentation,
+    render_fence: Option<OwnedFd>,
     callback: Option<u64>,
     frame: Option<(u64, u64, bool)>,
 }
@@ -12,9 +14,24 @@ impl Presentation {
     pub(crate) fn new(manager: wp_presentation::WpPresentation) -> Self {
         Self {
             manager,
+            render_fence: None,
             callback: None,
             frame: None,
         }
+    }
+
+    pub(crate) fn request(
+        &mut self,
+        surface: &WlSurface,
+        queue: &QueueHandle<Surface>,
+        fence: Option<OwnedFd>,
+    ) {
+        assert!(
+            self.render_fence.is_none(),
+            "game already has a frame pending"
+        );
+        self.render_fence = Some(fence.expect("game frame has a render fence"));
+        self.manager.feedback(surface, queue, ());
     }
 
     pub(crate) fn callback(&mut self) {
@@ -26,8 +43,10 @@ impl Presentation {
         if let (Some(callback), Some((stamp, sequence, direct))) = (self.callback, self.frame) {
             self.callback = None;
             self.frame = None;
+            let fence = self.render_fence.take().expect("requested feedback");
+            let done = stilra_sys::vk::fence_signal_ns(fence.as_fd()).unwrap_or(0);
             println!(
-                "callback {callback} {stamp} {sequence} {}\nshown",
+                "callback {callback} {stamp} {sequence} {} {done}\nshown",
                 u8::from(direct)
             );
         }

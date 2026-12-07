@@ -3,10 +3,11 @@ use crate::damage::{
     BROWSER_TOOLBAR_HEIGHT, DAMAGED_LINE_ROWS, DamageMode, SHADOW_WIDTH, TEXT_LINE_HEIGHT,
 };
 
-use crate::slot_buffers::{Slot, SlotBuffers};
+use crate::slot_buffers::{AttachedFrame, Slot, SlotBuffers};
 use crate::surface::Surface;
 use crate::{MAX_DIMENSION, Result, content, udmabuf};
-use std::{env, fs, os::unix::fs::FileExt, rc::Rc};
+use std::{env, fs, os::fd::AsFd, os::unix::fs::FileExt, rc::Rc};
+
 use stilra_sys::memory::OutputMemory;
 
 use wayland_client::{
@@ -214,12 +215,12 @@ impl Buffers {
     }
 
     /// Update and attach the next free slot. Returns None when both are busy.
-    pub fn attach(
+    pub(crate) fn attach(
         &mut self,
         surface: &wl_surface::WlSurface,
         queue: &QueueHandle<Surface>,
         sync: Option<&mut crate::syncobj::ExplicitSync>,
-    ) -> Result<Option<()>> {
+    ) -> Result<Option<AttachedFrame>> {
         let Some(slot_index) = (0..2)
             .map(|distance| (distance + self.next) % 2)
             .find(|&index| !self.slots[index].busy)
@@ -242,10 +243,10 @@ impl Buffers {
                 .wait_release(slot_index)?;
         }
 
-        let fence = self.slots[slot_index].refresh(queue)?;
+        let render_fence = self.slots[slot_index].refresh(queue)?;
 
         if let Some(sync) = sync {
-            sync.points(slot_index, fence)?;
+            sync.points(slot_index, render_fence.as_ref().map(AsFd::as_fd))?;
         }
 
         surface.attach(Some(&self.slots[slot_index].buffer), 0, 0);
@@ -254,7 +255,7 @@ impl Buffers {
         self.slots[slot_index].busy = true;
         self.next = (slot_index + 1) % 2;
 
-        Ok(Some(()))
+        Ok(Some(AttachedFrame { render_fence }))
     }
 
     /// Rectangle that changes between animated frames.

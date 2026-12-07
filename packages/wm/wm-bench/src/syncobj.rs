@@ -3,7 +3,7 @@
 //! Each commit publishes an acquire point and a release point on its slot's timeline.
 //! A rendered slot publishes a GPU completion fence and waits for its release before reuse.
 use std::error::Error;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd};
 
 use stilra_sys::drm::syncobj::{SyncDevice, Timeline};
 use stilra_sys::event::Poll;
@@ -89,14 +89,11 @@ impl ExplicitSync {
     }
 
     /// Attach the GPU completion fence, or signal an already finished update.
-    pub(crate) fn points(&mut self, slot: usize, fence: Option<OwnedFd>) -> Result<()> {
+    pub(crate) fn points(&mut self, slot: usize, fence: Option<BorrowedFd<'_>>) -> Result<()> {
         self.point += 1;
 
         match fence {
-            Some(fence) => self
-                .acquire
-                .timeline
-                .signal_with(self.point, fence.as_fd())?,
+            Some(fence) => self.acquire.timeline.signal_with(self.point, fence)?,
             None => self.acquire.timeline.signal(self.point)?,
         }
 
