@@ -75,7 +75,8 @@ native-clock component Chrome export with recorded process generation.
 Wallpaper prepare joins to reads and decodes on the same lane within the span.
 Startup joins `service:wayland-connect` to the earliest
 confirmed `surface-presented` by `args.owner_pid` and
-`args.owner_process_start_ticks`. Capture ready joins on object ID, sequence and
+`args.owner_process_start_ticks`. The latest preceding `service:overlay-show`
+joins to the same owner's first presentation. Capture ready joins on object ID, sequence and
 PTS only when the pair is unique in the capture. Joined durations require known,
 nonoverlapping timestamp uncertainty bounds. A Files submit can be rejected
 and may therefore have no worker stage. PipeWire publication is evidence that

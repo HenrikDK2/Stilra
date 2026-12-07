@@ -98,6 +98,7 @@ def analyze_services(records):
     requests = defaultdict(list)
     wire = defaultdict(list)
     startup = defaultdict(list)
+    overlay = defaultdict(list)
     visible = defaultdict(list)
     wallpaper = defaultdict(list)
 
@@ -124,6 +125,8 @@ def analyze_services(records):
 
         if kind == "service:wayland-connect":
             startup[service_key(row)].append(row)
+        elif kind == "service:overlay-show":
+            overlay[service_key(row)].append(row)
         elif kind in ("service:capture-ready", "service:portal-frame-ready"):
             wire[args["arg1"], args["arg2"], args["arg3"]].append(row)
         elif kind in ("service:wallpaper-prepare", "service:image-read", "service:image-decode"):
@@ -154,6 +157,14 @@ def analyze_services(records):
     for key, starts in startup.items():
         if len(starts) == 1 and visible[key]:
             connect(starts[0], min(visible[key], key=service_time))
+
+    for key, shows in overlay.items():
+        if visible[key]:
+            first = min(visible[key], key=service_time)
+            preceding = [row for row in shows if service_latency(row, first) is not None]
+
+            if preceding:
+                connect(max(preceding, key=service_time), first)
 
     for rows in wallpaper.values():
         parent = None
