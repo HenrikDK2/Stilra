@@ -53,7 +53,7 @@ Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
 - Awaiting revision: center the Shift+Tab grid, visibly blur the scene, enlarge previews for fewer workspaces, support click and show smooth transitions. Prior clip: `/tmp/workspace-switch-preview-mockup/shift-tab-overview-review.mp4`.
-- Awaiting owner decision: Region, Fullscreen and Window capture flow, `/tmp/stilra-shot/screenshot-redesign-storyboard.png`.
+- Awaiting owner decision: Region, Fullscreen and Window capture flow, `/tmp/stilra-shot/screenshot-redesign-review.html` (scrollable presentation of screenshot-redesign-storyboard.png).
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
 - Queued for final review: Files sidebar, Empty Trash and Open With at 92cb9e71f. Evidence in /tmp/files-zoom-sidebar-92cb9e71f.log.
