@@ -46,7 +46,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Run one combined verification after merges. Route failures to their owners. Docs-only changes use `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. Apply local consistency by naming the nearest shipped peer with the same role and reviewing the change beside it in the full surface. Personally inspect typical, mixed-width and maximum values at native scale and compare the spacing as digits change. Hold the draft if an inset collapses, even when every glyph fits. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
+- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. Apply local consistency by naming the nearest shipped peer with the same role and reviewing the change beside it in the full surface. Personally inspect typical, mixed-width and maximum values at native scale and compare the spacing as digits change. Read each displayed value and unit against its fixture, including comparison frames in the final viewer. Block presentation on ellipsis, clipping, missing units or collapsed insets. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
 
 ## State
 
@@ -54,7 +54,7 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
-- Presented for owner decision: dashboard resources v6, `/tmp/stilra-panel-resource-review-v6/gallery.html`.
+- Rejected: dashboard resources v6. Full-charge battery comparison reads “10…”. Tray agent owns correction.
 - Queued for private lead validation: screenshot composed walkthrough, `/tmp/stilra-shot/screenshot-composed-walkthrough.html`. Inspect Region focus padding and selected-region Options.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
