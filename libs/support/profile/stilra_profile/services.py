@@ -26,6 +26,13 @@ def service_latency(origin, target):
     return elapsed if elapsed > uncertainty else None
 
 
+def service_kind(kind, component):
+    if kind == "decode" and component == "wallpaper":
+        return "service:image-decode"
+
+    return kind if kind.startswith("service:") else None
+
+
 def component_records(trace, component):
     """Translate native component trace stamps and retain their process generation."""
     pid = trace.get("processId")
@@ -35,11 +42,9 @@ def component_records(trace, component):
         return
 
     for event in trace["traceEvents"]:
-        kind = event["name"]
-        if kind == "decode" and component == "wallpaper":
-            kind = "service:image-decode"
+        kind = service_kind(event["name"], component)
 
-        if event["pid"] != pid or not kind.startswith("service:"):
+        if event["pid"] != pid or kind is None:
             continue
 
         yield {
@@ -51,6 +56,20 @@ def component_records(trace, component):
             "duration_ns": round(event.get("dur", 0) * 1000),
             "args": event["args"] | {"component": component, "trace_lane": event["tid"]},
         }
+
+
+def exit_records(tail):
+    """Normalize the same service kinds and recorder lanes for exited producers."""
+    component = tail["source"]
+
+    for row in tail["records"]:
+        if kind := service_kind(row["kind"], component):
+            args = row["args"] | {"component": component}
+
+            if "lane" in args:
+                args["trace_lane"] = args["lane"]
+
+            yield row | {"kind": kind, "args": args}
 
 
 def presented_records(frames):
@@ -204,11 +223,7 @@ def write_service_evidence(directory, _events, capture, _session, coverage, fram
             continue
 
         if tail.get("exit_ns") is not None:
-            stages.extend(
-                row | {"args": row["args"] | {"component": tail["source"]}}
-                for row in tail["records"]
-                if row["kind"].startswith("service:")
-            )
+            stages.extend(exit_records(tail))
 
     result = analyze_services((*stages, *presented_records(frames)))
     records = result["stages"]

@@ -70,6 +70,7 @@ The analyzer exposes that ID as `tid`. The image read span uses its recorder lan
 `services.analyze_services(records)` accepts contract records from one
 validated capture. `services.component_records(trace, component)` adapts one
 native-clock component Chrome export with recorded process generation.
+`services.exit_records(tail)` adapts ingested process-exit records to the same kinds.
 `args.trace_lane` identifies the recorder lane. It cannot be used as a Linux TID.
 Wallpaper prepare joins to reads and decodes on the same lane within the span.
 Startup joins `service:wayland-connect` to the earliest

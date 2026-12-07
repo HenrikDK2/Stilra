@@ -118,7 +118,12 @@ def retain_thumbnails(desktop, pid, folder, listed, trace):
 
 def verify(capture, cases, startup_ns):
     from stilra_profile.evidence import exit_evidence, identity
-    from stilra_profile.services import analyze_services, component_records, presented_records
+    from stilra_profile.services import (
+        analyze_services,
+        component_records,
+        exit_records,
+        presented_records,
+    )
 
     evidence = identity() | {
         "start_mono_ns": startup_ns,
@@ -142,11 +147,10 @@ def verify(capture, cases, startup_ns):
             traces.setdefault((component, kind), []).append(record["duration_ns"])
 
     for _, tail in exit_evidence(capture.env["XDG_RUNTIME_DIR"], evidence, live):
-        for record in tail["records"]:
-            if record["kind"].startswith("service:"):
-                records.append(record)
-                kind = record["kind"].removeprefix("service:")
-                traces.setdefault((tail["source"], kind), []).append(record.get("duration_ns", 0))
+        for record in exit_records(tail):
+            records.append(record)
+            kind = record["kind"].removeprefix("service:")
+            traces.setdefault((tail["source"], kind), []).append(record.get("duration_ns", 0))
 
     frame_path = capture.directory / "frames.jsonl"
     if frame_path.exists():
