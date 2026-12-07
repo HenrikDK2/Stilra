@@ -1,4 +1,9 @@
-use stilra_app::ui::{Brush, Rect, interact::State, text::Style, widgets::Button};
+use stilra_app::ui::{
+    Brush, Rect,
+    interact::State,
+    text::Style,
+    widgets::{Button, TextField},
+};
 
 use super::{Layout, Operations};
 
@@ -42,16 +47,9 @@ impl Operations {
             line(36),
             brush.theme.text2,
         );
-        brush.painter.fill(line(66), 6, brush.theme.focus);
-        brush
-            .painter
-            .fill(line(66).inset(1), 5, brush.theme.popover);
-        brush.label_left(
-            edit.name.value(),
-            Style::new(14, 500),
-            line(66).inset(4),
-            brush.theme.text1,
-        );
+        TextField::new(line(66))
+            .rounded(6, 4)
+            .paint_value(brush, edit.name.value(), true);
 
         for (area, label) in edit_buttons(layout)
             .into_iter()
