@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from files_menu_restart import verify_menu_restart
 from files_viewer_motion import STAGE, is_blend
 from files_views import verify_view_restart
 from visuals import deadline
@@ -12,6 +13,7 @@ FIRST = (235, 21, 161)
 def verify_restarts(desktop, env, config, source, file_window):
     verify_view_restart(desktop, env, config, source, file_window)
     verify_viewer_restart(desktop, env, config, source, file_window)
+    verify_menu_restart(desktop, env, config, source, file_window)
 
 
 def verify_viewer_restart(desktop, env, config, source, file_window):

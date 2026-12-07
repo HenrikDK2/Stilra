@@ -252,6 +252,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     seek.py          XDG apps, image thumbnails, default handlers, clipboard and focus restoration
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
     files_custom.py  custom menu action and editor launches with hostile paths
+    files_menu_restart.py  configured background menu order restored after a Files restart
     files_feedback.py  Files pointer action and cancellation assertions
     files_removable.py  Files sidebar and Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input
