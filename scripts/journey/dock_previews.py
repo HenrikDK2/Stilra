@@ -87,11 +87,11 @@ def preview_interactions(desktop):
         return
 
     with deadline("dock did not paint both live preview frames"):
-        shot = desktop.until_frame(
+        preview = desktop.until_frame(
             hover, trigger=lambda: desktop.pointer(f"move {dock[0]} {dock[1]}")
         )
 
-    assert not live_chip(shot.crop(*live)), "dock previews showed the LIVE chip"
+    assert not live_chip(preview.crop(*live)), "dock previews showed the LIVE chip"
 
     desktop.step("cross the rail edge and click the second preview to switch workspace and focus")
     # At 1.15, the tile ends near x=67 and the rail ends near x=83.
@@ -100,7 +100,7 @@ def preview_interactions(desktop):
 
     with deadline("dock tile did not lose hover in the rail margin"):
         desktop.until_frame(
-            lambda frame: frame.crop(*tile).max_difference(shot.crop(*tile)) > 5,
+            lambda frame: frame.crop(*tile).max_difference(preview.crop(*tile)) > 5,
             trigger=lambda: desktop.pointer("move 75 220"),
         )
 
