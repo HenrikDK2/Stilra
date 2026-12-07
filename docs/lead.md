@@ -5,7 +5,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 ## Owner
 
 - Treat owner corrections as an instruction update in the same turn. Identify the decision that caused the problem, amend the matching rule, correct the current work and steer affected agents. Keep feature-specific preferences scoped to that feature. Strengthen an existing rule that failed in practice instead of repeating it. Commit the update without waiting for a reminder.
-- Keep one ordered review queue in State. Commit each submission, revision, presentation and decision before replying. Reconcile at startup and handoff. Keep related states in one complete flow. Before every reply, if no decision is pending or paused, show the first passing artifact; skip held or withdrawn items. Mark shown only when the reply includes it.
+- Keep one ordered review queue in State. Commit each submission, revision, presentation and decision before replying. Reconcile at startup and handoff. Keep related states in one complete flow. Before every reply, if no decision is pending or paused, show the first passing artifact; skip held or withdrawn items. For desktop-sized reviews, open one state at a time in a separate fullscreen viewer on the owner’s display. Start clips paused on a representative frame. Verify playback or image display before marking shown; keep a link for reopening.
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.

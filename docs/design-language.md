@@ -27,5 +27,5 @@ Every surface follows these named principles. Reviews cite them by name. Referen
 - Run `just shot --list` for surfaces and states. Use `just shot <surface> [--state X] [--renderer software|vulkan]` for both crops, or add `--scale 1.15` for a labeled fractional crop.
 - Keep per-side measurements and principle checks with review evidence.
 - One storyboard, clip or interactive mockup spans first input, choices, affected alternatives and visible outcomes. Show motion in playback or key frames and desktop effects at full output.
-- Present each state at readable control and text size in the owner's viewer. For tall flows, use a scrollable native-size view or a paged walkthrough. Lead checks the delivered view before requesting approval.
+- Present each state at readable control and text size in the owner's viewer. Page through full-output states individually with fullscreen and native-size zoom. For tall flows, allow scrolling at native size. Lead checks the delivered view before requesting approval.
 - For sidebar changes, compare adjacent expanded and collapsed groups against the current sidebar at the same scale. Measure label starts, row heights, group gaps and both insets of trailing controls before owner review.
