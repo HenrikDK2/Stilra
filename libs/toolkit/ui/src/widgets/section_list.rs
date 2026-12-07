@@ -35,10 +35,11 @@ impl Disclosure {
         let Some(start) = self.start else {
             return false;
         };
+
         let duration = 100_000_000;
         let elapsed = now.saturating_sub(start).min(duration);
-        let weighted = u64::from(self.from) * (duration - elapsed)
-            + u64::from(self.target()) * elapsed;
+        let weighted =
+            u64::from(self.from) * (duration - elapsed) + u64::from(self.target()) * elapsed;
         self.amount = (weighted / duration) as u8;
 
         if elapsed == duration {
@@ -174,8 +175,7 @@ impl<const N: usize> SectionList<N> {
         icon: crate::IconKind,
         label: &str,
         state: crate::interact::State,
-        trailing: i32,
-        tint: f32,
+        (trailing, tint): (i32, f32),
     ) {
         Self::paint_highlight(brush, area, state.selected, tint);
 

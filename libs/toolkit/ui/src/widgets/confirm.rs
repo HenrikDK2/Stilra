@@ -1,8 +1,4 @@
-use crate::{
-    Rect, Text,
-    interact::State,
-    text::Style,
-};
+use crate::{Rect, Text, interact::State, text::Style};
 
 use super::{Brush, Button, DialogCard, dialog_controls::trailing_actions};
 

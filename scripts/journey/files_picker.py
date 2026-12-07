@@ -8,7 +8,7 @@ from files_drag_trash import click
 from files_feedback import assert_cursor, cursor_capture, hover_and_cancel
 from files_fixture import fixture_png
 from shell_cases import changed
-from visuals import deadline
+from visuals import config_edit, deadline
 
 
 @contextmanager
@@ -40,12 +40,18 @@ def picker(desktop, folder, mode, *, animations="off", name=""):
 
                 raise AssertionError("Files listing did not present")
 
+            def painted(count):
+                entry = f"files-frame n={count} ".encode()
+
+                with deadline(f"Files did not paint the {count} filtered rows"):
+                    assert any(line.startswith(entry) for line in child.stderr)
+
             def result(*paths):
                 expected = b"".join(os.fsencode(path) + b"\0" for path in paths)
                 assert child.stdout.read() == expected
                 assert child.wait() == 0
 
-            yield listed, result
+            yield listed, result, painted
         finally:
             if child.poll() is None:
                 child.kill()
@@ -66,7 +72,7 @@ def files_picker(desktop):
 
     desktop.step("navigate folders and select a single supported file")
 
-    with picker(desktop, folder, "single", animations="on") as (listed, result):
+    with picker(desktop, folder, "single", animations="on") as (listed, result, painted):
         listed(folder, 3)
         desktop.step("see disabled navigation and cancel an armed Up button")
         up = (198, 30)
@@ -109,9 +115,23 @@ def files_picker(desktop):
         listed(empty, 0)
         click(desktop, *up)
         listed(folder, 1)
-        desktop.key("Tab", "Return", "Up", "Return", "Shift+Tab")
-        desktop.key("Home", "Return")
-        listed(empty, 0)
+        desktop.step("switch the file filter to PNG with the keyboard")
+        jpeg = desktop.until_frame(lambda _: True)
+        desktop.key("Tab", "Return")
+
+        with deadline("keyboard focus did not open the file type filter"):
+            changed(desktop, menu_area, jpeg.crop(*menu_area))
+
+        desktop.key("Up", "Return")
+        painted(3)
+
+        # Give the picker the reverse focus shortcut normally used by the desktop overview.
+        with config_edit(desktop, lambda config: config + "\nkeybinds {\n Shift+Tab = none\n}\n"):
+            desktop.key("Shift+Tab", "Home", "Return")
+
+            with deadline("the empty folder did not open from the filtered list"):
+                listed(empty, 0)
+
         desktop.key("Alt+Up")
         listed(folder, 3)
         desktop.key("Home", "Down", "Shift+Down", "Return")
@@ -119,7 +139,7 @@ def files_picker(desktop):
 
     desktop.step("return multiple files selected by keyboard")
 
-    with picker(desktop, folder, "multiple") as (listed, result):
+    with picker(desktop, folder, "multiple") as (listed, result, _):
         listed(folder, 3)
         frame = desktop.until_frame(lambda _: True)
         x, y = accept = (frame.width - 50, frame.height - 30)
@@ -141,7 +161,7 @@ def files_picker(desktop):
 
     desktop.step("cancel a populated selection")
 
-    with picker(desktop, folder, "multiple") as (listed, result):
+    with picker(desktop, folder, "multiple") as (listed, result, _):
         listed(folder, 3)
         desktop.key("End")
         frame = desktop.until_frame(lambda _: True)
@@ -152,7 +172,7 @@ def files_picker(desktop):
 
     desktop.step("confirm the current destination folder")
 
-    with picker(desktop, empty, "save-here") as (listed, result):
+    with picker(desktop, empty, "save-here") as (listed, result, _):
         listed(empty, 0)
         desktop.key("Alt+Up")
         listed(folder, 1)
@@ -163,14 +183,14 @@ def files_picker(desktop):
     desktop.step("preserve the suggested native filename when saving")
     name = os.fsdecode(b"notes-\xff.txt")
 
-    with picker(desktop, empty, "save-file", name=name) as (listed, result):
+    with picker(desktop, empty, "save-file", name=name) as (listed, result, _):
         listed(empty, 0)
         desktop.key("Return")
         result(empty / name)
 
     desktop.step("cancel and then accept a Files replace confirmation")
 
-    with picker(desktop, folder, "save-file", name=first.name) as (listed, result):
+    with picker(desktop, folder, "save-file", name=first.name) as (listed, result, _):
         listed(folder, 4)
         frame = desktop.until_frame(lambda _: True)
         area = (frame.width // 2, frame.height // 2 + 20, 200, 36)

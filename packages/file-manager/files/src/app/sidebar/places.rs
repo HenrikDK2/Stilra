@@ -31,14 +31,15 @@ pub(super) fn paint(
         },
         &place.name,
         link_state(place, current),
-        if empty { 68 } else { 0 },
-        tint,
+        (if empty { 68 } else { 0 }, tint),
     );
 
     if empty {
+        let mut fill = brush.theme.card;
+        fill.alpha = fill.alpha.max(40);
         Button::new(empty_button(area), "Empty")
             .kind(Kind::Plain)
-            .fill(brush.theme.card)
+            .fill(fill)
             .radius(8)
             .focus_gap(0)
             .pointer_tint(empty_tint)

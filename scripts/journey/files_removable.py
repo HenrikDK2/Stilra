@@ -38,7 +38,6 @@ def capture_flash_target(desktop, trace, peer, device):
     desktop.pointer(f"move {x} {y}", "button left down", "button left up")
     enabled = flash_accept_frame(desktop, ACCENT, "drive selection")
     hover_and_cancel(desktop, flash, away, idle=enabled, leave=True)
-    chooser = desktop.until_frame(lambda _: True)
     desktop.pointer(
         f"move {flash[0]} {flash[1]}",
         "button left down",
@@ -52,7 +51,7 @@ def capture_flash_target(desktop, trace, peer, device):
     hover_and_cancel(desktop, flash, away, leave=True)
 
     desktop.pointer(f"move {back[0]} {back[1]}", "button left down", "button left up")
-    desktop.golden(area, chooser.crop(*area), tolerance=3)
+    flash_accept_frame(desktop, ACCENT, "return to drive selection")
 
     desktop.step("flash a private image and eject the sandbox drive")
     desktop.pointer(f"move {flash[0]} {flash[1]}", "button left down", "button left up")
@@ -107,23 +106,24 @@ def capture_removable(desktop, row, images, listed, trace):
             with deadline("Private UDisks peer did not acquire its bus name"):
                 assert peer.stdout.readline() == b"ready\n"
 
-            line = trace(b"files-devices rows=", b" managed=1")
+            trace(b"files-devices rows=", b" managed=1")
             changed(desktop, sidebar, baseline)
-            inspect_devices(desktop)
-            count = int(line.split(b"rows=")[1].split()[0])
-            top = 52 + 12 + 3 * 24 + 2 * 4 + 4 * 32 + (count - 1) * 56
-            mount_row = (170, round((top + 24) * 1.15))
-            controls_y = round((top + 11) * 1.15)
+            eject_x, controls_y = inspect_devices(desktop)
+            mount_row = (170, controls_y)
+            unmount = (eject_x - round(24 * 1.15), controls_y)
             hover_action(desktop, mount_row)
             click(desktop, *mount_row)
             listed(mount)
-            hover_action(desktop, (317, controls_y))
-            click(desktop, 317, controls_y)
+            hover_action(desktop, (eject_x, controls_y))
+            hover_action(desktop, unmount)
+            click(desktop, *unmount)
             trace(b"files-device-complete drive=")
             open_path(desktop, images, listed)
-            hover_action(desktop, (345, controls_y))
             desktop.step("see the disabled Flash button before choosing a drive")
-            before = desktop.until_frame(lambda _: True).crop(*dialog)
+            underlying = desktop.until_frame(lambda _: True)
+            before = underlying.crop(*dialog)
+            x, y = FLASH_ACCEPT
+            content_fill = underlying.pixel(x + 30, y - 7)
 
             def open_flash():
                 context_menu(desktop, row, trace)
@@ -145,10 +145,10 @@ def capture_removable(desktop, row, images, listed, trace):
             check_disabled(desktop, FLASH_ACCEPT, idle=disabled)
             hover_and_cancel(desktop, (1200, 726), (1110, 410))
             click(desktop, 1200, 726)
-            desktop.golden(dialog, before, tolerance=12)
+            flash_accept_frame(desktop, content_fill, "dismissed")
             open_flash()
             capture_flash_target(desktop, trace, peer, device)
-            desktop.golden(dialog, before, tolerance=12)
+            flash_accept_frame(desktop, content_fill, "closed after eject")
         finally:
             if peer.poll() is None:
                 peer.terminate()

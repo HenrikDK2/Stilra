@@ -43,7 +43,7 @@ impl Input {
 }
 
 impl App {
-    fn animation_time(&self) -> Option<u64> {
+    pub(super) fn animation_time(&self) -> Option<u64> {
         (self.settings.animations == super::theme::Animations::On)
             .then(stilra_sys::time::monotonic_ns)
     }

@@ -171,13 +171,12 @@ def capture_sort_menu(desktop, trace):
 def capture_open_with(desktop, x, y, trace, other):
     desktop.step("see Open With search, default toggle and matching applications")
     field = (x + 25, y + 29)
-    text_area = (x + 17, y + 14, 110, 30)
-    idle = desktop.until_frame(lambda _: True)
     desktop.pointer(f"move {other[0]} {other[1]}", "button left down", "button left up")
 
     with deadline("Open With application search did not appear"):
-        trace(b"files-menu-ready width=360", b"child=false")
-        changed(desktop, text_area, idle.crop(*text_area))
+        line = trace(b"files-menu-ready", b"child=false")
+        width = round(int(line.split(b"width=")[1].split()[0]) * 1.15)
+        desktop.until_frame(lambda shot: shot.pixel(x + width - 35, y + 11) == (73, 51, 102))
 
     desktop.pointer(f"move {field[0]} {field[1]}")
     assert_cursor(desktop, "text")

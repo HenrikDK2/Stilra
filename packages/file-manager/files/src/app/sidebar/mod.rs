@@ -11,11 +11,7 @@ use std::{
 };
 
 use files_ops::{devices::Drive, loader::PlaceWatch, places::Place};
-use stilra_app::ui::{
-    Brush, Rect,
-    interact::State,
-    widgets::SectionList,
-};
+use stilra_app::ui::{Brush, Rect, interact::State, widgets::SectionList};
 
 use stilra_sys::fs::Space;
 
@@ -140,6 +136,18 @@ impl Sidebar {
             matches!(row, Row::Place(place) if place.trash_count.is_some_and(|count| count > 0))
                 && places::empty_button(rect).contains(at.0, at.1)
         })
+    }
+
+    pub fn can_empty_trash(&self) -> bool {
+        self.places
+            .iter()
+            .any(|place| place.trash_count.is_some_and(|count| count > 0))
+    }
+
+    pub fn offers_empty_trash(&self, path: &Path) -> bool {
+        self.places
+            .iter()
+            .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
     }
 
     pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<PathBuf> {

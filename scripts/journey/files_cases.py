@@ -11,6 +11,7 @@ from files_feedback import (
     check_extract_feedback,
     check_operation_error,
     cursor_capture,
+    discard_old_frames,
     hover_and_cancel,
 )
 from files_drag_trash import (
@@ -269,7 +270,8 @@ def files(desktop):
         f" archiver = {archiver}\n}}\n"
     )
     theme = fixture_theme(FOCUS)
-    config.write_text(options + theme)
+    stable_options = options + "animations = off\n"
+    config.write_text(stable_options + theme)
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {
         "WM_FILES_TRACE": "1",
@@ -290,11 +292,11 @@ def files(desktop):
         config.write_text(options.replace("translucent = yes", "translucent = no"))
         trace(b"files-config-reloaded")
         inspect_shipped_sidebar(desktop, trash, listed)
-        config.write_text(options + theme)
+        config.write_text(stable_options + theme)
         trace(b"files-config-reloaded")
         edit_path(desktop, trace, FOCUS)
         original_config = config.read_text()
-        dialog_config = original_config.replace("translucent = yes", "translucent = no")
+        dialog_config = (options + theme).replace("translucent = yes", "translucent = no")
         config.write_text(dialog_config.replace("#493366", "#493366d9"))
         trace(b"files-config-reloaded")
         inspect_sidebar_empty(desktop, trash, listed)
@@ -305,12 +307,13 @@ def files(desktop):
         inspect_breadcrumb(desktop, listed)
         drag_files(desktop, listed, trace)
         inspect_views(desktop, trace)
-        config.write_text(options)
+        config.write_text(stable_options)
         trace(b"files-config-reloaded")
         inspect_properties(desktop, target, sample, listed, trace, open_row)
-        config.write_text(options + theme)
+        config.write_text(stable_options + theme)
         trace(b"files-config-reloaded")
         install_mime_apps(desktop)
+        discard_old_frames(desktop)
         inspect_zoom(desktop, listed)
         inspect_grid_pitch(desktop, listed)
         inspect_caption(desktop, listed)
@@ -321,6 +324,7 @@ def files(desktop):
         desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
         desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
         browse(desktop, folder, image, listed, open_row)
+        discard_old_frames(desktop)
         inspect_menu(desktop, ROW, trace)
         verify_default(desktop, image, trace)
         operate(desktop, folder, image, target, listed, trace)

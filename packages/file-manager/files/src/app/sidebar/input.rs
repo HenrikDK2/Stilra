@@ -49,14 +49,13 @@ impl App {
             .cursor_at(self.layout.sidebar, (x, y))
             .unwrap_or(0);
 
-        if let Some(path) =
-            self.sidebar
-                .click(self.layout.sidebar, (x, y), self.animation_time())
+        if let Some(path) = self
+            .sidebar
+            .click(self.layout.sidebar, (x, y), self.animation_time())
         {
             self.navigate(path, Direction::Visit);
         }
 
         self.damage.add(self.layout.sidebar);
     }
-
 }

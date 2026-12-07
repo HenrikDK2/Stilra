@@ -208,8 +208,7 @@ pub(super) fn paint(
         IconKind::Drive,
         name(drive, spaces),
         State::default(),
-        controls(area, drive).count() as i32 * CONTROL_WIDTH,
-        0.0,
+        (controls(area, drive).count() as i32 * CONTROL_WIDTH, 0.0),
     );
 
     for (rect, _, icon) in controls(area, drive) {

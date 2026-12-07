@@ -73,8 +73,7 @@ impl Editor {
                 },
                 &place.name,
                 super::places::link_state(place, current),
-                0,
-                tint,
+                (0, tint),
             );
         }
     }

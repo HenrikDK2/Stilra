@@ -111,12 +111,14 @@ def luminance(rgb):
         channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
         for channel in channels
     ]
+
     return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
 
 
 def contrast(frame, rect, backdrop):
     colors = frame.crop(*rect).data
     ink_level = max(luminance(colors[index : index + 3]) for index in range(0, len(colors), 3))
+
     return (ink_level + 0.05) / (luminance(frame.pixel(*backdrop)) + 0.05)
 
 
@@ -131,15 +133,20 @@ def inspect_shipped_sidebar(desktop, trash, listed):
     def heading(frame):
         return contrast(frame, (132, 81, 57, 16), backdrop) >= 4.5
 
-    def check(frame, name, y=90):
-        background = (282, y)
+    def check(frame, name, y=90, background=backdrop):
         label = contrast(frame, (132, y - 10, 57, 20), background)
         icon = contrast(frame, (110, y - 9, 17, 18), background)
         assert label >= 4.5 and icon >= 3, (name, label, icon)
         print(f"Files sidebar {name}: text {label:.2f}:1, icon {icon:.2f}:1", flush=True)
 
     idle = sidebar_frame(
-        desktop, "shipped-idle", lambda shot: heading(shot) and bool(ink(shot, (110, 81, 17, 18)))
+        desktop,
+        "shipped-idle",
+        lambda shot: (
+            shot.pixel(*backdrop) == (20, 22, 28)
+            and heading(shot)
+            and bool(ink(shot, (110, 81, 17, 18)))
+        ),
     )
     check(idle, "idle")
     focused = sidebar_frame(
@@ -154,7 +161,7 @@ def inspect_shipped_sidebar(desktop, trash, listed):
     hover = sidebar_frame(
         desktop,
         "shipped-hover",
-        lambda shot: shot.pixel(*backdrop)[0] >= idle.pixel(*backdrop)[0] + 10,
+        lambda shot: shot.pixel(*backdrop)[0] >= idle.pixel(*backdrop)[0] + 13,
         trigger=lambda: desktop.pointer(f"move {target[0]} {target[1]}"),
     )
     assert_cursor(desktop, "pointer")
@@ -169,25 +176,44 @@ def inspect_shipped_sidebar(desktop, trash, listed):
         trigger=lambda: desktop.pointer("button left down"),
     )
     check(pressed, "pressed and collapsed")
+    sidebar_frame(
+        desktop,
+        "shipped-collapsed",
+        lambda shot: (
+            right_chevron(shot, *arrow)
+            and len(ink(shot, (SIDEBAR_LEFT + 108, 108, 26, 23))) > 15
+            and shot.crop(170, 104, 35, 8).data == bytes(idle.pixel(*backdrop)) * 280
+        ),
+        trigger=lambda: desktop.pointer("button left up"),
+    )
 
+    trash_ink = (132, 186, 57, 18)
+    devices_ink = (132, 291, 68, 17)
     sidebar_frame(
         desktop,
         "shipped-expanded",
         lambda shot: (
-            not right_chevron(shot, *arrow) and len(ink(shot, (132, 111, 57, 19))) > 15
+            not right_chevron(shot, *arrow)
+            and shot.crop(*trash_ink).max_difference(idle.crop(*trash_ink)) <= 1
+            and shot.crop(*devices_ink).max_difference(idle.crop(*devices_ink)) <= 1
         ),
-        trigger=lambda: (desktop.pointer("button left up"), desktop.key("Return")),
+        trigger=lambda: desktop.key("Return"),
     )
-    click(desktop, 165, 195)
-    listed(trash[0])
+
+    with deadline("the restored Trash destination did not open"):
+        click(desktop, 165, 195)
+        listed(trash[0])
+
     selected = sidebar_frame(
         desktop,
         "shipped-selected",
-        lambda shot: contrast(shot, (110, 186, 17, 18), (235, 195)) >= 3
-        and shot.pixel(235, 195)[0] >= idle.pixel(235, 195)[0] + 10,
+        lambda shot: (
+            contrast(shot, (110, 186, 17, 18), (235, 195)) >= 3
+            and shot.pixel(235, 195)[0] >= idle.pixel(235, 195)[0] + 10
+        ),
         trigger=lambda: desktop.pointer("move 350 190"),
     )
-    check(selected, "selected", y=195)
+    check(selected, "selected", y=195, background=(235, 195))
     assert selected.pixel(285, 195) != selected.pixel(235, 195)
     click(desktop, 165, 120)
     listed(desktop.home)
@@ -279,7 +305,9 @@ def inspect_devices(desktop):
         click(desktop, SIDEBAR_LEFT + 72, header_y)
 
     sidebar_frame(desktop, "devices-collapsed", collapsed, trigger=toggle)
-    sidebar_frame(desktop, "devices-expanded", expanded, trigger=toggle)
+    frame = sidebar_frame(desktop, "devices-expanded", expanded, trigger=toggle)
+
+    return eject_target(frame)
 
 
 def browse(desktop, folder, thumbnail, listed, open_row):

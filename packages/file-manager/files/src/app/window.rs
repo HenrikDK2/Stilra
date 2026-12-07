@@ -266,6 +266,7 @@ impl SeatHandler for App {
         if role == Role::Main && !std::mem::replace(&mut self.input.keyboard_active, true) {
             self.trace.emit(format_args!("files-keyboard-main"));
             self.damage.add(self.layout.path);
+
             if self.input.sidebar_focused {
                 self.damage.add(self.layout.sidebar);
             }
@@ -297,6 +298,7 @@ impl SeatHandler for App {
             self.input.keyboard_active = false;
 
             self.input.sidebar_action = false;
+
             if self.input.sidebar_focused {
                 self.damage.add(self.layout.sidebar);
             }
