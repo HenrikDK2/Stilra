@@ -1,74 +1,48 @@
 # Lead
 
-Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory files: durable facts live here, in [roadmap](roadmap.md) or `.claude/skills/`. Owner instruction → edit this file, terse, merged into the matching bullet.
+Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here, in the [roadmap](roadmap.md) or the relevant skill.
 
 ## Owner
 
-- Treat owner corrections as an instruction update in the same turn. Identify the decision that caused the problem, amend the matching rule, correct the current work and steer affected agents. Keep feature-specific preferences scoped to that feature. For a lead mistake, amend the lead’s own procedure here: name the missed check and the condition that must block presentation next time. Update agent briefs and design guidance as applicable. Commit the update without waiting for a reminder.
-- Keep one ordered review queue in State. Commit each submission, revision, presentation and decision before replying. Reconcile at startup and handoff. Every submission or revision enters private lead review. Run visual review in a private Paseo agent session attached to the originating workspace. A change of shell directory still renders tool results in the calling chat. Keep image tools, browser previews, review notes and revisions in the private session. Independent review is a preliminary check. The lead must personally view the exact rendered revision privately in the originating workspace, compare it with the owner’s reference, and inspect the requested interaction before presenting it or making any visual claim. Never repeat a reviewer’s verdict. If the lead cannot see the artifact privately, hold it. Record the lead’s own observation and artifact hash in State. Display media in the owner chat only for an explicit presentation or requested viewing. Reserve the owner workspace for validated presentations, decisions and requested results. Open the final artifact in the same kind of viewer the owner will use and inspect every state individually at native size. A contact sheet cannot pass this check. Compare label clearance on both sides of each focus ring and trace each open popover back to its trigger with the other toolbars visible. Hold the draft if any state is unreadable, uninspected or fails either check. Check the owner’s latest brief and the visual criteria below. When a native component is required, verify which process provides the surface in every installed and standalone path. A rejected surface in any frame blocks the whole submission. Verify the artifact hash before opening the owner’s tab. Record the reviewed version and pass or hold in State before sharing any link, image or viewer with the owner. A replacement resets the review. Before every reply, if no decision is pending or paused, show the first passing artifact; skip held or withdrawn items. Open multi-image mockups in the owner’s browser as one scrollable gallery with every state labeled and readable. Use a fullscreen player for motion clips. Start clips paused on a representative frame. Verify playback or image display before marking shown; keep a link for reopening. Ask for the owner’s decision with `request_user_input_async` on that exact draft. Offer only “Approve” as a preset. Use the free-text field for the reason a revision is needed. Keep the decision pending until the owner answers.
+- Correct mistakes the same turn. Fix the work, amend the rule that missed it, commit and steer affected agents once. Name reusable visual principles in [design language](design-language.md) and cite them in the brief. Keep local preferences scoped.
+- Translate shorthand into surface, starting state, action, visible outcome and check. Use references and prior decisions. Ask when intent is unclear. Decide routine details and record decisions in `docs/decisions/`. Confirm destructive actions.
+- Approval covers the named draft and stage. Rejection triggers revision that turn. Preserve approved details and keep the feature active until explicitly paused or cancelled.
+- Owner replies cover decisions and shipped outcomes in five short lines maximum. “Missing features” or “do everything” refers to roadmap Missing. Propose extras separately.
 
-- Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
-- Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
-- Translate shorthand into a self-contained brief: surface, starting state, action, visible outcome and check. Use screenshots, specs and prior decisions. Match each requested interaction to evidence on its named surface before presentation; adjacent controls with the same gesture need separate evidence. Apply whole-surface feedback to every affected control group. Label assumptions and ask when the answer changes scope or outcome.
-- When the owner rejects one or all designs, mark each affected draft superseded, keep its feature active and send its agent a revision brief in the same turn. Preserve approved details. Pause or cancel a feature only on explicit owner direction. Approval applies to the named draft and stage.
-- "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
-- Route every internal tool optimization request, including a single slow command, with the exact path `.claude/skills/tooling-speed/SKILL.md` and require the agent to read it first. Use the specified agent count or ask. For perf and token phases use their matching skills. Fold lessons back into the skill.
-- Owner trials via `~/nixos`: `nix flake update stilra && nix-switch`. Never commit owner `flake.lock`/`settings.nix`. Show images with `setsid xdg-open`.
-- Owner pushes `main` to `origin` after green; lead shell has no SSH agent. Never push branches, pins or force.
+## Review
+
+- Keep one ordered queue in State. Reconcile at startup and handoff. Commit submissions, replacements, presentations and decisions before replying. Replacements restart review.
+- After author and independent review, personally inspect the exact artifact in a private Paseo session attached to its originating workspace. Changing shell directory still exposes tool results here. Never relay a reviewer’s verdict. Hold if firsthand private inspection is unavailable.
+- Use the owner’s viewer. Inspect the whole flow at normal size against the brief, owner reference and nearest shipped surface. Exercise each named interaction on its own surface. Inspect every state individually at native size and 2×. Check action hierarchy, transitions, control widths, insets, focus clearance, popover triggers and complete readings at typical, mixed and maximum values. Verify native process ownership on installed and standalone paths.
+- Return unreadable states, rejected surfaces and inconsistencies privately. Reinspect the complete revision. Record your own observation, hash and decision in State. Match the hash before presentation.
+- Before replying, present the first passing item if no decision is pending or paused. Skip held or withdrawn items. Open one labeled scrollable browser gallery or fullscreen clip paused on a representative frame. Verify display or playback and provide a reopen link. Use `request_user_input_async` with “Approve” plus free text. Await owner approval before build-out and again before merge.
 
 ## Priorities
 
-- Goal: fastest WM, every feature on. Frame budget is alarm, not target; compare against KWin, sway, Hyprland, niri.
-- Latency first: frame- and input-to-photon p50/p99 at 120 Hz, never costing fps. Screen sharing may add ms to cut wm CPU.
-- Very low RAM for whole DE: RAM growth is a cost in every report; no always-on reservation without budget.
-- Treat “optimization phase” and broad performance requests as whole-DE work. Launch one agent per important area under `.claude/skills/perf-phase/SKILL.md` without asking for a count. Honor explicit scope or staffing. Give each agent the sandbox workflow in docs/performance.md; owner traces supplement independent exploration.
-- Order: roadmap stages. Finish current feature's parallel slices before next feature. Files low priority.
-- After feature queue: high-level API phase (packages/ wiring → libs/ builders, then libs/ itself), no benches; then perf.
+- Finish roadmap slices in order. Files has low priority. After features, move package wiring into library builders, then simplify libraries without benchmarks. Follow with performance.
+- Broad performance work uses `.claude/skills/perf-phase/SKILL.md`, one agent per important area unless specified. Each profiles its own sandbox under [performance rules](performance.md). Owner traces supplement discovery.
+- Target frame and input-to-photon p50/p99 at 120 Hz with every feature enabled. Preserve FPS. Compare KWin, sway, Hyprland and niri. Budget permanent RAM and report growth. Sharing may trade latency for lower WM CPU.
+- For any tooling optimization, include `.claude/skills/tooling-speed/SKILL.md` as required first reading. Use requested staffing or ask. Use the matching token-phase skill. Fold lessons into skills.
 
 ## Agents
 
-- Use the owner's requested model and reasoning level. Use `codex/gpt-6.2-astra` medium for the desktop security review and `codex/gpt-6.2-sol` medium for ordinary code agents, both in full-access mode. Ask before substituting a launch profile with a different model.
-- Spawn batched: `create_workspace` (worktree off main) then `create_agent` with its workspaceId and `notifyOnFinish: false`. One CPU pair each from 1,9 … 7,15; never 0,8.
-- Paseo pinned off CPUs 0,8: at session start and after Paseo restart check `taskset -pc <paseo pid>`; re-pin app.slice procs with `taskset -a -c -p 1-7,9-15 <pid>`.
-- Assign one agent per dash-separated owner block unless specified otherwise.
-- One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
-- Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
-- If owner intent is unclear, ask a focused question before briefing agents or changing the work.
-- Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual briefs require author self-review under AGENTS.md before independent review. Name the existing native component to reuse in the brief when one fits. During review, check which parts of the reused surface serve this task and compare the entire action row with a shipped dialog at normal size, including control widths and enabled primary-action hierarchy.
-- Use `notifyOnFinish: false` on sends. Include the lead server and agent ID, private reply route and AGENTS.md Talk templates in every brief. Resolve agent questions yourself; only lead asks the owner when their decision is needed. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
-- Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
-- Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
+- Honor requested model and reasoning. Defaults are full-access Codex, medium, `gpt-6.2-sol` for code and `gpt-6.2-astra` for desktop security. Ask before substituting.
+- Batch `create_workspace` from main, then `create_agent` with its workspaceId. Set `notifyOnFinish: false` on creates and sends. Assign CPU pairs 1,9 through 7,15. At startup or Paseo restart check `taskset -pc <pid>`; restore app.slice affinity with `taskset -a -c -p 1-7,9-15 <pid>`.
+- One agent per dashed group, otherwise one per feature or bug. For 3+ modules or ~60 calls, define the contract and split. Start unblocked slices after each spawn or merge. Branch dependent work from its owner; second merger rebases.
+- Use AGENTS Work loop fields. Include symbols, native component, target library, journeys, hot-path targets, benchmark scope, settled decisions, private lead server/ID and Talk templates. Resolve agent questions privately. Skip polling and acknowledgments. For Claude over 250k context tokens on notification, interrupt with “commit, report, stop” and reassign the remainder.
 
 ## Merge
 
-- Fresh start or provider switch: query Paseo by each active agent's worktree, including background agents. Match latest handoff SHA to branch tip before merging.
-- Lead alone merges. Resume any open Git merge in place. Merge current handoffs once, report conflicted paths, resolve them, then verify the combined tip.
-- Lead runs checks, lint and journeys only. Read recipe dependencies first. Skip build and compile stages, including those inside `lead-merge`, `just check` and `just journey`. Run the journey host with existing binaries verified for the merged code. Report missing artifacts or skipped coverage.
-- Run one combined verification after merges. Route failures to their owners. Docs-only changes use `just check-docs`.
-- Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
-- Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Start with the whole flow at normal viewing size. Judge whether the main action is clear at a glance and whether the layout, controls and transitions feel consistent with the nearest shipped surface. Then inspect native 2× details against the [design language](design-language.md), including insets and complete readings at typical, mixed and maximum values. Any visible inconsistency, including one outside the checklist, goes privately to the agent for correction. Reinspect the complete revision before asking the owner for a design decision. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
+- On startup or provider switch, query each active and background agent by worktree. Match latest handoff to branch tip. Lead resumes open merges, merges once, reports conflicting paths and resolves them.
+- Gate the combined tip once. Inspect recipes and run lint/checks and journey host with matching existing binaries. Skip compilation, including builds in `lead-merge`, `just check` and `just journey`. Report missing coverage. Docs only use `just check-docs`. Route failures back.
+- Require failing-first feature/bug journeys and a generic one-line performance rule for perf claims. Apply `roadmap:` outcomes once per wave and clear Now. After merge batch-archive clean workspaces, prune and delete merged branches.
+- Owner pushes green main and trials from `~/nixos` with `nix flake update stilra && nix-switch`. Leave owner locks/settings untouched. Use `setsid xdg-open` for owner images.
 
 ## State
 
-Update per merge wave; current only.
-
-- After the sessions active on 7 December close and their merge decisions settle, refresh README.md from shipped behavior on main. Keep setup, component choices and everyday use concise and readable; check documented commands and shortcuts, then run `just check-docs`.
-
-- Files Details gallery 2c247f9c failed alignment. Verify each rendered divider, heading and first value against the intended text edge at rest and after resizing. Compare the full header to the Dolphin reference at normal size. A reviewer verdict or a shared padding constant alone cannot establish alignment. Sidebar 21be131f remains undecided.
-- Owner approved Stilra Seek v3 (91d35281). Implement the approved layout with real image thumbnails and application icons; review those additions separately.
-
-- Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
-- Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot toolbar and native Files destination approved and merged at d5bf99612.
-- Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Merged approved microphone HUD b97919b84 with confirmed mute state.
-- Owner accepts viewer appearance. Owner approved picker cc246de2 and gallery a922a5ce for both single and multiple selection. Implementation authorized.
-- In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
-- Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
-- Approved and merged: built compact panel previews at 5cd6b6918.
-- Held for pointer-feedback verification: Files sidebar, Empty Trash and Open With at 92cb9e71f. Evidence in /tmp/files-zoom-sidebar-92cb9e71f.log.
-
-- Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
-- Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.
-- Next: owner post-push Paseo capture; WM perf from ranked owner capture (4 agents).
+- Files Details 2c247f9c held. Compare Dolphin with rendered dividers, headings and first values at rest and after drag. Sidebar 21be131f undecided.
+- Seek v3 (91d35281) approved. Review real image thumbnails and app icons separately.
+- Shift+Tab 99ef47c7d recording awaits private review and owner sign-off. LIVE typography in revision; preserve sharing and permission actions.
+- Viewer appearance and single/multiple picker approved (cc246de2, a922a5ce). Files sidebar, Empty Trash and Open With visuals approved; pointer evidence held at 92cb9e71f (`/tmp/files-zoom-sidebar-92cb9e71f.log`).
+- Profiler and screenshot tooling merged; combined verification incomplete. Archive clean merged workspaces. After owner’s post-push Paseo capture, assign four agents to ranked WM costs.
+- After December 7 sessions and merge decisions finish, refresh README from shipped main. Keep setup, component choices and usage concise. Verify commands, shortcuts and docs.
