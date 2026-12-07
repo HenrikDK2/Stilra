@@ -1,10 +1,10 @@
 mod bus;
+mod preferences;
 mod request;
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::RefCell,
     collections::{BTreeMap, VecDeque},
-    fs,
     os::fd::AsFd,
     path::{Path, PathBuf},
     rc::Rc,
@@ -13,10 +13,10 @@ use std::{
 
 use files_ops::fileops::clipboard::Clipboard;
 use stilra_app::Runtime;
-use stilra_os::{AtomicWrite, xdg};
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
 
 use super::{App, services};
+use preferences::Preferences;
 pub(super) use request::{WindowRequest, WindowRequests};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -34,8 +34,7 @@ struct Resources {
     signals: RefCell<SignalWatch>,
     clipboard: Clipboard,
     openings: RefCell<VecDeque<WindowRequest>>,
-    zoom: Cell<[Option<usize>; 2]>,
-    zoom_changed: Cell<[bool; 2]>,
+    preferences: Preferences,
 }
 
 impl Shared {
@@ -44,14 +43,7 @@ impl Shared {
             signals: RefCell::new(SignalWatch::new()?),
             clipboard: Clipboard::open()?,
             openings: RefCell::default(),
-            zoom: Cell::new(std::array::from_fn(|mode| {
-                fs::read_to_string(zoom_path(mode)?)
-                    .ok()?
-                    .trim()
-                    .parse()
-                    .ok()
-            })),
-            zoom_changed: Cell::default(),
+            preferences: Preferences::load(),
         })))
     }
 
@@ -59,18 +51,8 @@ impl Shared {
         &self.0.clipboard
     }
 
-    pub(super) fn zoom(&self) -> [Option<usize>; 2] {
-        self.0.zoom.get()
-    }
-
-    fn save_zoom(&self) -> std::io::Result<()> {
-        for (mode, changed) in self.0.zoom_changed.get().into_iter().enumerate() {
-            if changed && let (Some(path), Some(step)) = (zoom_path(mode), self.zoom()[mode]) {
-                AtomicWrite::private(path).write(step.to_string().as_bytes())?;
-            }
-        }
-
-        Ok(())
+    pub(super) fn preferences(&self) -> &Preferences {
+        &self.0.preferences
     }
 }
 
@@ -149,7 +131,7 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
         }
 
         if windows.is_empty() && (!awaiting_first_request || bus.is_none()) {
-            shared.save_zoom()?;
+            shared.preferences().save(&config)?;
             return Ok(());
         }
 
@@ -194,11 +176,6 @@ pub(super) fn run(config: PathBuf, directory: Option<PathBuf>) -> Result<()> {
             }
         }
     }
-}
-
-fn zoom_path(mode: usize) -> Option<PathBuf> {
-    let name = ["files-list-zoom", "files-grid-zoom"][mode];
-    xdg::state_home().map(|directory| directory.join("stilra").join(name))
 }
 
 fn take_opening(shared: &Shared) -> Option<WindowRequest> {

@@ -1,11 +1,7 @@
 """Use the panel on the private desktop and observe its service requests."""
 
-import os
-import re
-import select
 import shutil
 import subprocess
-import time
 from contextlib import closing
 from pathlib import Path
 
@@ -16,11 +12,10 @@ from panel_tray import tray, tray_layouts
 
 from directory_events import MODIFY, DirectoryEvents
 from dock_drag import dock_drag
-from dock_launch import appimage_launch, dock_launch
+from dock_launch import appimage_launch, dock_launch, keep_dock_app
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
-from launch_survival import launched_foot
 from portal_cases import register_app
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
@@ -31,7 +26,6 @@ from visuals import (
     assert_opaque_menu,
     config_edit,
     deadline,
-    first_map,
     focus_outline,
     frost_backdrop,
     outline,
@@ -235,33 +229,7 @@ def panel_interactions(desktop, audio):
 
     desktop.golden(DRAWER, closed, tolerance=12)
     sharing_indicator(desktop)
-    keep_dock_app(desktop)
-
-
-def keep_dock_app(desktop):
-    desktop.step("launch foot from the dock and restart the panel")
-    panel_log = desktop.log.with_name("panel.log")
-    startup = re.findall(r"\bpid=(\d+) .*msg=panel configuration", panel_log.read_text())
-    fd = os.pidfd_open(int(startup[-1]))
-    dock = appearance(desktop, RAIL_DOCK)
-
-    try:
-        with config_edit(
-            desktop, lambda config: config.replace("dock = files", "dock = journey-foot")
-        ):
-            changed(desktop, RAIL_DOCK, dock)
-
-            with launched_foot(desktop, "dock-launch-survivor", lambda: click(desktop, 50, 126)):
-                with config_edit(
-                    desktop, lambda config: config.replace("dock = journey-foot", "enabled = no")
-                ):
-                    assert select.select([fd], [], [], 5)[0], "Panel did not stop"
-                    restarted = time.monotonic_ns()
-
-                with deadline("Panel did not restart"):
-                    first_map(desktop, rb'namespace="panel"', restarted)
-    finally:
-        os.close(fd)
+    keep_dock_app(desktop, RAIL_DOCK, open_drawer)
 
 
 def dashboard_controls(desktop, closed, audio):

@@ -47,9 +47,16 @@ pub(crate) struct Content {
 }
 
 impl Content {
+    pub fn sample_memory(&self) {
+        let icon_bytes = self.icons.retained_bytes();
+        stilra_app::profiling::memory("memory:Icon cache", icon_bytes, 0, (0, 0));
+        stilra_app::profiling::text(&self.text);
+    }
+
     pub(crate) fn new(config: config::Config, timer: &MinuteClock) -> Result<Self> {
         let mut services = services::Services::new()?;
         services.set_tray(config.tray);
+        services.media.set_dnd(config.do_not_disturb.enabled());
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),

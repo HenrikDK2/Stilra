@@ -2,6 +2,7 @@
 
 use crate::{EditError, set_block_settings};
 use std::{
+    borrow::Cow,
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
@@ -118,7 +119,7 @@ fn lock_directory(path: &Path) -> io::Result<fs::File> {
 /// }
 /// ```
 pub fn default_path() -> Option<PathBuf> {
-    let user = xdg::config_home().map(|dir| dir.join("stilra/config"));
+    let user = user_path();
     let Some(system) = std::env::var_os("STILRA_DEFAULT_CONFIG") else {
         return user;
     };
@@ -138,10 +139,33 @@ pub fn default_path() -> Option<PathBuf> {
     user
 }
 
+fn user_path() -> Option<PathBuf> {
+    xdg::config_home().map(|dir| dir.join("stilra/config"))
+}
+
+/// Returns the write path for a config, redirecting the installed system default
+/// to the user's config.
+///
+/// ```
+/// use std::path::Path;
+/// let path = stilra_config::edit_path(Path::new("/tmp/custom.conf"));
+/// assert!(path.is_absolute());
+/// ```
+pub fn edit_path(path: &Path) -> Cow<'_, Path> {
+    if std::env::var_os("STILRA_DEFAULT_CONFIG").as_deref() == Some(path.as_os_str())
+        && let Some(user) = user_path()
+    {
+        return Cow::Owned(user);
+    }
+
+    Cow::Borrowed(path)
+}
+
 /// Sets `settings` in `block` of the file at `path` (see [`set_block_settings`]).
 ///
 /// A missing file is created with mode 0600. A symlink is followed, so the link
 /// stays a link. The file is rewritten atomically and only when the text changes.
+/// Editing the installed system default creates or updates the user config.
 /// Returns whether it changed.
 ///
 /// ```no_run
@@ -155,6 +179,10 @@ pub fn edit_file<V: AsRef<str>>(
     block: &str,
     settings: &[(&str, V)],
 ) -> Result<bool, EditError> {
+    let target = edit_path(path);
+    let system = (target.as_ref() != path).then_some(path);
+    let path = target.as_ref();
+
     let path = match fs::canonicalize(path) {
         Ok(resolved) => resolved,
         Err(error) if error.kind() == io::ErrorKind::NotFound && !path.is_symlink() => path.into(),
@@ -169,7 +197,10 @@ pub fn edit_file<V: AsRef<str>>(
 
     let source = match fs::read_to_string(&path) {
         Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => system
+            .map(fs::read_to_string)
+            .transpose()?
+            .unwrap_or_default(),
         Err(error) => return Err(error.into()),
     };
 

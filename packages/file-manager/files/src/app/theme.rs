@@ -199,7 +199,7 @@ impl Settings {
         true
     }
 
-    fn apply(&mut self, key: &str, value: &str) -> bool {
+    pub(super) fn apply(&mut self, key: &str, value: &str) -> bool {
         if key == "archiver" {
             let Some(arguments) = command(value).filter(|arguments| !arguments.is_empty()) else {
                 return false;
@@ -239,8 +239,8 @@ impl Settings {
                 };
                 return true;
             }
-            "view" | "grid-size" | "thumbnails" | "thumbnail-max" | "thumbnail-pixels"
-            | "thumbnail-cache" => return self.grid.setting(key, value),
+            "view" | "list-size" | "grid-size" | "thumbnails" | "thumbnail-max"
+            | "thumbnail-pixels" | "thumbnail-cache" => return self.grid.setting(key, value),
             _ => return false,
         };
 

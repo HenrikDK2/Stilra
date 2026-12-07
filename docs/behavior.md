@@ -21,7 +21,7 @@ wm reads `--config <file>` or `$XDG_CONFIG_HOME/stilra/config` (default `~/.conf
 
 `wm --default-config` prints documented defaults. User settings override them. `@default` keeps an optional value unset or follows the backend or base palette. Named rules require a name or match.
 
-When the user path has no entry, `STILRA_DEFAULT_CONFIG` can name an existing system default. Restart the session to pick up a newly added user file when wm started with the system default.
+When the user path has no entry, `STILRA_DEFAULT_CONFIG` can name an existing system default. A settings write to that default publishes a user file seeded from the system text and preserves its other settings and comments. An explicitly chosen custom file is edited in place. Restart the session to pick up a newly added user file when wm started with the system default.
 
 Panel, wallpaper and the portal install their own missing blocks in writable files when they start. Read-only files use component defaults for missing blocks. All components share the `theme` color tokens. Appending a block preserves existing text and uses an atomic replacement. A standalone component can start a file at the default path with its own block. The portal reads its initial settings from `screenshare` and receives live changes from wm. Calibrate saves to the compositor's `output` block.
 
@@ -95,6 +95,19 @@ Tooling:
 - Banner: centered at the top, at most 70% of output width. Glyph scale 2 through 2560 px, 3 above. Headline gives the count; wrapped error groups have one blank line between them. Source is dimmed; the offending word uses the accent color.
 - Missing launcher or terminal on shortcut: show the program name, setting and config path for three seconds, then restore any config errors.
 - Diagnostics use setting names and suggested fixes.
+
+### State across restarts
+
+| Component | Durable settings and persistent records | Session or operation state |
+|---|---|---|
+| wm | Shared config holds output placement and color, workspace layout definitions, window and startup rules, input profiles, keymaps, bindings, animation, idle and backend policy. | Active workspace, selected layout, keyboard group, window placement and focus, and software brightness and night light overrides. |
+| Panel | Shared config holds clock, calendar week format, fonts, dock pins and order, tray visibility, and Do Not Disturb. NetworkManager, BlueZ, the audio server and the system backlight own their settings. Remembered network secrets use Secret Service. | Popups, previews, calendar browsing, notification history, launch feedback and current media playback. |
+| Files | Shared config holds Details or Grid, sorting, hidden files, both zoom levels, and the last successful compression format. Bookmarks use the configured bookmark store. Default apps use system MIME associations. | Sidebar collapse, directory, navigation history, selection, scroll, clipboard, undo, and open menus and dialogs. |
+| Wallpaper and Calibrate | Wallpaper reads image and placement from shared config. Calibrate saves output measurements there. | Image caches and unsaved calibration adjustments. |
+| Screen sharing and global shortcuts | Shared config holds capture policy. Portal grants, remembered shortcut assignments and direct capture answers use private stores. | Picker choices, temporary grants, streams, sharing pause and private mode. |
+| Greeter, lock, PolicyKit and OSD | Last successful greeter user and session are remembered in a private store. System services own authorization and power policy. | Credentials, auth prompts, lock state, overlays and pending power confirmations. |
+| Screenshot | Saved captures are files. | Capture target and options, countdown, editor tool and style, undo and unsaved edits. |
+| Bench and profiling tools | Measurement reports are files. | Capture and benchmark run options. |
 
 ## Keybindings
 
@@ -290,6 +303,7 @@ panel {
     icon-theme = Papirus-Dark   # freedesktop icon theme for app icons
     tray      = yes             # enable the StatusNotifier tray in a Stilra session
     tray-hidden = ""           # space-separated StatusNotifier item IDs to hide
+    do-not-disturb = no        # yes | no
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
 ```
@@ -311,6 +325,7 @@ panel {
 - When Files runs an AppImage or a dock launch uses a desktop entry with an absolute AppImage executable, the pending tile uses its embedded artwork. A neutral executable icon fills the slot while artwork is loading or unavailable. Artwork is loaded once per cached path on the AppImage worker.
 - Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
 - Open Quick Settings with the rail chevron or Super+S. System indicators can open their matching detail cards. Escape closes the active detail card or drawer. Quick Settings leaves the rail's reserved width fixed. Controls update as services appear or leave.
+- Do Not Disturb takes effect immediately and is written back after dispatch.
 - Open the calendar with the clock or Super+N. Its month controls browse adjacent months. Escape or clicking outside closes it.
 
 - Click the rail media indicator to open Quick Settings with focus on the active player's media card. Use the card's transport buttons to control playback. Click the rest of the card to switch to the player's workspace and focus its window when the panel can identify it.
@@ -336,7 +351,8 @@ files {
     sort             = name      # name | size | modified | type; " desc" reverses
     folders-first    = yes
     hidden           = no
-    grid-size        = 192       # initial grid zoom: 96 | 144 | 192 | 224
+    list-size        = 42        # Details zoom: 34 | 38 | 42 | 52
+    grid-size        = 192       # Grid zoom: 96 | 144 | 192 | 224
     single-click     = no
     thumbnails       = local     # local | all | none
     thumbnail-max    = 64MB      # larger files keep the type glyph
@@ -365,6 +381,8 @@ files {
 ```
 
 Use the header controls or Ctrl+1 and Ctrl+2 to switch between list and grid. The grid background menu offers sorting.
+
+Files writes changes to the view, sort direction and column, hidden files, and both zoom levels when its last window closes. The next launch restores them. Zoom levels from older installations apply when the corresponding config key is omitted. Revealing a hidden item from an external request applies to that window only.
 
 - Details shows modified times as `Today HH:MM` for the current local day and `6 Dec 2026` for other dates. The Modified column fits both forms at the default window size. Clicking Modified sorts by timestamp and clicking again reverses it.
 

@@ -41,6 +41,7 @@ from files_views import (
     inspect_menu,
     inspect_views,
     inspect_zoom,
+    verify_view_restart,
     rename_text,
 )
 from shell_cases import changed
@@ -330,4 +331,5 @@ def files(desktop):
 
         keep_run_app(desktop, open_home_folder, listed, process)
 
+    verify_view_restart(desktop, env, config, options + fixture_theme, file_window)
     scroll_retained_rows(desktop, target / "scroll", config)

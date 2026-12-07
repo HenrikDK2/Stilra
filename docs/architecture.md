@@ -61,6 +61,7 @@ packages/<component>/<crate>/
     files/           bin `files`: standalone file manager
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
+      src/app/instance/preferences.rs  process-wide Files preferences and config writeback
       src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/ops_ui/field.rs  active file operation text field routing
@@ -189,7 +190,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
     shot.py, shot_surfaces.py  default-theme capture command and surface states
     launch_survival.py  app lifetime across Files and panel exits
-    dock_launch.py   dock launch pulse, first window settle and no-window expiry
+    dock_launch.py   dock launch pulse, restart survival, Do Not Disturb restoration and no-window expiry
     dock_drag.py     dock drop negotiation, insertion frames, saved order and launch
     apps.py          terminal, launcher, browser and application logs
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal

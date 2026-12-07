@@ -60,7 +60,7 @@ pub(super) fn window(
     let trace = Trace::new();
     let path = request.directory.clone();
     let mut settings = Settings::load(config);
-    settings.grid.apply_zoom(shared.zoom());
+    shared.preferences().apply(&mut settings);
     let (mut runtime, globals) = Runtime::<App>::connect_profiled(App::sample_memory)?;
     let queue = runtime.queue();
     let seat = Seat::<window::Role>::builder()
@@ -319,7 +319,7 @@ impl App {
     }
 
     fn reload(&mut self, mut settings: Settings) {
-        settings.grid.apply_zoom(self.instance.zoom());
+        self.instance.apply_preferences(&mut settings);
         self.view_toggle = settings.grid.view_toggle();
         self.list.click = None;
 

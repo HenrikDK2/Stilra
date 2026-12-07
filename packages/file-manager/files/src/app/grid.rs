@@ -14,7 +14,9 @@ use stilra_sys::time::monotonic_ns;
 use super::{App, theme::Animations};
 
 const DEFAULT_STEP: usize = 2;
-const GRID_ZOOM_VALUES: [i32; 4] = [96, 144, 192, 224];
+const ZOOM_KEYS: [&str; 2] = ["list-size", "grid-size"];
+const ZOOM_VALUES: [[&str; 4]; 2] = [["34", "38", "42", "52"], ["96", "144", "192", "224"]];
+const GRID_SIZES: [i32; 4] = [96, 144, 192, 224];
 const GRID_ICONS: [i32; 4] = [48, 64, 96, 128];
 const LIST_ROWS: [i32; 4] = [34, 38, 42, 52];
 const LIST_ICONS: [i32; 4] = [20, 24, 28, 36];
@@ -30,6 +32,7 @@ pub(super) enum Zoom {
 pub(super) struct Grid {
     pub active: bool,
     steps: [usize; 2],
+    configured_sizes: [bool; 2],
     limits: Limits,
 }
 
@@ -38,6 +41,7 @@ impl Default for Grid {
         Self {
             active: false,
             steps: [DEFAULT_STEP; 2],
+            configured_sizes: [false; 2],
             limits: Limits::default(),
         }
     }
@@ -55,15 +59,20 @@ impl Grid {
         match (key, value) {
             ("view", "list") => self.active = false,
             ("view", "grid") => self.active = true,
-            ("grid-size", _) => {
+            ("list-size" | "grid-size", _) => {
+                let grid = key == "grid-size";
+                let mode = usize::from(grid);
+                let sizes = if grid { GRID_SIZES } else { LIST_ROWS };
                 let Some(step) = value
                     .parse::<i32>()
                     .ok()
-                    .and_then(|size| GRID_ZOOM_VALUES.iter().position(|&step| step == size))
+                    .and_then(|size| sizes.iter().position(|&candidate| candidate == size))
                 else {
                     return false;
                 };
-                self.steps[1] = step;
+
+                self.steps[mode] = step;
+                self.configured_sizes[mode] = true;
             }
             ("thumbnails", "none") => self.limits.scope = Scope::None,
             ("thumbnails", "local") => self.limits.scope = Scope::Local,
@@ -94,8 +103,10 @@ impl Grid {
     }
 
     pub fn apply_zoom(&mut self, steps: [Option<usize>; 2]) {
-        for (current, saved) in self.steps.iter_mut().zip(steps) {
-            if let Some(step) = saved.filter(|&step| step < GRID_ICONS.len()) {
+        let sizes = self.steps.iter_mut().zip(self.configured_sizes);
+
+        for ((current, configured), saved) in sizes.zip(steps) {
+            if !configured && let Some(step) = saved.filter(|&step| step < GRID_ICONS.len()) {
                 *current = step;
             }
         }
@@ -138,6 +149,8 @@ impl App {
     pub fn set_grid(&mut self, active: bool) {
         if self.settings.grid.active != active {
             self.settings.grid.active = active;
+            self.instance
+                .remember("view", if active { "grid" } else { "list" });
             self.view_toggle.select(
                 usize::from(active),
                 monotonic_ns(),
@@ -163,7 +176,8 @@ impl App {
         }
 
         grid.steps[mode] = step;
-        self.instance.remember_zoom(mode, step);
+        self.instance
+            .remember(ZOOM_KEYS[mode], ZOOM_VALUES[mode][step]);
         let previous = self.layout.list;
         let count = self.list.entries.visible().len();
         let top = previous.visible(count, self.list.scroll).start;
