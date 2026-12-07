@@ -76,8 +76,12 @@ def workspace_rows(path, workspace=None):
     return related(paseo("workspace", "ls", "--background"), path, workspace)
 
 
-def agent_rows(path, workspace):
-    return related(paseo("ls", "--global", "--all"), path, workspace)
+def live_agents(rows):
+    return [row for row in rows if not row["archivedAt"]]
+
+
+def live_agent_rows(path, workspace):
+    return live_agents(related(paseo("ls", "--global", "--all"), path, workspace))
 
 
 def idle(agent):
@@ -104,7 +108,7 @@ def confirm_idle(agent):
 
 
 def settled_agent(path, record):
-    agents = agent_rows(path, record["workspace"])
+    agents = live_agent_rows(path, record["workspace"])
 
     if len(agents) != 1:
         raise ValueError("adoption requires a single assignment agent")
@@ -114,6 +118,7 @@ def settled_agent(path, record):
     if (
         agent["id"] != record["agent"]
         or agent["workspaceId"] != record["workspace"]
+        or not under(agent, path)
         or agent.get("lastUserMessageAt") is not None
     ):
         raise ValueError("adoption requires the original idle agent")
@@ -286,9 +291,16 @@ def candidate(branch, record, snapshot):
     )
     retained = checked_tree(path, target, record, trees)
 
-    matches = related(snapshot.agents, path, workspace)
-    require(len(matches) == 1, f"assignment requires one client agent; found {len(matches)}")
-    agent = matches[0]
+    matches = related(snapshot.workspaces, path, workspace)
+    history = related(snapshot.agents, path, workspace)
+    owners = live_agents(history)
+
+    if not matches:
+        require(record["archiving"] and not owners, "workspace absent without archive confirmation")
+        owners = [agent for agent in history if agent["id"] == record["agent"]]
+
+    require(len(owners) == 1, f"assignment requires one client owner; found {len(owners)}")
+    agent = owners[0]
     require(
         agent["id"] == record["agent"] and agent["workspaceId"] == workspace and under(agent, path),
         "client agent identity changed",
@@ -297,17 +309,13 @@ def candidate(branch, record, snapshot):
         agent.get("lastUserMessageAt") == record["generation"],
         "agent received a follow-up; create a fresh final handoff",
     )
-    matches = related(snapshot.workspaces, path, workspace)
     require(
         not related(snapshot.terminals, path, workspace),
         "client terminal still open; close it first",
     )
 
     if not matches:
-        require(
-            record["archiving"] and agent["archivedAt"],
-            "workspace absent without archive confirmation",
-        )
+        require(agent["archivedAt"], "workspace absent without archive confirmation")
         return Candidate(main, agent, workspace_active=False, retained=retained)
 
     require(

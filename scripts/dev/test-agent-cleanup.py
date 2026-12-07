@@ -43,19 +43,30 @@ def fixture(repo, project, name, prompt="Finish review", wait=True):
         cwd=repo,
     )
     path = Path(workspace["cwd"])
+    workspace_id = workspace["workspaceId"]
+
+    if name in ("completed", "retry", "adopt-review"):
+        start_agent(workspace_id, path, "Archived predecessor")
+        (previous,) = [row for row in pase("ls", cwd=path) if row["workspaceId"] == workspace_id]
+        pase("agent", "archive", previous["id"], cwd=path)
+
+    start_agent(workspace_id, path, prompt, wait=wait)
+
+    return workspace_id, path
+
+
+def start_agent(workspace_id, path, prompt, *, wait=True):
     args = () if wait else ("--no-wait",)
     pase(
         "run",
         "--workspace",
-        workspace["workspaceId"],
+        workspace_id,
         "--provider",
         "mock/e2e-fast-stream",
         *args,
         prompt,
         cwd=path,
     )
-
-    return workspace["workspaceId"], path
 
 
 def assert_state(repo, workspace, path, branch, *, present):

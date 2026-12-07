@@ -14,7 +14,6 @@ from agent_cleanup_state import (
     HANDOFF,
     MAIN,
     RECORD,
-    agent_rows,
     ancestor,
     assignment_branch,
     candidate,
@@ -22,6 +21,7 @@ from agent_cleanup_state import (
     identity,
     idle,
     inventory,
+    live_agent_rows,
     native_worktree,
     oid,
     paseo,
@@ -29,6 +29,7 @@ from agent_cleanup_state import (
     require,
     retained_paths,
     settled_agent,
+    under,
     workspace_rows,
     worktrees,
 )
@@ -59,7 +60,7 @@ def register(branch, sha, evidence=None):
         return False
 
     workspace = rows[0]["workspaceId"]
-    agents = agent_rows(path, workspace)
+    agents = live_agent_rows(path, workspace)
 
     if len(agents) != 1:
         return False
@@ -68,7 +69,7 @@ def register(branch, sha, evidence=None):
 
     if (
         agent["workspaceId"] != workspace
-        or agent["archivedAt"]
+        or not under(agent, path)
         or agent["id"] != os.environ.get("PASEO_AGENT_ID", agent["id"])
         or workspace != os.environ.get("PASEO_WORKSPACE_ID", workspace)
     ):
