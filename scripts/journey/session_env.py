@@ -163,6 +163,7 @@ def environment(
 
     if "panel-dashboard" in cases:
         env["WM_TEST_TIME_SCALE"] = os.environ.get("WM_TEST_TIME_SCALE", "8")
+        env["WM_PANEL_MEASURE"] = "1"
 
     if "windows" in cases:
         env["STILRA_PROFILE_RING_MIB"] = "1"

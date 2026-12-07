@@ -75,9 +75,9 @@ def deadline(message, seconds=4):
         signal.alarm(max(1, remaining - int(time.monotonic() - started)) if remaining else 0)
 
 
-def wm_event(desktop, pattern, after):
+def wm_event(desktop, pattern, after, *, log=None):
     with ExitStack() as stack:
-        for row in log_lines(desktop.log, stack):
+        for row in log_lines(log or desktop.log, stack):
             timestamp = re.search(rb"\bmono_ns=(\d+)", row)
 
             if timestamp and int(timestamp[1]) >= after and re.search(pattern, row):
