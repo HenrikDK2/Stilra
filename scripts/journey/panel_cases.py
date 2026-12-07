@@ -8,7 +8,7 @@ from pathlib import Path
 from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
-from panel_tray import tray, tray_layouts
+from panel_tray import clock_layout, tray, tray_layouts
 
 from dock_drag import dock_drag
 from dock_launch import appimage_launch, dock_launch, keep_dock_app
@@ -78,6 +78,48 @@ def desktop_panel(desktop):
     desktop.panel_peers.terminate()
     desktop.panel_peers.wait(timeout=5)
     tray_layouts(desktop)
+
+
+def workspace_labels(desktop):
+    desktop.step("see both workspace labels and switch by clicking their digits")
+    centers = (28, 60)
+
+    def labeled(frame, selected):
+        for row, y in enumerate(centers):
+            active = row == selected
+            fill = frame.pixel(26, y)
+
+            if (fill == (245, 165, 36)) != active:
+                return False
+
+            # Sample only the digit area, clear of the pill outline.
+            ink = sum(
+                max(frame.pixel(x, yy)) < 100 if active else min(frame.pixel(x, yy)) > 120
+                for yy in range(y - 8, y + 9)
+                for x in range(35, 48)
+            )
+
+            if ink < 8:
+                return False
+
+        return True
+
+    with deadline("the rail clock did not show digits"):
+        desktop.until_frame(lambda frame: any(clock_layout(frame)))
+
+    with deadline("the active and empty workspace pills did not both show digits"):
+        desktop.until_frame(lambda frame: labeled(frame, 0))
+
+    def select(row):
+        click(desktop, 41, centers[row])
+        desktop.pointer("move 77 67")
+
+    for selected in (1, 0):
+        with deadline(f"clicking workspace {selected + 1}'s digit did not select its labeled pill"):
+            desktop.until_frame(
+                lambda frame: labeled(frame, selected),
+                trigger=lambda: select(selected),
+            )
 
 
 def dock_icons(desktop):
@@ -176,17 +218,9 @@ def panel_interactions(desktop, audio):
     changed(desktop, RAIL_DOCK, dock)
     window_after_panel(desktop)
 
-    desktop.step("switch workspaces from the rail")
+    desktop.step("see pointer feedback on the second workspace pill")
     check_button_feedback(desktop, (50, 67), (77, 67))
-    first_workspace = (20, 13, 30, 25)
-    selected = appearance(desktop, first_workspace)
-    click(desktop, 50, 67)
-    changed(desktop, first_workspace, selected)
-    click(desktop, 50, 26)
-    desktop.pointer("move 77 67")
-
-    with deadline("the first workspace did not become selected again"):
-        desktop.golden(first_workspace, selected, tolerance=12)
+    workspace_labels(desktop)
 
     click(desktop, 650, 450)
     desktop.key("Ctrl+w")

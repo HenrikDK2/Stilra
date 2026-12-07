@@ -24,6 +24,7 @@ from session_env import (
     environment,
     prepare_x11_activation,
     reject_foreign_activation,
+    worker_env,
 )
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
@@ -328,7 +329,7 @@ def suite(binaries, cases):
         # A passing run prints nothing: setup and timing lines only matter beside a failure.
         with tempfile.TemporaryFile() as logs, tempfile.TemporaryFile() as progress:
             started = time.monotonic()
-            result = subprocess.run(argv, stdout=progress, stderr=logs)
+            result = subprocess.run(argv, env=worker_env(case), stdout=progress, stderr=logs)
             elapsed = time.monotonic() - started
             variant = "".join(f" {option[2:]}" for option in options)
 

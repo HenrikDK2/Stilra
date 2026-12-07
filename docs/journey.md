@@ -51,6 +51,9 @@ The profile gate checks a clean pair, injected frame regression, mismatched scal
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
+Toolkit font discovery in the private session sees Inter alone. The workspace
+pills show their digits in both active and empty states, including after
+clicking either digit.
 It checks that dock and tray menus conceal a high-contrast background.
 It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.

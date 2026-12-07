@@ -125,6 +125,23 @@ def prepare_x11_activation(root):
     )
 
 
+def worker_env(case):
+    if case != "panel-dashboard":
+        return None
+
+    # Match the NixOS default of Inter without the panel's default mono family.
+    env = os.environ.copy()
+    inter = Path(env["JOURNEY_FONTS"]) / "truetype/InterVariable.ttf"
+    env["JOURNEY_FONTS"] = str(inter.resolve(strict=True).parent)
+    env["XDG_DATA_DIRS"] = os.pathsep.join(
+        directory
+        for directory in env.get("XDG_DATA_DIRS", "").split(os.pathsep)
+        if directory and not (Path(directory) / "fonts").is_dir()
+    )
+
+    return env
+
+
 def environment(
     root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False, demo_wallpaper=False
 ):
