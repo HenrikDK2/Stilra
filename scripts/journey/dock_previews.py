@@ -83,7 +83,7 @@ def preview_interactions(desktop):
             thumbnails_ready,
             trigger=lambda: desktop.pointer(f"move {x} {y}"),
         )
-        shot.save(frame, (0, 82, 635, 300))
+        shot.save(frame, (0, 82, 690, 300))
         return
 
     with deadline("dock did not paint both live preview frames"):

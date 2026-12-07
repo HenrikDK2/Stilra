@@ -42,7 +42,7 @@ def output_scale(value):
             units = scale * 120
 
             if abs(units - round(units)) < Decimal("0.000001"):
-                return value
+                return format(scale.normalize(), "f")
     except InvalidOperation:
         pass
 
@@ -130,28 +130,25 @@ class Shot:
                 ):
                     return frame
 
-    def save(self, frame, bounds=None, *, physical=False):
+    def save(self, frame, bounds=None, *, physical=False, left_aligned=False):
         from frame_pixels import rgb_png
 
-        if bounds:
-            frame = frame.crop(*(bounds if physical else self.rect(bounds)))
+        if bounds is None:
+            bounds = (0, 0, frame.width, frame.height)
+        elif not physical:
+            bounds = self.rect(bounds)
 
-        width = min(frame.width, 1000)
-        height = max(1, round(frame.height * width / frame.width))
-        columns = [x * frame.width // width * 3 for x in range(width)]
-        rows = []
+        x, y, width, height = bounds
 
-        for y in range(height):
-            source = frame.row(y * frame.height // height)
-            rows.append(
-                source if width == frame.width else b"".join(source[x : x + 3] for x in columns)
-            )
+        if width > 1000:
+            if not left_aligned:
+                x += (width - 1000) // 2
 
+            width = 1000
+
+        crop = frame.crop(x, y, width, height)
+        rows = (crop.row(row) for row in range(height))
         (self.output / "crop.png").write_bytes(rgb_png(width, height, rows))
-        doubled = (b"".join(row[x : x + 3] * 2 for x in range(0, len(row), 3)) for row in rows)
-        (self.output / "crop-2x.png").write_bytes(
-            rgb_png(width * 2, height * 2, (row for row in doubled for _ in range(2)))
-        )
 
 
 def worker(binaries, surface, state, renderer, scale, output):
@@ -178,12 +175,40 @@ def worker(binaries, surface, state, renderer, scale, output):
         signal.alarm(0)
 
 
+def capture(binaries, surface, state, renderer, scale, output):
+    output.mkdir()
+
+    with tempfile.TemporaryFile() as logs:
+        result = subprocess.run(
+            [
+                "scripts/dev/sandbox",
+                sys.executable,
+                str(Path(__file__).resolve()),
+                binaries,
+                "--worker",
+                surface,
+                state,
+                renderer,
+                scale,
+                output,
+            ],
+            stdout=logs,
+            stderr=subprocess.STDOUT,
+        )
+
+        if result.returncode:
+            logs.seek(max(0, logs.tell() - 24_000))
+            print(f"capture at output scale {scale} failed", file=sys.stderr)
+            print(logs.read().decode(errors="replace").strip(), file=sys.stderr)
+            sys.exit(result.returncode)
+
+
 def main(binaries, argv):
     parser = argparse.ArgumentParser(prog="just shot")
     parser.add_argument("surface", nargs="?", choices=SURFACES)
     parser.add_argument("--state")
     parser.add_argument("--renderer", choices=("software", "vulkan"), default="software")
-    parser.add_argument("--scale", type=output_scale, default="1.15")
+    parser.add_argument("--scale", type=output_scale, help="native output scale (default: 1 and 2)")
     parser.add_argument("--list", action="store_true", help="list surfaces and states")
     args = parser.parse_args(argv)
 
@@ -229,40 +254,23 @@ def main(binaries, argv):
 
     stem = f"{args.surface}-{state}"
 
-    with (
-        tempfile.TemporaryDirectory(prefix="shot-", dir=binaries.parent) as output,
-        tempfile.TemporaryFile() as logs,
-    ):
-        result = subprocess.run(
-            [
-                "scripts/dev/sandbox",
-                sys.executable,
-                str(Path(__file__).resolve()),
-                binaries,
-                "--worker",
-                args.surface,
-                state,
-                args.renderer,
-                args.scale,
-                output,
-            ],
-            stdout=logs,
-            stderr=subprocess.STDOUT,
-        )
+    scales = (args.scale,) if args.scale else ("1", "2")
 
-        if result.returncode:
-            logs.seek(max(0, logs.tell() - 24_000))
-            print(logs.read().decode(errors="replace").strip(), file=sys.stderr)
-            sys.exit(result.returncode)
+    with tempfile.TemporaryDirectory(prefix="shot-", dir=binaries.parent) as output:
+        output = Path(output)
 
-        for suffix in ("", "-2x"):
+        for scale in scales:
+            capture(binaries, args.surface, state, args.renderer, scale, output / scale)
+
+        for scale in scales:
+            suffix = {"1": "", "2": "-2x"}.get(scale, f"-native-{scale}")
             path = destination / f"{stem}{suffix}.png"
 
             with tempfile.NamedTemporaryFile(dir=destination, delete=False) as staged:
                 temporary = Path(staged.name)
 
                 try:
-                    staged.write((Path(output) / f"crop{suffix}.png").read_bytes())
+                    staged.write((output / scale / "crop.png").read_bytes())
                     staged.close()
                     temporary.replace(path)
                 finally:

@@ -69,7 +69,7 @@ def files(desktop):
         if shot.state.startswith("properties-"):
             return properties(desktop, trace)
 
-        shot.save(desktop.until_frame(lambda _: True), (82, 0, 1838, 1080))
+        shot.save(desktop.until_frame(lambda _: True), (82, 0, 1838, 1080), left_aligned=True)
 
 
 def properties(desktop, trace):
@@ -99,8 +99,8 @@ def screenshot(desktop):
         frame = shot.changed(
             desktop,
             before,
-            (642, 600, 16, 280),
-            lambda: drag(desktop, *map(shot.px, (650, 600, 1240, 880))),
+            (682, 600, 16, 280),
+            lambda: drag(desktop, *map(shot.px, (690, 600, 1225, 880))),
         )
 
         if shot.state == "options":
