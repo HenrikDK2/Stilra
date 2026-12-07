@@ -34,6 +34,7 @@ from files_fixture import (
     fixture_png,
     fixture_properties,
     fixture_properties_desktop_entry,
+    fixture_theme,
     hold_archive,
 )
 from files_launch import (
@@ -287,11 +288,8 @@ def files(desktop):
         "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n"
         f" archiver = {archiver}\n}}\n"
     )
-    fixture_theme = (
-        "theme {\n popover = #493366\n accent = #1266aa\n accent-soft = #2b527d\n"
-        f" separator = #715a8b\n card = #315677\n focus = #{FOCUS.hex()}\n}}\n"
-    )
-    config.write_text(options + fixture_theme)
+    theme = fixture_theme(FOCUS)
+    config.write_text(options + theme)
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {
         "WM_FILES_TRACE": "1",
@@ -323,7 +321,7 @@ def files(desktop):
         config.write_text(options)
         trace(b"files-config-reloaded")
         inspect_properties(desktop, target, sample, listed, trace, open_row)
-        config.write_text(options + fixture_theme)
+        config.write_text(options + theme)
         trace(b"files-config-reloaded")
         install_mime_apps(desktop)
         inspect_zoom(desktop)
@@ -350,6 +348,6 @@ def files(desktop):
 
         keep_run_app(desktop, open_home_folder, listed, process)
 
-    verify_view_restart(desktop, env, config, options + fixture_theme, file_window)
+    verify_view_restart(desktop, env, config, options + theme, file_window)
     resize_details(desktop, env, config, file_window)
     scroll_retained_rows(desktop, target / "scroll", config)
