@@ -58,6 +58,9 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Reduced Files scroll-to-present time and released screenshot editor memory while serving the clipboard.
+- Reduced software fractional-resampling CPU with exact packed coefficients and SIMD-order masks.
+
 - Caps Lock changes case without a desktop popup.
 
 - Desktop RAM: measured memory by session phase, reduced greeter paint buffers and retained wallpaper memory. Files peak memory and panel font residency remain open.
