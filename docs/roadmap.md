@@ -58,6 +58,8 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 ## Done
 
+- Caps Lock changes case without a desktop popup.
+
 - Desktop RAM: measured memory by session phase, reduced greeter paint buffers and retained wallpaper memory. Files peak memory and panel font residency remain open.
 
 - Firefox software resize reuses DMA-BUF backing and copies contiguous rows in bulk. Wide median apply time fell from 7.332 to 4.260 ms; end-to-end tail gain remains unconfirmed.
