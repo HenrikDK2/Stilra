@@ -30,8 +30,9 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 - Document roles and dispatch rules. Keep agent IDs and session-specific assignments in runtime coordination.
 - Honor requested model and reasoning. Defaults are full-access Codex, medium, `gpt-6.2-sol` for code and `gpt-6.2-astra` for desktop security. Ask before substituting.
 - For new or resumed Sol agents, check the worktree’s `.codex/config.toml` against main before launch, including branches cut from other agents. Sync stale settings first.
-- Batch `create_workspace` from main, then `create_agent` with its workspaceId. Set `notifyOnFinish: false` on creates and sends. Assign CPU pairs 1,9 through 7,15. At startup or Paseo restart check `taskset -pc <pid>`; restore app.slice affinity with `taskset -a -c -p 1-7,9-15 <pid>`.
-- One agent per dashed group, otherwise one per feature or bug. For 3+ modules or ~60 calls, define the contract and split. Start unblocked slices after each spawn or merge. Branch dependent work from its owner; second merger rebases.
+- At dispatch, resolve the lead’s local merge branch with `git symbolic-ref HEAD` and record its tip in the brief. Pass the full `refs/heads/…` as `create_workspace.baseBranch`. Verify the new worktree’s HEAD equals the current local tip before `create_agent`; correct stale worktrees first.
+- Pass the verified workspaceId to `create_agent`. Set `notifyOnFinish: false` on creates and sends. Assign CPU pairs 1,9 through 7,15. At startup or Paseo restart check `taskset -pc <pid>`; restore app.slice affinity with `taskset -a -c -p 1-7,9-15 <pid>`.
+- One agent per dashed group, otherwise one per feature or bug. For 3+ modules or ~60 calls, define the contract and split. Start unblocked slices after each spawn or merge. Wait for required changes to land locally before dispatching dependent work.
 - Use AGENTS Work loop fields. Include symbols, native component, target library, journeys, hot-path targets, benchmark scope, settled decisions, private lead server/ID and Talk templates. Resolve agent questions privately. Skip polling and acknowledgments. For Claude over 250k context tokens on notification, interrupt with “commit, report, stop” and reassign the remainder.
 
 ## Merge
