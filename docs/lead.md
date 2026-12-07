@@ -34,7 +34,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - One bug or feature per agent. New owner request = new agent (branch off running one if same files). Split work over 3+ modules or ~60 calls into parallel slices, spec contract first.
 - Keep pipeline full: after each merge or spawn start every unblocked slice; path overlap → "second to merge rebases".
 - Briefs: Work loop fields, exact files/symbols, settled owner questions, target `libs/` crate, perf targets for hot paths, journey steps, bench scope. Markdown-only → `just check-docs`. Visual → mockup first.
-- Use `notifyOnFinish: false` on sends. Apply AGENTS.md Talk to briefs and handoffs. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
+- Use `notifyOnFinish: false` on sends. Include the AGENTS.md Talk message templates in every brief. Read evidence from the commit or artifact. Steer affected agents once on rule changes. Skip polls, acknowledgments and routine relays.
 - Claude agents: read `contextWindowUsedTokens` on notification. Any agent >250k: interrupt "commit, report, stop"; re-cut remainder for a fresh agent.
 - Keep agent until its branch merges; then batch `archive_workspace`, `git worktree prune`, `git branch -d`.
 
@@ -53,10 +53,10 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
-- In revision with tray agent: CPU/RAM usage beside battery, preserving dashboard layout.
+- Presented, awaiting owner decision: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
+- Queued next: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v2/index.html`.
+- Queued after CPU/RAM: screenshot modes and annotation toolbar, `/tmp/stilra-shot/screenshot-unified-storyboard.html`.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
-- Awaiting revision: Shift+Tab fades the entire desktop, including the panel, from sharp to blurred on entry and back on exit. Early release or cancel reverses from the current blur strength. Keep the centered overview sharp. Show both transitions at normal speed.
-- Awaiting revision: screenshot capture must open with the complete existing annotation toolbar, Copy and Save split button alongside Region, Window, Fullscreen and capture settings. Multiple rows are welcome. Owner rejected the separate Edit step in `/tmp/stilra-shot/screenshot-redesign-review.html`.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
 - Held for pointer-feedback verification: Files sidebar, Empty Trash and Open With at 92cb9e71f. Evidence in /tmp/files-zoom-sidebar-92cb9e71f.log.

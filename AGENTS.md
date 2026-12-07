@@ -24,7 +24,7 @@ Prefix `nix develop -c`.
 
 - Caveman talk in replies, reports, tool notes. Short words and subject-verb-object sentences. No articles, filler, praise, narration, restated brief, bold or headings. Tool notes max 5 words.
 - Normal English in code, comments, commits, docs and user-facing strings.
-- Send once, only when lead must act. Mockup: `Awaiting owner approval. <artifact>`. Blocker: needed decision and consequence. Final: SHA, outcome, check status and material gap. Put measurements, sources, audit and reproduction details in existing artifacts or commit bodies. Share details on request. Omit progress, retry histories, acknowledgments and duplicate finish notices. Coordinate paths and slots with owners.
+- Message lead once when action is needed. Use exactly `Merge ready. <final SHA>` after all gates and trailers, or `Awaiting owner approval. <artifact>`. For a blocker, ask one necessary question. Keep evidence, limitations and measurements in the commit or artifact. Stay silent on retries, discarded trials and focus changes. Coordinate paths and slots with owners.
 
 ## Rules
 
@@ -50,7 +50,7 @@ Prefix `nix develop -c`.
 - Every optimization round starts with fresh online research into the measured cost. Use primary sources and record links, candidate choices and results with benchmark evidence. For RAM, research Rust memory layouts and lossless representations.
 - performance.md: rules only, one line each; evidence in commits/benchmarks.
 - Record verification, optimization entry points, commands, slow spots and a one-line `roadmap:` outcome in the commit or existing results. Lead owns roadmap.md.
-- At ≥200k context (~150 calls without meter), finish step, commit, report done/leftovers/handoff, stop. No new tries late. If stopped, commit and report done/leftovers.
+- At ≥200k context (~150 calls without meter), finish step, record leftovers in the commit and stop. Use the Talk handoff.
 - Keep `Cargo.lock`, `flake.lock` tracked.
 
 ## Commits
