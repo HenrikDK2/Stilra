@@ -302,6 +302,24 @@ impl App {
     }
 }
 
+impl Operations {
+    pub(super) fn extract_target(&self, layout: Layout, x: i32, y: i32) -> Option<super::Target> {
+        let edit = self.archive.edit.as_ref()?;
+
+        let index = if edit.browsing {
+            pick_buttons(layout)
+                .iter()
+                .position(|button| button.contains(x, y))
+        } else {
+            edit_buttons(layout)
+                .iter()
+                .position(|button| button.contains(x, y))
+        };
+
+        index.map(|index| super::Target::ExtractAction(edit.browsing, index))
+    }
+}
+
 pub(super) fn progress_text(progress: &Progress, compressing: bool) -> String {
     let files = progress.archive_files.load(Ordering::Relaxed);
     let done = progress.archive_done.load(Ordering::Relaxed);

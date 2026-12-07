@@ -12,6 +12,7 @@ use super::{Brush, Button};
 pub struct SettingsGroup {
     area: Rect,
     count: usize,
+    tint: f32,
 }
 
 enum Value<'a> {
@@ -25,7 +26,17 @@ impl SettingsGroup {
     const PADDING: i32 = 16;
 
     pub fn new(area: Rect, count: usize) -> Self {
-        Self { area, count }
+        Self {
+            area,
+            count,
+            tint: 0.0,
+        }
+    }
+
+    /// Apply pointer feedback to the action painted by this row.
+    pub fn pointer_tint(mut self, tint: f32) -> Self {
+        self.tint = tint;
+        self
     }
 
     pub fn height(self) -> i32 {
@@ -141,7 +152,9 @@ impl SettingsGroup {
         }
 
         if let Some(action) = action {
-            Button::new(action_area, action).paint(brush, Default::default());
+            Button::new(action_area, action)
+                .pointer_tint(self.tint)
+                .paint(brush, Default::default());
         }
     }
 }

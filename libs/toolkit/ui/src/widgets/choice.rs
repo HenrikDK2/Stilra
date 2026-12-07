@@ -28,6 +28,7 @@ pub struct Tab<'a> {
     label: &'a str,
     underline: bool,
     style: Option<Style>,
+    tint: f32,
 }
 
 impl<'a> Tab<'a> {
@@ -37,11 +38,17 @@ impl<'a> Tab<'a> {
             label,
             underline: false,
             style: None,
+            tint: 0.0,
         }
     }
 
     pub fn underline(mut self) -> Self {
         self.underline = true;
+        self
+    }
+
+    pub fn pointer_tint(mut self, tint: f32) -> Self {
+        self.tint = tint;
         self
     }
 
@@ -62,6 +69,10 @@ impl<'a> Tab<'a> {
     /// Draw a tab with a sampled pointer tint.
     pub fn paint_feedback(&self, brush: &mut Brush, state: State, tint: Option<f32>) {
         let theme = brush.theme;
+
+        if !state.disabled {
+            brush.tint(self.rect, 10, theme.hover, self.tint);
+        }
 
         if state.selected && self.underline {
             let line = Rect::new(self.rect.x, self.rect.bottom() - 2, self.rect.width, 2);
@@ -224,13 +235,20 @@ impl<'a> Tabs<'a> {
     }
 
     pub fn paint(&self, brush: &mut Brush) {
+        self.paint_feedback(brush, |_| 0.0);
+    }
+
+    pub fn paint_feedback(&self, brush: &mut Brush, tint: impl Fn(usize) -> f32) {
         for (index, (label, cell)) in self.labels.iter().zip(self.cells()).enumerate() {
             let state = State {
                 selected: index == self.selected,
                 ..State::default()
             };
 
-            Tab::new(cell, label).underline().paint(brush, state);
+            Tab::new(cell, label)
+                .underline()
+                .pointer_tint(tint(index))
+                .paint(brush, state);
         }
     }
 }
@@ -282,6 +300,16 @@ impl<const N: usize> Segmented<[IconKind; N]> {
     }
 
     pub fn paint(&mut self, brush: &mut Brush, area: Rect, now: u64) {
+        self.paint_pointer_feedback(brush, area, now, |_| 0.0);
+    }
+
+    pub fn paint_pointer_feedback(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        now: u64,
+        tint: impl Fn(usize) -> f32,
+    ) {
         let theme = brush.theme;
         let position = self.position(now);
         let mut highlight = Self::cell(area, self.selected);
@@ -292,11 +320,11 @@ impl<const N: usize> Segmented<[IconKind; N]> {
         brush.painter.fill(highlight, 7, theme.soft);
 
         for (index, &icon) in self.items.iter().enumerate() {
+            let cell = Self::cell(area, index);
+            brush.tint(cell, 7, theme.hover, tint(index));
             let weight = 1.0 - (index as f32 - position).abs().min(1.0);
             let ink = theme.text2.lerp(theme.accent_text, weight);
-            brush
-                .painter
-                .file_symbol(icon, Self::cell(area, index), 18, ink);
+            brush.painter.file_symbol(icon, cell, 18, ink);
         }
 
         if self

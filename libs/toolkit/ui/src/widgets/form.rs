@@ -138,12 +138,31 @@ impl ButtonStrip {
         brush: &mut Brush,
         buttons: impl IntoIterator<Item = (&'a str, Kind, State)>,
     ) {
-        for (index, (label, kind, state)) in buttons.into_iter().take(self.count).enumerate() {
-            Button::new(self.button(index), label)
+        self.paint_feedback(
+            brush,
+            buttons
+                .into_iter()
+                .map(|(label, kind, state)| (label, kind, state, 0.0)),
+        );
+    }
+
+    /// Paint actions with their current pointer tint strengths.
+    pub fn paint_feedback<'a>(
+        self,
+        brush: &mut Brush,
+        buttons: impl IntoIterator<Item = (&'a str, Kind, State, f32)>,
+    ) {
+        for (index, (label, kind, state, tint)) in buttons.into_iter().take(self.count).enumerate()
+        {
+            let button = Button::new(self.button(index), label)
                 .kind(kind)
                 .radius(8)
-                .focus_gap(0)
-                .paint(brush, state);
+                .focus_gap(0);
+            if tint > 0.0 {
+                button.pointer_tint(tint).paint(brush, state);
+            } else {
+                button.paint(brush, state);
+            }
         }
     }
 }
@@ -197,6 +216,17 @@ pub fn option_row(
     selected: bool,
     enabled: bool,
 ) {
+    option_row_feedback(brush, row, [title, detail], selected, enabled, 0.0);
+}
+
+pub fn option_row_feedback(
+    brush: &mut Brush,
+    row: Rect,
+    [title, detail]: [&str; 2],
+    selected: bool,
+    enabled: bool,
+    tint: f32,
+) {
     let fill = if selected {
         brush.theme.soft
     } else {
@@ -209,6 +239,10 @@ pub fn option_row(
         brush.theme.text3
     };
     brush.painter.fill(row, 8, fill);
+
+    if enabled {
+        brush.tint(row, 8, brush.theme.text1, tint);
+    }
 
     if selected {
         brush.painter.ring(row, 8, 1, brush.theme.accent);
@@ -256,6 +290,17 @@ impl<'a> OperationProgress<'a> {
     }
 
     pub fn paint(self, brush: &mut Brush, row: Rect, footer: Rect, action: &str) {
+        self.paint_feedback(brush, row, footer, action, 0.0);
+    }
+
+    pub fn paint_feedback(
+        self,
+        brush: &mut Brush,
+        row: Rect,
+        footer: Rect,
+        action: &str,
+        tint: f32,
+    ) {
         brush.label_left(self.label, Style::new(13, 450), row, brush.theme.text2);
         let bar = Rect::new(row.x, row.bottom() + 8, row.width, 6);
         brush.painter.fill(bar, 3, brush.theme.track);
@@ -273,6 +318,8 @@ impl<'a> OperationProgress<'a> {
             );
         }
 
-        Button::new(footer, action).paint(brush, State::default());
+        Button::new(footer, action)
+            .pointer_tint(tint)
+            .paint(brush, State::default());
     }
 }

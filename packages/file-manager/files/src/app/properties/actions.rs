@@ -7,6 +7,7 @@ use files_ops::{lanes::PropertyTask, properties::Edit};
 
 use stilra_app::{
     keymap, text_field,
+    ui::interact::PointerHit,
     wl::{BUTTON_LEFT, KeyEvent, PointerEvent},
 };
 
@@ -18,6 +19,9 @@ use super::{
 use crate::app::navigation::Direction;
 
 mod click;
+mod hit;
+
+pub(super) use hit::Target;
 
 enum Action {
     Close,
@@ -37,54 +41,78 @@ impl App {
         let page = Page(frame.content());
         let state = &mut dialog.state;
 
-        if state.name_active() && text_field::pointer(&mut state.name, &mut self.text, event) {
-            dialog.invalidate();
-            return;
-        }
+        let point = event.position().map(|(x, y)| (x as i32, y as i32));
 
         let action = match event {
-            PointerEvent::Button {
-                button: BUTTON_LEFT,
-                pressed: true,
-                x,
-                y,
-            } => state.click(frame, x as i32, y as i32),
             PointerEvent::Scroll { vertical } => {
                 if let Some(picker) = &mut state.picker {
                     picker.list.step(if vertical > 0. { 3 } else { -3 });
                 }
 
-                if let (Some(picker), Some(data)) = (&mut state.account_picker, &state.data) {
-                    picker.scroll(data, if vertical > 0. { 3 } else { -3 });
+                if let Some(picker) = &mut state.account_picker {
+                    picker.scroll(if vertical > 0. { 3 } else { -3 });
                 }
 
+                state.pointer = Default::default();
                 None
             }
-            PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
-                let hover = state.can_edit_name() && page.name().contains(x as i32, y as i32);
+            _ => {
+                let hit = point.map_or(PointerHit::None, |(x, y)| state.hit(frame, x, y));
+                let hover = matches!(hit, PointerHit::Text)
+                    && point.is_some_and(|(x, y)| page.name().contains(x, y));
+                let mut changed = std::mem::replace(&mut state.name_hover, hover) != hover;
+                let now = stilra_sys::time::monotonic_ns();
 
-                if hover != state.name_hover || matches!(event, PointerEvent::Enter { .. }) {
-                    self.seat.set_text_cursor(
+                if point.is_some() {
+                    self.seat.set_pointer_cursor(
                         self.window.cursor_shapes.as_ref(),
                         &self.window.shell.queue,
-                        hover,
+                        stilra_app::pointer::shape(hit),
                     );
                 }
 
-                if std::mem::replace(&mut state.name_hover, hover) == hover {
-                    return;
-                }
+                let handle_text = state.name_active()
+                    && text_field::pointer(&mut state.name, &mut self.text, event)
+                    || state
+                        .account_picker
+                        .as_mut()
+                        .is_some_and(|picker| picker.pointer(&mut self.text, event));
+                changed |= handle_text;
 
-                None
-            }
-            PointerEvent::Leave => {
-                if !std::mem::take(&mut state.name_hover) {
-                    return;
-                }
+                let activate = match event {
+                    PointerEvent::Button {
+                        button: BUTTON_LEFT,
+                        pressed,
+                        ..
+                    } => {
+                        let (updated, activated) = state.pointer.button(hit, pressed, now);
+                        changed |= updated;
+                        !handle_text && (activated.is_some() || pressed && hit.action().is_none())
+                    }
+                    _ => {
+                        changed |= state.pointer.track(hit.action(), now);
+                        false
+                    }
+                };
 
-                None
+                if let Some((x, y)) = point.filter(|_| activate) {
+                    let action = state.click(frame, x, y);
+                    let next = state.hit(frame, x, y);
+                    state.pointer.track(next.action(), now);
+                    self.seat.set_pointer_cursor(
+                        self.window.cursor_shapes.as_ref(),
+                        &self.window.shell.queue,
+                        stilra_app::pointer::shape(next),
+                    );
+                    action
+                } else {
+                    if !changed {
+                        return;
+                    }
+
+                    None
+                }
             }
-            _ => return,
         };
 
         dialog.invalidate();
@@ -97,6 +125,7 @@ impl App {
         };
 
         dialog.state.account_picker = None;
+        dialog.state.pointer = Default::default();
         let action = dialog.state.commit_name();
         dialog.invalidate();
         self.property_action(id, action);
@@ -111,6 +140,7 @@ impl App {
             return;
         };
 
+        dialog.state.pointer = Default::default();
         let action = dialog.state.key(event);
         dialog.invalidate();
         self.property_action(id, action);
@@ -224,8 +254,8 @@ impl State {
             return None;
         }
 
-        if let (Some(picker), Some(data)) = (&mut self.account_picker, &self.data) {
-            let account = picker.key(data, event)?;
+        if let Some(picker) = &mut self.account_picker {
+            let account = picker.key(event)?;
             let picker = self.account_picker.take()?;
             return Some(Action::Edit(picker.edit(self, account)));
         }

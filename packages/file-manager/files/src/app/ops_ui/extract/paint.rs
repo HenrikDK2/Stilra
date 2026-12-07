@@ -18,26 +18,42 @@ impl Operations {
             .is_some_and(|edit| !edit.browsing)
     }
 
-    pub(in crate::app::ops_ui) fn paint_extract(&self, brush: &mut Brush, layout: Layout) {
+    pub(in crate::app::ops_ui) fn paint_extract(
+        &self,
+        brush: &mut Brush,
+        layout: Layout,
+        tint: &impl Fn(crate::app::ops_ui::Target) -> f32,
+    ) {
+        use crate::app::ops_ui::Target;
         let Some(edit) = &self.archive.edit else {
             return;
         };
 
         if edit.browsing {
-            for (area, label) in pick_buttons(layout).into_iter().zip(["Cancel", "Choose"]) {
-                Button::new(area, label).paint(brush, State::default());
+            for (index, (area, label)) in pick_buttons(layout)
+                .into_iter()
+                .zip(["Cancel", "Choose"])
+                .enumerate()
+            {
+                Button::new(area, label)
+                    .pointer_tint(tint(Target::ExtractAction(true, index)))
+                    .paint(brush, State::default());
             }
 
             return;
         }
 
-        DestinationDialog::new(layout.list.area()).paint(
-            brush,
-            "Extract to folder",
-            &edit.parent.to_string_lossy(),
-            edit.name.value(),
-            ["Cancel", "Browse", "Extract"],
-        );
+        DestinationDialog::new(layout.list.area())
+            .pointer_tint(std::array::from_fn(|index| {
+                tint(Target::ExtractAction(false, index))
+            }))
+            .paint(
+                brush,
+                "Extract to folder",
+                &edit.parent.to_string_lossy(),
+                edit.name.value(),
+                ["Cancel", "Browse", "Extract"],
+            );
     }
 }
 

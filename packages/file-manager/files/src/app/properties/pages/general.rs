@@ -111,24 +111,28 @@ impl State {
             || entry.is_some_and(|entry| entry.link.is_some());
         let group = page.group(0, 1 + usize::from(extra));
         group.paint(brush, "Location");
-        group.path(
-            brush,
-            0,
-            "Containing folder",
-            &if same_location {
-                location.to_string_lossy()
-            } else {
-                "Multiple folders".into()
-            },
-            (same_location && self.paths[0].parent().is_some()).then_some("Open"),
-        );
+        group
+            .pointer_tint(self.tint(super::Target::Containing))
+            .path(
+                brush,
+                0,
+                "Containing folder",
+                &if same_location {
+                    location.to_string_lossy()
+                } else {
+                    "Multiple folders".into()
+                },
+                (same_location && self.paths[0].parent().is_some()).then_some("Open"),
+            );
 
         if let Some(choices) = data.and_then(|data| data.choices.as_ref()) {
             let app = choices
                 .default
                 .as_ref()
                 .map_or("None", |app| app.name.as_str());
-            group.value(brush, 1, "Opens with", app, Some("Change…"));
+            group
+                .pointer_tint(self.tint(super::Target::DefaultApp))
+                .value(brush, 1, "Opens with", app, Some("Change…"));
         } else if let Some(target) = entry.and_then(|entry| entry.link.as_ref()) {
             group.value(brush, 1, "Link target", &target.to_string_lossy(), None);
         }
@@ -168,13 +172,15 @@ impl State {
 
         if show_count {
             let contains = format!("{} files and {} folders", usage.files, usage.folders);
-            group.value(
-                brush,
-                2,
-                "Contains",
-                &contains,
-                self.work.scanning.then_some("Stop scan"),
-            );
+            group
+                .pointer_tint(self.tint(super::Target::StopScan))
+                .value(
+                    brush,
+                    2,
+                    "Contains",
+                    &contains,
+                    self.work.scanning.then_some("Stop scan"),
+                );
         }
     }
 

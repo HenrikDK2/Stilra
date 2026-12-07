@@ -10,11 +10,16 @@ use super::{
 };
 
 impl PopupMenu {
-    pub fn pointer(&mut self, event: PointerEvent, hidden: bool) -> (bool, bool) {
+    pub fn pointer(&mut self, event: PointerEvent, hidden: bool) -> (PointerHit<usize>, bool) {
+        if matches!(event, PointerEvent::Scroll { .. }) {
+            return (PointerHit::None, false);
+        }
+
         self.hover(event.position().map(|(x, y)| (x as i32, y as i32)), hidden);
         let target = self.model.hovered_action().filter(|&index| {
             !matches!(self.data.kind, MenuKind::OpenWith) || self.open_with.row_is_action(index)
         });
+        let hit = target.map_or(PointerHit::None, PointerHit::Action);
         let now = stilra_sys::time::monotonic_ns();
 
         let (changed, activated) = if let PointerEvent::Button {
@@ -23,11 +28,7 @@ impl PopupMenu {
             ..
         } = event
         {
-            self.feedback.button(
-                target.map_or(PointerHit::None, PointerHit::Action),
-                pressed,
-                now,
-            )
+            self.feedback.button(hit, pressed, now)
         } else {
             (self.feedback.track(target, now), None)
         };
@@ -36,7 +37,7 @@ impl PopupMenu {
             self.damage.add(self.area);
         }
 
-        (target.is_some(), activated.is_some())
+        (hit, activated.is_some())
     }
 
     pub fn hover(&mut self, at: Option<(i32, i32)>, hidden: bool) {

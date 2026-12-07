@@ -159,25 +159,21 @@ impl App {
             }
         }
 
-        let (action, activate) = menu.pointer(
+        let (hit, activate) = menu.pointer(
             if text { PointerEvent::Leave } else { event },
             self.settings.hidden,
         );
 
-        if event != PointerEvent::Leave {
-            use stilra_app::wl::cursor_shapes::wp_cursor_shape_device_v1::Shape;
-
-            let shape = if text {
-                Shape::Text
-            } else if action {
-                Shape::Pointer
+        if event.position().is_some() {
+            let hit = if text {
+                stilra_app::ui::interact::PointerHit::Text
             } else {
-                Shape::Default
+                hit
             };
             self.seat.set_pointer_cursor(
                 self.window.cursor_shapes.as_ref(),
                 &self.window.shell.queue,
-                shape,
+                stilra_app::pointer::shape(hit),
             );
         }
 

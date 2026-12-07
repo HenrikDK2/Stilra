@@ -3,6 +3,7 @@
 import re
 
 from files_drag_trash import LIST_SOFT, click, open_path
+import files_feedback
 from files_fixture import FOLDER_RGB
 from shell_cases import changed
 from visuals import deadline
@@ -47,11 +48,22 @@ def inspect_menu(desktop, row, trace):
     card = desktop.region(rect, lambda area: area.pixel(22, 55) == CARD)
     assert card.pixel(0, 0) == baseline.pixel(0, 0)
     assert card.pixel(width + 4, 65) == baseline.pixel(width + 4, 65)
+    padding = (x + 80, y + 6)
+    files_feedback.hover_and_cancel(desktop, (x + width - 34, y + 28), padding)
+
+    for row, sections in ((2, 1), (3, 1), (4, 1), (5, 2), (6, 2), (7, 3), (8, 4)):
+        center = y + round((24 + row * 32 + sections * 8) * 1.15)
+        files_feedback.hover_and_cancel(desktop, (x + width - 34, center), padding)
+
     desktop.pointer(f"move {x + 80} {y + 60}")
     hover = desktop.region(rect, lambda area: area.pixel(width - 28, 61) != CARD)
     assert hover.pixel(width - 28, 61) != ACCENT
-    desktop.pointer("button left down", f"move {x + 80} {y + 6}", "button left up")
+    files_feedback.assert_cursor(desktop, "pointer")
+    desktop.pointer("button left down")
+    desktop.region(rect, lambda area: area.pixel(width - 28, 61) != hover.pixel(width - 28, 61))
+    desktop.pointer(f"move {padding[0]} {padding[1]}", "button left up")
     desktop.region(rect, lambda area: area.pixel(width + 18, 74) == baseline.pixel(width + 18, 74))
+    files_feedback.assert_cursor(desktop, "default")
     click(desktop, x + 80, y + 60)
     line = trace(b"files-menu-ready", b"child=true")
     height = round(int(line.split(b"height=")[1].split()[0]) * 1.15)
@@ -73,7 +85,10 @@ def inspect_menu(desktop, row, trace):
 
     below = (width + 24, 35 + height + 12)
     assert submenu.pixel(*below) == baseline.pixel(*below)
-    desktop.key("Escape", "Escape")
+    files_feedback.hover_and_cancel(desktop, (x + width + 140, y + 66), (x + width + 35, y + 43))
+    other = (x + width + 140, y + child_top + height - 31)
+    files_feedback.hover_and_cancel(desktop, other, (x + width + 35, y + 43))
+    files_feedback.capture_open_with(desktop, x, y, trace, other)
     desktop.pointer("move 120 380")
     clear = (x, y + 45, rect[2], rect[3] - 45)
     desktop.golden(clear, baseline.crop(0, 45, clear[2], clear[3]), tolerance=2)
@@ -103,6 +118,7 @@ def view_segments(frame):
 def inspect_views(desktop, trace):
     def show_grid():
         click(desktop, grid_x, toggle_y)
+        desktop.pointer("move 120 380")
         desktop.key("Home")
         trace(b"files-tile-symbols-ready")
 
@@ -113,9 +129,24 @@ def inspect_views(desktop, trace):
 
     list_x, grid_x, toggle_y = view_segments(list_frame)
 
+    desktop.step("see toolbar feedback and cancel window actions")
+
+    for offset in (108, 68, 26):
+        files_feedback.hover_and_cancel(desktop, (list_frame.width - offset, 30), (120, 380))
+
+    desktop.step("hold a selected Details row")
     row_rules = [y for y in range(124, 275) if list_frame.pixel(600, y) == RULE]
+    row = (842, 109, 16, 8)
+
+    with deadline("Details selection did not show a held press"):
+        desktop.pointer("move 850 113", "button left down")
+        desktop.region(row, lambda area: area.max_difference(list_frame.crop(*row)) > 4)
+        files_feedback.assert_cursor(desktop, "pointer")
+        desktop.pointer("move 120 380", "button left up")
+        desktop.golden(row, list_frame.crop(*row), tolerance=2)
 
     desktop.step("click the grid segment and see the icon view")
+    files_feedback.hover_action(desktop, (grid_x, toggle_y))
     desktop.until_frame(
         lambda frame: (
             frame.pixel(grid_x, toggle_y) == SELECTION
@@ -142,13 +173,25 @@ def inspect_views(desktop, trace):
     icon_y = next(y for y in range(85, 180) if icon_run(unselected, y) >= 0) + 15
     icon_x = item[0] + icon_run(unselected, icon_y) // 3
 
+    backing = (icon_x - 4, icon_y, 3, 5)
+
+    with deadline("Grid hover did not tint the icon backing"):
+        hover = desktop.until_frame(
+            lambda frame: frame.crop(*backing).max_difference(unselected.crop(*backing)) > 3,
+            trigger=lambda: desktop.pointer(f"move {icon_x + 30} {icon_y}"),
+        )
+        files_feedback.assert_cursor(desktop, "pointer")
+        desktop.pointer("button left down")
+        desktop.region(backing, lambda area: area.max_difference(hover.crop(*backing)) > 3)
+
+    desktop.pointer("button left up")
+
     with deadline("Grid click did not show a filename pill"):
         selected = desktop.until_frame(
             lambda frame: (
                 bytes(ACCENT) * 16 in frame.crop(icon_x - 8, icon_y + 35, 136, 88).data
                 and bytes(SELECTION) * 32 not in frame.crop(*item).data
             ),
-            trigger=lambda: click(desktop, icon_x + 30, icon_y),
         )
 
     assert len(row_rules) >= 3, row_rules
@@ -156,14 +199,21 @@ def inspect_views(desktop, trace):
     assert selected.pixel(icon_x - 4, icon_y) != unselected.pixel(icon_x - 4, icon_y)
     assert selected.pixel(icon_x + 30, icon_y) == FOLDER_RGB
     assert selected.pixel(icon_x - 30, icon_y) == unselected.pixel(icon_x - 30, icon_y)
+    files_feedback.capture_sort_menu(desktop, trace)
     desktop.step("click the details segment and see the rows return")
+    files_feedback.hover_action(desktop, (list_x, toggle_y))
+
+    def show_details():
+        click(desktop, list_x, toggle_y)
+        desktop.pointer("move 120 380")
+
     desktop.until_frame(
         lambda frame: (
             row_pitch(frame) in (48, 49)
             and frame.pixel(list_x, toggle_y) == SELECTION
             and frame.pixel(grid_x, toggle_y) != SELECTION
         ),
-        trigger=lambda: click(desktop, list_x, toggle_y),
+        trigger=show_details,
     )
 
 

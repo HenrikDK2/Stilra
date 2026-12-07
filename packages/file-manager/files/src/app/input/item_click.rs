@@ -13,16 +13,16 @@ impl App {
             PointerEvent::Button {
                 pressed: true,
                 button: BUTTON_LEFT,
-                x,
-                y,
-            } if self.settings.animations == Animations::On
-                && self.menu.is_none()
-                && !self.flash.open()
-                && !self.ops.overlays_list() =>
-            {
-                if let Some(index) = self.list.hit(self.layout, x as i32, y as i32) {
+                ..
+            } if self.menu.is_none() && !self.flash.open() && !self.ops.overlays_list() => {
+                if let Some(index) = self.hovered_pointer_row() {
                     let id = self.list.entries.visible()[index];
-                    let click = ItemClick::press(self.list.entries.selected(id));
+
+                    let click = if self.settings.animations == Animations::On {
+                        ItemClick::press(self.list.entries.selected(id))
+                    } else {
+                        ItemClick::press_without_motion()
+                    };
 
                     if let Some((previous, _, _)) = self.list.click.replace((index, id, click)) {
                         self.damage_item(previous);
@@ -38,6 +38,15 @@ impl App {
                 ..
             }
             | PointerEvent::Leave => self.release_item_click(),
+            PointerEvent::Move { .. }
+                if self
+                    .list
+                    .click
+                    .is_some_and(|(index, _, _)| self.hovered_pointer_row() != Some(index)) =>
+            {
+                self.release_item_click();
+            }
+
             _ => {}
         }
     }
@@ -46,8 +55,14 @@ impl App {
         if let Some((index, _, click)) = &mut self.list.click
             && !click.released()
         {
-            click.release(monotonic_ns());
             let index = *index;
+
+            if click.without_motion() {
+                self.list.click = None;
+            } else {
+                click.release(monotonic_ns());
+            }
+
             self.damage_item(index);
         }
     }

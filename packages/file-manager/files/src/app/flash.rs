@@ -1,4 +1,7 @@
 mod paint;
+mod pointer;
+
+pub(super) use pointer::TargetHit;
 
 use std::{path::PathBuf, sync::Arc};
 

@@ -174,7 +174,21 @@ impl CompressEdit {
 }
 
 impl Operations {
-    pub(super) fn paint_compress(&self, brush: &mut Brush, layout: Layout) {
+    pub(super) fn compress_target(&self, layout: Layout, x: i32, y: i32) -> Option<super::Target> {
+        let card = card(layout);
+        actions(card)
+            .hit(x, y)
+            .map(super::Target::CompressAction)
+            .or_else(|| formats(card).hit(x, y).map(super::Target::CompressFormat))
+    }
+
+    pub(super) fn paint_compress(
+        &self,
+        brush: &mut Brush,
+        layout: Layout,
+        tint: &impl Fn(super::Target) -> f32,
+    ) {
+        use stilra_app::ui::widgets::Button;
         let Some(edit) = &self.compress else {
             return;
         };
@@ -187,19 +201,19 @@ impl Operations {
             &format!(".{}", edit.format.suffix()),
             !edit.picking_format,
         );
-        formats(card).paint(
-            brush,
-            ArchiveFormat::ALL.into_iter().map(|format| {
-                (
-                    format.suffix(),
+
+        for (index, format) in ArchiveFormat::ALL.into_iter().enumerate() {
+            Button::new(formats(card).button(index), format.suffix())
+                .pointer_tint(tint(super::Target::CompressFormat(index)))
+                .paint(
+                    brush,
                     State {
                         focus: edit.picking_format && edit.format == format,
                         selected: edit.format == format,
                         ..State::default()
                     },
-                )
-            }),
-        );
+                );
+        }
 
         if edit.invalid && !valid_name(OsStr::new(edit.name.value())) {
             brush.label_left(
@@ -210,10 +224,11 @@ impl Operations {
             );
         }
 
-        actions(card).paint(
-            brush,
-            ["Cancel", "Create"].map(|label| (label, State::default())),
-        );
+        for (index, label) in ["Cancel", "Create"].into_iter().enumerate() {
+            Button::new(actions(card).button(index), label)
+                .pointer_tint(tint(super::Target::CompressAction(index)))
+                .paint(brush, State::default());
+        }
     }
 }
 

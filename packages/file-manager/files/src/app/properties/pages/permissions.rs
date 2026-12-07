@@ -3,7 +3,7 @@ use stilra_app::ui::{
     widgets::{Brush, Checkbox, Dropdown},
 };
 
-use super::{BODY, CAPTION, Page};
+use super::{BODY, CAPTION, Page, Target};
 use crate::app::properties::{State, picker};
 
 impl State {
@@ -24,7 +24,7 @@ impl State {
             let area = page.owner(group);
             let text = kind.identity(data);
             ownership.label(brush, usize::from(group), label);
-            Dropdown::new(area, kind.len(data)).paint(
+            Dropdown::new(area, kind.len(data)).paint_feedback(
                 brush,
                 &text,
                 stilra_app::ui::interact::State {
@@ -35,6 +35,7 @@ impl State {
                         .is_some_and(|picker| picker.group() == group),
                     ..Default::default()
                 },
+                Some(self.tint(Target::Owner(group))),
             );
         }
 
@@ -73,6 +74,7 @@ impl State {
 
                 if !symlinks {
                     checkbox(page.permission(class, right), self.bit(mask))
+                        .pointer_tint(self.tint(Target::Permission(class, right)))
                         .paint(brush, Default::default());
                 }
             }
@@ -81,7 +83,7 @@ impl State {
         self.permission_scope(brush, page, symlinks);
 
         if let Some(picker) = &self.account_picker {
-            picker.paint(brush, data, page);
+            picker.paint(brush, data, page, self);
         }
     }
 
@@ -99,6 +101,7 @@ impl State {
             );
         } else if data.entries.iter().any(|entry| entry.directory) {
             Checkbox::new(page.row(336, 34), self.recursive)
+                .pointer_tint(self.tint(Target::Scope))
                 .label("Apply to enclosed items")
                 .paint(brush, Default::default());
             let inset = Rect {
@@ -115,6 +118,7 @@ impl State {
             );
         } else if data.entries.iter().all(|entry| entry.regular) {
             checkbox(page.row(336, 48), self.bit(0o100))
+                .pointer_tint(self.tint(Target::Scope))
                 .label("Allow executing as program")
                 .paint(brush, Default::default());
         }

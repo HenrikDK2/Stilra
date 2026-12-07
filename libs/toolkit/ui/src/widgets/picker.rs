@@ -69,6 +69,17 @@ impl PickerList {
         title: &str,
         label: impl Fn(usize) -> Option<&'a str>,
     ) {
+        self.paint_feedback(brush, area, title, label, (0.0, |_| 0.0));
+    }
+
+    pub fn paint_feedback<'a>(
+        &self,
+        brush: &mut Brush,
+        area: Rect,
+        title: &str,
+        label: impl Fn(usize) -> Option<&'a str>,
+        (back, tint): (f32, impl Fn(usize) -> f32),
+    ) {
         brush.label_ellipsized(
             title,
             Style::new(17, 650),
@@ -79,13 +90,17 @@ impl PickerList {
             },
             brush.theme.text1,
         );
-        Button::new(Self::back(area), "Back").paint(brush, State::default());
+        Button::new(Self::back(area), "Back")
+            .pointer_tint(back)
+            .paint(brush, State::default());
 
         for offset in 0..self.rows {
             let index = self.first + offset;
 
             if let Some(text) = label(index) {
-                Row::new(Self::row(area, offset), text)
+                let area = Self::row(area, offset);
+                brush.tint(area, 7, brush.theme.hover, tint(index));
+                Row::new(area, text)
                     .active(index == self.selected)
                     .paint(brush, State::default());
             }

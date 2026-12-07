@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     IconKind, Rect, Rgba, Scale,
+    interact::{PointerFeedback, PointerHit},
     text::{Style, Text},
 };
 
@@ -12,7 +13,6 @@ mod layout;
 use layout::{Content, fit_items};
 
 const STYLE: Style = Style::new(14, 450);
-const FADE_NS: u64 = 100_000_000;
 
 struct Item<T> {
     value: Option<T>,
@@ -46,9 +46,7 @@ pub enum Crumb<'a> {
 /// ```
 pub struct Breadcrumb<T> {
     items: Vec<Item<T>>,
-    hover: Option<usize>,
-    fade: Option<u64>,
-    pressed: Option<usize>,
+    pointer: PointerFeedback<usize>,
     mask_y: i32,
 }
 
@@ -56,9 +54,7 @@ impl<T> Default for Breadcrumb<T> {
     fn default() -> Self {
         Self {
             items: Vec::new(),
-            hover: None,
-            fade: None,
-            pressed: None,
+            pointer: PointerFeedback::default(),
             mask_y: 0,
         }
     }
@@ -161,54 +157,28 @@ impl<T> Breadcrumb<T> {
             .position(|item| item.value.is_some() && item.hit.contains(x, y))
     }
 
-    pub fn hover(
-        &mut self,
-        at: Option<(i32, i32)>,
-        fade_from: impl FnOnce() -> Option<u64>,
-    ) -> [Option<Rect>; 2] {
+    pub fn hover(&mut self, at: Option<(i32, i32)>, now: u64) -> bool {
         let next = at.and_then(|(x, y)| self.index_at(x, y));
-
-        if next == self.hover {
-            return [None; 2];
-        }
-
-        let previous = std::mem::replace(&mut self.hover, next);
-        self.fade = next.and_then(|_| fade_from());
-
-        [previous, next].map(|index| index.map(|index| self.items[index].hit))
+        self.pointer.track(next, now)
     }
 
-    pub fn press(&mut self, x: i32, y: i32) -> Option<Rect> {
-        let index = self.index_at(x, y)?;
-        self.pressed = Some(index);
+    pub fn button(&mut self, x: i32, y: i32, pressed: bool, now: u64) -> (bool, bool, Option<&T>) {
+        let hit = self
+            .index_at(x, y)
+            .map_or(PointerHit::None, PointerHit::Action);
+        let (changed, activated) = self.pointer.button(hit, pressed, now);
+        let consumed = pressed && hit.action().is_some() || activated.is_some();
+        let value = activated.and_then(|index| self.items[index].value.as_ref());
 
-        Some(self.items[index].hit)
-    }
-
-    pub fn release(&mut self, x: i32, y: i32) -> Option<(Rect, Option<&T>)> {
-        let index = self.pressed.take()?;
-        let item = &self.items[index];
-        let clicked = (self.index_at(x, y) == Some(index))
-            .then_some(item.value.as_ref())
-            .flatten();
-
-        Some((item.hit, clicked))
+        (changed, consumed, value)
     }
 
     pub fn clear_pointer(&mut self) {
-        self.hover = None;
-        self.pressed = None;
-        self.fade = None;
+        self.pointer = PointerFeedback::default();
     }
 
-    pub fn advance(&mut self, now: impl FnOnce() -> u64) -> Option<Rect> {
-        let start = self.fade?;
-
-        if now().saturating_sub(start) >= FADE_NS {
-            self.fade = None;
-        }
-
-        self.hover.map(|index| self.items[index].hit)
+    pub fn moving(&self, now: u64) -> bool {
+        self.pointer.moving(now, |_| true)
     }
 
     pub fn paint(&self, brush: &mut Brush, now: u64, drop: Option<Rect>) {
@@ -236,19 +206,12 @@ impl<T> Breadcrumb<T> {
 
             previous = Some(fill);
             let accepting = drop == Some(item.hit);
-            let hovered = self.hover == Some(index);
+            let hovered = self.pointer.hovered() == Some(index);
 
             let alpha = if accepting {
                 18
-            } else if hovered && self.pressed == Some(index) {
-                29
-            } else if hovered {
-                self.fade.map_or(18, |start| {
-                    let elapsed = now.saturating_sub(start).min(FADE_NS);
-                    (18 * elapsed / FADE_NS) as u8
-                })
             } else {
-                0
+                (29.0 * self.pointer.amount(index, now)).round() as u8
             };
             brush
                 .painter

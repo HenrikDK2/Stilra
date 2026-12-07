@@ -1,4 +1,7 @@
 mod paint;
+mod pointer;
+
+pub(in crate::app) use pointer::Target;
 
 use std::{borrow::Cow, path::PathBuf};
 

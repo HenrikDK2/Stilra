@@ -14,6 +14,7 @@ pub struct Checkbox<'a> {
     area: Rect,
     checked: Option<bool>,
     label: Option<&'a str>,
+    tint: f32,
 }
 
 impl<'a> Checkbox<'a> {
@@ -22,6 +23,7 @@ impl<'a> Checkbox<'a> {
             area,
             checked: Some(checked),
             label: None,
+            tint: 0.0,
         }
     }
 
@@ -35,6 +37,11 @@ impl<'a> Checkbox<'a> {
         self
     }
 
+    pub fn pointer_tint(mut self, tint: f32) -> Self {
+        self.tint = tint;
+        self
+    }
+
     pub fn hit(&self, x: i32, y: i32) -> bool {
         self.area.contains(x, y)
     }
@@ -44,6 +51,10 @@ impl<'a> Checkbox<'a> {
             .area
             .place(19, 19, if self.label.is_some() { 0. } else { 0.5 }, 0.5);
         let theme = brush.theme;
+
+        if !state.disabled {
+            brush.tint(self.area, 7, theme.hover, self.tint);
+        }
 
         let fill = if self.checked == Some(false) || state.disabled {
             theme.card

@@ -42,7 +42,12 @@ impl App {
 
         let start = monotonic_ns();
         let header = self.header_paint_state(start);
+        let view_tints = self.view_pointer_tints(start);
+
+        let pointer_sample = self.pathbar_sample(start);
         let picker_tint = self.picker_pointer_tint(start);
+        let sidebar_tint = self.sidebar_pointer_tint(pointer_sample);
+        let (operation_tint, flash_tint) = self.dialog_pointer_tints(start);
         let dates = super::list::Dates::new(self.update_list_date(), &self.zone);
         let theme = &self.settings.look.theme;
         let current = self.navigation.history.path();
@@ -55,6 +60,7 @@ impl App {
         let drop_highlight = self.drop_highlight();
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
         let picker_enabled = self.picker_enabled();
+        let retained_rows = self.retained_rows_available();
         let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
@@ -68,13 +74,7 @@ impl App {
             theme,
             background,
             dates,
-            settled: !grid.active
-                && !(translucent && theme.frost)
-                && !thumbs.tiles.has_tiles()
-                && self.navigation.metadata.is_none()
-                && !self.navigation.inflight_metadata
-                && !self.ops.overlays_list()
-                && !self.flash.open()
+            settled: retained_rows
                 && item_animation.is_none()
                 && cut.is_none()
                 && drop_highlight.is_none(),
@@ -87,7 +87,8 @@ impl App {
             self.scroll_paint.copying(drop_highlight),
         )?;
 
-        let separate_dialog = window.paint_confirmations(&self.ops, layout, text, theme)?;
+        let separate_dialog =
+            window.paint_confirmations(&self.ops, layout, text, theme, &operation_tint)?;
 
         let result = window.target.paint_frosted_widgets(
             (window.role.surface(), self.view_size),
@@ -102,12 +103,12 @@ impl App {
                 brush.window_background(layout.full, translucent);
 
                 if layout.header.intersects(clip) {
-                    paint_header(brush, layout, header, view_toggle, start);
+                    paint_header(brush, layout, header, view_tints, view_toggle, start);
                     let path = (layout.path, query, self.input.keyboard_active);
-                    pathbar.paint(brush, path, (start, drop_highlight));
+                    pathbar.paint(brush, path, (pointer_sample, drop_highlight));
                 }
 
-                sidebar.paint(brush, layout.sidebar, current, &self.input);
+                sidebar.paint(brush, layout.sidebar, current, &self.input, &sidebar_tint);
 
                 if !grid.active {
                     list.paint_columns(brush, layout, self.settings.sort);
@@ -137,8 +138,9 @@ impl App {
                     stilra_app::ui::widgets::drop_highlight(brush, area);
                 }
 
-                self.ops.paint(brush, layout, list.scroll, separate_dialog);
-                self.flash.paint(brush, layout);
+                self.ops
+                    .paint(brush, layout, list.scroll, separate_dialog, &operation_tint);
+                self.flash.paint(brush, layout, &flash_tint);
 
                 if let Some(picker) = &mut self.picker {
                     picker.paint_modal(brush, layout.full, &picker_tint);
@@ -171,12 +173,16 @@ impl App {
             self.damage.add(self.layout.header);
         }
 
-        if self.input.header_feedback.picker_needs_frame {
+        if self.input.header_feedback.overlay_needs_frame {
             self.damage.add(self.layout.full);
         }
 
-        if let Some(area) = self.pathbar.advance() {
-            self.damage.add(area);
+        if self.input.header_feedback.sidebar_needs_frame {
+            self.damage.add(self.layout.sidebar);
+        }
+
+        if self.pathbar.needs_frame {
+            self.damage.add(self.layout.path);
         }
 
         if let Some((index, id, click)) = self.list.click
@@ -207,6 +213,23 @@ impl App {
             history.forward().is_some(),
             history.path().parent().is_some(),
         ]
+    }
+
+    fn pathbar_sample(&mut self, now: u64) -> u64 {
+        let animated = self.settings.animations == super::theme::Animations::On;
+        self.pathbar.needs_frame = animated && self.pathbar.moving(now);
+
+        if animated { now } else { u64::MAX }
+    }
+
+    fn retained_rows_available(&self) -> bool {
+        !self.settings.grid.active
+            && !(self.settings.translucent && self.settings.look.theme.frost)
+            && !self.thumbnails.tiles.has_tiles()
+            && self.navigation.metadata.is_none()
+            && !self.navigation.inflight_metadata
+            && !self.ops.overlays_list()
+            && !self.flash.open()
     }
 
     fn painted(&mut self, start: u64, count: usize) {

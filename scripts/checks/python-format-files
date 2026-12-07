@@ -162,10 +162,12 @@ scripts/journey/files_breadcrumb.py
 scripts/journey/files_cases.py
 scripts/journey/files_details.py
 scripts/journey/files_drag_trash.py
+scripts/journey/files_feedback.py
 scripts/journey/files_properties.py
 scripts/journey/files_fixture.py
 scripts/journey/files_launch.py
 scripts/journey/files_picker.py
+scripts/journey/files_removable.py
 scripts/journey/file_chooser.py
 scripts/journey/files_scroll.py
 scripts/journey/files_views.py

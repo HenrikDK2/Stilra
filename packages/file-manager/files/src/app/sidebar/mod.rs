@@ -54,21 +54,23 @@ impl Sidebar {
             .position(|(rect, _)| rect.contains(at.0, at.1))
     }
 
-    pub fn pointer_over_action(&self, area: Rect, at: (i32, i32)) -> bool {
+    pub fn pointer_target(&self, area: Rect, at: (i32, i32)) -> Option<Rect> {
         self.rows(area)
             .find(|(rect, _)| rect.contains(at.0, at.1))
-            .is_some_and(|(rect, row)| match row {
-                Row::Section(..) => true,
-                Row::Place(place) => {
-                    place.available
-                        || place.trash_count.is_some_and(|count| count > 0)
-                            && places::empty_button(rect).contains(at.0, at.1)
+            .and_then(|(rect, row)| match row {
+                Row::Section(1, _) if bookmarks::add_button(rect).contains(at.0, at.1) => {
+                    Some(bookmarks::add_button(rect))
                 }
-                Row::Bookmark(place) => place.available,
-                Row::Drive(drive) => {
-                    self.devices
-                        .pointer_over_action(drive, &self.spaces, rect, at)
+                Row::Section(..) => Some(rect),
+                Row::Place(place)
+                    if place.trash_count.is_some_and(|count| count > 0)
+                        && places::empty_button(rect).contains(at.0, at.1) =>
+                {
+                    Some(places::empty_button(rect))
                 }
+
+                Row::Place(place) | Row::Bookmark(place) => place.available.then_some(rect),
+                Row::Drive(drive) => self.devices.pointer_target(drive, &self.spaces, rect, at),
             })
     }
 
@@ -183,7 +185,14 @@ impl Sidebar {
         self.click(area, at)
     }
 
-    pub fn paint(&self, brush: &mut Brush, area: Rect, current: &Path, input: &super::Input) {
+    pub fn paint(
+        &self,
+        brush: &mut Brush,
+        area: Rect,
+        current: &Path,
+        input: &super::Input,
+        tint: &impl Fn(Rect) -> f32,
+    ) {
         if !area.intersects(brush.painter.clip()) {
             return;
         }
@@ -194,13 +203,36 @@ impl Sidebar {
             }
 
             match row {
-                Row::Section(1, title) => self.edits.paint_heading(brush, rect, title),
-                Row::Section(_, title) => SectionList::<3>::paint_heading(brush, rect, title),
-                Row::Place(place) => places::paint(brush, rect, place, current),
-                Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current),
-                Row::Drive(drive) => {
-                    devices::paint(&self.devices, brush, rect, drive, &self.spaces, current)
+                Row::Section(1, title) => {
+                    let add = bookmarks::add_button(rect);
+                    brush.tint(add.inset(3), 6, brush.theme.text1, tint(add));
+                    self.edits.paint_heading(brush, rect, title);
                 }
+                Row::Section(_, title) => SectionList::<3>::paint_heading(brush, rect, title),
+                Row::Place(place) => places::paint(brush, rect, place, current, tint),
+                Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current),
+                Row::Drive(drive) => devices::paint(
+                    &self.devices,
+                    brush,
+                    rect,
+                    drive,
+                    (&self.spaces, current),
+                    tint,
+                ),
+            }
+
+            if !matches!(row, Row::Drive(_)) {
+                let area = match row {
+                    Row::Section(1, _) => {
+                        Rect::new(rect.x, rect.y, rect.width - rect.height, rect.height)
+                    }
+                    Row::Place(place) if place.trash_count.is_some_and(|count| count > 0) => {
+                        Rect::new(rect.x, rect.y, rect.width - 65, rect.height)
+                    }
+                    _ => rect,
+                };
+
+                brush.tint(area.inset(1), 8, brush.theme.text1, tint(rect));
             }
 
             if input.sidebar_focused

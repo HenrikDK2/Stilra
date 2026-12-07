@@ -1,13 +1,19 @@
 """Browse and operate on files in a private home."""
 
 import os
-import subprocess
-import sys
-from pathlib import Path
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_details import inspect_details, resize_details
+from files_feedback import (
+    capture_archive_progress,
+    capture_conflict,
+    check_extract_feedback,
+    check_operation_error,
+    check_places_feedback,
+    cursor_capture,
+    hover_and_cancel,
+)
 from files_drag_trash import (
     FOCUS,
     click,
@@ -18,12 +24,17 @@ from files_drag_trash import (
     trash_cases,
 )
 from files_fixture import (
+    companion_conflict,
     APPIMAGE_RGB,
     EXECUTABLE_RGB,
     corrupt_archive,
     fixture_appimages,
+    fixture_archiver,
     fixture_icon_theme,
     fixture_png,
+    fixture_properties,
+    fixture_properties_desktop_entry,
+    hold_archive,
 )
 from files_launch import (
     file_window,
@@ -33,7 +44,8 @@ from files_launch import (
     keep_run_app,
     run_files,
 )
-from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
+from files_properties import inspect_properties
+from files_removable import capture_removable
 from files_scroll import scroll_retained_rows
 from files_views import (
     context_menu,
@@ -82,7 +94,10 @@ def wait_for(events, path):
 def browse(desktop, folder, thumbnail, listed):
     desktop.step("browse Pictures and bookmark Screenshots")
     desktop.region(SIDEBAR, lambda shot: bytes((236, 21, 161)) * 6 in shot.data)
-    open_screenshots(desktop, folder, listed)
+    check_places_feedback(desktop, lambda: listed(folder.parent))
+
+    desktop.key("F6")
+    open_row(desktop, folder, listed)
     bookmarks = desktop.home / "config/gtk-3.0"
     bookmarks.mkdir(exist_ok=True)
 
@@ -156,6 +171,16 @@ def operate(desktop, folder, image, target, listed, trace):
         wait_for(events, copied)
 
     assert copied.read_bytes() == fixture_png()
+    trace(b"files-op-done kind=copy status=ok")
+
+    with companion_conflict(folder, target):
+        open_screenshots(desktop, folder, listed)
+        desktop.key("Home", "Shift+Down", "Ctrl+c")
+        trace(b"files-clipboard set")
+        open_home_folder(desktop, target, listed)
+        capture_conflict(desktop, trace)
+
+    assert copied.read_bytes() == fixture_png()
     desktop.key("F5")
     listed(target)
     desktop.key("Home", "Ctrl+x")
@@ -175,24 +200,40 @@ def operate(desktop, folder, image, target, listed, trace):
     listed(folder)
 
 
-def archives(desktop, folder, isolated, broken, listed, trace):
+def archives(desktop, folder, isolated, broken, gate, listed, trace):
     desktop.step("compress a screenshot and extract it in a different folder")
     context_menu(desktop, ROW, trace)
     before = appearance(desktop, DIALOG)
     desktop.key("End", "Return")
     trace(b"files-compress-dialog")
     changed(desktop, DIALOG, before)
+
+    for x in (960, 1075, 1190, 1305):
+        hover_and_cancel(desktop, (x, 572), (1100, 480))
+
+    for x in (1030, 1240):
+        hover_and_cancel(desktop, (x, 645), (1100, 480))
+
     desktop.key("Ctrl+a")
     desktop.text("bundle")
     archive = folder / "bundle.zip"
 
     with DirectoryEvents(folder, MOVED_TO) as events:
-        desktop.key("Return")
+        with hold_archive(gate) as archive_opened:
+            frame = desktop.until_frame(lambda _: True)
+            click(desktop, 1240, 645)
+            archive_opened()
+            capture_archive_progress(desktop, frame)
+
         wait_for(events, archive)
 
     copied = isolated / archive.name
     copied.write_bytes(archive.read_bytes())
     open_home_folder(desktop, isolated, listed)
+
+    desktop.step("see extraction destination and folder browser actions")
+    context_menu(desktop, ROW, trace)
+    check_extract_feedback(desktop, ROW, trace)
 
     with DirectoryEvents(isolated, CREATE | MOVED_TO) as events:
         desktop.key("Home", "Return")
@@ -217,49 +258,22 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.key("Home", "Return")
     trace(b"files-op-error ")
     changed(desktop, DIALOG, before)
-    desktop.key("Right", "Return")
+    check_operation_error(desktop)
     trace(b"files-op-done kind=extract")
 
 
-def removable(desktop, images, listed, trace):
-    desktop.step("show a removable device in the sidebar")
-    open_home_folder(desktop, images, listed, row=1)
-    baseline = appearance(desktop, SIDEBAR)
-    peer_script = Path(__file__).with_name("files_udisks_peer.py").resolve()
-    command = [sys.executable, peer_script, desktop.env["DBUS_SYSTEM_BUS_ADDRESS"]]
-    env = desktop.env | {"PYTHONPATH": os.pathsep.join(sys.path)}
-
-    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE) as peer:
-        try:
-            assert peer.stdout.readline() == b"ready\n"
-            trace(b"files-devices rows=", b" managed=1")
-            changed(desktop, SIDEBAR, baseline)
-            desktop.step("open flash dialog and cancel before choosing a drive")
-            before = appearance(desktop, DIALOG)
-            context_menu(desktop, ROW, trace)
-            desktop.key("End", "Return")
-            trace(b"files-flash-image bytes=1024")
-            changed(desktop, DIALOG, before)
-            desktop.key("Escape")
-            desktop.golden(DIALOG, before, tolerance=12)
-        finally:
-            if peer.poll() is None:
-                peer.terminate()
-
-            peer.wait(timeout=10)
-
-
+@cursor_capture
 def files(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     folder.mkdir(parents=True, exist_ok=True)
     target, sample = fixture_properties(desktop.home)
-    desktop_entry(desktop)
+    fixture_properties_desktop_entry(desktop)
     image = folder / "shot.png"
     image.write_bytes(fixture_png())
     image.chmod(0o600)
     images = desktop.home / "01-Images"
     images.mkdir()
-    (images / "installer.iso").write_bytes(bytes(1024))
+    (images / "installer.iso").write_bytes(b"Files journey disk image\n".ljust(1024, b"\0"))
     broken = desktop.home / "02-Broken"
     broken.mkdir()
     corrupt_archive(broken / "broken.zip")
@@ -268,7 +282,11 @@ def files(desktop):
     install_run_app(desktop.home)
     fixture_icon_theme(desktop.home / ".icons/Papirus-Dark")
     config = desktop.home / "files-journey.conf"
-    options = "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n}\n"
+    archiver, gate = fixture_archiver(desktop.home)
+    options = (
+        "files {\n translucent = yes\n extract-here = flat\n folders-first = yes\n"
+        f" archiver = {archiver}\n}}\n"
+    )
     fixture_theme = (
         "theme {\n popover = #493366\n accent = #1266aa\n accent-soft = #2b527d\n"
         f" separator = #715a8b\n card = #315677\n focus = #{FOCUS.hex()}\n}}\n"
@@ -320,8 +338,9 @@ def files(desktop):
         inspect_menu(desktop, ROW, trace)
         verify_default(desktop, image, trace)
         operate(desktop, folder, image, target, listed, trace)
-        archives(desktop, folder, target, broken, listed, trace)
-        removable(desktop, images, listed, trace)
+        archives(desktop, folder, target, broken, gate, listed, trace)
+        open_home_folder(desktop, images, listed, row=1)
+        capture_removable(desktop, ROW, images, listed, trace)
 
         if "WM_PROFILE" in desktop.env:
             from profile_services import retain_thumbnails

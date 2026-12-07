@@ -83,7 +83,11 @@ pub use dock_mark::DockMark;
 pub use drag_feedback::insert_ghost;
 pub use drag_feedback::{drag_icon, drop_highlight};
 pub use dropdown::{Dropdown, DropdownSearch};
-pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row};
+pub use form::{
+    ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row,
+    option_row_feedback,
+};
+
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use picker::PickerList;

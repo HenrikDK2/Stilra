@@ -14,6 +14,7 @@ use super::Brush;
 pub struct ItemClick {
     release: Option<u64>,
     fade: bool,
+    instant: bool,
 }
 
 impl ItemClick {
@@ -23,6 +24,16 @@ impl ItemClick {
         Self {
             release: None,
             fade: !already_selected,
+            instant: false,
+        }
+    }
+
+    /// Keep a visible held state without animating or scaling the item.
+    pub fn press_without_motion() -> Self {
+        Self {
+            release: None,
+            fade: false,
+            instant: true,
         }
     }
 
@@ -32,6 +43,10 @@ impl ItemClick {
 
     pub fn released(self) -> bool {
         self.release.is_some()
+    }
+
+    pub fn without_motion(self) -> bool {
+        self.instant
     }
 
     pub fn finished(self, now: u64) -> bool {
@@ -51,11 +66,12 @@ pub struct ItemSelection {
     selected: bool,
     opacity: f32,
     scale: f32,
+    pressed: bool,
 }
 
 impl ItemSelection {
     pub fn new(selected: bool, click: Option<ItemClick>, now: u64) -> Self {
-        let progress = click.map_or(1.0, |click| {
+        let progress = click.filter(|click| !click.instant).map_or(1.0, |click| {
             click.release.map_or(0.0, |start| {
                 (now.saturating_sub(start) as f32 / ItemClick::RELEASE_NS as f32).min(1.0)
             })
@@ -76,19 +92,24 @@ impl ItemSelection {
             selected,
             opacity,
             scale: 0.93 + 0.07 * eased,
+            pressed: click.is_some_and(|click| click.instant && !click.released()),
         }
     }
 
     pub(super) fn artwork(self, brush: &mut Brush, area: Rect, hovered: bool) -> Rect {
         let artwork = self.scaled_artwork(area);
 
-        if self.opacity > 0.0 || hovered {
+        if self.opacity > 0.0 || hovered || self.pressed {
             let tint = if self.opacity > 0.0 {
                 fade(brush.theme.highlight, self.opacity)
             } else {
                 brush.theme.hover
             };
             brush.painter.fill(artwork.inset(-4), 8, tint);
+
+            if self.pressed {
+                brush.tint(artwork.inset(-4), 8, brush.theme.text1, 0.12);
+            }
         }
 
         artwork
@@ -103,6 +124,10 @@ impl ItemSelection {
             brush
                 .painter
                 .fill(area, radius, fade(brush.theme.soft, self.opacity));
+        }
+
+        if self.pressed {
+            brush.tint(area, radius, brush.theme.text1, 0.12);
         }
     }
 

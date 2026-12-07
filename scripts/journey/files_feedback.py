@@ -1,0 +1,361 @@
+"""Verify Files action feedback through real pointer input and frames."""
+
+import hashlib
+import shutil
+import subprocess
+from functools import wraps
+from pathlib import Path
+
+from pointer_feedback import allow_cursor_capture, cursor_image, cursor_pixels, cursor_theme
+from shell_cases import changed
+from visuals import config_edit, deadline
+
+
+def cursor_capture(case):
+    @wraps(case)
+    def run(desktop):
+        with config_edit(desktop, lambda config: allow_cursor_capture(config, "flow-client")):
+            return case(desktop)
+
+    return run
+
+
+def discard_old_frames(desktop):
+    # Keep the latest frame for baselines and bound the private sandbox's frame storage.
+    frames = sorted(desktop.frames.glob("*.ppm"))
+
+    for path in frames[:-1]:
+        path.unlink()
+
+
+def assert_cursor(desktop, shape):
+    directory, nominal = cursor_theme(desktop)
+    capture = desktop.home / ".files-cursor"
+    binaries = Path(shutil.which("wm-bench", path=desktop.env["PATH"])).parent
+    _, (expected_x, expected_y), _ = cursor_image(directory / shape, nominal)
+
+    with deadline(f"capture Files {shape} cursor"):
+        process = subprocess.run(
+            [binaries / "examples/flow-client", "cursor-session", capture],
+            input=f"h {expected_x} {expected_y}\nf\nx\n".encode(),
+            stderr=subprocess.PIPE,
+            env=desktop.env,
+            check=True,
+        )
+
+    lines = process.stderr.splitlines()
+    _, _, width, height = next(line for line in lines if line.startswith(b"cursor ready ")).split()
+    width, height = int(width), int(height)
+    assert b"cursor matched" in lines, (shape, lines)
+    pixels = capture.read_bytes()
+    assert len(pixels) == width * height * 4
+
+    def score(name):
+        samples = cursor_pixels(directory / name, nominal)
+        matches = 0
+
+        for dx, dy, red, green, blue in samples:
+            x, y = dx + expected_x, dy + expected_y
+
+            if 0 <= x < width and 0 <= y < height:
+                index = 4 * (y * width + x)
+                matches += pixels[index : index + 4] == bytes((blue, green, red, 255))
+
+        return matches / len(samples)
+
+    expected = score(shape)
+    other = score("default" if shape == "pointer" else "pointer")
+    assert expected > 0.6 and expected > other + 0.1, (shape, lines, expected, other)
+
+
+def hover_and_cancel(desktop, point, away, bounds=None, *, idle=None, leave=False, press_delta=2):
+    x, y = point
+    bounds = bounds or (x - 6, y - 6, 12, 12)
+    ax, ay = away
+    baseline = (idle or desktop.until_frame(lambda _: True)).crop(*bounds)
+    last = baseline
+
+    def watch(predicate, *commands):
+        def matches(frame):
+            nonlocal last
+            last = frame.crop(*bounds)
+
+            return predicate(last)
+
+        return desktop.until_frame(
+            matches,
+            trigger=lambda: desktop.pointer(*commands),
+        ).crop(*bounds)
+
+    with deadline(f"Files hover at {point}"):
+        hover = watch(lambda crop: crop.max_difference(baseline) > 3, f"move {x} {y}")
+
+    assert_cursor(desktop, "pointer")
+
+    with deadline(f"Files press at {point}"):
+        watch(lambda crop: crop.max_difference(hover) > press_delta, "button left down")
+
+    try:
+        with deadline(f"Files drag-off at {point}"):
+            watch(lambda crop: crop.max_difference(baseline) <= 2, f"move {ax} {ay}")
+    except AssertionError as error:
+        error.add_note(f"Idle {baseline.pixel(0, 0)}, after drag {last.pixel(0, 0)}")
+        raise
+
+    with deadline(f"Files hover before canceled release at {point}"):
+        watch(lambda crop: crop.max_difference(baseline) > 3, f"move {x} {y}")
+
+    desktop.pointer("button left up")
+
+    if leave:
+        with deadline(f"Files idle after canceled release at {point}"):
+            watch(lambda crop: crop.max_difference(baseline) <= 2, f"move {ax} {ay}")
+
+
+def hover_action(desktop, point):
+    x, y = point
+    bounds = (x - 6, y - 6, 12, 12)
+    idle = desktop.until_frame(lambda _: True).crop(*bounds)
+
+    with deadline(f"Files hover at {point}"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*bounds).max_difference(idle) > 3,
+            trigger=lambda: desktop.pointer(f"move {x} {y}"),
+        )
+
+    assert_cursor(desktop, "pointer")
+
+
+def capture_sort_menu(desktop, trace):
+    desktop.step("see the Grid background actions and all four sort choices")
+    x, y = 1200, 620
+    desktop.pointer(f"move {x} {y}", "button right down", "button right up")
+
+    with deadline("Grid did not open the empty area menu"):
+        line = trace(b"files-menu-ready", b"height=296", b"child=false")
+
+    width = round(int(line.split(b"width=")[1].split()[0]) * 1.15)
+    top = y + round((7 * 32 + 16) * 1.15)
+    opener = (x + width - 34, top + 28)
+    padding = (x + 80, y + 6)
+
+    with deadline("Grid context popup did not render"):
+        desktop.until_frame(lambda shot: shot.pixel(opener[0] - 6, opener[1] - 6) == (73, 51, 102))
+
+    for row, sections in ((0, 0), (1, 0), (2, 1), (3, 1), (4, 1), (5, 2), (6, 2)):
+        point = (opener[0], y + round((24 + row * 32 + sections * 8) * 1.15))
+
+        if row == 1:
+            check_disabled(desktop, point)
+        else:
+            hover_and_cancel(desktop, point, padding)
+
+    hover_and_cancel(desktop, opener, padding)
+    desktop.pointer(f"move {opener[0]} {opener[1]}", "button left down", "button left up")
+
+    with deadline("Sort by did not open its submenu"):
+        trace(b"files-menu-ready", b"child=true")
+
+    child_x = x + width
+
+    with deadline("Grid sort choices did not render"):
+        desktop.until_frame(lambda shot: shot.pixel(child_x + 114, top + 22) == (73, 51, 102))
+
+    for row in range(4):
+        point = (child_x + 76, top + round((24 + row * 32) * 1.15))
+        hover_and_cancel(desktop, point, (child_x + 50, top + 6))
+
+    desktop.key("Escape", "Escape")
+
+
+def capture_open_with(desktop, x, y, trace, other):
+    desktop.step("see Open With search, default toggle and matching applications")
+    field = (x + 25, y + 29)
+    text_area = (x + 17, y + 14, 110, 30)
+    idle = desktop.until_frame(lambda _: True)
+    desktop.pointer(f"move {other[0]} {other[1]}", "button left down", "button left up")
+
+    with deadline("Open With application search did not appear"):
+        trace(b"files-menu-ready width=360", b"child=false")
+        changed(desktop, text_area, idle.crop(*text_area))
+
+    desktop.pointer(f"move {field[0]} {field[1]}")
+    assert_cursor(desktop, "text")
+    desktop.pointer("button left down", "button left up")
+    desktop.text("Journey")
+
+    for row in (1, 2, 3):
+        hover_and_cancel(desktop, (x + 300, y + round((24 + row * 32) * 1.15)), field)
+
+    desktop.key("Escape")
+
+
+def capture_conflict(desktop, trace):
+    desktop.step("see the copy conflict decisions and skip the replacement")
+    frame = desktop.until_frame(lambda _: True)
+    center = (frame.width + round(240 * 1.15)) // 2
+    y = (frame.height + round((52 + 32 - 30) * 1.15)) // 2
+    footer = (center - 220, y + 65, 440, 38)
+    desktop.key("Ctrl+v")
+    trace(b"files-op-conflict")
+    idle = desktop.until_frame(lambda shot: bytes((255, 140, 144)) in shot.crop(*footer).data)
+    buttons = [(center + dx, y + 83) for dx in (-118, 18, 154)]
+
+    for point in buttons:
+        hover_and_cancel(desktop, point, (center, y - 105), idle=idle, leave=True)
+
+    checkbox = (center + 100, y + 34)
+    hover_and_cancel(desktop, checkbox, (center, y - 105), idle=idle, leave=True, press_delta=1)
+    desktop.pointer(f"move {checkbox[0]} {checkbox[1]}", "button left down", "button left up")
+    x, y = buttons[0]
+    desktop.pointer(f"move {x} {y}", "button left down", "button left up")
+
+    with deadline("Skip did not resolve both copy conflicts"):
+        trace(b"files-op-done kind=copy")
+
+
+def capture_archive_progress(desktop, frame):
+    discard_old_frames(desktop)
+    desktop.step("see the archive progress pill and cancel an armed Cancel operation")
+    pill = (frame.width // 2, frame.height - 17)
+    x, y = pill
+    pill_sample = (x - 80, y - 10, 160, 20)
+    changed(desktop, pill_sample, frame.crop(*pill_sample))
+    center = (frame.width + round(240 * 1.15)) // 2
+    mid = (frame.height + round((52 + 32 - 30) * 1.15)) // 2
+    sheet_sample = (center - 200, mid - 95, 400, 40)
+    idle = desktop.until_frame(lambda _: True)
+    hover_and_cancel(desktop, pill, (center, mid - 100), idle=idle, leave=True)
+    desktop.pointer(f"move {x} {y}", "button left down", "button left up")
+    changed(desktop, sheet_sample, idle.crop(*sheet_sample))
+    hover_and_cancel(desktop, (center, mid + 83), (center, mid - 100))
+
+
+def check_operation_error(desktop):
+    frame = desktop.until_frame(lambda _: True)
+    center = (frame.width + 84 + round(240 * 1.15)) // 2
+    mid = (frame.height + round((52 + 32 - 30) * 1.15)) // 2
+
+    for offset in (-160, 160):
+        hover_and_cancel(desktop, (center + offset, mid + 83), (center, mid - 105), leave=True)
+
+    desktop.pointer(f"move {center + 160} {mid + 83}", "button left down", "button left up")
+
+
+def check_extract_feedback(desktop, row, trace):
+    frame = desktop.until_frame(lambda _: True)
+    center = (frame.width + round(240 * 1.15)) // 2
+    away = (center, 144)
+    actions = [(center + offset, 266) for offset in (-149, 0, 149)]
+    x, y = row
+    menu_x = x + 240
+
+    with deadline("Archive context menu did not render"):
+        menu = desktop.until_frame(lambda shot: shot.pixel(menu_x, y + 110) == (73, 51, 102))
+
+    for offset in (110, 151):
+        hover_and_cancel(desktop, (menu_x, y + offset), (x + 80, y + 6), idle=menu, leave=True)
+
+    desktop.pointer(f"move {menu_x} {y + 151}", "button left down", "button left up")
+    trace(b"files-extract-destination")
+    editor = desktop.until_frame(lambda shot: shot.pixel(center + 100, 150) == (73, 51, 102))
+
+    for action in actions:
+        hover_and_cancel(desktop, action, away, idle=editor, leave=True)
+
+    browser_controls = (frame.width - 206, 6, 198, 36)
+    before = desktop.until_frame(lambda _: True).crop(*browser_controls)
+    desktop.pointer(f"move {center} 266", "button left down", "button left up")
+    changed(desktop, browser_controls, before)
+
+    for offset in (160, 59):
+        hover_and_cancel(desktop, (frame.width - offset, 27), away)
+
+    desktop.pointer(f"move {frame.width - 59} 27", "button left down", "button left up")
+    desktop.pointer(f"move {away[0]} {away[1]}")
+    desktop.golden(browser_controls, before, tolerance=3)
+    desktop.pointer(f"move {actions[0][0]} 266", "button left down", "button left up")
+
+
+def check_disabled(desktop, point, *, idle=None):
+    x, y = point
+    bounds = (x - 6, y - 6, 12, 12)
+    baseline = (idle or desktop.until_frame(lambda _: True)).crop(*bounds)
+    desktop.pointer(f"move {x} {y}", "button left down")
+    assert_cursor(desktop, "default")
+    desktop.pointer("button left up")
+    desktop.golden(bounds, baseline, tolerance=2)
+
+
+INTER_SUBLABEL = "bae81ddc438bccfe00f914a1a2c17d65e2a486481b92538d782f08d42579402f"
+
+
+def sublabel_matches(frame, origin, background):
+    left, top = origin
+    area = frame.crop(left + 54, top + 632, 231, 29)
+    points = [
+        (x, y)
+        for y in range(area.height)
+        for x in range(area.width)
+        if bytes(area.pixel(x, y)) != background
+    ]
+    assert points, "Permission scope sublabel is missing"
+    x, y = zip(*points, strict=True)
+    ink = area.crop(min(x), min(y), max(x) - min(x) + 1, max(y) - min(y) + 1)
+    assert hashlib.sha256(ink.data).hexdigest() == INTER_SUBLABEL
+
+
+def action_captions_are_regular(frame, left, top):
+    # Count strongly covered pixels inside the two captions at 1.15.
+    for label, x, y, width, regular_limit in (
+        ("Open", 514, 249, 68, 132),
+        ("Change…", 507, 300, 84, 210),
+    ):
+        crop = frame.crop(left + x, top + y, width, 22)
+        solid_ink = sum(red > 170 for red in crop.data[::3])
+        assert 60 < solid_ink < regular_limit, f"{label} caption ink: {solid_ink} pixels"
+
+
+def filtered_account_row(desktop, left, top, name, y, permissions, *, system=False):
+    tail = (left + 420, top + round((y + (240 if system else 139)) * 1.15), 90, 8)
+    baseline = permissions.crop(*tail)
+
+    with deadline("Permissions account dropdown did not expand"):
+        desktop.until_frame(lambda shot: shot.crop(*tail).max_difference(baseline) > 2)
+
+    with deadline(f"Permissions did not filter the list to {name}"):
+        frame = desktop.until_frame(
+            lambda shot: shot.crop(*tail).max_difference(baseline) <= 2,
+            trigger=lambda: desktop.text(name),
+        )
+
+    return y + 80 + 30 * system, frame
+
+
+def dropdown_edges_match(frame, origin):
+    left, top = origin
+
+    def edges(y, color):
+        row = frame.crop(left + 320, top + y, 300, 1)
+        pixels = [x for x in range(row.width) if bytes(row.pixel(x, 0)) == color]
+
+        return min(pixels), max(pixels)
+
+    field = edges(265, bytes.fromhex("2d2f34"))
+    popup = edges(346, bytes.fromhex("212328"))
+    assert all(abs(a - b) <= 1 for a, b in zip(field, popup, strict=True)), (field, popup)
+
+
+def check_places_feedback(desktop, listed):
+    sample = (209, 154, 12, 12)
+    idle = desktop.until_frame(lambda _: True).crop(*sample)
+
+    with deadline("Pictures link did not show pointer feedback"):
+        desktop.pointer("move 170 160")
+        hover = desktop.region(sample, lambda crop: crop.max_difference(idle) > 3)
+        assert_cursor(desktop, "pointer")
+        desktop.pointer("button left down")
+        listed()
+        pressed = desktop.region(sample, lambda crop: crop.max_difference(hover) > 3)
+        desktop.pointer("button left up")
+        desktop.region(sample, lambda crop: crop.max_difference(pressed) > 2)

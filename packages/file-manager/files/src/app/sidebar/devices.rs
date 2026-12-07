@@ -94,24 +94,32 @@ impl Devices {
         (root(drive, spaces).cloned(), None)
     }
 
-    pub(super) fn pointer_over_action(
+    pub(super) fn pointer_target(
         &self,
         drive: &Drive,
         spaces: &BTreeMap<PathBuf, Space>,
         area: Rect,
         (x, y): (i32, i32),
-    ) -> bool {
+    ) -> Option<Rect> {
         if y >= area.y + DRIVE_HEIGHT {
-            return terminal_rect(area).contains(x, y)
+            return (terminal_rect(area).contains(x, y)
                 && self
                     .error_for(drive)
-                    .is_some_and(|error| error.terminal.is_some());
+                    .is_some_and(|error| error.terminal.is_some()))
+            .then(|| terminal_rect(area));
         }
 
-        drive.service.is_some()
-            && (drive.points.is_empty()
-                || controls(area, drive).any(|(rect, _, _)| rect.contains(x, y)))
-            || root(drive, spaces).is_some()
+        drive
+            .service
+            .as_ref()
+            .and_then(|_| {
+                controls(area, drive).find_map(|(rect, _, _)| rect.contains(x, y).then_some(rect))
+            })
+            .or_else(|| {
+                (drive.service.is_some() && drive.points.is_empty()
+                    || root(drive, spaces).is_some())
+                .then(|| drive_row(area))
+            })
     }
 
     pub(super) fn queue(&mut self, request: Option<Request>) {
@@ -145,6 +153,10 @@ fn controls(area: Rect, drive: &Drive) -> impl Iterator<Item = (Rect, Action, Ic
 
 fn terminal_rect(area: Rect) -> Rect {
     Rect::new(area.x + 34, area.y + DRIVE_HEIGHT + 22, area.width - 44, 21)
+}
+
+fn drive_row(area: Rect) -> Rect {
+    Rect::new(area.x, area.y, area.width, DRIVE_HEIGHT)
 }
 
 pub(super) fn name<'a>(drive: &'a Drive, spaces: &BTreeMap<PathBuf, Space>) -> &'a str {
@@ -182,17 +194,21 @@ pub(super) fn paint(
     brush: &mut Brush,
     area: Rect,
     drive: &Drive,
-    spaces: &BTreeMap<PathBuf, Space>,
-    current: &Path,
+    (spaces, current): (&BTreeMap<PathBuf, Space>, &Path),
+    tint: &impl Fn(Rect) -> f32,
 ) {
     if root(drive, spaces).is_some_and(|point| point == current) {
-        brush.painter.fill(
-            Rect::new(area.x, area.y, area.width, DRIVE_HEIGHT).inset(1),
-            8,
-            brush.theme.soft,
-        );
+        brush
+            .painter
+            .fill(drive_row(area).inset(1), 8, brush.theme.soft);
     }
 
+    brush.tint(
+        drive_row(area).inset(1),
+        8,
+        brush.theme.text1,
+        tint(drive_row(area)),
+    );
     let title = Rect::new(
         area.x + 34,
         area.y + 1,
@@ -213,7 +229,9 @@ pub(super) fn paint(
     );
 
     for (rect, _, icon) in controls(area, drive) {
-        Button::glyph(rect, icon, 0, 15).paint(brush, State::default());
+        Button::glyph(rect, icon, 0, 15)
+            .pointer_tint(tint(rect))
+            .paint(brush, State::default());
     }
 
     let bar = Rect::new(title.x, area.y + 25, area.width - 44, 4);
@@ -250,10 +268,12 @@ pub(super) fn paint(
         brush.label_left(&error.text, Style::new(12, 500), text, brush.theme.danger);
 
         if error.terminal.is_some() {
+            let terminal = terminal_rect(area);
+            brush.tint(terminal, 5, brush.theme.text1, tint(terminal));
             brush.label_left(
                 "Open in terminal",
                 Style::new(12, 550),
-                terminal_rect(area),
+                terminal,
                 brush.theme.accent,
             );
         }

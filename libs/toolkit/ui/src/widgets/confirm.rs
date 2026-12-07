@@ -149,11 +149,22 @@ impl ConfirmDialog {
         body: &str,
         accept: &str,
     ) {
+        self.paint_card_feedback(brush, card, (title, body), accept, [0.0; 2]);
+    }
+
+    pub fn paint_card_feedback(
+        self,
+        brush: &mut Brush,
+        card: DialogCard,
+        (title, body): (&str, &str),
+        accept: &str,
+        tint: [f32; 2],
+    ) {
         card.paint_content(brush, title, card.row(12, 28));
         let area = card.row(42, card.footer().y - card.bounds().y - 46);
         brush.paragraph(body, BODY, area, MAX_LINES, brush.theme.text2);
 
-        self.paint(brush, card.footer(), ["Cancel", accept], None);
+        self.paint_feedback(brush, card.footer(), ["Cancel", accept], tint);
     }
 
     pub fn hit(self, x: i32, y: i32, footer: Rect) -> Option<Decision> {

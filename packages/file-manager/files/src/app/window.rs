@@ -1,6 +1,6 @@
 use stilra_app::{
     CroppedSurface, DamageSurface, DesktopShell, ScrollViewport, Size,
-    ui::Shapes,
+    ui::{Shapes, widgets::DialogCard},
     wl::{
         self, Configure, Error, Globals, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler,
         Seat, SeatHandler, XdgHandler,
@@ -40,6 +40,7 @@ pub(super) enum FirstFrame {
 pub(super) struct Window {
     pub dialog_surface: Option<CroppedSurface>,
     pub dialog_shapes: Shapes,
+    pub dialog_card: Option<DialogCard>,
     pub activation: Option<wl::activation::Activation<App>>,
     pub cursor_shapes: Option<WpCursorShapeManagerV1>,
     pub frost: stilra_app::Frost,
@@ -90,6 +91,7 @@ impl Window {
                 &shell.queue,
             ),
             dialog_shapes: Shapes::default(),
+            dialog_card: None,
             activation,
             cursor_shapes,
             frost: stilra_app::Frost::bind(globals, &shell.compositor, &shell.queue),

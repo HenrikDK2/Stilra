@@ -281,16 +281,17 @@ renderers must suppress the stripe energy inside each surface.
 | `files/clipboard` | files-trash |
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
 | Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
-| `files/delete-permanently` | files-trash |
+| `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
 | `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
-| `files/compress-extract` | files-trash |
-| `files/flash` | files-trash |
-| `files/list-grid` including clicks on both header segments at 1.15 | files-trash |
-| Files Open With menu row cancels on release in padding and still opens the submenu on an intact click | files-trash |
+| `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-trash |
+| `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-trash |
+| `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
+| Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-trash |
+| Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-trash |
 | Files restart restores the clicked Grid view and both zoom levels. Sort and hidden files save. First write from a system default preserves unrelated lines and the system source. | files-trash |
 | Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
-| Breadcrumb hover balance and plain current folder pixels at 1.15 | files-trash |
+| Breadcrumb hover balance and plain current folder pixels, parent segment cursor, press, canceled release and activation, and path field text cursor at 1.15 | files-trash |
 | Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
 | Show hidden files, right-aligned sizes, full Modified date pixels and both Modified sort directions at 1.15 | files-trash |
 | Drag all four Details dividers, see live cell and sort marker alignment, verify cursor changes and restore widths after switching views and restarting at 1.15 | files-trash |
@@ -298,23 +299,23 @@ renderers must suppress the stripe energy inside each surface.
 | `files/menu` | files-trash |
 | `files/menu-style-and-adjacent-submenu` | files-trash |
 | `files/open-with` | files-trash |
-| Native Files picker filters unsupported files, navigates folders, returns one or multiple selected paths, cancels and returns the current save destination at 1.15 | files-picker |
+| Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
 | `files/open-default-and-change-default` | files-trash |
-| `files/operation-error` | files-trash |
-| `files/properties` | files-trash |
+| `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-trash |
+| `files/properties` including cursors, hover, press and canceled release on tabs, Change, containing folder Open, owner and group selectors, permission scope and bits, enabled Apply and both checksum Calculate buttons. Checks disabled Apply pixels and cursor and the group search text cursor. | files-trash |
 | `files/properties-aggregate` | files-trash |
-| `files/properties-default-app` | files-trash |
+| `files/properties-default-app` including Change cursor, hover, press, canceled release and accepted click | files-trash |
 | `files/properties-permissions` | files-trash |
 | `files/properties-rename` | files-trash |
 | `files/properties-text-edit` | files-trash |
 | `files/properties-inter-sublabel` | files-trash |
-| `files/properties-owner-dropdown` | files-trash |
+| `files/properties-owner-dropdown` including native filtering and account row feedback | files-trash |
 | `files/properties-button-weight-and-dropdown-alignment` | files-trash |
-| `files/properties-details-checksum` | files-trash |
+| `files/properties-details-checksum` including Calculate and Copy feedback and clipboard contents, and `files/properties-storage` Next filesystem feedback across two mounts | files-trash |
 | `files/properties-open-containing-folder` | files-trash |
 | `files/properties-window-close-and-middle-ellipsis` | files-trash |
-| `files/removable` | files-trash |
+| `files/removable` including sidebar section and drive controls, and private mount and unmount | files-trash |
 | `files/rename` | files-trash |
 | `files/run` | files-trash |
 | `files/run-survives-close` | files-trash |

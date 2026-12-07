@@ -10,7 +10,10 @@ use stilra_app::ui::{
 
 use stilra_app::wl::Error;
 
-use super::{Dialog, Layout, Operations, actions, checkbox, delete_content, sheet};
+use super::{
+    Decision, Dialog, Layout, Operations, Target, actions, checkbox, delete_content, sheet,
+};
+
 use crate::app::window::Window;
 
 impl Window {
@@ -20,12 +23,15 @@ impl Window {
         layout: Layout,
         text: &mut Text,
         theme: &Theme,
+        tint: &impl Fn(Target) -> f32,
     ) -> Result<bool, Error> {
+        self.dialog_card = operations.dialog_card(layout, text);
+
         let Some(surface) = &mut self.dialog_surface else {
             return Ok(false);
         };
 
-        if let Some(card) = operations.dialog_card(layout, text) {
+        if let Some(card) = self.dialog_card {
             let bounds = card.bounds();
             let area = Rect::new(0, 0, bounds.width, bounds.height);
             let local = DialogCard::within(area, bounds.height);
@@ -35,7 +41,7 @@ impl Window {
                 bounds,
                 self.target.scale(),
                 Widgets::new(text, theme, &mut self.dialog_shapes),
-                |brush| operations.paint_dialog_card(brush, local),
+                |brush| operations.paint_sheet_content(brush, local, tint),
             )? {
                 return Ok(true);
             }
@@ -47,11 +53,13 @@ impl Window {
 }
 
 impl Operations {
-    pub(in crate::app) fn paint_dialog_card(&self, brush: &mut Brush, card: DialogCard) {
-        self.paint_sheet_content(brush, card);
-    }
-
-    pub(in super::super) fn paint_sheet(&self, brush: &mut Brush, layout: Layout, separate: bool) {
+    pub(in super::super) fn paint_sheet(
+        &self,
+        brush: &mut Brush,
+        layout: Layout,
+        separate: bool,
+        tint: &impl Fn(Target) -> f32,
+    ) {
         if separate {
             sheet(layout).paint_scrim(brush);
             return;
@@ -61,15 +69,22 @@ impl Operations {
             .dialog_card(layout, brush.text)
             .unwrap_or_else(|| sheet(layout));
         card.paint_scrim(brush);
-        self.paint_sheet_content(brush, card);
+        self.paint_sheet_content(brush, card, tint);
     }
 
-    fn paint_sheet_content(&self, brush: &mut Brush, card: DialogCard) {
+    fn paint_sheet_content(
+        &self,
+        brush: &mut Brush,
+        card: DialogCard,
+        tint: &impl Fn(Target) -> f32,
+    ) {
         let line = |offset| card.row(offset, 28);
 
         if let Some(Dialog::Delete(kind, paths, confirm)) = self.visible_dialog() {
             let (title, body, button) = delete_content(*kind, paths.len());
-            confirm.paint_card(brush, card, title, &body, button);
+            let tints =
+                [Decision::Cancel, Decision::Accept].map(|choice| tint(Target::Confirm(choice)));
+            confirm.paint_card_feedback(brush, card, (title, &body), button, tints);
             return;
         }
 
@@ -93,13 +108,15 @@ impl Operations {
                 );
             }
             Some(Dialog::Conflict { details, all, .. }) => {
-                paint_conflict(brush, card, details, *all);
+                paint_conflict(brush, card, details, *all, tint(Target::All));
             }
             Some(Dialog::Error { message, .. }) => {
                 brush.label_left(message, Style::new(13, 450), line(50), brush.theme.text2);
             }
             Some(Dialog::Delete(..)) => unreachable!(),
-            None => self.paint_progress(brush, line(52), card.footer()),
+            None => {
+                self.paint_progress(brush, line(52), card.footer(), tint(Target::CancelProgress))
+            }
         }
 
         if let Some(dialog) = self.visible_dialog() {
@@ -113,7 +130,7 @@ impl Operations {
             let buttons = actions(card, dialog);
 
             if matches!(dialog, Dialog::Conflict { .. }) {
-                buttons.paint_actions(
+                buttons.paint_feedback(
                     brush,
                     choices.iter().map(|&(answer, label)| {
                         let kind = if answer == Answer::Replace {
@@ -121,21 +138,20 @@ impl Operations {
                         } else {
                             Kind::Secondary
                         };
-                        (label, kind, state(answer))
+                        (label, kind, state(answer), tint(Target::Answer(answer)))
                     }),
                 );
             } else {
-                buttons.paint(
-                    brush,
-                    choices
-                        .iter()
-                        .map(|&(answer, label)| (label, state(answer))),
-                );
+                for (index, &(answer, label)) in choices.iter().enumerate() {
+                    stilra_app::ui::widgets::Button::new(buttons.button(index), label)
+                        .pointer_tint(tint(Target::Answer(answer)))
+                        .paint(brush, state(answer));
+                }
             }
         }
     }
 
-    fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect) {
+    fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect, tint: f32) {
         if let Some(active) = &self.active {
             let archiving = matches!(active.label, "extract" | "compress");
 
@@ -171,17 +187,18 @@ impl Operations {
             } else {
                 (completed as u64, total as u64)
             };
-            OperationProgress::new(&label, done, total).paint(
+            OperationProgress::new(&label, done, total).paint_feedback(
                 brush,
                 description,
                 footer,
                 "Cancel operation",
+                tint,
             );
         }
     }
 }
 
-fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: bool) {
+fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: bool, tint: f32) {
     let line = |offset| card.row(offset, 28);
 
     let name = details
@@ -244,6 +261,14 @@ fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: b
     }
 
     if details.other_conflicts > 0 {
+        if tint > 0.0 {
+            brush.painter.fill(
+                checkbox(card),
+                6,
+                brush.theme.card.lerp(brush.theme.soft, tint),
+            );
+        }
+
         let noun = if details.other_conflicts == 1 {
             "conflict"
         } else {

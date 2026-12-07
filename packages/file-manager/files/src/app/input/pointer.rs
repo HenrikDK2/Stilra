@@ -62,7 +62,7 @@ impl App {
                 }
 
                 self.input.at = (x as i32, y as i32);
-                self.hover(self.list.hit(self.layout, x as i32, y as i32));
+                self.hover(self.hovered_pointer_row());
             }
             PointerEvent::Leave => self.hover(None),
             PointerEvent::Scroll { vertical } => self.scroll(vertical),

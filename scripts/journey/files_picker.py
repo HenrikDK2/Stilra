@@ -5,17 +5,20 @@ import subprocess
 from contextlib import contextmanager
 
 from files_drag_trash import click
+from files_feedback import assert_cursor, cursor_capture, hover_and_cancel
 from files_fixture import fixture_png
+from shell_cases import changed
+from visuals import deadline
 
 
 @contextmanager
-def picker(desktop, folder, mode, name=""):
+def picker(desktop, folder, mode, *, animations="off", name=""):
     argv = ["files", "--picker-v1", mode, folder, name, "0"]
 
     if mode in ("single", "multiple"):
         argv.extend(("PNG", "1", "png", "0", "0", "JPEG", "1", "jpeg", "0", "0"))
 
-    env = dict(desktop.env, WM_FILES_TRACE="1")
+    env = dict(desktop.env, WM_FILES_TRACE="1", WM_TEST_ANIMATIONS=animations)
 
     with subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
         try:
@@ -45,9 +48,10 @@ def picker(desktop, folder, mode, name=""):
             yield listed, result
         finally:
             if child.poll() is None:
-                child.terminate()
+                child.kill()
 
 
+@cursor_capture
 def files_picker(desktop):
     folder = desktop.home / "picker"
     empty = folder / "empty"
@@ -62,12 +66,48 @@ def files_picker(desktop):
 
     desktop.step("navigate folders and select a single supported file")
 
-    with picker(desktop, folder, "single") as (listed, result):
+    with picker(desktop, folder, "single", animations="on") as (listed, result):
         listed(folder, 3)
-        desktop.key("Tab", "Return", "Down", "Down", "Return", "Shift+Tab")
+        desktop.step("see disabled navigation and cancel an armed Up button")
+        up = (198, 30)
+        up_bounds = (up[0] - 6, up[1] - 6, 12, 12)
+        idle = desktop.until_frame(lambda _: True)
+        hover_and_cancel(desktop, up, (165, 100), idle=idle)
+
+        for x in (116, 157):
+            desktop.until_frame(
+                lambda frame: frame.crop(*up_bounds).max_difference(idle.crop(*up_bounds)) <= 2,
+                trigger=lambda: desktop.pointer(f"move {x} 30"),
+            )
+            assert_cursor(desktop, "default")
+            desktop.until_frame(
+                lambda frame: frame.crop(*up_bounds).max_difference(idle.crop(*up_bounds)) > 3,
+                trigger=lambda: desktop.pointer(f"move {up[0]} {up[1]}"),
+            )
+
+        desktop.step("see the file type filter button respond to pointer input")
+        filter_button = (idle.width - 285, idle.height - 30)
+        hover_and_cancel(desktop, filter_button, (165, 100))
+        desktop.step("cancel a press on every file type and then choose JPEG")
+        filter_rows = [(filter_button[0], idle.height - offset) for offset in (116, 92, 68)]
+        menu_area = (filter_button[0] - 8, idle.height - 126, 16, 68)
+        baseline = desktop.until_frame(lambda _: True).crop(*menu_area)
+        click(desktop, *filter_button)
+        changed(desktop, menu_area, baseline)
+
+        for point in filter_rows:
+            hover_and_cancel(desktop, point, (165, 100))
+
+        click(desktop, *filter_rows[-1])
         desktop.key("Home", "Return")
         listed(empty, 0)
-        desktop.key("Alt+Up")
+        hover_and_cancel(desktop, (116, 30), (165, 100))
+        click(desktop, 116, 30)
+        listed(folder, 1)
+        hover_and_cancel(desktop, (157, 30), (165, 100))
+        click(desktop, 157, 30)
+        listed(empty, 0)
+        click(desktop, *up)
         listed(folder, 1)
         desktop.key("Tab", "Return", "Up", "Return", "Shift+Tab")
         desktop.key("Home", "Return")
@@ -81,16 +121,33 @@ def files_picker(desktop):
 
     with picker(desktop, folder, "multiple") as (listed, result):
         listed(folder, 3)
-        desktop.key("Home", "Down", "Shift+Down")
         frame = desktop.until_frame(lambda _: True)
-        click(desktop, frame.width - 50, frame.height - 30)
+        x, y = accept = (frame.width - 50, frame.height - 30)
+        bounds = (x - 6, y - 6, 12, 12)
+        disabled = frame.crop(*bounds)
+        desktop.pointer(f"move {x} {y}", "button left down")
+        assert_cursor(desktop, "default")
+        desktop.pointer("button left up", f"move {x} {y - 60}")
+        desktop.golden(bounds, disabled, tolerance=0)
+        enabled = desktop.until_frame(
+            lambda shot: shot.crop(*bounds).max_difference(disabled) > 6,
+            trigger=lambda: desktop.key("Home", "Down", "Shift+Down"),
+        )
+        hover_and_cancel(
+            desktop, accept, (frame.width - 15, frame.height - 90), bounds, idle=enabled
+        )
+        click(desktop, *accept)
         result(first, second)
 
     desktop.step("cancel a populated selection")
 
     with picker(desktop, folder, "multiple") as (listed, result):
         listed(folder, 3)
-        desktop.key("End", "Escape")
+        desktop.key("End")
+        frame = desktop.until_frame(lambda _: True)
+        cancel = (frame.width - 172, frame.height - 30)
+        hover_and_cancel(desktop, cancel, (frame.width - 15, frame.height - 90))
+        click(desktop, *cancel)
         result()
 
     desktop.step("confirm the current destination folder")
@@ -106,7 +163,34 @@ def files_picker(desktop):
     desktop.step("preserve the suggested native filename when saving")
     name = os.fsdecode(b"notes-\xff.txt")
 
-    with picker(desktop, empty, "save-file", name) as (listed, result):
+    with picker(desktop, empty, "save-file", name=name) as (listed, result):
         listed(empty, 0)
         desktop.key("Return")
         result(empty / name)
+
+    desktop.step("cancel and then accept a Files replace confirmation")
+
+    with picker(desktop, folder, "save-file", name=first.name) as (listed, result):
+        listed(folder, 4)
+        frame = desktop.until_frame(lambda _: True)
+        area = (frame.width // 2, frame.height // 2 + 20, 200, 36)
+        before = frame.crop(*area)
+
+        def confirm_replace():
+            with deadline("Files replace confirmation did not appear"):
+                return desktop.until_frame(
+                    lambda shot: shot.crop(*area).max_difference(before) > 40,
+                    trigger=lambda: desktop.key("Return"),
+                )
+
+        confirm = confirm_replace()
+        accept = (frame.width // 2 + 204, frame.height // 2 + 38)
+        cancel = (accept[0] - 95, accept[1])
+        away = (frame.width // 2, frame.height // 2 - 30)
+        hover_and_cancel(desktop, cancel, away, idle=confirm)
+        click(desktop, *cancel)
+        assert first.read_bytes() == fixture_png()
+        desktop.golden(area, before, tolerance=2)
+        hover_and_cancel(desktop, accept, away, idle=confirm_replace())
+        click(desktop, *accept)
+        result(first)

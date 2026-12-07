@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from files_drag_trash import click, open_path
+from files_feedback import assert_cursor, hover_and_cancel
 from visuals import deadline, field_caret
 
 
@@ -21,6 +22,8 @@ def edit_path(desktop, trace, focus):
         lambda frame: find_caret(frame.crop(*bounds)) is not None,
         trigger=lambda: desktop.key("Ctrl+l"),
     ).crop(*bounds)
+    desktop.pointer("move 420 30")
+    assert_cursor(desktop, "text")
     initial = find_caret(before)
     typed = desktop.until_frame(
         lambda frame: (caret := find_caret(frame.crop(*bounds))) is not None and caret > initial,
@@ -156,6 +159,12 @@ def inspect_breadcrumb(desktop, listed):
     ]
     assert abs((left - changed_x[0]) - (changed_x[-1] - right)) <= 1, changed_x
     assert hovered.pixel(current_x, sample_y) == idle.pixel(current_x, sample_y)
+    bounds = (x - 5, sample_y, 10, 4)
+    desktop.until_frame(
+        lambda frame: frame.crop(*bounds).max_difference(idle.crop(*bounds)) <= 2,
+        trigger=lambda: desktop.pointer("move 120 380"),
+    )
+    hover_and_cancel(desktop, (x, y), (120, 380), bounds, idle=idle)
 
     with deadline("Files crumbs did not open their folders"):
         click(desktop, current_x, y)
