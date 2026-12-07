@@ -24,7 +24,7 @@ pub mod time;
 pub mod usage;
 pub mod xdg;
 
-pub use atomic::AtomicWrite;
+pub use atomic::{AtomicWrite, PreparedWrite};
 
 /// Read a fixture override only inside a system provisioned for headless tests.
 pub fn fixture_var(name: &str) -> Option<std::ffi::OsString> {

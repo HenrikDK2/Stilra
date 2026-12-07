@@ -83,35 +83,8 @@ impl AtomicWrite {
     /// the extension if the target already exists.
     /// Existing files are left untouched, even when writers race.
     pub fn write_numbered(self, bytes: &[u8]) -> io::Result<PathBuf> {
-        self.publish(
-            |file| file.write_all(bytes),
-            |temporary, base| {
-                let mut candidate = base.to_owned();
-
-                for number in 2u64.. {
-                    match stilra_sys::rename::exclusive(temporary, &candidate) {
-                        Ok(()) => return Ok(candidate),
-                        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                            let mut name = base
-                                .file_stem()
-                                .ok_or(io::ErrorKind::InvalidInput)?
-                                .to_owned();
-                            name.push(format!(" ({number})"));
-
-                            if let Some(extension) = base.extension() {
-                                name.push(".");
-                                name.push(extension);
-                            }
-
-                            candidate.set_file_name(name);
-                        }
-                        Err(error) => return Err(error),
-                    }
-                }
-
-                unreachable!()
-            },
-        )
+        self.prepare(|file| file.write_all(bytes))?
+            .install_numbered()
     }
 
     /// Write and flush a temporary file before publishing it with `install`.
@@ -121,6 +94,14 @@ impl AtomicWrite {
         fill: impl FnOnce(&mut File) -> io::Result<()>,
         install: impl FnOnce(&Path, &Path) -> io::Result<T>,
     ) -> io::Result<T> {
+        self.prepare(fill)?.install(install)
+    }
+
+    /// Stage the contents for a later commit by the owner of the operation.
+    pub fn prepare(
+        self,
+        fill: impl FnOnce(&mut File) -> io::Result<()>,
+    ) -> io::Result<PreparedWrite> {
         let parent = match self.path.parent() {
             Some(parent) if !parent.as_os_str().is_empty() => parent,
             _ => Path::new("."),
@@ -129,15 +110,13 @@ impl AtomicWrite {
         fs::create_dir_all(parent)?;
 
         let (mut output, temporary) = self.create_temporary(parent)?;
-        let result = self
-            .finish(&mut output, fill)
-            .and_then(|()| install(&temporary, &self.path));
+        let prepared = PreparedWrite {
+            temporary: Some(temporary),
+            path: self.path.clone(),
+        };
 
-        if result.is_err() {
-            let _ = fs::remove_file(&temporary);
-        }
-
-        result
+        self.finish(&mut output, fill)?;
+        Ok(prepared)
     }
 
     /// Set final permissions before filling and flushing to disk.
@@ -183,6 +162,69 @@ impl AtomicWrite {
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
             }
+        }
+    }
+}
+
+/// A staged file. Drop discards it. Installation consumes it.
+///
+/// ```no_run
+/// # use std::io::Write;
+/// let staged = stilra_os::AtomicWrite::private("/tmp/export.png")
+///     .prepare(|file| file.write_all(b"contents"))?;
+/// let path = staged.install_numbered()?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub struct PreparedWrite {
+    temporary: Option<PathBuf>,
+    path: PathBuf,
+}
+
+impl PreparedWrite {
+    fn install<T>(mut self, install: impl FnOnce(&Path, &Path) -> io::Result<T>) -> io::Result<T> {
+        let value = install(
+            self.temporary.as_deref().expect("pending write"),
+            &self.path,
+        )?;
+        self.temporary = None;
+
+        Ok(value)
+    }
+
+    pub fn install_numbered(self) -> io::Result<PathBuf> {
+        self.install(|temporary, base| {
+            let mut candidate = base.to_owned();
+
+            for number in 2u64.. {
+                match stilra_sys::rename::exclusive(temporary, &candidate) {
+                    Ok(()) => return Ok(candidate),
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                        let mut name = base
+                            .file_stem()
+                            .ok_or(io::ErrorKind::InvalidInput)?
+                            .to_owned();
+                        name.push(format!(" ({number})"));
+
+                        if let Some(extension) = base.extension() {
+                            name.push(".");
+                            name.push(extension);
+                        }
+
+                        candidate.set_file_name(name);
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+
+            unreachable!()
+        })
+    }
+}
+
+impl Drop for PreparedWrite {
+    fn drop(&mut self) {
+        if let Some(path) = &self.temporary {
+            let _ = fs::remove_file(path);
         }
     }
 }
