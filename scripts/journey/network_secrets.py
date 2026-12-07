@@ -16,8 +16,9 @@ from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from polkit_cases import call_from, response
+from pointer_feedback import assert_cursor, check_button_feedback
 from shell_cases import CENTER, changed
-from visuals import assert_frost, frost_backdrop
+from visuals import assert_frost, deadline, frost_backdrop
 
 
 NM = "org.freedesktop.NetworkManager"
@@ -303,6 +304,25 @@ def exercise(desktop, connection, baseline):
     serial = get(connection, agent, "missing", 1, hints=("password", *hints), openvpn=True)
     search(connection, "missing", [])
     prompt_frame(desktop, before, 356)
+    desktop.pointer("move 960 526")
+    assert_cursor(desktop, 960, 526, "text")
+    desktop.pointer("move 960 597")
+    assert_cursor(desktop, 960, 597, "text")
+    check_button_feedback(desktop, (960, 629), (750, 540))
+    remember = (768, 625, 9, 9)
+    checked = desktop.until_frame(lambda _: True).crop(*remember)
+
+    with deadline("Remember password did not toggle"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*remember).max_difference(checked) > 20,
+            trigger=lambda: desktop.pointer(
+                "move 960 629", "button left down", "button left up", "move 750 540"
+            ),
+        )
+
+    desktop.pointer("move 960 629", "button left down", "button left up", "move 750 540")
+    desktop.golden(remember, checked, tolerance=2)
+    desktop.pointer("move 960 526", "button left down", "button left up")
     desktop.text("mistyped")
     desktop.key("Shift+Home")
     desktop.text("typed-secret")

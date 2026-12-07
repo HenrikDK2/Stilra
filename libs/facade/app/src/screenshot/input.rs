@@ -20,21 +20,11 @@ pub(super) enum Hit {
     SaveAsMenu,
 }
 
-#[derive(Clone, Copy, Default)]
-pub(super) enum Press {
+#[derive(Default)]
+pub(super) enum PressRoute {
     #[default]
-    None,
-    Action(u32, Hit),
-    Cancelled,
-}
-
-impl Press {
-    pub fn target(self) -> Option<(u32, Hit)> {
-        match self {
-            Self::Action(output, hit) => Some((output, hit)),
-            _ => None,
-        }
-    }
+    Canvas,
+    Control,
 }
 
 impl Editor {
@@ -107,12 +97,16 @@ impl Editor {
         };
 
         self.pointer = Some((id, point));
-        self.pressed = Press::None;
+        let target = self.action_target(id, point);
+        self.press_route = if target.is_some() {
+            PressRoute::Control
+        } else {
+            PressRoute::Canvas
+        };
+        self.pointer_feedback.press(target);
 
         if self.context.is_some() {
-            if self.context_hit(id, point) {
-                self.pressed = Press::Action(id, Hit::SaveAsMenu);
-            } else {
+            if target.is_none() {
                 self.context = None;
             }
 
@@ -127,15 +121,7 @@ impl Editor {
         self.focus = None;
         self.notice = None;
 
-        if let Some((_, action)) = toolbar.hit(point) {
-            if self.action_enabled(id, action) {
-                self.pressed = Press::Action(id, Hit::Toolbar(action));
-            }
-
-            return;
-        }
-
-        if toolbar.covers(point) {
+        if toolbar.hit(point).is_some() || toolbar.covers(point) {
             return;
         }
 
@@ -230,14 +216,13 @@ impl Editor {
     }
 
     fn release(&mut self, id: u32, point: Point) {
-        let press = std::mem::take(&mut self.pressed);
+        self.pointer = Some((id, point));
+        let press = self.pointer_feedback.take_press();
 
-        if matches!(press, Press::Cancelled) {
-            return;
-        }
-
-        if let Some(press) = press.target() {
-            if self.action_target(id, point) == Some(press) {
+        if matches!(std::mem::take(&mut self.press_route), PressRoute::Control) {
+            if let Some(press) = press
+                && self.action_target(id, point) == Some(press)
+            {
                 match press.1 {
                     Hit::Toolbar(action) => self.action(action),
                     Hit::SaveAsMenu => {

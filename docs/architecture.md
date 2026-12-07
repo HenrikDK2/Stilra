@@ -257,6 +257,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - The editor's `raster` module positions and shades captured frames. The capture controller owns the target and delay. The toolbar places shared controls and anchors the annotation settings.
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
+- Screenshot journey annotation interactions live in `scripts/journey/screenshot_annotations.py`.
 
 ## Docs
 

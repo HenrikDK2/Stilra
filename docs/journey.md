@@ -9,7 +9,10 @@ through the frontend after login. The headless run opens a GTK dialog through
 Xwayland and checks its startup diagnostics.
 
 `greeter-choices` exercises authentication, restart, and session selection
-with the public desktop portal and PipeWire absent.
+with the public desktop portal and PipeWire absent. Its private reduced-motion
+greeter checks rendered pointer feedback on the account picker, session menu,
+power buttons and submit, and cursor requests over text fields and disabled
+Continue.
 
 `terminal` checks the Vulkan blur share, GPU completion markers, per-surface commit rates,
 and memory attribution for the compositor canvas, profiler rings and terminal processes.
@@ -229,6 +232,8 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/nm-prompt-fields` | polkit |
 | VPN prompt takes focus on map, yields it across Foot redraws, regains it on click and moves by its heading | polkit |
 | VPN Cancel replies with `UserCanceled`, deactivates the connection and rejects a repeat request during teardown | polkit |
+| Polkit Details, Cancel and Authenticate pointer shape and reduced-motion tint, drag-off, release and disabled Authenticate at 1.15 | polkit |
+| VPN fields, Remember, Cancel, and enabled and disabled Connect pointer feedback at 1.15 | polkit |
 | `bug/polkit-fractional-footer` | polkit |
 | `bug/passwd-shell` | terminal |
 | `bug/polkit-prompt` | cancel and authenticate pkexec |
@@ -270,6 +275,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
+| Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
 | `files/delete-permanently` | files-trash |
 | `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
 | `files/compress-extract` | files-trash |
@@ -316,11 +322,12 @@ renderers must suppress the stripe energy inside each surface.
 | `greeter/wrong-password` | greeter-choices |
 | `lock/idle` | lock |
 | `lock/shortcut` | lock |
+| Lock password retains the I-beam during text selection outside the field and restores the arrow on release at 1.2 | lock |
 | `osd/brightness` | osd-power |
 | `osd/caps-lock-quiet-typing` | osd-power |
 | `osd/microphone-readback-pointer-focus-dismissal` | osd-power |
 | `osd/power` | osd-power |
-| Power menu row shows hover and cancels release below the row without opening confirmation | osd-power |
+| All power rows and both confirmation buttons show the pointing hand, hover and press tint, and cancel a drag-off under reduced motion at 1.15 | osd-power |
 | `osd/volume` | osd-power |
 | `panel/audio` | panel-dashboard |
 | `panel/battery` | panel-dashboard |
@@ -363,6 +370,7 @@ renderers must suppress the stripe energy inside each surface.
 | `screenshot/region` | screenshot-region |
 | `screenshot/save` including one-click PNG export, blocked destination and retry | screenshot-region |
 | `screenshot/save-as` including Files handoff and process exit, cancel, parent navigation, and direct save with browsing disabled when Files is absent | screenshot-region |
+| Screenshot mode, annotation, palette, history, export and settings controls show hover, press and drag-off cancellation at 1.15 under reduced motion | screenshot-region |
 | Screenshot Save As hover and press pixels, pointing hand, drag-off cancellation and restored arrow at 1.15 | screenshot-region |
 | `screenshot/save-context-menu` | screenshot-region |
 | `screenshot/undo-redo` | screenshot-region |
@@ -370,7 +378,7 @@ renderers must suppress the stripe energy inside each surface.
 | `tool/stilra-logs` | logs |
 | `wallpaper/advance` | wallpaper |
 | `wm/gestures` | windows |
-| Compositor move and resize show the drag or resize cursor during the grab | windows |
+| Compositor move and resize show the drag or resize cursor during the grab and restore the arrow over the desktop after release | windows |
 | `wm/reload` | reload |
 
 ## NixOS VM

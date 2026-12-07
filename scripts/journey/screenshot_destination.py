@@ -13,8 +13,9 @@ from visuals import config_edit, deadline
 
 
 @contextmanager
-def screenshot_process(desktop, *, files=True):
-    env = desktop.env | {"WM_FILES_TRACE": "1", "WM_TEST_ANIMATIONS": "on"}
+def screenshot_process(desktop, *, files=True, animations=True):
+    env = desktop.env | {"WM_FILES_TRACE": "1"}
+    env["WM_TEST_ANIMATIONS"] = "on" if animations else "off"
     binary = shutil.which("screenshot", path=env["PATH"])
     assert binary is not None
 

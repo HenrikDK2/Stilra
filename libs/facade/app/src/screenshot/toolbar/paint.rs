@@ -13,7 +13,6 @@ pub(in crate::screenshot) struct Style<'a> {
     pub width: i32,
     pub pointer: Option<Point>,
     pub feedback: &'a dyn Fn(Action) -> f32,
-    pub pressed: Option<Action>,
     pub focus: Option<usize>,
     pub history: (bool, bool),
     pub controls: Controls,
@@ -40,7 +39,7 @@ impl Toolbar {
             .map(|(index, _)| index);
         let state = |index, action: Action| State {
             hover: hover == Some(index),
-            pressed: hover == Some(index) && model.pressed == Some(action),
+            pressed: false,
             focus: model.focus == Some(index),
             selected: match action {
                 Action::Mode(mode) => mode == model.mode,

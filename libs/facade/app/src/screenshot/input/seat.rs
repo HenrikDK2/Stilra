@@ -1,12 +1,11 @@
 use stilra_wlclient::{
     BUTTON_LEFT, BUTTON_RIGHT, KeyEvent, PointerEvent, Seat, SeatHandler,
-    cursor_shapes::wp_cursor_shape_device_v1::Shape,
     wayland_client::protocol::wl_surface::WlSurface,
 };
 
 use super::{
     super::{Mode, Tool},
-    Action, Editor, Hit, Press, SAVE_AS, Toolbar,
+    Action, Editor, Hit, SAVE_AS, Toolbar,
 };
 
 use stilra_ui::interact::PointerHit;
@@ -37,48 +36,41 @@ impl Editor {
     }
 
     fn update_pointer_feedback(&mut self) {
-        let target = self
+        let hit = self
             .pointer
-            .and_then(|(id, point)| self.action_target(id, point));
-        if self.pressed.target().is_some() && self.pressed.target() != target {
-            self.pressed = Press::Cancelled;
-        }
-
-        self.pointer_feedback.update(
-            target,
-            target.is_some() && self.pressed.target() == target,
-            stilra_wlclient::monotonic_ns(),
+            .map_or(PointerHit::None, |(id, point)| self.pointer_hit(id, point));
+        self.pointer_feedback
+            .track(hit.action(), stilra_wlclient::monotonic_ns());
+        self.seat.set_pointer_cursor(
+            self.cursor_shapes.as_ref(),
+            &self.queue,
+            crate::pointer::shape(hit),
         );
-
-        let text = self.pointer.is_some_and(|(id, (x, y))| {
-            self.selection
-                .as_ref()
-                .is_some_and(|selection| selection.output == id)
-                && self
-                    .typing
-                    .as_ref()
-                    .is_some_and(|edit| edit.pointer_over(x, y))
-        });
-
-        let shape = if text {
-            Shape::Text
-        } else if target.is_some() {
-            Shape::Pointer
-        } else {
-            self.pointer
-                .map_or(Shape::Default, |(id, point)| self.canvas_cursor(id, point))
-        };
-
-        self.seat
-            .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
     }
 
-    fn canvas_cursor(&self, id: u32, point: (i32, i32)) -> Shape {
-        if self.context.is_some() || self.typing.is_some() {
-            return Shape::Default;
+    fn pointer_hit(&self, id: u32, point: (i32, i32)) -> PointerHit<(u32, Hit)> {
+        let (x, y) = point;
+        let text = self
+            .selection
+            .as_ref()
+            .is_some_and(|selection| selection.output == id)
+            && self
+                .typing
+                .as_ref()
+                .is_some_and(|edit| edit.pointer_over(x, y));
+
+        if text {
+            return PointerHit::Text;
         }
 
-        let (x, y) = point;
+        if let Some(target) = self.action_target(id, point) {
+            return PointerHit::Action(target);
+        }
+
+        if self.context.is_some() || self.typing.is_some() {
+            return PointerHit::None;
+        }
+
         let selection = self
             .selection
             .as_ref()
@@ -86,39 +78,35 @@ impl Editor {
         let crop = selection.map(|selection| &selection.crop);
 
         if let Some(crop) = crop.filter(|crop| crop.dragging()) {
-            return crate::pointer::shape(crop.pointer_hit::<()>(x, y));
+            return crop.pointer_hit(x, y);
         }
 
         if self
             .toolbar(id)
             .is_some_and(|toolbar| toolbar.covers(point))
         {
-            return Shape::Default;
+            return PointerHit::None;
         }
 
         if self.controls.editing() && self.tool == Tool::Select && !self.controls.cropping() {
             return crop
                 .filter(|crop| self.mode == Mode::Region && crop.resize_hit(x, y))
-                .map_or(Shape::Default, |crop| {
-                    crate::pointer::shape(crop.pointer_hit::<()>(x, y))
-                });
+                .map_or(PointerHit::None, |crop| crop.pointer_hit(x, y));
         }
 
         if self.controls.editing() && !self.controls.cropping() {
             return if self.active_crop(id).is_some_and(|rect| rect.contains(x, y)) {
-                Shape::Crosshair
+                PointerHit::Crosshair
             } else {
-                Shape::Default
+                PointerHit::None
             };
         }
 
         if self.mode == Mode::Region || self.controls.cropping() {
-            return crate::pointer::shape(
-                crop.map_or(PointerHit::<()>::Crosshair, |crop| crop.pointer_hit(x, y)),
-            );
+            return crop.map_or(PointerHit::Crosshair, |crop| crop.pointer_hit(x, y));
         }
 
-        Shape::Default
+        PointerHit::None
     }
 }
 
@@ -187,7 +175,7 @@ impl SeatHandler for Editor {
                                 Menu::popup_size(&mut self.text, display.scale, 1, |_| SAVE_AS);
                             self.context =
                                 Some((id, Menu::place_popup(display.bounds, point, size)));
-                            self.pressed = Press::None;
+                            self.pointer_feedback.press(None);
                         }
                     }
 
@@ -224,7 +212,7 @@ impl SeatHandler for Editor {
             }
 
             self.change();
-            self.pressed = Press::None;
+            self.pointer_feedback.press(None);
             self.update_pointer_feedback();
             return;
         }

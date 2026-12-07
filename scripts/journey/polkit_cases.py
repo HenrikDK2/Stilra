@@ -8,6 +8,7 @@ from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call, new
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
+from pointer_feedback import allow_cursor_capture, assert_cursor, check_button_feedback
 from shell_cases import CENTER, changed, wallpaper_pixel
 from visuals import config_edit, deadline, field_caret
 
@@ -124,7 +125,9 @@ def polkit(desktop):
 
     with ExitStack() as stack:
         if not desktop.shot:
-            stack.enter_context(config_edit(desktop, selection_theme))
+            stack.enter_context(
+                config_edit(desktop, lambda config: allow_cursor_capture(selection_theme(config)))
+            )
 
         bus = child(
             stack,
@@ -183,7 +186,14 @@ def polkit(desktop):
                     return
 
                 serial = challenge(desktop, connection, destination, "cancel", idle_frame)
-                desktop.key("Escape")
+
+                with deadline("Both polkit buttons must fit"):
+                    desktop.until_frame(lambda frame: complete_footer(frame, True, idle_frame))
+
+                check_button_feedback(desktop, (960, 657), (760, 550))
+                desktop.pointer("move 1105 657")
+                assert_cursor(desktop, 1105, 657, "default")
+                desktop.pointer("move 960 657", "button left down", "button left up")
                 cancelled = response(connection, serial)
                 assert (
                     cancelled.header.fields[HeaderFields.error_name]
@@ -201,12 +211,15 @@ def polkit(desktop):
                 detail_edge = (780, 710, 360, 12)
                 idle = idle_frame.crop(*detail_edge)
                 desktop.golden(detail_edge, idle, tolerance=2)
-                desktop.key("Shift+Tab", "Return")
+                check_button_feedback(desktop, (845, 607), (760, 550))
+                desktop.pointer("move 845 607", "button left down", "button left up")
                 changed(desktop, detail_edge, idle)
 
                 with deadline("Both polkit buttons must fit when details expand"):
                     desktop.until_frame(lambda frame: complete_footer(frame, False, idle_frame))
 
+                desktop.pointer("move 960 545")
+                assert_cursor(desktop, 960, 545, "text")
                 desktop.key("Tab")
 
                 with deadline("The polkit password caret must move after typing"):
@@ -230,7 +243,8 @@ def polkit(desktop):
                     )
 
                 desktop.text("secret")
-                desktop.key("Return")
+                check_button_feedback(desktop, (1105, 689), (760, 550))
+                desktop.pointer("move 1105 689", "button left down", "button left up")
                 assert response(connection, serial).header.message_type == MessageType.method_return
                 desktop.golden(CENTER, baseline, tolerance=2)
             finally:

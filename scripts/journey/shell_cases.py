@@ -8,10 +8,10 @@ from contextlib import ExitStack, closing, contextmanager
 
 from apps import application
 from input_devices import EV_KEY, KEY_A, Fake
-from lock_policy import check_fingerprint, helper_for
-from pointer_feedback import check_power_menu_feedback
+from lock_policy import check_fingerprint, check_password_cursor, lock_command
+from pointer_feedback import allow_cursor_capture, check_power_menu_feedback
 from session_io import log_lines
-from visuals import TIMEOUT_SCALE, first_map, wm_event
+from visuals import TIMEOUT_SCALE, deadline, first_map, wm_event
 
 
 EDGE = (1600, 130, 24, 24)
@@ -83,8 +83,6 @@ def configuration(desktop, extra):
 
 
 def lock(desktop):
-    helper = helper_for(desktop)
-
     def unlock(baseline, device_loss=None):
         empty_answer = desktop.until_frame(lambda _: True).crop(*LOCK_ANSWER)
 
@@ -112,17 +110,16 @@ def lock(desktop):
 
         desktop.text("o")
         changed(desktop, LOCK_ANSWER, first_answer, 35)
-        desktop.key("Shift+Home")
+        check_password_cursor(desktop, protocol)
+        desktop.key("Ctrl+a")
         desktop.text("journey")
         desktop.key("Return")
         desktop.golden(CENTER, baseline, tolerance=2)
 
     marker = desktop.home / "lock-drawn"
     marker.touch()
-    script = (
-        f"LOCK_HELPER={shlex.quote(str(helper))} exec {installed(desktop, 'lock')} "
-        f">> {shlex.quote(str(marker))}\n"
-    )
+    protocol = desktop.home / "lock-protocol"
+    script, helper = lock_command(desktop, installed(desktop, "lock"), marker, protocol)
 
     with shim(desktop, "lock", script), ExitStack() as stack:
         lines = log_lines(marker, stack)
@@ -231,7 +228,7 @@ def osd(desktop):
         "}\n"
     )
 
-    with shim(desktop, "osd", script), configuration(desktop, bindings):
+    with shim(desktop, "osd", script), configuration(desktop, allow_cursor_capture(bindings)):
         desktop.key("code225")
         changed(desktop, INDICATOR, base.crop(*INDICATOR))
         desktop.golden(INDICATOR, base.crop(*INDICATOR), tolerance=2)

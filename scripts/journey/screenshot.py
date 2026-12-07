@@ -7,7 +7,12 @@ from itertools import islice
 from pathlib import Path
 
 from frame_pixels import Frame
-from pointer_feedback import check_save_as_feedback
+from pointer_feedback import (
+    allow_cursor_capture,
+    check_button_feedback,
+    check_save_as_feedback,
+)
+from screenshot_annotations import annotations, drag, live_chip
 from screenshot_destination import (
     assert_save_as_state,
     blocked_destination,
@@ -24,15 +29,7 @@ from screenshot_destination import (
     screenshot_result,
 )
 from session_io import log_lines, recorded_frames
-from visuals import deadline, first_map
-
-
-def live_chip(rail):
-    return bytes((242, 85, 90)) * 4 in rail.data
-
-
-def drag(desktop, x, y, end_x, end_y):
-    desktop.pointer(f"move {x} {y}", "button left down", f"move {end_x} {end_y}", "button left up")
+from visuals import config_edit, deadline, first_map
 
 
 @contextmanager
@@ -119,79 +116,6 @@ def first_drags(desktop, folder, size):
         desktop.key("Escape")
 
 
-def annotations(desktop):
-    toolbar = (555, 950, 815, 114)
-    rail_click(desktop, 244)
-    edge = (699, 270, 7, 170)
-    outside = desktop.until_frame(lambda _: True).crop(*edge)
-    drag(desktop, 689, 230, 713, 230)
-    desktop.region(edge, lambda frame: frame.max_difference(outside) > 24)
-    drag(desktop, 713, 230, 690, 230)
-    desktop.golden(edge, outside)
-    rail_click(desktop, 212)
-    tools = (
-        ("arrow", 340),
-        ("rectangle", 276),
-        ("ellipse", 308),
-        ("pen", 372),
-        ("highlighter", 404),
-        ("text", 436),
-        ("blur", 468),
-        ("pixelate", 500),
-    )
-
-    for index, (tool, tool_x) in enumerate(tools):
-        desktop.step(f"draw a screenshot {tool}")
-        x = 265 + (index % 4) * 100
-        y = 266 + (index // 4) * 80
-
-        # Blur and pixelate cross earlier marks on the solid wallpaper.
-        if index >= 6:
-            x, y = 265 + (index - 6) * 100, 265
-
-        area = (x, y, 65, 40)
-        old = desktop.until_frame(lambda _: True).crop(*area)
-        rail_click(desktop, tool_x)
-
-        if index == 0:
-            desktop.step("use annotation color and width controls")
-            swatches = (*rail_point(275, 360), 172, 24)
-            desktop.region(swatches, live_chip)
-
-            for swatch in (289, 307, 325, 342, 360, 378, 307):
-                rail_click(desktop, swatch, 369)
-
-            rail_click(desktop, 341, 404)
-        elif tool in {"blur", "pixelate"}:
-            rail_click(desktop, tool_x + 16, 402)
-
-        if tool == "text":
-            prompt = (780, 68, 208, 22)
-            idle = desktop.until_frame(lambda _: True).crop(*prompt)
-            click(desktop, x, y)
-            opened = desktop.region(prompt, lambda frame: frame.max_difference(idle) > 24)
-            desktop.text("Wrong")
-            desktop.key("Shift+Home")
-            desktop.text("Note")
-            desktop.region(prompt, lambda frame: frame.max_difference(opened) > 24)
-            desktop.key("Return")
-        else:
-            drag(desktop, x, y, x + 72, y + 53)
-
-        annotated = desktop.region(area, lambda frame: frame.max_difference(old) > 16)
-
-    desktop.step("undo and redo the last annotation")
-    desktop.pointer("move %d %d" % rail_point(544, 492))
-    tip = (*rail_point(509, 440), 80, 40)
-    crop_for_review(
-        desktop, "editor-tooltip", toolbar, lambda frame: max(frame.crop(*tip).data) > 175
-    )
-    rail_click(desktop, 544)
-    desktop.golden(area, old)
-    rail_click(desktop, 576)
-    desktop.golden(area, annotated)
-
-
 def exercise_editor(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     # Fractional-scale projection rounds the two drag edges separately.
@@ -273,7 +197,7 @@ def exercise_editor(desktop):
         capture_region(desktop)
         save_without_files(desktop, folder, region_size, copied, children)
 
-    with editor(desktop):
+    with config_edit(desktop, allow_cursor_capture), editor(desktop):
         desktop.step("annotate a region, undo, redo, then close with Ctrl+C")
         capture_region(desktop)
         annotations(desktop)
@@ -314,19 +238,45 @@ def exercise_editor(desktop):
     modes = (775, 1010, 230, 29)
     idle = desktop.until_frame(lambda _: True).crop(*modes)
 
-    with screenshot_process(desktop) as (start, rows, children), editor(desktop, start=start):
-        rail_click(desktop, 639)
-        options = (*rail_point(581, 357), 83, 110)
-        initial = desktop.region(options, lambda frame: max(frame.data) > 140)
-        rail_click(desktop, 622, 375)
-        desktop.region(options, lambda frame: frame.max_difference(initial) > 40)
-        desktop.key("Down", "Return")
+    with (
+        screenshot_process(desktop, animations=False) as (start, rows, children),
+        editor(desktop, start=start),
+    ):
+        for x in (343, 448, 550):
+            check_button_feedback(desktop, rail_point(x, 492), (100, 150))
+
+        check_button_feedback(desktop, rail_point(639, 492), (100, 150))
+        settings = (*rail_point(607, 369), 30, 12)
+        hidden = desktop.until_frame(lambda _: True).crop(*settings)
+
+        with deadline("the screenshot settings did not open"):
+            desktop.until_frame(
+                lambda frame: frame.crop(*settings).max_difference(hidden) > 40,
+                trigger=lambda: rail_click(desktop, 639),
+            )
+
+        check_button_feedback(desktop, rail_point(622, 375), (100, 150))
+        delay_menu = (*rail_point(590, 393), 64, 60)
+        closed = desktop.until_frame(lambda _: True).crop(*delay_menu)
+
+        with deadline("the screenshot delay choices did not open"):
+            desktop.until_frame(
+                lambda frame: frame.crop(*delay_menu).max_difference(closed) > 40,
+                trigger=lambda: rail_click(desktop, 622, 375),
+            )
+
+        for y in (405, 426, 447):
+            check_button_feedback(desktop, rail_point(622, y), (100, 150))
+
+        rail_click(desktop, 622, 426)
         delay_value = (*rail_point(598, 368), 50, 20)
         desktop.region(delay_value, lambda frame: max(frame.crop(0, 0, 40, 20).data) > 125)
         cursor = (*rail_point(602, 397), 40, 22)
         before = desktop.until_frame(lambda _: True).crop(*cursor)
+        check_button_feedback(desktop, rail_point(622, 406), (100, 150))
         rail_click(desktop, 622, 406)
         desktop.region(cursor, lambda frame: frame.max_difference(before) > 40)
+        check_button_feedback(desktop, rail_point(622, 437), (100, 150))
         rail_click(desktop, 622, 437)
         files_listed(rows, folder, opening=True)
         assert list(children().values()) == [b"directory"]

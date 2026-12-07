@@ -40,6 +40,7 @@ pub(crate) struct Press {
     serial: u32,
     grab: Grab,
     held: bool,
+    used_for_drag: bool,
 }
 
 impl Press {
@@ -49,6 +50,7 @@ impl Press {
             serial,
             grab,
             held: true,
+            used_for_drag: false,
         }
     }
 }
@@ -75,7 +77,8 @@ impl State {
     pub(super) fn drag_grab(&self, origin: &WlSurface, serial: u32) -> Option<Grab> {
         let press = self.grab_press.as_ref()?;
 
-        if &press.surface != origin || press.serial != serial || !press.held {
+        if &press.surface != origin || press.serial != serial || !press.held || press.used_for_drag
+        {
             return None;
         }
 
@@ -92,10 +95,17 @@ impl State {
         held.then_some(press.grab)
     }
 
+    pub(super) fn take_drag_press(&mut self) {
+        if let Some(press) = &mut self.grab_press {
+            press.used_for_drag = true;
+        }
+    }
+
     pub(in crate::handlers) fn popup_grab_allowed(&self, popup: &WlSurface, serial: u32) -> bool {
         !self.session_lock.locked()
             && self.grab_press.as_ref().is_some_and(|press| {
                 press.serial == serial
+                    && !press.used_for_drag
                     && press.surface.is_alive()
                     && press.surface.id().same_client_as(&popup.id())
             })
@@ -116,19 +126,22 @@ impl State {
     pub(crate) fn dnd_button(&mut self, button: u32, down: bool) -> bool {
         let grabbed = |grab| matches!(grab, Grab::Pointer(pressed) if pressed == button);
 
+        let mut consumed_release = false;
+
         if !down
             && let Some(press) = &mut self.grab_press
+            && press.held
             && grabbed(press.grab)
         {
             press.held = false;
+            consumed_release = press.used_for_drag;
         }
 
         let Some(drag) = &self.drag_drop else {
-            return false;
+            return consumed_release;
         };
 
         if !down && grabbed(drag.grab) {
-            self.pressed_button = None;
             self.finish_drag(true);
         }
 
@@ -205,9 +218,14 @@ impl State {
         false
     }
 
-    fn finish_drag(&mut self, dropped: bool) {
+    pub(super) fn finish_drag(&mut self, dropped: bool) {
         let drag = self.drag_drop.take().unwrap();
         let pointer = !matches!(drag.grab, Grab::Touch { .. });
+
+        if matches!(drag.grab, Grab::Pointer(_)) {
+            self.pressed_button = None;
+        }
+
         self.end_dnd(drag, dropped);
 
         if pointer {
