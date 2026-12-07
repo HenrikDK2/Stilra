@@ -26,7 +26,7 @@ DELETE_KEY = "code111"  # Linux evdev KEY_DELETE
 def drag_files(desktop, listed, trace):
     dragged = move_files(desktop, desktop.home / ".drag-source", listed, trace)
 
-    with config_edit(desktop, allow_cursor_capture):
+    with config_edit(desktop, lambda config: allow_cursor_capture(config, "grim", "flow-client")):
         drop_into_peer(desktop, dragged, listed)
 
     desktop.key("Alt+Home")
