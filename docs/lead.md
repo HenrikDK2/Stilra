@@ -11,7 +11,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 - Correct mistakes the same turn. Fix the work, amend the rule that missed it, commit and steer affected agents once. Name reusable visual principles in [design language](design-language.md) and cite them in the brief. Keep local preferences scoped.
 - Translate shorthand into surface, starting state, action, visible outcome and check. Use references and prior decisions. Ask when intent is unclear. Decide routine details and record decisions in `docs/decisions/`. Confirm destructive actions.
-- Approval covers the named draft and stage. Rejection triggers revision that turn. Preserve approved details and keep the feature active until explicitly paused or cancelled.
+- Scope approval to the draft and stage. Include its [design handoff](design-language.md#review-evidence) in the implementation brief. Revise rejected details that turn and carry approved details forward until explicitly paused or cancelled.
 - Owner replies cover decisions and shipped outcomes in five short lines maximum. “Missing features” or “do everything” refers to roadmap Missing. Propose extras separately.
 
 ## Review
