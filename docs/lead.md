@@ -54,10 +54,10 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot gallery b4924e1f held for uneven Window and Fullscreen outlines at output edges.
+- Screenshot gallery e3e7a778 held for double gold outlines on fullscreen captures.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
-- Microphone frost-review gallery in private re-review for textured backdrops, clean captures and a scrollable walkthrough.
-- Owner accepts image viewer appearance. Revise standalone opening with Files and remove the centered Open Image button.
+- Microphone frost-review b55b1ca0 passed private review and was presented for owner decision.
+- Owner accepts image viewer appearance. Revise standalone opening with native Files picker mode, caller-supplied type filters and folder navigation. Remove the centered Open Image button.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
