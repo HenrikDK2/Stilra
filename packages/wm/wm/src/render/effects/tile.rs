@@ -196,21 +196,37 @@ impl Entry {
     }
 
     pub fn pixel(&self, x: i32, y: i32) -> Pixel {
-        let offset = self.offset(x, y);
-        let mut out = self.pixels[offset];
-
-        let fraction = y & (self.row_step - 1);
-
-        if fraction != 0 && self.pixels.len() > TILE as usize {
-            let shift = self.row_step.trailing_zeros();
-            let round = self.row_step / 2;
-
-            for (a, b) in out.iter_mut().zip(self.pixels[offset + TILE as usize]) {
-                let delta = (i32::from(b) - i32::from(*a)) * fraction + round;
-                *a = (i32::from(*a) + (delta >> shift)) as u8;
-            }
+        if self.pixels.len() == TILE as usize || self.row_step == 1 {
+            return self.pixels[self.offset(x, y)];
         }
 
-        out
+        let shift = self.row_step.trailing_zeros();
+        let offset = ((y >> shift) * TILE + x) as usize;
+        let first = self.pixels[offset];
+        let fraction = y & (self.row_step - 1);
+
+        if fraction == 0 {
+            return first;
+        }
+
+        let weight = ((fraction * 256) >> shift) as u32;
+
+        interpolate(first, self.pixels[offset + TILE as usize], weight)
     }
+}
+
+/// Mix each byte independently with an exact weight out of 256.
+fn interpolate(first: Pixel, next: Pixel, weight: u32) -> Pixel {
+    const EVEN: u32 = 0x00ff_00ff;
+    const HALF: u32 = 0x0080_0080;
+
+    let first = u32::from_le_bytes(first);
+    let next = u32::from_le_bytes(next);
+    let inverse = 256 - weight;
+
+    // Each weighted sum plus its round bias fits in one 16-bit lane.
+    let even = ((first & EVEN) * inverse + (next & EVEN) * weight + HALF) >> 8;
+    let odd = ((first >> 8) & EVEN) * inverse + ((next >> 8) & EVEN) * weight + HALF;
+
+    ((even & EVEN) | (odd & !EVEN)).to_le_bytes()
 }

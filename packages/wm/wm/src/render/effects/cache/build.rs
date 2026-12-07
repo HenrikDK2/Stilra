@@ -142,7 +142,7 @@ impl Cache {
                 .map(|&surface| {
                     let source = Source::new(surface);
                     let covers = source.covers_filtered(footprint);
-                    (surface, source, covers, RecentTile::default())
+                    (surface, source, covers, RecentTiles::default())
                 })
                 .collect();
             let base = if let Some(((_, _, true, _), covered)) = layers.split_last()
@@ -252,20 +252,22 @@ fn dependency_bounds<'a>(
     input
 }
 
-/// Reuse the most recent lower tile while walking adjacent taps.
+/// Neighboring filter taps can straddle a lower tile boundary in both axes.
 #[derive(Default)]
-struct RecentTile {
-    coords: (i32, i32),
-    entry: Option<SampledTile>,
+struct RecentTiles {
+    entries: [Option<((i32, i32), SampledTile)>; 4],
 }
 
-impl RecentTile {
+impl RecentTiles {
     fn get(&mut self, coords: (i32, i32), build: impl FnOnce() -> SampledTile) -> &SampledTile {
-        if self.coords != coords {
-            self.coords = coords;
-            self.entry = None;
+        let column = (coords.0 / TILE) & 1;
+        let row = (coords.1 / TILE) & 1;
+        let entry = &mut self.entries[(2 * row + column) as usize];
+
+        if entry.as_ref().is_some_and(|(key, _)| *key != coords) {
+            *entry = None;
         }
 
-        self.entry.get_or_insert_with(build)
+        &entry.get_or_insert_with(|| (coords, build())).1
     }
 }

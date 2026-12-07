@@ -155,16 +155,22 @@ impl Grid {
             grid.extend_from_slice(&horizontal);
             grid.extend_from_slice(&horizontal);
         } else {
-            grid.resize(cols * height as usize, [0.0; 3]);
+            let (first, rest) = kernel.split_first().unwrap();
 
-            for (row_index, row) in grid.chunks_exact_mut(cols).enumerate() {
-                for (offset, weight) in kernel.iter().enumerate() {
-                    let start = (row_index + offset) * cols;
+            for row_index in 0..height as usize {
+                let start = row_index * cols;
+                grid.extend(
+                    horizontal[start..start + cols]
+                        .iter()
+                        .map(|sample| [sample[0] * first, sample[1] * first, sample[2] * first]),
+                );
+                let row = grid[start..start + cols].as_flattened_mut();
+
+                for (offset, weight) in rest.iter().enumerate() {
+                    let start = (row_index + offset + 1) * cols;
                     let source = &horizontal[start..start + cols];
 
-                    for (result, sample) in
-                        row.as_flattened_mut().iter_mut().zip(source.as_flattened())
-                    {
+                    for (result, sample) in row.iter_mut().zip(source.as_flattened()) {
                         *result += sample * weight;
                     }
                 }
