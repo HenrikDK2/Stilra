@@ -241,8 +241,10 @@ def exercise(desktop, connection, baseline):
     owner = register.header.fields[HeaderFields.sender]
     agent = DBusAddress("/org/freedesktop/NetworkManager/SecretAgent", owner, AGENT)
 
-    movable_vpn(desktop, connection, agent)
-    desktop.golden(CENTER, baseline, tolerance=2)
+    if not desktop.shot:
+        movable_vpn(desktop, connection, agent)
+        desktop.golden(CENTER, baseline, tolerance=2)
+
     before = desktop.until_frame(lambda _: True)
     vpn_form(desktop, connection, agent, before)
 
