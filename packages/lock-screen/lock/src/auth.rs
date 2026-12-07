@@ -40,7 +40,7 @@ pub struct Auth {
 impl Auth {
     /// The current user and the first helper found; `LOCK_USER` and `LOCK_HELPER` override both.
     pub fn from_env() -> Self {
-        let helper = std::env::var_os("LOCK_HELPER")
+        let helper = stilra_os::fixture_var("LOCK_HELPER")
             .map(PathBuf::from)
             .or_else(|| {
                 HELPER_PATHS
@@ -76,6 +76,10 @@ impl Auth {
 }
 
 fn run_helper(helper: Option<PathBuf>, user: &str, password: String) -> Verdict {
+    if user.is_empty() || password.contains('\0') {
+        return Verdict::Denied;
+    }
+
     let Some(helper) = helper else {
         return Verdict::Unavailable("unix_chkpwd not found".into());
     };
@@ -106,10 +110,23 @@ fn run_helper(helper: Option<PathBuf>, user: &str, password: String) -> Verdict 
     }
 }
 
-/// The login name: `LOCK_USER`, else `USER`, else `LOGNAME`.
+/// Resolve the caller's UID through the system account database.
 fn user_name() -> String {
-    ["LOCK_USER", "USER", "LOGNAME"]
-        .iter()
-        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+    let fixture = stilra_os::fixture_var("LOCK_USER").or_else(|| stilra_os::fixture_var("USER"));
+
+    if let Some(user) = fixture {
+        return user.into_string().unwrap_or_default();
+    }
+
+    ["/usr/bin/id", "/run/current-system/sw/bin/id", "/bin/id"]
+        .into_iter()
+        .find_map(|path| {
+            let output = Command::new(path).arg("-un").env_clear().output().ok()?;
+            output
+                .status
+                .success()
+                .then(|| String::from_utf8(output.stdout).ok())?
+        })
+        .map(|name| name.trim_end().to_owned())
         .unwrap_or_default()
 }

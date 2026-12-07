@@ -24,7 +24,7 @@ pub struct Helper {
 
 impl Helper {
     pub fn start(user: &str, cookie: &str, signals: &SignalWatch) -> io::Result<Self> {
-        let path = env::var_os("STILRA_POLKIT_HELPER")
+        let path = stilra_os::fixture_var("STILRA_POLKIT_HELPER")
             .map(PathBuf::from)
             .or_else(|| {
                 [

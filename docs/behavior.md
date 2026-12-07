@@ -657,6 +657,8 @@ Component `lock` (package `lock`, optional; absent binary: `Mod+L` shows the pro
 
 Password text follows the compositor's XKB keymap and active group.
 
+The locker derives the login name from the process UID through the system account database. Lock user and helper overrides require the headless harness marker.
+
 - `lock`: takes the lock, shows blurred wallpaper (`LOCK_WALLPAPER`, else the `wallpaper { path }` image or first file of its directory; solid dark fill without), clock, date, avatar (`~/.face`, AccountsService icon, else initial) and name (GECOS), inset password field shared with the greeter: one dot per character, Caps Lock hint below, danger ring plus shake after a wrong password. Enter checks, Backspace/Escape edit. Exit 0 after unlock. Stdout lines for supervisors: `locked`, `drawn` (first frame sent and acknowledged), `denied`.
 - Auth without libpam: runs the setuid helper `unix_chkpwd <user> nonull` (first of `/run/wrappers/bin`, `/usr/bin`, `/usr/sbin`, `/sbin`, `/bin`), password plus NUL on stdin, exit 0 grants. Requirement: the helper installed setuid root (PAM packages ship it; NixOS: `security.wrappers.unix_chkpwd` or a PAM service). Missing helper: the field says so, the session stays locked. Test hooks: `LOCK_HELPER` (fake helper), `LOCK_USER`.
 - Fingerprint verification through fprintd runs alongside the password field when the user's default reader is available. The lock claims the reader, starts verification for any enrolled finger, retries failed matches and releases the reader when it exits. An unavailable reader leaves password entry available.
@@ -670,7 +672,7 @@ Only the distribution helper verifies credentials. Failed authentication starts 
 
 Install the `polkit` or `desktop` package or set `programs.stilra.components.polkit = true;` in the NixOS or Home Manager module. Enable `security.polkit.enable = true;` on NixOS. Other distributions need polkit, logind and the distribution-provided setuid helper. On other compositors, start `stilra-polkit` with the graphical session and terminate it on logout. Run a single session authentication agent. A registration conflict emits one diagnostic.
 
-Helper lookup checks `/run/wrappers/bin` before distribution libexec paths. `STILRA_POLKIT_HELPER` overrides the path. Helpers read the cookie on stdin. `STILRA_POLKIT_COOKIE_MODE=argv` supports older helpers and exposes the cookie in the process argument list.
+Helper lookup checks `/run/wrappers/bin` before distribution libexec paths. The headless harness can set `STILRA_POLKIT_HELPER` when its system fixture marker is present. Helpers read the cookie on stdin. `STILRA_POLKIT_COOKIE_MODE=argv` supports older helpers and exposes the cookie in the process argument list.
 
 ## NetworkManager secret agent
 
