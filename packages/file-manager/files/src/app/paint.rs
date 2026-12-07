@@ -205,16 +205,6 @@ impl App {
         !self.damage.is_empty() || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true })
     }
 
-    pub(super) fn navigation_buttons(&self) -> [bool; 3] {
-        let history = &self.navigation.history;
-
-        [
-            history.back().is_some(),
-            history.forward().is_some(),
-            history.path().parent().is_some(),
-        ]
-    }
-
     fn pathbar_sample(&mut self, now: u64) -> u64 {
         let animated = self.settings.animations == super::theme::Animations::On;
         self.pathbar.needs_frame = animated && self.pathbar.moving(now);

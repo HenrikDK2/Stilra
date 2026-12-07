@@ -1,19 +1,90 @@
 use stilra_app::{
     ui::{
-        Rect, ViewportGrid,
+        IconKind, Rect, ViewportGrid,
         widgets::{ColumnLayout, GridView, ListColumns},
     },
     wl::Size,
 };
 
-use super::grid::Grid;
 use super::list::{DEFAULT_DETAILS_WIDTHS, MIN_DETAILS_WIDTHS};
+use super::{App, grid::Grid};
 use stilra_desktop::file_picker::Mode;
 
 const HEADER: i32 = 52;
 const COLUMNS: i32 = 32;
 const FOOTER: i32 = 30;
 const COLUMN_GAP: i32 = 28;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum HeaderButton {
+    Back,
+    Forward,
+    Up,
+    Search,
+    Minimize,
+    Close,
+}
+
+impl HeaderButton {
+    pub const ALL: [Self; 6] = [
+        Self::Back,
+        Self::Forward,
+        Self::Up,
+        Self::Search,
+        Self::Minimize,
+        Self::Close,
+    ];
+
+    pub fn icon(self) -> IconKind {
+        match self {
+            Self::Back => IconKind::ChevronLeft,
+            Self::Forward => IconKind::ChevronRight,
+            Self::Up => IconKind::ChevronUp,
+            Self::Search => IconKind::Search,
+            Self::Minimize => IconKind::Minus,
+            Self::Close => IconKind::Close,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct NavigationButtons {
+    back: bool,
+    forward: bool,
+    up: bool,
+}
+
+impl NavigationButtons {
+    pub fn enabled(&self, button: HeaderButton) -> bool {
+        match button {
+            HeaderButton::Back => self.back,
+            HeaderButton::Forward => self.forward,
+            HeaderButton::Up => self.up,
+            HeaderButton::Search | HeaderButton::Minimize | HeaderButton::Close => true,
+        }
+    }
+}
+
+impl App {
+    pub(super) fn header_button_enabled(&self, button: HeaderButton) -> bool {
+        let history = &self.navigation.history;
+
+        match button {
+            HeaderButton::Back => history.back().is_some(),
+            HeaderButton::Forward => history.forward().is_some(),
+            HeaderButton::Up => history.path().parent().is_some(),
+            HeaderButton::Search | HeaderButton::Minimize | HeaderButton::Close => true,
+        }
+    }
+
+    pub(super) fn navigation_buttons(&self) -> NavigationButtons {
+        NavigationButtons {
+            back: self.header_button_enabled(HeaderButton::Back),
+            forward: self.header_button_enabled(HeaderButton::Forward),
+            up: self.header_button_enabled(HeaderButton::Up),
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Layout {
@@ -76,13 +147,23 @@ impl Layout {
         }
     }
 
-    pub fn header_button(self, index: usize) -> Rect {
-        let x = match index {
-            0..=2 => 10 + 36 * index as i32,
-            _ => self.full.right() - 114 + 36 * (index - 3) as i32,
+    pub fn header_button(self, button: HeaderButton) -> Rect {
+        let x = match button {
+            HeaderButton::Back => 10,
+            HeaderButton::Forward => 46,
+            HeaderButton::Up => 82,
+            HeaderButton::Search => self.full.right() - 114,
+            HeaderButton::Minimize => self.full.right() - 78,
+            HeaderButton::Close => self.full.right() - 42,
         };
 
         Rect::new(x, 10, 32, 32)
+    }
+
+    pub fn header_button_at(self, x: i32, y: i32) -> Option<HeaderButton> {
+        HeaderButton::ALL
+            .into_iter()
+            .find(|&button| self.header_button(button).contains(x, y))
     }
 
     pub fn view_toggle(self) -> Rect {

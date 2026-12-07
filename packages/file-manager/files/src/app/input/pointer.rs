@@ -2,7 +2,8 @@ use stilra_app::wl::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, PointerEvent};
 use stilra_sys::time::monotonic_ns;
 
 use super::super::{
-    App, bindings::Action, grid::Zoom, menu::MenuKind, navigation::Direction, paint::ScrollPaint,
+    App, bindings::Action, grid::Zoom, layout::HeaderButton, menu::MenuKind, navigation::Direction,
+    paint::ScrollPaint,
 };
 
 const DOUBLE_CLICK_NS: u64 = 400_000_000;
@@ -282,19 +283,19 @@ impl App {
             return;
         }
 
-        let button = (0..6).find(|&index| self.layout.header_button(index).contains(x, y));
+        let button = self.layout.header_button_at(x, y);
 
-        if button.is_some_and(|index| !self.header_button_enabled(index)) {
+        if button.is_some_and(|button| !self.header_button_enabled(button)) {
             return;
         }
 
         match button {
-            Some(0) => self.relative_navigation(Direction::Back),
-            Some(1) => self.relative_navigation(Direction::Forward),
-            Some(2) => self.relative_navigation(Direction::Visit),
-            Some(3) => self.perform(Action::Filter),
-            Some(4) => self.window.role.toplevel().set_minimized(),
-            Some(5) => self.window.closed = true,
+            Some(HeaderButton::Back) => self.relative_navigation(Direction::Back),
+            Some(HeaderButton::Forward) => self.relative_navigation(Direction::Forward),
+            Some(HeaderButton::Up) => self.relative_navigation(Direction::Visit),
+            Some(HeaderButton::Search) => self.perform(Action::Filter),
+            Some(HeaderButton::Minimize) => self.window.role.toplevel().set_minimized(),
+            Some(HeaderButton::Close) => self.window.closed = true,
             _ if self.layout.path.contains(x, y) => self.perform(Action::EditPath),
             _ => {
                 let now = monotonic_ns();

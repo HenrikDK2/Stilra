@@ -24,6 +24,11 @@ pub(super) enum Target {
     Replace(usize),
 }
 
+pub(super) enum PointerTarget {
+    Outside,
+    Captured(Option<Target>),
+}
+
 pub(super) struct Picker {
     request: PickerRequest,
     mime: Option<MimeGlobs>,

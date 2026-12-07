@@ -9,11 +9,16 @@ use stilra_app::{
 
 use stilra_sys::time::monotonic_ns;
 
-use crate::app::{App, layout::Layout, picker, theme::Animations};
+use crate::app::{
+    App,
+    layout::{HeaderButton, Layout, NavigationButtons},
+    picker,
+    theme::Animations,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
-    Header(usize),
+    Header(HeaderButton),
     Picker(picker::Target),
     Operation(crate::app::ops_ui::Target),
     Flash(crate::app::flash::TargetHit),
@@ -69,38 +74,27 @@ impl HeaderFeedback {
                 .moving(now, |key| matches!(key, Action::Sidebar(_)));
         let sample = if animate { now } else { u64::MAX };
 
-        std::array::from_fn(|index| self.tint.amount(Action::Header(index), sample))
+        HeaderButton::ALL.map(|button| self.tint.amount(Action::Header(button), sample))
     }
 }
 
 pub(in crate::app) fn paint_header(
     brush: &mut Brush,
     layout: Layout,
-    (available, tints): ([bool; 3], [f32; 6]),
+    (available, tints): (NavigationButtons, [f32; 6]),
     view_tints: [f32; 2],
     view_toggle: &mut Segmented<[IconKind; 2]>,
     now: u64,
 ) {
-    let icons = [
-        IconKind::ChevronLeft,
-        IconKind::ChevronRight,
-        IconKind::ChevronUp,
-        IconKind::Search,
-        IconKind::Minus,
-        IconKind::Close,
-    ];
-
-    for (index, icon) in icons.into_iter().enumerate() {
-        let area = layout.header_button(index);
-
+    for (button, tint) in HeaderButton::ALL.into_iter().zip(tints) {
         let state = State {
-            disabled: !available.get(index).copied().unwrap_or(true),
+            disabled: !available.enabled(button),
             ..State::default()
         };
 
-        Button::icon(area, icon, 0)
+        Button::icon(layout.header_button(button), button.icon(), 0)
             .radius(7)
-            .pointer_tint(tints[index])
+            .pointer_tint(tint)
             .paint(brush, state);
     }
 
@@ -179,17 +173,13 @@ impl App {
         move |key| tint.amount(Action::Picker(key), sample)
     }
 
-    pub(in crate::app) fn header_paint_state(&mut self, now: u64) -> ([bool; 3], [f32; 6]) {
+    pub(in crate::app) fn header_paint_state(&mut self, now: u64) -> (NavigationButtons, [f32; 6]) {
         (
             self.navigation_buttons(),
             self.input
                 .header_feedback
                 .tints(now, self.settings.animations),
         )
-    }
-
-    pub(in crate::app) fn header_button_enabled(&self, index: usize) -> bool {
-        index >= 3 || self.navigation_buttons()[index]
     }
 
     pub(in crate::app) fn refresh_main_feedback(&mut self) {
@@ -305,14 +295,14 @@ impl App {
             return PointerHit::None;
         }
 
-        if let Some(target) = self.picker_pointer_target(x, y) {
+        if let picker::PointerTarget::Captured(target) = self.picker_pointer_target(x, y) {
             return target.map_or(PointerHit::None, |key| {
                 PointerHit::Action(Action::Picker(key))
             });
         }
 
-        let header = (0..6).find(|&index| {
-            self.layout.header_button(index).contains(x, y) && self.header_button_enabled(index)
+        let header = HeaderButton::ALL.into_iter().find(|&button| {
+            self.layout.header_button(button).contains(x, y) && self.header_button_enabled(button)
         });
 
         header
