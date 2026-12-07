@@ -1,8 +1,7 @@
 # Trusted project overrides. Codex loads AGENTS.md at startup.
 # The host chooses approval and sandbox policy for each worktree.
-# Compact long sessions before they reach the 200k agent cap, and clip huge
-# tool results; agents redirect long logs to /tmp and grep them instead.
-model_auto_compact_token_limit = 120000
+# Match the agent handoff threshold in AGENTS.md.
+model_auto_compact_token_limit = 200000
 tool_output_token_limit = 6000
 
 # Paseo handles worker orchestration for this project.
