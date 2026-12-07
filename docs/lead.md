@@ -16,7 +16,8 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Review
 
-- Keep one ordered review queue in runtime coordination. Update it before replying. Replacements restart review.
+- For an owner-requested session audit, personally reconcile the assignment roster with active and archived transcripts, including successor agents. For each requested session, trace a consequential decision to its evidence and outcome. Cite the turn or time window and identify work to change or preserve. For token findings, distinguish recorded usage from estimated savings. Check coverage against the roster and disclose missing transcripts before summarizing.
+- Keep one ordered review queue in runtime coordination and update it before replying. Replacements restart review.
 - After author and independent review, personally inspect the exact artifact in a private Paseo session attached to its originating workspace. Changing shell directory still exposes tool results here. Never relay a reviewer’s verdict. Hold if firsthand private inspection is unavailable.
 - Use the owner’s viewer. Inspect the whole flow at normal size against the brief, owner reference and nearest shipped surface. Exercise each named interaction on its own surface. Inspect every state individually at native size and 2×. Check action hierarchy, transitions, control widths, insets, focus clearance, popover triggers and complete readings at typical, mixed and maximum values. Verify native process ownership on installed and standalone paths.
 - Return unreadable states, rejected surfaces and inconsistencies privately. Reinspect the complete revision. Match the artifact hash to the version you inspected before presentation.
