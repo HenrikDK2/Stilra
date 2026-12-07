@@ -59,6 +59,8 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 ## Workflow
 
+- Every profiling agent may independently drive real apps in a private headless sandbox with WM_PROFILE to discover and investigate slow interactions.
+- Vary workload, scale and renderer. Coordinate slots and edits. Verify fixes on the original interaction.
 - Run feature smoke rows and the checklist. Optimize on a fixed SHA. Remeasure after rebase when measured paths change.
 - Record wins, rejects and paired noise. Exhaust actionable component costs, then claim the next ranked unowned area.
 - Size separate; +16 KB pre-approved.

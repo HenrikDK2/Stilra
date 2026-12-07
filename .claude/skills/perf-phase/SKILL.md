@@ -5,6 +5,7 @@ description: Rank compositor costs, optimize each area and verify gains against 
 
 # Performance phase
 
+Every area owner can independently explore real interactions in a private sandbox. Follow the [profiling workflow](../../../docs/performance.md#workflow) from discovery through verification.
 Use [performance rules](../../../docs/performance.md), [benchmarks](../../../docs/benchmarks/README.md), Stage 2 in [roadmap](../../../docs/roadmap.md) and [lead workflow](../../../docs/lead.md).
 
 1. Rank game/input latency, missed frames at both sizes, peer losses, then CPU, RAM and wakes. Refresh stale cost rankings. Prioritize VM correctness while listed in Next.
