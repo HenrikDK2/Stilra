@@ -58,7 +58,7 @@ Update per merge wave; current only.
 - Screenshot gallery 6efa43e5 approved except destination dialog. Use native Files for destination selection.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Merged approved microphone HUD b97919b84 with confirmed mute state.
-- Owner accepts viewer appearance. Picker confirmation label in revision: use Select File when choosing a file for another app.
+- Owner accepts viewer appearance. Picker 9476b2fb and gallery 1625b565 in private review for the Select File confirmation.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
