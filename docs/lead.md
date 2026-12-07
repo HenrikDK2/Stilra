@@ -46,7 +46,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Run one combined verification after merges. Route failures to their owners. Docs-only changes use `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. Fold reusable feedback into the named principles.
+- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. For an added status reading, compare its grouping, type and spacing directly with a shipped status control on that surface. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. Fold reusable feedback into the named principles.
 
 ## State
 
@@ -54,8 +54,8 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
-- Presented, awaiting owner decision: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v2/index.html`.
-- Queued after CPU/RAM: screenshot modes and annotation toolbar, `/tmp/stilra-shot/screenshot-unified-storyboard.html`.
+- Rejected, agent revising: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v2/index.html`.
+- Presented, awaiting owner decision: screenshot modes and annotation toolbar, `/tmp/stilra-shot/screenshot-unified-storyboard.html`.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
