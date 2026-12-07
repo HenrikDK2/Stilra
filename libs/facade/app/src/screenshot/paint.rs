@@ -1,5 +1,7 @@
 use stilra_ui::{
-    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit, text::Style, widgets::Menu,
+    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit,
+    text::Style,
+    widgets::{Badge, Menu},
 };
 
 use stilra_wlclient::{SurfaceDamage, still::Still};
@@ -254,8 +256,11 @@ impl Model<'_> {
         if let Some(notice) = self.notice {
             let width = bounds.width.min(430);
             let area = Rect::new((bounds.width - width) / 2, 48, width, 28);
-            brush.popover(area, 7, true);
-            brush.label(notice, Style::new(13, 600), area, brush.theme.text1);
+            Badge::new(area, notice)
+                .glass()
+                .radius(7)
+                .style(Style::new(13, 600))
+                .paint(brush);
         }
     }
 }
@@ -280,8 +285,11 @@ fn readout(
         width.min(bounds.width),
         24,
     );
-    brush.popover(rect, 5, true);
-    brush.label(&label, Style::mono(12), rect, brush.theme.text1);
+    Badge::new(rect, &label)
+        .glass()
+        .radius(5)
+        .style(Style::mono(12))
+        .paint(brush);
 }
 
 fn handles(brush: &mut stilra_ui::Brush<'_, '_>, rect: Rect) {

@@ -104,6 +104,7 @@ libs/                shared libraries
       src/text/label.rs  shaped label coverage, ink bounds and buffer-pixel drawing
       src/widgets/breadcrumb/layout.rs  breadcrumb content measurements and middle collapse
       src/widgets/  themed controls, including text fields, tooltips, list choices, drag feedback, file removal menu rows and window previews
+      src/widgets/badge.rs  themed status labels, readouts, counts and fallback initials
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/menu/popup/item.rs  context menu item and icon types
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls

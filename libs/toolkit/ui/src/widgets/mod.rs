@@ -19,6 +19,7 @@
 //! Toggle::new(Rect::new(8, 56, 36, 20), true).paint(&mut brush, State::default());
 //! ```
 
+mod badge;
 mod breadcrumb;
 mod brush;
 mod button;
@@ -53,6 +54,7 @@ mod views;
 #[cfg(feature = "icons")]
 mod window_previews;
 
+pub use badge::Badge;
 pub use breadcrumb::{Breadcrumb, Crumb};
 pub use brush::{Brush, Widgets};
 pub use button::{BUTTON, Button, Kind};

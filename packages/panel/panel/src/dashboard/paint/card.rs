@@ -140,7 +140,7 @@ impl Painter<'_> {
                 cell,
                 app,
                 &mut content.icons,
-                &mut content.text,
+                (&mut content.text, theme),
                 theme.text2,
             );
         }

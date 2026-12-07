@@ -229,7 +229,7 @@ impl<'a> Painter<'a> {
                     rect.offset(0, glow.as_ref().map_or(0, |glow| glow.icon_y())),
                 ),
                 (&mut content.icons, &mut content.text),
-                colors.icon,
+                (theme, colors.icon),
                 launching.map(|(launches, _)| launches),
             );
 

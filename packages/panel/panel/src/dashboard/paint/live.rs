@@ -1,7 +1,11 @@
 use super::{Kind, Painter, Rect, Style, Widget};
 use crate::live::{Popover, Tone};
 use stilra_color::Rgba;
-use stilra_ui::{Text, Theme, interact::Interact, widgets::Button};
+use stilra_ui::{
+    Text, Theme,
+    interact::Interact,
+    widgets::{Badge, Button},
+};
 
 impl Painter<'_> {
     /// LIVE chip: recording dot, "LIVE", session count badge, ring while the popover is open.
@@ -27,9 +31,9 @@ impl Painter<'_> {
 
         let size = 15;
         let badge = Rect::new(rect.x + rect.width - size - 3, rect.y + 2, size, size);
-        self.round(badge, size / 2, theme.badge, 0);
-        self.ui
-            .label(text, &count.to_string(), Style::Date, badge, theme.ink);
+        Badge::new(badge, &count.to_string())
+            .style(Style::Date)
+            .paint(&mut self.brush(text, theme));
 
         if open {
             self.round(rect, 16, theme.on_rec, 1);
