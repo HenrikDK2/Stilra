@@ -114,8 +114,17 @@ def capture_removable(desktop, row, images, listed, trace):
             mount_row = (170, controls_y)
             unmount = (eject_x - round(24 * 1.15), controls_y)
             hover_action(desktop, mount_row)
+
+            # The unmount button exists only once UDisks reports the mount point, which can land
+            # after the navigation. Hovering earlier finds blank sidebar and a stale cursor.
+            slot = (unmount[0] - 6, unmount[1] - 6, 12, 12)
+            bare = desktop.until_frame(lambda _: True).crop(*slot)
             click(desktop, *mount_row)
             listed(mount)
+
+            with deadline("Mounted drive did not show its unmount button"):
+                desktop.until_frame(lambda shot: shot.crop(*slot).max_difference(bare) > 3)
+
             hover_action(desktop, (eject_x, controls_y))
             hover_action(desktop, unmount)
             click(desktop, *unmount)
