@@ -250,6 +250,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 
 ## Docs
 
+- [Whole desktop reuse audit](research/2026-12-07-whole-de-reuse-audit.md)
 - [Desktop security review](research/2026-12-07-desktop-security.md)
 
 - [Desktop journey coverage](journey.md)
