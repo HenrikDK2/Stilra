@@ -3,6 +3,7 @@
 use super::Mapping;
 use crate::syscall::IoVec;
 
+use std::io;
 use std::os::fd::{AsFd, AsRawFd};
 
 unsafe extern "C" {
@@ -76,13 +77,53 @@ pub(super) unsafe fn copy_vectors(source: &[IoVec], target: &[IoVec], total: usi
 /// `RWF_NOWAIT` from `<linux/fs.h>`: fail instead of waiting for uncached data.
 const RWF_NOWAIT: i32 = 0x0000_0008;
 
-/// Most source rows gathered into one kernel call.
-const ROWS_PER_BATCH: usize = 64;
+/// Keep all three destination slices per row below Linux's 1024-vector limit.
+const ROWS_PER_BATCH: usize = 256;
 
 /// Destination slices per row, as yielded by the row iterator.
 const SLICES_PER_ROW: usize = 3;
 
 impl Mapping {
+    /// Copy packed source bytes into contiguous destination bands in source order.
+    pub fn copy_packed_bands(
+        &self,
+        fd: impl AsFd,
+        offset: usize,
+        bands: [&mut [u8]; SLICES_PER_ROW],
+    ) -> bool {
+        let total = bands.iter().map(|band| band.len()).sum::<usize>();
+
+        if offset.checked_add(total).is_none_or(|end| end > self.len) {
+            return false;
+        }
+
+        if total == 0 {
+            return true;
+        }
+
+        let target = bands.map(|band| IoVec {
+            ptr: band.as_mut_ptr().cast(),
+            len: band.len(),
+        });
+        let source = IoVec {
+            ptr: (self.base + offset) as *mut _,
+            len: total,
+        };
+
+        // SAFETY: the source is checked against the mapping. The vectors write only to
+        // live, disjoint slices exclusively borrowed through this synchronous copy.
+        unsafe {
+            preadv2(
+                fd.as_fd().as_raw_fd(),
+                target.as_ptr(),
+                target.len() as i32,
+                offset as i64,
+                RWF_NOWAIT,
+            ) == total as isize
+                || copy_vectors(&[source], &target, total)
+        }
+    }
+
     /// Scatter packed rows into the output and the shadow, preserving clipped margins.
     ///
     /// Each row of `width` bytes starts `stride` bytes after the previous one,
@@ -99,6 +140,8 @@ impl Mapping {
     ) -> bool {
         let mut targets = [IoVec::default(); ROWS_PER_BATCH * SLICES_PER_ROW];
         let mut sources = [IoVec::default(); ROWS_PER_BATCH];
+        let packed = stride == width;
+        let mut try_cached = packed;
 
         loop {
             // Gather up to one batch of rows into source and target vectors.
@@ -131,10 +174,13 @@ impl Mapping {
                     return false;
                 }
 
-                *source = IoVec {
-                    ptr: (self.base + offset) as *mut _,
-                    len,
-                };
+                if !packed {
+                    *source = IoVec {
+                        ptr: (self.base + offset) as *mut _,
+                        len,
+                    };
+                }
+
                 offset = offset.saturating_add(stride);
                 source_count += 1;
             }
@@ -145,7 +191,7 @@ impl Mapping {
 
             let total = width * source_count;
 
-            if stride == width {
+            if try_cached {
                 // SAFETY: the kernel writes only to the live, exclusively borrowed
                 // slices. RWF_NOWAIT reads cached file data without waiting for storage.
                 let copied = unsafe {
@@ -162,8 +208,16 @@ impl Mapping {
                     continue;
                 }
 
-                // Packed rows are one contiguous source span.
-                sources[0].len = total;
+                if copied < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Unsupported {
+                    try_cached = false;
+                }
+            }
+
+            if packed {
+                sources[0] = IoVec {
+                    ptr: (self.base + start) as *mut _,
+                    len: total,
+                };
                 source_count = 1;
             }
 

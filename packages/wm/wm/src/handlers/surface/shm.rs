@@ -119,6 +119,13 @@ impl Buffer {
         shadow: &mut [u8],
     ) -> bool {
         let source = self.offset + damage.y as usize * self.stride + damage.x as usize * 4;
+
+        if self.stride == damage.w as usize * 4
+            && let Some(bands) = image.packed_destinations(damage, frame, output_width, shadow)
+        {
+            return self.map.copy_packed_bands(&self.file, source, bands);
+        }
+
         let rows = image.destinations(damage, frame, output_width, shadow);
         self.map
             .scatter_rows(&self.file, source, self.stride, damage.w as usize * 4, rows)

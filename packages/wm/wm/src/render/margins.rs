@@ -43,6 +43,51 @@ impl FrameImage {
         *pixels = dense;
     }
 
+    /// Full-width source rows can be copied into runs above, inside and below the frame.
+    pub(crate) fn packed_destinations<'a>(
+        self,
+        damage: Rect,
+        frame: &'a mut [u8],
+        output_width: i32,
+        shadow: &'a mut [u8],
+    ) -> Option<[&'a mut [u8]; 3]> {
+        let local = self.local();
+
+        if damage.x != 0
+            || local.x != 0
+            || damage.w != output_width
+            || damage.w != self.buffer.w
+            || damage.w != local.w
+        {
+            return None;
+        }
+
+        let stride = damage.w as usize * 4;
+        let above = (local.y - damage.y).clamp(0, damage.h);
+        let below = (damage.y + damage.h - local.y - local.h).clamp(0, damage.h - above);
+        let visible = damage.h - above - below;
+        let packed = shadow.len() == self.margin_bytes();
+
+        let omitted = if packed {
+            (damage.y - local.y).clamp(0, local.h)
+        } else {
+            0
+        };
+        let preserved = if packed { 0 } else { visible as usize * stride };
+        let start = (damage.y - omitted) as usize * stride;
+        let (prefix, rest) = shadow[start..].split_at_mut(above as usize * stride);
+        let suffix = &mut rest[preserved..preserved + below as usize * stride];
+
+        let middle = if visible == 0 {
+            &mut [][..]
+        } else {
+            let start = (self.buffer.y + damage.y + above) as usize * stride;
+            &mut frame[start..start + visible as usize * stride]
+        };
+
+        Some([prefix, middle, suffix])
+    }
+
     /// Destinations follow source byte order, including both sides of each visible span.
     pub(crate) fn destinations<'a>(
         self,
@@ -97,5 +142,56 @@ impl FrameImage {
             };
             [prefix, destination, suffix]
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write_rows<'a>(rows: impl Iterator<Item = [&'a mut [u8]; 3]>) {
+        for (index, byte) in rows.flatten().flatten().enumerate() {
+            *byte = index as u8;
+        }
+    }
+
+    #[test]
+    fn packed_bands_preserve_the_same_bytes_as_row_scatter() {
+        let output = Rect::new(0, 0, 4, 5);
+
+        for y in -6..5 {
+            let buffer = Rect::new(0, y, 4, 7);
+            let image = FrameImage {
+                id: 1,
+                buffer,
+                visible: buffer.clip(output),
+            };
+
+            for shadow_len in [image.margin_bytes(), 4 * 7 * 4] {
+                for start in 0..buffer.h {
+                    for end in start + 1..=buffer.h {
+                        let damage = Rect::new(0, start, 4, end - start);
+                        let mut frame = [255; 4 * 5 * 4];
+                        let mut shadow = vec![255; shadow_len];
+                        let mut reference_frame = frame;
+                        let mut reference_shadow = shadow.clone();
+
+                        write_rows(image.destinations(
+                            damage,
+                            &mut reference_frame,
+                            output.w,
+                            &mut reference_shadow,
+                        ));
+                        let bands = image
+                            .packed_destinations(damage, &mut frame, output.w, &mut shadow)
+                            .unwrap();
+                        write_rows(std::iter::once(bands));
+
+                        assert_eq!(frame, reference_frame);
+                        assert_eq!(shadow, reference_shadow);
+                    }
+                }
+            }
+        }
     }
 }
