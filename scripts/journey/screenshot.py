@@ -269,6 +269,11 @@ def exercise_editor(desktop):
             check_button_feedback(desktop, rail_point(622, y), (100, 150))
 
         rail_click(desktop, 622, 426)
+        desktop.pointer("move 100 150")
+
+        with deadline("the screenshot delay choices did not close"):
+            desktop.golden(delay_menu, closed, tolerance=4)
+
         delay_value = (*rail_point(598, 368), 50, 20)
         desktop.region(delay_value, lambda frame: max(frame.crop(0, 0, 40, 20).data) > 125)
         cursor = (*rail_point(602, 397), 40, 22)
