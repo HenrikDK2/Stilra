@@ -53,8 +53,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
-- Dashboard resources v7 privately reviewed and presented for owner decision: `/tmp/stilra-panel-resource-review-v7/gallery.html`.
-- Queued for private lead validation: screenshot composed walkthrough, `/tmp/stilra-shot/screenshot-composed-walkthrough.html`. Inspect Region focus padding and selected-region Options.
+- Approved for implementation: dashboard resources v7, battery, CPU and RAM.
+- Screenshot composed walkthrough held for revision: remove duplicate Region tooltip on labeled modes.
 - Shift+Tab built at 99ef47c7d; final recording requested for private review and owner sign-off before merge.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
