@@ -117,6 +117,7 @@ pub struct Model {
     pub tab: Tab,
     pub choice: Option<Choice>,
     pub zone: Zone,
+    pub navigation: super::ui::input::Navigation,
     /// Keyboard focus inside the source grid.
     pub focus: usize,
     pub filter: stilra_ui::TextEdit,
@@ -141,6 +142,7 @@ impl Model {
             context,
             choice: None,
             zone: Zone::Grid,
+            navigation: super::ui::input::Navigation::Pointer,
             focus: 0,
             filter: stilra_ui::TextEdit::default(),
             filtering: false,

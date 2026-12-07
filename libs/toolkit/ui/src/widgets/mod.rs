@@ -86,6 +86,7 @@ pub use form::{ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixF
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use picker::PickerList;
+pub use preview_tile::PreviewTile;
 pub use pulse_glow::PulseGlow;
 pub use row::Row;
 pub use section_list::SectionList;
@@ -104,4 +105,3 @@ pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListV
 #[cfg(feature = "icons")]
 pub use window_previews::WindowPreviews;
 pub use workspace_preview::WorkspacePreview;
-pub use preview_tile::PreviewTile;

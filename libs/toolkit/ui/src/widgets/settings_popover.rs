@@ -10,6 +10,7 @@ use crate::{IconKind, Rect, interact::State, text::Style};
 #[derive(Clone, Copy)]
 pub struct SettingsPopover {
     area: Rect,
+    label_inset: i32,
 }
 
 impl SettingsPopover {
@@ -39,7 +40,14 @@ impl SettingsPopover {
 
         Self {
             area: Rect::new(x, y, width, height),
+            label_inset: Self::PAD + 14,
         }
+    }
+
+    /// Align row labels with content inset by the same amount from the trigger edge.
+    pub fn label_inset(mut self, inset: i32) -> Self {
+        self.label_inset = inset.max(4);
+        self
     }
 
     pub fn area(self) -> Rect {
@@ -47,10 +55,11 @@ impl SettingsPopover {
     }
 
     pub fn row(self, index: i32) -> Rect {
+        let horizontal_pad = Self::PAD.min(self.label_inset / 2);
         Rect::new(
-            self.area.x + Self::PAD,
+            self.area.x + horizontal_pad,
             self.area.y + Self::PAD + index * Self::ROW,
-            self.area.width - 2 * Self::PAD,
+            self.area.width - 2 * horizontal_pad,
             Self::ROW,
         )
     }
@@ -62,9 +71,8 @@ impl SettingsPopover {
     /// Wider dropdown for values that need more room than the default field.
     pub fn wide_dropdown(self, index: i32, count: usize, bounds: Rect) -> Dropdown {
         let row = self.row(index);
-        let field = row
-            .place((row.width / 2).min(144), 24, 1., 0.5)
-            .offset(-3, 0);
+        let field = row.place((row.width / 2).min(144), 24, 1., 0.5);
+        let field = self.inset_field(row, field);
 
         Dropdown::new(field, count).in_menu(bounds)
     }
@@ -85,7 +93,12 @@ impl SettingsPopover {
             brush.painter.focus_ring_gap(row, 7, 0, theme);
         }
 
-        let label_area = Rect::from_edges(row.x + 14, row.y, self.field(row).x, row.bottom());
+        let label_area = Rect::from_edges(
+            self.area.x + self.label_inset,
+            row.y,
+            self.field(row).x,
+            row.bottom(),
+        );
         brush.label_left(label, Style::new(13, 400), label_area, theme.text1);
     }
 
@@ -113,6 +126,10 @@ impl SettingsPopover {
 
     fn field(self, row: Rect) -> Rect {
         let width = (row.width * 9 / 20).min(108);
-        row.place(width, 24, 1., 0.5).offset(-3, 0)
+        self.inset_field(row, row.place(width, 24, 1., 0.5))
+    }
+
+    fn inset_field(self, row: Rect, field: Rect) -> Rect {
+        field.offset(-(Self::PAD + 3 - (row.x - self.area.x)), 0)
     }
 }

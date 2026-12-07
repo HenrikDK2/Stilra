@@ -5,7 +5,10 @@ use super::{
     images::Images,
     layout::Layout,
     model::{Model, Purpose, Tab, Zone},
-    ui::painter::{Painter, State},
+    ui::{
+        input::Navigation,
+        painter::{Painter, State},
+    },
 };
 
 use stilra_ui::{
@@ -26,6 +29,10 @@ pub struct View<'a> {
 impl View<'_> {
     pub fn hovered(&self, hit: Hit) -> bool {
         self.hover == Some(hit)
+    }
+
+    pub fn keyboard_navigation(&self) -> bool {
+        self.keyboard && self.model.navigation == Navigation::Keyboard
     }
 }
 
@@ -97,7 +104,9 @@ fn header(painter: &mut Painter<'_>, view: &View<'_>) {
 fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
     let model = view.model;
-    let focus = |index| view.keyboard && model.zone == Zone::Footer && model.footer == index;
+    let focus =
+        |index| view.keyboard_navigation() && model.zone == Zone::Footer && model.footer == index;
+
     let mut brush = painter.brush();
 
     Button::toolbar_trigger(layout.options, "Options", IconKind::ChevronUp, 0).paint(
@@ -123,13 +132,15 @@ fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
     } else {
         "Share"
     };
-    Button::toolbar_caption(layout.primary, label).primary().paint(
-        &mut brush,
-        State {
-            hover: view.hovered(Hit::Primary),
-            focus: focus(2),
-            disabled: !model.can_share(view.catalog),
-            ..State::default()
-        },
-    );
+    Button::toolbar_caption(layout.primary, label)
+        .primary()
+        .paint(
+            &mut brush,
+            State {
+                hover: view.hovered(Hit::Primary),
+                focus: focus(2),
+                disabled: !model.can_share(view.catalog),
+                ..State::default()
+            },
+        );
 }

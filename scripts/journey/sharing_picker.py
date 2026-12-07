@@ -12,6 +12,7 @@ from visuals import deadline
 
 SCALE = 1.15
 ACCENT = (245, 165, 36)
+FOCUS = bytes((247, 181, 74))
 
 
 def click(desktop, x, y):
@@ -27,6 +28,11 @@ def patch(frame, rect):
 def accent(frame, x, y):
     region = patch(frame, (x - 3, y - 3, 7, 7))
     return any(region.data[i : i + 3] == bytes(ACCENT) for i in range(0, len(region.data), 3))
+
+
+def first_option_focused(frame):
+    region = patch(frame, (466, 669, 40, 6))
+    return any(region.data[i : i + 3] == FOCUS for i in range(0, len(region.data), 3))
 
 
 def caption(frame, x, y):
@@ -96,7 +102,13 @@ def single_source(desktop, source):
 
     if source == 2:
         export_frame(desktop, "window", frame, [(363, 384)])
-        click(desktop, 398, 643)
+
+        with deadline("Options did not open from the grid-aligned trigger"):
+            desktop.until_frame(
+                lambda frame: accent(frame, 363, 414) and not accent(frame, 363, 520),
+                trigger=lambda: click(desktop, 451, 643),
+            )
+
         option(desktop, 534, 1)
         option(desktop, 596, 2)
         click(desktop, 398, 643)
@@ -194,7 +206,9 @@ def many_windows(desktop, bus):
             footer = patch(initial, (1126, 841, 90, 32))
             scrolled = desktop.until_frame(
                 lambda frame: grid_captions(frame, 9) and not accent(frame, 450, 170),
-                trigger=lambda: desktop.pointer("move 635 343", "scroll down"),
+                trigger=lambda: desktop.pointer(
+                    f"move {round(552 * SCALE)} {round(298 * SCALE)}", "scroll down"
+                ),
             )
             assert patch(scrolled, (410, 69, 160, 34)).max_difference(header) <= 2
             assert patch(scrolled, (1126, 841, 90, 32)).max_difference(footer) <= 2
@@ -219,6 +233,10 @@ def many_windows(desktop, bus):
                 trigger=lambda: click(desktop, 435, 857),
             )
             save(desktop, "options", popup)
+            assert not first_option_focused(popup), "mouse-opened Options showed a row focus ring"
+
+            desktop.step("show the first Options focus ring on keyboard input")
+            desktop.until_frame(first_option_focused, trigger=lambda: desktop.key("Up"))
             option(desktop, 686, x=651)
             option(desktop, 779, x=651)
             option(desktop, 717, 1, x=651)

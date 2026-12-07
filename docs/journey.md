@@ -64,8 +64,9 @@ moves away.
 PipeWire dimensions and that frames resume after renegotiation.
 At 1.15 scale, it opens a twelve-window picker, checks the initial three whole
 rows and fixed actions, scrolls with the wheel and scrollbar, changes selection
-with arrows, and filters and shares with Enter. It exercises Options, Screens,
-the region tool, and Cancel.
+with arrows, and filters and shares with Enter. It checks that Options shows
+focus rings for keyboard navigation and exercises Screens, the region tool,
+and Cancel.
 It checks that opening and closing the Files location field updates a monitor stream.
 It also holds the panel's Stop button across a clock tick and waits for the
 share to close.

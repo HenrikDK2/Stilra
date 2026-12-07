@@ -11,7 +11,7 @@ use super::{
     pointer,
     session::Event,
     surface::Kind,
-    ui::input::Key,
+    ui::input::{Key, Navigation, Pointer},
 };
 
 use crate::protocol::share::wm_share_consent_v1::Answer;
@@ -141,7 +141,17 @@ impl Host {
             Event::Pointer(Kind::Picker, input) if self.field_pointer(Kind::Picker, input) => true,
             Event::Pointer(Kind::Picker, input) => {
                 let reply = self.with_picker(|model, catalog, layout, hover| {
-                    pointer::pointer(model, catalog, layout, hover, input)
+                    let focus_changed = matches!(input, Pointer::Down(..))
+                        && std::mem::replace(&mut model.navigation, Navigation::Pointer)
+                            == Navigation::Keyboard;
+
+                    let reply = pointer::pointer(model, catalog, layout, hover, input);
+
+                    if focus_changed && reply == Reply::None {
+                        return Reply::Redraw;
+                    }
+
+                    reply
                 });
 
                 self.reply(reply)
@@ -174,6 +184,7 @@ impl Host {
             let reply = keys::key(model, catalog, layout, &key);
 
             if reply == Reply::Redraw {
+                model.navigation = Navigation::Keyboard;
                 *hover = match *hover {
                     Some(Hit::Grid | Hit::Card(_)) => Some(Hit::Grid),
                     _ => None,

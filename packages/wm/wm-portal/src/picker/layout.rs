@@ -82,13 +82,14 @@ impl Layout {
         let action_y = inner.bottom() - 32;
         let primary = Rect::new(inner.right() - 60, action_y, 60, 32);
         let cancel = Rect::new(primary.x - 76, action_y, 68, 32);
-        let options = Rect::new(inner.x, action_y, 96, 32);
+        let options = Rect::new(area.x, action_y, 96, 32);
         let popup = SettingsPopover::leading(
             options,
             bounds.inset(8),
             model.visible_settings().len() as i32,
             304,
-        );
+        )
+        .label_inset(PreviewTile::INSET);
         let chips_label = Rect::new(inner.x, area.bottom() + 4, inner.width, 20);
         let chip_width = ((inner.width - 16) / 3).clamp(1, 112);
         let chips = [0, 1, 2].map(|i| {

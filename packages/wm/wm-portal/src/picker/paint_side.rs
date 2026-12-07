@@ -121,7 +121,7 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
         let row = slot as i32;
         let state = State {
             hover: view.hovered(Hit::Setting(slot)),
-            focus: view.keyboard
+            focus: view.keyboard_navigation()
                 && model.zone == Zone::Options
                 && model.option_focus == slot
                 && model.dropdown.is_none(),
@@ -154,7 +154,7 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
             setting.value(model),
             |option| State {
                 hover: view.hovered(Hit::Option(option)),
-                focus: view.keyboard && model.dropdown_focus == option,
+                focus: view.keyboard_navigation() && model.dropdown_focus == option,
                 ..State::default()
             },
             |option| setting.choices()[option],

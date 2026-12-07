@@ -173,6 +173,10 @@ impl Host {
                 let handled = active.model.filter.pointer(text, pointer, now);
 
                 if handled {
+                    if matches!(event, Pointer::Down(..)) {
+                        active.model.navigation = super::ui::input::Navigation::Pointer;
+                    }
+
                     active.model.filtering = true;
                     active.model.zone = super::model::Zone::Grid;
                 }
