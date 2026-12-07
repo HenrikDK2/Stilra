@@ -32,8 +32,12 @@ vec3 cell(ivec2 pos) {
     if (p.scale == 1) return fetch(anchor);
     int hi = p.scale / 4;
     int lo = -hi - 1;
-    return 0.25 * (fetch(anchor + ivec2(lo)) + fetch(anchor + ivec2(hi, lo))
-                 + fetch(anchor + ivec2(lo, hi)) + fetch(anchor + ivec2(hi)));
+    ivec2 first = clamp(anchor + lo - p.src_origin, ivec2(0), p.src_size - 1);
+    ivec2 last = clamp(anchor + hi - p.src_origin, ivec2(0), p.src_size - 1);
+    return 0.25 * (texelFetch(source, first, 0).rgb
+                 + texelFetch(source, ivec2(last.x, first.y), 0).rgb
+                 + texelFetch(source, ivec2(first.x, last.y), 0).rgb
+                 + texelFetch(source, last, 0).rgb);
 }
 
 vec3 expandRow(ivec2 pos, float fx) {
@@ -48,6 +52,27 @@ vec3 frost(vec3 color, ivec2 pos) {
     int bias = (192 + noise) * p.frost + 50;
     ivec3 channels = (ivec3(color) * (100 - p.frost) + bias) / 100;
     return vec3(channels);
+}
+
+vec3 tap(ivec2 index, bool clampTaps) {
+    if (clampTaps) index = clamp(index, ivec2(0), p.src_size - 1);
+    return texelFetch(source, index, 0).rgb;
+}
+
+vec3 gaussian(ivec2 center, ivec2 axis, bool clampTaps) {
+    vec3 sum = tap(center, clampTaps);
+    // Gaussian weights by recurrence: w(k) = ratio^(k*k), so each step
+    // multiplies the weight by the ratio and the ratio by ratio^2.
+    float weight = 1.0;
+    float ratio = p.ratio;
+    float growth = p.ratio * p.ratio;
+    for (int k = 1; k <= p.reach; ++k) {
+        weight *= ratio;
+        ratio *= growth;
+        ivec2 offset = k * axis;
+        sum += weight * (tap(center - offset, clampTaps) + tap(center + offset, clampTaps));
+    }
+    return sum * p.norm;
 }
 
 void main() {
@@ -66,17 +91,17 @@ void main() {
         pixel = vec4(cell(pos), 1.0);
         return;
     }
-    // Gaussian weights by recurrence: w(k) = ratio^(k*k), so each step
-    // multiplies the weight by the ratio and the ratio by ratio^2.
-    ivec2 axis = p.pass == 0 ? ivec2(1, 0) : ivec2(0, 1);
-    vec3 sum = fetch(pos);
-    float weight = 1.0;
-    float ratio = p.ratio;
-    float growth = p.ratio * p.ratio;
-    for (int k = 1; k <= p.reach; ++k) {
-        weight *= ratio;
-        ratio *= growth;
-        sum += weight * (fetch(pos - k * axis) + fetch(pos + k * axis));
+    ivec2 center = pos - p.src_origin;
+    // The horizontal scratch image includes the vertical halo. At scale
+    // greater than one the downsampled image includes the horizontal halo
+    // too. At scale one the horizontal pass reads the clipped layer itself.
+    vec3 color;
+    if (p.pass == 1) {
+        color = gaussian(center, ivec2(0, 1), false);
+    } else if (p.scale > 1) {
+        color = gaussian(center, ivec2(1, 0), false);
+    } else {
+        color = gaussian(center, ivec2(1, 0), true);
     }
-    pixel = vec4(sum * p.norm, 1.0);
+    pixel = vec4(color, 1.0);
 }
