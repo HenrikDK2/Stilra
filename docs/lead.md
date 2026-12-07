@@ -54,7 +54,8 @@ Update per merge wave; current only.
 
 - Awaiting owner: Files sidebar with persistent Empty button, `/tmp/files-zoom-sidebar-mockups/sidebar-v5-idle-native-2x.png`.
 - Queued in order for individual review: Dashboard, Sound, Wi-Fi, Notifications, Live sharing, Saved permissions (`/tmp/tray-popovers-mockups/{dashboard,sound,wifi,notifications,sharing,permissions}-2x.png`), then screenshot Save (`/tmp/stilra-shot/screenshot-region-save-mockup-2x.png`).
-- Awaiting revised crops: smaller panel preview grid for three or more windows; full-screen workspace switcher over frosted wallpaper. Prior crops superseded.
+- Next after screenshot Save: compact panel preview grid, `/tmp/panel-preview-overflow-compact-1x.png`, awaiting lead review.
+- Awaiting revised crop: full-screen workspace switcher over frosted wallpaper. Prior crop superseded.
 - Approved mockups: Empty Trash confirmation and Open With chooser.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
