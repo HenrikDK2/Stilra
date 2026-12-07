@@ -61,6 +61,20 @@ def reject_foreign_activation(root, binaries, env):
     assert not list(state.rglob("*")), f"Portal activation wrote Stilra state in {state}"
 
 
+def assert_activation_lifecycle(root):
+    calls = [row.split() for row in (root / "activation").read_text().splitlines()]
+    imported = calls[0][2:]
+    expected = {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME", "STILRA_SESSION"}
+    assert expected <= set(imported)
+    assert calls == [
+        ["dbus-update-activation-environment", "--systemd", *imported],
+        ["systemctl", "--user", "start", "stilra-session.target"],
+        ["systemctl", "--user", "stop", "stilra-session.target", "graphical-session.target"],
+        ["dbus-update-activation-environment", *(key + "=" for key in imported)],
+        ["systemctl", "--user", "unset-environment", *imported],
+    ]
+
+
 def environment(root, binaries, renderer, *, scale="1.15", cases=(), lavapipe=False):
     env = {
         key: os.environ[key]

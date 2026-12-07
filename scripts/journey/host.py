@@ -18,7 +18,7 @@ from input_devices import Fake
 from log_guard import LogGuard, assert_sandbox_log_isolation
 import profile_services
 from pulse_case import pulse
-from session_env import environment, reject_foreign_activation
+from session_env import assert_activation_lifecycle, environment, reject_foreign_activation
 from shell_cases import SIMULATED_DEVICE_LOSS
 from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, start_frontend
 from visuals import TIMEOUT_SCALE, first_map
@@ -238,17 +238,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         if "WM_TEST_KMS_TRACE" in env and "windows" in cases:
             check_drag_cadence(desktop)
 
-        calls = [row.split() for row in (root / "activation").read_text().splitlines()]
-        imported = calls[0][2:]
-        expected = {"SHELL", "PATH", "WAYLAND_DISPLAY", "XCURSOR_THEME", "STILRA_SESSION"}
-        assert expected <= set(imported)
-        assert calls == [
-            ["dbus-update-activation-environment", "--systemd", *imported],
-            ["systemctl", "--user", "start", "stilra-session.target"],
-            ["systemctl", "--user", "stop", "stilra-session.target", "graphical-session.target"],
-            ["dbus-update-activation-environment", *(key + "=" for key in imported)],
-            ["systemctl", "--user", "unset-environment", *imported],
-        ]
+        assert_activation_lifecycle(root)
         logs.begin("return to greeter")
         greeter(stack, env, renderer, child)
         logs.begin("inspect and bundle diagnostics")
