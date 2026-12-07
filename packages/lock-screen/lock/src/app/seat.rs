@@ -1,6 +1,7 @@
 //! Wayland seat events for the lock screen.
 
 use super::{App, Stage};
+use stilra_app::{pointer, ui::interact::PointerHit};
 use stilra_wlclient::{
     KeyEvent, KeyMods, OutputId, PointerEvent, Seat, SeatHandler,
     cursor_shapes::{
@@ -43,18 +44,21 @@ impl SeatHandler for App {
         }
 
         if matches!(event, PointerEvent::Leave) {
-            self.text_cursor = false;
             return;
         }
 
         let (x, y) = self.seat.position();
-        let text = editable && self.secret.pointer_over(x as i32, y as i32);
 
-        if self.text_cursor != text || matches!(event, PointerEvent::Enter { .. }) {
-            self.text_cursor = text;
-            self.seat
-                .set_text_cursor(self.cursor_shapes.as_ref(), &self.queue, text);
-        }
+        let hit = if editable && self.secret.pointer_over(x as i32, y as i32) {
+            PointerHit::<()>::Text
+        } else {
+            PointerHit::None
+        };
+        self.seat.set_pointer_cursor(
+            self.cursor_shapes.as_ref(),
+            &self.queue,
+            pointer::shape(hit),
+        );
     }
 
     fn keyboard_leave(&mut self, _: OutputId) {

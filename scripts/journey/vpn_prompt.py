@@ -17,6 +17,7 @@ from network_secrets import (
     username_update,
 )
 from polkit_cases import call_from, response
+from pointer_feedback import assert_cursor, check_button_feedback
 from screenshot import click
 from shell_cases import CENTER
 from visuals import config_edit, deadline, focus_outline, focused_bounds, outline
@@ -108,10 +109,16 @@ def vpn_form(desktop, connection, agent, before):
         return
 
     prompt_frame(desktop, before, 276)
+    desktop.pointer("move 960 518")
+    assert_cursor(desktop, 960, 518, "text")
+    desktop.pointer("move 1105 651")
+    assert_cursor(desktop, 1105, 651, "default")
+    check_button_feedback(desktop, (1010, 651), (750, 540))
     desktop.text("typed-user")
     desktop.key("Tab")
     desktop.text("typed-secret")
-    desktop.key("Return")
+    check_button_feedback(desktop, (1105, 651), (750, 540))
+    click(desktop, 1105, 651)
     profile = settings("missing", openvpn=True, username=None, save=False)
     active_path = username_update(connection, profile)
 

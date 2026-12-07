@@ -9,6 +9,7 @@ from pathlib import Path
 from callback_probe import pacing_journey, verify as verify_callbacks
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
+from pointer_feedback import assert_cursor
 from profile_wrap import verify as verify_profile_wrap
 from input_devices import Pad
 from session_io import recorded_frames
@@ -104,6 +105,8 @@ def move_and_resize(desktop, tiled):
         lambda box: box[2] - box[0] >= width + 50,
         cursor=("nwse-resize", "bd_double_arrow"),
     )
+    desktop.pointer("move 120 200")
+    assert_cursor(desktop, 120, 200, "default")
     elapsed = ", ".join(f"{elapsed:.2f} ms" for elapsed in timings)
     print(f"drag input-to-frame {elapsed}", flush=True)
     outline(

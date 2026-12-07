@@ -6,7 +6,8 @@ from pathlib import Path
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
 from files_fixture import fixture_png
-from visuals import deadline, first_map
+from pointer_feedback import allow_cursor_capture, check_drag_source_disconnect
+from visuals import config_edit, deadline, first_map
 
 
 FOCUS = bytes((25, 231, 242))
@@ -24,7 +25,10 @@ DELETE_KEY = "code111"  # Linux evdev KEY_DELETE
 
 def drag_files(desktop, listed, trace):
     dragged = move_files(desktop, desktop.home / ".drag-source", listed, trace)
-    drop_into_peer(desktop, dragged, listed)
+
+    with config_edit(desktop, allow_cursor_capture):
+        drop_into_peer(desktop, dragged, listed)
+
     desktop.key("Alt+Home")
     listed(desktop.home)
 
@@ -368,6 +372,16 @@ def drop_into_peer(desktop, folder, listed):
 
             assert (target / "drag.png").read_bytes() == fixture_png()
             assert (folder / "drag.png").exists()
+
+            check_drag_source_disconnect(
+                desktop,
+                peer,
+                receiver_x + 370,
+                lambda shot: color_run(shot.crop(*banner), RECEIVER) is None,
+            )
+            assert (target / "drag.png").exists()
         finally:
-            peer.terminate()
+            if peer.poll() is None:
+                peer.terminate()
+
             peer.wait(timeout=10)

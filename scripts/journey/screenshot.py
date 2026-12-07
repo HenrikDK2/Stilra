@@ -7,7 +7,11 @@ from itertools import islice
 from pathlib import Path
 
 from frame_pixels import Frame
-from pointer_feedback import check_save_as_feedback
+from pointer_feedback import (
+    allow_cursor_capture,
+    check_button_feedback,
+    check_save_as_feedback,
+)
 from screenshot_annotations import annotations, drag, live_chip
 from screenshot_destination import (
     assert_save_as_state,
@@ -25,7 +29,7 @@ from screenshot_destination import (
     screenshot_result,
 )
 from session_io import log_lines, recorded_frames
-from visuals import deadline, first_map
+from visuals import config_edit, deadline, first_map
 
 
 @contextmanager
@@ -193,7 +197,7 @@ def exercise_editor(desktop):
         capture_region(desktop)
         save_without_files(desktop, folder, region_size, copied, children)
 
-    with editor(desktop):
+    with config_edit(desktop, allow_cursor_capture), editor(desktop):
         desktop.step("annotate a region, undo, redo, then close with Ctrl+C")
         capture_region(desktop)
         annotations(desktop)
@@ -234,19 +238,45 @@ def exercise_editor(desktop):
     modes = (775, 1010, 230, 29)
     idle = desktop.until_frame(lambda _: True).crop(*modes)
 
-    with screenshot_process(desktop) as (start, rows, children), editor(desktop, start=start):
-        rail_click(desktop, 639)
-        options = (*rail_point(581, 357), 83, 110)
-        initial = desktop.region(options, lambda frame: max(frame.data) > 140)
-        rail_click(desktop, 622, 375)
-        desktop.region(options, lambda frame: frame.max_difference(initial) > 40)
-        desktop.key("Down", "Return")
+    with (
+        screenshot_process(desktop, animations=False) as (start, rows, children),
+        editor(desktop, start=start),
+    ):
+        for x in (343, 448, 550):
+            check_button_feedback(desktop, rail_point(x, 492), (100, 150))
+
+        check_button_feedback(desktop, rail_point(639, 492), (100, 150))
+        settings = (*rail_point(607, 369), 30, 12)
+        hidden = desktop.until_frame(lambda _: True).crop(*settings)
+
+        with deadline("the screenshot settings did not open"):
+            desktop.until_frame(
+                lambda frame: frame.crop(*settings).max_difference(hidden) > 40,
+                trigger=lambda: rail_click(desktop, 639),
+            )
+
+        check_button_feedback(desktop, rail_point(622, 375), (100, 150))
+        delay_menu = (*rail_point(590, 393), 64, 60)
+        closed = desktop.until_frame(lambda _: True).crop(*delay_menu)
+
+        with deadline("the screenshot delay choices did not open"):
+            desktop.until_frame(
+                lambda frame: frame.crop(*delay_menu).max_difference(closed) > 40,
+                trigger=lambda: rail_click(desktop, 622, 375),
+            )
+
+        for y in (405, 426, 447):
+            check_button_feedback(desktop, rail_point(622, y), (100, 150))
+
+        rail_click(desktop, 622, 426)
         delay_value = (*rail_point(598, 368), 50, 20)
         desktop.region(delay_value, lambda frame: max(frame.crop(0, 0, 40, 20).data) > 125)
         cursor = (*rail_point(602, 397), 40, 22)
         before = desktop.until_frame(lambda _: True).crop(*cursor)
+        check_button_feedback(desktop, rail_point(622, 406), (100, 150))
         rail_click(desktop, 622, 406)
         desktop.region(cursor, lambda frame: frame.max_difference(before) > 40)
+        check_button_feedback(desktop, rail_point(622, 437), (100, 150))
         rail_click(desktop, 622, 437)
         files_listed(rows, folder, opening=True)
         assert list(children().values()) == [b"directory"]

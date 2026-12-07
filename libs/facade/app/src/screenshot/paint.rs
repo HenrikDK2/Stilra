@@ -25,7 +25,6 @@ pub(super) struct Model<'a> {
     pub width: i32,
     pub selection: Option<&'a Selection>,
     pub pointer: Option<(u32, Point)>,
-    pub pressed: Option<(u32, Hit)>,
     pub feedback: &'a stilra_ui::interact::PointerFeedback<(u32, Hit)>,
     pub now: u64,
     pub target: Option<(u32, Point)>,
@@ -189,10 +188,6 @@ impl Model<'_> {
                 width: self.width,
                 pointer: pointer.filter(|_| self.context.is_none() && self.typing.is_none()),
                 feedback: &feedback,
-                pressed: self.pressed.and_then(|(output, hit)| match hit {
-                    Hit::Toolbar(action) if output == id => Some(action),
-                    _ => None,
-                }),
                 focus: self.focus.filter(|_| self.focused_output == Some(id)),
                 history: selection.map_or((false, false), |selection| selection.marks.available()),
                 controls,

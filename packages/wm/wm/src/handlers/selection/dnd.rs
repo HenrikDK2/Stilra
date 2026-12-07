@@ -126,6 +126,7 @@ impl State {
             self.pointer_leave();
         }
 
+        self.take_drag_press();
         self.drag_drop = Some(DragDrop {
             source: offered,
             origin,
@@ -147,8 +148,9 @@ impl State {
             || self.session_lock.locked()
             || drag.source.as_ref().is_some_and(|s| !s.is_alive())
         {
-            self.end_dnd(drag, false);
-            return false;
+            self.drag_drop = Some(drag);
+            self.finish_drag(false);
+            return true;
         }
 
         let point = drag.grab.point(self.host.position);
@@ -238,7 +240,7 @@ impl State {
     pub(super) fn end_dnd(&mut self, mut drag: DragDrop, drop: bool) {
         self.position_drag_icon(drag.icon.as_ref(), None);
 
-        if matches!(drag.grab, Grab::Pointer(_)) && drag.source.is_some() && drag.moving.is_none() {
+        if matches!(drag.grab, Grab::Pointer(_)) && drag.source.is_some() {
             self.set_cursor_shape(Shape::Default as u32);
         }
 

@@ -7,6 +7,10 @@ from frame_pixels import Frame
 from visuals import deadline
 
 
+def allow_cursor_capture(config):
+    return config + "\napp grim {\n share-direct = allow\n}\n"
+
+
 def cursor_pixels(path, nominal):
     data = path.read_bytes()
     magic, header_size, _, count = struct.unpack_from("<4s3I", data)
@@ -40,7 +44,6 @@ def assert_cursor(desktop, x, y, *names):
 
     assert frame.sample_size == 1
 
-    # These editor and windows journeys both run at 1.15×.
     nominal = round(int(desktop.env.get("XCURSOR_SIZE", "24")) * 1.15)
 
     def score(samples, left, top):
@@ -68,7 +71,7 @@ def assert_cursor(desktop, x, y, *names):
     # Fractional capture can blend the thin diagonal strokes into the next
     # row. Require the cursor to match its own opaque core better than other
     # shapes that could be left active by a routing or cancellation error.
-    alternatives = ("default", "pointer", "grabbing", "nwse-resize", "nesw-resize")
+    alternatives = ("default", "pointer", "text", "grabbing", "nwse-resize", "nesw-resize")
     competing = {
         name: match(root / name)
         for name in alternatives
@@ -104,17 +107,91 @@ def check_save_as_feedback(desktop, x, y, children):
         assert_cursor(desktop, 100, 150, "default", "left_ptr")
 
 
+def check_button_feedback(desktop, point, outside, *, area=None):
+    x, y = point
+    away = "move %d %d" % outside
+    enter = f"move {x} {y}"
+
+    if area is None:
+        area = (x - 9, y - 6, 18, 12)
+
+    desktop.pointer(away)
+    before = desktop.until_frame(lambda _: True).crop(*area)
+
+    with deadline(f"button feedback at {point}"):
+        desktop.pointer(enter)
+        hover = desktop.region(area, lambda row: row.max_difference(before) > 3)
+        assert_cursor(desktop, x, y, "pointer")
+        desktop.pointer("button left down")
+        desktop.region(area, lambda row: row.max_difference(hover) > 2)
+        desktop.pointer(away)
+        desktop.golden(area, before, tolerance=2)
+        desktop.pointer(enter)
+        desktop.golden(area, hover, tolerance=2)
+        desktop.pointer("button left up", away)
+        desktop.golden(area, before, tolerance=2)
+
+
+def check_disabled_button(desktop, point, neighbor):
+    x, y = point
+    px, py = neighbor
+    area = (px - 9, py - 6, 18, 12)
+    before = desktop.until_frame(lambda _: True).crop(*area)
+
+    with deadline(f"disabled button at {point}"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*area).max_difference(before) > 3,
+            trigger=lambda: desktop.pointer(f"move {px} {py}"),
+        )
+        desktop.until_frame(
+            lambda frame: frame.crop(*area).max_difference(before) <= 2,
+            trigger=lambda: desktop.pointer(f"move {x} {y}"),
+        )
+        assert_cursor(desktop, x, y, "default")
+
+
+def check_drag_source_disconnect(desktop, source, x, disappeared):
+    desktop.step("disconnect the drag source with the button held")
+    desktop.pointer(f"move {x} 113", "button left down", "button left up")
+    desktop.key("Return")
+    thumbnail = bytes((235, 21, 161)) * 8
+    desktop.region((x - 130, 98, 220, 60), lambda row: thumbnail in row.data)
+    icon = (x, 45, 70, 50)
+
+    with deadline("Files drag source did not map its drag icon"):
+        desktop.until_frame(
+            lambda frame: thumbnail in frame.crop(*icon).data,
+            trigger=lambda: desktop.pointer(
+                f"move {x} 113", "button left down", f"move {x + 10} 140", f"move {x} 45"
+            ),
+        )
+
+    source.terminate()
+    source.wait(timeout=10)
+
+    with deadline("disconnected Files source or its drag icon stayed visible"):
+        desktop.until_frame(
+            lambda frame: disappeared(frame) and thumbnail not in frame.crop(*icon).data
+        )
+
+    assert_cursor(desktop, x, 45, "pointer")
+    desktop.pointer("button left up")
+
+
 def check_power_menu_feedback(desktop):
-    desktop.step("hold Log out, leave its row, then release over card padding")
-    title = (820, 473, 280, 36)
-    before = desktop.until_frame(lambda _: True).crop(*title)
-    desktop.pointer("move 960 488")
-    desktop.region(title, lambda row: row.max_difference(before) > 4)
-    desktop.pointer("button left down", "move 960 510", "button left up")
-    desktop.golden(title, before, tolerance=2)
+    desktop.step("check hover, press and cancelled clicks on each power row")
+
+    for y in (428, 488, 548, 608, 668):
+        check_button_feedback(desktop, (960, y), (780, 540))
 
     desktop.step("open the confirmation with a pointer click and use its Cancel button")
+    title = (820, 473, 280, 36)
+    before = desktop.until_frame(lambda _: True).crop(*title)
     desktop.pointer("move 960 488", "button left down", "button left up")
     confirmed = desktop.region(title, lambda row: row.max_difference(before) > 45)
+
+    for x in (876, 1044):
+        check_button_feedback(desktop, (x, 590), (780, 540))
+
     desktop.pointer("move 876 590", "button left down", "button left up")
     desktop.region(title, lambda row: row.max_difference(confirmed) > 45)

@@ -1,5 +1,48 @@
 """Private PAM conversation fixture and lock policy checks."""
 
+import re
+import shlex
+from contextlib import ExitStack
+from itertools import islice
+
+from session_io import log_lines
+from visuals import deadline
+
+
+def lock_command(desktop, binary, marker, protocol):
+    helper = helper_for(desktop)
+    protocol.touch()
+
+    script = (
+        f"LOCK_HELPER={shlex.quote(str(helper))} WAYLAND_DEBUG=client "
+        f"exec {binary} >> {shlex.quote(str(marker))} "
+        f"2>> {shlex.quote(str(protocol))}\n"
+    )
+
+    return script, helper
+
+
+def check_password_cursor(desktop, protocol):
+    desktop.step("keep the password selection cursor until release outside the field")
+    # Locked output capture intentionally omits the private image and cursor.
+    cursor = rb"wp_cursor_shape_device_v1@\d+\.set_shape\(\d+, (\d+)\)"
+    release = rb"wl_pointer@\d+\.button, \(\d+, \d+, 272, 0\)"
+    prior = protocol.read_bytes().count(b"\n")
+
+    with ExitStack() as stack, deadline("lock pointer selection did not restore the arrow"):
+        events = islice(log_lines(protocol, stack), prior, None)
+        desktop.pointer("move 950 584")
+        assert next(match[1] for line in events if (match := re.search(cursor, line))) == b"9"
+        desktop.pointer("button left down", "move 710 584", "button left up")
+
+        for line in events:
+            if re.search(release, line):
+                break
+
+            assert not re.search(cursor, line), line
+
+        assert next(match[1] for line in events if (match := re.search(cursor, line))) == b"1"
+
 
 def helper_for(desktop):
     # Model both PAM operations in one transaction on a private account.

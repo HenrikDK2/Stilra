@@ -7,7 +7,7 @@ use stilra_app::{
 use stilra_wlclient::{
     BUTTON_LEFT, Globals, OutputId, PointerEvent,
     cursor_shapes::{
-        wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+        wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
     },
     monotonic_ns,
@@ -47,13 +47,13 @@ impl App {
             PointerEvent::Scroll { .. } => return,
         };
 
-        let (_, hit) = point.map_or((false, None), |(x, y)| self.sign_in_target(output, x, y));
+        let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));
 
         if self.seat.keyboard_focus() == Some(output) {
             let edited = if let Some(picker) = &mut self.picker {
                 self.painting.text_pointer(picker.field(), event)
             } else {
-                hit != Some(PointerTarget::Control(Control::Submit))
+                hit.action() != Some((output, PointerTarget::Control(Control::Submit)))
                     && self.answer_focused()
                     && self.painting.text_pointer(&mut self.secret, event)
             };
@@ -63,16 +63,13 @@ impl App {
             }
         }
 
-        let target = hit.map(|action| (output, action));
-
         if let PointerEvent::Button {
             button: BUTTON_LEFT,
             pressed,
             ..
         } = event
         {
-            let target = target.map_or(PointerHit::None, PointerHit::Action);
-            let (changed, activated) = self.pointer.tint.button(target, pressed, monotonic_ns());
+            let (changed, activated) = self.pointer.tint.button(hit, pressed, monotonic_ns());
 
             if changed {
                 self.screens.invalidate();
@@ -80,29 +77,29 @@ impl App {
 
             if let Some((_, hit)) = activated {
                 self.activate_pointer(hit);
-            } else if !pressed && self.menu.is_some() && hit.is_none() {
+            } else if !pressed && self.menu.is_some() && hit.action().is_none() {
                 self.menu = None;
                 self.screens.invalidate();
             }
         }
 
-        let (text, hit) = point.map_or((false, None), |(x, y)| self.sign_in_target(output, x, y));
-        let target = hit.map(|hit| (output, hit));
+        let hit = point.map_or(PointerHit::None, |(x, y)| self.sign_in_target(output, x, y));
 
-        if self.pointer.update(target) {
+        if self.pointer.update(hit.action()) {
             self.screens.invalidate();
         }
 
         if point.is_some() {
-            let shape = if text || hit == Some(PointerTarget::Control(Control::Answer)) {
-                Shape::Text
-            } else if target.is_some() {
-                Shape::Pointer
+            let hit = if hit.action() == Some((output, PointerTarget::Control(Control::Answer))) {
+                PointerHit::Text
             } else {
-                Shape::Default
+                hit
             };
-            self.seat
-                .set_pointer_cursor(self.pointer.shapes.as_ref(), &self.queue, shape);
+            self.seat.set_pointer_cursor(
+                self.pointer.shapes.as_ref(),
+                &self.queue,
+                stilra_app::pointer::shape(hit),
+            );
         }
     }
 
@@ -111,23 +108,23 @@ impl App {
         output: OutputId,
         x: i32,
         y: i32,
-    ) -> (bool, Option<PointerTarget>) {
+    ) -> PointerHit<(OutputId, PointerTarget)> {
         let hit = self.sign_in_hit(output, x, y);
-
-        if self.seat.keyboard_focus() != Some(output) {
-            return (false, hit);
-        }
-
         let submit = hit == Some(PointerTarget::Control(Control::Submit));
+        let text = self.seat.keyboard_focus() == Some(output)
+            && if let Some(picker) = &mut self.picker {
+                picker.field().pointer_over(x, y)
+            } else {
+                self.answer_focused()
+                    && (self.secret.pointer_dragging()
+                        || (!submit && self.secret.pointer_over(x, y)))
+            };
 
-        let text = if let Some(picker) = &mut self.picker {
-            picker.field().pointer_over(x, y)
+        if text {
+            PointerHit::Text
         } else {
-            self.answer_focused()
-                && (self.secret.pointer_dragging() || (!submit && self.secret.pointer_over(x, y)))
-        };
-
-        if text { (true, None) } else { (false, hit) }
+            hit.map_or(PointerHit::None, |hit| PointerHit::Action((output, hit)))
+        }
     }
 
     fn sign_in_hit(&self, output: OutputId, x: i32, y: i32) -> Option<PointerTarget> {

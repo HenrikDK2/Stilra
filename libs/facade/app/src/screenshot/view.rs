@@ -81,7 +81,6 @@ impl Editor {
             width: self.width,
             selection: self.selection.as_ref(),
             pointer: self.pointer,
-            pressed: self.pressed.target(),
             feedback: &self.pointer_feedback,
             now: if self.animate_pointer { now } else { u64::MAX },
             target: self.target,
