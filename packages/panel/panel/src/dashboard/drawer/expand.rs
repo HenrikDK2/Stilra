@@ -1,6 +1,11 @@
 //! Height animation of the dashboard detail card.
 
 use std::time::{Duration, Instant};
+use stilra_ui::Rect;
+
+pub const POPOVER_GAP: i32 = 8;
+pub const POPOVER_SHADOW: i32 = 3;
+const REVEAL: i32 = 1000;
 
 /// Time the card takes to open or close at time scale 1.
 const DURATION: Duration = Duration::from_millis(180);
@@ -19,6 +24,25 @@ pub struct Expand {
 }
 
 impl Expand {
+    pub fn reveal_step(&mut self, open: bool, now: Instant) -> bool {
+        self.step(open.then_some((0, REVEAL)), now)
+    }
+
+    /// Reveal the same rounded surface from the source edge and center.
+    pub fn revealed(&self, body: Rect, origin_y: i32) -> Rect {
+        let hidden = REVEAL - self.height;
+        let origin = origin_y.clamp(body.y, body.bottom());
+        let top = body.y + (origin - body.y) * hidden / REVEAL;
+        let bottom = body.bottom() - (body.bottom() - origin) * hidden / REVEAL;
+        let x = body.x - POPOVER_GAP * hidden / REVEAL;
+
+        Rect::new(x, top, body.width * self.height / REVEAL, bottom - top)
+    }
+
+    pub fn moving(&self) -> bool {
+        self.start.is_some()
+    }
+
     /// Moves towards `wanted` (slot and full card height) at `now`. Returns true while
     /// the card still moves and needs another frame.
     pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant) -> bool {

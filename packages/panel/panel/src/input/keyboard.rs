@@ -1,5 +1,5 @@
 use super::activate_rail;
-use crate::details::Prompt;
+use crate::details::{CardFocus, Prompt};
 use crate::drawer::SliderKey;
 use stilra_wlclient::KeyEvent;
 
@@ -43,9 +43,25 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
+    if switch_key(screen, event) {
+        return;
+    }
+
+    if screen.detail == Some(crate::popup::Detail::Status(crate::popup::Control::Volume))
+        && matches!(key, KEY_LEFT | KEY_RIGHT)
+        && screen.options.focus != CardFocus::Row
+    {
+        screen.options.focus = CardFocus::AudioTab;
+        screen.audio_tab(key == KEY_RIGHT);
+        screen.damage_detail();
+        return;
+    }
+
     let slider = match key {
-        KEY_LEFT | KEY_DOWN => Some(SliderKey::Step(-5)),
-        KEY_RIGHT | KEY_UP => Some(SliderKey::Step(5)),
+        KEY_LEFT => Some(SliderKey::Step(-5)),
+        KEY_RIGHT => Some(SliderKey::Step(5)),
+        KEY_DOWN if screen.detail.is_none() => Some(SliderKey::Step(-5)),
+        KEY_UP if screen.detail.is_none() => Some(SliderKey::Step(5)),
         KEY_PAGE_UP => Some(SliderKey::Step(10)),
         KEY_PAGE_DOWN => Some(SliderKey::Step(-10)),
         KEY_HOME => Some(SliderKey::Minimum),
@@ -60,7 +76,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
     if screen.detail.is_some() && !screen.options.rows.is_empty() {
         match key {
             KEY_UP => screen.options.selected = screen.options.step(screen.options.selected, false),
-            KEY_TAB if !screen.options.keyboard => {
+            KEY_TAB if screen.options.focus != CardFocus::Row => {
                 screen.options.selected = screen.options.first_selectable()
             }
             KEY_TAB if event.mods.shift() => {
@@ -77,13 +93,46 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         }
 
         if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
-            screen.options.keyboard = true;
+            screen.options.focus = CardFocus::Row;
             screen.damage_detail();
             return;
         }
     }
 
     navigate(screen, key, event.mods.shift());
+}
+
+fn switch_key(screen: &mut crate::Screen, event: KeyEvent) -> bool {
+    if !screen.drawer_card().is_some_and(|card| card.has_switch()) {
+        return false;
+    }
+
+    let options = &mut screen.options;
+    let first = options.first_selectable();
+    let has_rows = options
+        .rows
+        .get(first)
+        .is_some_and(crate::details::Row::selectable);
+    match (event.key, options.focus == CardFocus::Switch) {
+        (KEY_ENTER | KEY_SPACE, true) => screen.click_card(crate::drawer::CardHit::Switch),
+        (KEY_TAB, true) if has_rows => {
+            options.focus = CardFocus::Row;
+            options.selected = first;
+        }
+        (KEY_TAB, false)
+            if options.focus != CardFocus::Row
+                || event.mods.shift() && options.selected == first =>
+        {
+            options.focus = CardFocus::Switch;
+        }
+
+        (KEY_TAB, true) => {}
+        _ => return false,
+    }
+
+    screen.damage_detail();
+
+    true
 }
 
 /// The Menu key, or Shift+F10.
@@ -213,21 +262,36 @@ impl crate::Screen {
         };
 
         match key {
-            KEY_ESCAPE => self.options.reply = None,
-            KEY_ENTER => {
-                if let Some((prompt, message)) = self.options.reply.take()
-                    && !message.is_empty()
-                {
-                    let message = message.value().to_owned();
-                    self.commands.push(match prompt {
-                        Prompt::Reply(id) => crate::drawer::Command::Reply(id, message),
-                        Prompt::Password(path) => crate::drawer::Command::Connect(path, message),
-                        Prompt::Bluetooth(..) => unreachable!(),
-                    });
-                }
-            }
+            KEY_ESCAPE | KEY_ENTER => return self.answer_reply(key == KEY_ENTER),
             _ if stilra_app::text_field::key(entry, event) => {}
             _ => return,
+        }
+
+        self.damage_detail();
+    }
+
+    pub fn answer_reply(&mut self, submit: bool) {
+        use crate::drawer::Command;
+
+        if submit
+            && self
+                .options
+                .reply
+                .as_ref()
+                .is_some_and(|(_, edit)| edit.is_empty())
+        {
+            return;
+        }
+
+        if let Some((prompt, edit)) = self.options.reply.take()
+            && submit
+        {
+            let message = edit.value().to_owned();
+            self.commands.push(match prompt {
+                Prompt::Reply(id) => Command::Reply(id, message),
+                Prompt::Password(path) => Command::Connect(path, message),
+                Prompt::Bluetooth(..) => unreachable!(),
+            });
         }
 
         self.damage_detail();

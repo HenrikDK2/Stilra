@@ -10,7 +10,7 @@ use panel_media::Transport;
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::{PointerFeedback, State},
-    widgets::{Badge, SettingsTile, Slider},
+    widgets::{Badge, SettingsTile, Slider, Tooltip},
 };
 
 #[path = "drawer/header.rs"]
@@ -20,6 +20,7 @@ mod header;
 #[derive(Clone, Copy)]
 pub struct Marks {
     pub pointer: PointerFeedback<Hit>,
+    pub media_name_hovered: bool,
     pub sample: u64,
     pub track: Option<(usize, f32)>,
     pub focus: Option<usize>,
@@ -39,14 +40,40 @@ impl Marks {
 
 impl Painter<'_> {
     /// Dashboard glass, header and every control row that intersects the clip.
-    pub fn drawer(&mut self, content: &mut Content, layout: Layout, marks: Marks) {
+    pub fn drawer(
+        &mut self,
+        content: &mut Content,
+        layout: Layout,
+        marks: Marks,
+        (view, body): (crate::drawer::View, Rect),
+    ) {
         if !self.clip.intersects(layout.glass) {
             return;
         }
 
         let theme = &content.config.theme;
-        self.brush(&mut content.text, theme)
-            .panel_glass(layout.glass, true);
+
+        let tint = if matches!(view, crate::drawer::View::Section(_)) {
+            theme.glass.lerp(theme.text2, 0.13)
+        } else {
+            theme.glass
+        };
+        self.brush(&mut content.text, theme).shadowed_panel_glass(
+            layout.glass,
+            12,
+            crate::drawer::POPOVER_SHADOW,
+            tint,
+        );
+        self.ui
+            .set_clip(self.clip.intersection(layout.glass.inset(2)));
+
+        if let crate::drawer::View::Section(control) = view {
+            self.section_heading(content, body, control);
+
+            if control == Control::Battery {
+                return;
+            }
+        }
 
         if self.clip.intersects(layout.header) {
             self.drawer_header(content, layout.header, marks);
@@ -78,7 +105,10 @@ impl Painter<'_> {
             .zip(layout.controls)
             .enumerate()
         {
-            if !layout.tiles.shown(slot) || !self.clip.intersects(rect.inset(-2)) {
+            if !layout.tiles.shown(slot)
+                || rect.height <= 0
+                || !self.clip.intersects(rect.inset(-2))
+            {
                 continue;
             }
 
@@ -97,13 +127,38 @@ impl Painter<'_> {
                 marks,
             };
 
-            if crate::drawer::SLIDERS.contains(&slot) {
+            if crate::drawer::SLIDERS.contains(&slot)
+                && matches!(view, crate::drawer::View::Section(_))
+            {
+                self.section_slider(content, row);
+            } else if crate::drawer::SLIDERS.contains(&slot) {
                 self.slider_row(content, row);
             } else if matches!(control, Control::Media | Control::Notifications) {
-                self.wide_row(content, row);
+                self.wide_row(
+                    content,
+                    row,
+                    matches!(view, crate::drawer::View::Section(_)),
+                );
             } else {
                 self.tile(content, row);
             }
+        }
+
+        self.ui.set_clip(self.clip);
+
+        if view == crate::drawer::View::Section(Control::Media)
+            && layout.glass == body
+            && (marks.media_name_hovered || marks.focus.is_some())
+            && let Some(slot) = layout.tiles.slots().next()
+        {
+            let (_, name) = Control::Media.description(&content.services);
+            Tooltip::new(name)
+                .style(stilra_ui::text::Style::new(13, 600))
+                .overflow_name(
+                    &mut self.brush(&mut content.text, &content.config.theme),
+                    Layout::media_name(layout.controls[slot]),
+                    Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
+                );
         }
     }
 
@@ -145,7 +200,7 @@ impl Painter<'_> {
             );
     }
 
-    fn wide_row(&mut self, content: &mut Content, row: Row) {
+    fn wide_row(&mut self, content: &mut Content, row: Row, standalone: bool) {
         let control = crate::drawer::CONTROLS[row.slot];
         let (title, value) = control.description(&content.services);
         let icon = row
@@ -159,7 +214,13 @@ impl Painter<'_> {
         let setting = SettingsTile::new(row.rect, first, second, icon, 100 + row.slot);
 
         let setting = if control == Control::Media {
-            setting.transport(icon, 140 + row.slot * 3)
+            let transport = setting.transport(icon, 140 + row.slot * 3);
+
+            if standalone {
+                transport.flat()
+            } else {
+                transport
+            }
         } else {
             setting.wide(112).expander(row.open, false, 120 + row.slot)
         };

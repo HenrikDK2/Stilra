@@ -19,7 +19,7 @@ from failure_report import report
 from greeter_cases import child, greeter, login
 import profile_services
 from log_guard import LogGuard, assert_sandbox_log_isolation, inspect_diagnostics
-from pulse_case import pulse
+from pulse_case import dashboard_audio
 from session_env import (
     assert_activation_lifecycle,
     environment,
@@ -125,7 +125,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             if sorted(ready) == [b"bluez", b"mpris", b"nm", b"power", b"power"]:
                 break
 
-        audio = stack.enter_context(pulse(env)) if "panel-dashboard" in cases else None
+        audio = dashboard_audio(stack, env, cases)
         frames = root / "frames"
         frames.mkdir()
         frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}

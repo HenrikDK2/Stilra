@@ -31,10 +31,10 @@ SCREENSHOT = "org.freedesktop.portal.Screenshot"
 GRIM_POLICY = "\napp grim {\n share-direct = allow\n}\n"
 
 
-def prepare_app_entries(data_home):
+def prepare_app_entries(data_home, *extra_suffixes):
     entries = Path(data_home) / "applications"
 
-    for suffix in ("Capture", "Denied", "Picker"):
+    for suffix in ("Capture", "Denied", "Picker", *extra_suffixes):
         entry = entries / f"org.stilra.Journey{suffix}.desktop"
         entry.write_text("[Desktop Entry]\nType=Application\nName=Journey Capture\nExec=files\n")
 

@@ -1,7 +1,7 @@
 //! Pointer input on the detail card and rail icons that open the dashboard.
 
-use super::{CONTROLS, CardHit, Command, Hit, View, Zone, has_chevron, has_switch, slot_of};
-use crate::details::Kind;
+use super::{CONTROLS, CardHit, Command, Hit, View, Zone, has_chevron, slot_of};
+use crate::details::{CardFocus, Kind};
 use crate::popup::Control;
 use stilra_ui::interact::{Change, PointerHit};
 
@@ -12,15 +12,16 @@ impl crate::Screen {
     /// Tracks the card part under the pointer. True when the pointer is over the card,
     /// so the rows under it get no hover.
     pub fn hover_card(&mut self, position: Option<(f64, f64)>) -> bool {
-        let control = self.expand.slot.map(|slot| CONTROLS[slot]);
+        let position = position.filter(|&(x, y)| {
+            !self.section_closing
+                && self.drawer.is_some()
+                && self.drawer_layout().glass.contains(x as i32, y as i32)
+        });
         let hit = self
             .drawer_card()
             .zip(position)
             .filter(|(card, (x, y))| card.rect.contains(*x as i32, *y as i32))
-            .map(|(card, (x, y))| card.hit(&self.options, x as i32, y as i32))
-            .map(|hit| {
-                hit.filter(|hit| *hit != CardHit::Switch || control.is_some_and(has_switch))
-            });
+            .map(|(card, (x, y))| card.hit(&self.options, x as i32, y as i32));
 
         let over = hit.is_some();
         let hit = hit.flatten();
@@ -29,8 +30,8 @@ impl crate::Screen {
             self.damage_detail();
         }
 
-        if hit.is_some_and(|hit| hit.row().is_some()) && self.options.keyboard {
-            self.options.keyboard = false;
+        if hit.is_some_and(|hit| hit.row().is_some()) && self.options.focus != CardFocus::None {
+            self.options.focus = CardFocus::None;
             self.damage_detail();
         }
 
@@ -49,6 +50,12 @@ impl crate::Screen {
     /// Pointer moved over drawer control `index`.
     pub fn hover_drawer(&mut self, target: Option<Hit>) {
         let track = |hit: Hit| matches!(hit.zone, Zone::Track(_)).then_some(hit.index);
+        let title = |hit: Hit| hit.zone == Zone::MediaName;
+
+        if self.drawer_click.is_some_and(title) != target.is_some_and(title) {
+            self.dirty[0] = true;
+        }
+
         let from = self.drawer_click.and_then(track);
         let to = target.and_then(track);
 
@@ -72,6 +79,11 @@ impl crate::Screen {
     }
 
     pub fn end_slider_drag(&mut self) -> bool {
+        if self.card_drag.take().is_some() {
+            self.damage_detail();
+            return true;
+        }
+
         let Some((index, _)) = self.slider_drag.take() else {
             return false;
         };
@@ -84,11 +96,45 @@ impl crate::Screen {
         true
     }
 
+    pub fn drag_card(&mut self, x: i32) -> bool {
+        let Some((index, target, last)) = self.card_drag else {
+            return false;
+        };
+
+        let Some(card) = self.drawer_card() else {
+            return false;
+        };
+
+        let entry = self.options.rows.get(index);
+
+        if !entry
+            .is_some_and(|row| matches!(row.kind, Kind::Level(current, ..) if current == target))
+        {
+            self.card_drag = None;
+            return false;
+        }
+
+        if let Some((_, rect)) = card.rows(&self.options).find(|(row, _)| *row == index) {
+            let percent = stilra_ui::widgets::Slider::percent_at(super::level_track(rect), x);
+
+            if percent != last {
+                self.card_drag = Some((index, target, percent));
+                self.commands.push(Command::CardLevel(target, percent));
+            }
+        }
+
+        true
+    }
+
     /// Repaints the drawer controls a hover or focus move touched.
     pub fn mark_drawer(&mut self, change: Option<Change>) {
         let Some(rail) = &self.rail else { return };
 
         for index in change.into_iter().flat_map(Change::ids) {
+            if self.drawer == Some(View::Section(Control::Media)) {
+                self.dirty[0] = true;
+            }
+
             let slot = if index < CONTROLS.len() { 4 + index } else { 2 };
             self.dirty[rail.widgets.len() + slot] = true;
         }
@@ -108,6 +154,15 @@ impl crate::Screen {
             self.card_hit
                 .filter(|hit| pressed && matches!(hit, CardHit::Level { .. }))
         }) {
+            if let CardHit::Level {
+                row,
+                target,
+                percent,
+            } = hit
+            {
+                self.card_drag = Some((row, target, percent));
+            }
+
             self.click_card(hit);
             return;
         }
@@ -146,6 +201,13 @@ impl crate::Screen {
         };
 
         match hit {
+            CardHit::AudioTab(applications) => {
+                self.options.focus = CardFocus::None;
+                self.audio_tab(applications);
+                self.damage_detail();
+            }
+            CardHit::CloseAudio => self.drawer_detail(super::slot_of(control).unwrap()),
+            CardHit::PasswordAnswer(submit) => self.answer_reply(submit),
             CardHit::Switch => {
                 let target = match control {
                     Control::Notifications => Control::Dnd,
@@ -200,13 +262,20 @@ impl crate::Screen {
         let view = Some(View::Section(control));
 
         if self.drawer == view {
-            self.close_drawer();
+            if self.section_closing {
+                self.section_closing = false;
+                self.dirty[0] = true;
+            } else {
+                self.close_drawer();
+            }
+
             return;
         }
 
         self.set_drawer(view);
 
         if has_chevron(control)
+            && control != Control::Volume
             && let Some(slot) = slot_of(control)
         {
             self.drawer_detail(slot);

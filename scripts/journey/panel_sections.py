@@ -3,13 +3,13 @@
 from contextlib import closing
 from pathlib import Path
 
-from jeepney import HeaderFields, MatchRule
-from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from directory_events import MODIFY, MOVED_TO, DirectoryEvents
 from files_cases import appearance, click
-from panel_resources import exercise as resource_readings
+from panel_resources import battery_states, exercise as resource_readings
+from panel_resources import property_changed, toggle_tray_service, watch_properties
+from panel_sound import check_name_tip, sound_controls
 from pointer_feedback import assert_cursor
 from portal_cases import signals
 from shell_cases import changed
@@ -20,7 +20,6 @@ from visuals import config_edit, deadline
 DRAWER = (96, 530, 365, 550)
 WALLPAPER = (34, 96, 142)
 PANEL_SCALE = 1.15
-PROPERTIES = "org.freedesktop.DBus.Properties"
 PORTAL_SESSION = "org.freedesktop.portal.Session"
 
 
@@ -155,28 +154,11 @@ def drag_dashboard_slider(desktop, x, y):
         assert_cursor(desktop, *away, "default", "left_ptr")
 
 
-def watch_properties(connection):
-    rule = MatchRule(interface=PROPERTIES, member="PropertiesChanged")
-    connection.send_and_get_reply(message_bus.AddMatch(rule))
-
-
-def property_changed(connection, interface, name):
-    while True:
-        message = connection.receive(timeout=5)
-
-        if message.header.fields.get(HeaderFields.member) == "PropertiesChanged":
-            changed_interface, properties, _ = message.body
-
-            if changed_interface == interface and name in properties:
-                return properties[name]
-
-
 def saved_permissions(desktop, stop_all_y, stop_visible):
-    # One session and one saved grant. The popup keeps its center as the
-    # saved page replaces the list of sessions.
-    saved = 267, stop_all_y + round(92 * 1.15)
-    back = 128, stop_all_y + round(19 * 1.15)
-    revoke = 406, back[1] + round(42 * 1.15)
+    # One session and one saved grant. The header stays beside the rail chip.
+    saved = 267, stop_all_y + round(94 * 1.15)
+    back = 128, stop_all_y
+    revoke = 402, back[1] + round(54 * 1.15)
 
     def click_at(point):
         x, y = point
@@ -199,9 +181,15 @@ def saved_permissions(desktop, stop_all_y, stop_visible):
     original = grants.read_bytes()
     desktop.step("open saved permissions from LIVE and go back")
     check_at(saved, 82)
-    open_saved()
-    check_at(back, 180)
-    go_back(back)
+
+    with deadline("LIVE keyboard did not open saved permissions"):
+        desktop.until_frame(
+            lambda frame: not stop_visible(frame),
+            trigger=lambda: desktop.key("Tab", "Tab", "Tab", "Return"),
+        )
+
+    with deadline("LIVE keyboard did not return to sessions"):
+        desktop.until_frame(stop_visible, trigger=lambda: desktop.key("Return"))
 
     desktop.step("revoke the saved share from LIVE")
     open_saved()
@@ -220,24 +208,29 @@ def saved_permissions(desktop, stop_all_y, stop_visible):
             lambda crop: max(crop.data) < 150,
         )
 
-    # The empty page is eight logical pixels shorter.
-    go_back((back[0], back[1] + round(4 * 1.15)))
+    go_back(back)
 
 
 def stop_from_panel(desktop, cast, *, all_sessions):
+    stop_x = round((80 + 320 - 12 - 28) * PANEL_SCALE)
+
     # The LIVE chip moves vertically as service indicators change.
+
     def live_row(frame):
         return next((y for y in range(430, 940) if is_rose(frame.pixel(41, y))), None)
 
     def stop_row(frame):
-        first = next((y for y in range(400, 960) if is_rose(frame.pixel(410, y))), None)
+        def red_label(y):
+            return any(is_rose(frame.pixel(x, y)) for x in range(stop_x - 8, stop_x + 9))
+
+        first = next((y for y in range(400, 960) if red_label(y)), None)
 
         if first is None or all_sessions:
             return first
 
         following = range(first + 30, first + 70)
 
-        return next((y for y in following if is_rose(frame.pixel(410, y))), None)
+        return next((y for y in following if red_label(y)), None)
 
     def is_rose(rgb):
         red, green, blue = rgb
@@ -250,13 +243,20 @@ def stop_from_panel(desktop, cast, *, all_sessions):
         check_button_feedback(desktop, (41, y), (77, y))
         desktop.pointer(f"move 41 {y}", "button left down", "button left up")
         popup = desktop.until_frame(lambda frame: stop_row(frame) is not None)
+
+        if all_sessions:
+            assert abs(stop_row(popup) + 5 - (live_row(rail) + 28)) <= 10
+
         y = stop_row(popup) + 5
 
         if all_sessions:
             saved_permissions(desktop, y, lambda frame: stop_row(frame) is not None)
+        else:
+            desktop.step("reveal the full share name by hover and keyboard focus")
+            check_name_tip(desktop, (116, y - 33, 250, 22), (178, y), (92, y), ("Tab", "Tab"))
 
-        check_button_feedback(desktop, (410, y), (140, y))
-        desktop.pointer(f"move 410 {y}", "button left down", "button left up")
+        check_button_feedback(desktop, (stop_x, y), (140, y))
+        desktop.pointer(f"move {stop_x} {y}", "button left down", "button left up")
         closed()
 
 
@@ -269,16 +269,14 @@ def click_status(desktop, x, from_bottom):
     click_logical(desktop, x, 1080 / PANEL_SCALE - from_bottom)
 
 
-def open_tray_section(desktop, x, from_bottom, min_height, max_height):
-    # Sample the original glass in its left padding. Its top must lie between
-    # the two probes, with room for a detail card but no other dashboard rows.
-    column = 94
-    inside = 1080 - round(min_height * PANEL_SCALE)
-    outside = 1080 - round(max_height * PANEL_SCALE)
+def open_tray_section(desktop, x, from_bottom):
+    _, anchor = status_point(x, from_bottom)
+    inside = round(86 * PANEL_SCALE)
+    gap = round(76 * PANEL_SCALE)
 
     return desktop.until_frame(
         lambda shot: (
-            shot.pixel(column, inside) != WALLPAPER and shot.pixel(column, outside) == WALLPAPER
+            shot.pixel(inside, anchor) != WALLPAPER and shot.pixel(gap, anchor) == WALLPAPER
         ),
         trigger=lambda: click_status(desktop, x, from_bottom),
     )
@@ -294,14 +292,14 @@ def dismiss_with_escape(desktop, closed, name):
 
 def tray_sections(desktop, closed):
     sections = (
-        ("Wi-Fi", 22, 224, 155, 375),
-        ("Ethernet", 50, 224, 155, 375),
-        ("VPN", 22, 196, 155, 375),
-        ("Bluetooth", 50, 196, 155, 375),
-        ("Sound", 22, 168, 155, 375),
-        ("Brightness", 50, 168, 52, 80),
-        ("Notifications", 22, 140, 150, 375),
-        ("Battery", 50, 140, 50, 67),
+        ("Wi-Fi", 22, 224),
+        ("Ethernet", 50, 224),
+        ("VPN", 22, 196),
+        ("Bluetooth", 50, 196),
+        ("Sound", 22, 168),
+        ("Brightness", 50, 168),
+        ("Notifications", 22, 140),
+        ("Battery", 50, 140),
     )
 
     def check_closed_after_hover():
@@ -311,20 +309,28 @@ def tray_sections(desktop, closed):
             trigger=lambda: desktop.pointer("move 470 830"),
         )
 
-    for name, x, from_bottom, min_height, max_height in sections:
+    for name, x, from_bottom in sections:
         desktop.step(f"open only the {name} section from the rail")
 
         with deadline(f"the {name} rail button did not open only its section"):
             point = status_point(x, from_bottom)
             check_button_feedback(desktop, point, (77, point[1]))
             check_closed_after_hover()
-            open_tray_section(desktop, x, from_bottom, min_height, max_height)
+            open_tray_section(desktop, x, from_bottom)
+
+        if name == "Battery":
+            battery_states(desktop, point)
+        elif name == "Sound":
+            sound_controls(desktop)
+
+        if name in ("Wi-Fi", "Ethernet", "VPN", "Bluetooth"):
+            toggle_tray_service(desktop, name)
 
         dismiss_with_escape(desktop, closed, f"{name} section")
 
     desktop.step("switch between rail sections and dismiss by clicking the same button")
-    open_tray_section(desktop, 50, 140, 50, 67)
-    open_tray_section(desktop, 22, 168, 155, 375)
+    open_tray_section(desktop, 50, 140)
+    open_tray_section(desktop, 22, 168)
     click_status(desktop, 22, 168)
     check_closed_after_hover()
 
@@ -333,8 +339,8 @@ def tray_sections(desktop, closed):
         ("Super+S", lambda: desktop.key("Super+s")),
     ):
         desktop.step(f"open the full dashboard from a section with {entry}")
-        open_tray_section(desktop, 50, 140, 50, 67)
-        desktop.until_frame(lambda shot: shot.pixel(94, 640) != WALLPAPER, trigger=trigger)
+        open_tray_section(desktop, 50, 140)
+        desktop.until_frame(lambda shot: shot.pixel(99, 640) != WALLPAPER, trigger=trigger)
         dismiss_with_escape(desktop, closed, f"dashboard opened with {entry}")
 
 

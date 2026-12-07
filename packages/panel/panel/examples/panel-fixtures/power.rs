@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use stilra_dbus::{Connection, Kind, Message, Value, testing::FixtureObjects};
 
 const UPOWER: &str = "org.freedesktop.UPower";
+const POWER_ROOT: &str = "/org/freedesktop/UPower";
+const TEST: &str = "org.stilra.Fixture.Power";
 const LOGIND: &str = "org.freedesktop.login1";
 const DISPLAY: &str = "/org/freedesktop/UPower/devices/DisplayDevice";
 const DEVICE: &str = "org.freedesktop.UPower.Device";
@@ -29,6 +31,7 @@ impl Battery {
             WARNING_NONE
         };
         let mut objects = FixtureObjects::new("/");
+        objects.insert(POWER_ROOT, UPOWER, [("OnBattery", Value::Bool(true))]);
         objects.insert(
             DISPLAY,
             DEVICE,
@@ -60,6 +63,41 @@ impl Service for Battery {
     }
 
     fn handle(&mut self, bus: &mut Connection, msg: &Message) {
+        if msg.interface.as_deref() == Some(TEST)
+            && msg.member.as_deref() == Some("Update")
+            && let [
+                Value::Bool(on_battery),
+                Value::U32(state),
+                Value::Double(percent),
+                Value::I64(empty),
+                Value::I64(full),
+            ] = msg.body.as_slice()
+        {
+            bus.send(
+                self.0
+                    .set(POWER_ROOT, UPOWER, "OnBattery", Value::Bool(*on_battery))
+                    .unwrap(),
+            )
+            .unwrap();
+            bus.send(
+                self.0
+                    .update(
+                        DISPLAY,
+                        DEVICE,
+                        [
+                            ("State", Value::U32(*state)),
+                            ("Percentage", Value::Double(*percent)),
+                            ("TimeToEmpty", Value::I64(*empty)),
+                            ("TimeToFull", Value::I64(*full)),
+                        ],
+                    )
+                    .unwrap(),
+            )
+            .unwrap();
+            bus.send(msg.reply(vec![])).unwrap();
+            return;
+        }
+
         if let Some(reply) = self.0.reply(msg) {
             bus.send(reply).unwrap();
 

@@ -1,4 +1,4 @@
-//! MPRIS player fixture: three tracks, transport commands change the shown track and state.
+//! MPRIS player fixture: transport commands change the shown track and state.
 use crate::wire::*;
 use crate::{Service, log};
 use stilra_dbus::{Connection, Kind, Message, Type, Value};
@@ -7,13 +7,14 @@ const NAME: &str = "org.mpris.MediaPlayer2.PanelFixture";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
 const APPLICATION: &str = "org.mpris.MediaPlayer2";
 const OBJECT: &str = "/org/mpris/MediaPlayer2";
-const TRACKS: [(&str, &str); 3] = [
+const TRACKS: [(&str, &str); 4] = [
     (
         "Fixture Song: A recording of the orchestra rehearsing in an empty hall at dawn, \
          followed by a quiet interlude for piano, a bright fanfare for brass, and a final \
          movement played by the full ensemble",
         "Fixture Artist",
     ),
+    ("", "Unnamed Artist"),
     (
         "Second Song: A recording of the orchestra rehearsing in an empty hall at dawn, \
          followed by a quiet interlude for piano, a bright fanfare for brass, and a final \

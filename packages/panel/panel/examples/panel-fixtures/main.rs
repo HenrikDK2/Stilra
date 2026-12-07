@@ -64,7 +64,8 @@ fn backlight() -> std::path::PathBuf {
     if !root.is_empty() {
         std::fs::create_dir_all(&device).unwrap();
         std::fs::write(device.join("max_brightness"), "100").unwrap();
-        std::fs::write(device.join("brightness"), "050").unwrap();
+        let brightness = std::env::var("WM_TEST_PANEL_DEFAULT_BRIGHTNESS").unwrap_or("050".into());
+        std::fs::write(device.join("brightness"), brightness).unwrap();
     }
 
     device.join("brightness")

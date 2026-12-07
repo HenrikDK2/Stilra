@@ -65,6 +65,8 @@ pub struct Opened {
 #[derive(Clone, Copy)]
 pub struct Layout {
     pub glass: Rect,
+    pub origin_y: i32,
+    standalone: bool,
     /// The battery pill and action buttons; empty without them.
     pub header: Rect,
     /// The open detail card; empty while none is open.
@@ -82,11 +84,58 @@ struct Stack {
 }
 
 impl Layout {
+    /// Standalone controls use the same detail geometry without the dashboard tile.
+    pub fn section(height: i32, anchor: Rect, control: Control, tiles: Tiles, detail: i32) -> Self {
+        let width = match control {
+            Control::Volume => 400,
+            Control::Battery => 288,
+            _ => CONTENT_WIDTH,
+        };
+
+        let primary = match control {
+            Control::Volume if detail == 0 => 56,
+            Control::Brightness => 104,
+            Control::Battery => 56,
+            Control::Media => 60,
+            _ => 0,
+        };
+
+        let needed = (primary + detail).min(height).max(0);
+        let top = (anchor.y + anchor.height / 2 - 28).clamp(0, height - needed);
+        let glass = Rect::new(GLASS_X + GAP, top, width, needed);
+        let mut controls = [Rect::default(); CONTROLS.len()];
+
+        if primary > 0
+            && let Some(slot) = super::slot_of(control)
+        {
+            controls[slot] = if control == Control::Media {
+                Rect::new(glass.x, glass.y + 8, glass.width, glass.height - 16)
+            } else {
+                glass.inset(8)
+            };
+
+            if control == Control::Brightness {
+                controls[slot].y += 44;
+                controls[slot].height -= 44;
+            }
+        }
+
+        Self {
+            glass,
+            origin_y: anchor.y + anchor.height / 2,
+            standalone: true,
+            header: Rect::default(),
+            detail: Rect::new(glass.x, glass.y, width, detail.min(needed)),
+            controls,
+            tiles,
+        }
+    }
+
     pub fn new(height: i32, tiles: &Tiles, header: bool, opened: Option<Opened>) -> Self {
         let stack = Self::stack(tiles, header, opened);
         let needed = stack.height;
         let glass = Rect::new(
-            GLASS_X,
+            GLASS_X + GAP,
             (height - needed).max(0),
             GLASS_WIDTH,
             needed.min(height),
@@ -97,7 +146,7 @@ impl Layout {
             let top = glass.y + rect.y * glass.height / needed;
             let bottom = glass.y + (rect.y + rect.height) * glass.height / needed;
 
-            Rect::new(rect.x, top, rect.width, bottom - top)
+            Rect::new(rect.x + GAP, top, rect.width, bottom - top)
         };
 
         let controls = std::array::from_fn(|slot| {
@@ -118,6 +167,8 @@ impl Layout {
 
         Self {
             glass,
+            origin_y: height - 82,
+            standalone: false,
             header: shown(stack.header),
             detail: shown(stack.card),
             controls,
@@ -145,6 +196,10 @@ impl Layout {
         }
 
         if control == Control::Media {
+            if self.standalone && Self::media_name(rect).contains(x, y) {
+                return Zone::MediaName;
+            }
+
             return SettingsTile::transport_bounds(rect)
                 .into_iter()
                 .zip([Transport::Previous, Transport::PlayPause, Transport::Next])
@@ -158,12 +213,32 @@ impl Layout {
             return Zone::Body;
         }
 
-        let track = Slider::control_track(rect, has_chevron(control));
+        let track = self.slider_track(index);
 
         if x < track.x {
             Zone::Icon
         } else {
             Zone::Track(Slider::percent_at(track, x))
+        }
+    }
+
+    pub fn media_name(rect: Rect) -> Rect {
+        Rect::from_edges(
+            rect.x + 58,
+            rect.center().1 - 18,
+            rect.right() - 100,
+            rect.center().1 + 1,
+        )
+    }
+
+    pub fn slider_track(&self, index: usize) -> Rect {
+        let area = self.controls[index];
+        let expander = has_chevron(CONTROLS[index]);
+
+        if self.standalone {
+            section_level_track(area, expander)
+        } else {
+            Slider::control_track(area, expander)
         }
     }
 
@@ -242,4 +317,16 @@ impl Layout {
 
         stack
     }
+}
+
+pub fn section_level_track(area: Rect, expander: bool) -> Rect {
+    if !expander {
+        return Rect::new(area.x + 10, area.center().1 - 3, area.width - 66, 5);
+    }
+
+    let mut track = Slider::control_track(area, expander);
+    track.x += 2;
+    track.width -= 49;
+
+    track
 }

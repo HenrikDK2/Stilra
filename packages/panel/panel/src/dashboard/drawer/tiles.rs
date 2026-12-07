@@ -1,4 +1,4 @@
-use super::{CONTROLS, View, slot_of};
+use super::{CONTROLS, View, indicator, slot_of};
 use crate::popup::Control;
 use crate::providers::Indicator;
 use std::ops::Range;
@@ -59,7 +59,84 @@ impl Tiles {
     }
 }
 
+/// What a dashboard row showed when it was last painted.
+#[derive(Default)]
+pub struct Value {
+    indicator: Option<crate::providers::Indicator>,
+    subtitle: String,
+    active: bool,
+}
+
 impl crate::Screen {
+    pub fn update_controls(
+        &mut self,
+        services: &crate::services::Services,
+        indicators: &[Option<crate::providers::Indicator>; 10],
+    ) {
+        if self.rail.is_none() {
+            return;
+        }
+
+        self.set_tiles(Tiles::from_services(services, indicators));
+
+        let battery = services
+            .system
+            .battery()
+            .map(|battery| (battery.percent.round() as u8, battery.charging));
+
+        self.set_header(battery);
+
+        if self.drawer == Some(View::Section(Control::Battery)) {
+            self.dirty[0] = true;
+        }
+
+        let Some(rail) = &self.rail else { return };
+
+        if self.drawer.is_none() {
+            return;
+        }
+
+        for (index, control) in CONTROLS.into_iter().enumerate() {
+            let indicator = indicator(services, indicators, control);
+            let subtitle = control.subtitle(services);
+            let active = control.active(services);
+            let old = &mut self.control_values[index];
+
+            if old.indicator != indicator || old.subtitle != subtitle || old.active != active {
+                old.indicator = indicator;
+                old.subtitle.clear();
+                old.subtitle.push_str(&subtitle);
+                old.active = active;
+                self.dirty[rail.widgets.len() + 4 + index] = true;
+                self.dirty[0] |= self.drawer == Some(View::Section(Control::Media));
+            }
+        }
+    }
+
+    /// Keeps the header battery pill current: a new level repaints the header, a battery
+    /// that comes or goes repaints the whole dashboard because rows move.
+    fn set_header(&mut self, battery: Option<(u8, bool)>) {
+        if self.battery == battery {
+            return;
+        }
+
+        let moved = self.resource_usage().is_none() && self.battery.is_some() != battery.is_some();
+        self.battery = battery;
+
+        if battery.is_none() && self.drawer == Some(View::Section(Control::Battery)) {
+            self.close_drawer();
+            return;
+        }
+
+        let Some(rail) = &self.rail else { return };
+
+        if moved {
+            self.dirty[0] = true;
+        } else {
+            self.dirty[rail.widgets.len() + 2] = true;
+        }
+    }
+
     pub fn drawer_tiles(&self) -> Tiles {
         match self.drawer {
             Some(View::Section(control)) => {

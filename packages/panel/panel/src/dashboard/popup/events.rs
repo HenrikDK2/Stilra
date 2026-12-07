@@ -61,9 +61,19 @@ impl Dispatch<xdg_popup::XdgPopup, u32> for State {
         }
 
         match event {
-            xdg_popup::Event::Configure { width, height, .. } if width > 0 && height > 0 => {
+            xdg_popup::Event::Configure {
+                y, width, height, ..
+            } if width > 0 && height > 0 => {
                 popup.size = (width, height);
+                popup.top = y;
                 popup.dirty = true;
+            }
+            xdg_popup::Event::PopupDone if popup.detail == Detail::Live => {
+                if screen.detail == Some(popup.detail) {
+                    screen.detail = None;
+                }
+
+                screen.popup = None;
             }
             xdg_popup::Event::PopupDone => screen.detail = None,
             _ => {}

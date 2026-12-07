@@ -4,15 +4,17 @@ use panel_media::{Playback, VolumeRounding, volume_percent};
 use panel_system::brightness::Brightness;
 use stilra_raster::IconKind::*;
 
+fn indicator(icon: stilra_raster::IconKind, available: bool) -> Indicator {
+    Indicator {
+        icon,
+        available,
+        badge: None,
+        percent: None,
+    }
+}
+
 impl Status for Services {
     fn indicators(&self) -> [Option<Indicator>; 10] {
-        let indicator = |icon, available| Indicator {
-            icon,
-            available,
-            badge: None,
-            percent: None,
-        };
-
         let network = self.system.network();
         let notifications = self.media.notifications();
         let wifi = network
@@ -88,15 +90,7 @@ impl Status for Services {
                 _ => None,
             },
             bell,
-            self.system.battery().map(|battery| {
-                indicator(
-                    Battery {
-                        level: battery.percent.round().clamp(0., 100.) as u8,
-                        charging: battery.charging,
-                    },
-                    true,
-                )
-            }),
+            battery_indicator(self),
             self.media.players().active().map(|player| {
                 indicator(
                     if player.playback == Playback::Playing {
@@ -110,4 +104,11 @@ impl Status for Services {
             Some(indicator(ChevronRight, true)),
         ]
     }
+}
+
+fn battery_indicator(services: &crate::services::Services) -> Option<Indicator> {
+    services
+        .system
+        .battery()
+        .map(|battery| indicator(crate::popup::battery_glyph(battery), true))
 }

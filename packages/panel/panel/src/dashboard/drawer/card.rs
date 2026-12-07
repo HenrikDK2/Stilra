@@ -1,22 +1,22 @@
 //! Geometry of the detail card that opens under a dashboard row.
 
-use crate::details::{Kind, LevelTarget, Options, Prompt, Row};
+use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row};
 use crate::popup::Control;
 use stilra_ui::Rect;
+
+#[path = "card/rows.rs"]
+mod rows;
+use rows::{row_height, window};
 
 /// Card header: round icon, title and the optional switch.
 const HEADER: i32 = 56;
 const ROW: i32 = 36;
-const SECTION: i32 = 28;
-const LEVEL: i32 = 40;
 /// Password or reply field under the selected row.
 const ENTRY: i32 = 40;
 const BOTTOM: i32 = 8;
-/// Tallest list part; longer lists scroll with the selection.
-const LIST_MAX: i32 = 6 * ROW;
 /// Line shown when the list is empty.
 const EMPTY: i32 = 36;
-const ICON: i32 = 36;
+const ICON: i32 = 32;
 
 /// Cards with an on/off switch in their header.
 pub fn has_switch(control: Control) -> bool {
@@ -26,17 +26,22 @@ pub fn has_switch(control: Control) -> bool {
     )
 }
 
-fn row_height(row: &Row) -> i32 {
-    match row.kind {
-        Kind::Item | Kind::Text => ROW,
-        Kind::Section => SECTION,
-        Kind::Level(..) => LEVEL,
-    }
+pub fn trust(row: &Row) -> bool {
+    matches!(
+        row.action,
+        Some(Action::Bluetooth(
+            _,
+            panel_system::bluetooth::DeviceAction::Trust(_)
+        ))
+    )
 }
 
 /// Part of the detail card under the pointer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CardHit {
+    AudioTab(bool),
+    CloseAudio,
+    PasswordAnswer(bool),
     /// The header switch.
     Switch,
     /// A list row by index.
@@ -69,7 +74,11 @@ impl CardHit {
     /// The list row this part belongs to.
     pub fn row(self) -> Option<usize> {
         match self {
-            Self::Switch | Self::PairingAnswer(_) => None,
+            Self::Switch
+            | Self::PairingAnswer(_)
+            | Self::AudioTab(_)
+            | Self::CloseAudio
+            | Self::PasswordAnswer(_) => None,
             Self::Row(row) | Self::Level { row, .. } | Self::Mute { row, .. } => Some(row),
         }
     }
@@ -83,10 +92,12 @@ pub struct Card {
     end: usize,
     /// The text entry sits under the selected row.
     entry: bool,
+    control: Option<Control>,
+    standalone: bool,
 }
 
 impl Card {
-    pub fn new(rect: Rect, options: &Options) -> Self {
+    pub fn new(rect: Rect, options: &Options, standalone: bool) -> Self {
         let entry = options.reply.is_some();
         let (first, end) = window(options, entry);
 
@@ -95,32 +106,33 @@ impl Card {
             first,
             end,
             entry,
+            control: options.control,
+            standalone,
         }
     }
 
     /// Full height of the card for `options`.
     pub fn height(options: &Options) -> i32 {
-        let card = Self::new(Rect::default(), options);
-        let list: i32 = options.rows[card.first..card.end]
-            .iter()
-            .map(row_height)
+        let card = Self::new(Rect::default(), options, false);
+        let list: i32 = (card.first..card.end)
+            .map(|index| row_height(options, index))
             .sum();
         let entry = if card.entry { ENTRY } else { 0 };
         let list = if options.rows.is_empty() { EMPTY } else { list };
 
-        HEADER + list + entry + BOTTOM
+        card.heading_height() + list + entry + BOTTOM
     }
 
     /// The round icon of the header.
     pub fn icon(&self) -> Rect {
-        Rect::new(self.rect.x + 12, self.rect.y + 10, ICON, ICON)
+        Rect::new(self.rect.x + 16, self.rect.y + 12, ICON, ICON)
     }
 
     /// The header title line.
     pub fn title(&self) -> Rect {
         Rect::new(
             self.rect.x + 60,
-            self.rect.y + 10,
+            self.rect.y + 12,
             self.rect.width - 130,
             ICON,
         )
@@ -130,34 +142,41 @@ impl Card {
     pub fn switch(&self) -> Rect {
         Rect::new(
             self.rect.x + self.rect.width - 60,
-            self.rect.y + 10,
-            48,
+            self.rect.y + 12,
+            44,
             ICON,
         )
     }
 
-    /// The line under the header that says the list is empty.
-    pub fn empty(&self) -> Rect {
-        self.inset(self.rect.y + HEADER, EMPTY)
+    pub fn has_switch(&self) -> bool {
+        self.control.is_some_and(|control| {
+            has_switch(control)
+                || self.standalone && matches!(control, Control::Ethernet | Control::Vpn)
+        })
     }
 
-    /// Visible rows and their rectangles, top to bottom.
-    pub fn rows<'a>(&self, options: &'a Options) -> impl Iterator<Item = (usize, Rect)> + 'a {
-        let card = *self;
-        let mut y = self.rect.y + HEADER;
+    pub fn audio_tabs(&self) -> [Rect; 2] {
+        const GAP: i32 = 8;
+        let mut tab = self.inset(self.rect.y + 12, 32);
 
-        (card.first..card.end).map(move |index| {
-            let height = row_height(&options.rows[index]);
-            let rect = card.inset(y, height);
+        if self.standalone {
+            tab.x += 12;
+            tab.width -= 58;
+        }
 
-            y += height;
+        tab.width = (tab.width - GAP) / 2;
 
-            if card.entry && index == options.selected {
-                y += ENTRY;
-            }
+        [tab, tab.offset(tab.width + GAP, 0)]
+    }
 
-            (index, rect)
-        })
+    pub fn close_audio(&self) -> Option<Rect> {
+        self.standalone
+            .then(|| Rect::new(self.rect.right() - 44, self.rect.y + 12, 32, 32))
+    }
+
+    /// The line under the header that says the list is empty.
+    pub fn empty(&self) -> Rect {
+        self.inset(self.rect.y + self.heading_height(), EMPTY)
     }
 
     /// The text entry under the selected row while a prompt is open.
@@ -180,6 +199,18 @@ impl Card {
 
     /// The part of the card under `(x, y)`.
     pub fn hit(&self, options: &Options, x: i32, y: i32) -> Option<CardHit> {
+        if matches!(options.reply, Some((Prompt::Password(_), _))) {
+            let entry = self.entry(options)?;
+            return password_buttons(entry)
+                .into_iter()
+                .enumerate()
+                .find_map(|(index, button)| {
+                    button
+                        .contains(x, y)
+                        .then_some(CardHit::PasswordAnswer(index == 1))
+                });
+        }
+
         if let Some((Prompt::Bluetooth(_, kind), _)) = &options.reply {
             let entry = self.entry(options).filter(|entry| entry.contains(x, y))?;
             let button_width = 48;
@@ -200,8 +231,27 @@ impl Card {
             return None;
         }
 
-        if self.switch().contains(x, y) {
+        if self.has_switch() && self.switch().contains(x, y) {
             return Some(CardHit::Switch);
+        }
+
+        if self.control == Some(Control::Volume) {
+            if self.close_audio().is_some_and(|rect| rect.contains(x, y)) {
+                return Some(CardHit::CloseAudio);
+            }
+
+            for (index, rect) in self.audio_tabs().into_iter().enumerate() {
+                if rect.contains(x, y) {
+                    return Some(CardHit::AudioTab(index == 1));
+                }
+            }
+        }
+
+        if let Some((index, _)) = self
+            .rows(options)
+            .find(|(index, rect)| trust(&options.rows[*index]) && rect.contains(x, y))
+        {
+            return Some(CardHit::Row(index));
         }
 
         let (index, rect) = self.rows(options).find(|(_, rect)| rect.contains(x, y))?;
@@ -232,52 +282,39 @@ impl Card {
     fn inset(&self, y: i32, height: i32) -> Rect {
         Rect::new(self.rect.x + 6, y, self.rect.width - 12, height)
     }
-}
 
-/// Track of an application volume row, between its label and the mute button.
-pub fn level_track(row: Rect) -> Rect {
-    Rect::new(row.x + 130, row.y + row.height / 2 - 3, row.width - 174, 6)
-}
-
-/// Mute button at the right end of an application volume row.
-pub fn level_mute(row: Rect) -> Rect {
-    Rect::new(row.x + row.width - 36, row.y + 6, 28, 28)
-}
-
-/// App icon cell at the left end of an application volume row.
-pub fn level_icon(row: Rect) -> Rect {
-    Rect::new(row.x + 6, row.y + 6, 28, 28)
-}
-
-/// First and end index of the rows that fit `LIST_MAX`, keeping the selection visible.
-fn window(options: &Options, entry: bool) -> (usize, usize) {
-    let rows = &options.rows;
-    let extra = |index: usize| {
-        if entry && index == options.selected {
-            ENTRY
+    fn heading_height(&self) -> i32 {
+        if self.control == Some(Control::Volume) {
+            52
         } else {
-            0
+            HEADER
         }
-    };
-
-    let span = |from: usize, to: usize| -> i32 {
-        (from..to)
-            .map(|index| row_height(&rows[index]) + extra(index))
-            .sum()
-    };
-
-    let selected = options.selected.min(rows.len().saturating_sub(1));
-    let mut first = 0;
-
-    while first < selected && span(first, selected + 1) > LIST_MAX {
-        first += 1;
     }
+}
 
-    let mut end = first;
+/// Track between the audio name and the numeric reading.
+pub fn level_track(row: Rect) -> Rect {
+    let start = row.width * 46 / 100;
+    Rect::new(
+        row.x + start,
+        row.y + row.height / 2 - 3,
+        row.width - start - 53,
+        5,
+    )
+}
 
-    while end < rows.len() && span(first, end + 1) <= LIST_MAX {
-        end += 1;
-    }
+/// Mute button at the left end of an audio row.
+pub fn level_mute(row: Rect) -> Rect {
+    Rect::new(row.x, row.center().1 - 14, 28, 28)
+}
 
-    (first, end.max((first + 1).min(rows.len())))
+pub fn password_buttons(entry: Rect) -> [Rect; 2] {
+    std::array::from_fn(|index| {
+        Rect::new(
+            entry.right() - 128 + index as i32 * 64,
+            entry.y + 3,
+            60,
+            entry.height - 6,
+        )
+    })
 }

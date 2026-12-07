@@ -73,12 +73,17 @@ impl Widget {
                     IconKind::Battery { level, charging } if level < 15 && !charging => {
                         theme.danger
                     }
+                    IconKind::BatteryExternal { charging: true, .. } => theme.accent_text,
                     IconKind::VolumeMute | IconKind::DoNotDisturb => theme.accent_text,
                     IconKind::Vpn if indicator.available => theme.accent_text,
                     _ if indicator.available => theme.text1,
                     _ => theme.text3,
                 };
-                colors.detail = theme.accent;
+                colors.detail = if matches!(indicator.icon, IconKind::BatteryExternal { .. }) {
+                    theme.text1
+                } else {
+                    theme.accent
+                };
             }
             Kind::Clock => {
                 colors.text = theme.text1;

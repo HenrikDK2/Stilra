@@ -18,9 +18,8 @@ impl Rows {
             active,
             kind: Kind::Item,
             icon: None,
-            app_icon: None,
             secured: false,
-            note: "",
+            note: std::borrow::Cow::Borrowed(""),
         });
 
         self.0.last_mut().unwrap()
@@ -33,13 +32,24 @@ impl Rows {
     fn text(&mut self, label: impl Into<String>) {
         self.add(label, None, false).kind = Kind::Text;
     }
+
+    fn reading(&mut self, label: &str, value: impl Into<std::borrow::Cow<'static, str>>) {
+        let row = self.add(label, None, false);
+        row.kind = Kind::Text;
+        row.note = value.into();
+    }
 }
 
 /// The rows of the detail list for `control`.
-pub(super) fn snapshot(control: Option<Control>, services: &Services) -> Vec<Row> {
+pub(super) fn snapshot(
+    control: Option<Control>,
+    services: &Services,
+    applications: bool,
+) -> Vec<Row> {
     let mut rows = Rows::default();
 
     match control {
+        Some(Control::Volume) if applications => streams(&mut rows, services),
         Some(Control::Volume) => volume(&mut rows, services),
         Some(Control::Wifi) => wifi(&mut rows, services),
         Some(Control::Ethernet) => ethernet(&mut rows, services),
@@ -56,44 +66,44 @@ pub(super) fn snapshot(control: Option<Control>, services: &Services) -> Vec<Row
 fn volume(rows: &mut Rows, services: &Services) {
     let audio = services.media.audio();
 
+    if !audio.outputs.is_empty() {
+        rows.section("Output");
+    }
+
     for sink in &audio.outputs {
         let default = audio.default_name.as_ref() == Some(&sink.name);
         let action = Some(Action::Output(sink.name.clone()));
 
-        rows.add(sink.label.clone(), action, default).icon = Some(IconKind::Speaker);
+        let row = rows.add(sink.label.clone(), action, default);
+        row.icon = Some(IconKind::VolumeHigh);
+
+        if default {
+            row.kind = Kind::Level(LevelTarget::Output, percent(sink), sink.muted);
+        }
     }
 
     if !audio.inputs.is_empty() {
-        rows.section("Inputs");
+        rows.section("Input");
 
         for source in &audio.inputs {
             let default = audio.default_input_name.as_ref() == Some(&source.name);
             let action = Some(Action::Input(source.name.clone()));
             let row = rows.add(source.label.clone(), action, default);
-            row.note = if default {
-                "Default input"
-            } else {
-                "Make default"
-            };
-        }
+            row.icon = Some(IconKind::Microphone);
 
-        if let Some(source) = audio.default_source() {
-            let row = rows.add("Input volume", None, false);
-            row.kind = Kind::Level(
-                LevelTarget::Input(source.index),
-                percent(source),
-                source.muted,
-            );
+            if default {
+                row.kind = Kind::Level(
+                    LevelTarget::Input(source.index),
+                    percent(source),
+                    source.muted,
+                );
+            }
         }
     }
+}
 
-    if audio.streams.is_empty() {
-        return;
-    }
-
-    rows.section("Applications");
-
-    for stream in &audio.streams {
+fn streams(rows: &mut Rows, services: &Services) {
+    for stream in &services.media.audio().streams {
         let row = rows.add(stream.label.clone(), None, false);
 
         row.kind = Kind::Level(
@@ -101,7 +111,6 @@ fn volume(rows: &mut Rows, services: &Services) {
             percent(stream),
             stream.muted,
         );
-        row.app_icon = Some(stream.icon.clone().unwrap_or_else(|| stream.label.clone()));
     }
 }
 
@@ -161,27 +170,27 @@ fn ethernet(rows: &mut Rows, services: &Services) {
         "Disconnected"
     };
 
-    rows.text(format!("Interface: {}", link.interface));
-    rows.text(format!("State: {state}"));
+    rows.reading("Interface", link.interface.to_owned());
+    rows.reading("State", state);
+
+    if !link.connected {
+        return;
+    }
 
     if let Some(address) = &link.address {
-        rows.text(format!("IPv4: {address}"));
+        rows.reading("IPv4", address.to_string());
     }
 
     if let Some(gateway) = link.gateway {
-        rows.text(format!("Gateway: {gateway}"));
+        rows.reading("Gateway", gateway.to_string());
     }
 
     if !link.dns.is_empty() {
-        rows.text(format!("DNS: {}", link.dns.join(", ")));
+        rows.reading("DNS", link.dns.join(", "));
     }
 
     if let Some(speed) = link.speed {
-        rows.text(format!("Speed: {}", format_speed(speed)));
-    }
-
-    if let Some(mac) = link.mac {
-        rows.text(format!("MAC: {mac}"));
+        rows.reading("Speed", format_speed(speed));
     }
 }
 
@@ -193,7 +202,7 @@ fn vpn(rows: &mut Rows, services: &Services) {
     for vpn in network.vpns() {
         let action = Some(Action::Vpn(vpn.path.to_owned()));
 
-        rows.add(vpn.name, action, vpn.active.is_some()).icon = Some(IconKind::Vpn);
+        rows.add(vpn.name, action, vpn.active.is_some());
     }
 }
 
@@ -212,17 +221,13 @@ fn bluetooth(rows: &mut Rows, services: &Services) {
     } else {
         "Start discovery"
     };
-    rows.add(
-        discovery,
-        Some(Action::Discovery(!adapter.discovering)),
-        false,
-    );
+    rows.section("Devices");
 
     for device in adapter.devices() {
-        let (action, note) = match (device.connected, device.paired) {
-            (true, _) => (DeviceAction::Disconnect, "Connected"),
-            (false, true) => (DeviceAction::Connect, "Paired"),
-            (false, false) => (DeviceAction::Pair, "Pair"),
+        let action = match (device.connected, device.paired) {
+            (true, _) => DeviceAction::Disconnect,
+            (false, true) => DeviceAction::Connect,
+            (false, false) => DeviceAction::Pair,
         };
 
         let row = rows.add(
@@ -230,25 +235,30 @@ fn bluetooth(rows: &mut Rows, services: &Services) {
             Some(Action::Bluetooth(device.path.to_owned(), action)),
             device.connected,
         );
-        row.icon = Some(IconKind::Bluetooth);
-        row.note = note;
+        row.icon = Some(match device.icon {
+            Some("audio-headset" | "audio-headphones") => IconKind::Headphones,
+            Some("input-keyboard") => IconKind::Keyboard,
+            _ => IconKind::Bluetooth,
+        });
 
         if device.paired {
-            let trust = if device.trusted {
-                "Remove trust"
-            } else {
-                "Trust"
-            };
+            let trust = if device.trusted { "Untrust" } else { "Trust" };
             rows.add(
-                format!("{trust} {}", device.name),
+                trust,
                 Some(Action::Bluetooth(
                     device.path.to_owned(),
                     DeviceAction::Trust(!device.trusted),
                 )),
-                device.trusted,
+                false,
             );
         }
     }
+
+    rows.add(
+        discovery,
+        Some(Action::Discovery(!adapter.discovering)),
+        false,
+    );
 }
 
 /// Open entries: summary, body, actions and Mark read; Clear all below two or more.

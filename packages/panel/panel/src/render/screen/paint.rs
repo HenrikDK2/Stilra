@@ -41,36 +41,6 @@ impl Screen {
         }
     }
 
-    /// Advances the detail card animation; true while it needs another frame. Each
-    /// animation frame repaints the whole surface because the rows move.
-    fn sync_card(&mut self) -> bool {
-        let wanted = self.wanted_card();
-        let moving = self.expand.step(wanted, std::time::Instant::now());
-
-        if moving && let Some(first) = self.dirty.first_mut() {
-            *first = true;
-        }
-
-        moving
-    }
-
-    /// Repaints the surface when the dashboard glass grows or shrinks, for example
-    /// when a detail card opens.
-    fn sync_glass(&mut self) {
-        let glass = match self.drawer {
-            Some(_) => self.drawer_layout().glass,
-            None => Default::default(),
-        };
-
-        if glass != self.glass {
-            self.glass = glass;
-
-            if let Some(first) = self.dirty.first_mut() {
-                *first = true;
-            }
-        }
-    }
-
     /// Measure mode: dirty bit count, paint time in ns and pixel storage in bytes.
     fn report_paint(dirty: &[bool], start: std::time::Instant, backing_bytes: usize) {
         let message = if dirty[0] {
@@ -142,7 +112,20 @@ impl Screen {
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
-        let moving = self.sync_card();
+        let mut moving = self.sync_card();
+
+        if self.drawer.is_some() {
+            let section_moving = self
+                .section_motion
+                .reveal_step(!self.section_closing, std::time::Instant::now());
+
+            if self.section_closing && !section_moving {
+                self.finish_drawer();
+            }
+
+            moving |= section_moving;
+        }
+
         let sample = content
             .config
             .dock_motion
@@ -249,6 +232,7 @@ impl Screen {
         let size = slot.size();
         let width = size.width as usize;
         let drawer = self.drawer.map(|_| self.drawer_layout());
+        let body = drawer.map(|_| self.full_drawer_layout().glass);
         let rail = self.rail.as_ref().unwrap();
         let sample = rail.pointer_sample;
         let marks = self.drawer_marks(sample);
@@ -293,19 +277,20 @@ impl Screen {
                 painter.rail(
                     rail,
                     content,
-                    self.drawer == Some(crate::drawer::View::Dashboard),
+                    self.drawer,
                     self.clock_open,
                     (launching, &self.dock_preview),
                 )
             });
 
-            if let Some(layout) = drawer {
-                painter.drawer(content, layout, marks);
+            if let Some(((layout, drawer), body)) = drawer.zip(self.drawer).zip(body) {
+                painter.drawer(content, layout, marks, (drawer, body));
 
                 if let Some(view) = &view
                     && rect.intersects(view.card.rect)
                 {
-                    painter.card(content, *view, &self.options);
+                    painter.clip_to(layout.glass.inset(2));
+                    painter.card(content, *view, &self.options, drawer);
                 }
             }
 

@@ -192,19 +192,22 @@ def keep_dock_app(desktop, dock_area, open_drawer):
             changed(desktop, dock_area, dock)
 
             with launched_foot(desktop, "dock-launch-survivor", lambda: click(desktop, 50, 126)):
-                switch = (384, 972, 44, 18)
+                switch = (388, 972, 44, 16)
                 drawer = (96, 530, 365, 550)
                 closed = appearance(desktop, drawer)
                 open_drawer(desktop)
                 changed(desktop, drawer, closed)
-                click(desktop, 271, 1035)
+                expanded = appearance(desktop, switch)
+                desktop.until_frame(
+                    lambda frame: frame.crop(*switch).max_difference(expanded) > 20,
+                    trigger=lambda: click(desktop, 271, 1035),
+                )
                 accent = bytes((245, 165, 36)) * 6
-                desktop.region(switch, lambda crop: accent in crop.data)
-                check_button_feedback(desktop, (407, 981), (350, 981), switch)
+                check_button_feedback(desktop, (411, 981), (350, 981), switch)
                 source = config.read_text()
 
                 with DirectoryEvents(config.parent, MOVED_TO) as events:
-                    click(desktop, 407, 981)
+                    click(desktop, 411, 981)
                     assert b"config" in events.names(timeout=5), "Panel did not save Do Not Disturb"
 
                 saved = config.read_text()
@@ -230,9 +233,10 @@ def keep_dock_app(desktop, dock_area, open_drawer):
                 opened = changed(desktop, drawer, closed)
                 click(desktop, 271, 1035)
                 changed(desktop, drawer, opened)
+                desktop.region(switch, lambda crop: accent in crop.data)
 
                 with DirectoryEvents(config.parent, MOVED_TO) as events:
-                    click(desktop, 407, 981)
+                    click(desktop, 411, 981)
                     assert b"config" in events.names(timeout=5), "Panel did not save new state"
 
                 assert "do-not-disturb = no" in config.read_text(), "Panel did not restore DND"

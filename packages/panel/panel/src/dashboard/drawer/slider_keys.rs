@@ -25,7 +25,7 @@ impl crate::Screen {
         }
 
         if self.detail.is_some() {
-            if self.options.keyboard
+            if self.options.focus == crate::details::CardFocus::Row
                 && let Some(row) = self.options.rows.get(self.options.selected)
                 && let Kind::Level(target, current, _) = row.kind
             {

@@ -59,6 +59,18 @@ It checks the one-column stacked clock at seven items, the two-column one-line
 clock at eight, the return to one column after disconnect, and the date tooltip.
 It measures equal tray row pitch, horizontal centering, and equal space on both
 sides of the lower divider at scale 1.15.
+It opens the individual rail popovers beside their sources, switches between
+them, and returns to the Dashboard. It toggles Wi-Fi, Ethernet, VPN and
+Bluetooth from the keyboard and observes the service changes. UPower fixture
+updates exercise known, unknown, charging, externally powered and full battery
+readings.
+It opens Sound with the keyboard, changes tabs, checks that the tooltip appears
+over an ellipsized device name and clears over a name that fits, and observes
+level and mute writes for a playback stream. It checks the Sound and Media name
+tips with keyboard focus and checks that fitting and empty Media titles leave
+the tooltip area clear.
+`just shot panel --state sound-motion` exercises native opening and reversal
+with animations enabled.
 It checks dock pixels for an unintegrated AppImage's embedded icon and for a
 window-supplied icon that takes priority over that embedded icon.
 It runs an AppImage from Files, holds the first window, and checks for embedded
@@ -122,7 +134,9 @@ and Cancel.
 It checks that opening and closing the Files location field updates a monitor stream.
 It checks window cursor metadata and monitor frame pixels as the embedded cursor moves.
 It also holds the panel's Stop button across a clock tick and waits for the
-share to close.
+share to close. It reveals a long sharing app name by hover and keyboard focus,
+uses the keyboard to enter Saved permissions and return, then verifies
+revocation in the saved grants file.
 
 `portal` uses normal and sandbox Wayland connections to check output power manager visibility. The registry fixture covers the two connection types without switching output power.
 

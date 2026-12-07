@@ -52,6 +52,17 @@ impl SeatHandler for State {
         }
 
         if let Some(screen) = self.screens.get_mut(key.output)
+            && screen.detail == Some(Detail::Live)
+            && self.live.key(event)
+        {
+            if let Some(popup) = &mut screen.popup {
+                popup.dirty = true;
+            }
+
+            return;
+        }
+
+        if let Some(screen) = self.screens.get_mut(key.output)
             && !screen.preview_key(event.key, &self.desktop)
         {
             keyboard::press(screen, event, self.seat.serial());
@@ -98,7 +109,7 @@ impl State {
         let slider_grab = self
             .screens
             .get_mut(key.output)
-            .is_some_and(|screen| screen.slider_drag.is_some());
+            .is_some_and(|screen| screen.slider_drag.is_some() || screen.card_drag.is_some());
 
         if !slider_grab && self.field_pointer(key, event) {
             return;
@@ -128,6 +139,7 @@ impl State {
         if let Some(index) = rail_action
             && let Some(screen) = self.screens.get_mut(key.output)
         {
+            screen.focus_rail(None);
             activate_rail(screen, Some(index));
             return;
         }
@@ -209,7 +221,13 @@ impl State {
             if popup && let Some(popup) = screen.popup.as_mut().filter(|p| p.detail == Detail::Live)
             {
                 let body = popup.bounds();
-                let at = position.map(|(x, y)| (x as i32 - body.x, y as i32 - body.y));
+                let at = position.and_then(|(x, y)| {
+                    let (x, y) = (x as i32, y as i32);
+                    popup
+                        .visible_bounds()
+                        .contains(x, y)
+                        .then_some((x - body.x, y - body.y))
+                });
 
                 if self.live.point(at) {
                     popup.dirty = true;
@@ -223,9 +241,7 @@ impl State {
             }
 
             if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
-                let control = crate::drawer::CONTROLS[index];
-                let row = screen.drawer_layout().controls[index];
-                let track = Slider::control_track(row, crate::drawer::has_chevron(control));
+                let track = screen.drawer_layout().slider_track(index);
                 let percent = Slider::percent_at(track, x as i32);
 
                 if percent != last {
@@ -236,6 +252,10 @@ impl State {
                     ));
                 }
 
+                return;
+            }
+
+            if position.is_some_and(|(x, _)| screen.drag_card(x as i32)) {
                 return;
             }
 
