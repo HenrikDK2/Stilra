@@ -174,6 +174,7 @@ libs/                shared libraries
       stilra_profile/contract.py  profiler evidence reader and coverage predicate
       stilra_profile/compare.py  paired profile diff and gate
       stilra_profile/evidence.py  capture identity and exit spool ingestion
+      stilra_profile/frame_evidence.py  collector registration and coverage for frame attribution
       stilra_profile/memory.py  procfs mapping attribution and retained allocation ranking
       stilra_profile/gpu_jobs.py  Joined queue, pass, dependency and budget records
       stilra_profile/perf.py  opt-in perf subprocesses and build-ID-checked callchain decoding
@@ -240,7 +241,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [behavior.md](behavior.md): behavior and configuration
 - [Trace contract](trace.md): event names, payloads and timing
 - [Desktop profiling](profiling.md): capture and report guide
-- [Profiler gap audit](research/2026-12-07-profiler-gap-audit.md)
+- [Profiler gap audit](research/2026-12-07-profiler-gap-audit.md). Frame export lives in `packages/wm/wm/src/profile/frames/`, with presentation decoding in `timeline/presentation.rs` and terminal journey assertions in `scripts/journey/profile_frames.py`.
 - [nix.md](nix.md): Home Manager and NixOS configuration
 - [performance.md](performance.md): perf design rules; read before hot-path features
 - [roadmap.md](roadmap.md): current and missing work, in stage order

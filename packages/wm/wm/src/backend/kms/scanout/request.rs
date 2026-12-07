@@ -158,3 +158,20 @@ pub(crate) fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
 
     text
 }
+
+pub(super) fn profile_refusal(scanout: &super::Scanout, current: u64) -> super::Refused {
+    let refusal = scanout.culprit();
+    stilra_trace::profile::instant!(
+        "kms-test-refused-plane",
+        [
+            current.wrapping_add(1),
+            scanout
+                .plane(refusal.0)
+                .map_or(0, |plane| u64::from(plane.id)),
+            u64::from(u32::from_le_bytes(refusal.1.fourcc)),
+            refusal.1.modifier,
+        ]
+    );
+
+    refusal
+}

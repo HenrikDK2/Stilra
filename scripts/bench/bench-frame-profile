@@ -19,10 +19,14 @@ from desktop_core import events
 
 
 CASES = {
+    "input": "input-dispatch",
     "client": "client-late",
+    "acquire": "buffer-not-ready",
     "compose": "wm-cpu",
+    "timer": "deadline-plan",
     "gpu": "gpu",
     "busy": "kms-commit",
+    "test-only": "kms-commit",
     "scheduling": "scheduling",
 }
 
@@ -130,6 +134,13 @@ def self_test(count, renderer):
         hits = sum(row["primary_cause"] == expected for row in affected)
         print(f"{renderer} | {expected} | {hits}/{len(affected)} | {directory}", flush=True)
         assert affected and hits / len(affected) >= 0.8, (expected, directory)
+
+        if delay == "test-only":
+            assert any(
+                refusal["suspected_plane_id"] == 1
+                for row in affected
+                for refusal in row["kms_test_refusals"]
+            ), directory
 
 
 def overhead(count, renderer, sizes):

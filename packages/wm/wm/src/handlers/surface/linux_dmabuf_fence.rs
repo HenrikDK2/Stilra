@@ -15,6 +15,7 @@ use std::{
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
+use stilra_sys::event::{Poll, Timer};
 use stilra_sys::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
@@ -84,7 +85,19 @@ impl State {
             Err(error) => (Err(error), None),
         };
 
-        let fence = match fence {
+        let fence = match fence.and_then(|fence| {
+            if stilra_trace::profile::enabled()
+                && self.fake_kms_clock
+                && fence.is_none()
+                && surface.mapped
+                && surface.pending.as_ref().is_some_and(Option::is_some)
+                && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("acquire")
+            {
+                test_acquire(&self.dma_poll).map(Some)
+            } else {
+                Ok(fence)
+            }
+        }) {
             Ok(fence) => fence,
             Err(_) => {
                 surface
@@ -202,6 +215,17 @@ impl State {
 
         latch
     }
+}
+
+// Use a pollable timer for the fake KMS fixture. The real deferred-commit queue
+// sees the same readiness transitions as it would with a sync file.
+fn test_acquire(poll: &Poll) -> io::Result<OwnedFd> {
+    let timer = Timer::new()?;
+    let fd = timer.as_fd().try_clone_to_owned()?;
+    poll.watch(fd.as_fd(), TOKEN)?;
+    timer.set(20_000_000)?;
+
+    Ok(fd)
 }
 
 /// The implicit write fence of a CPU-readable dma-buf, watched by `poll`, or `None`

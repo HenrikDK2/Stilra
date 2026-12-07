@@ -163,3 +163,64 @@ def commit_metrics(commits, latencies, duration):
         "commits_per_s": commits / duration if duration else None,
         "commit_to_photon_ns": distribution(latencies),
     }
+
+
+def generations(events, frames):
+    """Count observed lifetime stages with distinct wire and applied identities."""
+    counts = defaultdict(lambda: defaultdict(set))
+    identities = defaultdict(dict)
+    kinds = {
+        "client-commit": "wire",
+        "surface-queued": "queued",
+        "surface-superseded": "superseded",
+        "surface-applied": "applied",
+    }
+
+    for kind, stage in kinds.items():
+        samples = events.get(kind)
+
+        if samples is None:
+            samples = [event for event in events.get("repaint", ()) if event["name"] == kind]
+
+        for event in samples:
+            args = event["args"]
+            identity = round(event["ts"] * 1000) if stage == "wire" else args["arg1"]
+            counts[args["arg0"]][stage].add(identity)
+
+            if stage == "wire" and args["arg1"]:
+                identities[args["arg0"]]["wayland_peer_pid"] = args["arg1"]
+
+    for event in events.get("surface-xwayland", ()):
+        args = event["args"]
+        identities[args["arg0"]]["xwayland"] = {
+            "xid": args["arg1"],
+            "producer_pid": args["arg2"] or None,
+            "resource_owner": args["arg3"],
+        }
+
+    for frame in frames:
+        for surface in frame["surfaces"]:
+            key = surface["surface_id"]
+
+            for field in ("app_id", "xwayland"):
+                if surface.get(field) is not None:
+                    identities[key][field] = surface[field]
+
+            if frame.get("presented_ns") is not None or frame.get("composited_ns") is not None:
+                counts[key]["displayed"].add(surface["commit_sequence"])
+
+    apps = defaultdict(Counter)
+    surfaces = []
+
+    for surface, stages in sorted(counts.items()):
+        identity = identities[surface]
+        totals = {stage: len(stages[stage]) for stage in (*kinds.values(), "displayed")}
+        app = identity.get("app_id") or f"surface:{surface}"
+        apps[app].update(totals)
+        surfaces.append(dict(identity, surface_generation=surface, stages=totals))
+
+    return {
+        "basis": "observed trace and frame membership",
+        "surfaces": surfaces,
+        "apps": [{"app": app, "stages": dict(totals)} for app, totals in sorted(apps.items())],
+    }

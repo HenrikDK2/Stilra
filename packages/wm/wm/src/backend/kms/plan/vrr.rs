@@ -89,10 +89,10 @@ impl Plan {
     }
 
     pub(in crate::backend::kms) fn enabled(&self, state: &State) -> bool {
-        if !self.capable || self.property.is_none() {
-            return false;
-        }
+        self.capable && self.property.is_some() && self.requested(state)
+    }
 
+    pub(in crate::backend::kms) fn requested(&self, state: &State) -> bool {
         match self.policy {
             Policy::Config(Vrr::Off) => false,
             Policy::Config(Vrr::On) => true,

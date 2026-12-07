@@ -134,6 +134,7 @@ fn apply_pid(window: &mut Window, state: &mut State, id: u32, value: Option<Meta
         && surface.xpid != window.pid
     {
         surface.xpid = window.pid;
+        crate::profile::surfaces::xwayland_identity(surface);
         state.panel.icons_dirty = true;
     }
 }

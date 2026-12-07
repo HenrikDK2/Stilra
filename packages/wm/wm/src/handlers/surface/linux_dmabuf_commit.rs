@@ -172,6 +172,15 @@ impl Commit {
 
     pub(super) fn enqueue(mut self, surface: &mut Surface, scheduler: &mut Scheduler) {
         self.swap(surface);
+        stilra_trace::profile::instant!(
+            "surface-queued",
+            [
+                surface.id.into(),
+                self.profile_received_ns,
+                u64::from(self.fence.is_some()),
+                u64::from(self.timing_blocked),
+            ]
+        );
         scheduler.queued |= self.timing_blocked;
         surface.dma.queue.push_back(self);
     }

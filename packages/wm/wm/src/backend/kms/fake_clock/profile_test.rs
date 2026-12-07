@@ -11,6 +11,8 @@ pub(super) enum Delay {
     Gpu,
     Busy,
     Scheduling,
+    Timer,
+    TestOnly,
 }
 
 impl Delay {
@@ -21,12 +23,22 @@ impl Delay {
             Ok("gpu") => Some(Self::Gpu),
             Ok("busy") => Some(Self::Busy),
             Ok("scheduling") => Some(Self::Scheduling),
+            Ok("timer") => Some(Self::Timer),
+            Ok("test-only") => Some(Self::TestOnly),
             _ => None,
         }
     }
 }
 
 impl Clock {
+    pub(super) fn repaint_timer_at(&self, deadline: u64) -> u64 {
+        if self.profile_test == Some(Delay::Timer) {
+            deadline.saturating_add(STALL_NS)
+        } else {
+            deadline
+        }
+    }
+
     pub(super) fn repaint_deadline(&self, now: u64) -> Option<u64> {
         if self.profile_test == Some(Delay::Scheduling) {
             // Leave time for an ordinary Vulkan render while the CPU hogs fill the run queue.
@@ -70,6 +82,14 @@ impl Clock {
                 frame_trace::atomic(sequence, false, || {
                     self.arm_flip(timer, true, now + STALL_NS)
                 })
+            }
+            Some(Delay::TestOnly) => {
+                let _ = frame_trace::atomic(sequence, true, || {
+                    Err(io::Error::from(io::ErrorKind::InvalidInput))
+                });
+                // This fixture is testing the classifier with a known synthetic plane.
+                stilra_trace::profile::instant!("kms-test-refused-plane", [sequence, 1, 0, 0]);
+                frame_trace::atomic(sequence, false, || self.arm_flip(timer, true, now))
             }
             _ => frame_trace::atomic(sequence, false, || self.arm_flip(timer, true, now)),
         }

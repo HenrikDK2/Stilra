@@ -212,7 +212,7 @@ impl Clock {
             && enabled == self.enabled
             && let Some(at) = self.repaint_deadline(monotonic_ns())
         {
-            timer.set_at(at)?;
+            timer.set_at(self.repaint_timer_at(at))?;
             super::frame_trace::scheduled(state.seq.wrapping_add(1), at);
             self.wake = Some(Wake::Repaint(at));
             return Ok(());

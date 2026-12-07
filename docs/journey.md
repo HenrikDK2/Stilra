@@ -31,6 +31,8 @@ after enabling the secondary, then checks the primary again after disabling it.
 `terminal` launches two foot shortcuts with distinct app IDs after reloading the configuration. It checks timed recording from a real terminal on the session PATH, opt-in stack capabilities, split-symbol build ID rejection, the rolling dump shortcut, injected-stall auto-dump and cooldown, per-output cadence and frame attribution, guided phase markers, and live bisect scale restoration.
 The profile gate checks a clean pair, injected frame regression, mismatched scale and foreign clock. The rolling report checks exhausted producer lanes. The windows ring-wrap step checks that overwritten history makes the outcome inconclusive.
 
+`terminal` also checks input stage distributions, named response outliers, surface generation joins and unavailable hardware presentation modes on both headless renderers.
+
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
 It checks that dock and tray menus conceal a high-contrast background.

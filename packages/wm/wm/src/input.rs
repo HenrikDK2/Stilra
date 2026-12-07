@@ -238,6 +238,11 @@ impl State {
                 source.unwrap_or(0)
             ]
         );
+
+        if let Some(dispatch) = &dispatch {
+            self.profile_dispatch_delay(key, dispatch);
+        }
+
         self.note_input();
         self.trace.key(key, down);
         let i = key as usize;

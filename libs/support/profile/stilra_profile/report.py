@@ -9,6 +9,7 @@ from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .compare import frame_metrics
 from .evidence import coverage, exit_evidence, sidecars
+from .frame_evidence import FRAME_ANALYZER
 from .perf import hot_functions
 from . import phases
 from .resources import summarize_resources
@@ -16,7 +17,7 @@ from .trace import merge
 
 # Each registration supplies required compositor event kinds and a callback
 # taking (directory, events_by_kind, capture, session, coverage, frames).
-ANALYZERS = ((gpu_clients.KINDS, gpu_clients.analyze), __import__(f"{__package__}.stacks", fromlist=["ANALYZER"]).ANALYZER)
+ANALYZERS = ((gpu_clients.KINDS, gpu_clients.analyze), __import__(f"{__package__}.stacks", fromlist=["ANALYZER"]).ANALYZER, FRAME_ANALYZER)
 
 
 def jsonl(path):
