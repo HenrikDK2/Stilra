@@ -314,7 +314,7 @@ def files(desktop):
         config.write_text(stable_options)
         trace(b"files-config-reloaded")
         open_path(desktop, folder, listed)
-        verify_image_viewer(desktop, trace)
+        verify_image_viewer(desktop, listed, trace)
         open_path(desktop, desktop.home, listed)
         inspect_properties(desktop, target, sample, listed, trace, open_row)
         inspect_folder_sizes(desktop, listed, config, stable_options + theme, trace)

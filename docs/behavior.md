@@ -481,6 +481,7 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 
 - With Image Viewer installed and discoverable, double-click or Enter opens a supported image in an embedded viewer if the image has no configured MIME default and Image Viewer is associated with its MIME type. An explicit default still opens its application. Escape closes the viewer and returns to the same selection and scroll position.
 - Search for Image Viewer in Seek to launch it. With Files installed, the standalone viewer starts with its single-file picker filtered to supported images. Open an image by path to use the standalone viewer without Files. Arrow keys and scrolling browse supported neighbors in directory order, using the current Files view order when embedded.
+- In both viewers, Next wraps from the last image to the first, including when clicking the right arrow. Previous stops at the first image. Both navigation arrows are disabled for a single image.
 
 ## Backends
 

@@ -75,8 +75,7 @@ impl Layout {
         match control {
             Control::Open => self.standalone,
             Control::Close => true,
-            Control::Previous => view.selected > 0,
-            Control::Next => view.selected + 1 < view.paths.len(),
+            Control::Previous | Control::Next => view.step_target(control).is_some(),
         }
     }
 }
@@ -165,13 +164,18 @@ impl ImageView {
             _ => None,
         };
 
-        match control.filter(|&control| layout.available(self, control))? {
-            Control::Previous => self.step(-1, loader),
-            Control::Next => self.step(1, loader),
-            control => return Some(control),
-        }
+        let control = control?;
 
-        None
+        match control {
+            Control::Previous | Control::Next => {
+                if let Some(index) = self.step_target(control) {
+                    self.select(index, loader);
+                }
+
+                None
+            }
+            Control::Open | Control::Close => layout.available(self, control).then_some(control),
+        }
     }
 
     pub fn paint(&self, brush: &mut Brush, layout: &Layout) {

@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
 from launch_survival import launched_foot
 from files_drag_trash import click, open_path
-from files_fixture import save_preview
+from files_fixture import fixture_png, save_preview
 from files_views import ACCENT, CARD
 from visuals import deadline
 
@@ -119,7 +119,7 @@ def double_click(desktop):
     )
 
 
-def verify_image_viewer(desktop, trace):
+def verify_image_viewer(desktop, listed, trace):
     assert not (Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list").exists()
     trace(b"files-presented")
 
@@ -147,6 +147,69 @@ def verify_image_viewer(desktop, trace):
                 trigger=lambda: desktop.key("Escape"),
             )
             trace(b"files-viewer-closed")
+
+    verify_image_viewer_wrap(desktop, listed, trace)
+
+
+def verify_image_viewer_wrap(desktop, listed, trace):
+    folder = desktop.home / ".viewer-navigation"
+    folder.mkdir()
+    colors = [(235, 21, 161), (17, 211, 87), (231, 103, 27), (86, 116, 138)]
+
+    for index, color in enumerate(colors, start=1):
+        (folder / f"{index}.png").write_bytes(fixture_png(color))
+
+    def show(color, trigger, counter=None):
+        with deadline(f"Files viewer did not show {color} with the expected counter"):
+            return desktop.until_frame(
+                lambda frame: (
+                    frame.pixel(frame.width // 2, frame.height // 2) == color
+                    and (counter is None or frame.crop(*count_area) == counter)
+                ),
+                trigger=trigger,
+            )
+
+    desktop.step("open the first of four images in Files")
+    open_path(desktop, folder, listed)
+    first = show(colors[0], lambda: desktop.key("Home", "Return"))
+    trace(b"files-viewer-image-ready")
+    stage_color = (24, 24, 24)
+    band = bytes(stage_color) * 60
+    row = first.row(first.height // 2)
+    left = row.find(band) // 3
+    right = row.rfind(band) // 3 + 60
+    assert 0 <= left < first.width // 2 < right, "Files viewer stage was not visible"
+    center = (left + right) // 2
+    # The journey's wide Files window uses the 920 px card with 48 px stage insets.
+    scale = (right - left) / (920 - 2 * 48)
+    footer = next(
+        y
+        for y in range(first.height // 2, first.height)
+        if first.pixel(left + 12, y) != stage_color
+    )
+    count_area = (
+        center - round(28 * scale),
+        footer + round(6 * scale),
+        round(56 * scale),
+        round(36 * scale),
+    )
+    first_count = first.crop(*count_area)
+
+    def next_image():
+        click(desktop, center + round(46 * scale), footer + round(24 * scale))
+
+    for color in colors[1:]:
+        desktop.step("click the viewer's right arrow to show the next image")
+        last = show(color, next_image)
+        trace(b"files-viewer-image-ready")
+
+    assert last.crop(*count_area) != first_count, "Files viewer counter did not advance"
+
+    desktop.step("click the viewer's right arrow at 4 / 4 to return to 1 / 4")
+    show(colors[0], next_image, first_count)
+    trace(b"files-viewer-image-ready")
+    desktop.key("Escape")
+    trace(b"files-viewer-closed")
 
 
 def verify_default(desktop, image, trace):

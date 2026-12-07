@@ -186,14 +186,20 @@ impl ImageView {
         self.focus = Some(Control::Open);
     }
 
-    pub fn step(&mut self, direction: isize, loader: &mut ImageLoader) {
-        let Some(index) = self
-            .selected
-            .checked_add_signed(direction)
-            .filter(|&index| index < self.paths.len())
-        else {
-            return;
-        };
+    fn step_target(&self, control: Control) -> Option<usize> {
+        let count = self.paths.len();
+
+        match control {
+            Control::Previous if self.selected < count => self.selected.checked_sub(1),
+            Control::Next if count > 1 && self.selected < count => {
+                let next = self.selected + 1;
+                Some(if next < count { next } else { 0 })
+            }
+            _ => None,
+        }
+    }
+
+    fn select(&mut self, index: usize, loader: &mut ImageLoader) {
         self.selected = index;
         self.pending = None;
         self.request = None;
