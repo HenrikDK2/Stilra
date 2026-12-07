@@ -1,7 +1,7 @@
 use stilra_ui::{
     Brush, IconKind,
     interact::State,
-    widgets::{Button, IconSegmented, Kind, Tooltip},
+    widgets::{Button, Kind, Segmented, Tooltip},
 };
 
 use super::{Action, DELAY_LABELS, DELAYS, MODE_ICONS, MODES, OptionsMenu, Style, Toolbar};
@@ -23,7 +23,7 @@ impl Toolbar {
                 .iter()
                 .position(|mode| *mode == model.mode)
                 .unwrap_or_default();
-            IconSegmented::new(MODE_ICONS, selected).paint(brush, self.mode_area, 0);
+            Segmented::icons(MODE_ICONS, selected).paint(brush, self.mode_area, 0);
         }
 
         let hover = model

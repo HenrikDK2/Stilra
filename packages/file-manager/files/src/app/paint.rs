@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use stilra_app::{
-    ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::IconSegmented},
+    ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::Segmented},
     wl::Error,
 };
 
@@ -278,7 +278,7 @@ fn header(
     brush: &mut Brush,
     layout: Layout,
     available: [bool; 3],
-    view_toggle: &mut IconSegmented<2>,
+    view_toggle: &mut Segmented<[IconKind; 2]>,
     now: u64,
 ) {
     let icons = [

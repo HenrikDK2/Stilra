@@ -92,7 +92,7 @@ pub fn segments(rect: Rect, count: usize) -> Vec<Rect> {
     label_cells(rect, count.max(1), i32::MAX).collect()
 }
 
-/// Row of mutually exclusive segments.
+/// Row of mutually exclusive labels or icons.
 ///
 /// ```
 /// use stilra_ui::Rect;
@@ -101,38 +101,48 @@ pub fn segments(rect: Rect, count: usize) -> Vec<Rect> {
 /// let remember = Segmented::new(Rect::new(0, 0, 300, 28), &["Ask", "Always"], 0);
 /// assert_eq!(remember.cells().len(), 2);
 /// assert_eq!(remember.cells()[1].x, 150);
+///
+/// use stilra_ui::IconKind;
+/// let mut views = Segmented::icons([IconKind::List, IconKind::GridLauncher], 0);
+/// let area = Rect::new(0, 0, 68, 32);
+/// let segment = views.hit(area, 50, 16).unwrap();
+/// views.select(segment, 0, true);
+/// assert!(views.needs_frame());
 /// ```
 #[derive(Clone, Copy, Debug)]
-pub struct Segmented<'a> {
-    rect: Rect,
-    labels: &'a [&'a str],
+pub struct Segmented<Items> {
+    items: Items,
     selected: usize,
+    slide: Option<(f32, u64)>,
 }
 
-impl<'a> Segmented<'a> {
+impl<'a> Segmented<(Rect, &'a [&'a str])> {
     pub fn new(rect: Rect, labels: &'a [&'a str], selected: usize) -> Self {
         Self {
-            rect,
-            labels,
+            items: (rect, labels),
             selected,
+            slide: None,
         }
     }
 
     /// Equal-width hit areas, one per label.
     pub fn cells(&self) -> Vec<Rect> {
-        segments(self.rect, self.labels.len())
+        let (rect, labels) = self.items;
+
+        segments(rect, labels.len())
     }
 
     /// `focus` is the segment with keyboard focus.
     pub fn paint(&self, brush: &mut Brush, focus: Option<usize>) {
         let theme = brush.theme;
+        let (rect, labels) = self.items;
 
-        brush.painter.fill(self.rect, 9, theme.card);
-        brush.painter.ring(self.rect, 9, 1, theme.border);
+        brush.painter.fill(rect, 9, theme.card);
+        brush.painter.ring(rect, 9, 1, theme.border);
 
-        let cells = label_cells(self.rect, self.labels.len(), i32::MAX);
+        let cells = label_cells(rect, labels.len(), i32::MAX);
 
-        for (index, (label, cell)) in self.labels.iter().zip(cells).enumerate() {
+        for (index, (label, cell)) in labels.iter().zip(cells).enumerate() {
             let on = index == self.selected;
 
             if on {
@@ -193,30 +203,14 @@ impl<'a> Tabs<'a> {
     }
 }
 
-/// Icon segments with one sliding selection highlight.
-///
-/// ```
-/// use stilra_ui::{IconKind, Rect, widgets::IconSegmented};
-///
-/// let mut views = IconSegmented::new([IconKind::List, IconKind::GridLauncher], 0);
-/// let area = Rect::new(0, 0, 68, 32);
-/// let segment = views.hit(area, 50, 16).unwrap();
-/// views.select(segment, 0, true);
-/// assert!(views.needs_frame());
-/// ```
-pub struct IconSegmented<const N: usize> {
-    icons: [IconKind; N],
-    selected: usize,
-    slide: Option<(f32, u64)>,
-}
-
-impl<const N: usize> IconSegmented<N> {
+impl<const N: usize> Segmented<[IconKind; N]> {
     const SLIDE_NS: u64 = 150_000_000;
 
-    pub fn new(icons: [IconKind; N], selected: usize) -> Self {
+    /// Create icon segments with one sliding selection highlight.
+    pub fn icons(icons: [IconKind; N], selected: usize) -> Self {
         assert!(selected < N);
         Self {
-            icons,
+            items: icons,
             selected,
             slide: None,
         }
@@ -265,7 +259,7 @@ impl<const N: usize> IconSegmented<N> {
         brush.painter.fill(area, 9, theme.card);
         brush.painter.fill(highlight, 7, theme.soft);
 
-        for (index, &icon) in self.icons.iter().enumerate() {
+        for (index, &icon) in self.items.iter().enumerate() {
             let weight = 1.0 - (index as f32 - position).abs().min(1.0);
             let ink = theme.text2.lerp(theme.accent_text, weight);
             brush
