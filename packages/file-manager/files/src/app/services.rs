@@ -83,7 +83,7 @@ pub(super) fn window(
     let picker = request.picker.take().map(super::picker::Picker::new);
 
     let viewer = if picker.is_none() {
-        super::viewer::Embedded::attach(&mut runtime)?
+        super::viewer::Embedded::attach(&mut runtime, settings.image_motion)?
     } else {
         None
     };
@@ -325,6 +325,9 @@ impl App {
 
         self.update_text(&settings);
         let device_rows_changed = self.settings.device_rows != settings.device_rows;
+
+        self.set_viewer_motion(settings.image_motion);
+
         self.settings = settings;
         self.lookup_archiver();
         self.reset_thumbnails();

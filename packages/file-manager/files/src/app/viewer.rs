@@ -3,7 +3,7 @@ use std::path::Path;
 use files_core::Kind;
 use stilra_app::{
     Runtime,
-    image_view::{Control, ImageLoader, ImageView, Layout, supported_path},
+    image_view::{Control, ImageLoader, ImageMotion, ImageView, Layout, supported_path},
     overlay::Input,
     ui::{Brush, Rect},
 };
@@ -24,12 +24,13 @@ pub(super) fn paint(viewer: Option<&Embedded>, brush: &mut Brush, bounds: Rect) 
 impl Embedded {
     pub fn attach(
         runtime: &mut Runtime<'static, App>,
+        motion: ImageMotion,
     ) -> Result<Option<Self>, Box<dyn std::error::Error>> {
         if stilra_desktop::executable("image-viewer").is_none() {
             return Ok(None);
         }
 
-        let loader = ImageLoader::new()?;
+        let loader = ImageLoader::with_motion(motion)?;
         runtime.on_readable(loader.readiness(), |app, _| {
             if let Some(viewer) = &mut app.viewer
                 && viewer.loader.receive(viewer.view.as_mut())?
@@ -76,6 +77,12 @@ impl App {
         self.invalidate();
 
         true
+    }
+
+    pub(super) fn set_viewer_motion(&mut self, motion: ImageMotion) {
+        if let Some(viewer) = &mut self.viewer {
+            viewer.loader.set_motion(motion);
+        }
     }
 
     pub(super) fn viewer_open(&self) -> bool {

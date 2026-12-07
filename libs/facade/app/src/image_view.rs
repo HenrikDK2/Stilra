@@ -15,9 +15,9 @@ use std::{
 use stilra_image::Image;
 use stilra_sys::{eventfd::EventFd, time::monotonic_ns};
 
-use motion::{Heading, Motion, Settings};
+use motion::{Heading, Motion};
 
-pub use motion::TransitionStyle;
+pub use motion::{ImageMotion, TransitionStyle};
 pub use paint::Layout;
 pub use read::{FORMATS, neighbors, supported_path};
 
@@ -41,7 +41,7 @@ pub struct ImageView {
     base: Option<Frame>,
     motion: Option<Motion>,
     heading: Heading,
-    settings: Settings,
+    settings: ImageMotion,
     pending: Option<Frame>,
     scroll: f64,
     failed: bool,
@@ -61,11 +61,16 @@ pub struct ImageLoader {
     replies: mpsc::Receiver<(u64, Option<Image>)>,
     ready: Arc<EventFd>,
     generation: u64,
-    settings: Settings,
+    settings: ImageMotion,
 }
 
 impl ImageLoader {
     pub fn new() -> io::Result<Self> {
+        Self::with_motion(ImageMotion::session())
+    }
+
+    /// A loader whose views use `motion`, for hosts that parsed their own config.
+    pub fn with_motion(motion: ImageMotion) -> io::Result<Self> {
         let (commands, requests) = mpsc::channel::<(u64, PathBuf)>();
         let (results, replies) = mpsc::channel();
         let ready = Arc::new(EventFd::new(0, false)?);
@@ -91,8 +96,13 @@ impl ImageLoader {
             replies,
             ready,
             generation: 0,
-            settings: Settings::session(),
+            settings: motion,
         })
+    }
+
+    /// Apply configured motion to views created from now on.
+    pub fn set_motion(&mut self, motion: ImageMotion) {
+        self.settings = motion;
     }
 
     pub fn readiness(&self) -> impl AsFd + use<> {

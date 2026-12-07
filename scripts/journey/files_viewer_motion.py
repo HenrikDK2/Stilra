@@ -1,9 +1,23 @@
 """Verify the embedded Image Viewer slides in the direction of navigation."""
 
+from files_drag_trash import click, open_path
+from files_fixture import fixture_png
 from visuals import deadline
 
+ABSENT = (1, 2, 3)
+STAGE = (24, 24, 24)
 
-def verify_slide(desktop, colors, stage, controls, show):
+
+def is_blend(pixel, color):
+    """Whether `pixel` is `color` partly faded over the stage, the same fraction per channel."""
+    steps = [(p - s) / (c - s) for p, s, c in zip(pixel, STAGE, color) if abs(c - s) > 40]
+
+    return (
+        bool(steps) and all(0.05 < step < 0.95 for step in steps) and max(steps) - min(steps) < 0.1
+    )
+
+
+def verify_slide(desktop, colors, stage, controls, show, trace, reconfigure=None):
     """Start on the first of four solid-color images; `stage` is the (left, right) pixel span."""
     left, right = stage
     next_image, previous_image = controls
@@ -57,5 +71,133 @@ def verify_slide(desktop, colors, stage, controls, show):
     slide(colors[3], colors[0], next_image, True)
 
     desktop.step("close and reopen the viewer; the opening image slides in from the right")
-    # One image on an empty stage: its own color serves as the incoming one.
-    slide(colors[0], colors[0], lambda: desktop.key("Escape", "Return"), True)
+    # One image on an empty stage: no color leaves, so any outgoing one is absent.
+    slide(ABSENT, colors[0], lambda: desktop.key("Escape", "Return"), True)
+
+    if reconfigure is None:
+        return
+
+    log = []
+
+    def opening(text):
+        with deadline("Files viewer did not close"):
+            desktop.until_frame(
+                lambda frame: frame.pixel(center, frame.height // 2) != tuple(colors[0]),
+                trigger=lambda: desktop.key("Escape"),
+            )
+
+        reconfigure(text)
+        seen = []
+
+        def settled(frame):
+            mid = frame.height // 2
+            moving = mid_slide(frame, ABSENT, colors[0], True)
+            blended = is_blend(frame.pixel(center, mid), colors[0])
+            seen.append((moving, blended))
+
+            return frame.pixel(center, mid) == tuple(colors[0]) and not moving
+
+        with deadline("Files viewer did not open with the configured transition"):
+            desktop.until_frame(settled, trigger=lambda: desktop.key("Home", "Return"))
+
+        assert not any(moving for moving, _ in seen), "viewer slid despite its setting"
+
+        log.append(seen)
+
+        return any(blended for _, blended in seen)
+
+    desktop.step("restore a configured fade, then none, for the opening image")
+    assert opening("animations = on\nimage-viewer {\n transition = fade\n}\n"), (
+        f"fade did not blend: {log}"
+    )
+    assert not opening("animations = on\nimage-viewer {\n transition = none\n}\n"), (
+        "none still animated"
+    )
+    reconfigure("")
+
+
+def verify_image_viewer_wrap(desktop, listed, trace, reconfigure=None):
+    folder = desktop.home / ".viewer-navigation"
+    folder.mkdir()
+    colors = [(235, 21, 161), (17, 211, 87), (231, 103, 27), (86, 116, 138)]
+    # Journey configs disable animations; the viewer steps need them.
+    reconfigure("animations = on\n")
+
+    for index, color in enumerate(colors, start=1):
+        (folder / f"{index}.png").write_bytes(fixture_png(color))
+
+    def show(color, trigger, counter=None):
+        with deadline(f"Files viewer did not show {color} with the expected counter"):
+            return desktop.until_frame(
+                lambda frame: (
+                    frame.pixel(frame.width // 2, frame.height // 2) == color
+                    and (counter is None or frame.crop(*count_area) == counter)
+                ),
+                trigger=trigger,
+            )
+
+    desktop.step("open the first of four images in Files")
+    open_path(desktop, folder, listed)
+
+    def centered(frame):
+        # The opening image slides in; measure the stage once it has settled.
+        row = frame.row(frame.height // 2)
+        image = bytes(colors[0])
+        stage = bytes((24, 24, 24))
+        edges = (
+            row.find(stage),
+            row.find(image),
+            row.rfind(image) + 3,
+            row.rfind(stage) + 3,
+        )
+
+        return min(edges) >= 0 and abs((edges[1] - edges[0]) - (edges[3] - edges[2])) <= 9
+
+    with deadline("Files viewer did not settle the opening image"):
+        first = desktop.until_frame(centered, trigger=lambda: desktop.key("Home", "Return"))
+
+    trace(b"files-viewer-image-ready")
+    stage_color = (24, 24, 24)
+    band = bytes(stage_color) * 60
+    row = first.row(first.height // 2)
+    left = row.find(band) // 3
+    right = row.rfind(band) // 3 + 60
+    assert 0 <= left < first.width // 2 < right, "Files viewer stage was not visible"
+    center = (left + right) // 2
+    # The journey's wide Files window uses the 920 px card with 48 px stage insets.
+    scale = (right - left) / (920 - 2 * 48)
+    footer = next(
+        y
+        for y in range(first.height // 2, first.height)
+        if first.pixel(left + 12, y) != stage_color
+    )
+    count_area = (
+        center - round(28 * scale),
+        footer + round(6 * scale),
+        round(56 * scale),
+        round(36 * scale),
+    )
+    first_count = first.crop(*count_area)
+
+    def next_image():
+        click(desktop, center + round(46 * scale), footer + round(24 * scale))
+
+    for color in colors[1:]:
+        desktop.step("click the viewer's right arrow to show the next image")
+        last = show(color, next_image)
+        trace(b"files-viewer-image-ready")
+
+    assert last.crop(*count_area) != first_count, "Files viewer counter did not advance"
+
+    desktop.step("click the viewer's right arrow at 4 / 4 to return to 1 / 4")
+    show(colors[0], next_image, first_count)
+    trace(b"files-viewer-image-ready")
+
+    def previous_image():
+        click(desktop, center - round(46 * scale), footer + round(24 * scale))
+
+    verify_slide(
+        desktop, colors, (left, right), (next_image, previous_image), show, trace, reconfigure
+    )
+    desktop.key("Escape")
+    trace(b"files-viewer-closed")
