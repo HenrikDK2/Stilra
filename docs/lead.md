@@ -16,7 +16,6 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 
 ## Review
 
-- At each Stilra session close, the lead personally reviews that session’s transcript and usage, including the lead’s own. Resume from the last reviewed turn for continued sessions. Use the [token audit measurement helper](../.claude/skills/token-optimizer/measure.py) for counts and inspect the turns behind repeated work or large output. Record the session ID, last reviewed turn and finding in private project audit memory. Apply evidenced savings at their source, check coverage and compare later sessions for recurrence. Record a clean review or missing evidence in one line.
 - Keep one ordered review queue in runtime coordination. Update it before replying. Replacements restart review.
 - After author and independent review, personally inspect the exact artifact in a private Paseo session attached to its originating workspace. Changing shell directory still exposes tool results here. Never relay a reviewer’s verdict. Hold if firsthand private inspection is unavailable.
 - Use the owner’s viewer. Inspect the whole flow at normal size against the brief, owner reference and nearest shipped surface. Exercise each named interaction on its own surface. Inspect every state individually at native size and 2×. Check action hierarchy, transitions, control widths, insets, focus clearance, popover triggers and complete readings at typical, mixed and maximum values. Verify native process ownership on installed and standalone paths.
@@ -28,7 +27,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 - Follow the owner’s priorities and the current roadmap.
 - For broad performance work, follow the [performance phase](../.claude/skills/perf-phase/SKILL.md) for staffing, coordination and measurement.
 - Target frame and input-to-photon p50/p99 at 120 Hz with every feature enabled. Preserve FPS. Compare KWin, sway, Hyprland and niri. Budget permanent RAM and report growth. Sharing may trade latency for lower WM CPU.
-- For tooling optimization, read `.claude/skills/tooling-speed/SKILL.md` first. Use requested staffing or ask. Use the matching skill for a dedicated token phase.
+- For any tooling optimization, include `.claude/skills/tooling-speed/SKILL.md` as required first reading. Use requested staffing or ask. Use the matching token-phase skill. Fold lessons into skills.
 
 ## Agents
 
