@@ -17,6 +17,7 @@ from agent_cleanup_state import (
     native_worktree,
     oid,
     paseo,
+    settled_agent,
     under,
     workspace_rows,
     worktrees,
@@ -78,7 +79,6 @@ def register(branch, sha, evidence=None):
         or agent["archivedAt"]
         or agent["id"] != os.environ.get("PASEO_AGENT_ID", agent["id"])
         or workspace != os.environ.get("PASEO_WORKSPACE_ID", workspace)
-        or not agent["lastUserMessageAt"]
     ):
         return False
 
@@ -87,7 +87,7 @@ def register(branch, sha, evidence=None):
         {
             "workspace": workspace,
             "agent": agent["id"],
-            "generation": agent["lastUserMessageAt"],
+            "generation": agent.get("lastUserMessageAt"),
             "path": str(path),
             "identity": identity(path),
             "sha": sha,
@@ -119,6 +119,28 @@ def verify(branch, sha, tested):
     git("update-ref", "-d", pending, sha)
 
 
+def adopt(branch, sha):
+    ref = RECORD + branch
+    record = load(ref)
+    tested = record["tested"] if record["evidence"] is None else sha
+
+    if (
+        record["sha"] != sha
+        or oid("refs/heads/" + branch) != sha
+        or oid(HANDOFF + branch)
+        or not tested
+        or not ancestor(sha, tested)
+        or not ancestor(tested, MAIN)
+        or record["generation"] is not None
+        or record.get("cancelled")
+        or record["archiving"]
+    ):
+        raise ValueError("adoption requires a verified assignment with missing prompt history")
+
+    record["settled"] = settled_agent(Path(record["path"]), record)
+    save(ref, record)
+
+
 def cleanup(ref, record):
     branch = ref.removeprefix(RECORD)
     target = "refs/heads/" + branch
@@ -136,7 +158,12 @@ def cleanup(ref, record):
 
     tested = record["tested"] if record["evidence"] is None else sha
 
-    if not tested or oid(HANDOFF + branch) or git("for-each-ref", "--format=%(upstream)", target):
+    if (
+        not tested
+        or (record["generation"] is None and not record.get("settled"))
+        or oid(HANDOFF + branch)
+        or git("for-each-ref", "--format=%(upstream)", target)
+    ):
         return
 
     main = oid(MAIN)
@@ -180,7 +207,7 @@ def cleanup(ref, record):
     if (
         agent["id"] != record["agent"]
         or agent["workspaceId"] != workspace
-        or agent["lastUserMessageAt"] != record["generation"]
+        or agent.get("lastUserMessageAt") != record["generation"]
     ):
         return
 
@@ -214,7 +241,8 @@ def cleanup(ref, record):
         if len(latest) != 1 or (
             latest[0]["id"] != agent["id"]
             or latest[0]["workspaceId"] != workspace
-            or latest[0]["lastUserMessageAt"] != record["generation"]
+            or latest[0].get("lastUserMessageAt") != record["generation"]
+            or (record.get("settled") and latest[0]["updatedAt"] != record["settled"])
             or latest[0]["archivedAt"]
             or latest[0]["status"] not in ("idle", "closed")
             or (latest[0].get("backgroundWork") or {}).get("count")
@@ -251,7 +279,7 @@ def cleanup(ref, record):
         or (
             remaining[0]["id"] != record["agent"]
             or not remaining[0]["archivedAt"]
-            or remaining[0]["lastUserMessageAt"] != record["generation"]
+            or remaining[0].get("lastUserMessageAt") != record["generation"]
         )
     ):
         return
@@ -340,6 +368,10 @@ def main(command, *args):
             )
             sweep()
         elif command == "sweep":
+            sweep()
+        elif command == "adopt":
+            branch, sha = args
+            adopt(branch, git("rev-parse", "--verify", sha + "^{commit}"))
             sweep()
         else:
             raise ValueError(f"unknown command {command}")

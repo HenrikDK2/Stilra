@@ -216,6 +216,58 @@ def exercise(private):
     assert "Cleaned assignment" not in command("just", "start", cwd=repo).stdout
 
 
+def exercise_adoption(private):
+    repo = private / "project"
+    project = pase("project", "ls", cwd=repo)[0]["projectId"]
+    workspace, path = fixture(repo, project, "adopt")
+    review, review_path = fixture(repo, project, "adopt-review")
+    sha = command("git", "rev-parse", "HEAD", cwd=path).stdout.strip()
+    real_paseo = os.environ["PASEO_CLI"]
+    shim = private / "paseo-null-prompt"
+    shim.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, os, subprocess, sys\n"
+        f"cli = {real_paseo!r}\n"
+        "args = sys.argv[1:]\n"
+        "if args[:3] != ['ls', '--global', '--all']:\n"
+        "    os.execv(cli, [cli, *args])\n"
+        "rows = json.loads(subprocess.check_output([cli, *args]))\n"
+        f"for row in rows:\n    if row['workspaceId'] == {workspace!r}:\n"
+        "        row['lastUserMessageAt'] = None\n"
+        f"    if row['workspaceId'] == {review!r}:\n"
+        "        row.pop('lastUserMessageAt', None)\n"
+        "print(json.dumps(rows))\n"
+    )
+    shim.chmod(0o700)
+    os.environ["PASEO_CLI"] = str(shim)
+
+    try:
+        command("just", "handoff-ready", cwd=path)
+        command("just", "handoff-review", str(private / "review.txt"), cwd=review_path)
+        command("just", "handoff-verified", "test/adopt", sha, sha, cwd=repo)
+        assert_state(repo, workspace, path, "adopt", present=True)
+        ref = "refs/stilra/assignments/test/adopt"
+        record = json.loads(command("git", "cat-file", "blob", ref, cwd=repo).stdout)
+        assert record["generation"] is None and record["sha"] == sha and record["tested"] == sha
+        command("just", "handoff-adopt", "test/adopt", sha, cwd=repo)
+        assert_state(repo, workspace, path, "adopt", present=False)
+        record = json.loads(command("git", "cat-file", "blob", ref, cwd=repo).stdout)
+        assert record["done"] and record["settled"]
+
+        assert_state(repo, review, review_path, "adopt-review", present=True)
+        command("just", "handoff-adopt", "test/adopt-review", sha, cwd=review_path)
+        agent = next(
+            row for row in pase("ls", "--global", cwd=repo) if row["workspaceId"] == review
+        )
+        pase("send", agent["id"], "Resume review with follow-up work", cwd=review_path)
+        command("just", "start", cwd=repo)
+        assert_state(repo, review, review_path, "adopt-review", present=True)
+        command("just", "handoff-adopt", "test/adopt-review", sha, cwd=repo)
+        assert_state(repo, review, review_path, "adopt-review", present=False)
+    finally:
+        os.environ["PASEO_CLI"] = real_paseo
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="stilra-cleanup-") as directory:
         private = Path(directory)
@@ -231,6 +283,7 @@ if __name__ == "__main__":
         try:
             command(cli, "start", "--timeout", "25")
             exercise(private)
+            exercise_adoption(private)
         finally:
             command(cli, "daemon", "stop")
         print("Assignment cleanup integration passed")

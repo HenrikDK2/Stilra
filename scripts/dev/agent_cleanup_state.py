@@ -74,6 +74,28 @@ def agent_rows(path, workspace):
     ]
 
 
+def settled_agent(path, record):
+    agents = agent_rows(path, record["workspace"])
+
+    if len(agents) != 1:
+        raise ValueError("adoption requires a single assignment agent")
+
+    agent = agents[0]
+
+    if (
+        agent["id"] != record["agent"]
+        or agent["workspaceId"] != record["workspace"]
+        or agent["status"] not in ("idle", "closed")
+        or agent["archivedAt"]
+        or agent.get("lastUserMessageAt") is not None
+        or not agent["updatedAt"]
+        or (agent.get("backgroundWork") or {}).get("count")
+    ):
+        raise ValueError("adoption requires the original idle agent")
+
+    return agent["updatedAt"]
+
+
 def regular(path):
     return not path.is_symlink() and path.is_file()
 

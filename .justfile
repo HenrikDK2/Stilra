@@ -239,6 +239,11 @@ handoff-review evidence:
 handoff-verified branch sha tested:
     @python3 -B scripts/dev/agent-cleanup.py verified "$1" "$2" "$3"
 
+# Adopt a verified assignment whose provider omitted the prompt timestamp.
+[positional-arguments]
+handoff-adopt branch sha:
+    @python3 -B scripts/dev/agent-cleanup.py adopt "$1" "$2"
+
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
 [positional-arguments]
