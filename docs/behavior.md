@@ -14,6 +14,7 @@ Expected behavior and configuration for Stilra components.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible per output. Keys 1-9 -> 1-9, key 0 -> 10. Discrete switches show the destination immediately at its layout positions. Send does not follow.
 - Shift+Tab opens a centered overview with live, aspect-fit previews of all workspaces. Tab selects the next workspace and shows it behind the overview. The complete desktop, including the panel, blurs while the overview opens and clears as it closes. Release Shift or click a card to switch. Escape returns to the workspace where the overview opened. During a window move, the held window follows selection and the cards ignore clicks until button release.
+- Shift+Tab is active when an existing config omits the shortcut. An explicit `Shift+Tab` binding or `Shift+Tab = none` takes precedence.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements. A positive exclusive zone reserves its size plus the margin on its anchored edge.
 
 ## Config

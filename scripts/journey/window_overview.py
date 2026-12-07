@@ -1,5 +1,6 @@
 """Verify workspace overview composition and interaction with real app buffers."""
 
+import re
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -63,6 +64,15 @@ def install_wallpaper(config):
     return config.replace("animations {\n enabled = no", "animations {\n enabled = yes")
 
 
+def existing_config(config):
+    config = re.sub(r"(?im)^[ \t]*Shift\+Tab[ \t]*=[^\n]*\n", "", config)
+
+    if not re.search(r"(?m)^keybinds\s*\{", config):
+        config += "\nkeybinds {\n Mod+Shift+Tab = layout prev\n}\n"
+
+    return install_wallpaper(config)
+
+
 def carry_workspace_move(desktop):
     with ExitStack() as stack:
         desktop.key("Super+5")
@@ -121,9 +131,10 @@ def carry_workspace_move(desktop):
 
 
 def workspace_overview(desktop):
+    desktop.step("open Shift+Tab with an existing config that omits the shortcut")
     desktop.step("show real wallpaper, panel and ten aspect-fit workspace scenes")
 
-    with config_edit(desktop, install_wallpaper), ExitStack() as stack:
+    with config_edit(desktop, existing_config), ExitStack() as stack:
         stack.callback(desktop.key, "Super+1")
         desktop.key("Super+2")
         client(stack, desktop, [*FOOT, "-o", "colors-dark.background=16694a"], FOOT_MAP)
