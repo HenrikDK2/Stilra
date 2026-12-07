@@ -305,6 +305,7 @@ renderers must suppress the stripe energy inside each surface.
 | `lock/idle` | lock |
 | `lock/shortcut` | lock |
 | `osd/brightness` | osd-power |
+| `osd/caps-lock-quiet-typing` | osd-power |
 | `osd/power` | osd-power |
 | `osd/volume` | osd-power |
 | `panel/audio` | panel-dashboard |
