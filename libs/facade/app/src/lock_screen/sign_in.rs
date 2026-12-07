@@ -52,43 +52,54 @@ impl Painting {
 
     /// Draw a sign-in frame over an existing background.
     pub fn sign_in(&mut self, pixels: &mut [u32], size: Size, scale: Scale, view: &View) {
-        let layout = Layout::new(size, view.sleep);
-
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
+        self.sign_in_region(pixels, area, scale, view, &Layout::new(size, view.sleep));
+    }
+
+    fn sign_in_region(
+        &mut self,
+        pixels: &mut [u32],
+        area: Rect,
+        scale: Scale,
+        view: &View,
+        layout: &Layout,
+    ) {
         Widgets::new(&mut self.text, &self.look.theme, &mut self.shapes).draw(
             pixels,
             area,
             scale,
             |brush| {
-                paint_clock(brush, &layout, view);
+                paint_clock(brush, layout, view);
 
                 if let Some(accounts) = &view.accounts {
-                    accounts.paint(brush, &layout, view.field_focused);
+                    accounts.paint(brush, layout, view.field_focused);
                 } else {
                     if let Some(row) = &view.row {
-                        row.paint(brush, &layout);
+                        row.paint(brush, layout);
                     } else {
-                        paint_identity(brush, &layout, view);
+                        paint_identity(brush, layout, view);
                     }
 
-                    paint_answer(brush, &layout, view);
+                    paint_answer(brush, layout, view);
                 }
 
                 if !view.session.is_empty() {
-                    paint_switches(brush, &layout, view);
-                    paint_power(brush, &layout, view);
+                    paint_switches(brush, layout, view);
+                    paint_power(brush, layout, view);
                 }
             },
         );
 
         if view.accounts.is_none() {
+            let physical = area.scaled(scale);
+
             if let Some(row) = &view.row {
-                row.blend(pixels, size, scale, &layout);
+                row.blend(pixels, physical, scale, layout);
             } else if let Some(picture) = view.picture {
                 blend_avatar(
                     pixels,
-                    scale.physical(size.width as i32) as usize,
-                    layout.avatar.scaled(scale),
+                    physical.width as usize,
+                    layout.avatar.scaled(scale).offset(-physical.x, -physical.y),
                     picture,
                     1.0,
                 );

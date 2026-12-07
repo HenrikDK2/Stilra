@@ -11,13 +11,14 @@ from bench_stats import fields
 def resident(rollup):
     return {
         "pss": rollup["Pss"],
+        "private_dirty": rollup["Private_Dirty"],
         "uss": rollup["Private_Clean"] + rollup["Private_Dirty"],
         "rss": rollup["Rss"],
     }
 
 
 def record_peak(peak, sample):
-    for name in ("pss", "uss", "rss"):
+    for name in ("pss", "private_dirty", "uss", "rss"):
         if name in sample:
             peak[name] = max(peak.get(name, 0), sample[name])
 

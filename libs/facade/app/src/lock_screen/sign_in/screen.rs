@@ -1,9 +1,12 @@
 //! Per-output greeter buffers and blurred wallpaper.
 
-use super::{Painting, View};
+use super::{Layout, Painting, View};
 use crate::{OutputMemory, Size, lock_screen::wallpaper::Wallpaper, wl::Scale};
 use stilra_image::BackdropBlur;
-use stilra_ui::Rgba;
+use stilra_ui::{Rect, Rgba};
+
+/// Keep one paint band rather than another full-sized image beside Wayland's buffers.
+const BAND_ROWS: i32 = 64;
 
 /// Logical dimensions and integer buffer scale of a sign-in surface.
 ///
@@ -46,7 +49,7 @@ impl Screen {
         memory: &mut OutputMemory,
         painting: &mut Painting,
         view: &View,
-        backdrop: (u64, Option<&Wallpaper>),
+        backdrop: (u64, Option<&mut Wallpaper>),
     ) {
         self.account_position = view.row.as_ref().map(|row| row.position);
         let Surface { size, scale } = surface;
@@ -65,7 +68,7 @@ impl Screen {
                 BackdropBlur::default()
                     .background(base.premultiplied_argb())
                     .render(
-                        &image.0,
+                        image.raster(),
                         (physical.width as usize, physical.height as usize),
                     )
                     .ok()
@@ -79,24 +82,40 @@ impl Screen {
             });
         }
 
-        match &self.background {
-            Some(Background::Gradient(rows)) => {
-                self.pixels.resize(physical.area(), 0);
+        let Some(background) = &self.background else {
+            return;
+        };
 
-                for (pixels, color) in self
-                    .pixels
-                    .chunks_mut(physical.width.max(1) as usize)
-                    .zip(rows)
-                {
-                    pixels.fill(*color);
-                }
-            }
-            Some(Background::Wallpaper(pixels)) => self.pixels.clone_from(pixels),
-            None => self.pixels.clear(),
+        let layout = Layout::new(size, view.sleep);
+        let width = physical.width as usize;
+        let height = size.height as i32;
+
+        if width == 0 {
+            return;
         }
 
-        painting.sign_in(&mut self.pixels, size, scale, view);
-        memory.copy_pixels(0, &self.pixels);
+        for top in (0..height).step_by(BAND_ROWS as usize) {
+            let band = Rect::new(0, top, size.width as i32, BAND_ROWS.min(height - top));
+            let bounds = band.scaled(scale);
+            let first = bounds.y as usize;
+            let end = bounds.bottom() as usize;
+            let offset = first * width;
+            self.pixels.resize((end - first) * width, 0);
+
+            match background {
+                Background::Gradient(rows) => {
+                    for (pixels, color) in self.pixels.chunks_mut(width).zip(&rows[first..end]) {
+                        pixels.fill(*color);
+                    }
+                }
+                Background::Wallpaper(pixels) => {
+                    self.pixels.copy_from_slice(&pixels[offset..end * width]);
+                }
+            }
+
+            painting.sign_in_region(&mut self.pixels, band, scale, view, &layout);
+            memory.copy_pixels(offset, &self.pixels);
+        }
     }
 }
 

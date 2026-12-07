@@ -174,17 +174,20 @@ impl App {
         caret_due.unwrap_or(u64::MAX)
     }
 
-    pub(super) fn frame(&mut self, now: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
-        if let Stage::Exit(status) = self.stage {
-            return Ok(ControlFlow::Break(status));
-        }
-
+    fn update_clock(&mut self, now: u64) {
         if now >= self.deadline {
             self.time = LocalTime::now();
             self.deadline = now + (60 - u64::from(self.time.second)) * 1_000_000_000;
             self.screens.invalidate();
         }
+    }
 
+    pub(super) fn frame(&mut self, now: u64) -> Result<ControlFlow<i32, (u64, bool)>> {
+        if let Stage::Exit(status) = self.stage {
+            return Ok(ControlFlow::Break(status));
+        }
+
+        self.update_clock(now);
         let frame = self.motion.frame(now);
         let position = frame.position;
 
@@ -262,16 +265,26 @@ impl App {
         };
 
         let painting = &mut self.painting;
-        let backdrop = (
-            self.background.wallpaper_revision,
-            self.background.wallpaper.as_ref(),
-        );
+        let revision = self.background.wallpaper_revision;
+        let wallpaper = &mut self.background.wallpaper;
         let painted =
             self.screens
                 .paint_scaled_paced(frame.moving, |id, screen, size, scale, memory| {
                     view.field_focused = keyboard == Some(id);
-                    screen.draw(Surface { size, scale }, memory, painting, &view, backdrop);
+                    screen.draw(
+                        Surface { size, scale },
+                        memory,
+                        painting,
+                        &view,
+                        (revision, wallpaper.as_mut()),
+                    );
                 })?;
+
+        if painted != 0
+            && let Some(wallpaper) = wallpaper
+        {
+            wallpaper.compact();
+        }
 
         Ok(ControlFlow::Continue((
             self.deadline.min(caret_due),

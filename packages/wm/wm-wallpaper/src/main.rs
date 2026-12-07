@@ -12,7 +12,7 @@ mod screen;
 use options::{Options, Settings};
 use screen::Screen;
 use std::{error::Error, path::PathBuf, sync::mpsc::Sender};
-use stilra_image::Playlist;
+use stilra_image::{PackedPixels, Playlist};
 
 use stilra_app::LayerViews;
 use stilra_wlclient::{
@@ -39,6 +39,7 @@ struct Job {
     size: (usize, usize),
     settings: Settings,
     playlist: Option<Playlist>,
+    previous: Option<PackedPixels>,
     resume: Option<PathBuf>,
 }
 
@@ -48,6 +49,7 @@ struct Ready {
     id: u32,
     generation: u64,
     playlist: Playlist,
+    previous_pixels: Option<Vec<u32>>,
     pixels: std::result::Result<Vec<u32>, String>,
 }
 
@@ -135,6 +137,7 @@ impl State {
                         settings: settings.clone(),
                         resume,
                         playlist: screen.playlist.take(),
+                        previous: screen.packed.take(),
                     })?;
                     screen.working = true;
                 }
@@ -164,6 +167,11 @@ impl State {
         screen.prefetch_lead = lead.max(MIN_PREFETCH_LEAD_NS);
         screen.working = false;
         screen.playlist = Some(ready.playlist);
+
+        if let Some(previous) = ready.previous_pixels {
+            screen.current = Some(previous);
+        }
+
         screen.next = Some(ready.pixels?);
 
         Ok(())
@@ -192,12 +200,20 @@ fn prepare_image(job: Job) -> Ready {
             })
         },
     );
+    let previous_pixels = job.previous.map(|previous| {
+        stilra_app::profiling::stage(
+            "service:wallpaper-unpack",
+            [job.generation, u64::from(job.id), 0],
+            || previous.into_pixels(),
+        )
+    });
 
     Ready {
         preparation_ns: monotonic_ns() - started,
         id: job.id,
         generation: job.generation,
         playlist,
+        previous_pixels,
         pixels,
     }
 }
@@ -213,6 +229,11 @@ fn run(options: Options) -> Result<()> {
                 .map(|pixels| pixels.capacity() * size_of::<u32>())
                 .sum();
             stilra_app::profiling::memory("memory:Wallpaper decoded images", bytes, output, (0, 0));
+            let packed = screen
+                .packed
+                .as_ref()
+                .map_or(0, PackedPixels::retained_bytes);
+            stilra_app::profiling::memory("memory:Wallpaper packed pixels", packed, output, (0, 0));
         }
     })?;
     let queue = runtime.queue();

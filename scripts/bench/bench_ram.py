@@ -10,16 +10,17 @@ import sys
 import tempfile
 from threading import Event, Thread
 import time
-from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 from bench_paths import SCRIPTS
 from bench_deadline import scenario_deadline
 from bench_session import wallpaper_image
-from bench_proc_memory import process_peak, sample_tree, snapshot
+from bench_proc_memory import sample_tree, snapshot
 
 sys.path.insert(0, str(SCRIPTS / "journey"))
 import host
+from bench_ram_capture import screenshot_rows
+from bench_ram_greeter import measure_greeter
 from bench_ram_services import (
     capture_notification,
     capture_portal,
@@ -31,7 +32,6 @@ from bench_ram_services import (
 )
 from desktop import Desktop
 from files_fixture import fixture_png
-from screenshot import dimensions
 from session_env import environment
 from sharing import prepare, start_frontend
 
@@ -61,20 +61,34 @@ COMPONENTS = {
 }
 
 
-def measure(root, binaries, renderer, size, watchers):
+def measure(root, binaries, renderer, size, watchers, slideshow):
     with ExitStack() as stack:
         env = environment(root, binaries, renderer)
         pause = root / "pause-recording"
         pause.touch()
+        frames = root / "frames"
+        frames.mkdir()
         env.update(
-            STILRA_HEADLESS_SIZE=size, WM_BENCH_SIZE=size, WM_TEST_ANIMATION_FRAMES_PAUSE=str(pause)
+            STILRA_HEADLESS_SIZE=size,
+            WM_BENCH_SIZE=size,
+            WM_TEST_ANIMATION_FRAMES=str(frames),
+            WM_TEST_ANIMATION_FRAMES_PAUSE=str(pause),
         )
 
         if watchers:
             env["WM_BENCH_WATCHERS"] = "1"
 
         wallpaper = root / "wallpapers"
-        (wallpaper / "blue.ppm").unlink()
+
+        if slideshow:
+            config = root / "config/stilra/config"
+            config.write_text(
+                config.read_text().replace("interval = 1h", "interval = 1h\n order = sorted")
+            )
+            (wallpaper / "blue.ppm").rename(wallpaper / "next.ppm")
+        else:
+            (wallpaper / "blue.ppm").unlink()
+
         wallpaper_image(binaries / "wm-bench", wallpaper, size)
         prepare(root, env)
         logs = stack.enter_context(
@@ -106,23 +120,20 @@ def measure(root, binaries, renderer, size, watchers):
 
             return dict(phase=phase, active=active, settled=settled, **timings)
 
-        real_greeter = host.greeter
         rows = []
 
-        def greeter(session_stack, session_env, renderer, child):
-            def sized_child(child_stack, argv, child_env):
-                argv[argv.index("--size") + 1] = size
-                return child(child_stack, argv, child_env)
+        greeter_start = 0
 
-            start = time.monotonic_ns()
-            process = real_greeter(session_stack, session_env, renderer, sized_child)
-            drawn = time.monotonic_ns() - start
-            rows.append(capture("greeter", greeter_drawn_ns=drawn))
+        def observe(event):
+            nonlocal greeter_start
 
-            return process
+            if event == "greeter exec":
+                greeter_start = time.monotonic_ns()
+            elif event == "greeter frame":
+                drawn = time.monotonic_ns() - greeter_start
+                rows.append(capture("greeter", greeter_drawn_ns=drawn))
 
-        with patch.object(host, "greeter", greeter):
-            session = host.login(root, stack, env, renderer)
+        session = host.login(root, stack, env, renderer, size=size, observe=observe)
 
         env["WAYLAND_DISPLAY"] = session.stdout.readline().decode().strip()
         ready = time.monotonic_ns()
@@ -178,43 +189,7 @@ def measure(root, binaries, renderer, size, watchers):
         desktop.key("Super+n")
         rows.append(capture("panel-popup"))
         desktop.key("Escape")
-        start = time.monotonic_ns()
-        desktop.key("Print")
-        desktop.mapped(b'namespace="screenshot"')
-        shot = capture("screenshot", screenshot_map_ns=time.monotonic_ns() - start)
-        rows.append(shot)
-        pid = next(row["pid"] for row in shot["settled"] if row["name"] == "screenshot")
-        width, height = map(int, size.split("x"))
-        desktop.pointer(f"move {width // 2 + 85} 32", "button left down", "button left up")
-        desktop.pointer(f"move {width // 2} {height // 2}", "button left down", "button left up")
-        paste = host.child(
-            stack,
-            [
-                "wl-paste",
-                "--type",
-                "image/png",
-                "--watch",
-                "sh",
-                "-c",
-                'if [ "$CLIPBOARD_STATE" = data ]; then cat >/dev/null && echo copied; fi',
-            ],
-            env,
-        )
-
-        with process_peak(pid) as peak:
-            start = time.monotonic_ns()
-            desktop.key("Ctrl+c")
-            assert paste.stdout.readline() == b"copied\n"
-            export_ns = time.monotonic_ns() - start
-
-        assert dimensions(desktop.run("wl-paste", "--type", "image/png")) == (width, height)
-        desktop.key("Escape")
-        copied = capture("screenshot-clipboard", export_ns=export_ns, screenshot_peak=peak)
-        assert any(row["name"] == "screenshot" for row in copied["settled"])
-        rows.append(copied)
-        paste.terminate()
-        paste.wait(timeout=10)
-        desktop.run("wl-copy", "--clear")
+        rows.extend(screenshot_rows(stack, desktop, host.child, capture, size))
 
         for index in range(4):
             app_id = f"ram-foot-{index}"
@@ -249,6 +224,10 @@ def measure(root, binaries, renderer, size, watchers):
         desktop.key("a", "Return")
         assert lock.wait(timeout=10) == 0
 
+        files.terminate()
+        files.wait(timeout=10)
+        rows.append(capture("files-exited"))
+
         logs.begin("log out")
 
         with closing(host.Fake(root / "keyboard")) as keyboard:
@@ -258,31 +237,29 @@ def measure(root, binaries, renderer, size, watchers):
 
         wait_for_authentication_agent(authority, "UnregisterAuthenticationAgent")
         assert session.wait(timeout=10) == 0
+        remaining = snapshot(roots, COMPONENTS)
+        rows.append(dict(phase="logged-out", active=remaining))
         stop_tree.set()
         monitor.join()
 
         return rows, list(peaks.values())
 
 
-def scenarios(pairs, versions, watchers):
+def scenarios(pairs, versions, options):
     for pair in range(1, pairs + 1):
         order = versions if pair % 2 else versions[::-1]
 
         for size in SIZES:
             for renderer in RENDERERS:
                 for version, binaries in order:
-                    scenario = dict(
+                    yield dict(
                         pair=pair,
                         size=size,
                         renderer=renderer,
                         version=version,
                         binaries=str(binaries),
+                        **options,
                     )
-
-                    if watchers:
-                        scenario["watchers"] = True
-
-                    yield scenario
 
 
 def main():
@@ -293,9 +270,22 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resume", action="store_true", help="continue a matching JSONL run")
     parser.add_argument("--watchers", action="store_true", help="time watcher and NM setup")
+    parser.add_argument("--slideshow", action="store_true", help="measure slideshow idle")
+    parser.add_argument("--greeter-only", action="store_true", help="stop at the greetd handoff")
+    parser.add_argument("--pixels", action="store_true", help="hash the visible greeter frame")
+    parser.add_argument(
+        "--redraws", action="store_true", help="time greeter input after caret idle"
+    )
+    parser.add_argument("--photo", action="store_true", help="load a private greeter wallpaper")
     args = parser.parse_args()
 
-    if not shutil.which("Xwayland"):
+    if (args.pixels or args.redraws or args.photo) and not args.greeter_only:
+        parser.error("--pixels, --redraws, and --photo require --greeter-only")
+
+    if args.greeter_only and (args.slideshow or args.watchers):
+        parser.error("--greeter-only ends before slideshow and watcher startup")
+
+    if not args.greeter_only and not shutil.which("Xwayland"):
         parser.error("Xwayland is required on the sandbox PATH")
 
     versions = [("base", args.base.resolve())]
@@ -303,7 +293,9 @@ def main():
     if args.candidate:
         versions.append(("candidate", args.candidate.resolve()))
 
-    pending = iter(scenarios(args.pairs, versions, args.watchers))
+    option_names = ("watchers", "slideshow", "greeter_only", "pixels", "redraws", "photo")
+    options = {name: True for name in option_names if getattr(args, name)}
+    pending = scenarios(args.pairs, versions, options)
 
     if args.resume:
         with args.output.open() as completed:
@@ -316,8 +308,8 @@ def main():
                 ):
                     parser.error("output prefix does not match the requested run")
 
-                if bool(row.get("watchers")) != args.watchers:
-                    parser.error("output prefix uses different watcher coverage")
+                if any(bool(row.get(key)) != bool(expected.get(key)) for key in option_names):
+                    parser.error("output prefix uses different scenario options")
 
     with args.output.open("a" if args.resume else "x") as output:
         for scenario in pending:
@@ -332,13 +324,17 @@ def main():
                 tempfile.TemporaryDirectory(prefix="ram-") as directory,
                 scenario_deadline(90, label="RAM session"),
             ):
-                rows, peaks = measure(
+                inputs = (
                     Path(directory),
                     Path(scenario["binaries"]),
                     scenario["renderer"],
                     scenario["size"],
-                    args.watchers,
                 )
+
+                if args.greeter_only:
+                    rows, peaks = measure_greeter(*inputs, args.pixels, args.redraws, args.photo)
+                else:
+                    rows, peaks = measure(*inputs, args.watchers, args.slideshow)
 
             result = dict(
                 **scenario,
