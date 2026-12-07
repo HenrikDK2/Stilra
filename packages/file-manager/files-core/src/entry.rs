@@ -3,6 +3,7 @@ use std::{cmp::Ordering, collections::BTreeSet, ffi::OsStr, os::unix::ffi::OsStr
 use stilra_os::filename::{Filter, natural_cmp};
 
 mod selection;
+mod size;
 
 const COMPACT_THRESHOLD: usize = 1024 * 1024;
 const UNKNOWN_SIZE: u64 = u64::MAX;
@@ -83,6 +84,7 @@ struct Entry {
     start: u32,
     length: u32,
     kind: Kind,
+    directory_measured: bool,
 }
 
 const _: () = assert!(size_of::<Entry>() <= 40);
@@ -128,6 +130,7 @@ impl Entries {
             start,
             length,
             kind,
+            directory_measured: false,
         });
 
         if let Some(sort) = self.sort {
@@ -205,7 +208,10 @@ impl Entries {
     /// Applies metadata for a record whose ID still belongs to this listing.
     pub fn set_metadata(&mut self, id: EntryId, size: u64, modified: Option<i64>) {
         if let Some(entry) = self.entries.get_mut(id.0 as usize) {
-            entry.size = size;
+            if !entry.kind.is_directory() {
+                entry.size = size;
+            }
+
             entry.modified = modified.unwrap_or(UNKNOWN_TIME);
         }
 
@@ -223,6 +229,8 @@ impl Entries {
             && entry.kind != kind
         {
             entry.kind = kind;
+            entry.size = UNKNOWN_SIZE;
+            entry.directory_measured = false;
             self.sort = None;
         }
     }
@@ -348,11 +356,23 @@ impl Entry {
             return other.kind.is_directory().cmp(&self.kind.is_directory());
         }
 
+        if sort.column == Column::Size {
+            let pending = (self.size == UNKNOWN_SIZE).cmp(&(other.size == UNKNOWN_SIZE));
+
+            if pending != Ordering::Equal {
+                return pending;
+            }
+        }
+
         let name = || natural_cmp(self.name(names), other.name(names));
 
         let order = match sort.column {
             Column::Name => Ordering::Equal,
-            Column::Size => self.size.cmp(&other.size),
+            Column::Size => self
+                .size
+                .cmp(&other.size)
+                .then_with(name)
+                .then_with(|| self.name(names).cmp(other.name(names))),
             Column::Modified => self.modified.cmp(&other.modified),
             Column::Type => self.kind.cmp(&other.kind),
         }

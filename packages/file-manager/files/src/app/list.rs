@@ -220,7 +220,6 @@ impl List {
 
         let [name_area, size_area, date_area, type_area] = layout.fields(row);
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
-        let directory = kind.is_directory();
         preview(kind, Some(name), thumbnail).paint_item(
             brush,
             name_area,
@@ -229,7 +228,7 @@ impl List {
             selection,
         );
 
-        if let Some(size) = self.entries.size(id).filter(|_| !directory) {
+        if let Some(size) = self.entries.size(id) {
             brush.label_right(&bytes(size), DETAILS_TEXT, size_area, brush.theme.text2);
         }
 

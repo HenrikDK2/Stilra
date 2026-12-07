@@ -1,3 +1,4 @@
+mod folder_sizes;
 mod metadata;
 
 use std::{
@@ -34,6 +35,7 @@ pub(super) struct Navigation {
     pub rescan: bool,
     pub metadata: Option<usize>,
     pub inflight_metadata: bool,
+    pub folder_sizes: folder_sizes::FolderSizes,
     metadata_start: u64,
     retired: HashSet<WatchId>,
     during_listing: HashSet<WatchId>,
@@ -56,6 +58,7 @@ impl Navigation {
             rescan: false,
             metadata: None,
             inflight_metadata: false,
+            folder_sizes: folder_sizes::FolderSizes::default(),
             metadata_start: 0,
             retired: HashSet::new(),
             during_listing: HashSet::new(),
@@ -105,6 +108,7 @@ impl App {
             .load(next, device, Priority::Listing, Task::List(path.clone()))
         {
             self.navigation.generation = next;
+            self.navigation.folder_sizes.invalidate(None);
             self.navigation.pending = Some(Visit {
                 path,
                 direction,

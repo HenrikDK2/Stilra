@@ -160,6 +160,7 @@ scripts/journey/dock_drag_fixture.py
 scripts/journey/dock_launch.py
 scripts/journey/dock_menu_pin.py
 scripts/journey/dock_preview_grid.py
+scripts/journey/files_artwork.py
 scripts/journey/files_breadcrumb.py
 scripts/journey/files_cases.py
 scripts/journey/files_details.py
@@ -167,6 +168,7 @@ scripts/journey/files_drag_trash.py
 scripts/journey/files_feedback.py
 scripts/journey/files_properties.py
 scripts/journey/files_fixture.py
+scripts/journey/files_folder_sizes.py
 scripts/journey/files_grid_caption.py
 scripts/journey/files_launch.py
 scripts/journey/files_picker.py

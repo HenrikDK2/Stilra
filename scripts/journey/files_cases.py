@@ -3,6 +3,7 @@
 import os
 
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from files_artwork import inspect_appimage_properties
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_details import inspect_details, resize_details
 from files_feedback import (
@@ -25,8 +26,6 @@ from files_drag_trash import (
 )
 from files_fixture import (
     companion_conflict,
-    APPIMAGE_RGB,
-    EXECUTABLE_RGB,
     corrupt_archive,
     fixture_appimages,
     fixture_archiver,
@@ -37,6 +36,7 @@ from files_fixture import (
     fixture_theme,
     hold_archive,
 )
+from files_folder_sizes import inspect_folder_sizes
 from files_grid_caption import inspect_caption
 from files_launch import (
     file_window,
@@ -322,18 +322,15 @@ def files(desktop):
         config.write_text(options)
         trace(b"files-config-reloaded")
         inspect_properties(desktop, target, sample, listed, trace, open_row)
-        config.write_text(options + theme)
-        trace(b"files-config-reloaded")
+        inspect_folder_sizes(desktop, listed, config, options + theme, trace)
         install_mime_apps(desktop)
         inspect_zoom(desktop)
         inspect_grid_pitch(desktop, listed)
         inspect_caption(desktop, listed)
         inspect_details(desktop, target, listed, open_row)
         run_files(desktop, target, listed, trace)
-        desktop.step("see the embedded AppImage icon and malformed AppImage fallback")
         open_home_folder(desktop, appimages, listed, row=3)
-        desktop.region((240, 97, 360, 48), lambda shot: bytes(APPIMAGE_RGB) * 8 in shot.data)
-        desktop.region((240, 145, 360, 48), lambda shot: bytes(EXECUTABLE_RGB) * 8 in shot.data)
+        inspect_appimage_properties(desktop, trace)
         browse(desktop, folder, image, listed)
         inspect_menu(desktop, ROW, trace)
         verify_default(desktop, image, trace)

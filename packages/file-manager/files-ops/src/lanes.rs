@@ -47,6 +47,7 @@ pub enum Reply {
     DefaultSaved(io::Result<()>),
     Operation(Box<Operation>, Notice),
     Property(u64, PropertyReply),
+    FolderSize(Option<u64>),
 }
 
 pub enum PropertyReply {
@@ -57,7 +58,7 @@ pub enum PropertyReply {
 }
 
 pub enum PropertyTask {
-    Read(Vec<PathBuf>, Arc<AtomicBool>),
+    Read(Vec<PathBuf>, crate::thumb::Limits, Arc<AtomicBool>),
     Scan(Vec<PathBuf>, Arc<AtomicBool>, Option<Arc<PropertyWatch>>),
     Edit(Edit),
 }
@@ -65,11 +66,11 @@ pub enum PropertyTask {
 impl PropertyTask {
     fn run(self, progress: impl FnMut(Usage)) -> PropertyReply {
         match self {
-            Self::Read(paths, stop) => {
+            Self::Read(paths, limits, stop) => {
                 let result = if stop.load(Ordering::Relaxed) {
                     Err(io::Error::from(io::ErrorKind::Interrupted))
                 } else {
-                    Properties::read(&paths).map(Box::new)
+                    Properties::read(&paths, limits, &stop).map(Box::new)
                 };
                 PropertyReply::Read(result)
             }
@@ -90,6 +91,7 @@ enum Work {
 
 type LoaderTask = (Task, profiling::Request);
 type LoaderLane = Lane<Job<LoaderTask, Device>>;
+type FolderSizeRequest = (PathBuf, Arc<AtomicBool>);
 
 pub struct Lanes {
     workers: WorkerPool<Reply>,
@@ -97,6 +99,7 @@ pub struct Lanes {
     loaders: PriorityLanes<LoaderTask, Device>,
     operations: Lane<Work>,
     properties: Lane<(u64, PropertyTask)>,
+    folder_sizes: Option<Lane<FolderSizeRequest>>,
     thumbnails: Arc<Mutex<Thumbnails>>,
 }
 
@@ -135,6 +138,7 @@ impl Lanes {
                 watch,
                 operations,
                 properties,
+                folder_sizes: None,
                 loaders,
                 thumbnails,
             },
@@ -161,6 +165,21 @@ impl Lanes {
 
     pub fn property(&self, token: u64, task: PropertyTask) -> bool {
         self.properties.submit((token, task)).is_ok()
+    }
+
+    pub fn folder_size(&mut self, path: PathBuf, stop: Arc<AtomicBool>) -> bool {
+        if self.folder_sizes.is_none() {
+            self.folder_sizes = self
+                .workers
+                .lane("files-folder-size", 1, |(path, stop): FolderSizeRequest| {
+                    Reply::FolderSize(Usage::directory_bytes(path, &stop))
+                })
+                .ok();
+        }
+
+        self.folder_sizes
+            .as_ref()
+            .is_some_and(|lane| lane.submit((path, stop)).is_ok())
     }
 
     pub fn finished(&mut self, worker: usize) {

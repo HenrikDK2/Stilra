@@ -157,6 +157,10 @@ impl App {
     pub(super) fn update(&mut self) -> Result<ControlFlow<(), Option<u64>>> {
         let now = monotonic_ns();
 
+        if self.window.closed {
+            self.navigation.folder_sizes.cancel();
+        }
+
         if self.window.closed && !self.sidebar.edits.writing() {
             let operations = self.finish_operations_on_close(now);
             let thumbnails = self.finish_thumbnails_on_close(now);
@@ -219,6 +223,7 @@ impl App {
             }
 
             self.queue_metadata();
+            self.queue_folder_size();
 
             if self.settings.grid.active && !self.services.tile_symbols_requested {
                 self.services.tile_symbols_requested = self.lanes.load(
