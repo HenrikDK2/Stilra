@@ -52,10 +52,15 @@ pub(super) fn verify(
 
     progress.archive_skipped.lock().unwrap().extend(skipped);
 
-    Ok(items
-        .into_iter()
-        .filter(|path| path.symlink_metadata().is_ok())
-        .collect())
+    let mut remaining = Vec::new();
+
+    for path in items {
+        if stilra_os::file_tree::entry_exists(&path)? {
+            remaining.push(path);
+        }
+    }
+
+    Ok(remaining)
 }
 
 fn safe_link(target: &Path, mut depth: usize, boundary: usize) -> bool {

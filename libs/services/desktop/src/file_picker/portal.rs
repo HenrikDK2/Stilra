@@ -161,13 +161,18 @@ fn finish(jobs: &mut BTreeMap<u64, Job>, token: u64, bus: &mut Connection) -> io
         return Ok(());
     };
 
-    let (status, results) = match job.picker.read_ready() {
+    let outcome = job.picker.read_ready().and_then(|outcome| match outcome {
+        Some(PickerOutcome::Selected(paths)) => {
+            Ok(Some(PickerOutcome::Selected(job.selection.paths(paths)?)))
+        }
+        other => Ok(other),
+    });
+
+    let (status, results) = match outcome {
         Ok(None) => return Ok(()),
         Ok(Some(PickerOutcome::Cancelled)) => (1, vec![]),
         Ok(Some(PickerOutcome::Selected(paths))) => {
-            let uris = job
-                .selection
-                .paths(paths)
+            let uris = paths
                 .into_iter()
                 .map(|path| Value::String(file_uri::encode(&path)))
                 .collect::<Vec<_>>();

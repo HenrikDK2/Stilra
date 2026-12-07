@@ -14,13 +14,13 @@ pub(super) struct Selection {
 }
 
 impl Selection {
-    pub fn paths(&self, paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    pub fn paths(&self, paths: Vec<PathBuf>) -> std::io::Result<Vec<PathBuf>> {
         if self.names.is_empty() {
-            return paths;
+            return Ok(paths);
         }
 
         let Some(directory) = paths.first() else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
 
         let mut selected = Vec::new();
@@ -31,7 +31,7 @@ impl Selection {
             let mut candidate = directory.join(name);
             let mut number = 1;
 
-            while candidate.symlink_metadata().is_ok() || selected.contains(&candidate) {
+            while stilra_os::file_tree::entry_exists(&candidate)? || selected.contains(&candidate) {
                 let mut unique = stem.to_os_string();
                 unique.push(format!(" ({number})"));
 
@@ -47,7 +47,7 @@ impl Selection {
             selected.push(candidate);
         }
 
-        selected
+        Ok(selected)
     }
 }
 
@@ -214,4 +214,33 @@ fn bytes(value: &Value) -> Option<OsString> {
 
 fn filename(path: &Path) -> bool {
     matches!(path.components().next(), Some(Component::Normal(name)) if name == path.as_os_str())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{io::ErrorKind, os::unix::fs::symlink};
+
+    #[test]
+    fn save_files_distinguishes_taken_missing_and_unusable_destinations() {
+        let stage =
+            stilra_os::file_tree::Stage::with_prefix(Path::new("/tmp"), ".chooser-").unwrap();
+        let folder = stage.path();
+        symlink("missing", folder.join("notes.txt")).unwrap();
+        let selection = Selection {
+            filters: vec![],
+            names: vec!["notes.txt".into(), "notes.txt".into()],
+        };
+
+        assert_eq!(
+            selection.paths(vec![folder.into()]).unwrap(),
+            [folder.join("notes (1).txt"), folder.join("notes (2).txt")]
+        );
+        let file = folder.join("regular");
+        std::fs::write(&file, []).unwrap();
+        assert_eq!(
+            selection.paths(vec![file]).unwrap_err().kind(),
+            ErrorKind::NotADirectory
+        );
+    }
 }

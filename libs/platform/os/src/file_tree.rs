@@ -7,6 +7,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// Checks the directory entry itself, including dangling links. Other lookup errors propagate.
+pub fn entry_exists(path: &Path) -> io::Result<bool> {
+    match path.symlink_metadata() {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// Private staging directory beside a destination. Dropping it removes its contents.
 ///
 /// ```no_run
