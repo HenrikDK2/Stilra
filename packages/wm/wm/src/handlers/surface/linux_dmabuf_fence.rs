@@ -86,9 +86,9 @@ impl State {
         };
 
         let fence = match fence.and_then(|fence| {
-            if fence.is_none()
+            if stilra_trace::profile::enabled()
                 && self.fake_kms_clock
-                && stilra_trace::profile::enabled()
+                && fence.is_none()
                 && surface.mapped
                 && surface.pending.as_ref().is_some_and(Option::is_some)
                 && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("acquire")

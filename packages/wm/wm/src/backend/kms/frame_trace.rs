@@ -94,6 +94,11 @@ pub(super) fn begin(
 ) -> Option<Compose> {
     profile::enabled().then(|| {
         let sequence = state.seq.wrapping_add(1);
+
+        if state.fake_kms_clock {
+            profile::instant!("fake-kms-frame", [sequence, 0, 0, 0]);
+        }
+
         let vblank = vblank();
         let start = monotonic_ns();
         let planned = LIVE_FRAME

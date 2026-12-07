@@ -14,7 +14,6 @@ impl Clock {
         cursor_only: bool,
     ) -> io::Result<()> {
         let sequence = state.seq.wrapping_add(1);
-        profile::instant!("fake-kms-frame", [sequence, 0, 0, 0]);
         let start = (self.measure && !cursor_only).then(monotonic_ns);
         let compose = super::super::frame_trace::begin(state, enabled, || self.profile_target());
 

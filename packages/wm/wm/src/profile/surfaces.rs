@@ -30,15 +30,12 @@ pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
     xwayland_identity(surface);
 }
 
-pub(crate) fn queued(id: u32, receipt: u64, fence: bool, timed: bool) {
+#[inline]
+pub(crate) fn cached(surface: &Surface) {
     stilra_trace::profile::instant!(
         "surface-queued",
-        [id.into(), receipt, u64::from(fence), u64::from(timed)]
+        [surface.id.into(), surface.profile_received_ns, 0, 0]
     );
-}
-
-pub(crate) fn cached(surface: &Surface) {
-    queued(surface.id, surface.profile_received_ns, false, false);
 }
 
 pub(crate) fn xwayland_identity(surface: &Surface) {
