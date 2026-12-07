@@ -5,7 +5,7 @@ use stilra_os::AtomicWrite;
 use stilra_time::LocalTime;
 
 use std::{
-    io::{self, Write},
+    io,
     path::{Path, PathBuf},
 };
 
@@ -28,23 +28,7 @@ pub(super) fn encode(image: &Image) -> io::Result<Vec<u8>> {
 /// Writes the PNG `bytes` as a new file in `folder`.
 pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
     let stem = format!("Screenshot from {}", LocalTime::now().file_stamp());
-    let mut path = folder.join(format!("{stem}.png"));
-    AtomicWrite::private(&path).without_sync().publish(
-        |file| file.write_all(bytes),
-        |temporary, _| {
-            for number in 2.. {
-                match stilra_sys::rename::exclusive(temporary, &path) {
-                    Ok(()) => return Ok(()),
-                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                        path = folder.join(format!("{stem} ({number}).png"));
-                    }
-                    Err(error) => return Err(error),
-                }
-            }
-
-            unreachable!()
-        },
-    )?;
-
-    Ok(path)
+    AtomicWrite::private(folder.join(format!("{stem}.png")))
+        .without_sync()
+        .write_numbered(bytes)
 }
