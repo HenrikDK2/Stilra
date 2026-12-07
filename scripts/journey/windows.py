@@ -29,7 +29,7 @@ from visuals import (
 )
 from window_focus import accent_outline, danish_text, focus_pixels, keyboard_focus, minimize_windows
 from window_overview import carry_workspace_move, workspace_overview
-from window_retile import retile_outline
+from window_retile import retile_backdrop, retile_outline
 from window_tiling import (
     FOOT,
     FOOT_MAP,
@@ -243,6 +243,7 @@ gestures {
 
             focus_pixels(desktop)
             retile_outline(desktop)
+            retile_backdrop(desktop)
             foot = client(stack, desktop, FOOT, FOOT_MAP)
             tiled = outline(desktop, "foot did not tile")
 

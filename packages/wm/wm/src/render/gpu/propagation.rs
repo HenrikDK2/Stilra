@@ -1,7 +1,7 @@
 //! Damage that reaches filtered surfaces through their blurred backdrops.
 use super::effects::{BlurCaches, expand, filtered};
 use super::scene::visible;
-use crate::effects::{Grid, History, Scene};
+use crate::effects::{GeometryMode, Grid, History, Scene};
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 
@@ -53,9 +53,16 @@ impl Propagation {
 
         let changes = &mut self.changes;
 
-        self.history.update(scene, &mut state.dirty, |id, area, _| {
-            changes.push((id, area))
-        });
+        let geometry = if enabled {
+            GeometryMode::Animated
+        } else {
+            GeometryMode::Layout
+        };
+
+        self.history
+            .update(scene, geometry, &mut state.dirty, |id, area, _| {
+                changes.push((id, area));
+            });
 
         let mut next = 0;
 

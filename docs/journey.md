@@ -166,6 +166,10 @@ checks that an accent-only config reload recolors it on both renderers at 1.15.
 `windows` cycles two tiled terminals through real Super+Tab presses at 1.15.
 Intermediate frames check that the focused outline meets the terminal content
 on all four sides and leaves no stray outline pixels during either switch.
+`windows` swaps patterned foot windows and raises translucent Alacritty during
+layout animations. Vulkan checks blur against the moving tiles. Both renderers
+compare the exposed tiles and blurred backdrop with the same layout reached
+without animation.
 `windows` checks that two distinct terminal tiles keep their bounds and content
 when focus moves in either direction. It then hovers the exposed sides of the
 overlapping floating terminals and checks that their shared area shows the
@@ -245,6 +249,7 @@ renderers must suppress the stripe energy inside each surface.
 | `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
 | `bug/retile-outline` | windows |
+| `bug/stale-blurred-backdrop` | windows |
 | `bug/menu-hover-icons` | files-trash |
 | `bug/network-secret-agent` | polkit |
 | `bug/openvpn-secret-loop` | polkit |
