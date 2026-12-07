@@ -5,6 +5,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 ## Owner
 
 - Keep one owner review queue in State. Show one mockup and ask for one decision at a time. Hold other images, variants and follow-ups until the owner decides or asks to skip. Split multi-surface submissions into individual reviews. Send only designs that pass lead review.
+- Update and commit the queue on receipt, revision, presentation and decision, before replying. Track every surface, its source crop and its status. On startup or handoff, reconcile it with agent submissions and owner decisions. After a decision or skip, present the next reviewed item without waiting for a reminder.
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
@@ -51,7 +52,10 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 Update per merge wave; current only.
 
-- Owner review queue: Files sidebar first, then workspace switcher. Panel preview overflow rejected; revision returns after lead review. Tray surfaces enter individually after lead review. Empty Trash and Open With mockups approved.
+- Awaiting owner: Files sidebar with persistent Empty button, `/tmp/files-zoom-sidebar-mockups/sidebar-v5-idle-native-2x.png`.
+- Queued in order for individual review: Dashboard, Sound, Wi-Fi, Notifications, Live sharing, Saved permissions (`/tmp/tray-popovers-mockups/{dashboard,sound,wifi,notifications,sharing,permissions}-2x.png`), then screenshot Save (`/tmp/stilra-shot/screenshot-region-save-mockup-2x.png`).
+- Awaiting revised crops: smaller panel preview grid for three or more windows; full-screen workspace switcher over frosted wallpaper. Prior crops superseded.
+- Approved mockups: Empty Trash confirmation and Open With chooser.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
 - Stale Paseo workspaces from merged slices: batch-archive those with `main..branch` empty and clean trees.
