@@ -332,7 +332,7 @@ renderers must suppress the stripe energy inside each surface.
 | `osd/brightness` | osd-power |
 | `osd/caps-lock-quiet-typing` | osd-power |
 | `osd/microphone-readback-pointer-focus-dismissal` | osd-power |
-| `osd/power` | osd-power |
+| `osd/power`, including confirmed logout of the private compositor | osd-power |
 | All power rows and both confirmation buttons show the pointing hand, hover and press tint, and cancel a drag-off under reduced motion at 1.15 | osd-power |
 | `osd/volume` | osd-power |
 | `panel/audio` | panel-dashboard |

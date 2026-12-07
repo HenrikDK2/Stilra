@@ -236,22 +236,23 @@ pub(super) fn move_path(source: &Path, destination: &Path, cancel: &AtomicBool) 
 
     match exclusive(source, destination) {
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            copy(source, destination, cancel, |_| {})?;
-            // Once published, finish the move even if cancellation arrives.
-            file_tree::remove(source)
+            let retired = Stage::retire_after_copy(source, |held| {
+                let stage = prepare(held, destination, cancel, |_| {})?;
+                exclusive(&stage.path().join("payload"), destination)
+            })?;
+
+            if let Err(error) = retired.cleanup() {
+                stilra_log::warn!(
+                    "action",
+                    operation = "move",
+                    "Moved item but cleanup failed: {error}"
+                );
+            }
+
+            Ok(())
         }
         result => result,
     }
-}
-
-fn copy(
-    source: &Path,
-    destination: &Path,
-    cancel: &AtomicBool,
-    advance: impl Fn(u64),
-) -> io::Result<()> {
-    let stage = prepare(source, destination, cancel, advance)?;
-    exclusive(&stage.path().join("payload"), destination)
 }
 
 fn prepare(

@@ -1,11 +1,11 @@
 //! Where a screenshot goes: `<pictures>/Screenshots/Screenshot from <local date> <local time>.png`.
 //!
 use stilra_image::{Image, Level, Png};
-use stilra_os::AtomicWrite;
+use stilra_os::{AtomicWrite, PreparedWrite};
 use stilra_time::LocalTime;
 
 use std::{
-    io,
+    io::{self, Write},
     path::{Path, PathBuf},
 };
 
@@ -26,9 +26,9 @@ pub(super) fn encode(image: &Image) -> io::Result<Vec<u8>> {
 }
 
 /// Writes the PNG `bytes` as a new file in `folder`.
-pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
+pub(super) fn prepare(bytes: &[u8], folder: &Path) -> io::Result<PreparedWrite> {
     let stem = format!("Screenshot from {}", LocalTime::now().file_stamp());
     AtomicWrite::private(folder.join(format!("{stem}.png")))
         .without_sync()
-        .write_numbered(bytes)
+        .prepare(|file| file.write_all(bytes))
 }

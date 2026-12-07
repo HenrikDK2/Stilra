@@ -6,17 +6,16 @@ import subprocess
 import sys
 import tempfile
 import time
-from contextlib import ExitStack, closing
+from contextlib import ExitStack
 from pathlib import Path
 
-from desktop import CASES, Desktop
+from desktop import CASES, Desktop, logout
 import chromium_rgba
 import panel_resources
 from drag_cadence import check_drag_cadence
 from callback_probe import verify_pacing
 from failure_report import report
 from greeter_cases import child, greeter, login
-from input_devices import Fake
 import profile_services
 from log_guard import LogGuard, assert_sandbox_log_isolation, inspect_diagnostics
 from pulse_case import pulse
@@ -206,11 +205,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
             capture.finish()
             profile_services.verify(capture, cases, startup_ns)
 
-        # The compositor can close the device as soon as the logout binding fires.
-        with closing(Fake(root / "keyboard")) as keyboard:
-            keyboard.send(
-                2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
-            )
+        logout(desktop, root, power_menu="osd-power" in cases)
 
         assert session.wait() == 0
 

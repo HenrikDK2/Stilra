@@ -13,7 +13,7 @@ const LOCK_PROGRAM: &str = "lock";
 const LOCK_VARIABLE: &str = "OSD_LOCK";
 
 /// Runs `item`. `compositor` is the process that serves the Wayland socket.
-pub fn run(item: Item, compositor: Option<u32>) -> io::Result<()> {
+pub fn run(item: Item, compositor: Option<stilra_sys::peercred::PeerProcess>) -> io::Result<()> {
     match item {
         Item::Lock => lock(),
         Item::Logout => end_session(compositor),
@@ -44,16 +44,8 @@ fn lock() -> io::Result<()> {
 }
 
 /// Logs out by asking the compositor to exit: it stops its clients and closes the session.
-fn end_session(compositor: Option<u32>) -> io::Result<()> {
-    let pid = compositor.ok_or_else(|| io::Error::other("compositor process unknown"))?;
-    let status = Command::new("kill")
-        .arg("-TERM")
-        .arg(pid.to_string())
-        .status()?;
-
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other("kill failed"))
-    }
+fn end_session(compositor: Option<stilra_sys::peercred::PeerProcess>) -> io::Result<()> {
+    compositor
+        .ok_or_else(|| io::Error::other("No process handle for the connected compositor"))?
+        .terminate()
 }

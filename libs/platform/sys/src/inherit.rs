@@ -5,13 +5,43 @@ use std::{
         fd::{AsFd, AsRawFd},
         unix::process::CommandExt,
     },
-    process::Command,
+    process::{Child, Command},
 };
 
 use crate::syscall::{F_GETFL, F_SETFD, F_SETFL, O_NONBLOCK, check, fcntl, setsid};
 
 mod detach;
 pub use detach::spawn_orphan;
+
+/// Spawn an unprivileged helper that must exit with its spawning thread.
+/// Linux clears the parent-death signal across a privileged exec.
+pub fn spawn_bound(mut command: Command) -> io::Result<Child> {
+    const PR_SET_PDEATHSIG: i32 = 1;
+    const SIGKILL: usize = 9;
+
+    unsafe extern "C" {
+        fn prctl(option: i32, ...) -> i32;
+        fn getppid() -> i32;
+    }
+
+    let parent = std::process::id();
+
+    // SAFETY: the post-fork hook uses scalar syscall arguments and never takes
+    // locks. Check the parent after registration to cover death before prctl.
+    unsafe {
+        command.pre_exec(move || {
+            check(prctl(PR_SET_PDEATHSIG, SIGKILL, 0usize, 0usize, 0usize))?;
+
+            if getppid() as u32 != parent {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+
+            Ok(())
+        });
+    }
+
+    command.spawn()
+}
 
 /// Keep an owned duplicate alive through fork and pass its number to the child.
 pub fn descriptor(command: &mut Command, fd: impl AsFd) -> io::Result<i32> {

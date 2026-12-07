@@ -102,6 +102,7 @@ dependencies = [
  "stilra-image",
  "stilra-log",
  "stilra-os",
+ "stilra-sys",
  "stilra-time",
  "stilra-ui",
  "stilra-wlclient",

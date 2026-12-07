@@ -70,7 +70,13 @@ impl Screenshots {
         self.saver.take(&mut finished);
 
         for done in finished {
-            let outcome = match done.result {
+            let key = done.key;
+
+            if !self.owns_key(key) {
+                continue;
+            }
+
+            let outcome = match done.publish() {
                 Ok(path) => Outcome::Saved(stilra_os::file_uri::encode(&path)),
                 Err(error) => {
                     stilra_log::warn!("app", "wm-portal: screenshot not saved: {error}");
@@ -78,7 +84,7 @@ impl Screenshots {
                 }
             };
 
-            self.finish(done.key, outcome, env)?;
+            self.finish(key, outcome, env)?;
         }
 
         Ok(())
@@ -90,7 +96,7 @@ fn step(job: &mut super::job::Job, event: CaptureEvent, requests: &mut Vec<WmReq
 
     match (&job.stage, event) {
         // The capture session was stopped; its last events mean nothing.
-        (Stage::Choosing, _) => Step::Continue,
+        (Stage::Choosing | Stage::Saving, _) => Step::Continue,
         (Stage::Locating(selection), CaptureEvent::Topology(topology)) => {
             let Some(source) = resolve_source(selection.as_ref(), &topology) else {
                 return Step::Fail;

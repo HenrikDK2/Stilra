@@ -2,6 +2,8 @@
 
 import re
 import shlex
+import socket
+import subprocess
 from contextlib import ExitStack
 from itertools import islice
 
@@ -58,6 +60,59 @@ def helper_for(desktop):
     helper.chmod(0o700)
 
     return helper
+
+
+def helper_lifetime(desktop, binary, helper, baseline, center):
+    desktop.step("close a lock client during authentication and take over the locked session")
+    channel = desktop.home / "pending-auth"
+    waiting = desktop.home / "wait-for-lock-owner"
+    waiting.write_text(
+        "#!/usr/bin/env python3\nimport socket, sys\nfrom pathlib import Path\n"
+        "sys.stdin.buffer.read()\n"
+        "with socket.socket(socket.AF_UNIX) as peer:\n"
+        "    peer.connect(str(Path(__file__).with_name('pending-auth')))\n"
+        "    peer.recv(1)\n"
+    )
+    waiting.chmod(0o700)
+
+    def start(program):
+        return subprocess.Popen(
+            [binary], env=desktop.env | {"LOCK_HELPER": str(program)}, stdout=subprocess.PIPE
+        )
+
+    def drawn(lock):
+        assert any(line == b"drawn\n" for line in lock.stdout)
+
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(channel))
+        listener.listen()
+        listener.settimeout(5)
+
+        with start(waiting) as lock:
+            try:
+                drawn(lock)
+                desktop.key("Return")
+                peer, _ = listener.accept()
+
+                with peer:
+                    peer.settimeout(5)
+                    lock.terminate()
+                    lock.wait(timeout=5)
+                    assert peer.recv(1) == b""
+            finally:
+                if lock.poll() is None:
+                    lock.kill()
+
+    with start(helper) as replacement:
+        try:
+            drawn(replacement)
+            desktop.text("journey")
+            desktop.key("Return")
+            assert replacement.wait(timeout=5) == 0
+            desktop.golden(center, baseline, tolerance=2)
+        finally:
+            if replacement.poll() is None:
+                replacement.kill()
 
 
 def check_fingerprint(desktop, lines, center, baseline):

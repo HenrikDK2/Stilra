@@ -36,6 +36,10 @@ impl Stage {
 
     /// Create staging with a caller-provided hidden filename prefix.
     pub fn with_prefix(parent: &Path, prefix: &str) -> io::Result<Self> {
+        Self::private_directory(parent, prefix).map(Self)
+    }
+
+    fn private_directory(parent: &Path, prefix: &str) -> io::Result<PathBuf> {
         if !prefix.starts_with('.') || prefix.contains('/') {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -47,7 +51,7 @@ impl Stage {
             let path = parent.join(format!("{prefix}{}", crate::random::hex(12)?));
 
             match DirBuilder::new().mode(0o700).create(&path) {
-                Ok(()) => return Ok(Self(path)),
+                Ok(()) => return Ok(path),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
             }
@@ -57,17 +61,64 @@ impl Stage {
     pub fn path(&self) -> &Path {
         &self.0
     }
+
+    /// Remove staged data and report any recovery directory left on disk.
+    pub fn cleanup(mut self) -> io::Result<()> {
+        remove_stage(&std::mem::take(&mut self.0))
+    }
+
+    /// Move the source aside on its own filesystem while the caller publishes a copy.
+    /// Restore it on failure. Only a successful publication permits recursive cleanup.
+    pub fn retire_after_copy(
+        source: &Path,
+        publish: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<Self> {
+        let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let name = source.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        let directory = Self::private_directory(parent, ".files-move-")?;
+        let held = directory.join(name);
+
+        if let Err(error) = stilra_sys::rename::exclusive(source, &held) {
+            let _ = fs::remove_dir(directory);
+            return Err(error);
+        }
+
+        // This directory owns the only original until publication succeeds.
+        // Leave it recoverable if another writer occupies the old name.
+        if let Err(error) = publish(&held) {
+            stilra_sys::rename::exclusive(&held, source).map_err(|restore| {
+                io::Error::other(format!(
+                    "{error}; could not restore {}: {restore}; original kept at {}",
+                    source.display(),
+                    held.display()
+                ))
+            })?;
+            fs::remove_dir(directory)?;
+            return Err(error);
+        }
+
+        Ok(Self(directory))
+    }
 }
 
 impl Drop for Stage {
     fn drop(&mut self) {
-        if fs::remove_dir_all(&self.0).is_ok() {
-            return;
+        if !self.0.as_os_str().is_empty() {
+            let _ = remove_stage(&self.0);
         }
-
-        make_directories_writable(&self.0);
-        let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+fn remove_stage(path: &Path) -> io::Result<()> {
+    if fs::remove_dir_all(path).is_ok() {
+        return Ok(());
+    }
+
+    make_directories_writable(path);
+
+    fs::remove_dir_all(path).map_err(|error| {
+        io::Error::other(format!("Could not clean up {}: {error}", path.display()))
+    })
 }
 
 fn make_directories_writable(path: &Path) {
@@ -191,5 +242,25 @@ pub fn remove(path: &Path) -> io::Result<()> {
         fs::remove_dir_all(path)
     } else {
         fs::remove_file(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_move_restores_the_original_entry() {
+        let stage = Stage::with_prefix(Path::new("/tmp"), ".move-test-").unwrap();
+        let source = stage.path().join("notes");
+        fs::write(&source, b"fixture").unwrap();
+        let result = Stage::retire_after_copy(&source, |held| {
+            assert!(!entry_exists(&source)?);
+            assert_eq!(fs::read(held)?, b"fixture");
+            Err(io::ErrorKind::Interrupted.into())
+        });
+        assert_eq!(result.err().unwrap().kind(), io::ErrorKind::Interrupted);
+        assert_eq!(fs::read(source).unwrap(), b"fixture");
+        assert_eq!(fs::read_dir(stage.path()).unwrap().count(), 1);
     }
 }

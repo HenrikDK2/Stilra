@@ -16,6 +16,7 @@
 - Give each action a stable typed identity. Derive its label, shortcuts and dispatch from that identity so reordering or renaming an item preserves its behavior.
 - Distinguish deadlines from durations in APIs. Use clock and duration types where they fit; name the clock and unit when raw timestamps cross a boundary.
 - Make behavior choices readable at the call site. Use an enum for mutually exclusive modes and named fields for independent options when positional booleans obscure intent.
+- For staged changes, identify when ownership transfers. Check cancellation before publication and cleanup failure after publication.
 - Preserve native identities through storage and dispatch. Test exact round trips and reject unrepresentable values before conversion.
 - Extract repeated logic into a helper on the second copy.
 - Prefer plain implementations to macros.
