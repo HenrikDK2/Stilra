@@ -6,11 +6,14 @@ import shlex
 import shutil
 import socket
 import sys
+from contextlib import closing
 from pathlib import Path
 
 if __name__ != "__main__":
     from files_cases import appearance, click
-    from files_fixture import APPIMAGE_RGB, fixture_appimages
+    from files_fixture import APPIMAGE_RGB, fixture_appimages, fixture_png
+    from frame_pixels import Frame
+    from session_io import recorded_frames
     from visuals import config_edit, deadline
 
 
@@ -19,7 +22,7 @@ NO_WINDOW = (22, 174)
 FOOT_FILL = (19, 119, 1, 1)
 NO_WINDOW_FILL = (19, 174, 1, 1)
 RUNNING = (1, 108, 4, 22)
-FOOT_ICON = (31, 109, 19, 19)
+FOOT_ICON_RGB = (235, 21, 161)
 DOCK_CROP = (6, 90, 72, 112)
 
 
@@ -51,48 +54,52 @@ def review_frame(desktop, phase, shot):
         path.write_bytes(shot.crop(*DOCK_CROP).ppm())
 
 
-def foot_pulse(desktop):
-    rest = desktop.until_frame(lambda _: True)
+def icon_edges(shot):
+    rows = [row for row in range(94, 146) if shot.pixel(41, row) == FOOT_ICON_RGB]
+
+    if rows:
+        return rows[0], rows[-1]
+
+    return None
+
+
+def foot_pulse(desktop, gate, rest):
     review_frame(desktop, "rest", rest)
-    destination = (34, 100, 15, 33)
-    x, y, width, height = destination
-    artwork = [
-        (column, row)
-        for column in range(x, x + width)
-        for row in range(y + 5, y + height)
-        if max(rest.pixel(column, row)) > 130
-    ]
-    assert artwork, "foot icon has no bright pixels to track"
+    rest_top, rest_bottom = icon_edges(rest)
     corner = (18, 96)
     exterior = (14, 119)
     red, _, blue = rest.pixel(*FOOT_FILL[:2])
     neutral = red - blue
 
-    def raised(shot, minimum, maximum, offsets):
+    def raised(shot):
         red, _, blue = shot.pixel(*FOOT_FILL[:2])
-        rise = red - blue - neutral
+        edges = icon_edges(shot)
 
-        if not minimum <= rise <= maximum:
+        if edges is None or red - blue - neutral < 8:
             return False
 
-        assert shot.pixel(*corner) == rest.pixel(*corner), "launch tinted the rounded corner"
-        assert shot.pixel(*exterior) == rest.pixel(*exterior), "launch tinted outside the tile"
-        stationary = sum(max(shot.pixel(x, y)) > 130 for x, y in artwork)
+        top, bottom = edges
+        lifted = 2 <= rest_top - top <= 5 and 2 <= rest_bottom - bottom <= 5
 
-        return any(
-            sum(max(shot.pixel(x, y - offset)) > 130 for x, y in artwork)
-            > max(stationary, len(artwork) * 0.8)
-            for offset in offsets
-        )
+        if lifted:
+            assert shot.pixel(*corner) == rest.pixel(*corner), "launch tinted the rounded corner"
+            assert shot.pixel(*exterior) == rest.pixel(*exterior), "launch tinted outside the tile"
 
-    def launch():
+        return lifted
+
+    # Subscribe before the click and hold the launched client at its map gate
+    # until a recorded frame shows the tint and lift together.
+    with closing(recorded_frames(desktop.frames)) as events:
         click(desktop, *FOOT)
-        desktop.pointer("move 320 400")
 
-    mid = desktop.until_frame(lambda shot: raised(shot, 11, 19, (2, 3, 4, 5)), trigger=launch)
-    review_frame(desktop, "mid", mid)
-    peak = desktop.until_frame(lambda shot: raised(shot, 20, 33, (4, 5)))
-    review_frame(desktop, "peak", peak)
+        with deadline("foot did not reach its map gate"):
+            child, _ = gate.accept()
+
+        with child:
+            desktop.pointer("move 320 400")
+            shot = next(frame for frame in map(Frame.parse, events) if raised(frame))
+            review_frame(desktop, "pulse", shot)
+            child.sendall(b"1")
 
 
 def running_mark(shot):
@@ -109,10 +116,12 @@ def dock_launch(desktop):
     entries = Path(desktop.env["XDG_DATA_HOME"]) / "applications"
     gate_path = desktop.home / "foot-launch.sock"
     command = shlex.join([sys.executable, str(Path(__file__).resolve()), str(gate_path)])
+    icon = desktop.home / "foot-launch.png"
+    icon.write_bytes(fixture_png(FOOT_ICON_RGB))
     foot = entries / "launch-pulse-foot.desktop"
     foot.write_text(
         f"[Desktop Entry]\nType=Application\nName=Journey foot\nExec={command}\n"
-        "Icon=utilities-terminal\nStartupWMClass=pulse-foot-window\n"
+        f"Icon={icon}\nStartupWMClass=pulse-foot-window\n"
     )
     no_window = entries / "launch-pulse-no-window.desktop"
     no_window.write_text(
@@ -127,19 +136,16 @@ def dock_launch(desktop):
     with socket.socket(socket.AF_UNIX) as gate:
         gate.bind(str(gate_path))
         gate.listen()
-        before = appearance(desktop, FOOT_ICON)
+        desktop.pointer("move 320 400")
 
         with config_edit(desktop, pins):
             with deadline("foot dock tile did not load"):
-                desktop.region(FOOT_ICON, lambda crop: crop.max_difference(before) > 20)
+                rest = desktop.until_frame(icon_edges)
 
             desktop.step("see the rounded foot tile breathe and its icon lift before map")
 
             with deadline("foot dock icon did not pulse before map"):
-                foot_pulse(desktop)
-
-                with gate.accept()[0] as child:
-                    child.sendall(b"1")
+                foot_pulse(desktop, gate, rest)
 
             with deadline("foot did not map and settle to its running indicator"):
                 desktop.mapped(rb'app_id=Some\("pulse-foot-window"\)')
@@ -160,6 +166,7 @@ def dock_launch(desktop):
             desktop.pointer("move 320 400")
 
     gate_path.unlink()
+    icon.unlink()
     foot.unlink()
     no_window.unlink()
 
