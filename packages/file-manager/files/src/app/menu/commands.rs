@@ -1,137 +1,219 @@
 use files_core::Column;
-use stilra_app::ui::widgets::{MenuAction, MenuItem};
+use stilra_app::ui::{
+    IconKind,
+    widgets::{MenuAction, MenuItem, PopupItem},
+};
 
-use super::{Action, Command, MenuData, MenuKind};
+use super::super::sidebar::bookmarks::MenuAction as Bookmark;
+use super::{Action, Command, MenuData};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Choice<'a> {
+    None,
+    Application(&'a str),
+    DefaultApplication,
+    OtherApplication,
+    Open,
+    OpenWith,
+    Run,
+    Cut,
+    Copy,
+    Rename,
+    Trash,
+    Delete,
+    Compress,
+    ExtractHere,
+    ExtractFolder,
+    Flash,
+    NewFolder,
+    Paste,
+    PasteInto,
+    Terminal,
+    HelpTerminal,
+    BookmarkCurrent,
+    Bookmark,
+    RenameBookmark,
+    RemoveBookmark,
+    NewWindow,
+    Hidden,
+    Shortcuts,
+    SortMenu,
+    Sort(Column),
+    EmptyTrash,
+    Properties,
+    DeviceProperties,
+}
 
 impl MenuData {
-    pub fn command(&self, action: MenuAction) -> Option<Command> {
-        use super::super::sidebar::bookmarks::{MenuAction as Bookmark, menu_command};
+    pub fn choice(&self, action: MenuAction, hidden: bool) -> Option<Choice<'_>> {
+        let MenuAction::Activate(index) = action else {
+            return None;
+        };
 
-        match (self.kind, action) {
-            (_, MenuAction::Activate(super::rows::ARCHIVE_OPEN)) => {
-                self.target.clone().map(Command::Open)
-            }
-            (_, MenuAction::Activate(super::rows::DEFAULT))
-                if let Some(app) = self
-                    .choices
-                    .as_ref()
-                    .and_then(|choices| choices.default.clone()) =>
-            {
-                self.target.clone().map(|path| Command::Launch(app, path))
-            }
+        let rows = self.declaration(hidden).rows();
 
-            (_, MenuAction::Activate(index)) if self.flash_row == Some(index) => {
-                self.target.clone().map(Command::Flash)
-            }
+        (index < rows.len()).then(|| rows.at(index).0)
+    }
 
-            (MenuKind::Context(..) | MenuKind::Archive(..), MenuAction::Activate(8))
-            | (MenuKind::Folder, MenuAction::Activate(10))
-                if matches!(self.compress, Some(MenuItem::Row(_))) =>
-            {
-                self.target.clone().map(Command::Compress)
-            }
+    pub fn command(&self, action: MenuAction, hidden: bool) -> Option<Command> {
+        let path = || self.target.clone();
 
-            (MenuKind::Archive(true, _), MenuAction::Activate(index @ (0 | 1))) => self
-                .target
-                .clone()
-                .map(|path| Command::Extract(path, index == 1)),
-            (MenuKind::Archive(..), MenuAction::Activate(index @ 2..=6)) => {
-                Some(Command::Operation(
-                    [
-                        Action::Cut,
-                        Action::Copy,
-                        Action::Rename,
-                        Action::Trash,
-                        Action::Delete,
-                    ][index - 2],
-                ))
+        Some(match self.choice(action, hidden)? {
+            Choice::DefaultApplication => {
+                let app = self.choices.as_ref()?.default.clone()?;
+                Command::Launch(app, path()?)
             }
-            (MenuKind::Bookmark(available, _), MenuAction::Activate(index)) => {
-                menu_command(available, index, self.target.clone()?)
-            }
-            (MenuKind::Folder, MenuAction::Activate(8)) => {
-                Some(Command::Bookmark(Bookmark::Add, self.target.clone()?))
-            }
-            (MenuKind::Empty(_), MenuAction::Activate(3)) => {
-                Some(Command::Operation(Action::Bookmark))
-            }
-            (MenuKind::Empty(_), MenuAction::Activate(4)) => Some(Command::NewWindow),
-            (MenuKind::Empty(_), MenuAction::Toggle(5, hidden)) => Some(Command::Hidden(hidden)),
-            (MenuKind::Empty(_), MenuAction::Activate(6)) => Some(Command::Shortcuts),
-            (MenuKind::Empty(true), MenuAction::Activate(7)) => Some(Command::SortMenu),
-            (MenuKind::Sort, MenuAction::Activate(index)) => {
-                [Column::Name, Column::Size, Column::Modified, Column::Type]
-                    .get(index)
-                    .copied()
-                    .map(Command::Sort)
-            }
-            (MenuKind::Context(_, true), MenuAction::Activate(0)) => {
-                self.target.clone().map(Command::Run)
-            }
-            (
-                MenuKind::Context(..) | MenuKind::Folder | MenuKind::Place(_) | MenuKind::Device,
-                MenuAction::Activate(0),
-            ) if let Some(target) = &self.target => Some(Command::Open(target.clone())),
+            Choice::Open => Command::Open(path()?),
+            Choice::OpenWith => Command::OpenWith(path()?),
+            Choice::Run => Command::Run(path()?),
+            Choice::Cut => Command::Operation(Action::Cut),
+            Choice::Copy => Command::Operation(Action::Copy),
+            Choice::Rename => Command::Operation(Action::Rename),
+            Choice::Trash => Command::Operation(Action::Trash),
+            Choice::Delete => Command::Operation(Action::Delete),
+            Choice::Compress => Command::Compress(path()?),
+            Choice::ExtractHere => Command::Extract(path()?, false),
+            Choice::ExtractFolder => Command::Extract(path()?, true),
+            Choice::Flash => Command::Flash(path()?),
+            Choice::NewFolder => Command::Operation(Action::NewFolder),
+            Choice::Paste => Command::Operation(Action::Paste),
+            Choice::PasteInto => Command::PasteInto(path()?),
+            Choice::Terminal => Command::Terminal(path()),
+            Choice::BookmarkCurrent => Command::Operation(Action::Bookmark),
+            Choice::Bookmark => Command::Bookmark(Bookmark::Add, path()?),
+            Choice::RenameBookmark => Command::Bookmark(Bookmark::Rename, path()?),
+            Choice::RemoveBookmark => Command::Bookmark(Bookmark::Remove, path()?),
+            Choice::NewWindow => Command::NewWindow,
+            Choice::Hidden => Command::Hidden(!hidden),
+            Choice::Shortcuts => Command::Shortcuts,
+            Choice::SortMenu => Command::SortMenu,
+            Choice::Sort(column) => Command::Sort(column),
+            Choice::EmptyTrash => Command::EmptyTrash,
+            Choice::Properties => Command::Properties(path()?),
+            Choice::DeviceProperties => Command::DeviceProperties(path()?),
+            Choice::None
+            | Choice::Application(_)
+            | Choice::OtherApplication
+            | Choice::HelpTerminal => return None,
+        })
+    }
+}
 
-            (MenuKind::Context(..), MenuAction::Activate(1))
-            | (MenuKind::Archive(..), MenuAction::Activate(7))
-                if self.target.is_some() =>
-            {
-                self.target.clone().map(Command::OpenWith)
-            }
-
-            (MenuKind::Device, MenuAction::Activate(2)) => {
-                self.target.clone().map(Command::DeviceProperties)
-            }
-            (MenuKind::Place(true), MenuAction::Activate(2)) => Some(Command::EmptyTrash),
-            (MenuKind::Context(..), MenuAction::Activate(7))
-            | (MenuKind::Folder, MenuAction::Activate(9)) => {
-                self.target.clone().map(Command::Properties)
-            }
-            (MenuKind::Context(..) | MenuKind::Empty(_), MenuAction::Activate(index)) => {
-                self.context_operation(index)
-            }
-            (MenuKind::Folder, MenuAction::Activate(4)) if self.paste => {
-                self.target.clone().map(Command::PasteInto)
-            }
-            (MenuKind::Folder, MenuAction::Activate(index @ (2 | 3 | 5..=7))) => {
-                let action = match index {
-                    2 => Action::Cut,
-                    3 => Action::Copy,
-                    5 => Action::Rename,
-                    6 => Action::Trash,
-                    _ => Action::Delete,
-                };
-
-                Some(Command::Operation(action))
-            }
-            (MenuKind::Place(_) | MenuKind::Folder | MenuKind::Device, MenuAction::Activate(1)) => {
-                Some(Command::Terminal(self.target.clone()))
-            }
-            _ => None,
+impl Choice<'_> {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Cut => "Cut",
+            Self::Copy => "Copy",
+            Self::Rename => "Rename",
+            Self::Sort(Column::Name) => "Name",
+            Self::Sort(Column::Size) => "Size",
+            Self::Sort(Column::Modified) => "Modified",
+            Self::Sort(Column::Type) => "Type",
+            Self::Properties => "Properties",
+            Self::NewFolder => "New folder",
+            Self::Terminal => "Open in terminal",
+            Self::BookmarkCurrent => "Bookmark this folder",
+            Self::NewWindow => "New window",
+            Self::Shortcuts => "Keyboard shortcuts",
+            Self::Open => "Open",
+            Self::Bookmark => "Bookmark",
+            Self::EmptyTrash => "Empty Trash",
+            Self::DeviceProperties => "Properties",
+            Self::RenameBookmark => "Rename",
+            Self::RemoveBookmark => "Remove from bookmarks",
+            Self::Flash => "Flash to drive…",
+            Self::Paste => "Paste",
+            Self::PasteInto => "Paste into",
+            Self::ExtractHere => "Extract here",
+            Self::ExtractFolder => "Extract to folder…",
+            Self::OpenWith => "Open With",
+            Self::SortMenu => "Sort by",
+            Self::Hidden => "Show hidden files",
+            Self::Compress => "Compress…",
+            Self::Run => "Run",
+            _ => unreachable!("row label is supplied by its source"),
         }
     }
 
-    fn context_operation(&self, index: usize) -> Option<Command> {
-        let action = if self.target.is_some() {
-            [
-                Action::Open,
-                Action::Open,
-                Action::Cut,
-                Action::Copy,
-                Action::Rename,
-                Action::Trash,
-                Action::Delete,
-            ]
-            .get(index)
-            .copied()
+    pub(super) fn row(self) -> (Self, MenuItem<'static>) {
+        (self, MenuItem::Row(self.label()))
+    }
+
+    pub(super) fn enabled_row(self, enabled: bool) -> (Self, MenuItem<'static>) {
+        if enabled {
+            self.row()
         } else {
-            [Action::NewFolder, Action::Paste].get(index).copied()
+            (self, MenuItem::Disabled(self.label()))
+        }
+    }
+
+    pub(super) fn submenu(self) -> (Self, MenuItem<'static>) {
+        (self, MenuItem::Submenu(self.label()))
+    }
+
+    pub(super) fn decorate(self, item: MenuItem<'static>) -> PopupItem<'static> {
+        let (label, enabled, submenu, checked) = match item {
+            MenuItem::Row(label) => (label, true, false, false),
+            MenuItem::Submenu(label) => (label, true, true, false),
+            MenuItem::Disabled(label) => (label, false, false, false),
+            MenuItem::Toggle(label, checked) => (label, true, false, checked),
+            _ => unreachable!("popup declaration contains a form control"),
         };
 
-        match action {
-            Some(Action::Paste) if !self.paste => None,
-            _ => Some(action.map_or(Command::Terminal(None), Command::Operation)),
+        let (label, shortcut) = label
+            .split_once("    ")
+            .map_or((label, ""), |(label, shortcut)| {
+                (label, shortcut.trim_start())
+            });
+        let mut row = PopupItem::new(label).enabled(enabled).shortcut(shortcut);
+
+        if submenu {
+            row = row.submenu();
         }
+
+        row.section = matches!(
+            self,
+            Self::Cut
+                | Self::Trash
+                | Self::Properties
+                | Self::DeviceProperties
+                | Self::ExtractHere
+                | Self::Terminal
+                | Self::HelpTerminal
+                | Self::Hidden
+                | Self::Compress
+                | Self::EmptyTrash
+        );
+        row.destructive = matches!(
+            self,
+            Self::Trash | Self::Delete | Self::RemoveBookmark | Self::EmptyTrash
+        );
+
+        let (icon, shortcut) = match self {
+            Self::Open => (IconKind::Folder, "Enter"),
+            Self::OpenWith => (IconKind::GridLauncher, ""),
+            Self::Run => (IconKind::Run, "Enter"),
+            Self::Cut => (IconKind::Cut, "Ctrl+X"),
+            Self::Copy => (IconKind::Copy, "Ctrl+C"),
+            Self::Paste | Self::PasteInto => (IconKind::Clipboard, "Ctrl+V"),
+            Self::Rename | Self::RenameBookmark => (IconKind::Edit, "F2"),
+            Self::Trash => (IconKind::Trash, "Delete"),
+            Self::EmptyTrash => (IconKind::Trash, ""),
+            Self::Delete | Self::RemoveBookmark => (IconKind::Close, shortcut),
+            Self::Compress | Self::ExtractHere | Self::ExtractFolder => (IconKind::Archive, ""),
+            Self::Properties | Self::DeviceProperties => (IconKind::Properties, "Alt+Enter"),
+            Self::NewFolder => (IconKind::NewFolder, "Ctrl+Shift+N"),
+            Self::Terminal | Self::HelpTerminal => (IconKind::Terminal, "Ctrl+Alt+T"),
+            Self::Bookmark | Self::BookmarkCurrent => (IconKind::Bookmark, ""),
+            Self::NewWindow => (IconKind::NewWindow, "Ctrl+N"),
+            Self::Hidden if checked => (IconKind::Check, "Ctrl+H"),
+            Self::Hidden => return row.shortcut("Ctrl+H"),
+            Self::Shortcuts => (IconKind::Keyboard, ""),
+            Self::SortMenu => (IconKind::Sort, ""),
+            Self::Flash => (IconKind::Drive, ""),
+            _ => return row,
+        };
+
+        row.symbol(icon).shortcut(shortcut)
     }
 }

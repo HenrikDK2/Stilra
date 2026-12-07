@@ -18,7 +18,7 @@ use stilra_desktop::{DesktopEntry, Launch};
 
 use super::{
     App,
-    menu::{Command, MenuKind, PopupMenu, rows::DEFAULT},
+    menu::{Command, MenuKind, PopupMenu, commands::Choice},
 };
 
 #[derive(Default)]
@@ -257,25 +257,32 @@ impl App {
 
         match action {
             MenuAction::Close => parent.child = None,
-            MenuAction::Activate(index) => {
+            MenuAction::Activate(_) => {
                 let Some(child) = parent.child.take() else {
                     return;
                 };
 
                 match child.data.kind {
                     MenuKind::Applications => {
-                        if let (Some(path), Some(choices)) = (child.data.target, child.data.choices)
+                        let choice = child.data.choice(action, self.settings.hidden);
+
+                        if let (Some(path), Some(choices)) =
+                            (child.data.target.as_ref(), child.data.choices.as_ref())
                         {
-                            if index == DEFAULT {
-                                self.show_application_chooser(path, choices);
-                            } else if let Some(app) = choices.handlers.get(index) {
+                            if choice == Some(Choice::OtherApplication) {
+                                self.show_application_chooser(path.clone(), choices.clone());
+                            } else if let Some(Choice::Application(id)) = choice
+                                && let Some(app) = choices.handlers.iter().find(|app| app.id == id)
+                            {
                                 self.hide_menu();
-                                self.launch_file(app, &path);
+                                self.launch_file(app, path);
                             }
                         }
                     }
                     MenuKind::Sort => {
-                        if let Some(Command::Sort(column)) = child.data.command(action) {
+                        if let Some(Command::Sort(column)) =
+                            child.data.command(action, self.settings.hidden)
+                        {
                             self.hide_menu();
                             self.sort_by(column);
                         }

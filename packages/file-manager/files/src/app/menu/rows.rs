@@ -1,18 +1,34 @@
+use files_core::Column;
 use files_ops::apps::Choices;
 use stilra_app::ui::{
     IconKind,
-    widgets::{MenuAction, MenuItem, PopupItem},
+    widgets::{MenuItem, PopupItem},
 };
 
-use super::MenuKind;
+use super::{MenuKind, commands::Choice};
 
-pub(in crate::app) const DEFAULT: usize = usize::MAX;
-pub(super) const ARCHIVE_OPEN: usize = DEFAULT - 1;
+const SHORTCUT_ROWS: [(Choice<'static>, MenuItem<'static>); 9] = [
+    (Choice::None, MenuItem::Row("Edit path     Ctrl+L")),
+    (Choice::None, MenuItem::Row("Filter     Ctrl+F")),
+    (Choice::None, MenuItem::Row("Back     Alt+Left")),
+    (Choice::None, MenuItem::Row("Parent     Alt+Up")),
+    (
+        Choice::HelpTerminal,
+        MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
+    ),
+    (Choice::None, MenuItem::Row("Reload     F5")),
+    (Choice::None, MenuItem::Row("New window     Ctrl+N")),
+    (Choice::None, MenuItem::Row("Show hidden files     Ctrl+H")),
+    (
+        Choice::None,
+        MenuItem::Row("Zoom     Ctrl+= / Ctrl+- / Ctrl+0"),
+    ),
+];
 
 pub(super) struct Declaration<'a> {
     pub kind: MenuKind,
     pub removal: [MenuItem<'static>; 2],
-    pub compress: Option<MenuItem<'static>>,
+    pub compress: Option<bool>,
     pub flash: bool,
     pub choices: Option<&'a Choices>,
     pub default_label: &'a str,
@@ -21,7 +37,7 @@ pub(super) struct Declaration<'a> {
 }
 
 pub(super) struct Rows<'a> {
-    commands: [(usize, PopupItem<'a>); 13],
+    commands: [(Choice<'a>, PopupItem<'a>); 13],
     count: usize,
     applications: Option<&'a Choices>,
     excluded: Option<usize>,
@@ -32,7 +48,7 @@ impl<'a> Rows<'a> {
         self.count
     }
 
-    pub fn at(&self, index: usize) -> (usize, PopupItem<'a>) {
+    pub fn at(&self, index: usize) -> (Choice<'a>, PopupItem<'a>) {
         let Some(choices) = self.applications else {
             return self.commands[index];
         };
@@ -40,23 +56,16 @@ impl<'a> Rows<'a> {
         if index + 1 == self.count {
             let mut row = PopupItem::new("Other application…").symbol(IconKind::GridLauncher);
             row.section = index > 0;
-            return (DEFAULT, row);
+            return (Choice::OtherApplication, row);
         }
 
         let index = index + usize::from(self.excluded.is_some_and(|default| index >= default));
         let app = &choices.handlers[index];
 
-        (index, PopupItem::new(&app.name).application(&app.id))
-    }
-}
-
-pub(super) fn translate(rows: &Rows<'_>, action: MenuAction, hidden: bool) -> MenuAction {
-    match action {
-        MenuAction::Activate(index) => match rows.at(index) {
-            (5, row) if row.label == "Show hidden files" => MenuAction::Toggle(5, !hidden),
-            (command, _) => MenuAction::Activate(command),
-        },
-        action => action,
+        (
+            Choice::Application(&app.id),
+            PopupItem::new(&app.name).application(&app.id),
+        )
     }
 }
 
@@ -64,7 +73,7 @@ impl<'a> Declaration<'a> {
     pub fn rows(&self) -> Rows<'a> {
         let default = self.choices.and_then(|choices| choices.default.as_ref());
         let mut rows = Rows {
-            commands: [(0, PopupItem::new("")); 13],
+            commands: [(Choice::None, PopupItem::new("")); 13],
             count: 0,
             applications: None,
             excluded: None,
@@ -78,7 +87,10 @@ impl<'a> Declaration<'a> {
                 });
                 rows.count = choices.handlers.len() + 1 - usize::from(rows.excluded.is_some());
             } else {
-                rows.commands[0] = (DEFAULT, PopupItem::new("Other application…").enabled(false));
+                rows.commands[0] = (
+                    Choice::OtherApplication,
+                    PopupItem::new("Other application…").enabled(false),
+                );
                 rows.count = 1;
             }
 
@@ -99,135 +111,122 @@ impl<'a> Declaration<'a> {
 
         if matches!(self.kind, MenuKind::Archive(..)) {
             push(default_row.map_or(
-                (ARCHIVE_OPEN, PopupItem::new("Open").symbol(IconKind::File)),
-                |row| (DEFAULT, row),
+                (Choice::Open, PopupItem::new("Open").symbol(IconKind::File)),
+                |row| (Choice::DefaultApplication, row),
             ));
-            push((
-                7,
-                PopupItem::new("Open With")
-                    .symbol(IconKind::GridLauncher)
-                    .submenu(),
-            ));
+            let (choice, item) = Choice::OpenWith.submenu();
+            push((choice, choice.decorate(item)));
         }
 
-        for (index, &item) in items[..count].iter().enumerate() {
-            if matches!(self.kind, MenuKind::Archive(..)) && index == 7 {
+        for &(choice, item) in &items[..count] {
+            if matches!(self.kind, MenuKind::Archive(..)) && choice == Choice::OpenWith {
                 continue;
             }
 
             if matches!(self.kind, MenuKind::Context(_, false))
-                && index == 0
+                && matches!(choice, Choice::Open | Choice::Run)
                 && let Some(row) = default_row
             {
-                push((DEFAULT, row));
+                push((Choice::DefaultApplication, row));
                 continue;
             }
 
-            let row = decorate(item);
-            push((index, row));
+            let row = choice.decorate(item);
+            push((choice, row));
 
             if matches!(self.kind, MenuKind::Context(_, true))
-                && index == 0
+                && matches!(choice, Choice::Open | Choice::Run)
                 && let Some(row) = default_row
             {
-                push((DEFAULT, row.shortcut("")));
+                push((Choice::DefaultApplication, row.shortcut("")));
             }
         }
 
         rows
     }
 
-    pub(super) fn items(&self) -> ([MenuItem<'static>; 11], usize) {
-        let blank = MenuItem::Row("");
+    pub(super) fn items(&self) -> ([(Choice<'static>, MenuItem<'static>); 11], usize) {
+        let blank = (Choice::None, MenuItem::Row(""));
         let mut items = [blank; 11];
 
-        let paste = if self.paste {
-            MenuItem::Row
-        } else {
-            MenuItem::Disabled
-        };
-
         let [trash, delete] = self.removal;
+        let extract = matches!(self.kind, MenuKind::Archive(true, _));
 
-        let extract = if matches!(self.kind, MenuKind::Archive(true, _)) {
-            MenuItem::Row
+        let primary = if matches!(self.kind, MenuKind::Context(_, true)) {
+            Choice::Run
         } else {
-            MenuItem::Disabled
+            Choice::Open
         };
 
-        let values: &[MenuItem<'static>] = match self.kind {
+        let values: &[(Choice<'static>, MenuItem<'static>)] = match self.kind {
             MenuKind::Archive(..) => &[
-                extract("Extract here"),
-                extract("Extract to folder…"),
-                MenuItem::Row("Cut"),
-                MenuItem::Row("Copy"),
-                MenuItem::Row("Rename"),
-                trash,
-                delete,
-                MenuItem::Submenu("Open with"),
+                Choice::ExtractHere.enabled_row(extract),
+                Choice::ExtractFolder.enabled_row(extract),
+                Choice::Cut.row(),
+                Choice::Copy.row(),
+                Choice::Rename.row(),
+                (Choice::Trash, trash),
+                (Choice::Delete, delete),
+                Choice::OpenWith.submenu(),
             ],
             MenuKind::Sort => &[
-                MenuItem::Row("Name"),
-                MenuItem::Row("Size"),
-                MenuItem::Row("Modified"),
-                MenuItem::Row("Type"),
+                Choice::Sort(Column::Name).row(),
+                Choice::Sort(Column::Size).row(),
+                Choice::Sort(Column::Modified).row(),
+                Choice::Sort(Column::Type).row(),
             ],
-            MenuKind::Context(_, runnable) => &[
-                MenuItem::Row(if runnable { "Run" } else { "Open" }),
-                MenuItem::Submenu("Open with"),
-                MenuItem::Row("Cut"),
-                MenuItem::Row("Copy"),
-                MenuItem::Row("Rename"),
-                trash,
-                delete,
-                MenuItem::Row("Properties"),
+            MenuKind::Context(..) => &[
+                primary.row(),
+                Choice::OpenWith.submenu(),
+                Choice::Cut.row(),
+                Choice::Copy.row(),
+                Choice::Rename.row(),
+                (Choice::Trash, trash),
+                (Choice::Delete, delete),
+                Choice::Properties.row(),
             ],
             MenuKind::Empty(grid) => &[
-                MenuItem::Row("New folder"),
-                paste("Paste"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Bookmark this folder"),
-                MenuItem::Row("New window"),
-                MenuItem::Toggle("Show hidden files", self.hidden),
-                MenuItem::Row("Keyboard shortcuts"),
-                MenuItem::Submenu("Sort by"),
+                Choice::NewFolder.row(),
+                Choice::Paste.enabled_row(self.paste),
+                Choice::Terminal.row(),
+                Choice::BookmarkCurrent.row(),
+                Choice::NewWindow.row(),
+                (
+                    Choice::Hidden,
+                    MenuItem::Toggle(Choice::Hidden.label(), self.hidden),
+                ),
+                Choice::Shortcuts.row(),
+                Choice::SortMenu.submenu(),
             ][..7 + usize::from(grid)],
             MenuKind::Folder => &[
-                MenuItem::Row("Open"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Cut"),
-                MenuItem::Row("Copy"),
-                paste("Paste into"),
-                MenuItem::Row("Rename"),
-                trash,
-                delete,
-                MenuItem::Row("Bookmark"),
-                MenuItem::Row("Properties"),
+                Choice::Open.row(),
+                Choice::Terminal.row(),
+                Choice::Cut.row(),
+                Choice::Copy.row(),
+                Choice::PasteInto.enabled_row(self.paste),
+                Choice::Rename.row(),
+                (Choice::Trash, trash),
+                (Choice::Delete, delete),
+                Choice::Bookmark.row(),
+                Choice::Properties.row(),
             ],
             MenuKind::Place(empty_trash) => &[
-                MenuItem::Row("Open"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Empty Trash"),
+                Choice::Open.row(),
+                Choice::Terminal.row(),
+                Choice::EmptyTrash.row(),
             ][..2 + usize::from(empty_trash)],
             MenuKind::Device => &[
-                MenuItem::Row("Open"),
-                MenuItem::Row("Open in terminal"),
-                MenuItem::Row("Properties"),
+                Choice::Open.row(),
+                Choice::Terminal.row(),
+                Choice::DeviceProperties.row(),
             ],
-            MenuKind::Bookmark(available, _) => {
-                super::super::sidebar::bookmarks::menu_items(available)
-            }
-            MenuKind::Shortcuts => &[
-                MenuItem::Row("Edit path     Ctrl+L"),
-                MenuItem::Row("Filter     Ctrl+F"),
-                MenuItem::Row("Back     Alt+Left"),
-                MenuItem::Row("Parent     Alt+Up"),
-                MenuItem::Row("Open in terminal     Ctrl+Alt+T"),
-                MenuItem::Row("Reload     F5"),
-                MenuItem::Row("New window     Ctrl+N"),
-                MenuItem::Row("Show hidden files     Ctrl+H"),
-                MenuItem::Row("Zoom     Ctrl+= / Ctrl+- / Ctrl+0"),
-            ],
+            MenuKind::Bookmark(available, _) => &[
+                Choice::Open.row(),
+                Choice::Terminal.row(),
+                Choice::RenameBookmark.row(),
+                Choice::RemoveBookmark.row(),
+            ][if available { 0 } else { 2 }..],
+            MenuKind::Shortcuts => &SHORTCUT_ROWS,
             MenuKind::OpenWith | MenuKind::Applications => &[],
         };
 
@@ -235,84 +234,15 @@ impl<'a> Declaration<'a> {
         let mut count = values.len();
 
         if let Some(item) = self.compress {
-            items[count] = item;
+            items[count] = Choice::Compress.enabled_row(item);
             count += 1;
         }
 
         if self.flash {
-            items[count] = MenuItem::Row("Flash to drive…");
+            items[count] = Choice::Flash.row();
             count += 1;
         }
 
         (items, count)
     }
-}
-
-fn decorate(item: MenuItem<'static>) -> PopupItem<'static> {
-    let (label, enabled, submenu, checked) = match item {
-        MenuItem::Row(label) => (label, true, false, false),
-        MenuItem::Submenu(label) => (label, true, true, false),
-        MenuItem::Disabled(label) => (label, false, false, false),
-        MenuItem::Toggle(label, checked) => (label, true, false, checked),
-        _ => unreachable!("popup declaration contains a form control"),
-    };
-
-    let (label, shortcut) = label
-        .split_once("    ")
-        .map_or((label, ""), |(label, shortcut)| {
-            (label, shortcut.trim_start())
-        });
-    let label = if label == "Open with" {
-        "Open With"
-    } else {
-        label
-    };
-    let mut row = PopupItem::new(label).enabled(enabled).shortcut(shortcut);
-
-    if submenu {
-        row = row.submenu();
-    }
-
-    row.section = matches!(
-        label,
-        "Cut"
-            | "Move to Trash"
-            | "Properties"
-            | "Extract here"
-            | "Open in terminal"
-            | "Show hidden files"
-            | "Compress…"
-            | "Empty Trash"
-    );
-    row.destructive = matches!(
-        label,
-        "Move to Trash" | "Delete permanently" | "Remove from bookmarks" | "Empty Trash"
-    );
-
-    let (icon, shortcut) = match label {
-        "Open" => (IconKind::Folder, "Enter"),
-        "Open With" => (IconKind::GridLauncher, ""),
-        "Run" => (IconKind::Run, "Enter"),
-        "Cut" => (IconKind::Cut, "Ctrl+X"),
-        "Copy" => (IconKind::Copy, "Ctrl+C"),
-        "Paste" | "Paste into" => (IconKind::Clipboard, "Ctrl+V"),
-        "Rename" => (IconKind::Edit, "F2"),
-        "Move to Trash" => (IconKind::Trash, "Delete"),
-        "Empty Trash" => (IconKind::Trash, ""),
-        "Delete permanently" | "Remove from bookmarks" => (IconKind::Close, shortcut),
-        "Compress…" | "Extract here" | "Extract to folder…" => (IconKind::Archive, ""),
-        "Properties" => (IconKind::Properties, "Alt+Enter"),
-        "New folder" => (IconKind::NewFolder, "Ctrl+Shift+N"),
-        "Open in terminal" => (IconKind::Terminal, "Ctrl+Alt+T"),
-        "Bookmark" | "Bookmark this folder" => (IconKind::Bookmark, ""),
-        "New window" => (IconKind::NewWindow, "Ctrl+N"),
-        "Show hidden files" if checked => (IconKind::Check, "Ctrl+H"),
-        "Show hidden files" => return row.shortcut("Ctrl+H"),
-        "Keyboard shortcuts" => (IconKind::Keyboard, ""),
-        "Sort by" => (IconKind::Sort, ""),
-        "Flash to drive…" => (IconKind::Drive, ""),
-        _ => return row,
-    };
-
-    row.symbol(icon).shortcut(shortcut)
 }

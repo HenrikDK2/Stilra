@@ -203,7 +203,7 @@ impl App {
         let command = self
             .menu
             .as_ref()
-            .and_then(|menu| menu.data.command(action));
+            .and_then(|menu| menu.data.command(action, self.settings.hidden));
 
         if let Some(Command::OpenWith(_) | Command::SortMenu) = command {
             self.show_submenu(command, action);
