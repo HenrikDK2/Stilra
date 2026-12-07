@@ -17,6 +17,13 @@ use crate::{
     view::{self, Layout},
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Intent {
+    Editing,
+    WaitingToOpen,
+    Closing,
+}
+
 pub struct Seek<'a> {
     pub query: TextEdit,
     pub selected: usize,
@@ -32,9 +39,11 @@ pub struct Seek<'a> {
     home: PathBuf,
     last_query: String,
     generation: u64,
+    hit_revision: usize,
     fraction: f64,
     dirty: bool,
-    pending_enter: bool,
+    intent: Intent,
+    selected_by_user: bool,
 }
 
 impl<'a> Seek<'a> {
@@ -56,25 +65,26 @@ impl<'a> Seek<'a> {
                 .unwrap_or_default(),
             last_query: String::new(),
             generation: 0,
+            hit_revision: 0,
             fraction: 0.0,
             dirty: true,
-            pending_enter: false,
+            intent: Intent::Editing,
+            selected_by_user: false,
         }
     }
 
     pub fn input(&mut self, input: Input, layout: &Layout) {
-        if self.motion.closing() {
+        if self.closing() {
             return;
         }
 
         let now = monotonic_ns();
         self.sync_query(now);
-        self.receive_matches(now);
 
         match input {
             Input::Key(key) => match key.sym {
-                ESCAPE => self.motion.close(now),
-                RETURN | KP_ENTER => self.accept(now),
+                ESCAPE => self.intent = Intent::Closing,
+                RETURN | KP_ENTER => self.accept(),
                 DOWN if self.selected + 1 < self.results.rows.len() => {
                     self.select(self.selected + 1, layout, now);
                 }
@@ -97,11 +107,11 @@ impl<'a> Seek<'a> {
                         self.select(action % 32, layout, now);
                     }
 
-                    self.accept(now);
+                    self.accept();
                 }
             }
             Input::Pointer(PointerEvent::Scroll { vertical }) => {
-                let scroll = layout.grid(self, view::content_height(self)).scroll_by(
+                let scroll = layout.grid(view::content_height(self)).scroll_by(
                     self.results.rows.len(),
                     self.scroll,
                     vertical,
@@ -109,6 +119,7 @@ impl<'a> Seek<'a> {
                 );
                 self.dirty |= self.scroll != scroll;
                 self.scroll = scroll;
+                self.selected_by_user = true;
             }
             Input::Pointer(_) => {}
         }
@@ -117,32 +128,32 @@ impl<'a> Seek<'a> {
     pub fn update(&mut self) -> ControlFlow<MenuExit, (bool, Option<u64>)> {
         let now = monotonic_ns();
 
-        if !self.motion.closing() {
+        if !self.closing() {
             self.sync_query(now);
             self.receive_matches(now);
             self.dirty |= self.art.update(self.artwork, &self.results, self.selected);
 
-            if self.pending_enter {
-                self.accept(now);
+            if self.intent == Intent::WaitingToOpen {
+                self.accept();
             }
-        } else {
-            // Clear outstanding readiness even while the closing animation is running.
-            self.search.take();
-            let _ = self.artwork.drain(|_| {});
         }
 
-        let (moving, deadline) = self.motion.update(now);
-
-        if self.motion.finished() {
+        if self.closing() {
             let activation = self.action.as_ref().and_then(Action::activation_id);
             return ControlFlow::Break(activation.map_or(MenuExit::Dismiss, MenuExit::Activate));
         }
+
+        let (moving, deadline) = self.motion.update(now);
 
         ControlFlow::Continue((std::mem::take(&mut self.dirty) || moving, deadline))
     }
 
     pub fn pointer_id(&self, index: usize) -> usize {
-        (self.generation as usize).wrapping_mul(32) + index
+        self.hit_revision.wrapping_mul(32) + index
+    }
+
+    pub fn closing(&self) -> bool {
+        self.intent == Intent::Closing
     }
 
     fn sync_query(&mut self, now: u64) {
@@ -158,11 +169,13 @@ impl<'a> Seek<'a> {
         self.answer = calculate(query);
         self.searching = !query.is_empty() && self.answer.is_none();
         self.generation = self.search.query(if self.searching { query } else { "" });
+        self.hit_revision = self.hit_revision.wrapping_add(1);
         self.results = Results::default();
         self.selected = 0;
         self.scroll = 0;
         self.fraction = 0.0;
-        self.pending_enter = false;
+        self.intent = Intent::Editing;
+        self.selected_by_user = false;
         self.changed_height(height, now);
     }
 
@@ -182,7 +195,21 @@ impl<'a> Seek<'a> {
         }
 
         self.searching = matches.scanning;
-        self.results.update(matches, &self.home);
+
+        if self.selected_by_user && self.results.is_path(self.selected) {
+            let Some(selected) = self.results.path_index(self.selected, &matches) else {
+                return;
+            };
+
+            self.scroll =
+                (self.scroll + (selected as i32 - self.selected as i32) * view::ROW_HEIGHT).max(0);
+            self.selected = selected;
+        }
+
+        if self.results.update(matches, &self.home) {
+            self.hit_revision = self.hit_revision.wrapping_add(1);
+        }
+
         self.changed_height(height, now);
     }
 
@@ -196,23 +223,26 @@ impl<'a> Seek<'a> {
 
     fn select(&mut self, index: usize, layout: &Layout, now: u64) {
         self.selected = index;
+        self.selected_by_user = true;
         self.scroll = layout
-            .grid(self, view::content_height(self))
+            .grid(view::content_height(self))
             .reveal(index, self.scroll);
         self.motion.select(now);
         self.dirty = true;
     }
 
-    fn accept(&mut self, now: u64) {
+    fn accept(&mut self) {
         self.action = if let Some(answer) = &self.answer {
             Some(Action::Copy(answer.clone()))
         } else {
             self.results.action(self.selected)
         };
-        self.pending_enter = self.action.is_none() && self.searching;
-
-        if self.action.is_some() {
-            self.motion.close(now);
-        }
+        self.intent = if self.action.is_some() {
+            Intent::Closing
+        } else if self.searching {
+            Intent::WaitingToOpen
+        } else {
+            Intent::Editing
+        };
     }
 }

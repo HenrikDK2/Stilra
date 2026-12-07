@@ -93,6 +93,7 @@ pub enum Task {
     FileSymbols,
     TileSymbols,
     List(PathBuf),
+    RememberFolder(PathBuf),
     ExpandPath(PathBuf, PathQuery),
     Complete(PathBuf, PathQuery),
     LinkTarget(PathBuf),
@@ -116,6 +117,7 @@ pub enum Loaded {
     FileSymbols(stilra_icons::FileSymbols),
     TileSymbols(stilra_icons::FileSymbols),
     Listed(io::Result<Entries>, Option<WatchId>),
+    FolderRemembered,
     PathExpanded(PathBuf, PathQuery),
     Completed(io::Result<Option<PathBuf>>, PathQuery),
     LinkTarget(PathBuf, bool),
@@ -178,6 +180,10 @@ impl Task {
                 profile.measure("service:files-enumerate", || {
                     Loaded::Listed(listing::list(&path), id)
                 })
+            }
+            Self::RememberFolder(path) => {
+                stilra_desktop::search::remember(stilra_desktop::search::Usage::Path(&path));
+                Loaded::FolderRemembered
             }
             Self::ExpandPath(current, query) => {
                 Loaded::PathExpanded(xdg::resolve_path(&query.value, &current), query)

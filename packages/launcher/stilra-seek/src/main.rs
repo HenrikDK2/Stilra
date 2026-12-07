@@ -18,6 +18,7 @@ fn run() -> stilra_app::overlay::Result<()> {
     let mut seek = model::Seek::new(&search, &artwork);
 
     let (_, token) = Overlay::dialog("stilra-seek", Size::new(560, 272))
+        .top_inset(72)
         .wake_on(search.as_fd())
         .wake_on(artwork.as_fd())
         .run_edit_timed(
@@ -26,7 +27,7 @@ fn run() -> stilra_app::overlay::Result<()> {
             (model::Seek::input, view::hit),
             model::Seek::update,
             (view::paint, |seek, _| {
-                let editing = !seek.motion.closing();
+                let editing = !seek.closing();
                 Some((&mut seek.query, editing, true))
             }),
         )?;

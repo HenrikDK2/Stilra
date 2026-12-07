@@ -50,9 +50,14 @@ impl Launch {
 }
 
 fn default_handler(path: &Path) -> Option<Launch> {
-    let name = path.file_name()?.to_str()?;
-    let globs = MimeGlobs::installed();
-    let mime = globs.lookup(name)?;
+    let globs;
+
+    let mime = if path.is_dir() {
+        "inode/directory"
+    } else {
+        globs = MimeGlobs::installed();
+        globs.lookup(path.file_name()?.to_str()?)?
+    };
     let applications = Applications::installed();
     let handlers = MimeHandlers::installed(&applications, mime);
 

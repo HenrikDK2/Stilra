@@ -6,25 +6,42 @@ use std::{
     path::PathBuf,
 };
 
-use super::typo;
+use stilra_os::xdg;
+
+use super::{
+    rank::{Query, Ranked},
+    steam,
+};
 
 /// Incrementally index basenames under one root. Retain one directory handle
 /// and share each indexed directory path among its entries.
 pub(super) struct FileNames {
     directories: Vec<PathBuf>,
-    pending: Vec<PathBuf>,
-    reading: Option<ReadDir>,
+    pending: Vec<Scan>,
+    reading: Option<(ReadDir, Scope)>,
     indexed: Vec<Name>,
+}
+
+#[derive(Clone, Copy)]
+enum Scope {
+    VisibleTree,
+    GameFolders,
+}
+
+struct Scan {
+    path: PathBuf,
+    scope: Scope,
 }
 
 struct Name {
     directory: usize,
+    is_directory: bool,
     original: Box<OsStr>,
     folded: Option<Box<str>>,
 }
 
 impl Name {
-    fn new(directory: usize, original: Box<OsStr>) -> Self {
+    fn new(directory: usize, original: Box<OsStr>, is_directory: bool) -> Self {
         let folded = original
             .to_str()
             .filter(|text| text.is_ascii() && !text.bytes().any(|byte| byte.is_ascii_uppercase()))
@@ -32,6 +49,7 @@ impl Name {
             .then(|| original.to_string_lossy().to_lowercase().into_boxed_str());
         Self {
             directory,
+            is_directory,
             original,
             folded,
         }
@@ -45,10 +63,24 @@ impl Name {
 }
 
 impl FileNames {
-    pub(super) fn new(home: Option<PathBuf>) -> Self {
+    pub(super) fn new() -> Self {
+        let home = xdg::home();
+        let steam = steam::common_dirs(home.as_deref(), xdg::data_home().as_deref());
+        let pending = home
+            .into_iter()
+            .map(|path| Scan {
+                path,
+                scope: Scope::VisibleTree,
+            })
+            .chain(steam.into_iter().rev().map(|path| Scan {
+                path,
+                scope: Scope::GameFolders,
+            }))
+            .collect();
+
         Self {
             directories: Vec::new(),
-            pending: home.into_iter().collect(),
+            pending,
             reading: None,
             indexed: Vec::new(),
         }
@@ -64,14 +96,14 @@ impl FileNames {
 
     pub(super) fn advance(&mut self, budget: usize) {
         for _ in 0..budget {
-            let Some(entries) = &mut self.reading else {
+            let Some((entries, scope)) = &mut self.reading else {
                 let Some(directory) = self.pending.pop() else {
                     break;
                 };
 
-                if let Ok(entries) = fs::read_dir(&directory) {
-                    self.directories.push(directory);
-                    self.reading = Some(entries);
+                if let Ok(entries) = fs::read_dir(&directory.path) {
+                    self.directories.push(directory.path);
+                    self.reading = Some((entries, directory.scope));
                 }
 
                 continue;
@@ -93,39 +125,37 @@ impl FileNames {
                 continue;
             };
 
-            if kind.is_dir() {
-                self.pending.push(entry.path());
-            } else if kind.is_file() {
+            let visible_tree = matches!(scope, Scope::VisibleTree);
+
+            if kind.is_dir() && visible_tree {
+                self.pending.push(Scan {
+                    path: entry.path(),
+                    scope: Scope::VisibleTree,
+                });
+            }
+
+            if kind.is_dir() || (visible_tree && kind.is_file()) {
                 self.indexed.push(Name::new(
                     self.directories.len() - 1,
                     original.into_boxed_os_str(),
+                    kind.is_dir(),
                 ));
             }
         }
     }
 
-    pub(super) fn matches(
-        &self,
-        range: Range<usize>,
-        query: &[&str],
-        (exact, possible): (&mut Vec<PathBuf>, &mut Vec<PathBuf>),
-        limit: usize,
-    ) {
+    pub(super) fn matches(&self, range: Range<usize>, query: &Query<'_>, ranked: &mut Ranked<'_>) {
         for name in &self.indexed[range] {
-            let basename = name.searchable();
+            let Some(quality) = query.name(name.searchable()) else {
+                continue;
+            };
 
-            if query.iter().all(|word| basename.contains(word)) {
-                exact.push(self.directories[name.directory].join(&*name.original));
+            let parent = &self.directories[name.directory];
 
-                if exact.len() == limit {
-                    break;
-                }
-            } else if exact.len() + possible.len() < limit
-                && query
-                    .iter()
-                    .all(|word| basename.contains(word) || typo::matches(basename, word))
-            {
-                possible.push(self.directories[name.directory].join(&*name.original));
+            if query.includes_parent(parent) {
+                ranked.consider(quality, parent, name.is_directory, || {
+                    parent.join(&*name.original)
+                });
             }
         }
     }

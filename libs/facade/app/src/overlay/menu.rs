@@ -51,6 +51,7 @@ impl Overlay {
             wake: Vec::new(),
             size: None,
             window: None,
+            top_inset: None,
         }
     }
 
@@ -81,9 +82,21 @@ pub struct Menu<'a> {
     bounds: Option<fn(Size) -> stilra_ui::Rect>,
     size: Option<Size>,
     window: Option<(&'a str, stilra_ui::Rect)>,
+    top_inset: Option<i32>,
 }
 
 impl<'a> Menu<'a> {
+    /// Place a layer dialog near the top with side clearance on narrow outputs.
+    ///
+    /// ```
+    /// use stilra_app::{Size, overlay::Overlay};
+    /// let search = Overlay::dialog("search", Size::new(560, 272)).top_inset(72);
+    /// ```
+    pub fn top_inset(mut self, pixels: i32) -> Self {
+        self.top_inset = Some(pixels);
+        self
+    }
+
     /// Present a sized dialog as a window with normal keyboard focus.
     /// The drag region uses logical coordinates inside the dialog.
     ///
@@ -136,7 +149,17 @@ impl<'a> Menu<'a> {
                 title,
                 dialog: WindowDialog { size, drag },
             },
-            (Some(size), None) => Role::Layer(role.size(size)),
+            (Some(size), None) => {
+                let mut role = role.size(size);
+
+                if let Some(top) = self.top_inset {
+                    role = role
+                        .anchor(Anchor::Top | Anchor::Left | Anchor::Right)
+                        .margin(top, 16, 0, 16);
+                }
+
+                Role::Layer(role)
+            }
             (None, _) => Role::Layer(role.anchor(Anchor::all())),
         }
     }

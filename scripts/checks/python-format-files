@@ -185,6 +185,7 @@ scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
 scripts/journey/launch_survival.py
 scripts/journey/network_secrets.py
+scripts/journey/output_variants.py
 scripts/journey/panel_cases.py
 scripts/journey/panel_resources.py
 scripts/journey/panel_sections.py
@@ -203,6 +204,8 @@ scripts/journey/screenshot.py
 scripts/journey/screenshot_annotations.py
 scripts/journey/screenshot_destination.py
 scripts/journey/seek.py
+scripts/journey/seek_folders.py
+scripts/journey/seek_shot.py
 scripts/journey/shot.py
 scripts/journey/shot_surfaces.py
 scripts/journey/session_env.py

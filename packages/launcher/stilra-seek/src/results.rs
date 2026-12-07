@@ -1,12 +1,15 @@
 use std::{collections::VecDeque, path::Path};
 
 use stilra_app::result_artwork::{Artwork, Source, Worker};
-use stilra_desktop::{DesktopEntry, Launch, search::Matches};
+use stilra_desktop::{
+    DesktopEntry, Launch,
+    search::{Matches, Usage, remember},
+};
 
 pub struct Row {
     pub title: String,
     pub detail: String,
-    pub artwork: Source,
+    pub artwork: Option<Source>,
 }
 
 pub enum Action {
@@ -25,16 +28,20 @@ impl Action {
     }
 
     pub fn launch(self, token: Option<&str>) -> std::io::Result<()> {
-        let launch = match self {
-            Self::App(app) => app.launch_with_terminal(&[]),
-            Self::File(path) => Some(Launch::open_document(&path)),
-            Self::Copy(result) => Some(Launch::new("wl-copy").arg("--").arg(result)),
+        let (launch, usage) = match &self {
+            Self::App(app) => (app.launch_with_terminal(&[]), Some(Usage::App(&app.id))),
+            Self::File(path) => (Some(Launch::open_document(path)), Some(Usage::Path(path))),
+            Self::Copy(result) => (Some(Launch::new("wl-copy").arg("--").arg(result)), None),
         };
 
         if let Some(launch) = launch {
             launch
                 .activation_token(token.unwrap_or_default())
                 .spawn_independent()?;
+
+            if let Some(usage) = usage {
+                remember(usage);
+            }
         }
 
         Ok(())
@@ -48,21 +55,34 @@ pub struct Results {
 }
 
 impl Results {
-    pub fn update(&mut self, snapshot: Matches, home: &Path) {
+    pub fn update(&mut self, snapshot: Matches, home: &Path) -> bool {
         if self.snapshot.is_none() {
             self.rows.extend(snapshot.apps.iter().map(|app| Row {
                 title: app.name.clone(),
                 detail: String::new(),
-                artwork: Source::App {
+                artwork: Some(Source::App {
                     id: app.id.clone(),
                     icon: app.icon.clone(),
-                },
+                }),
             }));
         }
 
-        let previous_files = self.rows.len() - snapshot.apps.len();
+        let previous_files = self.snapshot.as_ref().map_or(0, |previous| {
+            previous
+                .files
+                .iter()
+                .zip(&snapshot.files)
+                .take_while(|(a, b)| a == b)
+                .count()
+        });
+        let kept = snapshot.apps.len() + previous_files;
+        let changed = self.snapshot.is_none()
+            || kept != self.rows.len()
+            || previous_files != snapshot.files.len();
+        self.rows.truncate(kept);
         self.rows
-            .extend(snapshot.files.iter().skip(previous_files).map(|path| {
+            .extend(snapshot.files.iter().skip(previous_files).map(|entry| {
+                let path = &entry.path;
                 let parent = path.parent().unwrap_or(home);
                 let relative = parent.strip_prefix(home).unwrap_or(parent);
 
@@ -79,10 +99,31 @@ impl Results {
                         .to_string_lossy()
                         .into_owned(),
                     detail,
-                    artwork: Source::File(path.clone()),
+                    artwork: (!entry.directory).then(|| Source::File(path.clone())),
                 }
             }));
         self.snapshot = Some(snapshot);
+
+        changed
+    }
+
+    pub fn path_index(&self, index: usize, snapshot: &Matches) -> Option<usize> {
+        let previous = self.snapshot.as_ref()?;
+        let file = previous
+            .files
+            .get(index.checked_sub(previous.apps.len())?)?;
+
+        snapshot
+            .files
+            .iter()
+            .position(|entry| entry.path == file.path)
+            .map(|index| snapshot.apps.len() + index)
+    }
+
+    pub fn is_path(&self, index: usize) -> bool {
+        self.snapshot.as_ref().is_some_and(|snapshot| {
+            index >= snapshot.apps.len() && index < snapshot.apps.len() + snapshot.files.len()
+        })
     }
 
     pub fn action(&self, index: usize) -> Option<Action> {
@@ -94,8 +135,7 @@ impl Results {
             snapshot
                 .files
                 .get(index - snapshot.apps.len())
-                .cloned()
-                .map(Action::File)
+                .map(|entry| Action::File(entry.path.clone()))
         }
     }
 }
@@ -128,14 +168,10 @@ impl ArtCache {
                 .get(selected)
                 .into_iter()
                 .chain(&rows.rows)
-                .find(|row| {
-                    !self
-                        .entries
-                        .iter()
-                        .any(|(source, _)| source == &row.artwork)
-                });
-            if let Some(row) = next {
-                self.loading = worker.request(row.artwork.clone(), 2);
+                .filter_map(|row| row.artwork.as_ref())
+                .find(|artwork| !self.entries.iter().any(|(source, _)| source == *artwork));
+            if let Some(artwork) = next {
+                self.loading = worker.request(artwork.clone(), 2);
             }
         }
 

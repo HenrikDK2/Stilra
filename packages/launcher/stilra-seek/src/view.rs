@@ -13,7 +13,7 @@ use stilra_app::{
 use crate::{model::Seek, results::Row};
 
 pub const QUERY_HEIGHT: i32 = 66;
-const ROW_HEIGHT: i32 = 54;
+pub const ROW_HEIGHT: i32 = 54;
 const INSET: i32 = 12;
 
 const MAX_ROWS: usize = 3;
@@ -21,25 +21,27 @@ const COPY: usize = 31;
 
 pub struct Layout {
     width: i32,
+    height: i32,
 }
 
 impl Layout {
     pub fn new(size: Size) -> Self {
         Self {
             width: size.width as i32,
+            height: size.height as i32,
         }
     }
 
-    fn query(&self, model: &Seek) -> Rect {
-        Rect::new(0, model.motion.offset(), self.width, QUERY_HEIGHT)
+    fn query(&self) -> Rect {
+        Rect::new(0, 0, self.width, QUERY_HEIGHT.min(self.height))
     }
 
-    pub fn grid(&self, model: &Seek, height: i32) -> ViewportGrid {
+    pub fn grid(&self, height: i32) -> ViewportGrid {
         ViewportGrid::in_rect(Rect::new(
             INSET,
-            self.query(model).bottom() + 5,
+            self.query().bottom() + 5,
             self.width - INSET * 2,
-            (height - QUERY_HEIGHT - 11).max(0),
+            (height.min(self.height) - QUERY_HEIGHT - 11).max(0),
         ))
         .row_height(ROW_HEIGHT)
     }
@@ -56,12 +58,12 @@ pub fn content_height(model: &Seek) -> i32 {
 }
 
 pub fn hit(model: &Seek, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
-    if model.motion.closing() {
+    if model.closing() {
         return PointerHit::None;
     }
 
     let (x, y) = (x as i32, y as i32);
-    let entry = entry(layout.query(model));
+    let entry = entry(layout.query());
 
     if model.answer.is_some() && copy_area(entry).contains(x, y) {
         return PointerHit::Action(model.pointer_id(COPY));
@@ -70,14 +72,14 @@ pub fn hit(model: &Seek, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
     let mut field = entry;
 
     if model.answer.is_some() {
-        field.width -= 226;
+        field.width -= answer_width(field);
     }
 
     if field.contains(x, y) {
         return PointerHit::Text;
     }
 
-    let grid = layout.grid(model, model.motion.height(content_height(model)));
+    let grid = layout.grid(model.motion.height(content_height(model)));
 
     grid.hit(x, y, model.scroll, model.results.rows.len())
         .map_or(PointerHit::None, |index| {
@@ -93,16 +95,19 @@ pub fn paint(
     pointer: PointerPaint<'_>,
 ) {
     let rows = &model.results.rows;
-    let query = layout.query(model);
+    let query = layout.query();
     let y = query.y;
-    let height = model.motion.height(content_height(model));
+    let height = model
+        .motion
+        .height(content_height(model))
+        .min(layout.height);
     brush.popover(Rect::new(0, y, layout.width, height), 16, true);
     field(
         brush,
         query,
         &model.query,
         model.answer.as_deref(),
-        focused && !model.motion.closing(),
+        focused && !model.closing(),
         pointer.amount(model.pointer_id(COPY)),
     );
 
@@ -110,7 +115,7 @@ pub fn paint(
         return;
     }
 
-    let grid = layout.grid(model, height);
+    let grid = layout.grid(height);
     let list = grid.area();
     let rule = Rect::new(list.x + 8, query.bottom(), list.width - 16, 1);
     brush.painter.line(rule, brush.theme.separator);
@@ -151,7 +156,10 @@ pub fn paint(
                     brush,
                     rect,
                     result,
-                    model.art.get(&result.artwork),
+                    result
+                        .artwork
+                        .as_ref()
+                        .and_then(|source| model.art.get(source)),
                     selected,
                     hover,
                 );
@@ -173,6 +181,10 @@ fn copy_area(entry: Rect) -> Rect {
     Rect::new(entry.right() - 93, entry.y, 93, entry.height)
 }
 
+fn answer_width(entry: Rect) -> i32 {
+    (entry.width - 48).clamp(0, 226)
+}
+
 fn field(
     brush: &mut Brush,
     rect: Rect,
@@ -191,15 +203,20 @@ fn field(
         .style(Style::new(24, 450))
         .rounded(0, 0)
         .unframed()
-        .reserve_right(if answer.is_some() { 226 } else { 0 })
+        .reserve_right(if answer.is_some() {
+            answer_width(entry)
+        } else {
+            0
+        })
         .paint(brush, query, focused);
 
     if let Some(answer) = answer {
         let edge = entry.right() - 103;
+        let width = (answer_width(entry) - 90).max(0);
         brush.label_right(
             answer,
             Style::new(24, 500),
-            Rect::new(edge - 136, entry.y, 120, entry.height),
+            Rect::new(edge - width, entry.y, (width - 16).max(0), entry.height),
             brush.theme.text1,
         );
         brush.painter.line(
@@ -234,8 +251,9 @@ fn row(
         brush.painter.image_fit(frame, radius, size, pixels);
     } else {
         let icon = match result.artwork {
-            Source::App { .. } => IconKind::GridLauncher,
-            Source::File(_) => IconKind::File,
+            Some(Source::App { .. }) => IconKind::GridLauncher,
+            Some(Source::File(_)) => IconKind::File,
+            None => IconKind::Folder,
         };
 
         brush.painter.glyph(

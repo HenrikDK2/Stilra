@@ -8,22 +8,41 @@ use std::{
     thread,
 };
 
-use stilra_os::xdg;
 use stilra_sys::eventfd::EventFd;
 
 use crate::{Applications, DesktopEntry};
 
 mod files;
+mod rank;
+mod steam;
 mod typo;
+mod usage;
+
+use rank::{Query, Ranked};
+use usage::Scores;
+pub use usage::{Usage, remember};
 
 const BATCH_SIZE: usize = 512;
 
-/// A cumulative snapshot. File matches keep their order as more arrive.
+/// A ranked snapshot, refreshed as better path matches arrive.
 pub struct Matches {
     pub generation: u64,
     pub apps: Arc<[DesktopEntry]>,
-    pub files: Vec<PathBuf>,
+    pub files: Vec<PathMatch>,
     pub scanning: bool,
+}
+
+/// A visible path as identified by the search worker.
+///
+/// ```
+/// use stilra_desktop::search::PathMatch;
+/// let found = PathMatch { path: "/home/sam/Documents".into(), directory: true };
+/// assert!(found.directory);
+/// ```
+#[derive(Clone, PartialEq, Eq)]
+pub struct PathMatch {
+    pub path: PathBuf,
+    pub directory: bool,
 }
 
 /// An on-demand search with one worker, one latest request and one latest reply.
@@ -137,20 +156,27 @@ impl Shared {
             .filter(|app| app.exec.is_some())
             .map(|app| (app.name.to_lowercase(), app.id.to_lowercase(), app))
             .collect();
-        let mut files = files::FileNames::new(xdg::home());
+        let mut files = None;
+        let scores = Scores::load();
 
         while let Some((generation, query)) = self.next_query() {
-            if query.is_empty() {
+            if query.is_empty() || limit == 0 {
                 continue;
             }
 
-            let tokens: Vec<_> = query.split_whitespace().collect();
-            let apps = app_matches(&apps, &query, &tokens, limit);
-            let mut found = Vec::new();
-            let mut possible = Vec::new();
+            let query = Query::new(&query);
+            let apps = app_matches(&apps, &query, &scores, limit);
+            self.publish(wake, snapshot(generation, &apps, &[], true));
+
+            if !self.current(generation) {
+                continue;
+            }
+
+            let mut ranked = Ranked::new(limit, &scores);
+            ranked.recent(&query);
+            let files = files.get_or_insert_with(files::FileNames::new);
             let mut cursor = 0;
-            let mut published = 0;
-            self.publish(wake, snapshot(generation, &apps, &found, true));
+            let mut published = Vec::new();
 
             while self.current(generation) {
                 if cursor == files.len() {
@@ -158,18 +184,14 @@ impl Shared {
                 }
 
                 let end = (cursor + BATCH_SIZE).min(files.len());
-                files.matches(cursor..end, &tokens, (&mut found, &mut possible), limit);
+                files.matches(cursor..end, &query, &mut ranked);
                 cursor = end;
-                let more = found.len() < limit && (!files.complete() || cursor < files.len());
+                let more = !files.complete() || cursor < files.len();
 
-                if !more && found.len() < limit {
-                    possible.truncate(limit - found.len());
-                    found.append(&mut possible);
-                }
-
-                if !more || found.len() != published {
-                    self.publish(wake, snapshot(generation, &apps, &found, more));
-                    published = found.len();
+                if !more || ranked.paths().ne(published.iter()) {
+                    published.clear();
+                    published.extend(ranked.paths().cloned());
+                    self.publish(wake, snapshot(generation, &apps, &published, more));
                 }
 
                 if !more {
@@ -182,36 +204,16 @@ impl Shared {
 
 fn app_matches(
     apps: &[(String, String, &DesktopEntry)],
-    query: &str,
-    tokens: &[&str],
+    query: &Query<'_>,
+    scores: &Scores,
     limit: usize,
 ) -> Arc<[DesktopEntry]> {
     let mut ranked: Vec<_> = apps
         .iter()
         .filter_map(|(name, id, app)| {
-            let rank = if name == query {
-                0
-            } else if name.starts_with(query) {
-                1
-            } else if tokens.iter().all(|token| name.contains(token)) {
-                2
-            } else if tokens.iter().all(|token| id.contains(token)) {
-                3
-            } else if tokens
-                .iter()
-                .all(|token| name.contains(token) || typo::matches(name, token))
-            {
-                4
-            } else if tokens
-                .iter()
-                .all(|token| id.contains(token) || typo::matches(id, token))
-            {
-                5
-            } else {
-                return None;
-            };
-
-            Some((rank, name, id, *app))
+            let rank = query.app(name, id)?;
+            let activity = std::cmp::Reverse(scores.get(Usage::App(&app.id)));
+            Some(((rank, activity), name, id, *app))
         })
         .collect();
     ranked.sort_unstable_by(|a, b| (&a.0, a.1, a.2).cmp(&(&b.0, b.1, b.2)));
@@ -225,7 +227,7 @@ fn app_matches(
 fn snapshot(
     generation: u64,
     apps: &Arc<[DesktopEntry]>,
-    files: &[PathBuf],
+    files: &[PathMatch],
     scanning: bool,
 ) -> Matches {
     Matches {

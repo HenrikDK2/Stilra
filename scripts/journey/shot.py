@@ -25,6 +25,7 @@ TRAY_SECTIONS = {
 }
 
 SURFACES = {
+    "seek": ("query", "results", "selection", "arithmetic", "dismissed"),
     "panel": (
         "rail",
         "drawer",

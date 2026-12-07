@@ -14,15 +14,23 @@ SEEK = rb'namespace="stilra-seek"'
 SCALE = 1.15
 
 
-def position(frame, x, y):
+def position(frame, x, y, scale=SCALE):
+    width = min(560, round(frame.width / scale) - 32)
     return (
-        round(frame.width / 2 + (x - 280) * SCALE),
-        round(frame.height / 2 + (y - 136) * SCALE),
+        round(frame.width / 2 + (x - width / 2) * scale),
+        round((72 + y) * scale),
     )
 
 
 def pixel(frame, x, y):
     return frame.pixel(*position(frame, x, y))
+
+
+def answer_visible(frame, blank, width=560, scale=SCALE):
+    x, y = position(frame, width - 210, 14, scale)
+    area = (x, y, round(165 * scale), round(38 * scale))
+
+    return frame.crop(*area).max_difference(blank.crop(*area)) > 48
 
 
 def open_seek(desktop, key="Alt+space"):
@@ -168,9 +176,7 @@ def clipboard_and_focus(desktop, app, root):
             open_seek(desktop)
             settled = desktop.until_frame(lambda _: True)
             desktop.text("12*(7+3)")
-            frame = desktop.until_frame(
-                lambda frame: pixel(frame, 438, 22) != pixel(settled, 438, 22)
-            )
+            frame = desktop.until_frame(lambda frame: answer_visible(frame, settled))
 
             with DirectoryEvents(root, MOVED_TO) as events:
                 x, y = position(frame, 498, 35)
@@ -180,9 +186,7 @@ def clipboard_and_focus(desktop, app, root):
             open_seek(desktop)
             blank = desktop.until_frame(lambda _: True)
             desktop.text("8*8")
-            frame = desktop.until_frame(
-                lambda frame: pixel(frame, 438, 22) != pixel(blank, 438, 22)
-            )
+            frame = desktop.until_frame(lambda frame: answer_visible(frame, blank))
             right, y = position(frame, 225, 35)
             left, _ = position(frame, 58, 35)
             desktop.pointer(
@@ -207,7 +211,7 @@ def clipboard_and_focus(desktop, app, root):
         desktop.key("Up")
         desktop.until_frame(mark)
         desktop.key("Escape")
-        area = (baseline.width // 2, baseline.height // 2 - 126, 16, 16)
+        area = (*position(baseline, 280, 24), 16, 16)
         desktop.golden(area, baseline.crop(*area), tolerance=2)
         open_seek(desktop)
         desktop.key("f", "Down", "Up", "Escape")
@@ -218,16 +222,45 @@ def clipboard_and_focus(desktop, app, root):
             assert event_value(focus, events) == "x"
 
 
-def journey(desktop, app):
-    desktop.step("open Seek with the default Super+Space shortcut")
+def placement(desktop, key="Super+space"):
+    with deadline("Seek did not open at the top and dismiss"):
+        before = desktop.until_frame(
+            lambda frame: (
+                frame.pixel(frame.width // 2, 110) == BLUE
+                and (frame.width >= 600 or frame.pixel(4, 115) == BLUE)
+            )
+        )
+        width = min(560, round(before.width / SCALE) - 32)
+        area = (*position(before, width // 2 + 20, 24), 16, 16)
+        expected = before.crop(*area)
+        opened = desktop.until_frame(
+            lambda frame: frame.crop(*area).max_difference(expected) > 24,
+            trigger=lambda: open_seek(desktop, key),
+        )
+        left, top = position(opened, 0, 0)
+        right, _ = position(opened, width, 0)
 
-    with deadline("Super+Space did not open and dismiss Seek"):
-        before = desktop.until_frame(lambda frame: pixel(frame, 350, 24) == BLUE)
-        open_seek(desktop, "Super+space")
-        x, y = position(before, 350, 24)
-        desktop.until_frame(lambda frame: frame.pixel(x, y) != before.pixel(x, y))
+        for x in (left - 15, right + 11):
+            margin = (x, top + 32, 4, 8)
+            difference = opened.crop(*margin).max_difference(before.crop(*margin))
+            assert difference <= 8, (margin, difference)
+
+        assert opened.pixel(opened.width // 2, top - 8) == BLUE
+        assert opened.pixel(opened.width // 2, top + 3) != BLUE
+        assert opened.pixel(left + 8, top + 36) != BLUE
+        assert opened.pixel(right - 8, top + 36) != BLUE
+        desktop.text("8*8")
+        desktop.until_frame(lambda frame: answer_visible(frame, opened, width))
         desktop.key("Escape")
-        desktop.golden((x, y, 16, 16), before.crop(x, y, 16, 16), tolerance=2)
+        desktop.golden(area, expected, tolerance=2)
+        return before, area
+
+
+def journey(desktop, app):
+    from seek_folders import open_folders
+
+    desktop.step("open Seek with the default Super+Space shortcut")
+    before, area = placement(desktop)
 
     desktop.step("open Seek from a legacy generated Look setting")
     header = "# Generated defaults. Edit freely. Delete a line to keep the built-in default.\n"
@@ -237,10 +270,13 @@ def journey(desktop, app):
         with deadline("Legacy generated launcher did not open Seek"):
             open_seek(desktop, "Super+space")
             desktop.key("Escape")
-            desktop.golden((x, y, 16, 16), before.crop(x, y, 16, 16), tolerance=2)
+            desktop.golden(area, before.crop(*area), tolerance=2)
 
     desktop.step("configure a custom Alt+Space binding")
     data = Path(desktop.env["XDG_DATA_HOME"])
+    mime = data / "mime"
+    mime.mkdir(exist_ok=True)
+    fixture(mime, "globs2", "50:image/png:*.png\n")
     entries = data / "applications"
     associations = Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list"
     path = desktop.home / "Seek images"
@@ -284,6 +320,12 @@ def journey(desktop, app):
 
         extra_binding = "\nkeybinds {\n Alt+Space = launcher\n}\n"
         stack.enter_context(config_edit(desktop, lambda config: config + extra_binding))
+
+        image_entry = viewer.read_text()
+        image_associations = associations.read_text()
+        open_folders(desktop, path, handler, opened, viewer, associations)
+        viewer.write_text(image_entry)
+        associations.write_text(image_associations)
 
         with deadline("Seek did not finish its journey", seconds=12):
             launch_image_viewer(desktop)

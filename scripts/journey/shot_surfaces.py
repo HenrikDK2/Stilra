@@ -15,6 +15,7 @@ from panel_sections import status_point
 from panel_tray import tray
 from polkit_cases import polkit
 from screenshot import drag, editor
+from seek_shot import capture as seek
 from sharing import (
     LONG_CAPTURER,
     MONITOR,
@@ -365,6 +366,7 @@ def shot_live(desktop):
 
 
 DRIVERS = {
+    "seek": seek,
     "panel": panel,
     "files": files,
     "screenshot": screenshot,

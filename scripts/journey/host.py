@@ -67,6 +67,9 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
         if output_size:
             env.update(STILRA_HEADLESS_SIZE=output_size, WM_BENCH_SIZE=output_size)
 
+            if cases == ["launcher"]:
+                env["WM_SEEK_PLACEMENT_ONLY"] = "1"
+
         chromium_rgba.configure_output(env, hdr=hdr)
 
         if chromium or (output_size and renderer == "vulkan" and env["WM_VK_RENDER_NODE"] != "0"):
@@ -345,8 +348,7 @@ def suite(binaries, cases):
         jobs = [pool.submit(isolate, case, renderer) for case in cases for renderer in renderers]
 
         jobs.extend(
-            pool.submit(isolate, *variant)
-            for variant in output_variants.parallel(cases, renderers)
+            pool.submit(isolate, *variant) for variant in output_variants.parallel(cases, renderers)
         )
 
         runs = [job.result() for job in jobs]

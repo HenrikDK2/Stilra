@@ -161,6 +161,9 @@ libs/                shared libraries
       src/pin.rs       dropped desktop entry resolution and launcher installation
       src/launch/independent.rs and src/scope.rs  independent desktop app launches and systemd scopes
       src/search.rs and src/search/  cancellable application and incremental file-name search
+      src/search/steam.rs  Steam library discovery and bounded library configuration parsing
+      src/search/rank.rs  query matching and bounded incremental path ranking
+      src/search/usage.rs  private launch and successful Files visit counts
       src/arithmetic.rs  bounded arithmetic evaluation and display formatting
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
@@ -294,6 +297,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - The portal owns D-Bus, grants, picker, and PipeWire delivery. The panel owns rail, dashboard and service policy. Files owns view, navigation and worker policy.
 - Kernel calls belong behind safe wrappers in `libs/platform/sys`. Shared GUI code belongs in `libs/toolkit` or the shell facade. End-to-end tests belong in `scripts/journey/` with package fixtures.
 - Screenshot journey annotation interactions live in `scripts/journey/screenshot_annotations.py`.
+- Seek's folder search journey and native captures live in `scripts/journey/seek_folders.py` and `scripts/journey/seek_shot.py`.
+- Native host journey output variants live in `scripts/journey/output_variants.py`.
 - Files sidebar input lives in `sidebar/input.rs`. The Files journey checks disclosure and destination feedback in `scripts/journey/files_sidebar.py` and zoom continuity in `scripts/journey/files_zoom.py`.
 
 ## Docs

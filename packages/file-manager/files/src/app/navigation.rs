@@ -188,6 +188,16 @@ impl App {
         self.navigation.rescan |=
             watch.is_some_and(|id| self.navigation.during_listing.contains(&id));
         let time = visit.start;
+
+        if self.picker.is_none() && !matches!(visit.direction, Direction::Reload) {
+            self.lanes.load(
+                0,
+                None,
+                Priority::Prefetch,
+                Task::RememberFolder(visit.path.clone()),
+            );
+        }
+
         self.navigation.show(visit);
         self.list.reset(entries);
         self.reset_thumbnails();

@@ -134,7 +134,7 @@ pub(super) fn window(
     };
 
     app.update_mounts(&mut mounts)?;
-    app.navigate(path, Direction::Reload);
+    app.navigate(path, Direction::Visit);
     app.queue_places();
     app.prepare_text();
     app.lookup_archiver();

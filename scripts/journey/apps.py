@@ -256,7 +256,18 @@ def dmabuf_rgba(desktop):
 
 
 def launcher(desktop):
-    from seek import journey
+    from seek import journey, placement
+
+    if "WM_SEEK_PLACEMENT_ONLY" in desktop.env:
+        desktop.step("open and dismiss Seek on a scaled small or wide output")
+
+        # Keep a uniform pixel reference where the panel would overlap the card.
+        with config_edit(
+            desktop, lambda text: text.replace("\npanel {", "\npanel {\n enabled = no", 1)
+        ):
+            placement(desktop)
+
+        return
 
     journey(desktop, application)
 
