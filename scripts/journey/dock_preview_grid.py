@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from files_cases import click
+from panel_sections import check_button_feedback
 from visuals import FIELD_FOCUS, deadline, focused_bounds
 
 
@@ -147,6 +148,9 @@ def grid_interactions(desktop, dock, first, single, close):
 
     track_x = RAIL + round(374 * SCALE)
     track_top = left[1] - round(75 * SCALE)
+    check_button_feedback(
+        desktop, (track_x, track_top), (gap, track_top + 20), (track_x - 8, track_top, 16, 16)
+    )
 
     with deadline("the scrollbar did not return to the first row"):
         frame = desktop.until_frame(
@@ -161,6 +165,7 @@ def grid_interactions(desktop, dock, first, single, close):
         for y in range(close_y - 6, close_y + 7)
         for x in range(close_x - 6, close_x + 7)
     ), "compact close button is not visible at rest"
+    check_button_feedback(desktop, (close_x, close_y), (gap, close_y))
     click(desktop, close_x, close_y)
     assert close.wait(timeout=5) == 0
 

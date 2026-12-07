@@ -108,11 +108,7 @@ impl Rail {
 
         // A stationary pointer must never activate the cell that moved under it.
         if let Some(index) = self.pointer.hovered().filter(|&index| index >= tray_start) {
-            self.pointer.forget(index);
-        }
-
-        if let Some(index) = self.pointer.pressed().filter(|&index| index >= tray_start) {
-            self.pointer.forget(index);
+            self.forget_pointer(index);
         }
 
         if let Some(index) = self

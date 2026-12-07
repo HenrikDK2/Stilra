@@ -96,6 +96,7 @@ pub struct AppMenu {
     pub key: String,
     pub rows: Vec<MenuRow>,
     pub view: Menu,
+    pub(crate) feedback: stilra_ui::interact::PointerFeedback<usize>,
     /// Seat and serial of the click that opened the menu; the popup grabs with them.
     pub grab: Option<(WlSeat, u32)>,
     pub tray: Option<(stilra_tray::ItemId, Vec<i32>)>,
@@ -110,6 +111,7 @@ pub struct AppMenu {
 pub(crate) struct MenuPage {
     pub rows: Vec<MenuRow>,
     pub view: Menu,
+    pub(crate) feedback: stilra_ui::interact::PointerFeedback<usize>,
     pub bounds: Rect,
     pub anchor: usize,
 }
@@ -217,6 +219,7 @@ impl AppMenu {
             opening: None,
             bounds: Rect::default(),
             hovered_page: None,
+            feedback: Default::default(),
         }
     }
 

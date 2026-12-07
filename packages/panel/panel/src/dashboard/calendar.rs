@@ -1,7 +1,10 @@
 //! Calendar popup state and geometry. Painting lives in `paint/calendar.rs`.
 
 use panel_system::{Date, MonthSelection};
-use stilra_ui::{Rect, ViewportGrid};
+use stilra_ui::{
+    Rect, ViewportGrid,
+    interact::{PointerFeedback, PointerHit},
+};
 
 /// Popup size.
 pub const SIZE: (i32, i32) = (304, 340);
@@ -29,7 +32,7 @@ pub struct Calendar {
     pub month: MonthSelection,
     /// Show the ISO week column; copied from the config at every paint.
     pub week_numbers: bool,
-    pub hover: Option<Target>,
+    pub pointer: PointerFeedback<Target>,
 }
 
 impl Calendar {
@@ -37,8 +40,21 @@ impl Calendar {
         Self {
             month: MonthSelection::new(today),
             week_numbers: false,
-            hover: None,
+            pointer: PointerFeedback::default(),
         }
+    }
+
+    pub fn hit(&self, body: Rect, position: Option<(f64, f64)>) -> PointerHit<Target> {
+        let geometry = Geometry {
+            body,
+            week_numbers: self.week_numbers,
+        };
+
+        position
+            .and_then(|(x, y)| {
+                geometry.target_at(x.floor() as i32, y.floor() as i32, self.month.away())
+            })
+            .map_or(PointerHit::None, PointerHit::Action)
     }
 
     /// Applies a click, returning whether the popup needs repainting.

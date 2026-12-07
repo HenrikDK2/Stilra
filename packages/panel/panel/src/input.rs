@@ -1,7 +1,5 @@
-use crate::{
-    State,
-    popup::{Control, Detail},
-};
+use crate::{State, popup::Detail};
+use rail::activate_rail;
 
 use stilra_ui::widgets::Slider;
 use stilra_wlclient::{
@@ -76,12 +74,18 @@ impl SeatHandler for State {
 }
 
 impl State {
+    fn clear_pointer(&mut self, key: SurfaceKey) {
+        if let Some(screen) = self.screens.get_mut(key.output) {
+            screen.end_slider_drag();
+            screen.hover_rail(None);
+            screen.hover_drawer(None);
+            screen.hover_card(None);
+        }
+    }
+
     fn dispatch_pointer(&mut self, key: SurfaceKey, event: PointerEvent) {
-        if matches!(event, PointerEvent::Leave)
-            && let Some(screen) = self.screens.get_mut(key.output)
-        {
-            screen.slider_drag = None;
-            screen.press_indicator(None);
+        if matches!(event, PointerEvent::Leave) {
+            self.clear_pointer(key);
         }
 
         if key.popup
@@ -91,7 +95,12 @@ impl State {
             return;
         }
 
-        if self.field_pointer(key, event) {
+        let slider_grab = self
+            .screens
+            .get_mut(key.output)
+            .is_some_and(|screen| screen.slider_drag.is_some());
+
+        if !slider_grab && self.field_pointer(key, event) {
             return;
         }
 
@@ -99,7 +108,27 @@ impl State {
             return;
         }
 
-        if !key.popup && self.dock_press(key.output, event) {
+        let rail_action = match event {
+            PointerEvent::Button {
+                button: BUTTON_LEFT,
+                pressed,
+                x,
+                y,
+            } if !key.popup => self
+                .screens
+                .get_mut(key.output)
+                .and_then(|screen| screen.rail_button(x.floor() as i32, y.floor() as i32, pressed)),
+            _ => None,
+        };
+
+        if !key.popup && self.dock_press(key.output, event, rail_action) {
+            return;
+        }
+
+        if let Some(index) = rail_action
+            && let Some(screen) = self.screens.get_mut(key.output)
+        {
+            activate_rail(screen, Some(index));
             return;
         }
 
@@ -107,7 +136,16 @@ impl State {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => self.hover(Some((x, y))),
             PointerEvent::Leave => self.hover(None),
             PointerEvent::Button {
-                button: button @ (BUTTON_LEFT | BUTTON_MIDDLE),
+                button: BUTTON_MIDDLE,
+                pressed: true,
+                ..
+            } if !key.popup => {
+                if let Some(screen) = self.screens.get_mut(key.output) {
+                    middle_click(screen);
+                }
+            }
+            PointerEvent::Button {
+                button: BUTTON_LEFT,
                 pressed,
                 x,
                 y,
@@ -116,45 +154,16 @@ impl State {
                     return;
                 };
 
-                if button == BUTTON_MIDDLE {
-                    if pressed && !key.popup {
-                        middle_click(screen);
-                    }
-
+                if key.popup {
+                    screen.popup_button(&mut self.live, x, y, pressed);
                     return;
                 }
 
-                if key.popup
-                    && let Some(popup) = screen.popup.as_mut().filter(|p| p.detail == Detail::Live)
-                {
-                    let repaint = if pressed {
-                        self.live.press()
-                    } else {
-                        self.live.release()
-                    };
+                let ended = !pressed && screen.end_slider_drag();
+                self.hover(Some((x, y)));
 
-                    popup.dirty |= repaint;
-                    return;
-                }
-
-                if !pressed {
-                    screen.slider_drag = None;
-                    return;
-                }
-
-                if key.popup
-                    && screen.detail == Some(Detail::Calendar)
-                    && let Some(popup) = &mut screen.popup
-                {
-                    popup.dirty |= screen.calendar.click(screen.calendar.hover);
-
-                    return;
-                }
-
-                if let Some(hit) = screen.card_hit.filter(|_| !key.popup) {
-                    screen.click_card(hit);
-                } else if !key.popup {
-                    activate_drawer(screen, Some((x.floor() as i32, y.floor() as i32)));
+                if !ended && let Some(screen) = self.screens.get_mut(key.output) {
+                    screen.drawer_button(pressed);
                 }
             }
             PointerEvent::Button {
@@ -188,19 +197,11 @@ impl State {
                     .as_mut()
                     .filter(|p| p.detail == Detail::Calendar)
             {
-                let geometry = crate::calendar::Geometry {
-                    body: popup.bounds(),
-                    week_numbers: screen.calendar.week_numbers,
-                };
-
-                let target = position.and_then(|(x, y)| {
-                    geometry.target_at(x as i32, y as i32, screen.calendar.month.away())
-                });
-
-                if screen.calendar.hover != target {
-                    screen.calendar.hover = target;
-                    popup.dirty = true;
-                }
+                let hit = screen.calendar.hit(popup.bounds(), position);
+                popup.dirty |= screen
+                    .calendar
+                    .pointer
+                    .track(hit.action(), stilra_wlclient::monotonic_ns());
 
                 return;
             }
@@ -221,12 +222,6 @@ impl State {
                 return;
             }
 
-            if screen.hover_card(position) {
-                screen.drawer_click = None;
-                screen.hover_drawer(None);
-                return;
-            }
-
             if let (Some((index, last)), Some((x, _))) = (screen.slider_drag, position) {
                 let control = crate::drawer::CONTROLS[index];
                 let row = screen.drawer_layout().controls[index];
@@ -244,8 +239,14 @@ impl State {
                 return;
             }
 
-            screen.drawer_click = position.and_then(|(x, y)| screen.drawer_hit(x as i32, y as i32));
-            screen.hover_drawer(screen.drawer_click.map(|hit| hit.index));
+            if screen.hover_card(position) {
+                screen.hover_drawer(None);
+                screen.hover_rail(None);
+                return;
+            }
+
+            let hit = position.and_then(|(x, y)| screen.drawer_hit(x as i32, y as i32));
+            screen.hover_drawer(hit);
             let index = position.and_then(|(x, y)| {
                 screen
                     .rail
@@ -290,66 +291,4 @@ fn middle_click(screen: &mut crate::Screen) {
     screen
         .rail_actions
         .extend(crate::rail_actions::middle(rail, index));
-}
-
-fn activate_drawer(screen: &mut crate::Screen, pointer: Option<(i32, i32)>) {
-    use crate::drawer::View;
-    use crate::widgets::Kind;
-
-    if pointer.is_some()
-        && let Some(hit) = screen.drawer_click
-    {
-        screen.activate_control(hit.index, Some(hit.zone));
-
-        return;
-    }
-
-    let Some(rail) = &screen.rail else { return };
-
-    // A rail rebuild can clear hover without moving the pointer.
-    let index = match pointer {
-        Some((x, y)) => rail.hit(x, y),
-        None => rail.focus.current(),
-    };
-
-    let Some(index) = index else { return };
-
-    let view = match rail.widgets[index].kind {
-        Kind::Clock => {
-            screen.toggle_calendar();
-            return;
-        }
-        Kind::Live(_) => {
-            let detail = crate::popup::Detail::Live;
-            screen.detail = (screen.detail != Some(detail)).then_some(detail);
-            return;
-        }
-        Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
-            if let Some(control) = Control::from_icon(indicator.icon) {
-                screen.open_from_rail(control);
-            }
-
-            return;
-        }
-        Kind::Status(_) => View::Dashboard,
-        Kind::Layout(_) => {
-            screen
-                .rail_actions
-                .push(crate::rail_actions::RailAction::NextLayout);
-            return;
-        }
-        Kind::Cell(_) | Kind::Dock(_) => {
-            screen
-                .rail_actions
-                .extend(crate::rail_actions::primary(rail, index));
-            return;
-        }
-        _ => return,
-    };
-
-    if screen.drawer == Some(view) {
-        screen.close_drawer();
-    } else {
-        screen.set_drawer(Some(view));
-    }
 }

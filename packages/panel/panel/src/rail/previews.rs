@@ -155,7 +155,8 @@ impl Previews {
     }
 
     pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons, now: u64) {
-        self.layout.paint(brush);
+        self.layout
+            .paint(brush, self.feedback.amount(Target::Scrollbar, now));
 
         for index in self.layout.visible() {
             let window = &self.windows[index];

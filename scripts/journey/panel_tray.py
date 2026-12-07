@@ -6,6 +6,8 @@ from jeepney import DBusAddress, HeaderFields, new_method_call, new_method_retur
 from jeepney.io.blocking import open_dbus_connection
 
 from files_cases import click
+from panel_sections import check_button_feedback
+from pointer_feedback import assert_cursor
 from visuals import deadline, frost_backdrop, opaque_menu
 
 
@@ -26,6 +28,7 @@ SUBMENU = (
     (3, {"label": ("s", "Journey submenu"), "children-display": ("s", "submenu")}, []),
 )
 ROW = ("(ia{sv}av)", (7, {"label": ("s", "Open journey item")}, []))
+DISABLED = ("(ia{sv}av)", (8, {"label": ("s", "Unavailable"), "enabled": ("b", False)}, []))
 
 
 def receive(connection, member):
@@ -193,6 +196,7 @@ def tray(desktop):
         x, y = icon_position(shown, scale=scale)
 
         desktop.step("activate the tray item with a left click")
+        check_button_feedback(desktop, (x, y), (77, y), (x - 16, y - 11, 6, 22))
         click(desktop, x, y)
         activate = receive(connection, "Activate")
         assert all(coordinate > 0 for coordinate in activate.body)
@@ -223,6 +227,7 @@ def tray(desktop):
 
         # The menu anchors to the tile's top edge, above the first row.
         row_y = y + 20
+        check_button_feedback(desktop, (140, row_y), (88, row_y))
         click(desktop, 140, row_y)
 
         about = receive(connection, "AboutToShow")
@@ -230,7 +235,7 @@ def tray(desktop):
         connection.send(new_method_return(about, "b", (False,)))
         layout = receive(connection, "GetLayout")
         assert layout.body[:2] == (3, 1)
-        connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (3, {}, [ROW]))))
+        connection.send(new_method_return(layout, "u(ia{sv}av)", (1, (3, {}, [ROW, DISABLED]))))
         child_x = 321
         # The submenu aligns its Back row with the parent row. The action is
         # one 32-logical-pixel row lower at 1.15 scale.
@@ -239,6 +244,11 @@ def tray(desktop):
         desktop.until_frame(
             lambda frame: frame.crop(*probe).max_difference(shown.crop(*probe)) > 30,
         )
+        disabled = child_x + 5, child_y + 37
+        desktop.pointer(f"move {disabled[0]} {disabled[1]}")
+        assert_cursor(desktop, *disabled, "default", "left_ptr")
+        click(desktop, *disabled)
+        check_button_feedback(desktop, (child_x + 5, child_y), disabled)
         click(desktop, child_x + 5, child_y)
         event = receive(connection, "Event")
         assert event.body[:2] == (7, "clicked")

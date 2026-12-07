@@ -1,4 +1,4 @@
-use super::activate_drawer;
+use super::activate_rail;
 use crate::details::Prompt;
 use crate::drawer::SliderKey;
 use stilra_wlclient::KeyEvent;
@@ -157,7 +157,10 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
     }
 
     if matches!(key, 28 | 57) {
-        activate_drawer(screen, None);
+        activate_rail(
+            screen,
+            screen.rail.as_ref().and_then(|rail| rail.focus.current()),
+        );
         return;
     }
 

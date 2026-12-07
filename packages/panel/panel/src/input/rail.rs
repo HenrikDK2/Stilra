@@ -18,25 +18,11 @@ impl State {
             return false;
         };
 
-        if let PointerEvent::Button {
-            button: BUTTON_LEFT,
-            pressed,
-            ..
-        } = event
-            && (!pressed || !key.popup)
-        {
-            let position = pressed.then(|| (x.floor() as i32, y.floor() as i32));
-            screen.press_indicator(position);
-        }
-
         if let PointerEvent::Button { pressed: true, .. } = event {
             screen.close_tip();
 
-            if !key.popup
-                && screen.app_menu.is_none()
-                && dismiss_outside(screen, x.floor() as i32, y.floor() as i32)
-            {
-                return true;
+            if !key.popup && screen.app_menu.is_none() {
+                dismiss_outside(screen, x.floor() as i32, y.floor() as i32);
             }
         }
 
@@ -63,6 +49,32 @@ impl State {
         let kind = rail.widgets[index].kind;
 
         if let Kind::Tray(id) = kind {
+            if let PointerEvent::Button {
+                button: BUTTON_LEFT,
+                pressed,
+                x,
+                y,
+            } = event
+            {
+                let action = screen.rail_button(x.floor() as i32, y.floor() as i32, pressed);
+
+                if action != Some(index) {
+                    return true;
+                }
+
+                return screen.tray_pointer(
+                    id,
+                    index,
+                    self.seat.press_serial(),
+                    PointerEvent::Button {
+                        button: BUTTON_LEFT,
+                        pressed: true,
+                        x,
+                        y,
+                    },
+                );
+            }
+
             return screen.tray_pointer(id, index, self.seat.serial(), event);
         }
 
@@ -93,21 +105,15 @@ impl State {
 }
 
 /// Dismisses over the layer surface, where a click keeps keyboard focus.
-fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) -> bool {
+fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) {
     let kind = screen
         .rail
         .as_ref()
         .and_then(|rail| rail.hit(x, y).map(|index| rail.widgets[index].kind));
 
     match screen.detail {
-        Some(Detail::Calendar) => {
-            screen.detail = None;
-            return matches!(kind, Some(Kind::Clock));
-        }
-        Some(Detail::Live) => {
-            screen.detail = None;
-            return matches!(kind, Some(Kind::Live(_)));
-        }
+        Some(Detail::Calendar) if !matches!(kind, Some(Kind::Clock)) => screen.detail = None,
+        Some(Detail::Live) if !matches!(kind, Some(Kind::Live(_))) => screen.detail = None,
         _ => {}
     }
 
@@ -117,8 +123,6 @@ fn dismiss_outside(screen: &mut crate::Screen, x: i32, y: i32) -> bool {
     {
         screen.close_drawer();
     }
-
-    false
 }
 
 /// Pointer events while the app menu is open: rows react in the popup, a click anywhere
@@ -139,20 +143,10 @@ fn menu_event(screen: &mut crate::Screen, popup: bool, event: PointerEvent) -> b
             x,
             y,
         } => {
-            if !pressed {
-                return true;
-            }
-
-            if popup {
-                screen.hover_app_menu(Some((x, y)));
-            }
-
-            let row = screen.app_menu.as_ref().and_then(|menu| menu.hit());
-
-            match (popup, row) {
-                (true, Some(row)) if button == BUTTON_LEFT => screen.run_menu_row(row),
-                (true, _) => {}
-                (false, _) => screen.close_app_menu(),
+            if popup && button == BUTTON_LEFT {
+                screen.app_menu_button((x, y), pressed);
+            } else if !popup && pressed {
+                screen.close_app_menu();
             }
 
             true
@@ -189,4 +183,52 @@ fn scroll(screen: &mut crate::Screen, index: usize, vertical: f64) {
     };
 
     screen.rail_actions.push(action);
+}
+
+pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
+    use crate::widgets::Kind;
+    use crate::{drawer::View, popup::Control};
+
+    let Some(rail) = &screen.rail else { return };
+
+    let Some(index) = index else { return };
+
+    let view = match rail.widgets[index].kind {
+        Kind::Clock => {
+            screen.toggle_calendar();
+            return;
+        }
+        Kind::Live(_) => {
+            let detail = crate::popup::Detail::Live;
+            screen.detail = (screen.detail != Some(detail)).then_some(detail);
+            return;
+        }
+        Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
+            if let Some(control) = Control::from_icon(indicator.icon) {
+                screen.open_from_rail(control);
+            }
+
+            return;
+        }
+        Kind::Status(_) => View::Dashboard,
+        Kind::Layout(_) => {
+            screen
+                .rail_actions
+                .push(crate::rail_actions::RailAction::NextLayout);
+            return;
+        }
+        Kind::Cell(_) | Kind::Dock(_) => {
+            screen
+                .rail_actions
+                .extend(crate::rail_actions::primary(rail, index));
+            return;
+        }
+        _ => return,
+    };
+
+    if screen.drawer == Some(view) {
+        screen.close_drawer();
+    } else {
+        screen.set_drawer(Some(view));
+    }
 }

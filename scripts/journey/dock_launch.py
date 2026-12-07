@@ -17,6 +17,7 @@ if __name__ != "__main__":
     from files_fixture import APPIMAGE_RGB, fixture_appimages, fixture_png
     from frame_pixels import Frame
     from launch_survival import launched_foot
+    from panel_sections import check_button_feedback
     from session_io import recorded_frames
     from shell_cases import changed
     from visuals import config_edit, deadline, first_map
@@ -199,6 +200,7 @@ def keep_dock_app(desktop, dock_area, open_drawer):
                 click(desktop, 271, 1035)
                 accent = bytes((245, 165, 36)) * 6
                 desktop.region(switch, lambda crop: accent in crop.data)
+                check_button_feedback(desktop, (407, 981), (350, 981), switch)
                 source = config.read_text()
 
                 with DirectoryEvents(config.parent, MOVED_TO) as events:

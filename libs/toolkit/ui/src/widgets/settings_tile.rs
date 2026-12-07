@@ -21,6 +21,7 @@ pub struct SettingsTile<'a> {
     trailing_width: i32,
     expander: Option<Expander>,
     transport: Option<(IconKind, usize)>,
+    tint: Option<[f32; 5]>,
 }
 
 struct Expander {
@@ -44,6 +45,7 @@ impl<'a> SettingsTile<'a> {
             trailing_width: 14,
             expander: None,
             transport: None,
+            tint: None,
         }
     }
 
@@ -91,6 +93,12 @@ impl<'a> SettingsTile<'a> {
         })
     }
 
+    /// Tint for the tile body, chevron and three transport buttons.
+    pub fn pointer_tint(mut self, body: f32, chevron: f32, transport: [f32; 3]) -> Self {
+        self.tint = Some([body, chevron, transport[0], transport[1], transport[2]]);
+        self
+    }
+
     pub fn paint(self, brush: &mut Brush, state: State) {
         let area = self.area;
         let theme = brush.theme;
@@ -103,7 +111,9 @@ impl<'a> SettingsTile<'a> {
         };
         brush.painter.fill(area, radius, fill);
 
-        if state.hover {
+        if let Some(tint) = self.tint {
+            brush.tint(area, radius, theme.hover, tint[0]);
+        } else if state.hover {
             brush.painter.hover(area, radius, theme);
         }
 
@@ -148,6 +158,10 @@ impl<'a> SettingsTile<'a> {
                 .zip(Self::transport_bounds(self.area))
                 .enumerate()
             {
+                if let Some(tint) = self.tint {
+                    brush.tint(rect, 8, theme.hover, tint[2 + index]);
+                }
+
                 brush
                     .painter
                     .glyph(first_slot + index, icon, rect, GLYPH, theme.text1);
@@ -160,6 +174,10 @@ impl<'a> SettingsTile<'a> {
         let left = area.right() - Self::CHEVRON_WIDTH;
         let width = Self::CHEVRON_WIDTH - if self.wide { 0 } else { 4 };
         let cell = Rect::new(left, area.y, width, area.height);
+
+        if let Some(tint) = self.tint {
+            brush.tint(cell.inset(3), 9, brush.theme.hover, tint[1]);
+        }
 
         if expander.divider {
             let theme = brush.theme;

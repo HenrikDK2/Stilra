@@ -130,7 +130,10 @@ fn layout(rail: &Rail) -> Vec<Widget<Id<'_>, Appearance>> {
                 id,
                 Appearance {
                     kind: widget.kind,
-                    pointer: rail.pointer.state(index),
+                    pointer: stilra_ui::interact::State {
+                        hover: rail.pointer.hovered() == Some(index),
+                        ..Default::default()
+                    },
                     focused,
                 },
                 bounds,

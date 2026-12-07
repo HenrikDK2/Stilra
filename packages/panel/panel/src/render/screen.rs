@@ -16,7 +16,7 @@ use crate::{
 
 use stilra_ui::{
     Scale,
-    interact::{Change, Focus, Interact},
+    interact::{Change, Focus, PointerFeedback},
 };
 
 use wayland_client::{Proxy, protocol::wl_surface::WlSurface};
@@ -54,7 +54,8 @@ pub struct Screen {
     pub scroll_total: f64,
     pub tip: Option<crate::app_tip::Tip>,
     pub previews: Option<crate::previews::Previews>,
-    pub drawer_pointer: Interact,
+    pub drawer_pointer: PointerFeedback<crate::drawer::Hit>,
+    pub card_pointer: PointerFeedback<crate::drawer::CardHit>,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
     pub session_actions: crate::drawer::Header,
@@ -78,10 +79,18 @@ pub struct Screen {
     pixels: Vec<u32>,
     pub dirty: Vec<bool>,
     launch_damage: stilra_ui::Damage,
+    pointer_paint: PointerPaint,
     reflow: stilra_ui::retained::Repaint,
     shapes: Shapes,
     /// Kept across popups, which open and close on every hover change.
     pub popup_shapes: Shapes,
+}
+
+#[derive(Default)]
+struct PointerPaint {
+    rail_pending: bool,
+    drawer_pending: bool,
+    motion: stilra_app::pointer::Motion,
 }
 
 impl Default for Screen {
@@ -110,7 +119,8 @@ impl Default for Screen {
             scroll_total: 0.,
             tip: None,
             previews: None,
-            drawer_pointer: Interact::default(),
+            drawer_pointer: Default::default(),
+            card_pointer: Default::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),
             session_actions: crate::drawer::Header::default(),
@@ -130,6 +140,7 @@ impl Default for Screen {
             pixels: vec![],
             dirty: vec![],
             launch_damage: Default::default(),
+            pointer_paint: Default::default(),
             reflow: Default::default(),
             shapes: Shapes::default(),
             popup_shapes: Shapes::default(),
@@ -165,7 +176,8 @@ impl Screen {
         self.drawer = view;
         self.expand = Default::default();
         self.drawer_focus = Focus::default();
-        self.drawer_pointer = Interact::default();
+        self.drawer_pointer = Default::default();
+        self.card_pointer = Default::default();
         self.card_hit = None;
         self.drawer_click = None;
         self.slider_drag = None;
@@ -227,8 +239,10 @@ impl Screen {
 
     pub fn reload(&mut self, next: &Config, old: &Config) {
         if let Some(popup) = &mut self.popup {
-            popup.dirty |=
-                next.theme != old.theme || next.font != old.font || next.mono != old.mono;
+            popup.dirty |= next.theme != old.theme
+                || next.font != old.font
+                || next.mono != old.mono
+                || next.dock_motion != old.dock_motion;
         }
 
         if next.icon_theme != old.icon_theme {
@@ -237,6 +251,10 @@ impl Screen {
         }
 
         let Some(rail) = &self.rail else { return };
+
+        if next.dock_motion != old.dock_motion {
+            self.dirty[0] = true;
+        }
 
         if self.drawer.is_some() && next.iso != old.iso {
             self.dirty[rail.widgets.len() + 1] = true;

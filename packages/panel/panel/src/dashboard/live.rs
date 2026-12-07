@@ -12,7 +12,8 @@ pub use popover::{Action, Popover, Tone};
 
 use std::time::{Duration, Instant};
 use stilra_panel_protocol::panel::wm_panel_v1::{CaptureKind, Event, WmPanelV1};
-use stilra_ui::interact::Interact;
+use stilra_ui::interact::{PointerFeedback, PointerHit};
+use stilra_wlclient::monotonic_ns;
 use wayland_client::{Proxy, WEnum};
 
 /// First protocol version with capture events and requests.
@@ -57,7 +58,7 @@ pub struct Capture {
     page: Page,
     panel: Option<WmPanelV1>,
     /// Pointer hover and press over the buttons of the cached popover.
-    pub pointer: Interact,
+    pub pointer: PointerFeedback<usize>,
     popover: Option<Popover>,
     /// Session list or grants changed since the main loop last looked.
     pub changed: bool,
@@ -152,7 +153,7 @@ impl Capture {
 
     /// Drops the cached layout and pointer state when the buttons can change.
     pub fn invalidate(&mut self) {
-        self.pointer = Interact::default();
+        self.pointer = PointerFeedback::default();
         self.refresh_popover();
     }
 
@@ -163,45 +164,35 @@ impl Capture {
 
     /// Pointer at body-space `at` (`None`: left the popup). True when the popover must repaint.
     pub fn point(&mut self, at: Option<(i32, i32)>) -> bool {
-        let hit = at.and_then(|(x, y)| self.popover().hit(x, y));
-        let cancelled = at.is_none() && self.pointer.pressed().is_some();
+        let target = at.and_then(|(x, y)| self.hit(x, y).action());
+        self.pointer.track(target, monotonic_ns())
+    }
 
-        let changed = self.pointer.hover(hit).is_some();
-
-        if cancelled {
-            self.pointer.release();
-        }
-
-        changed || cancelled
+    fn hit(&mut self, x: i32, y: i32) -> PointerHit<usize> {
+        self.popover()
+            .hit(x, y)
+            .map_or(PointerHit::None, PointerHit::Action)
     }
 
     pub fn pointer_over_action(&self) -> bool {
         self.pointer.hovered().is_some()
     }
 
-    /// Left button down over a popover button. True when the popover must repaint.
-    pub fn press(&mut self) -> bool {
-        let pressed = self.pointer.press().is_some();
+    /// The minute refresh must preserve an in-flight button press.
+    pub fn button(&mut self, pressed: bool, x: i32, y: i32) -> bool {
+        let hit = self.hit(x, y);
+        let (repaint, action) = self.pointer.button(hit, pressed, monotonic_ns());
 
-        // The journey delivers the minute refresh between the two button edges.
-        if pressed && std::mem::take(&mut self.test_tick_on_press) {
+        if pressed && hit.action().is_some() && std::mem::take(&mut self.test_tick_on_press) {
             self.tick();
         }
 
-        pressed
-    }
-
-    /// Left button up: the button pressed and still hovered runs.
-    /// True when the popover must repaint.
-    pub fn release(&mut self) -> bool {
-        let pressed = self.pointer.pressed().is_some();
-
-        if let Some(index) = self.pointer.release() {
+        if let Some(index) = action {
             let action = self.popover().buttons[index].action.clone();
             self.act(&action);
         }
 
-        pressed
+        repaint
     }
 
     /// Runs a popover button: protocol requests, or page changes.

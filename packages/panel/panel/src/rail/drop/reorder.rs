@@ -2,7 +2,12 @@ use super::{DOCK_TILE, DndAction, Press, State, protocol};
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
 impl State {
-    pub(crate) fn dock_press(&mut self, output: u32, event: PointerEvent) -> bool {
+    pub(crate) fn dock_press(
+        &mut self,
+        output: u32,
+        event: PointerEvent,
+        rail_action: Option<usize>,
+    ) -> bool {
         let Some(drop) = &mut self.dock_drop else {
             return false;
         };
@@ -44,8 +49,7 @@ impl State {
             PointerEvent::Button {
                 button: BUTTON_LEFT,
                 pressed: false,
-                x,
-                y,
+                ..
             } => {
                 let Some(press) = drop.press.take() else {
                     return false;
@@ -53,7 +57,7 @@ impl State {
 
                 if press.output == output
                     && let Some(rail) = &screen.rail
-                    && let Some(index) = rail.hit(x as i32, y as i32)
+                    && let Some(index) = rail_action
                     && rail.app_at(index).is_some_and(|app| app.key == press.key)
                     && let Some(action) = crate::rail_actions::primary(rail, index)
                 {

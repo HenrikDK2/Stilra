@@ -10,26 +10,31 @@ from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 from panel_tray import tray, tray_layouts
 
-from directory_events import MODIFY, DirectoryEvents
 from dock_drag import dock_drag
 from dock_launch import appimage_launch, dock_launch, keep_dock_app
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
-from panel_resources import exercise as resource_readings
 from panel_sections import (
     DRAWER,
     WALLPAPER,
+    calendar_feedback,
+    check_button_feedback,
     click_status,
+    cursor_capture,
+    dashboard_controls,
     open_drawer,
     open_tray_section,
+    property_changed,
+    status_point,
     tray_sections,
+    watch_properties,
 )
 from portal_cases import register_app
+from pointer_feedback import assert_cursor
 from screenshot import live_chip
 from shell_cases import changed, wallpaper_pixel
 from sharing import MONITOR, Bus, Cast, consumer, start_cast, stream_format
-from sharing_picker import click as click_logical
 from visuals import (
     assert_frost,
     assert_opaque_menu,
@@ -42,11 +47,9 @@ from visuals import (
 
 
 RAIL_DOCK = (3, 109, 70, 56)
-RAIL_WORKSPACES = (3, 3, 70, 90)
 CALENDAR = (100, 710, 420, 345)
 RAIL_PIXELS = 83  # 72 logical px at the journey scale 1.15
 NOTIFICATIONS = "org.freedesktop.Notifications"
-PROPERTIES = "org.freedesktop.DBus.Properties"
 
 
 def notify(connection):
@@ -67,8 +70,11 @@ def desktop_panel(desktop):
     appimage_launch(desktop)
     dock_icons(desktop)
     dock_drag(desktop)
-    tray(desktop)
-    panel_interactions(desktop, desktop.audio)
+
+    with cursor_capture(desktop):
+        tray(desktop)
+        panel_interactions(desktop, desktop.audio)
+
     desktop.panel_peers.terminate()
     desktop.panel_peers.wait(timeout=5)
     tray_layouts(desktop)
@@ -155,19 +161,33 @@ def panel_interactions(desktop, audio):
     desktop.step("launch Files from its dock menu and see its running indicator")
     dock = appearance(desktop, RAIL_DOCK)
     idle = appearance(desktop, menu)
+    # Cross the tile edge without crossing the dock drag threshold.
+    desktop.pointer("move 15 126")
+
+    if not desktop.shot:
+        assert_cursor(desktop, 15, 126, "default", "left_ptr")
+
+    check_button_feedback(desktop, (18, 126), (15, 126), (18, 115, 8, 22))
     click(desktop, 50, 126, "right")
     changed(desktop, menu, idle)
+    check_button_feedback(desktop, (120, 134), (88, 134))
     click(desktop, 120, 134)
     desktop.mapped(rb'app_id=Some\("files"\)')
     changed(desktop, RAIL_DOCK, dock)
     window_after_panel(desktop)
 
     desktop.step("switch workspaces from the rail")
-    workspaces = appearance(desktop, RAIL_WORKSPACES)
+    check_button_feedback(desktop, (50, 67), (77, 67))
+    first_workspace = (20, 13, 30, 25)
+    selected = appearance(desktop, first_workspace)
     click(desktop, 50, 67)
-    changed(desktop, RAIL_WORKSPACES, workspaces)
+    changed(desktop, first_workspace, selected)
     click(desktop, 50, 26)
-    desktop.golden(RAIL_WORKSPACES, workspaces, tolerance=12)
+    desktop.pointer("move 77 67")
+
+    with deadline("the first workspace did not become selected again"):
+        desktop.golden(first_workspace, selected, tolerance=12)
+
     click(desktop, 650, 450)
     desktop.key("Ctrl+w")
     wallpaper_pixel(desktop)
@@ -177,9 +197,23 @@ def panel_interactions(desktop, audio):
 
     with frost_backdrop(desktop) as backdrop:
         calendar = backdrop.crop(*CALENDAR)
-        click(desktop, 41, backdrop.height - 43)
-        frame = desktop.until_frame(lambda shot: shot.crop(*CALENDAR).max_difference(calendar) > 20)
-        assert_frost(frame, backdrop, (345, 734, 72, 12))
+        check_button_feedback(desktop, (41, backdrop.height - 43), (77, backdrop.height - 43))
+
+        def frosted_calendar(frame):
+            try:
+                assert_frost(frame, backdrop, (345, 734, 72, 12))
+            except AssertionError:
+                return False
+
+            return True
+
+        with deadline("the calendar did not frost its backdrop"):
+            frame = desktop.until_frame(
+                frosted_calendar, trigger=lambda: click(desktop, 41, backdrop.height - 43)
+            )
+
+        calendar_feedback(desktop, frame)
+
         desktop.key("Escape")
         desktop.golden(CALENDAR, calendar, tolerance=2)
 
@@ -196,6 +230,7 @@ def panel_interactions(desktop, audio):
     with config_edit(desktop, focus_outline):
         rail_media(desktop)
 
+    rail_keyboard_layout(desktop)
     desktop.golden(DRAWER, closed, tolerance=12)
 
     desktop.step("show a toast and open notification history")
@@ -216,6 +251,7 @@ def panel_interactions(desktop, audio):
 
         wallpaper_pixel(desktop)
         open_tray_section(desktop, 22, 140, 180, 350)
+        check_button_feedback(desktop, (261, 1040), (93, 1040))
         click(desktop, 261, 1040)
 
         while True:
@@ -232,45 +268,6 @@ def panel_interactions(desktop, audio):
     keep_dock_app(desktop, RAIL_DOCK, open_drawer)
 
 
-def dashboard_controls(desktop, closed, audio):
-    desktop.step("show full battery charge and update CPU and RAM in the dashboard")
-    open_drawer(desktop)
-    changed(desktop, DRAWER, closed)
-    # The dashboard is bottom anchored. Its rows are measured in logical
-    # pixels and compositor frames and pointer events use physical pixels.
-    bottom = 1080 / 1.15
-    top = bottom - (14 + 40 + 2 * 48 + 3 * 60 + 68 + 48 + 14)
-    resource_readings(desktop, round((top + 14) * 1.15))
-
-    desktop.step("change dashboard volume and brightness")
-    click_logical(desktop, 292, top + 74)
-    assert audio.readline().startswith(b"volume ")
-    level = desktop.home / "backlight/panel/brightness"
-    original = level.read_text()
-
-    with DirectoryEvents(level.parent, MODIFY) as events:
-        click_logical(desktop, 312, top + 122)
-        next(name for name in events.names() if name == b"brightness")
-
-    assert level.read_text() != original
-
-    desktop.step("toggle network and Bluetooth from the dashboard")
-
-    with closing(open_dbus_connection(desktop.env["DBUS_SYSTEM_BUS_ADDRESS"])) as connection:
-        watch_properties(connection)
-        click_logical(desktop, 126, top + 176)
-        assert property_changed(
-            connection, "org.freedesktop.NetworkManager", "WirelessEnabled"
-        ) == (
-            "b",
-            False,
-        )
-        click_logical(desktop, 277, top + 236)
-        assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
-
-    desktop.key("Escape")
-
-
 def rail_media(desktop):
     desktop.step("place the private MPRIS player's window on workspace 2")
     desktop.key("Super+2")
@@ -282,17 +279,32 @@ def rail_media(desktop):
         desktop.key("Super+1")
         desktop.region((960, 540, 16, 16), lambda shot: shot.pixel(0, 0) == WALLPAPER)
         desktop.step("open only the media card from the rail media button")
+        media = status_point(43, 112)
+        check_button_feedback(desktop, media, (77, media[1]))
         open_tray_section(desktop, 43, 112, 75, 100)
         desktop.step("pause the private MPRIS player from the media card")
 
         with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
             watch_properties(connection)
+            check_button_feedback(desktop, status_point(338, 44), status_point(76, 44))
             click_status(desktop, 338, 44)
             assert property_changed(
                 connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
             ) == ("s", "Paused")
 
+            for x, track in ((308, "/track/2"), (368, "/track/0")):
+                check_button_feedback(desktop, status_point(x, 44), status_point(76, 44))
+                title = (174, 1010, 130, 24)
+                previous = appearance(desktop, title)
+                click_status(desktop, x, 44)
+                signature, metadata = property_changed(
+                    connection, "org.mpris.MediaPlayer2.Player", "Metadata"
+                )
+                assert signature == "a{sv}" and metadata["mpris:trackid"] == ("o", track)
+                changed(desktop, title, previous)
+
         desktop.step("focus the media window on another workspace from the media card")
+        check_button_feedback(desktop, status_point(165, 44), status_point(76, 44))
         outline(
             desktop,
             "media card did not switch to workspace 2 and focus the media window",
@@ -302,20 +314,20 @@ def rail_media(desktop):
     desktop.key("Super+1")
 
 
-def watch_properties(connection):
-    rule = MatchRule(interface=PROPERTIES, member="PropertiesChanged")
-    connection.send_and_get_reply(message_bus.AddMatch(rule))
+def rail_keyboard_layout(desktop):
+    desktop.step("switch keyboard layout from the rail")
+    point = status_point(50, 112)
+    area = (point[0] - 8, point[1] - 8, 16, 16)
+    before = appearance(desktop, area)
 
-
-def property_changed(connection, interface, name):
-    while True:
-        message = connection.receive(timeout=5)
-
-        if message.header.fields.get(HeaderFields.member) == "PropertiesChanged":
-            changed_interface, properties, _ = message.body
-
-            if changed_interface == interface and name in properties:
-                return properties[name]
+    with config_edit(desktop, lambda config: config + "\nkeyboard-layouts = us,de\n"):
+        changed(desktop, area, before)
+        check_button_feedback(desktop, point, (77, point[1]))
+        initial = appearance(desktop, area)
+        desktop.until_frame(
+            lambda frame: frame.crop(*area).max_difference(initial) > 20,
+            trigger=lambda: click(desktop, *point),
+        )
 
 
 def sharing_indicator(desktop):

@@ -57,6 +57,15 @@ pub enum CardHit {
 }
 
 impl CardHit {
+    pub fn pointer_hit(self) -> stilra_ui::interact::PointerHit<Self> {
+        use stilra_ui::interact::{PointerHit, ResizeCursor};
+
+        match self {
+            Self::Level { .. } => PointerHit::Resize(ResizeCursor::Horizontal),
+            _ => PointerHit::Action(self),
+        }
+    }
+
     /// The list row this part belongs to.
     pub fn row(self) -> Option<usize> {
         match self {
@@ -171,7 +180,7 @@ impl Card {
 
     /// The part of the card under `(x, y)`.
     pub fn hit(&self, options: &Options, x: i32, y: i32) -> Option<CardHit> {
-        if matches!(options.reply, Some((Prompt::Bluetooth(..), _))) {
+        if let Some((Prompt::Bluetooth(_, kind), _)) = &options.reply {
             let entry = self.entry(options).filter(|entry| entry.contains(x, y))?;
             let button_width = 48;
 
@@ -179,7 +188,12 @@ impl Card {
                 return Some(CardHit::PairingAnswer(false));
             }
 
-            if x >= entry.x + entry.width - 2 * button_width {
+            if x >= entry.x + entry.width - 2 * button_width
+                && !matches!(
+                    kind,
+                    panel_system::bluetooth::PairingPrompt::DisplayPasskey(_)
+                )
+            {
                 return Some(CardHit::PairingAnswer(true));
             }
 
@@ -191,6 +205,11 @@ impl Card {
         }
 
         let (index, rect) = self.rows(options).find(|(_, rect)| rect.contains(x, y))?;
+
+        if !options.rows[index].selectable() {
+            return None;
+        }
+
         let track = level_track(rect);
 
         match options.rows[index].kind {

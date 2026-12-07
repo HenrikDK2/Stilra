@@ -46,7 +46,7 @@ impl Rail {
         widget.overflow = overflow;
 
         if changed && overflow {
-            self.pointer.forget(index);
+            self.forget_pointer(index);
             self.focus.forget(index);
         }
 

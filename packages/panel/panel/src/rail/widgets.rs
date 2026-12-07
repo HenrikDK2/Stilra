@@ -11,7 +11,7 @@ use crate::providers::*;
 use stilra_desktop::AppGroup;
 use stilra_ui::{
     Rect,
-    interact::{Focus, Interact},
+    interact::{Focus, PointerFeedback, PointerHit},
 };
 
 /// Top of the switcher, and the pill size and pitch (design px).
@@ -67,7 +67,8 @@ pub struct Rail {
     /// Top of the first app tile.
     pub dock_top: i32,
     pub plan: Plan,
-    pub pointer: Interact,
+    pub pointer: PointerFeedback<usize>,
+    pub(crate) pointer_sample: u64,
     pub focus: Focus,
     pub live_open: bool,
 }
@@ -139,7 +140,8 @@ impl Rail {
             },
             dock_top,
             plan,
-            pointer: Interact::default(),
+            pointer: PointerFeedback::default(),
+            pointer_sample: 0,
             focus: Focus::default(),
             live_open: false,
         };
@@ -178,7 +180,7 @@ impl Rail {
             widget.kind = kind;
 
             if kind.invisible() {
-                self.pointer.forget(index);
+                self.forget_pointer(index);
                 self.focus.forget(index);
             }
 
@@ -236,6 +238,18 @@ impl Rail {
         }
 
         self.plan.numbers.copy_from_slice(numbers);
+    }
+
+    pub fn pointer_hit(&self, x: i32, y: i32) -> PointerHit<usize> {
+        self.hit(x, y).map_or(PointerHit::None, PointerHit::Action)
+    }
+
+    pub fn forget_pointer(&mut self, index: usize) {
+        if self.pointer.hovered() == Some(index)
+            || self.pointer.amount(index, self.pointer_sample) > 0.
+        {
+            self.pointer = Default::default();
+        }
     }
 
     pub fn hit(&self, x: i32, y: i32) -> Option<usize> {

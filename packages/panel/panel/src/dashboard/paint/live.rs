@@ -3,7 +3,7 @@ use crate::live::{Popover, Tone};
 use stilra_color::Rgba;
 use stilra_ui::{
     Text, Theme,
-    interact::Interact,
+    interact::{PointerFeedback, State},
     widgets::{Button, StatusChip},
 };
 
@@ -34,7 +34,7 @@ impl Painter<'_> {
         theme: &Theme,
         body: Rect,
         page: &Popover,
-        pointer: &Interact,
+        (pointer, sample): (&PointerFeedback<usize>, u64),
     ) {
         let at = |rect: Rect| Rect::new(body.x + rect.x, body.y + rect.y, rect.width, rect.height);
 
@@ -55,11 +55,11 @@ impl Painter<'_> {
 
         for (index, item) in page.buttons.iter().enumerate() {
             let rect = at(item.rect);
-            let state = pointer.state(index);
             Button::new(rect, &item.label)
                 .radius(8)
                 .danger_ink(item.danger)
-                .paint(&mut self.brush(text, theme), state);
+                .pointer_tint(pointer.amount(index, sample))
+                .paint(&mut self.brush(text, theme), State::default());
         }
     }
 

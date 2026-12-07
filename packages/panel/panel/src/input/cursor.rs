@@ -1,4 +1,5 @@
-use crate::{State, drawer::Zone, popup::Detail, widgets::Kind};
+use crate::{State, popup::Detail};
+use stilra_ui::interact::{PointerHit, ResizeCursor};
 use stilra_wlclient::{
     PointerEvent,
     cursor_shapes::{
@@ -35,45 +36,52 @@ impl State {
         let (x, y) = self.seat.position();
         let (x, y) = (x.floor() as i32, y.floor() as i32);
 
-        let action = if key.popup {
-            match screen.popup.as_ref().map(|popup| popup.detail) {
-                Some(Detail::Live) => self.live.pointer_over_action(),
-                Some(Detail::Calendar) => screen.calendar.hover.is_some(),
-                Some(Detail::Previews(_)) => screen.preview_pointer_over_action(),
-                _ => screen
+        let hit = if key.popup {
+            let Some(popup) = screen.popup.as_ref() else {
+                return Shape::Default;
+            };
+
+            let action = match popup.detail {
+                Detail::Live => self.live.pointer_over_action(),
+                Detail::Calendar => screen
+                    .calendar
+                    .hit(popup.bounds(), Some(self.seat.position()))
+                    .action()
+                    .is_some(),
+                Detail::Previews(_) => screen.preview_pointer_over_action(),
+                Detail::AppMenu(_) => screen
                     .app_menu
                     .as_ref()
                     .is_some_and(|menu| menu.hit().is_some()),
+                _ => false,
+            };
+
+            if action {
+                PointerHit::Action(())
+            } else {
+                PointerHit::None
             }
         } else if screen.app_menu.is_some() {
-            false
+            PointerHit::None
+        } else if screen.slider_drag.is_some() {
+            PointerHit::Resize(ResizeCursor::Horizontal)
         } else if screen
             .options
             .reply
             .as_ref()
             .is_some_and(|(prompt, edit)| field::editable(prompt) && edit.pointer_over(x, y))
         {
-            return Shape::Text;
-        } else if screen.slider_drag.is_some()
-            || screen
-                .drawer_click
-                .is_some_and(|hit| matches!(hit.zone, Zone::Track(_)))
-        {
-            return Shape::EwResize;
-        } else if screen.card_hit.is_some() || screen.drawer_click.is_some() {
-            true
+            PointerHit::Text
+        } else if let Some(hit) = screen.card_hit {
+            return stilra_app::pointer::shape(hit.pointer_hit());
+        } else if let Some(hit) = screen.drawer_click {
+            return stilra_app::pointer::shape(hit.pointer_hit());
+        } else if let Some(rail) = &screen.rail {
+            return stilra_app::pointer::shape(rail.pointer_hit(x, y));
         } else {
-            screen
-                .rail
-                .as_ref()
-                .and_then(|rail| rail.hit(x, y).map(|index| rail.widgets[index].kind))
-                .is_some_and(|kind| !matches!(kind, Kind::Hidden))
+            PointerHit::None
         };
 
-        if action {
-            Shape::Pointer
-        } else {
-            Shape::Default
-        }
+        stilra_app::pointer::shape(hit)
     }
 }

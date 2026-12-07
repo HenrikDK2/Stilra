@@ -33,12 +33,20 @@ impl<'a> CalendarDay<'a> {
     }
 
     pub fn paint(self, brush: &mut Brush, state: State) {
+        self.paint_feedback(brush, state, None);
+    }
+
+    pub fn paint_feedback(self, brush: &mut Brush, state: State, tint: Option<f32>) {
         let theme = brush.theme;
         let area = self.area;
 
         if self.today {
             brush.painter.fill(area, 8, theme.accent);
-        } else if state.hover {
+        }
+
+        if let Some(tint) = tint {
+            brush.tint(area, 8, theme.hover, tint);
+        } else if !self.today && state.hover {
             brush.painter.hover(area, 8, theme);
         }
 
