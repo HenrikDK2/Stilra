@@ -108,6 +108,7 @@ pub struct Surface {
     pub output: Option<u32>,
     pub callback_head: u64,
     pub submitted_callbacks: usize,
+    pub(crate) vblank_callbacks: usize,
     pub completed_callbacks: usize,
     pub committed_callbacks: usize,
     pub damage: Damage,

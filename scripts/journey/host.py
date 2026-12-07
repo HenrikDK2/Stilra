@@ -12,6 +12,7 @@ from pathlib import Path
 from desktop import CASES, Desktop
 import chromium_rgba
 from drag_cadence import check_drag_cadence
+from callback_probe import verify_pacing
 from failure_report import report
 from greeter_cases import child, greeter, login
 from input_devices import Fake
@@ -246,6 +247,7 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
 
         if "WM_TEST_KMS_TRACE" in env and "windows" in cases:
             check_drag_cadence(desktop)
+            verify_pacing((root / "trace").read_text(), desktop.callback_pacing)
 
         assert_activation_lifecycle(root)
         logs.begin("return to greeter")

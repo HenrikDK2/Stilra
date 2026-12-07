@@ -15,6 +15,7 @@ import bench_paths  # noqa: F401
 import bench_session
 from bench_session import receive, session, stats
 from bench_slot import claim
+from callback_probe import pacing_rows, pacing_trials
 from desktop_core import events
 
 
@@ -168,10 +169,64 @@ def overhead(count, renderer, sizes):
                     )
 
 
+def callback_pacing(count, renderer, requested, capture):
+    settings = {
+        "WM_BENCH_KMS_FAKE": "clock",
+        "WM_BENCH_BUFFER": os.environ.get("WM_BENCH_BUFFER", "shm"),
+        "WM_BENCH_CONTENT": "video",
+        "WM_BENCH_DAMAGE": "full",
+        "WM_BENCH_RENDERER": renderer,
+    }
+
+    with (
+        capture_mode(capture, capture),
+        patch.dict(os.environ, settings),
+        session(trace=count, wallpaper=False) as display,
+    ):
+        client = display.process(
+            [display.bench, "surface", "pacing-frames", "fullscreen"],
+            stdout=subprocess.PIPE,
+        )
+        pid = display.wm.pid
+        trials = pacing_trials(
+            client, display.send, receive, count + bench_session.WARMUP, requested
+        )
+
+        for _ in range(bench_session.WARMUP):
+            next(trials)
+
+        cpu_before = bench_session.cpu_time(pid)
+        counters_before = bench_session.sample(pid)
+        samples = list(trials)
+        cpu = bench_session.cpu_time(pid) - cpu_before
+        counters = bench_session.sample(pid)
+        trace = list(events(display))
+        capture_dir = str(display.capture.directory) if capture else None
+
+    rows = pacing_rows(trace, samples)
+
+    return dict(
+        callback=requested,
+        capture=capture_dir,
+        input_to_commit_ns=stats([row["committed"] - row["pressed"] for row in rows]),
+        commit_to_present_ns=stats([row["present"] - row["committed"] for row in rows]),
+        cpu_ns_per_frame=cpu // count,
+        context_switches_per_frame=sum(
+            counters[key] - counters_before[key] for key in ("voluntary", "involuntary")
+        )
+        / count,
+        rss_kib=counters["rss_kib"],
+        pss_kib=counters["pss_kib"],
+        fps=(len(rows) - 1) * 1e9 / max(1, rows[-1]["present"] - rows[0]["present"]),
+        rows=rows,
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="wm-bench executable beside wm")
     parser.add_argument("--overhead", action="store_true")
+    parser.add_argument("--callback-pacing", choices=("callback", "control"))
     parser.add_argument("--size", choices=("1920x1080", "5120x1440"))
     parser.add_argument("--renderer", choices=("software", "vulkan"), required=True)
     parser.add_argument("--frames", type=int, default=32)
@@ -179,7 +234,7 @@ def main():
     claim()
     os.environ["WM_BENCH_EXE"] = str(args.binary.resolve())
 
-    if not args.overhead and "WM_PROFILE" not in os.environ:
+    if not args.overhead and not args.callback_pacing and "WM_PROFILE" not in os.environ:
         parser.error("set WM_PROFILE to a profile output directory")
 
     with NamedTemporaryFile(mode="w", prefix="frame-profile-config-") as config:
@@ -187,7 +242,18 @@ def main():
         config.flush()
 
         with patch.dict(os.environ, WM_BENCH_CONFIG=config.name):
-            if args.overhead:
+            if args.callback_pacing:
+                if args.size:
+                    bench_session.SIZE = args.size
+
+                result = callback_pacing(
+                    args.frames,
+                    args.renderer,
+                    args.callback_pacing == "callback",
+                    "WM_PROFILE" in os.environ,
+                )
+                print(json.dumps(result))
+            elif args.overhead:
                 sizes = (args.size,) if args.size else ("1920x1080", "5120x1440")
                 overhead(args.frames, args.renderer, sizes)
             else:

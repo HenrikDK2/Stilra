@@ -7,6 +7,7 @@ pub(crate) mod fake_clock;
 pub(crate) mod frame_trace;
 mod gpu_target;
 mod hotplug;
+mod pacing;
 mod phase;
 pub(crate) mod plan;
 mod routed;
@@ -79,6 +80,7 @@ pub struct Session<'a> {
     vrr: Option<drm::ScalarProperty>,
     modeset: bool,
     pending: Option<u64>,
+    callback_vblank: Option<u64>,
     displayed: Option<crate::render::direct::DirectPresent>,
     flip_mode: FlipMode,
     enabled: bool,
@@ -190,6 +192,7 @@ impl<'a> Session<'a> {
             vrr,
             modeset: true,
             pending: None,
+            callback_vblank: None,
             displayed: None,
             flip_mode: FlipMode::Vsync,
             enabled: false,
@@ -235,6 +238,11 @@ impl<'a> Session<'a> {
         }
 
         self.phase = Phase::Paused;
+
+        if self.callback_vblank.take().is_some() {
+            timing::cancel_callback_vblank(state);
+        }
+
         self.poll.unwatch(self.plan.card.as_fd())?;
 
         for slot in 0..self.inputs.len() {

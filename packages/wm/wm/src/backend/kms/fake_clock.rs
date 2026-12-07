@@ -3,6 +3,7 @@
 mod compose;
 mod controls;
 mod profile_test;
+mod refresh;
 mod seat;
 
 use super::{Options, Phase, plan::vrr, timing};
@@ -10,12 +11,12 @@ use super::{Options, Phase, plan::vrr, timing};
 use crate::{state::State, trace::Event};
 use std::{io, time::Duration};
 use stilra_sys::{
-    drm::FlipEvent,
     event::{Poll, Timer},
     time::monotonic_ns,
 };
 
 pub(crate) use controls::{NODES, POINTER};
+pub(crate) const CALLBACK_VBLANK: u64 = (1 << 55) + 4;
 
 enum Wake {
     Repaint(u64),
@@ -33,6 +34,9 @@ pub(crate) struct Clock {
     enabled: bool,
     refresh_mhz: i32,
     wake: Option<Wake>,
+    callback_timer: Option<Timer>,
+    callback_at: Option<u64>,
+    last_vblank: Option<u64>,
     sequence: u32,
     cursor: Option<wm_core::layout::Rect>,
     cursor_generation: u64,
@@ -58,6 +62,9 @@ impl Options {
             enabled: false,
             refresh_mhz,
             wake: None,
+            callback_timer: None,
+            callback_at: None,
+            last_vblank: None,
             sequence: 0,
             cursor: None,
             cursor_generation: 0,
@@ -87,6 +94,7 @@ impl Clock {
 
     pub(in crate::backend) fn watch(&mut self, poll: &Poll) -> io::Result<()> {
         self.seat = seat::Fixture::start(poll)?;
+        self.callback_timer = Some(Timer::registered(poll, CALLBACK_VBLANK)?);
 
         if let Some(directory) = std::env::var_os("WM_TEST_KMS_NODES") {
             self.controls = Some(controls::Controls::new(directory.into(), poll)?);
@@ -114,14 +122,17 @@ impl Clock {
         if pause && self.phase == Phase::Active {
             controls.remove(state);
             state.reset_input();
-            self.phase.pause(matches!(
-                self.wake,
-                Some(Wake::Fence | Wake::Complete { .. })
-            ));
+            self.phase.pause(
+                self.callback_at.is_some()
+                    || matches!(self.wake, Some(Wake::Fence | Wake::Complete { .. })),
+            );
 
-            if self.phase == Phase::Paused {
+            if self.phase == Phase::Paused || matches!(self.wake, Some(Wake::Repaint(_))) {
                 self.wake = None;
                 timer.set_at(0)?;
+            }
+
+            if self.phase == Phase::Paused {
                 note_pause(state);
             } else {
                 eprintln!("fake KMS draining");
@@ -196,8 +207,18 @@ impl Clock {
             || self.cursor_generation != state.cursor.generation()
             || self.cursor != Some(state.kms_cursor_rect((0, 0)));
 
+        if self.callback_at.is_some()
+            && (state.dirty.is_empty() || enabled != self.enabled || super::pacing::may_tear(state))
+        {
+            return Ok(());
+        }
+
         if !flip && !state.pending_callbacks() {
             return Ok(());
+        }
+
+        if !flip && !enabled && timing::callbacks_only(state) {
+            return self.arm_callback_vblank(state);
         }
 
         #[cfg(feature = "input-trace")]
@@ -303,36 +324,14 @@ impl Clock {
                     seat.presented();
                 }
 
-                self.sequence = self.sequence.wrapping_add(1);
-                let event = FlipEvent {
-                    page_flip: flip,
-                    user_data: state.seq,
-                    seconds: (at / 1_000_000_000) as u32,
-                    microseconds: ((at / 1000) % 1_000_000) as u32,
-                    sequence: self.sequence,
-                    crtc: 1,
-                };
+                let event = self.event(state.seq, at, flip);
 
                 self.timing.observe_event(&event, self.enabled);
                 let refresh = if self.enabled { 0 } else { self.refresh_mhz };
                 state.finish_dma_release();
                 timing::complete(state, &event, refresh, false);
 
-                if self.phase.drained() {
-                    note_pause(state);
-
-                    if self
-                        .controls
-                        .as_ref()
-                        .is_some_and(|controls| !controls.directory.join("paused").exists())
-                    {
-                        self.resume(state);
-
-                        if let Some(controls) = &mut self.controls {
-                            controls.reconcile(&state.dma_poll.clone(), state)?;
-                        }
-                    }
-                }
+                self.finish_drain(state)?;
             }
             Some(Wake::Fence) => self.wake = Some(Wake::Fence),
             None => {}

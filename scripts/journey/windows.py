@@ -6,7 +6,7 @@ import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from callback_probe import verify as verify_callbacks
+from callback_probe import pacing_journey, verify as verify_callbacks
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from profile_wrap import verify as verify_profile_wrap
@@ -220,11 +220,17 @@ gestures {
                     visible_cursor(desktop)
                     layout = "\nlayout cadence {\n columns = 1 1\n}\n"
 
-                    with config_edit(desktop, lambda config: config + layout):
-                        client(stack, desktop, FOOT, FOOT_MAP)
+                    with (
+                        config_edit(desktop, lambda config: config + layout),
+                        ExitStack() as drag_stack,
+                    ):
+                        client(drag_stack, desktop, FOOT, FOOT_MAP)
                         tiled = outline(desktop, "foot has no tiled outline")
                         move_and_resize(desktop, tiled)
                         drag_with_windows(desktop)
+
+                    desktop.step("redraw while a callback-only vblank is queued")
+                    desktop.callback_pacing = pacing_journey(desktop.env)
 
                 return
 

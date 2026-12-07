@@ -115,6 +115,9 @@ state for all compositor process threads, including Mesa workers. A missed
 vblank counts as host starvation once if a thread's observed run-queue wait
 exceeds one refresh and covers that vblank.
 Other misses count against the 95% target.
+The same run queues a callback-only commit, then redraws an imported DMA-BUF via
+independent keyboard input with the protocol fixture. It checks that an early
+redraw and the callback can complete on the same refresh.
 After logout it checks the Vulkan compose stage records.
 Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 95% cadence assertion still fails.

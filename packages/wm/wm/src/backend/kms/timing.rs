@@ -22,6 +22,12 @@ impl Timing {
         self.anchor = (!variable).then_some(timestamp);
     }
 
+    pub fn observe_callback(&mut self, timestamp: u64) {
+        if self.anchor.is_none_or(|anchor| timestamp > anchor) {
+            self.observe(timestamp, false);
+        }
+    }
+
     pub fn observe_event(&mut self, event: &FlipEvent, variable: bool) {
         note_flip_event(event);
         self.observe(timestamp(event), variable);
@@ -83,8 +89,49 @@ pub(super) fn submit(state: &mut State) {
         surface.submitted_callbacks = if surface.rect.is_some() {
             surface.committed_callbacks
         } else {
-            0
+            surface.vblank_callbacks
         };
+    }
+}
+
+pub(super) fn callbacks_only(state: &State) -> bool {
+    !state.dma_release.pending()
+        && !state.surfaces.iter().any(|surface| {
+            surface.rect.is_some() && (surface.timing.ready || surface.ready_feedback())
+        })
+}
+
+pub(super) fn submit_callback_vblank(state: &mut State) {
+    for surface in &mut state.surfaces {
+        if surface.rect.is_some() {
+            surface.vblank_callbacks = surface.committed_callbacks;
+            surface.submitted_callbacks = surface.vblank_callbacks;
+        }
+    }
+}
+
+pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
+    let ns = timestamp(event);
+    state.trace.push(Event::Number("kms-vblank-ns", ns));
+    state.signal_release_points();
+
+    // The flip can complete first at the same refresh.
+    let advance = event.sequence.wrapping_sub(state.presentation_seq as u32);
+
+    if advance <= i32::MAX as u32 {
+        state.presentation_seq += u64::from(advance);
+    }
+
+    for surface in &mut state.surfaces {
+        let count = std::mem::take(&mut surface.vblank_callbacks);
+        surface.submitted_callbacks -= count;
+        send_callbacks(surface, count, ns);
+    }
+}
+
+pub(super) fn cancel_callback_vblank(state: &mut State) {
+    for surface in &mut state.surfaces {
+        surface.submitted_callbacks -= std::mem::take(&mut surface.vblank_callbacks);
     }
 }
 
@@ -119,10 +166,15 @@ pub(super) fn complete(state: &mut State, event: &FlipEvent, refresh_mhz: i32, a
     for surface in &mut state.surfaces {
         frame.complete(surface, &state.wl_outputs, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
-        surface.committed_callbacks -= count;
+        surface.vblank_callbacks = 0;
+        send_callbacks(surface, count, ns);
+    }
+}
 
-        for callback in surface.callbacks.drain(..count) {
-            callback.done((ns / 1_000_000) as u32);
-        }
+fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
+    surface.committed_callbacks -= count;
+
+    for callback in surface.callbacks.drain(..count) {
+        callback.done((ns / 1_000_000) as u32);
     }
 }

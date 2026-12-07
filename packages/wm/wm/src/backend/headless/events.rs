@@ -95,6 +95,7 @@ impl Events {
             crate::backend::kms::devices::TOKEN => clock.seat_event(state, &self.timer),
             fake_clock::NODES => clock.nodes(poll, state, &self.timer),
             fake_clock::POINTER => clock.pointer(state),
+            fake_clock::CALLBACK_VBLANK => clock.callback_vblank(state),
             _ => unreachable!(),
         }
     }
