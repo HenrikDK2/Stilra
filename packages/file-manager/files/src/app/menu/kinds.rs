@@ -48,7 +48,7 @@ pub(in crate::app) enum Command {
     Bookmark(crate::app::sidebar::bookmarks::MenuAction, PathBuf),
     OpenWith(PathBuf),
     Editor(PathBuf),
-    Custom(Custom, Option<PathBuf>),
+    Custom(Custom, Option<PathBuf>, bool),
     Launch(stilra_desktop::DesktopEntry, PathBuf),
     Properties(PathBuf),
     DeviceProperties(PathBuf),

@@ -87,7 +87,10 @@ impl MenuData {
             Choice::Open => Command::Open(path()?),
             Choice::OpenWith => Command::OpenWith(path()?),
             Choice::Edit => Command::Editor(path()?),
-            Choice::Custom(index) => Command::Custom(self.actions.get(index)?.clone(), path()),
+            Choice::Custom(index) => {
+                let folder = matches!(self.kind, MenuKind::Folder);
+                Command::Custom(self.actions.get(index)?.clone(), path(), folder)
+            }
             Choice::Run => Command::Run(path()?),
             Choice::Cut => Command::Operation(Action::Cut),
             Choice::Copy => Command::Operation(Action::Copy),

@@ -8,7 +8,9 @@ use super::super::theme::Settings;
 /// A user-defined menu action from `files { action ID { label = ..., command = ... } }`.
 ///
 /// The command runs as an argument vector without a shell. `%f` is replaced by the item
-/// path, `%d` by its containing folder, `%n` by its file name and `%%` by `%`. A path with
+/// path, `%d` by its containing folder, `%n` by its bare file name and `%%` by `%`. `%f` and
+/// `%d` are absolute; put `--` before `%n` for tools that read a leading `-` as an option.
+/// A path with
 /// spaces or shell characters stays one argument. Without a target the current folder is
 /// the item.
 #[derive(Clone)]
@@ -43,9 +45,9 @@ impl Custom {
     }
 
     /// The argument vector for `path`, and the working folder to start in.
-    pub fn argv(&self, path: &Path) -> (Vec<OsString>, PathBuf) {
+    pub fn argv(&self, path: &Path, is_folder: bool) -> (Vec<OsString>, PathBuf) {
         let parent = path.parent().unwrap_or(path);
-        let folder = if path.is_dir() { path } else { parent };
+        let folder = if is_folder { path } else { parent };
         let argv = self
             .argv
             .iter()
@@ -136,7 +138,7 @@ mod tests {
         let mut action = Custom::new("x");
         let words = ["tool", "--file=%f", "%d", "%n%%", "%z"].map(String::from);
         assert!(action.set("command", words.to_vec()));
-        let (argv, _) = action.argv(Path::new("/tmp/a b/$(x); c.txt"));
+        let (argv, _) = action.argv(Path::new("/tmp/a b/$(x); c.txt"), false);
         assert_eq!(
             argv,
             [

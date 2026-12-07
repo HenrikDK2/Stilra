@@ -236,7 +236,7 @@ impl App {
             }
             Some(Command::Run(path)) => self.run_file(&path),
             Some(Command::Editor(path)) => self.open_in_editor(path),
-            Some(Command::Custom(action, path)) => self.run_custom(&action, path),
+            Some(Command::Custom(action, path, folder)) => self.run_custom(&action, path, folder),
             Some(Command::Launch(app, path)) => self.launch_file(&app, &path),
             Some(Command::Operation(Action::Bookmark)) => self.bookmark_current(),
             Some(Command::Operation(action)) => self.operation_action(action),

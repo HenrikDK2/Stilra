@@ -519,7 +519,7 @@ files {
     }
     action open-code {             # custom menu action, listed by its ID in `menu`
         label   = Open in Code
-        command = code --goto %f     # argv, no shell; %f path, %d folder, %n name, %% literal
+        command = code --goto %f     # argv, no shell; %f path, %d folder, %n bare name (use -- before it), %% literal
     }
     menu {                           # optional; a list shows only these actions, in this order
         file       = open open-with edit open-code cut copy rename trash delete properties compress
