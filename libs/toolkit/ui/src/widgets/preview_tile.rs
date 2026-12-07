@@ -41,10 +41,26 @@ impl<'a> PreviewTile<'a> {
     }
 
     pub fn paint(&self, brush: &mut Brush, state: State) {
+        self.paint_feedback(brush, state, None);
+    }
+
+    /// Draw a tile with a sampled pointer tint.
+    pub fn paint_feedback(&self, brush: &mut Brush, state: State, tint: Option<f32>) {
         let theme = brush.theme;
 
-        if state.selected || state.hover {
+        if state.selected || (tint.is_none() && state.hover) {
             brush.painter.fill(self.area, 7, theme.card);
+        }
+
+        if !state.disabled
+            && let Some(amount) = tint
+        {
+            let color = if state.selected {
+                theme.hover
+            } else {
+                theme.card
+            };
+            brush.tint(self.area, 7, color, amount);
         }
 
         let preview = self.preview();

@@ -36,14 +36,14 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
             tile = tile.with_image((image.width, image.height), &image.pixels);
         }
 
-        tile.paint(
+        tile.paint_feedback(
             &mut brush,
             State {
                 selected: view.model.choice == Some(Choice::Window(top.handle)),
-                hover: view.hovered(Hit::Card(index)) && !top.excluded(),
                 disabled: top.excluded(),
                 ..State::default()
             },
+            Some(view.tint(Hit::Card(index))),
         );
 
         if top.excluded() {
@@ -72,13 +72,9 @@ fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
     let first = 3 - actions.len();
 
     for (slot, &action) in actions.iter().enumerate() {
-        Button::toolbar_caption(layout.empty[first + slot], action.label()).paint(
-            &mut brush,
-            State {
-                hover: view.hovered(Hit::Empty(action)),
-                ..State::default()
-            },
-        );
+        Button::toolbar_caption(layout.empty[first + slot], action.label())
+            .pointer_tint(view.tint(Hit::Empty(action)))
+            .paint(&mut brush, State::default());
     }
 }
 
@@ -99,13 +95,13 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
 
         let selected =
             matches!(&view.model.choice, Some(Choice::Output(name)) if name == &output.name);
-        tile.paint(
+        tile.paint_feedback(
             &mut brush,
             State {
                 selected,
-                hover: view.hovered(Hit::Card(index)),
                 ..State::default()
             },
+            Some(view.tint(Hit::Card(index))),
         );
     }
 
@@ -118,13 +114,13 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
                 if name == &output.name && *picked == part);
             Tab::new(layout.chips[index], ultrawide_name(part))
                 .style(BODY)
-                .paint(
+                .paint_feedback(
                     &mut brush,
                     State {
                         selected,
-                        hover: view.hovered(Hit::Chip(index)),
                         ..State::default()
                     },
+                    Some(view.tint(Hit::Chip(index))),
                 );
         }
     }
@@ -142,13 +138,9 @@ pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
         2,
         ink,
     );
-    Button::toolbar_caption(layout.region_button, "Draw a region").paint(
-        &mut brush,
-        State {
-            hover: view.hovered(Hit::RegionButton),
-            ..State::default()
-        },
-    );
+    Button::toolbar_caption(layout.region_button, "Draw a region")
+        .pointer_tint(view.tint(Hit::RegionButton))
+        .paint(&mut brush, State::default());
 }
 
 pub fn metadata(painter: &mut Painter<'_>, view: &View<'_>) {

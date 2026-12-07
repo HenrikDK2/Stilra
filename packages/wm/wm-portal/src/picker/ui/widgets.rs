@@ -13,12 +13,6 @@ pub use stilra_ui::widgets::{Kind, segments};
 pub const SMALL: Style = Style::new(12, 500);
 
 impl Painter<'_> {
-    pub fn button(&mut self, rect: Rect, label: &str, kind: Kind, state: State) {
-        Button::new(rect, label)
-            .kind(kind)
-            .paint(&mut self.brush(), state);
-    }
-
     pub fn button_feedback(
         &mut self,
         rect: Rect,

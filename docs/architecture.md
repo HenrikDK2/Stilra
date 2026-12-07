@@ -204,6 +204,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     panel_resources.py  Quick Settings resource readings and private kernel counters
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey
+    portal_feedback.py  Portal action, disabled state and region cursor and frame assertions
     shot.py, shot_surfaces.py  default-theme capture command and surface states
     screenshot_destination.py  screenshot journey export and Files picker probes
     launch_survival.py  app lifetime across Files and panel exits

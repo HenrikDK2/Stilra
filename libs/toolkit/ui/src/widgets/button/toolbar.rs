@@ -107,7 +107,11 @@ impl<'a> Button<'a> {
 
         brush.painter.fill(area, 10, fill);
 
-        if (state.hover || state.pressed) && !state.disabled {
+        if let Some(tints) = self.toolbar_feedback {
+            if !state.disabled {
+                brush.tint(area, 10, theme.hover, tints[0]);
+            }
+        } else if (state.hover || state.pressed) && !state.disabled {
             brush.painter.hover(area, 10, theme);
         }
 

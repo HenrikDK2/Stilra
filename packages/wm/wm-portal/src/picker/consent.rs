@@ -11,7 +11,7 @@ use super::{
 
 use stilra_ui::{
     Rect,
-    interact::PointerFeedback,
+    interact::{PointerFeedback, PointerHit},
     text::Style,
     widgets::{ConfirmDialog, Decision as Choice, Segmented},
 };
@@ -118,8 +118,19 @@ impl Consent {
         }
     }
 
-    pub fn pointer_over_action(&self) -> bool {
-        self.feedback.hovered().is_some()
+    pub fn pointer_hit(&self, width: i32, height: i32, x: i32, y: i32) -> PointerHit<Button> {
+        let areas = areas(width, height);
+
+        let hit = if let Some(choice) = self.confirm.hit(x, y, areas.footer) {
+            self.confirm.choose(choice).map(Button::Confirm)
+        } else {
+            segments(areas.remember, 3)
+                .iter()
+                .position(|cell| cell.contains(x, y))
+                .map(Button::Remember)
+        };
+
+        hit.map_or(PointerHit::None, PointerHit::Action)
     }
 
     pub fn pointer(
@@ -128,19 +139,10 @@ impl Consent {
         height: i32,
         event: Pointer,
     ) -> (Reply, Option<Decision>) {
-        let areas = areas(width, height);
-        let at = |x: i32, y: i32| {
-            if let Some(choice) = self.confirm.hit(x, y, areas.footer) {
-                self.confirm.choose(choice).map(Button::Confirm)
-            } else {
-                segments(areas.remember, 3)
-                    .iter()
-                    .position(|cell| cell.contains(x, y))
-                    .map(Button::Remember)
-            }
-        };
-
-        let (changed, activated) = event.feedback(&mut self.feedback, at);
+        let mut feedback = self.feedback;
+        let (changed, activated) =
+            event.feedback(&mut feedback, |x, y| self.pointer_hit(width, height, x, y));
+        self.feedback = feedback;
 
         let decision = match activated {
             Some(Button::Confirm(choice)) => Some(self.answer(choice)),

@@ -37,7 +37,8 @@ pub(super) struct Active {
     pub region_surface: Option<Surface>,
     /// Output the region overlay covers, until its first configure builds the tool.
     pub region_output: Option<String>,
-    pub hover: Option<super::hit::Hit>,
+    pub pointer: super::pointer::PickerPointer,
+    pub motion: stilra_app::pointer::Motion,
     /// Region launched without the picker: Esc ends the request.
     pub region_only: bool,
     /// Color pick overlay (`PickKind::Color`); the model and picker surface
@@ -58,6 +59,7 @@ pub(super) struct ActiveConsent {
 pub(super) struct ActiveBind {
     pub ticket: u64,
     pub ui: super::bind_ui::BindUi,
+    pub motion: stilra_app::pointer::Motion,
     pub surface: Surface,
 }
 
@@ -280,7 +282,8 @@ impl Host {
             region_motion: stilra_app::pointer::Motion::new(),
             region_surface: None,
             region_output: None,
-            hover: None,
+            pointer: super::pointer::PickerPointer::default(),
+            motion: stilra_app::pointer::Motion::new(),
             region_only: false,
             color: None,
             color_surface,

@@ -56,6 +56,11 @@ impl<'a> Tab<'a> {
     }
 
     pub fn paint(&self, brush: &mut Brush, state: State) {
+        self.paint_feedback(brush, state, None);
+    }
+
+    /// Draw a tab with a sampled pointer tint.
+    pub fn paint_feedback(&self, brush: &mut Brush, state: State, tint: Option<f32>) {
         let theme = brush.theme;
 
         if state.selected && self.underline {
@@ -63,8 +68,15 @@ impl<'a> Tab<'a> {
             brush.painter.line(line, theme.accent);
         } else if state.selected {
             brush.painter.fill(self.rect, 10, theme.soft);
-        } else if state.hover && !state.disabled {
-            brush.painter.hover(self.rect, 10, theme);
+        }
+
+        if !state.disabled {
+            let legacy = if state.hover && !state.selected {
+                1.0
+            } else {
+                0.0
+            };
+            brush.tint(self.rect, 10, theme.hover, tint.unwrap_or(legacy));
         }
 
         let ink = match (state.disabled, state.selected) {

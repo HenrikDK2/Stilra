@@ -28,17 +28,15 @@ impl Pointer {
     pub fn feedback<K: Copy + Eq>(
         self,
         feedback: &mut stilra_ui::interact::PointerFeedback<K>,
-        hit: impl FnOnce(i32, i32) -> Option<K>,
+        hit: impl FnOnce(i32, i32) -> stilra_ui::interact::PointerHit<K>,
     ) -> (bool, Option<K>) {
-        use stilra_ui::interact::PointerHit;
-
         let now = stilra_wlclient::monotonic_ns();
 
         match self {
-            Self::Move(x, y) => (feedback.track(hit(x, y), now), None),
+            Self::Move(x, y) => (feedback.track(hit(x, y).action(), now), None),
             Self::Leave => (feedback.track(None, now), None),
             Self::Down(x, y) | Self::Up(x, y) => {
-                let target = hit(x, y).map_or(PointerHit::None, PointerHit::Action);
+                let target = hit(x, y);
                 feedback.button(target, matches!(self, Self::Down(..)), now)
             }
             Self::Scroll(_) => (false, None),
