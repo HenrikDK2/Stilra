@@ -15,7 +15,7 @@
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
           "stilra-profile" "stilra-seek"
-          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer"
+          "wm" "wallpaper" "wm-portal" "panel" "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer"
         ];
       };
       packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
@@ -79,6 +79,7 @@
           glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation
           mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland lookapp.packages.${system}.default
+          libnotify mako pulseaudio sound-theme-freedesktop
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base

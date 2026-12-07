@@ -191,7 +191,17 @@ let
       --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
   '';
 
-  components = { inherit wm panel lock osd files greeter polkit screenshot image-viewer stilra-profile; };
+  notifications = component {
+    pname = "notifications";
+    crates = [ "stilra-notifications-daemon" ];
+    postInstall = ''
+      wrapProgram $out/bin/stilra-notify \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.dbus pkgs.pulseaudio ]} \
+        --suffix XDG_DATA_DIRS : ${pkgs.sound-theme-freedesktop}/share
+    '';
+  };
+
+  components = { inherit wm panel notifications lock osd files greeter polkit screenshot image-viewer stilra-profile; };
   desktop = pkgs.lib.makeOverridable ({ enableSeek ? true }: pkgs.symlinkJoin {
     name = "desktop-${version}";
     paths = builtins.attrValues components ++ pkgs.lib.optional enableSeek stilra-seek;

@@ -43,6 +43,8 @@ packages/<component>/<crate>/
       src/picker/host_configure.rs  picker surface configure handling
       src/picker/host_cursor.rs  cursor routing for portal picker and consent surfaces
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
+  notifications/
+    stilra-notifications-daemon/  bin `stilra-notify`: session notification service, native toasts and isolated mako delivery
   panel/
     panel/           bin `panel`: layer-shell panel
       src/dashboard/resources.rs  on-demand sampling and refresh policy for the full dashboard
@@ -53,7 +55,7 @@ packages/<component>/<crate>/
       src/rail/{tray_pointer,tray_preferences,tray_settings}.rs  Tray drag, config and visibility menu
       src/rail/previews/input.rs  dock preview card, close action and scrollbar input
       examples/panel-fixtures/  private desktop and panel service peers
-    panel-media/     lib `panel-media`: notification history and toast expiry, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
+    panel-media/     lib `panel-media`: notification history client, active-player and artwork policy over `stilra-mpris`, audio via `stilra-pulse`
     panel-system/    lib `panel-system`: service state and controls over `stilra-network`, `stilra-bluetooth` and `stilra-upower`
   launcher/
     stilra-seek/     bin `stilra-seek`: applications, file names and arithmetic in a keyboard-first overlay
@@ -170,6 +172,7 @@ libs/                shared libraries
     mpris/           lib `stilra-mpris`: session bus player discovery, borrowed snapshots, on-demand position and transport commands
       examples/mpris-events.rs  private-bus fixture for decoded property event timings
     tray/            lib `stilra-tray`: session-scoped StatusNotifier watcher, host, item snapshots and activation
+    notifications/   lib `stilra-notifications`: standard notification protocol, bounded history, hint handling and Panel snapshot client
     dbusmenu/        lib `stilra-dbusmenu`: signal-driven remote menu pages and action delivery
     network/         lib `stilra-network`: NetworkManager mirror, borrowed Wi-Fi, Ethernet and VPN models, asynchronous commands and optional Secret Service-backed secret agent
       src/secret_agent/openvpn.rs  OpenVPN external UI subprocess and key-file replies

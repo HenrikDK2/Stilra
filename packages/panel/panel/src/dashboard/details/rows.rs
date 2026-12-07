@@ -264,16 +264,15 @@ fn bluetooth(rows: &mut Rows, services: &Services) {
 /// Open entries: summary, body, actions and Mark read; Clear all below two or more.
 fn notifications(rows: &mut Rows, services: &Services) {
     let notifications = services.media.notifications();
-    let open = || notifications.history().iter().filter(|entry| entry.open);
 
-    for entry in open() {
+    for entry in notifications.history() {
         rows.add(entry.summary.clone(), None, false).icon = Some(IconKind::Bell);
 
         if !entry.body.is_empty() {
             rows.text(entry.body.clone());
         }
 
-        for action in &entry.actions {
+        for action in entry.actions.iter().filter(|_| entry.open) {
             let command = if action.key == "inline-reply" {
                 Action::Reply(entry.id)
             } else {
@@ -286,7 +285,7 @@ fn notifications(rows: &mut Rows, services: &Services) {
         rows.add("Mark read", Some(Action::Dismiss(entry.id)), false);
     }
 
-    if open().count() > 1 {
+    if notifications.history().len() > 1 {
         rows.add("Clear all", Some(Action::ClearAll), false);
     }
 }

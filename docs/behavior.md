@@ -112,7 +112,8 @@ Tooling:
 | Component | Durable settings and persistent records | Session or operation state |
 |---|---|---|
 | wm | Shared config holds output placement and color, workspace layout definitions, window and startup rules, input profiles, keymaps, bindings, animation, idle and backend policy. | Active workspace, selected layout, keyboard group, window placement and focus, and software brightness and night light overrides. |
-| Panel | Shared config holds clock, calendar week format, fonts, dock pins and order, tray order and visibility, and Do Not Disturb. NetworkManager, BlueZ, the audio server and the system backlight own their settings. Remembered network secrets use Secret Service. | Popups, previews, calendar browsing, notification history, launch feedback and current media playback. |
+| Panel | Shared config holds clock, calendar week format, fonts, dock pins and order, and tray order and visibility. NetworkManager, BlueZ, the audio server and the system backlight own their settings. Remembered network secrets use Secret Service. | Popups, previews, calendar browsing, launch feedback and current media playback. |
+| Notifications | Shared config holds Do Not Disturb, sound and delivery preferences. | The session daemon owns a bounded history, live actions and toast expiry. |
 | Files | Shared config holds Details or Grid, sorting, hidden files, both zoom levels, and the last successful compression format. Bookmarks use the configured bookmark store. Default apps use system MIME associations. | Sidebar collapse, directory, navigation history, selection, scroll, clipboard, undo, and open menus and dialogs. |
 | Wallpaper and Calibrate | Wallpaper reads image and placement from shared config. Calibrate saves output measurements there. | Image caches and unsaved calibration adjustments. |
 | Screen sharing and global shortcuts | Shared config holds capture policy. Portal grants, remembered shortcut assignments and direct capture answers use private stores. | Picker choices, temporary grants, streams, sharing pause and private mode. |
@@ -358,9 +359,97 @@ panel {
 - The dock keeps minimized windows in its task list. Their menu titles say “minimized,” and the running indicator is hollow when all windows of an app are minimized. Click the app tile or a window title to activate and restore a window. The dock menu's Minimize window action uses `zwlr_foreign_toplevel_handle_v1.set_minimized`. The handle also accepts `unset_minimized` to restore without requesting focus.
 - For dock launches and token-bearing app launches from Files or wm shortcuts, the rounded dock backing pulses between its normal fill and soft accent every 800 ms. The icon eases up by 4 px and settles with a slight overshoot inside the tile. Unpinned apps get a temporary tile. On first window map, the icon returns to rest and the tint fades into the running state. The map is matched by activation or X11 startup ID, with app ID or WM_CLASS as fallback. When no window maps within 10 seconds, the motion stops, the tint fades out, and the temporary tile goes away. The cursor stays standard.
 - When Files runs an AppImage or a dock launch uses a desktop entry with an absolute AppImage executable, the pending tile uses its embedded artwork. A neutral executable icon fills the slot while artwork is loading or unavailable. Artwork is loaded once per cached path on the AppImage worker.
-- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel starts and draws when `org.freedesktop.Notifications` has another owner; notifications stay off until the name frees.
+- Config change (file rename/write completion): panel re-reads and redraws without restarting. wm starts the sibling `panel` executable (else `PATH`) unless `panel = off` or `enabled = no`, passing `--config <path>` when a config file exists. Turning it off stops the child. Editing either block keeps its PID. Exit and retry follow the wallpaper rules. Panel reads history from the selected Stilra notification service and reports history unavailable for an unmanaged daemon.
 - The rail chevron and Super+S open the full Dashboard. Wi-Fi, Ethernet, VPN, Bluetooth, Sound, Brightness, Notifications, Battery and Media open their own popovers beside their highlighted rail sources. Click the same source again or press Escape to close its popover. Rounded popovers grow from the rail edge and source center. Clicking the source during dismissal reverses the motion from its current position. In the Dashboard, Escape first closes the active dropdown. The rail's reserved width stays fixed. Controls track their services as devices appear or leave.
 - Wi-Fi shows signal strength and a security icon for each network. Wi-Fi, VPN, Bluetooth and sound use a tinted row with a leading accent for active choices. Bluetooth device rows place trust actions next to their device and discovery after the device list. Ethernet reports the active connection's network details. Notifications has a Do Not Disturb switch and notification history.
+
+### Notifications
+
+The desktop installs and starts `stilra-notify` separately from Panel. Run
+`stilra-notify [--config FILE]` inside an existing Wayland session to run it
+standalone. The daemon owns `org.freedesktop.Notifications` on the session
+bus. Panel uses its separate history interface, reads an initial snapshot on
+connect, and updates when history changes.
+
+```conf
+notifications {
+    backend = native
+    do-not-disturb = no
+    sound = yes
+    position = top-right
+    margin = 12
+    width = 320
+    visible-count = 3
+    timeout-ms = 5000
+    mute = "org.example.Chat"
+    exclude = "org.example.Telemetry"
+}
+```
+
+Native positions are top or bottom with left, center or right alignment.
+Margin and width are logical pixels. The stack fits the available output
+height and limits visible cards. The daemon reloads a valid file in place.
+Exclusion wins over mute. Identity is the exact case-sensitive
+`desktop-entry` hint without a trailing `.desktop`, falling back to the
+app name. Excluded notifications enter neither the toast stack nor history.
+Mute silences sound while preserving display and history. The Notifications
+block owns DND. An older Panel `do-not-disturb` value is the fallback until
+the new setting exists.
+
+Native cards show app identity, title, wrapped body, artwork, available
+actions and progress when the sender supplies it. Click the card to run a
+default action, or click a labeled action. To use the keyboard, click the
+card surface, Tab to an action and press Enter. Dismiss closes the live
+notification. Mark read removes it from history. Expired entries retain
+their title and body. Their actions cannot run. Transient entries stay out
+of Panel history. Resident notifications stay open after an action until
+dismissed or expired. A zero timeout is sticky. Normal expiry pauses while
+the user interacts with native cards. Native inline reply accepts text
+through the keyboard and sends it to the originating application.
+
+DND hides existing cards, silences new arrivals including critical
+notifications, and keeps eligible arrivals in history. Turning DND off
+displays future arrivals. Screen lock and sharing hide native and managed
+popups and silence delivery while keeping eligible history.
+
+Images use the first usable image-data hint, image path, app icon or legacy
+icon data. Paths must be local, and image files use PNG or JPEG. Theme
+names resolve through the icon theme. The body supports bold and underline
+plus XML text escapes. Markup has no executable behavior. File sounds
+must be local; named sounds use the freedesktop sound theme. Playback uses
+the session audio output and respects its volume and mute. A replacement,
+redraw or history action does not replay sound.
+
+```sh
+notify-send -a 'Stilra example' -i dialog-information 'Photo ready' 'The <b>edited image</b> is ready.'
+notify-send -h string:sound-name:message-new-instant 'New message' 'An eligible arrival plays a sound.'
+notify-send -h boolean:suppress-sound:true 'Silent reminder'
+```
+
+To select managed mako, set `backend = /absolute/path/to/mako`, or
+`backend = mako` when the executable is on the compositor's PATH. Stilra
+starts mako on a private D-Bus connection and forwards eligible
+notifications through that bus. Mako renders the popups using its own
+appearance config. Stilra owns the public name, DND, sound, and Dashboard
+history in both modes. Keep mako's public-bus activation and user service
+disabled when using the managed renderer.
+
+```nix
+programs.stilra.settings.notifications = {
+  backend = "${pkgs.mako}/bin/mako";
+  do-not-disturb = false;
+  sound = true;
+  timeout-ms = 5000;
+  exclude = "org.example.Telemetry";
+  mute = "org.example.Chat";
+};
+```
+
+For an unmanaged daemon, set `notifications = off` (Nix
+`programs.stilra.settings.notifications = false`) and use that daemon's
+usual startup or activation. Panel stays usable. Its common DND and
+history interface requires the Stilra delivery service. Mako's own
+`makoctl history` and modes remain available in an unmanaged session.
 - Sound opens with output mute, volume and a chevron. Open the chevron to see Devices and Applications. Devices shows output and input together with level and mute on the active endpoints. Applications shows each stream's level and mute. Media places its track and transport controls directly on the popover glass. Hover or focus an ellipsized Sound, Media or Sharing name to read it in a tooltip. The tooltip wraps long names within the available space.
 - The full Quick Settings header groups battery charge, aggregate CPU use and physical RAM use as percentages. CPU uses the change in kernel counters and RAM excludes available memory. Entering the tray with the pointer or keyboard takes one baseline sample. On open, the dashboard compares a recent baseline with a new sample or takes two samples at least 50 ms apart. CPU and RAM refresh once a second while a full dashboard is open. An unavailable reading shows a dash. The battery popover shows charge and a remaining time or time to full when UPower supplies an estimate. Otherwise it shows the power state or indicates that a time is unavailable.
 - Do Not Disturb takes effect immediately and is written back after dispatch.
@@ -604,7 +693,7 @@ screenshare {
 - `max-fps`: upper frame rate for every stream. `auto`: no user cap.
 - `resize`: default window stream size mode. `fit`: fixed stream size, content scaled down and letterboxed. `resize`: stream follows the window up to its pool maximum.
 - `stream-size`: default size of output, region and ultrawide streams. `auto`: `half` for sources wider than 3840 buffer px, else `native`. `1080p`: fit inside 1920x1080. Downscaling is a box filter in wm.
-- `hide-notifications`: while any LIVE capture session exists, wm hides surfaces in the `notifications` layer namespace and panel pauses toast display and expiry. After the last session ends, still-open panel toasts return with their remaining display time. Reload applies this setting immediately.
+- `hide-notifications`: while any LIVE capture session exists, wm hides surfaces in the `notifications` layer namespace and the Stilra daemon pauses toast display and expiry. After the last session ends, still-open toasts return with their remaining display time. Reload applies this setting immediately. The session lock also hides notifications and pauses eligible toasts.
 - `remember`: `never` hides the picker's Remember control; persist_mode is always 0.
 - `keepalive`: the portal resends the last buffer after this long without a frame. Default `off`.
 - `exclude [preset] { }`: any number. Exactly one match key: `app-id`, `title` or `layer` (layer-shell namespace); `*` at either end; case-sensitive. Double quotes around the value are dropped and keep a `#` in it from starting a comment. `mode = mask` (default, solid fill) or `blur` (cosmetic frost; `app-id` rules only, else an error). Presets take no match key and only `mode = mask`: `password-managers` (app ids `org.keepassxc.KeePassXC`, `com.bitwarden.desktop`, `Bitwarden`, `1Password`, `org.gnome.World.Secrets`), `notifications` (layer namespace `notifications` and panel toasts). The rule name shown in the picker is the preset name or the match value.

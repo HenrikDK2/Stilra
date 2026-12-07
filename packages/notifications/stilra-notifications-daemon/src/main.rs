@@ -1,0 +1,109 @@
+#![forbid(unsafe_code)]
+
+mod backend;
+mod body;
+mod config;
+mod input;
+mod service;
+mod toast;
+mod view;
+
+use config::Config;
+use service::Service;
+use std::{io, time::Instant};
+use stilra_app::Runtime;
+use stilra_config::WatchedConfig;
+use stilra_sys::event::Signals;
+use view::State;
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn main() {
+    let _logs = stilra_log::init("stilra-notify");
+    stilra_app::command("stilra-notify", run);
+}
+
+fn run() -> Result<()> {
+    let path = Config::path()?;
+    let config = Config::load(path.as_deref())?;
+
+    let service = match Service::new(path.clone(), config) {
+        Ok(service) => service,
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_none() =>
+        {
+            return Ok(());
+        }
+
+        Err(error) => return Err(error.into()),
+    };
+
+    let signals = Signals::new()?;
+    let (mut runtime, globals) = Runtime::connect()?;
+    let queue = runtime.queue();
+    let mut state = State::new(&globals, &queue)?;
+    runtime.roundtrip(&mut state)?;
+    runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
+    let handle = runtime.attach(service, |state: &mut State, ()| {
+        state.changed = true;
+        Ok(())
+    })?;
+    let watch = path
+        .as_deref()
+        .and_then(|path| WatchedConfig::open_writeback(path).ok());
+    runtime.watch_config(
+        watch,
+        |path| Config::load(Some(path)),
+        |state, config| match config {
+            Ok(config) => state.config = Some(config),
+            Err(error) => stilra_log::warn!("config", "notification settings kept: {error}"),
+        },
+    )?;
+
+    runtime.run(&mut state, |state| {
+        let next = handle.command(|service| {
+            if let Some(config) = state.config.take() {
+                service.configure(config)?;
+                state.changed = true;
+            }
+
+            if state.privacy {
+                service.stop_sound();
+            }
+
+            service.server.hold(state.privacy, state.interacting());
+
+            if let Some(command) = state.command.take() {
+                use toast::Command;
+
+                match command {
+                    Command::Dismiss(id) => service.server.dismiss(&mut service.bus, id)?,
+                    Command::Invoke(id, key) => {
+                        service.server.action(&mut service.bus, id, &key, None)?
+                    }
+                    Command::Reply(id, body) => {
+                        service
+                            .server
+                            .action(&mut service.bus, id, "inline-reply", Some(&body))?
+                    }
+                }
+
+                state.changed = true;
+            }
+
+            let now = Instant::now();
+            state.changed |= service.expire(now)?;
+            Ok(service.server.history().deadline().map(|deadline| {
+                stilra_wlclient::monotonic_ns()
+                    .saturating_add(deadline.saturating_duration_since(now).as_nanos() as u64)
+            }))
+        })?;
+        handle.state(|service| state.update(service, &queue))?;
+        Ok(next)
+    })?;
+
+    Ok(())
+}

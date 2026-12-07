@@ -188,6 +188,7 @@ scripts/journey/greeter_cases.py
 scripts/journey/launch_survival.py
 scripts/journey/look_placement.py
 scripts/journey/network_secrets.py
+scripts/journey/notification_cases.py
 scripts/journey/output_variants.py
 scripts/journey/panel_calendar.py
 scripts/journey/panel_cases.py

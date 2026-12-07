@@ -50,8 +50,6 @@ mod services;
 mod sync;
 #[path = "render/text.rs"]
 mod text;
-#[path = "status/toast.rs"]
-mod toast;
 #[path = "rail/tray.rs"]
 mod tray;
 #[path = "rail/widgets.rs"]
@@ -136,7 +134,6 @@ fn run() -> Result<()> {
             state.arm_tooltip(&tooltip)?;
             let drop = state.advance_dock_drop(&mut content, path.as_deref(), monotonic_now_ns);
             state.sync_desktop(&mut content, &icon_worker);
-            state.sync_toasts(&mut content, &handle)?;
             let caret = state.reply_caret_deadline(monotonic_now_ns);
             state.refresh_resources(&resource_view)?;
             state.sync_screens(&mut content, &handle)?;
@@ -145,21 +142,14 @@ fn run() -> Result<()> {
             state.live.changed = false;
 
             let monotonic_deadline_ns = preview.into_iter().chain(drop).chain(caret).min();
-            let save_preferences = config_path.is_some() && config::DoNotDisturb::pending(&content);
-            Ok((
-                monotonic_deadline_ns,
-                content.icons.has_pending() || save_preferences,
-            ))
+            Ok((monotonic_deadline_ns, content.icons.has_pending()))
         },
         |state| {
             let mut content = content.borrow_mut();
-            config::DoNotDisturb::save(config_path, &mut content);
             state.load_icon(&mut content);
             Ok(())
         },
     )?;
-
-    config::DoNotDisturb::save(config_path, &mut content.borrow_mut());
 
     Ok(())
 }

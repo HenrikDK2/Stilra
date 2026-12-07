@@ -24,6 +24,7 @@ stilra-icons = { path = "libs/toolkit/icons" }
 stilra-image = { path = "libs/toolkit/image" }
 stilra-input = { path = "libs/platform/input" }
 stilra-keymap = { path = "libs/platform/keymap" }
+stilra-notifications = { path = "libs/services/notifications" }
 stilra-mpris = { path = "libs/services/mpris" }
 stilra-network = { path = "libs/services/network" }
 stilra-bluetooth = { path = "libs/services/bluetooth" }

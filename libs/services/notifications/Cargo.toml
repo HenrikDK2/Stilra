@@ -1,0 +1,14 @@
+[package]
+name = "stilra-notifications"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+stilra-os.workspace = true
+stilra-dbus.workspace = true
+stilra-image.workspace = true
+stilra-icons.workspace = true
+stilra-sys.workspace = true
+
+[lints]
+workspace = true

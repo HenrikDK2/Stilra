@@ -33,6 +33,7 @@ pub fn apply_saved(
             let args = c.wallpaper.take();
             let wallpaper_off = c.wallpaper_off;
             let panel = c.panel;
+            let notifications = c.notifications;
             let mut search = ExecutableSearch::default();
             let (term, launch) = commands(&c, &mut search);
             s.programs.configure_reload(&term, &launch, &c, &mut search);
@@ -43,6 +44,7 @@ pub fn apply_saved(
             s.show_errors(&[])?;
             starts.configure(s)?;
             s.configure_wallpaper(args, wallpaper_off, path);
+            s.configure_notifications(notifications, path);
             s.configure_panel(panel, path);
             ("ok", "config ok\n")
         }
@@ -292,9 +294,15 @@ impl State {
         }
     }
 
-    /// Starts the panel and the lock watcher unless the config turns them off.
-    /// `WM_TEST_COMPANIONS=off`
-    /// changes only the default, so flows with a `panel` setting still get one.
+    fn configure_notifications(&mut self, setting: Option<bool>, path: Option<&Path>) {
+        let enabled = setting.unwrap_or(!companions_off())
+            && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some();
+        if let Err(error) = self.programs.notifications(enabled.then_some(path)) {
+            stilra_log::warn!("app", "notification daemon failed: {error}");
+        }
+    }
+
+    /// `WM_TEST_COMPANIONS=off` changes the default. An explicit setting still applies.
     pub fn configure_panel(&mut self, setting: Option<bool>, path: Option<&Path>) {
         let enabled = setting.unwrap_or(!companions_off());
 

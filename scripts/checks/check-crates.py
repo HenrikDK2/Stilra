@@ -26,6 +26,7 @@ COMPONENTS = {
     "launcher",
     "lock-screen",
     "on-screen-display",
+    "notifications",
     "panel",
     "polkit-auth",
     "screenshot",

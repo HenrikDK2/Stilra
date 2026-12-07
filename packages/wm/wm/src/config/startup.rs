@@ -92,12 +92,14 @@ pub(crate) struct Companions {
     pub wallpaper: Option<Vec<String>>,
     pub wallpaper_off: bool,
     pub panel: Option<bool>,
+    pub notifications: Option<bool>,
 }
 
 impl Companions {
     pub(crate) fn configure(self, state: &mut State, path: Option<&Path>) {
         if !state.greeter {
             state.configure_wallpaper(self.wallpaper, self.wallpaper_off, path);
+            state.configure_notifications(self.notifications, path);
             state.configure_panel(self.panel, path);
         }
     }
@@ -132,6 +134,7 @@ impl State {
             wallpaper: config.wallpaper,
             wallpaper_off: config.wallpaper_off,
             panel: config.panel,
+            notifications: config.notifications,
         })
     }
 }

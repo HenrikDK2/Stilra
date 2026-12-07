@@ -151,6 +151,10 @@ impl Painter<'_> {
             self.brush(&mut content.text, theme).label_left(
                 if view.control == Control::Volume && options.applications() {
                     "No applications playing audio"
+                } else if view.control == Control::Notifications
+                    && !content.services.media.notifications().available()
+                {
+                    "History unavailable"
                 } else {
                     empty_note(view.control)
                 },

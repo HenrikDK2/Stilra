@@ -1,4 +1,9 @@
-use std::{ffi::OsString, path::PathBuf, process::Child};
+use std::{
+    ffi::OsString,
+    io,
+    path::{Path, PathBuf},
+    process::Child,
+};
 
 use stilra_desktop::Launch;
 use stilra_sys::event::Signals;
@@ -7,6 +12,23 @@ impl super::Programs {
     pub(crate) fn panel_pid(&self) -> Option<u32> {
         self.panel.pid()
     }
+
+    pub fn panel(&mut self, run: Option<Option<&Path>>) -> io::Result<()> {
+        self.panel
+            .configure(config_arguments(run), &self.socket, &self.signals)
+    }
+
+    pub fn notifications(&mut self, run: Option<Option<&Path>>) -> io::Result<()> {
+        self.notifications
+            .configure(config_arguments(run), &self.socket, &self.signals)
+    }
+}
+
+fn config_arguments(run: Option<Option<&Path>>) -> Option<Vec<OsString>> {
+    run.map(|path| match path {
+        Some(path) => vec!["--config".into(), path.into()],
+        None => Vec::new(),
+    })
 }
 
 pub struct Companion {

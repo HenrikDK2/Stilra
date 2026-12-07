@@ -52,6 +52,21 @@ The profile gate checks a clean pair, injected frame regression, mismatched scal
 
 `panel-dashboard` checks that a private StatusNotifier peer appears, receives
 activation and a submenu item click, and disappears on disconnect at scale 1.15.
+
+`notifications` and `notifications-mako` send messages through the real private
+session bus and inspect compositor frames. They check that expiry closes the
+popup and retains its history, DND hides a visible popup and coalesces missed
+messages, Panel reconnects to history, and notify-send displays again after
+DND with no replay. With Panel stopped, they exercise native hover, press,
+drag-off cancellation and keyboard activation, and click a real mako toast.
+Both cases check action and close signals and record playback and DND silence
+through a private PulseAudio sink. They reload an exclusion and check that
+replacing a message from that app removes it while another app stays visible
+in history.
+
+`notification-actions` repeats native button hover, press, drag-off cancellation
+and keyboard activation at 1× and 2× and checks the standard bus signals.
+
 Toolkit font discovery in the private session sees Inter alone. The workspace
 pills show their digits in both active and empty states, including after
 clicking either digit.
@@ -433,6 +448,8 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `panel/media` | panel-dashboard |
 | `panel/network` | panel-dashboard |
 | `panel/notifications` | panel-dashboard |
+| `bin/stilra-notify` | notifications |
+| Managed mako shares DND, notification expiry and history with Panel | notifications-mako |
 | `panel/running-indicator` | panel-dashboard |
 | `panel/share-indicator` | panel-dashboard |
 | `panel/tray` | panel-dashboard |

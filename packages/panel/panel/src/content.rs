@@ -56,7 +56,6 @@ impl Content {
     pub(crate) fn new(config: config::Config, timer: &MinuteClock) -> Result<Self> {
         let mut services = services::Services::new()?;
         services.set_tray(config.tray);
-        services.media.set_dnd(config.do_not_disturb.enabled());
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),

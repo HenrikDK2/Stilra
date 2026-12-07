@@ -45,8 +45,6 @@ pub(crate) struct State {
     pub(crate) text_clipboard: Option<stilra_app::text_field::Clipboard>,
     pub(crate) dock_drop: Option<crate::dock_drop::DockDrop>,
     pub(crate) field_text: Option<stilra_ui::Text>,
-    pub(crate) notifications_held: bool,
-    pub(crate) toast: crate::toast::Toasts,
     seat_name: Option<u32>,
 }
 
@@ -90,8 +88,6 @@ impl State {
             text_clipboard: None,
             dock_drop: None,
             field_text: None,
-            notifications_held: false,
-            toast: crate::toast::Toasts::new(globals.bind(queue, 4)?),
             seat_name: None,
         };
 
@@ -187,14 +183,6 @@ impl LayerHandler for State {
     type Key = u32;
 
     fn layer_configure(&mut self, id: u32, size: Size) {
-        if id == crate::toast::LAYER_KEY {
-            if let Some(view) = &mut self.toast.view {
-                view.configure(size);
-            }
-
-            return;
-        }
-
         let Some(layer) = self.screens.layer(id) else {
             return;
         };
@@ -218,11 +206,7 @@ impl LayerHandler for State {
     }
 
     fn layer_closed(&mut self, id: u32) {
-        if id == crate::toast::LAYER_KEY {
-            self.toast.view = None;
-        } else {
-            self.remove_view(id);
-        }
+        self.remove_view(id);
     }
 }
 

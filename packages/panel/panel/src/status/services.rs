@@ -6,12 +6,10 @@ use std::{
     cell::RefCell,
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd},
-    time::Instant,
 };
 
 use stilra_app::{EventService, Interest};
 use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
-use stilra_sys::event::Timer;
 
 #[path = "services/actions.rs"]
 mod actions;
@@ -54,7 +52,6 @@ impl crate::State {
         }
 
         if changed {
-            services.toast_dirty = true;
             self.update_status(services);
         }
     }
@@ -62,7 +59,6 @@ impl crate::State {
 
 const SYSTEM: u32 = 0;
 const MEDIA: u32 = 1;
-const EXPIRY: u32 = 2;
 const TRAY: u32 = 3;
 
 /// Color settings last reported by wm. Absent values mean the protocol lacks the control.
@@ -79,9 +75,6 @@ pub struct Services {
     pub(crate) media: Media,
     pub(crate) tray: Option<stilra_tray::Tray>,
     pub(crate) color: Color,
-    expiry: Timer,
-    deadline: Option<Instant>,
-    pub(crate) toast_dirty: bool,
     system_changes: Vec<panel_system::Change>,
 }
 
@@ -206,9 +199,6 @@ impl Services {
             media: Media::new(),
             tray: None,
             color: Color::default(),
-            expiry: Timer::new()?,
-            deadline: None,
-            toast_dirty: false,
             system_changes: Vec::with_capacity(4),
         })
     }
@@ -244,44 +234,13 @@ impl Services {
             return Ok(false);
         }
 
-        let changes = if token == EXPIRY {
-            self.expiry.consume()?;
-            self.media.expire(Instant::now()).unwrap_or_default()
-        } else {
-            let fd = self
-                .media
-                .fds()
-                .find(|source| (source.key << 2) | MEDIA == token)
-                .map(|source| source.fd.as_raw_fd());
-            fd.map_or_else(Vec::new, |fd| self.media.dispatch(fd))
-        };
-        self.toast_dirty |= changes.contains(&panel_media::Change::Notifications);
-        self.arm_expiry()?;
+        let fd = self
+            .media
+            .fds()
+            .find(|source| (source.key << 2) | MEDIA == token)
+            .map(|source| source.fd.as_raw_fd());
 
-        Ok(!changes.is_empty())
-    }
-
-    pub(crate) fn hold_toasts(&mut self, held: bool) -> io::Result<()> {
-        self.media.hold_toasts(held, Instant::now());
-        self.toast_dirty = true;
-
-        self.arm_expiry()
-    }
-
-    fn arm_expiry(&mut self) -> io::Result<()> {
-        let deadline = self.media.notifications().deadline();
-
-        if deadline != self.deadline {
-            let delay = deadline.map_or(0, |time| {
-                time.saturating_duration_since(Instant::now())
-                    .as_nanos()
-                    .max(1) as u64
-            });
-            self.expiry.set(delay)?;
-            self.deadline = deadline;
-        }
-
-        Ok(())
+        Ok(fd.is_some_and(|fd| !self.media.dispatch(fd).is_empty()))
     }
 }
 
@@ -317,8 +276,6 @@ impl EventService for ServiceEvents<'_> {
                 },
             );
         }
-
-        visit(EXPIRY, services.expiry.as_fd(), Interest::READ);
 
         if let Some(tray) = &services.tray {
             visit(

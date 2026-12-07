@@ -167,6 +167,7 @@ pub struct Config {
     pub click_to_focus: bool,
     /// `None`: no `panel` setting, so the panel starts when its binary exists.
     pub panel: Option<bool>,
+    pub notifications: Option<bool>,
     /// `None`: no `wallpaper` block, so the wallpaper starts with its defaults.
     pub wallpaper: Option<Vec<String>>,
     /// `wallpaper = off`.

@@ -260,7 +260,8 @@ def panel_interactions(desktop, audio):
             )
             assert_frost(frame, backdrop, area, limit=9)
 
-        wallpaper_pixel(desktop)
+        # Clear the frost fixture. A wider sticky toast covers the usual edge probe.
+        desktop.region((900, 30, 1, 1), lambda crop: crop.pixel(0, 0) == WALLPAPER)
         open_tray_section(desktop, 22, 140)
         desktop.key("Tab", "Tab", "Return")
 

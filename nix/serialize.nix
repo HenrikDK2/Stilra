@@ -9,7 +9,7 @@ let
   special = value: builtins.isAttrs value && (value ? _quote || value ? _words);
   boolean = parent: name: value:
     let
-      onOff = (parent == "" && builtins.elem name [ "panel" "wallpaper" "animations" "allow-tearing" "bell-flash" ])
+      onOff = (parent == "" && builtins.elem name [ "panel" "notifications" "wallpaper" "animations" "allow-tearing" "bell-flash" ])
         || name == "vrr"
         || (parent == "screenshare" && name == "keepalive")
         || (parent == "idle" && builtins.elem name [ "dim" "lock" "screen-off" "suspend" ]);

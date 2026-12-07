@@ -21,6 +21,9 @@ EXACT_WALLPAPER_CASES = {
     "lock",
     "osd-power",
     "panel-dashboard",
+    "notification-actions",
+    "notifications",
+    "notifications-mako",
     "polkit",
     "portal",
     "reload",
@@ -49,6 +52,7 @@ def reject_foreign_activation(root, binaries, env):
         '<policy context="default"><allow send_destination="*"/><allow receive_sender="*"/>'
         '<allow own="*"/></policy></busconfig>'
     )
+
     state = foreign / "state"
     foreign_env = env | {
         "XDG_CURRENT_DESKTOP": "KDE",
@@ -269,6 +273,16 @@ def environment(
         f"terminal = alacritty\noutput {{\n scale = {scale}\n}}\npanel {{\n dock = files\n}}\n"
         f"wallpaper {{\n path = {image}\n mode = fill\n interval = 1h\n}}\n"
     )
+
+    if "notifications-mako" in cases:
+        with config.open("a") as notification_config:
+            notification_config.write("\nnotifications {\n backend = mako\n}\n")
+
+        env["JOURNEY_NOTIFICATION_RENDERER"] = "mako"
+
+    if {"notifications", "notifications-mako"}.intersection(cases):
+        env["PULSE_SERVER"] = f"unix:{root}/pulse-notifications"
+
     alacritty = config.parents[1] / "alacritty"
     alacritty.mkdir()
     (alacritty / "alacritty.toml").write_text("[window]\nopacity = 0.7\nblur = true\n")

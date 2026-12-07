@@ -312,8 +312,9 @@ impl<'a> Parser<'a> {
                 Ok(on) => self.config.wallpaper_off = !on,
                 Err(problem) => self.errors.push(problem),
             },
-            "panel" => match value.flag("a panel setting", "on", "off") {
-                Ok(on) => self.config.panel = Some(on),
+            "panel" | "notifications" => match value.flag("a component setting", "on", "off") {
+                Ok(on) if key.text == "panel" => self.config.panel = Some(on),
+                Ok(on) => self.config.notifications = Some(on),
                 Err(problem) => self.errors.push(problem),
             },
             "terminal" => self.config.terminal = Some(value.text.into()),

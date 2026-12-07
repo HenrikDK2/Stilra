@@ -29,7 +29,7 @@ in {
         description = "Nominal cursor size in pixels before output scaling.";
       };
     };
-    components = lib.genAttrs [ "panel" "files" "wallpaper" "osd" "polkit" "lock" "portal" "screenshot" "image-viewer" "stilra-seek" ]
+    components = lib.genAttrs [ "panel" "notifications" "files" "wallpaper" "osd" "polkit" "lock" "portal" "screenshot" "image-viewer" "stilra-seek" ]
       (name: mkOption {
         type = types.bool;
         default = true;
@@ -74,6 +74,18 @@ in {
           dock = optional (types.either types.str (types.listOf types.str)) "Ordered dock desktop file IDs.";
           icon-theme = text "Freedesktop icon theme name.";
         })) "Panel settings or a top-level panel switch.";
+        notifications = optional (types.either (types.either types.bool (enum [ "on" "off" "@default" ])) (block {
+          backend = optional (types.either types.path types.str) "Native renderer or an absolute path to mako.";
+          do-not-disturb = optional types.bool "Silence notifications and retain missed entries.";
+          sound = optional types.bool "Play eligible notification sounds.";
+          position = optional (enum [ "top-left" "top-center" "top-right" "bottom-left" "bottom-center" "bottom-right" ]) "Native toast anchor.";
+          width = optional (types.ints.between 160 640) "Native toast width in logical pixels.";
+          margin = optional (types.ints.between 0 96) "Native toast margin in logical pixels.";
+          visible-count = optional (types.ints.between 1 6) "Maximum native toast cards.";
+          timeout-ms = optional (types.ints.between 0 3600000) "Default notification lifetime in milliseconds.";
+          exclude = text "Comma-separated desktop entries to suppress completely.";
+          mute = text "Comma-separated desktop entries to display silently.";
+        })) "Notification settings or a top-level daemon switch.";
         wallpaper = optional (types.either (types.either types.bool (enum [ "on" "off" ])) (block {
           color = optional (types.strMatching "#[0-9a-fA-F]{6}") "Wallpaper background color.";
           path = optional (types.either types.path types.str) "Wallpaper image or directory.";

@@ -47,6 +47,7 @@ pub struct Programs {
     polkit: polkit::Agent,
     wallpaper: Companion,
     panel: Companion,
+    notifications: Companion,
     lock: Companion,
     pub signals: Signals,
     display: Option<(String, PathBuf)>,
@@ -77,6 +78,7 @@ impl Programs {
             polkit: polkit::Agent::default(),
             wallpaper: Companion::new("wallpaper"),
             panel: Companion::new("panel"),
+            notifications: Companion::new("stilra-notify"),
             lock: Companion::new("lock"),
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
@@ -320,19 +322,7 @@ impl Programs {
         self.lock.running()
     }
 
-    /// `None` stops the panel; `Some(path)` runs it, with `--config` when a file exists.
-    pub fn panel(&mut self, run: Option<Option<&std::path::Path>>) -> std::io::Result<()> {
-        self.panel.configure(
-            run.map(|path| match path {
-                Some(p) => vec!["--config".into(), p.into()],
-                None => Vec::new(),
-            }),
-            &self.socket,
-            &self.signals,
-        )
-    }
-
-    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 3] {
+    pub fn reap(&mut self) -> [(&'static str, std::io::Result<()>); 4] {
         self.polkit.reap(&self.socket, &self.signals);
         self.children.reap();
 
@@ -342,6 +332,10 @@ impl Programs {
                 self.wallpaper.reap(&self.socket, &self.signals),
             ),
             ("Panel", self.panel.reap(&self.socket, &self.signals)),
+            (
+                "Notifications",
+                self.notifications.reap(&self.socket, &self.signals),
+            ),
             ("Lock", self.lock.reap(&self.socket, &self.signals)),
         ]
     }

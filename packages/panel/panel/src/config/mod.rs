@@ -33,14 +33,6 @@ impl crate::State {
             content.services.set_tray(next.tray);
         }
 
-        if next.do_not_disturb != content.config.do_not_disturb {
-            content
-                .services
-                .media
-                .set_dnd(next.do_not_disturb.enabled());
-        }
-
-        content.services.toast_dirty = true;
         content.config = next;
     }
 }
@@ -90,7 +82,6 @@ pub struct Config {
     pub dock_motion: DockMotion,
     pub icon_theme: String,
     pub tray: bool,
-    pub do_not_disturb: DoNotDisturb,
     pub tray_hidden: Vec<String>,
     pub tray_order: Vec<String>,
     pub font: String,
@@ -111,41 +102,6 @@ impl DockMotion {
         match self {
             Self::Animate => motion.sample(now),
             Self::Immediate => u64::MAX,
-        }
-    }
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum DoNotDisturb {
-    Off,
-    On,
-}
-
-impl DoNotDisturb {
-    pub fn enabled(self) -> bool {
-        self == Self::On
-    }
-
-    pub fn pending(content: &crate::Content) -> bool {
-        content.services.media.notifications().dnd() != content.config.do_not_disturb.enabled()
-    }
-
-    pub fn save(path: Option<&Path>, content: &mut crate::Content) {
-        if let Some(path) = path
-            && Self::pending(content)
-        {
-            let (value, setting) = if content.services.media.notifications().dnd() {
-                ("yes", Self::On)
-            } else {
-                ("no", Self::Off)
-            };
-            let result = stilra_config::edit_file(path, "panel", &[("do-not-disturb", value)]);
-
-            if let Err(error) = result {
-                stilra_log::warn!("config", "panel: could not save Do Not Disturb: {error}");
-            }
-
-            content.config.do_not_disturb = setting;
         }
     }
 }
@@ -183,7 +139,6 @@ fn parse(source: &str) -> Config {
         },
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         tray: true,
-        do_not_disturb: DoNotDisturb::Off,
         tray_hidden: Vec::new(),
         tray_order: Vec::new(),
         font: DEFAULT_FONT.into(),
@@ -219,6 +174,13 @@ fn parse(source: &str) -> Config {
             continue;
         }
 
+        if text
+            .split_once('=')
+            .is_some_and(|(key, _)| key.trim() == "do-not-disturb")
+        {
+            continue;
+        }
+
         let warn = || {
             stilra_log::warn!(
                 "config",
@@ -245,8 +207,6 @@ fn parse(source: &str) -> Config {
             ("enabled", "yes" | "no" | "@default") => {}
             ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
             ("tray", "yes" | "no") => config.tray = v == "yes",
-            ("do-not-disturb", "no") => config.do_not_disturb = DoNotDisturb::Off,
-            ("do-not-disturb", "yes") => config.do_not_disturb = DoNotDisturb::On,
             ("tray-hidden", v) => config.tray_hidden = tray_ids(v),
             ("tray-order", v) => config.tray_order = tray_ids(v),
             ("dock", "@default") => config.dock = None,

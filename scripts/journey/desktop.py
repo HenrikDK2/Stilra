@@ -26,6 +26,7 @@ import files_cases
 import file_chooser
 import files_picker
 import greeter_cases
+import notification_cases
 import panel_cases
 import polkit_cases
 from profile_case import terminal_profile
@@ -162,6 +163,14 @@ def public_file_chooser(desktop):
 
 def panel_dashboard(desktop):
     panel_cases.desktop_panel(desktop)
+
+
+def notifications(desktop):
+    notification_cases.exercise(desktop)
+
+
+def notification_actions(desktop):
+    notification_cases.actions_at_integer_scales(desktop)
 
 
 def portal(desktop):
@@ -346,6 +355,9 @@ CASES = {
     "webrtc-share": webrtc_share,
     "portal": portal,
     "panel-dashboard": panel_dashboard,
+    "notifications": notifications,
+    "notification-actions": notification_actions,
+    "notifications-mako": notifications,
     "osd-power": power_menu,
     "launcher": launcher,
     "calibrate": calibrate,

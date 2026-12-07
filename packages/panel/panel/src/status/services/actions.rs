@@ -107,14 +107,13 @@ impl Services {
         }
     }
 
-    /// Marks every open notification read.
+    /// Marks every history entry read.
     pub(super) fn clear_notifications(&mut self) -> io::Result<()> {
         let open: Vec<u32> = self
             .media
             .notifications()
             .history()
             .iter()
-            .filter(|entry| entry.open)
             .map(|entry| entry.id)
             .collect();
 

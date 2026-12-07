@@ -173,6 +173,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-mpris",
+ "stilra-notifications",
  "stilra-os",
  "stilra-pulse",
  "stilra-sys",
@@ -448,6 +449,35 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-sys",
+]
+
+[[package]]
+name = "stilra-notifications"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-icons",
+ "stilra-image",
+ "stilra-os",
+ "stilra-sys",
+]
+
+[[package]]
+name = "stilra-notifications-daemon"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop",
+ "stilra-keymap",
+ "stilra-log",
+ "stilra-notifications",
+ "stilra-panel-protocol",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
 ]
 
 [[package]]

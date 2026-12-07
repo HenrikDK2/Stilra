@@ -1,0 +1,25 @@
+[package]
+name = "stilra-notifications-daemon"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "stilra-notify"
+path = "src/main.rs"
+
+[dependencies]
+stilra-app = { workspace = true, features = ["ui", "config"] }
+stilra-config = { workspace = true, features = ["watch"] }
+stilra-dbus.workspace = true
+stilra-desktop.workspace = true
+stilra-keymap.workspace = true
+stilra-log.workspace = true
+stilra-notifications.workspace = true
+stilra-panel-protocol.workspace = true
+stilra-sys.workspace = true
+stilra-ui.workspace = true
+stilra-wlclient.workspace = true
+wayland-client = "0.31"
+
+[lints]
+workspace = true

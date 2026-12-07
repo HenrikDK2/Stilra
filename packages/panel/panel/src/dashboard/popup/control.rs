@@ -129,12 +129,16 @@ impl Control {
             Self::Brightness => ("Brightness", "Backlight"),
             Self::Notifications => (
                 "Notifications",
-                media
-                    .notifications()
-                    .history()
-                    .iter()
-                    .find(|entry| entry.open)
-                    .map_or("No notifications", |entry| entry.summary.as_str()),
+                media.notifications().history().front().map_or_else(
+                    || {
+                        if media.notifications().available() {
+                            "No notifications"
+                        } else {
+                            "History unavailable"
+                        }
+                    },
+                    |entry| entry.summary.as_str(),
+                ),
             ),
             Self::Battery => (
                 "Battery",
