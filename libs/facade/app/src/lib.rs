@@ -20,6 +20,8 @@ mod drag_icon;
 mod frost;
 #[cfg(feature = "ui")]
 pub use frost::{Frost, FrostRegion};
+#[cfg(feature = "image-view")]
+pub mod image_view;
 pub mod keymap;
 mod lane;
 pub mod priority_lanes;

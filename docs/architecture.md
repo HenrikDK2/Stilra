@@ -68,6 +68,8 @@ packages/<component>/<crate>/
                      PAM owns unlock authentication and account validation
   screenshot/
     screenshot/      bin `screenshot`: standalone still capture and annotation client
+  image-viewer/
+    image-viewer/    bin `image-viewer`: standalone still image viewing and Files picker client
   file-manager/
     files/           bin `files`: standalone file manager, native selection windows and activatable FileChooser backend
       src/app/input/details.rs  Details heading clicks, divider grabs and resize damage
@@ -181,6 +183,7 @@ libs/                shared libraries
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources and playback streams; source_mute confirms default-source toggles after write acknowledgement
   facade/
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery and the screenshot editor
+      src/image_view.rs  shared standalone and embedded viewer state, decode worker and transitions
       src/profiling.rs  component milestones, worker request keys and toolkit owner counters
       src/drag_icon.rs  Wayland drag icon surface and repaint
       src/overlay.rs   Shared layer menu and window dialog presentation

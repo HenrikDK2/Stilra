@@ -20,6 +20,7 @@ from files_drag_trash import (
     click,
     confirm_frame,
     drag_files,
+    open_path,
     seed_trash,
     trash_button,
     trash_cases,
@@ -41,10 +42,11 @@ from files_grid_caption import inspect_caption
 from files_launch import (
     file_window,
     install_mime_apps,
-    verify_default,
     install_run_app,
     keep_run_app,
     run_files,
+    verify_default,
+    verify_image_viewer,
 )
 from files_properties import inspect_properties
 from files_removable import capture_removable
@@ -309,6 +311,9 @@ def files(desktop):
         inspect_views(desktop, trace)
         config.write_text(stable_options)
         trace(b"files-config-reloaded")
+        open_path(desktop, folder, listed)
+        verify_image_viewer(desktop, trace)
+        open_path(desktop, desktop.home, listed)
         inspect_properties(desktop, target, sample, listed, trace, open_row)
         inspect_folder_sizes(desktop, listed, config, stable_options + theme, trace)
         install_mime_apps(desktop)

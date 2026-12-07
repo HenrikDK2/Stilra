@@ -109,15 +109,47 @@ def cross_device_move(desktop, folder, listed, trace):
         nested.chmod(0o700)
 
 
+def double_click(desktop):
+    desktop.pointer(
+        "move 600 113",
+        "button left down",
+        "button left up",
+        "button left down",
+        "button left up",
+    )
+
+
+def verify_image_viewer(desktop, trace):
+    assert not (Path(desktop.env["XDG_CONFIG_HOME"]) / "mimeapps.list").exists()
+    trace(b"files-presented")
+
+    def center(frame):
+        return frame.pixel(frame.width // 2, frame.height // 2)
+
+    color = (235, 21, 161)
+    start = center(desktop.until_frame(lambda frame: center(frame) != color))
+
+    for action, trigger in (
+        ("Double-click", lambda: double_click(desktop)),
+        ("Enter", lambda: desktop.key("Home", "Return")),
+    ):
+        desktop.step(f"open an image with {action} and dismiss the embedded viewer")
+
+        with deadline("Files did not show the image in the viewer"):
+            trigger()
+            trace(b"files-viewer-image-ready")
+
+            desktop.until_frame(lambda frame: center(frame) == color)
+
+        with deadline("Files did not return to the listing"):
+            desktop.until_frame(
+                lambda frame: center(frame) == start,
+                trigger=lambda: desktop.key("Escape"),
+            )
+            trace(b"files-viewer-closed")
+
+
 def verify_default(desktop, image, trace):
-    def double_click():
-        desktop.pointer(
-            "move 600 113",
-            "button left down",
-            "button left up",
-            "button left down",
-            "button left up",
-        )
 
     def present_popup(trigger, sample, label, *, preview=None):
         # Configure can arrive before the popup commits a buffer and accepts pointer input.
@@ -139,7 +171,7 @@ def verify_default(desktop, image, trace):
     marker = desktop.home / ".open"
 
     for action, trigger in (
-        ("double-click the file", double_click),
+        ("double-click the file", lambda: double_click(desktop)),
         ("press Enter on the file", lambda: desktop.key("Home", "Return")),
         ("click Open in the context menu", first_row),
     ):

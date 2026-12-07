@@ -313,9 +313,13 @@ impl Canvas<'_> {
         source_height: usize,
         destination: Rect,
     ) {
-        self.blit_sampled(source, source_width, source_height, destination, |pixel| {
-            Color::from_rgba(pixel.rotate_left(8)).0
-        });
+        self.blit_sampled(
+            source,
+            (source_width, source_height),
+            destination,
+            255,
+            |pixel| Color::from_rgba(pixel.rotate_left(8)).0,
+        );
     }
 
     /// Bilinear source-over from tightly packed premultiplied ARGB.
@@ -325,15 +329,26 @@ impl Canvas<'_> {
         (width, height): (usize, usize),
         destination: Rect,
     ) {
-        self.blit_sampled(source, width, height, destination, |pixel| pixel);
+        self.blit_premultiplied_opacity(source, (width, height), destination, 255);
+    }
+
+    /// Bilinear source-over with uniform opacity applied to premultiplied pixels.
+    pub fn blit_premultiplied_opacity(
+        &mut self,
+        source: &[u32],
+        (width, height): (usize, usize),
+        destination: Rect,
+        opacity: u8,
+    ) {
+        self.blit_sampled(source, (width, height), destination, opacity, |pixel| pixel);
     }
 
     fn blit_sampled(
         &mut self,
         source: &[u32],
-        source_width: usize,
-        source_height: usize,
+        (source_width, source_height): (usize, usize),
         destination: Rect,
+        opacity: u8,
         premultiply: impl Fn(u32) -> u32,
     ) {
         if source_width == 0 || source_height == 0 {
@@ -359,7 +374,7 @@ impl Canvas<'_> {
 
                 let pixel = bilinear(&colors, column.far_weight, row.far_weight);
                 let index = self.pixel_index(x, y);
-                Color(pixel).over(&mut self.pixels[index], 255);
+                Color(pixel).over(&mut self.pixels[index], opacity);
             }
         }
     }

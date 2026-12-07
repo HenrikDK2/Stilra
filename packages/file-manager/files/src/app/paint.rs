@@ -55,8 +55,7 @@ impl App {
         let count = self.list.entries.visible().len();
         let query = self.filter.query.as_ref();
 
-        let translucent = self.settings.translucent;
-        let background = Brush::solid_window_color(theme, translucent);
+        let background = Brush::solid_window_color(theme, self.settings.translucent);
         let drop_highlight = self.drop_highlight();
         let body_drop = drop_highlight.filter(|area| !layout.path.contains(area.x, area.y));
         let picker_enabled = self.picker_enabled();
@@ -100,7 +99,7 @@ impl App {
             (&window.frost, &mut window.frost_region),
             |brush| {
                 let clip = brush.painter.clip();
-                brush.window_background(layout.full, translucent);
+                brush.window_background(layout.full, self.settings.translucent);
 
                 if layout.header.intersects(clip) {
                     paint_header(brush, layout, header, view_tints, view_toggle, start);
@@ -145,6 +144,8 @@ impl App {
                 if let Some(picker) = &mut self.picker {
                     picker.paint_modal(brush, layout.full, &picker_tint);
                 }
+
+                super::viewer::paint(self.viewer.as_ref(), brush, layout.full);
             },
         )?;
 
@@ -223,6 +224,7 @@ impl App {
             && !self.navigation.inflight_metadata
             && !self.ops.overlays_list()
             && !self.flash.open()
+            && !self.viewer_open()
     }
 
     fn painted(&mut self, start: u64, count: usize) {

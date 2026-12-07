@@ -240,6 +240,7 @@ renderers must suppress the stripe energy inside each surface.
 | `action/WorkspaceOverview` | windows |
 | `action/WorkspaceMode` | windows |
 | `bin/files` | files-trash |
+| `bin/image-viewer` | launcher |
 | `bin/lock` | lock |
 | `bin/osd` | osd-power |
 | `bin/panel` | panel-dashboard |
@@ -348,6 +349,8 @@ renderers must suppress the stripe energy inside each surface.
 | `files/menu` | files-trash |
 | `files/menu-style-and-adjacent-submenu` | files-trash |
 | `files/open-with` | files-trash |
+| Image Viewer embedded by double-click and Enter with clean MIME settings, Escape restores the listing, and explicit MIME defaults launch their application | files-trash |
+| Find Image Viewer in Seek and select an image in native Files to open a standalone window | launcher |
 | Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
 | `files/open-default-and-change-default` including chooser search, app row hover and the Set as default switch | files-trash |

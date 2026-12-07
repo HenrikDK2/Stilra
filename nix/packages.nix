@@ -160,6 +160,15 @@ let
 
   screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
 
+  image-viewer = component {
+    pname = "image-viewer";
+    crates = [ "image-viewer" ];
+    postInstall = ''
+      install -Dm644 packages/image-viewer/image-viewer/data/image-viewer.desktop \
+        "$out/share/applications/image-viewer.desktop"
+    '';
+  };
+
   stilra-seek = component {
     pname = "stilra-seek";
     crates = [ "stilra-seek" ];
@@ -182,7 +191,7 @@ let
       --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
   '';
 
-  components = { inherit wm panel lock osd files greeter polkit screenshot stilra-profile; };
+  components = { inherit wm panel lock osd files greeter polkit screenshot image-viewer stilra-profile; };
   desktop = pkgs.lib.makeOverridable ({ enableSeek ? true }: pkgs.symlinkJoin {
     name = "desktop-${version}";
     paths = builtins.attrValues components ++ pkgs.lib.optional enableSeek stilra-seek;

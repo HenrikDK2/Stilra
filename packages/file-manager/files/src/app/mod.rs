@@ -18,6 +18,7 @@ mod properties;
 mod services;
 mod sidebar;
 mod theme;
+mod viewer;
 mod viewport;
 mod window;
 
@@ -39,6 +40,7 @@ use self::{
 
 struct App {
     picker: Option<picker::Picker>,
+    viewer: Option<viewer::Embedded>,
     window: Window,
     seat: stilra_app::wl::Seat<window::Role>,
     settings: Settings,

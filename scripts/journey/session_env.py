@@ -281,6 +281,11 @@ def environment(
         Path(__file__).resolve().parents[2] / "packages/file-manager/files/data/files.desktop",
         entries,
     )
+    shutil.copy(
+        Path(__file__).resolve().parents[2]
+        / "packages/image-viewer/image-viewer/data/image-viewer.desktop",
+        entries,
+    )
     mesa = Path(os.environ["WM_APPS_MESA"])
     env["__EGL_VENDOR_LIBRARY_FILENAMES"] = str(mesa / "share/glvnd/egl_vendor.d/50_mesa.json")
     env["LIBGL_DRIVERS_PATH"] = str(mesa / "lib/dri")

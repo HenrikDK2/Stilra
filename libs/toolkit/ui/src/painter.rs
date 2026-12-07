@@ -33,6 +33,7 @@ pub struct Painter<'a> {
 
 mod gauge;
 mod image;
+pub use image::image_bounds;
 mod stacked;
 mod text;
 

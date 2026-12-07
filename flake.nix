@@ -15,7 +15,7 @@
         inherit system;
         config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [
           "stilra-profile" "stilra-seek"
-          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot"
+          "wm" "wallpaper" "wm-portal" "panel" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer"
         ];
       };
       packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
@@ -41,6 +41,7 @@
       # wm finds panel on PATH; wallpaper and wm-portal sit next to it.
       nested = pkgs.writeShellScriptBin "stilra-nested" ''
         export PATH=${desktop}/bin:${pkgs.dbus}/bin:$PATH
+        export XDG_DATA_DIRS="${desktop}/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
         exec ${pkgs.python3}/bin/python3 ${./scripts/dev/desktop} --wm ${desktop}/bin/wm "$@"
       '';
     in {

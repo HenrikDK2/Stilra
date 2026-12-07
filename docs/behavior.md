@@ -468,6 +468,11 @@ Files writes changes to the view, sort direction and column, hidden files, and b
 | `files-thumbnails-flushed` | loader finished the cache flush |
 | `files-idle timers=<armed>` | main loop blocks |
 
+### Image Viewer
+
+- With Image Viewer installed and discoverable, double-click or Enter opens a supported image in an embedded viewer if the image has no configured MIME default and Image Viewer is associated with its MIME type. An explicit default still opens its application. Escape closes the viewer and returns to the same selection and scroll position.
+- Search for Image Viewer in Seek to launch it. With Files installed, the standalone viewer starts with its single-file picker filtered to supported images. Open an image by path to use the standalone viewer without Files. Arrow keys and scrolling browse supported neighbors in directory order, using the current Files view order when embedded.
+
 ## Backends
 
 - `--backend headless [--size WxH]`: renders to memory; input via `zwp_virtual_keyboard_v1`. Used by agents, tests, benchmarks.

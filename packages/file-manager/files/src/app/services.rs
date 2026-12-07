@@ -81,10 +81,17 @@ pub(super) fn window(
         request.picker.as_ref().map(|picker| picker.mode),
     );
     let picker = request.picker.take().map(super::picker::Picker::new);
+
+    let viewer = if picker.is_none() {
+        super::viewer::Embedded::attach(&mut runtime)?
+    } else {
+        None
+    };
     let config_watch = WatchedConfig::open(config).ok();
     let mut mounts = File::open("/proc/self/mountinfo")?;
     let mut app = App {
         picker,
+        viewer,
         window,
         view_toggle: settings.grid.view_toggle(),
         settings,
@@ -200,6 +207,7 @@ impl App {
         self.paint_menus()?;
         self.paint_drag()?;
         self.paint_properties()?;
+        self.advance_viewer(now);
 
         if (self.window.first_frame >= window::FirstFrame::Submitted
             || (!self.services.places_pending && !self.services.text_pending))

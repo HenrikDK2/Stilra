@@ -233,6 +233,12 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, role: Role, event: PointerEvent) {
+        if matches!(role, Role::Main)
+            && self.viewer_input(stilra_app::overlay::Input::Pointer(event))
+        {
+            return;
+        }
+
         match role {
             Role::Main => self.pointer(event),
             Role::Menu(token) => self.popup_pointer(token, event),
@@ -243,7 +249,7 @@ impl SeatHandler for App {
     fn key_event(&mut self, role: Role, event: KeyEvent) {
         if let Role::Properties(id) = role {
             self.properties_key(id, event);
-        } else {
+        } else if !self.viewer_input(stilra_app::overlay::Input::Key(event)) {
             self.key(event);
         }
     }

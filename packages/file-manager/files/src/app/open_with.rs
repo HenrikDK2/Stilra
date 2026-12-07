@@ -174,7 +174,10 @@ impl App {
                 self.launch_file(app, &path);
             } else if matches!(intent, ApplicationIntent::OpenArchive) {
                 self.begin_extract(path, ExtractDestination::Here);
-            } else {
+            } else if !matches!(intent, ApplicationIntent::Open)
+                || !choices.handlers.iter().any(|app| app.id == "image-viewer")
+                || !self.show_viewer(&path)
+            {
                 self.show_application_chooser(path, Arc::new(choices));
             }
         } else if self

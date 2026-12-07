@@ -38,7 +38,7 @@ pub mod widgets;
 pub use damage::Damage;
 pub use grid::ViewportGrid;
 pub use look::Look;
-pub use painter::{Painter, wash};
+pub use painter::{Painter, image_bounds, wash};
 pub use rect::Rect;
 pub use shadow::BoxShadow;
 pub use shapes::Shapes;

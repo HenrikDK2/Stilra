@@ -1,0 +1,14 @@
+[package]
+name = "image-viewer"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-app = { workspace = true, features = ["image-view"] }
+stilra-desktop.workspace = true
+stilra-log.workspace = true
+stilra-os.workspace = true
+stilra-sys.workspace = true

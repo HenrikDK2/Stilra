@@ -1,13 +1,14 @@
 """Use Seek's real keyboard, pointer, application, document and clipboard paths."""
 
 import os
+import shutil
 import time
 from contextlib import ExitStack
 from pathlib import Path
 
 from directory_events import MOVED_TO, DirectoryEvents
 from frame_pixels import rgb_png
-from visuals import BLUE, config_edit, deadline, first_map
+from visuals import BLUE, config_edit, deadline, first_map, wm_event
 
 SEEK = rb'namespace="stilra-seek"'
 SCALE = 1.15
@@ -28,6 +29,58 @@ def open_seek(desktop, key="Alt+space"):
     started = time.monotonic_ns()
     desktop.key(key)
     first_map(desktop, SEEK, started)
+
+
+def launch_image_viewer(desktop):
+    desktop.step("find Image Viewer in Seek and open an image in its standalone window")
+    pictures = desktop.home / "Pictures"
+    pictures.mkdir(exist_ok=True)
+    sample = pictures / "ZZ Viewer journey.png"
+    color = (207, 32, 215)
+    png(sample, 24, (color,), 24)
+
+    def center_is(frame, rgb):
+        return frame.pixel(frame.width // 2, frame.height // 2) == rgb
+
+    try:
+        with deadline("Image Viewer did not launch through Seek and the Files picker"):
+            open_seek(desktop)
+            desktop.text("Image Viewer")
+            desktop.until_frame(mark)
+            started = time.monotonic_ns()
+            desktop.key("Return")
+            first_map(desktop, rb'app_id=Some\("files"\)', started)
+            desktop.key("End", "Return")
+            first_map(desktop, rb'app_id=Some\("image-viewer"\)', started)
+            desktop.until_frame(lambda frame: center_is(frame, color))
+
+            started = time.monotonic_ns()
+            desktop.key("Ctrl+o")
+            first_map(desktop, rb'app_id=Some\("files"\)', started)
+            desktop.key("Escape")
+            wm_event(desktop, rb'exe="[^"]*/files" msg=client disconnected', started)
+            desktop.until_frame(lambda frame: center_is(frame, color))
+
+            started = time.monotonic_ns()
+            desktop.key("Escape")
+            wm_event(desktop, rb'exe="[^"]*/image-viewer" msg=client disconnected', started)
+
+        desktop.step("open a path in standalone Image Viewer with Files absent from PATH")
+        viewer = shutil.which("image-viewer", path=desktop.env["PATH"])
+        assert viewer is not None
+        single = (36, 201, 188)
+        png(sample, 24, (single,), 24)
+
+        with deadline("Standalone Image Viewer did not open the path"):
+            started = time.monotonic_ns()
+
+            with desktop.launch(
+                ["env", "PATH=/nonexistent", viewer, sample], rb'app_id=Some\("image-viewer"\)'
+            ):
+                first_map(desktop, rb'app_id=Some\("image-viewer"\)', started)
+                desktop.until_frame(lambda frame: center_is(frame, single))
+    finally:
+        sample.unlink()
 
 
 def mark(frame, row=0):
@@ -233,5 +286,6 @@ def journey(desktop, app):
         stack.enter_context(config_edit(desktop, lambda config: config + extra_binding))
 
         with deadline("Seek did not finish its journey", seconds=12):
+            launch_image_viewer(desktop)
             launch_paths(desktop, shade, red, blue, photo, opened)
             clipboard_and_focus(desktop, app, path)
