@@ -246,7 +246,6 @@ def osd(desktop):
 def microphone(desktop):
     from directory_events import MOVED_TO, DirectoryEvents
     from pulse_case import pulse
-    from visuals import deadline
 
     proof = desktop.home / "mic-input"
     pointer = desktop.home / "mic-pointer"
@@ -344,6 +343,8 @@ while os.read(0, 64):
                 desktop.until_frame(lambda frame: tile(frame).max_difference(baseline) <= 2)
 
                 desktop.step("keep the live glyph when the server keeps the source live")
+                # The last fade frame can match the backdrop while the old HUD still owns IPC.
+                desktop.wait_for_socket_removal("osd-microphone.sock")
                 started = time.monotonic_ns()
                 desktop.key("Super+m")
                 assert events.readline() == b"source mic muted=0\n"

@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixtures"))
 from frame_pixels import Frame
 from session_io import log_lines, recorded_frames
-from directory_events import MOVED_TO, DirectoryEvents
+from directory_events import DELETE, MOVED_TO, DirectoryEvents
 
 
 import apps
@@ -48,6 +48,14 @@ class Desktop:
 
     def key(self, *keys):
         self.run("wm-bench", "key", *keys)
+
+    def wait_for_socket_removal(self, name):
+        runtime = Path(self.env["XDG_RUNTIME_DIR"])
+
+        with DirectoryEvents(runtime, DELETE) as events:
+            if (runtime / name).exists():
+                with visuals.deadline(f"previous owner did not remove {name}"):
+                    assert os.fsencode(name) in events.names()
 
     def pointer(self, *commands):
         subprocess.run(
