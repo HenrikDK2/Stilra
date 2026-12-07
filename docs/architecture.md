@@ -313,3 +313,4 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [roadmap.md](roadmap.md): current and missing work, in stage order
 - decisions: [0001](decisions/0001-dependency-policy.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
+- [December performance phase review](benchmarks/2026-12-07-phase-review.md) covers agent costs, profiling evidence and sources of repeated work.

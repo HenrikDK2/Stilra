@@ -90,7 +90,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Profile real apps with WM_PROFILE in private headless sandboxes across startup, bursts, sustained load, idle and teardown.
 - Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
 - Run smoke rows and checklist. Pin paired revisions. Follow performance phase rules for round handoffs and rebases.
-- Before each round or focus change, check claims and merged fixes. Record wins, rejects and noise. Exhaust current costs, then claim the next ranked unowned area.
+- Before changing focus, check claims and merged fixes. Use the phase workflow to select the next ranked workload.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.
