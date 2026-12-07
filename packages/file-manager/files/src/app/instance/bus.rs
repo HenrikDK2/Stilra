@@ -49,7 +49,7 @@ pub(super) fn start(poll: &Arc<Poll>, first: Option<&WindowRequest>) -> io::Resu
 }
 
 fn folder_call(destination: &str, request: &WindowRequest) -> Message {
-    let uri = format!("file://{}", file_uri::encode_path(&request.directory));
+    let uri = file_uri::encode(&request.directory);
     Message::call(
         destination,
         PATH,

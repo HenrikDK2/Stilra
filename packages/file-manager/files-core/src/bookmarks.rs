@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use stilra_os::file_uri::{decode, encode_path};
+use stilra_os::file_uri::{decode, encode};
 
 /// One local GTK bookmark and its optional custom label.
 ///
@@ -33,8 +33,7 @@ pub fn format(bookmarks: &[Bookmark]) -> String {
     let mut result = String::new();
 
     for bookmark in bookmarks.iter().filter(|item| item.target.is_absolute()) {
-        result.push_str("file://");
-        result.push_str(&encode_path(&bookmark.target));
+        result.push_str(&encode(&bookmark.target));
 
         if let Some(label) = &bookmark.label {
             result.push(' ');

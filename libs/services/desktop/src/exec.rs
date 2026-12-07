@@ -1,12 +1,14 @@
 //! `Exec` line expansion: quoting and field codes.
 
 use super::DesktopEntry;
+use std::{ffi::OsString, path::Path};
+use stilra_os::file_uri;
 
 /// Everything an `Exec` field code can stand for.
 struct Context<'a> {
     entry: &'a DesktopEntry,
-    paths: Vec<String>,
-    urls: Vec<String>,
+    paths: Vec<OsString>,
+    urls: Vec<OsString>,
 }
 
 impl DesktopEntry {
@@ -22,21 +24,48 @@ impl DesktopEntry {
     /// `%f %F` take paths (`file://` URLs are decoded, other URLs dropped). `%u %U` take URLs
     /// (paths become `file://` URLs). The single-target codes use the first target only.
     /// `%i`, `%c` and `%k` expand to the icon, name and file path. Deprecated codes vanish.
-    /// `None` without an `Exec`.
+    /// Returns `None` without an `Exec` or when an argument cannot be represented as text.
     pub fn command(&self, targets: &[&str]) -> Option<Vec<String>> {
-        let exec = self.exec.as_deref()?;
+        self.native_command(targets)?
+            .into_iter()
+            .map(|arg| arg.into_string().ok())
+            .collect()
+    }
+
+    pub(crate) fn native_command(&self, targets: &[&str]) -> Option<Vec<OsString>> {
         let context = Context {
             entry: self,
             paths: targets
                 .iter()
                 .filter_map(|target| to_path(target))
                 .collect(),
-            urls: targets.iter().map(|target| to_url(target)).collect(),
+            urls: targets.iter().map(|target| to_url(target).into()).collect(),
         };
 
-        let argv: Vec<String> = split_words(exec)
+        self.expand(&context)
+    }
+
+    /// Builds an argv for one selected file. Entries without file codes receive the path last.
+    pub fn file_command(&self, path: &Path) -> Option<Vec<OsString>> {
+        let context = Context {
+            entry: self,
+            paths: vec![path.into()],
+            urls: vec![file_uri::encode(path).into()],
+        };
+
+        let mut argv = self.expand(&context)?;
+
+        if !self.takes_files() {
+            argv.push(path.into());
+        }
+
+        Some(argv)
+    }
+
+    fn expand(&self, context: &Context) -> Option<Vec<OsString>> {
+        let argv: Vec<_> = split_words(self.exec.as_deref()?)
             .iter()
-            .flat_map(|word| expand_word(word, &context))
+            .flat_map(|word| expand_word(word, context))
             .collect();
 
         Some(argv).filter(|argv| !argv.is_empty())
@@ -86,7 +115,7 @@ fn has_file_code(word: &str) -> bool {
 }
 
 /// A word that is exactly a list code becomes one argument per target; others substitute in place.
-fn expand_word(word: &str, context: &Context) -> Vec<String> {
+fn expand_word(word: &str, context: &Context) -> Vec<OsString> {
     match word {
         "%F" => return context.paths.clone(),
         "%U" => return context.urls.clone(),
@@ -94,24 +123,25 @@ fn expand_word(word: &str, context: &Context) -> Vec<String> {
         _ => {}
     }
 
-    let mut text = String::new();
+    let mut text = OsString::new();
+    let mut buffer = [0; 4];
     let mut chars = word.chars();
     let mut missing_target = false;
 
     while let Some(character) = chars.next() {
         if character != '%' {
-            text.push(character);
+            text.push(character.encode_utf8(&mut buffer));
 
             continue;
         }
 
         match chars.next() {
-            Some('%') => text.push('%'),
+            Some('%') => text.push("%"),
             Some('f' | 'F') => missing_target |= push_first(&mut text, &context.paths),
             Some('u' | 'U') => missing_target |= push_first(&mut text, &context.urls),
-            Some('c') => text.push_str(&context.entry.name),
-            Some('k') => text.push_str(&context.entry.path.to_string_lossy()),
-            Some('i') => text.push_str(context.entry.icon.as_deref().unwrap_or_default()),
+            Some('c') => text.push(&context.entry.name),
+            Some('k') => text.push(&context.entry.path),
+            Some('i') => text.push(context.entry.icon.as_deref().unwrap_or_default()),
             _ => {}
         }
     }
@@ -123,18 +153,18 @@ fn expand_word(word: &str, context: &Context) -> Vec<String> {
     vec![text]
 }
 
-fn icon_arguments(entry: &DesktopEntry) -> Vec<String> {
+fn icon_arguments(entry: &DesktopEntry) -> Vec<OsString> {
     match &entry.icon {
-        Some(icon) => vec!["--icon".to_owned(), icon.clone()],
+        Some(icon) => vec!["--icon".into(), icon.into()],
         None => Vec::new(),
     }
 }
 
 /// Appends the first of `targets`; true when there is none.
-fn push_first(text: &mut String, targets: &[String]) -> bool {
+fn push_first(text: &mut OsString, targets: &[OsString]) -> bool {
     match targets.first() {
         Some(target) => {
-            text.push_str(target);
+            text.push(target);
 
             false
         }
@@ -142,11 +172,11 @@ fn push_first(text: &mut String, targets: &[String]) -> bool {
     }
 }
 
-fn to_path(target: &str) -> Option<String> {
+fn to_path(target: &str) -> Option<OsString> {
     match target.strip_prefix("file://") {
-        Some(rest) => Some(percent_decode(rest.trim_start_matches("localhost"))),
+        Some(_) => file_uri::decode(target).map(|path| path.into_os_string()),
         None if target.contains("://") => None,
-        None => Some(target.to_owned()),
+        None => Some(target.into()),
     }
 }
 
@@ -155,41 +185,32 @@ fn to_url(target: &str) -> String {
         return target.to_owned();
     }
 
-    let mut url = String::from("file://");
-
-    for byte in target.bytes() {
-        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
-            url.push(char::from(byte));
-        } else {
-            url.push_str(&format!("%{byte:02X}"));
-        }
-    }
-
-    url
+    file_uri::encode(Path::new(target))
 }
 
-fn percent_decode(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
-    while index < bytes.len() {
-        let hex = bytes
-            .get(index + 1..index + 3)
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
+    #[test]
+    fn file_codes_keep_native_bytes_and_local_authority() {
+        let entry = DesktopEntry {
+            exec: Some("editor %f %u".into()),
+            ..DesktopEntry::default()
+        };
 
-        match (bytes[index], hex) {
-            (b'%', Some(byte)) => {
-                decoded.push(byte);
-                index += 3;
-            }
-            (byte, _) => {
-                decoded.push(byte);
-                index += 1;
-            }
+        let path = Path::new(OsStr::from_bytes(b"/notes/one %\xff.txt"));
+        let uri = "file:///notes/one%20%25%FF.txt";
+        assert_eq!(file_uri::decode(uri).as_deref(), Some(path));
+        let args = entry.file_command(path).unwrap();
+        assert_eq!(args[1], path);
+        assert_eq!(args[2], uri);
+        assert_eq!(entry.native_command(&[uri]).unwrap(), args);
+        assert_eq!(to_path("file://localhost/notes"), Some("/notes".into()));
+
+        for invalid in ["file://other/notes", "file:///notes%00", "file:///notes%"] {
+            assert_eq!(to_path(invalid), None);
         }
     }
-
-    String::from_utf8_lossy(&decoded).into_owned()
 }

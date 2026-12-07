@@ -71,10 +71,7 @@ impl Screenshots {
 
         for done in finished {
             let outcome = match done.result {
-                Ok(path) => Outcome::Saved(format!(
-                    "file://{}",
-                    stilra_os::file_uri::encode_path(&path)
-                )),
+                Ok(path) => Outcome::Saved(stilra_os::file_uri::encode(&path)),
                 Err(error) => {
                     stilra_log::warn!("app", "wm-portal: screenshot not saved: {error}");
                     Outcome::Failed
