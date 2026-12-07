@@ -11,7 +11,7 @@ use crate::{
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::State,
-    widgets::{Row as ChoiceRow, Slider, TextField, Toggle},
+    widgets::{Button, Row as ChoiceRow, Slider, TextField, Toggle},
 };
 
 /// What the card shows: its geometry and the control it belongs to.
@@ -316,13 +316,7 @@ impl Painter<'_> {
                 44,
                 rect.height - 6,
             );
-            self.round(button, 8, theme.card, 0);
-            self.brush(&mut content.text, theme).label_left(
-                text,
-                Style::Caption,
-                button,
-                theme.text1,
-            );
+            Button::inline(button, text, Style::Caption).paint(&mut brush, State::default());
         }
     }
 }

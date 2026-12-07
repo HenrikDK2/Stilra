@@ -103,7 +103,7 @@ impl Painter<'_> {
                 hover: hovered(target),
                 ..State::default()
             };
-            Button::chevron(rect, icon, id)
+            Button::glyph(rect, icon, id, 14)
                 .paint(&mut self.brush(&mut content.text, theme), state);
         }
     }

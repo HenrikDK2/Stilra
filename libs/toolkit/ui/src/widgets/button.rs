@@ -60,10 +60,12 @@ enum Face {
         icon: IconKind,
         slot: usize,
     },
-    Chevron {
+    Glyph {
         icon: IconKind,
         slot: usize,
+        size: i32,
     },
+    Inline(Style),
     LeadingIcon {
         icon: IconKind,
         slot: usize,
@@ -111,11 +113,19 @@ impl<'a> Button<'a> {
         }
     }
 
-    /// Compact navigation action with a secondary-ink chevron.
-    pub fn chevron(rect: Rect, icon: IconKind, slot: usize) -> Self {
+    /// Compact glyph action with secondary ink and no idle fill.
+    pub fn glyph(rect: Rect, icon: IconKind, slot: usize, size: i32) -> Self {
         Self {
-            face: Face::Chevron { icon, slot },
+            face: Face::Glyph { icon, slot, size },
             ..Self::flat_tile(rect)
+        }
+    }
+
+    /// Card action with a left-aligned caption.
+    pub fn inline(rect: Rect, label: &'a str, style: impl Into<Style>) -> Self {
+        Self {
+            face: Face::Inline(style.into()),
+            ..Self::new(rect, label).radius(8).kind(Kind::Plain)
         }
     }
 
@@ -223,12 +233,19 @@ impl<'a> Button<'a> {
                 brush.painter.glyph(slot, icon, self.rect, 18, ink);
             }
             Face::LeadingIcon { icon, slot } => self.paint_leading_icon(brush, state, icon, slot),
-            Face::Chevron { icon, slot } => {
+            Face::Glyph { icon, slot, size } => {
                 self.hover(brush, state);
                 self.focus(brush, state);
                 brush
                     .painter
-                    .glyph(slot, icon, self.rect, 14, brush.theme.text2);
+                    .glyph(slot, icon, self.rect, size, brush.theme.text2);
+            }
+            Face::Inline(style) => {
+                let button = self.fill(self.fill.unwrap_or(brush.theme.card));
+                button.backdrop(brush, state);
+                button.hover(brush, state);
+                brush.label_left(self.label, style, self.rect, self.ink(brush, state));
+                button.focus(brush, state);
             }
             Face::ToolbarCaption { trailing } => self.paint_toolbar_caption(brush, state, trailing),
             Face::ToolbarIcon { icon, slot, split } => {
