@@ -114,10 +114,18 @@ def vpn_form(desktop, connection, agent, before):
     desktop.pointer("move 1105 651")
     assert_cursor(desktop, 1105, 651, "default")
     check_button_feedback(desktop, (1010, 651), (750, 540))
+    connect_area = (1096, 645, 18, 12)
+    disabled = desktop.until_frame(lambda _: True).crop(*connect_area)
     desktop.text("typed-user")
     desktop.key("Tab")
-    desktop.text("typed-secret")
-    check_button_feedback(desktop, (1105, 651), (750, 540))
+
+    with deadline("VPN Connect must enable after both fields are filled"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*connect_area).max_difference(disabled) > 3,
+            trigger=lambda: desktop.text("typed-secret"),
+        )
+
+    check_button_feedback(desktop, (1105, 651), (750, 540), area=connect_area)
     click(desktop, 1105, 651)
     profile = settings("missing", openvpn=True, username=None, save=False)
     active_path = username_update(connection, profile)
