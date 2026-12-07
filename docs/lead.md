@@ -9,6 +9,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 - Talk caveman, max 5 lines: owner decisions and shipped outcomes only. Never report bounces, routing, steering or internal reviews.
 - Build requested features; decide open points, record in `docs/decisions/`. Confirm only destructive acts.
+- Brief the interaction, the exact surface the owner wants changed, and the existing UI to preserve. Read each request in context: opening a tray section, adding a battery-area indicator and redesigning a sharing dialog are separate changes. Review against the original capture and reject scope expansion before owner review.
+- On rejection, record the specific treatment withdrawn and retain the underlying feature request. Preserve details the owner liked. Approval applies only to the named mockup and stage.
 - "Missing features"/"do everything" = roadmap Missing list. Extras are proposals.
 - "Run X phase" = skill `perf-phase`, `tooling-speed` or `token-optimizer`. Ask agent count first; fold lessons into the skill after.
 - Owner trials via `~/nixos`: `nix flake update stilra && nix-switch`. Never commit owner `flake.lock`/`settings.nix`. Show images with `setsid xdg-open`.
