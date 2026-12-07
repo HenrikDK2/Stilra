@@ -77,6 +77,7 @@ def touches_performance_doc(sha):
         if status.startswith("A")
         else performance_rules(git("show", f"{sha}^:{PERFORMANCE_DOC}"))
     )
+
     return bool(after) and after != before
 
 
