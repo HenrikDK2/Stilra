@@ -321,6 +321,7 @@ def files(desktop):
         operate(desktop, folder, image, target, listed, trace)
         archives(desktop, folder, target, broken, listed, trace)
         removable(desktop, images, listed, trace)
+
         if "WM_PROFILE" in desktop.env:
             from profile_services import retain_thumbnails
 
