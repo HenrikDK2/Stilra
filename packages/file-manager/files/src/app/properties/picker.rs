@@ -2,10 +2,10 @@ use files_ops::properties::{Edit, Properties};
 use stilra_app::{
     keymap, text_field,
     ui::widgets::{Brush, Dropdown, DropdownSearch, PickerList},
-    wl::KeyEvent,
+    wl::{KeyEvent, PointerEvent},
 };
 
-use super::{State, pages::Page};
+use super::{State, actions::Target, pages::Page};
 
 #[derive(Clone, Copy)]
 pub(super) enum Kind {
@@ -73,10 +73,15 @@ impl Picker {
             return;
         };
 
-        self.list
-            .paint(brush, page.0, "Choose the default application", |index| {
-                Kind::Application.label(data, index)
-            });
+        self.list.paint_feedback(
+            brush,
+            page.0,
+            "Choose the default application",
+            |index| Kind::Application.label(data, index),
+            (state.tint(Target::Back), |index| {
+                state.tint(Target::Application(index))
+            }),
+        );
     }
 
     pub fn choose(&self, data: &Properties, index: usize) -> Option<Edit> {
@@ -89,50 +94,69 @@ impl Picker {
     pub fn enter(&self, state: &State) -> Option<Edit> {
         self.choose(state.data.as_ref()?, self.list.selected()?)
     }
-
-    pub fn click(&self, state: &State, page: Page, x: i32, y: i32) -> Option<Option<Edit>> {
-        if PickerList::back(page.0).contains(x, y) {
-            return Some(None);
-        }
-
-        let index = self.list.hit(page.0, x, y)?;
-
-        self.choose(state.data.as_ref()?, index).map(Some)
-    }
 }
 
 pub(super) struct AccountPicker {
     pub kind: Kind,
     popup: DropdownSearch,
+    options: Vec<(Option<u32>, String)>,
+    visible: Vec<usize>,
 }
 
 impl AccountPicker {
+    pub(super) fn over_search(&self, page: Page, x: i32, y: i32) -> bool {
+        let bounds = self
+            .popup
+            .bounds(page.owner(self.group()), self.visible.len());
+        self.popup
+            .search_bounds(bounds)
+            .is_some_and(|field| field.contains(x, y))
+    }
+
+    pub(super) fn pointer(&mut self, text: &mut stilra_app::ui::Text, event: PointerEvent) -> bool {
+        self.popup.searchable() && text_field::pointer(self.popup.search(), text, event)
+    }
+
+    pub(super) fn hit(&self, page: Page, x: i32, y: i32) -> Option<u32> {
+        let bounds = self
+            .popup
+            .bounds(page.owner(self.group()), self.visible.len());
+        let index = self.popup.hit(bounds, x, y)?;
+
+        self.options[*self.visible.get(index)?].0
+    }
+
     pub fn new(kind: Kind, data: &Properties) -> Self {
-        Self {
+        let mut picker = Self {
             kind,
             popup: Dropdown::scrolling(kind.len(data) > 6),
-        }
+            options: Vec::new(),
+            visible: Vec::new(),
+        };
+
+        picker.options = picker.options(data);
+        picker.filter();
+
+        picker
     }
 
     pub fn group(&self) -> bool {
         matches!(self.kind, Kind::Group)
     }
 
-    fn options<'a>(&self, data: &'a Properties) -> Vec<(Option<u32>, &'a str)> {
+    fn options(&self, data: &Properties) -> Vec<(Option<u32>, String)> {
         let mut users = Vec::new();
         let mut system = Vec::new();
 
         for (id, name) in self.kind.accounts(data) {
-            if self.popup.matches(name) {
-                let login = data.accounts.login_uids.contains(id)
-                    && (self.group() || data.accounts.interactive_users.contains(id));
-                let list = if login { &mut users } else { &mut system };
-                list.push((Some(*id), name.as_str()));
-            }
+            let login = data.accounts.login_uids.contains(id)
+                && (self.group() || data.accounts.interactive_users.contains(id));
+            let list = if login { &mut users } else { &mut system };
+            list.push((Some(*id), name.clone()));
         }
 
-        users.sort_by_key(|(_, name)| *name);
-        system.sort_by_key(|(_, name)| *name);
+        users.sort_by(|(_, a), (_, b)| a.cmp(b));
+        system.sort_by(|(_, a), (_, b)| a.cmp(b));
 
         if !system.is_empty() {
             users.push((
@@ -141,7 +165,8 @@ impl AccountPicker {
                     "System groups"
                 } else {
                     "System accounts"
-                },
+                }
+                .into(),
             ));
             users.extend(system);
         }
@@ -149,57 +174,72 @@ impl AccountPicker {
         users
     }
 
-    pub fn paint(&self, brush: &mut Brush, data: &Properties, page: Page) {
+    fn filter(&mut self) {
+        self.visible.clear();
+        let mut heading = None;
+
+        for (index, (id, name)) in self.options.iter().enumerate() {
+            if id.is_none() {
+                heading = Some(index);
+            } else if self.popup.matches(name) {
+                self.visible.extend(heading.take());
+                self.visible.push(index);
+            }
+        }
+    }
+
+    pub fn paint(&self, brush: &mut Brush, data: &Properties, page: Page, state: &State) {
         let rows: Vec<_> = self
-            .options(data)
-            .into_iter()
-            .map(|(id, name)| (name, id.is_some()))
+            .visible
+            .iter()
+            .map(|&index| &self.options[index])
+            .map(|(id, name)| (name.as_str(), id.is_some()))
             .collect();
-        self.popup.paint(
+        self.popup.paint_feedback(
             brush,
             page.owner(self.group()),
             &rows,
             &self.kind.identity(data),
+            |index| {
+                self.options[self.visible[index]]
+                    .0
+                    .map_or(0.0, |id| state.tint(Target::Account(id)))
+            },
         );
     }
 
-    pub fn click(&self, data: &Properties, page: Page, x: i32, y: i32) -> (bool, Option<u32>) {
-        let options = self.options(data);
-        let bounds = self.popup.bounds(page.owner(self.group()), options.len());
-        let account = self
-            .popup
-            .hit(bounds, x, y)
-            .and_then(|index| options.get(index)?.0);
-
-        (bounds.contains(x, y), account)
+    pub fn contains(&self, page: Page, x: i32, y: i32) -> bool {
+        self.popup
+            .bounds(page.owner(self.group()), self.visible.len())
+            .contains(x, y)
     }
 
-    pub fn scroll(&mut self, data: &Properties, step: i32) {
-        self.popup.scroll(step, self.options(data).len());
+    pub fn scroll(&mut self, step: i32) {
+        self.popup.scroll(step, self.visible.len());
     }
 
-    pub fn key(&mut self, data: &Properties, event: KeyEvent) -> Option<u32> {
+    pub fn key(&mut self, event: KeyEvent) -> Option<u32> {
         match event.sym {
             keymap::UP | keymap::DOWN => {
                 let enabled: Vec<_> = self
-                    .options(data)
+                    .visible
                     .iter()
-                    .map(|(id, _)| id.is_some())
+                    .map(|&index| self.options[index].0.is_some())
                     .collect();
                 self.popup
                     .step(if event.sym == keymap::UP { -1 } else { 1 }, &enabled);
             }
             keymap::ENTER => {
-                let options = self.options(data);
                 return if let Some(index) = self.popup.focused() {
-                    options.get(index)?.0
+                    self.options[*self.visible.get(index)?].0
                 } else {
-                    options.iter().find_map(|(id, _)| *id)
+                    self.visible.iter().find_map(|&index| self.options[index].0)
                 };
             }
             _ if self.popup.searchable() => {
                 text_field::key(self.popup.search(), event);
                 self.popup.reset();
+                self.filter();
             }
             _ => {}
         }

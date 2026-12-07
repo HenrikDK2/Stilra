@@ -63,9 +63,13 @@ impl State {
                 if self.checksum_pending == Some(index) {
                     group.value(brush, index, name, "Calculating…", None);
                 } else if let Some(value) = &self.checksums[index] {
-                    group.value(brush, index, name, value, Some("Copy"));
+                    group
+                        .pointer_tint(self.tint(super::Target::Checksum(index, true)))
+                        .value(brush, index, name, value, Some("Copy"));
                 } else {
-                    group.value(brush, index, name, "", Some("Calculate"));
+                    group
+                        .pointer_tint(self.tint(super::Target::Checksum(index, false)))
+                        .value(brush, index, name, "", Some("Calculate"));
                 }
             }
         }

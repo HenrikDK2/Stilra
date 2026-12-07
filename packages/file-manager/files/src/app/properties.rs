@@ -37,6 +37,7 @@ pub(super) struct Dialog {
     normal_height: u32,
     configured: bool,
     damage: Damage,
+    motion: stilra_app::pointer::Motion,
     state: State,
 }
 
@@ -53,6 +54,8 @@ struct State {
     name: TextEdit,
     editing_name: bool,
     name_hover: bool,
+    pointer: stilra_app::ui::interact::PointerFeedback<actions::Target>,
+    pointer_sample: u64,
     changed_mask: u32,
     mode: u32,
     recursive: bool,
@@ -96,6 +99,8 @@ impl State {
             name: TextEdit::new(name, 0),
             editing_name: false,
             name_hover: false,
+            pointer: Default::default(),
+            pointer_sample: 0,
             changed_mask: 0,
             mode: 0,
             recursive: false,
@@ -232,6 +237,7 @@ impl App {
             normal_height: SIZE.height,
             configured: false,
             damage: Damage::default(),
+            motion: Default::default(),
             state,
         });
         self.refresh_properties();
@@ -283,7 +289,21 @@ impl App {
             dialog.normal_height
         };
         let frame = dialog.frame();
+        let animate = self.settings.animations == super::theme::Animations::On;
+
+        if animate && dialog.motion.frame_due() {
+            dialog.invalidate();
+        }
+
+        let now = stilra_sys::time::monotonic_ns();
+        dialog.state.pointer_sample = if animate {
+            dialog.motion.sample(now)
+        } else {
+            u64::MAX
+        };
         let state = &dialog.state;
+        let motion = &mut dialog.motion;
+        let surface = dialog.role.surface();
         let window = &mut self.window;
         let widgets = Widgets::new(
             &mut self.text,
@@ -295,7 +315,13 @@ impl App {
             (&window.shell.shm, &window.shell.queue),
             &mut dialog.damage,
             widgets,
-            |brush| state.paint(brush, frame, &self.zone, focused),
+            |brush| {
+                if state.pointer_sample != u64::MAX {
+                    motion.present(&state.pointer, now, surface, &window.shell.queue);
+                }
+
+                state.paint(brush, frame, &self.zone, focused);
+            },
         )?;
 
         if result.is_some() {

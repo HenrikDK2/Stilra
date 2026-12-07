@@ -121,7 +121,7 @@ impl Editor {
     }
 }
 
-fn add_button(area: Rect) -> Rect {
+pub(super) fn add_button(area: Rect) -> Rect {
     Rect::new(area.right() - area.height, area.y, area.height, area.height)
 }
 

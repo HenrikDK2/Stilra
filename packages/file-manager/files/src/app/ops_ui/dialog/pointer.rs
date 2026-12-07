@@ -1,0 +1,84 @@
+use stilra_app::ui::{
+    Rect,
+    widgets::{Decision, DialogCard},
+};
+
+use super::{Answer, Dialog, Layout, Operations, actions, checkbox, sheet};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Target {
+    Confirm(Decision),
+    Answer(Answer),
+    All,
+    CancelProgress,
+    Pill,
+    CompressFormat(usize),
+    CompressAction(usize),
+    ExtractAction(bool, usize),
+}
+
+impl Operations {
+    pub fn overlays_list(&self) -> bool {
+        self.compress.is_some() || self.sheet || self.name.is_some() || self.extract_overlay()
+    }
+
+    pub(in crate::app::ops_ui) fn pill(&self, layout: Layout) -> Option<Rect> {
+        self.active.as_ref()?;
+        let footer = layout.footer;
+
+        Some(Rect::new(
+            footer.width / 2 - 84,
+            footer.y + 3,
+            168,
+            footer.height - 6,
+        ))
+    }
+
+    pub(in crate::app) fn pointer_target(
+        &self,
+        layout: Layout,
+        card: Option<DialogCard>,
+        x: i32,
+        y: i32,
+    ) -> Option<Target> {
+        if self.compress.is_some() {
+            return self.compress_target(layout, x, y);
+        }
+
+        if let Some(target) = self.extract_target(layout, x, y) {
+            return Some(target);
+        }
+
+        if self.extract_overlay() {
+            return None;
+        }
+
+        if self.pill(layout).is_some_and(|area| area.contains(x, y)) {
+            return Some(Target::Pill);
+        }
+
+        if !self.sheet || !layout.list.area().contains(x, y) {
+            return None;
+        }
+
+        let card = card.unwrap_or_else(|| sheet(layout));
+
+        match self.visible_dialog() {
+            Some(Dialog::Delete(_, _, confirm)) => confirm
+                .hit(x, y, card.footer())
+                .and_then(|choice| confirm.choose(choice))
+                .map(Target::Confirm),
+            Some(Dialog::Conflict { details, .. })
+                if details.other_conflicts > 0 && checkbox(card).contains(x, y) =>
+            {
+                Some(Target::All)
+            }
+
+            Some(dialog) => actions(card, dialog)
+                .hit(x, y)
+                .map(|index| Target::Answer(dialog.choices()[index].0)),
+            None => (self.active.is_some() && card.footer().contains(x, y))
+                .then_some(Target::CancelProgress),
+        }
+    }
+}

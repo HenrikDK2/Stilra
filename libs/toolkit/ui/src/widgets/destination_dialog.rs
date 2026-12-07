@@ -11,6 +11,7 @@ use super::{Button, TextField};
 /// ```
 pub struct DestinationDialog {
     area: Rect,
+    tint: [f32; 3],
 }
 
 impl DestinationDialog {
@@ -18,7 +19,13 @@ impl DestinationDialog {
         let width = (view.width - 16).clamp(1, 396);
         Self {
             area: Rect::new(view.x + (view.width - width) / 2, view.y + 28, width, 144),
+            tint: [0.0; 3],
         }
+    }
+
+    pub fn pointer_tint(mut self, tint: [f32; 3]) -> Self {
+        self.tint = tint;
+        self
     }
 
     pub fn actions(&self) -> [Rect; 3] {
@@ -52,8 +59,10 @@ impl DestinationDialog {
             .rounded(6, 4)
             .paint_value(brush, folder_name, true);
 
-        for (area, label) in self.actions().into_iter().zip(action_labels) {
-            Button::new(area, label).paint(brush, State::default());
+        for ((area, label), tint) in self.actions().into_iter().zip(action_labels).zip(self.tint) {
+            Button::new(area, label)
+                .pointer_tint(tint)
+                .paint(brush, State::default());
         }
     }
 }

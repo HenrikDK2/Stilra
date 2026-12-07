@@ -16,10 +16,11 @@ use std::{
 
 use files_ops::fileops::{Answer, Job, Kind, Notice, Progress, clipboard::Selection};
 
-use stilra_app::ui::{Brush, Rect, widgets::Badge};
+use stilra_app::ui::{Brush, widgets::Badge};
 
 use super::{App, bindings::Action, layout::Layout};
 use dialog::Dialog;
+pub(super) use dialog::Target;
 pub(super) use extract::ArchiveIntent;
 use names::NameEdit;
 
@@ -293,28 +294,15 @@ impl Operations {
         self.confirmation.as_ref().or(self.dialog.as_ref())
     }
 
-    pub fn overlays_list(&self) -> bool {
-        if self.compress.is_some() {
-            return true;
-        }
-
-        self.sheet || self.name.is_some() || self.extract_overlay()
-    }
-
-    fn pill(&self, layout: Layout) -> Option<Rect> {
-        self.active.as_ref()?;
-        let footer = layout.footer;
-
-        Some(Rect::new(
-            footer.width / 2 - 84,
-            footer.y + 3,
-            168,
-            footer.height - 6,
-        ))
-    }
-
-    pub fn paint(&self, brush: &mut Brush, layout: Layout, scroll: i32, separate_dialog: bool) {
-        self.paint_extract(brush, layout);
+    pub fn paint(
+        &self,
+        brush: &mut Brush,
+        layout: Layout,
+        scroll: i32,
+        separate_dialog: bool,
+        tint: &impl Fn(Target) -> f32,
+    ) {
+        self.paint_extract(brush, layout, tint);
 
         if let Some(name) = &self.name {
             name.paint(brush, layout, scroll);
@@ -339,13 +327,21 @@ impl Operations {
             } else {
                 format!("{} · {} queued", active.label, self.waiting.len())
             };
-            Badge::status(pill, &label).paint(brush);
+            Badge::status(pill, &label)
+                .tint(
+                    brush
+                        .theme
+                        .soft
+                        .lerp(brush.theme.text1, tint(Target::Pill) * 0.12),
+                    brush.theme.accent_text,
+                )
+                .paint(brush);
         }
 
         if self.sheet && layout.list.area().intersects(brush.painter.clip()) {
-            self.paint_sheet(brush, layout, separate_dialog);
+            self.paint_sheet(brush, layout, separate_dialog, tint);
         }
 
-        self.paint_compress(brush, layout);
+        self.paint_compress(brush, layout, tint);
     }
 }

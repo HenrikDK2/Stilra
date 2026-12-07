@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
+from files_feedback import hover_and_cancel
 from files_fixture import fixture_png
 from pointer_feedback import allow_cursor_capture, check_drag_source_disconnect
 from visuals import config_edit, deadline, first_map
@@ -136,6 +137,9 @@ def delete_from_trash(desktop, trash, listed, trace):
     )
     assert (payloads / "folder" / "nested" / "child.txt").is_file()
     assert (records / "folder.trashinfo").is_file()
+    x, y = confirm_action(confirmation)
+    hover_and_cancel(desktop, (x + 12, y), (x, y + 90))
+    assert (payloads / "folder").is_dir()
     accept_confirmation(desktop, confirmation)
     trace(b"files-op-done kind=delete status=ok")
     trace(b"files-trash label=Trash (2)")

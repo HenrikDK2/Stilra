@@ -67,13 +67,16 @@ packages/<component>/<crate>/
   file-manager/
     files/           bin `files`: standalone file manager, native selection windows and activatable FileChooser backend
       src/app/input/details.rs  Details heading clicks, divider grabs and resize damage
-      src/app/input/feedback.rs  main surface cursor, toolbar and picker pointer feedback
+      src/app/input/feedback.rs  main surface cursor and enabled action feedback
       src/app/input/item_click.rs  pointer press and animation damage for file items
       src/app/list/details.rs  Files details column sizing and local date policy
       src/app/instance/preferences.rs  process-wide Files preferences and config writeback
       src/app/pathbar/query.rs  path submission, expansion and completion policy
       src/app/properties/  selection dialog pages, inputs and picker policy
+      src/app/properties/actions/hit.rs  Properties action targets
       src/app/ops_ui/field.rs  active file operation text field routing
+      src/app/ops_ui/dialog/pointer.rs  operation and archive action targets
+      src/app/flash/pointer.rs  drive and image-writing action targets
       src/app/ops_ui/clipboard/wayland/text.rs  text selection over the file manager's existing data device
     files-core/      lib `files-core`: compact directory listings, views and selection, navigation history, undo, bookmarks and operation names
     files-ops/       lib `files-ops`: loader and operations lanes
@@ -214,6 +217,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     dock_preview_grid.py  live overflow thumbnails, keyboard focus and scrolling
     apps.py          terminal, launcher, browser and application logs
     files_launch.py  launch and trace Files, run scripts, AppImages and a real terminal
+    files_feedback.py  Files pointer action and cancellation assertions
     files_scroll.py  retained Files rows after wheel input
     files_views.py   Files tile and details frames at fractional scale
     files_details.py  Files Details text, sort and resize probes

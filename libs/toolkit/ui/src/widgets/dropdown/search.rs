@@ -83,6 +83,11 @@ impl DropdownSearch {
         Dropdown::below(anchor, 4, height)
     }
 
+    pub fn search_bounds(&self, bounds: Rect) -> Option<Rect> {
+        self.searchable
+            .then(|| Rect::new(bounds.x + 8, bounds.y + 8, bounds.width - 16, 30))
+    }
+
     fn search_height(&self) -> i32 {
         if self.searchable { 38 } else { 0 }
     }
@@ -103,6 +108,17 @@ impl DropdownSearch {
     }
 
     pub fn paint(&self, brush: &mut Brush, anchor: Rect, options: &[(&str, bool)], selected: &str) {
+        self.paint_feedback(brush, anchor, options, selected, |_| 0.0);
+    }
+
+    pub fn paint_feedback(
+        &self,
+        brush: &mut Brush,
+        anchor: Rect,
+        options: &[(&str, bool)],
+        selected: &str,
+        tint: impl Fn(usize) -> f32,
+    ) {
         let bounds = self.bounds(anchor, options.len());
         brush.popover_shadow(bounds, 12, 12);
         let card = crate::Rgba {
@@ -114,8 +130,7 @@ impl DropdownSearch {
         let fill = background.lerp(card, f32::from(brush.theme.card.alpha) / 255.);
         brush.frame(bounds, 12, fill, None);
 
-        if self.searchable {
-            let field = Rect::new(bounds.x + 8, bounds.y + 8, bounds.width - 16, 30);
+        if let Some(field) = self.search_bounds(bounds) {
             TextField::new(field)
                 .placeholder("Search")
                 .paint(brush, &self.search, true);
@@ -134,6 +149,7 @@ impl DropdownSearch {
             let area = self.row(bounds, slot);
 
             if *enabled {
+                brush.tint(area, 7, brush.theme.hover, tint(self.first + slot));
                 Row::choice(area, label, slot)
                     .style(Style::new(14, 400))
                     .active(label == &selected)

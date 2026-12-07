@@ -15,13 +15,14 @@ use stilra_app::{
 
 use stilra_sys::time::monotonic_ns;
 
-use super::{navigation::Direction, theme::Animations};
+use super::navigation::Direction;
 
 #[derive(Default)]
 pub(super) struct PathBar {
     pub edit: Option<TextEdit>,
     pub failed: bool,
     pub request: u64,
+    pub needs_frame: bool,
     crumbs: Breadcrumb<PathBuf>,
 }
 
@@ -86,8 +87,8 @@ impl PathBar {
         }
     }
 
-    pub fn advance(&mut self) -> Option<Rect> {
-        self.crumbs.advance(monotonic_ns)
+    pub fn moving(&self, now: u64) -> bool {
+        self.crumbs.moving(now)
     }
 }
 
@@ -116,14 +117,16 @@ pub(super) enum EditTarget {
 impl super::App {
     pub(super) fn path_pointer(&mut self, event: PointerEvent) -> bool {
         let crumbs = &mut self.pathbar.crumbs;
+        let now = monotonic_ns();
 
         if self.pathbar.edit.is_some()
             || self.filter.query.is_some()
             || self.menu.is_some()
             || self.flash.open()
+            || self.ops.overlays_list()
         {
-            for area in crumbs.hover(None, || None).into_iter().flatten() {
-                self.damage.add(area);
+            if crumbs.hover(None, now) || crumbs.moving(now) {
+                self.damage.add(self.layout.path);
             }
 
             crumbs.clear_pointer();
@@ -133,46 +136,33 @@ impl super::App {
         match event {
             PointerEvent::Enter { x, y } | PointerEvent::Move { x, y } => {
                 let at = Some((x as i32, y as i32));
-                let animate = self.settings.animations == Animations::On;
-                let start = || animate.then(monotonic_ns);
 
-                for area in crumbs.hover(at, start).into_iter().flatten() {
-                    self.damage.add(area);
+                if crumbs.hover(at, now) {
+                    self.damage.add(self.layout.path);
                 }
             }
             PointerEvent::Leave => {
-                for area in crumbs.hover(None, || None).into_iter().flatten() {
-                    self.damage.add(area);
+                if crumbs.hover(None, now) {
+                    self.damage.add(self.layout.path);
                 }
-
-                crumbs.clear_pointer();
             }
             PointerEvent::Button {
-                pressed: true,
+                pressed,
                 button: BUTTON_LEFT,
                 x,
                 y,
             } => {
-                if let Some(area) = crumbs.press(x as i32, y as i32) {
-                    self.damage.add(area);
-                    return true;
-                }
-            }
-            PointerEvent::Button {
-                pressed: false,
-                button: BUTTON_LEFT,
-                x,
-                y,
-            } => {
-                if let Some((area, path)) = crumbs.release(x as i32, y as i32) {
-                    self.damage.add(area);
+                let (changed, consumed, path) = crumbs.button(x as i32, y as i32, pressed, now);
 
-                    if let Some(path) = path.cloned() {
-                        self.navigate(path, Direction::Visit);
-                    }
-
-                    return true;
+                if changed {
+                    self.damage.add(self.layout.path);
                 }
+
+                if let Some(path) = path.cloned() {
+                    self.navigate(path, Direction::Visit);
+                }
+
+                return consumed;
             }
             _ => {}
         }

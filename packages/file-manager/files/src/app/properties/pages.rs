@@ -9,7 +9,7 @@ use stilra_app::ui::{
     widgets::{Brush, Button, DialogFrame, FormRow, SettingsGroup, Tabs, capacity_bar},
 };
 
-use super::{State, TABS, picker};
+use super::{State, TABS, actions::Target, picker};
 use crate::app::list::bytes;
 
 pub(super) const BODY: Style = Style::new(14, 400);
@@ -54,8 +54,15 @@ impl Page {
     }
 }
 
-pub(super) fn button(brush: &mut Brush, area: Rect, label: &str, primary: bool, disabled: bool) {
-    let button = Button::new(area, label);
+pub(super) fn button(
+    brush: &mut Brush,
+    area: Rect,
+    label: &str,
+    primary: bool,
+    disabled: bool,
+    tint: f32,
+) {
+    let button = Button::new(area, label).pointer_tint(tint);
     let button = if primary { button.primary() } else { button };
     button.paint(
         brush,
@@ -81,7 +88,8 @@ impl State {
         frame.paint(brush, "Properties");
         let page = Page(frame.content());
         self.identity(brush, page, self.entry(), focused);
-        Tabs::new(frame.tabs(), TABS, self.tab).paint(brush);
+        Tabs::new(frame.tabs(), TABS, self.tab)
+            .paint_feedback(brush, |index| self.tint(Target::Tab(index)));
 
         if let Some(picker) = &self.picker {
             picker.paint(brush, self, page);
@@ -111,6 +119,7 @@ impl State {
                 "Apply permissions",
                 true,
                 self.work.editing,
+                self.tint(Target::Apply),
             );
         }
     }
@@ -137,12 +146,14 @@ impl State {
         } else {
             "Filesystem usage".to_owned()
         };
-        page.form(0, 40).paint(
-            brush,
-            &heading,
-            "",
-            (count > 1).then_some("Next filesystem"),
-        );
+        page.form(0, 40)
+            .pointer_tint(self.tint(Target::Storage))
+            .paint(
+                brush,
+                &heading,
+                "",
+                (count > 1).then_some("Next filesystem"),
+            );
         capacity_bar(
             brush,
             page.row(48, 6),

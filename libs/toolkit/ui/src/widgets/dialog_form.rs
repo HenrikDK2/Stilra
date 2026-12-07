@@ -9,11 +9,16 @@ use super::{Brush, Button};
 /// let row = FormRow::new(Rect::new(0, 0, 500, 48));
 /// assert_eq!(row.action().right(), 500);
 /// ```
-pub struct FormRow(Rect);
+pub struct FormRow(Rect, f32);
 
 impl FormRow {
     pub fn new(area: Rect) -> Self {
-        Self(area)
+        Self(area, 0.0)
+    }
+
+    pub fn pointer_tint(mut self, tint: f32) -> Self {
+        self.1 = tint;
+        self
     }
 
     pub fn action(&self) -> Rect {
@@ -44,7 +49,9 @@ impl FormRow {
         brush.label_left(value, Style::new(14, 450), value_area, brush.theme.text1);
 
         if let Some(action) = action {
-            Button::new(action_area, action).paint(brush, Default::default());
+            Button::new(action_area, action)
+                .pointer_tint(self.1)
+                .paint(brush, Default::default());
         }
     }
 }

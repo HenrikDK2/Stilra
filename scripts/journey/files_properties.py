@@ -8,6 +8,7 @@ from pathlib import Path
 
 from files_fixture import fixture_png
 from files_drag_trash import click
+from files_feedback import assert_cursor, check_disabled, hover_and_cancel
 from visuals import FIELD_FOCUS as FOCUS, deadline, field_caret, first_map
 
 
@@ -93,19 +94,6 @@ def fixture(home):
     return root, image
 
 
-def desktop_entry(desktop):
-    apps = Path(desktop.env["XDG_DATA_HOME"]) / "applications"
-    apps.mkdir(parents=True, exist_ok=True)
-    (apps / "journey-properties.desktop").write_text(
-        "[Desktop Entry]\nType=Application\nName=000 Journey Properties\n"
-        "Exec=true %f\nMimeType=image/png;\n"
-    )
-    mime = apps.parent / "mime"
-    (mime / "image").mkdir(parents=True, exist_ok=True)
-    (mime / "globs2").write_text("50:image/png:*.png\n")
-    (mime / "image/png.xml").write_text("<mime-type><comment>PNG image</comment></mime-type>\n")
-
-
 def inspect_properties(desktop, root, image, listed, trace, open_row):
     desktop.step("see recursive size and counts in a folder's Properties")
     open_row(desktop, root, listed)
@@ -130,7 +118,17 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
         left, top = properties_origin(frame)
         click(desktop, left + round(x * 1.15), top + round(y * 1.15))
 
+    def feedback(x, y, *, frame=None, sample_offset=0):
+        if frame is None:
+            frame = desktop.until_frame(lambda shot: properties_origin(shot) is not None)
+
+        left, top = properties_origin(frame)
+        px, py = point = (left + round(x * 1.15), top + round(y * 1.15))
+        bounds = (px + sample_offset - 6, py - 6, 12, 12)
+        hover_and_cancel(desktop, point, (left + 580, top + 90), bounds, idle=frame)
+
     def checksum(y, file, digest):
+        feedback(475, y)
         at(475, y)
 
         with deadline("Properties did not calculate the selected checksum"):
@@ -144,7 +142,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
         actual = desktop.run("wl-paste", "--type", "text/plain").strip()
         assert actual == digest(file.read_bytes()).hexdigest().encode()
 
-    def capture(name, tab, *, popup=False):
+    def capture(name, tab, *, popup=None):
         def ready(shot):
             if (origin := properties_origin(shot)) is None:
                 return False
@@ -155,9 +153,9 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
             if ACCENT * 20 not in underline.data:
                 return False
 
-            if popup:
+            if popup is not None:
                 search = shot.crop(left + round(335 * 1.15), top + round(253 * 1.15), 200, 8)
-                return FOCUS * 50 in search.data
+                return (FOCUS * 50 in search.data) == popup
 
             return True
 
@@ -171,6 +169,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     folder_permissions = capture("permissions", 1)
     desktop.step("see the Inter glyph pixels in the enclosed-items sublabel")
     sublabel_matches(folder_permissions)
+    feedback(42, 534, frame=folder_permissions)
     at(42, 534, frame=folder_permissions)
     at(42, 534)
     desktop.step("dismiss Properties through the window manager")
@@ -250,10 +249,12 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     usage(image_size, 1, 0)
 
     desktop.step("apply the executable permission from Properties")
+    feedback(185, 143)
     at(185, 143)
     trace(b"files-properties-frame tab=Permissions")
     desktop.step("select an owner inside the Permissions dropdown")
     owner = renamed.owner()
+    feedback(445, 225)
     at(445, 225)
     trace(b"files-properties-frame tab=Permissions")
     dropdown_edges_match(capture("owner-dropdown", 1, popup=True))
@@ -264,39 +265,58 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
 
     desktop.step("search for a group inside the Permissions dropdown")
     group = renamed.group()
+    permissions = capture("closed owner dropdown", 1, popup=False)
+    left, top = properties_origin(permissions)
+    group_search = (left + round(380 * 1.15), top + round(320 * 1.15), 165, 26)
+    closed = permissions.crop(*group_search)
+    feedback(445, 271, frame=permissions)
     at(445, 271)
     at(360, 312)
+    assert_cursor(desktop, "text")
     desktop.pointer("scroll down", "scroll up")
     desktop.text(group)
-    desktop.key("Return")
+    permissions = desktop.until_frame(
+        lambda shot: shot.crop(*group_search).max_difference(closed) <= 5,
+        trigger=lambda: desktop.key("Return"),
+    )
     trace(b"files-properties-ownership-saved")
     assert renamed.group() == group
 
     for y in (399, 443, 487):
         for x in (283, 388, 493):
-            at(x, y)
-            at(x, y)
+            feedback(x, y, frame=permissions, sample_offset=24)
 
-    at(42, 540)
-    trace(b"files-properties-frame tab=Permissions")
+    left, top = properties_origin(permissions)
+    apply_area = (left + round(475 * 1.15) - 6, top + round(618 * 1.15) - 6, 12, 12)
+    disabled = permissions.crop(*apply_area)
+    check_disabled(desktop, (apply_area[0] + 6, apply_area[1] + 6), idle=permissions)
+    enabled = desktop.until_frame(
+        lambda shot: shot.crop(*apply_area).max_difference(disabled) > 4,
+        trigger=lambda: at(42, 540, frame=permissions),
+    )
+    feedback(475, 618, frame=enabled)
     at(475, 618)
     trace(b"files-properties-permissions-saved")
     assert renamed.stat().st_mode & 0o777 == 0o700
     usage(image_size, 1, 0)
 
     desktop.step("read image metadata and calculate a checksum in Details")
+    feedback(295, 143)
     at(295, 143)
     trace(b"files-properties-frame tab=Details")
     capture("details-media", 2)
     checksum(311, renamed, hashlib.sha256)
     checksum(355, renamed, hashlib.md5)
 
+    feedback(410, 143)
     at(410, 143)
     trace(b"files-properties-frame tab=Storage")
 
     desktop.step("change the PNG default application from Properties")
+    feedback(70, 143, frame=capture("storage", 3))
     at(70, 143)
     general = capture("general", 0)
+    feedback(475, 269, frame=general)
     at(475, 269, frame=general)
     desktop.key("Return")
     trace(b"files-default-saved")
@@ -305,6 +325,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     assert config["Default Applications"]["image/png"].split(";")[0] == "journey-properties.desktop"
 
     desktop.step("open the containing folder while Properties stays open")
+    feedback(445, 225)
     at(445, 225)
     listed(root)
 

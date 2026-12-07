@@ -8,6 +8,7 @@ from pathlib import Path
 from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_details import inspect_details, resize_details
+from files_feedback import check_disabled, check_places_feedback, cursor_capture, hover_and_cancel
 from files_drag_trash import (
     FOCUS,
     click,
@@ -24,6 +25,7 @@ from files_fixture import (
     fixture_appimages,
     fixture_icon_theme,
     fixture_png,
+    fixture_properties_desktop_entry,
 )
 from files_launch import (
     file_window,
@@ -33,7 +35,7 @@ from files_launch import (
     keep_run_app,
     run_files,
 )
-from files_properties import desktop_entry, fixture as fixture_properties, inspect_properties
+from files_properties import fixture as fixture_properties, inspect_properties
 from files_scroll import scroll_retained_rows
 from files_views import (
     context_menu,
@@ -45,6 +47,7 @@ from files_views import (
     rename_text,
 )
 from shell_cases import changed
+from visuals import deadline
 
 
 CONTENT = (430, 90, 580, 280)
@@ -82,7 +85,10 @@ def wait_for(events, path):
 def browse(desktop, folder, thumbnail, listed):
     desktop.step("browse Pictures and bookmark Screenshots")
     desktop.region(SIDEBAR, lambda shot: bytes((236, 21, 161)) * 6 in shot.data)
-    open_screenshots(desktop, folder, listed)
+    check_places_feedback(desktop, lambda: listed(folder.parent))
+
+    desktop.key("F6")
+    open_row(desktop, folder, listed)
     bookmarks = desktop.home / "config/gtk-3.0"
     bookmarks.mkdir(exist_ok=True)
 
@@ -182,12 +188,19 @@ def archives(desktop, folder, isolated, broken, listed, trace):
     desktop.key("End", "Return")
     trace(b"files-compress-dialog")
     changed(desktop, DIALOG, before)
+
+    for x in (960, 1075, 1190, 1305):
+        hover_and_cancel(desktop, (x, 572), (1100, 480))
+
+    for x in (1030, 1240):
+        hover_and_cancel(desktop, (x, 645), (1100, 480))
+
     desktop.key("Ctrl+a")
     desktop.text("bundle")
     archive = folder / "bundle.zip"
 
     with DirectoryEvents(folder, MOVED_TO) as events:
-        desktop.key("Return")
+        click(desktop, 1240, 645)
         wait_for(events, archive)
 
     copied = isolated / archive.name
@@ -240,7 +253,9 @@ def removable(desktop, images, listed, trace):
             desktop.key("End", "Return")
             trace(b"files-flash-image bytes=1024")
             changed(desktop, DIALOG, before)
-            desktop.key("Escape")
+            check_disabled(desktop, (1336, 726))
+            hover_and_cancel(desktop, (1200, 726), (1110, 410))
+            click(desktop, 1200, 726)
             desktop.golden(DIALOG, before, tolerance=12)
         finally:
             if peer.poll() is None:
@@ -249,11 +264,12 @@ def removable(desktop, images, listed, trace):
             peer.wait(timeout=10)
 
 
+@cursor_capture
 def files(desktop):
     folder = desktop.home / "Pictures/Screenshots"
     folder.mkdir(parents=True, exist_ok=True)
     target, sample = fixture_properties(desktop.home)
-    desktop_entry(desktop)
+    fixture_properties_desktop_entry(desktop)
     image = folder / "shot.png"
     image.write_bytes(fixture_png())
     image.chmod(0o600)

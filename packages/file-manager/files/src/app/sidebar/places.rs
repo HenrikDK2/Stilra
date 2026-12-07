@@ -6,10 +6,18 @@ use stilra_app::ui::{
     widgets::{Button, SectionList},
 };
 
-pub(super) fn paint(brush: &mut Brush, area: Rect, place: &Place, current: &Path) {
+pub(super) fn paint(
+    brush: &mut Brush,
+    area: Rect,
+    place: &Place,
+    current: &Path,
+    tint: &impl Fn(Rect) -> f32,
+) {
     let area = if place.trash_count.is_some_and(|count| count > 0) {
-        Button::new(empty_button(area), "Empty")
+        let button = empty_button(area);
+        Button::new(button, "Empty")
             .radius(6)
+            .pointer_tint(tint(button))
             .paint(brush, Default::default());
         Rect::new(area.x, area.y, area.width - 65, area.height)
     } else {
