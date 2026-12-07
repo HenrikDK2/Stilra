@@ -123,7 +123,7 @@ pub(super) fn copy(bytes: Vec<u8>) -> io::Result<JoinHandle<()>> {
     let worker = thread::Builder::new()
         .name("screenshot-clipboard".into())
         .spawn(move || {
-            let offered = clipboard::offer("image/png", &bytes, || {
+            let offered = clipboard::offer_owned("image/png", bytes, || {
                 let _ = result.send(Ok(()));
                 notify("Screenshot copied", "PNG image copied to the clipboard");
             });

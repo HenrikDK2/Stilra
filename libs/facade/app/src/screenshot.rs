@@ -45,6 +45,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 /// ```
 pub fn run(folder: PathBuf, args: impl IntoIterator<Item = String>) -> Result<()> {
     if let Some(worker) = edit(folder, Topology::parse(args)?)? {
+        stilra_sys::memory::release_unused_heap();
         let _ = worker.join();
     }
 

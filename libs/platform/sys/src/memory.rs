@@ -15,6 +15,21 @@ use std::{
 unsafe extern "C" {
     fn memfd_create(name: *const i8, flags: u32) -> i32;
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
+    #[cfg(target_env = "gnu")]
+    fn malloc_trim(pad: usize) -> i32;
+}
+
+/// Ask the allocator to release unused heap pages before a long idle period.
+///
+/// ```
+/// stilra_sys::memory::release_unused_heap();
+/// ```
+pub fn release_unused_heap() {
+    #[cfg(target_env = "gnu")]
+    // SAFETY: malloc_trim is thread-safe and zero is a valid padding size.
+    unsafe {
+        malloc_trim(0);
+    }
 }
 
 /// `MFD_CLOEXEC` from `<linux/memfd.h>`.
