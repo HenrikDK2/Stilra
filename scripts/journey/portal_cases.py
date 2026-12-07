@@ -66,6 +66,7 @@ def screenshot_request(bus):
 
 def check_screenshot(shot, *, wallpaper=False):
     png = Path(unquote(urlsplit(shot["uri"]).path))
+    assert shot["uri"] == png.as_uri(), shot
     data = png.read_bytes()
     assert data.startswith(b"\x89PNG\r\n\x1a\n")
     assert data[16:24] == b"\x00\x00\x07\x80\x00\x00\x04\x38"

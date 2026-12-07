@@ -1,6 +1,5 @@
 //! Where a screenshot goes: `<pictures>/Screenshots/Screenshot from <local date> <local time>.png`.
 //!
-//! Generic naming and URI code, candidates for extraction into a shared crate.
 use stilra_image::{Image, Level, Png};
 use stilra_os::AtomicWrite;
 use stilra_time::LocalTime;
@@ -48,21 +47,4 @@ pub(super) fn write(bytes: &[u8], folder: &Path) -> io::Result<PathBuf> {
     )?;
 
     Ok(path)
-}
-
-/// `file://` URI of `path`, percent-encoding everything but unreserved
-/// characters and `/`.
-pub(super) fn file_uri(path: &Path) -> String {
-    let mut uri = String::from("file://");
-
-    for byte in path.as_os_str().as_encoded_bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
-                uri.push(*byte as char);
-            }
-            _ => uri.push_str(&format!("%{byte:02X}")),
-        }
-    }
-
-    uri
 }
