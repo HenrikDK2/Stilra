@@ -35,6 +35,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 
 ## Merge
 
+- Before routing any visual, read the current design principles and inspect the native crops yourself. Measure the changed controls against neighboring rows. Return failed drafts directly to their agent with the measured discrepancy.
+
 - Fresh start or provider switch: query Paseo by each active agent's worktree, including background agents. Match latest handoff SHA to branch tip before merging.
 - Lead alone merges. Resume any open Git merge in place. Merge current handoffs once, report conflicted paths, resolve them, then verify the combined tip.
 - Lead runs checks, lint and journeys only. Read recipe dependencies first. Skip build and compile stages, including those inside `lead-merge`, `just check` and `just journey`. Run the journey host with existing binaries verified for the merged code. Report missing artifacts or skipped coverage.
