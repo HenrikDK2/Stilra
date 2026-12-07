@@ -108,7 +108,7 @@ No new features. First known bugs and stage 1 leftovers, then performance by one
 Goal: fastest compositor, every feature on; frame budget is an alarm, not a target. Beat KWin, sway, Hyprland, niri on every comparable row (`scripts/bench/bench-competitors`). Games first: client-frame-done to photon and input to photon, p50/p99, 120 Hz, VRR on/off, 1000+ Hz mice, zero fps cost.
 
 Method:
-1. Measure per-stage latency, CPU per frame/event, RAM, GPU time, wakeups, startup, binary size at 5120x1440@120 and 1920x1080, idle and loaded.
+1. Measure per-stage latency, CPU per frame/event, RAM, GPU time, wakeups and startup at 5120x1440@120 and 1920x1080, idle and loaded.
 2. Weight by frequency (`benchmarks/usage-profile.md`), rank in `benchmarks/cost-ranking.md`; missed frames and game latency first.
 3. Take the top row, fix, keep wins beyond noise, one commit per change with before/after.
 

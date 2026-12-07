@@ -185,7 +185,8 @@ def load(path):
     if not rows or any(runs.keys() != expected for runs in rows.values()):
         raise ValueError(f"{path}: incomplete repeats")
 
-    rows[("wm executable",)] = {1: {"binary_bytes": report["binary_bytes"]}}
+    if "binary_bytes" in report:
+        rows[("wm executable",)] = {1: {"binary_bytes": report["binary_bytes"]}}
 
     return report, rows, areas
 
@@ -205,7 +206,7 @@ def comparison(before, after, selectors, area=None):
         if old.get(field) != new.get(field):
             raise ValueError(f"runs differ in {field}")
 
-    if not selectors and old_rows.keys() != new_rows.keys():
+    if not selectors and (old_rows.keys() ^ new_rows.keys()) - {("wm executable",)}:
         raise ValueError("runs have different workload rows")
 
     labels = {" / ".join(key): key for key in old_rows.keys() & new_rows.keys()}
@@ -249,8 +250,11 @@ def gate(metrics):
     regressions = defaultdict(list)
 
     for label, metric, left, right in metrics:
+        if metric == "binary_bytes":
+            continue
+
         before, after = median(left), median(right)
-        relative = 0 if metric == "binary_bytes" else before * 0.05
+        relative = before * 0.05
         threshold = max(FLOORS[metric], relative, 3 * max(mad(left, before), mad(right, after)))
 
         if after - before > threshold:

@@ -45,7 +45,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 ## Measuring honestly
 
 - Bench hot-path changes. Verify paths and pixels on realistic content, including neighbours and scroll modes at each size. Repeat mismatched baseline captures.
-- At both sizes report p50/p99, CPU, GPU time, PSS, idle wakes and binary size against targets. Profile misses.
+- At both sizes report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
 - After builds, alternate old/new for at least 8 pairs on a fixed base. Rerun flagged rows alone.
 - Split input, client, compose, fence and flip latency. Separate cold, warm, deferred and dispatch work. Timestamp receivers on one clock.
 - Time startup through the first usable frame with fresh or primed private caches.
@@ -63,7 +63,6 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
 - Run smoke rows and checklist. Pin paired revisions. Between rounds, rebase when local main advances and refresh affected baselines.
 - Check active claims and merged fixes before each new round or focus. Record wins, rejects and noise; exhaust current costs, then claim the next ranked unowned area.
-- Size separate; +16 KB pre-approved.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.
