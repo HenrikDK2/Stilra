@@ -19,6 +19,7 @@ from failure_report import report
 from greeter_cases import child, greeter, login
 import profile_services
 from log_guard import LogGuard, assert_sandbox_log_isolation, inspect_diagnostics
+import output_variants
 from pulse_case import dashboard_audio
 from session_env import (
     assert_activation_lifecycle,
@@ -276,14 +277,12 @@ def worker(binaries, renderer, case, *options):
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
         signal.alarm(90 * TIMEOUT_SCALE)
-        sizes = {"--wide": "5120x1440", "--fractional-resize": "1920x1080"}
-        output_size = next((sizes[option] for option in options if option in sizes), None)
         run(
             Path(home),
             binaries,
             renderer,
             [case],
-            output_size,
+            output_variants.size(options),
             lavapipe="--lavapipe" in options,
             hdr="--hdr" in options,
         )
@@ -345,18 +344,10 @@ def suite(binaries, cases):
     with ThreadPoolExecutor(max_workers=int(os.environ.get("JOURNEY_WORKERS", "2"))) as pool:
         jobs = [pool.submit(isolate, case, renderer) for case in cases for renderer in renderers]
 
-        if "windows" in cases:
-            jobs.extend(
-                pool.submit(isolate, "windows", renderer, "--wide")
-                for renderer in renderers
-                if renderer != "vulkan"
-            )
-
-        if "dmabuf-rgba" in cases:
-            jobs.extend(
-                pool.submit(isolate, "dmabuf-rgba", *variant)
-                for variant in chromium_rgba.chromium_variants(renderers)
-            )
+        jobs.extend(
+            pool.submit(isolate, *variant)
+            for variant in output_variants.parallel(cases, renderers)
+        )
 
         runs = [job.result() for job in jobs]
 

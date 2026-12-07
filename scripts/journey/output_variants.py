@@ -1,0 +1,20 @@
+"""Output sizes and parallel renderer variants for host journeys."""
+
+import chromium_rgba
+
+
+def size(options):
+    sizes = {"--wide": "5120x1440", "--fractional-resize": "1920x1080"}
+
+    return next((sizes[option] for option in options if option in sizes), None)
+
+
+def parallel(cases, renderers):
+    if "windows" in cases:
+        for renderer in renderers:
+            if renderer != "vulkan":
+                yield "windows", renderer, "--wide"
+
+    if "dmabuf-rgba" in cases:
+        for variant in chromium_rgba.chromium_variants(renderers):
+            yield "dmabuf-rgba", *variant
