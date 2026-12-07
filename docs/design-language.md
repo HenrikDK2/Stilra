@@ -37,6 +37,6 @@ Apply these principles to every surface. Cite them by name in reviews.
 
 - Capture real UI with `just shot --list` and `just shot <surface> [--state X] [--renderer software|vulkan]`. Keep native 1× and 2× pixels. Add `--scale 1.15` for labeled fractional crops.
 - Show the full flow, alternatives and outcomes in one storyboard, clip or interactive mockup. Show motion in playback or key frames. Present desktop effects at full output with fullscreen and native zoom; scroll tall flows at native size. Lead verifies the owner’s viewer.
-- Exercise every visible control. Verify pointer feedback with real input. Record principle checks and per-side measurements.
+- Compare native output with the approved design rendered in its intended viewer. Match scale, content and interaction state side by side, including overlays. Exercise visible controls with real input and measure discrepancies.
 - Compare sidebar states against the shipped sidebar at the same scale. Measure label starts, row heights, group gaps and both insets of trailing actions.
 - Compare action rows with a shipped dialog at normal size. Vary label length, window width and selection validity. Check primary hierarchy, label/chevron insets, gaps and clipping. Test grouped readings at typical, mixed and maximum widths.
