@@ -55,7 +55,8 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 Update per merge wave; current only.
 
 - Withdrawn: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Tray opening reuses existing sections. CPU/RAM and LIVE appearance pending direction.
-- Queued for lead review: screenshot Save (slot held for toolkit-rendered replacement), compact panel grid (`/tmp/panel-preview-overflow-compact-1x.png`), full-screen workspace switcher (`/tmp/workspace-switch-preview-mockup/full-output-workspace-2.png`).
+- Awaiting owner: compact panel grid (`/tmp/panel-preview-overflow-compact-1x.png`).
+- Queued for lead review: full-screen workspace switcher (`/tmp/workspace-switch-preview-mockup/full-output-workspace-2.png`). Screenshot Save awaits toolkit-rendered replacement.
 - Approved mockups: Files sidebar v5, Empty Trash confirmation and Open With chooser.
 
 - Merged: collector, stacks, frames, GPU, services and current-UI screenshot tooling. Combined verification stopped before completion.
