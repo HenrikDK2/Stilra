@@ -55,7 +55,7 @@ Update per merge wave; current only.
 
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Merged: approved dashboard resources v7, battery, CPU and RAM.
-- Screenshot revision requested: background hugs each row; capture and editing controls keep their positions.
+- Screenshot gallery 6efa43e5 passed private review for row-fitting backgrounds. Queued behind the pending Files picker decision.
 - Shift+Tab built at 99ef47c7d; recording received for private review before owner sign-off and merge.
 - Owner approved microphone red-review 588b19b6 for implementation.
 - Owner accepts viewer appearance. Native Files picker 0e14408f and gallery 9953c6a1 passed private review and were presented for owner decision.
