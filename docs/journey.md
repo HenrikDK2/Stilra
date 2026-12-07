@@ -306,20 +306,21 @@ renderers must suppress the stripe energy inside each surface.
 | `config/window` | windows |
 | `files/appimage-icons` | files-trash |
 | Embedded AppImage artwork matches between Grid and Properties without launching the image at 1.15 | files-trash |
-| `files/bookmarks` | files-trash |
+| `files/bookmarks` including Ctrl+D, disclosure in place of the plus, and opening a bookmark | files-trash |
+| Sidebar heading and destination contrast in the shipped theme, pointer press, keyboard focus, and expanded and collapsed chevrons at 1.15 | files-trash |
 | `files/browse` | files-trash |
 | `files/clipboard` | files-trash |
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
 | Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
 | `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
-| `files/empty-trash` after the previous confirmation disappears, including compact Frost pixels and Empty visibility as the count changes, at 1.15 | files-trash |
+| `files/empty-trash` including Frost pixels, confirmation button hovers, Cancel, destructive click, and Empty visibility as the count changes at 1.15 | files-trash |
 | `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-trash |
 | `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-trash |
 | `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
 | Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-trash |
 | Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-trash |
 | Files restart restores the clicked Grid view and both zoom levels. First write saves sort and hidden files in a sparse local file and preserves the managed source. | files-trash |
-| Grid row and column pitch at all four zoom levels and item selection pixels at 1.15 | files-trash |
+| Grid row and column pitch at all four zoom levels, item selection pixels, and cached previews on the first zoom and reset frames at 1.15 | files-trash |
 | Grid artwork clearance above one- and two-line AppImage captions on hover, press and selection at two zoom levels at 1.15 | files-trash |
 | Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
 | Breadcrumb hover balance and plain current folder pixels, parent segment cursor, press, canceled release and activation, and path field text cursor at 1.15 | files-trash |
@@ -333,7 +334,7 @@ renderers must suppress the stripe energy inside each surface.
 | `files/open-with` | files-trash |
 | Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
-| `files/open-default-and-change-default` | files-trash |
+| `files/open-default-and-change-default` including chooser search, app row hover and the Set as default switch | files-trash |
 | `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-trash |
 | `files/properties` including cursors, hover, press and canceled release on tabs, Change, containing folder Open, owner and group selectors, permission scope and bits, enabled Apply and both checksum Calculate buttons. Checks disabled Apply pixels and cursor and the group search text cursor. | files-trash |
 | `files/properties-aggregate` | files-trash |

@@ -194,13 +194,7 @@ impl Menu {
             let item = items(index);
 
             if item.section || item.kind == Kind::Separator {
-                brush.painter.line(
-                    Rect::new(inner.x + 4, y + 3, inner.width - 8, 1),
-                    crate::Rgba {
-                        alpha: brush.theme.separator.alpha.saturating_mul(2),
-                        ..brush.theme.separator
-                    },
-                );
+                separator(brush, inner, y + 3);
                 y += SECTION;
             }
 
@@ -242,6 +236,51 @@ impl Menu {
 
         brush.painter.set_clip(clip);
     }
+
+    /// Paint a scrollable context surface that also contains fields or toggles.
+    /// Use a default menu and pass its inset bounds to input methods.
+    /// ```
+    /// use stilra_ui::widgets::{Menu, MenuItem, PopupItem};
+    /// let items = [MenuItem::Action(PopupItem::new("Open"))];
+    /// assert_eq!(Menu::default().content_height(items.len()), 32);
+    /// ```
+    pub fn paint_context<'a>(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        items: &[super::MenuItem<'a>],
+        #[cfg(feature = "icons")] mut icons: Option<&mut Icons>,
+    ) {
+        brush.shadowed_popover(area.inset(SHADOW), 12, SHADOW);
+        self.paint_items(
+            brush,
+            area.inset(Self::POPUP_ROW_INSET),
+            items.len(),
+            |index| items[index],
+            Some(&mut |brush, row, item, tint| {
+                draw_row(
+                    brush,
+                    row,
+                    item,
+                    tint,
+                    item.icon.is_some(),
+                    #[cfg(feature = "icons")]
+                    icons.as_deref_mut(),
+                );
+            }),
+        );
+    }
+}
+
+pub(super) fn separator(brush: &mut Brush, row: Rect, y: i32) {
+    let ink = brush.theme.separator;
+    brush.painter.line(
+        Rect::new(row.x + 4, y, row.width - 8, 1),
+        crate::Rgba {
+            alpha: ink.alpha.saturating_mul(2),
+            ..ink
+        },
+    );
 }
 
 fn height_of(item: PopupItem<'_>) -> i32 {

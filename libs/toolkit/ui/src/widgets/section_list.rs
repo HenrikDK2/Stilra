@@ -1,4 +1,4 @@
-use crate::{Rect, text::Style};
+use crate::{IconKind, Rect, text::Style};
 
 use super::Brush;
 
@@ -7,70 +7,165 @@ use super::Brush;
 /// ```
 /// use stilra_ui::{Rect, widgets::SectionList};
 /// let mut sections = SectionList::<1>::default();
-/// sections.toggle(0);
-/// let rows = sections.section(0, "Places", ["Home", "Recent"]);
-/// assert_eq!(sections.layout(Rect::new(0, 0, 200, 200), rows, |_| 32).count(), 1);
+/// sections.toggle(0, None);
+/// let (_, rows) = sections.layout(
+///     Rect::new(0, 0, 200, 200), 12, (0, "Places"), (64, ["Home", "Recent"].into_iter()),
+///     |_| 32,
+/// );
+/// assert_eq!(rows.count(), 1);
 /// ```
 pub struct SectionList<const N: usize> {
-    collapsed: [bool; N],
+    disclosure: [Disclosure; N],
+}
+
+#[derive(Clone, Copy, Default)]
+struct Disclosure {
+    closed: bool,
+    amount: u8,
+    from: u8,
+    start: Option<u64>,
+}
+
+impl Disclosure {
+    fn target(&self) -> u8 {
+        if self.closed { 255 } else { 0 }
+    }
+
+    fn advance(&mut self, now: u64) -> bool {
+        let Some(start) = self.start else {
+            return false;
+        };
+
+        let duration = 100_000_000;
+        let elapsed = now.saturating_sub(start).min(duration);
+        let weighted =
+            u64::from(self.from) * (duration - elapsed) + u64::from(self.target()) * elapsed;
+        self.amount = (weighted / duration) as u8;
+
+        if elapsed == duration {
+            self.start = None;
+        }
+
+        true
+    }
 }
 
 impl<const N: usize> Default for SectionList<N> {
     fn default() -> Self {
         Self {
-            collapsed: [false; N],
+            disclosure: [Disclosure::default(); N],
         }
     }
 }
 
 impl<const N: usize> SectionList<N> {
-    pub fn toggle(&mut self, index: usize) {
-        self.collapsed[index] = !self.collapsed[index];
+    pub const TOP_INSET: i32 = 12;
+
+    pub fn toggle(&mut self, index: usize, now: Option<u64>) {
+        let disclosure = &mut self.disclosure[index];
+
+        if let Some(now) = now {
+            disclosure.advance(now);
+        }
+
+        disclosure.closed = !disclosure.closed;
+        disclosure.from = disclosure.amount;
+        disclosure.start = now;
+
+        if now.is_none() {
+            disclosure.amount = disclosure.target();
+        }
     }
 
-    pub fn section<T>(
-        &self,
-        index: usize,
-        heading: T,
-        rows: impl IntoIterator<Item = T>,
-    ) -> impl Iterator<Item = T> {
-        let collapsed = self.collapsed[index];
-        std::iter::once(heading).chain(rows.into_iter().take(if collapsed {
-            0
-        } else {
-            usize::MAX
-        }))
+    pub fn advance(&mut self, now: u64) -> bool {
+        let mut changed = false;
+
+        for reveal in &mut self.disclosure {
+            changed |= reveal.advance(now);
+        }
+
+        changed
     }
 
-    pub fn layout<T>(
+    /// Return the next group's top and the rows with both paint and clip bounds.
+    pub fn layout<T, R: Iterator<Item = T>, F: Fn(&T) -> i32>(
         &self,
         area: Rect,
-        rows: impl IntoIterator<Item = T>,
-        height: impl Fn(&T) -> i32,
-    ) -> impl Iterator<Item = (Rect, T)> {
-        rows.into_iter()
-            .scan(area.y + 8, move |top, row| {
-                let bounds = Rect::new(area.x + 10, *top, area.width - 20, height(&row));
-                *top += bounds.height;
-                (bounds.bottom() <= area.bottom()).then_some((bounds, row))
-            })
-            .fuse()
+        top: i32,
+        (index, heading): (usize, T),
+        (height, rows): (i32, R),
+        row_height: F,
+    ) -> (i32, impl Iterator<Item = (Rect, Rect, T)> + use<T, R, F, N>) {
+        let heading_area = Rect::new(area.x + 12, top, area.width - 24, 24);
+        let open = i32::from(255 - self.disclosure[index].amount);
+        let bottom = heading_area.bottom() + height * open / 255;
+        let clip = Rect::from_edges(area.x, top, area.right(), bottom.min(area.bottom()));
+        let body = rows.scan(heading_area.bottom(), move |top, row| {
+            if *top >= clip.bottom() {
+                return None;
+            }
+
+            let bounds = Rect::new(heading_area.x, *top, heading_area.width, row_height(&row));
+            *top = bounds.bottom();
+            Some((bounds, bounds.intersection(clip), row))
+        });
+        let heading = std::iter::once((heading_area, heading_area.intersection(clip), heading));
+
+        (
+            bottom + 4,
+            heading.chain(body).filter(|(_, clip, _)| !clip.is_empty()),
+        )
     }
 
-    pub fn paint_heading(brush: &mut Brush, area: Rect, label: &str) {
-        brush.label_left(label, Style::new(11, 550), area.inset(7), brush.theme.text3);
-    }
-
-    pub fn paint_link(
+    pub fn paint_heading(
+        &self,
         brush: &mut Brush,
         area: Rect,
-        [icon, label]: [&str; 2],
-        active: bool,
-        enabled: bool,
+        index: usize,
+        label: &str,
+        tint: f32,
     ) {
-        Self::paint_link_with(brush, area, label, active, enabled, |brush, area, color| {
-            brush.caption(icon, Style::new(18, 450), area, color);
-        });
+        Self::paint_highlight(brush, area, false, tint);
+
+        let closed = self.disclosure[index].amount;
+
+        for (slot, icon, alpha) in [
+            (0, IconKind::ChevronRight, closed),
+            (1, IconKind::ChevronDown, 255 - closed),
+        ] {
+            if alpha > 0 {
+                let mut ink = brush.theme.text2;
+                ink.alpha = (u16::from(ink.alpha) * u16::from(alpha) / 255) as u8;
+                brush
+                    .painter
+                    .glyph(slot, icon, Self::icon_area(area), 14, ink);
+            }
+        }
+
+        brush.label_left(
+            label,
+            Style::new(13, 400),
+            Self::label_area(area),
+            brush.theme.text2,
+        );
+    }
+
+    pub fn icon_area(area: Rect) -> Rect {
+        Rect::new(area.x + 7, area.y, 18, area.height)
+    }
+
+    pub fn label_area(area: Rect) -> Rect {
+        Rect::from_edges(area.x + 32, area.y, area.right() - 8, area.bottom())
+    }
+
+    pub fn paint_highlight(brush: &mut Brush, area: Rect, selected: bool, tint: f32) {
+        if selected {
+            brush.painter.fill(area, 8, brush.theme.soft);
+        }
+
+        let mut hover = brush.theme.hover;
+        hover.alpha = hover.alpha.min(36);
+        brush.tint(area, 8, hover, tint);
     }
 
     /// Paint a link whose icon is available without a symbol font.
@@ -79,41 +174,27 @@ impl<const N: usize> SectionList<N> {
         area: Rect,
         icon: crate::IconKind,
         label: &str,
-        active: bool,
-        enabled: bool,
+        state: crate::interact::State,
+        (trailing, tint): (i32, f32),
     ) {
-        Self::paint_link_with(brush, area, label, active, enabled, |brush, area, color| {
-            brush.painter.file_symbol(icon, area, 18, color);
-        });
-    }
+        Self::paint_highlight(brush, area, state.selected, tint);
 
-    fn paint_link_with(
-        brush: &mut Brush,
-        area: Rect,
-        label: &str,
-        active: bool,
-        enabled: bool,
-        icon: impl FnOnce(&mut Brush, Rect, crate::Rgba),
-    ) {
-        if active {
-            brush.painter.fill(area.inset(1), 8, brush.theme.soft);
-        }
-
-        let icon_area = Rect::new(area.x + 6, area.y, 23, area.height);
-        let label_area = Rect::from_edges(area.x + 34, area.y, area.right() - 6, area.bottom());
-
-        let ink = if enabled {
-            brush.theme.text1
-        } else {
+        let ink = if state.disabled {
             brush.theme.text3
+        } else {
+            brush.theme.text1
         };
 
-        let glyph = if active {
+        let glyph = if state.selected {
             brush.theme.accent_text
         } else {
             brush.theme.text2
         };
-        icon(brush, icon_area, glyph);
-        brush.label_left(label, Style::new(13, 450), label_area, ink);
+        brush
+            .painter
+            .file_symbol(icon, Self::icon_area(area), 18, glyph);
+        let mut label_area = Self::label_area(area);
+        label_area.width -= trailing;
+        brush.label_left(label, Style::new(13, 400), label_area, ink);
     }
 }

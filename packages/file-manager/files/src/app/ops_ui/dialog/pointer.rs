@@ -65,7 +65,7 @@ impl Operations {
 
         match self.visible_dialog() {
             Some(Dialog::Delete(_, _, confirm)) => confirm
-                .hit(x, y, card.footer())
+                .hit(x, y, confirm.footer(card))
                 .and_then(|choice| confirm.choose(choice))
                 .map(Target::Confirm),
             Some(Dialog::Conflict { details, .. })

@@ -11,13 +11,13 @@ use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
     text::Style,
-    widgets::{Button, capacity_bar, capacity_outline},
+    widgets::{Button, SectionList, capacity_bar, capacity_outline},
 };
 
 use stilra_sys::fs::Space;
 use stilra_udisks::Action;
 
-const DRIVE_HEIGHT: i32 = 50;
+const DRIVE_HEIGHT: i32 = 56;
 const ERROR_HEIGHT: i32 = 44;
 const CONTROL_WIDTH: i32 = 24;
 
@@ -140,10 +140,10 @@ fn controls(area: Rect, drive: &Drive) -> impl Iterator<Item = (Rect, Action, Ic
     .map(move |(index, (_, action, icon))| {
         (
             Rect::new(
-                area.right() - (index as i32 + 1) * CONTROL_WIDTH,
+                area.right() - 8 - (index as i32 + 1) * CONTROL_WIDTH,
                 area.y,
                 CONTROL_WIDTH,
-                23,
+                32,
             ),
             action,
             icon,
@@ -152,7 +152,8 @@ fn controls(area: Rect, drive: &Drive) -> impl Iterator<Item = (Rect, Action, Ic
 }
 
 fn terminal_rect(area: Rect) -> Rect {
-    Rect::new(area.x + 34, area.y + DRIVE_HEIGHT + 22, area.width - 44, 21)
+    let label = SectionList::<3>::label_area(area);
+    Rect::new(label.x, area.y + DRIVE_HEIGHT + 22, label.width, 21)
 }
 
 fn drive_row(area: Rect) -> Rect {
@@ -197,35 +198,17 @@ pub(super) fn paint(
     (spaces, current): (&BTreeMap<PathBuf, Space>, &Path),
     tint: &impl Fn(Rect) -> f32,
 ) {
-    if root(drive, spaces).is_some_and(|point| point == current) {
-        brush
-            .painter
-            .fill(drive_row(area).inset(1), 8, brush.theme.soft);
-    }
+    let selected = root(drive, spaces).is_some_and(|point| point == current);
+    let body = drive_row(area);
+    SectionList::<3>::paint_highlight(brush, body, selected, tint(body));
 
-    brush.tint(
-        drive_row(area).inset(1),
-        8,
-        brush.theme.text1,
-        tint(drive_row(area)),
-    );
-    let title = Rect::new(
-        area.x + 34,
-        area.y + 1,
-        area.width - 44 - controls(area, drive).count() as i32 * CONTROL_WIDTH,
-        21,
-    );
-    brush.painter.file_symbol(
+    SectionList::<3>::paint_icon_link(
+        brush,
+        Rect::new(area.x, area.y, area.width, 32),
         IconKind::Drive,
-        Rect::new(area.x + 6, title.y, 23, title.height),
-        17,
-        brush.theme.text2,
-    );
-    brush.label_left(
         name(drive, spaces),
-        Style::new(13, 550),
-        title,
-        brush.theme.text1,
+        State::default(),
+        (controls(area, drive).count() as i32 * CONTROL_WIDTH, 0.0),
     );
 
     for (rect, _, icon) in controls(area, drive) {
@@ -234,8 +217,9 @@ pub(super) fn paint(
             .paint(brush, State::default());
     }
 
-    let bar = Rect::new(title.x, area.y + 25, area.width - 44, 4);
-    let value = Rect::new(title.x, area.y + 29, bar.width, 20);
+    let label_area = SectionList::<3>::label_area(area);
+    let bar = Rect::new(label_area.x, area.y + 32, label_area.width, 4);
+    let value = Rect::new(bar.x, area.y + 37, bar.width, 18);
     let space = sum(drive, spaces);
     let unmounted = drive.points.is_empty();
 
@@ -261,10 +245,10 @@ pub(super) fn paint(
             )
         },
     );
-    brush.label_left(&label, Style::new(11, 450), value, brush.theme.text3);
+    brush.label_left(&label, Style::new(11, 400), value, brush.theme.text2);
 
     if let Some(error) = devices.error_for(drive) {
-        let text = Rect::new(title.x, area.y + DRIVE_HEIGHT, bar.width, 22);
+        let text = Rect::new(bar.x, area.y + DRIVE_HEIGHT, bar.width, 22);
         brush.label_left(&error.text, Style::new(12, 500), text, brush.theme.danger);
 
         if error.terminal.is_some() {

@@ -9,7 +9,7 @@ use files_ops::{
 use stilra_app::{
     ui::{
         TextEdit,
-        widgets::{Menu, MenuAction, MenuItem},
+        widgets::{Menu, MenuAction, MenuItem, PopupItem},
     },
     wl::KeyEvent,
 };
@@ -76,11 +76,10 @@ impl OpenWith {
             MenuItem::Field(&self.query, "Search", focused),
             MenuItem::Toggle("Set as default", self.make_default),
         ];
-        rows.extend(
-            self.matches
-                .iter()
-                .map(|&index| MenuItem::Row(&choices.all[index].name)),
-        );
+        rows.extend(self.matches.iter().map(|&index| {
+            let app = &choices.all[index];
+            MenuItem::Action(PopupItem::new(&app.name).application(&app.id))
+        }));
 
         if self.matches.is_empty() {
             rows.push(MenuItem::Label("No matching applications"));
@@ -209,7 +208,7 @@ impl App {
             MenuKind::OpenWith,
             self.input.position(),
             Some(path),
-            None,
+            Some(choices.clone()),
         );
         popup.open_with.choices = Some(choices);
         popup.open_with.filter();

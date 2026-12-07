@@ -12,7 +12,7 @@ use super::{
         menu::MenuKind,
         navigation::Direction,
     },
-    Anchor, App, Edit, MenuAction, Row, add_button,
+    Anchor, App, Edit, MenuAction, Row,
 };
 
 pub(super) struct Drag {
@@ -28,6 +28,8 @@ enum Source {
 
 impl App {
     pub(in crate::app) fn clear_sidebar_focus(&mut self) {
+        self.input.sidebar_action = false;
+
         if std::mem::take(&mut self.input.sidebar_focused) {
             self.damage.add(self.layout.sidebar);
         }
@@ -83,10 +85,6 @@ impl App {
             .flatten();
 
         let source = match row {
-            Some((_, (rect, Row::Section(1, _)))) if add_button(rect).contains(at.0, at.1) => {
-                self.queue_bookmark(Edit::Add(self.current().to_owned(), None));
-                return true;
-            }
             Some((index, (_, Row::Bookmark(place)))) => {
                 self.damage.add(area);
                 self.input.sidebar_focused = true;

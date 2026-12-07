@@ -1,6 +1,6 @@
 use stilra_app::{
     Size,
-    ui::{Rect, Text, Widgets, icon::Icons, interact::PointerHit},
+    ui::{Rect, Text, Widgets, icon::Icons, interact::PointerHit, widgets::Menu},
     wl::{BUTTON_LEFT, Error, PointerEvent},
 };
 
@@ -55,7 +55,7 @@ impl PopupMenu {
     }
 
     pub(super) fn rows(&self) -> Rect {
-        self.area.inset(8)
+        self.area.inset(Menu::POPUP_ROW_INSET)
     }
 
     pub fn paint(
@@ -95,8 +95,7 @@ impl PopupMenu {
                     );
 
                     if let Some(chooser) = chooser.as_deref() {
-                        brush.popover(area, 12, false);
-                        model.paint(brush, area.inset(8), chooser);
+                        model.paint_context(brush, area, chooser, Some(icons));
                     } else {
                         model.paint_popup(brush, area, Some(icons), rows.len(), |index| {
                             rows.at(index).1

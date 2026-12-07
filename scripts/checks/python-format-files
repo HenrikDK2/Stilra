@@ -175,7 +175,9 @@ scripts/journey/files_picker.py
 scripts/journey/files_removable.py
 scripts/journey/file_chooser.py
 scripts/journey/files_scroll.py
+scripts/journey/files_sidebar.py
 scripts/journey/files_views.py
+scripts/journey/files_zoom.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py
 scripts/journey/launch_survival.py

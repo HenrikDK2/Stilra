@@ -5,6 +5,8 @@ use super::{Brush, Button, DialogCard, dialog_controls::trailing_actions};
 const BODY: Style = Style::new(13, 450);
 const LINE_HEIGHT: i32 = 18;
 const MAX_LINES: usize = 3;
+const ROOMY_BODY: Style = Style::new(13, 400);
+const ROOMY_LINE: i32 = 20;
 
 /// Outcome of activating one of a confirmation dialog's two controls.
 ///
@@ -41,6 +43,7 @@ pub struct ConfirmDialog {
     gap: i32,
     accept_enabled: bool,
     destructive: bool,
+    roomy: bool,
 }
 
 impl Default for ConfirmDialog {
@@ -50,6 +53,7 @@ impl Default for ConfirmDialog {
             gap: 8,
             accept_enabled: true,
             destructive: false,
+            roomy: false,
         }
     }
 }
@@ -76,6 +80,12 @@ impl ConfirmDialog {
 
     pub fn destructive(mut self) -> Self {
         self.destructive = true;
+        self
+    }
+
+    /// Use a left-aligned heading and leave 24 px around the message and actions.
+    pub fn roomy(mut self) -> Self {
+        self.roomy = true;
         self
     }
 
@@ -124,11 +134,31 @@ impl ConfirmDialog {
             Decision::Accept => 1,
         };
 
-        trailing_actions(footer, self.gap, [78, 144])[index]
+        let widths = if self.roomy { [88, 124] } else { [78, 144] };
+
+        trailing_actions(footer, self.gap, widths)[index]
+    }
+
+    pub fn footer(self, card: DialogCard) -> Rect {
+        if self.roomy {
+            let area = card.bounds().inset(24);
+            Rect::new(area.x, area.bottom() - 32, area.width, 32)
+        } else {
+            card.footer()
+        }
     }
 
     /// Size a confirmation card for its heading, wrapped message and actions.
     pub fn card(self, text: &mut Text, backdrop: Rect, title: &str, body: &str) -> DialogCard {
+        if self.roomy {
+            let card = DialogCard::centered(backdrop, 432, 0);
+            let width = (card.bounds().width - 48).clamp(1, 296);
+            let lines = text.wrap(body, ROOMY_BODY, width, MAX_LINES);
+            let height = 128 + lines.len().max(1) as i32 * ROOMY_LINE;
+
+            return DialogCard::centered(backdrop, card.bounds().width, height);
+        }
+
         let preferred = text
             .measure(title, DialogCard::TITLE)
             .max(text.measure(body, BODY))
@@ -160,11 +190,27 @@ impl ConfirmDialog {
         accept: &str,
         tint: [f32; 2],
     ) {
-        card.paint_content(brush, title, card.row(12, 28));
-        let area = card.row(42, card.footer().y - card.bounds().y - 46);
-        brush.paragraph(body, BODY, area, MAX_LINES, brush.theme.text2);
+        let footer = self.footer(card);
 
-        self.paint_feedback(brush, card.footer(), ["Cancel", accept], tint);
+        if self.roomy {
+            let area = card.bounds().inset(24);
+            card.paint_bordered(brush);
+            let title_area = Rect::new(area.x, area.y, area.width, 24);
+            brush.label_left(title, Style::new(18, 400), title_area, brush.theme.text1);
+            let body_area = Rect::new(
+                area.x,
+                area.y + 28,
+                area.width.min(296),
+                footer.y - area.y - 44,
+            );
+            brush.paragraph(body, ROOMY_BODY, body_area, MAX_LINES, brush.theme.text2);
+        } else {
+            card.paint_content(brush, title, card.row(12, 28));
+            let area = card.row(42, footer.y - card.bounds().y - 46);
+            brush.paragraph(body, BODY, area, MAX_LINES, brush.theme.text2);
+        }
+
+        self.paint_feedback(brush, footer, ["Cancel", accept], tint);
     }
 
     pub fn hit(self, x: i32, y: i32, footer: Rect) -> Option<Decision> {

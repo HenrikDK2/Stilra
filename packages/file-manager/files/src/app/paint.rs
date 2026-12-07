@@ -165,6 +165,9 @@ impl App {
             return false;
         }
 
+        let now = monotonic_ns();
+        self.advance_sidebar(now);
+
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());
         }
@@ -194,7 +197,7 @@ impl App {
             if self.list.entries.visible().get(index) == Some(&id) && !area.is_empty() {
                 self.damage.add(area);
 
-                if click.finished(monotonic_ns()) {
+                if click.finished(now) {
                     self.list.click = None;
                 }
             } else {

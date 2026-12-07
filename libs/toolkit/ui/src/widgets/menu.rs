@@ -10,6 +10,8 @@ mod popup;
 use actions::ActionRows;
 pub use popup::{PopupIcon, PopupItem};
 
+type ContextRow<'a, 'b> = dyn FnMut(&mut Brush, Rect, PopupItem<'a>, f32) + 'b;
+
 /// One menu control and its current value.
 ///
 /// ```
@@ -19,6 +21,7 @@ pub use popup::{PopupIcon, PopupItem};
 #[derive(Clone, Copy)]
 pub enum MenuItem<'a> {
     Row(&'a str),
+    Action(PopupItem<'a>),
     Submenu(&'a str),
     Label(&'a str),
     Disabled(&'a str),
@@ -157,7 +160,10 @@ impl Menu {
     fn activate(&self, item: MenuItem) -> MenuAction {
         match item {
             MenuItem::Toggle(_, on) => MenuAction::Toggle(self.focus, !on),
-            MenuItem::Row(_) | MenuItem::Submenu(_) => MenuAction::Activate(self.focus),
+            MenuItem::Action(action) if !action.enabled => MenuAction::Keep,
+            MenuItem::Row(_) | MenuItem::Submenu(_) | MenuItem::Action(_) => {
+                MenuAction::Activate(self.focus)
+            }
             MenuItem::Slider(_, _)
             | MenuItem::Label(_)
             | MenuItem::Disabled(_)
@@ -212,6 +218,17 @@ impl Menu {
         count: usize,
         item: impl Fn(usize) -> MenuItem<'a>,
     ) {
+        self.paint_items(brush, area, count, item, None);
+    }
+
+    fn paint_items<'a>(
+        &mut self,
+        brush: &mut Brush,
+        area: Rect,
+        count: usize,
+        item: impl Fn(usize) -> MenuItem<'a>,
+        mut context: Option<&mut ContextRow<'a, '_>>,
+    ) {
         let grid = ViewportGrid::in_rect(area).row_height(self.item_height());
         self.focus = self.focus.min(count.saturating_sub(1));
         self.scroll = grid
@@ -231,7 +248,19 @@ impl Menu {
                 ..State::default()
             };
 
+            let tint = self
+                .pointer_tint(index)
+                .unwrap_or(if state.hover { 1.0 } else { 0.0 });
             let (label, right) = match item {
+                MenuItem::Action(action) => {
+                    if let Some(draw) = &mut context {
+                        draw(brush, row, action, if state.focus { 1.0 } else { tint });
+                    } else {
+                        Row::new(row, action.label).paint(brush, state);
+                    }
+
+                    continue;
+                }
                 MenuItem::Field(edit, placeholder, focused) => {
                     TextField::new(row.inset(1))
                         .placeholder(placeholder)
@@ -251,6 +280,13 @@ impl Menu {
                     (label, row.right())
                 }
                 MenuItem::Toggle(label, on) => {
+                    if let Some(draw) = &mut context {
+                        draw(brush, row, PopupItem::new(label), tint);
+                        Toggle::new(row.inset(6), on).paint(brush, state);
+                        popup::separator(brush, row, row.bottom() - 1);
+                        continue;
+                    }
+
                     let toggle = Toggle::new(row, on);
                     toggle.paint(brush, state);
                     (label, toggle.track().x)
@@ -268,9 +304,6 @@ impl Menu {
             let label_area = Rect::from_edges(row.x, row.y, right, row.bottom());
 
             if self.popup {
-                let tint = self
-                    .pointer_tint(index)
-                    .unwrap_or(if state.hover { 1.0 } else { 0.0 });
                 paint_popup_row(brush, label_area, label, (item, index == 0), state, tint);
             } else {
                 Row::new(label_area, label).paint(brush, state);

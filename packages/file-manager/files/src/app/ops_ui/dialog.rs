@@ -49,7 +49,7 @@ impl Dialog {
         Self::Delete(
             Kind::EmptyTrash,
             Vec::new(),
-            ConfirmDialog::new().destructive(),
+            ConfirmDialog::new().destructive().roomy(),
         )
     }
 
@@ -150,7 +150,7 @@ fn delete_content(kind: Kind, count: usize) -> (&'static str, Cow<'static, str>,
     if kind == Kind::EmptyTrash {
         return (
             "Empty Trash?",
-            "Permanently delete items from Trash on all mounted volumes?".into(),
+            "Permanently delete all items in Trash on mounted volumes?".into(),
             "Empty Trash",
         );
     }
@@ -299,7 +299,7 @@ impl App {
 
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
             Some(Dialog::Delete(_, _, confirm)) => {
-                if let Some(decision) = confirm.hit(x, y, card.footer()) {
+                if let Some(decision) = confirm.hit(x, y, confirm.footer(card)) {
                     self.delete_decision(decision);
                 }
             }

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
 from files_feedback import hover_and_cancel
-from files_fixture import fixture_png
+from files_fixture import assert_compact_frost, fixture_png, save_preview
 from pointer_feedback import allow_cursor_capture, check_drag_source_disconnect
 from visuals import config_edit, deadline, first_map
 
@@ -32,14 +32,6 @@ def drag_files(desktop, listed, trace):
 
     desktop.key("Alt+Home")
     listed(desktop.home)
-
-
-def save_preview(desktop, frame, name, rect):
-    artifacts = Path("/workspace/.target")
-
-    if artifacts.is_dir():
-        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-        (artifacts / f"files-{name}-{renderer}.ppm").write_bytes(frame.crop(*rect).ppm())
 
 
 def seed_trash(env):
@@ -78,7 +70,7 @@ def trash_button(desktop):
 
     x, y = color_run(frame.crop(*TRASH_BANNER), EMPTY)
 
-    return x, y + TRASH_BANNER[1]
+    return x, y + TRASH_BANNER[1] + 8
 
 
 def click(desktop, x, y, button="left"):
@@ -149,12 +141,37 @@ def delete_from_trash(desktop, trash, listed, trace):
 
 
 def empty_trash(desktop, trash, trace):
-    desktop.step("confirm Empty Trash with corrupt and missing metadata")
+    desktop.step("hover both Empty Trash confirmation buttons and cancel")
     x, y = trash_button(desktop)
-    confirmation = confirm_frame(
-        desktop, "Empty Trash confirmation did not appear", lambda: click(desktop, x, y)
-    )
+
+    def open_card():
+        click(desktop, x, y)
+
+    confirmation = confirm_frame(desktop, "Empty Trash confirmation did not appear", open_card)
     save_preview(desktop, confirmation, "empty-trash", (770, 425, 750, 290))
+    _, accept_y = confirm_action(confirmation)
+    right = assert_compact_frost(confirmation, POPOVER)
+    cancel = (right - round((24 + 124 + 8 + 14) * 1.15), accept_y + 4)
+    accept = (right - round((24 + 14) * 1.15), accept_y + 4)
+
+    for label, (button_x, button_y) in (("Cancel", cancel), ("Empty Trash", accept)):
+        sample = (button_x - 3, button_y - 3, 6, 6)
+        idle = confirmation.crop(*sample)
+
+        with deadline(f"{label} did not show pointer hover"):
+            desktop.until_frame(
+                lambda frame: frame.crop(*sample).max_difference(idle) > 2,
+                trigger=lambda: desktop.pointer(f"move {button_x} {button_y}"),
+            )
+
+    with deadline("Cancel did not dismiss Empty Trash"):
+        desktop.until_frame(
+            lambda frame: confirm_action(frame) is None, trigger=lambda: click(desktop, *cancel)
+        )
+
+    assert len(list(trash[0].iterdir())) == 2
+    desktop.step("confirm Empty Trash with corrupt and missing metadata")
+    confirmation = confirm_frame(desktop, "Empty Trash did not reopen", open_card)
     assert len(list(trash[0].iterdir())) == 2
     accept_confirmation(desktop, confirmation)
     trace(b"files-op-done kind=empty-trash status=ok")
@@ -165,42 +182,6 @@ def empty_trash(desktop, trash, trace):
 
     with deadline("Empty button stayed visible with Trash (0)"):
         desktop.until_frame(lambda shot: color_run(shot.crop(*TRASH_BANNER), EMPTY) is None)
-
-    assert_compact_frost(confirmation)
-
-
-def assert_compact_frost(frame):
-    # The test theme uses a purple glass tint, distinct from Files' list colors.
-    # Measure its widest horizontal run above the body and buttons.
-    widest = (0, 0, 0)
-
-    for y in range(440, 575):
-        start = None
-
-        for x in range(730, 1520):
-            red, green, blue = frame.pixel(x, y)
-            glass = 45 < red < 130 and blue - red > 21 and blue - green > 34
-
-            if glass:
-                if start is None:
-                    start = x
-            elif start is not None:
-                widest = max(widest, (x - start, start, y))
-                start = None
-
-        if start is not None:
-            widest = max(widest, (1520 - start, start, y))
-
-    width, start, y = widest
-    assert 400 <= width <= 486, f"Expected a compact card at 1.15, saw a {width}px glass run"
-    backdrop = frame.pixel(start - 24, y)
-    mixed = tuple((217 * tint + 38 * under + 127) // 255 for tint, under in zip(POPOVER, backdrop))
-    pixels = [frame.pixel(x, y) for x in range(start + 16, start + width - 16)]
-    glass_pixels = sum(
-        max(abs(channel - expected) for channel, expected in zip(pixel, mixed)) <= 2
-        for pixel in pixels
-    )
-    assert glass_pixels >= len(pixels) * 0.95, f"Card lacks Frost pixels near {mixed}"
 
 
 def delete_from_menu(desktop, trash, listed, trace):

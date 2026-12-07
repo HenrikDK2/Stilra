@@ -2,7 +2,7 @@
 
 import os
 
-from directory_events import CREATE, DELETE, MODIFY, MOVED_FROM, MOVED_TO, DirectoryEvents
+from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_artwork import inspect_appimage_properties
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_details import inspect_details, resize_details
@@ -11,8 +11,8 @@ from files_feedback import (
     capture_conflict,
     check_extract_feedback,
     check_operation_error,
-    check_places_feedback,
     cursor_capture,
+    discard_old_frames,
     hover_and_cancel,
 )
 from files_drag_trash import (
@@ -49,20 +49,23 @@ from files_launch import (
 from files_properties import inspect_properties
 from files_removable import capture_removable
 from files_scroll import scroll_retained_rows
+from files_sidebar import (
+    browse,
+    inspect_sidebar_empty,
+    inspect_shipped_sidebar,
+)
 from files_views import (
     context_menu,
     inspect_grid_pitch,
     inspect_menu,
     inspect_views,
-    inspect_zoom,
     verify_view_restart,
     rename_text,
 )
+from files_zoom import inspect_zoom
 from shell_cases import changed
 
 
-CONTENT = (430, 90, 580, 280)
-SIDEBAR = (110, 75, 235, 440)
 DIALOG = (650, 310, 620, 420)
 ROW = (600, 113)
 
@@ -91,29 +94,6 @@ def appearance(desktop, area):
 
 def wait_for(events, path):
     assert any(name == os.fsencode(path.name) for name in events.names(timeout=5)), path
-
-
-def browse(desktop, folder, thumbnail, listed):
-    desktop.step("browse Pictures and bookmark Screenshots")
-    desktop.region(SIDEBAR, lambda shot: bytes((236, 21, 161)) * 6 in shot.data)
-    check_places_feedback(desktop, lambda: listed(folder.parent))
-
-    desktop.key("F6")
-    open_row(desktop, folder, listed)
-    bookmarks = desktop.home / "config/gtk-3.0"
-    bookmarks.mkdir(exist_ok=True)
-
-    with DirectoryEvents(bookmarks, CREATE | MODIFY | MOVED_TO) as events:
-        desktop.key("Ctrl+d")
-        wait_for(events, bookmarks / "bookmarks")
-
-    assert folder.as_uri() in (bookmarks / "bookmarks").read_text()
-
-    desktop.step("switch file views and see image pixels in the grid thumbnail")
-    desktop.key("Ctrl+2")
-    desktop.region(CONTENT, lambda shot: bytes((235, 21, 161)) * 8 in shot.data)
-    desktop.key("Ctrl+1", "Home")
-    assert thumbnail.stat().st_mode & 0o777 == 0o600
 
 
 def operate(desktop, folder, image, target, listed, trace):
@@ -290,7 +270,8 @@ def files(desktop):
         f" archiver = {archiver}\n}}\n"
     )
     theme = fixture_theme(FOCUS)
-    config.write_text(options + theme)
+    stable_options = options + "animations = off\n"
+    config.write_text(stable_options + theme)
     marker = desktop.home / "archiver-ready"
     env = desktop.env | {
         "WM_FILES_TRACE": "1",
@@ -298,6 +279,7 @@ def files(desktop):
         "WM_TEST_TIME_SCALE": "4",
     }
     env.pop("XDG_DOWNLOAD_DIR", None)
+    env.pop("WM_TEST_ANIMATIONS", None)
     expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
 
@@ -307,11 +289,17 @@ def files(desktop):
     ):
         wait_for(events, marker)
         trace(b"files-symbols-ready")
+        config.write_text(options.replace("translucent = yes", "translucent = no"))
+        trace(b"files-config-reloaded")
+        inspect_shipped_sidebar(desktop, trash, listed)
+        config.write_text(stable_options + theme)
+        trace(b"files-config-reloaded")
         edit_path(desktop, trace, FOCUS)
         original_config = config.read_text()
-        dialog_config = original_config.replace("translucent = yes", "translucent = no")
+        dialog_config = (options + theme).replace("translucent = yes", "translucent = no")
         config.write_text(dialog_config.replace("#493366", "#493366d9"))
         trace(b"files-config-reloaded")
+        inspect_sidebar_empty(desktop, trash, listed)
         trash_cases(desktop, trash, listed, trace)
         config.write_text(original_config)
         trace(b"files-config-reloaded")
@@ -319,19 +307,21 @@ def files(desktop):
         inspect_breadcrumb(desktop, listed)
         drag_files(desktop, listed, trace)
         inspect_views(desktop, trace)
-        config.write_text(options)
+        config.write_text(stable_options)
         trace(b"files-config-reloaded")
         inspect_properties(desktop, target, sample, listed, trace, open_row)
-        inspect_folder_sizes(desktop, listed, config, options + theme, trace)
+        inspect_folder_sizes(desktop, listed, config, stable_options + theme, trace)
         install_mime_apps(desktop)
-        inspect_zoom(desktop)
+        discard_old_frames(desktop)
+        inspect_zoom(desktop, listed)
         inspect_grid_pitch(desktop, listed)
         inspect_caption(desktop, listed)
         inspect_details(desktop, target, listed, open_row)
         run_files(desktop, target, listed, trace)
         open_home_folder(desktop, appimages, listed, row=3)
         inspect_appimage_properties(desktop, trace)
-        browse(desktop, folder, image, listed)
+        browse(desktop, folder, image, listed, open_row)
+        discard_old_frames(desktop)
         inspect_menu(desktop, ROW, trace)
         verify_default(desktop, image, trace)
         operate(desktop, folder, image, target, listed, trace)

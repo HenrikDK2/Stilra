@@ -278,47 +278,6 @@ def verify_view_restart(desktop, env, config, source, file_window):
     assert not managed.with_name("config").exists()
 
 
-def inspect_zoom(desktop):
-    desktop.step("zoom details rows by keyboard and wheel and reset the size")
-    desktop.until_frame(lambda frame: row_pitch(frame) in (48, 49))
-    desktop.until_frame(
-        lambda frame: row_pitch(frame) in (59, 60),
-        trigger=lambda: desktop.key("Ctrl+="),
-    )
-
-    def wheel_out():
-        desktop.pointer("move 600 200", "key 29 down", "scroll down", "key 29 up")
-
-    desktop.until_frame(lambda frame: row_pitch(frame) in (48, 49), trigger=wheel_out)
-    desktop.until_frame(
-        lambda frame: row_pitch(frame) in (43, 44),
-        trigger=lambda: desktop.key("Ctrl+-"),
-    )
-
-    desktop.step("zoom grid artwork and keep a separate details level")
-
-    def grid_preview(frame, minimum):
-        return any(bytes(FOLDER_RGB) * minimum in frame.row(y)[3 * 235 :] for y in range(80, 205))
-
-    desktop.until_frame(
-        lambda frame: grid_preview(frame, 65),
-        trigger=lambda: desktop.key("Ctrl+2", "Home"),
-    )
-    desktop.until_frame(
-        lambda frame: grid_preview(frame, 115),
-        trigger=lambda: desktop.key("Ctrl+="),
-    )
-    desktop.until_frame(
-        lambda frame: row_pitch(frame) in (43, 44),
-        trigger=lambda: desktop.key("Ctrl+1"),
-    )
-    desktop.until_frame(
-        lambda frame: row_pitch(frame) in (48, 49),
-        trigger=lambda: desktop.key("Ctrl+0"),
-    )
-    desktop.key("Ctrl+2", "Ctrl+0", "Ctrl+1")
-
-
 def inspect_grid_pitch(desktop, listed):
     desktop.step("measure consecutive grid rows and columns at all four zoom levels")
     folder = desktop.home / ".grid-pitch"
