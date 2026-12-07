@@ -33,6 +33,15 @@ impl PixelStorage {
         self.region = 0..len;
     }
 
+    /// Reclaims readers and retains only the pages needed for a full surface copy.
+    pub(crate) fn resize_for_full_overwrite(&mut self, len: usize) {
+        if self.bytes.resize(len).is_err() {
+            *self = Self::new(len);
+        }
+
+        self.region = 0..len;
+    }
+
     /// Let a background copy read the pixels; the next mutable access waits for it.
     pub(crate) fn lend(&self) -> stilra_sys::memory::PixelLease {
         self.bytes.lend(self.region.clone())

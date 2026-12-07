@@ -34,18 +34,31 @@ impl Image {
         );
     }
 
-    pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
-        let stride = w as usize * 4;
-
-        if surface.pixels.len() != stride * h as usize {
-            surface.pixels = PixelStorage::new(stride * h as usize)
+    fn resize_pixels(&self, pixels: &mut PixelStorage, len: usize, full_host_copy: bool) {
+        if pixels.len() == len {
+            return;
         }
 
+        if full_host_copy && self.map.is_none() && matches!(&self.format, b"AR24" | b"XR24") {
+            pixels.resize_for_full_overwrite(len);
+        } else {
+            *pixels = PixelStorage::new(len);
+        }
+    }
+
+    pub(crate) fn import(&self, surface: &mut Surface, w: i32, h: i32, new_image: bool) -> bool {
+        let stride = w as usize * 4;
         let copied = surface
             .dma
             .active_copy
             .as_ref()
             .and_then(|copy| Some((copy.pixels().ok()??, copy.stride())));
+
+        self.resize_pixels(
+            &mut surface.pixels,
+            stride * h as usize,
+            new_image && copied.is_some(),
+        );
         let _readback = copied.and_then(|_| self.profile_readback(surface.id));
         let fallback = self.map.is_none() && copied.is_none();
         let recovered = std::mem::replace(&mut surface.dma.placeholder, fallback);
