@@ -46,7 +46,7 @@ Lead-only rules; agents follow [AGENTS.md](../AGENTS.md). No private memory file
 - Run one combined verification after merges. Route failures to their owners. Docs-only changes use `just check-docs`.
 - Reject: feature/bug without failing-first journey step; perf claim without one-line generic rule in performance.md.
 - Roadmap: lead alone applies agents' `roadmap:` lines once per merge wave and clears Now.
-- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. For an added status reading, compare its grouping, type and spacing directly with a shipped status control on that surface. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
+- Inspect native 2× evidence against [design language](design-language.md), including padding and neighboring rows. Apply local consistency by naming the nearest shipped peer with the same role and reviewing the change beside it in the full surface. Return doubtful or failing drafts privately with the measured issue. Owner approves before build-out and before merge. When an owner design change expresses a reusable principle, update it by name in design-language.md in the same turn and cite it in the revision brief. Add a named principle when none fits. Keep control-specific decisions in the brief.
 
 ## State
 
@@ -55,7 +55,7 @@ Update per merge wave; current only.
 - Superseded: dashboard, Sound, Wi-Fi, Notifications, LIVE, permissions and battery-pill drafts. Independent tray sections shipped using existing content.
 - Approved for build-out: Shift+Tab full-desktop frost and fade, `/tmp/workspace-switch-preview-mockup/shift-tab-edge-frost.mp4`.
 - In revision: screenshot capture. Keep modes, annotation tools and direct Save accessible; disclose occasional settings and reduce the opening footprint.
-- Presented, awaiting owner decision: CPU/RAM beside battery, `/tmp/stilra-panel-resource-review-v3/index.html`.
+- In revision: CPU/RAM beside battery. Owner rejected v3 for visual mismatch. Lead found stacked tile labels and a divider in the header. Use the battery as the status reference.
 - In revision with tray agent: LIVE sharing dialog typography and styling, preserving sharing and permission actions.
 - Approved mockups: compact panel preview grid, Files sidebar v5, Empty Trash confirmation and Open With chooser.
 - Approved and merged: built compact panel previews at 5cd6b6918.
