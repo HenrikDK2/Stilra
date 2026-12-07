@@ -49,8 +49,12 @@ impl State {
         if key.popup {
             if screen.detail == Some(Detail::Calendar)
                 && let Some(popup) = &mut screen.popup
+                && popup
+                    .revealed_position(Some(self.seat.position()))
+                    .is_some()
             {
                 screen.calendar.month.step(-i32::from(direction));
+                screen.calendar.keep_focus_visible();
                 popup.dirty = true;
             }
 

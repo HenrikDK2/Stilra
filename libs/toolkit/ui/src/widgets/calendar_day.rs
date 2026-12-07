@@ -54,6 +54,10 @@ impl<'a> CalendarDay<'a> {
             brush.painter.ring(area, 8, 1, theme.accent_text);
         }
 
+        if state.focus {
+            brush.painter.focus_ring(area, 8, theme);
+        }
+
         let ink = if self.today {
             theme.ink
         } else if self.outside_month {

@@ -30,7 +30,7 @@ impl Screen {
 
     /// Repaints the rail clock when the calendar popup opens or closes.
     fn sync_clock_tint(&mut self) {
-        let open = self.detail == Some(crate::popup::Detail::Calendar);
+        let open = self.detail == Some(crate::popup::Detail::Calendar) || self.calendar_surface();
 
         if open != self.clock_open {
             self.clock_open = open;
@@ -112,19 +112,15 @@ impl Screen {
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
-        let mut moving = self.sync_card();
-
-        if self.drawer.is_some() {
-            let section_moving = self
-                .section_motion
-                .reveal_step(!self.section_closing, std::time::Instant::now());
-
-            if self.section_closing && !section_moving {
-                self.finish_drawer();
-            }
-
-            moving |= section_moving;
-        }
+        let card_moving = self.sync_card();
+        let section_moving = self.drawer.is_some()
+            && self.section_motion.reveal_step(
+                !self.section_closing,
+                std::time::Instant::now(),
+                content.config.dock_motion,
+            );
+        let moving = card_moving || section_moving;
+        let closed_drawer = self.section_closing && !section_moving;
 
         let sample = content
             .config
@@ -161,7 +157,9 @@ impl Screen {
             glow_damage.add(rect);
         }
 
-        if !self.dirty.iter().any(|d| *d)
+        if !moving
+            && !closed_drawer
+            && !self.dirty.iter().any(|d| *d)
             && self.reflow.clips().next().is_none()
             && self.reflow.moved().is_empty()
             && glow_damage.is_empty()
@@ -211,6 +209,11 @@ impl Screen {
 
             self.dirty.fill(false);
             self.reflow.clear();
+
+            if closed_drawer {
+                // A waiting popup may map only after the glass-free commit.
+                self.finish_drawer();
+            }
         }
 
         Ok(())

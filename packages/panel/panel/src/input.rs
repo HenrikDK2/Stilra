@@ -219,7 +219,9 @@ impl State {
                     .as_mut()
                     .filter(|p| p.detail == Detail::Calendar)
             {
-                let hit = screen.calendar.hit(popup.bounds(), position);
+                let hit = screen
+                    .calendar
+                    .hit(popup.bounds(), popup.revealed_position(position));
                 popup.dirty |= screen
                     .calendar
                     .pointer

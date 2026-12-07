@@ -34,6 +34,12 @@ pub enum Detail {
     AppMenu(usize),
 }
 
+impl Detail {
+    fn reveals(self) -> bool {
+        matches!(self, Self::Calendar | Self::Live)
+    }
+}
+
 #[path = "popup/control.rs"]
 mod control;
 #[path = "popup/state.rs"]
@@ -76,14 +82,14 @@ impl Screen {
 
         let anchor = self.detail.and_then(|detail| self.popup_anchor(detail));
 
-        if self.sync_live_popup(live) {
+        if self.sync_popup_reveal(live) {
             return;
         }
 
         let (width, height) = self.popup_size(live, text);
 
         if width == 0 {
-            self.popup.take();
+            self.drop_closed_popup();
             return;
         }
 
@@ -205,10 +211,12 @@ impl Popup {
             return Ok(());
         };
 
-        let moving = self.detail == Detail::Live
-            && self
-                .motion
-                .reveal_step(!self.closing, std::time::Instant::now());
+        let moving = self.detail.reveals()
+            && self.motion.reveal_step(
+                !self.closing,
+                std::time::Instant::now(),
+                content.config.dock_motion,
+            );
 
         let visible = self.motion.revealed(body, origin);
         let start = content.measure.then(std::time::Instant::now);
@@ -243,7 +251,7 @@ impl Popup {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
                     previews.paint(&mut brush, &mut content.icons, sample);
                 } else if self.detail == Detail::Calendar {
-                    painter.calendar_popup(content, data.calendar, body, sample);
+                    painter.calendar_popup(content, data.calendar, (visible, body), sample);
                 } else {
                     painter.detail(body, self.detail, content, data.desktop);
                 }
@@ -251,7 +259,10 @@ impl Popup {
         );
         slot.write_pixels(&self.pixels);
         self.surface.damage(0, 0, width, height);
-        slot.present_with(SurfaceDamage::None, moving, |surface| {
+        // The last Calendar frame requests one callback so teardown and clock tint
+        // advance even when the compositor still owns the final buffer.
+        let schedule = moving || self.closing && self.detail == Detail::Calendar;
+        slot.present_with(SurfaceDamage::None, schedule, |surface| {
             match self.detail {
                 Detail::Live => {
                     self.pointer_motion

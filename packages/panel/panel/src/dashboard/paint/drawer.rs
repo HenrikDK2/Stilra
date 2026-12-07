@@ -60,7 +60,7 @@ impl Painter<'_> {
         };
         self.brush(&mut content.text, theme).shadowed_panel_glass(
             layout.glass,
-            12,
+            crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
             tint,
         );

@@ -227,6 +227,7 @@ libs/                shared libraries
 scripts/             entry points behind `just` recipes, grouped by purpose
   journey/           private host and guest logins, app interactions and frame assertions
     panel_sections.py  Quick Settings section and full dashboard interactions
+    panel_calendar.py  Calendar input, frost and reversible reveal interactions
     panel_resources.py  Quick Settings resource readings and private kernel counters
     vpn_prompt.py    VPN activation cancellation and movable dialog interactions
     sharing_picker.py  ScreenCast picker input and frame checks in the WebRTC journey

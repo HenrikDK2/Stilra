@@ -39,6 +39,8 @@ pub struct Screen {
     pub rail_actions: Vec<crate::rail_actions::RailAction>,
     pub control_values: [crate::drawer::Value; crate::drawer::CONTROLS.len()],
     pub calendar: crate::calendar::Calendar,
+    /// Popup waiting for the drawer's closing frame.
+    pub(crate) after_drawer: Option<crate::popup::Detail>,
     /// Whether the rail clock is painted as the calendar popup owner.
     clock_open: bool,
     /// Dashboard glass painted last; a change repaints the surface.
@@ -114,6 +116,7 @@ impl Default for Screen {
                 month: 1,
                 day: 1,
             }),
+            after_drawer: None,
             clock_open: false,
             glass: Default::default(),
             section_motion: Default::default(),
@@ -187,6 +190,8 @@ impl Screen {
     }
 
     pub fn set_drawer(&mut self, view: Option<crate::drawer::View>) {
+        self.after_drawer = None;
+
         if self.drawer == view {
             if std::mem::take(&mut self.section_closing)
                 && let Some(full) = self.dirty.first_mut()
@@ -220,6 +225,8 @@ impl Screen {
     }
 
     pub fn close_drawer(&mut self) {
+        self.after_drawer = None;
+
         if self.drawer.is_some() {
             self.section_closing = true;
             self.answer_pairing(false);
@@ -235,21 +242,33 @@ impl Screen {
     }
 
     fn finish_drawer(&mut self) {
-        if self.drawer.is_some()
-            && self
-                .rail
-                .as_ref()
-                .is_none_or(|rail| rail.focus.current().is_none())
-            && let (Some(surface), Some(role)) = (&self.surface, &self.role)
-            && role.version() >= 4
-        {
-            // Mouse-opened drawers return keyboard input to the previous surface.
-            role.set_keyboard_interactivity(KeyboardInteractivity::None);
-            surface.commit();
-            role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+        let next = self.after_drawer.take();
+
+        if self.drawer.is_some() && next.is_none() {
+            self.return_popup_keyboard_focus();
         }
 
         self.set_drawer(None);
+
+        if next.is_some() {
+            self.detail = next;
+        }
+    }
+
+    pub(crate) fn return_popup_keyboard_focus(&self) {
+        if self
+            .rail
+            .as_ref()
+            .is_none_or(|rail| rail.focus.current().is_none())
+            && let (Some(surface), Some(role)) = (&self.surface, &self.role)
+            && role.version() >= 4
+        {
+            // Return keyboard input to the previous surface unless the rail owns focus.
+            role.set_keyboard_interactivity(KeyboardInteractivity::None);
+            surface.commit();
+            role.set_keyboard_interactivity(KeyboardInteractivity::OnDemand);
+            surface.commit();
+        }
     }
 
     pub fn reset(&mut self) {
@@ -291,7 +310,8 @@ impl Screen {
             popup.dirty |= next.theme != old.theme
                 || next.font != old.font
                 || next.mono != old.mono
-                || next.dock_motion != old.dock_motion;
+                || next.dock_motion != old.dock_motion
+                || popup.detail == crate::popup::Detail::Calendar && next.iso != old.iso;
         }
 
         if next.icon_theme != old.icon_theme {

@@ -45,7 +45,10 @@ impl State {
                 Detail::Live => self.live.pointer_over_action(),
                 Detail::Calendar => screen
                     .calendar
-                    .hit(popup.bounds(), Some(self.seat.position()))
+                    .hit(
+                        popup.bounds(),
+                        popup.revealed_position(Some(self.seat.position())),
+                    )
                     .action()
                     .is_some(),
                 Detail::Previews(_) => screen.preview_pointer_over_action(),

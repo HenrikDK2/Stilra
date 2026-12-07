@@ -15,12 +15,12 @@ from dock_launch import appimage_launch, dock_launch, keep_dock_app
 from dock_previews import dock_previews
 from files_cases import appearance, click
 from files_fixture import APPIMAGE_RGB, fixture_appimages
+from panel_calendar import exercise as calendar_controls
 from panel_resources import property_changed, watch_properties
 from panel_sound import check_name_tip, check_track_title
 from panel_sections import (
     DRAWER,
     WALLPAPER,
-    calendar_feedback,
     check_button_feedback,
     click_status,
     cursor_capture,
@@ -47,7 +47,6 @@ from visuals import (
 
 
 RAIL_DOCK = (3, 109, 70, 56)
-CALENDAR = (100, 710, 420, 345)
 RAIL_PIXELS = 83  # 72 logical px at the journey scale 1.15
 NOTIFICATIONS = "org.freedesktop.Notifications"
 
@@ -227,29 +226,7 @@ def panel_interactions(desktop, audio):
     wallpaper_pixel(desktop)
     dock_previews(desktop)
 
-    desktop.step("open and close the calendar")
-
-    with frost_backdrop(desktop) as backdrop:
-        calendar = backdrop.crop(*CALENDAR)
-        check_button_feedback(desktop, (41, backdrop.height - 43), (77, backdrop.height - 43))
-
-        def frosted_calendar(frame):
-            try:
-                assert_frost(frame, backdrop, (345, 734, 72, 12))
-            except AssertionError:
-                return False
-
-            return True
-
-        with deadline("the calendar did not frost its backdrop"):
-            frame = desktop.until_frame(
-                frosted_calendar, trigger=lambda: click(desktop, 41, backdrop.height - 43)
-            )
-
-        calendar_feedback(desktop, frame)
-
-        desktop.key("Escape")
-        desktop.golden(CALENDAR, calendar, tolerance=2)
+    calendar_controls(desktop)
 
     desktop.pointer("move 650 450")
     wallpaper = bytes(WALLPAPER) * (DRAWER[2] * DRAWER[3])

@@ -43,7 +43,8 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         return;
     }
 
-    if screen.detail == Some(crate::popup::Detail::Calendar) && calendar_key(screen, key) {
+    if screen.detail == Some(crate::popup::Detail::Calendar) {
+        calendar_key(screen, event);
         return;
     }
 
@@ -144,20 +145,25 @@ fn is_menu_key(event: &KeyEvent) -> bool {
     matches!(event.key, KEY_COMPOSE | KEY_MENU) || (event.key == KEY_F10 && event.mods.shift())
 }
 
-/// Month navigation of the calendar popup; false when `key` is not one of its keys.
-fn calendar_key(screen: &mut crate::Screen, key: u32) -> bool {
-    match key {
+/// Calendar captures navigation until it closes.
+fn calendar_key(screen: &mut crate::Screen, event: KeyEvent) {
+    match event.key {
+        KEY_ESCAPE => screen.detail = None,
         KEY_LEFT | KEY_PAGE_UP => screen.calendar.month.step(-1),
         KEY_RIGHT | KEY_PAGE_DOWN => screen.calendar.month.step(1),
         KEY_HOME | KEY_T => screen.calendar.month.show_today(),
-        _ => return false,
+        KEY_TAB => screen.calendar.tab(event.mods.shift()),
+        KEY_ENTER | KEY_SPACE if screen.calendar.focus.is_some() => {
+            screen.calendar.click(screen.calendar.focus);
+        }
+        _ => return,
     }
+
+    screen.calendar.keep_focus_visible();
 
     if let Some(popup) = &mut screen.popup {
         popup.dirty = true;
     }
-
-    true
 }
 
 fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {

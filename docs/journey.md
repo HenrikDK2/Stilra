@@ -231,6 +231,9 @@ vacant middle slot.
 The NetworkManager secrets and panel dashboard cases open a VPN challenge,
 calendar and notification over high-contrast stripes at scale 1.15. Both
 renderers must suppress the stripe energy inside each surface.
+Calendar also checks the clock gap, wheel and click handling at rounded corners,
+month and day input, ISO week visibility, Tab and day focus across months,
+focus restoration, Dashboard handoff and reversal during dismissal.
 
 | Surface | Journey case |
 | --- | --- |

@@ -5,6 +5,7 @@ use stilra_ui::Rect;
 
 pub const POPOVER_GAP: i32 = 8;
 pub const POPOVER_SHADOW: i32 = 3;
+pub const POPOVER_RADIUS: i32 = 12;
 const REVEAL: i32 = 1000;
 
 /// Time the card takes to open or close at time scale 1.
@@ -24,8 +25,17 @@ pub struct Expand {
 }
 
 impl Expand {
-    pub fn reveal_step(&mut self, open: bool, now: Instant) -> bool {
-        self.step(open.then_some((0, REVEAL)), now)
+    pub fn reveal_step(
+        &mut self,
+        open: bool,
+        now: Instant,
+        motion: crate::config::DockMotion,
+    ) -> bool {
+        self.step_towards(
+            open.then_some((0, REVEAL)),
+            now,
+            motion == crate::config::DockMotion::Animate && animated(),
+        )
     }
 
     /// Reveal the same rounded surface from the source edge and center.
@@ -46,6 +56,10 @@ impl Expand {
     /// Moves towards `wanted` (slot and full card height) at `now`. Returns true while
     /// the card still moves and needs another frame.
     pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant) -> bool {
+        self.step_towards(wanted, now, animated())
+    }
+
+    fn step_towards(&mut self, wanted: Option<(usize, i32)>, now: Instant, animate: bool) -> bool {
         let goal = wanted.map_or(0, |(_, height)| height);
 
         match wanted {
@@ -66,7 +80,7 @@ impl Expand {
         let duration = DURATION / stilra_os::time::scale();
         let elapsed = now.saturating_duration_since(start);
 
-        if !animated() || elapsed >= duration {
+        if !animate || elapsed >= duration {
             self.finish();
             return false;
         }

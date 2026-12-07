@@ -1,7 +1,7 @@
 //! Popup sizes and buffer state.
 
 use super::*;
-use crate::drawer::{POPOVER_GAP, POPOVER_SHADOW};
+use crate::drawer::{POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
 use crate::live::popover::HEADER_CENTER;
 
 impl Detail {
@@ -24,7 +24,21 @@ impl Drop for Popup {
 }
 
 impl Screen {
-    pub(super) fn sync_live_popup(&mut self, live: &mut crate::live::Capture) -> bool {
+    pub(super) fn drop_closed_popup(&mut self) {
+        if self.drawer.is_none()
+            && self.detail.is_none()
+            && self
+                .popup
+                .as_ref()
+                .is_some_and(|popup| popup.detail == Detail::Calendar)
+        {
+            self.return_popup_keyboard_focus();
+        }
+
+        self.popup.take();
+    }
+
+    pub(super) fn sync_popup_reveal(&mut self, live: &mut crate::live::Capture) -> bool {
         if self.detail == Some(Detail::Live)
             && self
                 .popup
@@ -34,14 +48,14 @@ impl Screen {
             live.reset_page();
         }
 
-        if let Some(popup) = self
-            .popup
-            .as_mut()
-            .filter(|popup| popup.detail == Detail::Live)
-        {
-            if self.detail == Some(Detail::Live) {
+        if let Some(popup) = self.popup.as_mut().filter(|popup| popup.detail.reveals()) {
+            if self.detail == Some(popup.detail) {
                 popup.dirty |= std::mem::take(&mut popup.closing);
-            } else if self.detail.is_none() && popup.motion.height > 0 {
+            } else if self.detail.is_none() && self.drawer.is_none() && popup.motion.height > 0 {
+                if !popup.closing && popup.detail == Detail::Calendar {
+                    self.calendar.pointer = Default::default();
+                }
+
                 popup.dirty |= !popup.closing;
                 popup.closing = true;
                 return true;
@@ -49,6 +63,12 @@ impl Screen {
         }
 
         false
+    }
+
+    pub(crate) fn calendar_surface(&self) -> bool {
+        self.popup
+            .as_ref()
+            .is_some_and(|popup| popup.detail == Detail::Calendar && popup.motion.height > 0)
     }
 
     pub(super) fn popup_anchor(&self, detail: Detail) -> Option<Rect> {
@@ -97,7 +117,18 @@ impl Screen {
                 }
             }
             Detail::Calendar => {
-                let hit = self.calendar.hit(bounds, Some((x, y)));
+                if self.detail != Some(Detail::Calendar) {
+                    return;
+                }
+
+                let position = popup.revealed_position(Some((x, y)));
+
+                if position.is_none() && pressed {
+                    self.detail = None;
+                    return;
+                }
+
+                let hit = self.calendar.hit(bounds, position);
                 let (changed, action) =
                     self.calendar
                         .pointer
@@ -132,7 +163,13 @@ impl Screen {
                 (live.popover().height + 2 * POPOVER_SHADOW).min(self.logical.1 as i32),
             ),
             Some(Detail::Workspace(_)) => (304, 136),
-            Some(Detail::Calendar) => crate::calendar::SIZE,
+            Some(Detail::Calendar) => {
+                let (width, height) = crate::calendar::SIZE;
+                (
+                    width + POPOVER_GAP + POPOVER_SHADOW,
+                    height + 2 * POPOVER_SHADOW,
+                )
+            }
             Some(Detail::Status(_)) | None => (0, 0),
         }
     }
@@ -147,7 +184,7 @@ impl Popup {
     }
 
     pub fn bounds(&self) -> Rect {
-        let (gap, margin) = if self.detail == Detail::Live {
+        let (gap, margin) = if self.detail.reveals() {
             (POPOVER_GAP, POPOVER_SHADOW)
         } else {
             (0, 0)
@@ -167,6 +204,24 @@ impl Popup {
         }
 
         self.motion.revealed(self.bounds(), self.origin_y())
+    }
+
+    pub fn revealed_position(&self, position: Option<(f64, f64)>) -> Option<(f64, f64)> {
+        position.filter(|&(x, y)| {
+            let glass = self.visible_bounds();
+
+            if self.closing || !glass.contains(x.floor() as i32, y.floor() as i32) {
+                return false;
+            }
+
+            let radius =
+                f64::from(POPOVER_RADIUS).min(f64::from(glass.width.min(glass.height)) / 2.);
+            let horizontal = (x - f64::from(glass.x)).min(f64::from(glass.right()) - x);
+            let vertical = (y - f64::from(glass.y)).min(f64::from(glass.bottom()) - y);
+            let dx = (radius - horizontal).max(0.);
+            let dy = (radius - vertical).max(0.);
+            dx * dx + dy * dy <= radius * radius
+        })
     }
 
     pub(super) fn origin_y(&self) -> i32 {

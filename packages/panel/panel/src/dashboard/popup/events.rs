@@ -68,12 +68,12 @@ impl Dispatch<xdg_popup::XdgPopup, u32> for State {
                 popup.top = y;
                 popup.dirty = true;
             }
-            xdg_popup::Event::PopupDone if popup.detail == Detail::Live => {
+            xdg_popup::Event::PopupDone if popup.detail.reveals() => {
                 if screen.detail == Some(popup.detail) {
                     screen.detail = None;
                 }
 
-                screen.popup = None;
+                screen.drop_closed_popup();
             }
             xdg_popup::Event::PopupDone => screen.detail = None,
             _ => {}

@@ -149,13 +149,13 @@ def open_tray_settings(desktop, frame, *, scale=lambda n: n, trigger=None):
 
 
 def verify_clock_focus(desktop, frame, *, scale=lambda n: n):
-    x, y = scale(41), frame.height - scale(43)
+    y = frame.height - scale(43)
     focus_area = (scale(9), y - scale(19), scale(64), scale(39))
     menu_area = (scale(90), frame.height - scale(125), scale(150), scale(100))
     focus_color = bytes((247, 181, 74))
 
-    click(desktop, x, y)
-    desktop.key("Escape")
+    # Focus the rail without opening a popup that restores the prior keyboard target.
+    click(desktop, scale(4), y)
     desktop.until_frame(
         lambda shot: focus_color in shot.crop(*focus_area).data,
         trigger=lambda: desktop.key(*(["Tab"] * 32)),

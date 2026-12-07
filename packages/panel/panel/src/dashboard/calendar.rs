@@ -1,5 +1,10 @@
 //! Calendar popup state and geometry. Painting lives in `paint/calendar.rs`.
 
+use crate::{
+    drawer::{GLASS_WIDTH, PAD},
+    popup::Detail,
+};
+
 use panel_system::{Date, MonthSelection};
 use stilra_ui::{
     Rect, ViewportGrid,
@@ -7,8 +12,7 @@ use stilra_ui::{
 };
 
 /// Popup size.
-pub const SIZE: (i32, i32) = (304, 340);
-const PAD: i32 = 14;
+pub const SIZE: (i32, i32) = (GLASS_WIDTH, GRID_TOP + ROWS * ROW_HEIGHT + PAD);
 const BUTTON: i32 = 28;
 const ROWS: i32 = 6;
 const COLUMNS: usize = 7;
@@ -26,13 +30,14 @@ pub enum Target {
     Day(usize, usize),
 }
 
-/// Shown month, selected day and hover of the calendar popup. Reset on every open.
+/// Shown month, selected day and hover. A fresh popup starts in the current month.
 #[derive(Clone, Copy)]
 pub struct Calendar {
     pub month: MonthSelection,
     /// Show the ISO week column; copied from the config at every paint.
     pub week_numbers: bool,
     pub pointer: PointerFeedback<Target>,
+    pub focus: Option<Target>,
 }
 
 impl Calendar {
@@ -41,6 +46,41 @@ impl Calendar {
             month: MonthSelection::new(today),
             week_numbers: false,
             pointer: PointerFeedback::default(),
+            focus: None,
+        }
+    }
+
+    pub fn tab(&mut self, reverse: bool) {
+        let last = 2 + ROWS as usize * COLUMNS;
+        let first = if self.month.away() { 0 } else { 1 };
+
+        let index = match self.focus {
+            Some(Target::Today) => 0,
+            Some(Target::Previous) => 1,
+            Some(Target::Next) => 2,
+            Some(Target::Day(row, column)) => 3 + row * COLUMNS + column,
+            None if reverse => first,
+            None => last,
+        };
+
+        let next = if reverse {
+            if index <= first { last } else { index - 1 }
+        } else if index >= last {
+            first
+        } else {
+            index + 1
+        };
+        self.focus = Some(match next {
+            0 => Target::Today,
+            1 => Target::Previous,
+            2 => Target::Next,
+            day => Target::Day((day - 3) / COLUMNS, (day - 3) % COLUMNS),
+        });
+    }
+
+    pub fn keep_focus_visible(&mut self) {
+        if self.focus == Some(Target::Today) && !self.month.away() {
+            self.focus = Some(Target::Next);
         }
     }
 
@@ -70,6 +110,8 @@ impl Calendar {
             }
         }
 
+        self.keep_focus_visible();
+
         true
     }
 }
@@ -83,7 +125,7 @@ pub struct Geometry {
 
 impl Geometry {
     pub fn time(&self) -> Rect {
-        Rect::new(self.body.x + PAD, self.body.y + 10, 190, 52)
+        Rect::new(self.body.x + PAD, self.body.y + PAD, 190, 52)
     }
 
     pub fn date(&self) -> Rect {
@@ -189,18 +231,34 @@ impl crate::Screen {
 
     /// Closes the calendar popup when open, else opens it.
     pub fn toggle_calendar(&mut self) {
-        if self.detail == Some(crate::popup::Detail::Calendar) {
+        if self.after_drawer == Some(Detail::Calendar) {
+            self.after_drawer = None;
+            return;
+        }
+
+        if self.detail == Some(Detail::Calendar) {
             self.detail = None;
         } else {
             self.open_calendar();
         }
     }
 
-    /// Opens the calendar popup on the current month. The dashboard closes first:
-    /// one large surface at a time.
+    /// Starts a fresh calendar or reverses its dismissal without resetting the month.
     pub fn open_calendar(&mut self) {
-        self.set_drawer(None);
-        self.calendar = crate::calendar::Calendar::new(self.calendar.month.today);
-        self.detail = Some(crate::popup::Detail::Calendar);
+        if self.detail != Some(Detail::Calendar)
+            && self.after_drawer != Some(Detail::Calendar)
+            && !self.calendar_surface()
+        {
+            self.calendar = Calendar::new(self.calendar.month.today);
+        }
+
+        if self.drawer.is_some() {
+            self.close_drawer();
+            self.after_drawer = Some(Detail::Calendar);
+            return;
+        }
+
+        self.tip_hovered(None);
+        self.detail = Some(Detail::Calendar);
     }
 }

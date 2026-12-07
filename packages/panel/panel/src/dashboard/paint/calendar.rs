@@ -16,23 +16,34 @@ impl Painter<'_> {
         &mut self,
         content: &mut Content,
         calendar: &Calendar,
-        body: Rect,
+        (glass, body): (Rect, Rect),
         sample: u64,
     ) {
+        if glass.is_empty() {
+            return;
+        }
+
         let theme = &content.config.theme;
         let geometry = Geometry {
             body,
             week_numbers: calendar.week_numbers,
         };
 
-        self.brush(&mut content.text, theme).popover(body, 0, true);
+        self.brush(&mut content.text, theme).shadowed_panel_glass(
+            glass,
+            crate::drawer::POPOVER_RADIUS,
+            crate::drawer::POPOVER_SHADOW,
+            theme.glass,
+        );
+        // A 4 px inset fits inside the 12 px arcs, even as the reveal shrinks.
+        self.clip_to(glass.inset(crate::drawer::POPOVER_RADIUS / 3));
 
         self.calendar_time(content, &geometry);
         let theme = &content.config.theme;
 
         self.brush(&mut content.text, theme).label_left(
             &content.clock.full_date,
-            Style::Workspace,
+            Style::Row,
             geometry.date(),
             content.config.theme.text2,
         );
@@ -75,7 +86,7 @@ impl Painter<'_> {
 
         self.brush(&mut content.text, theme).label_left(
             &calendar.month.shown().month_year(),
-            Style::Workspace,
+            Style::Title,
             geometry.title(),
             theme.text1,
         );
@@ -92,6 +103,10 @@ impl Painter<'_> {
                 calendar.pointer.amount(Target::Today, sample),
             );
             brush.label("Today", Style::Date, pill, theme.accent_text);
+
+            if calendar.focus == Some(Target::Today) {
+                brush.painter.focus_ring(pill, 14, theme);
+            }
         }
 
         for (id, target, rect, icon) in [
@@ -105,7 +120,13 @@ impl Painter<'_> {
         ] {
             Button::glyph(rect, icon, id, 14)
                 .pointer_tint(calendar.pointer.amount(target, sample))
-                .paint(&mut self.brush(&mut content.text, theme), State::default());
+                .paint(
+                    &mut self.brush(&mut content.text, theme),
+                    State {
+                        focus: calendar.focus == Some(target),
+                        ..State::default()
+                    },
+                );
         }
     }
 
@@ -125,7 +146,7 @@ impl Painter<'_> {
         {
             self.brush(&mut content.text, theme).label(
                 name,
-                Style::Date,
+                Style::Caption,
                 geometry.column(column),
                 theme.text3,
             );
@@ -138,7 +159,7 @@ impl Painter<'_> {
 
                 self.brush(&mut content.text, theme).label(
                     std::str::from_utf8(&digits).unwrap_or_default(),
-                    Style::Date,
+                    Style::Caption,
                     geometry.week_number(row),
                     theme.text3,
                 );
@@ -150,6 +171,7 @@ impl Painter<'_> {
                     std::str::from_utf8(&digits[usize::from(day.day < 10)..]).unwrap_or_default();
                 let state = State {
                     selected: calendar.month.selected == Some(*day),
+                    focus: calendar.focus == Some(Target::Day(row, column)),
                     ..State::default()
                 };
 

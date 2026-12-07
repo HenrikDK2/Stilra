@@ -31,7 +31,7 @@ pub fn is_split(control: Control) -> bool {
     )
 }
 
-const PAD: i32 = 14;
+pub(crate) const PAD: i32 = 14;
 const GAP: i32 = 8;
 const HEADER_HEIGHT: i32 = 32;
 const SLIDER_HEIGHT: i32 = 40;
@@ -43,7 +43,7 @@ const ROW_HEIGHT: i32 = 48;
 const CONTENT_WIDTH: i32 = 304;
 const CONTENT_X: i32 = 86;
 const GLASS_X: i32 = 72;
-const GLASS_WIDTH: i32 = 332;
+pub(crate) const GLASS_WIDTH: i32 = 332;
 /// Height of the note shown when no control exists.
 pub const EMPTY_HEIGHT: i32 = 36;
 

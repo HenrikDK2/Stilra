@@ -342,35 +342,3 @@ def tray_sections(desktop, closed):
         open_tray_section(desktop, 50, 140)
         desktop.until_frame(lambda shot: shot.pixel(99, 640) != WALLPAPER, trigger=trigger)
         dismiss_with_escape(desktop, closed, f"dashboard opened with {entry}")
-
-
-def calendar_feedback(desktop, frame):
-    if not desktop.shot:
-        nav_y = frame.height - 262
-        title = (100, nav_y - 15, 150, 30)
-        original = frame.crop(*title)
-        next_month = (400, nav_y)
-        previous = (363, nav_y)
-        today = (310, nav_y)
-        padding = (100, nav_y - 40)
-        desktop.pointer(f"move {today[0]} {today[1]}")
-        assert_cursor(desktop, *today, "default", "left_ptr")
-        check_button_feedback(desktop, next_month, padding)
-        desktop.golden(title, original, tolerance=3)
-        click(desktop, *next_month)
-        desktop.region(title, lambda crop: crop.max_difference(original) > 15)
-        check_button_feedback(desktop, previous, padding)
-        click(desktop, *previous)
-        desktop.golden(title, original, tolerance=3)
-        click(desktop, *next_month)
-        desktop.region(title, lambda crop: crop.max_difference(original) > 15)
-        check_button_feedback(desktop, today, padding)
-        click(desktop, *today)
-        desktop.golden(title, original, tolerance=3)
-
-        day = (258, frame.height - 169)
-        day_area = (day[0] - 12, day[1] - 12, 24, 24)
-        check_button_feedback(desktop, day, padding, day_area)
-        hover = desktop.until_frame(lambda _: True).crop(*day_area)
-        click(desktop, *day)
-        desktop.region(day_area, lambda crop: crop.max_difference(hover) > 6)
