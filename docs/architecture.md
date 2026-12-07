@@ -29,6 +29,7 @@ packages/<component>/<crate>/
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/focus/minimized.rs  hidden window placement and slot restoration
     wm-bench/        bin `wm-bench`: key and pointer injection, delivery and fake KMS flip latency, resource measurement
+      src/xsurface/display.rs  private X11 benchmark display discovery and authentication
       src/desktop_component_frames.py  editor, calibration, power menu and lock workloads
       src/bench_wallpaper_fixture.py  immutable wallpapers for private benchmark sessions
       src/desktop_game.py  fixed-refresh input-to-flip workload

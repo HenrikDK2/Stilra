@@ -1,7 +1,10 @@
 //! X11 surface with receive-side timestamps on the private benchmark display.
+mod display;
+
 use crate::content;
+use display::{connect, private_display, read_cookie};
 use std::io::Write;
-use std::{env, fs, io, os::unix::net::UnixStream, path::Path};
+use std::{env, io, os::unix::net::UnixStream};
 use stilra_sys::time::monotonic_ns;
 use stilra_x11::{Connection, Event, Packet};
 
@@ -37,9 +40,6 @@ const WM_CLASS_VALUES: [&[u8]; 2] = [b"wm-bench\0BenchA\0", b"wm-bench\0BenchB\0
 const ATOM_WM_HINTS: u32 = 35;
 const URGENCY_HINT: u32 = 1 << 8;
 const PROPERTY_FORMAT_WORDS: u8 = 32;
-
-/// Length of the MIT-MAGIC-COOKIE-1 secret at the end of an authority file.
-const COOKIE_LENGTH: usize = 16;
 
 /// What the client does after it receives input focus.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,58 +118,6 @@ impl Canvas {
         }
 
         self.stream.write_all(&request)
-    }
-}
-
-/// Find the display number of the private X server started by wm `pid`.
-fn private_display(runtime: &str, pid: u32) -> super::Result<u16> {
-    let suffix = format!("-{pid}.auth");
-    let display = fs::read_dir(runtime)?
-        .filter_map(Result::ok)
-        .find_map(|entry| {
-            let name = entry.file_name();
-            name.to_str()?
-                .strip_prefix("wm-X")?
-                .strip_suffix(&suffix)?
-                .parse::<u16>()
-                .ok()
-        })
-        .ok_or("no private X authority")?;
-
-    let lock_owner = fs::read_to_string(format!("/tmp/.X{display}-lock"))?;
-
-    if display == 0 || lock_owner.trim() != pid.to_string() {
-        return Err("display does not belong to this wm".into());
-    }
-
-    Ok(display)
-}
-
-fn read_cookie(runtime: &str, display: u16, pid: u32) -> super::Result<Vec<u8>> {
-    let authority = fs::read(Path::new(runtime).join(format!("wm-X{display}-{pid}.auth")))?;
-    let cookie_start = authority
-        .len()
-        .checked_sub(COOKIE_LENGTH)
-        .ok_or("invalid authority")?;
-    let cookie = authority.get(cookie_start..).ok_or("invalid cookie")?;
-
-    Ok(cookie.to_vec())
-}
-
-/// Connect and wait for the server setup to finish.
-fn connect(display: u16, cookie: &[u8]) -> super::Result<(Connection, UnixStream)> {
-    let socket = UnixStream::connect(format!("/tmp/.X11-unix/X{display}"))?;
-    let raw_stream = socket.try_clone()?;
-    let mut conn = Connection::new(socket, Some(cookie))?;
-    raw_stream.set_nonblocking(false)?;
-    conn.flush()?;
-
-    loop {
-        conn.read()?;
-
-        if matches!(conn.next_packet()?, Some(Packet::Ready)) {
-            return Ok((conn, raw_stream));
-        }
     }
 }
 
