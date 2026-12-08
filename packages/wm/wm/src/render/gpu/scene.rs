@@ -1,6 +1,6 @@
 use super::effects::{self, Backdrops};
 use crate::animation::Ghost;
-use crate::render::animated::Placement;
+use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
 use stilra_sys::vk::{Area, Paint, Uploads};
@@ -78,10 +78,18 @@ pub(super) fn paint_region(
             continue;
         }
 
-        frame.overwrite(area(damage), background)?;
+        // Start at the highest surface that supplies every damaged pixel.
+        let first =
+            visibility::top_cover(state, scene.ordered(), damage, state.effects_enabled, false);
+        let mut covered = first.is_some();
+
+        if !covered {
+            frame.overwrite(area(damage), background)?;
+        }
 
         for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
             if layer == 1
+                && !covered
                 && let Some(rect) = preview
             {
                 use crate::render::{
@@ -99,12 +107,20 @@ pub(super) fn paint_region(
             }
 
             for surface in scene.paint_stage(layer, split) {
+                if covered {
+                    covered = first != Some(surface.id);
+
+                    if covered {
+                        continue;
+                    }
+                }
+
                 let _paint_time = state.frame_log.time_surface(surface.id);
                 draw(state, frame, surface, damage, backdrops, true)?;
             }
 
             // Closing snapshots sit above the windows they leave behind.
-            if layer == i8::from(split) {
+            if layer == i8::from(split) && !covered {
                 for ghost in &state.anim.ghosts {
                     draw_ghost(frame, ghost, damage)?;
                 }

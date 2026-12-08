@@ -105,50 +105,7 @@ impl State {
             let stride = self.w as usize;
             let mut painted: Option<Rect> = None;
             // Start at the highest surface that supplies every damaged pixel.
-            let first = scene
-                .ordered()
-                .filter(|s| {
-                    // Pixels under content hidden from captures must be composed.
-                    if self.capture.exclude.hides(s.id) || self.overlay_shows(s.id) {
-                        return false;
-                    }
-
-                    // Animated windows blend and move; they never cover.
-                    if s.visual.is_some() || paint::uses_rounded_outline(s) {
-                        return false;
-                    }
-
-                    let opaque_border = !s.border || s.border_color[3] == 255;
-
-                    if !EFFECTS
-                        && s.stack_root.is_some()
-                        && let Some(tile) = s.rect
-                    {
-                        let inside = r.clip(s.content());
-                        return tile.clip(r) == r
-                            && (opaque_border || inside == r)
-                            && (inside.w == 0
-                                || inside.h == 0
-                                || image_rect(s).clip(inside) == inside
-                                    && visibility::opaque_image(s, inside));
-                    }
-
-                    let opaque = !s.alpha && (!EFFECTS || s.full_opacity());
-                    let cached = EFFECTS
-                        && (s.effects.blur != 0 || s.effects.frost != 0)
-                        && s.blur_covers(r);
-                    (opaque || cached)
-                        && s.rect.is_some_and(|tile| {
-                            let image = image_rect(s);
-                            image.clip(r) == r
-                                || s.border
-                                    && opaque_border
-                                    && tile.clip(r) == r
-                                    && image == tile.inset_by(s.border_width())
-                        })
-                })
-                .last()
-                .map(|s| s.id);
+            let first = visibility::top_cover(self, scene.ordered(), r, EFFECTS, EFFECTS);
             let mut covered = first.is_some();
 
             for layer in -2..=3 + i8::from(split) {

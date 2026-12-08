@@ -1,5 +1,64 @@
+use super::paint::{self, image_rect};
 use super::{Damage, Surface};
+use crate::state::State;
 use wm_core::layout::Rect;
+
+/// Id of the highest surface in bottom-to-top `ordered` that supplies every
+/// pixel of `area`, so composition can skip the background and all lower content.
+/// `cached_blur` lets a surface whose blur cache fills `area` count as cover.
+pub(crate) fn top_cover<'a>(
+    state: &State,
+    ordered: impl Iterator<Item = &'a Surface>,
+    area: Rect,
+    effects: bool,
+    cached_blur: bool,
+) -> Option<u32> {
+    ordered
+        .filter(|surface| covers(state, surface, area, effects, cached_blur))
+        .last()
+        .map(|surface| surface.id)
+}
+
+fn covers(state: &State, surface: &Surface, area: Rect, effects: bool, cached_blur: bool) -> bool {
+    // Pixels under content hidden from captures must be composed.
+    if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {
+        return false;
+    }
+
+    // Animated windows blend and move; they never cover.
+    if surface.visual.is_some() || paint::uses_rounded_outline(surface) {
+        return false;
+    }
+
+    let opaque_border = !surface.border || surface.border_color[3] == 255;
+
+    if !effects
+        && surface.stack_root.is_some()
+        && let Some(tile) = surface.rect
+    {
+        let inside = area.clip(surface.content());
+        return tile.clip(area) == area
+            && (opaque_border || inside == area)
+            && (inside.w == 0
+                || inside.h == 0
+                || image_rect(surface).clip(inside) == inside && opaque_image(surface, inside));
+    }
+
+    let opaque = !surface.alpha && (!effects || surface.full_opacity());
+    let cached = cached_blur
+        && (surface.effects.blur != 0 || surface.effects.frost != 0)
+        && surface.blur_covers(area);
+
+    (opaque || cached)
+        && surface.rect.is_some_and(|tile| {
+            let image = image_rect(surface);
+            image.clip(area) == area
+                || surface.border
+                    && opaque_border
+                    && tile.clip(area) == area
+                    && image == tile.inset_by(surface.border_width())
+        })
+}
 
 /// Only exposed pixels need repainting. Keep the entire surface's
 /// cached pixels so exposing a covered region needs no client round trip.
