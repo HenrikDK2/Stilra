@@ -258,3 +258,324 @@ no measurable gain at this rate. Keep epoll.
 - Mode changes for idle refresh without VRR: visible blanking.
 - `MADV_HUGEPAGE` on component heaps: RSS grows.
 - RGB565 for final composition: banding even with dither on large gradients.
+- `MADV_FREE` for released buffers: RSS stays high until pressure (R13).
+- LCD subpixel text: triples glyph memory, breaks under transparency (see font hinting).
+- Global `target-cpu=x86-64-v3`: breaks older CPUs; use runtime dispatch (C10).
+
+## Round 2: primary sources and new techniques
+
+Round 2 read source at upstream `main`/`master` as of 2026-12-08: Mesa
+`src/amd/vulkan/radv_image.c`, amdgpu `amdgpu_dm/amdgpu_dm_plane.c`, KWin
+`backends/drm/drm_pipeline.cpp`, `drm_output.cpp`, `plugins/blur/blur.cpp`,
+gamescope `Backends/DRMBackend.cpp`, wlroots `types/scene/wlr_scene.c`,
+WebRender `picture.rs` and `tile_cache.rs`, SurfaceFlinger
+`CompositionEngine/.../planner/Flattener.{h,cpp}`, Chromium
+`viz/service/display/overlay_processor_using_strategy.cc`. It also ran 41
+targeted searches. A number quoted from a source says so and links it. A
+number marked **(est.)** is this document's own estimate and still needs
+measuring.
+
+### What upstream code does that we do not
+
+| Source | Behaviour (file) | Our state |
+|---|---|---|
+| wlroots | Draws a buffer with `BLEND_MODE_NONE` when its opaque region covers the draw; skips every node under a black opaque rect (`wlr_scene.c`) | opaque culling done; per-draw blend-off not checked |
+| WebRender | Caches tiles of 1024×512 px; a tile holding one opaque colour becomes `TileSurface::Color` with no texture (`picture.rs`) | no tile cache |
+| SurfaceFlinger | Flattens layers idle for 150 ms (`kDefaultActiveLayerTimeout`) into one cached buffer; hole-punch keeps one layer on a plane (`Flattener.h`) | no flattening |
+| Chromium viz | Ranks overlay candidates by modelled power gain from damage rate (`power_gain_sort`); removes promoted-overlay damage from primary damage | planner caps at 4 overlays (`render/planes.rs`), no damage-rate ranking |
+| KWin | Overlays off in release builds: "amdgpu on some hardware has really slow atomic tests when overlays are involved" (`drm_output.cpp`, `recommendsOverlayUse`) | overlays on; TEST_ONLY per changed config (`backend/kms/scanout/device.rs`) |
+| gamescope | Reuses the libliftoff plane allocation between frames (`is_liftoff_caching_enabled`, `DRMBackend.cpp`) | refusals tracked (`scanout.gpu.refused`), no pass/fail cache |
+| RADV | No DCC/CMASK fast clear for single-sample images ≤ 512×512, "the cost of the eliminate pass can be higher than the benefit" (`radv_image.c`); DCC off for storage images on GFX9 and older, and for mutable formats without a compatible `VkImageFormatListCreateInfo` | targets use OPTIMAL tiling (`libs/platform/sys/src/vk/target.rs`); no format-list chain found |
+| amdgpu DC | Validates DCC against rotation and format (`get_dcc_compression_cap`); separate plane scaling limits for fp16, NV12 and ARGB8888 (`amdgpu_dm_plane.c`) | planner does not model per-format scaling limits |
+
+### Ranking (round 2 merged with round 1)
+
+Score is still gain ÷ effort. New ids: R11+, G8+, C7+. Round-1 ids keep their
+meaning; the merged order shows where each now sits.
+
+**RAM and startup (5d2722ea), merged order:** R1, R11, R5, R12, R2, R3, R4,
+R6, R8, R9, R14, R7, R10, R13.
+
+| # | Technique | Gain | Effort | Source numbers |
+|---|---|---|---|---|
+| R11 | Byte-budgeted glyph cache with hash index (replace 256-entry linear LRU) | M RAM, M CPU | L | Skia default 2 MiB / 2048 glyphs |
+| R12 | Fewer subpixel glyph phases at large sizes (4 → 2 or 1) | M | L | GTK: subpixel positioning needs several copies per glyph |
+| R13 | Keep `MADV_DONTNEED`; do not switch to `MADV_FREE` | — | — | Go and Ruby reverted to DONTNEED |
+| R14 | glibc tunables (`MALLOC_ARENA_MAX`) per component, as experiment | L | L | mixed; Ruby saw 1.5× more at 2 |
+
+**Vulkan GPU (37b85155), merged order:** G8, G9, G1, G10, G2, G3, G11, G6, G5,
+G12, G7, G4, G13.
+
+| # | Technique | Gain | Effort | Source numbers |
+|---|---|---|---|---|
+| G8 | Blend off for opaque draws | M | L | wlroots does it per draw |
+| G9 | Cache TEST_ONLY results per plane configuration; predict DC refusals | M CPU, H on amdgpu | L | first amdgpu test commit "consistently 1ms+" |
+| G10 | Single-colour buffer detection: draw as clear, free texture | M | L | WebRender `TileSurface::Color` |
+| G11 | Flatten idle layers under the top changing surface into one cached buffer | H | M | SF 150 ms timeout; WebRender 43 → 8 ms GPU on one page |
+| G12 | Half-resolution low-frequency effects (glow, non-SDF shadows) | M | L | Flax: half-res halves resolve time |
+| G13 | Damage-rate overlay ranking | L | M | Chromium power-gain model |
+
+**wm CPU (e1db33ac), merged order:** C7, C2, C9, C1, C4, C8, C3, C10, C5, C6,
+C11.
+
+| # | Technique | Gain | Effort | Source numbers |
+|---|---|---|---|---|
+| C7 | No vblank reference while idle so the kernel turns vblank IRQs off | M power | L | amdgpu sets `vblank_disable_immediate` |
+| C8 | PGO (then BOLT) for `wm` | M | M | Android rustc: LTO+PGO 19.8%, +BOLT 24.7% |
+| C9 | Text measurement cache; client buffer-age partial repaint | L–M | L | Firefox word cache < 3% misses (≤ 4 chars); takumi 27% |
+| C10 | AVX2 kernels by runtime dispatch, not global `target-cpu` | L–M | M | uutils +8–29%; pixman AVX2 ≈14% on real traces |
+| C11 | Keep FIFO pacing; no MAILBOX; explicit sync as is | — | — | Samsung: MAILBOX power cost "very steep" |
+
+### RAM and startup, round 2 detail
+
+**R11. Glyph cache budget and index.** `GlyphCache` in
+`libs/toolkit/font/src/bitmap.rs` keeps a `VecDeque` in most-recent order and
+finds a hit with `position()`, so each glyph lookup scans up to
+`GLYPH_CACHE = 256` entries (`libs/toolkit/ui/src/text/shaper.rs`). Capacity
+counts entries, not bytes, so 256 glyphs at 48 px cost far more than 256 at
+11 px. Skia caps its strike cache by bytes, 2 MiB and 2048 entries by default,
+and purges by bytes when over
+([SkStrikeCache.h](https://skia.googlesource.com/skia/+/main/src/core/SkStrikeCache.h)).
+Change: `HashMap<CacheKey, index>` plus an LRU list in a slab, capped by a
+byte budget (`retained_bytes` exists). Verify: bit-equal text captures (same
+rasteriser), RSS row, CPU bench of a long label list. Gain **(est.)**: lookup
+O(256) → O(1); bounded RAM at large scale factors.
+
+**R12. Fewer subpixel phases.** `SUBPIXEL_STEPS = 4` (`bitmap.rs`) keeps up to
+four rasterisations of each glyph. GTK notes subpixel positioning needs
+several bitmap copies per glyph
+([GTK issue 7](https://gitlab.gnome.org/GNOME/gtk/issues/7),
+[GTK blog 2024](https://blog.gtk.org/2024/03/07/on-fractional-scales-fonts-and-hinting/)).
+Above about 20 device px a ¼-px shift is not visible **(est.)**; use 2 phases,
+and 1 above about 40 px. Verify with the ≤ 2/255 rule on a text-heavy capture
+at scales 1, 1.5 and 2.
+
+**R13. `MADV_FREE` vs `MADV_DONTNEED`.** jemalloc's author called `MADV_FREE`
+"*way* nicer" for allocators, but freed pages still count in RSS until memory
+pressure. Go and Ruby went back to `MADV_DONTNEED` for that reason
+([Go 28466](https://golang.org/issue/28466),
+[Ruby 19122](https://bugs.ruby-lang.org/issues/19122),
+[jemalloc-discuss](https://jemalloc.net/mailman/jemalloc-discuss/2011-October/000037.html)).
+`libs/platform/sys/src/memory.rs` and `shared_mapping.rs` already use
+`MADV_DONTNEED`; keep it so bench RSS stays honest, and add only `MADV_COLD`
+(R1).
+
+**R14. glibc tunables.** Heroku suggests `MALLOC_ARENA_MAX=2` as a start
+([Heroku](https://devcenter.heroku.com/articles/tuning-glibc-memory-behavior));
+a Ruby test used 1.5× more memory at 2 than the default
+([Ruby 14759](https://bugs.ruby-lang.org/issues/14759?tab=notes)). Our
+components have few threads and so few arenas. Try only through
+`GLIBC_TUNABLES` in the systemd units, measured; no code.
+
+**Allocator size classes.** mimalloc shards free lists per 64 KiB page and
+size class ([MSR-TR-2019-18](https://www.microsoft.com/en-us/research/publication/mimalloc-free-list-sharding-in-action)).
+A std-only `GlobalAlloc` is allowed (one already wraps the system allocator in
+`libs/platform/sys/src/allocation_probe.rs`), but writing a full allocator is
+large. First pool fixed-size per-frame objects (R9) so glibc sees fewer small
+frees. Not ranked.
+
+**mmap'd config.** Config files are a few kB; parse cost is below noise
+**(est.)**. Not ranked.
+
+**String-free hot paths.** Use integer ids in input and commit paths and
+format strings only when tracing is on; check with the allocation probe.
+Folded into R9 and round-1 interning.
+
+**THP.** `max_ptes_none` lets khugepaged fill up to 511 empty small pages to
+build one huge page; a kernel bug showed 512× RSS growth in a sparse test
+([transhuge docs](https://docs.kernel.org/admin-guide/mm/transhuge.html),
+[bug 93111](https://bugzilla.kernel.org/show_bug.cgi?id=93111)). Confirms R10.
+
+**zswap.** About 3.6:1 with zsmalloc per the Arch wiki
+([Arch zswap](https://wiki.archlinux.org/title/Zswap)). Pages pushed out by
+R1 cost a decompress on wake, not disk I/O.
+
+**cgroup `memory.high`.** Over the limit a group is throttled and reclaimed,
+never OOM-killed; a 2023 doc patch says it "simply leads to stalls unless some
+external component observes and actions on it"
+([LKML](https://lkml.indiana.edu/2306.0/01246.html)). Apply R6 only to
+non-interactive components (thumbnail worker, portal), never the panel.
+
+### Vulkan GPU, round 2 detail
+
+**G8. Blend off for opaque draws.** wlroots uses
+`WLR_RENDER_BLEND_MODE_NONE` when a buffer is opaque over the drawn area and
+premultiplied blending otherwise
+([wlr_scene.c](https://gitlab.freedesktop.org/wlroots/wlroots/-/blob/master/types/scene/wlr_scene.c)).
+Without blending the GPU skips the destination read **(est.: about ⅓ of colour
+traffic for that draw)**. In `render/gpu/compose.rs` and `scene.rs`, use a
+no-blend pipeline for draws whose source is XRGB, fully opaque by region, or a
+single-pixel buffer with alpha 1, at opacity 1. Bit-equal. Verify capture
+equality and GPU time in `profile_jobs.rs`.
+
+**G9. Cache and predict TEST_ONLY.** libliftoff tries assignments by
+recursive test commits and prunes on the first failure
+([alloc.c](https://sources.debian.org/src/libliftoff/0.5.0-1.1/alloc.c)).
+Gamescope saw the first amdgpu test commit "consistently 1ms+"
+([drm/amd 1740](https://gitlab.freedesktop.org/drm/amd/-/issues/1740)); KWin
+keeps overlays off in release builds for that reason. In
+`backend/kms/scanout.rs`, cache pass/fail keyed on (plane, fourcc, modifier,
+src and dst size, rotation), cleared on hotplug or modeset. Also skip tests
+amdgpu DC will refuse: scaled fp16 beyond its limits, rotated DCC
+(`amdgpu_dm_plane.c`). Verify: TEST_ONLY count in the frame trace drops with
+the same plane choices.
+
+**G10. Single-colour buffers.** WebRender turns an opaque single-colour tile
+into `TileSurface::Color` and frees its texture
+([picture.rs](https://github.com/servo/webrender/blob/main/webrender/src/picture.rs)).
+For us: a client shm buffer that is one colour (splash screens, blank windows
+while loading) can be detected during the upload copy in
+`render/gpu/staging.rs`, stored as a colour, and drawn as a solid quad. Saves
+the texture and its sampling. Lossless.
+
+**G11. Flatten idle layers.** SurfaceFlinger merges layers unchanged for
+150 ms into one cached buffer
+([Flattener.h](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/services/surfaceflinger/CompositionEngine/include/compositionengine/impl/planner/Flattener.h)).
+WebRender picture caching cut one page from 43 ms to 8 ms GPU and scrolling
+from about 14 ms to 9 ms
+([bug 1436193](https://bugzilla.mozilla.org/show_bug.cgi?id=1436193),
+[bug 1494775](https://bugzilla.mozilla.org/show_bug.cgi?id=1494775)), but a
+page changing every frame got 10–20% slower
+([bug 1518407](https://bugzilla.mozilla.org/show_bug.cgi?id=1518407)). So
+flatten only the stack below the topmost changing surface, after an idle
+timeout, and drop it on the first change below. Largest win: blurred panels
+and menus over a static desktop while a window above them updates. Same cache
+can hold overview and dock previews at display size, which avoids
+minification of full-size textures without a mip chain: Apple notes 8×8
+output from 256×256 touches 25% of texels per pixel
+([Metal mipmaps](https://developer.apple.com/documentation/metal/improving-texture-sampling-quality-and-performance-with-mipmaps.md)),
+and mipmaps cost about ⅓ more memory
+([PowerVR](https://docs.imgtec.com/starter-guides/powervr-architecture/html/topics/rules/do-use-mipmapping.html)).
+Verify capture equality and GPU time with a typing journey over a blurred
+panel.
+
+**G12. Half-resolution effects.** Glow and soft shadows are low-frequency;
+rendering at half size with bilinear upsampling is perceptually equal. A Flax
+Engine commit says half-res indirect light "cuts irradiance resolving time in
+half"
+([Flax](https://git.flaxengine.com/Flax/FlaxEngine/commit/7f403658dfa74b86a7b8acba26c22897651a005a)).
+Targets: `libs/toolkit/ui/src/widgets/pulse_glow.rs` and any shadow not yet
+SDF. Verify with the ≤ 2/255 rule on shadow edges.
+
+**G13. Damage-rate overlay ranking.** Chromium sorts candidates by modelled
+power gain and removes promoted-overlay damage from primary damage
+([overlay_processor_using_strategy.cc](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/viz/service/display/overlay_processor_using_strategy.cc)).
+With `MAX_OVERLAYS = 4` it only matters when more than four surfaces qualify.
+
+**DCC detail (extends G2).** From `radv_image.c`: images ≤ 512×512 get no fast
+clear metadata, so small blur levels gain nothing; storage images on GFX9 and
+older lose DCC, so a compute blur writing with `imageStore` runs uncompressed
+there (prefer fragment passes on those GPUs); `MUTABLE_FORMAT` without a
+matching format list disables DCC, so pass `VkImageFormatListCreateInfo`
+whenever an image is viewed as both UNORM and SRGB. Mesa reports displayable
+DCC as "small speedup or same perf"
+([MR 9042](https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/9042)).
+ARM measured about 33% less write bandwidth with AFBC in its Vulkan sample
+([AFBC sample](https://docs.vulkan.org/samples/latest/samples/performance/afbc/README.html))
+and about 38% with fixed-rate compression
+([image compression control](https://docs.vulkan.org/samples/latest/samples/performance/image_compression_control/README.html));
+AMD has published no DCC savings.
+
+**MAILBOX vs FIFO.** The compositor presents through KMS, not a swapchain, so
+this only touches nested mode and clients. An unthrottled MAILBOX loop "may be
+fully utilized, resulting in higher power consumption"
+([Samsung](https://developer.samsung.com/sdp/blog/en/2019/07/26/vulkan-mobile-best-practice-how-to-configure-your-vulkan-swapchain)).
+Keep frame-callback pacing. No change.
+
+**Explicit sync.** KWin saw "a slight bump in performance"; the main reason is
+NVIDIA support
+([Xaver's blog](https://planet.kde.org/xavers-blog-2024-04-04-explicit-sync)).
+We already import syncobj (`render/gpu/dmabuf.rs`). No further gain.
+
+**Texture streaming.** Games stream mip levels by distance. Desktop analogue:
+keep only the visible wallpaper slide resident (done) and decode thumbnails at
+grid size (`files-ops/src/properties/`). No new mechanism.
+
+**PSR and partial present.** PSR lets the graphics core idle when the frame is
+static; PSR2 adds selective update and needs eDP 1.4
+([Intel](https://edc.intel.com/content/www/us/en/design/platforms/core-processor-series-3-datasheet-volume-1-of-2/display-power-savings-technologies/)).
+No measured watts found. G3 stands.
+
+### wm CPU, round 2 detail
+
+**C7. No vblank reference while idle.** amdgpu, radeon, nouveau and vc4 set
+`vblank_disable_immediate` "to turn off vblank irqs immediately as soon as
+drm_vblank_put is requested. This will reduce cpu wakeups"; otherwise the off
+delay is 5000 ms
+([kernel commit](https://gitlab.freedesktop.org/agd5f/linux/-/commit/3256416ed5c16c3c52e1bccb3e49808f8623c0b2)).
+So the compositor must hold no vblank event while nothing is damaged. Check
+the standalone vblank scheduling in `backend/kms/pacing.rs` and
+`dispatch.rs`. Verify: the amdgpu line in `/proc/interrupts` stays flat on an
+idle desktop; wakeups in `scripts/bench/bench_energy_idle.py`.
+
+**C8. PGO and BOLT.** Android measured LTO+PGO at 19.8% and +BOLT at 24.7% on
+rustc
+([Android blog](https://android-developers.googleblog.com/2023/12/faster-rust-toolchains-for-android.html));
+BOLT on rustc's LLVM gave 2–5% cycles
+([Kobzol](https://kobzol.github.io/rust/rustc/2023/07/30/optimizing-rust-ci-2023.html)).
+Uses rustc's `-Cprofile-generate`/`-Cprofile-use` and `llvm-profdata` from the
+Nix toolchain, no crates; profile from `just bench` runs, committed so Nix
+builds stay reproducible. Gain on the compositor loop **(est. 5–15%)**.
+
+**C9. Measurement cache and client buffer age.** Labels are cached
+(`libs/toolkit/ui/src/text/mod.rs`, `get_or_insert_with`), but `measure`
+re-runs font selection and layout every call (`text/shaper.rs`). Firefox's
+word cache misses under 3% for words up to 4 chars
+([bug 834609](https://bugzilla.mozilla.org/show_bug.cgi?id=834609)); a
+takumi change modelled on Blink's shape cache measured 27% faster
+([takumi 2185](https://github.com/kane50613/takumi/pull/2185)). Add a small
+(style, text) → width cache next to the label cache. Bit-equal. Second part:
+buffer age. ARM says partial update can "reduce energy consumption and memory
+bandwidth radically" for steady UIs, without numbers
+([ARM Mali blog](https://developer.arm.com/community/arm-community-blogs/b/mobile-graphics-and-gaming-blog/posts/mali-performance-3-is-egl_5f00_buffer_5f00_preserved-a-good-thing)).
+Our clients draw on the CPU into shm; keep an age per buffer in
+`libs/facade/app/` and repaint damage of the last `age` frames instead of the
+whole buffer when a buffer is reused. Owner: app facade, not wm.
+
+**C10. ISA dispatch.** uutils built for `x86-64-v3` gained 8–29% per
+benchmark
+([CodSpeed](https://codspeed.io/uutils/coreutils/branches/xtqqczze%3Ax86-64-v3)).
+A global `target-cpu` breaks older CPUs; compile hot kernels in
+`libs/platform/sys/` with `#[target_feature(enable = "avx2")]` and pick at
+start with `is_x86_feature_detected!`. pixman's AVX2 OVER was 1.55–1.8× SSE2
+in microbenchmarks but about 14% in real cairo traces
+([pixman 2019](https://lists.freedesktop.org/archives/pixman/2019-March/004847.html)),
+so expect the smaller figure on whole frames.
+
+**C11. Present mode and io_uring.** FIFO stays (above). For io_uring, a
+one-connection echo test gave 176k vs 169k req/s (≈4%) and a DBMS study
+1.06–1.10× ([arXiv 2512.04859](https://arxiv.org/pdf/2512.04859)). Confirms
+C6.
+
+**Scene graph layout.** Acton's CppCon 2014 "10×" is a cache-line calculation;
+a write-up cites 6.8× measured in another talk
+([DOD example](https://alessandrominali.github.io/data_oriented_design_canonical_example.html)).
+Our scene holds tens of surfaces and fits in L1/L2 **(est.)**; SoA pays only in
+per-pixel or per-glyph loops. Folded into R9.
+
+**Font hinting and LCD cost.** FreeType's bytecode interpreter dominates at
+small sizes
+([freetype-devel 2022](https://lists.nongnu.org:443/archive/html/freetype-devel/2022-09/msg00007.html));
+hinting off made FreeType "much faster" in a 2023 comparison
+([freetype-devel 2023](https://lists.nongnu.org:443/archive/html/freetype-devel/2023-08/msg00009.html)).
+GTK 4 dropped LCD subpixel AA because compositing lacks component alpha
+([GTK blog](https://blog.gtk.org/2024/03/07/on-fractional-scales-fonts-and-hinting/)).
+Our rasteriser has neither hinter nor LCD AA, already the cheap choice: LCD AA
+would triple glyph memory and break with transparency, rotation and
+screenshots. Keep it.
+
+**Scheduler.** SCHED_IDLE gave the foreground more CPU than nice 19
+([Barro](https://barro.github.io/2016/02/being-a-good-cpu-neighbor)); a 2026
+paper found SCHED_IDLE kept server tail latency most stable at 7.5× lower
+background throughput ([arXiv 2611.23655](https://arxiv.org/pdf/2611.23655)).
+Confirms C5 for thumbnail and size-walk workers.
+
+### Searched without usable numbers
+
+No measured figures were found for: SurfaceFlinger flattener power, Chromium
+overlay prioritisation power, AMD DCC power, Linux VRR idle power, Windows DRR
+battery, PSR watts, amdgpu test-commit time beyond drm/amd 1740, or mode-6
+BC7 GPU quality beyond hobby projects (lathe PR 113: 4K batch 16–30 ms under
+load; Tellusim: 44.85 dB GPU vs 48.53 dB CPU,
+[Tellusim](https://tellusim.com/gpu-encoder/)). Each needs our own measurement
+before it moves up.
