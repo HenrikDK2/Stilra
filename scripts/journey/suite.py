@@ -1,11 +1,14 @@
 """Run journey cases in parallel sandboxed workers and summarize the results."""
 
+import fcntl
 import json
 import os
 import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
+from itertools import count as counter
 from pathlib import Path
 
 import captures
@@ -21,12 +24,50 @@ HOST = Path(__file__).with_name("host.py")
 TIMING = int(os.environ.get("JOURNEY_TIMING", "0"))
 
 
-def workers():
+def default_workers():
     """One sandboxed desktop per three CPUs keeps llvmpipe frames inside flow budgets."""
+    return max(2, len(os.sched_getaffinity(0)) // 3)
+
+
+def workers():
     if value := os.environ.get("JOURNEY_WORKERS"):
         return int(value)
 
-    return max(2, len(os.sched_getaffinity(0)) // 3)
+    return default_workers()
+
+
+@contextmanager
+def machine_slot(index, label):
+    """Hold one of the machine-wide desktop slots shared by every journey invocation.
+
+    Concurrent suites from several worktrees would otherwise stack desktops past the
+    host's memory. Each slot is a lock file; a run takes the first free one, or blocks
+    in flock on its own slot until that run ends.
+    """
+    root = Path(os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()) / "stilra-journey-slots"
+    root.mkdir(mode=0o700, exist_ok=True)
+    count = default_workers()
+    files = []
+
+    try:
+        for offset in range(count):
+            slot = open(root / str((index + offset) % count), "w")
+            files.append(slot)
+
+            try:
+                fcntl.flock(slot, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+
+            yield
+            return
+
+        print(f"{label} waiting for a free journey slot ({count} in use)", flush=True)
+        fcntl.flock(files[0], fcntl.LOCK_EX)
+        yield
+    finally:
+        for slot in files:
+            slot.close()
 
 
 class Durations:
@@ -75,6 +116,8 @@ def suite(binaries, cases):
     if "logs" in cases:
         assert_sandbox_log_isolation()
 
+    slots = counter()
+
     def isolate(case, renderer, *options):
         sandbox_options = []
 
@@ -94,12 +137,17 @@ def suite(binaries, cases):
             *request.options,
         ]
 
+        variant = "".join(f" {option[2:]}" for option in options)
+
         # A passing run prints nothing: setup and timing lines only matter beside a failure.
-        with tempfile.TemporaryFile() as logs, tempfile.TemporaryFile() as progress:
+        with (
+            machine_slot(next(slots), f"{renderer} {case}{variant}"),
+            tempfile.TemporaryFile() as logs,
+            tempfile.TemporaryFile() as progress,
+        ):
             started = time.monotonic()
             result = subprocess.run(argv, env=worker_env(case), stdout=progress, stderr=logs)
             elapsed = time.monotonic() - started
-            variant = "".join(f" {option[2:]}" for option in options)
 
             if result.returncode:
                 progress.seek(0)
