@@ -3,8 +3,10 @@ use super::pipelines::{
     FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
+use super::commit_copy::CommitCopies;
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
+use super::host_pixels::HostPixels;
 use super::output_stage::OutputStage;
 use super::staging::{Staging, UploadRing};
 use super::submission::Submission;
@@ -54,9 +56,17 @@ pub struct Canvas {
     pub(super) textures: HashMap<u32, Texture>,
     /// Replaced textures kept alive until the in-flight command completes.
     pub(super) retired: Vec<Texture>,
+    /// Surface pixel pages imported as upload sources, by texture id.
+    pub(super) pixels: HashMap<u32, HostPixels>,
+    /// Replaced imports kept alive until the in-flight command completes.
+    pub(super) retired_pixels: Vec<HostPixels>,
+    /// An import failed; uploads use staging.
+    pub(super) host_pixels_failed: bool,
     /// Client dma-bufs the frame samples in place, kept until it completes.
     pub(super) dmabufs: DmabufFrame,
     pub(super) uploads: UploadRing,
+    /// Commit-time copies waiting for their texture upload.
+    pub(super) commits: CommitCopies,
     /// Texture ids created by a frame that was never submitted; removed on
     /// the next `uploads` call.
     pub(super) created: Vec<u32>,
@@ -78,6 +88,7 @@ impl Canvas {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
             uploads: UploadRing::new(&graphics)?,
+            commits: CommitCopies::default(),
             target: OutputTarget::new(graphics, width, height)?,
             effects: EffectImages::default(),
             chain: Vec::new(),
@@ -85,6 +96,9 @@ impl Canvas {
             current: 0,
             textures: HashMap::new(),
             retired: Vec::new(),
+            pixels: HashMap::new(),
+            retired_pixels: Vec::new(),
+            host_pixels_failed: false,
             dmabufs: DmabufFrame::default(),
             created: Vec::new(),
             ycbcr: Default::default(),
@@ -112,7 +126,7 @@ impl Canvas {
 
     /// Whether upload storage exceeds the retained budget.
     pub fn has_transient_uploads(&self) -> bool {
-        self.uploads.has_transient_chunks()
+        self.uploads.has_transient_chunks() || self.commits.holds_idle()
     }
 
     /// Release excess staging once the queue has finished using it.
@@ -122,6 +136,8 @@ impl Canvas {
         }
 
         self.uploads.trim_completed();
+        self.commits.complete();
+        self.commits.trim();
 
         Ok(true)
     }
@@ -130,6 +146,8 @@ impl Canvas {
     pub fn reap_completed(&mut self) -> Result<()> {
         self.slot.confirm_completion()?;
         self.retired.clear();
+        self.retired_pixels.clear();
+        self.commits.complete();
         self.effects.reap_completed();
 
         Ok(())
@@ -141,6 +159,7 @@ impl Canvas {
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
+        self.commits.complete();
         self.capture_area = None;
         self.capture_ready = false;
         self.capture_codes_area = None;
@@ -150,6 +169,7 @@ impl Canvas {
         }
 
         self.retired.clear();
+        self.retired_pixels.clear();
         self.dmabufs.rewind();
         self.uploads.rewind();
         self.effects.rewind();

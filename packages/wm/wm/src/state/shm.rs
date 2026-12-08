@@ -36,6 +36,11 @@ impl State {
     ) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
+
+        if let Some(done) = self.import_without_pixels(index, buffer, direct.is_none(), retain) {
+            return done;
+        }
+
         let (max_w, max_h) = self.import_limit(index);
         let surface = &mut self.surfaces[index];
         let width = buffer.w.min(max_w);
@@ -45,7 +50,8 @@ impl State {
             || width != surface.image_w
             || height != surface.image_h
             || buffer.alpha != surface.alpha
-            || buffer.ten_bit != surface.ten_bit;
+            || buffer.ten_bit != surface.ten_bit
+            || surface.pixels_lost;
 
         if new_image {
             if let Some(rect) = surface.rect {
@@ -94,6 +100,7 @@ impl State {
             && !self.hdr_active
             && self.banner.is_none();
         let image_bytes = width as usize * height as usize * 4;
+        surface.pixels_lost = false;
 
         if !defer && direct.is_none() && surface.pixels.len() != image_bytes {
             surface.pixels = PixelStorage::new(image_bytes);
@@ -153,7 +160,7 @@ impl State {
 }
 
 impl Surface {
-    fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
+    pub(super) fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
         self.solid_rows
             .resize(if buffer.alpha { bounds.h as usize } else { 0 }, None);
         self.image_w = bounds.w;

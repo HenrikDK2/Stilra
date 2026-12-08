@@ -10,11 +10,13 @@ mod effects;
 mod ghost;
 mod hdr;
 mod kms;
+mod lazy;
 pub mod lost;
 mod nested;
 mod offscreen;
 mod options;
 mod overview;
+mod pinned;
 mod profile_jobs;
 mod profile_probe;
 mod propagation;
@@ -134,6 +136,7 @@ impl Renderer {
 
     pub fn forget(&mut self, id: u32) {
         self.damage.remove(&id);
+        self.canvas.commit_discard(id);
         self.imports.forget(id);
     }
 

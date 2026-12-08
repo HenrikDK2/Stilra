@@ -6,12 +6,14 @@ mod blur;
 mod blur_passes;
 mod canvas;
 mod command;
+mod commit_copy;
 mod dmabuf_frame;
 pub use dmabuf_frame::{DmabufDraw, WriteFence};
 mod dmabuf_texture;
 pub use dmabuf_texture::DmabufTexture;
 mod effect_pool;
 mod hdr_pipelines;
+mod host_pixels;
 mod layers;
 mod output_stage;
 pub use output_stage::Light;
@@ -84,6 +86,10 @@ fn check(code: i32, call: &str) -> Result<()> {
 
 /// Logical Vulkan device with one queue, plus a prerecorded empty command buffer
 /// whose submissions export sync_files (see `Device::submit`).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent device capability flags"
+)]
 pub struct Device {
     instance: Instance,
     physical: Handle,
@@ -99,6 +105,8 @@ pub struct Device {
     profile_timeline: Option<TimelineFns>,
     /// External host copies are available (see `SelectedDevice::copy_supported`).
     copy_supported: bool,
+    /// Pixel pages can be imported as transfer-source buffers (see `host_pixels`).
+    host_import: bool,
     /// `samplerYcbcrConversion` is enabled: the renderer samples Y'CbCr images.
     ycbcr_supported: bool,
     pool: Handle,
@@ -155,6 +163,8 @@ impl Device {
 
         if selected.copy_supported {
             extensions.extend(instance::COPY_EXTENSIONS.map(|name| name.as_ptr()));
+        } else if selected.host_import {
+            extensions.push(instance::HOST_IMPORT.as_ptr());
         }
 
         let calibrated =
@@ -236,6 +246,7 @@ impl Device {
             timestamps,
             profile_timeline,
             copy_supported: selected.copy_supported,
+            host_import: selected.copy_supported || selected.host_import,
             ycbcr_supported,
             pool: null_mut(),
             buffer: null_mut(),

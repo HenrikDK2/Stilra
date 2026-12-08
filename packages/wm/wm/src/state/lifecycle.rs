@@ -111,6 +111,8 @@ impl State {
             captured: false,
             damage: Damage::new(self.w, self.h),
             pixels: PixelStorage::default(),
+            lazy: false,
+            pixels_lost: false,
             ten_bit: false,
             hdr: None,
             solid_rows: vec![],
@@ -160,6 +162,8 @@ impl State {
         surface.next_configure = None;
         surface.hdr = None;
         surface.pixels = PixelStorage::default();
+        surface.lazy = false;
+        surface.pixels_lost = false;
         surface.solid_rows = Vec::new();
 
         Some(surface)
@@ -196,6 +200,7 @@ impl State {
         }
 
         s.pixels = PixelStorage::default();
+        s.lazy = false;
         s.solid_rows = Vec::new();
         self.model.remove(s.id);
         s.resize_serial = None;
@@ -286,6 +291,7 @@ impl State {
                 s.hdr = None;
                 s.held = None;
                 s.pixels = PixelStorage::default();
+                s.lazy = false;
                 s.solid_rows = Vec::new();
                 s.popup = None;
                 s.ime_popup = None;

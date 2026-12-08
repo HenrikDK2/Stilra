@@ -14,6 +14,7 @@
 - Skip invisible/unchanged painting, not required commits, captures, callbacks or buffer releases. Coalesce only replaceable updates.
 - Separate scene and target damage; track old/new bounds, effect dependencies and target-buffer history. Use committed surface/buffer transforms; repaint fully when validity is unknown or cheaper.
 - Keep data resident; use supported acceleration/direct presentation with fallback. Replace broad waits only with correct completion tracking; never remove required synchronization.
+- Keep one CPU/GPU copy of surface pixels: commits into an existing Vulkan texture go straight to upload staging and readers read the texture back on demand; never add a reader that assumes `Surface::pixels` is filled without `materialize_pixels`.
 - Batch compatible operations and reuse valid intermediates without delaying presentation.
 
 ### Resources

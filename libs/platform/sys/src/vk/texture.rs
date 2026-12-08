@@ -36,6 +36,7 @@ pub(super) const VK_PIPELINE_STAGE_ALL_COMMANDS_BIT: u32 = 0x10000;
 pub(super) const VK_QUEUE_FAMILY_IGNORED: u32 = u32::MAX;
 
 // `VkImageUsageFlagBits` used by sampled surface textures.
+const VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 0x1;
 const VK_IMAGE_USAGE_TRANSFER_DST_BIT: u32 = 0x2;
 const VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 0x4;
 
@@ -119,7 +120,9 @@ impl Texture {
             mip_levels: 1,
             array_layers: 1,
             samples: VK_SAMPLE_COUNT_1_BIT,
-            usage: VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+            usage: VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+                | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+                | VK_IMAGE_USAGE_SAMPLED_BIT,
             ..Default::default()
         };
 

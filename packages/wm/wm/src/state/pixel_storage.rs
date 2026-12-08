@@ -42,6 +42,12 @@ impl PixelStorage {
         self.region = 0..len;
     }
 
+    /// Pins the pages for a device that reads the storage after it is freed or
+    /// replaced, with the byte offset of the visible region inside them.
+    pub(crate) fn pin(&self) -> Option<(stilra_sys::memory::PixelPin, usize)> {
+        self.bytes.pin().map(|pin| (pin, self.region.start))
+    }
+
     /// Let a background copy read the pixels; the next mutable access waits for it.
     pub(crate) fn lend(&self) -> stilra_sys::memory::PixelLease {
         self.bytes.lend(self.region.clone())

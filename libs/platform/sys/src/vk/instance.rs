@@ -20,6 +20,9 @@ pub(super) const COPY_EXTENSIONS: [&CStr; 2] = [
     c"VK_EXT_external_memory_host",
 ];
 
+/// Imports client-independent pixel pages as transfer sources.
+pub(super) const HOST_IMPORT: &CStr = c"VK_EXT_external_memory_host";
+
 /// Extension needed to match a device against a render node `dev_t`.
 const DRM_PROPERTIES_EXTENSION: &CStr = c"VK_EXT_physical_device_drm";
 
@@ -52,10 +55,16 @@ pub(super) struct Instance {
 }
 
 /// Physical device and queue family chosen by `Instance::select_device`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent device capability flags"
+)]
 pub(super) struct SelectedDevice {
     pub modifiers: bool,
     /// Device semaphores can be imported again and all `COPY_EXTENSIONS` exist.
     pub copy_supported: bool,
+    /// `HOST_IMPORT` exists, so surface pixel pages can back transfer buffers.
+    pub host_import: bool,
     pub physical: Handle,
     pub memory_budget: Option<super::memory::BudgetQuery>,
     /// First queue family with both graphics and compute support.
@@ -238,6 +247,7 @@ impl Instance {
                 copy_supported: modifiers
                     && semaphore_features & SEMAPHORE_FEATURE_IMPORTABLE != 0
                     && extensions.supports_all(&COPY_EXTENSIONS),
+                host_import: extensions.supports(HOST_IMPORT),
                 physical,
                 memory_budget: extensions
                     .supports(super::memory::BUDGET_EXTENSION)

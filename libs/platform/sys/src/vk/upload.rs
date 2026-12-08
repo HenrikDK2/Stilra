@@ -39,7 +39,7 @@ impl Canvas {
     /// Orders a texture copy after this frame's earlier passes, which may read
     /// the texture. The previous submission completed before
     /// `Canvas::uploads`, so the first copies of a frame need no barrier.
-    fn before_upload(&self) {
+    pub(super) fn before_upload(&self) {
         if self.uploads.sampled.replace(false) {
             self.memory_barrier(
                 VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
@@ -155,6 +155,14 @@ impl Uploads<'_> {
                 .extract_if(|id, _| !keep(*id))
                 .map(|(_, texture)| texture),
         );
+        self.canvas.retired_pixels.extend(
+            self.canvas
+                .pixels
+                .extract_if(|id, _| !keep(*id))
+                .map(|(_, pixels)| pixels),
+        );
+        self.canvas.retire_orphaned_pixels();
+        self.canvas.commits.retain(&keep);
     }
 
     /// Returns true if the caller must upload the entire surface.
