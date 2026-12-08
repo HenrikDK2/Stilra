@@ -10,6 +10,7 @@ def firefox_shm_focus_switch():
     t.keys(6, 0, 4.5e9)
     t.commits(49, 66, int(1.77 * MS), 0, 4.5e9, size=(2560, 1440), damage=0.4)
     t.commits(46, 20, 100_000, 0, 4.5e9, pid=5600)
+    t.frame_rows(120, surface=49, app="firefox", pid=5490, same=False)
     return t
 
 
@@ -115,6 +116,14 @@ def fence_wait_only():
     return t
 
 
+def no_change_frames():
+    t = Trace(6)
+    t.frames_at(60)
+    t.commits(5, 1, 60_000, size=(1200, 800), damage=0.02, pid=6300)
+    t.frame_rows(60, same=True)
+    return t
+
+
 def clean_typing():
     t = Trace(6)
     t.keys(8, 0, 6e9, surfaces=(5,))
@@ -130,6 +139,7 @@ CASES = {
         "main-thread-copy",
         "handlers/surface/shm.rs::copy_damage",
         49,
+        {"episode": "focus switching (keyboard)", "app_id": "firefox", "pid": 5490},
     ),
     "full-upload": (full_upload, "full-upload", "render/gpu/damage.rs::upload_damage", 7),
     "commit-storm": (commit_storm, "commit-storm", "handlers/surface/subcompositor.rs::commit", 12),
@@ -150,6 +160,7 @@ CASES = {
     "overdraw": (overdraw, "overdraw", "render/gpu/mod.rs::merge_dirty", None),
     "compose-blur": (compose_blur, "compose-cost", "render/gpu/compose.rs::draw_scene", None),
     "profiler-overhead": (profiler_overhead, "profiler-overhead", None, None),
+    "no-change-frames": (no_change_frames, "no-change-frames", "backend/kms/pacing.rs", None),
     "fence-wait": (fence_wait_only, None, None, None),
     "clean-typing": (clean_typing, None, None, None),
 }

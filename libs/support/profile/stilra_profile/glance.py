@@ -202,6 +202,7 @@ def diagnose(directory, events, capture, session, samples, frames, data):
         finding["rank"] = rank
 
     return {
+        "surfaces": context.identities,
         "findings": ranked,
         "episodes": described,
         "missing_evidence": missing(context, data, directory),
@@ -227,7 +228,13 @@ def markdown(diagnosis):
     if not diagnosis["findings"]:
         lines.append("No waste class crossed its threshold (docs/performance/diagnosis.md).")
 
-    lines.extend(["", "## Episodes (main-thread CPU % · frames/s · commits/s · CPU ms | wait ms)"])
+    lines.extend(
+        [
+            "",
+            "## Episodes (main-thread CPU % · frames/s · commits/s · CPU ms | wait ms)",
+            "CPU ms is main-thread self time; wait ms (fence, syncobj-wait, repaint-wait) is not CPU.",
+        ]
+    )
 
     for row in diagnosis["episodes"][:14]:
         top = row["top_surfaces"][0] if row["top_surfaces"] else None

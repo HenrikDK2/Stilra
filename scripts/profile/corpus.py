@@ -133,6 +133,38 @@ class Trace:
             }
             self.samples.append({**sample, "processes": [row]})
 
+    def frame_rows(self, rate, surface=5, app="foot", pid=6300, same=True):
+        """Presented frames of one output; `same` keeps the surface commit identical."""
+        step = int(1e9 / rate)
+
+        for n in range(int(self.seconds * rate)):
+            at = T0 + n * step
+            commit = 1 if same else n + 1
+            surfaces = [
+                {
+                    "surface_id": surface,
+                    "app_id": app,
+                    "owner_pid": pid,
+                    "commit_sequence": commit,
+                    "commit_received_ns": at - 2 * MS,
+                    "commit_applied_ns": at - MS,
+                    "commit_to_photon_ns": 3 * MS,
+                }
+            ]
+            self.frames.append(
+                {
+                    "output": "DP-1",
+                    "frame": n,
+                    "frame_ns": at,
+                    "presented_ns": at + MS,
+                    "duration_ns": 300_000,
+                    "refresh_ns": REFRESH_NS,
+                    "stages_ns": {"compose": 300_000},
+                    "miss_reason": None,
+                    "surfaces": surfaces,
+                }
+            )
+
     def write(self, directory):
         directory = Path(directory)
         directory.mkdir(parents=True, exist_ok=True)

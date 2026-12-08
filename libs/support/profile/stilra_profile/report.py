@@ -218,9 +218,14 @@ def markdown(data):
             f" · {percentiles(row['commit_to_photon_ns'])}"
         )
 
+    identities = data["diagnosis"]["surfaces"]
+
     for row in sorted(data["surfaces"], key=lambda row: -row["commits"])[:24]:
+        who = identities.get(row["surface_id"], {})
+        label = who.get("label") or f"{row['app_id'] or '?'} #{row['surface_id']}"
         lines.append(
-            f"- {row['app_id'] or '?'} #{row['surface_id']} · {display(row['commits_per_s'])}"
+            f"- {label}{' · ' + who['exe'] if who.get('exe') else ''}"
+            f" · {display(row['commits_per_s'])}"
             f" · {percentiles(row['commit_to_photon_ns'])}"
         )
 

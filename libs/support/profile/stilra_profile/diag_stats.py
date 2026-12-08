@@ -128,6 +128,11 @@ def build_identities(context):
             if row.get("app_id"):
                 apps[row["surface_id"]] = row["app_id"]
 
+            owner = row.get("owner_pid") or (row.get("xwayland") or {}).get("producer_pid")
+
+            if owner:
+                pids.setdefault(row["surface_id"], owner)
+
     rows = {}
 
     for surface in set(pids) | set(apps):

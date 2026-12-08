@@ -78,7 +78,8 @@ def check_thresholds():
     return errors
 
 
-def run_case(name, builder, rule, entry, surface):
+def run_case(name, builder, rule, entry, surface, extra=None):
+    extra = extra or {}
     with tempfile.TemporaryDirectory() as directory:
         builder().write(directory)
         data = report.report(Path(directory))
@@ -108,6 +109,17 @@ def run_case(name, builder, rule, entry, surface):
 
             if surface is not None and top["culprit"].get("surface") != surface:
                 errors.append(f"{name}: culprit {top['culprit']} is not surface {surface}")
+
+    labels = [e["label"] for e in diagnosis["episodes"]]
+
+    if extra.get("episode") and extra["episode"] not in labels:
+        errors.append(f"{name}: episodes {labels} lack {extra['episode']}")
+
+    top = diagnosis["findings"][0] if diagnosis["findings"] else None
+
+    for key in ("app_id", "pid"):
+        if key in extra and (top is None or top["culprit"].get(key) != extra[key]):
+            errors.append(f"{name}: culprit {top and top['culprit']} lacks {key} {extra[key]}")
 
     if lines > MAX_REPORT_LINES:
         errors.append(f"{name}: report.md has {lines} lines (> {MAX_REPORT_LINES})")
