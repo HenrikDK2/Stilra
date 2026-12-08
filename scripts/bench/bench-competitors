@@ -39,7 +39,9 @@ def run_worker(arguments):
 
 def parse_options():
     repository = Path(__file__).resolve().parents[2]
-    default_output = repository / f"docs/benchmarks/{datetime.date.today()}-competitors.json"
+    default_output = (
+        repository / f"docs/performance/benchmarks/{datetime.date.today()}-competitors.json"
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case", choices=CASES, action="append")
     parser.add_argument("--size", choices=SIZES, action="append")

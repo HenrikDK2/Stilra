@@ -2,7 +2,8 @@
 """Compare release compositors in alternating, private headless runs."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
+import io
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 import bench_paths
 
+import bench_renderer
 import bench_session as bench
 from bench_deadline import claim_timed, phase
 from bench_drag import GRAB_SCENARIOS, drag_latency
@@ -207,6 +209,7 @@ def compare(args, directory, stack):
         WM_BENCH_WALLPAPER_CACHE=str(directory / "wallpapers"),
     )
     bench.SIZE = args.size
+    bench_renderer.observe()
 
     # Alternate which side runs first in each pair to cancel drift.
     pairs = [[], []]
@@ -217,7 +220,29 @@ def compare(args, directory, stack):
         for index in order:
             pairs[index].append(run(sides[index][0], args, helper))
 
-    print_comparison(args, sides, pairs)
+    report = io.StringIO()
+
+    with redirect_stdout(report):
+        print_comparison(args, sides, pairs)
+        failure = None
+
+        try:
+            bench_renderer.report(args.renderer)
+        except SystemExit as error:
+            failure = error
+
+    print(report.getvalue(), end="")
+
+    if args.report_dir:
+        args.report_dir.mkdir(parents=True)
+        (args.report_dir / "report.md").write_text(report.getvalue())
+        raw = [[{"stats": stats, "cpu_ns": cpu} for stats, cpu in runs] for runs in pairs]
+        (args.report_dir / "runs.json").write_text(
+            json.dumps({"sides": [label for _, label in sides], "runs": raw}, indent=1)
+        )
+
+    if failure:
+        raise failure
 
 
 def valid_output_size(size):
@@ -241,7 +266,20 @@ def parse_args():
     )
     parser.add_argument("-n", "--pairs", type=int)
     parser.add_argument("--iterations", type=int)
-    parser.add_argument("--report-dir", type=Path, help="save area reports to a new directory")
+    parser.add_argument(
+        "--report-dir",
+        type=Path,
+        help="save the reports to a new directory: with --area the JSON area reports, "
+        "with a scenario report.md (table and renderer line) and runs.json (raw samples)",
+    )
+    parser.add_argument(
+        "--renderer",
+        choices=bench_renderer.RENDERERS,
+        default=os.environ.get("WM_BENCH_RENDERER") or None,
+        help="compositor renderer for scenario runs (default: $WM_BENCH_RENDERER, else wm "
+        "chooses); passed as an argument because the sandbox may scrub the environment, "
+        "reported after the table and an error if the compositor did not use it",
+    )
     parser.add_argument(
         "--only",
         action="append",
@@ -288,8 +326,8 @@ def parse_args():
     if args.full and not args.area:
         parser.error("--full requires --area")
 
-    if args.report_dir and not args.area:
-        parser.error("--report-dir requires --area")
+    if args.area and "--renderer" in sys.argv:
+        parser.error("--renderer applies to scenario runs; areas run software and vulkan")
 
     if args.report_dir and args.report_dir.exists():
         parser.error("--report-dir must be a new directory")
@@ -322,6 +360,13 @@ def main():
         del sys.argv[1]
 
     args = parse_args()
+
+    if args.renderer and not args.area:
+        # Survives the sandbox even when it scrubs WM_BENCH_RENDERER from the environment.
+        os.environ["WM_BENCH_RENDERER"] = args.renderer
+
+        if "--renderer" not in sys.argv:
+            sys.argv += ["--renderer", args.renderer]
 
     if not sandboxed:
         if args.area:

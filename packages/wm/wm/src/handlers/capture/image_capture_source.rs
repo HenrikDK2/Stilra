@@ -1,4 +1,5 @@
-//! `ext_image_capture_source_v1`: output capture sources (`docs/behavior.md` `## Screen sharing`).
+//! `ext_image_capture_source_v1`: output capture sources
+//! (`docs/behavior/behavior-capture.md` `# Screen sharing`).
 
 use crate::capture::Source;
 use crate::handlers::*;

@@ -1,7 +1,8 @@
 //! Frame callbacks and presentation feedback of hidden surfaces in captured trees.
 //!
 //! Hidden captured surfaces draw at stream rate: their callbacks fire with the
-//! capture frame that holds their commit (`docs/behavior.md` `## Presentation feedback`).
+//! capture frame that holds their commit
+//! (`docs/behavior/behavior-display.md` `# Presentation feedback`).
 
 use super::{FrameObject, tree::root_of};
 use crate::{handlers::presentation, state::State};

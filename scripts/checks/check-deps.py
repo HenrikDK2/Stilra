@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail if a workspace crate depends directly on a non-allowed crate.
 
-Policy (docs/decisions/0001-dependency-policy.md): direct dependencies are
+Dependency policy: direct dependencies are
 workspace crates or wayland-rs crates (name starts with "wayland-").
 """
 

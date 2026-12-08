@@ -5,7 +5,7 @@ Start with assigned contracts/gates. Lead resolves IDs and required dependencies
 - `python3 scripts/checks/task-context.py show ID...`: canonical sections + required dependencies, once each. `related` entries are optional expansion pointers, not evidence. Read any additional invariants affected by the actual change.
 - `python3 scripts/checks/task-context.py search 'query' --kind spec`: pointers only; kinds `spec`, `policy`, `layout`, `journey`, `trace`, `reference`. Search layout/journey for matching entries, not whole files. Trace matches point to complete schemas and shared evidence rules.
 - `python3 scripts/checks/task-context.py gates defect rendering`: additional policy for explicit change types; keep assigned gates.
-- `python3 scripts/checks/task-context.py list`: IDs/headings; filter with `--kind`. Existing `context-lookup.py`, `just layout`, `just journey-list`, `just section`, `just read` remain supported. Use these for missing or unindexed context and verify source paths.
+- `python3 scripts/checks/task-context.py list`: IDs/headings; filter with `--kind`. Existing `context-lookup.py`, `just layout`, `just journey-list`, `just section`, `just read` remain supported. Use these for missing or unindexed context and verify source paths. `just section` takes a path or a docs name (`behavior`); `just last-report FILE` prints a worker report from saved `list_events` JSON. Hook refusals name the allowed command; `just test-hooks` covers them.
 
 | Task | Start with | Expand if affected |
 | --- | --- | --- |

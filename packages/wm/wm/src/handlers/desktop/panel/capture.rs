@@ -1,6 +1,6 @@
 //! Capture state for `wm_panel_v1`: live sessions, extra viewers, saved grants.
 //!
-//! Behavior: `docs/behavior.md` `## Screen sharing`. Sessions and viewers go out
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`. Sessions and viewers go out
 //! as one batch (reset, sessions with viewers, done) whenever they change.
 //! Grants mirror the portal's `grant` and `grant_removed` requests one by one.
 
