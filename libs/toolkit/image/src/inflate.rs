@@ -1,6 +1,8 @@
 //! Streaming zlib decoder (RFC 1950 framing around RFC 1951 deflate).
 
 mod huffman;
+#[cfg(test)]
+mod tests;
 
 use crate::Error;
 use huffman::{Bits, END_OF_BLOCK, Trees};
@@ -55,7 +57,25 @@ impl Adler32 {
 
     fn update(&mut self, bytes: &[u8]) {
         for chunk in bytes.chunks(ADLER_CHUNK) {
-            for &byte in chunk {
+            let (blocks, tail) = chunk.as_chunks::<16>();
+
+            // Per block: each byte adds to `sum` once and to `sum_of_sums`
+            // once for itself and every later byte, so weights run 16..=1.
+            // Same totals as the byte loop below, in a vectorizable form.
+            for block in blocks {
+                let mut plain = 0;
+                let mut weighted = 0;
+
+                for (index, &byte) in block.iter().enumerate() {
+                    plain += u32::from(byte);
+                    weighted += (16 - index as u32) * u32::from(byte);
+                }
+
+                self.sum_of_sums += self.sum * 16 + weighted;
+                self.sum += plain;
+            }
+
+            for &byte in tail {
                 self.sum += u32::from(byte);
                 self.sum_of_sums += self.sum;
             }

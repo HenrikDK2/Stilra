@@ -72,27 +72,76 @@ pub(super) fn unfilter(
                 *byte = byte.wrapping_add(*above);
             }
         }
-        FILTER_AVERAGE | FILTER_PAETH => {
-            for i in 0..len {
-                let (left, upper_left) = if i >= stride {
-                    (line[i - stride], previous[i - stride])
-                } else {
-                    (0, 0)
-                };
-                let above = previous[i];
+        FILTER_AVERAGE | FILTER_PAETH if len.is_multiple_of(stride) && stride <= 8 => {
+            let previous = &previous[..len];
+            let paeth = filter == FILTER_PAETH;
 
-                let predictor = if filter == FILTER_AVERAGE {
-                    left.midpoint(above)
-                } else {
-                    paeth(left, above, upper_left)
-                };
-                line[i] = line[i].wrapping_add(predictor);
+            match stride {
+                1 => predict_pixels::<1>(line, previous, paeth),
+                2 => predict_pixels::<2>(line, previous, paeth),
+                3 => predict_pixels::<3>(line, previous, paeth),
+                4 => predict_pixels::<4>(line, previous, paeth),
+                6 => predict_pixels::<6>(line, previous, paeth),
+                8 => predict_pixels::<8>(line, previous, paeth),
+                _ => unfilter_bytes(line, previous, stride, paeth),
             }
+        }
+        FILTER_AVERAGE | FILTER_PAETH => {
+            unfilter_bytes(line, &previous[..len], stride, filter == FILTER_PAETH);
         }
         _ => return Err("invalid PNG filter"),
     }
 
     Ok(())
+}
+
+/// Reverses Average or Paeth one whole pixel at a time. Channels of a pixel
+/// are independent, so each step updates `N` lanes together.
+fn predict_pixels<const N: usize>(line: &mut [u8], previous: &[u8], paeth: bool) {
+    let (pixels, _) = line.as_chunks_mut::<N>();
+    let (above_pixels, _) = previous.as_chunks::<N>();
+    let mut left = [0; N];
+    let mut upper_left = [0; N];
+
+    if paeth {
+        for (pixel, above) in pixels.iter_mut().zip(above_pixels) {
+            for lane in 0..N {
+                let predictor = self::paeth(left[lane], above[lane], upper_left[lane]);
+                pixel[lane] = pixel[lane].wrapping_add(predictor);
+            }
+
+            left = *pixel;
+            upper_left = *above;
+        }
+    } else {
+        for (pixel, above) in pixels.iter_mut().zip(above_pixels) {
+            for lane in 0..N {
+                pixel[lane] = pixel[lane].wrapping_add(left[lane].midpoint(above[lane]));
+            }
+
+            left = *pixel;
+        }
+    }
+}
+
+/// Byte-wise Average or Paeth for lines that are not whole pixels.
+fn unfilter_bytes(line: &mut [u8], previous: &[u8], stride: usize, paeth: bool) {
+    let len = line.len();
+    let head = stride.min(len);
+
+    for i in 0..head {
+        let predictor = if paeth { previous[i] } else { previous[i] / 2 };
+        line[i] = line[i].wrapping_add(predictor);
+    }
+
+    for i in head..len {
+        let predictor = if paeth {
+            self::paeth(line[i - stride], previous[i], previous[i - stride])
+        } else {
+            line[i - stride].midpoint(previous[i])
+        };
+        line[i] = line[i].wrapping_add(predictor);
+    }
 }
 
 /// Packs 8-bit channels into an ARGB pixel.
@@ -116,6 +165,16 @@ impl Header {
         if opaque_rgb8 && colors.transparency.is_empty() && x_step == 1 {
             for (pixel, &[red, green, blue]) in pixels.iter_mut().zip(line.as_chunks::<3>().0) {
                 *pixel = u32::from_be_bytes([255, red, green, blue]);
+            }
+
+            return Ok(());
+        }
+
+        if self.color == ColorType::Rgba && self.depth == 8 && x_step == 1 {
+            for (pixel, &[red, green, blue, alpha]) in
+                pixels.iter_mut().zip(line.as_chunks::<4>().0)
+            {
+                *pixel = u32::from_be_bytes([alpha, red, green, blue]);
             }
 
             return Ok(());
@@ -231,3 +290,6 @@ impl Header {
         )
     }
 }
+
+#[cfg(test)]
+mod tests;
