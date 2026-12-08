@@ -325,3 +325,4 @@ libs/support/profile/stilra_profile/glance.py
 scripts/profile/corpus.py
 scripts/profile/cases.py
 scripts/profile/evaluate.py
+scripts/journey/seek_filter.py
