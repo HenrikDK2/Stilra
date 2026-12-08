@@ -302,3 +302,12 @@ scripts/journey/suite.py
 scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
 scripts/hooks/worker-stop-guard.py
+scripts/checks/agent-verify.py
+scripts/checks/context-lookup.py
+scripts/checks/docs-context.py
+scripts/checks/task-context.py
+scripts/checks/test-agent-verify.py
+scripts/checks/test-task-context.py
+scripts/hooks/guard_common.py
+scripts/hooks/guard_git.py
+scripts/hooks/test-hooks.py

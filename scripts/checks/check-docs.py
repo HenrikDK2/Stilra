@@ -18,14 +18,17 @@ from quality_sources import working_files
 
 ROOT_DOCS = ["AGENTS.md", "docs/architecture/architecture.md"]
 
-# Files `just bench` and scripts/bench/bench-competitors write: dated reports and
+# Files `just bench` and scripts/bench/bench-competitors write: reports and
 # their JSON records. They are generated, so no doc needs to link them.
 GENERATED_PATTERNS = [
-    re.compile(r"docs/benchmarks/\d{4}-\d{2}-\d{2}-[^/]+\.(md|json)"),
+    re.compile(r"docs/performance/benchmarks(?:/.*)?"),
 ]
 
 # Directories whose files may name docs by path without linking them.
 CODE_REFERENCE_ROOTS = ["scripts", "packages", "libs", ".justfile"]
+
+# A repo-relative docs/ path in any tracked text file (not `../docs/` or `x/docs/`).
+DOC_PATH = re.compile(r"(?<![\w/.-])docs/(?:[\w.-]+/)*[\w-]+(?:\.[A-Za-z0-9]+)?")
 
 INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 REFERENCE_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$", re.MULTILINE)
@@ -168,16 +171,54 @@ def unreachable_docs(files, probes):
     return [path for path in orphans if path not in named]
 
 
+def dangling_doc_paths(files, probes):
+    """Return `file: path` for every named docs/ path that does not exist.
+
+    Catches scripts, recipes, hooks, comments and docs that still name a doc after a
+    move or deletion. The generated benchmarks directory, wildcards and `<placeholder>` paths
+    are skipped.
+    """
+    dangling = []
+
+    for path in files:
+        try:
+            text = probes.read(path)
+        except UnicodeDecodeError:
+            continue
+
+        for match in DOC_PATH.finditer(text):
+            reference = match.group(0)
+            following = text[match.end() : match.end() + 1]
+
+            if following in ("*", "<", "{", "$") or any(
+                pattern.fullmatch(reference) for pattern in GENERATED_PATTERNS
+            ):
+                continue
+
+            if not probes.record("exists", reference):
+                dangling.append(f"{path}: {reference}")
+
+    return sorted(set(dangling))
+
+
 def problems_in(files, probes):
     markdown_files = [path for path in files if path.endswith(".md")]
     problems = []
+
+    dangling = dangling_doc_paths(files, probes)
+
+    if dangling:
+        problems.append(
+            "paths under docs/ that do not exist (point at the new location):\n  "
+            + "\n  ".join(dangling)
+        )
 
     orphans = unreachable_docs(files, probes)
 
     if orphans:
         problems.append(
-            "docs not linked from AGENTS.md or docs/architecture/architecture.md (link or delete):\n  "
-            + "\n  ".join(orphans)
+            "docs not linked from AGENTS.md or docs/architecture/architecture.md "
+            "(link or delete):\n  " + "\n  ".join(orphans)
         )
 
     broken = broken_links(markdown_files, probes)
