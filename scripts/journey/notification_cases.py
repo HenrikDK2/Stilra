@@ -240,6 +240,39 @@ def exercise(desktop):
         assert snapshot(bus) == (False, {})
         desktop.key("Escape")
 
+        desktop.step("return the rail bell to no-unread after toast and tray interaction")
+        bell = (30, 895, 50, 50)
+        # Park the pointer off the rail and wait for the closing history popup.
+        desktop.pointer("move 900 500")
+        # The bell's hover disc is gone once its edge matches the rail.
+        clean = desktop.region(
+            bell,
+            lambda crop: all(crop.pixel(*dot) == crop.pixel(0, 0) for dot in ((20, 10), (45, 25))),
+        )
+
+        for via in ("toast", "tray"):
+            item = notify(bus, "Handled message", "Interact", actions=("default", "Open"))
+            desktop.region(TOAST, lambda crop: crop.max_difference(idle) > 20)
+            desktop.region(bell, lambda crop: crop.max_difference(clean) > 20)
+
+            if via == "toast":
+                desktop.pointer("move 1760 40", "button left down", "button left up")
+            else:
+                open_history(desktop)
+                desktop.key("Tab", "Tab", "Return")
+
+            assert signal(bus, "NotificationClosed", item) == (item, 2)
+
+            if via == "tray":
+                desktop.key("Escape")
+
+            desktop.pointer("move 900 500")
+
+            with deadline(f"rail bell kept its unread badge after {via} interaction"):
+                desktop.region(bell, lambda crop: crop.max_difference(clean) <= 5)
+
+            call(bus, HISTORY, "Dismiss", "u", (item,))
+
         desktop.step("hold active delivery and coalesce missed notifications in Do Not Disturb")
         active = notify(bus, "Active before Do Not Disturb", "Sticky")
         desktop.region(TOAST, lambda crop: crop.max_difference(idle) > 20)

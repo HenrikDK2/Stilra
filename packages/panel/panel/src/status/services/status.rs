@@ -57,7 +57,11 @@ impl Status for Services {
                 }
             });
         let bell = notifications.available().then(|| {
-            let count = notifications.history().len() as u16;
+            let count = notifications
+                .history()
+                .iter()
+                .filter(|item| !item.handled())
+                .count() as u16;
             Indicator {
                 icon: if notifications.dnd() {
                     DoNotDisturb

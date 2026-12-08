@@ -1,4 +1,4 @@
-use super::{Action, HISTORY_LIMIT, Notification, Notifications, Retention};
+use super::{Action, HISTORY_LIMIT, Notification, Notifications, Retention, Seen};
 use crate::strings;
 use stilra_dbus::{Type, Value};
 
@@ -8,6 +8,7 @@ fn row_type() -> Type {
         Type::Basic('s'),
         Type::Basic('s'),
         Type::Basic('s'),
+        Type::Basic('b'),
         Type::Basic('b'),
         Type::Array(Box::new(Type::Basic('s'))),
     ])
@@ -31,6 +32,7 @@ impl Notifications {
                     Value::String(item.summary.clone()),
                     Value::String(item.body.clone()),
                     Value::Bool(item.open),
+                    Value::Bool(item.handled()),
                     strings(&actions),
                 ])
             })
@@ -67,6 +69,7 @@ fn read_row(row: &Value) -> Option<Notification> {
         Value::String(summary),
         Value::String(body),
         Value::Bool(open),
+        Value::Bool(handled),
         Value::Array(_, actions),
     ] = fields.as_slice()
     else {
@@ -95,6 +98,11 @@ fn read_row(row: &Value) -> Option<Notification> {
         body: body.clone(),
         body_spans: Vec::new(),
         open: *open,
+        seen: if *handled {
+            Seen::Handled
+        } else {
+            Seen::Unread
+        },
         actions,
         icon: String::new(),
         owner: String::new(),
