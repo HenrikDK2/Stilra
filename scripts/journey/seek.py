@@ -297,7 +297,13 @@ def journey(desktop, app):
         viewer.write_text(image_entry)
         associations.write_text(image_associations)
 
+        from seek_filter import steady_selection
+
+        steady_selection(desktop, shade)
+
         with deadline("Seek did not finish its journey", seconds=12):
             launch_image_viewer(desktop)
             launch_paths(desktop, shade, red, blue, photo, opened)
+
+        with deadline("Seek did not finish its journey", seconds=12):
             clipboard_and_focus(desktop, app, path)

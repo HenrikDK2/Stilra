@@ -2,6 +2,7 @@
 - `Mod+Space` opens Seek on demand; dismissal exits. Explicit launcher commands win.
 - Center search on focused output; fit short outputs, preserve custom launchers.
 - Search applications first, then visible files/folders; rank exact, prefix, substring and typo matches, with usage as tie-breaker. Support parent-path narrowing, icons, thumbnails, keyboard navigation and opening selected results.
+- Refiltering keeps the previous rows until the new query answers, and the selection follows the item on top: when it stays the same, its highlight is steady with no fade, flash or frame without it. Enter before the answer waits for it.
 - Evaluate arithmetic locally (`+ - * / % ^`, parentheses); copy results with Enter or Copy. Respect reduced motion.
 - Optional package `stilra-seek`; disable through `programs.stilra.components.stilra-seek`.
 

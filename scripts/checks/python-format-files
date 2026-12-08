@@ -328,3 +328,4 @@ scripts/profile/cases.py
 scripts/profile/evaluate.py
 scripts/journey/files_compress.py
 scripts/bench/bench-subsurface-callbacks
+scripts/journey/seek_filter.py
