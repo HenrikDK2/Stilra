@@ -172,7 +172,7 @@ impl Lanes {
             self.folder_sizes = self
                 .workers
                 .lane("files-folder-size", 1, |(path, stop): FolderSizeRequest| {
-                    Reply::FolderSize(Usage::directory_bytes(path, &stop))
+                    Reply::FolderSize(crate::folder_size::measure(&path, &stop))
                 })
                 .ok();
         }

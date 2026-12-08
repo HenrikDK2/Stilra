@@ -96,7 +96,7 @@ pub enum Task {
     FileSymbols,
     TileSymbols,
     List(PathBuf),
-    /// Lists with metadata and folder sizes, for a size-sorted view that must not reorder.
+    /// Lists with metadata and remembered folder sizes, for a size-sorted view.
     ListSized(PathBuf, listing::Sizing),
     RememberFolder(PathBuf),
     ExpandPath(PathBuf, PathQuery),
@@ -189,7 +189,7 @@ impl Task {
             Self::ListSized(path, sizing) => {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
-                    Loaded::Listed(listing::list_sized(&path, sizing), id)
+                    Loaded::Listed(listing::list_sized(&path, &sizing), id)
                 })
             }
             Self::RememberFolder(path) => {

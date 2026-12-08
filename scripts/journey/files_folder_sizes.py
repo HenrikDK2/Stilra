@@ -106,11 +106,49 @@ def inspect_size_order_stability(desktop, listed, name, end, second):
         )
 
     large = sizes(shot, size_area(shot))[1]
+    _, top, start, end = size_area(shot)
+    listing = []
 
-    for step, target in (("first visit", third), ("revisit", second), ("second revisit", third)):
+    desktop.step("size-sorted first visit lists before measuring and fills sizes in place")
+
+    def unmeasured_first(shot):
+        """Wait for the listing with the nested size blank, then for sizes filled in place."""
+        if list_edges(shot) is None:
+            return False
+
+        if not listing:
+            # The previous view shows every size; the new listing must not wait for any.
+            listing.extend([True] * (not glyphs(shot, start, top, end - start)))
+            assert not listing or shows_first(shot, name), "Unmeasured folder was not first"
+            return False
+
+        assert shows_first(shot, name), "Rows moved when a folder size arrived"
+        nested, empty, zero, reference = sizes(shot, (None, top, start, end))
+
+        return (
+            same_glyphs(nested, reference)
+            and same_glyphs(empty, zero)
+            and not same_glyphs(nested, empty)
+        )
+
+    with deadline("Size-sorted first visit did not list before measuring the nested folder"):
+        shot = desktop.until_frame(
+            unmeasured_first, trigger=lambda: open_path(desktop, third, listed)
+        )
+
+    large = sizes(shot, (None, top, start, end))[0]
+
+    for step, target in (("revisit", second), ("second revisit", third)):
         desktop.step(f"size-sorted {step} shows final order on its first frame")
 
         def final(shot, previous=large):
+            if list_edges(shot) is None:
+                return False
+
+            # The first visit's in-place order still shows until the revisit lists.
+            if same_glyphs(sizes(shot, (None, top, start, end))[0], previous):
+                return False
+
             assert not shows_first(shot, name), "Rows reordered after the listing appeared"
             area = size_area(shot)
 
