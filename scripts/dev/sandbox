@@ -163,7 +163,10 @@ def run():
     shell = pwd.getpwuid(os.getuid()).pw_shell
 
     if Path(shell).is_file() and not shell.startswith("/nix/store/") and shell != "/bin/sh":
-        args.extend(("--ro-bind", shell, shell))
+        # A dynamic FHS login shell cannot load its libraries here; use the dev shell's bash.
+        nix_bash = os.path.realpath(shutil.which("bash") or shell)
+        replacement = nix_bash if nix_bash.startswith("/nix/store/") else shell
+        args.extend(("--ro-bind", replacement, shell))
 
     cargo = Path(os.environ.get("CARGO_HOME", home / ".cargo"))
 
