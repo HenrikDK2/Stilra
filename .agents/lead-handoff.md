@@ -23,22 +23,29 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Subagents never run on the lead model: `model: sonnet` (owner, 2026-12-08).
 - B-HDR: SDR content in HDR must match SDR mode 1:1 (owner: "not broken like Windows"); reference-white auto (config > EDID FALL 203-400 > 300); fix MaxCLL/MaxFALL; browsers keep protocol sRGB tag. Gamma 2.2 is already the default. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
 
-## Owner requests (2026-12-08, planning)
-- Bugs: HDR too dark, no archive icons, trash needs polkit, Files footer right inset, video thumbnails, wm crash (SIGKILL 23:03:57, owner says crashed). Plus profile findings. Draft plan `.agents/plan-2026-12-08.md` (1161580); two-pass plan pending owner approval, then replaces the draft.
+## Owner requests (2026-12-08)
+- Approved plan `.agents/plan-2026-12-08.md` (99ab73a): HDR SDR 1:1, Files MIME icons + footer, elevated delete via polkit, video thumbnails, wm crash, profile perf (uploads, damage, pacing, idle, ring).
+- Owner wants sessions started without approval; my settings edit was refused by the auto-mode classifier, so the owner adds the allow rule.
 
-## Workers
-None running (no dispatch until plan approval). Merged: A2 cef82cd, I3 9b62ee1, E e359565 (squashed).
-K2 session_018eWcZ7dCuED4kneYienVYg interrupted with nothing pushed; windows journey
-now passes on lead head, so the kdialog failure looks load-related (I3 deadline scaling).
+## Workers (base 99ab73a, Sonnet, medium; dispatched 23:27)
+- H1 session_018eWcZ6L1GjtfiPkF5Pp3gy → claude/fix-h1-hdr-sdr-match
+- F1 session_018eWcZ8RqKP23dbutjwqiXn → claude/fix-f1-files-icons-footer
+- F2 session_018eWcZ65NxVzEFnHmbJtRkh → claude/fix-f2-trash-polkit
+- F3 session_018eWcZ7ZLVhJVQ3Y2SqTytB → claude/feat-f3-video-thumbnails
+- R1 session_018eWcZ6Q4qt6gtybyJUK5mK → claude/perf-r1-upload (merge before R2 on conflict)
+- R2 session_018eWcZ6P8oKC3sMjtdCbJoT → claude/perf-r2-damage
+- R3 session_018eWcZ7HcBdNFGP9r9jzsnH → claude/perf-r3-pacing
+Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
-## Queued (owner: on hold; finish current workers, then merge with main)
-- Later: render/gpu damage-scissor overdraw fix (wallpaper redrawn under moved window, 28 ms/frame lavapipe; scene.rs culls only via visibility::top_cover); P3 hot-path instrumentation.
+## Queued
+- K1 crash worker: blocked on owner journalctl/kernel log from the crash boot (plan § K1).
+- Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
 
 ## Known failures
 - panel-dock "dock did not show all three gap frames" failed once, passed on rerun (load flake).
 - Attribution check rejects 299d07a (Co-Authored-By); cannot rewrite pushed history. All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
 
 ## Next actions
-1. Finish second planning pass; present plan; on approval dispatch K1, H1, F1, F2, F3, R1, R2, R3 (Sonnet) per plan. main = ca61169.
-2. A2 missing data: compose/upload span, PSS with several large idle windows, real GPU (R1 covers the first two).
-3. Owner action: journalctl/dmesg around 23:03:57 for the crash.
+1. Watchdog every 10 min; review/merge workers as they finish (R1 before R2). main = ca61169.
+2. Owner: journalctl/kernel log for 23:03:57 (unblocks K1); add create_session allow rule.
+3. After merges: owner test build, HDR A/B, reprofile, before/after table (covers A2 gaps).
