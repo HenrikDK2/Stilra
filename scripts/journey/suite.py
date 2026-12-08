@@ -25,8 +25,8 @@ TIMING = int(os.environ.get("JOURNEY_TIMING", "0"))
 
 
 def default_workers():
-    """One sandboxed desktop per three CPUs keeps llvmpipe frames inside flow budgets."""
-    return max(2, len(os.sched_getaffinity(0)) // 3)
+    """One sandboxed desktop per two CPUs, shared machine-wide by every journey invocation."""
+    return max(2, len(os.sched_getaffinity(0)) // 2)
 
 
 def workers():
