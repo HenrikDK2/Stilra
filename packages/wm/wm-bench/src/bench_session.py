@@ -89,6 +89,9 @@ def stop(proc):
     proc.wait()
 
 
+REDRAWS = [0]  # `redraw` lines seen from activate-frames clients
+
+
 def receive(proc, expected=None, timeout=TIMEOUT, *, prefix=False):
     """Read stdout until a line matches the expected text or prefix."""
     deadline = time.monotonic() + timeout
@@ -105,6 +108,7 @@ def receive(proc, expected=None, timeout=TIMEOUT, *, prefix=False):
             raise RuntimeError(f"{proc.args} closed output")
 
         value = line.decode().strip()
+        REDRAWS[0] += value == "redraw"
 
         if expected is None or (value.startswith(expected) if prefix else value == expected):
             return value
@@ -304,7 +308,7 @@ class Session:
         self.keyboard.stdin.write((key + "\n").encode())
         return int(receive(self.keyboard))
 
-    def surface(self, animate=False, progress=False, content=None, damage="auto"):
+    def surface(self, animate=False, progress=False, content=None, damage="auto", mode=None):
         """Start a bench surface client and wait for its first `enter`."""
         default_content = content or ("video" if animate else "terminal")
         environment = dict(self.env)
@@ -316,7 +320,7 @@ class Session:
         elif animate:
             mode = "animate"
         else:
-            mode = "still"
+            mode = mode or "still"
 
         client = self.process(
             [self.bench, "surface", mode],

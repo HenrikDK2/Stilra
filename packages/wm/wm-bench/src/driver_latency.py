@@ -2,6 +2,7 @@
 
 from bisect import bisect_right
 from collections import Counter
+import os
 from typing import NamedTuple
 
 import bench_session
@@ -159,8 +160,11 @@ def latency(scenario, n, load, measure_cpu=False):
         if load:
             s.workers()
 
-        anchor = s.surface(load)
-        other = s.surface(content="browser") if scenario == "focus" else None
+        redraw = os.environ.get("WM_BENCH_FOCUS_REDRAW") == "1" and scenario == "focus"
+        shape = dict(mode="activate-frames", damage="full") if redraw else {}
+        anchor = s.surface(load, content="browser" if redraw else None, **shape)
+        other = s.surface(content="browser", **shape) if scenario == "focus" else None
+        redraws_before = bench_session.REDRAWS[0]
 
         if other:
             receive(anchor, "leave")
@@ -204,6 +208,9 @@ def latency(scenario, n, load, measure_cpu=False):
         s.finish()
         result = analyze((s.path / "trace").read_text(), trials, scenario)
         cpu_fields = {"wm_cpu_ns_per_frame": cpu / n} if measure_cpu else {}
+
+        if redraw:
+            cpu_fields["client_redraws_per_focus"] = (bench_session.REDRAWS[0] - redraws_before) / n
         return dict(
             scenario=scenario,
             requested=n,

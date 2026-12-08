@@ -35,6 +35,10 @@ pub(crate) struct Surface {
     first_callback: FirstCallback,
     /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
+    /// `activated` flag of the latest toplevel configure.
+    activated: bool,
+    /// The activated state changed; the next surface configure redraws.
+    redraw_pending: bool,
     /// Every buffer is still held by the compositor; commit resumes on release.
     waiting_for_release: bool,
     /// The first frame was committed.
@@ -134,12 +138,30 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_toplevel::Event::Configure { width, height, .. } = event
-            && (1..=MAX_DIMENSION).contains(&width)
-            && (1..=MAX_DIMENSION).contains(&height)
-        {
+        let xdg_toplevel::Event::Configure {
+            width,
+            height,
+            states,
+        } = event
+        else {
+            return;
+        };
+
+        if (1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height) {
             state.pending_size = Some((width, height));
         }
+
+        let activated = states
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|word| u32::from_ne_bytes(*word) == xdg_toplevel::State::Activated as u32);
+
+        if state.mode == Mode::ActivateFrames && activated != state.activated {
+            state.redraw_pending = true;
+        }
+
+        state.activated = activated;
     }
 }
 
@@ -253,9 +275,15 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
 
         let resized_still = new_size.is_some() && !state.mode.animates();
 
-        if !state.started || resized_still {
+        let redraw = std::mem::take(&mut state.redraw_pending) && state.started;
+
+        if !state.started || resized_still || redraw {
             state.started = true;
             state.frame(queue_handle);
+
+            if state.mode == Mode::ActivateFrames {
+                println!("redraw");
+            }
         }
     }
 }
@@ -332,6 +360,8 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         mode,
         first_callback: mode.first_callback_action(),
         pending_size: None,
+        activated: false,
+        redraw_pending: false,
         waiting_for_release: false,
         started: false,
         callbacks_until_progress: mode.counts_progress().then_some(progress_frames),

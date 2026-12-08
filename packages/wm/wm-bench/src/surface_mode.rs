@@ -44,6 +44,9 @@ pub(crate) enum Mode {
     ClickFrames,
     /// Ask for a frame callback on motion without attaching a new buffer.
     CursorFrames,
+    /// Redraw the whole surface whenever the xdg `activated` state changes, like a toolkit
+    /// that restyles its window chrome; prints `redraw` per commit.
+    ActivateFrames,
 }
 
 impl Mode {
@@ -98,6 +101,7 @@ impl Mode {
             Some("pacing-frames") => Self::PacingFrames,
             Some("click-frames") => Self::ClickFrames,
             Some("cursor-frames") => Self::CursorFrames,
+            Some("activate-frames") => Self::ActivateFrames,
             _ => Self::Still,
         }
     }
