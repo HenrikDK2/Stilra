@@ -2,6 +2,8 @@
 
 from bisect import bisect_right
 from collections import Counter
+import os
+import sys
 from typing import NamedTuple
 
 import bench_session
@@ -147,10 +149,18 @@ def next_step(index, anchor, other):
     if other is None:
         return FocusStep("Super+Return", KEY_ENTER, anchor, "leave")
 
-    if index % 2 == 0:
-        return FocusStep("Super+Right", KEY_RIGHT, anchor, "enter")
+    width, height = (int(part) for part in bench_session.SIZE.split("x"))
+    # Ultrawide outputs use the centered layout: the second window sits right of the anchor.
+    mirrored = width >= 3 * height
+    right, left = ("Super+Right", KEY_RIGHT), ("Super+Left", KEY_LEFT)
 
-    return FocusStep("Super+Left", KEY_LEFT, other, "enter")
+    if index % 2 == 0:
+        combo, key = left if mirrored else right
+        return FocusStep(combo, key, anchor, "enter")
+
+    combo, key = right if mirrored else left
+
+    return FocusStep(combo, key, other, "enter")
 
 
 def latency(scenario, n, load, measure_cpu=False):
@@ -159,8 +169,11 @@ def latency(scenario, n, load, measure_cpu=False):
         if load:
             s.workers()
 
-        anchor = s.surface(load)
-        other = s.surface(content="browser") if scenario == "focus" else None
+        redraw = os.environ.get("WM_BENCH_FOCUS_REDRAW") == "1" and scenario == "focus"
+        shape = dict(mode="activate-frames", damage="full") if redraw else {}
+        anchor = s.surface(load, content="browser" if redraw else None, **shape)
+        other = s.surface(content="browser", **shape) if scenario == "focus" else None
+        redraws_before = bench_session.REDRAWS[0]
 
         if other:
             receive(anchor, "leave")
@@ -183,6 +196,12 @@ def latency(scenario, n, load, measure_cpu=False):
             except TimeoutError:
                 timed_out = True
 
+            if redraw and not timed_out:
+                # Both windows restyle (one deactivates, one activates): wait for each
+                # redraw's frame callback so the CPU sample covers commit and compose.
+                for client in (anchor, other):
+                    receive(client, "redraw")
+
             end = CLOCK()
 
             if record_cpu:
@@ -204,6 +223,12 @@ def latency(scenario, n, load, measure_cpu=False):
         s.finish()
         result = analyze((s.path / "trace").read_text(), trials, scenario)
         cpu_fields = {"wm_cpu_ns_per_frame": cpu / n} if measure_cpu else {}
+
+        if redraw:
+            redraws = (bench_session.REDRAWS[0] - redraws_before) / (n + WARMUP)
+            cpu_fields["client_redraws_per_focus"] = redraws
+            print("client_redraws_per_focus", redraws, file=sys.stderr)
+
         return dict(
             scenario=scenario,
             requested=n,

@@ -44,6 +44,12 @@ pub(crate) enum Mode {
     ClickFrames,
     /// Ask for a frame callback on motion without attaching a new buffer.
     CursorFrames,
+    /// Redraw the whole surface whenever the xdg `activated` state changes, like a toolkit
+    /// that restyles its window chrome; prints `redraw` per commit.
+    ActivateFrames,
+    /// Commit a subsurface and its parent on every frame callback of the subsurface; prints
+    /// `sub-callback` per callback. A second argument `desync` makes the subsurface desynchronized.
+    SubsurfaceFrames,
 }
 
 impl Mode {
@@ -98,6 +104,8 @@ impl Mode {
             Some("pacing-frames") => Self::PacingFrames,
             Some("click-frames") => Self::ClickFrames,
             Some("cursor-frames") => Self::CursorFrames,
+            Some("activate-frames") => Self::ActivateFrames,
+            Some("subsurface-frames") => Self::SubsurfaceFrames,
             _ => Self::Still,
         }
     }
