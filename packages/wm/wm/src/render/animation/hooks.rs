@@ -170,7 +170,8 @@ impl Animations {
             return false;
         }
 
-        self.fades.retain(|f| !(f.id == surface.id && f.handle == handle));
+        self.fades
+            .retain(|f| !(f.id == surface.id && f.handle == handle));
 
         match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
