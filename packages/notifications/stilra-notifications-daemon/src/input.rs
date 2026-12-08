@@ -69,8 +69,10 @@ impl SeatHandler for State {
     fn pointer_event(&mut self, _: u32, event: PointerEvent) {
         if let Some((x, y)) = event.position() {
             self.pointer_inside = true;
+            let target = self.stack.hit(x, y);
+            self.update_cursor(target);
 
-            if self.pointer.hover(self.stack.hit(x, y)).is_some() {
+            if self.pointer.hover(target).is_some() {
                 self.repaint();
             }
         }

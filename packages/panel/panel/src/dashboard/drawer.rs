@@ -19,8 +19,8 @@ mod tiles;
 pub use card::{Card, CardHit, level_mute, level_track, password_buttons, trust};
 pub use expand::{Expand, POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
 pub use header::Header;
+pub(crate) use layout::{CONTENT_WIDTH, GLASS_WIDTH, PAD};
 pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, section_level_track};
-pub(crate) use layout::{GLASS_WIDTH, PAD};
 
 pub use slider_keys::SliderKey;
 

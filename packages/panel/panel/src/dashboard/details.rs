@@ -1,3 +1,5 @@
+#[path = "details/notices.rs"]
+pub mod notices;
 #[path = "details/rows.rs"]
 mod rows;
 
@@ -58,6 +60,18 @@ pub enum Kind {
     Text,
     /// Volume of one application: Pulse stream index, level in percent and mute state.
     Level(LevelTarget, u8, bool),
+    /// Top of a notification entry: image, application and summary. `height` covers the
+    /// whole entry card through its body lines and buttons.
+    Notice { id: u32, height: i16 },
+    /// One wrapped body line of the notification entry above.
+    Line,
+    /// Mark read button at the top right of the notification entry above.
+    Close,
+    /// Action button of the entry above: offset from the text column, width, and whether
+    /// it starts the button line.
+    Button { x: i16, width: i16, first: bool },
+    /// Space that closes a notification entry.
+    Gap,
 }
 
 /// Pulse indices are scoped to their object type.

@@ -27,6 +27,7 @@ import file_chooser
 import files_picker
 import greeter_cases
 import notification_cases
+import notification_tray
 import panel_cases
 import polkit_cases
 from profile_case import terminal_profile
@@ -166,6 +167,9 @@ def panel_dashboard(desktop):
 
 
 def notifications(desktop):
+    if desktop.env.get("JOURNEY_NOTIFICATION_RENDERER") != "mako":
+        notification_tray.entry_card(desktop)
+
     notification_cases.exercise(desktop)
 
 

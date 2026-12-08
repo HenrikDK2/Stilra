@@ -12,6 +12,7 @@ from jeepney.io.blocking import open_dbus_connection
 
 from panel_sections import open_tray_section
 from notification_toast import native_action
+from pointer_feedback import allow_cursor_capture
 from sharing import Bus
 from visuals import config_edit, deadline, first_map, wm_event
 
@@ -160,7 +161,8 @@ def actions_at_integer_scales(desktop):
             desktop.step(f"exercise native action feedback and keyboard at {scale}×")
 
             with config_edit(
-                desktop, lambda text: text.replace("scale = 1.15", f"scale = {scale}")
+                desktop,
+                lambda text: allow_cursor_capture(text.replace("scale = 1.15", f"scale = {scale}")),
             ):
                 area = (1920 - 350 * scale, 0, 350 * scale, 200 * scale)
                 idle = desktop.until_frame(lambda frame: frame.pixel(1700, 40) == (34, 96, 142))

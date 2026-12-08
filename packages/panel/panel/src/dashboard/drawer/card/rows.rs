@@ -1,6 +1,7 @@
 //! List geometry and the visible window of a detail card.
 
 use super::{Card, ENTRY, ROW, trust};
+use crate::details::notices::{ACTIONS, GAP, HEAD, INSET, LINE, TEXT, TEXT_END};
 use crate::details::{Kind, Options};
 use crate::popup::Control;
 use stilra_ui::Rect;
@@ -10,6 +11,39 @@ const LEVEL: i32 = 40;
 const INPUT_SECTION: i32 = 24;
 /// Tallest list part; longer lists scroll with the selection.
 const LIST_MAX: i32 = 6 * ROW;
+/// Notification entries are taller than list rows; show about three of them.
+const NOTICES_MAX: i32 = 12 * ROW;
+/// Mark read button size and its inset from the entry card's top right corner.
+const CLOSE: i32 = 28;
+const CLOSE_INSET: i32 = 8;
+const BUTTON_HEIGHT: i32 = 30;
+
+/// Rectangle of one part of a notification entry; `y` is the top of its slot. The entry
+/// card spans the same insets as the header row, so its right edge meets the switch's.
+fn notice_rect(card: Rect, kind: Kind, y: i32) -> Option<Rect> {
+    let left = card.x + INSET;
+    let width = card.width - 2 * INSET;
+
+    Some(match kind {
+        Kind::Notice { height, .. } => Rect::new(left, y, width, i32::from(height)),
+        Kind::Line => Rect::new(left + TEXT, y, width - TEXT - TEXT_END, LINE),
+        Kind::Close => Rect::new(
+            left + width - CLOSE_INSET - CLOSE,
+            y - HEAD + CLOSE_INSET,
+            CLOSE,
+            CLOSE,
+        ),
+        Kind::Button { x, width, first } => Rect::new(
+            left + TEXT + i32::from(x),
+            if first { y } else { y - ACTIONS } + (ACTIONS - BUTTON_HEIGHT) / 2,
+            i32::from(width),
+            BUTTON_HEIGHT,
+        ),
+        Kind::Gap => Rect::new(left, y, width, 0),
+        _ => return None,
+    })
+}
+
 /// Room for both headings, four outputs and the first input.
 const DEVICES_LIST_MAX: i32 = SECTION + INPUT_SECTION + 5 * ROW;
 
@@ -37,6 +71,11 @@ pub(super) fn row_height(options: &Options, index: usize) -> i32 {
         Kind::Item | Kind::Text => ROW,
         Kind::Section => SECTION,
         Kind::Level(..) => LEVEL,
+        Kind::Notice { .. } => HEAD,
+        Kind::Line => LINE,
+        Kind::Button { first: true, .. } => ACTIONS,
+        Kind::Close | Kind::Button { .. } => 0,
+        Kind::Gap => GAP,
     }
 }
 
@@ -61,6 +100,8 @@ impl Card {
                 }
             } else if trust(&options.rows[index]) {
                 rect = Rect::new(rect.right() - 70, y - ROW, 62, ROW - 4);
+            } else if let Some(notice) = notice_rect(card.rect, options.rows[index].kind, y) {
+                rect = notice;
             } else {
                 rect.x += 6;
                 rect.width -= 12;
@@ -87,6 +128,8 @@ pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
 
     let limit = if options.control == Some(Control::Volume) && !options.applications() {
         DEVICES_LIST_MAX
+    } else if options.control == Some(Control::Notifications) {
+        NOTICES_MAX
     } else {
         LIST_MAX
     };
@@ -112,6 +155,16 @@ pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
     }
 
     if first > 0 && rows.get(first).is_some_and(trust) {
+        first -= 1;
+    }
+
+    // Start at an entry head so its card, image and summary stay visible.
+    while first > 0
+        && matches!(
+            rows[first].kind,
+            Kind::Close | Kind::Line | Kind::Button { .. } | Kind::Gap
+        )
+    {
         first -= 1;
     }
 

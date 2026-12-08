@@ -463,6 +463,8 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `panel/network` | panel-dashboard |
 | `panel/notifications` | panel-dashboard |
 | `bin/stilra-notify` | notifications |
+| History entry cards show the image, full body and styled action buttons; the DND switch ends at the cards' right edge (scale 1.15) | notifications |
+| Toast action buttons show the pointer cursor | notification-actions |
 | Managed mako shares DND, notification expiry and history with Panel | notifications-mako |
 | `panel/running-indicator` | panel-dashboard |
 | `panel/share-indicator` | panel-dashboard |

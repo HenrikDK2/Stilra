@@ -254,11 +254,10 @@ impl Card {
             return Some(CardHit::Row(index));
         }
 
-        let (index, rect) = self.rows(options).find(|(_, rect)| rect.contains(x, y))?;
-
-        if !options.rows[index].selectable() {
-            return None;
-        }
+        // Notification entry cards lie under their buttons, so only selectable rows count.
+        let (index, rect) = self
+            .rows(options)
+            .find(|(index, rect)| options.rows[*index].selectable() && rect.contains(x, y))?;
 
         let track = level_track(rect);
 

@@ -284,8 +284,10 @@ impl Stack {
                     (false, _) => 0.,
                 };
 
+                let fill = brush.theme.card;
                 Button::new(target.area, label)
                     .kind(Kind::Plain)
+                    .fill(fill)
                     .radius(8)
                     .pointer_tint(tint)
                     .paint(brush, state);

@@ -15,11 +15,15 @@ use stilra_ui::{
 
 use stilra_wlclient::{
     Globals, LayerHandler, LayerSurface, OutputHandler, Outputs, ScaleHandler, Scaling, Seat, Size,
+    cursor_shapes::{
+        wp_cursor_shape_device_v1::{Shape, WpCursorShapeDeviceV1},
+        wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
+    },
     layer::{Anchor, KeyboardInteractivity, Layer, ZwlrLayerShellV1, ZwlrLayerSurfaceV1},
 };
 
 use wayland_client::{
-    Connection, Dispatch, QueueHandle,
+    Connection, Dispatch, QueueHandle, delegate_noop,
     protocol::{wl_compositor::WlCompositor, wl_shm::WlShm},
 };
 
@@ -49,7 +53,12 @@ pub struct State {
     shapes: Shapes,
     canvas: PixelCanvas,
     placement: Option<(u32, Anchor, i32, Size)>,
+    cursor_shapes: Option<WpCursorShapeManagerV1>,
+    queue: QueueHandle<Self>,
 }
+
+delegate_noop!(State: ignore WpCursorShapeManagerV1);
+delegate_noop!(State: ignore WpCursorShapeDeviceV1);
 
 impl State {
     pub fn new(globals: &Globals, queue: &QueueHandle<Self>) -> Result<Self> {
@@ -86,11 +95,27 @@ impl State {
             shapes: Shapes::default(),
             canvas: PixelCanvas::default(),
             placement: None,
+            cursor_shapes: globals.try_bind(queue, 1),
+            queue: queue.clone(),
         })
     }
 
     pub fn interacting(&self) -> bool {
         self.pointer_inside || self.seat.keyboard_focus().is_some()
+    }
+
+    /// Show the pointer cursor over toast buttons and the default cursor elsewhere.
+    pub fn update_cursor(&mut self, target: Option<usize>) {
+        let button = target
+            .and_then(|index| self.stack.targets.get(index))
+            .is_some_and(|target| target.label.is_some());
+        let shape = if button {
+            Shape::Pointer
+        } else {
+            Shape::Default
+        };
+        self.seat
+            .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
     }
 
     pub fn repaint(&mut self) {

@@ -5,6 +5,8 @@ use super::{Painter, Rect, Style};
 mod audio;
 #[path = "card/entry.rs"]
 mod entry;
+#[path = "card/notice.rs"]
+mod notice;
 
 use crate::{
     Content,
@@ -120,11 +122,12 @@ impl Painter<'_> {
 
         if card.has_switch() {
             if view.control == Control::Notifications {
-                let switch = card.switch();
+                // Same row as the title, ending one gap before the switch track.
+                let track = Toggle::new(card.switch(), on).track();
                 self.brush(&mut content.text, theme).label_right(
                     "Do not disturb",
                     Style::Caption.into(),
-                    Rect::new(switch.x - 96, switch.y, 100, switch.height),
+                    Rect::new(track.x - 108, card.title().y, 100, card.title().height),
                     theme.text2,
                 );
             }
@@ -190,6 +193,8 @@ impl Painter<'_> {
                     (percent, muted),
                     (selected, mute, track),
                 );
+            } else if view.control == Control::Notifications && row.kind != Kind::Item {
+                self.notice_row(content, (index, rect), row, (tint, selected));
             } else if view.control == Control::Volume {
                 self.audio_row(content, (index, rect), row, (tint, selected));
             } else {
@@ -277,7 +282,13 @@ impl Painter<'_> {
 
                 return;
             }
-            Kind::Level(..) => return,
+            // Painted by their own row painters.
+            Kind::Level(..)
+            | Kind::Notice { .. }
+            | Kind::Line
+            | Kind::Close
+            | Kind::Button { .. }
+            | Kind::Gap => return,
             Kind::Item => {}
         }
 

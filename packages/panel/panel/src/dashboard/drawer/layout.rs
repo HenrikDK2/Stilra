@@ -40,7 +40,7 @@ const TILE_WIDTH: i32 = 148;
 const MEDIA_HEIGHT: i32 = 60;
 const ROW_HEIGHT: i32 = 48;
 /// Width of the content column inside the glass; the glass starts right of the rail.
-const CONTENT_WIDTH: i32 = 304;
+pub(crate) const CONTENT_WIDTH: i32 = 304;
 const CONTENT_X: i32 = 86;
 const GLASS_X: i32 = 72;
 pub(crate) const GLASS_WIDTH: i32 = 332;

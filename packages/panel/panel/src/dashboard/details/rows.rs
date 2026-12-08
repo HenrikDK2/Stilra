@@ -55,7 +55,7 @@ pub(super) fn snapshot(
         Some(Control::Ethernet) => ethernet(&mut rows, services),
         Some(Control::Vpn) => vpn(&mut rows, services),
         Some(Control::Bluetooth) => bluetooth(&mut rows, services),
-        Some(Control::Notifications) => notifications(&mut rows, services),
+        Some(Control::Notifications) => rows.0 = super::notices::rows(services),
         _ => {}
     }
 
@@ -259,35 +259,6 @@ fn bluetooth(rows: &mut Rows, services: &Services) {
         Some(Action::Discovery(!adapter.discovering)),
         false,
     );
-}
-
-/// Open entries: summary, body, actions and Mark read; Clear all below two or more.
-fn notifications(rows: &mut Rows, services: &Services) {
-    let notifications = services.media.notifications();
-
-    for entry in notifications.history() {
-        rows.add(entry.summary.clone(), None, false).icon = Some(IconKind::Bell);
-
-        if !entry.body.is_empty() {
-            rows.text(entry.body.clone());
-        }
-
-        for action in entry.actions.iter().filter(|_| entry.open) {
-            let command = if action.key == "inline-reply" {
-                Action::Reply(entry.id)
-            } else {
-                Action::Notify(entry.id, action.key.clone())
-            };
-
-            rows.add(action.label.clone(), Some(command), false);
-        }
-
-        rows.add("Mark read", Some(Action::Dismiss(entry.id)), false);
-    }
-
-    if notifications.history().len() > 1 {
-        rows.add("Clear all", Some(Action::ClearAll), false);
-    }
 }
 
 /// Link speed in Mb/s as `100 Mb/s` or `2.5 Gb/s`.

@@ -62,11 +62,25 @@ impl Image {
             Value::I32(self.height as i32),
             Value::I32(self.stride as i32),
             Value::Bool(self.alpha),
-            Value::I32(8),
+            Value::I32(BITS_PER_SAMPLE),
+            Value::I32(if self.alpha { 4 } else { 3 }),
             Value::Array(
                 Type::Basic('y'),
                 self.pixels.iter().copied().map(Value::Byte).collect(),
             ),
+        ])
+    }
+
+    /// D-Bus type of the `(iiibiiay)` image-data hint.
+    pub(crate) fn wire_type() -> Type {
+        Type::Struct(vec![
+            Type::Basic('i'),
+            Type::Basic('i'),
+            Type::Basic('i'),
+            Type::Basic('b'),
+            Type::Basic('i'),
+            Type::Basic('i'),
+            Type::Array(Box::new(Type::Basic('y'))),
         ])
     }
 

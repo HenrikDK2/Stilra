@@ -1,5 +1,5 @@
 use super::{Action, HISTORY_LIMIT, Notification, Notifications, Retention, Seen};
-use crate::strings;
+use crate::{Image, strings};
 use stilra_dbus::{Type, Value};
 
 fn row_type() -> Type {
@@ -11,6 +11,8 @@ fn row_type() -> Type {
         Type::Basic('b'),
         Type::Basic('b'),
         Type::Array(Box::new(Type::Basic('s'))),
+        // Zero or one image, already scaled down for display.
+        Type::Array(Box::new(Image::wire_type())),
     ])
 }
 
@@ -34,6 +36,10 @@ impl Notifications {
                     Value::Bool(item.open),
                     Value::Bool(item.handled()),
                     strings(&actions),
+                    Value::Array(
+                        Image::wire_type(),
+                        item.image.iter().map(Image::wire).collect(),
+                    ),
                 ])
             })
             .collect();
@@ -71,6 +77,7 @@ fn read_row(row: &Value) -> Option<Notification> {
         Value::Bool(open),
         Value::Bool(handled),
         Value::Array(_, actions),
+        Value::Array(_, images),
     ] = fields.as_slice()
     else {
         return None;
@@ -107,7 +114,7 @@ fn read_row(row: &Value) -> Option<Notification> {
         icon: String::new(),
         owner: String::new(),
         urgency: 1,
-        image: None,
+        image: images.first().and_then(Image::parse),
         progress: None,
         sound: None,
         deadline: None,

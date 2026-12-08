@@ -1,5 +1,7 @@
 """Exercise native toast action buttons: feedback, cursor and keyboard."""
 
+from pointer_feedback import assert_cursor
+
 
 def native_action(desktop, idle, frame, scale=1.15):
     def px(length):
@@ -15,6 +17,9 @@ def native_action(desktop, idle, frame, scale=1.15):
     desktop.pointer(f"move {x} {y}")
     hover = desktop.region(bounds, lambda crop: crop.max_difference(rest) > 10)
 
+    if scale == 1:
+        # The cursor matcher compares against nominal-size theme images only.
+        assert_cursor(desktop, x, y, "pointer", "hand2", "hand1")
 
     desktop.pointer("button left down")
     desktop.region(bounds, lambda crop: crop.max_difference(hover) > 5)

@@ -415,6 +415,14 @@ Running an action, clicking the card, dismissing it or replying handles a
 notification, in a toast or in Panel history. Handled entries stay in history
 but the rail bell badge counts only unhandled ones, so it clears once nothing
 unhandled remains. Expiry leaves an entry unhandled.
+Toast action buttons use the shared button and show the pointer cursor.
+
+Panel history shows each entry as a card with its image (a bell when it
+has none), app name, bold summary, the full body wrapped to the card, and
+buttons for the actions of open entries. The × at the top right is Mark
+read; Clear all follows two or more entries. Tab reaches × before the
+action buttons. The header's Do not disturb switch ends at the cards'
+right edge, on the same row as the Notifications title.
 
 DND hides existing cards, silences new arrivals including critical
 notifications, and keeps eligible arrivals in history. Turning DND off
