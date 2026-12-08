@@ -6,10 +6,6 @@ use std::{
     collections::{BTreeSet, HashSet},
     ffi::OsString,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
 };
 
 use files_core::{Column, Entries, History};
@@ -22,8 +18,6 @@ use stilra_sys::{
 use super::App;
 
 const BATCH: usize = 512;
-/// How long a size-sorted visit waits for folder sizes before showing the listing.
-const SIZE_BOUND_NS: u64 = 2_000_000_000;
 
 #[derive(Clone, Copy)]
 pub(super) enum Direction {
@@ -44,10 +38,6 @@ pub(super) struct Navigation {
     pub inflight_metadata: bool,
     pub folder_sizes: folder_sizes::FolderSizes,
     pub size_cache: size_cache::SizeCache,
-    /// Ends the folder measuring of the pending size-sorted listing.
-    sizing: Option<Arc<AtomicBool>>,
-    /// When the pending size-sorted listing stops waiting for folder sizes.
-    sizing_due: Option<u64>,
     /// The shown order came from a size-sorted listing. Late sizes never move rows until the
     /// next sort, visit or reload.
     pub size_settled: bool,
@@ -60,6 +50,8 @@ pub(super) struct Visit {
     pub path: PathBuf,
     pub direction: Direction,
     pub start: u64,
+    /// The listing was requested sorted by size.
+    pub sized: bool,
 }
 
 impl Navigation {
@@ -75,8 +67,6 @@ impl Navigation {
             inflight_metadata: false,
             folder_sizes: folder_sizes::FolderSizes::default(),
             size_cache: size_cache::SizeCache::default(),
-            sizing: None,
-            sizing_due: None,
             size_settled: false,
             metadata_start: 0,
             retired: HashSet::new(),
@@ -95,30 +85,9 @@ impl Navigation {
 }
 
 impl App {
-    /// Next wake for a pending listing: the slow-disk notice or the end of folder measuring.
+    /// Next wake for a pending listing: the slow-disk notice.
     pub fn slow_listing_due(&mut self, now: u64) -> Option<u64> {
-        let sizing = self.size_bound_due(now);
-        let notice = self.slow_notice_due(now);
-
-        sizing.into_iter().chain(notice).min()
-    }
-
-    /// Stops measuring folders for the pending size-sorted listing once its bound passes.
-    /// Folders not measured by then show blank sizes and keep their place in that visit.
-    fn size_bound_due(&mut self, now: u64) -> Option<u64> {
-        let due = self.navigation.sizing_due?;
-
-        if now < due {
-            return Some(due);
-        }
-
-        self.navigation.sizing_due = None;
-
-        if let Some(stop) = &self.navigation.sizing {
-            stop.store(true, Ordering::Relaxed);
-        }
-
-        None
+        self.slow_notice_due(now)
     }
 
     fn slow_notice_due(&mut self, now: u64) -> Option<u64> {
@@ -149,14 +118,12 @@ impl App {
         let device = self.mounts.device(&path);
         self.lanes.cancel(self.navigation.generation);
         let sized = self.settings.sort.column == Column::Size;
-        let stop = Arc::new(AtomicBool::new(false));
 
         let task = if sized {
             Task::ListSized(
                 path.clone(),
                 Sizing {
                     known: self.navigation.size_cache.known(&path),
-                    stop: stop.clone(),
                 },
             )
         } else {
@@ -171,19 +138,13 @@ impl App {
                     .remember(current, &self.list.entries);
             }
 
-            if let Some(old) = self.navigation.sizing.take() {
-                old.store(true, Ordering::Relaxed);
-            }
-
-            self.navigation.sizing = sized.then_some(stop);
-            self.navigation.sizing_due =
-                sized.then(|| monotonic_ns() + SIZE_BOUND_NS / u64::from(stilra_os::time::scale()));
             self.navigation.generation = next;
             self.navigation.folder_sizes.invalidate(None);
             self.navigation.pending = Some(Visit {
                 path,
                 direction,
                 start: monotonic_ns(),
+                sized,
             });
             self.navigation.changed.clear();
             self.navigation.rescan = false;
@@ -226,8 +187,7 @@ impl App {
             return;
         };
 
-        let sized = self.navigation.sizing.take().is_some();
-        self.navigation.sizing_due = None;
+        let sized = visit.sized;
 
         match result {
             Ok(entries) => {
