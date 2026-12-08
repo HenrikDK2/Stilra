@@ -118,7 +118,7 @@ impl State {
                         return false;
                     }
 
-                    let opaque_border = !s.border || outline::Outline::color(s)[3] == 255;
+                    let opaque_border = !s.border || s.border_color[3] == 255;
 
                     if !EFFECTS
                         && s.stack_root.is_some()

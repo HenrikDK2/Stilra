@@ -72,10 +72,6 @@ impl Surface {
         crate::scale::border::width(self.decoration_scale)
     }
 
-    pub(crate) fn focus_mark_width(&self) -> i32 {
-        self.decoration_scale.to_physical(48)
-    }
-
     pub fn content(&self) -> Rect {
         self.content_in(self.rect.unwrap_or_default())
     }

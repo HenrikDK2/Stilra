@@ -141,7 +141,6 @@ fn paint_workspace(
         let clip = visual.visible();
         let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
         scene::border(frame, place.outline, clip, place.border)?;
-        scene::focus_mark(frame, &place, clip)?;
 
         if desktop.effects && surface.force_opaque {
             let content = place.content.clip(clip);

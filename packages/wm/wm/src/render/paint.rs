@@ -203,7 +203,7 @@ fn paint_border<const EFFECTS: bool>(
     let outline = super::outline::Outline::for_surface(surface, tile);
 
     if surface.border && !outline.rounded() {
-        let rgba = super::outline::Outline::color(surface);
+        let rgba = surface.border_color;
         let color = super::fill::premultiplied(rgba);
 
         if color[3] < 255 {
@@ -215,8 +215,6 @@ fn paint_border<const EFFECTS: bool>(
         } else {
             clear_around(frame, stride, damage, damage.clip(surface.content()), color);
         }
-
-        outline.paint_mark(frame, stride, damage, 100);
     }
 }
 

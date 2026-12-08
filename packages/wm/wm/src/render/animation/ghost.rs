@@ -41,14 +41,11 @@ impl Ghost {
             multiplier: surface.alpha_modifier.current(),
             buffer: surface.buffer_rect(),
             content: surface.content(),
-            border: surface
-                .border
-                .then(|| crate::render::outline::Outline::color(surface)),
+            border: surface.border.then_some(surface.border_color),
             outline: crate::render::outline::Outline::for_surface(
                 surface,
                 surface.rect.unwrap_or_default(),
-            )
-            .without_mark(),
+            ),
             drawn: None,
         }
     }

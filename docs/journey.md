@@ -212,11 +212,11 @@ After logout it checks the Vulkan compose stage records.
 Set `WM_TEST_KMS_DRAG_STALL_MS=20` to inject a compose stall and verify that the
 95% cadence assertion still fails.
 
-`windows` checks the focused Foot mark against the default accent and
-checks that an accent-only config reload recolors it on both renderers at 1.15.
-`windows` cycles two tiled terminals through real Super+Tab presses at 1.15.
-Intermediate frames check that the mark stays centered, the divider meets
-terminal content, and the previous mark leaves no stray pixels.
+`windows` checks that the focused Foot window has a complete accent outline on
+all four sides and that an accent-only config reload recolors it on both
+renderers at 1.15. `windows` cycles two tiled terminals through real Super+Tab
+presses at 1.15, checking every side of the focused and unfocused tile and of a
+focused floating window, and that retiling leaves no stray outline pixels.
 `windows` swaps patterned foot windows and raises translucent Alacritty during
 layout animations. Vulkan checks blur against the moving tiles. Both renderers
 compare the exposed tiles and blurred backdrop with the same layout reached
@@ -312,7 +312,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `bug/minimize` | windows |
 | `bug/pending-frame-callback-destruction` | windows |
 | `surface/subsurface-role-teardown` | windows |
-| Tiled focus mark and quiet dividers, focus transfer and retile, muted floating outline and fullscreen | windows |
+| Full four-side outlines on focused and unfocused tiles and focused floating windows, focus transfer, retile and fullscreen | windows |
 | `bug/retile-outline` | windows |
 | `bug/stale-blurred-backdrop` | windows |
 | `bug/menu-hover-icons` | files-trash |

@@ -40,7 +40,7 @@ impl<'a> Picture<'a> {
             multiplier: surface.alpha_modifier.current(),
             buffer: surface.buffer_rect_in(content),
             content,
-            border: surface.border.then(|| Outline::color(surface)),
+            border: surface.border.then_some(surface.border_color),
             outline: Outline::for_surface(surface, base),
         }
     }
@@ -214,7 +214,6 @@ fn paint_picture<const GHOST: bool>(
         let alpha = (u16::from(color[3]) * u16::from(opacity) / 100) as u8;
         let outline = picture.outline.animated(visual);
         outline.paint(frame, stride, damage, [color[0], color[1], color[2], alpha]);
-        outline.paint_mark(frame, stride, damage, opacity);
     }
 
     let (source, target) = picture.paint_rects(visual);
