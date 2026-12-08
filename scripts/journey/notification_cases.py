@@ -1,5 +1,6 @@
 """Verify notification delivery, expiry and missed history on the private bus."""
 
+import subprocess
 import time
 import wave
 from contextlib import closing
@@ -179,6 +180,35 @@ def actions_at_integer_scales(desktop):
                 assert signal(bus, "ActionInvoked", item) == (item, "default")
                 assert signal(bus, "NotificationClosed", item) == (item, 2)
                 desktop.golden(area, backdrop, tolerance=2)
+
+
+def duplicate(desktop):
+    """A second stilra-notify exits cleanly and leaves the session's daemon serving."""
+    address = desktop.env["DBUS_SESSION_BUS_ADDRESS"]
+
+    with closing(Bus(address)) as owner, closing(open_dbus_connection(address)) as bus:
+        owner.wait_owner(NAME)
+        before = notify(bus, "Before duplicate", "first daemon")
+
+        second = subprocess.Popen(
+            ["stilra-notify"],
+            env=desktop.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+
+        try:
+            output, errors = second.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            second.kill()
+            raise AssertionError("duplicate stilra-notify kept running") from None
+
+        assert second.returncode == 0, f"duplicate stilra-notify exited {second.returncode}"
+        assert "address in use" not in errors + output, errors
+        assert "stilra-notify already running" in errors + output, errors
+        assert notify(bus, "After duplicate", "same daemon") > before
+        assert snapshot(bus)[1].keys() >= {before}
 
 
 def exercise(desktop):

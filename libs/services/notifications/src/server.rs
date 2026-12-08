@@ -2,20 +2,101 @@ use crate::notifications::{CloseReason, NAME, NO_REPLY_EXPECTED_FLAG, Notificati
 use crate::{Change, HISTORY_INTERFACE, HISTORY_PATH};
 use std::io;
 use std::time::Instant;
-use stilra_dbus::{Connection, DO_NOT_QUEUE, Kind, Message, OwnedName, Ownership, Value, own_name};
+use stilra_dbus::{
+    Connection, Kind, Message, NameWatch, OwnedName, Ownership, REPLACE_EXISTING, Value, own_name,
+};
+
+/// How the server stands with the notification bus name; see [`Server::claim_event`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Claim {
+    /// The name is ours: notifications are served.
+    Serving,
+    /// Another daemon owns the name and does not allow replacement. The request stays queued:
+    /// the server takes the name over when that daemon lets go.
+    Waiting { owner: String },
+    /// The owner is another Stilra notification daemon: this one has nothing to do.
+    Duplicate { owner: String },
+    /// The name was taken away while serving.
+    Lost,
+}
 
 /// One session's notification server, driven by its owner's D-Bus readiness loop.
 pub struct Server {
     name: OwnedName,
     history: Notifications,
+    /// Follows the current owner while the request waits in the queue.
+    watch: Option<NameWatch>,
+    /// History `Snapshot` probe sent to that owner: only a Stilra daemon answers it.
+    probe: Option<u32>,
+    claim: Option<Claim>,
 }
 
 impl Server {
+    /// Requests the name, replacing an owner that allows it and queueing behind one that does
+    /// not. Never replaceable itself, so a second Stilra daemon queues instead of stealing it.
     pub fn attach(bus: &mut Connection) -> io::Result<Self> {
         Ok(Self {
-            name: own_name(bus, NAME, DO_NOT_QUEUE)?,
+            name: own_name(bus, NAME, REPLACE_EXISTING)?,
             history: Notifications::default(),
+            watch: None,
+            probe: None,
+            claim: None,
         })
+    }
+
+    /// The next change in how the server stands with the name, once.
+    pub fn claim_event(&mut self) -> Option<Claim> {
+        self.claim.take()
+    }
+
+    fn claim_progress(&mut self, bus: &mut Connection, message: &Message) -> io::Result<()> {
+        let change = match &mut self.watch {
+            Some(watch) => watch.handle(bus, message)?,
+            None => None,
+        };
+
+        match self.name.handle(message) {
+            Some(Ownership::Acquired) => {
+                self.history.available = true;
+                self.watch = None;
+                self.probe = None;
+                self.claim = Some(Claim::Serving);
+            }
+            Some(Ownership::Denied) if self.name.queued() => {
+                self.watch = Some(NameWatch::name(bus, NAME)?);
+            }
+            Some(Ownership::Denied | Ownership::Lost) => self.claim = Some(Claim::Lost),
+            None => {}
+        }
+
+        if let Some(owner) = change.and_then(|change| change.owner) {
+            self.probe = Some(bus.send(Message::call(
+                &owner,
+                HISTORY_PATH,
+                HISTORY_INTERFACE,
+                "Snapshot",
+                vec![],
+            ))?);
+        }
+
+        if self.probe.is_some() && message.reply_serial == self.probe {
+            self.probe = None;
+
+            let owner = self
+                .watch
+                .as_ref()
+                .and_then(|watch| watch.owner(NAME))
+                .unwrap_or_default()
+                .to_owned();
+
+            self.claim = Some(if message.kind == Kind::Return {
+                Claim::Duplicate { owner }
+            } else {
+                Claim::Waiting { owner }
+            });
+        }
+
+        Ok(())
     }
 
     pub fn history(&self) -> &Notifications {
@@ -130,13 +211,7 @@ impl Server {
     }
 
     pub fn dispatch(&mut self, bus: &mut Connection, message: &Message) -> io::Result<Vec<Change>> {
-        if let Some(ownership) = self.name.handle(message) {
-            if ownership != Ownership::Acquired {
-                return Err(io::ErrorKind::AddrInUse.into());
-            }
-
-            self.history.available = true;
-        }
+        self.claim_progress(bus, message)?;
 
         let mut changes = Vec::new();
 
