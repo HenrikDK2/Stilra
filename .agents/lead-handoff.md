@@ -22,7 +22,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 |---|---|---|---|---|
 | A2 | session_018eWcZ6W7EcLvET68XSF4qd | claude/perf-a-shm-upload | drop SHM CPU pixel copy | told: merge lead head, split state.rs/commit.rs under 300, then measure gain |
 | I3 | session_018eWcZ7yotxrbpWAcZ7UNwA | claude/speed-i3-tests | journey reliability | 80faa6c merged; told: fix files-viewer, panel-dock, panel-dashboard journeys |
-| K | session_018eWcZ7AiDBMFbzJ3rftTCG | claude/bug-k-kdialog | bisect windows journey "kdialog never mapped" | started 22:19 |
+| K2 | session_018eWcZ7dCuED4kneYienVYg | claude/bug-k-kdialog | bisect windows journey "kdialog never mapped" | started 22:29 (K failed: unpushed base) |
 | B1 | session_018eWcZ7auz4vQ2RKKXvMdbh | claude/plan-b-quiet-run | plan item B | new |
 
 ## Queued
