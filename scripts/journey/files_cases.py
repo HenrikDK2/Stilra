@@ -272,7 +272,8 @@ def files(desktop, shard):
     env.pop("XDG_DOWNLOAD_DIR", None)
     env.pop("WM_TEST_ANIMATIONS", None)
     expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
-    trash = seed_trash(env)
+    # Only the sidebar shard counts the seeded items; later shards start with an empty Trash.
+    trash = seed_trash(env) if shard.__name__ == "sidebar_shard" else None
 
     if captures.scaled_variant():
         desktop.step("skip the Files checks measured at 1.15 in a scale capture variant")
