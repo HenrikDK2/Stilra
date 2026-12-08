@@ -8,7 +8,7 @@ use wayland_server::Resource;
 pub enum Event {
     Dmabuf(u32, [u8; 4], u64, std::sync::Arc<str>, bool),
     HdrSurface(u32, &'static str),
-    OutputColor(u16),
+    OutputColor(u16, &'static str),
     Flip(bool),
     Present(crate::render::direct::PresentPath),
     Planes(crate::render::planes::Plan),
@@ -92,8 +92,8 @@ impl Trace {
                 )
             }
             Event::Planes(plan) => writeln!(out, "{ns} planes {plan}"),
-            Event::OutputColor(n) => {
-                writeln!(out, "{ns} output-color hdr=on tf=pq white={n}")
+            Event::OutputColor(n, source) => {
+                writeln!(out, "{ns} output-color hdr=on tf=pq white={n} source={source}")
             }
             Event::HdrSurface(id, path) => {
                 writeln!(out, "{ns} hdr-surface id={id} path={path}")

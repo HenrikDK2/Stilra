@@ -7,7 +7,7 @@ pub use night::{Moment, NightLight, Phase, TimeOfYear};
 /// Tuning applied by the output color pipeline on HDR outputs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorTuning {
-    /// SDR white in nits (`reference-white`); `None` means 203.
+    /// SDR white in nits (`reference-white`); `None` is `auto`: the EDID value, else 300.
     pub reference_white: Option<u16>,
     /// SDR gamut stretch toward the output gamut, 0 to 100 percent.
     pub vividness: u8,

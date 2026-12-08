@@ -5,28 +5,25 @@ use super::{
 
 use crate::{backend::kms::Pixels, state::State, trace::Event};
 use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transfer, Transform};
+use stilra_display::WhiteSource;
 use wm_core::config::ColorTuning;
 
+pub(crate) use super::hdr_white::Settings;
+use super::hdr_white::description;
+
 pub(crate) struct OutputColor {
-    pub(super) description: ColorDescription,
+    pub(crate) description: ColorDescription,
     pub(super) tuning: ColorTuning,
     /// Night light color temperature in kelvin; `None` is neutral.
     pub(super) temperature: Option<f32>,
     /// Measured display primaries from the ICC profile.
     pub(super) display: Option<Primaries>,
     pub(super) icc: Option<HdrIcc>,
+    pub(super) frame_average: Option<f64>,
+    pub(crate) white_source: WhiteSource,
     pub(super) rows: SdrPqRows,
     pub(super) scratch: Vec<u32>,
     pub(crate) pixels: Pixels,
-}
-
-/// Output settings from the config and the display.
-#[derive(Clone)]
-pub(crate) struct Settings {
-    pub white: Option<u16>,
-    pub peak: Option<f64>,
-    pub min: Option<f64>,
-    pub tuning: ColorTuning,
 }
 
 fn kernel(white: u16, options: Options) -> SdrPqRows {
@@ -69,39 +66,6 @@ pub(super) fn options(
     }
 }
 
-/// Reference white after the brightness percentage; HDR content ignores it.
-fn effective_white(white: Option<u16>, tuning: &ColorTuning) -> u16 {
-    let nits = u32::from(white.unwrap_or(203)) * u32::from(tuning.brightness);
-
-    (nits / 100).max(1) as u16
-}
-
-fn description(settings: &Settings) -> ColorDescription {
-    let Settings {
-        white,
-        peak,
-        min,
-        tuning,
-    } = settings;
-    let peak = peak
-        .map(|p| p as f32)
-        .filter(|p| p.is_finite() && *p > 0.)
-        .unwrap_or(1000.);
-    let min = min.unwrap_or(0.005) as f32;
-
-    ColorDescription {
-        primaries: Primaries::Bt2020,
-        transfer: Transfer::Pq,
-        luminance: stilra_color::Luminance {
-            reference_white: effective_white(*white, tuning).into(),
-            max: peak,
-            min: if min < peak { min } else { 0. },
-            ..ColorDescription::default().luminance
-        },
-        mastering: None,
-    }
-}
-
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
     s.color_control.set_base(&settings);
 
@@ -111,9 +75,12 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     let display = profile.as_ref().map(stilra_color::IccProfile::primaries);
     let white = description.luminance.reference_white as u16;
     let tuning = settings.tuning.clone();
+    let source = settings.resolved_white().1;
     s.output_color = Some(Box::new(OutputColor {
         description,
         rows: kernel(white, options(&settings.tuning, None, display)),
+        frame_average: settings.frame_average,
+        white_source: source,
         display,
         icc: profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max)),
         temperature: None,
@@ -124,13 +91,24 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     super::sdr_output::configure(s, &tuning);
     crate::gpu::dmabuf::restore_color_pixels(s);
     s.set_output_color(description);
-    s.trace.push(Event::OutputColor(white));
+    stilra_log::info!(
+        "hdr",
+        "SDR reference white {white} nits (source {}), peak {} nits",
+        source.as_str(),
+        description.luminance.max
+    );
+    s.trace.push(Event::OutputColor(white, source.as_str()));
+    s.refresh_indicator_colors();
     s.dirty.add(s.bounds());
     s.night_configure(night);
 }
 
 /// Config reload: the config becomes the base again and drops panel overrides.
-pub(crate) fn reload(state: &mut State, settings: Settings) {
+pub(crate) fn reload(state: &mut State, mut settings: Settings) {
+    if let Some(output) = &state.output_color {
+        settings.frame_average = output.frame_average;
+    }
+
     state.color_control.set_base(&settings);
     apply(state, settings);
     state.send_color_state();
@@ -170,6 +148,7 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
             || output.icc.as_ref().map(HdrIcc::profile) != profile.as_ref().filter(|p| p.has_lut()))
     {
         let described = output.description != description;
+        let source = settings.resolved_white().1.as_str();
 
         output.rows = kernel(
             white,
@@ -178,12 +157,15 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
         output.display = display;
         output.icc = profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max));
         output.description = description;
+        output.frame_average = settings.frame_average;
+        output.white_source = settings.resolved_white().1;
         output.tuning = settings.tuning;
+        s.refresh_indicator_colors();
         s.dirty.add(s.bounds());
 
         if described {
             s.set_output_color(description);
-            s.trace.push(Event::OutputColor(white));
+            s.trace.push(Event::OutputColor(white, source));
         }
     }
 
@@ -206,6 +188,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
         output.description.luminance.reference_white as u16,
         options(&output.tuning, kelvin, output.display),
     );
+    state.refresh_indicator_colors();
     state.dirty.add(state.bounds());
 }
 

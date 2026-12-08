@@ -58,6 +58,7 @@ impl Options {
             let damage = Box::new(crate::render::Damage::new(s.w, s.h));
             let settings = Settings {
                 white,
+                frame_average: h.frame_average,
                 peak: h.peak,
                 min: h.min,
                 tuning,
@@ -76,6 +77,7 @@ impl Options {
         {
             let settings = Settings {
                 white,
+                frame_average: None,
                 peak: self.overrides.peak_nits,
                 min: self.overrides.min_nits,
                 tuning,
@@ -89,6 +91,7 @@ impl Options {
         } else {
             let settings = Settings {
                 white,
+                frame_average: None,
                 peak: None,
                 min: None,
                 tuning,
@@ -103,6 +106,7 @@ impl Options {
 
         let settings = Settings {
             white: self.tuning.reference_white,
+            frame_average: None,
             peak: self.overrides.peak_nits,
             min: self.overrides.min_nits,
             tuning: self.tuning.clone(),
@@ -135,6 +139,7 @@ impl Options {
         self.vrr_default = config.vrr;
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
+        self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
 
         if self.snapshot.is_some() && !self.dry {
             return Err("--kms-snapshot requires --dry-run".into());

@@ -66,19 +66,20 @@ impl Strip {
 }
 
 impl Indicator {
-    pub(crate) fn configure(&mut self, theme: &Theme) {
-        let source = ColorDescription {
-            transfer: Transfer::Srgb,
-            ..ColorDescription::default()
-        };
+    /// Packs the theme colors; `transform` is the output's SDR frame transform,
+    /// so the strips match the rest of the SDR desktop on an HDR output.
+    pub(crate) fn configure(&mut self, theme: &Theme, transform: Option<Transform>) {
+        let transform = transform.unwrap_or_else(|| {
+            let source = ColorDescription::default();
+            let target = ColorDescription {
+                primaries: Primaries::Bt2020,
+                transfer: Transfer::Pq,
+                ..source
+            };
 
-        let target = ColorDescription {
-            primaries: Primaries::Bt2020,
-            transfer: Transfer::Pq,
-            ..source
-        };
+            Transform::new(&source, &target, Default::default())
+        });
 
-        let transform = Transform::new(&source, &target, Default::default());
         self.colors = [theme.share_separator, theme.rec].map(|color| encodings(color, &transform));
     }
 
@@ -114,6 +115,16 @@ pub(crate) struct Indicator {
 }
 
 impl State {
+    /// Re-packs the indicator colors through the current output transform.
+    pub(crate) fn refresh_indicator_colors(&mut self) {
+        let transform = self
+            .output_color
+            .as_ref()
+            .map(|color| color.frame_transform());
+
+        self.capture.indicator.configure(&self.theme, transform);
+    }
+
     pub(crate) fn prepare_share_indicator(&mut self) {
         let idle = self.capture.streams.is_empty() && self.capture.sessions.is_empty();
 

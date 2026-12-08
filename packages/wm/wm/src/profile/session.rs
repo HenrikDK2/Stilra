@@ -37,5 +37,16 @@ pub(super) fn metadata(
         )?;
     }
 
-    writeln!(out, "]}}")
+    out.write_all(b"]")?;
+
+    if let Some(color) = &state.output_color {
+        write!(
+            out,
+            r#","output_color":{{"white":{},"white_source":"{}"}}"#,
+            color.description.luminance.reference_white,
+            color.white_source.as_str()
+        )?;
+    }
+
+    writeln!(out, "}}")
 }

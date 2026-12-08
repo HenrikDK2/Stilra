@@ -1,10 +1,10 @@
 # HDR
-- `--hdr on` advertises BT.2020 PQ; defaults peak 1000, minimum 0.005, reference white 203 nits. Preserve matching HDR, tone-map to output peak and blend in linear light. Incompatible effects or SDR outputs use the SDR path. HDR dumps are 10-bit PPM, SDR 8-bit.
-- `output` tuning applies on reload: `reference-white` 80–1000 nits; `vividness` 0–100 (default 0); `brightness` 10–100 (default 100, SDR reference white only); `night-temperature` 1700–6500 K, optional `night-from`/`night-to` (`HH:MM`, sunrise/sunset with latitude/longitude), `night-fade` default 30m.
+- `--hdr on` advertises BT.2020 PQ; defaults peak 1000, minimum 0.005. SDR content matches the same display in SDR mode: gamma 2.2, black 0 nits, white at `reference-white`, never tone-compressed (white at or below peak, roll-off knee above it). Sent `HDR_OUTPUT_METADATA` has MaxCLL = output peak and MaxFALL = reference white. Explicitly tagged sRGB surfaces keep the protocol curve; tagged PQ/HLG are unchanged. Preserve matching HDR, tone-map to output peak and blend in linear light. Incompatible effects or SDR outputs use the SDR path. HDR dumps are 10-bit PPM, SDR 8-bit.
+- `output` tuning applies on reload: `reference-white` 80–1000 nits or `auto` (default; also `@default`) resolving config value, else EDID CTA desired max frame-average luminance clamped to 203–400 nits, else 300 nits, with the resolved value and source (`config`/`edid`/`default`) logged, in trace `output-color white= source=` and in profile `session.json` `output_color`; `vividness` 0–100 (default 0); `brightness` 10–100 (default 100, SDR reference white only); `night-temperature` 1700–6500 K, optional `night-from`/`night-to` (`HH:MM`, sunrise/sunset with latitude/longitude), `night-fade` default 30m.
 - Keep capture untuned. Use supported KMS color properties or equivalent composed transforms; neutral tuning skips unnecessary conversion. Do not change hardware backlight from wm.
 
 # Calibration
-- `wm-calibrate` adjusts paper white (80–400 nits), peak clipping and near-black. Left/Right adjust, Return advances/saves, Escape discards. Preview warns without HDR.
+- `wm-calibrate` starts with an SDR match step: Left/Right move the HDR SDR white (80–400 nits, live) over a gray ramp and a test picture; compare with the same desktop in SDR mode. It saves `reference-white`. Then it adjusts paper white (80–400 nits), peak clipping and near-black. Left/Right adjust, Return advances/saves, Escape discards. Preview warns without HDR.
 - Save `reference-white`, `peak`, `min` to `output`; `--config FILE` selects file, `--dry-run` prints settings.
 
 # Color management

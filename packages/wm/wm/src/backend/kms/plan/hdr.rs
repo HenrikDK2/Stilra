@@ -1,10 +1,15 @@
-use stilra_display::{Capabilities, Overrides};
+use stilra_display::{Capabilities, Overrides, WhiteSource};
 use stilra_sys::drm::{self, Properties};
 
 pub struct HdrPlan {
     pub peak: Option<f64>,
     pub min: Option<f64>,
     pub metadata: [u8; 32],
+    /// EDID desired maximum frame-average luminance, for the SDR white.
+    pub frame_average: Option<f64>,
+    /// Resolved SDR white and where it came from.
+    pub white: u16,
+    pub white_source: WhiteSource,
     colorspace: u64,
     bpc: u64,
     pub format: u32,
@@ -55,14 +60,21 @@ impl HdrPlan {
             return Err("no XR30 primary plane format".into());
         }
 
-        // Content light levels are unknown until a renderer supplies them.
+        // MaxCLL is the output peak and MaxFALL the SDR white, so the monitor
+        // has no reason to re-tone-map the frame.
+        let (white, white_source) = caps.reference_white();
+        let white = white.round().clamp(1., f64::from(u16::MAX)) as u16;
+        let peak = caps.peak_nits().map_or(0., |v| v.value);
         let metadata = drm::pq_metadata(
-            caps.peak_nits().map_or(0., |v| v.value),
+            peak,
             caps.min_nits().map_or(0., |v| v.value),
-            0,
-            0,
+            peak.round() as u16,
+            white,
         )?;
         Ok(Self {
+            frame_average: caps.hdr.frame_average_nits.as_ref().map(|n| n.value),
+            white,
+            white_source,
             peak: caps.peak_nits().map(|n| n.value),
             min: caps.min_nits().map(|n| n.value),
             metadata,
@@ -192,10 +204,12 @@ impl ConnectorPlan {
     pub fn describe(&self) -> String {
         match (&self.hdr, &self.fallback, self.request) {
             (Some(h), ..) => format!(
-                "HDR on: format={} peak_nits={:?} min_nits={:?} {}",
+                "HDR on: format={} peak_nits={:?} min_nits={:?} reference_white={} ({}) {}",
                 String::from_utf8_lossy(&h.format.to_le_bytes()),
                 h.peak,
                 h.min,
+                h.white,
+                h.white_source.as_str(),
                 self.values(false)
             ),
             (None, Some(reason), Request::On) => {

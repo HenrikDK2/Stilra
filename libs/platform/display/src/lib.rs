@@ -26,7 +26,10 @@ mod timings;
 
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 pub use displayid::{DynamicRange, Luminance};
-pub use metadata::{Eotf, Mastering, Overrides, VrrPolicy, hdr_output_metadata};
+pub use metadata::{
+    Eotf, Mastering, Overrides, VrrPolicy, WhiteSource, hdr_output_metadata,
+    resolve_reference_white,
+};
 
 /// Block that reported a capability, or a user override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

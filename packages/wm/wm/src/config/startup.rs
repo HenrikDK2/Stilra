@@ -120,7 +120,7 @@ impl State {
         self.keys = config.keys;
         self.host.capture.host_key = config.nested_host_key;
         self.theme = config.theme;
-        self.capture.indicator.configure(&self.theme);
+        self.refresh_indicator_colors();
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.anim

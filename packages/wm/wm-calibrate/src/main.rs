@@ -2,6 +2,7 @@ mod color;
 mod config;
 mod font;
 mod pattern;
+mod sdr_match;
 mod step;
 
 use std::error::Error;
@@ -17,8 +18,8 @@ const KEY_ENTER: u32 = 28;
 const KEY_LEFT: u32 = 105;
 const KEY_RIGHT: u32 = 106;
 
-/// Starting calibration values: paper white nits, peak nits, black level in thousandths of a nit.
-const INITIAL_VALUES: [i32; 3] = [203, 1000, 50];
+/// Starting values: SDR/paper white nits, peak nits, black thousandths of a nit.
+const INITIAL_VALUES: [i32; 3] = [300, 1000, 50];
 stilra_app::shell_client!(State, Calibration);
 
 struct Calibration {
@@ -74,7 +75,7 @@ fn run(args: std::env::ArgsOs) -> Result<()> {
     let app = App::fullscreen_keyboard("wm-calibrate", "Output calibration", Size::new(640, 480));
     let model = State::run(app, |globals, surface, queue| Calibration {
         save: false,
-        step: Step::PaperWhite,
+        step: Step::SdrMatch,
         values: INITIAL_VALUES,
         color: color::configure_color(globals.list(), surface, queue),
     })?;

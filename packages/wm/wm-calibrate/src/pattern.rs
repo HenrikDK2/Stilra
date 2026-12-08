@@ -21,16 +21,26 @@ const BLACK_FIRST_MIN_MILLINITS: i32 = 0;
 const BLACK_FIRST_MAX_MILLINITS: i32 = 600;
 const BLACK_FIRST_OFFSET_MILLINITS: i32 = 200;
 
-struct Canvas<'a> {
-    pixels: &'a mut stilra_app::OutputMemory,
-    width: usize,
-    height: usize,
+pub(crate) struct Canvas<'a> {
+    pub(crate) pixels: &'a mut stilra_app::OutputMemory,
+    pub(crate) width: usize,
+    pub(crate) height: usize,
 }
 
 impl Canvas<'_> {
-    fn rect(&mut self, x: usize, y: usize, rect_width: usize, rect_height: usize, gray: u8) {
-        let color = u32::from(gray) * 0x010101;
+    pub(crate) fn rect(&mut self, x: usize, y: usize, w: usize, h: usize, gray: u8) {
+        self.fill(x, y, w, h, u32::from(gray) * 0x010101);
+    }
 
+    /// Fills a rectangle with the XRGB8888 pixel `color`.
+    pub(crate) fn fill(
+        &mut self,
+        x: usize,
+        y: usize,
+        rect_width: usize,
+        rect_height: usize,
+        color: u32,
+    ) {
         for row in y..(y + rect_height).min(self.height) {
             let row_start = row * self.width;
             let left = x.min(self.width);
@@ -42,7 +52,7 @@ impl Canvas<'_> {
     }
 
     /// Draws horizontally centered text out of glyph-sized blocks.
-    fn text(&mut self, text: &str, y: usize, scale: usize, gray: u8) {
+    pub(crate) fn text(&mut self, text: &str, y: usize, scale: usize, gray: u8) {
         let text_width = text.len() * GLYPH_ADVANCE * scale;
         let left = self.width.saturating_sub(text_width) / 2;
 
@@ -96,6 +106,7 @@ fn signal(nits: f32, white_nits: f32, pq: bool) -> u8 {
 
 fn label(step: Step, values: [i32; 3]) -> String {
     match step {
+        Step::SdrMatch => format!("SDR white   {} nits", values[0]),
         Step::PaperWhite => format!("Paper white   {} nits", values[0]),
         Step::Peak => format!("Peak   {} nits", values[1]),
         Step::BlackLevel => format!("Black level   {:.3} nits", values[2] as f32 / 1000.),
@@ -104,6 +115,7 @@ fn label(step: Step, values: [i32; 3]) -> String {
 
 fn instruction(step: Step) -> &'static str {
     match step {
+        Step::SdrMatch => "Match this to the same desktop in SDR mode",
         Step::PaperWhite => "Pick comfortable paper white",
         Step::Peak => "Find where the bright steps merge",
         Step::BlackLevel => "Mark the first visible step",
@@ -223,8 +235,18 @@ pub fn paint(
     canvas.text(&label(step, values), height / 12, scale, ink);
     canvas.text(instruction(step), height / 5, scale, ink);
 
+    if step == Step::SdrMatch {
+        let white = values[0] as f32;
+
+        super::sdr_match::paint(&mut canvas, white, pq, height / 4, height * 3 / 4);
+    } else {
+        // The previous screen may have painted anywhere in the picture band.
+        canvas.rect(0, height / 4, width, height / 2, 0);
+    }
+
     for index in 0..RAMP_PATCHES {
         let patch = match step {
+            Step::SdrMatch => continue,
             Step::PaperWhite => paper_white_patch(index, pattern_width, values),
             Step::Peak => peak_patch(index, pattern_width, values),
             Step::BlackLevel => black_level_patch(index, pattern_width, values),

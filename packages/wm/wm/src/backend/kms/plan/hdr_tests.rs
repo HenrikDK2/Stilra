@@ -142,6 +142,46 @@ fn auto_enables_hdr_for_pq_edid() {
     );
 }
 
+/// Mastering peak, MaxCLL and MaxFALL of the infoframe in `metadata`.
+fn light_levels(metadata: &[u8; 32]) -> (u16, u16, u16) {
+    let word = |at: usize| u16::from_ne_bytes([metadata[at], metadata[at + 1]]);
+
+    (word(22), word(26), word(28))
+}
+
+#[test]
+fn metadata_carries_peak_as_max_cll_and_white_as_max_fall() {
+    // EDID luminance codes 0x60 / 0x50 are 400 and about 283 nits.
+    let plan = plan(Request::Auto, Some(&mut caps(Some(5))), &props(), &FORMATS);
+    let hdr = plan.hdr.as_ref().unwrap();
+
+    assert_eq!(light_levels(&hdr.metadata), (400, 400, 283));
+    assert_eq!((hdr.white, hdr.white_source.as_str()), (283, "edid"));
+    assert!(
+        plan.describe().contains("reference_white=283 (edid)"),
+        "{}",
+        plan.describe()
+    );
+
+    let overrides = Overrides {
+        reference_white_nits: Some(250.),
+        ..Overrides::default()
+    };
+
+    let mut caps = caps(Some(5));
+    let plan = ConnectorPlan::new(
+        Request::Auto,
+        Some(&mut caps),
+        &props(),
+        &FORMATS,
+        &overrides,
+    );
+    let hdr = plan.hdr.as_ref().unwrap();
+
+    assert_eq!(light_levels(&hdr.metadata), (400, 400, 250));
+    assert_eq!(hdr.white_source.as_str(), "config");
+}
+
 #[test]
 fn auto_stays_sdr_without_pq_or_edid() {
     for (caps, expect) in [

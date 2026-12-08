@@ -74,6 +74,8 @@ fn print_color(capabilities: &Capabilities) {
     );
     field("Peak nits", &capabilities.peak_nits());
     field("Frame-average nits", &capabilities.hdr.frame_average_nits);
+    let (white, source) = capabilities.reference_white();
+    println!("Auto reference white {white:.0} nits [{}]", source.as_str());
     field("Minimum nits", &capabilities.min_nits());
     field("Panel luminance", &capabilities.displayid_luminance);
     field("Dynamic timing", &capabilities.dynamic_range);

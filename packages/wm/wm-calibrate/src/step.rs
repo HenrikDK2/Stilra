@@ -1,6 +1,8 @@
 /// Calibration screens, shown in order.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
+    /// Live HDR SDR-white slider over a gray ramp and a test picture.
+    SdrMatch,
     PaperWhite,
     Peak,
     BlackLevel,
@@ -17,7 +19,7 @@ impl Step {
     /// Position of this step's value in the calibration value array.
     pub fn value_index(self) -> usize {
         match self {
-            Step::PaperWhite => 0,
+            Step::SdrMatch | Step::PaperWhite => 0,
             Step::Peak => 1,
             Step::BlackLevel => 2,
         }
@@ -26,6 +28,7 @@ impl Step {
     /// The step after this one, or `None` after the last step.
     pub fn next(self) -> Option<Step> {
         match self {
+            Step::SdrMatch => Some(Step::PaperWhite),
             Step::PaperWhite => Some(Step::Peak),
             Step::Peak => Some(Step::BlackLevel),
             Step::BlackLevel => None,
@@ -34,7 +37,7 @@ impl Step {
 
     pub fn adjust_rule(self) -> AdjustRule {
         match self {
-            Step::PaperWhite => AdjustRule {
+            Step::SdrMatch | Step::PaperWhite => AdjustRule {
                 min: 80,
                 max: 400,
                 increment: 1,
@@ -50,5 +53,16 @@ impl Step {
                 increment: 50,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sdr_match_comes_first_and_edits_the_reference_white() {
+        assert_eq!(Step::SdrMatch.value_index(), Step::PaperWhite.value_index());
+        assert_eq!(Step::SdrMatch.next(), Some(Step::PaperWhite));
     }
 }

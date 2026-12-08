@@ -43,6 +43,15 @@ impl Capabilities {
         })
     }
 
+    /// SDR white for HDR output: the override, else the EDID desired maximum
+    /// frame-average luminance clamped to 203-400 nits, else 300 nits.
+    pub fn reference_white(&self) -> (f64, WhiteSource) {
+        resolve_reference_white(
+            self.reference_white_nits.as_ref().map(|nits| nits.value),
+            self.hdr.frame_average_nits.as_ref().map(|nits| nits.value),
+        )
+    }
+
     /// Validates `values` against each other and the decoded luminance, then
     /// stores every set value with [`Source::Override`]. Nothing changes on error.
     pub fn apply(&mut self, values: &Overrides) -> Result<(), Error> {
@@ -97,6 +106,72 @@ impl Capabilities {
         }
 
         Ok(())
+    }
+}
+
+/// SDR white when neither the config nor the EDID gives one.
+pub const DEFAULT_WHITE_NITS: f64 = 300.;
+/// BT.2408 reference white: the floor of the EDID-derived value.
+pub const MIN_AUTO_WHITE_NITS: f64 = 203.;
+/// Ceiling of the EDID-derived value.
+pub const MAX_AUTO_WHITE_NITS: f64 = 400.;
+
+/// Where a resolved SDR white came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WhiteSource {
+    Config,
+    Edid,
+    Default,
+}
+
+impl WhiteSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Config => "config",
+            Self::Edid => "edid",
+            Self::Default => "default",
+        }
+    }
+}
+
+/// `configured`, else `frame_average` clamped to 203-400 nits, else 300 nits.
+pub fn resolve_reference_white(
+    configured: Option<f64>,
+    frame_average: Option<f64>,
+) -> (f64, WhiteSource) {
+    let valid = |nits: &f64| nits.is_finite() && *nits > 0.;
+
+    if let Some(nits) = configured.filter(valid) {
+        return (nits, WhiteSource::Config);
+    }
+
+    match frame_average.filter(valid) {
+        Some(nits) => (
+            nits.clamp(MIN_AUTO_WHITE_NITS, MAX_AUTO_WHITE_NITS),
+            WhiteSource::Edid,
+        ),
+        None => (DEFAULT_WHITE_NITS, WhiteSource::Default),
+    }
+}
+
+#[cfg(test)]
+mod white_tests {
+    use super::*;
+
+    #[test]
+    fn white_prefers_config_then_clamped_edid_then_default() {
+        let config = resolve_reference_white(Some(250.), Some(350.));
+        assert_eq!(config, (250., WhiteSource::Config));
+        assert_eq!(
+            resolve_reference_white(None, Some(283.)),
+            (283., WhiteSource::Edid)
+        );
+        assert_eq!(resolve_reference_white(None, Some(100.)).0, 203.);
+        assert_eq!(resolve_reference_white(None, Some(900.)).0, 400.);
+        assert_eq!(
+            resolve_reference_white(None, None),
+            (300., WhiteSource::Default)
+        );
     }
 }
 

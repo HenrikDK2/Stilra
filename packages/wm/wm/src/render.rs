@@ -12,6 +12,7 @@ pub(crate) mod direct;
 pub(crate) mod direct_source;
 mod entry;
 mod hdr_icc;
+mod hdr_white;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;

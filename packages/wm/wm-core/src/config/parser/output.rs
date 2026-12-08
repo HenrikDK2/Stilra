@@ -73,6 +73,12 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
     }
 
     if key.text == "reference-white" {
+        if value.text == "auto" {
+            config.color.reference_white = None;
+
+            return;
+        }
+
         match value.int("reference white in nits", REFERENCE_WHITE_NITS) {
             Ok(nits) => config.color.reference_white = Some(nits),
             Err(problem) => errors.push(problem),

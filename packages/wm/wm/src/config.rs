@@ -135,6 +135,7 @@ impl State {
 
         let color = crate::render::output_color::Settings {
             white: config.color.reference_white,
+            frame_average: None,
             peak: config.peak_nits,
             min: config.min_nits,
             tuning: config.color.clone(),
@@ -159,7 +160,7 @@ impl State {
         }
 
         self.theme = config.theme;
-        self.capture.indicator.configure(&self.theme);
+        self.refresh_indicator_colors();
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
         self.configure_indicator(config.focus_indicator);
