@@ -516,7 +516,10 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 ## Scheduling and timing
 
 The suite runs one sandboxed desktop per three CPUs (at least two);
-`JOURNEY_WORKERS=N` overrides it. Runs start longest first, using wall times of
+`JOURNEY_WORKERS=N` overrides it. Every run, across all concurrent journey and
+break-check invocations on the machine, also holds one of the same default
+number of slot locks in `$XDG_RUNTIME_DIR/stilra-journey-slots`; a run with no
+free slot prints one waiting line and blocks in `flock` until one frees. Runs start longest first, using wall times of
 earlier passing runs stored in `<target>/journey-durations.json`; unmeasured
 runs start before measured ones. `JOURNEY_TIMING=N` prints each run's wall time
 and its N slowest steps, measured between `step()` calls.
