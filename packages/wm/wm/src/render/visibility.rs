@@ -19,6 +19,22 @@ pub(crate) fn top_cover<'a>(
         .map(|surface| surface.id)
 }
 
+/// Part of `area` that `surface` fully supplies with opaque pixels, if any:
+/// everything lower can be skipped there.
+pub(crate) fn occluder(
+    state: &State,
+    surface: &Surface,
+    area: Rect,
+    effects: bool,
+) -> Option<Rect> {
+    let tile = surface.rect?;
+
+    [tile, image_rect(surface)]
+        .into_iter()
+        .map(|candidate| candidate.clip(area))
+        .find(|part| part.w > 0 && part.h > 0 && covers(state, surface, *part, effects, false))
+}
+
 fn covers(state: &State, surface: &Surface, area: Rect, effects: bool, cached_blur: bool) -> bool {
     // Pixels under content hidden from captures must be composed.
     if state.capture.exclude.hides(surface.id) || state.overlay_shows(surface.id) {

@@ -65,7 +65,7 @@ pub(super) fn paint_region(
     region: Rect,
 ) -> Result<()> {
     let damage = state.dirty.iter().map(|damage| damage.clip(region));
-    paint_rects(state, frame, backdrops, damage)
+    paint_rects(state, frame, backdrops, damage, true)
 }
 
 /// Paints every pixel of `region`, ignoring damage: offscreen layers start
@@ -76,35 +76,53 @@ pub(super) fn paint_whole(
     backdrops: &Backdrops,
     region: Rect,
 ) -> Result<()> {
-    paint_rects(state, frame, backdrops, std::iter::once(region))
+    paint_rects(state, frame, backdrops, std::iter::once(region), false)
 }
+
+use super::occlusion::{paint_area, pixels};
 
 fn paint_rects(
     state: &State,
     frame: &mut Paint<'_>,
     backdrops: &Backdrops,
     damages: impl Iterator<Item = Rect>,
+    report: bool,
 ) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
     let preview = state.tile_preview_bounds();
     let split = preview.is_some();
+    let layers = *LAYERS.start()..=*LAYERS.end() + i8::from(split);
+    let mut stack: Vec<(i8, &Surface)> = Vec::new();
+
+    for layer in layers.clone() {
+        stack.extend(scene.paint_stage(layer, split).map(|s| (layer, s)));
+    }
+
+    let surfaces: Vec<&Surface> = stack.iter().map(|(_, s)| *s).collect();
+    let mut visibility = super::occlusion::Visible::default();
+    let (mut painted, mut dirty_px) = (0u64, 0u64);
 
     for damage in damages {
         if !visible(damage) {
             continue;
         }
 
+        dirty_px += pixels(damage);
+        visibility.compute(state, &surfaces, damage);
+
         // Start at the highest surface that supplies every damaged pixel.
         let first =
             visibility::top_cover(state, scene.ordered(), damage, state.effects_enabled, false);
         let mut covered = first.is_some();
+        let mut next = 0;
 
-        if !covered {
-            frame.overwrite(area(damage), background)?;
+        for &piece in &visibility.open {
+            painted += pixels(piece);
+            frame.overwrite(area(piece), background)?;
         }
 
-        for layer in *LAYERS.start()..=*LAYERS.end() + i8::from(split) {
+        for layer in layers.clone() {
             if layer == 1
                 && !covered
                 && let Some(rect) = preview
@@ -123,7 +141,12 @@ fn paint_rects(
                 }
             }
 
-            for surface in scene.paint_stage(layer, split) {
+            while let Some(&(at, surface)) = stack.get(next)
+                && at == layer
+            {
+                let index = next;
+                next += 1;
+
                 if covered {
                     covered = first != Some(surface.id);
 
@@ -133,7 +156,11 @@ fn paint_rects(
                 }
 
                 let _paint_time = state.frame_log.time_surface(surface.id);
-                draw(state, frame, surface, damage, backdrops, true)?;
+
+                for &piece in visibility.of(index) {
+                    painted += surface.rect.map_or(0, |tile| pixels(tile.clip(piece)));
+                    draw(state, frame, surface, piece, backdrops, true)?;
+                }
             }
 
             // Closing snapshots sit above the windows they leave behind.
@@ -160,6 +187,10 @@ fn paint_rects(
                 frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
             }
         }
+    }
+
+    if report {
+        paint_area(state, painted, dirty_px);
     }
 
     Ok(())

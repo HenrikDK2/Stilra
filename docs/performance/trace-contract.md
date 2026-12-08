@@ -101,6 +101,7 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `frame-callbacks` | cpu | frame-callbacks | `state/frame_callbacks.rs::callbacks` |
 | `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
 | `surface-scene` | cpu | scene | `render/gpu/scene.rs::draw` |
+| `frame-paint-area` | marker | scene | `render/gpu/scene.rs::paint_rects` |
 | `surface-import` | cpu | surface-import | `render/gpu/dmabuf.rs::sample` |
 | `surface-cpu-conversion` | cpu | surface-import | `handlers/surface/linux_dmabuf_yuv.rs::import_yuv` |
 | `surface-resample` | cpu | surface-import | `profile/surfaces.rs::resample` |
@@ -117,9 +118,10 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-owner` | marker | evidence | `trace.rs::trace_frame` |
 
+Emitted each composed frame: `frame-paint-area` instant: arg0 frame id, arg1 painted pixels (background plus surface draws after occlusion), arg2 damaged pixels, arg3 output id (0 for the single composed output).
+
 Optional events used when a wm build emits them, otherwise listed as missing evidence:
 
 - `focus-change`: arg0 previous surface, arg1 new surface, arg2 cause (0 keyboard, 1 pointer, 2 other)
 - `window-grab`: span: arg0 window id, arg1 mode (0 move, 1 resize), arg2 surface; covers the drag
-- `frame-paint-area`: instant: arg0 frame id, arg1 painted pixels, arg2 damaged pixels, arg3 output id
 - `commit-copy`: span: arg0 surface, arg1 bytes copied, arg2 damage pixels, arg3 path (0 shm, 1 dmabuf)

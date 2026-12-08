@@ -1,22 +1,27 @@
 use super::{Rect, edges};
-/// Common damage fits inline. An exact pixel mask handles arbitrarily fragmented
-/// damage without growing a vector or repainting the gaps between rectangles.
+
+/// Damage is a bounded set of at most `LIMIT` rectangles. Past the limit a new
+/// rectangle merges into the stored one it wastes the least area on, so
+/// fragmented damage grows slightly instead of fanning out into thousands of
+/// row spans. Grown damage repaints unchanged pixels identically.
 pub struct Damage {
-    rects: [Rect; 64],
+    rects: [Rect; LIMIT],
     len: usize,
     bounds: Rect,
-    overflow: Vec<u64>,
-    fragmented: bool,
+}
+
+const LIMIT: usize = 64;
+
+fn area(rect: Rect) -> i64 {
+    i64::from(rect.w) * i64::from(rect.h)
 }
 
 impl Damage {
     pub fn new(w: i32, h: i32) -> Self {
         Self {
-            rects: [Rect::default(); 64],
+            rects: [Rect::default(); LIMIT],
             len: 0,
             bounds: Rect::new(0, 0, w, h),
-            overflow: vec![0; (w as usize * h as usize).div_ceil(64)],
-            fragmented: false,
         }
     }
 
@@ -34,11 +39,6 @@ impl Damage {
 
     pub fn clear(&mut self) {
         self.len = 0;
-
-        if self.fragmented {
-            self.overflow.fill(0);
-            self.fragmented = false
-        }
     }
 
     pub fn add(&mut self, r: Rect) {
@@ -52,80 +52,33 @@ impl Damage {
             self.clear()
         }
 
-        if self.len < self.rects.len() {
+        if self.len < LIMIT {
             self.rects[self.len] = r;
             self.len += 1;
             return;
         }
 
-        self.fragmented = true;
+        self.merge_cheapest(r);
+    }
 
-        for y in r.y..r.y + r.h {
-            let start = (y * self.bounds.w + r.x) as usize;
-            let end = start + r.w as usize;
+    /// Grows the stored rectangle that wastes the least area to also cover
+    /// `extra`: one O(LIMIT) scan per overflowing add.
+    fn merge_cheapest(&mut self, extra: Rect) {
+        let waste = |b: Rect| area(b.union(extra)) - area(b);
+        let (index, _) = self.rects[..self.len]
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, b)| waste(**b))
+            .expect("overflow implies a stored rectangle");
 
-            for (word, bits) in self
-                .overflow
-                .iter_mut()
-                .enumerate()
-                .take(end.div_ceil(64))
-                .skip(start / 64)
-            {
-                let low = start.saturating_sub(word * 64);
-                let high = (end - word * 64).min(64);
-                *bits |= (u64::MAX << low) & (u64::MAX >> (64 - high));
-            }
-        }
+        self.rects[index] = self.rects[index].union(extra);
     }
 
     pub fn iter(&self) -> impl Iterator<Item = Rect> + '_ {
-        let width = self.bounds.w as usize;
-
-        let limit = if self.fragmented {
-            width * self.bounds.h as usize
-        } else {
-            0
-        };
-        let bit = |i: usize| self.overflow[i / 64] & (1 << (i % 64)) != 0;
-        let mut i = 0;
-
-        self.rects[..self.len]
-            .iter()
-            .copied()
-            .chain(std::iter::from_fn(move || {
-                while i < limit {
-                    let offset = i % 64;
-                    let remaining = self.overflow[i / 64] >> offset;
-
-                    if remaining != 0 {
-                        i += remaining.trailing_zeros() as usize;
-                        break;
-                    }
-
-                    i = (i + 64 - offset).min(limit);
-                }
-
-                if i == limit {
-                    return None;
-                }
-
-                let start = i;
-                let end = (start / width + 1) * width;
-
-                while i < end && bit(i) {
-                    i += 1
-                }
-
-                Some(Rect::new(
-                    (start % width) as i32,
-                    (start / width) as i32,
-                    (i - start) as i32,
-                    1,
-                ))
-            }))
+        self.rects[..self.len].iter().copied()
     }
 
-    /// Overflow spans follow the inline rectangles and are disjoint from one another.
+    /// Rectangles that `iter` yields before index `index`.
     pub(super) fn previous(&self, index: usize) -> &[Rect] {
         &self.rects[..index.min(self.len)]
     }
@@ -141,6 +94,43 @@ impl Damage {
     pub fn borders(&mut self, r: Rect, border_width: i32) {
         for edge in edges(r, border_width) {
             self.add(edge)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn covered(damage: &Damage, x: i32, y: i32) -> bool {
+        damage
+            .iter()
+            .any(|r| x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h)
+    }
+
+    #[test]
+    fn many_small_rects_stay_bounded_and_covered() {
+        let (w, h) = (5120, 1440);
+        let rects: Vec<Rect> = (0..500)
+            .map(|i| Rect::new((i * 97) % (w - 8), (i * 53) % (h - 4), 8, 4))
+            .collect();
+        let mut damage = Damage::new(w, h);
+        let start = Instant::now();
+
+        for r in &rects {
+            damage.add(*r);
+        }
+
+        let elapsed = start.elapsed();
+
+        assert!(damage.iter().count() <= LIMIT);
+        assert!(elapsed.as_millis() < 50, "took {elapsed:?}");
+
+        for r in &rects {
+            for (x, y) in [(r.x, r.y), (r.x + r.w - 1, r.y + r.h - 1)] {
+                assert!(covered(&damage, x, y), "({x},{y}) lost");
+            }
         }
     }
 }

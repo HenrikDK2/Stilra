@@ -13,6 +13,7 @@ mod kms;
 mod lazy;
 pub mod lost;
 mod nested;
+mod occlusion;
 mod offscreen;
 mod options;
 mod overview;
