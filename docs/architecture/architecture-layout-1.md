@@ -23,6 +23,8 @@ packages/<component>/<crate>/
       src/render/gpu/profile_probe.rs  Private headless GPU profile perturbations
       src/render/gpu/staging.rs  Idle Vulkan upload staging reclamation
       src/render/gpu/pinned.rs  Texture uploads read large surface pixels in place
+      src/render/gpu/lazy.rs  Renderer side of commit-time staging copies
+      src/state/lazy.rs  Textured surfaces without CPU pixels; readback on demand
       src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain & copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
       tests/support/  Wayl& flow client fixtures, incl. packed RGBA dma-buf import & feedback
@@ -106,6 +108,7 @@ libs/                shared libraries
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
       src/vk/memory.rs  Vulkan allocation tags & device heap budget
       src/vk/host_pixels.rs  Pinned CPU pixel pages imported as transfer-source buffers
+      src/vk/commit_copy.rs  Commit-time staging copies and texture readback
       src/vk/profile_fences.rs  Nonblocking sync_file signal timestamps for Vulkan jobs
       src/vk/profile_wait.rs  Timeline semaphore dependency probe for private journeys
       src/vk/pipeline_timing.rs  Scoped Vulkan pipeline timing observer

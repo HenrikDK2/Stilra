@@ -75,7 +75,7 @@ impl Canvas {
                 .sum(),
             backdrops: self.effect_bytes(),
             output_stage,
-            uploads: self.uploads.capacity_bytes(),
+            uploads: self.uploads.capacity_bytes() + self.commits.bytes(),
             capture,
             retired_textures: self
                 .retired

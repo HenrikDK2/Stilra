@@ -6,6 +6,7 @@ mod blur;
 mod blur_passes;
 mod canvas;
 mod command;
+mod commit_copy;
 mod dmabuf_frame;
 pub use dmabuf_frame::{DmabufDraw, WriteFence};
 mod dmabuf_texture;
