@@ -3,6 +3,7 @@ mod capture;
 mod evidence;
 mod frames;
 mod memory;
+mod offload;
 mod retention;
 mod session;
 pub(crate) mod surfaces;
@@ -13,14 +14,12 @@ use crate::State;
 use std::{
     cell::RefCell,
     collections::BTreeMap,
-    fs,
-    io::{self, BufWriter, Write},
+    fs, io,
     os::fd::AsFd,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use stilra_os::AtomicWrite;
 use stilra_sys::event::Poll;
 use stilra_trace::profile;
 
@@ -293,45 +292,49 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
     remember_live_app_ids(state);
     let snapshot = cutoff.map_or_else(profile::snapshot, profile::snapshot_since);
     fs::create_dir_all(&directory)?;
-    write_file(directory.join("wm.trace.json"), |out| {
-        snapshot.write_chrome(out)
-    })?;
-    write_file(directory.join("frames.jsonl"), |out| {
-        frames::write(out, &snapshot, state)
-    })?;
-    write_file(directory.join("session.json"), |out| {
-        session::metadata(out, state, &snapshot)
-    })?;
-    write_file(directory.join("surfaces.identity.json"), |out| {
-        evidence::identities(out, state)
-    })?;
-    write_file(directory.join("memory.snapshot.json"), |out| {
-        evidence::memory_snapshot(out, &snapshot)
-    })?;
-    write_file(directory.join("profiler.json"), |out| {
-        evidence::overhead(out, &snapshot)
-    })?;
-    write_file(directory.join("wm.wakeups.json"), |out| {
+
+    // The serialization of the ring runs on a worker; the loop thread only renders what
+    // needs `State`, with blocking yields so a realtime budget is never exhausted.
+    let writer = offload::Writer::start()?;
+    let trace = snapshot.clone();
+    writer.file(directory.join("wm.trace.json"), move |out| {
+        trace.write_chrome(out)
+    });
+    let memory = snapshot.clone();
+    writer.file(directory.join("memory.snapshot.json"), move |out| {
+        evidence::memory_snapshot(out, &memory)
+    });
+    let overhead = snapshot.clone();
+    writer.file(directory.join("profiler.json"), move |out| {
+        evidence::overhead(out, &overhead)
+    });
+    writer.file(directory.join("wm.wakeups.json"), |out| {
         profile::write_wakeups(out, "wm")
-    })?;
+    });
 
     // A timed record keeps its collector samples; the rolling dump has none to keep.
     if let Some(cutoff) = cutoff {
-        write_file(directory.join("samples.jsonl"), |out| {
+        writer.file(directory.join("samples.jsonl"), move |out| {
             profile::resources::export(out, cutoff)
-        })?;
+        });
     }
 
-    Ok(format!("ok {}", directory.display()))
-}
+    let rendered = writer
+        .rendered(directory.join("frames.jsonl"), |out| {
+            frames::write(out, &snapshot, state)
+        })
+        .and_then(|()| {
+            writer.rendered(directory.join("session.json"), |out| {
+                session::metadata(out, state, &snapshot)
+            })
+        })
+        .and_then(|()| {
+            writer.rendered(directory.join("surfaces.identity.json"), |out| {
+                evidence::identities(out, state)
+            })
+        });
+    let written = writer.finish();
+    rendered.and(written)?;
 
-fn write_file(
-    path: PathBuf,
-    write: impl FnOnce(&mut BufWriter<&mut fs::File>) -> io::Result<()>,
-) -> io::Result<()> {
-    AtomicWrite::private(path).write_with(|file| {
-        let mut out = BufWriter::new(file);
-        write(&mut out)?;
-        out.flush()
-    })
+    Ok(format!("ok {}", directory.display()))
 }

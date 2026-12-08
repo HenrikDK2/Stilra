@@ -36,6 +36,22 @@ pub fn ensure() -> io::Result<bool> {
     stilra_app::profiling::stage("service:portal-ensure", [0; 3], wait_for_owner)
 }
 
+/// Exit status for `--ensure`. A portal that never appears (typically because the compositor
+/// is gone) is a warning, not a fatal error: it writes no crash log, and the non-zero status
+/// still tells D-Bus activation that the name was not acquired.
+pub fn exit_status(appeared: bool) -> i32 {
+    if appeared {
+        return 0;
+    }
+
+    stilra_log::warn!(
+        "app",
+        "wm-portal --ensure: the portal did not appear (compositor absent or not responding)"
+    );
+
+    1
+}
+
 fn wait_for_owner() -> io::Result<bool> {
     let mut bus = Connection::session()?;
 
@@ -243,5 +259,17 @@ impl Dispatch<WmShareLauncherV1, ()> for Launcher {
         _: &wayland_client::Connection,
         _: &QueueHandle<Self>,
     ) {
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::exit_status;
+
+    #[test]
+    fn missing_portal_is_a_warning_status_not_a_fatal_error() {
+        // `command_status` writes a crash log only for an `Err`; this maps to a plain status.
+        assert_eq!(exit_status(false), 1);
+        assert_eq!(exit_status(true), 0);
     }
 }

@@ -19,11 +19,9 @@ fn main() {
             Ok(0)
         }),
         [flag] if flag == "--ensure" => command_status("wm-portal --ensure", || {
-            if stilra_app::profiling::on_exit("wm-portal", wm_portal::ensure)? {
-                Ok(0)
-            } else {
-                Err("portal did not appear".into())
-            }
+            let appeared = stilra_app::profiling::on_exit("wm-portal", wm_portal::ensure)?;
+
+            Ok(wm_portal::ensure_exit_status(appeared))
         }),
         _ => {
             stilra_log::warn!("app", "usage: wm-portal [--ensure]");

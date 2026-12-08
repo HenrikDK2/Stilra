@@ -46,6 +46,7 @@ pub struct SignalWatch {
     file: File,
     previous_mask: SignalSet,
     thread_bound: PhantomData<Rc<()>>,
+    stop_requested: bool,
 }
 
 impl SignalWatch {
@@ -79,16 +80,22 @@ impl SignalWatch {
             file,
             previous_mask,
             thread_bound: PhantomData,
+            stop_requested: false,
         })
+    }
+
+    /// Whether a shutdown was requested, by signal or by [`Self::stop_child`].
+    pub fn stop_requested(&self) -> bool {
+        self.stop_requested
     }
 
     pub fn read(&mut self) -> io::Result<Option<SignalEvent>> {
         match read_signal(&mut self.file) {
-            Ok((signal, _)) => Ok(Some(if signal == SIGCHLD as u32 {
-                SignalEvent::Child
-            } else {
-                SignalEvent::Stop
-            })),
+            Ok((signal, _)) if signal == SIGCHLD as u32 => Ok(Some(SignalEvent::Child)),
+            Ok(_) => {
+                self.stop_requested = true;
+                Ok(Some(SignalEvent::Stop))
+            }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
             Err(error) => Err(error),
         }
@@ -115,6 +122,7 @@ impl SignalWatch {
         grace_ns: u64,
         stop: bool,
     ) -> io::Result<ExitStatus> {
+        self.stop_requested |= stop;
         let result = self.wait_child_exit(child, grace_ns, stop);
 
         if result.is_err() {

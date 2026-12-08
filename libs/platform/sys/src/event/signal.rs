@@ -36,7 +36,6 @@ const SIGALRM: i32 = 14;
 const SIGTERM: i32 = 15;
 const SIGSTKFLT: i32 = 16;
 const SIGCHLD: i32 = 17;
-const SIGXCPU: i32 = 24;
 const SIGXFSZ: i32 = 25;
 const SIGVTALRM: i32 = 26;
 const SIGPROF: i32 = 27;
@@ -57,11 +56,12 @@ const FAULT_SIGNALS: [i32; 7] = [SIGILL, SIGTRAP, SIGABRT, SIGBUS, SIGFPE, SIGSE
 const EVENT_LOOP_SIGNALS: [i32; 3] = [SIGUSR1, SIGUSR2, SIGCHLD];
 
 /// Signals whose default action terminates the process, apart from the
-/// synchronous faults and the event-loop signals. The real-time range
+/// synchronous faults and the event-loop signals. SIGXCPU is left to
+/// `scheduling::guard_realtime_thread`, which demotes the realtime thread. The real-time range
 /// `SIGRTMIN..=SIGRTMAX` joins them.
-const TERMINATION_SIGNALS: [i32; 13] = [
-    SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGSTKFLT, SIGXCPU, SIGXFSZ, SIGVTALRM,
-    SIGPROF, SIGIO, SIGPWR,
+const TERMINATION_SIGNALS: [i32; 12] = [
+    SIGHUP, SIGINT, SIGQUIT, SIGPIPE, SIGALRM, SIGTERM, SIGSTKFLT, SIGXFSZ, SIGVTALRM, SIGPROF,
+    SIGIO, SIGPWR,
 ];
 
 // asm-generic/signal-defs.h sigaction flags and pthread_sigmask operations.
@@ -259,6 +259,7 @@ impl Signals {
     /// Give `command`'s child the signal mask from before construction.
     pub fn restore_in_child(&self, command: &mut Command) {
         restore_child_mask(command, self.previous_mask);
+        crate::oom::raise_in_child(command);
     }
 }
 

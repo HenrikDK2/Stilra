@@ -41,5 +41,5 @@ mod systemd;
 #[path = "compositor/wm.rs"]
 mod wm;
 
-pub use ensure::ensure;
+pub use ensure::{ensure, exit_status as ensure_exit_status};
 pub use portal::serve;

@@ -1,6 +1,7 @@
 pub(crate) mod autostart;
 pub(crate) mod greeter;
 pub(crate) mod idle;
+pub(crate) mod latency;
 pub(crate) mod socket;
 pub(crate) mod spawn;
 
@@ -20,10 +21,8 @@ use idle::screensaver::ScreenSaver;
 pub(crate) fn ready(
     socket_name: &str,
     xserver: Option<&crate::xwayland::Server>,
-) -> io::Result<()> {
-    let priority = stilra_dbus::LatencyPriority::request();
-    stilra_log::info!("startup", priority = priority, "Latency thread scheduling");
-    crate::backend::kms::frame_trace::latency_grant(priority);
+) -> io::Result<latency::Latency> {
+    let latency = latency::Latency::start();
 
     if std::env::var_os("STILRA_SESSION_READY").is_some() {
         // The launcher gives wm one end of a private datagram socket as stdin.
@@ -38,12 +37,28 @@ pub(crate) fn ready(
 
         channel.send(&message)?;
 
-        return Ok(());
+        return Ok(latency);
     }
 
     println!("{socket_name}");
+    io::stdout().flush()?;
 
-    io::stdout().flush()
+    Ok(latency)
+}
+
+/// Start Xwayland for a client on its listening socket; a failure rejects the client.
+pub(crate) fn xwayland_listener(
+    xserver: &mut crate::xwayland::Server,
+    poll: &Poll,
+    state: &State,
+    handle: &mut DisplayHandle,
+) -> io::Result<()> {
+    if let Err(error) = xserver.start(poll, &state.programs.signals, handle) {
+        stilra_log::warn!("app", "Xwayland startup failed: {error}");
+        xserver.reject_pending()?;
+    }
+
+    Ok(())
 }
 
 pub(crate) fn finish(

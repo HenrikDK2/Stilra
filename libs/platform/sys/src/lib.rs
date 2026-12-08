@@ -26,6 +26,7 @@ pub mod fs;
 pub mod inherit;
 pub mod inotify;
 pub mod memory;
+pub mod oom;
 pub mod opacity;
 pub mod peercred;
 pub mod pool;

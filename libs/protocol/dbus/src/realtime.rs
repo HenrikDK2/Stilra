@@ -29,6 +29,7 @@ impl LatencyPriority {
             if let Some(Value::I64(max_us)) = property(&mut bus, "RTTimeUSecMax")
                 && let Some(max_us) = u64::try_from(max_us).ok().and_then(NonZeroU64::new)
                 && scheduling::limit_realtime_use(max_us).is_ok()
+                && scheduling::guard_realtime_thread().is_ok()
                 && request(&mut bus, "MakeThreadRealtime", tid, Value::U32(1))
             {
                 return Self::RealtimeKitRoundRobin;

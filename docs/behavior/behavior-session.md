@@ -3,7 +3,12 @@
 - Import login shell, PATH, XDG paths, Wayland and XWayland variables plus `STILRA_SESSION=1` into D-Bus/systemd before starting `stilra-session.target`/`graphical-session.target`. Forward shutdown, reap compositor, stop targets and clear session variables on all exits. Ctrl+Alt+Backspace exits even with custom bindings.
 - Children use Wayland environment and Ozone hints; portal activation requires Stilra marker and `wm-portals.conf`. Settings portal publishes shared theme color-scheme/accent. Preserve explicit toolkit preferences; no edits to other desktops' configs.
 - Launch apps in independent scopes (`app-wm-<desktop_id>-<random>.scope`) tied to session; without systemd use independent Unix sessions. Preserve apps across launcher restart, stop session scopes on logout. Use [diagnostics](behavior.md#diagnostics) for logs.
-- Start optional portal (`WM_PORTAL`), wallpaper, panel and lock watcher if enabled/available. Missing optional features fail gracefully. Request scheduling priority through RTKit/local fallback with inherited safety limits.
+- Start optional portal (`WM_PORTAL`), wallpaper, panel and lock watcher if enabled/available. Missing optional features fail gracefully. Request scheduling priority through RTKit/local fallback with inherited safety limits. Log RLIMIT_RTTIME soft/hard with the grant.
+- Realtime main thread: RLIMIT_RTTIME soft is below hard (half of RTKit's maximum; tighter inherited limits kept), so the kernel sends SIGXCPU before SIGKILL. SIGXCPU demotes the thread to SCHED_OTHER (async-signal-safe) and the main loop logs the demotion with the phase that was running. After a quiet 10 s cooldown it requests realtime again.
+- Profile dumps serialize and write files on a worker thread; the main loop only renders `State`-bound files, yielding between steps.
+- wm tries to lower its own `oom_score_adj` (needs CAP_SYS_RESOURCE); spawned children are raised to 200 so clients die before the compositor.
+- `stilra-session`: SIGKILL of wm without a shutdown request logs a cause hint (cgroup `memory.events` `oom_kill` growth => OOM, else possible RLIMIT_RTTIME or external kill) and writes a crash log.
+- `wm-portal --ensure`: portal or compositor absent is a warning and exit status 1, with no crash log.
 
 # State across restarts
 

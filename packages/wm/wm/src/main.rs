@@ -198,15 +198,17 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         &mut handle,
         &s.programs.signals,
     )?;
-    session::ready(name, xserver.as_ref())?;
+    let mut latency = session::ready(name, xserver.as_ref())?;
     let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
 
     starts.configure(&s)?;
 
     while !s.exit {
+        latency.tick();
         let repaint_wait = kms.as_ref().and_then(|session| session.profile_wait(&s));
         let token = backend::wait(&headless, devices.as_ref(), watchdog.as_ref(), &poll)?;
         drop(repaint_wait);
+        session::latency::phase(session::latency::HANDLER, token);
         let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
 
         match token {
@@ -247,12 +249,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             }
             xwayland::WIRE | xwayland::TRANSFER.. => {}
             xwayland::LISTENER => {
-                let x = xserver.as_mut().unwrap();
-
-                if let Err(e) = x.start(&poll, &s.programs.signals, &mut handle) {
-                    stilra_log::warn!("app", "Xwayland startup failed: {e}");
-                    x.reject_pending()?;
-                }
+                session::xwayland_listener(xserver.as_mut().unwrap(), &poll, &s, &mut handle)?;
             }
             xwayland::READY => xserver.as_mut().unwrap().ready(&mut s, &poll)?,
             5 => headless.tick(&mut s, refresh)?,
@@ -304,6 +301,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         s.before_draw(&handle);
 
         profile::Control::stall_next_frame(profile.as_mut(), &mut s);
+        session::latency::phase(session::latency::DRAW, token);
 
         if let Some(k) = &mut kms {
             k.draw(&mut s)?

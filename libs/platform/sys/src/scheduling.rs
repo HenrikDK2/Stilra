@@ -1,5 +1,13 @@
 //! Scheduling controls for the calling Linux thread.
-use std::io;
+use std::{
+    io,
+    sync::atomic::{AtomicI32, AtomicU32, AtomicU64, Ordering},
+};
+
+use crate::{
+    event::{SignalAction, SignalSet, sigaction},
+    syscall::check,
+};
 
 const RLIMIT_RTTIME: i32 = 15;
 const PRIO_PROCESS: i32 = 0;
@@ -44,36 +52,136 @@ pub fn current_policy() -> Option<u32> {
         .map(|policy| policy & !(SCHED_RESET_ON_FORK as u32))
 }
 
+/// CPU time the calling thread has consumed, in nanoseconds.
+pub fn thread_cpu_ns() -> u64 {
+    #[repr(C)]
+    struct Timespec {
+        seconds: i64,
+        nanoseconds: i64,
+    }
+
+    unsafe extern "C" {
+        fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
+    }
+
+    const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
+    let mut time = Timespec {
+        seconds: 0,
+        nanoseconds: 0,
+    };
+
+    // SAFETY: time is writable storage for the kernel's timespec.
+    if unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut time) } != 0 {
+        return 0;
+    }
+
+    time.seconds as u64 * 1_000_000_000 + time.nanoseconds as u64
+}
+
 /// Kernel thread ID for a scheduling request, such as an RTKit request.
 pub fn thread_id() -> u64 {
     // SAFETY: gettid takes no arguments and returns the calling thread's ID.
     unsafe { gettid() as u64 }
 }
 
-/// Bound continuous realtime CPU use while preserving tighter inherited limits.
-pub fn limit_realtime_use(max_us: std::num::NonZeroU64) -> io::Result<()> {
+/// `RLIM_INFINITY`.
+#[cfg(test)]
+const UNLIMITED: u64 = u64::MAX;
+
+/// Limits that bound continuous realtime CPU use to `max_us` while keeping tighter
+/// inherited limits. The soft limit stays strictly below the hard one, so the kernel
+/// sends SIGXCPU before it sends SIGKILL.
+pub fn bounded_realtime_limits(soft: u64, hard: u64, max_us: u64) -> (u64, u64) {
+    let hard = hard.min(max_us.max(2));
+    let soft = soft.min((hard / 2).max(1));
+
+    (soft, hard)
+}
+
+/// Current `(soft, hard)` RLIMIT_RTTIME in microseconds; `u64::MAX` means unlimited.
+pub fn realtime_limits() -> Option<(u64, u64)> {
     let mut limit = Limit { soft: 0, hard: 0 };
 
     // SAFETY: limit is writable storage for the Linux rlimit structure.
-    if unsafe { getrlimit(RLIMIT_RTTIME, &mut limit) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
+    (unsafe { getrlimit(RLIMIT_RTTIME, &mut limit) } == 0).then_some((limit.soft, limit.hard))
+}
 
-    let maximum = max_us.get();
+/// Bound continuous realtime CPU use while preserving tighter inherited limits.
+pub fn limit_realtime_use(max_us: std::num::NonZeroU64) -> io::Result<()> {
+    let (soft, hard) = realtime_limits().ok_or_else(io::Error::last_os_error)?;
+    let (soft, hard) = bounded_realtime_limits(soft, hard, max_us.get());
+    let limit = Limit { soft, hard };
 
-    if limit.hard <= maximum {
-        return Ok(());
-    }
-
-    limit.hard = maximum;
-    limit.soft = limit.soft.min(maximum);
-
-    // SAFETY: limit holds initialized values with soft <= hard.
+    // SAFETY: limit holds initialized values with soft < hard.
     if unsafe { setrlimit(RLIMIT_RTTIME, &limit) } != 0 {
         return Err(io::Error::last_os_error());
     }
 
     Ok(())
+}
+
+const SIGXCPU: i32 = 24;
+const SA_RESTART: u32 = 0x1000_0000;
+
+/// Kernel thread guarded against the RLIMIT_RTTIME kill; zero means none.
+static GUARDED_TID: AtomicI32 = AtomicI32::new(0);
+/// Demotions the SIGXCPU handler performed and the main loop has not yet reported.
+static PENDING_DEMOTIONS: AtomicU32 = AtomicU32::new(0);
+static PHASE: AtomicU64 = AtomicU64::new(0);
+static DEMOTION_PHASE: AtomicU64 = AtomicU64::new(0);
+
+/// A SIGXCPU demotion of the guarded thread to `SCHED_OTHER`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Demotion {
+    /// Demotions since the last report (SIGXCPU repeats while the limit is exceeded).
+    pub count: u32,
+    /// Phase set by [`mark_phase`] when the signal arrived.
+    pub phase: u64,
+}
+
+extern "C" fn demote(_: i32) {
+    let tid = GUARDED_TID.load(Ordering::Relaxed);
+
+    if tid != 0 {
+        let params = SchedulingParameters { priority: 0 };
+
+        // SAFETY: sched_setscheduler is async-signal-safe; params is a valid SCHED_OTHER
+        // parameter block. The error is ignored: the next SIGXCPU retries.
+        unsafe { sched_setscheduler(tid, SCHED_OTHER | SCHED_RESET_ON_FORK, &params) };
+        DEMOTION_PHASE.store(PHASE.load(Ordering::Relaxed), Ordering::Relaxed);
+        PENDING_DEMOTIONS.fetch_add(1, Ordering::Release);
+    }
+}
+
+/// Make SIGXCPU demote the calling thread to `SCHED_OTHER` instead of ending the process.
+/// Call on the thread that is about to become realtime, before it does.
+pub fn guard_realtime_thread() -> io::Result<()> {
+    GUARDED_TID.store(thread_id() as i32, Ordering::Relaxed);
+
+    let action = SignalAction {
+        handler: demote as extern "C" fn(i32) as usize,
+        mask: SignalSet::default(),
+        flags: SA_RESTART,
+        restorer: 0,
+    };
+
+    // SAFETY: action is an initialized sigaction that the kernel copies.
+    check(unsafe { sigaction(SIGXCPU, &action, std::ptr::null_mut()) }).map(drop)
+}
+
+/// Record what the guarded thread is doing, for the demotion report.
+pub fn mark_phase(phase: u64) {
+    PHASE.store(phase, Ordering::Relaxed);
+}
+
+/// Report and clear demotions since the last call.
+pub fn take_demotion() -> Option<Demotion> {
+    let count = PENDING_DEMOTIONS.swap(0, Ordering::Acquire);
+
+    (count > 0).then(|| Demotion {
+        count,
+        phase: DEMOTION_PHASE.load(Ordering::Relaxed),
+    })
 }
 
 /// Raise a normal thread's priority without changing its scheduler or its children.
@@ -112,4 +220,71 @@ pub fn idle_thread() -> bool {
 
     // SAFETY: PID zero selects the calling thread; SCHED_IDLE requires the zero priority.
     unsafe { sched_setscheduler(0, SCHED_IDLE | SCHED_RESET_ON_FORK, &params) == 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn soft_limit_is_strictly_below_hard() {
+        assert_eq!(
+            bounded_realtime_limits(UNLIMITED, UNLIMITED, 200_000),
+            (100_000, 200_000)
+        );
+        assert_eq!(
+            bounded_realtime_limits(200_000, 200_000, 200_000),
+            (100_000, 200_000)
+        );
+    }
+
+    #[test]
+    fn tighter_inherited_limits_are_kept() {
+        assert_eq!(
+            bounded_realtime_limits(10_000, 50_000, 200_000),
+            (10_000, 50_000)
+        );
+        assert_eq!(
+            bounded_realtime_limits(UNLIMITED, 80_000, 200_000),
+            (40_000, 80_000)
+        );
+    }
+
+    #[test]
+    fn tiny_limits_stay_ordered() {
+        let (soft, hard) = bounded_realtime_limits(UNLIMITED, UNLIMITED, 1);
+        assert!(soft < hard);
+    }
+
+    #[test]
+    fn sigxcpu_demotes_the_guarded_thread() {
+        unsafe extern "C" {
+            fn raise(signal: i32) -> i32;
+        }
+
+        const SCHED_BATCH: i32 = 3;
+
+        std::thread::spawn(|| {
+            let params = SchedulingParameters { priority: 0 };
+            // SAFETY: SCHED_BATCH takes priority zero; PID zero is this thread.
+            assert_eq!(unsafe { sched_setscheduler(0, SCHED_BATCH, &params) }, 0);
+            assert_eq!(current_policy(), Some(SCHED_BATCH as u32));
+            mark_phase(77);
+            guard_realtime_thread().unwrap();
+            // SAFETY: raise delivers the signal to this thread synchronously.
+            assert_eq!(unsafe { raise(SIGXCPU) }, 0);
+            assert_eq!(current_policy(), Some(SCHED_OTHER as u32));
+        })
+        .join()
+        .unwrap();
+
+        assert_eq!(
+            take_demotion(),
+            Some(Demotion {
+                count: 1,
+                phase: 77
+            })
+        );
+        assert_eq!(take_demotion(), None);
+    }
 }

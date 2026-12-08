@@ -9,8 +9,14 @@ use std::{
     process::{Child, Command, ExitCode, ExitStatus, Stdio},
 };
 
+#[path = "stilra-session/exit_cause.rs"]
+mod exit_cause;
+#[path = "stilra-session/teardown.rs"]
+mod teardown;
+
 use stilra_login::Accounts;
 use stilra_sys::event::{Poll, SignalEvent, SignalWatch};
+use teardown::{helper_command, teardown};
 
 const SHUTDOWN_GRACE_NS: u64 = 3_000_000_000;
 const SESSION_TARGET: &str = "stilra-session.target";
@@ -31,7 +37,15 @@ fn main() -> ExitCode {
     let _logs = stilra_log::init_session("stilra-session");
 
     match signals.and_then(launch) {
-        Ok(status) => {
+        Ok((status, killed)) => {
+            if let Some(cause) = killed {
+                // SIGKILL leaves no log in the compositor: record the cause here.
+                stilra_log::fatal(format_args!(
+                    "compositor ended by SIGKILL without a shutdown request: {}",
+                    cause.hint()
+                ));
+            }
+
             let signal = status.signal();
             let code = status
                 .code()
@@ -59,7 +73,17 @@ fn main() -> ExitCode {
     }
 }
 
-fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
+/// The compositor's exit status, and the cause when it was killed without being asked to stop.
+fn launch(mut signals: SignalWatch) -> io::Result<(ExitStatus, Option<exit_cause::Cause>)> {
+    let watch = exit_cause::Watch::start();
+    let status = launch_session(&mut signals)?;
+    let killed = exit_cause::unexpected_kill(status.signal(), signals.stop_requested())
+        .then(|| watch.cause());
+
+    Ok((status, killed))
+}
+
+fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {
     let backend = match env::var_os("STILRA_SESSION_BACKEND").as_deref() {
         None => "kms",
         Some(value) if value == "kms" => "kms",
@@ -134,8 +158,8 @@ fn launch(mut signals: SignalWatch) -> io::Result<ExitStatus> {
         .chain(inherited)
         .chain(X11_ENV)
         .collect();
-    let result = run(&mut signals, backend, &display, &environment, &imported);
-    teardown(&signals, &imported);
+    let result = run(signals, backend, &display, &environment, &imported);
+    teardown(signals, &imported);
 
     result
 }
@@ -286,45 +310,4 @@ fn receive_display(
     }
 
     Ok(None)
-}
-
-fn teardown(signals: &SignalWatch, imported: &[&str]) {
-    cleanup(
-        signals,
-        "systemctl",
-        ["--user", "stop", SESSION_TARGET, "graphical-session.target"],
-    );
-    // D-Bus activation can overwrite entries with empty values but cannot remove them.
-    let empty = imported.iter().map(|name| format!("{name}="));
-    cleanup(signals, "dbus-update-activation-environment", empty);
-    cleanup(
-        signals,
-        "systemctl",
-        ["--user", "unset-environment"]
-            .into_iter()
-            .chain(imported.iter().copied()),
-    );
-}
-
-fn cleanup(
-    signals: &SignalWatch,
-    helper: &str,
-    args: impl IntoIterator<Item = impl AsRef<std::ffi::OsStr>>,
-) {
-    let mut command = helper_command(helper);
-    command.args(args);
-    signals.restore_in_child(&mut command);
-
-    match command.status() {
-        Ok(status) if status.success() => {}
-        Ok(status) => stilra_log::warn!("cleanup", helper = helper, "exited with {status}"),
-        Err(error) => stilra_log::warn!("cleanup", helper = helper, "{error}"),
-    }
-}
-
-fn helper_command(helper: &str) -> Command {
-    let mut command = Command::new("timeout");
-    command.args(["-k", "1", "10", helper]);
-
-    command
 }
