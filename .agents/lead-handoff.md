@@ -38,6 +38,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - R1 session_018eWcZ8CTAZELuWCFXVM4kG → claude/perf-r1-upload (still running; R2 already merged, R1 must merge on top)
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (9f9e845 timeouts done; 23:42 lead approved additive toolkit/ui opacity, avoid F1's file_symbol fns; animations/stack pending)
 - D1 session_018eWcZ9UBygRAkgEDhqEAb2 → claude/feat-d1-dashboard-audio (owner 23:57: wider dashboard, mic slider beside output, default device first animated, scroll indicator + wheel-not-captured-by-slider; shots → owner approval)
+- M1 session_018eWcZ9gvCYy8Qfc6zNPDYL → claude/fix-m1-mic-mute-feedback (owner 23:58: bigger mic OSD + label, mute/unmute sound cue (theme→pw-play/paplay→generated tone, only if installed), tray muted-mic indicator; shots → owner)
 - A1 session_018eWcZ93tFQLj9zYNPAqpor → claude/audit-bugs-security (Opus by explicit owner request 23:45; read-only whole-codebase bug/security audit → .agents/audit-2026-12-09.md; findings feed new worker briefs)
 - K1 session_018eWcZ8D4sHoWbN8uikbEod → claude/fix-k1-rttime-crash (base c8122f8; crash = RLIMIT_RTTIME SIGKILL of RT main thread, soft==hard 200 ms, trigger likely sync profile dump; plan § K1)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
