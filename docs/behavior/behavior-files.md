@@ -34,7 +34,7 @@ files {
         gzip = 6                 # 1..9
         xz   = 6                 # 0..9
     }
-    archiver         = bsdtar    # libarchive bsdtar: command name or path
+    archiver         = bsdtar    # libarchive bsdtar: command name or path; the Nix package puts it on PATH
     bookmarks        = gtk       # gtk: $XDG_CONFIG_HOME/gtk-3.0/bookmarks | own: $XDG_STATE_HOME/wm/files-bookmarks
     translucent      = no
     devices {

@@ -132,6 +132,11 @@
             cursors = packages.sunity-cursors;
           };
         };
+        files-archiver = pkgs.runCommand "files-archiver-check" { } ''
+          # Compress and Extract probe the archiver on PATH; the installed wrapper must supply it.
+          PATH=${pkgs.lib.makeBinPath packages.files.runtimeInputs} command -v bsdtar
+          touch $out
+        '';
         config = import ./nix/config-check.nix { inherit pkgs; wm = compositor; };
         greeter-module = import ./nix/greeter-check.nix {
           inherit nixpkgs pkgs system;

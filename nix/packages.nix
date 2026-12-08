@@ -142,9 +142,13 @@ let
     crates = [ "stilra-greeter" ];
   };
 
-  files = component {
+  # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it.
+  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.libarchive ];
+
+  files =component {
     pname = "files";
     crates = [ "files" ];
+    passthru.runtimeInputs = filesRuntime;
     postInstall = ''
       data=packages/file-manager/files/data
       install -Dm644 "$data/files.desktop" "$out/share/applications/files.desktop"
@@ -153,7 +157,7 @@ let
       install -Dm644 "$data/$service" -t "$out/share/dbus-1/services"
       substituteInPlace "$out/share/dbus-1/services/$service" --replace-fail @bindir@ "$out/bin"
       wrapProgram "$out/bin/files" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools ]} \
+        --prefix PATH : ${pkgs.lib.makeBinPath filesRuntime} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'
     '';
   };
