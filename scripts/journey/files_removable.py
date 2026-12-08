@@ -90,6 +90,7 @@ def capture_flash_target(desktop, trace, peer, device):
 
 
 def capture_removable(desktop, row, images, listed, trace):
+    verify_subtype_default(desktop, images, listed, trace)
     discard_old_frames(desktop)
     desktop.step("show a removable device in the sidebar")
     sidebar = (110, 75, 235, 440)
@@ -166,5 +167,3 @@ def capture_removable(desktop, row, images, listed, trace):
                 peer.terminate()
 
             peer.wait(timeout=10)
-
-    verify_subtype_default(desktop, images, listed, trace)
