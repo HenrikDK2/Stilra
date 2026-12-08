@@ -9,7 +9,7 @@ A performance round starts with one audit agent. It measures the whole desktop, 
 - Quiet host. The lead pauses other bench and optimisation agents. The audit gets every physical core outside the owner's reserved pair, with SMT siblings: 6 of 8 here, CPUs 2–7 and 10–15. Journeys and other agents wait until it hands off; see [lead dispatch](lead.md#dispatch).
 - One fixed base SHA. Build release and dev once. Snapshot the binaries with `just bench-ram-snapshot <baseline>/bin`; later paired runs use these binaries as the baseline side.
 - Baseline directory: `/var/tmp/stilra-perf/<sha>/`, outside every worktree so all agents can read it.
-- Call budget: up to 200, because coverage matters more than speed. Hand off at 200k context with the coverage table filled in so far.
+- No call or context budget: coverage matters more than speed. Keep working through context compaction; persist measurements and the coverage table in the baseline directory as you go so nothing depends on context. Hand off only when the depth rules below are met.
 
 ### Matrix
 

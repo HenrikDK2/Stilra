@@ -36,7 +36,7 @@ Prefix `nix develop -c`. Batch steps in one `nix develop -c sh -c '…'`.
 - Durable user preferences: follow [preferences](docs/coding-guidance.md#preferences).
 - Visuals: limit to requested surface, follow [design language](docs/design-language.md) (layout stability included) and its [review evidence](docs/design-language.md#review-evidence). New design or unspecified visual change: send `Awaiting owner approval. <artifact>` with captures or mockup of each state and stop until lead relays owner approval. Journey-test every implemented control.
 - Record verification, entry points, commands, slow spots, call counts, wall time and one-line `roadmap:` outcome in commit. Lead owns roadmap.md.
-- Budget: 60 calls per slice (40 plan/review, 10 edit/handoff, 10 verify); extend with reason. At ≥200k context (~150 calls), finish step, record leftovers in commit, hand off.
+- Budget: 60 calls per slice (40 plan/review, 10 edit/handoff, 10 verify); extend with reason. At ≥200k context (~150 calls), finish step, record leftovers in commit, hand off. Performance audits have no budget ([performance audit](docs/performance-audit.md#setup)).
 - Agent guidance edits: trim affected section, state each rule once at its owner, link it, delete superseded wording; keep commands, exceptions, obligations. Link each doc from AGENTS.md or architecture Docs.
 
 ## Commits
