@@ -79,7 +79,9 @@ fn visible(mount: &Mount, hidden: &[String]) -> bool {
         || ["/run/media", "/media", "/mnt"]
             .iter()
             .any(|path| point.starts_with(path))
-        || (mount.source.starts_with("/dev")
+        // A bind of a subtree, such as a read-only /nix/store, is no device root.
+        || (mount.root == Path::new("/")
+            && mount.source.starts_with("/dev")
             && !mount
                 .source
                 .file_name()

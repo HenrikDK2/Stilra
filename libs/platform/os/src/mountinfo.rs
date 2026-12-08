@@ -66,3 +66,43 @@ fn path(bytes: &[u8]) -> Option<PathBuf> {
 fn octal(byte: u8) -> Option<u8> {
     byte.checked_sub(b'0').filter(|&value| value < 8)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse;
+    use std::path::Path;
+
+    #[test]
+    fn empty_input_has_no_mounts() {
+        assert_eq!(parse(b"").count(), 0);
+        assert_eq!(parse(b"\n\n").count(), 0);
+    }
+
+    #[test]
+    fn decodes_escaped_paths_and_bind_roots() {
+        let source = b"30 1 259:2 /nix/store /nix/store ro master:15 - ext4 /dev/nvme0n1p2 rw\n\
+            31 1 8:17 / /run/media/me/My\\040Disk rw - vfat /dev/sdb1 rw\n";
+        let mounts: Vec<_> = parse(source).collect();
+        assert_eq!(mounts[0].root, Path::new("/nix/store"));
+        assert_eq!(mounts[0].source, Path::new("/dev/nvme0n1p2"));
+        assert_eq!(mounts[1].point, Path::new("/run/media/me/My Disk"));
+        assert_eq!(mounts[1].device, [8, 17]);
+    }
+
+    #[test]
+    fn handles_missing_and_many_optional_fields() {
+        let none = b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n";
+        let many = b"21 1 8:1 / / rw shared:1 master:2 propagate_from:3 - ext4 /dev/sda1 rw\n";
+        assert_eq!(parse(none).next().unwrap().filesystem, "ext4");
+        assert_eq!(parse(many).next().unwrap().source, Path::new("/dev/sda1"));
+    }
+
+    #[test]
+    fn skips_malformed_lines() {
+        let source = b"garbage\n21 1 8:x / / rw - ext4 /dev/sda1 rw\n\
+            22 1 8:1 / /a\\09 rw - ext4 s rw\n23 1 8:1 / /b rw ext4 /dev/sda1\n\
+            24 1 4294967295:0 / /c rw - tmpfs tmpfs rw\n";
+        let points: Vec<_> = parse(source).map(|mount| mount.point).collect();
+        assert_eq!(points, [Path::new("/c")]);
+    }
+}

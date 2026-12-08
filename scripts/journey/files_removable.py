@@ -109,7 +109,9 @@ def capture_removable(desktop, row, images, listed, trace):
             with deadline("Private UDisks peer did not acquire its bus name"):
                 assert peer.stdout.readline() == b"ready\n"
 
-            trace(b"files-devices rows=", b" managed=1")
+            # Only the sandbox root and the private drive: host binds such as /nix/store stay out.
+            rows = trace(b"files-devices rows=", b" managed=1").rstrip()
+            assert rows == b"files-devices rows=2 managed=1", rows
             changed(desktop, sidebar, baseline)
             eject_x, controls_y = inspect_devices(desktop)
             assert_drive_alignment(desktop.until_frame(lambda _: True), (eject_x, controls_y))
