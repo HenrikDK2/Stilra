@@ -1,4 +1,5 @@
 pub mod clipboard;
+mod elevate;
 mod engine;
 pub(super) use engine::Engine;
 #[path = "extract.rs"]
@@ -71,6 +72,10 @@ pub enum Answer {
     Retry,
     Proceed,
     Cancel,
+    /// Permanently delete the failed item with administrator rights.
+    Elevate,
+    /// As `Elevate`, and batch later permission errors into one prompt.
+    ElevateAll,
 }
 
 pub enum Notice {
@@ -99,6 +104,7 @@ pub struct Job {
     stage: Option<Stage>,
     pub(crate) compress: Option<Box<Compression>>,
     answers: [Option<Answer>; 2],
+    elevation: elevate::Elevation,
 }
 
 impl Job {
@@ -131,6 +137,7 @@ impl Job {
             extract: None,
             stage: None,
             compress: None,
+            elevation: Default::default(),
         }
     }
 

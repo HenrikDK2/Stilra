@@ -64,10 +64,13 @@ impl Operations {
         let card = card.unwrap_or_else(|| sheet(layout));
 
         match self.visible_dialog() {
-            Some(Dialog::Delete(_, _, confirm)) => confirm
+            Some(Dialog::Delete(_, _, confirm) | Dialog::Elevate { confirm, .. }) => confirm
                 .hit(x, y, confirm.footer(card))
                 .and_then(|choice| confirm.choose(choice))
                 .map(Target::Confirm),
+            Some(Dialog::Error {
+                elevate: Some(_), ..
+            }) if checkbox(card).contains(x, y) => Some(Target::All),
             Some(Dialog::Conflict { details, .. })
                 if details.other_conflicts > 0 && checkbox(card).contains(x, y) =>
             {

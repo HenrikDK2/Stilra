@@ -96,23 +96,50 @@ impl TrashRoot {
 }
 
 pub(in super::super) fn delete(path: &Path) -> io::Result<()> {
-    if let Some(parent) = path.parent()
-        && (volume_files(parent)
-            || stilra_os::xdg::data_home().is_some_and(|data| parent == data.join("Trash/files")))
-        && let Some(root) = roots()?.into_iter().find(|root| parent == root.files())
-    {
-        validate(&root.path, root.uid, root.home)?;
-        validate(parent, root.uid, root.home)?;
-        let info = root.path.join("info");
-        let mut name = path.file_name().unwrap_or_default().to_owned();
-        name.push(".trashinfo");
-
-        remove_missing(validate(&info, root.uid, root.home))?;
+    if let Some(record) = record_of(path, true)? {
         remove_missing(stilra_os::file_tree::remove(path))?;
-        return remove_missing(fs::remove_file(info.join(name)));
+        return remove_missing(fs::remove_file(record));
     }
 
     stilra_os::file_tree::remove(path)
+}
+
+/// After an elevated delete: drop the user-owned record of a trashed item.
+pub(in super::super) fn forget(path: &Path) -> io::Result<()> {
+    record_of(path, false)?.map_or(Ok(()), |record| remove_record(&record))
+}
+
+pub(in super::super) fn remove_record(record: &Path) -> io::Result<()> {
+    remove_missing(fs::remove_file(record))
+}
+
+// The `.trashinfo` record of a payload directly inside a Trash `files` folder.
+fn record_of(path: &Path, strict: bool) -> io::Result<Option<PathBuf>> {
+    let Some(parent) = path.parent() else {
+        return Ok(None);
+    };
+
+    if !(volume_files(parent)
+        || stilra_os::xdg::data_home().is_some_and(|data| parent == data.join("Trash/files")))
+    {
+        return Ok(None);
+    }
+
+    let Some(root) = roots()?.into_iter().find(|root| parent == root.files()) else {
+        return Ok(None);
+    };
+
+    validate(&root.path, root.uid, root.home)?;
+    validate(parent, root.uid, root.home)?;
+    let info = root.path.join("info");
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(".trashinfo");
+
+    if strict {
+        remove_missing(validate(&info, root.uid, root.home))?;
+    }
+
+    Ok(Some(info.join(name)))
 }
 
 pub(in super::super) fn pending(progress: &Progress) -> io::Result<Vec<Item>> {

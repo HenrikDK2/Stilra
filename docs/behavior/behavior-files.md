@@ -82,6 +82,8 @@ files {
 
 ## Trash and drag operations
 - Count supported Trash directories across mounted volumes. Empty and permanent deletion require one confirmation (Cancel focused first); show progress and errors, refresh count, remove matching trash records. Broken metadata must not prevent payload deletion.
+- Trash, delete and empty-trash errors with EACCES/EPERM add "Delete with administrator rights" (Cancel focused first; Retry/Skip stay). Never automatic. Trash jobs say it deletes permanently, since root cannot write into the user's 0700 Trash. A second confirmation names the item count and says it cannot be undone. "Apply to all remaining permission errors" batches later EACCES/EPERM items into one `pkexec rm -rf --one-file-system --` call (one password prompt). A Trash folder with the wrong owner or mode shows an explanatory error and no elevation.
+- `permissions::remove_elevated` reuses `change_owner` hardening (canonical `rm` directory, root-owned ancestors, stdin null), re-`lstat`s each path and refuses `/`, mount points and entries whose type or inode changed since the error. Exit 126 keeps the job in its error dialog; 127 or other failure reports an error and a later Cancel logs `status=error`. Elevated deletes also remove the user-owned `.trashinfo`, refresh the Trash count and never enter the undo stack.
 - Transfer `text/uri-list` with drag artwork, count and action feedback. Outline accepting targets, hover folders to open and edges to scroll. Default move within volume, copy across volumes or from another client; Ctrl copies, Shift moves, Ctrl+Shift links within Files.
 
 ## Properties and permissions

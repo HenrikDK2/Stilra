@@ -1,0 +1,116 @@
+//! Confirmation sheets: permanent delete, empty Trash and the second
+//! confirmation before an administrator delete.
+
+use std::borrow::Cow;
+
+use files_ops::fileops::{Answer, Kind};
+use stilra_app::ui::widgets::ConfirmDialog;
+
+use super::{super::App, Dialog};
+
+pub(super) type Confirmation<'a> = (
+    &'a ConfirmDialog,
+    &'static str,
+    Cow<'static, str>,
+    &'static str,
+);
+
+pub(super) fn delete_content(
+    kind: Kind,
+    count: usize,
+) -> (&'static str, Cow<'static, str>, &'static str) {
+    if kind == Kind::EmptyTrash {
+        return (
+            "Empty Trash?",
+            "Permanently delete all items in Trash on mounted volumes?".into(),
+            "Empty Trash",
+        );
+    }
+
+    let items = if count == 1 { "item" } else { "items" };
+
+    (
+        "Delete permanently?",
+        format!("Permanently delete {count} selected {items}?").into(),
+        "Delete permanently",
+    )
+}
+
+impl Dialog {
+    pub fn elevate(batch: bool, count: usize) -> Self {
+        Self::Elevate {
+            batch,
+            count,
+            confirm: ConfirmDialog::new().destructive().roomy(),
+        }
+    }
+
+    pub(super) fn confirm_mut(&mut self) -> Option<&mut ConfirmDialog> {
+        match self {
+            Self::Delete(_, _, confirm) | Self::Elevate { confirm, .. } => Some(confirm),
+            _ => None,
+        }
+    }
+
+    /// Confirmation widget with its title, body and accept label.
+    pub(super) fn confirmation(&self) -> Option<Confirmation<'_>> {
+        match self {
+            Self::Delete(kind, paths, confirm) => {
+                let (title, body, button) = delete_content(*kind, paths.len());
+                Some((confirm, title, body, button))
+            }
+            Self::Elevate {
+                batch,
+                count,
+                confirm,
+            } => {
+                let body = if *batch {
+                    let others = count - 1;
+                    let items = if others == 1 { "item" } else { "items" };
+                    format!(
+                        "Permanently delete this item and any of the other {others} remaining \
+                         {items} that need administrator rights? This cannot be undone."
+                    )
+                } else {
+                    "Permanently delete 1 item with administrator rights? This cannot be undone."
+                        .to_owned()
+                };
+                Some((
+                    confirm,
+                    "Delete with administrator rights?",
+                    body.into(),
+                    "Delete permanently",
+                ))
+            }
+            _ => None,
+        }
+    }
+}
+
+impl App {
+    pub(in crate::app) fn resume_operation(&mut self, answer: Answer, all: Option<bool>) {
+        if answer == Answer::Elevate
+            && let Some(Dialog::Error { all: batch, .. }) = &self.ops.dialog
+            && let Some(job) = &self.ops.paused
+        {
+            // Administrator deletes always ask a second time, with the count.
+            let count = if *batch { job.remaining() } else { 1 };
+            self.ops.confirmation = Some(Dialog::elevate(*batch, count));
+            self.ops.sheet = true;
+            self.operation_damage();
+            return;
+        }
+
+        self.apply_answer(answer, all);
+    }
+
+    pub(super) fn apply_answer(&mut self, answer: Answer, all: Option<bool>) {
+        if let Some(mut job) = self.ops.paused.take() {
+            job.answer(answer, all);
+            self.ops.dialog = None;
+            self.ops.sheet = false;
+            self.submit_operation(job);
+            self.operation_damage();
+        }
+    }
+}

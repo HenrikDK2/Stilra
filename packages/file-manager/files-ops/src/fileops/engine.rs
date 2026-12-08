@@ -19,8 +19,16 @@ impl Engine {
     }
 
     fn advance(&mut self, job: &mut Job) -> Notice {
-        if job.checkpoint().is_err() || job.answer == Some(Answer::Cancel) {
+        if job.checkpoint().is_err() {
             return Notice::Done("cancel");
+        }
+
+        if job.answer == Some(Answer::Cancel) {
+            return Notice::Done(if job.elevation.failed() {
+                "error"
+            } else {
+                "cancel"
+            });
         }
 
         if matches!(job.kind, Kind::Undo | Kind::Redo) {
@@ -45,18 +53,11 @@ impl Engine {
             };
         }
 
-        if job.kind == Kind::EmptyTrash && job.total == 0 {
-            match trash::pending(&job.progress) {
-                Ok(items) => {
-                    job.total = items.len();
-                    job.progress.total.store(job.total, Ordering::Relaxed);
-                    job.pending = items.into();
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {
-                    return Notice::Done("cancel");
-                }
-                Err(error) => return Self::failure(job.kind, None, &error),
-            }
+        if job.kind == Kind::EmptyTrash
+            && job.total == 0
+            && let Some(notice) = Self::scan_trash(job)
+        {
+            return notice;
         }
 
         match job.prepare_extract() {
@@ -83,29 +84,18 @@ impl Engine {
                 continue;
             }
 
+            if job.elevate_answer(answer) {
+                if let Some(notice) = job.elevate_now(item) {
+                    return notice;
+                }
+
+                continue;
+            }
+
             match job.step(&item, answer) {
                 Ok(None) => Self::completed(job),
                 Ok(Some(mut conflict)) => {
-                    conflict.other_conflicts = job
-                        .pending
-                        .iter()
-                        .filter(|item| {
-                            let Some(destination) = &item.destination else {
-                                return false;
-                            };
-
-                            let Ok(existing) = destination.symlink_metadata() else {
-                                return false;
-                            };
-
-                            let folders = existing.is_dir()
-                                && item
-                                    .source
-                                    .symlink_metadata()
-                                    .is_ok_and(|source| source.is_dir());
-                            folders == conflict.folders()
-                        })
-                        .count();
+                    conflict.other_conflicts = Self::other_conflicts(job, conflict.folders());
                     job.pending.push_front(item);
                     return Notice::Conflict(conflict);
                 }
@@ -121,6 +111,12 @@ impl Engine {
                         errno = error.raw_os_error(),
                         "file operation failed: {error}"
                     );
+
+                    if job.note_failure(&item, &error) {
+                        job.defer(item);
+                        continue;
+                    }
+
                     let message = format!("{}: {error}", item.source.display());
                     job.pending.push_front(item);
                     return Notice::Error(message);
@@ -128,7 +124,50 @@ impl Engine {
             }
         }
 
+        if job.has_deferred()
+            && let Some(notice) = job.flush_elevated()
+        {
+            return notice;
+        }
+
         Notice::Done("ok")
+    }
+
+    fn other_conflicts(job: &Job, folders: bool) -> usize {
+        job.pending
+            .iter()
+            .filter(|item| {
+                let Some(destination) = &item.destination else {
+                    return false;
+                };
+
+                let Ok(existing) = destination.symlink_metadata() else {
+                    return false;
+                };
+
+                let same = existing.is_dir()
+                    && item
+                        .source
+                        .symlink_metadata()
+                        .is_ok_and(|source| source.is_dir());
+                same == folders
+            })
+            .count()
+    }
+
+    fn scan_trash(job: &mut Job) -> Option<Notice> {
+        match trash::pending(&job.progress) {
+            Ok(items) => {
+                job.total = items.len();
+                job.progress.total.store(job.total, Ordering::Relaxed);
+                job.pending = items.into();
+                None
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {
+                Some(Notice::Done("cancel"))
+            }
+            Err(error) => Some(Self::failure(job.kind, None, &error)),
+        }
     }
 
     fn failure(kind: Kind, path: Option<&Path>, error: &io::Error) -> Notice {

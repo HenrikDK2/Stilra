@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
 };
 
-use files_ops::fileops::{Answer, Job, Kind, Notice, Progress, clipboard::Selection};
+use files_ops::fileops::{Job, Kind, Notice, Progress, clipboard::Selection};
 
 use stilra_app::ui::{Brush, widgets::Badge};
 
@@ -195,6 +195,7 @@ impl App {
                 self.ops.dialog = Some(Dialog::error(
                     error,
                     matches!(job.kind, Kind::Undo | Kind::Redo | Kind::Extract),
+                    job.can_elevate().then_some(job.kind),
                 ));
             }
             Notice::Done(status) => {
@@ -231,16 +232,6 @@ impl App {
         self.ops.paused = Some(job);
         self.ops.sheet = self.input.keyboard_active;
         self.operation_damage();
-    }
-
-    fn resume_operation(&mut self, answer: Answer, all: Option<bool>) {
-        if let Some(mut job) = self.ops.paused.take() {
-            job.answer(answer, all);
-            self.ops.dialog = None;
-            self.ops.sheet = false;
-            self.submit_operation(job);
-            self.operation_damage();
-        }
     }
 
     pub(super) fn blur_operation_sheet(&mut self) {

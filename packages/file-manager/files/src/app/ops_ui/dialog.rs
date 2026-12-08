@@ -1,9 +1,11 @@
+mod choices;
+mod confirm;
 mod paint;
 mod pointer;
 
 pub(in crate::app) use pointer::Target;
 
-use std::{borrow::Cow, path::PathBuf};
+use std::path::PathBuf;
 
 use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
@@ -33,6 +35,16 @@ pub(super) enum Dialog {
         message: String,
         history: bool,
         focus: usize,
+        /// The failed job's kind when administrator rights can finish it.
+        elevate: Option<Kind>,
+        /// Batch the job's remaining permission errors into one prompt.
+        all: bool,
+    },
+    /// Second confirmation before an elevated permanent delete.
+    Elevate {
+        batch: bool,
+        count: usize,
+        confirm: ConfirmDialog,
     },
 }
 
@@ -71,44 +83,13 @@ impl Dialog {
         }
     }
 
-    pub fn error(message: String, history: bool) -> Self {
+    pub fn error(message: String, history: bool, elevate: Option<Kind>) -> Self {
         Self::Error {
             message,
             history,
             focus: 0,
-        }
-    }
-
-    fn choices(&self) -> &'static [(Answer, &'static str)] {
-        match self {
-            Self::LargeExtract { .. } => {
-                &[(Answer::Cancel, "Cancel"), (Answer::Proceed, "Extract")]
-            }
-            Self::Conflict { details, .. }
-                if details.same_file || (!details.replace_allowed && !details.folders()) =>
-            {
-                &[(Answer::Skip, "Skip (S)"), (Answer::Keep, "Keep both (K)")]
-            }
-
-            Self::Conflict { details, .. } if details.folders() => &[
-                (Answer::Skip, "Skip (S)"),
-                (Answer::Keep, "Keep both (K)"),
-                (Answer::Merge, "Merge (M)"),
-            ],
-            Self::Conflict { .. } => &[
-                (Answer::Skip, "Skip (S)"),
-                (Answer::Keep, "Keep both (K)"),
-                (Answer::Replace, "Replace (R)"),
-            ],
-            Self::Error { history: true, .. } => {
-                &[(Answer::Retry, "Retry (R)"), (Answer::Cancel, "Cancel")]
-            }
-            Self::Error { .. } => &[
-                (Answer::Retry, "Retry (R)"),
-                (Answer::Skip, "Skip (S)"),
-                (Answer::Cancel, "Cancel"),
-            ],
-            Self::Delete(..) => &[],
+            elevate,
+            all: false,
         }
     }
 
@@ -137,31 +118,13 @@ impl Dialog {
             Self::Conflict { focus, .. }
             | Self::Error { focus, .. }
             | Self::LargeExtract { focus } => Some(self.choices()[*focus].0),
-            Self::Delete(..) => None,
+            Self::Delete(..) | Self::Elevate { .. } => None,
         }
     }
 }
 
 pub(super) fn sheet(layout: Layout) -> DialogCard {
     DialogCard::centered(layout.list.area(), 600, 210)
-}
-
-fn delete_content(kind: Kind, count: usize) -> (&'static str, Cow<'static, str>, &'static str) {
-    if kind == Kind::EmptyTrash {
-        return (
-            "Empty Trash?",
-            "Permanently delete all items in Trash on mounted volumes?".into(),
-            "Empty Trash",
-        );
-    }
-
-    let items = if count == 1 { "item" } else { "items" };
-
-    (
-        "Delete permanently?",
-        format!("Permanently delete {count} selected {items}?").into(),
-        "Delete permanently",
-    )
 }
 
 impl Operations {
@@ -175,11 +138,15 @@ impl Operations {
         }
 
         match self.visible_dialog()? {
-            Dialog::Delete(kind, paths, confirm) => {
-                let (title, body, _) = delete_content(*kind, paths.len());
+            dialog @ (Dialog::Delete(..) | Dialog::Elevate { .. }) => {
+                let (confirm, title, body, _) = dialog.confirmation()?;
                 Some(confirm.card(text, layout.list.area(), title, &body))
             }
             Dialog::Conflict { .. } => Some(DialogCard::centered(layout.list.area(), 420, 210)),
+            // Four actions, one with a long label, need a wider card.
+            Dialog::Error {
+                elevate: Some(_), ..
+            } => Some(DialogCard::centered(layout.list.area(), 860, 210)),
             _ => None,
         }
     }
@@ -227,7 +194,7 @@ impl App {
             return false;
         }
 
-        if let Some(Dialog::Delete(_, _, confirm)) = self.ops.confirmation.as_mut() {
+        if let Some(confirm) = self.ops.confirmation.as_mut().and_then(Dialog::confirm_mut) {
             if let Some(decision) = confirm.key(event.key) {
                 self.delete_decision(decision);
             }
@@ -239,6 +206,15 @@ impl App {
                 bindings::LEFT => dialog.focus(-1),
                 32 if let Dialog::Conflict { all, details, .. } = dialog
                     && details.other_conflicts > 0 =>
+                {
+                    *all = !*all
+                }
+
+                32 if let Dialog::Error {
+                    all,
+                    elevate: Some(_),
+                    ..
+                } = dialog =>
                 {
                     *all = !*all
                 }
@@ -298,11 +274,16 @@ impl App {
             .unwrap_or_else(|| sheet(self.layout));
 
         match self.ops.confirmation.as_mut().or(self.ops.dialog.as_mut()) {
-            Some(Dialog::Delete(_, _, confirm)) => {
+            Some(Dialog::Delete(_, _, confirm) | Dialog::Elevate { confirm, .. }) => {
                 if let Some(decision) = confirm.hit(x, y, confirm.footer(card)) {
                     self.delete_decision(decision);
                 }
             }
+            Some(Dialog::Error {
+                all,
+                elevate: Some(_),
+                ..
+            }) if checkbox(card).contains(x, y) => *all = !*all,
             Some(Dialog::Conflict { all, details, .. })
                 if details.other_conflicts > 0 && checkbox(card).contains(x, y) =>
             {
@@ -337,10 +318,21 @@ impl App {
         let dialog = self.ops.confirmation.take();
         self.ops.sheet = self.ops.paused.is_some();
 
-        if decision == Decision::Accept
-            && let Some(Dialog::Delete(kind, paths, _)) = dialog
-        {
-            self.enqueue(Job::new(kind, paths, None));
+        if decision == Decision::Accept {
+            match dialog {
+                Some(Dialog::Delete(kind, paths, _)) => {
+                    self.enqueue(Job::new(kind, paths, None));
+                }
+                Some(Dialog::Elevate { batch, .. }) => {
+                    let answer = if batch {
+                        Answer::ElevateAll
+                    } else {
+                        Answer::Elevate
+                    };
+                    self.apply_answer(answer, None);
+                }
+                _ => {}
+            }
         }
     }
 }

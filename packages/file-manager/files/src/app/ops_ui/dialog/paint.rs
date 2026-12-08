@@ -10,9 +10,7 @@ use stilra_app::ui::{
 
 use stilra_app::wl::Error;
 
-use super::{
-    Decision, Dialog, Layout, Operations, Target, actions, checkbox, delete_content, sheet,
-};
+use super::{Decision, Dialog, Layout, Operations, Target, actions, checkbox, sheet};
 
 use crate::app::window::Window;
 
@@ -80,8 +78,9 @@ impl Operations {
     ) {
         let line = |offset| card.row(offset, 28);
 
-        if let Some(Dialog::Delete(kind, paths, confirm)) = self.visible_dialog() {
-            let (title, body, button) = delete_content(*kind, paths.len());
+        if let Some((confirm, title, body, button)) =
+            self.visible_dialog().and_then(Dialog::confirmation)
+        {
             let tints =
                 [Decision::Cancel, Decision::Accept].map(|choice| tint(Target::Confirm(choice)));
             confirm.paint_card_feedback(brush, card, (title, &body), button, tints);
@@ -92,7 +91,7 @@ impl Operations {
             Some(Dialog::LargeExtract { .. }) => "Extract a large archive?",
             Some(Dialog::Conflict { .. }) => "Name already in use",
             Some(Dialog::Error { .. }) => "File operation stopped",
-            Some(Dialog::Delete(..)) => unreachable!(),
+            Some(Dialog::Delete(..) | Dialog::Elevate { .. }) => unreachable!(),
             None => "File operations",
         };
 
@@ -110,10 +109,44 @@ impl Operations {
             Some(Dialog::Conflict { details, all, .. }) => {
                 paint_conflict(brush, card, details, *all, tint(Target::All));
             }
-            Some(Dialog::Error { message, .. }) => {
+            Some(Dialog::Error {
+                message,
+                elevate,
+                all,
+                ..
+            }) => {
                 brush.label_left(message, Style::new(13, 450), line(50), brush.theme.text2);
+
+                if let Some(kind) = elevate {
+                    let hint = if *kind == OperationKind::Trash {
+                        "Administrator rights cannot move it to Trash; they delete it permanently."
+                    } else {
+                        "Administrator rights can delete it permanently."
+                    };
+                    brush.label_left(hint, Style::new(12, 450), line(78), brush.theme.text2);
+                    let hover = tint(Target::All);
+
+                    if hover > 0.0 {
+                        brush.painter.fill(
+                            checkbox(card),
+                            6,
+                            brush.theme.card.lerp(brush.theme.soft, hover),
+                        );
+                    }
+
+                    let label = format!(
+                        "{} Apply to all remaining permission errors in this job",
+                        if *all { "☑" } else { "☐" }
+                    );
+                    brush.label_left(
+                        &label,
+                        Style::new(12, 450),
+                        checkbox(card),
+                        brush.theme.text2,
+                    );
+                }
             }
-            Some(Dialog::Delete(..)) => unreachable!(),
+            Some(Dialog::Delete(..) | Dialog::Elevate { .. }) => unreachable!(),
             None => {
                 self.paint_progress(brush, line(52), card.footer(), tint(Target::CancelProgress))
             }

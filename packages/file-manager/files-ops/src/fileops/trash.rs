@@ -10,7 +10,7 @@ use super::transfer::checkpoint;
 
 mod empty;
 pub(crate) use empty::{contains, roots};
-pub(super) use empty::{delete, empty_item, pending};
+pub(super) use empty::{delete, empty_item, forget, pending, remove_record};
 
 pub(super) struct Stored {
     source: PathBuf,
@@ -184,7 +184,8 @@ fn validate(path: &Path, uid: u32, home: bool) -> io::Result<()> {
     } else {
         Err(io::Error::new(
             io::ErrorKind::PermissionDenied,
-            "Unsafe Trash directory",
+            "The Trash folder has an unsafe owner or mode: \
+             it must belong to you and not be writable by others",
         ))
     }
 }
