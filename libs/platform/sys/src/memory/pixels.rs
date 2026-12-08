@@ -89,6 +89,7 @@ impl PixelMemory {
             map: Some(Mapping {
                 base: address as usize,
                 len,
+                sealed: false,
             }),
             leases: Arc::default(),
         }

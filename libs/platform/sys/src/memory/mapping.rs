@@ -1,30 +1,80 @@
 //! Read-only shared mappings of client files.
 
 use super::{
-    IoVec, MADV_DONTNEED, MAP_FAILED, MAP_SHARED, PROT_READ, ROWS_PER_COPY, getpagesize, madvise,
-    mmap, munmap, scatter,
+    F_GET_SEALS, F_SEAL_SHRINK, IoVec, MADV_DONTNEED, MAP_FAILED, MAP_SHARED, PROT_READ,
+    ROWS_PER_COPY, fcntl, getpagesize, madvise, mmap, munmap, scatter,
 };
 
 use std::{
     ffi::c_void,
+    fs::File,
     io,
-    os::fd::{AsFd, AsRawFd, RawFd},
+    os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
 };
 
-/// A read-only mapping. Never expose references into client-writable memory.
+/// A read-only mapping of a file another process may write or truncate.
 ///
-/// Another process may write or truncate the file behind the mapping, so the
-/// bytes are only accessed through raw pointers or the kernel.
+/// Unsealed bytes are only accessed through raw pointers or the kernel. A file
+/// sealed against shrinking to at least the mapped length cannot SIGBUS, so
+/// [`Mapping::image`] lends its bytes as untrusted pixel data.
 pub struct Mapping {
     /// Start address of the mapping.
     pub(super) base: usize,
     /// Mapped length in bytes.
     pub(super) len: usize,
+    /// The file is sealed against shrinking and covers the whole mapping.
+    pub(super) sealed: bool,
 }
 
 impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
-        map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)
+        let mut map = map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)?;
+        map.sealed = size_sealed(fd.as_fd(), len);
+
+        Ok(map)
+    }
+
+    /// Borrow `rows` rows of `row_bytes` at `stride` from `offset` in a sealed file.
+    ///
+    /// The slice runs from the first byte of the first row to the last byte of
+    /// the last row. Returns `None` for unsealed files and rectangles that do
+    /// not fit; callers then copy through [`Mapping::copy_rows`]. The owner may
+    /// still write the bytes, so readers must tolerate torn pixels.
+    ///
+    /// ```
+    /// use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
+    /// let file = anonymous_file().unwrap();
+    /// file.set_len(64).unwrap();
+    /// assert!(Mapping::new(&file, 64).unwrap().image(0, 16, 8, 4).is_none());
+    /// seal_size(&file).unwrap();
+    /// let map = Mapping::new(&file, 64).unwrap();
+    /// assert_eq!(map.image(8, 16, 8, 4).map(<[u8]>::len), Some(56));
+    /// assert!(map.image(16, 16, 8, 4).is_none());
+    /// ```
+    pub fn image(
+        &self,
+        offset: usize,
+        stride: usize,
+        row_bytes: usize,
+        rows: usize,
+    ) -> Option<&[u8]> {
+        if !self.sealed || rows == 0 || row_bytes == 0 {
+            return None;
+        }
+
+        let span = rectangle_span(rows, stride, row_bytes)?;
+        offset.checked_add(span).filter(|end| *end <= self.len)?;
+
+        // SAFETY: the range lies inside this live read-only mapping and the
+        // shrink seal keeps every page backed, so reads cannot fault. Another
+        // process may write the bytes concurrently; u8 has no invalid values
+        // and the bytes are treated as untrusted pixels, never as Rust state.
+        Some(unsafe { std::slice::from_raw_parts((self.base + offset) as *const u8, span) })
+    }
+
+    /// Whether [`Mapping::image`] can lend this file's bytes.
+    pub fn sealed(&self) -> bool {
+        self.sealed
     }
 
     /// Mapped bytes, including any pages that have yet to become resident.
@@ -161,7 +211,22 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
     Ok(Mapping {
         base: ptr as usize,
         len,
+        sealed: false,
     })
+}
+
+/// Seals only accumulate, so a shrink seal seen once holds for the file's life.
+fn size_sealed(fd: BorrowedFd<'_>, len: usize) -> bool {
+    // SAFETY: the query takes a live descriptor and no pointer arguments.
+    let seals = unsafe { fcntl(fd.as_raw_fd(), F_GET_SEALS) };
+
+    seals >= 0
+        && seals & F_SEAL_SHRINK != 0
+        && fd.try_clone_to_owned().is_ok_and(|fd| {
+            File::from(fd)
+                .metadata()
+                .is_ok_and(|m| m.len() >= len as u64)
+        })
 }
 
 impl Drop for Mapping {
