@@ -21,6 +21,8 @@ pub struct Options {
     vrr_policy: Option<vrr::Policy>,
     vrr_default: wm_core::config::Vrr,
     pub hdr: bool,
+    /// `--hdr on|off` as given; `None` leaves KMS to config and the EDID.
+    pub hdr_flag: Option<bool>,
     pub dry: bool,
     pub snapshot: Option<PathBuf>,
     pub fake: Option<super::scanout::FakeDevice>,
@@ -110,6 +112,17 @@ impl Options {
         if state.output_color.is_none() {
             output_color::start_sdr(state, settings);
         }
+    }
+
+    /// HDR request for connector `name`: its `output NAME { hdr }`, then `--hdr`,
+    /// else automatic for displays whose EDID reports PQ.
+    pub fn hdr_request(&self, name: &str) -> hdr::Request {
+        self.named
+            .iter()
+            .find(|output| output.name == name)
+            .and_then(|output| output.hdr)
+            .or(self.hdr_flag)
+            .map_or(hdr::Request::Auto, hdr::Request::from)
     }
 
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {

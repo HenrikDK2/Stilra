@@ -82,7 +82,29 @@ pub struct Setting {
     pub sdr: u64,
 }
 
+/// Whether a connector should enter HDR signalling.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// `hdr = no` or `--hdr off`.
+    Off,
+    /// No setting: HDR when the display reports PQ, else SDR without complaint.
+    Auto,
+    /// `hdr = yes` or `--hdr on`: a refusal is a warning.
+    On,
+}
+
+impl From<bool> for Request {
+    fn from(on: bool) -> Self {
+        if on { Self::On } else { Self::Off }
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 pub struct ConnectorPlan {
+    request: Request,
     pub hdr: Option<HdrPlan>,
     pub sdr_format: u32,
     pub settings: Vec<Setting>,
@@ -91,18 +113,19 @@ pub struct ConnectorPlan {
 
 impl ConnectorPlan {
     pub fn new(
-        requested: bool,
+        request: Request,
         caps: Option<&mut Capabilities>,
         props: &Properties,
         formats: &[u32],
         overrides: &Overrides,
     ) -> Self {
-        let (hdr, fallback) =
-            match requested.then(|| HdrPlan::select(caps, props, formats, overrides)) {
-                Some(Ok(plan)) => (Some(plan), None),
-                Some(Err(reason)) => (None, Some(reason)),
-                None => (None, None),
-            };
+        let (hdr, fallback) = match (request != Request::Off)
+            .then(|| HdrPlan::select(caps, props, formats, overrides))
+        {
+            Some(Ok(plan)) => (Some(plan), None),
+            Some(Err(reason)) => (None, Some(reason)),
+            None => (None, None),
+        };
         let sdr_bpc = props
             .get(drm::MAX_BPC)
             .map_or(8, |p| match p.values.as_slice() {
@@ -126,6 +149,7 @@ impl ConnectorPlan {
         })
         .collect();
         Self {
+            request,
             sdr_format: if hdr.is_some() && !formats.contains(&super::FORMAT) {
                 drm::XR30
             } else {
@@ -137,8 +161,42 @@ impl ConnectorPlan {
         }
     }
 
-    pub fn fallback_reason(&self) -> Option<&str> {
-        self.fallback.as_deref()
+    /// Logs the connector's HDR decision and the exact property values the
+    /// first atomic commit carries, so a log shows why a display stayed SDR.
+    pub fn log(&self, output: &str) {
+        let values = || {
+            self.settings
+                .iter()
+                .map(|p| match &self.hdr {
+                    Some(h) if p.key == drm::HDR_OUTPUT_METADATA => {
+                        format!("{}=blob({})", p.key, hex(&h.metadata))
+                    }
+                    _ => format!("{}: {} -> {}", p.key, p.previous, p.value),
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+
+        match (&self.hdr, &self.fallback, self.request) {
+            (Some(h), _, _) => stilra_log::info!(
+                "kms",
+                output = output,
+                format = String::from_utf8_lossy(&h.format.to_le_bytes()),
+                peak_nits = h.peak,
+                min_nits = h.min,
+                "HDR on: {}",
+                values()
+            ),
+            (None, Some(reason), Request::On) => {
+                stilra_log::warn!("kms", output = output, "HDR requested but SDR fallback: {reason}")
+            }
+            (None, Some(reason), _) => {
+                stilra_log::info!("kms", output = output, "HDR not used (auto): {reason}")
+            }
+            (None, None, _) => {
+                stilra_log::info!("kms", output = output, "HDR off: {}", values())
+            }
+        }
     }
 
     pub fn print(&self) {

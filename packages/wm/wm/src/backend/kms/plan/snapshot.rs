@@ -67,9 +67,10 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
         props.insert(key.into(), p);
     }
 
-    let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
-    color.print();
     let name = opts.output.as_deref().unwrap_or("snapshot");
+    let request = opts.hdr_request(name);
+    let color = ConnectorPlan::new(request, Some(&mut caps), &props, &formats, &opts.overrides);
+    color.print();
     super::rotation::print(
         name,
         super::rotation::configured(opts, name),

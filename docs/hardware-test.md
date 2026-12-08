@@ -29,6 +29,7 @@ From the other VT or SSH, run `loginctl terminate-session ID` and choose Plasma.
 
 ## HDR scanout (unverified on hardware)
 
+- KMS enables HDR automatically for PQ-capable displays; `hdr = no` or `--hdr off` disables it. The log line `HDR on:` (or the `HDR requested but SDR fallback` / `HDR not used (auto)` reason) names the committed values.
 - Dry-run `--hdr on` and inspect XR30, connector IDs, PQ bytes and restore values. Missing PQ/type-1 support, properties or XR30 selects SDR. MaxCLL and MaxFALL are zero.
 - Live: check HDR in panel, paper white, clipping and near-black steps in `wm-calibrate`, and VRR during fullscreen redraw. Switch VTs and exit. Confirm restoration of the previous mode. A rejected HDR modeset logs its reason and retries SDR.
 

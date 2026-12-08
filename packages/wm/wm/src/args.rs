@@ -124,11 +124,13 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--mode" => kms_options.mode = Some(v),
             "--vrr" => kms_options.vrr = Some(v),
             "--hdr" => {
-                kms_options.hdr = match v.as_str() {
+                let on = match v.as_str() {
                     "on" => true,
                     "off" => false,
                     _ => return Err("expected --hdr off|on".into()),
-                }
+                };
+                kms_options.hdr = on;
+                kms_options.hdr_flag = Some(on);
             }
             "--xwayland-keys" => xkeys = v.parse()?,
             "--xwayland" => xmode = v.parse()?,
