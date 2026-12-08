@@ -14,8 +14,8 @@ Expected behavior and configuration for Stilra components.
 - Move: swap with that neighbor, focus follows the window.
 - Fullscreen: Mod+F and xdg_toplevel fullscreen requests share per-window state. Fullscreen covers the single output without borders and configures the client with the output size and `fullscreen` state. Leaving fullscreen restores tiled or floating geometry. Directional focus and swap do nothing while fullscreen.
 - Ten workspaces, one visible per output. Keys 1-9 -> 1-9, key 0 -> 10. Discrete switches show the destination immediately at its layout positions. Send does not follow.
-- Shift+Tab opens a centered overview with live, aspect-fit previews of workspaces with windows in their layouts. Cards keep their workspace numbers and update as windows arrive, leave or move. Tab selects the next occupied workspace in number order, wrapping to the first, and shows it behind the overview. If the selected workspace loses its last window, it stays active until the next selection. With every workspace empty, Shift+Tab leaves the desktop as it is. An open overview closes when the last window leaves. The complete desktop, including the panel, blurs while the overview opens and clears as it closes. Release Shift or click a card to switch. Escape returns to the workspace where the overview opened. During a window move, Tab carries the held window to the next numbered workspace, including an empty one, and cards ignore clicks until button release.
-- Shift+Tab is active when an existing config omits the shortcut. An explicit `Shift+Tab` binding or `Shift+Tab = none` takes precedence.
+- Mod+W opens a centered overview with live, aspect-fit previews of workspaces with windows in their layouts. Cards keep their workspace numbers and update as windows arrive, leave or move. With Mod held, Tab or W selects the next occupied workspace in number order, wrapping to the first, and shows it behind the overview. If the selected workspace loses its last window, it stays active until the next selection. With every workspace empty, Mod+W leaves the desktop as it is. An open overview closes when the last window leaves. The complete desktop, including the panel, blurs while the overview opens and clears as it closes. Release Mod, or the modifiers of a custom opener, or click a card to switch. Escape returns to the workspace where the overview opened. During a window move, Shift+Tab or Mod+Shift+Tab carries the held window to the next numbered workspace, including an empty one, and cards ignore clicks until button release.
+- Mod+W is active when an existing config omits the shortcut. An explicit `Mod+W` binding or `Mod+W = none` takes precedence. Shift+Tab has no default binding and reaches the focused app or panel popover; `Shift+Tab = workspace overview` restores it as the opener.
 - Launcher is external and needs `zwlr_layer_shell_v1` (keyboard-interactive overlay), which wm implements. A positive exclusive zone reserves its size plus the margin on its anchored edge.
 
 ## Config
@@ -79,7 +79,7 @@ Top level:
 - Automatic layout selection follows the output when a workspace is shown there and when its logical size changes. Cycling layouts selects a layout for the workspace until it is removed from the config.
 
 `keybinds`:
-- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `close`, `exit`, `share private|stop`, `screenshot region|output`, `none`.
+- `<combo> = <action>`. Actions: `terminal`, `launcher`, `spawn <command>`, `focus|move left|right|up|down`, `fullscreen`, `float`, `layout next|prev`, `keyboard-layout next`, `panel clock|status`, `workspace|send 1..10`, `workspace overview`, `close`, `exit`, `share private|stop`, `screenshot region|output`, `none`.
 - `spawn <command>`: runs the rest of the line as a command with flags, quoted like `start`; no shell. The program is looked up in `PATH` at config load; missing: notice as for `terminal`. Each press starts a new process.
 - Combo: modifiers `Mod`, `Super`, `Alt`, `Ctrl`, `Shift` joined by `+`, then a US key name (including `Print`, `volume-up`, `volume-down`, `mute`, `mic-mute`, `brightness-up`, `brightness-down` or their XF86 names) or `code<N>` (evdev). `Mod` follows `--mod`.
 
@@ -147,7 +147,7 @@ Tooling:
 | Mod+Left button drag | float and move window |
 | Mod+Right button drag | float and resize window |
 | Mod+Tab, Mod+Shift+Tab | next, previous layout on the current workspace |
-| Shift+Tab | open the workspace overview and select the next workspace |
+| Mod+W | open the workspace overview and select the next workspace |
 | Alt+Tab | focus the next window on the current workspace, including minimized windows, when Mod is Super |
 | Mod+1..9, Mod+0 | switch to workspace 1..9, 10 |
 | Mod+Shift+1..9, Mod+Shift+0 | send window to workspace 1..9, 10 |

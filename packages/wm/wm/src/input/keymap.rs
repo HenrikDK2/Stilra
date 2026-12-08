@@ -43,14 +43,14 @@ impl State {
             return;
         }
 
-        let shift_released = self.mods[0] & SHIFT != 0 && mods[0] & SHIFT == 0;
+        let before = self.mods[0];
         self.mods = mods;
         self.update_dnd_modifiers();
         self.update_tile_preview_key();
         self.send_modifiers();
 
-        if shift_released && !self.session_lock.locked() {
-            self.finish_overview(false);
+        if !self.session_lock.locked() {
+            self.overview_modifiers(before, mods[0]);
         }
     }
 

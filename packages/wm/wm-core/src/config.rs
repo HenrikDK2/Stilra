@@ -209,6 +209,7 @@ fn action(args: &[&str]) -> Option<Action> {
         ["profile-dump"] => Action::ProfileDump,
         ["close"] => Action::Close,
         ["window", "next"] => Action::NextWindow,
+        ["workspace", "overview"] => Action::WorkspaceOverview,
         ["share", "private"] => Action::SharePrivate,
         ["share", "stop"] => Action::ShareStop,
         ["layout", dir @ ("next" | "prev")] => Action::CycleLayout {

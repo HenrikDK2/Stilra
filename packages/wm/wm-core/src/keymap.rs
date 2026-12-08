@@ -48,6 +48,7 @@ pub const KEY_TAB: u32 = 15;
 const KEY_E: u32 = 18;
 const KEY_P: u32 = 25;
 const KEY_T: u32 = 20;
+pub const KEY_W: u32 = 17;
 pub(crate) const KEY_ENTER: u32 = 28;
 const KEY_S: u32 = 31;
 const KEY_D: u32 = 32;
@@ -73,10 +74,6 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
 
     if modifiers == ALT && key == KEY_F4 {
         return Some(Close);
-    }
-
-    if modifiers == SHIFT && key == KEY_TAB {
-        return Some(WorkspaceOverview);
     }
 
     if binding_mod != ALT && modifiers == ALT && key == KEY_TAB {
@@ -131,6 +128,7 @@ pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
         (false, KEY_S) => Some(PanelStatus),
         (false, KEY_SPACE) => Some(Launcher),
         (true, KEY_SPACE) => Some(NextKeyboardLayout),
+        (false, KEY_W) => Some(WorkspaceOverview),
         (false, KEY_T) => Some(Float),
         (false, KEY_F) => Some(Fullscreen),
         (false, KEY_D) => Some(Close),

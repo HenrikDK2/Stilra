@@ -53,8 +53,9 @@ def tab(send):
 
 def open_from(send):
     send("move 120 275")
-    send("key 42 down")
-    tab(send)
+    send("key 125 down")
+    send("key 17 down")
+    send("key 17 up")
 
 
 def install_wallpaper(config):
@@ -65,7 +66,7 @@ def install_wallpaper(config):
 
 
 def existing_config(config):
-    config = re.sub(r"(?im)^[ \t]*Shift\+Tab[ \t]*=[^\n]*\n", "", config)
+    config = re.sub(r"(?im)^[ \t]*(?:Mod|Super)\+W[ \t]*=[^\n]*\n", "", config)
 
     if not re.search(r"(?m)^keybinds\s*\{", config):
         config += "\nkeybinds {\n Mod+Shift+Tab = layout prev\n}\n"
@@ -74,7 +75,7 @@ def existing_config(config):
 
 
 def empty_workspace_overview(desktop):
-    desktop.step("keep the empty desktop and rail responsive with Shift+Tab held")
+    desktop.step("keep the empty desktop and rail responsive with Super+W held")
     active = (245, 165, 36)
 
     with deadline("the numbered shortcut did not select empty workspace 8"):
@@ -96,7 +97,7 @@ def empty_workspace_overview(desktop):
                 lambda frame: frame.pixel(26, 28) == active, trigger=switch_from_rail
             )
 
-        send("key 42 up")
+        send("key 125 up")
         send("button left down")
         send("button left up")
 
@@ -144,7 +145,7 @@ def changing_workspaces(desktop, stack, gtk, target, neutral):
             desktop,
             "release did not focus the window on workspace 10",
             lambda box: box == target,
-            trigger=lambda: send("key 42 up"),
+            trigger=lambda: send("key 125 up"),
         )
 
 
@@ -213,7 +214,7 @@ def carry_workspace_move(desktop):
 
 
 def workspace_overview(desktop):
-    desktop.step("open Shift+Tab with an existing config that omits the shortcut")
+    desktop.step("open Super+W with an existing config that omits the shortcut")
     desktop.step("show real wallpaper, panel and three occupied workspace scenes")
 
     with config_edit(desktop, existing_config), ExitStack() as stack:
@@ -283,7 +284,7 @@ def workspace_overview(desktop):
             def cancel():
                 send("key 1 down")
                 send("key 1 up")
-                send("key 42 up")
+                send("key 125 up")
 
             with deadline("Escape did not restore both sharp windows and the sharp panel"):
                 desktop.until_frame(
@@ -296,12 +297,12 @@ def workspace_overview(desktop):
                     trigger=cancel,
                 )
 
-            desktop.step("release Shift during the opening fade and clear the whole desktop")
+            desktop.step("release Super during the opening fade and clear the whole desktop")
 
             focus_x, focus_y = card(2)
             focus_point = (focus_x + 240, focus_y)
 
-            with deadline("Shift+Tab showed no intermediate opening frame"):
+            with deadline("Super+W showed no intermediate opening frame"):
                 desktop.until_frame(
                     lambda frame: (
                         frame.pixel(*focus_point) != sharp.pixel(*focus_point)
@@ -319,8 +320,8 @@ def workspace_overview(desktop):
                     and focused_bounds(frame) == target
                 )
 
-            with deadline("Shift release did not restore both sharp GTK and panel pixels"):
-                desktop.until_frame(sharp_gtk, trigger=lambda: send("key 42 up"))
+            with deadline("Super release did not restore both sharp GTK and panel pixels"):
+                desktop.until_frame(sharp_gtk, trigger=lambda: send("key 125 up"))
 
             desktop.step("hover, press, leave and click overview cards")
 
@@ -372,6 +373,6 @@ def workspace_overview(desktop):
                     trigger=click,
                 )
 
-            send("key 42 up")
+            send("key 125 up")
 
         changing_workspaces(desktop, stack, gtk, target, neutral)

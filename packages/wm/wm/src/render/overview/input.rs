@@ -4,13 +4,13 @@ use crate::state::State;
 use stilra_sys::time::monotonic_ns;
 use wm_core::{
     focus::WORKSPACES,
-    keymap::{KEY_TAB, SHIFT, SUPER},
+    keymap::{KEY_TAB, KEY_W, SHIFT, SUPER},
 };
 
 const LEFT: u32 = 272;
 const ESCAPE: u32 = 1;
-const LEFT_SHIFT: u32 = 42;
-const RIGHT_SHIFT: u32 = 54;
+/// Shift, Ctrl, Alt and Super keys pass through so held modifiers stay tracked.
+const MODIFIER_KEYS: [u32; 8] = [42, 54, 29, 97, 56, 100, 125, 126];
 const POINTING_HAND: u32 = 4;
 
 impl State {
@@ -23,15 +23,15 @@ impl State {
             if down && key == ESCAPE {
                 self.finish_overview(true);
                 return true;
-            } else if down && key == KEY_TAB {
+            } else if down && matches!(key, KEY_TAB | KEY_W) {
                 self.cycle_overview();
                 return true;
-            } else if down && !matches!(key, LEFT_SHIFT | RIGHT_SHIFT) {
+            } else if down && !MODIFIER_KEYS.contains(&key) {
                 return true;
             }
         } else if down
             && key == KEY_TAB
-            && self.mods[0] == (SHIFT | SUPER)
+            && (self.mods[0] == SHIFT || self.mods[0] == SHIFT | SUPER)
             && self.holding_window_move()
             && !self.shortcuts_inhibited()
         {
@@ -40,6 +40,23 @@ impl State {
         }
 
         false
+    }
+
+    /// Switches to the selection once a modifier held at opening is released.
+    pub(crate) fn overview_modifiers(&mut self, before: u32, after: u32) {
+        let Some(hold) = self
+            .anim
+            .overview
+            .session
+            .as_ref()
+            .map(|session| session.hold)
+        else {
+            return;
+        };
+
+        if hold != 0 && before & hold == hold && after & hold != hold {
+            self.finish_overview(false);
+        }
     }
 
     pub(crate) fn cycle_overview(&mut self) {
@@ -78,6 +95,7 @@ impl State {
             overview.session = Some(Session {
                 origin: current,
                 enabled,
+                hold: self.mods[0],
             });
             overview.enabled = enabled;
             overview.selection = [Fade::default(); WORKSPACES];

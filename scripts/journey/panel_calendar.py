@@ -9,6 +9,7 @@ from files_cases import click
 from panel_sections import PANEL_SCALE, check_button_feedback
 from pointer_feedback import assert_cursor
 from visuals import assert_frost, config_edit, deadline, first_map, frost_backdrop
+from captures import capture
 
 
 CALENDAR = (92, 692, 385, 388)
@@ -19,6 +20,37 @@ WEEKS = (111, 875, 22, 185)
 
 def different(frame, baseline, point, threshold=25):
     return max(abs(a - b) for a, b in zip(frame.pixel(*point), baseline.pixel(*point))) > threshold
+
+
+def focus_color(crop):
+    """The most saturated warm pixel of a crop: its accent focus ring."""
+    pixels = (crop.pixel(x, y) for y in range(crop.height) for x in range(crop.width))
+    return max(pixels, key=lambda pixel: pixel[0] - pixel[2])
+
+
+def ring_pixels(crop, ring, tolerance=24):
+    return sum(
+        max(abs(a - b) for a, b in zip(crop.pixel(x, y), ring)) <= tolerance
+        for y in range(crop.height)
+        for x in range(crop.width)
+    )
+
+
+def same_glyphs(crop, reference, tolerance=24):
+    """Whether every bright text pixel of `reference` appears in `crop`."""
+    glyphs = [
+        (x, y)
+        for y in range(reference.height)
+        for x in range(reference.width)
+        if min(reference.pixel(x, y)[:3]) > 200
+    ]
+    assert len(glyphs) > 20, "reference crop has no title glyphs"
+
+    return all(
+        max(abs(a - b) for a, b in zip(crop.pixel(x, y)[:3], reference.pixel(x, y)[:3]))
+        <= tolerance
+        for x, y in glyphs
+    )
 
 
 def calendar_feedback(desktop, frame):
@@ -62,13 +94,26 @@ def calendar_feedback(desktop, frame):
     desktop.pointer("move 94 697", "scroll down")
     desktop.key("Tab")
     previous_button = (388, nav_y - 15, 34, 30)
-    desktop.region(
+    focused = desktop.region(
         previous_button, lambda crop: crop.max_difference(frame.crop(*previous_button)) > 15
     )
+    ring = focus_color(focused)
     desktop.golden(TITLE, original, tolerance=3)
-    desktop.key("Shift+Tab")
     last_day = (414, 1034, 45, 28)
-    desktop.region(last_day, lambda crop: crop.max_difference(frame.crop(*last_day)) > 15)
+    assert ring_pixels(frame.crop(*last_day), ring) == 0, "last day was focused before Shift+Tab"
+
+    # Shift+Tab wraps from the first control to the last visible day, whose
+    # focus ring replaces the button ring in the same frame.
+    with deadline("Shift+Tab did not move the focus ring to the last day"):
+        desktop.until_frame(
+            lambda shot: (
+                ring_pixels(shot.crop(*last_day), ring) >= 40
+                and ring_pixels(shot.crop(*previous_button), ring) == 0
+            ),
+            trigger=lambda: desktop.key("Shift+Tab"),
+        )
+
+    capture(desktop, "shift-tab-last-day")
 
     for _ in range(3):
         title = desktop.until_frame(lambda _: True).crop(*TITLE)
@@ -118,6 +163,8 @@ def calendar_surface(desktop):
         )
         click(desktop, 605, 820)
         desktop.golden(CALENDAR, closed, tolerance=3)
+
+    return frame.crop(*TITLE)
 
 
 def calendar_motion(desktop):
@@ -210,7 +257,7 @@ def reduced_motion(desktop):
         )
 
 
-def calendar_focus(desktop):
+def calendar_focus(desktop, title):
     desktop.step("return keyboard input from Calendar to the focused terminal")
     command = [
         "foot",
@@ -226,10 +273,17 @@ def calendar_focus(desktop):
         desktop.mapped(rb'app_id=Some\("calendar-focus"\)')
         click(desktop, 700, 500)
         before = desktop.until_frame(lambda _: True)
-        desktop.until_frame(
-            lambda frame: different(frame, before, (455, CLOCK[1])),
-            trigger=lambda: desktop.key("Super+n"),
-        )
+        assert not same_glyphs(before.crop(*TITLE), title), "Calendar was open before Super+N"
+
+        # Frost tints with the terminal behind it, so compare only the opaque
+        # month title glyphs with those painted over the striped wallpaper.
+        with deadline("Super+N did not open Calendar over the focused terminal"):
+            desktop.until_frame(
+                lambda frame: same_glyphs(frame.crop(*TITLE), title),
+                trigger=lambda: desktop.key("Super+n"),
+            )
+
+        capture(desktop, "calendar-over-terminal")
         desktop.key("Escape")
         desktop.golden(CALENDAR, before.crop(*CALENDAR), tolerance=3)
         desktop.text("calendar-focus")
@@ -238,6 +292,5 @@ def calendar_focus(desktop):
 
 
 def exercise(desktop):
-    calendar_surface(desktop)
-    calendar_focus(desktop)
+    calendar_focus(desktop, calendar_surface(desktop))
     animated_calendar(desktop)

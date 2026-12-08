@@ -8,7 +8,7 @@ from files_drag_trash import click
 from files_feedback import assert_cursor, cursor_capture, hover_and_cancel
 from files_fixture import fixture_png
 from shell_cases import changed
-from visuals import config_edit, deadline
+from visuals import deadline
 
 
 @contextmanager
@@ -125,12 +125,10 @@ def files_picker(desktop):
         desktop.key("Up", "Return")
         painted(3)
 
-        # Give the picker the reverse focus shortcut normally used by the desktop overview.
-        with config_edit(desktop, lambda config: config + "\nkeybinds {\n Shift+Tab = none\n}\n"):
-            desktop.key("Shift+Tab", "Home", "Return")
+        desktop.key("Shift+Tab", "Home", "Return")
 
-            with deadline("the empty folder did not open from the filtered list"):
-                listed(empty, 0)
+        with deadline("the empty folder did not open from the filtered list"):
+            listed(empty, 0)
 
         desktop.key("Alt+Up")
         listed(folder, 3)

@@ -59,6 +59,8 @@ impl Fade {
 struct Session {
     origin: usize,
     enabled: bool,
+    /// Modifiers held when the overview opened; releasing one of them switches.
+    hold: u32,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
