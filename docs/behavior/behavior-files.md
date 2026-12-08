@@ -1,0 +1,118 @@
+# Files
+
+See [worker lanes](../decisions/0005-files-worker-lanes.md).
+
+## Launch and picker
+- `Mod+E`, dock or `files [--config FILE] [path]`. Use `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later invocations to the owner; exit after last window. Without D-Bus, run independently.
+- Native and portal pickers reuse folder navigation, views and thumbnails. Support single/multiple files, folders, filters and save filename; return no selection on cancel. Confirm replacing existing save targets; caller writes the file. Portal handles document access.
+
+## Configuration and custom actions
+Read shared `files`, theme, font and terminal settings; reload without restart. Invalid component settings warn and retain defaults.
+
+```
+files {
+    view             = list      # list | grid
+    sort             = name      # name | size | modified | type; " desc" reverses
+    # details-widths = 320 72 96 48 # Name Size Modified Type, logical pixels; omitted uses automatic widths
+    # sidebar-width  = 240        # logical pixels, 160 to 480; omitted uses 240
+    # double-click   = 500        # milliseconds, 200 to 2000; omitted uses GTK gtk-double-click-time, else 500
+    folders-first    = yes
+    hidden           = no
+    list-size        = 42        # Details zoom: 34 | 38 | 42 | 52
+    grid-size        = 192       # Grid zoom: 96 | 144 | 192 | 224
+    single-click     = no
+    thumbnails       = local     # local | all | none
+    thumbnail-max    = 64MB      # larger files keep the type glyph
+    thumbnail-pixels = 50MP
+    thumbnail-cache  = 256MB     # disk cache cap, LRU
+    terminal         = inherit   # inherit: wm terminal resolution; or a command line
+    editor           = auto      # auto: installed TextEditor entries; or one desktop file ID such as code.desktop
+    extract-here     = smart     # smart | flat
+    compress-format  = zip       # zip | tar.gz | tar.xz | tar; successful choice written back
+    compress-level {             # unset: bsdtar defaults; no dialog control
+        zip  = 6                 # 0..9
+        gzip = 6                 # 1..9
+        xz   = 6                 # 0..9
+    }
+    archiver         = bsdtar    # libarchive bsdtar: command name or path
+    bookmarks        = gtk       # gtk: $XDG_CONFIG_HOME/gtk-3.0/bookmarks | own: $XDG_STATE_HOME/wm/files-bookmarks
+    translucent      = no
+    devices {
+        hide           = /boot /efi   # mount points or labels
+        show-unmounted = yes          # needs UDisks2
+    }
+    keys {
+        Ctrl+Alt+T = terminal
+        Ctrl+D     = none             # remove a default binding
+    }
+    action open-code {             # custom menu action, listed by its ID in `menu`
+        label   = Open in Code
+        command = code --goto %f     # argv, no shell; %f path, %d folder, %n bare name (use -- before it), %% literal
+    }
+    menu {                           # optional; a list shows only these actions, in this order
+        file       = open open-with edit open-code cut copy rename trash delete properties compress
+        folder     = open terminal cut copy paste rename trash delete bookmark edit properties compress
+        background = new-folder new-file paste terminal bookmark new-window hidden sort   # `none` hides every entry
+    }
+}
+```
+
+- Menus use built-in/custom action IDs; skip inapplicable entries, diagnose invalid IDs. Run custom argv in item folder. `editor = auto` discovers TextEditor entries, preferring text MIME default; explicit ID selects directly.
+
+## Views and persistence
+- Ctrl+1/2 or header toggles Details/Grid. Sort by configured column and direction; support back/forward history. Preserve view, sorting, hidden state and zoom across restarts. External hidden-file reveal stays local to the window.
+- Show dates in local time; today uses `Today HH:MM`. Headers and cells share alignment; use tabular sizes and dates.
+
+## Selection and view geometry
+- Use shared selection/hover/press feedback and consistent spacing. Grid wraps captions to two lines; Details highlights full rows.
+- Blank-space drag selects intersected items; Shift adds, Ctrl toggles. Release keeps selection, Escape/focus loss restores it. Drag selected items to transfer them.
+- Measure recursive logical folder sizes async, visible first; never follow symlinks or other filesystems. Pending/failed sizes blank. Show listings immediately; preserve order until explicit resort. Reuse valid sizes, cancel stale work, retain old view until reload ready.
+
+## Creation and resizing
+- New folder (Ctrl+Shift+N) and New file use inline naming. Create exclusively; never overwrite. Escape cancels. Undo new file only while empty.
+- Resize sidebar (160–480 logical px) and Details columns live; preserve sort order and preferred widths across narrow layouts and restarts. Picker shares these controls. Keep device capacity readable.
+
+## Pointer activation and zoom
+- Double-click uses compositor timestamps, configured interval or GTK default (500 ms fallback). Support single-click configuration and title-area maximize.
+- Ctrl+scroll, Ctrl+=/-, Ctrl+0 adjust/reset view-specific zoom. Reuse previews while new sizes load; persist zoom independently for each view.
+
+## Navigation and devices
+- Breadcrumbs retain current name and collapse middle segments as needed. Ctrl+L edits path; Tab completes directories; Enter opens. Expand `~`, `~user` and supported HOME/XDG variables without shell execution; unknown expressions stay literal.
+- List root and eligible mounted devices, excluding boot/EFI, loops and subtree bind mounts. Respect device visibility settings.
+- Places, Bookmarks and Devices are collapsible. Ctrl+D, context menu and folder drag create bookmarks.
+
+## Trash and drag operations
+- Count supported Trash directories across mounted volumes. Empty and permanent deletion require one confirmation (Cancel focused first); show progress and errors, refresh count, remove matching trash records. Broken metadata must not prevent payload deletion.
+- Transfer `text/uri-list` with drag artwork, count and action feedback. Outline accepting targets, hover folders to open and edges to scroll. Default move within volume, copy across volumes or from another client; Ctrl copies, Shift moves, Ctrl+Shift links within Files.
+
+## Properties and permissions
+- Alt+Enter opens one transient Properties dialog. Rename via name/F2; preserve extension selection, cancel with Escape. Show type, location, preview, timestamps, link target, logical/allocated sizes and cancellable recursive counts. Open containing folder without closing Properties.
+- Change default app through MIME associations. Show searchable owner/group choices, mixed permission bits and explicit Apply; use polkit if needed. Support recursive edits and report errors.
+- Show available media metadata and SHA-256/MD5 for regular files. Storage shows filesystem, mount, device and capacity. Hide irrelevant tabs.
+
+## Application launching and menus
+- Open MIME default, then parent MIME defaults (most specific first); otherwise chooser or supported archive extraction. Open With lists exact-type associations first and supports setting default.
+- Launch executable/AppImage from its folder, granting owner execute permission to non-executable AppImages. Pass activation token when available; apps survive Files exit. Report launch errors.
+- Shared menus support delayed submenu hover, pointer-aim tolerance, keyboard navigation and Escape/Left dismissal. Pointer-opened menus start without selected row.
+
+## AppImage artwork
+- Read embedded type 2 SquashFS artwork without executing the app. Respect thumbnail limits/cache; use generic executable icon when unavailable.
+
+## Trace events
+`WM_FILES_TRACE=1` emits one event per stderr line.
+
+| Line | When |
+| --- | --- |
+| `files-ready` | first frame presented |
+| `files-trash label=Trash (<count>)` | sidebar places updated |
+| `files-listed n=<entries>` | listing of the shown folder complete |
+| `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
+| `files-op-done kind=<copy\|move\|link\|trash\|empty-trash\|delete\|rename\|new-folder\|new-file\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
+| `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
+| `files-compress-dialog` | archive name and format dialog opened |
+| `files-menu-ready width=<w> height=<h> child=<bool> open=<label>` | context popup configured; `open` is the default-application row label, empty when none |
+| `files-free mount=<path> free=<bytes>` | statvfs result applied |
+| `files-thumbnail hit=<0\|1> ns=<duration>` | tile result applied, with elapsed loader time |
+| `files-thumbnails-filled ns=<duration>` | visible thumbnail work complete and last damaged frame presented |
+| `files-thumbnails-flushed` | loader finished the cache flush |
+| `files-idle timers=<armed>` | main loop blocks |

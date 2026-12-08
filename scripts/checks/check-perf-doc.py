@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-PERFORMANCE_DOC = "docs/coding-guidance.md"
+PERFORMANCE_DOC = "docs/architecture/coding-guidance.md"
 MAX_WORDS = 900
 MAX_BULLET_CHARS = 200
 EVIDENCE_DESTINATION = "Put numbers in the commit message or docs/benchmarks."

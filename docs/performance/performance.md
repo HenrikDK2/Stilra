@@ -1,0 +1,33 @@
+# Performance
+
+- [Scenarios](../benchmarks/README.md); [research](../research/performance-rationale.md) is lookup only.
+- Optimize latency, cadence, throughput, memory and energy; preserve behavior, security and quality. Never hide load with arbitrary sleeps, delayed input, skipped checks or dropped required work.
+
+### Architecture
+
+- Own authoritative state once; update derived state incrementally when inputs change.
+- Schedule from presentation feedback; park between events/deadlines and disarm completed timers. No idle redraws or wakeups without pending work.
+- Keep input/render paths nonblocking. Bound queued/running work and payload bytes; handle overload without blocking input. Cancel obsolete work safely; check input generations before applying results. Preserve event order, protocol semantics and client progress.
+
+### Rendering
+
+- Skip invisible/unchanged painting, not required commits, captures, callbacks or buffer releases. Coalesce only replaceable updates.
+- Separate scene and target damage; track old/new bounds, effect dependencies and target-buffer history. Use committed surface/buffer transforms; repaint fully when validity is unknown or cheaper.
+- Keep data resident; use supported acceleration/direct presentation with fallback. Replace broad waits only with correct completion tracking; never remove required synchronization.
+- Batch compatible operations and reuse valid intermediates without delaying presentation.
+
+### Resources
+
+- Define owners, complete cache keys, invalidation, bounds and eviction before adding caches/pools; release obsolete resources after final use. Balance reuse/recreation cost against memory pressure.
+- If allocation/copying is hot, reuse bounded buffers and improve data locality. Avoid oversized preallocation or repeated shrink/regrow; distinguish retained capacity from leaks.
+
+### Measurement
+
+- Repeat isolated, pinned baseline/candidate runs with equivalent optimized builds, renderer, workload, settings and instrumentation; report variance.
+- Test affected scenarios: sustained idle, focus changes, window movement, and cold/warm/sustained workloads. Measure relevant CPU, memory including PSS, GPU, wakeups, frame misses and p50/p99 input-to-presentation latency; label unavailable metrics and proxies.
+- Use consistent clocks and actual presentation feedback; CPU submission time is not GPU completion. Account for profiler overhead. Software-rendered results do not prove physical-GPU gains.
+
+### Workflow
+
+- Identify the dominant measured cost and state a testable hypothesis before editing. Remove redundant work and improve algorithms/data layout before specialization or parallelism; reuse existing mechanisms.
+- Make attributable changes; test correctness, transitions and fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions and conditions.

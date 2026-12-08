@@ -61,6 +61,16 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/worker-stop-guard.py\""
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "compact",
