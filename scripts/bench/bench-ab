@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare release compositors in alternating, private headless runs."""
+"""Compare compositors in alternating, private headless runs."""
 
 import argparse
 from contextlib import ExitStack, redirect_stdout
@@ -18,6 +18,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_paths import BENCH_PROFILE, PROFILE_ARGS
 
 import bench_renderer
 import bench_session as bench
@@ -68,7 +69,7 @@ def build_revision(rev, directory, stack):
             "cargo",
             "build",
             "--locked",
-            "--release",
+            *PROFILE_ARGS,
             "--target-dir",
             target,
             "-p",
@@ -80,7 +81,7 @@ def build_revision(rev, directory, stack):
         check=True,
     )
 
-    return target / "release/wm"
+    return target / BENCH_PROFILE / "wm"
 
 
 def executable(path):
@@ -135,11 +136,11 @@ def build_shared_helpers(args):
         cwd=ROOT,
         text=True,
     )
-    release_dir = Path(json.loads(metadata)["target_directory"]) / "release"
+    release_dir = Path(json.loads(metadata)["target_directory"]) / BENCH_PROFILE
 
     if build_helper:
         sp.run(
-            ["cargo", "build", "--locked", "--release", "-p", "wm-bench", "-p", "wm-wallpaper"],
+            ["cargo", "build", "--locked", *PROFILE_ARGS, "-p", "wm-bench", "-p", "wm-wallpaper"],
             cwd=ROOT,
             check=True,
         )
@@ -147,7 +148,7 @@ def build_shared_helpers(args):
 
     if build_pq:
         sp.run(
-            ["cargo", "build", "--locked", "--release", "-p", "wm", "--example", "flow-client"],
+            ["cargo", "build", "--locked", *PROFILE_ARGS, "-p", "wm", "--example", "flow-client"],
             cwd=ROOT,
             check=True,
         )

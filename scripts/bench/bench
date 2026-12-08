@@ -11,6 +11,7 @@ import tempfile
 
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_paths import BENCH_PROFILE, PROFILE_ARGS
 from bench_build import build_snapshot, cargo_target_directory, snapshot_argument
 from bench_deadline import claim_timed
 from bench_report import report, write_report
@@ -21,7 +22,7 @@ SCRIPTS = Path(__file__).parent
 
 
 def run_output_color():
-    """Run the pool cost test, then the output color script on fresh release builds."""
+    """Run the pool cost test, then the output color script on fresh builds of the bench profile."""
     print("| Kernel | Rows | Threads | p50 ms | p99 ms | CPU ms/frame |", flush=True)
     clock_ticks = str(os.sysconf("SC_CLK_TCK"))
     sp.run(
@@ -29,7 +30,7 @@ def run_output_color():
             "cargo",
             "test",
             "--locked",
-            "--release",
+            *PROFILE_ARGS,
             "-p",
             "stilra-color",
             "--test",
@@ -42,9 +43,9 @@ def run_output_color():
         check=True,
         env=dict(os.environ, WM_BENCH_CLK_TCK=clock_ticks),
     )
-    sp.run(["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"], check=True)
+    sp.run(["cargo", "build", "--locked", *PROFILE_ARGS, "-p", "wm", "-p", "wm-bench"], check=True)
     script = SCRIPTS / "bench-output-color"
-    os.execv(script, [str(script), str(cargo_target_directory() / "release")])
+    os.execv(script, [str(script), str(cargo_target_directory() / BENCH_PROFILE)])
 
 
 def run_effects():
@@ -54,7 +55,7 @@ def run_effects():
             "cargo",
             "build",
             "--locked",
-            "--release",
+            *PROFILE_ARGS,
             "-p",
             "wm",
             "-p",
@@ -65,15 +66,15 @@ def run_effects():
         check=True,
     )
     script = SCRIPTS / "bench-effects"
-    os.execv(script, ["bench-effects", str(cargo_target_directory() / "release")])
+    os.execv(script, ["bench-effects", str(cargo_target_directory() / BENCH_PROFILE)])
 
 
 def run_capture():
     """Build the capture benchmark binaries and replace this process with bench-capture."""
-    build = ["cargo", "build", "--locked", "--release", "-p", "wm", "-p", "wm-bench"]
+    build = ["cargo", "build", "--locked", *PROFILE_ARGS, "-p", "wm", "-p", "wm-bench"]
     sp.run([*build, "--bins", "--example", "flow-client"], check=True)
     script = SCRIPTS / "bench-capture"
-    os.execv(script, ["bench-capture", str(cargo_target_directory() / "release")])
+    os.execv(script, ["bench-capture", str(cargo_target_directory() / BENCH_PROFILE)])
 
 
 def run_report(quick, release, competitors):

@@ -4,8 +4,13 @@ Import first in a bench entry script (`import bench_paths`), before any helper f
 `scripts/lib`, `scripts/fixtures` or `packages/wm/wm-bench/src`.
 """
 
+import os
 from pathlib import Path
 import sys
+
+# Cargo profile of iteration builds; STILRA_BENCH_PROFILE=release for final numbers.
+BENCH_PROFILE = os.environ.get("STILRA_BENCH_PROFILE") or "bench-fast"
+PROFILE_ARGS = ["--profile", BENCH_PROFILE]
 
 SCRIPTS = Path(__file__).resolve().parents[1]
 SEARCH_DIRECTORIES = (

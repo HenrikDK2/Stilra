@@ -115,7 +115,7 @@ def start(rest):
     with (root / "stderr").open("wb") as log:
         p = sp.Popen(
             [
-                target / "release/wm",
+                target / os.environ.get("STILRA_BENCH_PROFILE", "bench-fast") / "wm",
                 "--backend",
                 "headless",
                 *rest,

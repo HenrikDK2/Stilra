@@ -27,6 +27,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 import bench_paths
+from bench_paths import PROFILE_ARGS
 from bench_deadline import scenario_deadline
 from flow_session import BIN, HELPER, line, scratch, session
 from bench_capture_portal import CONTENT, WARMUP, portal_copies, portal_idle, share_compose
@@ -312,7 +313,7 @@ def portal_stream_cost():
             "cargo",
             "test",
             "--locked",
-            "--release",
+            *PROFILE_ARGS,
             "-p",
             "wm-portal",
             "--test",
