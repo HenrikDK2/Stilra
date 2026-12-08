@@ -66,6 +66,8 @@ impl State {
             .pending
             .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
+        self.leave_lazy_for_other_buffer(index, lease.is_some());
+
         if !self.begin_scaled_import(index) {
             return;
         }

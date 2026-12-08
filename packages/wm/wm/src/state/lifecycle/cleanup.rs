@@ -79,6 +79,7 @@ impl State {
                 s.hdr = None;
                 s.held = None;
                 s.pixels = PixelStorage::default();
+                s.lazy = false;
                 s.solid_rows = Vec::new();
                 s.popup = None;
                 s.ime_popup = None;

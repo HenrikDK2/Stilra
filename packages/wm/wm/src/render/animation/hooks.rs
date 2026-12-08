@@ -281,6 +281,7 @@ impl State {
             self.restore_frame_image();
         }
 
+        self.materialize_pixels(index);
         let surface = &mut self.surfaces[index];
         surface.materialize_scaled_pixels();
 

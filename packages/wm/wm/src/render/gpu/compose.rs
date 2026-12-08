@@ -99,6 +99,10 @@ impl Renderer {
             ));
         }
 
+        if result.is_ok() {
+            state.release_uploaded_pixels(self);
+        }
+
         if result.is_ok() && self.canvas.has_transient_uploads() {
             self.staging.submitted(&state.dma_poll)?;
         }
@@ -114,6 +118,8 @@ impl Renderer {
         job: u64,
     ) -> Result<(OwnedFd, usize)> {
         state.prepare_overview();
+
+        self.materialize_for_readers(state);
 
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
@@ -181,12 +187,14 @@ impl Renderer {
             });
             let bounds = Rect::new(0, 0, width, height);
 
-            let fresh = if native.is_some() {
-                uploads.linear_texture(surf.id, width as u32, height as u32, alpha)?
-            } else {
-                uploads.texture(surf.id, width as u32, height as u32, alpha)?
-            };
+            let size = (width as u32, height as u32);
+            let fresh = super::lazy::texture(&mut uploads, surf.id, size, alpha, native.is_some())?;
             let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
+
+            if surf.lazy {
+                super::lazy::upload_commits(&mut uploads, &mut self.damage, surf.id)?;
+                continue;
+            }
 
             if fresh || repaint {
                 let _upload = surfaces::upload(surf.id, true);

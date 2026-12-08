@@ -8,6 +8,7 @@ mod commit_damage;
 mod frame_callbacks;
 mod geometry;
 pub(crate) mod layers;
+mod lazy;
 mod lifecycle;
 pub use crate::output::outputs::Output;
 mod pass;
