@@ -160,6 +160,7 @@ scripts/bench/bench_suite.py
 scripts/bench/bench_startup.py
 scripts/bench/bench_startup_desktop.py
 scripts/fixtures/icc_fixture.py
+scripts/journey/keyring_mock.py
 scripts/journey/host.py
 scripts/journey/apps.py
 scripts/journey/break_check.py
@@ -298,5 +299,6 @@ scripts/journey/files_subtype_default.py
 scripts/journey/files_submenu.py
 scripts/journey/files_open.py
 scripts/journey/suite.py
-scripts/dev/cloud-shell
+scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
+scripts/hooks/worker-stop-guard.py

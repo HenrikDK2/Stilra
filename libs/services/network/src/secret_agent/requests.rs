@@ -107,6 +107,12 @@ impl SecretAgent {
                     return self.finish_get();
                 }
 
+                let stored = profile::identity_key(&get.setting)
+                    .zip(values.as_ref())
+                    .and_then(|(key, values)| values.get(key))
+                    .filter(|identity| !identity.is_empty() && get.identity.as_deref() == Some(""))
+                    .cloned();
+
                 if let Some(values) = values {
                     for (key, value) in values {
                         if !value.is_empty() && get.fields.accepts_storage(&get.setting, &key) {
@@ -115,18 +121,9 @@ impl SecretAgent {
                     }
                 }
 
-                if let Some(openvpn) = get.openvpn.take() {
-                    match openvpn.start(&job.uuid, &job.name, &get.hints, &get.values, get.flags) {
-                        Ok(dialog) => {
-                            self.dialog = Some(dialog);
-                            self.timer.set(KEYRING_TIMEOUT_NS)?;
-                        }
-                        Err(_) => {
-                            self.finish_error(NO_SECRETS, "Could not start OpenVPN auth dialog")?;
-                        }
-                    }
-                } else {
-                    self.finish_or_prompt()?;
+                match stored {
+                    Some(identity) => self.restore_identity(identity)?,
+                    None => self.after_storage()?,
                 }
             }
             Request::Change(_) if values.is_none() => {
@@ -139,6 +136,26 @@ impl SecretAgent {
         }
 
         Ok(())
+    }
+
+    /// Continue a read request once keyring values and the profile identity are settled.
+    pub(super) fn after_storage(&mut self) -> io::Result<()> {
+        let job = self.active.as_mut().unwrap();
+        let Request::Get(get) = &mut job.request else {
+            unreachable!();
+        };
+
+        let Some(openvpn) = get.openvpn.take() else {
+            return self.finish_or_prompt();
+        };
+
+        match openvpn.start(&job.uuid, &job.name, &get.hints, &get.values, get.flags) {
+            Ok(dialog) => {
+                self.dialog = Some(dialog);
+                self.timer.set(KEYRING_TIMEOUT_NS)
+            }
+            Err(_) => self.finish_error(NO_SECRETS, "Could not start OpenVPN auth dialog"),
+        }
     }
 
     fn finish_or_prompt(&mut self) -> io::Result<()> {
@@ -167,11 +184,22 @@ impl SecretAgent {
             unreachable!();
         };
 
-        let entries: Vec<_> = answers
+        let mut entries: Vec<_> = answers
             .iter()
             .filter(|(key, _)| remember && get.fields.persist(key))
             .map(|(key, value)| (get.setting.clone(), key.clone(), value.clone()))
             .collect();
+
+        // A profile regenerated at boot can lose its identity. Keep the identity
+        // beside the remembered secrets so the next request restores it.
+        if let Some((key, identity)) = profile::identity_key(&get.setting).zip(
+            get.identity
+                .as_deref()
+                .filter(|identity| !identity.is_empty()),
+        ) && !entries.is_empty()
+        {
+            entries.push((get.setting.clone(), key.into(), identity.into()));
+        }
 
         if entries.is_empty() {
             get.values.extend(answers);

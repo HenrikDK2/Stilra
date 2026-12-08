@@ -25,13 +25,13 @@ def main() -> None:
 
     # CLAUDE.md already reloads AGENTS.md after compaction, so only point at
     # the lead doc and list its sections instead of injecting both files.
-    lead = (repo_root() / "docs/lead.md").read_text(encoding="utf-8")
+    lead = (repo_root() / "docs/workflow/lead.md").read_text(encoding="utf-8")
     headings = [line.lstrip("# ") for line in lead.splitlines() if line.startswith("## ")]
 
     context = (
         "Resumed after compaction. AGENTS.md is current via CLAUDE.md. "
-        "The lead rereads docs/lead.md before the next dispatch, review or merge "
-        "(`just section docs/lead.md <heading>`): " + ", ".join(headings) + "."
+        "The lead rereads docs/workflow/lead.md before the next dispatch, review or merge "
+        "(`just section docs/workflow/lead.md <heading>`): " + ", ".join(headings) + "."
     )
 
     output = {"hookEventName": "SessionStart", "additionalContext": context}

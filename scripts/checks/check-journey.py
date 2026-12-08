@@ -34,7 +34,7 @@ def surfaces():
         if interface:
             yield "portal/" + interface.rsplit(".", 1)[1]
 
-    config = Path("docs/behavior.md").read_text().split("## Config\n")[1].split("\n## ")[0]
+    config = Path("docs/behavior/behavior.md").read_text().split("## Config\n")[1].split("\n## ")[0]
     config = config.split("Top level:")[1].split("\n\n`layout`:")[0]
 
     for block in re.findall(r"`([a-z][\w-]*)(?: [^`\n{]+)? \{", config):
@@ -66,7 +66,7 @@ def main():
 
     if sys.argv[1:2] == ["--list"]:
         hint = sys.argv[2] if len(sys.argv) > 2 else ""
-        rows = Path("docs/journey.md").read_text().splitlines()
+        rows = Path("docs/testing/journey.md").read_text().splitlines()
 
         for case in sorted(steps(include_guest=False)):
             matches = [
@@ -84,7 +84,7 @@ def main():
     errors = []
 
     for surface, step in re.findall(
-        r"^\| `([^`]+)` \| (.*?) \|$", Path("docs/journey.md").read_text(), re.M
+        r"^\| `([^`]+)` \| (.*?) \|$", Path("docs/testing/journey.md").read_text(), re.M
     ):
         if step not in known:
             errors.append(f"{surface}: unknown or missing step {step}")

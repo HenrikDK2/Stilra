@@ -1,0 +1,35 @@
+# Notifications
+
+`stilra-notify [--config FILE]` owns `org.freedesktop.Notifications`; panel subscribes to its history.
+
+```conf
+notifications {
+    backend = native
+    do-not-disturb = no
+    sound = yes
+    position = top-right
+    margin = 12
+    width = 320
+    visible-count = 3
+    timeout-ms = 5000
+    mute = "org.example.Chat"
+    exclude = "org.example.Telemetry"
+}
+```
+
+- Reload valid config in place; fit stack to output. Match case-sensitive desktop-entry identity or app name. Exclusion removes delivery/history; mute removes sound only. Notifications DND setting wins over legacy Panel setting.
+- Show app, title, body, artwork, actions and progress. Support default/labeled actions, keyboard navigation, dismiss, inline reply and Mark read. History retains eligible expired entries but disables expired actions; transient entries stay out, resident entries survive actions, zero timeout is sticky. Pause expiry during interaction.
+- Bell badge counts unhandled entries, not all history. Actions, reply and dismissal handle entries; expiry does not. Clear all removes history.
+- DND hides cards and silences all arrivals, including critical, while keeping eligible history. Lock/sharing suppress popups and sound. Disabling DND shows future arrivals.
+- Use local images/sounds and theme names; allow safe text markup only. Respect audio volume/mute; redraws, replacements and history actions do not replay sound.
+- `backend = native` or managed `mako` (path/PATH). Managed mode runs on private bus; Stilra owns public delivery, DND, sound and history. Disable mako public activation. `notifications = off` uses unmanaged daemon, without Stilra history/DND integration.
+
+# OSD
+- `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down` controls default devices; levels step 5%, volume-up unmutes. `osd layout <name>` shows layout. `osd caps [on|off]` reads or shows state. Indicators update in place and dismiss after 1.5 s.
+- Super+M/XF86AudioMicMute toggles default source; show confirmed state in a noninteractive centered tile. Rebind Super+M with `none` and `spawn osd mic-mute`.
+- `osd power`: Lock, Log out, Suspend, Restart, Power off. Confirm logout/restart/power off; Escape backs out. Delegate power/authentication to system services.
+
+# Image Viewer
+- Open supported images in Files-embedded viewer when associated and no explicit MIME default; standalone accepts path or single-file picker. Escape restores Files selection and scroll.
+- Browse supported neighbors in directory/view order: Next wraps, Previous stops at first, single image disables navigation.
+- Replace only after decode; no blank/resized stage. `image-viewer { transition = none|fade|slide }` (default slide, 220 ms) applies to both viewers and reloads for next image. Reverse when navigating back; discard obsolete decodes and coalesce rapid navigation. Reduced motion swaps immediately.
