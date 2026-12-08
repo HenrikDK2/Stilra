@@ -33,6 +33,7 @@ pub mod ini;
 mod launch;
 mod locale;
 mod mime;
+mod parents;
 pub mod scope;
 mod sessions;
 pub use sessions::wayland_sessions;
@@ -54,5 +55,6 @@ pub use launch::{
 
 pub use locale::Locale;
 pub use mime::MimeGlobs;
+pub use parents::MimeParents;
 mod pin;
 pub use pin::DroppedApp;

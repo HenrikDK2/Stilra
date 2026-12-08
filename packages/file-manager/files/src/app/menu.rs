@@ -55,7 +55,7 @@ pub(super) struct MenuData {
     pub kind: MenuKind,
     pub target: Option<PathBuf>,
     pub choices: Option<Arc<Choices>>,
-    default_label: String,
+    pub default_label: String,
     editor_label: String,
     paste: bool,
     removal: [MenuItem<'static>; 2],
