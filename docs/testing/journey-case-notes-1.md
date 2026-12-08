@@ -1,0 +1,12 @@
+# Case notes — part 1
+
+- `greeter-login`: import environment before graphical target; real portal/XWayland, private D-Bus, shortcut/autostart paths; clear X11 environment and stop target on logout.
+- `greeter-choices`: authentication, restart, session selection without portal/PipeWire; reduced-motion controls and cursor feedback.
+- `terminal`: Vulkan blur, completion, surface commit rates and memory ownership; avoid startup software canvas and retain no excess staging. Real shortcut IDs, timed/rolling/deep capture, build-ID rejection, automatic stall dumps/cooldown, cadence, input response, phase markers and scale restoration. Profile gate covers clean/regressed/invalid pairs, mismatched clocks/scale and loss.
+- `profile-gpu`: fractional-scale foot with one perturbation per run; verify submit site, dependency, pass, cold pipeline and allocation evidence; software reports unavailable GPU evidence.
+- `windows`: ring overwrite retains dispatch evidence without residency growth; minimized tile under stationary pointer; workspace drags preserve offset; overview previews, cycling/cancel/selection and full-desktop blur at fractional scale.
+- `wallpaper`: correct primary/secondary pixels when enabling and removing fractional-scale 60 Hz output.
+- `WM_PROFILE` journeys: greeter exit tails, Files/panel/lock/OSD/wallpaper/screenshot/portal/PipeWire service stages and stable thumbnail retention at idle.
+- `notifications`, `notifications-mako`, `notification-actions`: real private-bus actions/close signals, expiry/history, DND silence and recovery without replay, Panel reconnect, exclusion reload, pointer cancellation and keyboard activation at supported scales. Native and managed sound uses private sink.
+- `panel-dashboard`: real StatusNotifier register/activate/menu/disconnect; tray layout at seven/eight items, date tooltip, priority/reordering/overflow and persistence. Check actual spacing, glass, opaque menus and native fonts. Test every system popover, keyboard service controls, battery/CPU/RAM readings (including complete 100%), Sound/Media tooltips and transport; calendar and Dashboard behavior continue in part 2.
+- Dock: AppImage/toplevel artwork precedence, token-matched launch feedback, drag/drop insertion preview and invalid offers, pin/unpin/reorder persistence and unrelated config preservation, restart and independent app lifetime. Verify live thumbnails across workspaces, GPU readback if available, minimized restore, activation/close, gap crossing, keyboard and scroll navigation, no sharing indicator.

@@ -1,0 +1,66 @@
+# Overview
+See [Diagnostics](../behavior/behavior.md#diagnostics) for logs and crashes.
+
+# Process exit tails
+- `stilra_trace::profile::flush_on_exit(component)` on the control thread writes active-ring tails to `$XDG_RUNTIME_DIR/stilra/profile/exit/<component>-<pid>-<process_start_ticks>.trace` on normal exit. Spool: 64 tails, 512 records each, 128-byte names. V1 envelope has `capture_id: null`, `pid`, `process_start_ticks`, monotonic `exit_ns`; eviction makes evidence partial.
+- Collector binds same-boot tails within the requested interval, trims outside records and copies sidecars. Live export wins for the same process generation; offline reports do not depend on spool retention.
+
+# Seams
+- `capture.json`: `capture_id`, `boot_id`, `clock_domain`, `schema_version`, `wm_pid`, `process_start_ticks`. Chrome exports include `processId`, `processStartTicks`, profile clock/window/loss and snapshot-copy metadata.
+- Register analyzers in `stilra_profile.report.ANALYZERS` with required event kinds and callback `(directory, events, capture, session, coverage, frames)`; publish sidecars before indexing.
+
+# GPU jobs
+`State::gpu_profile_submit_id() -> Option<u64>` identifies successful composition. Join by process generation and `submit_id`; `STILRA_PROFILE_GPU=1` enables deep active-recording evidence.
+
+| Chrome event | arg0 | arg1 | arg2 | arg3 |
+| --- | --- | --- | --- | --- |
+| `gpu-job-submit` | submit ID | frame ID | submit site ID | semaphore wait count |
+| `gpu-job-export` | submit ID | 0 | 0 | 0 |
+| `gpu-job-fence` | submit ID | kernel signal ns or 0 | 0 | 0 |
+| `gpu-job-dependency` | submit ID | surface ID | kernel signal ns or 0 | wait stage mask |
+| `gpu-job-test-dependency` | submit ID | host signal call start ns | host signal call end ns | wait stage mask |
+| `gpu-job-pass` | submit ID | packed pass and surface IDs | raw start tick | raw end tick |
+| `gpu-job-pass-clock` | submit ID | packed pass and surface IDs | endpoint uncertainty ns | duration ns |
+| `gpu-job-memory` | submit ID | heap index | estimated usage bytes | estimated budget bytes |
+| `gpu-job-allocation` | submit ID | backing bytes | 0 | 0 |
+| `gpu-job-submit-delay` | submit ID | 0 | 0 | 0 |
+| `gpu-pipeline-create` | submit ID or 0 | 0 | 0 | 0 |
+| `gpu-pipeline-cache` | submit ID or 0 | cache hit (0 or 1) | Vulkan format | DRM modifier |
+
+- Submit sites: 1 `record_and_submit` via `Uploads::tuned_output`, 2 standard `hdr::submit`, 3 HDR `hdr::submit`. Packed pass/surface IDs use high/low 32 bits; decode via `gpu_jobs.GPU_JOB_PASSES`.
+- Submit/export measure Vulkan calls; fence marks host dispatch. Dependency ends at kernel signal when known; test dependency uses host signal bounds. Preserve raw GPU ticks unless calibrated; uncertainty and duration are ns.
+- `gpu_clients.write_evidence(directory, events, capture, session, loss, *, producers=None)` writes `gpu.evidence.json`; join by `submit_id`, `frame_id`, process generation. If capture start ticks absent, use matching wm producer ticks. Register `gpu_clients.analyze` with `gpu_clients.KINDS` and wm loss coverage.
+- Submit args: `submit_site_id`, `submit_site`, `dependency_count`, calibrated `submit_to_gpu_start_ns` and `submit_to_gpu_start_uncertainty_ns`. Pass: `pass_name`, `surface_id`, raw `start_tick`/`end_tick` or calibrated `completion_ns`. Fence/dependency: `signal_ns`, `signal_to_wake_ns`, `surface_id`, `stage_mask`, `pending_after_submit_ns`; probe `signal_lower_bound_ns`/`signal_upper_bound_ns`. Memory: `heap_index`, `estimated_usage_bytes`, `estimated_budget_bytes`, `allocated_bytes`. Cache: `hit`, `format`, `modifier`; not driver shader-cache feedback.
+
+# Function attribution
+- `record --perf`/`start --perf` enables CPU DWARF and available scheduler off-CPU stacks (which may include wake-to-run delay). `stacks.evidence.json`: `stack-cpu`, `stack-off_cpu`, `args.frames` root-to-leaf function/IP/DSO/inline, `args.period_ns`.
+- `stack-frame-window`, `stack-input-window`: owner intervals, `args.cause` and `args.participants` (process/thread generations). `gpu-job-submit` adds `submit_site`; `heap-alloc` gives bytes/frames, `heap-free` closes allocation lifetime. `heaptrack.*.zst` are separate snapshots.
+- Matching `NIX_DEBUG_INFO_DIRS` points to `lib/debug`; keep CPU sample counts and scheduler durations separate.
+
+# Input, frame and surface evidence
+- `key-dispatch`: protocol_time_ms, key, pressed, source_ns; `key-delivery-surface`: surface_generation, key, serial, dispatch_ns. `pointer-dispatch`: protocol_time_ms, send_motion; `pointer-button-dispatch`: protocol_time_ms, button, pressed; `pointer-delivery-surface`: surface_generation, button (0 motion), reserved, dispatch_ns.
+- `output-frame`: frame_id, output_id, refresh_ns, awaits_flip; `frame-compose`: frame_id, runnable_delay_ns, cpu, scheduler_policy; `page-flip`/`nested-presented`: frame_id, presented_ns, vblank_sequence, backend ID.
+- `frame-surface`/`frames.jsonl`: frame_id, output_id, surface_generation, commit_sequence. `first_visible` means earliest confirmed presentation after initial wire commit with loss-free history, null if unavailable. Membership does not prove pixel visibility.
+- `surface-presented` uses presented_ns, frame/output IDs and args surface_generation, commit_sequence, first_visible, owner_pid, owner_process_start_ticks; owner from `surface-owner` (Wayland peer, not necessarily X11 producer).
+- `attribution.analyze_frames(events, frames, *, coverage=None)` and `attribution.write_evidence(directory, events, frames, capture, *, coverage=None)` join input/commit/readiness/application and presentation; output `frames.evidence.json` with known capture/boot IDs. Supply `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. Collector `frame_evidence.collect_frame_evidence` marks unavailable presentation without feedback.
+- `surface-queued`: generation, wire commit ns, acquire pending, timing blocked. `surface-superseded`: generation, old/new wire commit ns. `surface-xwayland`: generation, XID, reported producer PID, X11 owner.
+- `kms-present-mode`: frame, requested/effective flags (bit 0 async, bit 1 VRR), fallback (0 absent, 1 modeset, 2 async refused, 3 VRR unavailable). `kms-test-refused-plane`: frame, suspected plane, fourcc, modifier; plane attribution inferred from failed request.
+- `headless-composited`/`fake-kms-frame` carry frame ID; repeat `presentation_basis` in surface records, no hardware mode. `input-dispatch-delay`: dispatch ns/key; GPU submit joins by frame ID.
+
+# Profiler evidence v1
+Each producer/analyzer writes `<source>.evidence.json`: `schema_version: 1`, `capture_id`, `boot_id`, `clock_domain: "linux-clock-monotonic"`, `source`, `coverage`, `records`. Copy source identity; Chrome exports are visualization only.
+
+| Record field | Meaning |
+| --- | --- |
+| `kind` | Stable record name. Kind-specific fields live in `args`. |
+| `timestamp_ns`, `duration_ns` | Integer monotonic start and optional interval length, in nanoseconds. |
+| `uncertainty_ns` | Conservative absolute error bound for each endpoint. Zero denotes a native clock reading. Missing means unknown. |
+| `pid`, `process_start_ticks` | Linux PID in the collector namespace and field 22 of `/proc/PID/stat` in clock ticks. Both required for process joins. |
+| `tid`, `thread_start_ticks` | Linux TID and optional field 22 of `/proc/PID/task/TID/stat`. Use both for joins across thread lifetimes. |
+| `output_id`, `frame_id`, `input_id` | Compositor output generation, frame sequence within that output, input sequence within the compositor generation. |
+| `submit_id`, `allocation_id` | Submit or allocation lifetime sequence within the owning process generation. |
+
+- IDs are u64, unique within scope/capture; cross-process records retain original owner generation. Null/missing means unknown/inapplicable; zero is valid. Recorder lanes are not Linux TIDs.
+- Coverage: `status` complete/partial/unavailable, `reason`, `loss` (`dropped`, `overwritten`, `lane_exhausted`), optional `[start_ns,end_ns)` window. Unknown bounds/counts stay unknown; zero requires evidence. Absence proves a negative only in complete, loss-free coverage.
+- Convert external clocks only with measured mapping and uncertainty; retain raw ticks otherwise. Join matching capture/boot/clock identities and infer order only across nonoverlapping uncertainty intervals.
+- V1 is additive; ignore unknown fields/kinds. Preserve names, types, units, scopes and meanings; incompatible changes require a new version. Unsupported/mismatched evidence is invalid.
