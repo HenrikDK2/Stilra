@@ -38,6 +38,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - R2 session_018eWcZ8HGNbrJqWQQd79bx1 → claude/perf-r2-damage
 - R3 session_018eWcZ72821eXRhGBxFGfdu → claude/perf-r3-pacing
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (9f9e845 timeouts done; 23:42 lead approved additive toolkit/ui opacity, avoid F1's file_symbol fns; animations/stack pending)
+- A1 session_018eWcZ93tFQLj9zYNPAqpor → claude/audit-bugs-security (Opus by explicit owner request 23:45; read-only whole-codebase bug/security audit → .agents/audit-2026-12-09.md; findings feed new worker briefs)
 - K1 session_018eWcZ8D4sHoWbN8uikbEod → claude/fix-k1-rttime-crash (base c8122f8; crash = RLIMIT_RTTIME SIGKILL of RT main thread, soft==hard 200 ms, trigger likely sync profile dump; plan § K1)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
