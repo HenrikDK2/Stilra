@@ -6,7 +6,7 @@
 packages/<component>/<crate>/
   wm/                compositor, session launcher, portal, wallpaper, calibration & bench tools
     stilra-session   session launcher
-    stilra.desktop   Wayl& session entry
+    stilra.desktop   Wayland session entry
     stilra-session.target  systemd user target for the graphical session
     wm/              bin `wm`: compositor process (I/O, protocols, wiring)
       src/bin/stilra-session.rs  session launcher & activation environment import
@@ -27,7 +27,7 @@ packages/<component>/<crate>/
       src/state/lazy.rs  Textured surfaces without CPU pixels; readback on demand
       src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain & copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
-      tests/support/  Wayl& flow client fixtures, incl. packed RGBA dma-buf import & feedback
+      tests/support/  Wayland flow client fixtures, incl. packed RGBA dma-buf import & feedback
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/focus/minimized.rs  hidden window placement & slot restoration
     wm-bench/        bin `wm-bench`: key & pointer injection, delivery & fake KMS flip latency, resource metrics
@@ -49,7 +49,7 @@ packages/<component>/<crate>/
     stilra-notifications-daemon/  bin `stilra-notify`: session notification service, native toasts & isolated mako delivery
   panel/
     panel/           bin `panel`: layer-shell panel
-      src/dashboard/resources.rs  on-dem& sampling & refresh policy for the full dashboard
+      src/dashboard/resources.rs  on-demand sampling & refresh policy for the full dashboard
       src/dashboard/paint/card/   sound names & levels, credential & reply controls
       src/dashboard/drawer/card/   detail list geometry & scrolling window
       src/session/desktop/launch.rs  launch feedback state, pulse & expiry
@@ -66,7 +66,7 @@ packages/<component>/<crate>/
     stilra-polkit/   PolicyKit challenge, NetworkManager secret dialog & standalone SSH askpass
       src/network/view.rs        Network credential card rendering
   on-screen-display/
-    osd/             bin `osd`: comm& & device policy for TimedOverlay indicators & an Overlay power menu
+    osd/             bin `osd`: command & device policy for TimedOverlay indicators & an Overlay power menu
   greeter/
     stilra-greeter/  greetd login screen
       src/pointer.rs  sign-in cursor, action routing & tint
@@ -98,50 +98,4 @@ packages/<component>/<crate>/
     files-core/      lib `files-core`: compact directory listings, views & selection, navigation history, undo, bookmarks & operation names
     files-ops/       lib `files-ops`: loader & operations lanes
       src/fileops/trash/empty.rs  mounted Trash enumeration, counts & deletion
-      src/properties/  live selection metadata, previews & properties tasks
-libs/                shared libraries
-  platform/
-    display/         lib `stilra-display`: EDID, CTA & DisplayID capabilities, luminance overrides & DRM HDR metadata encoding
-    disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes & byte-for-byte verification on open descriptors
-    sys/             lib `stilra-sys`: syscall wrappers, Linux thread scheduling controls & native pixel kernels
-      src/device/monitor.rs  DRM readiness via kobject uevent netlink
-      src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
-      src/vk/memory.rs  Vulkan allocation tags & device heap budget
-      src/vk/host_pixels.rs  Pinned CPU pixel pages imported as transfer-source buffers
-      src/vk/commit_copy.rs  Commit-time staging copies and texture readback
-      src/vk/profile_fences.rs  Nonblocking sync_file signal timestamps for Vulkan jobs
-      src/vk/profile_wait.rs  Timeline semaphore dependency probe for private journeys
-      src/vk/pipeline_timing.rs  Scoped Vulkan pipeline timing observer
-    os/              lib `stilra-os`: XDG directories & path expansion (`xdg::expand_path`, `xdg::resolve_path`), atomic file write (`AtomicWrite`), random bytes/hex, test time scale (`time::scale`), Linux CPU & RAM samples (`usage`)
-      src/{file_usage,permissions}.rs  cancellable size walk & batch filesystem permission edits
-    scale/           lib `stilra-scale`: fractional `Scale` (1/120 units), logical <-> physical rounding for clients (`stilra-ui`, `stilra-wlclient`) & output crop edges for wm capture, orthogonal output transforms, integer `Rect` & `Region` operations
-    time/            lib `stilra-time`: TZif zones (`TimeZone`), `LocalTime::now()`, calendar `Date` & `MonthSelection`, clock/file-name formats
-    input/           lib `stilra-input`: pointing device logic without I/O
-    keymap/          lib `stilra-keymap`: compile named layouts via xkbcli, then map evdev keys & modifiers to keysyms & text from XKB v1
-  protocol/
-    wlserver/        lib `stilra-wlserver`: unit-data global binding, optional client visibility & request dispatch declarations
-    x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms & metadata
-    panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1 & activation launch metadata
-    share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings & opt-in damage-driven thumbnail client
-    dbus/            lib `stilra-dbus`: D-Bus wire client, optional Unix FD passing, object server & RTKit requests
-    pipewire/        lib `stilra-pipewire`: PipeWire native protocol codec & client-node state machine
-    wlclient/        lib `stilra-wlclient`: app-owned Wayl& loops (`Source`, `Deadline`, `ClientWait`)
-      src/activation.rs  asynchronous activation tokens for client launchers
-  toolkit/
-    image/           lib `stilra-image`: image codecs, opaque raster packing, scaling, previews, backdrop blur & slideshows
-      examples/wallpaper-kernels.rs  isolated wallpaper decode, placement & first slide timings
-    raster/          lib `stilra-raster`: anti-aliased path fill/stroke, rounded rects, shadows, bundled interface icons, premultiplied blits with optional masks
-    icons/           lib `stilra-icons`: cached window & freedesktop app icons, AppImage icon worker, PNG/SVG loading, worker-loaded file symbols
-      src/pixel_icon.rs  bounded per-size cache for embedded icon pixels
-    svg/             lib `stilra-svg`: static SVG renderer for icons (paths, shapes, gradients, transforms, clip paths, simple CSS) over `stilra-raster`
-    font/            lib `stilra-font`: TrueType/OpenType parsing, variable weights, glyph cache, line layout
-    ui/              lib `stilra-ui`: geometry, damage, theme, painting, input, widgets & text
-      src/interact/pointer_feedback.rs  typed pointer hits, press cancellation & tint interpolation
-      src/painter/text.rs  painter label fitting & placement
-      src/text/fit.rs  cached line limits & ellipsis fitting
-      src/text/label.rs  shaped label coverage, ink bounds & buffer-pixel drawing
-      src/widgets/breadcrumb/layout.rs  breadcrumb content metrics & middle collapse
-      src/widgets/  themed controls, incl. text fields, tooltips, list choices, drag feedback, file removal menu rows & window previews
-      src/widgets/badge.rs  themed status labels, readouts, counts & fallback initials
-      src/widgets/readings.rs  compact icon & percentage readouts in a shared badge
 ```

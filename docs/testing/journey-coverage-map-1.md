@@ -127,15 +127,3 @@
 | `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
 | `files/empty-trash` including Frost pixels, confirmation button hovers, Cancel, destructive click, and Empty visibility as the count changes at 1.15 | files-trash |
 | `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-ops |
-| `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-ops |
-| `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
-| Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-viewer |
-| Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-ops |
-| Files restart restores the clicked Grid view and both zoom levels. First write saves sort and hidden files in a sparse local file and preserves the managed source. | files-restart |
-| Grid row and column pitch at all four zoom levels, item selection pixels, and cached previews on the first zoom and reset frames at 1.15 | files-viewer |
-| Grid artwork clearance above one- and two-line AppImage captions on hover, press and selection at two zoom levels at 1.15 | files-viewer |
-| Rounded Details selection pixels across two rows before and during a multi-file drag at 1.15 | files-trash |
-| Details and Grid rectangle selection, including Ctrl cancellation, Shift addition and release outside the viewport at 1.15 | files-trash |
-| Breadcrumb hover balance and plain current folder pixels, parent segment cursor, press, canceled release and activation, and path field text cursor at 1.15 | files-trash |
-| Path field navigation with `$HOME` and Tab completion with a configured XDG alias at 1.15 | files-trash |
-| Show hidden files, right-aligned sizes, full Modified date pixels and both Modified sort directions at 1.15 | files-viewer |

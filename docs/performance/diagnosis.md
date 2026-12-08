@@ -66,7 +66,7 @@ Every rule runs on the whole capture and on each non-idle episode of at least 1 
 | `collector_cpu_percent` | 1.0 |
 | `events_per_s` | 50000 |
 
-Thresholds are starting points from the owner's 5120×1440 @ 120 Hz capture; change a value in code and here together, the check enforces both.
+Thresholds are starting points; change a value in code and here together, the check enforces both.
 
 ## Missing evidence
 Each unknown names the flag or event that provides it: empty `samples.jsonl` (use `stilra-profile record`), absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` events (wm must emit them; see the span source map), `record --perf` stacks, `STILRA_PROFILE_RING_MIB` after ring overwrite, incomplete frame coverage.

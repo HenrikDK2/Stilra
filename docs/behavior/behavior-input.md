@@ -4,8 +4,8 @@
 
 | Keys | Action |
 | --- | --- |
-| Mod+Return | terminal (`alacritty`, then `foot`; `--terminal`, `WM_TERMINAL`) |
-| Mod+Space (Super+Space by default) | launcher (`stilra-seek`; `--launcher`, `WM_LAUNCHER`, `launcher`) |
+| Mod+Return | terminal (`--terminal`, `WM_TERMINAL`; see [config](behavior-config.md#top-level-settings)) |
+| Mod+Space (Super+Space by default) | launcher (`--launcher`, `WM_LAUNCHER`) |
 | Mod+E | spawn files (see Files) |
 | Mod+L | spawn lock (see Session lock) |
 | Mod+Escape | spawn `osd power` (see OSD) |

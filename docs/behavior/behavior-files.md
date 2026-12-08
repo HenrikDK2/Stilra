@@ -56,7 +56,7 @@ files {
 }
 ```
 
-- Menus use built-in/custom action IDs; skip inapplicable entries, diagnose invalid IDs. Run custom argv in item folder. `editor = auto` discovers TextEditor entries, preferring text MIME default; explicit ID selects directly.
+- Menus use built-in/custom action IDs; skip inapplicable entries, diagnose invalid IDs. Run custom argv in item folder. `editor = auto` prefers the text MIME default.
 
 ## Views and persistence
 - Ctrl+1/2 or header toggles Details/Grid. Sort by configured column and direction; support back/forward history. Preserve view, sorting, hidden state and zoom across restarts. External hidden-file reveal stays local to the window.

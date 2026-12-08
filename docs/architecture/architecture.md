@@ -1,7 +1,7 @@
 # Architecture
 
 ## Layout
-- Find entry points with `just layout <word>...` or [layout 1](architecture-layout-1.md), [layout 2](architecture-layout-2.md) and [layout 3](architecture-layout-3.md).
+- Find entry points with `just layout <word>...` or [layout 1](architecture-layout-1.md), [layout 2](architecture-layout-2.md), [layout 3](architecture-layout-3.md) and [layout 4](architecture-layout-4.md).
 
 ## Ownership
 - Keep policy in `packages/`, shared mechanisms in `libs/<layer>/<part>/` and kernel calls in `libs/platform/sys` behind safe APIs. Components communicate through protocols/D-Bus.

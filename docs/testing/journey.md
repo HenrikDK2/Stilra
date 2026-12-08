@@ -15,7 +15,7 @@ Use real interactions and observable outcomes; consult case notes for specific c
 - [Part 1](journey-case-notes-1.md), [part 2](journey-case-notes-2.md).
 
 ## Coverage map
-- [Part 1](journey-coverage-map-1.md), [part 2](journey-coverage-map-2.md).
+- [Part 1](journey-coverage-map-1.md), [part 2](journey-coverage-map-2.md), [part 3](journey-coverage-map-3.md).
 
 ## NixOS VM
 - [NixOS VM](journey-nixos-vm.md)

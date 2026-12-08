@@ -15,7 +15,7 @@
 
 # Window states
 - Minimized windows leave layout and save their slot/geometry. Restore via dock, Alt+Tab or valid activation; advance focus when minimizing focused window.
-- Native and X11 state requests share behavior; publish corresponding minimized/maximized/fullscreen state. Silent X11 app activation cannot steal focus from unrelated apps.
+- Publish minimized/maximized/fullscreen state for native and X11 windows. Silent X11 app activation cannot steal focus from unrelated apps.
 
 # Toplevel icons
 - `xdg_toplevel_icon_manager_v1` advertises 32/64 sizes; copies up to eight square SHM images (1–512 px), immutable after assignment. Null clears; release with toplevel. Panel receives metadata and pixels.

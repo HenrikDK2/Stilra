@@ -232,10 +232,8 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
 
 ## For developers
 
-Read [AGENTS.md](AGENTS.md) for workspace instructions and
-[architecture](docs/architecture/architecture.md) for the repository map. From a checkout,
-`nix develop -c just check` runs lint, tests and a release build.
-`nix develop -c just flow NAME` runs a named headless flow.
+See [docs/](docs/README.md) for behavior, architecture, testing and performance, and
+[AGENTS.md](AGENTS.md) for workspace instructions.
 
 ## License
 

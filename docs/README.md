@@ -13,3 +13,5 @@ Start here for human navigation. Agents should continue to follow [AGENTS.md](..
 | Research | [Performance rationale](research/performance-rationale.md) | Supporting research, lookup only |
 
 Machine-readable routing: [context-index.json](context-index.json). Contract IDs and headings are unchanged.
+
+From a checkout: `nix develop -c just check` runs lint, tests and a release build; `nix develop -c just flow NAME` runs a named headless flow.
