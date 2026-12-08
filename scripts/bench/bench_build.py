@@ -9,6 +9,7 @@ import shutil
 import subprocess as sp
 
 from bench_deadline import phase
+from bench_paths import BENCH_PROFILE, PROFILE_ARGS
 
 SNAPSHOT_BINARIES = ("wm", "wm-bench", "wallpaper")
 FLOW_CLIENT = "examples/flow-client"
@@ -139,7 +140,7 @@ def build_release(input_trace, examples):
             "cargo",
             "build",
             "--locked",
-            "--release",
+            *PROFILE_ARGS,
             "--workspace",
             "--bins",
             *(["--features", "wm/input-trace"] if input_trace else []),
@@ -156,7 +157,7 @@ def build_release(input_trace, examples):
                 "cargo",
                 "build",
                 "--locked",
-                "--release",
+                *PROFILE_ARGS,
                 "-p",
                 "stilra-image",
                 "--features",
@@ -173,7 +174,7 @@ def build_release(input_trace, examples):
                 "cargo",
                 "build",
                 "--locked",
-                "--release",
+                *PROFILE_ARGS,
                 "-p",
                 "stilra-mpris",
                 "--example",
@@ -182,7 +183,7 @@ def build_release(input_trace, examples):
             check=True,
         )
 
-    return cargo_target_directory() / "release"
+    return cargo_target_directory() / BENCH_PROFILE
 
 
 def build_snapshot(out, *, input_trace=False, release=None, area=None, only=None):

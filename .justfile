@@ -1,9 +1,19 @@
 # Recipes print their own results; just does not echo each command line first.
 set quiet := true
 
+# Cargo profile for iteration recipes (session, benches, live checks): fast optimized build,
+# not fat LTO. Final numbers: STILRA_BENCH_PROFILE=release just <recipe>. See docs/workflow/verification.md.
+export STILRA_BENCH_PROFILE := env("STILRA_BENCH_PROFILE", "bench-fast")
+bench_profile := STILRA_BENCH_PROFILE
+
 # Build the stripped release binary.
 build:
     @cargo build --quiet --locked --release
+
+# Build the iteration profile (STILRA_BENCH_PROFILE, default bench-fast).
+[private]
+build-bench:
+    @cargo build --quiet --locked --profile {{bench_profile}}
 
 # Build for development using mold.
 build-dev:
@@ -66,15 +76,15 @@ check-preflight: lint-preflight lint-format check-packages
 # Options: --size WxH, --config FILE, --private-bus.
 [positional-arguments]
 desktop *args:
-    @cargo build --quiet --locked --release -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate -p stilra-seek --bins
-    ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/release/wm" "$@"
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate -p stilra-seek --bins
+    ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/wm" "$@"
 
 alias run := desktop
 
 # Start or operate a private headless compositor.
 [positional-arguments]
 session *args:
-    @cargo build --quiet --locked --release -p wm
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm
     scripts/dev/sandbox scripts/dev/session "$@"
 
 # Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.
@@ -155,18 +165,18 @@ dmabuf-gpu mode="":
 
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
-    @cargo build --quiet --locked --release -p wm -p wm-bench
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench
+    scripts/dev/sandbox --bench python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
 
 # Measure plane planner cost per frame on private headless outputs.
 bench-planes *args:
-    @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
+    scripts/dev/sandbox --bench python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
 
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
-    @cargo build --quiet --locked --release -p wm -p wm-bench --bins --example flow-client
-    scripts/dev/sandbox --bench ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/release" profile
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
+    scripts/dev/sandbox --bench ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" profile
 
 # Measure compositor latency and resource usage.
 [positional-arguments]
@@ -188,14 +198,14 @@ bench-help:
 # Measure the standalone file manager on two private headless outputs.
 [positional-arguments]
 bench-files *args:
-    @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/release" "$@"
+    @cargo build --quiet --locked --profile {{bench_profile}} -p files -p wm -p wm-bench --bins
+    scripts/dev/sandbox --bench python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Measure archive creation through the headless file manager.
 [positional-arguments]
 bench-files-compress *formats:
-    @cargo build --quiet --locked --release -p files -p wm -p wm-bench --bins
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/release" "$@"
+    @cargo build --quiet --locked --profile {{bench_profile}} -p files -p wm -p wm-bench --bins
+    scripts/dev/sandbox --bench python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Compare two headless releases in alternating pairs.
 [positional-arguments]
@@ -210,12 +220,12 @@ bench-stage2 *args:
 # Build every binary bench-ram spawns and copy them to DIR, immune to later rebuilds.
 # DIR must be inside the workspace (e.g. .target/ram-base); the sandbox hides host /tmp.
 bench-ram-snapshot dir:
-    @cargo build --quiet --locked --release --workspace --bins
-    @cargo build --quiet --locked --release -p wm-bench --bins
-    @cargo build --quiet --locked --release -p panel --example panel-fixtures
+    @cargo build --quiet --locked --profile {{bench_profile}} --workspace --bins
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm-bench --bins
+    @cargo build --quiet --locked --profile {{bench_profile}} -p panel --example panel-fixtures
     @mkdir -p "{{dir}}/examples"
-    @find "${CARGO_TARGET_DIR:-.target}/release" -maxdepth 1 -type f -perm -u+x -exec cp {} "{{dir}}/" \;
-    @cp "${CARGO_TARGET_DIR:-.target}/release/examples/panel-fixtures" "{{dir}}/examples/"
+    @find "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" -maxdepth 1 -type f -perm -u+x -exec cp {} "{{dir}}/" \;
+    @cp "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/examples/panel-fixtures" "{{dir}}/examples/"
 
 # Compare installed desktop processes in private sessions.
 [positional-arguments]
@@ -318,15 +328,15 @@ show file name:
     @./scripts/dev/show "$@"
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
-bench-panel: build
-    scripts/dev/sandbox --bench ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/release" --services
+bench-panel: build-bench
+    scripts/dev/sandbox --bench ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" --services
 
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
-bench-panel-blur: build
-    scripts/dev/sandbox --bench ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/release"
+bench-panel-blur: build-bench
+    scripts/dev/sandbox --bench ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}"
 
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.
 share-real *args:
-    @cargo build --quiet --locked --release -p wm -p wm-portal -p wm-bench --bins --example flow-client
-    scripts/dev/sandbox ./scripts/bench/share-real "${CARGO_TARGET_DIR:-.target}/release" {{args}}
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-portal -p wm-bench --bins --example flow-client
+    scripts/dev/sandbox ./scripts/bench/share-real "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
