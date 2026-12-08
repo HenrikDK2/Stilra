@@ -81,6 +81,7 @@
           mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland lookapp.packages.${system}.default
           libnotify mako pulseaudio sound-theme-freedesktop
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
+          shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
           python3Packages.jeepney journeyGtk
