@@ -66,17 +66,7 @@ impl State {
             .pending
             .as_set()
             .and_then(crate::render::direct::DirectPresent::from_resource);
-        let s = &self.surfaces[index];
-
-        if s.lazy && lease.is_none() && !s.pending.is_preserved() {
-            // A buffer the staging path cannot take: read the texture back first,
-            // or just forget it when the surface unmaps.
-            if s.pending.as_set().is_some() {
-                self.materialize_pixels(index);
-            } else {
-                self.drop_lazy(index);
-            }
-        }
+        self.leave_lazy_for_other_buffer(index, lease.is_some());
 
         if !self.begin_scaled_import(index) {
             return;

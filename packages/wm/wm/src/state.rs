@@ -1,6 +1,7 @@
 mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
+mod access;
 mod arrange;
 mod commit;
 mod commit_damage;
@@ -307,13 +308,5 @@ impl State {
             seq: 0,
             presentation_seq: 0,
         })
-    }
-
-    pub fn bounds(&self) -> Rect {
-        Rect::new(0, 0, self.w, self.h)
-    }
-
-    pub fn surface_mut(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
-        self.surfaces.iter_mut().find(|s| s.obj == *obj)
     }
 }
