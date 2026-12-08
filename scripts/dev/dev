@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Run a command inside the Nix dev shell without evaluating the flake per call.
+#
+#     scripts/dev/dev just start
+#     scripts/dev/dev cargo flow-test --locked -p wm
+#
+# The first call (or any call after flake.nix, flake.lock, nix/ or the shell's
+# scripts change) runs `nix print-dev-env` once into .target/dev-env/<key>.sh,
+# pinned as a GC root; later calls only source that file (about 50 ms instead of
+# 2.5-3 s of flake evaluation). `nix develop -c <cmd>` stays equivalent and valid.
+# STILRA_DEV_REFRESH=1 forces regeneration. Without arguments it prints the env file path.
+set -euo pipefail
+
+orig=$PWD
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+
+# Already in the shell (nix develop, direnv, or this wrapper): just run.
+if [ -n "${STILRA_DEV_ENV:-}" ] && [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+
+cd "$root"
+dir=.target/dev-env
+inputs=(flake.nix flake.lock scripts/dev/mold-linker scripts/journey/minimize_client.c)
+key=$( { cat "${inputs[@]}"; find nix -type f | LC_ALL=C sort | xargs cat; } | sha256sum | cut -c1-16)
+file=$dir/$key.sh
+
+if [ ! -s "$file" ] || [ "${STILRA_DEV_REFRESH:-}" = 1 ]; then
+  mkdir -p "$dir"
+  tmp=$(mktemp "$dir/.new.XXXXXX")
+  log=$(mktemp "$dir/.log.XXXXXX")
+  if ! nix print-dev-env --profile "$dir/profile-$key" "$root" >"$tmp" 2>"$log"; then
+    cat "$log" >&2
+    rm -f "$tmp" "$log"
+    echo "scripts/dev/dev: nix print-dev-env failed; falling back to nix develop" >&2
+    [ "$#" -gt 0 ] || exit 1
+    exec nix develop -c "$@"
+  fi
+  rm -f "$log"
+  mv "$tmp" "$file"
+  # Keep only the current key: older env files and their GC-root profiles.
+  find "$dir" -maxdepth 1 -type f -name '*.sh' ! -name "$key.sh" -delete
+  find "$dir" -maxdepth 1 -name 'profile-*' ! -name "profile-$key*" -delete
+fi
+
+if [ "$#" -eq 0 ]; then
+  echo "$root/$file"
+  exit 0
+fi
+
+set +u
+# shellcheck disable=SC1090
+source "$file" >/dev/null
+set -u
+export STILRA_DEV_ENV=$file
+cd "$orig"
+exec "$@"

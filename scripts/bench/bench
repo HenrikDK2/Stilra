@@ -109,7 +109,7 @@ def run_minimal(args):
     if args.full:
         name += "-full"
 
-    destination = args.output or Path("docs/benchmarks") / f"{name}.json"
+    destination = args.output or Path("docs/performance/benchmarks") / f"{name}.json"
     write_report(destination, result)
 
 

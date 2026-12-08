@@ -1,7 +1,8 @@
 //! `ext_foreign_toplevel_image_capture_source_manager_v1`: capture sources for the
 //! toplevels announced by `ext_foreign_toplevel_list_v1` (`handlers/foreign_toplevel.rs`).
 //!
-//! Behavior: `docs/behavior.md` `## Screen sharing`. A handle names one mapping of a
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`.
+//! A handle names one mapping of a
 //! toplevel; once it closes, sessions on its source stop at creation.
 
 use crate::capture::Source;

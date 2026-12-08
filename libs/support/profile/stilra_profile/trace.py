@@ -8,6 +8,7 @@ from .resources import delta, gpu_memory, intervals
 from .gpu_clients import gpu_pass, observed
 from .evidence import clock_mismatch
 from .repaint import WORK
+from .diag_stats import KINDS as DIAGNOSIS_KINDS
 
 REPAINT_EVENTS = WORK.keys() | {"repaint-wait", "surface-applied", "surface-buffer"}
 
@@ -114,6 +115,9 @@ def exports(paths, dropped, overwritten, applied, attribution, producers, captur
 
             if event.get("ph") == "C" and event.get("name", "").startswith("memory:"):
                 attribution["memory"].append(event)
+
+            if compositor and event.get("name") in DIAGNOSIS_KINDS and event.get("ph") != "M":
+                attribution["diagnosis"].append(event)
 
             if path.name == "wm.trace.json" and event.get("name") in REPAINT_EVENTS:
                 attribution["repaint"].append(event)

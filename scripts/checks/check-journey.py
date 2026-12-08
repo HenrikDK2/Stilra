@@ -7,6 +7,32 @@ import sys
 from pathlib import Path
 
 
+# Top-level config keys that are plain values, not blocks needing a journey surface.
+SCALAR_SETTINGS = {
+    "terminal",
+    "launcher",
+    "bell",
+    "bell-flash",
+    "focus-follows-mouse",
+    "workspace-swipe",
+    "keyboard-layouts",
+    "keyboard-keymap",
+    "allow-tearing",
+    "nested-host-key",
+    "profile-auto-dump",
+    "inner",
+    "outer",
+    "name",
+}
+
+
+def coverage_map():
+    """Return the text of every coverage-map part under docs/testing."""
+    parts = sorted(Path("docs/testing").glob("journey-coverage-map-*.md"))
+
+    return "\n".join(part.read_text() for part in parts)
+
+
 def surfaces():
     action = Path("packages/wm/wm-core/src/action.rs").read_text().split("pub enum Action {")[1]
 
@@ -34,10 +60,10 @@ def surfaces():
         if interface:
             yield "portal/" + interface.rsplit(".", 1)[1]
 
-    config = Path("docs/behavior/behavior.md").read_text().split("## Config\n")[1].split("\n## ")[0]
-    config = config.split("Top level:")[1].split("\n\n`layout`:")[0]
+    config = Path("docs/behavior/behavior-config.md").read_text()
+    config = config.split("## Top-level settings\n")[1].split("\n## ")[0]
 
-    for block in re.findall(r"`([a-z][\w-]*)(?: [^`\n{]+)? \{", config):
+    for block in sorted(set(re.findall(r"`([a-z][\w-]*)(?: [^`=]*)?`", config)) - SCALAR_SETTINGS):
         yield "config/" + block
 
 
@@ -66,7 +92,7 @@ def main():
 
     if sys.argv[1:2] == ["--list"]:
         hint = sys.argv[2] if len(sys.argv) > 2 else ""
-        rows = Path("docs/testing/journey.md").read_text().splitlines()
+        rows = coverage_map().splitlines()
 
         for case in sorted(steps(include_guest=False)):
             matches = [
@@ -83,9 +109,7 @@ def main():
     covered = set()
     errors = []
 
-    for surface, step in re.findall(
-        r"^\| `([^`]+)` \| (.*?) \|$", Path("docs/testing/journey.md").read_text(), re.M
-    ):
+    for surface, step in re.findall(r"^\| `([^`]+)` \| (.*?) \|$", coverage_map(), re.M):
         if step not in known:
             errors.append(f"{surface}: unknown or missing step {step}")
         else:

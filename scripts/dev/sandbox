@@ -155,8 +155,10 @@ def run():
     # containers) cannot load. Use the dev shell's own binaries then.
     for path, name in (("/bin/sh", "bash"), ("/usr/bin/env", "env")):
         source = os.path.realpath(path)
+
         if not source.startswith("/nix/store/"):
             source = os.path.realpath(shutil.which(name) or path)
+
         args.extend(("--ro-bind", source, path))
 
     args.extend(("--ro-bind", os.environ["JOURNEY_FONTS"], "/usr/share/fonts"))
@@ -165,9 +167,11 @@ def run():
     if Path(shell).is_file() and not shell.startswith("/nix/store/") and shell != "/bin/sh":
         # Terminals spawn the login shell; an FHS shell cannot load here either.
         source = os.path.realpath(shell)
+
         if not source.startswith("/nix/store/"):
             nix_shell = shutil.which(Path(shell).name) or shutil.which("bash")
             source = os.path.realpath(nix_shell or shell)
+
         args.extend(("--ro-bind", source, shell))
 
     cargo = Path(os.environ.get("CARGO_HOME", home / ".cargo"))
@@ -243,6 +247,7 @@ def run():
 
     for key in (
         "JOURNEY_COMPOSITOR",
+        "JOURNEY_LOOK",
         "JOURNEY_RENDERERS",
         "JOURNEY_TIMEOUT_SCALE",
         "JOURNEY_WORKERS",

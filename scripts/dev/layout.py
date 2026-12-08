@@ -3,23 +3,29 @@
 
     just layout panel dbus
 
-Replaces reading the whole Layout tree in docs/architecture/architecture.md to find where
-one crate or component lives.
+Replaces reading the layout tree in docs/architecture/architecture-layout-*.md to find
+where one crate or component lives. The tree is split over several parts; each part's
+first fenced block continues the previous one.
 """
 
 from pathlib import Path
 import sys
 
-ARCHITECTURE = Path("docs/architecture/architecture.md")
+LAYOUT_PARTS = "docs/architecture/architecture-layout-*.md"
 
 
 def layout_lines():
-    """Return the lines of the first fenced block under the Layout heading."""
-    lines = ARCHITECTURE.read_text().splitlines()
-    start = lines.index("## Layout")
-    fence = [index for index in range(start, len(lines)) if lines[index].startswith("```")]
+    """Return the lines of the first fenced block of every layout part, in order."""
+    lines = []
 
-    return lines[fence[0] + 1 : fence[1]]
+    for part in sorted(Path(".").glob(LAYOUT_PARTS)):
+        text = part.read_text().splitlines()
+        fence = [index for index, line in enumerate(text) if line.startswith("```")]
+
+        if len(fence) >= 2:
+            lines.extend(text[fence[0] + 1 : fence[1]])
+
+    return lines
 
 
 def indent(line):
@@ -58,7 +64,7 @@ def main(words):
             keep.update(parents(lines, index), [index], children(lines, index))
 
     if not keep:
-        sys.exit(f"No layout entry matches {' '.join(words)}. Search docs/architecture/architecture.md.")
+        sys.exit(f"No layout entry matches {' '.join(words)}. Search {LAYOUT_PARTS}.")
 
     for index in sorted(keep):
         print(lines[index])
