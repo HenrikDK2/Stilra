@@ -2,7 +2,7 @@
 """Measure sustained idle CPU, wakeups and PSS of a full private desktop.
 
 Usage (inside the dev shell, from the repo root):
-  WM_BENCH_EXE=<release>/wm-bench scripts/bench/idle-desktop SECONDS WINDOWS OUT.json
+  WM_BENCH_EXE=<target>/<profile>/wm-bench scripts/bench/idle-desktop SECONDS WINDOWS OUT.json
 """
 
 from contextlib import closing

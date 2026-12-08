@@ -86,6 +86,16 @@ panic = "abort"
 strip = false
 debug = 2
 
+# Iteration profile for benches, `just session` and live checks (STILRA_BENCH_PROFILE).
+# Optimized like release but no LTO and 16 codegen units: about 6 s incremental wm rebuilds
+# versus 152 s, wm CPU within about 5% (docs/workflow/verification.md#build-profile).
+[profile.bench-fast]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
+debug = "line-tables-only"
+
 [profile.profiling]
 inherits = "release"
 debug = true
