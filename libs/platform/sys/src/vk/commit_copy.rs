@@ -11,6 +11,7 @@ use super::texture::{
     VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
+
 use super::{Format, Uploads};
 use std::collections::HashMap;
 use std::io::{Error, Result};
@@ -210,6 +211,7 @@ impl Canvas {
             dst_access_mask: 0x800,
             ..Default::default()
         };
+
         let copy = BufferImageCopy {
             image_subresource: ImageSubresourceLayers {
                 aspect_mask: IMAGE_ASPECT_COLOR,
@@ -223,6 +225,7 @@ impl Canvas {
             },
             ..Default::default()
         };
+
         let functions = &self.target.graphics.functions;
 
         // SAFETY: recorded outside a pass on the owning queue; the texture stays in

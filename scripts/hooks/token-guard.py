@@ -53,7 +53,8 @@ RAW_NIX_CARGO = re.compile(
     r"(?:^|[;&|(\n])\s*(?:\w+=\S+\s+)*nix\s+develop(?:\s+\S+)?\s+-c\s+(?:\S+\s+)*?cargo\b"
 )
 LOUD_CARGO = re.compile(
-    r"(?:^|[;&|(\n])\s*(?:scripts/dev/dev\s+)?cargo\s+(?:\+\S+\s+)?(test|build|clippy|flow-test|flow-build)\b([^;&|\n]*)"
+    r"(?:^|[;&|(\n])\s*(?:scripts/dev/dev\s+)?cargo\s+(?:\+\S+\s+)?"
+    r"(test|build|clippy|flow-test|flow-build)\b([^;&|\n]*)"
 )
 
 

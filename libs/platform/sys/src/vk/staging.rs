@@ -233,6 +233,7 @@ impl Staging {
     /// The first `len` mapped bytes, zeroed at creation, for a commit-time copy.
     pub fn bytes_mut(&mut self, len: usize) -> &mut [u8] {
         assert!(len <= self.size);
+
         // SAFETY: mapped, initialized by `zero`, and exclusively borrowed through `self`.
         unsafe { std::slice::from_raw_parts_mut(self.address, len) }
     }

@@ -213,6 +213,7 @@ impl State {
         self.surfaces[index]
             .obj
             .post_error(0u32, "unreadable shm buffer");
+
         false
     }
 

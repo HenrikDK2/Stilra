@@ -3,7 +3,8 @@
 
     scripts/dev/run [--tail N] NAME -- CMD...
 
-`--tail N` also prints the last N log lines when CMD passes (benchmark results). The full output goes to `.target/logs/NAME.log`. Stdout gets the exit code, duration,
+`--tail N` also prints the last N log lines when CMD passes (benchmark results).
+The full output goes to `.target/logs/NAME.log`. Stdout gets the exit code, duration,
 at most DIGEST_LINES digest lines (rustc errors, failed or panicked tests, `test result`
 summaries, journey failures, lint rule failures) and the log path. Exits with CMD's code.
 """
