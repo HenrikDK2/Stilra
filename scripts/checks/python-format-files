@@ -302,3 +302,13 @@ scripts/journey/suite.py
 scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
 scripts/hooks/worker-stop-guard.py
+libs/support/profile/stilra_profile/spanmap.py
+libs/support/profile/stilra_profile/diag_stats.py
+libs/support/profile/stilra_profile/episodes.py
+libs/support/profile/stilra_profile/rules.py
+libs/support/profile/stilra_profile/rules_global.py
+libs/support/profile/stilra_profile/rule_text.py
+libs/support/profile/stilra_profile/glance.py
+scripts/profile/corpus.py
+scripts/profile/cases.py
+scripts/profile/evaluate.py

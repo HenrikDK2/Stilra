@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import frame_misses, gpu_clients, memory, repaint
+from . import frame_misses, glance, gpu_clients, memory, repaint
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .compare import frame_metrics
@@ -148,6 +148,8 @@ def markdown(data):
         "",
         f"{capture['duration_ns'] / 1e9:.2f} s · collector "
         f"{capture['collector_cpu_percent']:.3f}% of one CPU during sampling",
+        "",
+        *glance.markdown(data["diagnosis"]),
         "",
         "## Findings",
         *[f"- {row['evidence']}" for row in data["findings"][:12]],
@@ -321,6 +323,10 @@ def report(directory, *, runtime=None):
     data["frame_misses"] = frame_misses.summary(frames)
     data["memory"] = memory.summarize(
         samples, events.get("memory", ()), data["surfaces"], idle_periods=data["idle"]["periods"]
+    )
+
+    data["diagnosis"] = glance.diagnose(
+        directory, events, capture, data["session"], samples, frames, data
     )
 
     for _, analyze in ANALYZERS:
