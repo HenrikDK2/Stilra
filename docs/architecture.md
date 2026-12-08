@@ -338,14 +338,13 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [Desktop journey coverage](journey.md)
 - [Widget inventory](research/widget-inventory.md)
 - [Shell client API](app-api.md): client facade
-- [Coding guidance](coding-guidance.md): code style, hot-path design and performance measurement
+- [Coding guidance](coding-guidance.md): code style, preferences, agent tooling, hot-path design and performance measurement
 - [hardware-test.md](hardware-test.md): owner-run KMS acceptance
 - [behavior.md](behavior.md): behavior and configuration
 - [Trace contract](trace.md): event names, payloads and timing
 - [Desktop profiling](profiling.md): capture and report guide
 - [Profiler gap audit](research/2026-12-07-profiler-gap-audit.md). Frame export lives in `packages/wm/wm/src/profile/frames/`, with presentation decoding in `timeline/presentation.rs` and terminal journey assertions in `scripts/journey/profile_frames.py`.
 - [nix.md](nix.md): Home Manager and NixOS configuration
-- [roadmap.md](roadmap.md): current and missing work, in stage order
+- [roadmap.md](roadmap.md): current and missing work
 - decisions: [0001](decisions/0001-dependency-policy.md), [0004](decisions/0004-screen-sharing.md), [0005](decisions/0005-files-worker-lanes.md)
 - [benchmarks/README.md](benchmarks/README.md): bench tool, scenarios, method; [usage profile](benchmarks/usage-profile.md), [cost ranking](benchmarks/cost-ranking.md)
-- [December performance phase review](benchmarks/2026-12-07-phase-review.md) covers agent costs, profiling evidence and sources of repeated work.

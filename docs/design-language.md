@@ -36,7 +36,9 @@ Apply these principles to every surface. Cite them by name in reviews.
 
 ## Review evidence
 
-- Capture real UI at 1.15, 1× and 2× in one `just journey --captures <dir> <case...>` run; see [captures](journey.md#captures-and-probes). Crop and measure with `just frame`. Keep native pixels.
+- Research how established desktops solve the surface before designing. Reuse section content and styling; adding an indicator preserves adjacent layout.
+- Capture every state in one `just journey --captures <dir> <case...>` run (1.15, 1× and 2×) via `capture()` calls in journey steps, never temporary hooks or zoomed copies; see [journey quick reference](journey.md#agent-quick-reference). Crop and measure with `just frame`. Keep native pixels.
+- Before each handoff, privately open the exact artifact in its intended viewer. Check each state against the brief at native size and 2×; exercise paths, focus and dismissal. Label simulations, fix defects and repeat.
 - Show the full flow, alternatives and outcomes in one storyboard, clip or interactive mockup. Show motion in playback or key frames. Present desktop effects at full output with fullscreen and native zoom; scroll tall flows at native size. Lead verifies the owner’s viewer.
 - The handoff names the approved revision, viewer entry point and steps to reach each state. Label source layers and simulated behavior. Before editing, the implementer opens that revision and reproduces the rendered states. Resolve missing or conflicting details with the author or lead.
 - Compare native output side by side with those states at matching scale and content, including overlays. Exercise visible controls with real input and measure discrepancies.

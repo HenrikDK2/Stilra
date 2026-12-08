@@ -23,13 +23,18 @@ def main() -> None:
     if event.get("source") != "compact":
         return
 
-    root = repo_root()
-    sections = ["Resume under these current instructions. docs/lead.md applies to the lead."]
+    # CLAUDE.md already reloads AGENTS.md after compaction, so only point at
+    # the lead doc and list its sections instead of injecting both files.
+    lead = (repo_root() / "docs/lead.md").read_text(encoding="utf-8")
+    headings = [line.lstrip("# ") for line in lead.splitlines() if line.startswith("## ")]
 
-    for name in ("AGENTS.md", "docs/lead.md"):
-        sections.append(f"{name}\n{(root / name).read_text(encoding='utf-8')}")
+    context = (
+        "Resumed after compaction. AGENTS.md is current via CLAUDE.md. "
+        "The lead rereads docs/lead.md before the next dispatch, review or merge "
+        "(`just section docs/lead.md <heading>`): " + ", ".join(headings) + "."
+    )
 
-    output = {"hookEventName": "SessionStart", "additionalContext": "\n\n".join(sections)}
+    output = {"hookEventName": "SessionStart", "additionalContext": context}
     print(json.dumps({"hookSpecificOutput": output}))
 
 

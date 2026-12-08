@@ -26,6 +26,20 @@
 - Use `#[expect(lint, reason = "...")]` for justified exceptions.
 - Fix quality lint failures in code. Keep existing backlog limits from growing.
 
+## Preferences
+
+- Expose every durable Stilra user preference in native config and `programs.stilra.settings`, including ordered lists such as dock pins. Restore it on restart; preserve unrelated settings on save.
+- For each new or changed preference, verify Nix serialization against native config and journey-test restored behavior after a full process restart; a config reload does not count.
+- Keep credentials, service-owned records and transient state with their owners.
+
+## Agent tooling
+
+- Files over 150 lines: `just outline`, then `just show` (whole function, once) or `just read` range. `--all` or `# allow-read` only when the full file is needed. No multi-file dumps.
+- Patch with Edit after a ranged Read; new files and throwaway `/tmp` scripts with Write. No heredoc rewrites or unchanged failed retries.
+- Images once per change, ≤1000 px wide, cropped to the changed region.
+- Long jobs: `run_in_background` with a unique `/tmp/<branch>-<step>.log` capturing output and `EXIT=$?`. Read code while waiting; wait for notification or poll once per wait at tool max (≥300 s). Codex: `yield_time_ms: 300000` on heavy `exec_command` and on `write_stdin`/`wait` polls. No status-only calls, sleep, until/pgrep loops, Monitor or ScheduleWakeup. After exit read the log once with `rg 'EXIT|error|FAILED|panicked'`.
+- State conventions in terms of behavior, appearance or implementation; keep brand and code comparisons in research notes.
+
 ## Performance
 
 Read before hot-path work. See [benchmark commands, slots and scenarios](benchmarks/README.md).
@@ -89,8 +103,8 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 
 - Profile real apps with WM_PROFILE in private headless sandboxes across startup, bursts, sustained load, idle and teardown.
 - Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
-- Run smoke rows and checklist. Pin paired revisions. Follow performance phase rules for round handoffs and rebases.
-- Before changing focus, check claims and merged fixes. Use the phase workflow to select the next ranked workload.
+- Start each optimization round with fresh primary-source research on the measured cost; for RAM, research Rust layouts and lossless representations. Record links, candidates and results.
+- Batch all tweaks into one candidate, one paired run per round; rerun only flagged rows. Pin paired revisions. One handoff per slice.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
 - Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
 - Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.

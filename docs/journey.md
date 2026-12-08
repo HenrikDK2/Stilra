@@ -1,6 +1,21 @@
 # Desktop journey
 
-Each row names the interaction that exercises a desktop surface. Pending rows fail coverage lint.
+Agents read only the quick reference; the rest is per-case reference.
+
+## Agent quick reference
+
+- `just journey [case...]` runs cases on both renderers; `just journey-list [hint]` lists cases and coverage without building.
+- `just journey --captures <dir> <case...>` builds once and runs the cases on both renderers at their default scale. Cases in `SCALE_READY` (`scripts/journey/output_variants.py`) also run at scale 1 and 2; other cases print why not. Each `capture(desktop_or_frame, name, crop=None)` from `scripts/journey/captures.py` writes `<dir>/<case>/<renderer>-<scale>-<name>.png`; crops are logical pixels. A frame last checked against a region also gets a `-checked` PNG of that region. Without `--captures`, `capture` returns at once.
+- A failed run saves the region its last frame check examined, or the full frame halved to at most 1000 px wide, and names the PNG on the `FAILED` line.
+- `just frame <ppm|png> [x y w h] [--scale N] [--find RRGGBB] [--out PATH]` writes a crop as PNG and prints the bounds and count of pixels with exactly that color; `--scale` treats the rectangle as logical pixels.
+- `just break-check <case...> -- <patch>...` applies each patch to product code in turn, runs the cases on both renderers and reverts the patch, also on interruption. A patch passes only when a run fails with a journey assertion; a clean pass, panic, setup failure or edit under `scripts/` or `docs/` is reported instead. The final table lists patch, verdict, wall time and assertion messages.
+- Slots: one sandboxed desktop per three CPUs (at least two); `JOURNEY_WORKERS=N` overrides. Every journey and break-check run on the machine holds one of that many locks in `$XDG_RUNTIME_DIR/stilra-journey-slots`; without a free slot it prints one waiting line and blocks in `flock`. Runs start longest first by earlier wall times in `<target>/journey-durations.json`; unmeasured runs start first. `JOURNEY_TIMING=N` prints each run's wall time and its N slowest steps.
+- A step that waits exactly a product timeout divided by `WM_TEST_TIME_SCALE` usually matched an unrelated timed repaint, such as idle dimming, rather than the interaction under test.
+- Coverage: every surface row in the [coverage map](#coverage-map) names an existing step; `scripts/checks/check-journey.py` parses those rows and fails on pending or unmapped surfaces.
+
+## Case notes
+
+Reference for individual cases; read the case you touch with `just section docs/journey.md "Case notes"` plus `rg`.
 
 `greeter-login` checks that the session imports its activation environment before
 starting the graphical session target, then stops the target on logout. The KMS
@@ -252,6 +267,14 @@ renderers must suppress the stripe energy inside each surface.
 Calendar also checks the clock gap, wheel and click handling at rounded corners,
 month and day input, ISO week visibility, Tab and day focus across months,
 focus restoration, Dashboard handoff and reversal during dismissal.
+
+`files-trash` captures Properties tabs, sidebar states, marquee, drag and empty
+Trash previews at 1.15. Its capture tour finds the Details geometry from the
+frame and captures `details-rest`, `details-header-hover`,
+`details-sidebar-drag` and `grid` at every scale; scale variants skip the checks
+measured at 1.15 and run only the tour.
+
+## Coverage map
 
 | Surface | Journey case |
 | --- | --- |
@@ -512,53 +535,6 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `wm/reload` | reload |
 | Managed wallpaper takes precedence over stale embedded defaults, reloads local overrides and picks up a later generation. | reload |
 | Greeter shows wallpaper from legacy and fresh Home Manager account configs before the login flow. | greeter-login |
-
-## Scheduling and timing
-
-The suite runs one sandboxed desktop per three CPUs (at least two);
-`JOURNEY_WORKERS=N` overrides it. Every run, across all concurrent journey and
-break-check invocations on the machine, also holds one of the same default
-number of slot locks in `$XDG_RUNTIME_DIR/stilra-journey-slots`; a run with no
-free slot prints one waiting line and blocks in `flock` until one frees. Runs start longest first, using wall times of
-earlier passing runs stored in `<target>/journey-durations.json`; unmeasured
-runs start before measured ones. `JOURNEY_TIMING=N` prints each run's wall time
-and its N slowest steps, measured between `step()` calls.
-
-A step that waits exactly a product timeout divided by `WM_TEST_TIME_SCALE`
-usually means its frame predicate is satisfied by an unrelated timed repaint,
-such as idle dimming, rather than by the interaction under test.
-
-## Captures and probes
-
-`just journey --captures <dir> <case...>` builds once and runs the cases on both
-renderers at their default scale. Cases listed in `SCALE_READY` in
-`scripts/journey/output_variants.py` also run at scale 1 and 2 in parallel; other
-cases print why they stay at the default scale. Each `capture(desktop_or_frame,
-name, crop=None)` call from `scripts/journey/captures.py` writes
-`<dir>/<case>/<renderer>-<scale>-<name>.png` from a real render at that scale.
-Crops are logical pixels. When the frame before the capture was checked against
-a region, a `-checked` PNG of that region sits beside it. Without `--captures`,
-`capture` returns at once and runs add no steps.
-
-`files-trash` captures Properties tabs, sidebar states, marquee, drag and empty
-Trash previews at 1.15. Its capture tour finds the Details geometry from the
-frame and captures `details-rest`, `details-header-hover`,
-`details-sidebar-drag` and `grid` at every scale; scale variants skip the checks
-measured at 1.15 and run only the tour.
-
-A failed run saves the region its last frame check examined, or the full frame
-halved to at most 1000 px wide, and names the PNG on the `FAILED` line.
-
-`just frame <ppm|png> [x y w h] [--scale N] [--find RRGGBB] [--out PATH]` writes a
-crop as PNG and prints the bounds and count of pixels with exactly that color.
-`--scale` treats the rectangle as logical pixels.
-
-`just break-check <case...> -- <patch>...` applies each patch to product code in
-turn, runs the cases on both renderers and reverts the patch, also on
-interruption. A patch passes only when a run fails with a journey assertion; a
-clean pass, panic, setup failure or edit under `scripts/` or `docs/` is reported
-instead. The final table lists each patch, verdict, wall time and assertion
-messages.
 
 ## NixOS VM
 
