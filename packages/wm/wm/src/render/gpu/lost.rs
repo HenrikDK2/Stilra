@@ -197,8 +197,6 @@ impl State {
 
         gpu.imports.restore_pixels(self, false);
 
-        self.forget_lazy_pixels();
-
         // Teardown with the device lost: every Vulkan object frees here.
         drop(gpu);
         self.drop_gpu_targets();

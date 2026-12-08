@@ -6,7 +6,6 @@
 ## Ownership
 - Keep policy in `packages/`, shared mechanisms in `libs/<layer>/<part>/` and kernel calls in `libs/platform/sys` behind safe APIs. Components communicate through protocols/D-Bus.
 - `wm-core` owns the pure WM model; `wm` owns I/O, protocols, devices, surfaces, rendering and capture. Share scene geometry across renderers.
-- Vulkan keeps one copy of a textured surface's pixels: commits into an existing texture copy SHM damage straight into upload staging (`Surface::lazy`, `state/lazy.rs`, `vk/commit_copy.rs`) and `Surface::pixels` stays empty. Readers that need pixels (capture, close ghosts, effects/HDR/banners, non-SHM commits) call `State::materialize_pixels`, which reads the texture back. Device loss repaints from the next client commit; software composition never goes lazy.
 - Portal owns grants and capture delivery; panel owns rail and service UI; Files owns navigation and operations. Reuse shared toolkit and facade APIs.
 - End-to-end tests live in `scripts/journey/`; fixtures stay with packages.
 

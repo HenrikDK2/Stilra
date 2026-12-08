@@ -3,7 +3,6 @@ use super::pipelines::{
     FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
-use super::commit_copy::CommitCopies;
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
 use super::host_pixels::HostPixels;
@@ -65,8 +64,6 @@ pub struct Canvas {
     /// Client dma-bufs the frame samples in place, kept until it completes.
     pub(super) dmabufs: DmabufFrame,
     pub(super) uploads: UploadRing,
-    /// Commit-time copies waiting for their texture upload.
-    pub(super) commits: CommitCopies,
     /// Texture ids created by a frame that was never submitted; removed on
     /// the next `uploads` call.
     pub(super) created: Vec<u32>,
@@ -88,7 +85,6 @@ impl Canvas {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,
             uploads: UploadRing::new(&graphics)?,
-            commits: CommitCopies::default(),
             target: OutputTarget::new(graphics, width, height)?,
             effects: EffectImages::default(),
             chain: Vec::new(),
@@ -126,7 +122,7 @@ impl Canvas {
 
     /// Whether upload storage exceeds the retained budget.
     pub fn has_transient_uploads(&self) -> bool {
-        self.uploads.has_transient_chunks() || self.commits.holds_idle()
+        self.uploads.has_transient_chunks()
     }
 
     /// Release excess staging once the queue has finished using it.
@@ -136,8 +132,6 @@ impl Canvas {
         }
 
         self.uploads.trim_completed();
-        self.commits.complete();
-        self.commits.trim();
 
         Ok(true)
     }
@@ -147,7 +141,6 @@ impl Canvas {
         self.slot.confirm_completion()?;
         self.retired.clear();
         self.retired_pixels.clear();
-        self.commits.complete();
         self.effects.reap_completed();
 
         Ok(())
@@ -159,7 +152,6 @@ impl Canvas {
 
     pub fn uploads(&mut self) -> Result<Uploads<'_>> {
         self.slot.begin()?;
-        self.commits.complete();
         self.capture_area = None;
         self.capture_ready = false;
         self.capture_codes_area = None;

@@ -390,8 +390,6 @@ pub(crate) fn samples_current(gpu: &Option<Renderer>, surface: &Surface) -> bool
 
 /// Starts an async copy for a capture of an attachment already sampled by Vulkan.
 pub(crate) fn capture_pixels(state: &mut State, index: usize) {
-    // A textured-only surface keeps no pixels for the capture to read.
-    state.materialize_pixels(index);
     let surface = &state.surfaces[index];
 
     if samples_current(&state.gpu, surface)

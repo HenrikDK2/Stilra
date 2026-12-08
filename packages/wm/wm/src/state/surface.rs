@@ -123,11 +123,6 @@ pub struct Surface {
     pub committed_callbacks: usize,
     pub damage: Damage,
     pub pixels: PixelStorage,
-    /// The Vulkan texture is the only copy of the image: `pixels` is empty until
-    /// `State::materialize_pixels` reads it back.
-    pub(crate) lazy: bool,
-    /// The texture was lost with its device: the next commit copies the whole image.
-    pub(crate) pixels_lost: bool,
     pub ten_bit: bool,
     pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
     pub(crate) solid_pixel: Option<[u8; 4]>,

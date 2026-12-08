@@ -162,7 +162,6 @@ impl Uploads<'_> {
                 .map(|(_, pixels)| pixels),
         );
         self.canvas.retire_orphaned_pixels();
-        self.canvas.commits.retain(&keep);
     }
 
     /// Returns true if the caller must upload the entire surface.

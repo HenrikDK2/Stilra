@@ -224,19 +224,6 @@ impl Staging {
         }
     }
 
-    /// Zeroes the mapping, so it can be viewed as initialized bytes.
-    pub fn zero(&self) {
-        // SAFETY: the whole mapping is exclusively owned and unused by the GPU.
-        unsafe { self.address.write_bytes(0, self.size) };
-    }
-
-    /// The first `len` mapped bytes, zeroed at creation, for a commit-time copy.
-    pub fn bytes_mut(&mut self, len: usize) -> &mut [u8] {
-        assert!(len <= self.size);
-        // SAFETY: mapped, initialized by `zero`, and exclusively borrowed through `self`.
-        unsafe { std::slice::from_raw_parts_mut(self.address, len) }
-    }
-
     /// Whole mapped buffer, read after a completed readback.
     pub fn dump_bytes(&self) -> &[u8] {
         // SAFETY: callers wait for the initial full download and each subsequent
