@@ -41,7 +41,12 @@ impl State {
             let kind = if self.paths.len() > 1 || entry.is_some_and(|entry| entry.directory) {
                 IconKind::Folder
             } else {
-                IconKind::File
+                // Same classifier as the list; the header has no resolved type map.
+                let name = self.paths.first().and_then(|path| path.file_name());
+                name.and_then(|name| name.to_str())
+                    .map_or(IconKind::File, |name| {
+                        crate::app::list::category_glyph(stilra_desktop::file_category(name))
+                    })
             };
             ItemPreview::Icon(kind, false)
         };

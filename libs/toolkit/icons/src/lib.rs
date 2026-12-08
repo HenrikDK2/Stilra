@@ -8,6 +8,7 @@
 
 mod cache;
 mod dirs;
+mod file_art;
 mod file_symbols;
 mod index;
 mod load;
@@ -25,6 +26,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use stilra_raster::Canvas;
 
+pub use file_art::{FileArt, FileArtCache};
 pub use file_symbols::FileSymbols;
 pub use load::Raster;
 pub use pixel_icon::PixelIcon;

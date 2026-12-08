@@ -42,6 +42,8 @@ pub struct Shapes {
     glyphs: HashMap<(usize, Discriminant<IconKind>), Icon>,
     #[cfg(feature = "icons")]
     file_symbols: Option<stilra_icons::FileSymbols>,
+    #[cfg(feature = "icons")]
+    file_art: stilra_icons::FileArtCache,
 }
 
 impl Shapes {
@@ -87,6 +89,29 @@ impl Shapes {
         } else {
             self.set_file_symbols(symbols);
         }
+    }
+
+    /// Adds per-type theme artwork loaded on a worker, evicting the oldest
+    /// beyond the cache bound.
+    #[cfg(feature = "icons")]
+    pub fn add_file_art(&mut self, art: stilra_icons::FileArt) {
+        self.file_art.insert(art);
+    }
+
+    #[cfg(feature = "icons")]
+    pub(crate) fn paint_file_art(
+        &mut self,
+        canvas: &mut stilra_raster::Canvas<'_>,
+        name: &str,
+        area: stilra_raster::Rect,
+    ) -> bool {
+        let Some((side, pixels)) = self.file_art.image(name, area.width) else {
+            return false;
+        };
+
+        let mask = Self::rounded_mask(&mut self.masks, area.width as i32, area.height as i32, 0, 0);
+        canvas.blit_masked(pixels, (side, side), area, mask);
+        true
     }
 
     #[cfg(feature = "icons")]

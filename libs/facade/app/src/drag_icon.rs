@@ -37,6 +37,7 @@ enum Artwork {
     Image((usize, usize), Box<[u32]>),
     Glyph(Box<str>, bool),
     Icon(IconKind, bool),
+    FileIcon(Box<str>, IconKind),
 }
 
 impl Artwork {
@@ -45,6 +46,7 @@ impl Artwork {
             Self::Image(size, pixels) => ItemPreview::Image(*size, pixels),
             Self::Glyph(glyph, accent) => ItemPreview::Glyph(glyph, *accent),
             Self::Icon(kind, accent) => ItemPreview::Icon(*kind, *accent),
+            Self::FileIcon(name, fallback) => ItemPreview::FileIcon(name, *fallback),
         }
     }
 }
@@ -68,6 +70,7 @@ impl DragIcon {
             ItemPreview::Image(size, pixels) => Artwork::Image(size, pixels.into()),
             ItemPreview::Glyph(glyph, accent) => Artwork::Glyph(glyph.into(), accent),
             ItemPreview::Icon(kind, accent) => Artwork::Icon(kind, accent),
+            ItemPreview::FileIcon(name, fallback) => Artwork::FileIcon(name.into(), fallback),
         };
 
         Self {

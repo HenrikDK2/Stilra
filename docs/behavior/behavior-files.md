@@ -102,8 +102,16 @@ files {
 - `thumbnails` scope rules are unchanged: with `local`, network, FUSE and removable folders never spawn a decoder. Decoders run argv-only in their own process group at idle priority on a separate one-worker lane, so image tiles are never delayed; folder or view changes kill the running decoder.
 - With no usable decoder the type icon stays; one warning is logged per cause and nothing is re-spawned.
 
+## File icons
+- Regular files show icon-theme art for their MIME type in the list, grid, picker, drag icon and Properties header. Type by file name only (shared `globs2`, plus a small known-name list such as `LICENSE`/`README` as text), resolved on a loader worker, never while painting and never from file contents. Directories, links and special files stay generic.
+- Theme names follow `type-subtype`, the type's `<generic-icon>`, then `<top>-x-generic`; without art, built-in archive, video, audio, image, text or executable glyphs. Art arrives lazily (bounded cache), and tiles repaint when it does. `stilra_desktop::file_category(name)` gives the category from the name alone.
+- Archive names (`.tar.gz`, `.zip`, …, any case) follow the extractor's suffix list; a bare suffix like `.zip` is not an archive.
+
+## Footer
+- The device label is right-aligned 14 px from the right edge (mirroring the status text's left inset), capped at 216 px with an ellipsis; the usage gauge sits a fixed gap before it and the status text yields, never negative width. Pickers draw their own footer without the device label.
+
 ## AppImage artwork
-- Read embedded type 2 SquashFS artwork without executing the app. Respect thumbnail limits/cache; use generic executable icon when unavailable.
+- Read embedded type 2 SquashFS artwork without executing the app (needs `unsquashfs` on PATH; the Nix package provides it). Respect thumbnail limits/cache; use the theme's generic executable icon when unavailable.
 
 ## Trace events
 `WM_FILES_TRACE=1` emits one event per stderr line.

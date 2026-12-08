@@ -62,6 +62,13 @@ pub enum IconKind {
     Folder,
     File,
     Executable,
+    /// Page with a zipper, for archives. Not the menu glyph `Archive`.
+    ArchiveFile,
+    VideoFile,
+    AudioFile,
+    ImageFile,
+    /// Page with text lines, for documents and source code.
+    TextFile,
     Download,
     Picture,
     Trash,
@@ -269,3 +276,6 @@ fn scale_path(path: &mut Path, scale: f32) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

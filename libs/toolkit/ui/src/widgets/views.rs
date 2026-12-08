@@ -157,6 +157,8 @@ pub enum ItemPreview<'a> {
     Image((usize, usize), &'a [u32]),
     Glyph(&'a str, bool),
     Icon(crate::IconKind, bool),
+    /// Theme artwork by icon name, with a built-in glyph while it loads.
+    FileIcon(&'a str, crate::IconKind),
 }
 
 impl ItemPreview<'_> {
@@ -200,6 +202,11 @@ impl ItemPreview<'_> {
                     brush.theme.text2
                 };
                 brush.painter.file_symbol(kind, area, size, ink);
+            }
+            Self::FileIcon(name, fallback) => {
+                brush
+                    .painter
+                    .file_icon(name, fallback, area, size, brush.theme.text2);
             }
         }
     }

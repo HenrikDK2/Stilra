@@ -95,6 +95,8 @@ pub enum Task {
     PrepareText(String, String, &'static str, Style),
     FileSymbols,
     TileSymbols,
+    /// Types lookup keys (`.ext` or a whole name) and resolves their icon art.
+    FileTypes(Vec<String>),
     List(PathBuf),
     /// Lists with metadata and remembered folder sizes, for a size-sorted view.
     ListSized(PathBuf, listing::Sizing),
@@ -111,6 +113,51 @@ pub enum Task {
     FlushThumbnails,
 }
 
+/// Sides of theme art loaded per type: list rows and the 64/74/92 px tiles.
+const TYPE_ART_SIDES: [u32; 4] = [48, 64, 74, 92];
+
+pub use stilra_icons::FileArt;
+
+/// What a type key resolved to; `art` is absent when the theme has none.
+pub struct TypeArt {
+    pub key: String,
+    pub category: stilra_desktop::FileCategory,
+    pub art: Option<stilra_icons::FileArt>,
+}
+
+/// Looks keys up in the shared MIME database, loaded once for this process.
+fn resolve_types(keys: Vec<String>) -> Vec<TypeArt> {
+    static GLOBS: std::sync::OnceLock<stilra_desktop::MimeGlobs> = std::sync::OnceLock::new();
+    let globs = GLOBS.get_or_init(stilra_desktop::MimeGlobs::installed);
+    let types: Vec<_> = keys
+        .iter()
+        .map(|key| {
+            // `.ext` keys stand for any file with that extension.
+            let name = if key.starts_with('.') && key.len() > 1 {
+                format!("x{key}")
+            } else {
+                key.clone()
+            };
+            globs.file_type(&name)
+        })
+        .collect();
+    let chains: Vec<_> = types.iter().map(|kind| kind.icons.clone()).collect();
+    let mut art = stilra_icons::FileArt::load(&chains, &TYPE_ART_SIDES);
+
+    keys.into_iter()
+        .zip(types)
+        .enumerate()
+        .map(|(index, (key, kind))| TypeArt {
+            key,
+            category: kind.category,
+            art: art
+                .iter()
+                .position(|(chain, _)| *chain == index)
+                .map(|found| art.swap_remove(found).1),
+        })
+        .collect()
+}
+
 pub enum Loaded {
     FileAction(PathBuf, FileAction),
     Archiver(String, bool),
@@ -121,6 +168,7 @@ pub enum Loaded {
     PreparedText(String, String, Box<Text>),
     FileSymbols(stilra_icons::FileSymbols),
     TileSymbols(stilra_icons::FileSymbols),
+    FileTypes(Vec<TypeArt>),
     Listed(io::Result<Entries>, Option<WatchId>),
     FolderRemembered,
     PathExpanded(PathBuf, PathQuery),
@@ -173,6 +221,7 @@ impl Task {
             }
             Self::FileSymbols => Loaded::FileSymbols(stilra_icons::FileSymbols::load()),
             Self::TileSymbols => Loaded::TileSymbols(stilra_icons::FileSymbols::load_tiles()),
+            Self::FileTypes(keys) => Loaded::FileTypes(resolve_types(keys)),
             Self::Thumbnail(request) => profile.measure("service:files-thumbnail", || {
                 Loaded::Thumbnail(thumbnails.lock().unwrap().load(request))
             }),

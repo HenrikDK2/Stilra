@@ -1,19 +1,18 @@
-use std::{ffi::OsStr, path::Path};
-
 use files_core::{Column, Entries, EntryId, Kind, Sort};
 use files_ops::thumb::{Tile, TileCache};
 use stilra_app::ui::{
-    Brush, IconKind, Rect, Rgba,
+    Brush, Rect, Rgba,
     text::Style,
-    widgets::{
-        ColumnHeading, ItemClick, ItemPreview, ItemSelection, ListView, column_dividers,
-        column_headers,
-    },
+    widgets::{ColumnHeading, ItemClick, ItemSelection, ListView, column_dividers, column_headers},
 };
 
 use super::layout::Layout;
 
 mod details;
+mod preview;
+mod types;
+
+pub(super) use types::{FileTypes, glyph as category_glyph};
 
 pub(super) use details::{
     DEFAULT_DETAILS_WIDTHS, Dates, DetailsState, MIN_DETAILS_WIDTHS, details_widths, parse_widths,
@@ -40,6 +39,8 @@ pub(super) struct List {
     pub click: Option<(usize, EntryId, ItemClick)>,
     /// Folder sizes that just arrived and the monotonic time they started fading in.
     pub size_fades: Vec<(EntryId, u64)>,
+    /// Resolved file types, kept across folders.
+    pub types: FileTypes,
 }
 
 impl List {
@@ -79,6 +80,7 @@ impl List {
     pub fn reset(&mut self, entries: Entries) {
         *self = Self {
             entries,
+            types: std::mem::take(&mut self.types),
             ..Self::default()
         };
     }
@@ -259,7 +261,7 @@ impl List {
 
         let [name_area, size_area, date_area, type_area] = layout.fields(row);
         let kind = self.entries.kind(id).unwrap_or(Kind::Other);
-        preview(kind, Some(name), thumbnail).paint_item(
+        self.preview(kind, Some(name), thumbnail).paint_item(
             brush,
             name_area,
             &name.to_string_lossy(),
@@ -289,35 +291,6 @@ impl List {
         }];
 
         brush.label_left(label, DETAILS_TEXT, type_area, brush.theme.text2);
-    }
-}
-
-pub(super) fn preview<'a>(
-    kind: Kind,
-    name: Option<&OsStr>,
-    tile: Option<&'a Tile>,
-) -> ItemPreview<'a> {
-    match tile {
-        Some(tile) => ItemPreview::Image(tile.size, &tile.pixels),
-        None if kind.is_directory() => ItemPreview::Icon(folder_icon(name), true),
-        None if kind == Kind::File
-            && name.is_some_and(|name| stilra_desktop::is_app_image(Path::new(name))) =>
-        {
-            ItemPreview::Icon(IconKind::Executable, false)
-        }
-
-        None => ItemPreview::Icon(IconKind::File, false),
-    }
-}
-
-fn folder_icon(name: Option<&OsStr>) -> IconKind {
-    match name.and_then(OsStr::to_str) {
-        Some("Desktop") => IconKind::Monitor,
-        Some("Downloads") => IconKind::Download,
-        Some("Music") => IconKind::Headphones,
-        Some("Pictures") => IconKind::Picture,
-        Some("Videos") => IconKind::Play,
-        _ => IconKind::Folder,
     }
 }
 

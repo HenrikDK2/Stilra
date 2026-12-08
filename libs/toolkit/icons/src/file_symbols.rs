@@ -9,7 +9,7 @@ use super::{
 
 const SMALL: u32 = 48;
 const TILE_SIDES: &[u32] = &[64, 74, 92];
-const THEMES: &[&str] = &[
+pub(crate) const THEMES: &[&str] = &[
     DEFAULT_THEME,
     "Papirus",
     "Adwaita",
@@ -23,6 +23,11 @@ const NAMES: &[(IconKind, &str)] = &[
     (IconKind::Folder, "folder"),
     (IconKind::File, "text-x-generic"),
     (IconKind::Executable, "application-x-executable"),
+    (IconKind::ArchiveFile, "package-x-generic"),
+    (IconKind::VideoFile, "video-x-generic"),
+    (IconKind::AudioFile, "audio-x-generic"),
+    (IconKind::ImageFile, "image-x-generic"),
+    (IconKind::TextFile, "text-x-generic"),
     (IconKind::Download, "folder-download"),
     (IconKind::Headphones, "folder-music"),
     (IconKind::Picture, "folder-pictures"),
@@ -54,7 +59,14 @@ impl FileSymbols {
             | IconKind::Download
             | IconKind::Headphones
             | IconKind::Picture
-            | IconKind::Play => TILE_SIDES,
+            | IconKind::Play
+            | IconKind::File
+            | IconKind::Executable
+            | IconKind::ArchiveFile
+            | IconKind::VideoFile
+            | IconKind::AudioFile
+            | IconKind::ImageFile
+            | IconKind::TextFile => TILE_SIDES,
             _ => &[],
         })
     }

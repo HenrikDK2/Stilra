@@ -315,6 +315,9 @@ fn paint_status(
 }
 
 pub(super) const DEVICE_FOOTER_TEXT: Style = Style::new(11, 450);
+const DEVICE_LABEL_MAX: i32 = 216;
+const GAUGE_WIDTH: i32 = 74;
+const FOOTER_GAP: i32 = 12;
 
 fn paint_footer(
     brush: &mut Brush,
@@ -327,17 +330,28 @@ fn paint_footer(
         Rect::new(area.x, area.y, area.width, 1),
         brush.theme.separator,
     );
-    let reserved = if device.is_some() { 324 } else { 14 };
-    let status_area = Rect::new(area.x + 14, area.y, area.width - reserved - 14, area.height);
-    brush.label_left(status, Style::new(12, 450), status_area, brush.theme.text2);
+    // The device label ends 14 px from the right edge, mirroring the left
+    // inset of the status text; the gauge keeps a fixed gap before it.
+    let mut reserved = 14;
 
     if let Some((label, space)) = device {
-        gauge(
-            brush,
-            Rect::new(area.right() - 310, area.y + 13, 74, 4),
-            Some(*space),
+        let width = brush
+            .text
+            .measure(label, DEVICE_FOOTER_TEXT)
+            .min(DEVICE_LABEL_MAX);
+        let info = Rect::new(area.right() - 14 - width, area.y, width, area.height);
+        brush.label_right(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
+        let bar = Rect::new(
+            info.x - FOOTER_GAP - GAUGE_WIDTH,
+            area.y + 13,
+            GAUGE_WIDTH,
+            4,
         );
-        let info = Rect::new(area.right() - 224, area.y, 216, area.height);
-        brush.label_left(label, DEVICE_FOOTER_TEXT, info, brush.theme.text3);
+        gauge(brush, bar, Some(*space));
+        reserved = area.right() - bar.x + FOOTER_GAP;
     }
+
+    let status_width = (area.width - 14 - reserved).max(0);
+    let status_area = Rect::new(area.x + 14, area.y, status_width, area.height);
+    brush.label_left(status, Style::new(12, 450), status_area, brush.theme.text2);
 }

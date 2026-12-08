@@ -86,8 +86,9 @@ impl App {
 
         self.release_item_click();
         let id = self.list.entries.visible()[press.row];
-        let preview =
-            crate::app::list::preview(kind, path.file_name(), self.thumbnails.tiles.get(id));
+        let preview = self
+            .list
+            .preview(kind, path.file_name(), self.thumbnails.tiles.get(id));
 
         let mut paths = self.selected_paths();
 

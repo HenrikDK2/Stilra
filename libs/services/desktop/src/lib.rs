@@ -33,6 +33,7 @@ pub mod ini;
 mod launch;
 mod locale;
 mod mime;
+mod mime_icon;
 mod parents;
 pub mod scope;
 mod sessions;
@@ -55,6 +56,7 @@ pub use launch::{
 
 pub use locale::Locale;
 pub use mime::MimeGlobs;
+pub use mime_icon::{FileCategory, FileType, file_category};
 pub use parents::MimeParents;
 mod pin;
 pub use pin::DroppedApp;

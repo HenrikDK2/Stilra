@@ -342,6 +342,28 @@ impl<'a> Painter<'a> {
 
         self.glyph(0, kind, rect, size, rgba);
     }
+
+    /// File icon from per-type theme artwork named `name`, or the built-in
+    /// `fallback` glyph while the artwork is loading or missing.
+    pub fn file_icon(&mut self, name: &str, fallback: IconKind, rect: Rect, size: i32, rgba: Rgba) {
+        #[cfg(feature = "icons")]
+        {
+            let size = size.min(rect.width).min(rect.height);
+
+            if size > 0 && self.clip.intersects(rect) {
+                let area = rect.place(size, size, 0.5, 0.5).scaled(self.scale).raster();
+
+                if self.shapes.paint_file_art(&mut self.canvas, name, area) {
+                    return;
+                }
+            }
+        }
+
+        #[cfg(not(feature = "icons"))]
+        let _ = name;
+
+        self.file_symbol(fallback, rect, size, rgba);
+    }
 }
 
 /// Blends straight RGBA `rgba` over every pixel of a premultiplied buffer:

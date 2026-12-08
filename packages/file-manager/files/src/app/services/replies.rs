@@ -1,3 +1,4 @@
+use files_core::Kind;
 use files_ops::{
     lanes::{Priority, Reply},
     loader::{Loaded, Task},
@@ -8,6 +9,7 @@ use stilra_app::ui::{Look, Text};
 use super::{App, DEVICES_TOKEN, Direction, Settings};
 
 const TEXT_TOKEN: u64 = u64::MAX - 16;
+const FILE_TYPES_TOKEN: u64 = u64::MAX - 17;
 
 impl App {
     pub fn queue_space(&mut self) {
@@ -17,6 +19,26 @@ impl App {
                 self.mounts.device(path),
                 Priority::Metadata,
                 Task::Space(path.clone()),
+            );
+        }
+    }
+
+    /// Asks a worker to type the listed files' extensions and names that are
+    /// not yet known, so painting only ever reads resolved icons.
+    fn queue_file_types(&mut self) {
+        let list = &mut self.list;
+        let names = list
+            .entries
+            .all()
+            .filter(|&id| list.entries.kind(id) == Some(Kind::File))
+            .filter_map(|id| list.entries.name(id)?.to_str());
+
+        for keys in list.types.unresolved(names) {
+            self.lanes.load(
+                FILE_TYPES_TOKEN,
+                None,
+                Priority::Visible,
+                Task::FileTypes(keys),
             );
         }
     }
@@ -122,7 +144,17 @@ impl App {
 
                 self.trace.emit(format_args!("files-tile-symbols-ready"));
             }
-            Loaded::Listed(result, watch) => self.listed(token, result, watch),
+            Loaded::FileTypes(types) => {
+                for art in self.list.types.resolved(types) {
+                    self.window.shapes.add_file_art(art);
+                }
+
+                self.damage.add(self.layout.list.area());
+            }
+            Loaded::Listed(result, watch) => {
+                self.listed(token, result, watch);
+                self.queue_file_types();
+            }
             Loaded::PathExpanded(path, query) if token == self.navigation.generation => {
                 self.path_expanded(path, query)
             }

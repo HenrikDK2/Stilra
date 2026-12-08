@@ -4,10 +4,7 @@ use stilra_app::ui::{
     widgets::{GridItem, GridView},
 };
 
-use super::super::{
-    layout::Layout,
-    list::{List, preview},
-};
+use super::super::{layout::Layout, list::List};
 
 use super::Grid;
 use super::Thumbnails;
@@ -29,7 +26,7 @@ impl Grid {
                 let id = entries.visible()[index];
                 let kind = entries.kind(id).unwrap_or(Kind::Other);
                 let name = entries.name(id);
-                let mut item = GridItem::new(preview(kind, name, thumbs.tiles.get(id)));
+                let mut item = GridItem::new(list.preview(kind, name, thumbs.tiles.get(id)));
 
                 if let Some(name) = name {
                     item = item.label(name.to_string_lossy());
