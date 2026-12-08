@@ -21,17 +21,3 @@ def next_layout(keyboard):
         *((EV_KEY, key, 1) for key in keys),
         *((EV_KEY, key, 0) for key in reversed(keys)),
     )
-
-
-INPUT_FLOWS = (
-    input_absolute_mouse,
-    input_relative_scaled,
-    input_accel,
-    input_scroll,
-    input_buttons,
-    input_touchscreen,
-    input_touchscreen_output,
-    input_touchscreen_rotated,
-    input_tablet,
-    input_keyboard_layout,
-)

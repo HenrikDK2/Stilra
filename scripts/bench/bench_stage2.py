@@ -31,7 +31,7 @@ from bench_suite import (
     workload_settings,
 )
 import bench_session as bench
-from desktop_core import OUTPUT_SIZES
+from bench_sizes import output_sizes, select_sizes, size_arguments
 from desktop_zero_copy import gpu_steps
 from bench_churn import MAX_CYCLES
 
@@ -54,7 +54,7 @@ def measure_gpu(config, count, repeats):
     )
 
     for run in range(1, repeats + 1):
-        for size in OUTPUT_SIZES:
+        for size in output_sizes():
             bench.SIZE = size
 
             for operation, options in operations:
@@ -78,7 +78,7 @@ def measure_gpu(config, count, repeats):
 
 def measure(config, renderers, count, repeats, only, full, area, first):
     for run in range(first, repeats + 1):
-        for size in OUTPUT_SIZES:
+        for size in output_sizes():
             bench.SIZE = size
 
             for renderer in renderers:
@@ -269,6 +269,7 @@ def main(*, sandbox=False):
     group.add_argument("--software-only", action="store_true")
     group.add_argument("--gpu-dmabuf", action="store_true", help="render-node DMA-BUF supplement")
     parser.add_argument("--smoke", action="store_true")
+    size_arguments(parser)
     parser.add_argument(
         "--input-trace", action="store_true", help="trace key queue, flush and latch"
     )
@@ -286,6 +287,7 @@ def main(*, sandbox=False):
     if args.input_trace and args.release_dir is not None:
         parser.error("--input-trace builds its own release and cannot use --release-dir")
 
+    select_sizes(args.size)
     renderers = ["software"] if args.software_only else ["software", "vulkan"]
     expanded = args.full or args.only or args.gpu_dmabuf
     count, repeats = (8, 1) if args.smoke else (SAMPLES if expanded else MINIMAL_SAMPLES, REPEATS)

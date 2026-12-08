@@ -6,7 +6,7 @@ import subprocess as sp
 import sys
 
 from bench_stats import stats
-from bench_suite import NARROW, WIDE
+from bench_sizes import NARROW, WIDE, output_sizes
 
 SCRIPTS = Path(__file__).parent
 
@@ -31,6 +31,9 @@ def swipe_rows(out, release, renderers, count, full, run):
     else:
         for renderer in renderers:
             command.extend(("--renderer", renderer))
+
+        for size in output_sizes():
+            command.extend(("--size", size))
 
     with sp.Popen(command, stdout=sp.PIPE, text=True) as child:
         for line in child.stdout:
@@ -105,7 +108,7 @@ def app_rows(out, release, renderers, count, repeats, full, area, first):
             yield from swipe_rows(out, release, renderers, count, full, run)
             continue
 
-        sizes = (NARROW, WIDE) if full else (NARROW,)
+        sizes = output_sizes((NARROW, WIDE) if full else (NARROW,)) or output_sizes()
 
         if area == "files":
             modes = ("viewport", "redraw", "copy", "reuse") if full else ("viewport",)
@@ -156,7 +159,7 @@ def thumbnail_rows(release, size, run):
 
 def capture_app_rows(release, renderers, count, repeats, first):
     for run in range(first, repeats + 1):
-        for size in (NARROW, WIDE):
+        for size in output_sizes():
             for renderer in renderers:
                 for script in ("share-real", "bench-screenshot"):
                     cmd = [sys.executable, SCRIPTS / script, release, "--suite", size, renderer]
