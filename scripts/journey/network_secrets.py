@@ -15,6 +15,7 @@ from jeepney import (
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
+from keyring_mock import search, store, stored_identity, stored_password
 from polkit_cases import call_from, response
 from pointer_feedback import assert_cursor, check_button_feedback
 from shell_cases import CENTER, changed
@@ -25,8 +26,6 @@ NM = "org.freedesktop.NetworkManager"
 KEYRING = "org.freedesktop.secrets"
 AGENT = NM + ".SecretAgent"
 PROFILE_PATH = "/org/freedesktop/NetworkManager/Settings/1"
-SESSION = "/org/freedesktop/secrets/session/test"
-ITEM = "/org/freedesktop/secrets/collection/default/item"
 
 
 def prompt_frame(desktop, before, height, *, frost=False):
@@ -98,74 +97,6 @@ def get(
 def expect_secret(connection, serial, secret):
     expected = {"vpn": {"secrets": ("a{ss}", {"password": secret})}}
     assert response(connection, serial).body == (expected,)
-
-
-def stored_password(connection, serial):
-    search(connection, "stored", [ITEM], serial)
-    attrs = call_from(connection, "Get")
-    assert attrs.header.fields[HeaderFields.path] == ITEM
-    connection.send(new_method_return(attrs, "v", (("a{ss}", {"setting-key": "password"}),)))
-    secret = call_from(connection, "GetSecret")
-    assert secret.body == (SESSION,)
-    value = (SESSION, b"", b"stored-secret", "text/plain")
-    connection.send(new_method_return(secret, "(oayays)", (value,)))
-
-
-def open_session(connection, serial=None):
-    while True:
-        request = connection.receive(timeout=10)
-        fields = request.header.fields
-        assert serial is None or fields.get(HeaderFields.reply_serial) != serial, request.body
-
-        if fields.get(HeaderFields.member) == "OpenSession":
-            break
-
-    assert request.body == ("plain", ("s", ""))
-    connection.send(new_method_return(request, "vo", (("s", ""), SESSION)))
-
-
-def search(connection, uuid, items, serial=None, *, locked=()):
-    open_session(connection, serial)
-    request = call_from(connection, "SearchItems")
-    assert request.body == ({"connection-uuid": uuid, "setting-name": "vpn"},)
-    connection.send(new_method_return(request, "aoao", (items, list(locked))))
-
-
-def store(connection, uuid, secret, identity=None):
-    """Expect the remembered password, then the profile identity kept beside it."""
-    open_session(connection)
-    unlock = call_from(connection, "Unlock")
-    assert unlock.body == (["/org/freedesktop/secrets/aliases/default"],)
-    connection.send(new_method_return(unlock, "aoo", (unlock.body[0], "/")))
-    entries = [("password", secret)]
-
-    if identity is not None:
-        entries.append(("username", identity))
-
-    for key, text in entries:
-        request = call_from(connection, "CreateItem")
-        attrs, value, replace = request.body
-        _, attrs = attrs["org.freedesktop.Secret.Item.Attributes"]
-        assert {
-            name: attrs[name] for name in ("connection-uuid", "setting-name", "setting-key")
-        } == {"connection-uuid": uuid, "setting-name": "vpn", "setting-key": key}
-        assert value == (SESSION, b"", text.encode(), "text/plain")
-        assert replace
-        connection.send(new_method_return(request, "oo", (ITEM, "/")))
-
-
-def stored_identity(connection, serial, identity):
-    """Serve a keyring holding the remembered password and username."""
-    search(connection, "stored", [ITEM, ITEM + "2"], serial)
-
-    for path, key, text in ((ITEM, "password", "stored-secret"), (ITEM + "2", "username", identity)):
-        attrs = call_from(connection, "Get")
-        assert attrs.header.fields[HeaderFields.path] == path
-        connection.send(new_method_return(attrs, "v", (("a{ss}", {"setting-key": key}),)))
-        secret = call_from(connection, "GetSecret")
-        assert secret.header.fields[HeaderFields.path] == path
-        value = (SESSION, b"", text.encode(), "text/plain")
-        connection.send(new_method_return(secret, "(oayays)", (value,)))
 
 
 def activations(connection, *, active=True):

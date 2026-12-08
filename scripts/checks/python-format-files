@@ -160,6 +160,7 @@ scripts/bench/bench_suite.py
 scripts/bench/bench_startup.py
 scripts/bench/bench_startup_desktop.py
 scripts/fixtures/icc_fixture.py
+scripts/journey/keyring_mock.py
 scripts/journey/host.py
 scripts/journey/apps.py
 scripts/journey/break_check.py
