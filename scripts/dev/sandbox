@@ -108,6 +108,9 @@ def run():
         "--ro-bind",
         repo / "scripts/dev/sandbox",
         "/etc/stilra/headless-fixtures",
+        # Journey frame dumps (6 MB per frame) outgrow the default half-of-RAM tmpfs.
+        "--size",
+        str(12 << 30),
         "--tmpfs",
         "/tmp",
         "--tmpfs",
