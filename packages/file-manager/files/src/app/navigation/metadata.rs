@@ -83,7 +83,10 @@ impl App {
             if change && let Some(id) = id {
                 self.thumbnails.invalidate(id);
 
-                if entries.kind(id).is_some_and(files_core::Kind::is_directory) {
+                // A settled size order keeps the last measured size until the next reload.
+                if !self.navigation.size_settled
+                    && entries.kind(id).is_some_and(files_core::Kind::is_directory)
+                {
                     self.navigation.folder_sizes.invalidate(Some(id));
                     entries.reset_directory_size(id);
                 }

@@ -95,6 +95,7 @@ impl App {
         let sort = &mut self.settings.sort;
         sort.descending = sort.column == column && !sort.descending;
         sort.column = column;
+        self.navigation.size_settled = false;
 
         let value = match (column, sort.descending) {
             (Column::Name, false) => "name",

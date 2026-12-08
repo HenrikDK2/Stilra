@@ -148,7 +148,11 @@ impl App {
             }
             Action::Forward => self.relative_navigation(Direction::Forward),
             Action::Parent => self.relative_navigation(Direction::Visit),
-            Action::Reload => self.relative_navigation(Direction::Reload),
+            Action::Reload => {
+                let current = self.current().to_owned();
+                self.navigation.size_cache.forget(&current);
+                self.relative_navigation(Direction::Reload);
+            }
             Action::Home => {
                 if let Some(home) = stilra_os::xdg::home() {
                     self.navigate(home, Direction::Visit);

@@ -67,6 +67,31 @@ impl Entries {
         }
     }
 
+    /// Records a completed scan like `set_directory_size`, but never moves the row, so a
+    /// view that already shows its final order keeps it. A later sort orders by the new size.
+    ///
+    /// ```
+    /// use files_core::{Entries, Kind};
+    ///
+    /// let mut entries = Entries::default();
+    /// let id = entries.push("data".as_ref(), Kind::Directory).unwrap();
+    /// entries.set_directory_size_in_place(id, Some(7));
+    /// assert_eq!(entries.size(id), Some(7));
+    /// assert!(!entries.needs_directory_size(id));
+    /// ```
+    pub fn set_directory_size_in_place(&mut self, id: EntryId, bytes: Option<u64>) {
+        if !self.needs_directory_size(id) {
+            return;
+        }
+
+        let entry = &mut self.entries[id.0 as usize];
+        entry.directory_measured = true;
+
+        if let Some(bytes) = bytes {
+            entry.size = bytes.min(UNKNOWN_SIZE - 1);
+        }
+    }
+
     /// Records a completed scan, including unavailable results. Returns the row move, if any.
     pub fn set_directory_size(
         &mut self,
