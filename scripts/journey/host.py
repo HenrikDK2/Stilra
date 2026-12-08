@@ -1,5 +1,6 @@
 """Drive the real greeter and session on a private headless display."""
 
+import faulthandler
 import os
 import signal
 import sys
@@ -288,6 +289,9 @@ def timeout(*_):
 
 def worker(binaries, renderer, case, *options):
     signal.signal(signal.SIGALRM, timeout)
+    # Backstop for a hang SIGALRM cannot interrupt (blocked in a C call or a child):
+    # dump every thread's stack to stderr, which the suite reports, then exit.
+    faulthandler.dump_traceback_later(90 * TIMEOUT_SCALE + 30, exit=True)
     scale = captures.configure(binaries, renderer, case, options)
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():

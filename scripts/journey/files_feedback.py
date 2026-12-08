@@ -25,7 +25,7 @@ def discard_old_frames(desktop):
     frames = sorted(desktop.frames.glob("*.ppm"))
 
     for path in frames[:-1]:
-        path.unlink()
+        path.unlink(missing_ok=True)
 
 
 def assert_cursor(desktop, shape):
