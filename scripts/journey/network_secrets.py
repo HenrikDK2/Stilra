@@ -131,22 +131,41 @@ def search(connection, uuid, items, serial=None, *, locked=()):
     connection.send(new_method_return(request, "aoao", (items, list(locked))))
 
 
-def store(connection, uuid, secret):
+def store(connection, uuid, secret, identity=None):
+    """Expect the remembered password, then the profile identity kept beside it."""
     open_session(connection)
     unlock = call_from(connection, "Unlock")
     assert unlock.body == (["/org/freedesktop/secrets/aliases/default"],)
     connection.send(new_method_return(unlock, "aoo", (unlock.body[0], "/")))
-    request = call_from(connection, "CreateItem")
-    attrs, value, replace = request.body
-    _, attrs = attrs["org.freedesktop.Secret.Item.Attributes"]
-    assert {name: attrs[name] for name in ("connection-uuid", "setting-name", "setting-key")} == {
-        "connection-uuid": uuid,
-        "setting-name": "vpn",
-        "setting-key": "password",
-    }
-    assert value == (SESSION, b"", secret.encode(), "text/plain")
-    assert replace
-    connection.send(new_method_return(request, "oo", (ITEM, "/")))
+    entries = [("password", secret)]
+
+    if identity is not None:
+        entries.append(("username", identity))
+
+    for key, text in entries:
+        request = call_from(connection, "CreateItem")
+        attrs, value, replace = request.body
+        _, attrs = attrs["org.freedesktop.Secret.Item.Attributes"]
+        assert {
+            name: attrs[name] for name in ("connection-uuid", "setting-name", "setting-key")
+        } == {"connection-uuid": uuid, "setting-name": "vpn", "setting-key": key}
+        assert value == (SESSION, b"", text.encode(), "text/plain")
+        assert replace
+        connection.send(new_method_return(request, "oo", (ITEM, "/")))
+
+
+def stored_identity(connection, serial, identity):
+    """Serve a keyring holding the remembered password and username."""
+    search(connection, "stored", [ITEM, ITEM + "2"], serial)
+
+    for path, key, text in ((ITEM, "password", "stored-secret"), (ITEM + "2", "username", identity)):
+        attrs = call_from(connection, "Get")
+        assert attrs.header.fields[HeaderFields.path] == path
+        connection.send(new_method_return(attrs, "v", (("a{ss}", {"setting-key": key}),)))
+        secret = call_from(connection, "GetSecret")
+        assert secret.header.fields[HeaderFields.path] == path
+        value = (SESSION, b"", text.encode(), "text/plain")
+        connection.send(new_method_return(secret, "(oayays)", (value,)))
 
 
 def activations(connection, *, active=True):
@@ -163,7 +182,16 @@ def activations(connection, *, active=True):
     return active_path
 
 
-def username_update(connection, profile, *, denied=False, persist=True, active=True):
+def username_update(
+    connection,
+    profile,
+    *,
+    denied=False,
+    persist=True,
+    active=True,
+    username="typed-user",
+    uuid="missing",
+):
     properties = call_from(connection, "GetAll")
     assert properties.body == (NM + ".Settings.Connection",)
     flags = 0x41 if persist else 0x42
@@ -173,7 +201,7 @@ def username_update(connection, profile, *, denied=False, persist=True, active=T
     connection.send(new_method_return(get_settings, "a{sa{sv}}", (profile,)))
     update = call_from(connection, "Update2")
     save = profile["vpn"]["data"][1]["password-flags"] == "1"
-    expected = settings("missing", openvpn=True, username="typed-user", save=save)
+    expected = settings(uuid, openvpn=True, username=username, save=save)
     assert update.body == (expected, flags, {"version-id": ("t", 7)})
 
     if denied:
@@ -209,7 +237,7 @@ def denied_identity(desktop, connection, agent, before):
     desktop.step("remember the edited VPN username and password after approval")
     desktop.key("Return")
     username_update(connection, settings("missing", openvpn=True), active=False)
-    store(connection, "missing", "typed-secret")
+    store(connection, "missing", "typed-secret", "typed-user")
     expect_secret(connection, serial, "typed-secret")
 
 
@@ -264,6 +292,18 @@ def exercise(desktop, connection, baseline):
     desktop.step("reuse OpenVPN password on the interactive secrets pass")
     serial = get(connection, agent, "stored", 1, hints=(), openvpn=True)
     stored_password(connection, serial)
+    expect_secret(connection, serial, "stored-secret")
+    desktop.golden(CENTER, baseline, tolerance=2)
+
+    desktop.step("restore the remembered VPN username when the profile lost it after reboot")
+    profile = settings("stored", openvpn=True, username=None)
+    serial = send(
+        connection, agent, "GetSecrets", "a{sa{sv}}osasu", (profile, PROFILE_PATH, "vpn", [], 1)
+    )
+    stored_identity(connection, serial, "stored-account")
+    username_update(
+        connection, profile, persist=False, active=False, username="stored-account", uuid="stored"
+    )
     expect_secret(connection, serial, "stored-secret")
     desktop.golden(CENTER, baseline, tolerance=2)
 
@@ -330,7 +370,7 @@ def exercise(desktop, connection, baseline):
     desktop.key("Tab")
     desktop.text("123456")
     desktop.key("Return")
-    store(connection, "missing", "typed-secret")
+    store(connection, "missing", "typed-secret", "stored-account")
     expected = {"password": "typed-secret", "challenge-response": "123456"}
     assert response(connection, serial).body == ({"vpn": {"secrets": ("a{ss}", expected)}},)
     desktop.golden(CENTER, baseline, tolerance=2)

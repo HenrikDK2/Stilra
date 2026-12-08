@@ -16,6 +16,9 @@ pub(super) struct Update {
     identity: String,
     answers: Secrets,
     remember: bool,
+    /// Restoring an identity from the keyring continues the request after the
+    /// profile write instead of finishing with dialog answers.
+    restore: bool,
 }
 
 enum Stage {
@@ -54,6 +57,21 @@ impl SecretAgent {
         answers: Secrets,
         remember: bool,
     ) -> io::Result<()> {
+        self.begin_update(identity, answers, remember, false)
+    }
+
+    /// Write an identity found in the keyring to the runtime profile, then continue the request.
+    pub(super) fn restore_identity(&mut self, identity: String) -> io::Result<()> {
+        self.begin_update(identity, Secrets::new(), false, true)
+    }
+
+    fn begin_update(
+        &mut self,
+        identity: String,
+        answers: Secrets,
+        remember: bool,
+        restore: bool,
+    ) -> io::Result<()> {
         let serial =
             self.profile_call(PROPERTIES, "GetAll", vec![Value::String(PROFILE.into())])?;
         let get = self.active_get().unwrap();
@@ -64,6 +82,7 @@ impl SecretAgent {
             identity,
             answers,
             remember,
+            restore,
         });
         self.timer.set(KEYRING_TIMEOUT_NS)
     }
@@ -81,13 +100,18 @@ impl SecretAgent {
     }
 
     pub(super) fn identity_timeout(&mut self) -> io::Result<()> {
-        if let Some(get) = self.active_get()
-            && get.identity_update.take().is_some()
-        {
-            get.error = Some("Network profile update timed out.");
-        }
+        let Some(get) = self.active_get() else {
+            return Ok(());
+        };
 
-        Ok(())
+        match get.identity_update.take() {
+            Some(update) if update.restore => self.after_storage(),
+            Some(_) => {
+                self.active_get().unwrap().error = Some("Network profile update timed out.");
+                Ok(())
+            }
+            None => Ok(()),
+        }
     }
 
     pub(super) fn identity_reply(&mut self, reply: &mut Message) -> io::Result<bool> {
@@ -114,6 +138,11 @@ impl SecretAgent {
         self.timer.set(0)?;
 
         if reply.kind == Kind::Error && !matches!(update.stage, Stage::Active) {
+            if update.restore {
+                self.after_storage()?;
+                return Ok(true);
+            }
+
             let denied = reply
                 .error_name
                 .as_deref()
@@ -180,7 +209,13 @@ impl SecretAgent {
                     .pop()
                     .and_then(|objects| Activation::find(objects, &get.path, &get.setting));
                 self.active_get().unwrap().identity = Some(update.identity);
-                self.accept_answers(update.answers, update.remember)?;
+
+                if update.restore {
+                    self.after_storage()?;
+                } else {
+                    self.accept_answers(update.answers, update.remember)?;
+                }
+
                 return Ok(true);
             }
         }
