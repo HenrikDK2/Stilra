@@ -268,6 +268,23 @@ impl Drop for PixelLease {
 /// assert!(pin.is_orphaned());
 /// assert_eq!(pin.len(), 8192);
 /// ```
+///
+/// A pinned storage keeps its pages for the device: writes still land, but a resize
+/// is refused instead of moving them, and the pages outlive a replaced owner.
+///
+/// ```
+/// use stilra_sys::memory::PixelMemory;
+/// let mut pixels = PixelMemory::new(4096);
+/// let pin = pixels.pin().unwrap();
+/// let address = pin.address();
+/// pixels[0] = 7;
+/// assert!(pixels.resize(8192).is_err());
+/// assert_eq!(pixels.len(), 4096);
+/// pixels = PixelMemory::new(4096);
+/// assert_ne!(pixels.pin().unwrap().address(), address);
+/// // SAFETY: the pin keeps the replaced owner's page mapped and initialized.
+/// assert_eq!(unsafe { *(address as *const u8) }, 7);
+/// ```
 #[derive(Clone)]
 pub struct PixelPin {
     map: Arc<Mapping>,

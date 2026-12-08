@@ -55,6 +55,10 @@ pub(super) struct Instance {
 }
 
 /// Physical device and queue family chosen by `Instance::select_device`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent device capability flags"
+)]
 pub(super) struct SelectedDevice {
     pub modifiers: bool,
     /// Device semaphores can be imported again and all `COPY_EXTENSIONS` exist.

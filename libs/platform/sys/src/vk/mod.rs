@@ -85,6 +85,10 @@ fn check(code: i32, call: &str) -> Result<()> {
 
 /// Logical Vulkan device with one queue, plus a prerecorded empty command buffer
 /// whose submissions export sync_files (see `Device::submit`).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent device capability flags"
+)]
 pub struct Device {
     instance: Instance,
     physical: Handle,

@@ -30,13 +30,7 @@ pub(super) fn write(
         && surface.pixels.len() >= MIN_PINNED_BYTES
         && std::ptr::eq(pixels.as_ptr(), surface.pixels.as_ptr())
         && let Some((pin, offset)) = surface.pixels.pin()
-        && uploads.write_pinned(
-            surface.id,
-            rect,
-            &pin,
-            offset,
-            surface.image_w as usize * 4,
-        )?
+        && uploads.write_pinned(surface.id, rect, &pin, offset, surface.image_w as usize * 4)?
     {
         return Ok(());
     }

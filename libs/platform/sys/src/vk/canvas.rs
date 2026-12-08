@@ -4,8 +4,8 @@ use super::pipelines::{
 };
 
 use super::dmabuf_frame::DmabufFrame;
-use super::host_pixels::HostPixels;
 use super::effect_pool::EffectImages;
+use super::host_pixels::HostPixels;
 use super::output_stage::OutputStage;
 use super::staging::{Staging, UploadRing};
 use super::submission::Submission;

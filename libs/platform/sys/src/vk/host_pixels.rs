@@ -209,8 +209,8 @@ impl Uploads<'_> {
 
         if texture.pixel_bytes != 4
             || canvas.host_pixels_failed
-            || stride % 4 != 0
-            || offset % 4 != 0
+            || !stride.is_multiple_of(4)
+            || !offset.is_multiple_of(4)
             || rect.width == 0
             || rect.height == 0
             || rect.x < 0
@@ -230,7 +230,9 @@ impl Uploads<'_> {
         if !current {
             match HostPixels::import(&canvas.target.graphics, pin) {
                 Ok(pixels) => {
-                    canvas.retired_pixels.extend(canvas.pixels.insert(id, pixels));
+                    canvas
+                        .retired_pixels
+                        .extend(canvas.pixels.insert(id, pixels));
                 }
                 Err(_) => {
                     canvas.host_pixels_failed = true;
