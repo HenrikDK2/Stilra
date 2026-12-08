@@ -162,6 +162,10 @@ def files_viewer(desktop):
     files_cases.files(desktop, files_shards.viewer_shard)
 
 
+def files_operations(desktop):
+    files_cases.files(desktop, files_shards.operations_shard)
+
+
 def files_restart(desktop):
     files_cases.files(desktop, files_shards.restart_shard)
 
@@ -363,6 +367,7 @@ CASES = {
     "profile-gpu": gpu_profile,
     "files-trash": files_trash,
     "files-viewer": files_viewer,
+    "files-ops": files_operations,
     "files-restart": files_restart,
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,
