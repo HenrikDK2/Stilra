@@ -26,14 +26,15 @@ const VK_DYNAMIC_STATE_VIEWPORT: u32 = 0;
 const VK_DYNAMIC_STATE_SCISSOR: u32 = 1;
 
 impl QuadPipelines {
-    /// Creates one quad pipeline: no vertex input, premultiplied-alpha blending,
-    /// and dynamic viewport and scissor.
+    /// Creates one quad pipeline: no vertex input, dynamic viewport and scissor,
+    /// and premultiplied-alpha blending when `blend`, else plain writes.
     pub(super) fn build_pipeline(
         &self,
         vertex: Handle,
         fragment: Handle,
         pass: Handle,
         layout: Handle,
+        blend: bool,
     ) -> Result<Handle> {
         let stages = [
             (VK_SHADER_STAGE_VERTEX_BIT, vertex),
@@ -68,8 +69,9 @@ impl QuadPipelines {
         };
 
         // Premultiplied "over": result = source + destination * (1 - source alpha).
+        // Without blending the factors are ignored and the source is written.
         let attachment = PipelineColorBlendAttachmentState {
-            blend_enable: 1,
+            blend_enable: u32::from(blend),
             src_color_blend_factor: VK_BLEND_FACTOR_ONE,
             dst_color_blend_factor: VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA,
             src_alpha_blend_factor: VK_BLEND_FACTOR_ONE,

@@ -75,15 +75,26 @@ impl Paint<'_> {
             crop: [0; 4],
         };
 
+        // Whether every sampled texel has alpha one: an uploaded texture whose
+        // view swizzles alpha to one. Imported buffers and layers may not.
+        let mut opaque_texels = false;
+
         let (id, binding) = match texture {
-            Texture::Surface(id) => (
-                id,
-                canvas
-                    .dmabufs
-                    .binding(id)
-                    .or_else(|| canvas.textures.get(&id).map(|texture| rgba(texture.set)))
-                    .ok_or_else(|| Error::other("unknown texture"))?,
-            ),
+            Texture::Surface(id) => {
+                let binding = match canvas.dmabufs.binding(id) {
+                    Some(binding) => binding,
+                    None => {
+                        let texture = canvas
+                            .textures
+                            .get(&id)
+                            .ok_or_else(|| Error::other("unknown texture"))?;
+                        opaque_texels = !texture.dimensions.2;
+                        rgba(texture.set)
+                    }
+                };
+
+                (id, binding)
+            }
             Texture::Layer(layer) => {
                 let image = canvas.effects.get(layer.image);
                 let mut binding = rgba(image.set);
@@ -126,10 +137,14 @@ impl Paint<'_> {
             None => (BLIT_PIPELINE, size_of_val(&blit), from_ref(&blit).cast()),
         };
 
+        // Opaque texels at full opacity replace the destination; skip blending.
+        let opaque = opaque_texels && opacity == 1.0 && rounded.is_none();
+
         // Y'CbCr textures sample through their conversion's pipelines.
         let (pipeline, layout) = match ycbcr {
             Some(ycbcr) if index == ROUNDED_PIPELINE => (ycbcr.rounded, ycbcr.layout),
             Some(ycbcr) => (ycbcr.blit, ycbcr.layout),
+            None if opaque => (graphics.opaque[BLIT_PIPELINE], graphics.layout),
             None => (graphics.pipelines[index], graphics.layout),
         };
 

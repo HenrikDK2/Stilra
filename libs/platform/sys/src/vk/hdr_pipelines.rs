@@ -89,7 +89,7 @@ impl QuadPipelines {
         let icc = self.module(shaders::ICC)?;
         let layout = self.hdr.sdr_layout;
         let sdr = self.pipeline_with(vertex, icc, layout);
-        let pq = self.build_pipeline(vertex, icc, self.hdr.pass, layout);
+        let pq = self.build_pipeline(vertex, icc, self.hdr.pass, layout, true);
 
         // SAFETY: both pipeline creation calls have returned.
         unsafe { (self.functions.destroy_shader)(self.device.device, icc, null()) };

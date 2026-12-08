@@ -38,6 +38,10 @@ pub(super) const VK_PIPELINE_BIND_POINT_GRAPHICS: u32 = 0;
 /// Index of the solid color pipeline in `QuadPipelines::pipelines`.
 pub(super) const FILL_PIPELINE: usize = 0;
 
+/// FILL and BLIT also have a variant without blending in `QuadPipelines::opaque`,
+/// for draws whose every written pixel has alpha one.
+pub(super) const OPAQUE_PIPELINES: usize = 2;
+
 /// Vertices of one quad, drawn as a triangle strip by the `QUAD` vertex shader.
 pub(super) const QUAD_VERTEX_COUNT: u32 = 4;
 
@@ -61,6 +65,8 @@ pub struct QuadPipelines {
     pub(super) layout: Handle,
     /// FILL, BLIT, ROUNDED and BLUR pipelines, in that order.
     pub(super) pipelines: [Handle; 4],
+    /// FILL and BLIT without blending, for draws known to write alpha one.
+    pub(super) opaque: [Handle; OPAQUE_PIPELINES],
     /// Like `pass`, but the attachment stays in `GENERAL` so effect layers
     /// can be sampled after it. Compatible with every pipeline above.
     pub(super) layer_pass: Handle,
@@ -84,6 +90,7 @@ impl QuadPipelines {
             linear_sampler: null_mut(),
             layout: null_mut(),
             pipelines: [null_mut(); 4],
+            opaque: [null_mut(); OPAQUE_PIPELINES],
             layer_pass: null_mut(),
             float_pass: null_mut(),
             float_blur: null_mut(),
@@ -275,9 +282,13 @@ impl QuadPipelines {
 
         for (index, code) in fragment_shaders.into_iter().enumerate() {
             let fragment = self.module(code)?;
-            let result = self.pipeline(vertex, fragment, self.pass);
-            let float =
-                (index == BLUR_PIPELINE).then(|| self.pipeline(vertex, fragment, self.float_pass));
+            // BLUR writes alpha one, so blending would leave its output unchanged.
+            let blend = index != BLUR_PIPELINE;
+            let build = |pass| self.build_pipeline(vertex, fragment, pass, self.layout, blend);
+            let result = build(self.pass);
+            let float = (index == BLUR_PIPELINE).then(|| build(self.float_pass));
+            let opaque = (index < OPAQUE_PIPELINES)
+                .then(|| self.build_pipeline(vertex, fragment, self.pass, self.layout, false));
 
             // SAFETY: module creation succeeded; pipeline creation has returned.
             unsafe { (self.functions.destroy_shader)(self.device.device, fragment, null()) };
@@ -286,21 +297,24 @@ impl QuadPipelines {
             if let Some(float) = float {
                 self.float_blur = float?;
             }
+
+            if let Some(opaque) = opaque {
+                self.opaque[index] = opaque?;
+            }
         }
 
         Ok(())
     }
 
     /// Creates one quad pipeline for `pass`: no vertex input, premultiplied-alpha
-    /// blending, and dynamic viewport and scissor. BLUR writes alpha one, so
-    /// blending leaves its output unchanged.
+    /// blending, and dynamic viewport and scissor.
     pub(super) fn pipeline(
         &self,
         vertex: Handle,
         fragment: Handle,
         pass: Handle,
     ) -> Result<Handle> {
-        self.build_pipeline(vertex, fragment, pass, self.layout)
+        self.build_pipeline(vertex, fragment, pass, self.layout, true)
     }
 
     /// Like `pipeline` for `pass`, with another pipeline `layout`.
@@ -310,7 +324,7 @@ impl QuadPipelines {
         fragment: Handle,
         layout: Handle,
     ) -> Result<Handle> {
-        self.build_pipeline(vertex, fragment, self.pass, layout)
+        self.build_pipeline(vertex, fragment, self.pass, layout, true)
     }
 }
 
@@ -324,7 +338,7 @@ impl Drop for QuadPipelines {
             (self.functions.destroy_sampler)(device, self.sampler, null());
             (self.functions.destroy_sampler)(device, self.linear_sampler, null());
 
-            for pipeline in self.pipelines {
+            for pipeline in self.pipelines.into_iter().chain(self.opaque) {
                 (self.functions.destroy_pipeline)(device, pipeline, null());
             }
 
