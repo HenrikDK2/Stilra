@@ -102,9 +102,7 @@ def exercise(desktop):
         desktop.step("compress a selection of a folder and a file")
         desktop.pointer(f"move {ROW[0]} {ROW[1]}", "button left down", "button left up")
         desktop.key("Shift+Down")
-        compress(
-            desktop, trace, folder, 1, ["a.txt", "d", "d/inner.txt"], bsdtar, "Compress.zip"
-        )
+        compress(desktop, trace, folder, 1, ["a.txt", "d", "d/inner.txt"], bsdtar, "Compress.zip")
         desktop.step("compress one file")
         desktop.pointer(f"move {ROW[0]} {ROW[1] + PITCH}", "button left down", "button left up")
         compress(desktop, trace, folder, 1, ["a.txt"], bsdtar, "a.txt.zip")
