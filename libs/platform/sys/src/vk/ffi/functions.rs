@@ -243,3 +243,9 @@ dispatch!(ModifierFns {
     ) -> i32,
 });
 pub(in crate::vk) use graphics::GraphicsFns;
+
+dispatch!(HostPixelFns {
+    host_props: "vkGetMemoryHostPointerPropertiesEXT"(
+        Handle, u32, Handle, *mut MemoryHostPointerPropertiesEXT
+    ) -> i32,
+});

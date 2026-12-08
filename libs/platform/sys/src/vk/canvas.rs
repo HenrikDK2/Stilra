@@ -4,6 +4,7 @@ use super::pipelines::{
 };
 
 use super::dmabuf_frame::DmabufFrame;
+use super::host_pixels::HostPixels;
 use super::effect_pool::EffectImages;
 use super::output_stage::OutputStage;
 use super::staging::{Staging, UploadRing};
@@ -54,6 +55,12 @@ pub struct Canvas {
     pub(super) textures: HashMap<u32, Texture>,
     /// Replaced textures kept alive until the in-flight command completes.
     pub(super) retired: Vec<Texture>,
+    /// Surface pixel pages imported as upload sources, by texture id.
+    pub(super) pixels: HashMap<u32, HostPixels>,
+    /// Replaced imports kept alive until the in-flight command completes.
+    pub(super) retired_pixels: Vec<HostPixels>,
+    /// An import failed; uploads use staging.
+    pub(super) host_pixels_failed: bool,
     /// Client dma-bufs the frame samples in place, kept until it completes.
     pub(super) dmabufs: DmabufFrame,
     pub(super) uploads: UploadRing,
@@ -85,6 +92,9 @@ impl Canvas {
             current: 0,
             textures: HashMap::new(),
             retired: Vec::new(),
+            pixels: HashMap::new(),
+            retired_pixels: Vec::new(),
+            host_pixels_failed: false,
             dmabufs: DmabufFrame::default(),
             created: Vec::new(),
             ycbcr: Default::default(),
@@ -130,6 +140,7 @@ impl Canvas {
     pub fn reap_completed(&mut self) -> Result<()> {
         self.slot.confirm_completion()?;
         self.retired.clear();
+        self.retired_pixels.clear();
         self.effects.reap_completed();
 
         Ok(())
@@ -150,6 +161,7 @@ impl Canvas {
         }
 
         self.retired.clear();
+        self.retired_pixels.clear();
         self.dmabufs.rewind();
         self.uploads.rewind();
         self.effects.rewind();

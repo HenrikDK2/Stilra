@@ -16,6 +16,7 @@ mod offscreen;
 mod options;
 mod overview;
 mod profile_jobs;
+mod pinned;
 mod profile_probe;
 mod propagation;
 mod scene;

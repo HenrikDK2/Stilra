@@ -1,6 +1,6 @@
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
-use super::{Renderer, coalesce, color, effects, ghost, hdr, lost, overview, scene};
+use super::{Renderer, coalesce, color, effects, ghost, hdr, lost, overview, pinned, scene};
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::profile::surfaces;
 use crate::{state::State, trace::Event};
@@ -191,7 +191,7 @@ impl Renderer {
             if fresh || repaint {
                 let _upload = surfaces::upload(surf.id, true);
                 uploads.gpu_upload_boundary(0);
-                uploads.write(surf.id, scene::area(bounds), pixels, &surf.solid_rows)?;
+                pinned::write(&mut uploads, surf, bounds, pixels)?;
                 uploads.gpu_upload_boundary(surf.id);
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
                 coalesce::coalesce(
@@ -205,7 +205,7 @@ impl Renderer {
                     uploads.gpu_upload_boundary(0);
 
                     for &r in &self.merged {
-                        uploads.write(surf.id, scene::area(r), pixels, &surf.solid_rows)?;
+                        pinned::write(&mut uploads, surf, r, pixels)?;
                     }
 
                     uploads.gpu_upload_boundary(surf.id);

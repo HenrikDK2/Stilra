@@ -261,7 +261,7 @@ pub use blend::blend_argb;
 pub use mapping::Mapping;
 use mapping::{map_shared, rectangle_span};
 pub use opaque::copy_opaque;
-pub use pixels::{PixelLease, PixelMemory};
+pub use pixels::{PixelLease, PixelMemory, PixelPin};
 
 /// View initialized packed pixel words in native byte order.
 #[cfg(target_endian = "little")]
