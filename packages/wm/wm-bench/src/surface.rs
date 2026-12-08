@@ -1,8 +1,6 @@
 use super::Result;
-use crate::buffers::Buffers;
 use crate::surface_mode::{FirstCallback, Mode, requested_progress_frames, requested_size};
 use std::io::{self, Write};
-use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -134,6 +132,7 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
         queue_handle: &QueueHandle<Self>,
     ) {
         state.buffers.release(buffer);
+
         if let Some(sub) = &mut state.sub {
             sub.buffers.release(buffer);
         }
@@ -170,19 +169,7 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
             return;
         }
 
-        if state.mode == Mode::SubsurfaceFrames {
-            state.sub_callback();
-            state.frame(queue_handle);
-            return;
-        }
-
-        if state.mode == Mode::ActivateFrames {
-            // The redraw's frame callback: the compositor composed and presented it.
-            if state.activation.callbacks > 0 {
-                state.activation.callbacks -= 1;
-                println!("redraw");
-            }
-
+        if state.extra_mode_callback(queue_handle) {
             return;
         }
 
@@ -330,20 +317,9 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         None
     };
     let sub = (mode == Mode::SubsurfaceFrames)
-        .then(|| -> Result<_> {
-            let subcompositor = globals.bind::<WlSubcompositor, _, _>(queue_handle, 1..=1, ())?;
-            let child = compositor.create_surface(queue_handle, ());
-            let role = subcompositor.get_subsurface(&child, &surface, queue_handle, ());
-            let buffers = Buffers::new(
-                &shm,
-                queue_handle,
-                subsurface::Sub::size(),
-                true,
-                None,
-                None,
-            )?;
+        .then(|| {
             let desync = args.get(1).is_some_and(|argument| argument == "desync");
-            Ok(subsurface::Sub::new(child, role, buffers, desync))
+            subsurface::Sub::create(&globals, &compositor, &shm, &surface, queue_handle, desync)
         })
         .transpose()?;
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
