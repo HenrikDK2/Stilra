@@ -1,7 +1,7 @@
 """Verify the embedded Image Viewer slides in the direction of navigation."""
 
 from files_drag_trash import click, open_path
-from files_fixture import fixture_png
+from files_fixture import VIEWER_COLORS, fixture_png
 from visuals import deadline
 
 ABSENT = (1, 2, 3)
@@ -119,7 +119,7 @@ def verify_slide(desktop, colors, stage, controls, show, trace, reconfigure=None
 def verify_image_viewer_wrap(desktop, listed, trace, reconfigure=None):
     folder = desktop.home / ".viewer-navigation"
     folder.mkdir()
-    colors = [(235, 21, 161), (17, 211, 87), (231, 103, 27), (86, 116, 138)]
+    colors = VIEWER_COLORS
     # Journey configs disable animations; the viewer steps need them.
     reconfigure("animations = on\n")
 

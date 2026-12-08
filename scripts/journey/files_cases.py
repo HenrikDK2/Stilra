@@ -1,6 +1,7 @@
 """Browse and operate on files in a private home."""
 
 import os
+from types import SimpleNamespace
 
 import captures
 from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
@@ -234,7 +235,8 @@ def archives(desktop, folder, isolated, broken, gate, listed, trace):
 
 
 @cursor_capture
-def files(desktop):
+def files(desktop, shard):
+    """Seed the shared Files fixture, then run one shard from files_shards."""
     folder = desktop.home / "Pictures/Screenshots"
     folder.mkdir(parents=True, exist_ok=True)
     target, sample = fixture_properties(desktop.home)
@@ -277,71 +279,19 @@ def files(desktop):
         tour(desktop, env, config, file_window)
         return
 
+    if shard.__name__ == "restart_shard":
+        shard(desktop, SimpleNamespace(**locals()))
+        return
+
     with (
         DirectoryEvents(desktop.home, CREATE) as events,
         file_window(desktop, desktop.home, env, config) as (process, trace, listed),
     ):
         wait_for(events, marker)
         trace(b"files-symbols-ready")
-        check_mouse_history(desktop, folder, images, trace)
-        config.write_text(options.replace("translucent = yes", "translucent = no"))
-        trace(b"files-config-reloaded")
-        inspect_shipped_sidebar(desktop, trash, listed)
-        config.write_text(stable_options + theme)
-        trace(b"files-config-reloaded")
-        edit_path(desktop, trace, FOCUS)
-        original_config = config.read_text()
-        dialog_config = (options + theme).replace("translucent = yes", "translucent = no")
-        config.write_text(dialog_config.replace("#493366", "#493366d9"))
-        trace(b"files-config-reloaded")
-        inspect_sidebar_empty(desktop, trash, listed)
-        trash_cases(desktop, trash, listed, trace)
-        config.write_text(original_config)
-        trace(b"files-config-reloaded")
-        expand_path_field(desktop, expansion, listed, trace)
-        inspect_breadcrumb(desktop, listed)
-        drag_files(desktop, listed, trace)
-        inspect_views(desktop, trace, listed)
-        config.write_text(stable_options)
-        trace(b"files-config-reloaded")
-        open_path(desktop, folder, listed)
-        verify_image_viewer(desktop, listed, trace, config, stable_options)
-        open_path(desktop, desktop.home, listed)
-        inspect_properties(desktop, target, sample, listed, trace, open_row)
-        inspect_folder_sizes(desktop, listed, config, stable_options + theme, trace)
-        install_mime_apps(desktop)
-        discard_old_frames(desktop)
-        inspect_zoom(desktop, listed)
-        inspect_grid_pitch(desktop, listed)
-        inspect_caption(desktop, listed)
-        inspect_details(desktop, target, listed, open_row)
-        run_files(desktop, target, listed, trace)
-        open_home_folder(desktop, appimages, listed, row=3)
-        inspect_appimage_properties(desktop, trace)
-        browse(desktop, folder, image, listed, open_row)
-        discard_old_frames(desktop)
-        inspect_menu(desktop, ROW, trace)
-        inspect_submenu_hover(desktop, ROW, trace)
-        verify_default(desktop, image, trace, config, listed)
-        operate(desktop, folder, image, target, listed, trace)
-        archives(desktop, folder, target, broken, gate, listed, trace)
-        open_home_folder(desktop, images, listed, row=1)
-        capture_removable(desktop, ROW, images, listed, trace)
+        shard(desktop, SimpleNamespace(**locals()))
 
-        if "WM_PROFILE" in desktop.env:
-            from profile_services import retain_thumbnails
-
-            open_screenshots(desktop, folder, listed)
-            retain_thumbnails(desktop, process.pid, folder, listed, trace)
-
-        keep_run_app(desktop, open_home_folder, listed, process)
-
-    verify_restarts(desktop, env, config, options + theme, file_window)
-    resize_details(desktop, env, config, file_window)
-    resize_sidebar(desktop, env, config, file_window)
-    scroll_retained_rows(desktop, target / "scroll", config)
-
-    if captures.enabled():
+    if shard.__name__ == "sidebar_shard" and captures.enabled():
         # Match the scale variants, which tour with the starting config.
         config.write_text(stable_options + theme)
         tour(desktop, env, config, file_window)

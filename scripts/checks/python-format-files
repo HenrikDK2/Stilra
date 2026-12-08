@@ -193,6 +193,7 @@ scripts/journey/files_removable.py
 scripts/journey/file_chooser.py
 scripts/journey/files_scroll.py
 scripts/journey/files_sidebar.py
+scripts/journey/files_shards.py
 scripts/journey/files_viewer_motion.py
 scripts/journey/files_viewer_restart.py
 scripts/journey/files_views.py

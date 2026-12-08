@@ -32,6 +32,9 @@ def save_preview(desktop, frame, name, rect):
     capture(frame, f"files-{name}", crop=from_physical(rect))
 
 
+VIEWER_COLORS = [(235, 21, 161), (17, 211, 87), (231, 103, 27), (86, 116, 138)]
+
+
 def fixture_png(color=(235, 21, 161), *, pixels=None):
     rows = (bytes(color) * 24 for _ in range(24)) if pixels is None else pixels
     return rgb_png(24, 24, rows)

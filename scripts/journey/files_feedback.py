@@ -13,9 +13,9 @@ from visuals import config_edit, deadline
 
 def cursor_capture(case):
     @wraps(case)
-    def run(desktop):
+    def run(desktop, *args):
         with config_edit(desktop, lambda config: allow_cursor_capture(config, "flow-client")):
-            return case(desktop)
+            return case(desktop, *args)
 
     return run
 

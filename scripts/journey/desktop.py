@@ -24,6 +24,7 @@ import portal_cases
 from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
+import files_shards
 import file_chooser
 import files_picker
 import greeter_cases
@@ -154,7 +155,15 @@ def screenshot_region(desktop):
 
 
 def files_trash(desktop):
-    files_cases.files(desktop)
+    files_cases.files(desktop, files_shards.sidebar_shard)
+
+
+def files_viewer(desktop):
+    files_cases.files(desktop, files_shards.viewer_shard)
+
+
+def files_restart(desktop):
+    files_cases.files(desktop, files_shards.restart_shard)
 
 
 def native_picker(desktop):
@@ -353,6 +362,8 @@ CASES = {
     "terminal": terminal,
     "profile-gpu": gpu_profile,
     "files-trash": files_trash,
+    "files-viewer": files_viewer,
+    "files-restart": files_restart,
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,
     "windows": windows,
