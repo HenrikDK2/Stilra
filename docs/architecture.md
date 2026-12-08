@@ -335,6 +335,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - [Pointer feedback coverage](research/2026-12-07-pointer-feedback.md)
 - [Desktop security review](research/2026-12-07-desktop-security.md)
 - [Advanced optimisation research](research/2026-12-08-advanced-optimisation.md): RAM, GPU and CPU techniques ranked per owner
+- [Performance audit 2026-12-08](research/2026-12-08-performance-audit.md): cut-short sweep, ranked candidates and worker briefs
 - [Performance audit](performance-audit.md): audit agent ranks offenders and writes baseline and worker briefs before each optimisation round
 
 - [Desktop journey coverage](journey.md)
