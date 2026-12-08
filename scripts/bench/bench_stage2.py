@@ -17,7 +17,7 @@ from bench_stats import stats
 from bench_resources import ResourceWindow as ResourceWindow
 from bench_area_apps import app_rows, capture_app_rows
 from bench_components import mpris_rows, wallpaper_rows
-from bench_idle import STARTUP_SAMPLES, cold_start
+from bench_startup import STARTUP_SAMPLES, cold_start
 from bench_suite import (
     DEFAULT_GAME_ROWS,
     EXTERNAL_AREAS,
