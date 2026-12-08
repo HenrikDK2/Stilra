@@ -55,6 +55,7 @@ Prefix `nix develop -c`.
 
 ## Commits
 
+- Amend or rewrite only your own commits that are not on main. After a rebase leaves nothing new, hand off the merged SHA instead.
 - Commit complete changes separately, prep refactors apart from fixes. Include regression coverage with its fix.
 - Before commit: `git status --short`, review pending edits in scope, read new files in full. Commit intended paths only (`git commit -- <paths>`; `git add <paths>` first for new files). Never `git add -A` or `git commit -a`. Exclude paths with unrelated edits; report blockers.
 - No `Co-Authored-By` or tool attribution in commits, docs, PRs, even tool defaults. Lint rejects it. Install stripping hook: `cp scripts/hooks/commit-msg "$(git rev-parse --git-common-dir)/hooks/"`.

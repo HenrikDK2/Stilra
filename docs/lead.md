@@ -38,7 +38,7 @@ Start with `just session-digest <branch>`. Read the indexed handoffs, tool failu
 
 - Route bug reports to the desktop issue reviewer. Find the current assignee or start a reviewer. Generic requests cover the whole DE; named symptoms narrow scope. Include [issue review](issue-review.md) in every bug, correctness or security brief.
 - Document roles and dispatch rules. Keep agent IDs and session-specific assignments in runtime coordination.
-- Use Claude Sonnet for every new or resumed assignment, including independent design and security reviews. Select `claude/claude-sonnet-5-5` explicitly in Paseo. When continuing work from another provider, hand it to a Sonnet agent with the current commit and outstanding checks.
+- Use Claude Opus with low thinking for every new or resumed assignment. Select `claude/claude-opus-5-5` and `thinkingOptionId: low` explicitly in Paseo. When continuing work from another provider, hand it to an Opus agent with the current commit and outstanding checks.
 - Before launch, sync the worktree’s `.claude/settings.json` with main, including on branches cut from other agents. Retain the full-access and medium reasoning defaults where supported.
 - At dispatch, resolve the lead’s local merge branch with `git symbolic-ref HEAD` and record its tip in the brief. Pass the full `refs/heads/…` as `create_workspace.baseBranch`. Verify the new worktree’s HEAD equals the current local tip before `create_agent`; correct stale worktrees first.
 - Brief with the symptom, evidence, owned paths and the observable result to reach. Prescribe a fix or probe design only after checking it against source; otherwise ask the agent to find it.
