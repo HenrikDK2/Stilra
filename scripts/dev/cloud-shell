@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Run a command in the dev shell on hosts that cannot download GitHub tarballs.
+
+Cloud containers fetch GitHub only over git, so `nix develop` fails on
+`github:` flake inputs and `fetchFromGitHub` sources. This wrapper:
+- overrides `rust-overlay` with a shallow git fetch of the locked revision,
+- replaces the optional `lookapp` input (its build fetches git inside the
+  Nix sandbox) with an empty stub, so Look is absent from the shell,
+- adds the locked cursor theme source to the store from a git checkout.
+
+Usage: scripts/dev/cloud-shell COMMAND [ARG ...]   (in place of `nix develop -c`)
+"""
+
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "stilra-cloud-shell"
+STUB = """{
+  # Empty stand-in for the optional Look launcher input.
+  outputs = { self }: {
+    packages.x86_64-linux.default = derivation {
+      name = "look-stub";
+      system = "x86_64-linux";
+      builder = "/bin/sh";
+      args = [ "-c" "echo > $out" ];
+    };
+  };
+}
+"""
+
+
+def locked(name):
+    """Return the lock entry of one of the root flake's direct inputs."""
+    nodes = json.loads((ROOT / "flake.lock").read_text())["nodes"]
+
+    return nodes[nodes["root"]["inputs"][name]]["locked"]
+
+
+def git_input(name):
+    lock = locked(name)
+    url = f"https://github.com/{lock['owner']}/{lock['repo']}"
+
+    return f"git+{url}?rev={lock['rev']}&shallow=1"
+
+
+def look_stub():
+    stub = CACHE / "look-stub"
+    stub.mkdir(parents=True, exist_ok=True)
+    flake = stub / "flake.nix"
+
+    if not flake.exists() or flake.read_text() != STUB:
+        flake.write_text(STUB)
+
+    return f"path:{stub}"
+
+
+def add_cursor_source():
+    """Put the fetchFromGitHub output for the cursor theme in the store."""
+    nix = (ROOT / "nix/sunity-cursors.nix").read_text()
+    rev = re.search(r'rev = "([0-9a-f]{40})"', nix).group(1)
+    owner = re.search(r'owner = "([^"]+)"', nix).group(1)
+    repo = re.search(r'repo = "([^"]+)"', nix).group(1)
+    stamp = CACHE / f"cursors-{rev}"
+
+    if stamp.exists():
+        return
+
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory) / "source"
+        url = f"https://github.com/{owner}/{repo}"
+        sp.run(["git", "init", "-q", source], check=True)
+        sp.run(["git", "-C", source, "fetch", "-q", "--depth", "1", url, rev], check=True)
+        sp.run(["git", "-C", source, "checkout", "-q", "FETCH_HEAD"], check=True)
+        sp.run(["rm", "-rf", source / ".git"], check=True)
+        sp.run(
+            ["nix-store", "--add-fixed", "--recursive", "sha256", source],
+            check=True,
+            stdout=sp.DEVNULL,
+        )
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    stamp.touch()
+
+
+def main():
+    if len(sys.argv) < 2:
+        sys.exit(__doc__.strip().splitlines()[-1])
+
+    add_cursor_source()
+    args = [
+        "nix",
+        "develop",
+        "--no-write-lock-file",
+        "--override-input",
+        "rust-overlay",
+        git_input("rust-overlay"),
+        "--override-input",
+        "lookapp",
+        look_stub(),
+        "-c",
+        *sys.argv[1:],
+    ]
+    os.execvp(args[0], args)
+
+
+if __name__ == "__main__":
+    main()

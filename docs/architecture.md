@@ -290,6 +290,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     bench_wallpaper_ram.py  paired slideshow residency and rotation measurements
     bench_components.py  Stage 2 wallpaper kernel rows
     bench_idle.py    private desktop companion setup for settled process counters
+    idle-desktop     sustained full-desktop idle CPU, wakeups and PSS per process
     bench_stage2_host.py  host CPU slot and sandbox report publication
     bench_startup.py  private cache and first frame measurements for app launches
     bench_startup_desktop.py  greeter, login, desktop frame and session service measurements
@@ -297,7 +298,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
   checks/            lint policies and caches
     check-packages.py  isolated Cargo checks for binary crates and shared libraries, run by `just check`
   hooks/             agent and git hooks
-  dev/               development, review, merge and session helpers
+  dev/               development, review, merge and session helpers; `cloud-shell` enters the dev shell where GitHub tarballs are blocked
     agent-cleanup.py  Paseo assignment reclamation after handoff verification, merge and startup
     agent_cleanup_cache.py  disposable tool cache classification for assignment reclamation
     agent_cleanup_fixture.py  private mock workspaces and assertions for cleanup tests

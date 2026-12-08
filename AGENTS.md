@@ -4,7 +4,7 @@ Read [architecture](docs/architecture.md) before adding files; update it last wh
 
 ## Commands
 
-Prefix `nix develop -c`. Batch steps in one `nix develop -c sh -c '…'`.
+Prefix `nix develop -c`. Batch steps in one `nix develop -c sh -c '…'`. Cloud containers that cannot download GitHub tarballs use `scripts/dev/cloud-shell` in place of `nix develop -c`.
 - `just start`: first call; prints branch, main, changes, CPUs, Nix, render nodes.
 - `just check` (lint + test + release build); `just lint|test|build|build-dev|size`; `just check-docs` for markdown-only changes.
 - `just journey [--captures <dir>] [case...]`, `just journey-list [hint]`, `just break-check <case...> -- <patch>...`, `just frame`: see [journey quick reference](docs/journey.md#agent-quick-reference).
