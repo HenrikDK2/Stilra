@@ -46,7 +46,7 @@ First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 
 
 ## Known failures
 - panel-dock "dock did not show all three gap frames" failed once, passed on rerun (load flake).
-- Attribution check rejects 299d07a (Co-Authored-By); cannot rewrite pushed history. All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
+- Attribution check rejects 299d07a, c8122f8, 4b3822c, 05365b9, f42d614 (Co-Authored-By); cannot rewrite pushed history (K1 based on c8122f8). commit-msg hook now installed locally; never add attribution trailers (repo rule overrides harness reminder). All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
 
 ## Next actions
 1. Watchdog every 10 min; review/merge workers as they finish (R1 before R2). main = ca61169.
