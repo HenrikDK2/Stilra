@@ -6,7 +6,9 @@ import select
 import signal
 import subprocess
 import tempfile
+import sys
 import threading
+import time
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -50,6 +52,7 @@ class LogGuard:
         self.directories = directories
         self.daemon_warnings = daemon_warnings or {}
         self.step = "start greeter"
+        self.started = time.monotonic()
         self.rules = ()
         self.failure = None
         self.positions = {}
@@ -85,11 +88,18 @@ class LogGuard:
         """Rules are (category, full message regex, reason or bug reference)."""
         with self.lock:
             self.scan()
+            self.record_time()
             self.step = name
             self.rules = tuple(rules)
 
             if any(not all(rule) for rule in self.rules):
                 raise ValueError("each expected warning needs a category, pattern and reason")
+
+    def record_time(self):
+        # The suite prints these lines with JOURNEY_TIMING=1 to locate slow steps.
+        now = time.monotonic()
+        print(f"journey-step {now - self.started:.3f} {self.step}", file=sys.stderr, flush=True)
+        self.started = now
 
     def scan(self):
         for root in self.directories:
@@ -161,5 +171,6 @@ class LogGuard:
 
             if exc[0] is None:
                 self.scan()
+                self.record_time()
         finally:
             self.stack.close()

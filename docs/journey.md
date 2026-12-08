@@ -513,6 +513,18 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | Managed wallpaper takes precedence over stale embedded defaults, reloads local overrides and picks up a later generation. | reload |
 | Greeter shows wallpaper from legacy and fresh Home Manager account configs before the login flow. | greeter-login |
 
+## Scheduling and timing
+
+The suite runs one sandboxed desktop per three CPUs (at least two);
+`JOURNEY_WORKERS=N` overrides it. Runs start longest first, using wall times of
+earlier passing runs stored in `<target>/journey-durations.json`; unmeasured
+runs start before measured ones. `JOURNEY_TIMING=N` prints each run's wall time
+and its N slowest steps, measured between `step()` calls.
+
+A step that waits exactly a product timeout divided by `WM_TEST_TIME_SCALE`
+usually means its frame predicate is satisfied by an unrelated timed repaint,
+such as idle dimming, rather than by the interaction under test.
+
 ## Captures and probes
 
 `just journey --captures <dir> <case...>` builds once and runs the cases on both

@@ -1,5 +1,6 @@
 """Run journey cases in parallel sandboxed workers and summarize the results."""
 
+import json
 import os
 import subprocess
 import sys
@@ -16,6 +17,44 @@ from session_env import worker_env
 from visuals import TIMEOUT_SCALE
 
 HOST = Path(__file__).with_name("host.py")
+# JOURNEY_TIMING=N prints each run's wall time and its N slowest steps.
+TIMING = int(os.environ.get("JOURNEY_TIMING", "0"))
+
+
+def workers():
+    """One sandboxed desktop per three CPUs keeps llvmpipe frames inside flow budgets."""
+    if value := os.environ.get("JOURNEY_WORKERS"):
+        return int(value)
+
+    return max(2, len(os.sched_getaffinity(0)) // 3)
+
+
+class Durations:
+    """Wall times of earlier passing runs, keyed by renderer, case and variant options."""
+
+    def __init__(self, path):
+        self.path = path
+
+        try:
+            self.seconds = json.loads(path.read_text())
+        except (OSError, ValueError):
+            self.seconds = {}
+
+    @staticmethod
+    def key(job):
+        case, renderer, *options = job
+        return " ".join((renderer, case, *options))
+
+    def estimate(self, job):
+        # Unmeasured runs go first: they may be the longest.
+        return self.seconds.get(self.key(job), float("inf"))
+
+    def save(self, plan, runs):
+        for job, (status, *_, elapsed) in zip(plan, runs, strict=True):
+            if not status:
+                self.seconds[self.key(job)] = round(elapsed, 1)
+
+        self.path.write_text(json.dumps(self.seconds, indent=0, sort_keys=True))
 
 
 def suite(binaries, cases):
@@ -68,22 +107,32 @@ def suite(binaries, cases):
                 # Failure crops live in the worker's view of the build output.
                 output = logs.read().replace(b"/workspace/.target/", os.fsencode(target) + b"/")
                 report(renderer, case + variant, result.returncode, progress.read(), output)
-            elif TIMEOUT_SCALE > 1:
+            elif TIMEOUT_SCALE > 1 or TIMING:
                 print(f"{renderer} {case}{variant} passed in {elapsed:.1f} s", flush=True)
+
+            if TIMING:
+                logs.seek(0)
+                steps = [line.split(b" ", 2) for line in logs if line.startswith(b"journey-step ")]
+
+                for _, seconds, name in sorted(steps, key=lambda step: -float(step[1]))[:TIMING]:
+                    label = name.decode().strip()
+                    print(f"  {renderer} {case}{variant} {float(seconds):6.2f} s {label}")
 
             return result.returncode, renderer, case, elapsed
 
     started = time.monotonic()
 
-    with ThreadPoolExecutor(max_workers=int(os.environ.get("JOURNEY_WORKERS", "2"))) as pool:
-        jobs = [pool.submit(isolate, case, renderer) for case in cases for renderer in renderers]
+    plan = [(case, renderer) for case in cases for renderer in renderers]
+    plan.extend(output_variants.parallel(cases, renderers))
+    plan.extend(request.variants(cases, renderers))
+    durations = Durations(target / "journey-durations.json")
 
-        jobs.extend(
-            pool.submit(isolate, *variant) for variant in output_variants.parallel(cases, renderers)
-        )
-        jobs.extend(pool.submit(isolate, *job) for job in request.variants(cases, renderers))
+    with ThreadPoolExecutor(max_workers=workers()) as pool:
+        # Longest runs start first so the suite ends near its slowest run, not after a long tail.
+        plan.sort(key=durations.estimate, reverse=True)
+        runs = list(pool.map(lambda job: isolate(*job), plan))
 
-        runs = [job.result() for job in jobs]
+    durations.save(plan, runs)
 
     # Keep other journeys off this worker's CPUs and GPU during the cadence gate.
     if "windows" in cases and "vulkan" in renderers:
