@@ -10,6 +10,7 @@ Use [AGENTS.md](../AGENTS.md) for shared rules. Keep durable lead guidance here,
 ## Owner
 
 - Correct mistakes the same turn. Fix the work, amend the rule that missed it, commit and steer affected agents once. Name reusable visual principles in [design language](design-language.md) and cite them in the brief. Keep local preferences scoped.
+- When the owner reports several issues, group them by surface, owning module and shared root cause, and give each group to one agent with a single brief. Split only when owned paths conflict or an item waits on owner design approval while others can proceed.
 - Translate shorthand into surface, starting state, action, visible outcome and check. Use references and prior decisions. Ask when intent is unclear. Decide routine details and record decisions in `docs/decisions/`. Confirm destructive actions.
 - Scope approval to the draft and stage. Include its [design handoff](design-language.md#review-evidence) in the implementation brief. Revise rejected details that turn and carry approved details forward until explicitly paused or cancelled.
 - Owner replies cover decisions and shipped outcomes in five short lines maximum. “Missing features” or “do everything” refers to roadmap Missing. Propose extras separately.
