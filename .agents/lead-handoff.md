@@ -20,6 +20,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner, 96f80b4).
 - Plan requests: plan mode, two passes (draft + depth/edge cases), wait for owner confirmation (owner, 2026-12-08; lead.md#owner).
+- Owner reads only the lead; workers/subagents write token-minimal for agents (owner, 2026-12-08; AGENTS.md).
 - Subagents never run on the lead model: `model: sonnet` (owner, 2026-12-08).
 - B-HDR: SDR content in HDR must match SDR mode 1:1 (owner: "not broken like Windows"); reference-white auto (config > EDID FALL 203-400 > 300); fix MaxCLL/MaxFALL; browsers keep protocol sRGB tag. Gamma 2.2 is already the default. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
 
