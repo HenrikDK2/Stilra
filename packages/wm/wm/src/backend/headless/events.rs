@@ -178,7 +178,7 @@ impl Events {
             self.recorded = state.seq;
 
             if !self.record_pause.as_ref().is_some_and(|path| path.exists()) {
-                dump(&directory.join(format!("{:05}.ppm", state.seq)), state)?;
+                save(&directory.join(format!("{:05}.ppm", state.seq)), state);
             }
         }
 
@@ -195,12 +195,21 @@ impl Events {
             && (state.gpu.is_none() || state.dirty.is_empty())
         {
             if let Some(path) = &self.dump {
-                dump(path, state)?;
+                save(path, state);
             }
 
             self.requested = false;
         }
 
         Ok(())
+    }
+}
+
+/// A failed frame dump (for example, a full disk) loses that frame only.
+/// The session keeps running and later dumps retry.
+fn save(path: &std::path::Path, state: &mut crate::State) {
+    if let Err(error) = dump(path, state) {
+        let _ = std::fs::remove_file(path.with_added_extension("tmp"));
+        stilra_log::warn!("output", "frame dump {} failed: {error}", path.display());
     }
 }
