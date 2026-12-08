@@ -90,9 +90,9 @@ Record call counts, verification runs and wall time with results.
 
 Correctness and verification take priority over token limits.
 
-- Search narrow; read relevant parts first, expand for dependencies, constraints, failures. Files over 150 lines: outline, then show or read range. No multi-file dumps or ranges covering whole file. Docs: task-named sections only via `just section`. Use `--all` or guard bypass `# allow-read` only when full file needed. `token-guard.py` blocks unbounded reads and sleep loops.
+- Search narrow; read relevant parts first, expand for dependencies, constraints, failures. Files over 150 lines: outline, then show or read range. Read each needed function or type once, whole, with `just show`; never step through one file in small ranges. No multi-file dumps or ranges covering whole file. Docs: task-named sections only via `just section`. Use `--all` or guard bypass `# allow-read` only when full file needed. `token-guard.py` blocks unbounded reads and sleep loops.
 - No rereads or unchanged read-only reruns. AGENTS.md is already in context. After edit/rebase use `just review` for changed paths. Images once per change, ≤1000 px wide, crop changed region.
-- Use Edit for patches after a ranged Read of the target lines (`offset`/`limit`); Edit needs no full-file read. No heredoc rewrites (hook blocks them) or unchanged failed patch retries.
+- Use Edit for patches after a ranged Read of the target lines (`offset`/`limit`); Edit needs no full-file read. No heredoc rewrites (hook blocks them) or unchanged failed patch retries. Write throwaway scripts to new `/tmp` paths with Write.
 - Batch independent read-only commands in one call, e.g. `rg A f; rg B g`. Redirect long output to `/tmp/<name>.log`; use `rg`/`tail` for logs, diffs, tool dumps.
 - Run `just lint` once per commit. Batch steps in one `nix develop -c sh -c '…'`.
 - Long jobs: `run_in_background`, unique `/tmp/<branch>-<step>.log` captures stdout/stderr and `EXIT=$?`. Read code while running. Wait for notification or poll once per wait with tool max (300 s or more where supported). Codex: `yield_time_ms: 300000` on heavy `exec_command` (just, nix, cargo, journey) and on `write_stdin`/`wait` polls, never 1000. No status-only calls, sleep, until/pgrep loops, Monitor or ScheduleWakeup. After exit, read log once with `rg 'EXIT|error|FAILED|panicked'`.
