@@ -33,6 +33,6 @@ now passes on lead head, so the kdialog failure looks load-related (I3 deadline 
 - Attribution check rejects 299d07a (Co-Authored-By); cannot rewrite pushed history. All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
 
 ## Next actions
-1. Paused by owner. On resume: merge origin/main into the lead branch, verify, report.
+1. Paused by owner. main = ca61169 (fast-forwarded from the lead branch, owner request 23:00).
 2. A2 missing data: compose/upload span, PSS with several large idle windows, real GPU.
 3. Queued items stay on hold until the owner resumes them.
