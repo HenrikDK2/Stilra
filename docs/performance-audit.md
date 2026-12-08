@@ -82,7 +82,6 @@ Measure every row in every applicable cell before ranking anything. A cell is co
   - pointer motion → cursor-plane update;
   - key → visible glyph in foot (input-to-photon).
 - **Load:** idle and loaded host, effects on and off, both sizes.
-- **Comparison:** same rows for sway or niri (`--competitors`).
 
 ### 3. Application and session startup
 
@@ -172,11 +171,6 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 - **Memory:** a session under a `systemd-run --user -p MemoryHigh=` limit (if user systemd is reachable from the sandbox; otherwise record unavailable). Record reclaim stalls, frame misses and OOM-prone processes.
 - **CPU and IO:** a session with spin workers on the same cores (loaded rows), and with a background `dd`/`fio`-style IO load writing to `$HOME`. Record frame p99 and input p99 shifts.
 
-### 13. Reference comparison
-
-- Run the same input, idle, startup, compose and memory rows against sway and niri with `--competitors`. For each row, report the ratio and say who leads.
-- Where Stilra is more than 1.5× worse, add an offender, even if the absolute cost looks small.
-
 ## Statistics
 
 - **Runs:** discard warm-up runs (first launch, first frame after map, shader compilation), unless the row measures cold behaviour.
@@ -205,7 +199,7 @@ The audit hands off only when all of these hold:
 1. Every matrix cell is measured or listed as skipped with a reason.
 2. Every ranked offender repeats across at least 5 runs and passes the noise rule. Unconfirmed findings go to a separate list with what is needed to confirm them.
 3. **Saturation:** the last 3 scenarios explored added nothing to the top 20. Name them.
-4. Each dimension (sections 1–13) has its own top 10, or a stated reason it has fewer.
+4. Each dimension (sections 1–12) has its own top 10, or a stated reason it has fewer.
 5. Every top-20 offender has a first wasteful step at `file::function`, an owner module, an estimated gain range and a candidate technique.
 6. A reviewer can rerun any number in the report from its recorded command alone.
 
@@ -289,12 +283,11 @@ Each entry:
 1. Summary: the top 20 merged, one line each, with normalised impact.
 2. Per-dimension top 10s.
 3. Coverage table and skipped cells.
-4. Comparison with sway and niri.
-5. Scaling curves.
-6. Unconfirmed list.
-7. Saturation evidence.
-8. Calibration: the previous round's estimates against measured gains.
-9. Worker briefs.
+4. Scaling curves.
+5. Unconfirmed list.
+6. Saturation evidence.
+7. Calibration: the previous round's estimates against measured gains.
+8. Worker briefs.
 
 ### Worker briefs
 

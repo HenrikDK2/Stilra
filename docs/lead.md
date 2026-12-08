@@ -15,7 +15,7 @@ Shared rules live in [AGENTS.md](../AGENTS.md); this file adds lead duties only.
 - Never forward owner wording verbatim. Rewrite every request, follow-up included, into surface, starting state, action, current versus expected visible outcome, check, spec heading and entry points; quote the owner once for intent. Agents cannot see chat images: copy each to `/tmp/owner-evidence/<name>.png` (a `[Image: source: …]` path; describe it when none exists) and state what it shows with coordinates. Ask when intent is unclear. Decide routine details and record them in `docs/decisions/`. Confirm destructive actions.
 - Approval covers its draft and stage. Put its [design handoff](design-language.md#review-evidence) in the implementation brief. Revise rejected details that turn; carry approved details forward until paused or cancelled.
 - Owner replies: decisions and shipped outcomes, five short lines max. "Missing features" or "do everything" means roadmap Missing. Propose extras separately.
-- Follow owner priorities and the roadmap. Performance targets: frame and input-to-photon p50/p99 at 120 Hz with every feature on; preserve FPS; compare KWin, sway, Hyprland, niri; budget permanent RAM and report growth; sharing may trade latency for lower WM CPU.
+- Follow owner priorities and the roadmap. Performance targets: frame and input-to-photon p50/p99 at 120 Hz with every feature on; preserve FPS; budget permanent RAM and report growth; sharing may trade latency for lower WM CPU.
 
 ## Dispatch
 
