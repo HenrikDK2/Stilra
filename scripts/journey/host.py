@@ -1,5 +1,6 @@
 """Drive the real greeter and session on a private headless display."""
 
+import faulthandler
 import os
 import signal
 import sys
@@ -13,6 +14,7 @@ import captures
 import chromium_rgba
 import config_reload
 import panel_resources
+from frame_prune import pruning
 from drag_cadence import check_drag_cadence
 from callback_probe import verify_pacing
 from greeter_cases import child, greeter, login
@@ -141,6 +143,7 @@ def run(
         audio = dashboard_audio(stack, env, cases, device_list=shot is None)
         frames = root / "frames"
         frames.mkdir()
+        stack.enter_context(pruning(frames))
         frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
         session_stderr = config_reload.prepare_login(stack, binaries, env, renderer, cases, shot)
 
@@ -286,6 +289,9 @@ def timeout(*_):
 
 def worker(binaries, renderer, case, *options):
     signal.signal(signal.SIGALRM, timeout)
+    # Backstop for a hang SIGALRM cannot interrupt (blocked in a C call or a child):
+    # dump every thread's stack to stderr, which the suite reports, then exit.
+    faulthandler.dump_traceback_later(90 * TIMEOUT_SCALE + 30, exit=True)
     scale = captures.configure(binaries, renderer, case, options)
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():

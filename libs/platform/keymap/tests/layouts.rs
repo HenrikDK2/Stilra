@@ -49,10 +49,7 @@ struct Expected {
 }
 
 fn read_expected(layout: &str) -> Expected {
-    let path = format!(
-        "{}/tests/fixtures/{layout}.expected",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/tests/fixtures/{layout}.expected", manifest_dir());
     let text = std::fs::read_to_string(path).expect("expected file");
 
     let mut expected = Expected {
@@ -85,7 +82,7 @@ fn fixture(layout: &str) -> Vec<u8> {
     } else {
         "tests/fixtures"
     };
-    let path = format!("{}/{location}/{layout}.xkb", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/{location}/{layout}.xkb", manifest_dir());
     let mut bytes = std::fs::read(path).expect("fixture");
 
     // wl_keyboard.keymap mappings end with a NUL byte.
@@ -155,4 +152,10 @@ fn wm_keymap_matches_libxkbcommon() {
     // The named-keysym keymap our compositor sends today.
     let wm_keymap = stilra_keymap::US_XKB.as_bytes();
     check_layout("us", wm_keymap);
+}
+
+/// Cargo exports the live manifest directory when it runs the test. The compile-time value
+/// breaks when the test binary was built outside the sandbox's `/workspace` mount.
+fn manifest_dir() -> String {
+    std::env::var("CARGO_MANIFEST_DIR").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").into())
 }

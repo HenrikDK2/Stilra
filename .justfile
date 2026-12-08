@@ -30,7 +30,7 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 
 [private]
 workspace-tests:
-    @scripts/dev/sandbox env {{workspace_test}}
+    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/sandbox env {{workspace_test}}
 
 [private]
 workspace-test-artifacts:

@@ -146,7 +146,20 @@ def suite(binaries, cases):
             tempfile.TemporaryFile() as progress,
         ):
             started = time.monotonic()
-            result = subprocess.run(argv, env=worker_env(case), stdout=progress, stderr=logs)
+
+            try:
+                result = subprocess.run(
+                    argv,
+                    env=worker_env(case),
+                    stdout=progress,
+                    stderr=logs,
+                    timeout=(90 * TIMEOUT_SCALE + 30) * 2,
+                )
+            except subprocess.TimeoutExpired:
+                # The worker's own faulthandler backstop failed: report instead of hanging.
+                logs.write(b"journey worker exceeded its hard timeout and was killed\n")
+                result = subprocess.CompletedProcess(argv, 124)
+
             elapsed = time.monotonic() - started
 
             if result.returncode:

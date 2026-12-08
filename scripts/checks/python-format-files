@@ -301,6 +301,7 @@ scripts/journey/files_subtype_default.py
 scripts/journey/files_submenu.py
 scripts/journey/files_open.py
 scripts/journey/suite.py
+scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
 scripts/hooks/worker-stop-guard.py
