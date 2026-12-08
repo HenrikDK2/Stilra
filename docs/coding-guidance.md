@@ -95,8 +95,7 @@ Evidence: [research](research/2026-12-08-advanced-optimisation.md).
 
 ### Measuring honestly
 
-- Measure performance at 5120×1440 only, the owner's single output; no 1920×1080 or multi-output bench rows. Journeys keep their own sizes.
-- Bench hot-path changes on realistic content, including neighbours and scroll modes. Repeat mismatched baseline captures.
+- Bench only at 5120×1440, the owner's sole output (journeys keep their sizes), on realistic content, including neighbours and scroll modes. Repeat mismatched baseline captures.
 - Report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
 - After builds, alternate old/new for ≥8 pairs on a fixed base. Isolate flagged reruns.
 - Split input, client, compose, fence and flip latency. Separate cold, warm, deferred and dispatch work. Timestamp receivers on one clock.
