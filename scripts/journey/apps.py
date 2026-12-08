@@ -61,13 +61,15 @@ def shell_command(desktop, proof):
     with deadline("typed command ran but green output did not appear"):
         desktop.until_frame(green_output)
 
-    assert proof.read_text().splitlines() == [
+    expected = [
         desktop.env["SHELL"],
         "Sunity-cursors",
         "24",
         desktop.env["PATH"],
         "journey-profile",
     ]
+    actual = proof.read_text().splitlines()
+    assert actual == expected, f"terminal environment {actual!r}, expected {expected!r}"
     proof.unlink()
 
 
@@ -75,7 +77,9 @@ def terminal(desktop):
     desktop.step("type a shell command in Alacritty and verify environment and KDE blur")
     config = Path(desktop.env["XDG_CONFIG_HOME"])
     shell = Path(desktop.env["SHELL"]).name
-    profile = config / "fish/conf.d/journey.fish" if shell == "fish" else desktop.home / ".profile"
+    # Terminals start interactive non-login shells: fish reads conf.d, bash reads .bashrc.
+    startup = {"fish": config / "fish/conf.d/journey.fish", "bash": desktop.home / ".bashrc"}
+    profile = startup.get(shell, desktop.home / ".profile")
     profile.parent.mkdir(parents=True, exist_ok=True)
     original = profile.read_bytes() if profile.exists() else None
     proof = desktop.home / "terminal-env"
