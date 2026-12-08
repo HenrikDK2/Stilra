@@ -153,7 +153,7 @@ def workspace_switch_geometry(desktop, tiled):
         return config
 
     def bounds(frame):
-        return outline_bounds(frame, inactive), focused_bounds(frame, divider=inactive)
+        return outline_bounds(frame, inactive), focused_bounds(frame)
 
     with ExitStack() as stack:
         client(stack, desktop, FOOT, FOOT_MAP)

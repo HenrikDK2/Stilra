@@ -183,7 +183,6 @@ fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> 
     }
 
     border(frame, place.outline, clip, place.border)?;
-    focus_mark(frame, &place, clip)?;
 
     if !picture.complete() {
         return Ok(());
@@ -301,7 +300,6 @@ fn draw(
     }
 
     if focus {
-        focus_mark(frame, &place, clip)?;
         frame.gpu_boundary("gpu-scene-surface", surface.id);
     }
 
@@ -351,16 +349,6 @@ pub(super) fn border(
 
         Ok(())
     })
-}
-
-pub(super) fn focus_mark(frame: &mut Paint<'_>, place: &Placement, clip: Rect) -> Result<()> {
-    if place.border.is_some()
-        && let Some((rect, color)) = place.outline.focus_mark(clip)
-    {
-        return frame.fill(area(rect), premultiplied(color).map(|c| c * place.opacity));
-    }
-
-    Ok(())
 }
 
 /// Draws texture `texture` stretched over the placed image, clipped to its

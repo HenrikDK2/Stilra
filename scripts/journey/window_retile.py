@@ -3,7 +3,6 @@
 from contextlib import ExitStack
 
 from visuals import (
-    DIVIDER,
     OUTLINE,
     TEST_TIME_SCALE,
     config_edit,
@@ -157,12 +156,12 @@ gaps {
 
         for x, y, dx, dy in edges:
             pixels = [frame.pixel(x + dx * i, y + dy * i) for i in range(stroke + 1)]
-            color = OUTLINE if y == top else DIVIDER
-            expected = [tuple(color)] * stroke + [pixels_rgb]
+            expected = [tuple(OUTLINE)] * stroke + [pixels_rgb]
             assert pixels == expected, f"outline detached at {(x, y)} in {bounds}: {pixels}"
 
-        mark = min(55, (right - left + 1) // 2)
-        assert frame.data.count(OUTLINE) == stroke * mark, f"missing or stale mark at {bounds}"
+        width, height = right - left + 1, bottom - top + 1
+        ring = 2 * stroke * (width + height) - 4 * stroke * stroke
+        assert frame.data.count(OUTLINE) == ring, f"missing or stale outline at {bounds}"
 
         return bounds
 

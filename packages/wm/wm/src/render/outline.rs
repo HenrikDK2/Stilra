@@ -132,7 +132,6 @@ pub(crate) struct Outline {
     tile: Rect,
     width: i32,
     corners: Corners,
-    mark: Option<(i32, [u8; 4])>,
 }
 
 impl Outline {
@@ -149,27 +148,15 @@ impl Outline {
             Corners::default()
         };
 
-        let mark = (surface.tiled_outline && surface.active)
-            .then(|| (surface.focus_mark_width(), surface.outline.active));
-
         Self {
             tile,
             width: surface.border_width(),
             corners,
-            mark,
         }
     }
 
     pub fn rounded(self) -> bool {
         self.corners.rounded()
-    }
-
-    pub fn color(surface: &Surface) -> [u8; 4] {
-        if surface.tiled_outline {
-            surface.outline.inactive
-        } else {
-            surface.border_color
-        }
     }
 
     pub fn width(self) -> i32 {
@@ -179,9 +166,6 @@ impl Outline {
     pub fn preview(self, source: i32, target: i32) -> Self {
         Self {
             width: (self.width * target / source).max(1),
-            mark: self
-                .mark
-                .map(|(w, color)| ((w * target / source).max(1), color)),
             ..self
         }
     }
@@ -192,20 +176,6 @@ impl Outline {
             tile: visual.tile,
             ..self
         }
-    }
-
-    pub fn focus_mark(self, clip: Rect) -> Option<(Rect, [u8; 4])> {
-        let (width, color) = self.mark?;
-        let width = width.min(self.tile.w / 2);
-        let x = self.tile.x + (self.tile.w - width) / 2;
-
-        let rect = Rect::new(x, self.tile.y, width, self.width).clip(clip);
-
-        (!rect.is_empty()).then_some((rect, color))
-    }
-
-    pub fn without_mark(self) -> Self {
-        Self { mark: None, ..self }
     }
 
     pub fn damage_color(self, dirty: &mut super::Damage) {
@@ -300,13 +270,6 @@ impl Outline {
             fill::blend_rect(frame, stride, rect, color);
             Ok(())
         });
-    }
-
-    pub fn paint_mark(self, frame: &mut [u8], stride: usize, clip: Rect, opacity: u8) {
-        if let Some((rect, mut color)) = self.focus_mark(clip) {
-            color[3] = (u16::from(color[3]) * u16::from(opacity) / 100) as u8;
-            fill::blend_rect(frame, stride, rect, color);
-        }
     }
 }
 

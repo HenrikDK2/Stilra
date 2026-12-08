@@ -14,7 +14,10 @@ from visuals import (
     deadline,
     desktop_color,
     first_map,
-    floating_focus,
+    assert_outline,
+    has_outline,
+    missing_sides,
+    window_outline,
     focused_bounds,
     outline,
     outline_bounds,
@@ -50,17 +53,17 @@ def focus_pixels(desktop):
             desktop, "blue terminal did not tile", lambda box: box[2] - box[0] < 1100
         )
         framed = desktop.until_frame(lambda frame: focused_bounds(frame) == blue_tile)
-        left, top, right, bottom = blue_tile
-        x = (left + right) // 2
-        assert outline_bounds(framed, OUTLINE) == (x - 27, top, x + 27, top + 1)
-        assert framed.pixel(x, bottom) == tuple(DIVIDER)
-        assert framed.pixel(left, (top + bottom) // 2) == tuple(DIVIDER)
+        assert outline_bounds(framed, OUTLINE) == blue_tile
+        assert_outline(framed, blue_tile, OUTLINE)
         red_tile = outline(
             desktop,
             "red terminal did not take focus",
             lambda box: box != blue_tile,
             trigger=lambda: desktop.key("Super+Right"),
         )
+        framed = desktop.until_frame(lambda frame: focused_bounds(frame) == red_tile)
+        assert_outline(framed, red_tile, OUTLINE)
+        assert_outline(framed, blue_tile, DIVIDER)
         points = [((box[0] + box[2]) // 2, (box[1] + box[3]) // 2) for box in (red_tile, blue_tile)]
         check(blue_tile, points, rgb, lambda: desktop.key("Super+Left"))
         check(red_tile, points, rgb, lambda: desktop.key("Super+Right"))
@@ -73,8 +76,8 @@ def focus_pixels(desktop):
             lambda box: box[2] - box[0] < 800,
         )
         framed = desktop.until_frame(lambda frame: focused_bounds(frame) == red_float)
-        assert outline_bounds(framed, OUTLINE) is None
-        assert outline_bounds(framed, floating_focus()) == red_float
+        assert outline_bounds(framed, OUTLINE) == red_float
+        assert_outline(framed, red_float, OUTLINE)
         desktop.key("down:code56", "Tab", "up:code56")
         outline(desktop, "blue terminal did not take focus", lambda box: box != red_float)
         desktop.key("Super+t")
@@ -143,21 +146,19 @@ def dock_reflow(desktop, dock_x, dock_y):
 def accent_outline(desktop):
     def expect_outline(color):
         def matches(frame):
-            margin = frame.width // 4
-            center = frame.crop(margin, 0, frame.width - margin * 2, frame.height)
+            # The panel also uses the accent, so locate the window by its top stroke.
+            bounds = window_outline(frame, color)
+            seen.append((bounds, bounds and missing_sides(frame, bounds, color)))
 
-            if not (mark := outline_bounds(center, color)):
-                return False
+            return has_outline(frame, bounds, color)
 
-            left, top, right, bottom = mark
-            x = margin + (left + right) // 2
+        seen = []
 
-            return (top, bottom, right - left + 1) == (0, 1, 55) and frame.pixel(
-                x, frame.height - 1
-            ) == tuple(DIVIDER)
-
-        with deadline(f"focused foot outline did not match accent #{color.hex()}"):
-            desktop.until_frame(matches)
+        try:
+            with deadline(f"focused foot outline did not match accent #{color.hex()}"):
+                desktop.until_frame(matches)
+        except AssertionError as error:
+            raise AssertionError(f"{error}; last frames {seen[-3:]}") from error
 
     desktop.step("match the default focused foot outline to the primary accent")
 

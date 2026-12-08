@@ -4,11 +4,7 @@ impl Surface {
     /// Configured border color for a focus state.
     pub fn outline_color(&self, active: bool) -> [u8; 4] {
         if active {
-            std::array::from_fn(|i| {
-                let active = u16::from(self.outline.active[i]);
-                let inactive = u16::from(self.outline.inactive[i]);
-                ((active + 2 * inactive) / 3) as u8
-            })
+            self.outline.active
         } else {
             self.outline.inactive
         }

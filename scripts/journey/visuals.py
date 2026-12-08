@@ -11,7 +11,10 @@ from tempfile import TemporaryDirectory
 from focus_geometry import (
     DIVIDER as DIVIDER,
     OUTLINE as OUTLINE,
-    floating_focus as floating_focus,
+    assert_outline as assert_outline,
+    has_outline as has_outline,
+    window_outline as window_outline,
+    missing_sides as missing_sides,
     focused_bounds as focused_bounds,
     outline_bounds as outline_bounds,
 )

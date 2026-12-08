@@ -23,7 +23,7 @@ from polkit_cases import call_from, response
 from pointer_feedback import assert_cursor, check_button_feedback
 from screenshot import click
 from shell_cases import CENTER, changed
-from visuals import config_edit, deadline, floating_focus, focus_outline, focused_bounds, outline
+from visuals import OUTLINE, config_edit, deadline, focus_outline, focused_bounds, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
 
@@ -92,7 +92,7 @@ def movable_vpn(desktop, connection, agent):
         assert frame.crop(*EXTRA_TILE).max_difference(before_prompt.crop(*EXTRA_TILE)) <= 2, (
             "The system dialog must stay out of the dock"
         )
-        accent = tuple(floating_focus())
+        accent = tuple(OUTLINE)
         assert prompt_frame_before_drag.pixel((left + right) // 2, top) == accent
         assert prompt_frame_before_drag.pixel(left, (top + bottom) // 2) == accent
 
