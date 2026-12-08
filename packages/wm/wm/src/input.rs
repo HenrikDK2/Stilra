@@ -308,7 +308,7 @@ impl State {
             return;
         }
 
-        if down && key == 1 && self.dismiss_popup() {
+        if down && key == 1 && self.dismiss_innermost_popup() {
             self.routes[i] = KeyRoute::Binding;
             return;
         }
