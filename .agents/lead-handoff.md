@@ -40,7 +40,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- K1 crash worker: blocked on owner journalctl/kernel log from the crash boot (plan § K1).
+- K1 crash worker: blocked on owner running `scripts/dev/stilra-crash-report` (c794681) and uploading the tarball; `-b -1` logs were the wrong boot (crash is in the current boot).
 - Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
 
 ## Known failures
@@ -49,5 +49,5 @@ First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 
 
 ## Next actions
 1. Watchdog every 10 min; review/merge workers as they finish (R1 before R2). main = ca61169.
-2. Owner: journalctl/kernel log for 23:03:57 (unblocks K1); add create_session allow rule.
+2. Owner: run scripts/dev/stilra-crash-report, upload tarball (unblocks K1).
 3. After merges: owner test build, HDR A/B, reprofile, before/after table (covers A2 gaps).
