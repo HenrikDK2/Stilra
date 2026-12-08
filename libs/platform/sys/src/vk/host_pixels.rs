@@ -64,12 +64,14 @@ impl HostPixels {
             handle_types: HOST_ALLOCATION,
             ..Default::default()
         };
+
         let info = BufferCreateInfo {
             p_next: from_ref(&external).cast(),
             size: size as u64,
             usage: BUFFER_USAGE_TRANSFER_SRC,
             ..Default::default()
         };
+
         let host = HostPixelFns::load(device.instance.functions.device_proc, device.device)?;
         let functions = &graphics.functions;
         let mut requirements = MemoryRequirements::default();
@@ -142,6 +144,7 @@ fn host_alignment(graphics: &QuadPipelines) -> Result<usize> {
         handle_type: HOST_ALLOCATION,
         ..Default::default()
     };
+
     let mut caps = ExternalBufferProperties::default();
     let mut host = PhysicalDeviceExternalMemoryHostPropertiesEXT::default();
     let mut props = PhysicalDeviceProperties2 {
