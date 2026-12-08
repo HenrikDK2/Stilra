@@ -142,6 +142,7 @@ impl Shapes {
                 }
             }
 
+            mask.release_scratch();
             mask
         })
     }
@@ -202,7 +203,7 @@ impl Shapes {
             let mut mask = Mask::new(width as usize, height as usize);
 
             mask.fill(&path, FillRule::EvenOdd);
-
+            mask.release_scratch();
             mask
         })
     }
@@ -238,7 +239,7 @@ impl Shapes {
             let mut mask = Mask::new(size as usize, size as usize);
 
             mask.stroke(&path, width as f32, Cap::Butt);
-
+            mask.release_scratch();
             mask
         })
     }
