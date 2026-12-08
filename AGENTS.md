@@ -4,7 +4,7 @@ Read [architecture](docs/architecture.md) before adding files; update it last wh
 
 ## Commands
 
-Prefix `nix develop -c`. Batch steps in one `nix develop -c sh -c '…'`.
+Prefix `nix develop -c`. Batch steps in one `nix develop -c sh -c '…'`. Cloud containers (proxy CA at `/root/.ccr/ca-bundle.crt`): run `scripts/dev/cloud-nix-prep` once before the first `nix develop`; it trusts the proxy CA in Nix builds and fills GitHub sources from git, since the proxy refuses archive downloads. No `/dev/dri`: Vulkan runs on lavapipe (`WM_VK_RENDER_NODE=0`); see [performance audit renderers](docs/performance-audit.md#measurement-catalogue).
 - `just start`: first call; prints branch, main, changes, CPUs, Nix, render nodes.
 - `just check` (lint + test + release build); `just lint|test|build|build-dev|size`; `just check-docs` for markdown-only changes.
 - `just journey [--captures <dir>] [case...]`, `just journey-list [hint]`, `just break-check <case...> -- <patch>...`, `just frame`: see [journey quick reference](docs/journey.md#agent-quick-reference).

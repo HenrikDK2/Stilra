@@ -66,7 +66,7 @@ Sweep every row in every sweep cell before ranking anything. A cell is component
   - **Shell:** panel, stilra-notify, osd, seek/launcher, greeter, lock, polkit-auth, screenshot editor.
   - **Apps:** files, image-viewer.
   - **External clients the owner runs:** foot, Alacritty, Firefox, Thunderbird, Discord, Steam (XWayland), wherever the sandbox can launch them. Otherwise use the nearest fixture, and record which. Measure only what Stilra costs while they run (compositor, XWayland bridge, shell); their own startup, CPU and memory are out of scope.
-- **Renderers:** software and Vulkan (RADV on the host GPU; lavapipe only for the headless check).
+- **Renderers:** software and Vulkan (RADV on the host GPU; lavapipe only for the headless check). Without a render node (cloud containers), simulate Vulkan with lavapipe: `WM_VK_RENDER_NODE=0` and `VK_DRIVER_FILES` set to Mesa's `lvp_icd*.json` (journey sessions fall back to this when `/dev/dri` is empty). Lavapipe runs shaders on the CPU, so its GPU time and frame latency do not stand for RADV; use it for paired base-vs-candidate comparisons of host-side costs (staging copies, uploads, submit, startup, idle PSS) and for correctness, and mark those rows `lavapipe`. GPU-time claims still need RADV on the owner's host, which the lead runs after merge.
 - **Outputs:** 5120x1440 only, the owner's single output.
 - **Sweep cell defaults:** scale 1, effects on, idle host. Add the other axis values only where they change the code path:
   - **Scales 1.15 and 2:** compose, video, effects and text rows (fractional paths and scaling filters).

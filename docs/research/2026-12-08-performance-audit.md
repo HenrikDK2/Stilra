@@ -3,7 +3,7 @@
 The lead stopped this audit during the sweep so that workers can start now. Numbers come from the sweep only: 5120x1440, 3 sessions × 2 runs per row, parallel lanes, no solo confirmation. Treat every number as a starting point; each worker confirms its baseline with paired base-vs-candidate runs on its own machine before changing code.
 
 - Base: `755395253ca8b5b67f3822e63b23d6cbca1f907f`. Bench rows: `just bench-stage2 --full --size 5120x1440 --area <area>`.
-- Pairing: build the base and the candidate on the same machine, alternate at least 8 pairs, gate with `just bench-gate`. Cloud VMs have no GPU, so Vulkan rows (brief C) need a host with a render node.
+- Pairing: build the base and the candidate on the same machine, alternate at least 8 pairs, gate with `just bench-gate`. Cloud VMs have no GPU: brief C pairs Vulkan rows on lavapipe for host-side costs (see [renderers](../performance-audit.md#measurement-catalogue)); RADV GPU-time confirmation follows on the owner's host.
 - Budget: 8.33 ms per frame at 120 Hz.
 
 ## Ranked candidates
@@ -44,7 +44,7 @@ Each brief owns disjoint paths. Entry points marked "trace first" need the first
 
 - **A. Colour management** (#1, #13). Paths: `libs/toolkit/color/`, `packages/wm/wm/src/render/{output_color,sdr_output,hdr_icc}.rs`. Rows: `--area color`. Start: why a per-frame transform copies whole frames (memmove 29%); cache or LUT the transform and apply it to damage only. Earlier LUT trials lost three times (roadmap); read their commits first.
 - **B. Software effects** (#5, #11, #14). Paths: `packages/wm/wm/src/render/effects/`, `libs/platform/sys/src/opacity.rs`. Rows: `--area effects`, `--area video`. Start: `opacity.rs::load_backdrop`, `effects/cache/build.rs::tile`, `effects/backdrop.rs::tile`; reuse backdrop and blur tiles across frames when the source is unchanged.
-- **C. Vulkan renderer** (#6, #7, #8). Paths: `libs/platform/sys/src/vk/`, `packages/wm/wm/src/render/gpu/`. Needs a render node, not a cloud VM. Rows: `--area compose|video|energy-idle|startup` on Vulkan. Start: `vk/staging.rs::write_row` (copy straight from SHM, or import it); idle PSS (trace first); instance and pipeline cache at startup.
+- **C. Vulkan renderer** (#6, #7, #8). Paths: `libs/platform/sys/src/vk/`, `packages/wm/wm/src/render/gpu/`, plus the lavapipe fallback in `scripts/bench/bench_stage2.py::measure_gpu`. Without a render node, pair on lavapipe. Rows: `--area compose|video|energy-idle|startup` on Vulkan. Start: `vk/staging.rs::write_row` (copy straight from SHM, or import it); idle PSS (trace first); instance and pipeline cache at startup.
 - **D. Window motion and SHM import** (#2, #9, #10). Paths: `packages/wm/wm/src/handlers/surface/shm.rs`, the resize and swipe paths in `packages/wm/wm/src/` outside `render/effects` and `render/gpu` (trace first). Rows: `--area resize|swipe|churn`. Start: `shm.rs::copy_damage`; find which memmove dominates resize and swipe and remove whole-buffer copies.
 - **E. Files** (#4, #12). Paths: `packages/files/`. Rows: `--area files`. Start: profile the scroll path from input to present (trace first) and the cold thumbnail decode.
 - **F. Frame pacing under load** (#3). Paths: wm frame scheduling (trace first; coordinate with D before editing shared files). Rows: `--area game` loaded rows.
