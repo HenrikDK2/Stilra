@@ -156,7 +156,6 @@ impl List {
                 let heading = ColumnHeading::new(title)
                     .sorted((sort.column == column).then_some(sort.descending));
                 let heading = match column {
-                    Column::Size => heading.right_aligned(),
                     Column::Name => {
                         area = Rect::from_edges(area.x + 8, area.y, area.right(), area.bottom());
                         heading
@@ -270,7 +269,7 @@ impl List {
 
         if let Some(size) = self.entries.size(id) {
             let color = self.size_color(id, now, brush.theme.text2);
-            brush.label_right(&bytes(size), DETAILS_TEXT, size_area, color);
+            brush.label_left(&bytes(size), DETAILS_TEXT, size_area, color);
         }
 
         if let Some(time) = self.entries.modified(id) {
