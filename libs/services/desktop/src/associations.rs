@@ -8,7 +8,7 @@ use std::{
 
 use stilra_os::{AtomicWrite, xdg};
 
-use crate::{Applications, DesktopEntry, application_dirs, ini};
+use crate::{Applications, DesktopEntry, MimeParents, application_dirs, ini};
 
 /// Resolved MIME handlers, with the configured default first when available.
 ///
@@ -66,24 +66,53 @@ pub fn editors<'a>(
 }
 
 impl<'a> MimeHandlers<'a> {
+    /// Resolves handlers for `mime`, then for its parent types, most specific first.
+    ///
+    /// Entries for the exact type come before those of any parent. The default is the
+    /// first one found while walking the type and its ancestors.
     pub fn installed(applications: &'a Applications, mime: &str) -> Self {
+        let contents: Vec<String> = association_paths()
+            .into_iter()
+            .filter_map(|path| fs::read_to_string(path).ok())
+            .collect();
+        let mut default = None;
+        let mut apps: Vec<&DesktopEntry> = Vec::new();
+
+        for kind in MimeParents::installed().chain(mime) {
+            let level = Self::level(applications, &contents, &kind);
+
+            default = default.or(level.default);
+
+            for app in level.apps {
+                if !apps.iter().any(|entry| entry.id == app.id) {
+                    apps.push(app);
+                }
+            }
+        }
+
+        if let Some(default) = default {
+            apps.retain(|app| app.id != default.id);
+            apps.insert(0, default);
+        }
+
+        Self { default, apps }
+    }
+
+    /// Handlers configured for exactly one MIME type.
+    fn level(applications: &'a Applications, contents: &[String], mime: &str) -> Self {
         let visible = applications.for_mime(mime);
         let mut defaults = Vec::new();
         let mut added = Vec::new();
         let mut decided = HashSet::new();
 
-        for path in association_paths() {
-            let Ok(content) = fs::read_to_string(path) else {
-                continue;
-            };
+        for content in contents {
+            defaults.extend(ids(content, "Default Applications", mime));
 
-            defaults.extend(ids(&content, "Default Applications", mime));
-
-            for id in ids(&content, "Removed Associations", mime) {
+            for id in ids(content, "Removed Associations", mime) {
                 decided.insert(id);
             }
 
-            for id in ids(&content, "Added Associations", mime) {
+            for id in ids(content, "Added Associations", mime) {
                 if decided.insert(id.clone()) {
                     added.push(id);
                 }

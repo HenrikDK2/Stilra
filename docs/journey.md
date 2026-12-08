@@ -404,6 +404,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
 | `files/open-default-and-change-default` including chooser search, app row hover and the Set as default switch | files-trash |
+| A `.jsub` file whose type only inherits `text/plain` opens that default on double-click and its menu names the app | files-trash |
 | `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-trash |
 | `files/properties` including cursors, hover, press and canceled release on tabs, Change, containing folder Open, owner and group selectors, permission scope and bits, enabled Apply and both checksum Calculate buttons. Checks disabled Apply pixels and cursor and the group search text cursor. | files-trash |
 | `files/properties-aggregate` | files-trash |

@@ -134,7 +134,7 @@ impl XdgHandler for App {
             if let Some(menu) = self.menu.as_mut().and_then(|menu| menu.for_token(token)) {
                 menu.configured = true;
                 self.trace.emit(format_args!(
-                    "files-menu-ready width={} height={} child={}",
+                    "files-menu-ready width={} height={} child={} open={:?}",
                     menu.area.width,
                     menu.area.height,
                     matches!(
@@ -142,7 +142,8 @@ impl XdgHandler for App {
                         super::menu::MenuKind::Applications
                             | super::menu::MenuKind::Editors
                             | super::menu::MenuKind::Sort
-                    )
+                    ),
+                    menu.data.default_label
                 ));
             }
 

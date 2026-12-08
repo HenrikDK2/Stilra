@@ -10,6 +10,7 @@ from files_feedback import check_disabled, discard_old_frames, hover_action, hov
 from files_drag_trash import click, open_path
 from files_drive_layout import assert_drive_alignment
 from files_sidebar import inspect_devices
+from files_subtype_default import verify_subtype_default
 from files_views import ACCENT, context_menu
 from shell_cases import changed
 from visuals import deadline
@@ -165,3 +166,5 @@ def capture_removable(desktop, row, images, listed, trace):
                 peer.terminate()
 
             peer.wait(timeout=10)
+
+    verify_subtype_default(desktop, images, listed, trace)
