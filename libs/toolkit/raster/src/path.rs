@@ -130,6 +130,20 @@ impl Mask {
         }
     }
 
+    /// Frees the fill, stroke and effect scratch buffers and keeps only the
+    /// coverage, for masks that are retained after drawing (glyph caches).
+    /// ```
+    /// let mut mask = stilra_raster::Mask::new(4, 4);
+    /// mask.release_scratch();
+    /// assert_eq!(mask.pixels.len(), 16);
+    /// ```
+    pub fn release_scratch(&mut self) {
+        self.temp = Vec::new();
+        self.sums = Vec::new();
+        self.stroke = Default::default();
+        self.scan = Default::default();
+    }
+
     pub fn fill(&mut self, path: &Path, rule: FillRule) {
         self.scan
             .fill(path, rule, self.width, self.height, &mut self.pixels);

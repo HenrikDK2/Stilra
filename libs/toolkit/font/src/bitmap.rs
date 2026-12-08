@@ -1,7 +1,5 @@
 use crate::{Face, Read, outline::Point};
 
-use std::collections::VecDeque;
-use std::sync::Arc;
 use stilra_raster::{FillRule, Mask, Path};
 
 /// Most glyph records one outline may expand to, including composite parts.
@@ -17,7 +15,7 @@ const MAX_MASK_PIXELS: usize = 4_194_304;
 const DARKEN_MAX_PX: f32 = 16.;
 
 /// Subpixel offsets per pixel.
-const SUBPIXEL_STEPS: u8 = 4;
+pub(crate) const SUBPIXEL_STEPS: u8 = 4;
 
 /// A rasterized glyph coverage mask and its position relative to the pen.
 pub struct Bitmap {
@@ -102,6 +100,9 @@ impl Face<'_> {
 
         let mut mask = Mask::new(width, height);
         mask.fill(&path, FillRule::NonZero);
+        // Callers cache the bitmap; the scanline scratch is several times
+        // larger than a small glyph's coverage.
+        mask.release_scratch();
 
         if darken && self.px <= DARKEN_MAX_PX {
             darken_coverage(&mut mask);
@@ -194,82 +195,4 @@ fn contour(path: &mut Path, points: &[Point]) {
     }
 
     path.close();
-}
-
-/// Everything that changes a rasterized glyph, apart from the font itself.
-#[derive(Clone, Copy, PartialEq)]
-struct CacheKey {
-    id: u16,
-    /// Bit pattern of the pixel size, so equal sizes compare equal.
-    px_bits: u32,
-    weight: u16,
-    quarter: u8,
-    darken: bool,
-}
-
-struct Entry {
-    font: Arc<[u8]>,
-    key: CacheKey,
-    bitmap: Bitmap,
-}
-
-/// Entries are held most recently used first. Each retains its font identity.
-pub struct GlyphCache {
-    capacity: usize,
-    entries: VecDeque<Entry>,
-}
-
-impl GlyphCache {
-    /// Bytes reserved for cached coverage masks.
-    pub fn retained_bytes(&self) -> usize {
-        self.entries
-            .iter()
-            .map(|entry| entry.bitmap.mask.pixels.capacity())
-            .sum()
-    }
-
-    pub fn new(capacity: usize) -> Self {
-        Self {
-            capacity,
-            entries: VecDeque::new(),
-        }
-    }
-
-    pub fn get(&mut self, face: &Face<'_>, id: u16, quarter: u8, darken: bool) -> Option<&Bitmap> {
-        if self.capacity == 0 {
-            return None;
-        }
-
-        let key = CacheKey {
-            id,
-            px_bits: face.px.to_bits(),
-            weight: face.weight,
-            quarter: quarter % SUBPIXEL_STEPS,
-            darken,
-        };
-
-        let hit = self
-            .entries
-            .iter()
-            .position(|entry| entry.key == key && Arc::ptr_eq(&entry.font, &face.font.data));
-
-        if let Some(index) = hit {
-            let entry = self.entries.remove(index)?;
-            self.entries.push_front(entry);
-        } else {
-            let bitmap = face.raster(id, quarter, darken)?;
-
-            if self.entries.len() == self.capacity {
-                self.entries.pop_back();
-            }
-
-            self.entries.push_front(Entry {
-                font: face.font.data.clone(),
-                key,
-                bitmap,
-            });
-        }
-
-        Some(&self.entries.front()?.bitmap)
-    }
 }

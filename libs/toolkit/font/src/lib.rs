@@ -1,6 +1,7 @@
 //! Panel font discovery, OpenType outlines and horizontal text layout.
 mod bitmap;
 mod discovery;
+mod glyph_cache;
 mod gvar;
 mod layout;
 mod outline;
@@ -8,8 +9,9 @@ mod positioning;
 mod read;
 mod variation;
 
-pub use bitmap::{Bitmap, GlyphCache};
+pub use bitmap::Bitmap;
 pub use discovery::FontIndex;
+pub use glyph_cache::GlyphCache;
 pub use layout::{Face, Glyph, Layout, Line};
 
 use read::{Read, table};
