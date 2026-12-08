@@ -170,6 +170,20 @@ impl State {
         self.surfaces[index].lazy = false;
     }
 
+    /// A commit that is not an shm buffer reads the pixels first, or just forgets
+    /// the texture when the surface unmaps.
+    pub(super) fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
+        let s = &self.surfaces[index];
+
+        if s.lazy && !shm && !s.pending.is_preserved() {
+            if s.pending.as_set().is_some() {
+                self.materialize_pixels(index);
+            } else {
+                self.drop_lazy(index);
+            }
+        }
+    }
+
     /// Imports `buffer` through staging when it can; otherwise leaves the textured-only
     /// state so the ordinary copy has its pixels.
     pub(super) fn import_without_pixels(
