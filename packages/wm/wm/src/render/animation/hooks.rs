@@ -137,27 +137,67 @@ impl Animations {
         surface: &mut Surface,
         active: bool,
         change: &LayoutChange,
+        dirty: &mut crate::render::Damage,
     ) -> bool {
-        if surface.active == active {
+        let border = self.retarget(surface, active, change, dirty, false);
+        let handle = self.retarget(surface, active, change, dirty, true);
+
+        border || handle
+    }
+
+    /// Fades the border or handle toward the target of the new focus and
+    /// indicator state. Does nothing when it already heads there.
+    fn retarget(
+        &mut self,
+        surface: &mut Surface,
+        active: bool,
+        change: &LayoutChange,
+        dirty: &mut crate::render::Damage,
+        handle: bool,
+    ) -> bool {
+        let (to, shown) = if handle {
+            (surface.handle_target(active), surface.handle_color)
+        } else {
+            (surface.outline_color(active), surface.border_color)
+        };
+        let heading = self
+            .fades
+            .iter()
+            .find(|f| f.id == surface.id && f.handle == handle)
+            .map_or(shown, |f| f.to);
+
+        if heading == to {
             return false;
         }
 
-        let to = surface.outline_color(active);
-        self.fades.retain(|f| f.id != surface.id);
+        self.fades.retain(|f| !(f.id == surface.id && f.handle == handle));
 
         match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
                 self.fades.push(Fade {
                     id: surface.id,
                     clock,
-                    from: surface.border_color,
+                    from: shown,
                     to,
+                    handle,
                 });
 
                 true
             }
             _ => {
-                surface.border_color = to;
+                if handle {
+                    surface.handle_color = to;
+                } else {
+                    surface.border_color = to;
+                }
+
+                if surface.border
+                    && shown != to
+                    && let Some(rect) = surface.visual.map(super::Visual::visible).or(surface.rect)
+                {
+                    crate::render::outline::Outline::for_surface(surface, rect)
+                        .damage_mark(dirty, handle);
+                }
 
                 false
             }

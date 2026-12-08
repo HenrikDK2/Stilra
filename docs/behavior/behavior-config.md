@@ -13,6 +13,7 @@
 - `panel`, `wallpaper`, `window`, `theme`, `animations`, `idle`, `screenshare`, `files`, `image-viewer`, `input NAME`, `gestures`: see component behavior. Component-owned keys may warn or be ignored by wm.
 - `terminal`, `launcher`, `bell`: argv commands without shell. Terminal/launcher precedence is CLI, environment, config, built-in. Default terminal Alacritty then Foot; launcher Seek when installed. `bell-flash = off` by default.
 - `focus-follows-mouse`, `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `allow-tearing`, `nested-host-key` (Right Ctrl): see input and display behavior.
+- `focus-indicator = context|always|off` (default context; `@default` is context) and `focus-indicator-style = outline|handle`: see [windowing](behavior-windowing.md#focus-indicator). Reload applies live.
 - `profile-auto-dump = on|off` (default on); active recordings dump after three misses in 1 s or a frame over four refresh periods; one dump per 5 min, retain 20.
 - `output { }` sets common display settings; `output NAME { }` overrides one output. See [display](behavior-display.md).
 - `gaps { inner, outer }`: nonnegative logical pixels, default zero. Apply before layout; ignore for fullscreen/floating. Layout-specific gaps override common gaps.

@@ -14,6 +14,8 @@ pub(super) const TOP: &[&str] = &[
     "profile-auto-dump",
     "allow-tearing",
     "focus-follows-mouse",
+    "focus-indicator",
+    "focus-indicator-style",
     "workspace-swipe",
     "keyboard-layouts",
     "keyboard-keymap",

@@ -18,6 +18,7 @@ theme {
 ```
 
 - Open fades/scales in; close animates a snapshot after client removal. Retile moves from current drawn geometry to target; workspace gestures slide; focus animates outlines.
+- The focus indicator reuses the focus fade of the window outline. Each color step damages only the outline strips, or only the handle bar for the `handle` style, never the window. The hold deadline is one timer armed only while the indicator is shown; no fade or deadline means no timer, wakeup or frame.
 - Respect configured curves, durations, speed and reduced motion. Reload affects new animations; reversals start from current state.
 - Drag/resize/fullscreen respond immediately; input never waits for animations. Damage changed geometry only; park when settled.
 - Tests: `WM_TEST_TIME_SCALE`, `WM_TEST_ANIMATIONS=off`, `WM_TEST_ANIMATION_FRAMES=<dir>`; dumps wait for rest.

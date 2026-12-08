@@ -8,6 +8,11 @@
 - Preserve pointer offset across workspace moves. During drag, `tile-drag-key` (Shift default) toggles placement preview; Escape cancels preview; release places at the shown slot or stays floating. Manual drops can reserve columns.
 - Honor size limits and keep 32 px visible. Directional focus uses geometry; directional move shifts floating windows 5% of output. Drag never waits for a new client buffer; throttle resize to one outstanding configure. Borders follow committed geometry.
 
+# Focus indicator
+- `focus-indicator = context|always|off` (default `context`) and `focus-indicator-style = outline|handle` (default `outline`) mark the focused window. `outline`: the window outline takes the active theme color while the indicator is shown, otherwise the inactive color. `handle`: a short bar centered in the top border strip, in the active color; the outline stays inactive. `always` shows it whenever a window is focused; `off` never.
+- `context`: a keyboard-driven focus change (focus direction, workspace and window-cycling bindings) shows it for about 0.9 s, then it fades out. Holding the WM modifier (`Mod`) shows it until release, then it fades. Click, touch and focus-follows-mouse changes never show it. It stays hidden while the focused workspace holds one window.
+- Purely visual: it changes no geometry, layout, input region or hit testing. Fade uses the `focus` animation motion; with animations off it switches instantly. With nothing animating and no pending deadline there is no timer, wakeup or frame.
+
 # Window states
 - Minimized windows leave layout and save their slot/geometry. Restore via dock, Alt+Tab or valid activation; advance focus when minimizing focused window.
 - Native and X11 state requests share behavior; publish corresponding minimized/maximized/fullscreen state. Silent X11 app activation cannot steal focus from unrelated apps.

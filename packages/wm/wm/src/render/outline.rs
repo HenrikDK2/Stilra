@@ -178,6 +178,33 @@ impl Outline {
         }
     }
 
+    /// The focus indicator handle: a short bar centered in the top border strip.
+    pub fn handle_rect(self) -> Rect {
+        let width = (self.tile.w / 6).clamp(24, 160).min(self.tile.w);
+
+        Rect::new(
+            self.tile.x + (self.tile.w - width) / 2,
+            self.tile.y,
+            width,
+            self.width,
+        )
+    }
+
+    /// Damages only what a color change of the border or the handle touches.
+    pub fn damage_mark(self, dirty: &mut super::Damage, handle: bool) {
+        if handle {
+            dirty.add(self.handle_rect());
+        } else {
+            self.damage_color(dirty);
+        }
+    }
+
+    pub fn paint_handle(self, frame: &mut [u8], stride: usize, damage: Rect, color: [u8; 4]) {
+        if color[3] != 0 {
+            fill::blend_rect(frame, stride, self.handle_rect().clip(damage), color);
+        }
+    }
+
     pub fn damage_color(self, dirty: &mut super::Damage) {
         dirty.borders(self.tile, self.width);
         let [tl, tr, br, bl] = self.outer_corners();

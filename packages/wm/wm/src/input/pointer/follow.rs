@@ -48,7 +48,7 @@ impl State {
             return;
         }
 
-        self.model.focus(id);
+        self.pointer_focus(id);
         self.arrange();
     }
 

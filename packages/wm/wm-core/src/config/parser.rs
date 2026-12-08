@@ -333,7 +333,7 @@ impl<'a> Parser<'a> {
                 Some(key) => self.config.nested_host_key = key,
                 None => self.errors.push(value.problem(HOST_KEY)),
             },
-            _ => self.errors.push(key.unknown(SETTING, TOP)),
+            _ => self.visual_setting(key, value),
         }
     }
 

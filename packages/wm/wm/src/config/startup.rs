@@ -123,6 +123,10 @@ impl State {
         self.capture.indicator.configure(&self.theme);
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
+        self.anim
+            .indicator
+            .machine
+            .configure(config.focus_indicator);
         self.configure_input(
             config.input,
             config.workspace_swipe.unwrap_or(true),

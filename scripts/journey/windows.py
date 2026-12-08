@@ -28,6 +28,7 @@ from visuals import (
     wm_event,
 )
 from window_focus import accent_outline, danish_text, focus_pixels, keyboard_focus, minimize_windows
+from window_indicator import focus_indicator
 from window_overview import carry_workspace_move, empty_workspace_overview, workspace_overview
 from window_overview_escape import carry_escape_origin
 from window_retile import retile_backdrop, retile_outline
@@ -244,6 +245,7 @@ gestures {
                 carry_escape_origin(desktop)
                 return
 
+            focus_indicator(desktop)
             tile_reservations(desktop)
             x11_activation(desktop)
             focus_pixels(desktop)

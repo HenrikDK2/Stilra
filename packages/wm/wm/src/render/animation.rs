@@ -7,6 +7,7 @@
 mod advance;
 mod ghost;
 mod hooks;
+pub(crate) mod indicator;
 mod path;
 mod preview;
 mod workspace_swipe;
@@ -59,6 +60,8 @@ struct Fade {
     clock: Clock,
     from: [u8; 4],
     to: [u8; 4],
+    /// Fades the handle bar instead of the border.
+    handle: bool,
 }
 
 /// Running animations and their settings.
@@ -71,6 +74,7 @@ pub struct Animations {
     tracks: Vec<Track>,
     pub(crate) ghosts: Vec<Ghost>,
     fades: Vec<Fade>,
+    pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
     /// Workspace shown at the last arrangement.
     workspace: usize,

@@ -114,16 +114,27 @@ impl State {
                 continue;
             };
 
+            let handle = fade.handle;
             let color = mix_color(from, to, t);
 
-            if color != surface.border_color {
-                surface.border_color = color;
+            let shown = if handle {
+                surface.handle_color
+            } else {
+                surface.border_color
+            };
+
+            if color != shown {
+                if handle {
+                    surface.handle_color = color;
+                } else {
+                    surface.border_color = color;
+                }
 
                 if surface.border
                     && let Some(r) = drawn(surface)
                 {
                     crate::render::outline::Outline::for_surface(surface, r)
-                        .damage_color(&mut self.dirty);
+                        .damage_mark(&mut self.dirty, handle);
                 }
             }
 

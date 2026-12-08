@@ -270,7 +270,7 @@ impl State {
                 self.dirty.add(r);
             }
 
-            self.model.focus(id);
+            self.pointer_focus(id);
             self.arrange();
         }
 
