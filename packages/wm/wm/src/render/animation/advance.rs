@@ -116,6 +116,7 @@ impl State {
 
             let handle = fade.handle;
             let color = mix_color(from, to, t);
+
             let shown = if handle {
                 surface.handle_color
             } else {

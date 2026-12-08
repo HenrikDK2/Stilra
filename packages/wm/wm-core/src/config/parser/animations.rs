@@ -88,6 +88,29 @@ fn speed(value: Word, errors: &mut Vec<Diagnostic>) -> Option<f32> {
 }
 
 impl Parser<'_> {
+    /// Top-level visual settings after the generic ones: `focus-indicator` and
+    /// `focus-indicator-style`; any other name is unknown.
+    pub(super) fn visual_setting(&mut self, key: Word<'_>, value: Word<'_>) {
+        use crate::config::{IndicatorMode, IndicatorStyle};
+        let indicator = &mut self.config.focus_indicator;
+
+        match key.text {
+            "focus-indicator" => match IndicatorMode::parse(value.text) {
+                Some(mode) => indicator.mode = mode,
+                None => self
+                    .errors
+                    .push(value.error("Enter a focus indicator mode.", "context, always or off")),
+            },
+            "focus-indicator-style" => match IndicatorStyle::parse(value.text) {
+                Some(style) => indicator.style = style,
+                None => self
+                    .errors
+                    .push(value.error("Enter a focus indicator style.", "outline or handle")),
+            },
+            _ => self.errors.push(key.unknown(SETTING, TOP)),
+        }
+    }
+
     /// Handles top-level `animations = on|off`, a shorthand for `enabled`.
     pub(super) fn animations_switch(&mut self, value: Word<'_>) {
         self.config.animations.enabled = flag(value, "on", "off", &mut self.errors);

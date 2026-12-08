@@ -286,20 +286,6 @@ impl<'a> Parser<'a> {
                 Ok(follows) => self.config.click_to_focus = !follows,
                 Err(problem) => self.errors.push(problem),
             },
-            "focus-indicator" => match super::IndicatorMode::parse(value.text) {
-                Some(mode) => self.config.focus_indicator.mode = mode,
-                None => self.errors.push(value.error(
-                    "Enter a focus indicator mode.",
-                    "context, always or off",
-                )),
-            },
-            "focus-indicator-style" => match super::IndicatorStyle::parse(value.text) {
-                Some(style) => self.config.focus_indicator.style = style,
-                None => self.errors.push(value.error(
-                    "Enter a focus indicator style.",
-                    "outline or handle",
-                )),
-            },
             "animations" => self.animations_switch(value),
             "keyboard-layouts" => {
                 let layouts = value.text.split(',').map(str::trim).collect::<Vec<_>>();
@@ -347,7 +333,7 @@ impl<'a> Parser<'a> {
                 Some(key) => self.config.nested_host_key = key,
                 None => self.errors.push(value.problem(HOST_KEY)),
             },
-            _ => self.errors.push(key.unknown(SETTING, TOP)),
+            _ => self.visual_setting(key, value),
         }
     }
 

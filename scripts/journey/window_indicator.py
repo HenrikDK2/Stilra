@@ -61,9 +61,10 @@ def focus_indicator(desktop):
         fades(desktop, "opening a window left the indicator showing")
 
         # The newest window takes the left master tile, so focus starts on the left.
-        right = appears(desktop, "Super+Right did not show the indicator", lambda: desktop.key("Super+Right"))
+        press = lambda combo: lambda: desktop.key(combo)
+        right = appears(desktop, "Super+Right did not show the indicator", press("Super+Right"))
         fades(desktop, "keyboard focus indicator did not fade out")
-        left = appears(desktop, "Super+Left did not show the indicator", lambda: desktop.key("Super+Left"))
+        left = appears(desktop, "Super+Left did not show the indicator", press("Super+Left"))
         fades(desktop, "keyboard focus indicator did not fade after Super+Left")
         assert left != right, (left, right)
 
@@ -82,7 +83,7 @@ def focus_indicator(desktop):
         fades(desktop, "indicator did not fade after Super+Left")
 
         desktop.step("hold the WM modifier to keep the indicator visible")
-        appears(desktop, "holding Super did not show the indicator", lambda: desktop.key("down:code125"))
+        appears(desktop, "holding Super did not show the indicator", press("down:code125"))
         stays_hidden_inverse(desktop)
         desktop.key("up:code125")
         fades(desktop, "releasing Super did not fade the indicator")
@@ -92,7 +93,7 @@ def focus_indicator(desktop):
     with config_edit(desktop, indicator_mode("off")), ExitStack() as stack:
         client(stack, desktop, [*FOOT, "-a", "journey-indicator-c"], b"journey-indicator-c")
         stays_hidden(desktop, "disabled indicator showed", lambda: desktop.key("Super+Right"))
-        stays_hidden(desktop, "disabled indicator showed with Super held", lambda: desktop.key("down:code125"))
+        stays_hidden(desktop, "disabled indicator showed with Super held", press("down:code125"))
         desktop.key("up:code125")
 
 

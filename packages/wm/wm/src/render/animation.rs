@@ -7,6 +7,7 @@
 mod advance;
 mod ghost;
 mod hooks;
+pub(crate) mod indicator;
 mod path;
 mod preview;
 mod workspace_swipe;
@@ -73,6 +74,7 @@ pub struct Animations {
     tracks: Vec<Track>,
     pub(crate) ghosts: Vec<Ghost>,
     fades: Vec<Fade>,
+    pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
     /// Workspace shown at the last arrangement.
     workspace: usize,

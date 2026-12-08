@@ -69,9 +69,7 @@ impl State {
             .layout_change(self.model.active_workspace(), self.drag.is_some());
         let mut animated = false;
         let mut raised = None;
-        self.indicator_arranged(current);
-        let marked = self.indicator_visible();
-        let handle_style = self.indicator.machine.config.style == wm_core::config::IndicatorStyle::Handle;
+        let marks = self.indicator_marks(current);
 
         for s in &mut self.surfaces {
             if s.drag_icon
@@ -134,8 +132,7 @@ impl State {
                 animated = true;
             }
 
-            s.marked = marked;
-            s.handle_style = handle_style;
+            (s.marked, s.handle_style) = marks;
 
             if !locked && self.anim.focus(s, active, &change, &mut self.dirty) {
                 self.trace.push(Event::Animation("focus", s.id, true));

@@ -5,9 +5,9 @@
 //! hides while only one focusable area exists. The machine owns a single
 //! deadline, so an idle desktop has no timer.
 
-use super::State;
+use crate::state::State;
 use stilra_sys::{event::Timer, time::monotonic_ns};
-use wm_core::config::{FocusIndicator, IndicatorMode};
+use wm_core::config::{FocusIndicator, IndicatorMode, IndicatorStyle};
 
 /// Token of the hold timer in the event loop.
 pub(crate) const TOKEN: u64 = (1 << 57) + 16;
@@ -109,6 +109,8 @@ impl Machine {
 pub(crate) struct Indicator {
     pub machine: Machine,
     timer: Option<Timer>,
+    /// Deadline the timer is armed for.
+    armed: Option<u64>,
     applied: bool,
 }
 
@@ -125,58 +127,48 @@ impl State {
                     .filter(|&(id, _)| !self.model.minimized(id))
                     .count()
             });
-        let cause = std::mem::take(&mut self.indicator.machine.cause);
-        if cause != Cause::Other {
-            stilra_log::info!("focus", "indicator arranged focus={focused:?} areas={areas} cause={cause:?}");
-        }
+        let cause = std::mem::take(&mut self.anim.indicator.machine.cause);
 
-        self.indicator
+        self.anim
+            .indicator
             .machine
             .arranged(monotonic_ns(), focused, areas, cause);
+
         self.indicator_sync()
     }
 
     /// Reflects machine state: arms or disarms the hold timer and reports a
     /// visibility change.
     fn indicator_sync(&mut self) -> bool {
-        let indicator = &mut self.indicator;
+        let indicator = &mut self.anim.indicator;
 
-        match indicator.machine.deadline() {
-            Some(deadline) => {
-                if indicator.timer.is_none() {
-                    indicator.timer = Timer::registered(&self.dma_poll, TOKEN).ok();
-                }
+        // Touch the timer only when its deadline changes: key events sync often.
+        let deadline = indicator.machine.deadline();
 
-                if let Some(timer) = &indicator.timer {
-                    let _ = timer.set_at(deadline);
-                }
+        if deadline != indicator.armed {
+            if indicator.timer.is_none() && deadline.is_some() {
+                indicator.timer = Timer::registered(&self.dma_poll, TOKEN).ok();
             }
-            None => {
-                if let Some(timer) = &indicator.timer {
-                    let _ = timer.set(0);
-                }
+
+            if let Some(timer) = &indicator.timer {
+                let _ = timer.set_at(deadline.unwrap_or(0));
             }
+
+            indicator.armed = deadline;
         }
 
         let visible = indicator.machine.visible();
-        if visible != indicator.applied {
-            stilra_log::info!(
-                "focus",
-                "indicator visible={visible} deadline={:?}",
-                indicator.machine.deadline()
-            );
-        }
+
         std::mem::replace(&mut indicator.applied, visible) != visible
     }
 
     /// The hold timer fired.
     pub(crate) fn expire_indicator(&mut self) {
-        stilra_log::info!("focus", "indicator timer fired");
-        if let Some(timer) = &mut self.indicator.timer {
+        if let Some(timer) = &mut self.anim.indicator.timer {
             let _ = timer.consume();
         }
 
-        self.indicator.machine.expire(monotonic_ns());
+        self.anim.indicator.machine.expire(monotonic_ns());
 
         if self.indicator_sync() {
             self.arrange();
@@ -192,11 +184,14 @@ impl State {
             8 => [56, 100],
             _ => [125, 126],
         };
+
         let held = depressed & self.binding_mod != 0 || keys.iter().any(|&key| self.pressed[key]);
-        if held != self.indicator.machine.modifier_held() {
-            stilra_log::info!("focus", "indicator modifier held={held}");
+
+        if held == self.anim.indicator.machine.modifier_held() {
+            return;
         }
-        self.indicator.machine.modifier(held);
+
+        self.anim.indicator.machine.modifier(held);
 
         if self.indicator_sync() {
             self.arrange();
@@ -205,31 +200,42 @@ impl State {
 
     /// Applies configuration at startup and on reload.
     pub(crate) fn configure_indicator(&mut self, config: FocusIndicator) {
-        self.indicator.machine.configure(config);
+        self.anim.indicator.machine.configure(config);
 
         if self.indicator_sync() {
             self.arrange();
         }
     }
 
-    /// Whether the indicator marks the focused window.
-    pub(crate) fn indicator_visible(&self) -> bool {
-        self.indicator.applied
+    /// Records the arranged focus and returns what surfaces draw: whether the
+    /// indicator is visible and whether its style is the top-center handle.
+    pub(crate) fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool) {
+        self.indicator_arranged(focused);
+        let style = self.anim.indicator.machine.config.style;
+        let handle = style == IndicatorStyle::Handle;
+
+        (self.indicator_visible(), handle)
     }
 
-    /// Marks the next focus change as pointer-driven.
-    pub(crate) fn focus_by_pointer(&mut self) {
-        self.indicator.machine.cause = Cause::Pointer;
+    /// Whether the indicator marks the focused window.
+    pub(crate) fn indicator_visible(&self) -> bool {
+        self.anim.indicator.applied
+    }
+
+    /// Focuses `id` as a pointer-driven change, which never shows the indicator.
+    pub(crate) fn pointer_focus(&mut self, id: u32) {
+        self.anim.indicator.machine.cause = Cause::Pointer;
+        self.model.focus(id);
     }
 
     /// Clears the cause once the action that set it finished.
     pub(crate) fn focus_by_other(&mut self) {
-        self.indicator.machine.cause = Cause::Other;
+        self.anim.indicator.machine.cause = Cause::Other;
     }
 
     /// Marks the next focus change as keyboard-driven.
     pub(crate) fn focus_by_keyboard(&mut self) {
-        self.indicator.machine.cause = Cause::Keyboard;
+        self.anim.indicator.machine.cause = Cause::Keyboard;
     }
 }
 
@@ -246,6 +252,7 @@ mod tests {
             ..FocusIndicator::default()
         });
         machine.arranged(0, Some(1), 3, Cause::Other);
+
         machine
     }
 
