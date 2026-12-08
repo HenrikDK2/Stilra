@@ -21,7 +21,6 @@ Read first after any context loss. Update, commit and push after every dispatch,
 | Name | Session | Branch | Task | State 22:40Z |
 |---|---|---|---|---|
 | A2 | session_018eWcZ6W7EcLvET68XSF4qd | claude/perf-a-shm-upload | drop SHM CPU pixel copy | told: merge lead head, split state.rs/commit.rs under 300, then measure gain |
-| Phase2 | session_018eWcZ9aheR3bhDCrMwDptJ | claude/phase2-focus-indicator | focus indicators | 1f48ae8 merged; archive after review |
 | I3 | session_018eWcZ7yotxrbpWAcZ7UNwA | claude/speed-i3-tests | journey reliability | 80faa6c merged; told: fix files-viewer, panel-dock, panel-dashboard journeys |
 | K | session_018eWcZ7AiDBMFbzJ3rftTCG | claude/bug-k-kdialog | bisect windows journey "kdialog never mapped" | started 22:19 |
 | B1 | session_018eWcZ7auz4vQ2RKKXvMdbh | claude/plan-b-quiet-run | plan item B | new |
@@ -37,5 +36,5 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Next actions
 1. Watchdog every 10 min: lead.md#watchdog with this file.
-2. Review/merge K, A2, I3, B1 as they hand off; archive Phase2.
+2. Review/merge K, A2, I3, B1 as they hand off.
 3. Send owner the 443f6ae test report.
