@@ -229,6 +229,7 @@ scripts/journey/screenshot.py
 scripts/journey/screenshot_annotations.py
 scripts/journey/screenshot_destination.py
 scripts/journey/seek.py
+scripts/journey/seek_focus.py
 scripts/journey/seek_folders.py
 scripts/journey/seek_shot.py
 scripts/journey/shot.py
