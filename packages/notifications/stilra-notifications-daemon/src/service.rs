@@ -9,7 +9,7 @@ use std::{
 
 use stilra_app::{EventService, Interest};
 use stilra_dbus::Connection;
-use stilra_notifications::{Change, Server, Sound};
+use stilra_notifications::{Change, Claim, Server, Sound};
 
 pub struct Service {
     pub bus: Connection,
@@ -133,6 +133,11 @@ impl Service {
         for message in self.bus.poll_read()? {
             let was_dnd = self.server.history().dnd();
             let changes = self.server.dispatch(&mut self.bus, &message)?;
+
+            while let Some(claim) = self.server.claim_event() {
+                self.claimed(claim);
+            }
+
             let dnd = self.server.history().dnd();
 
             if was_dnd != dnd {
@@ -161,6 +166,40 @@ impl Service {
         }
 
         self.sync_backend()
+    }
+
+    /// A lost or duplicate claim ends the process cleanly: another daemon has the name and a
+    /// non-zero exit would only make the session launcher restart this one.
+    fn claimed(&mut self, claim: Claim) {
+        match claim {
+            Claim::Serving => stilra_log::info!("startup", "serving org.freedesktop.Notifications"),
+            Claim::Waiting { owner } => stilra_log::info!(
+                "startup",
+                owner = owner.as_str(),
+                "org.freedesktop.Notifications is owned by another daemon; waiting for it to exit"
+            ),
+            Claim::Duplicate { owner } => {
+                stilra_log::info!(
+                    "startup",
+                    owner = owner.as_str(),
+                    "stilra-notify already running; exiting"
+                );
+                self.exit_clean();
+            }
+            Claim::Lost => {
+                stilra_log::info!(
+                    "startup",
+                    "org.freedesktop.Notifications taken over; exiting"
+                );
+                self.exit_clean();
+            }
+        }
+    }
+
+    fn exit_clean(&mut self) -> ! {
+        self.stop_sound();
+        stilra_log::flush();
+        std::process::exit(0)
     }
 
     pub fn stop_sound(&mut self) {

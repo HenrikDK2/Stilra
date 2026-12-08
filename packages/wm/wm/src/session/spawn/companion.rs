@@ -36,6 +36,7 @@ pub struct Companion {
     args: Option<Vec<OsString>>,
     child: Option<Child>,
     retried: bool,
+    stay_down_on_success: bool,
 }
 
 impl Companion {
@@ -53,7 +54,14 @@ impl Companion {
             args: None,
             child: None,
             retried: false,
+            stay_down_on_success: false,
         }
+    }
+
+    /// A zero exit status is final: the companion is not restarted.
+    pub fn stay_down_on_success(mut self) -> Self {
+        self.stay_down_on_success = true;
+        self
     }
 
     fn stop(&mut self) {
@@ -123,6 +131,11 @@ impl Companion {
 
             // The child's own stderr is inherited; this line says why it went away.
             stilra_log::warn!("app", "{} exited with {status}", self.name);
+
+            // A clean exit is a decision (another daemon owns the job), not a crash.
+            if self.stay_down_on_success && status.success() {
+                return Ok(());
+            }
 
             if self.retried {
                 return Err(std::io::Error::other(format!("exited with {status}")));

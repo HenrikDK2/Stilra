@@ -193,6 +193,10 @@ def notifications(desktop):
     notification_cases.exercise(desktop)
 
 
+def notification_duplicate(desktop):
+    notification_cases.duplicate(desktop)
+
+
 def notification_actions(desktop):
     notification_cases.actions_at_integer_scales(desktop)
 
@@ -385,6 +389,7 @@ CASES = {
     "panel-dock": panel_dock,
     "notifications": notifications,
     "notification-actions": notification_actions,
+    "notification-duplicate": notification_duplicate,
     "notifications-mako": notifications,
     "osd-power": power_menu,
     "launcher": launcher,
