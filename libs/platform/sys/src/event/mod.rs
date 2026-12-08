@@ -9,12 +9,14 @@ use crate::syscall::check;
 mod interest;
 mod signal;
 mod timer;
+mod wakeups;
 mod watchdog;
 
 pub(crate) use signal::unblock_termination_in_child;
 pub(crate) use signal::{SignalAction, SignalSet, install_fault_handlers, sigaction, terminating};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
 pub use timer::Timer;
+pub use wakeups::{WakeupSource, name_wakeup, set_wakeup_counting, wakeup_sources};
 pub use watchdog::StallWatchdog;
 
 /// `O_CLOEXEC` from asm-generic/fcntl.h. The epoll, eventfd, signalfd and
@@ -102,10 +104,16 @@ impl Poll {
             let ready_count = unsafe { epoll_wait(self.0.as_raw_fd(), &mut event, 1, timeout_ms) };
 
             if ready_count == 1 {
-                return Ok(Some(event.token));
+                let token = event.token;
+                wakeups::record(Some(token));
+                return Ok(Some(token));
             }
 
             if ready_count == 0 {
+                if timeout_ms > 0 {
+                    wakeups::record(None);
+                }
+
                 return Ok(None);
             }
 

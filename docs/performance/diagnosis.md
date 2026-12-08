@@ -36,6 +36,7 @@ Every rule runs on the whole capture and on each non-idle episode of at least 1 
 | `commit-storm` | a surface commits at `storm_over_refresh` times refresh, or all surfaces reach `storm_total_per_s` | `client-commit` |
 | `duplicate-copy` | a surface retains `Surface pixel copy` and `Surface Vulkan texture`, both at least `duplicate_min_mib` MiB | `surface-full-upload` |
 | `memory-growth` | process PSS grows `growth_min_mib` MiB and `growth_min_percent` % over `growth_min_seconds` s | none |
+| `process-cpu` | a process in the resource samples (rolling history included) uses `process_cpu_core_percent` % of a core over at least 2 s; the symptom lists the five busiest | none |
 | `profiler-overhead` | ring overwrote or dropped events, collector at `collector_cpu_percent` % of a core, or `events_per_s` retained events/s | none |
 | `compose-cost` | compose self time reaches `compose_min_core_percent` % of a core; names the dominant stage span | the stage span |
 | `deadline` | existing frame-miss findings (`compose_over_budget`, `repaint_timer_late`, `fence`, `scanout`) | cause span |
@@ -58,6 +59,7 @@ Every rule runs on the whole capture and on each non-idle episode of at least 1 
 | `idle_handlers_per_s` | 4.0 |
 | `idle_process_wakeups_per_s` | 20.0 |
 | `duplicate_min_mib` | 4.0 |
+| `process_cpu_core_percent` | 10.0 |
 | `growth_min_mib` | 32.0 |
 | `growth_min_percent` | 20.0 |
 | `growth_min_seconds` | 10.0 |

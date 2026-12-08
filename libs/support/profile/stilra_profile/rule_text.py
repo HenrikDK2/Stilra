@@ -20,6 +20,7 @@ THRESHOLDS = {
     "idle_handlers_per_s": 4.0,
     "idle_process_wakeups_per_s": 20.0,
     "duplicate_min_mib": 4.0,
+    "process_cpu_core_percent": 10.0,
     "growth_min_mib": 32.0,
     "growth_min_percent": 20.0,
     "growth_min_seconds": 10.0,
@@ -38,6 +39,7 @@ CLASSES = {
     "commit-storm": "client commit storm",
     "duplicate-copy": "duplicate CPU and GPU copies of one surface",
     "memory-growth": "memory growth",
+    "process-cpu": "process CPU hot spot",
     "profiler-overhead": "profiler overhead or evidence loss",
     "compose-cost": "compose CPU cost",
     "deadline": "deadline misses",
@@ -60,6 +62,7 @@ FIXES = {
     ),
     "duplicate-copy": "Drop the CPU pixel copy once the Vulkan texture owns the pixels.",
     "memory-growth": "Find the growing owner (see Memory) and bound or evict it.",
+    "process-cpu": "Profile the named process (record --perf); the split lists every busy process.",
     "profiler-overhead": (
         "Raise STILRA_PROFILE_RING_MIB or shorten the capture; treat overhead as measurement error."
     ),

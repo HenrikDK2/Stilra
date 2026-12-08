@@ -1,8 +1,10 @@
 mod bisect;
 mod capture;
+mod evidence;
 mod frames;
 mod memory;
 mod retention;
+mod session;
 pub(crate) mod surfaces;
 
 pub(crate) use capture::Capture;
@@ -61,6 +63,8 @@ fn remember_live_app_ids(state: &State) {
     }
 }
 
+use evidence::{start_recording, stop_recording};
+
 pub(crate) struct Control {
     socket: profile::Endpoint,
     path: PathBuf,
@@ -92,6 +96,8 @@ impl Control {
 
         let poll: &Poll = &state.dma_poll;
         let socket = profile::Endpoint::bind(path.clone())?;
+        profile::resources::set_component_socket(path.clone());
+        evidence::name_wakeups();
         let control = Self {
             socket,
             path,
@@ -112,7 +118,7 @@ impl Control {
         profile::register_control_thread(retention::priority);
 
         if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
-            profile::start();
+            start_recording();
         }
     }
 
@@ -166,6 +172,7 @@ impl Control {
 
     pub(crate) fn flush_captures(control: Option<&Self>, state: &mut State) {
         if control.is_some() {
+            evidence::publish_clients(state);
             Capture::flush(state);
         }
     }
@@ -183,11 +190,11 @@ impl Control {
 
         let command = if profile::enabled() {
             remember_live_app_ids(state);
-            profile::stop();
+            stop_recording();
             "stop"
         } else {
             APP_IDS.with_borrow_mut(BTreeMap::clear);
-            profile::start();
+            start_recording();
             "start"
         };
         let _ = profile::forward_components(&self.path, command);
@@ -229,12 +236,12 @@ fn run_command(
         "start" => {
             state.profile_capture.reset_misses();
             APP_IDS.with_borrow_mut(BTreeMap::clear);
-            profile::start();
+            start_recording();
             *test_stall_ns = headless.then(capture::test_stall).flatten();
         }
         "stop" => {
             remember_live_app_ids(state);
-            profile::stop();
+            stop_recording();
             *test_stall_ns = None;
         }
         "dump" => {
@@ -293,43 +300,29 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
         frames::write(out, &snapshot, state)
     })?;
     write_file(directory.join("session.json"), |out| {
-        metadata(out, state, &snapshot)
+        session::metadata(out, state, &snapshot)
+    })?;
+    write_file(directory.join("surfaces.identity.json"), |out| {
+        evidence::identities(out, state)
+    })?;
+    write_file(directory.join("memory.snapshot.json"), |out| {
+        evidence::memory_snapshot(out, &snapshot)
+    })?;
+    write_file(directory.join("profiler.json"), |out| {
+        evidence::overhead(out, &snapshot)
+    })?;
+    write_file(directory.join("wm.wakeups.json"), |out| {
+        profile::write_wakeups(out, "wm")
     })?;
 
-    Ok(format!("ok {}", directory.display()))
-}
-
-fn metadata(out: &mut impl Write, state: &State, recording: &profile::Snapshot) -> io::Result<()> {
-    let renderer = if state.gpu.is_some() {
-        "vulkan"
-    } else {
-        "software"
-    };
-    write!(
-        out,
-        r#"{{"version":1,"renderer":"{renderer}","dropped_events":{},"overwritten_events":{},"#,
-        recording.dropped(),
-        recording.overwritten()
-    )?;
-    out.write_all(br#""outputs":["#)?;
-
-    for (index, output) in state.outputs.iter().enumerate() {
-        if index != 0 {
-            out.write_all(b",")?;
-        }
-
-        write!(out, r#"{{"id":{},"name":"#, output.id)?;
-        profile::json_string(out, &output.name)?;
-        let (width, height) = output.native_size();
-        write!(
-            out,
-            r#","width":{width},"height":{height},"refresh_mhz":{},"scale":{}}}"#,
-            output.refresh_mhz,
-            output.scale.factor()
-        )?;
+    // A timed record keeps its collector samples; the rolling dump has none to keep.
+    if let Some(cutoff) = cutoff {
+        write_file(directory.join("samples.jsonl"), |out| {
+            profile::resources::export(out, cutoff)
+        })?;
     }
 
-    writeln!(out, "]}}")
+    Ok(format!("ok {}", directory.display()))
 }
 
 fn write_file(

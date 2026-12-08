@@ -205,5 +205,15 @@ fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
             recording.write_chrome(&mut out)?;
             out.flush()
         })
-        .map_err(|error| io::Error::other(format!("{}: {error}", path.display())))
+        .map_err(|error| io::Error::other(format!("{}: {error}", path.display())))?;
+
+    let wakeups = directory.join(format!("{component}-{}.wakeups.json", std::process::id()));
+
+    AtomicWrite::private(&wakeups)
+        .write_with(|file| {
+            let mut out = BufWriter::new(file);
+            super::write_wakeups(&mut out, component)?;
+            out.flush()
+        })
+        .map_err(|error| io::Error::other(format!("{}: {error}", wakeups.display())))
 }

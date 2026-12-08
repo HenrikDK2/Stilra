@@ -1,6 +1,6 @@
 """Defect cases for the diagnosis corpus: builder plus the diagnosis it must produce."""
 
-from corpus import MS, Trace
+from corpus import MS, T0, Trace
 
 
 def firefox_shm_focus_switch():
@@ -140,6 +140,36 @@ def clean_typing():
     return t
 
 
+def process_cpu_split():
+    # Rolling-dump resource history: Firefox busy, wm and panel light.
+    t = Trace(10)
+    t.frames_at(60)
+
+    for tick in range(41):
+        row = lambda name, pid, percent: {
+            "pid": pid,
+            "started": 9,
+            "name": name,
+            "utime": int(percent * tick / 4),
+            "stime": 0,
+            "pss_kib": 1,
+            "uss_kib": 1,
+            "rss_kib": 1,
+            "fds": 3,
+            "threads": [],
+            "gpu_engine_ns": {},
+        }
+        t.samples.append(
+            {
+                "mono_ns": T0 + tick * 250_000_000,
+                "system": {"psi": {}, "cpu_freq_khz": None, "load": None},
+                "processes": [row("firefox", 5490, 50), row("wm", 5400, 9), row("panel", 5500, 1)],
+            }
+        )
+
+    return t
+
+
 # name -> (builder, rule that must rank first, entry fragment, culprit surface or None)
 CASES = {
     "shm-focus-switch": (
@@ -165,6 +195,7 @@ CASES = {
         None,
     ),
     "memory-growth": (memory_growth, "memory-growth", None, None),
+    "process-cpu-split": (process_cpu_split, "process-cpu", None, None),
     "overdraw": (overdraw, "overdraw", "render/gpu/mod.rs::merge_dirty", None),
     "compose-blur": (compose_blur, "compose-cost", "render/gpu/compose.rs::draw_scene", None),
     "profiler-overhead": (profiler_overhead, "profiler-overhead", None, None),

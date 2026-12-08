@@ -171,6 +171,48 @@ def memory_growth(context, data, episodes):
     return found
 
 
+def process_cpu(context, data, episodes):
+    """Split CPU across processes from the rolling or timed resource samples."""
+    ticks = context.capture["clock_ticks"]
+    first, last = {}, {}
+
+    for sample in context.samples:
+        for process in sample["processes"]:
+            key = process["pid"], process["name"]
+            first.setdefault(key, (sample["mono_ns"], process))
+            last[key] = sample["mono_ns"], process
+
+    usage = {}
+
+    for key, (begin, before) in first.items():
+        end, after = last[key]
+        seconds = (end - begin) / 1e9
+        spent = after["utime"] + after["stime"] - before["utime"] - before["stime"]
+
+        if seconds >= 2 and spent >= 0:
+            usage[key] = 100 * spent / ticks / seconds
+
+    ranked = sorted(usage.items(), key=lambda row: -row[1])
+    split = " · ".join(f"{name} {percent:.0f}%" for (_, name), percent in ranked[:5])
+
+    return [
+        make(
+            "process-cpu",
+            1,
+            0,
+            f"{name} ({pid}) used {percent:.0f}% of a core; split: {split}",
+            {
+                "core_percent": round(percent, 1),
+                "seconds": round((last[pid, name][0] - first[pid, name][0]) / 1e9, 1),
+            },
+            {"process": name, "pid": pid},
+            [],
+        )
+        for (pid, name), percent in ranked
+        if percent >= THRESHOLDS["process_cpu_core_percent"]
+    ]
+
+
 def profiler_overhead(context, data, episodes):
     capture = data["capture"]
     overwritten = data["overwritten_events"].get("wm.trace.json") or 0
@@ -214,4 +256,11 @@ def profiler_overhead(context, data, episodes):
     ]
 
 
-GLOBAL_RULES = (idle_wakeups, no_change_frames, duplicate_copy, memory_growth, profiler_overhead)
+GLOBAL_RULES = (
+    idle_wakeups,
+    no_change_frames,
+    duplicate_copy,
+    memory_growth,
+    process_cpu,
+    profiler_overhead,
+)

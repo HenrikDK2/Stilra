@@ -1,4 +1,5 @@
 use super::Sample;
+use lane::Lane;
 use std::cell::{OnceCell, RefCell};
 use std::sync::{
     Arc, LazyLock, Mutex, OnceLock,
@@ -7,6 +8,8 @@ use std::sync::{
 
 use std::thread::{self, ThreadId};
 use stilra_sys::time::monotonic_ns;
+
+mod lane;
 
 const LANES: usize = 16;
 const DEFAULT_RING_MIB: usize = 16;
@@ -40,39 +43,6 @@ fn slots() -> usize {
 struct Ring {
     samples: Mutex<Lane>,
     claimed: AtomicBool,
-}
-
-struct Lane {
-    samples: Vec<Sample>,
-    overwritten: usize,
-    next: usize,
-}
-
-impl Lane {
-    fn new(capacity: usize) -> Self {
-        Self {
-            // Reserve uninitialized storage. Linux faults in sample pages as push writes them.
-            samples: Vec::with_capacity(capacity),
-            overwritten: 0,
-            next: 0,
-        }
-    }
-
-    fn push(&mut self, sample: Sample) {
-        if self.samples.len() < self.samples.capacity() {
-            self.samples.push(sample);
-        } else {
-            self.samples[self.next] = sample;
-            self.next = (self.next + 1) % self.samples.len();
-            self.overwritten = self.overwritten.saturating_add(1);
-        }
-    }
-
-    fn clear(&mut self) {
-        self.samples.clear();
-        self.next = 0;
-        self.overwritten = 0;
-    }
 }
 
 struct SharedProducer {
@@ -213,6 +183,7 @@ pub fn start() {
 
     with_local(|lanes| lanes.borrow_mut().iter_mut().for_each(Lane::clear));
     debug_assert!(ring_bytes().0 <= ring_budget());
+    stilra_sys::event::set_wakeup_counting(true);
     UNREGISTERED_DROPS.store(0, Relaxed);
     control.epoch = control.epoch.wrapping_add(1).max(1);
     control.started_ns = monotonic_ns();
@@ -224,6 +195,7 @@ pub fn stop() -> Snapshot {
     let mut control = CONTROL.lock().unwrap();
 
     if EPOCH.swap(0, SeqCst) != 0 {
+        stilra_sys::event::set_wakeup_counting(false);
         control.snapshot = collect(control.started_ns);
     }
 
@@ -277,15 +249,18 @@ fn visit_lanes(mut visit: impl FnMut(&Lane)) {
     }
 }
 
-pub(super) fn ring_bytes() -> (usize, usize) {
+/// Bytes the lanes may grow to, bytes allocated so far and bytes holding events.
+pub(super) fn ring_bytes() -> (usize, usize, usize) {
     let mut reserved = 0;
+    let mut resident = 0;
     let mut occupied = 0;
     visit_lanes(|lane| {
-        reserved += lane.samples.capacity() * size_of::<Sample>();
+        reserved += lane.cap * size_of::<Sample>();
+        resident += lane.samples.capacity() * size_of::<Sample>();
         occupied += lane.samples.len() * size_of::<Sample>();
     });
 
-    (reserved, occupied)
+    (reserved, resident, occupied)
 }
 
 fn collect(started_ns: u64) -> Snapshot {

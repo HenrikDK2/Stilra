@@ -138,6 +138,9 @@ impl<'a, M: 'static> Runtime<'a, M> {
         profile: Option<stilra_trace::profile::Endpoint>,
     ) -> Result<Self> {
         let poll = std::sync::Arc::new(Poll::new()?);
+        // Tokens `stilra_wlclient::ClientWait` registers for the connection and its timer.
+        stilra_sys::event::name_wakeup(u64::MAX, "wayland connection");
+        stilra_sys::event::name_wakeup(u64::MAX - 1, "deadline timer");
         let mut runtime = Self {
             #[cfg(feature = "dbus")]
             system_bus: Default::default(),
@@ -161,6 +164,8 @@ impl<'a, M: 'static> Runtime<'a, M> {
         mut ready: impl FnMut(&mut M, &mut S) -> Result<bool> + 'a,
     ) -> Result<()> {
         let token = self.source_token()?;
+        // The source's Rust type names it in wakeup reports, e.g. the panel's clock timer.
+        stilra_sys::event::name_wakeup(token, std::any::type_name::<S>());
         self.wait.poll().watch(source.as_fd(), token)?;
         self.callbacks
             .push(Box::new(move |model, _| ready(model, &mut source)));
@@ -186,6 +191,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
         mut ready: impl FnMut(&mut M, &mut S) -> Result<bool> + 'a,
     ) -> Result<()> {
         let token = self.source_token()?;
+        stilra_sys::event::name_wakeup(token, std::any::type_name::<S>());
         self.wait
             .poll()
             .watch_service(source.as_fd(), token, false, false, true)?;
