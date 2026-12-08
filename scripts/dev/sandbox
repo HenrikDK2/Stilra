@@ -163,7 +163,11 @@ def run():
     shell = pwd.getpwuid(os.getuid()).pw_shell
 
     if Path(shell).is_file() and not shell.startswith("/nix/store/") and shell != "/bin/sh":
-        args.extend(("--ro-bind", shell, shell))
+        # Terminals spawn the login shell; an FHS shell cannot load here either.
+        source = os.path.realpath(shell)
+        if not source.startswith("/nix/store/"):
+            source = os.path.realpath(shutil.which(Path(shell).name) or shutil.which("bash") or shell)
+        args.extend(("--ro-bind", source, shell))
 
     cargo = Path(os.environ.get("CARGO_HOME", home / ".cargo"))
 
