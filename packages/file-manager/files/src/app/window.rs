@@ -176,7 +176,11 @@ impl XdgHandler for App {
                         .as_ref()
                         .is_some_and(|child| child.token == token)
                     {
+                        self.trace.emit(format_args!("files-submenu-close"));
                         menu.child = None;
+                        menu.open = None;
+                        menu.focus_child = false;
+                        menu.damage.add(menu.area);
                     }
                 }
             }

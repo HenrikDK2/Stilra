@@ -7,8 +7,11 @@ use crate::{
 
 mod actions;
 mod popup;
+mod submenu;
 use actions::ActionRows;
 pub use popup::{PopupIcon, PopupItem};
+use submenu::SubmenuHover;
+pub use submenu::{HoverClock, OpenSubmenu, SubmenuIntent};
 
 type ContextRow<'a, 'b> = dyn FnMut(&mut Brush, Rect, PopupItem<'a>, f32) + 'b;
 
@@ -72,6 +75,7 @@ pub struct Menu {
     popup: bool,
     quiet_focus: bool,
     keyed: bool,
+    submenu: SubmenuHover,
 }
 
 const ROW_HEIGHT: i32 = 32;

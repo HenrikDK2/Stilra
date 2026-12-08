@@ -1,17 +1,46 @@
 use std::sync::Arc;
 
 use files_ops::apps::Choices;
-use stilra_app::ui::widgets::MenuAction;
+use stilra_app::ui::{
+    Rect,
+    widgets::{HoverClock, MenuAction, OpenSubmenu, SubmenuIntent},
+};
 
 use super::{super::App, Command, MenuKind, PopupMenu, commands::Choice};
 
 impl App {
-    pub(in crate::app) fn show_submenu(&mut self, command: Option<Command>, action: MenuAction) {
-        let Some(parent) = self.menu.as_ref() else {
+    /// Open the submenu of the row `action` activated. A hover-opened submenu leaves the
+    /// keyboard with the parent until the pointer enters it.
+    pub(in crate::app) fn show_submenu(
+        &mut self,
+        command: Option<Command>,
+        action: MenuAction,
+        hover: bool,
+    ) {
+        let hidden = self.settings.hidden;
+        let Some(parent) = self.menu.as_mut() else {
             return;
         };
 
-        let top = parent.submenu_top(action, self.settings.hidden);
+        let top = parent.submenu_top(action, hidden);
+
+        let row = match action {
+            MenuAction::Activate(row) => row,
+            _ => 0,
+        };
+
+        let keyboard = !hover && parent.model.keyed();
+
+        if parent.child.is_some() && parent.open == Some((row, top)) {
+            if !hover {
+                parent.focus_child = true;
+                parent.reveal_child(keyboard, hidden);
+            }
+
+            return;
+        }
+
+        let parent = &*parent;
 
         let (kind, path, choices) = match command {
             Some(Command::OpenWith(path)) => {
@@ -49,10 +78,13 @@ impl App {
             parent.child = None;
         }
 
-        let child = PopupMenu::new(self, kind, (0, top), path, choices);
+        let child = PopupMenu::with_grab(self, kind, (0, top), path, choices, !hover);
 
         if let Some(parent) = self.menu.as_mut() {
             parent.child = Some(Box::new(child));
+            parent.open = Some((row, top));
+            parent.focus_child = !hover;
+            parent.reveal_child(keyboard, hidden);
         }
     }
 
@@ -62,7 +94,12 @@ impl App {
         };
 
         match action {
-            MenuAction::Close => parent.child = None,
+            MenuAction::Close => {
+                self.trace.emit(format_args!("files-submenu-close"));
+                parent.child = None;
+                parent.open = None;
+                parent.focus_child = false;
+            }
             MenuAction::Activate(_) => {
                 let Some(child) = parent.child.take() else {
                     return;
@@ -109,5 +146,95 @@ impl App {
             }
             _ => {}
         }
+    }
+}
+
+impl PopupMenu {
+    /// The open submenu's surface beside this menu, in this menu's coordinates.
+    pub(in crate::app) fn open_submenu(&self) -> Option<OpenSubmenu> {
+        let (row, top) = self.open?;
+        let child = self.child.as_ref()?;
+
+        Some(OpenSubmenu {
+            row,
+            area: Rect::new(self.area.width, top, child.area.width, child.area.height),
+        })
+    }
+
+    /// Show the focus on the submenu's first row after the keyboard opened it.
+    pub(in crate::app) fn reveal_child(&mut self, keyboard: bool, hidden: bool) {
+        if let Some(child) = self.child.as_mut().filter(|_| keyboard) {
+            let rows = child.data.declaration(hidden).rows();
+            child
+                .model
+                .focus_first(rows.len(), |index| rows.at(index).1);
+            child.damage.add(child.area);
+        }
+    }
+}
+
+impl App {
+    /// Track the pointer over the open menu for submenu hover.
+    pub(in crate::app) fn track_submenu(&mut self, token: u64, at: Option<(f64, f64)>) {
+        let hidden = self.settings.hidden;
+        let Some(root) = self.menu.as_mut() else {
+            return;
+        };
+
+        if root.token != token {
+            // The pointer reached the submenu, which takes the keyboard.
+            if at.is_some() {
+                root.model.submenu_cancel();
+
+                if !std::mem::replace(&mut root.focus_child, true) {
+                    self.trace.emit(format_args!("files-submenu-enter"));
+                }
+            }
+
+            return;
+        }
+
+        if matches!(root.data.kind, MenuKind::OpenWith) {
+            return;
+        }
+
+        let open = root.open_submenu();
+        let rows = root.data.declaration(hidden).rows();
+        root.model.submenu_hover(
+            HoverClock {
+                now: stilra_sys::time::monotonic_ns(),
+                time_scale: stilra_os::time::scale(),
+            },
+            at.map(|(x, y)| (x as i32, y as i32)),
+            rows.len(),
+            |index| rows.at(index).1,
+            open,
+        );
+    }
+
+    /// Apply a due hover decision; returns the next deadline.
+    pub(in crate::app) fn submenu_deadline(&mut self, now: u64) -> Option<u64> {
+        let hidden = self.settings.hidden;
+        let root = self.menu.as_mut()?;
+
+        match root.model.submenu_due(now) {
+            Some(SubmenuIntent::Open(row)) => {
+                let action = MenuAction::Activate(row);
+                let command = root.data.command(action, hidden);
+                self.trace
+                    .emit(format_args!("files-submenu-hover row={row}"));
+                self.show_submenu(command, action, true);
+            }
+            Some(SubmenuIntent::Close) => {
+                self.trace.emit(format_args!("files-submenu-close"));
+                root.child = None;
+                root.open = None;
+                root.focus_child = false;
+                root.damage.add(root.area);
+            }
+            None => {}
+        }
+
+        self.menu.as_ref()?.model.submenu_deadline()
     }
 }

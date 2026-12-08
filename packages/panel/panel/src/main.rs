@@ -114,6 +114,7 @@ fn run() -> Result<()> {
         &mut state,
         |state| {
             state.update_panel_status(&mut content.borrow_mut().services);
+            let submenu = state.menu_submenu_deadline(stilra_wlclient::monotonic_ns());
 
             if state
                 .screens
@@ -141,7 +142,12 @@ fn run() -> Result<()> {
             state.desktop.changed = false;
             state.live.changed = false;
 
-            let monotonic_deadline_ns = preview.into_iter().chain(drop).chain(caret).min();
+            let monotonic_deadline_ns = preview
+                .into_iter()
+                .chain(submenu)
+                .chain(drop)
+                .chain(caret)
+                .min();
             Ok((monotonic_deadline_ns, content.icons.has_pending()))
         },
         |state| {

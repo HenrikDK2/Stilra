@@ -1,5 +1,6 @@
 pub(super) mod commands;
 mod custom;
+mod keys;
 mod kinds;
 mod layout;
 mod paint;
@@ -35,6 +36,10 @@ use super::{App, open_with::OpenWith, window::Role};
 
 pub(super) struct PopupMenu {
     pub child: Option<Box<Self>>,
+    /// Row and top edge of the submenu that `child` shows.
+    pub open: Option<(usize, i32)>,
+    /// Whether keys go to `child`; a submenu opened by hover waits for the pointer.
+    pub focus_child: bool,
     pub area: Rect,
     pub data: MenuData,
     pub model: Menu,
@@ -86,6 +91,19 @@ impl PopupMenu {
         at: (i32, i32),
         target: Option<PathBuf>,
         choices: Option<Arc<Choices>>,
+    ) -> Self {
+        Self::with_grab(app, kind, at, target, choices, true)
+    }
+
+    /// Build a menu; `grab` false maps a submenu without its own popup grab, so a
+    /// hover-opened child leaves keyboard focus with the parent's grab.
+    pub fn with_grab(
+        app: &mut App,
+        kind: MenuKind,
+        at: (i32, i32),
+        target: Option<PathBuf>,
+        choices: Option<Arc<Choices>>,
+        grab: bool,
     ) -> Self {
         let compress = (target.is_some()
             && matches!(
@@ -143,7 +161,7 @@ impl PopupMenu {
         let grab = app
             .seat
             .wl_seat()
-            .filter(|_| !matches!(kind, MenuKind::OpenWith));
+            .filter(|_| grab && !matches!(kind, MenuKind::OpenWith));
         let popup = if let Some(parent) = app.menu.as_ref().filter(|_| {
             matches!(
                 kind,
@@ -174,6 +192,8 @@ impl PopupMenu {
 
         Self {
             child: None,
+            open: None,
+            focus_child: false,
             area,
             data,
             model: if matches!(kind, MenuKind::OpenWith) {

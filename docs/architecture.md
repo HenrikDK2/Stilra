@@ -53,6 +53,7 @@ packages/<component>/<crate>/
       src/dashboard/drawer/card/   detail list geometry and scrolling window
       src/session/desktop/launch.rs  launch feedback state, pulse and expiry
       src/rail/{tray,tray_menu}.rs  StatusNotifier placement, activation and application menus
+      src/rail/app_menu/submenu.rs  hover-opened tray submenu pages
       src/rail/{tray_pointer,tray_preferences,tray_settings}.rs  Tray drag, config and visibility menu
       src/rail/previews/input.rs  dock preview card, close action and scrollbar input
       examples/panel-fixtures/  private desktop and panel service peers
@@ -88,7 +89,7 @@ packages/<component>/<crate>/
       src/app/properties/  selection dialog pages, inputs and picker policy
       src/app/properties/actions/hit.rs  Properties action targets
       src/app/properties/tabs.rs  visible Properties tabs; Details hides without content
-      src/app/menu/{layout,custom,kinds,run,submenu}.rs  configured menu order and visibility, custom argv actions, menu kinds and commands, custom action launch, application and editor submenus
+      src/app/menu/{layout,custom,kinds,run,submenu,keys}.rs  configured menu order and visibility, custom argv actions, menu kinds and commands, custom action launch, application and editor submenus, key routing between menu and submenu
       src/app/ops_ui/field.rs  active file operation text field routing
       src/app/ops_ui/dialog/pointer.rs  operation and archive action targets
       src/app/flash/pointer.rs  drive and image-writing action targets
@@ -146,6 +147,7 @@ libs/                shared libraries
       src/widgets/dock_mark.rs  running, minimized and focused dock marks
       src/widgets/menu/popup.rs  shared context menu geometry, keyboard focus and painting
       src/widgets/menu/popup/item.rs  context menu item and icon types
+      src/widgets/menu/submenu.rs  submenu hover delay and aim tolerance shared by Files and panel menus
       src/widgets/{checkbox,dialog,dialog_form,picker,choice}.rs  themed checkbox, dialog, aligned form row, picker and tab controls
       src/widgets/pulse_glow.rs  frame-sampled themed icon pulse and fade
       src/widgets/insert_gap.rs  frame-sampled tile offsets and drag ghost bounds
@@ -258,6 +260,8 @@ scripts/             entry points behind `just` recipes, grouped by purpose
     files_feedback.py  Files pointer action and cancellation assertions
     files_removable.py  Files sidebar and Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input
+    files_submenu.py  Files submenu hover, aim and keyboard assertions
+    files_open.py  Files folder opening from the keyboard and sidebar
     files_views.py   Files tile and details frames at fractional scale
     files_marquee.py Files gesture selection frames at fractional scale
     files_grid_caption.py  Files artwork backing and caption clearance at fractional scale

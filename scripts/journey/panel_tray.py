@@ -265,7 +265,7 @@ def tray(desktop):
         # The menu anchors to the tile's top edge, above the first row.
         row_y = y + 20
         check_button_feedback(desktop, (140, row_y), (88, row_y))
-        click(desktop, 140, row_y)
+        # Resting on the submenu row opens its page with no click.
 
         about = receive(connection, "AboutToShow")
         assert about.body == (3,)

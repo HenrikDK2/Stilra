@@ -283,3 +283,5 @@ scripts/journey/profile_services.py
 scripts/journey/files_double_click.py
 scripts/journey/files_drive_layout.py
 scripts/journey/files_subtype_default.py
+scripts/journey/files_submenu.py
+scripts/journey/files_open.py

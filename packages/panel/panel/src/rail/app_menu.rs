@@ -6,6 +6,8 @@ use crate::{
 
 #[path = "app_menu/input.rs"]
 mod input;
+#[path = "app_menu/submenu.rs"]
+mod submenu;
 
 use std::path::{Path, PathBuf};
 use stilra_desktop::AppGroup;

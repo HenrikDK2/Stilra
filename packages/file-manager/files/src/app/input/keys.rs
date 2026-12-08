@@ -21,26 +21,7 @@ impl App {
             return;
         }
 
-        if let Some(root) = self.menu.as_mut() {
-            let menu = if let Some(child) = root.child.as_deref_mut() {
-                child
-            } else {
-                root
-            };
-            let action = if event.key == 105
-                && matches!(
-                    menu.data.kind,
-                    super::super::menu::MenuKind::Applications
-                        | super::super::menu::MenuKind::Editors
-                        | super::super::menu::MenuKind::Sort
-                ) {
-                stilra_app::ui::widgets::MenuAction::Close
-            } else {
-                menu.key(event, self.settings.hidden)
-            };
-            menu.damage.add(menu.area);
-            let token = menu.token;
-            self.menu_action(token, action);
+        if self.menu_key(event) {
             return;
         }
 

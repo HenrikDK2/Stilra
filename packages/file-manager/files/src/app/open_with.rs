@@ -122,8 +122,11 @@ impl App {
         Ok(())
     }
 
-    pub(super) fn menu_deadline(&self, now: u64) -> Option<u64> {
-        (self.menu.is_some() && self.menu_icons.has_pending()).then_some(now)
+    /// Next menu wake-up: pending icons, or a due submenu hover decision.
+    pub(super) fn menu_deadline(&mut self, now: u64) -> Option<u64> {
+        let icons = (self.menu.is_some() && self.menu_icons.has_pending()).then_some(now);
+
+        icons.into_iter().chain(self.submenu_deadline(now)).min()
     }
 
     pub(super) fn open_with_default(&mut self, path: PathBuf, action: FileAction) {
