@@ -13,6 +13,7 @@ impl Tag {
         let len = text.len().min(24);
         let mut bytes = [0; 24];
         bytes[..len].copy_from_slice(&text[..len]);
+
         Self {
             bytes,
             len: len as u8,
@@ -70,6 +71,7 @@ pub(super) fn path<'a>(storage: &'a mut [u8; 96], args: std::fmt::Arguments) -> 
     let mut cursor = &mut storage[..];
     let _ = cursor.write_fmt(args);
     let left = cursor.len();
+
     Path::new(std::ffi::OsStr::from_bytes(&storage[..96 - left]))
 }
 
@@ -156,6 +158,7 @@ pub(super) fn drm_line(line: &[u8]) -> Option<(&[u8], u64, &[u8])> {
         .next()
         .filter(|unit| !unit.is_empty() && !unit[0].is_ascii_digit())
         .unwrap_or(&[]);
+
     Some((&line[..colon], number(rest), unit))
 }
 

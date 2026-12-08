@@ -118,12 +118,23 @@ fn find(token: u64, create: bool) -> Option<&'static Slot> {
                 slot.state.store(READY, Release);
                 return Some(slot);
             }
+
             FREE if !create => return None,
             _ => {}
         }
     }
 
     None
+}
+
+/// Tokens that differ from a named token only in their low 32 bits belong to its source.
+fn named_family(token: u64) -> Option<&'static Slot> {
+    let family = token & !0xFFFF_FFFF;
+
+    (family != token && family != 0)
+        .then(|| find(family, false))
+        .flatten()
+        .filter(|slot| slot.name.get().is_some())
 }
 
 #[inline]
@@ -135,7 +146,7 @@ pub(super) fn record(token: Option<u64>) {
     let second = monotonic_ns() / SECOND;
 
     match token {
-        Some(token) => find(token, true),
+        Some(token) => named_family(token).or_else(|| find(token, true)),
         None => Some(&TABLE[0]),
     }
     .inspect(|slot| slot.add(second));
@@ -170,5 +181,32 @@ pub fn wakeup_sources() -> Vec<WakeupSource> {
         .collect();
 
     sources.sort_by_key(|source| std::cmp::Reverse(source.total));
+
     sources
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_named_family_tokens_only_while_enabled() {
+        set_wakeup_counting(false);
+        record(Some(7 << 32));
+        assert!(wakeup_sources().is_empty());
+
+        set_wakeup_counting(true);
+        name_wakeup(7 << 32, "test source");
+        record(Some(7 << 32));
+        record(Some((7 << 32) | 5));
+        record(None);
+        let sources = wakeup_sources();
+        set_wakeup_counting(false);
+        let named = sources
+            .iter()
+            .find(|s| s.name == Some("test source"))
+            .unwrap();
+        assert_eq!(named.total, 2);
+        assert_eq!(sources.iter().find(|s| s.token.is_none()).unwrap().total, 1);
+    }
 }

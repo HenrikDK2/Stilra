@@ -3,7 +3,10 @@ use super::{
     CLIENTS, COMPONENTS, CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS,
     procfs::{self, Stat, Tag},
 };
-use std::{fs, os::unix::ffi::OsStrExt, sync::atomic::Ordering::Relaxed, time::Duration};
+use std::fs;
+use std::os::unix::ffi::OsStrExt;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
 use stilra_sys::time::monotonic_ns;
 
 const TOP_CLIENTS: usize = 4;
@@ -32,6 +35,7 @@ fn thread_cpu_ns() -> u64 {
         std::path::Path::new("/proc/thread-self/schedstat"),
         &mut buffer,
     );
+
     text.split(|byte| *byte == b' ').next().map_or(0, |digits| {
         std::str::from_utf8(digits)
             .ok()
@@ -108,6 +112,7 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
         drm_fds: Vec::new(),
         last: None,
     });
+
     tracks.last_mut().unwrap()
 }
 
@@ -167,10 +172,7 @@ fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) 
     clients[..count].sort_unstable_by_key(|client| std::cmp::Reverse(client.0));
     let mut chosen = [usize::MAX; TOP_CLIENTS];
 
-    for (slot, client) in chosen
-        .iter_mut()
-        .zip(clients[..count].iter().filter(|c| c.0 > 0))
-    {
+    for (slot, client) in chosen.iter_mut().zip(clients[..count].iter()) {
         *slot = client.1;
     }
 
@@ -251,6 +253,7 @@ fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row 
     }
 
     track.last = Some(row);
+
     row
 }
 

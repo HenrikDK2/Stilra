@@ -302,3 +302,4 @@ scripts/journey/suite.py
 scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
 scripts/hooks/worker-stop-guard.py
+libs/support/profile/stilra_profile/extras.py

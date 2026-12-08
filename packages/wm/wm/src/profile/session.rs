@@ -1,0 +1,41 @@
+//! `session.json`: renderer, outputs and recording loss.
+use crate::State;
+use std::io::{self, Write};
+use stilra_trace::profile;
+
+pub(super) fn metadata(
+    out: &mut impl Write,
+    state: &State,
+    recording: &profile::Snapshot,
+) -> io::Result<()> {
+    let renderer = if state.gpu.is_some() {
+        "vulkan"
+    } else {
+        "software"
+    };
+    write!(
+        out,
+        r#"{{"version":1,"renderer":"{renderer}","dropped_events":{},"overwritten_events":{},"#,
+        recording.dropped(),
+        recording.overwritten()
+    )?;
+    out.write_all(br#""outputs":["#)?;
+
+    for (index, output) in state.outputs.iter().enumerate() {
+        if index != 0 {
+            out.write_all(b",")?;
+        }
+
+        write!(out, r#"{{"id":{},"name":"#, output.id)?;
+        profile::json_string(out, &output.name)?;
+        let (width, height) = output.native_size();
+        write!(
+            out,
+            r#","width":{width},"height":{height},"refresh_mhz":{},"scale":{}}}"#,
+            output.refresh_mhz,
+            output.scale.factor()
+        )?;
+    }
+
+    writeln!(out, "]}}")
+}

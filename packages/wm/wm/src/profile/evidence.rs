@@ -4,22 +4,65 @@ use std::{
     collections::BTreeMap,
     io::{self, Write},
 };
-use stilra_trace::profile::{self, Snapshot, json_string, resources};
+use stilra_trace::profile::resources;
+use stilra_trace::profile::{self, Snapshot, json_string};
 use wayland_server::Resource;
+
+/// Start the trace recording and the wm-owned resource sampler together.
+pub(super) fn start_recording() {
+    profile::start();
+    resources::start();
+}
+
+pub(super) fn stop_recording() {
+    resources::stop();
+    profile::stop();
+}
+
+/// Name the event-loop tokens `main` dispatches, so wakeup reports read as sources.
+pub(super) fn name_wakeups() {
+    use stilra_sys::event::name_wakeup;
+
+    for (token, name) in [
+        (1, "client accept"),
+        (2, "wayland clients"),
+        (3, "signals"),
+        (4, "nested host"),
+        (5, "headless tick"),
+        (8, "config saved"),
+        (10, "overlay timer"),
+        (super::TOKEN, "profile control"),
+        (super::BISECT_TIMER, "profile bisect timer"),
+        (crate::handlers::linux_dmabuf::fence::TOKEN, "dma-buf fence"),
+        (crate::handlers::commit_timing::TOKEN, "commit timing"),
+        (crate::diagnostics::MAP_TIMEOUT, "map timeout"),
+        (crate::capture::TOKEN, "capture fence"),
+        (crate::session::idle::TOKEN, "idle timer"),
+        (crate::config::RELOAD_TOKEN, "config reload"),
+        (crate::render::night_light::TOKEN, "night light timer"),
+        (crate::session::autostart::TOKEN, "autostart"),
+    ] {
+        name_wakeup(token, name);
+    }
+}
 
 /// Publish live client pids so the resource sampler can cover them. Rate limited.
 pub(super) fn publish_clients(state: &State) {
     thread_local! {
-        static LAST: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        static LAST: std::cell::Cell<(u64, usize)> = const { std::cell::Cell::new((0, 0)) };
     }
 
     let now = stilra_sys::time::monotonic_ns();
+    let (stamp, count) = LAST.get();
 
-    if !profile::enabled() || now.saturating_sub(LAST.get()) < 1_000_000_000 {
+    // An idle compositor runs no loop iterations, so republish when surfaces come or go.
+    if !profile::enabled()
+        || (now.saturating_sub(stamp) < 1_000_000_000 && count == state.surfaces.len())
+    {
         return;
     }
 
-    LAST.set(now);
+    LAST.set((now, state.surfaces.len()));
     let mut pids: Vec<u32> = state
         .surfaces
         .iter()
@@ -76,6 +119,7 @@ pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> 
                 .map(|o| (o.pid, o.process_start_ticks, o.exe.clone()))
         });
         let (pid, ticks, exe) = origin.unwrap_or_default();
+
         let pid = if surface.xwindow.is_some() && surface.xpid != 0 {
             Some(surface.xpid)
         } else {
@@ -171,7 +215,10 @@ pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io:
     let rollup = std::fs::read_to_string("/proc/self/smaps_rollup").unwrap_or_default();
     write!(
         out,
-        r#"],"heap":{{"rss_kib":{},"pss_kib":{},"pss_anon_kib":{},"pss_file_kib":{},"pss_shmem_kib":{}}},"surfaces":["#,
+        concat!(
+            r#"],"heap":{{"rss_kib":{},"pss_kib":{},"pss_anon_kib":{},"#,
+            r#""pss_file_kib":{},"pss_shmem_kib":{}}},"surfaces":["#,
+        ),
         kib(&rollup, "Rss").unwrap_or(0),
         kib(&rollup, "Pss").unwrap_or(0),
         kib(&rollup, "Pss_Anon").unwrap_or(0),
@@ -208,22 +255,35 @@ pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io:
 pub(super) fn overhead(out: &mut impl Write, recording: &Snapshot) -> io::Result<()> {
     let cost = resources::overhead();
     let (reserved, resident, occupied) = profile::ring_bytes();
+
     let percent = if cost.elapsed_ns == 0 {
         0.0
     } else {
         100.0 * cost.cpu_ns as f64 / cost.elapsed_ns as f64
     };
+
     writeln!(
         out,
-        r#"{{"resource_sampler":{{"hz":{},"window_s":{},"ticks":{},"rows":{},"cpu_ns":{},"elapsed_ns":{},"cpu_percent":{percent:.4},"ring_bytes_reserved":{},"ring_bytes_resident":{}}},"trace_rings":{{"reserved_bytes":{reserved},"resident_bytes":{resident},"occupied_bytes":{occupied},"overwritten":{}}}}}"#,
+        concat!(
+            r#"{{"resource_sampler":{{"hz":{},"window_s":{},"ticks":{},"rows":{},"#,
+            r#""cpu_ns":{},"elapsed_ns":{},"cpu_percent":{:.4},"#,
+            r#""ring_bytes_reserved":{},"ring_bytes_resident":{}}},"#,
+            r#""trace_rings":{{"reserved_bytes":{},"#,
+            r#""resident_bytes":{},"occupied_bytes":{},"#,
+            r#""overwritten":{}}}}}"#,
+        ),
         cost.hz,
         resources::WINDOW_S,
         cost.ticks,
         cost.rows,
         cost.cpu_ns,
         cost.elapsed_ns,
+        percent,
         cost.ring_reserved,
         cost.ring_resident,
+        reserved,
+        resident,
+        occupied,
         recording.overwritten()
     )
 }

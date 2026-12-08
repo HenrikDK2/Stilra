@@ -4,6 +4,7 @@ mod evidence;
 mod frames;
 mod memory;
 mod retention;
+mod session;
 pub(crate) mod surfaces;
 
 pub(crate) use capture::Capture;
@@ -62,16 +63,7 @@ fn remember_live_app_ids(state: &State) {
     }
 }
 
-/// Start the trace recording and the wm-owned resource sampler together.
-fn start_recording() {
-    profile::start();
-    profile::resources::start();
-}
-
-fn stop_recording() {
-    profile::resources::stop();
-    profile::stop();
-}
+use evidence::{start_recording, stop_recording};
 
 pub(crate) struct Control {
     socket: profile::Endpoint,
@@ -105,6 +97,7 @@ impl Control {
         let poll: &Poll = &state.dma_poll;
         let socket = profile::Endpoint::bind(path.clone())?;
         profile::resources::set_component_socket(path.clone());
+        evidence::name_wakeups();
         let control = Self {
             socket,
             path,
@@ -307,7 +300,7 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
         frames::write(out, &snapshot, state)
     })?;
     write_file(directory.join("session.json"), |out| {
-        metadata(out, state, &snapshot)
+        session::metadata(out, state, &snapshot)
     })?;
     write_file(directory.join("surfaces.identity.json"), |out| {
         evidence::identities(out, state)
@@ -330,39 +323,6 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
     }
 
     Ok(format!("ok {}", directory.display()))
-}
-
-fn metadata(out: &mut impl Write, state: &State, recording: &profile::Snapshot) -> io::Result<()> {
-    let renderer = if state.gpu.is_some() {
-        "vulkan"
-    } else {
-        "software"
-    };
-    write!(
-        out,
-        r#"{{"version":1,"renderer":"{renderer}","dropped_events":{},"overwritten_events":{},"#,
-        recording.dropped(),
-        recording.overwritten()
-    )?;
-    out.write_all(br#""outputs":["#)?;
-
-    for (index, output) in state.outputs.iter().enumerate() {
-        if index != 0 {
-            out.write_all(b",")?;
-        }
-
-        write!(out, r#"{{"id":{},"name":"#, output.id)?;
-        profile::json_string(out, &output.name)?;
-        let (width, height) = output.native_size();
-        write!(
-            out,
-            r#","width":{width},"height":{height},"refresh_mhz":{},"scale":{}}}"#,
-            output.refresh_mhz,
-            output.scale.factor()
-        )?;
-    }
-
-    writeln!(out, "]}}")
 }
 
 fn write_file(

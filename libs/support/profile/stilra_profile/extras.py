@@ -56,7 +56,8 @@ def markdown(data):
     lines = ["", "## Wakeup sources"]
     rows = data["wakeups"][:12]
     lines.extend(
-        f"- {row['component']} ({row['pid']}) · {row['source']} · {row['per_s']:.1f}/s · {row['total']} total"
+        f"- {row['component']} ({row['pid']}) · {row['source']} · "
+        f"{row['per_s']:.1f}/s · {row['total']} total"
         for row in rows
     )
 
@@ -100,10 +101,12 @@ def markdown(data):
             [
                 "",
                 "## Profiler overhead",
-                f"- Resource sampler · {sampler.get('hz')} Hz · {sampler.get('cpu_percent')}% of one core"
+                f"- Resource sampler · {sampler.get('hz')} Hz · "
+                f"{sampler.get('cpu_percent')}% of one core"
                 f" · {sampler.get('ring_bytes_resident')} B resident",
                 f"- Trace rings · {rings.get('reserved_bytes')} B reserved · "
-                f"{rings.get('resident_bytes')} B resident · {rings.get('overwritten')} overwritten",
+                f"{rings.get('resident_bytes')} B resident · "
+                f"{rings.get('overwritten')} overwritten",
             ]
         )
 
