@@ -8,7 +8,7 @@ pub const GLYPH: i32 = 20;
 const CELL: i32 = 24;
 const PITCH: i32 = CELL + 4;
 const MIN_TRAY_TOP: i32 = 100;
-const COMPACT_THRESHOLD: usize = 7;
+const COMPACT_THRESHOLD: usize = 5;
 
 pub const CLOCK_HEIGHT: i32 = 48;
 pub const CLOCK_BOTTOM: i32 = 12;

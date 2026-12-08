@@ -37,4 +37,4 @@ Read first after any context loss. Update, commit and push after every dispatch,
 ## Next actions
 1. Watchdog every 10 min: lead.md#watchdog with this file.
 2. Review/merge K, A2, I3, B1 as they hand off.
-3. Send owner the 443f6ae test report.
+3. Tray wraps at 6 items (owner request): verify `just journey panel-dashboard` tray steps (run in progress; I3 also owns failures there).
