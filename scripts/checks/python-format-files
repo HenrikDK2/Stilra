@@ -298,3 +298,4 @@ scripts/journey/files_subtype_default.py
 scripts/journey/files_submenu.py
 scripts/journey/files_open.py
 scripts/journey/suite.py
+scripts/dev/cloud-nix-prep
