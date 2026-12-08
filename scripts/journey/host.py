@@ -13,6 +13,7 @@ import captures
 import chromium_rgba
 import config_reload
 import panel_resources
+from frame_prune import pruning
 from drag_cadence import check_drag_cadence
 from callback_probe import verify_pacing
 from greeter_cases import child, greeter, login
@@ -141,6 +142,7 @@ def run(
         audio = dashboard_audio(stack, env, cases, device_list=shot is None)
         frames = root / "frames"
         frames.mkdir()
+        stack.enter_context(pruning(frames))
         frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
         session_stderr = config_reload.prepare_login(stack, binaries, env, renderer, cases, shot)
 
