@@ -42,7 +42,7 @@
 
 ## Performance
 
-Read before hot-path work. See [benchmark commands, slots and scenarios](benchmarks/README.md).
+Read before hot-path work. [Benchmarks](benchmarks/README.md).
 
 ### Architecture
 
@@ -53,7 +53,7 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Key and commit paths: no blocking I/O, allocation or logging after startup (protocol arrays, resized shadows, `fork`/`exec` excepted).
 - Tracing costs one branch when disabled.
 - Thread only full-frame kernels that miss single-thread budget. Fixed `stilra-sys` pool, row splits, futex idle. Disable with `--render-threads 1`.
-- Use `stilra-sys` Vulkan FFI. Software is pixel reference, fallback and test default. KMS auto selects Vulkan after successful init.
+- Vulkan via `stilra-sys` FFI, auto-selected on KMS; software is pixel reference, fallback and test default.
 
 ### Hot-path checklist
 
@@ -62,21 +62,19 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Change rate: unchanged input costs a lookup and emits nothing.
 - Budget: µs at 1080p and 5120×1440 against 8.33 ms.
 - Memory: peak and retained bytes, owner, release point.
-- Wakeups: zero idle; every wake has an fd or deadline.
+- Wakeups: zero idle or occluded; every wake has an fd or deadline; one wake per frame.
 
 ### Rules
 
 - Work only on visible damage and skip unchanged inputs. Pan retained opaque content or repaint exposed bands when cropping is unavailable.
-- Skip interactive resize relayout when requested client size changes but committed scene stays fixed.
 - Try known fast paths first. Check per frame and fall back on mismatch. Set thresholds so misses cost nothing.
 - Stream into final storage. Batch syscalls and barriers. Crop and scale textures on-device without readback. Upload damaged SHM texels only.
-- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on inputs and versions; cache misses; bound entries and bytes.
+- Borrow decoded fields. Reuse scratch, buffers, pools, kernels and parsed data. Key caches on inputs and versions; cache misses; hash-index; bound entries and bytes.
 - Invalidate nested caches only where per-source damage affects pixels.
 - Reuse filter intermediates across footprints.
-- Reuse screenshot pixels. Compare PNG effort, publication latency and bytes.
 - Load optional resources one per idle turn with fallbacks. Prewarm costly results off-thread.
 - Keep latency threads nonblocking. Use revocable leases. Validate on readiness without retries.
-- Return regenerable pages after last use or idle.
+- Release hidden-surface buffers, uploaded SHM and regenerable pages promptly.
 - Reuse staging while busy. Trim to a prefaulted floor after idle completion.
 - Allocate software canvases only for software rendering or capture.
 - Scope protocol lifetimes to owners. Release queued callbacks on destruction.
@@ -84,32 +82,43 @@ Read before hot-path work. See [benchmark commands, slots and scenarios](benchma
 - Arm absolute-grid deadlines for pending work. Skip redundant syscalls and empty flushes. Pace refused work by deadline.
 - Cut complexity, hoist invariants, specialize common exact cases, skip identity filters and use bulk contiguous copies, fills and SIMD. Preserve tap order, tails, rounding and output.
 
+### Representation and resource rules
+
+Evidence: [research](research/2026-12-08-advanced-optimisation.md).
+
+- Single-channel pixels as R8/A8, opaque photos as YUV420; lossy only dithered within 2/255.
+- Keep no pixels above displayed size.
+- Long-lived data: `Box<str>`, interned `u32` ids, small indices, packed flags.
+- Share decoded assets via sealed memfd; idle heaps `MADV_COLD`, never `MADV_FREE`.
+- Draw opaque unblended, solid colours as fills, soft effects at half resolution.
+- Background workers at `SCHED_IDLE`; SIMD via runtime ISA dispatch.
+
 ### Measuring honestly
 
-- Bench hot-path changes. Verify paths and pixels on realistic content, including neighbours and scroll modes at each size. Repeat mismatched baseline captures.
+- Bench hot-path changes on realistic content at each size, including neighbours and scroll modes. Repeat mismatched baseline captures.
 - At both sizes report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
 - After builds, alternate old/new for ≥8 pairs on a fixed base. Isolate flagged reruns.
 - Split input, client, compose, fence and flip latency. Separate cold, warm, deferred and dispatch work. Timestamp receivers on one clock.
 - Time startup through the first usable frame with fresh or primed private caches.
-- Separate CPU submission, GPU execution and presentation on the same worst frame.
-- Attribute missed flips to commit, readiness or scanout, and gate repaint lead on SHM and explicit-sync DMA-BUF key-to-flip, cadence and settled idle wakes.
-- Use real GPU acquire fences. Match feedback, animation cadence, and cursor-plane changes to display-clock flips.
-- Sample per-process idle memory, CPU and wakes after the desktop parks; honor test time scaling from the first commit.
+- Split CPU submission, GPU execution and presentation on one worst frame.
+- Attribute missed flips to commit, readiness or scanout; gate repaint lead on key-to-flip, cadence and idle wakes.
+- Use real GPU acquire fences; match feedback, animation and cursor-plane changes to flips.
+- Sample per-process idle memory, CPU and wakes after the desktop parks; scale test time from the first commit.
 - Percentiles use nearest rank; any lost sample fails the run.
 - Score CPU per event. Count shared workload samples once.
-- Proxies exclude input hardware, scanout and panel. PSS splits shared pages. Context switches approximate wakes. Verify baseline ISA (SSE2) for SIMD wins.
+- Proxies exclude input hardware, scanout and panel. PSS splits shared pages. Verify SIMD wins against baseline SSE2.
 
 ### Workflow
 
 - Profile real apps with WM_PROFILE in private headless sandboxes across startup, bursts, sustained load, idle and teardown.
-- Vary workload, scale and renderer. Coordinate slots and edits. Verify the original interaction.
-- Start each optimization round with fresh primary-source research on the measured cost; for RAM, research Rust layouts and lossless representations. Record links, candidates and results.
+- Vary workload, scale and renderer. Verify the original interaction.
+- Start each optimization round with fresh primary-source research on the measured cost; for RAM, Rust layouts and lossless representations. Record links, candidates and results.
 - Batch all tweaks into one candidate, one paired run per round; rerun only flagged rows. Pin paired revisions. One handoff per slice.
 - Tests use optimized builds with dev assertions. Start release builds first, run independent gates concurrently and keep builds off timed cores.
-- Reuse a clean main pass when repository inputs, artifacts, environment and CPU affinity match.
-- Queue timed flows on overlapping cores. Overlap protocol waits in independent sessions. Run pacing and dedicated GPU measurements alone.
-- Exclude optional startup instrumentation and unused interpreter site initialization from default startup.
-- Before combining builds, compare resolved Cargo features to preserve checked variants.
+- Reuse a clean main pass when inputs, artifacts, environment and CPU affinity match.
+- Queue timed flows on overlapping cores; overlap protocol waits across sessions; run pacing and GPU measurements alone.
+- Default startup skips optional instrumentation and interpreter site init.
+- Before combining builds, compare resolved Cargo features.
 
 ### Maintaining performance rules
 
