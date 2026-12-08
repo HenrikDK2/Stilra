@@ -7,7 +7,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script prebuilds release/flow/clippy into `.target/base`).
 
 ## Owner requests (open)
-- Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. Open: E lookup-docs worker after A2 settles. Plan text: first commit of this file.
+- Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. Open: E (worker E). Plan text: first commit of this file.
 - Report after owner testing of `443f6ae` (sent; follow up with K2 cause).
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 
@@ -24,9 +24,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 | A2 | session_018eWcZ6W7EcLvET68XSF4qd | claude/perf-a-shm-upload | SHM copy drop | report cb90c0a: +30 MB PSS (staging pool), no CPU gain; told: bound staging so PSS <= base, else revert 299d07a |
 | I3 | session_018eWcZ7yotxrbpWAcZ7UNwA | claude/speed-i3-tests | journey reliability | files-viewer fixed; on panel-dock |
 | K2 | session_018eWcZ7dCuED4kneYienVYg | claude/bug-k-kdialog | windows journey "kdialog never mapped" | running since 22:29 |
+| E | session_018eWcZAmbG4Y2yDd6emACF9 | claude/plan-e-lookup-docs | plan item E: lookup docs | started 22:42 |
 
 ## Queued
-- After A2: render/gpu damage-scissor overdraw fix (wallpaper redrawn under moved window, 28 ms/frame lavapipe; scene.rs culls only via visibility::top_cover); P3 hot-path instrumentation; plan item E.
+- After A2: render/gpu damage-scissor overdraw fix (wallpaper redrawn under moved window, 28 ms/frame lavapipe; scene.rs culls only via visibility::top_cover); P3 hot-path instrumentation.
 
 ## Known failures
 - `just journey windows` "kdialog never mapped" (both renderers) since 443f6ae; K2.
