@@ -5,7 +5,7 @@ import subprocess as sp
 
 from bench_build import MPRIS_EVENTS, WALLPAPER_KERNELS
 from bench_stats import stats
-from bench_suite import NARROW, WIDE
+from bench_sizes import output_sizes
 
 
 def wallpaper_rows(out, snapshot, count, repeats, first):
@@ -16,7 +16,7 @@ def wallpaper_rows(out, snapshot, count, repeats, first):
     if not resample_source.exists():
         sp.run([snapshot.wm_bench, "wallpaper", "1280x720", "29", resample_source], check=True)
 
-    for size in (NARROW, WIDE):
+    for size in output_sizes():
         image = fixtures / f"{size}.ppm"
 
         if not image.exists():

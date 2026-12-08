@@ -22,10 +22,9 @@ from bench_xwayland import XWAYLAND_INPUT_WORKLOADS, mixed_xwayland, xwayland_ca
 from bench_churn import churn
 from bench_energy import blink, cursor, typing, video
 from bench_energy_idle import idle_desktop, idle_slideshow
+from bench_sizes import NARROW, WIDE
 
 MINIMAL_SAMPLES = 8
-NARROW = "1920x1080"
-WIDE = "5120x1440"
 AREA_ALIASES = {"blur": "effects", "icc": "color"}
 EXTERNAL_AREAS = ("swipe", "files", "panel")
 AREAS = (
