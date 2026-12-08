@@ -5,7 +5,8 @@ Cloud containers reach GitHub through a proxy that serves plain git but
 refuses `/archive/*.tar.gz` downloads, and their TLS chain ends at a
 proxy CA that sandboxed fetchers do not trust. This script:
 
-1. trusts the proxy CA inside Nix builds (sandbox path plus impure env),
+1. trusts the proxy CA inside Nix builds (sandbox path plus impure env,
+   written to the per-user nix.conf),
 2. fills every GitHub flake input and every `fetchFromGitHub` source the
    dev shell needs into the store from a shallow git clone, so Nix finds
    the fixed-output paths and never downloads the archive.
@@ -25,7 +26,7 @@ import tempfile
 from pathlib import Path
 
 CA = Path("/root/.ccr/ca-bundle.crt")
-NIX_CONF = Path("/etc/nix/nix.custom.conf")
+NIX_CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "nix/nix.conf"
 MARK = "# stilra cloud-nix-prep"
 CONF = f"""{MARK}
 ssl-cert-file = {CA}
@@ -44,8 +45,10 @@ def configure_nix():
     text = NIX_CONF.read_text() if NIX_CONF.exists() else ""
     if MARK in text:
         return
-    # nix.custom.conf already sets ssl-cert-file to the system bundle;
-    # later lines win, so append.
+    # The per-user file overrides /etc/nix (whose ssl-cert-file names the
+    # system bundle) without touching system config; root is trusted, so
+    # the sandbox and impure-env settings apply.
+    NIX_CONF.parent.mkdir(parents=True, exist_ok=True)
     NIX_CONF.write_text(text.rstrip("\n") + "\n\n" + CONF)
     print(f"configured {NIX_CONF}")
 
