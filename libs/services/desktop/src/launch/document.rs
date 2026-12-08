@@ -8,10 +8,13 @@ impl DesktopEntry {
     ///
     /// ```no_run
     /// use stilra_desktop::Applications;
+    /// # fn main() { run(); }
+    /// # fn run() -> Option<()> {
     /// if let Some(app) = Applications::installed().find("foot") {
     ///     app.launch_with_terminal(&[])?.spawn_independent().ok();
     /// }
     /// # Some(())
+    /// # }
     /// ```
     pub fn launch_with_terminal(&self, targets: &[&str]) -> Option<Launch> {
         let mut argv = self.command(targets)?;
