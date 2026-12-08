@@ -64,3 +64,18 @@ Each producer/analyzer writes `<source>.evidence.json`: `schema_version: 1`, `ca
 - Coverage: `status` complete/partial/unavailable, `reason`, `loss` (`dropped`, `overwritten`, `lane_exhausted`), optional `[start_ns,end_ns)` window. Unknown bounds/counts stay unknown; zero requires evidence. Absence proves a negative only in complete, loss-free coverage.
 - Convert external clocks only with measured mapping and uncertainty; retain raw ticks otherwise. Join matching capture/boot/clock identities and infer order only across nonoverlapping uncertainty intervals.
 - V1 is additive; ignore unknown fields/kinds. Preserve names, types, units, scopes and meanings; incompatible changes require a new version. Unsupported/mismatched evidence is invalid.
+
+# Rolling resource history
+Profiling on starts one wm-owned sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; no thread while off). It keeps the last 30 s in a fixed ring; a rolling dump writes `[cutoff, now)` to `samples.jsonl` in the schema `stilra-profile record` writes (`proc.Sampler`), so `resources.summarize_resources` and `memory.summarize` read it unchanged. Timed `record` keeps its collector samples.
+- Coverage: wm, each component with a `<display>.profile.<pid>` socket, and the top 4 Wayland client pids by CPU delta (Firefox, Zed, …) known to the wm.
+- Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (aggregate row with `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: PSS, rollups, GPU carried from an earlier tick; they refresh at 1 Hz, CPU and switches every tick). `memory_mappings` is empty.
+- `profiler.json`: `resource_sampler {hz, window_s, ticks, rows, cpu_ns, cpu_percent, ring_bytes_reserved, ring_bytes_resident}`; `trace_rings {reserved_bytes, occupied_bytes, resident_bytes, cap_bytes, overwritten}` for wm (components report `memory:Profiler rings *` counters). Unknown is null.
+
+# Wakeup sources
+Each profiled process writes `<component>-<pid>.wakeups.json` (wm: `wm.wakeups.json`): `{"pid","component","window_s","sources":[{"name","token","total","per_second":[[mono_ns_of_second,count],…]}]}` for its event loop. `name` is a registered source name or the Rust type of the registered source; epoll timeout is `idle-timeout`. Counting runs only while profiling is on (one relaxed load otherwise). Idle attribution intersects the buckets with idle periods ("panel wakes 2/s on clock timer").
+
+# Memory snapshot
+`memory.snapshot.json`: `{"mono_ns","categories":[{"name","bytes","surface_id","width","height"}],"heap":{"allocated_bytes","mapped_bytes","arena_bytes"},"surfaces":[{"id","holders":[category,…],"duplicated","bytes"}]}`. `duplicated` marks a surface held in several categories, so the sum of `categories` double counts it. Existing `memory:*` counters stay.
+
+# Surface identity
+`surfaces.identity.json`: `{"surfaces":[{"id","app_id","role","pid","exe","process_start_ticks"}]}`. `role` is `toplevel`, `popup`, `layer:<namespace>`, `cursor`, `subsurface` or `other`; titles are never stored. `pid`/`exe` come from the Wayland peer (`exe` is the `/proc/<pid>/exe` basename). Unknown is null.
