@@ -91,6 +91,6 @@ Score each offender as:
 ## Lead
 
 - Start the audit before every optimisation round, and when workers' ranked lists are exhausted or the base has moved substantially, such as a renderer or architecture change.
-- Before the audit starts, finish or pause running optimisation agents. Bug-fix agents may continue, but outside the audit cores.
+- Before the audit starts, finish or pause running optimisation agents. Bug-fix agents may keep reading and editing but hold journeys and builds until the audit hands off.
 - When the audit is handed off, review its coverage and depth against the rules above. Reject a shallow audit: missing cells, single runs, or a top list drawn from one scenario.
 - Then start one worker per brief at once, each on disjoint cores.
