@@ -80,7 +80,7 @@ def assert_rail_rhythm(frame):
         for row in range(frame.height - 360, frame.height - 100)
         if frame.pixel(41, row) in colors and frame.pixel(41, row - 1) not in colors
     ]
-    assert len(starts) == 5, starts
+    assert len(starts) == 3, starts
     pitches = [bottom - top for top, bottom in zip(starts, starts[1:])]
     # A 24 px cell plus a 4 px gap has a 32.2 px pitch at scale 1.15.
     assert all(32 <= pitch <= 33 for pitch in pitches), pitches
@@ -124,34 +124,34 @@ def tray_layouts(desktop):
         )
 
         with closing(open_dbus_connection(address)) as extra:
-            desktop.step("keep the stacked clock at seven items and hide a passive item")
+            desktop.step("keep the stacked clock at five items and hide a passive item")
 
-            for index in range(5):
-                color = CYAN if index == 3 else GREEN
+            for index in range(3):
+                color = CYAN if index == 1 else GREEN
                 register(
                     extra,
                     f"{ITEM}/Extra{index}",
                     {
                         **PROPERTIES,
                         "Id": ("s", f"journey-extra-{index}"),
-                        "Status": ("s", "Passive" if index == 4 else "Active"),
+                        "Status": ("s", "Passive" if index == 2 else "Active"),
                         "IconPixmap": ("a(iiay)", [(16, 16, bytes((255, *color)) * 256)]),
                     },
                 )
 
-            seven = desktop.until_frame(
+            five = desktop.until_frame(
                 lambda frame: (
                     icon_position(frame, CYAN) is not None and clock_layout(frame) == stacked
                 )
             )
-            assert icon_position(seven, CYAN)[0] == 41
+            assert icon_position(five, CYAN)[0] == 41
             desktop.step("see equal tray gaps and a centered divider on the stacked rail")
-            assert_rail_rhythm(seven)
+            assert_rail_rhythm(five)
 
-            desktop.step("switch to two columns and a one-line clock at eight items")
+            desktop.step("switch to two columns and a one-line clock at six items")
 
             with closing(open_dbus_connection(address)) as last:
-                register(last, properties={**PROPERTIES, "Id": ("s", "journey-eighth")})
+                register(last, properties={**PROPERTIES, "Id": ("s", "journey-sixth")})
                 desktop.until_frame(
                     lambda frame: (
                         clock_layout(frame) == compact
@@ -160,10 +160,10 @@ def tray_layouts(desktop):
                     )
                 )
 
-            desktop.step("restore the seven-item layout when the eighth item disconnects")
+            desktop.step("restore the five-item layout when the sixth item disconnects")
             desktop.until_frame(
                 lambda frame: (
-                    icon_position(frame, CYAN) == icon_position(seven, CYAN)
+                    icon_position(frame, CYAN) == icon_position(five, CYAN)
                     and clock_layout(frame) == stacked
                 )
             )

@@ -22,7 +22,7 @@ panel {
 
 ## Tray and status layout
 - Show active/attention StatusNotifier items, not passive or hidden IDs. Preserve symbolic/full-color artwork, priority order and offline preferences. Support activation, secondary activation, scroll and menus; existing watcher wins. No XEmbed.
-- Drag to reorder; clock context menu manages hidden/overflow IDs even when all hidden. Save preferences. Single column until more than seven items/indicators, then two; keep clock and dashboard anchored.
+- Drag to reorder; clock context menu manages hidden/overflow IDs even when all hidden. Save preferences. Single column until more than five items/indicators, then two; keep clock and dashboard anchored.
 
 ## Configuration and dock
 - Reload shared panel/theme settings in place; invalid values warn. Launch desktop entries independently with activation tokens. Pins and order persist across restarts.
