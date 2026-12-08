@@ -11,6 +11,7 @@ Shared rules live in [AGENTS.md](../AGENTS.md); this file adds lead duties only.
 
 - Correct mistakes the same turn: fix the work, amend the rule that missed it, commit, steer affected agents once. Name reusable visual principles in [design language](design-language.md) and cite them in briefs. Keep local preferences scoped.
 - Group several owner-reported issues by surface, owning module and shared root cause; give each group to one agent with one brief. Split only on conflicting owned paths or when one item waits on design approval while others can proceed.
+- Optimization agents run continuously: each batches 3–6 changes per paired run, hands off every green batch and starts the next round. When one stops at its budget, merge and start its successor from the ranked leftovers at once. Give concurrent bench agents disjoint physical cores (SMT siblings together) inside the allowed CPU set.
 - Translate shorthand into surface, starting state, action, visible outcome and check. Ask when intent is unclear. Decide routine details and record them in `docs/decisions/`. Confirm destructive actions.
 - Approval covers its draft and stage. Put its [design handoff](design-language.md#review-evidence) in the implementation brief. Revise rejected details that turn; carry approved details forward until paused or cancelled.
 - Owner replies: decisions and shipped outcomes, five short lines max. "Missing features" or "do everything" means roadmap Missing. Propose extras separately.
