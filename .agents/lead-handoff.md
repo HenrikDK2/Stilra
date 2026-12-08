@@ -43,6 +43,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
+- A1 audit done → verify top findings, then split fixes into disjoint-path Sonnet workers and dispatch without waiting (owner pre-approved 23:47). Wait on paths owned by in-flight workers; group by crate/area; crit/high first.
 - Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
 
 ## Known failures
