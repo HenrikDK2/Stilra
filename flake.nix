@@ -129,6 +129,7 @@
           module = self.nixosModules.stilra;
           suite = import ./nix/tests/journey.nix {
             inherit pkgs rust buildInputs libraries journeyGtk compositor;
+            filesRuntime = packages.files-runtime;
             cursors = packages.sunity-cursors;
           };
         };

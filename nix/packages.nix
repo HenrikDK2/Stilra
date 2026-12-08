@@ -145,7 +145,9 @@ let
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it.
   filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.libarchive ];
 
-  files =component {
+  files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
+
+  files = component {
     pname = "files";
     crates = [ "files" ];
     passthru.runtimeInputs = filesRuntime;
@@ -214,7 +216,7 @@ let
 in {
   inherit rust libraries buildInputs;
   packages = components // {
-    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek;
+    inherit compositor wallpaper portal desktop sunity-cursors stilra-seek files-runtime;
     default = desktop;
   };
 }

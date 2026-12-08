@@ -17,6 +17,7 @@ PANEL_CASES = {"panel-dashboard", "panel-dock"}
 
 EXACT_WALLPAPER_CASES = {
     "calibrate",
+    "files-compress",
     "files-ops",
     "files-restart",
     "files-trash",
@@ -262,6 +263,9 @@ def environment(
 
     for name in ("systemctl", "dbus-update-activation-environment"):
         assert Path(shutil.which(name, path=env["PATH"])) == shims / name
+
+    if runtime := os.environ.get("JOURNEY_FILES_RUNTIME"):
+        env["JOURNEY_FILES_RUNTIME"] = runtime
 
     if "greeter-login" in cases and (package := os.environ.get("JOURNEY_COMPOSITOR")):
         use_packaged_wm(binaries, shims, env, package)

@@ -24,6 +24,7 @@ import portal_cases
 from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
+import files_compress as files_compress_cases
 import files_shards
 import file_chooser
 import files_picker
@@ -164,6 +165,10 @@ def files_viewer(desktop):
 
 def files_operations(desktop):
     files_cases.files(desktop, files_shards.operations_shard)
+
+
+def files_compress(desktop):
+    files_compress_cases.exercise(desktop)
 
 
 def files_restart(desktop):
@@ -372,6 +377,7 @@ CASES = {
     "files-trash": files_trash,
     "files-viewer": files_viewer,
     "files-ops": files_operations,
+    "files-compress": files_compress,
     "files-restart": files_restart,
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,

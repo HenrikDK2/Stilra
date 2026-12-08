@@ -5,6 +5,7 @@
 | `files/list-grid-boundaries` | files-viewer |
 | `files/menu` | files-ops |
 | `files/menu-style-and-adjacent-submenu` | files-ops |
+| `files/compress-enabled` Compress drawn enabled with hover and pointer cursor in the context menu of a folder, a selection and a file, run with only the installed package's runtime PATH and the default `bsdtar` archiver; the dialog opens and the archives hold the selected entries | files-compress |
 | `files/submenu-hover` including hover-open with no click, aimed diagonal path, row switching, and keyboard open and close at 1.15 | files-ops |
 | `files/open-with` | files-ops |
 | Image Viewer embedded by double-click and Enter with clean MIME settings, Escape restores the listing, and explicit MIME defaults launch their application | files-viewer |

@@ -1,4 +1,4 @@
-{ pkgs, rust, buildInputs, libraries, cursors, journeyGtk, compositor }:
+{ pkgs, rust, buildInputs, libraries, cursors, journeyGtk, compositor, filesRuntime }:
 let
   platform = pkgs.makeRustPlatform { cargo = rust; rustc = rust; };
   bins = platform.buildRustPackage {
@@ -72,6 +72,7 @@ in pkgs.writeShellScript "guest-journey" ''
   cp -r ${source}/scripts ${source}/packages ${source}/libs .
   chmod -R u+w scripts packages libs
   export PATH=${path}
+  export JOURNEY_FILES_RUNTIME=${filesRuntime}
   export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.symlinkJoin { name = "stilra-journey-fonts"; paths = fonts; }}/share/fonts
   export XCURSOR_PATH=${cursors}/share/icons
