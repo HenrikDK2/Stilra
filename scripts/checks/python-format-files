@@ -53,6 +53,7 @@ scripts/fixtures/layout_flow.py
 scripts/fixtures/idle_flow.py
 scripts/fixtures/policy_flow.py
 scripts/dev/session
+scripts/dev/run
 scripts/dev/read.py
 scripts/dev/review.py
 scripts/fixtures/session_io.py
