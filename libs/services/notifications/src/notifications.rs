@@ -14,7 +14,7 @@ pub(crate) const NO_REPLY_EXPECTED_FLAG: u8 = 1;
 pub const HISTORY_LIMIT: usize = 100;
 
 /// `NotificationClosed` reason codes from the notification spec.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CloseReason {
     Expired = 1,
     Dismissed = 2,
@@ -46,11 +46,20 @@ pub struct Notification {
     /// When the popup expires; none for sticky or closed entries.
     pub deadline: Option<Instant>,
     pub open: bool,
+    /// The user acted on or dismissed it. Handled entries stay in history but are not unread.
+    seen: Seen,
     popup: bool,
     owner: String,
     /// Resident notifications stay open after an action is invoked.
     resident: bool,
     retention: Retention,
+}
+
+/// Whether the user acted on or dismissed a notification.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Seen {
+    Unread,
+    Handled,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,6 +69,11 @@ enum Retention {
 }
 
 impl Notification {
+    /// The user acted on or dismissed it. Handled entries stay in history but are not unread.
+    pub fn handled(&self) -> bool {
+        self.seen == Seen::Handled
+    }
+
     /// Serialize only the formatting already accepted by the native parser.
     pub fn markup(&self) -> String {
         fn escape(destination: &mut String, text: &str) {
@@ -206,6 +220,11 @@ impl Notifications {
         let item = &mut self.history[index];
         item.deadline = None;
         item.open = false;
+
+        if reason == CloseReason::Dismissed {
+            item.seen = Seen::Handled;
+        }
+
         item.actions.clear();
         item.image = None;
         item.sound = None;
@@ -219,7 +238,7 @@ impl Notifications {
     }
 
     pub(crate) fn action(&mut self, id: u32, key: &str, reply: Option<&str>) -> Vec<Message> {
-        let Some(notification) = self.history.iter().find(|notification| {
+        let Some(notification) = self.history.iter_mut().find(|notification| {
             notification.id == id
                 && notification.open
                 && notification.actions.iter().any(|action| action.key == key)
@@ -227,6 +246,7 @@ impl Notifications {
             return vec![];
         };
 
+        notification.seen = Seen::Handled;
         let mut messages = vec![];
 
         if let Some(text) = reply {

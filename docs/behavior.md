@@ -411,6 +411,10 @@ of Panel history. Resident notifications stay open after an action until
 dismissed or expired. A zero timeout is sticky. Normal expiry pauses while
 the user interacts with native cards. Native inline reply accepts text
 through the keyboard and sends it to the originating application.
+Running an action, clicking the card, dismissing it or replying handles a
+notification, in a toast or in Panel history. Handled entries stay in history
+but the rail bell badge counts only unhandled ones, so it clears once nothing
+unhandled remains. Expiry leaves an entry unhandled.
 
 DND hides existing cards, silences new arrivals including critical
 notifications, and keeps eligible arrivals in history. Turning DND off

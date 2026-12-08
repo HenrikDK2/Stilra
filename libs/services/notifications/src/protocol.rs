@@ -118,6 +118,7 @@ impl Notifications {
             },
             owner,
             open: true,
+            seen: Seen::Unread,
             popup,
             deadline,
         };
