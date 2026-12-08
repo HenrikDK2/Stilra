@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Keep a briefed worker working until it hands off or names a blocker.
 
-A worker writes its brief checklist to `.target/worker/brief` when it starts.
-While that file exists, ending the turn is refused until `.target/worker/handoff`
-holds either `done <sha>` for a commit that is pushed to the branch's upstream,
-or `blocked: <reason>` naming an external blocker the lead must resolve.
+A worker writes its brief checklist (`- [ ]` items) to `.target/worker/brief` when
+it starts. While that file exists, ending the turn is refused until
+`.target/worker/handoff` holds either `done <sha>` for a pushed, clean HEAD once
+every item is `- [x]` or `- [~] <reason>`, or `blocked: <reason>` naming an
+external blocker the lead must resolve.
 Sessions without a brief file (lead, owner) are never affected.
 """
 
@@ -45,6 +46,12 @@ def refusal():
         return None
 
     if state.startswith("done "):
+        if open_items := [line for line in checklist.splitlines() if "- [ ]" in line]:
+            return (
+                "Unfinished brief items; do them, or mark `- [~] <why it cannot run here>` "
+                "and hand off as `blocked:` if the lead must decide:\n" + "\n".join(open_items)
+            )
+
         sha = git("rev-parse", "--verify", state.split()[1] + "^{commit}")
         upstream = git("rev-parse", "--verify", "@{upstream}")
 
