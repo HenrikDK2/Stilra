@@ -164,38 +164,43 @@ impl ConnectorPlan {
     /// Logs the connector's HDR decision and the exact property values the
     /// first atomic commit carries, so a log shows why a display stayed SDR.
     pub fn log(&self, output: &str) {
-        let values = || {
-            self.settings
-                .iter()
-                .map(|p| match &self.hdr {
-                    Some(h) if p.key == drm::HDR_OUTPUT_METADATA => {
-                        format!("{}=blob({})", p.key, hex(&h.metadata))
-                    }
-                    _ => format!("{}: {} -> {}", p.key, p.previous, p.value),
-                })
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
+        let message = self.describe();
 
+        if self.hdr.is_none() && self.request == Request::On && self.fallback.is_some() {
+            stilra_log::warn!("kms", output = output, "{message}");
+        } else {
+            stilra_log::info!("kms", output = output, "{message}");
+        }
+    }
+
+    /// Property changes of the first atomic commit, or of the SDR retry.
+    pub fn values(&self, retry: bool) -> String {
+        self.settings
+            .iter()
+            .map(|p| match &self.hdr {
+                Some(h) if p.key == drm::HDR_OUTPUT_METADATA && !retry => {
+                    format!("{}=blob({})", p.key, hex(&h.metadata))
+                }
+                _ if retry => format!("{}: {} -> {}", p.key, p.value, p.sdr),
+                _ => format!("{}: {} -> {}", p.key, p.previous, p.value),
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// The HDR decision with the committed values or the reason for SDR.
+    pub fn describe(&self) -> String {
         match (&self.hdr, &self.fallback, self.request) {
-            (Some(h), _, _) => stilra_log::info!(
-                "kms",
-                output = output,
-                format = String::from_utf8_lossy(&h.format.to_le_bytes()),
-                peak_nits = h.peak,
-                min_nits = h.min,
-                "HDR on: {}",
-                values()
+            (Some(h), ..) => format!(
+                "HDR on: format={} peak_nits={:?} min_nits={:?} {}",
+                String::from_utf8_lossy(&h.format.to_le_bytes()),
+                h.peak,
+                h.min,
+                self.values(false)
             ),
-            (None, Some(reason), Request::On) => {
-                stilra_log::warn!("kms", output = output, "HDR requested but SDR fallback: {reason}")
-            }
-            (None, Some(reason), _) => {
-                stilra_log::info!("kms", output = output, "HDR not used (auto): {reason}")
-            }
-            (None, None, _) => {
-                stilra_log::info!("kms", output = output, "HDR off: {}", values())
-            }
+            (None, Some(reason), Request::On) => format!("HDR requested but SDR fallback: {reason}"),
+            (None, Some(reason), _) => format!("HDR not used (auto): {reason}"),
+            (None, None, _) => format!("HDR off: {}", self.values(false)),
         }
     }
 

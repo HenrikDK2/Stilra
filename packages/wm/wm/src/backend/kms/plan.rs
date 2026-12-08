@@ -6,6 +6,8 @@ mod layout;
 mod matrix;
 mod rotation;
 mod snapshot;
+#[cfg(test)]
+mod hdr_tests;
 pub(super) mod vrr;
 pub(super) use inputs::{ReadableInput, open_new_inputs, readable_inputs};
 use std::path::PathBuf;

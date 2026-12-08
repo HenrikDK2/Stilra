@@ -221,7 +221,11 @@ impl Session<'_> {
             }
 
             if s.output_color.take().is_some() {
-                stilra_log::warn!("kms", "HDR modeset rejected ({e}); using SDR");
+                stilra_log::warn!(
+                    "kms",
+                    "HDR modeset rejected ({e}); retrying SDR with {}",
+                    self.plan.color.values(true)
+                );
                 s.set_output_color(Default::default());
                 s.dirty.add(s.bounds());
 
