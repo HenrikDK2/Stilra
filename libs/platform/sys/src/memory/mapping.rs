@@ -1,0 +1,239 @@
+//! Read-only shared mappings of client files.
+
+use super::{
+    F_GET_SEALS, F_SEAL_SHRINK, IoVec, MADV_DONTNEED, MAP_FAILED, MAP_SHARED, PROT_READ,
+    ROWS_PER_COPY, fcntl, getpagesize, madvise, mmap, munmap, scatter,
+};
+
+use std::{
+    ffi::c_void,
+    fs::File,
+    io,
+    os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
+};
+
+/// A read-only mapping of a file another process may write or truncate.
+///
+/// Unsealed bytes are only accessed through raw pointers or the kernel. A file
+/// sealed against shrinking to at least the mapped length cannot SIGBUS, so
+/// [`Mapping::image`] lends its bytes as untrusted pixel data.
+pub struct Mapping {
+    /// Start address of the mapping.
+    pub(super) base: usize,
+    /// Mapped length in bytes.
+    pub(super) len: usize,
+    /// The file is sealed against shrinking and covers the whole mapping.
+    pub(super) sealed: bool,
+}
+
+impl Mapping {
+    pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
+        let mut map = map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)?;
+        map.sealed = size_sealed(fd.as_fd(), len);
+
+        Ok(map)
+    }
+
+    /// Borrow `rows` rows of `row_bytes` at `stride` from `offset` in a sealed file.
+    ///
+    /// The slice runs from the first byte of the first row to the last byte of
+    /// the last row. Returns `None` for unsealed files and rectangles that do
+    /// not fit; callers then copy through [`Mapping::copy_rows`]. The owner may
+    /// still write the bytes, so readers must tolerate torn pixels.
+    ///
+    /// ```
+    /// use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
+    /// let file = anonymous_file().unwrap();
+    /// file.set_len(64).unwrap();
+    /// assert!(Mapping::new(&file, 64).unwrap().image(0, 16, 8, 4).is_none());
+    /// seal_size(&file).unwrap();
+    /// let map = Mapping::new(&file, 64).unwrap();
+    /// assert_eq!(map.image(8, 16, 8, 4).map(<[u8]>::len), Some(56));
+    /// assert!(map.image(16, 16, 8, 4).is_none());
+    /// ```
+    pub fn image(
+        &self,
+        offset: usize,
+        stride: usize,
+        row_bytes: usize,
+        rows: usize,
+    ) -> Option<&[u8]> {
+        if !self.sealed || rows == 0 || row_bytes == 0 {
+            return None;
+        }
+
+        let span = rectangle_span(rows, stride, row_bytes)?;
+        offset.checked_add(span).filter(|end| *end <= self.len)?;
+
+        // SAFETY: the range lies inside this live read-only mapping and the
+        // shrink seal keeps every page backed, so reads cannot fault. Another
+        // process may write the bytes concurrently; u8 has no invalid values
+        // and the bytes are treated as untrusted pixels, never as Rust state.
+        Some(unsafe { std::slice::from_raw_parts((self.base + offset) as *const u8, span) })
+    }
+
+    /// Whether [`Mapping::image`] can lend this file's bytes.
+    pub fn sealed(&self) -> bool {
+        self.sealed
+    }
+
+    /// Mapped bytes, including any pages that have yet to become resident.
+    pub fn mapped_bytes(&self) -> usize {
+        self.len
+    }
+
+    /// Drop local page-table entries after importing a complete client image.
+    /// The shared file retains its contents for subsequent commits and other readers.
+    pub fn discard_resident_pages(&self) {
+        // SAFETY: this live mapping owns the page-aligned address and length.
+        unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
+    }
+
+    /// Discard this process's full pages inside a shared image's byte range.
+    /// Boundary pages can also hold pixels from a different image in the pool.
+    pub fn discard_image_pages(&self, offset: usize, len: usize) {
+        let Some(end) = offset.checked_add(len).filter(|end| *end <= self.len) else {
+            return;
+        };
+
+        // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
+        let page = unsafe { getpagesize() } as usize;
+        let start = offset.div_ceil(page) * page;
+        let end = end / page * page;
+
+        if start < end {
+            // SAFETY: the aligned range lies within this live shared mapping.
+            unsafe {
+                madvise(
+                    (self.base + start) as *mut c_void,
+                    end - start,
+                    MADV_DONTNEED,
+                )
+            };
+        }
+    }
+
+    /// Copy `rows` rows of `width` bytes from `offset` in the mapping into `dst`.
+    ///
+    /// Returns false when either rectangle does not fit or the kernel copies
+    /// fewer bytes. The kernel-mediated copy also handles pools truncated by
+    /// another process without SIGBUS.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "public API shared with the compositor's shm and dma-buf import paths"
+    )]
+    pub fn copy_rows(
+        &self,
+        offset: usize,
+        src_stride: usize,
+        dst: &mut [u8],
+        dst_stride: usize,
+        width: usize,
+        rows: usize,
+    ) -> bool {
+        if rows == 0 || width == 0 {
+            return true;
+        }
+
+        let source_end =
+            rectangle_span(rows, src_stride, width).and_then(|span| offset.checked_add(span));
+        if source_end.is_none_or(|end| end > self.len) {
+            eprintln!(
+                "SHM source out of range: pool={} offset={offset} \
+                 stride={src_stride} width={width} rows={rows}",
+                self.len
+            );
+            return false;
+        }
+
+        let target_span = rectangle_span(rows, dst_stride, width);
+
+        if target_span.is_none_or(|span| span > dst.len()) {
+            eprintln!(
+                "SHM destination too small: len={} stride={dst_stride} width={width} rows={rows}",
+                dst.len()
+            );
+            return false;
+        }
+
+        // A packed rectangle is one vector. Pin our writable destination pages;
+        // the kernel's ordinary user copy reads the potentially truncated source.
+        let (width, rows) = if src_stride == width && dst_stride == width {
+            (width * rows, 1)
+        } else {
+            (width, rows)
+        };
+
+        let mut target = [IoVec::default(); ROWS_PER_COPY];
+        let mut source = target;
+
+        for first in (0..rows).step_by(target.len()) {
+            let count = target.len().min(rows - first);
+
+            for j in 0..count {
+                let row = first + j;
+                target[j] = IoVec {
+                    ptr: dst.as_mut_ptr().wrapping_add(row * dst_stride).cast(),
+                    len: width,
+                };
+                source[j] = IoVec {
+                    ptr: (self.base + offset + row * src_stride) as *mut _,
+                    len: width,
+                };
+            }
+
+            // SAFETY: checked spans cover all iovecs. Only the kernel accesses the foreign bytes.
+            // dst remains exclusively borrowed and both arrays live until the call returns.
+            if !unsafe { scatter::copy_vectors(&source[..count], &target[..count], width * count) }
+            {
+                return false;
+            }
+        }
+
+        true
+    }
+}
+
+/// Bytes from the first byte of the first row to the last byte of the last row.
+pub(super) fn rectangle_span(rows: usize, stride: usize, width: usize) -> Option<usize> {
+    (rows - 1).checked_mul(stride)?.checked_add(width)
+}
+
+/// Map `len` bytes of `fd` shared at a kernel-chosen address.
+pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<Mapping> {
+    // SAFETY: kernel chooses address, verifies fd and length. No Rust references are formed.
+    let ptr = unsafe { mmap(std::ptr::null_mut(), len, protection, MAP_SHARED, fd, 0) };
+
+    if ptr.addr() == MAP_FAILED {
+        return Err(io::Error::last_os_error());
+    }
+
+    Ok(Mapping {
+        base: ptr as usize,
+        len,
+        sealed: false,
+    })
+}
+
+/// Seals only accumulate, so a shrink seal seen once holds for the file's life.
+fn size_sealed(fd: BorrowedFd<'_>, len: usize) -> bool {
+    // SAFETY: the query takes a live descriptor and no pointer arguments.
+    let seals = unsafe { fcntl(fd.as_raw_fd(), F_GET_SEALS) };
+
+    seals >= 0
+        && seals & F_SEAL_SHRINK != 0
+        && fd.try_clone_to_owned().is_ok_and(|fd| {
+            File::from(fd)
+                .metadata()
+                .is_ok_and(|m| m.len() >= len as u64)
+        })
+}
+
+impl Drop for Mapping {
+    fn drop(&mut self) {
+        // SAFETY: this object uniquely owns this entire mmap range.
+        unsafe {
+            munmap(self.base as *mut _, self.len);
+        }
+    }
+}
