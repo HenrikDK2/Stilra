@@ -55,9 +55,9 @@ Measure every row in every applicable cell before ranking anything. A cell is co
   - **Compositor and wm package:** wm, wallpaper, screenshare portal, calibrate.
   - **Shell:** panel, stilra-notify, osd, seek/launcher, greeter, lock, polkit-auth, screenshot editor.
   - **Apps:** files, image-viewer.
-  - **External clients the owner runs:** foot, Alacritty, Firefox, Thunderbird, Discord, Steam (XWayland), wherever the sandbox can launch them. Otherwise use the nearest fixture, and record which.
+  - **External clients the owner runs:** foot, Alacritty, Firefox, Thunderbird, Discord, Steam (XWayland), wherever the sandbox can launch them. Otherwise use the nearest fixture, and record which. Measure only what Stilra costs while they run (compositor, XWayland bridge, shell); their own startup, CPU and memory are out of scope.
 - **Renderers:** software and Vulkan (RADV on the host GPU; lavapipe only for the headless check).
-- **Outputs:** 1920x1080 and 5120x1440. Add one two-output case (`--area multimonitor`).
+- **Outputs:** 5120x1440 only, the owner's single output.
 - **Scales:** 1, 1.15 and 2.
 - **Effects:** on and off.
 - **Load:** idle host and loaded host (the `game_*_loaded` rows: two spin workers on the measured core pair).
@@ -81,7 +81,7 @@ Measure every row in every applicable cell before ranking anything. A cell is co
   - the same over XWayland (`xwayland_key_delivery`, `xwayland_motion_delivery`);
   - pointer motion → cursor-plane update;
   - key → visible glyph in foot (input-to-photon).
-- **Load:** idle and loaded host, effects on and off, both sizes.
+- **Load:** idle and loaded host, effects on and off.
 
 ### 3. Application and session startup
 
@@ -129,7 +129,7 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 
 ### 7. GPU
 
-- **Per pass:** timestamps for blur, effects, composition, uploads and overview, at each size and scale.
+- **Per pass:** timestamps for blur, effects, composition, uploads and overview, at each scale.
 - **Uploads:** upload bytes per frame and per second for each scenario; texture creations per second; pipeline and shader creation time, cold and primed.
 - **Utilisation:** GPU busy % from fdinfo engine time. Estimate bandwidth as bytes read and written per frame (texture sizes × passes).
 - **Formats:** format and modifier per scanout and per texture; direct-scanout and plane hit rate (`bench-planes`, `bench-zero-copy`, `bench-underlay`).
@@ -155,9 +155,8 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 - **D-Bus:** messages per second and per action (`busctl capture` or `dbus-monitor --pcap` in the sandbox bus): notifications, MPRIS, NetworkManager, BlueZ, portal, polkit. Count startup method calls per component.
 - **Child processes:** spawns per action (thumbnailers, helpers), with exec time.
 
-### 10. Binary size and build
+### 10. Build
 
-- **Size:** `just size`. Section sizes per binary (`size -A`), the 50 largest symbols (`nm --size-sort -C`), monomorphisation hot spots (repeated generic symbols), dynamic dependencies (`ldd`) and relocation counts.
 - **Build:** clean and incremental times from [builds](#builds); the 20 slowest crates from `--timings`; time of `just lint` and `just check`.
 
 ### 11. Journeys
@@ -165,11 +164,6 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 - **Timings:** `JOURNEY_TIMING=1 just journey` on the dev snapshot, all cases, both renderers, 1x and 2x captures (`--captures <baseline>/captures`).
 - **Runs:** 5 full-suite runs. Per case and step: median and max duration; failure rate and failure messages; sandbox start → greeter → session-ready time; time spent waiting per wait kind (frame, log line, protocol event, process exit).
 - **Critical path:** the longest-first schedule across the 6 slots, and the cases that bound wall time.
-
-### 12. Robustness under pressure
-
-- **Memory:** a session under a `systemd-run --user -p MemoryHigh=` limit (if user systemd is reachable from the sandbox; otherwise record unavailable). Record reclaim stalls, frame misses and OOM-prone processes.
-- **CPU and IO:** a session with spin workers on the same cores (loaded rows), and with a background `dd`/`fio`-style IO load writing to `$HOME`. Record frame p99 and input p99 shifts.
 
 ## Statistics
 
@@ -199,7 +193,7 @@ The audit hands off only when all of these hold:
 1. Every matrix cell is measured or listed as skipped with a reason.
 2. Every ranked offender repeats across at least 5 runs and passes the noise rule. Unconfirmed findings go to a separate list with what is needed to confirm them.
 3. **Saturation:** the last 3 scenarios explored added nothing to the top 20. Name them.
-4. Each dimension (sections 1–12) has its own top 10, or a stated reason it has fewer.
+4. Each dimension (sections 1–11) has its own top 10, or a stated reason it has fewer.
 5. Every top-20 offender has a first wasteful step at `file::function`, an owner module, an estimated gain range and a candidate technique.
 6. A reviewer can rerun any number in the report from its recorded command alone.
 
@@ -224,8 +218,7 @@ The audit hands off only when all of these hold:
   4. CPU and energy;
   5. GPU;
   6. disk and IO;
-  7. journey and build speed for agents;
-  8. binary size.
+  7. journey and build speed for agents.
 
   Inside one class, order by impact.
 
@@ -240,7 +233,7 @@ The audit hands off only when all of these hold:
   progress.md        coverage status, kept current during the audit
   bin/{release,profiling,dev}/   snapshot binaries
   bench/<area>.jsonl              raw bench rows, one file per area
-  latency/  startup/  memory/  gpu/  io/  syscalls/  ipc/  size/  build/
+  latency/  startup/  memory/  gpu/  io/  syscalls/  ipc/  build/
                                   raw data per section, named <component>-<scenario>-<renderer>-<size>-<scale>.*
   profiles/<component>/<scenario>/{perf.data,folded.txt,inclusive.svg,self.svg,diff-*.svg}
   heaptrack/<component>-<scenario>.zst
