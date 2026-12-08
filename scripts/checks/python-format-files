@@ -314,3 +314,13 @@ scripts/hooks/test-hooks.py
 scripts/dev/section
 scripts/dev/last-report.py
 scripts/bench/bench_renderer.py
+libs/support/profile/stilra_profile/spanmap.py
+libs/support/profile/stilra_profile/diag_stats.py
+libs/support/profile/stilra_profile/episodes.py
+libs/support/profile/stilra_profile/rules.py
+libs/support/profile/stilra_profile/rules_global.py
+libs/support/profile/stilra_profile/rule_text.py
+libs/support/profile/stilra_profile/glance.py
+scripts/profile/corpus.py
+scripts/profile/cases.py
+scripts/profile/evaluate.py

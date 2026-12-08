@@ -64,3 +64,48 @@ Each producer/analyzer writes `<source>.evidence.json`: `schema_version: 1`, `ca
 - Coverage: `status` complete/partial/unavailable, `reason`, `loss` (`dropped`, `overwritten`, `lane_exhausted`), optional `[start_ns,end_ns)` window. Unknown bounds/counts stay unknown; zero requires evidence. Absence proves a negative only in complete, loss-free coverage.
 - Convert external clocks only with measured mapping and uncertainty; retain raw ticks otherwise. Join matching capture/boot/clock identities and infer order only across nonoverlapping uncertainty intervals.
 - V1 is additive; ignore unknown fields/kinds. Preserve names, types, units, scopes and meanings; incompatible changes require a new version. Unsupported/mismatched evidence is invalid.
+
+# Span source map
+Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails when a name, file or function drifts. Kind `cpu` is main-thread work, `wait` an asynchronous wait that is not CPU, `marker` evidence only. Entries are `file::function` under `packages/wm/wm/src/`.
+
+| Name | Kind | Stage | Entry points |
+| --- | --- | --- | --- |
+| `event-handler` | cpu | dispatch | `main.rs::run` |
+| `client-commit` | cpu | client-commit | `handlers/surface/subcompositor.rs::commit`, `handlers/surface/shm.rs::copy_damage` |
+| `commit-schedule` | cpu | client-commit | `handlers/surface/commit_timing.rs::schedule_commits` |
+| `prepare-draw` | cpu | scene | `state/pass.rs::before_draw` |
+| `wayland-flush` | cpu | dispatch | `state/pass.rs::flush_wayland` |
+| `compose` | cpu | compose | `render/entry.rs::compose` |
+| `damage` | cpu | compose | `render/gpu/mod.rs::merge_dirty` |
+| `upload` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
+| `blur` | cpu | compose | `render/gpu/compose.rs::draw_scene` |
+| `scale` | cpu | compose | `state/scaled.rs::finish_scaled_import` |
+| `icc` | cpu | compose | `render/gpu/color.rs::upload` |
+| `record` | cpu | compose | `render/gpu/compose.rs::record_and_submit` |
+| `submit` | cpu | compose | `render/gpu/compose.rs::record_and_submit` |
+| `fence` | wait | compose | `render/gpu/kms.rs::kms_compose`, `render/gpu/mod.rs::headless_compose` |
+| `frame-callbacks` | cpu | frame-callbacks | `state/frame_callbacks.rs::callbacks` |
+| `presentation-feedback` | cpu | flip | `backend/kms/timing.rs::complete` |
+| `surface-scene` | cpu | scene | `render/gpu/scene.rs::draw` |
+| `surface-import` | cpu | surface-import | `render/gpu/dmabuf.rs::sample` |
+| `surface-cpu-conversion` | cpu | surface-import | `handlers/surface/linux_dmabuf_yuv.rs::import_yuv` |
+| `surface-resample` | cpu | surface-import | `profile/surfaces.rs::resample` |
+| `surface-readback` | cpu | surface-import | `handlers/surface/linux_dmabuf_import.rs::profile_readback` |
+| `surface-full-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
+| `surface-damage-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
+| `capture-readback` | cpu | capture | `render/gpu/capture.rs::finish_gpu_capture` |
+| `syncobj-wait` | wait | client-commit | `handlers/surface/linux_dmabuf_fence.rs::defer_dma` |
+| `repaint-wait` | wait | pacing | `backend/kms/pacing.rs::profile_wait` |
+| `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
+| `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
+| `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
+| `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
+| `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
+| `surface-owner` | marker | evidence | `trace.rs::trace_frame` |
+
+Optional events used when a wm build emits them, otherwise listed as missing evidence:
+
+- `focus-change`: arg0 previous surface, arg1 new surface, arg2 cause (0 keyboard, 1 pointer, 2 other)
+- `window-grab`: span: arg0 window id, arg1 mode (0 move, 1 resize), arg2 surface; covers the drag
+- `frame-paint-area`: instant: arg0 frame id, arg1 painted pixels, arg2 damaged pixels, arg3 output id
+- `commit-copy`: span: arg0 surface, arg1 bytes copied, arg2 damage pixels, arg3 path (0 shm, 1 dmabuf)
