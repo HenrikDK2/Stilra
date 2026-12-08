@@ -139,7 +139,9 @@ def missing(context, data, directory):
                 )
             )
 
-    if not (Path(directory) / "stacks.evidence.json").exists():
+    # Key on the recorded perf input: the report itself writes stacks.evidence.json
+    # later, so testing that file made a re-run report differ from the first.
+    if not (Path(directory) / "perf-status.json").exists():
         rows.append(("call stacks for the hot span", "`stilra-profile record --perf DURATION`"))
 
     if data["overwritten_events"].get("wm.trace.json"):
