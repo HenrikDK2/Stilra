@@ -207,6 +207,7 @@ scripts/journey/launch_survival.py
 scripts/journey/look_placement.py
 scripts/journey/network_secrets.py
 scripts/journey/notification_cases.py
+scripts/journey/notification_duplicate.py
 scripts/journey/notification_toast.py
 scripts/journey/notification_tray.py
 scripts/journey/overview_cards.py

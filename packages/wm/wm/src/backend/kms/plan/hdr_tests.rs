@@ -1,5 +1,10 @@
 //! HDR request resolution and automatic enablement from EDID and connector properties.
-use super::{Options, hdr::{ConnectorPlan, Request}, snapshot};
+use super::{
+    Options,
+    hdr::{ConnectorPlan, Request},
+    snapshot,
+};
+
 use std::collections::BTreeMap;
 use stilra_display::{Capabilities, Overrides};
 use stilra_sys::drm::{self, Properties, Property};
@@ -30,6 +35,7 @@ fn edid(eotfs: Option<u8>) -> Vec<u8> {
     }
 
     base.extend(cta);
+
     base
 }
 
@@ -50,20 +56,34 @@ fn prop(id: u32, value: u64, values: &[u64], enums: &[(u64, &str)]) -> Property 
 fn props() -> Properties {
     BTreeMap::from([
         (drm::HDR_OUTPUT_METADATA.into(), prop(10, 0, &[], &[])),
-        (drm::COLORSPACE.into(), prop(11, 0, &[], &[(0, "Default"), (BT2020_RGB, "BT2020_RGB")])),
+        (
+            drm::COLORSPACE.into(),
+            prop(11, 0, &[], &[(0, "Default"), (BT2020_RGB, "BT2020_RGB")]),
+        ),
         (drm::MAX_BPC.into(), prop(12, 8, &[6, 12], &[])),
     ])
 }
 
 const FORMATS: [u32; 2] = [u32::from_le_bytes(*b"XR24"), drm::XR30];
 
-fn plan(request: Request, caps: Option<&mut Capabilities>, props: &Properties, formats: &[u32]) -> ConnectorPlan {
+fn plan(
+    request: Request,
+    caps: Option<&mut Capabilities>,
+    props: &Properties,
+    formats: &[u32],
+) -> ConnectorPlan {
     ConnectorPlan::new(request, caps, props, formats, &Overrides::default())
 }
 
-fn reason(request: Request, caps: Option<&mut Capabilities>, props: &Properties, formats: &[u32]) -> String {
+fn reason(
+    request: Request,
+    caps: Option<&mut Capabilities>,
+    props: &Properties,
+    formats: &[u32],
+) -> String {
     let plan = plan(request, caps, props, formats);
     assert!(plan.hdr.is_none());
+
     plan.describe()
 }
 
@@ -80,13 +100,25 @@ fn request_precedence_is_output_then_flag_then_auto() {
 
     named.hdr = Some(true);
     opts.named = vec![named.clone()];
-    assert_eq!(opts.hdr_request("DP-1"), Request::On, "output hdr = yes beats --hdr off");
-    assert_eq!(opts.hdr_request("HDMI-A-1"), Request::Off, "other outputs follow the flag");
+    assert_eq!(
+        opts.hdr_request("DP-1"),
+        Request::On,
+        "output hdr = yes beats --hdr off"
+    );
+    assert_eq!(
+        opts.hdr_request("HDMI-A-1"),
+        Request::Off,
+        "other outputs follow the flag"
+    );
 
     named.hdr = Some(false);
     opts.named = vec![named];
     opts.hdr_flag = Some(true);
-    assert_eq!(opts.hdr_request("DP-1"), Request::Off, "output hdr = no beats --hdr on");
+    assert_eq!(
+        opts.hdr_request("DP-1"),
+        Request::Off,
+        "output hdr = no beats --hdr on"
+    );
     opts.hdr_flag = None;
     assert_eq!(opts.hdr_request("DP-1"), Request::Off);
 }
@@ -98,7 +130,10 @@ fn auto_enables_hdr_for_pq_edid() {
     assert_eq!(hdr.format, drm::XR30);
     let text = plan.describe();
     assert!(text.starts_with("HDR on: format=XR30"), "{text}");
-    assert!(text.contains("HDR_OUTPUT_METADATA=blob(0000000002"), "{text}");
+    assert!(
+        text.contains("HDR_OUTPUT_METADATA=blob(0000000002"),
+        "{text}"
+    );
     assert!(text.contains("Colorspace: 0 -> 9"), "{text}");
     assert!(text.contains("max bpc: 8 -> 10"), "{text}");
     assert_eq!(
@@ -128,7 +163,13 @@ fn malformed_edids_do_not_parse() {
     let mut bad_header = good.clone();
     bad_header[0] = 1;
 
-    for bytes in [vec![], good[..100].to_vec(), good[..128].to_vec(), bad_sum, bad_header] {
+    for bytes in [
+        vec![],
+        good[..100].to_vec(),
+        good[..128].to_vec(),
+        bad_sum,
+        bad_header,
+    ] {
         assert!(stilra_display::parse(&bytes).is_err());
     }
 }
@@ -139,7 +180,10 @@ fn missing_props_bpc_and_format_fall_back_with_reason() {
         let mut p = props();
         p.remove(key);
         let text = reason(Request::On, Some(&mut caps(Some(5))), &p, &FORMATS);
-        assert_eq!(text, format!("HDR requested but SDR fallback: missing {key}"));
+        assert_eq!(
+            text,
+            format!("HDR requested but SDR fallback: missing {key}")
+        );
     }
 
     let mut p = props();
@@ -152,7 +196,12 @@ fn missing_props_bpc_and_format_fall_back_with_reason() {
     let text = reason(Request::On, Some(&mut caps(Some(5))), &p, &FORMATS);
     assert!(text.ends_with("missing BT2020_RGB"), "{text}");
 
-    let text = reason(Request::On, Some(&mut caps(Some(5))), &props(), &FORMATS[..1]);
+    let text = reason(
+        Request::On,
+        Some(&mut caps(Some(5))),
+        &props(),
+        &FORMATS[..1],
+    );
     assert!(text.ends_with("no XR30 primary plane format"), "{text}");
 }
 
@@ -171,7 +220,10 @@ fn snapshot_without_flag_commits_hdr_values() {
     std::fs::write(dir.join("edid"), edid(Some(5))).unwrap();
     std::fs::write(
         dir.join("properties"),
-        "formats XR24 XR30\nHDR_OUTPUT_METADATA 10 0\nColorspace 11 0 BT2020_RGB 9\nmax_bpc 12 8 6 12\n",
+        concat!(
+            "formats XR24 XR30\nHDR_OUTPUT_METADATA 10 0\n",
+            "Colorspace 11 0 BT2020_RGB 9\nmax_bpc 12 8 6 12\n",
+        ),
     )
     .unwrap();
     let loaded = snapshot::load(&dir);
@@ -181,5 +233,8 @@ fn snapshot_without_flag_commits_hdr_values() {
     assert_eq!(request, Request::Auto);
     let text = plan(request, Some(&mut caps), &props, &formats).describe();
     assert!(text.starts_with("HDR on: format=XR30"), "{text}");
-    assert!(text.contains("Colorspace: 0 -> 9, max bpc: 8 -> 10"), "{text}");
+    assert!(
+        text.contains("Colorspace: 0 -> 9, max bpc: 8 -> 10"),
+        "{text}"
+    );
 }

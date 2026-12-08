@@ -199,6 +199,7 @@ impl Service {
     fn exit_clean(&mut self) -> ! {
         self.stop_sound();
         stilra_log::flush();
+
         std::process::exit(0)
     }
 

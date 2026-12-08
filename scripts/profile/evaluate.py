@@ -80,6 +80,7 @@ def check_thresholds():
 
 def run_case(name, builder, rule, entry, surface, extra=None):
     extra = extra or {}
+
     with tempfile.TemporaryDirectory() as directory:
         builder().write(directory)
         data = report.report(Path(directory))
@@ -141,6 +142,7 @@ def main(names):
         print(f"FAIL {error}")
 
     print(f"profile diagnosis: {len(errors)} failure(s), {len(cases.CASES)} corpus cases")
+
     return 1 if errors else 0
 
 

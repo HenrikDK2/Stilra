@@ -76,6 +76,7 @@ def process_cpu(context, begin, end):
         {"pid": pid, "name": names[pid], "cpu_percent": round(100 * value / seconds, 1)}
         for pid, value in totals.items()
     ]
+
     return sorted(rows, key=lambda row: -row["cpu_percent"])[:6]
 
 
@@ -232,7 +233,8 @@ def markdown(diagnosis):
         [
             "",
             "## Episodes (main-thread CPU % · frames/s · commits/s · CPU ms | wait ms)",
-            "CPU ms is main-thread self time; wait ms (fence, syncobj-wait, repaint-wait) is not CPU.",
+            "CPU ms is main-thread self time; "
+            "wait ms (fence, syncobj-wait, repaint-wait) is not CPU.",
         ]
     )
 
@@ -254,4 +256,5 @@ def markdown(diagnosis):
 
     lines.extend(["", "## Missing evidence"])
     lines.extend(f"- {r['missing']} → {r['capture_flag']}" for r in diagnosis["missing_evidence"])
+
     return lines

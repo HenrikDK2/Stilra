@@ -198,7 +198,9 @@ impl ConnectorPlan {
                 h.min,
                 self.values(false)
             ),
-            (None, Some(reason), Request::On) => format!("HDR requested but SDR fallback: {reason}"),
+            (None, Some(reason), Request::On) => {
+                format!("HDR requested but SDR fallback: {reason}")
+            }
             (None, Some(reason), _) => format!("HDR not used (auto): {reason}"),
             (None, None, _) => format!("HDR off: {}", self.values(false)),
         }

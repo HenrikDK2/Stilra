@@ -129,6 +129,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
                     "off" => false,
                     _ => return Err("expected --hdr off|on".into()),
                 };
+
                 kms_options.hdr = on;
                 kms_options.hdr_flag = Some(on);
             }

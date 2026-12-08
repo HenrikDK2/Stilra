@@ -63,6 +63,7 @@ class Context:
     def window_spans(self, begin, end):
         low = bisect_left(self.starts, begin)
         high = bisect_left(self.starts, end)
+
         return [(i, self.spans[i]) for i in range(low, high)]
 
     def window_instants(self, name, begin, end):

@@ -11,6 +11,7 @@ def firefox_shm_focus_switch():
     t.commits(49, 66, int(1.77 * MS), 0, 4.5e9, size=(2560, 1440), damage=0.4)
     t.commits(46, 20, 100_000, 0, 4.5e9, pid=5600)
     t.frame_rows(120, surface=49, app="firefox", pid=5490, same=False)
+
     return t
 
 
@@ -29,6 +30,7 @@ def commit_storm():
     t = Trace(6)
     t.frames_at(60)
     t.commits(12, 600, 50_000, size=(800, 600), pid=6100)
+
     return t
 
 
@@ -67,6 +69,7 @@ def duplicate_copy():
             "args": {"value": 0},
         }
     )
+
     return t
 
 
@@ -77,6 +80,7 @@ def memory_growth():
     t = Trace(20)
     t.frames_at(30)
     t.grow("firefox", 2000, 200, 420)
+
     return t
 
 
@@ -94,6 +98,7 @@ def overdraw():
 def compose_blur():
     t = Trace(6)
     t.frames_at(100, compose=2_000_000, nest={"blur": 0.8})
+
     return t
 
 
@@ -102,6 +107,7 @@ def profiler_overhead():
     t.frames_at(30)
     t.overwritten = 50_000
     t.collector_cpu = 3.0
+
     return t
 
 
@@ -121,6 +127,7 @@ def no_change_frames():
     t.frames_at(60)
     t.commits(5, 1, 60_000, size=(1200, 800), damage=0.02, pid=6300)
     t.frame_rows(60, same=True)
+
     return t
 
 
@@ -129,6 +136,7 @@ def clean_typing():
     t.keys(8, 0, 6e9, surfaces=(5,))
     t.frames_at(8)
     t.commits(5, 8, 60_000, size=(1200, 800), damage=0.02, pid=6300)
+
     return t
 
 

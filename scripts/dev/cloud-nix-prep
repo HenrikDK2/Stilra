@@ -46,8 +46,10 @@ def run(*args, check=True, **kw):
 
 def configure_nix():
     text = NIX_CONF.read_text() if NIX_CONF.exists() else ""
+
     if MARK in text:
         return
+
     # The per-user file overrides /etc/nix (whose ssl-cert-file names the
     # system bundle) without touching system config; root is trusted, so
     # the sandbox and impure-env settings apply.
@@ -67,34 +69,43 @@ def add_from_git(owner, repo, rev, name, expected=None):
         src = Path(tmp) / name
         src.mkdir()
         url = f"https://github.com/{owner}/{repo}"
+
         for cmd in (
             ["git", "init", "-q"],
             ["git", "fetch", "-q", "--depth", "1", url, rev],
             ["git", "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"],
         ):
             subprocess.run(cmd, cwd=src, check=True, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"})
+
         shutil.rmtree(src / ".git")
         out = run("nix-store", "--add-fixed", "--recursive", "sha256", str(src)).stdout.strip()
+
     if expected and out != expected:
         print(
             f"warning: {owner}/{repo}@{rev[:12]} gave {out}, expected {expected}", file=sys.stderr
         )
     else:
         print(f"added {owner}/{repo}@{rev[:12]} -> {out}")
+
     return out
 
 
 def flake_inputs():
     lock = json.loads((ROOT / "flake.lock").read_text())
+
     for node in lock["nodes"].values():
         locked = node.get("locked", {})
+
         if locked.get("type") != "github":
             continue
+
         nar = locked["narHash"]
         # A flake input lives at the "source" fixed-output path of its narHash.
         path = store_path_for_nar("source", nar)
+
         if path and store_valid(path):
             continue
+
         add_from_git(locked["owner"], locked["repo"], locked["rev"], "source", path)
 
 
@@ -116,39 +127,51 @@ def store_path_for_nar(name, nar_hash):
 def pending_drvs(installable):
     res = run("nix", "build", "--dry-run", "--no-link", installable, check=False)
     drvs, take = [], False
+
     for line in res.stderr.splitlines():
         if "will be built" in line:
             take = True
             continue
+
         if take and line.startswith("  /nix/store/") and line.endswith(".drv"):
             drvs.append(line.strip())
         elif take and not line.startswith("  "):
             take = False
+
     return drvs
 
 
 def github_sources(installable):
     drvs = pending_drvs(installable)
+
     if not drvs:
         return
+
     shown = json.loads(run("nix", "derivation", "show", *drvs).stdout)
     shown = shown.get("derivations", shown)
+
     for drv, info in shown.items():
         attrs = info.get("structuredAttrs") or info.get("env", {})
+
         if attrs.get("githubBase") != "github.com" or not attrs.get("rev"):
             continue
+
         if (
             attrs.get("fetchSubmodules")
             or attrs.get("forceFetchGit")
             or not attrs.get("stripRoot", True)
         ):
             continue  # fetchgit-based variants already use git.
+
         out = info["outputs"]["out"]
         expected = out.get("path")
+
         if expected and not expected.startswith("/nix/store/"):
             expected = "/nix/store/" + expected
+
         if expected and store_valid(expected):
             continue
+
         add_from_git(attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected)
 
 
@@ -156,12 +179,15 @@ def main():
     if not CA.exists():
         print("no proxy CA; nothing to do")
         return
+
     start = time.monotonic()
     configure_nix()
     installable = sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}#devShells.x86_64-linux.default"
     key = stamp_key(installable)
+
     if STAMP.exists() and STAMP.read_text() == key and store_valid(stamp_probe()):
         return  # Same flake inputs and sources as a completed run: nothing to fetch.
+
     flake_inputs()
     github_sources(installable)
     STAMP.parent.mkdir(parents=True, exist_ok=True)
@@ -172,19 +198,24 @@ def main():
 def stamp_key(installable):
     """Hash of everything that decides which sources must be in the store."""
     digest = hashlib.sha256(installable.encode())
+
     for path in [ROOT / "flake.nix", ROOT / "flake.lock", *sorted((ROOT / "nix").rglob("*"))]:
         if path.is_file():
             digest.update(path.read_bytes())
+
     return digest.hexdigest()
 
 
 def stamp_probe():
     """One locked input's store path: a wiped store invalidates the stamp."""
     lock = json.loads((ROOT / "flake.lock").read_text())
+
     for node in lock["nodes"].values():
         locked = node.get("locked", {})
+
         if locked.get("type") == "github":
             return store_path_for_nar("source", locked["narHash"]) or "/nix/store/missing"
+
     return "/nix/store/missing"
 
 

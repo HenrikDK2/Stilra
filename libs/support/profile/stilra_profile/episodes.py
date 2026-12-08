@@ -57,6 +57,7 @@ def cadence(times):
         return None
 
     average = mean(gaps)
+
     return 1e9 / average, pstdev(gaps) / average
 
 
@@ -151,6 +152,7 @@ def describe(context, episode):
     cpu = sum(row["cpu"] for row in stats["stages"].values())
     wait = sum(row["wait"] for row in stats["stages"].values())
     commits = sorted(stats["commits"].items(), key=lambda item: -item[1]["total"])
+
     return {
         "label": episode["label"],
         "start_s": (episode["begin"] - context.start) / 1e9,

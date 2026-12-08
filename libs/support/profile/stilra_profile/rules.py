@@ -216,6 +216,7 @@ def frame_callback_rate(context, window, episode):
         return []
 
     rate = len(spans) / seconds
+
     return [
         make(
             "frame-callback-rate",
@@ -247,6 +248,7 @@ def compose_cost(context, window, episode):
     }
     top = max(parts, key=parts.get)
     core = 100 * stage["cpu"] / 1e9 / stats["seconds"]
+
     return [
         make(
             "compose-cost",
