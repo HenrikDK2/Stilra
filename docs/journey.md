@@ -393,11 +393,11 @@ measured at 1.15 and run only the tour.
 | `config/window` | windows |
 | `files/appimage-icons` | files-viewer |
 | Embedded AppImage artwork matches between Grid and Properties without launching the image at 1.15 | files-viewer |
-| `files/bookmarks` including Ctrl+D, disclosure in place of the plus, and opening a bookmark | files-trash, files-viewer |
+| `files/bookmarks` including Ctrl+D, disclosure in place of the plus, and opening a bookmark | files-viewer |
 | Sidebar heading and destination contrast in the shipped theme, pointer press, keyboard focus, and expanded and collapsed chevrons at 1.15 | files-trash |
 | `files/browse` | files-viewer |
 | `files/mouse-history` | files-trash |
-| `files/clipboard` | files-trash, files-viewer |
+| `files/clipboard` | files-viewer |
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
 | Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
 | `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
