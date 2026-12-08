@@ -11,6 +11,8 @@
     menu = { file = [ "open" "edit" "open-code" "properties" ]; background = [ "new-folder" "paste" ]; };
   };
   focus-follows-mouse = false;
+  focus-indicator = "context";
+  focus-indicator-style = "handle";
   gaps = { inner = 8; outer = 12; };
   gestures.swipe-3-left = "layout next";
   idle = { dim = "4m"; lock = "5m"; suspend = false; };

@@ -62,6 +62,7 @@ impl Ghost {
             buffer: self.buffer,
             content: self.content,
             border: self.border,
+            handle: [0; 4],
             outline: self.outline,
         }
     }

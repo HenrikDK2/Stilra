@@ -48,6 +48,7 @@ impl State {
         self.update_dnd_modifiers();
         self.update_tile_preview_key();
         self.send_modifiers();
+        self.indicator_modifiers(mods[0]);
 
         if !self.session_lock.locked() {
             self.overview_modifiers(before, mods[0]);

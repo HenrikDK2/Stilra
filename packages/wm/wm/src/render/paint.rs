@@ -216,6 +216,10 @@ fn paint_border<const EFFECTS: bool>(
             clear_around(frame, stride, damage, damage.clip(surface.content()), color);
         }
     }
+
+    if surface.border {
+        outline.paint_handle(frame, stride, damage, surface.handle_color);
+    }
 }
 
 pub(super) fn bell(

@@ -12,6 +12,7 @@ mod app;
 mod color;
 mod combo;
 mod idle;
+mod indicator;
 mod input;
 mod named_output;
 mod outline;
@@ -29,6 +30,7 @@ pub use input::{
 };
 
 pub use idle::Idle;
+pub use indicator::{FocusIndicator, IndicatorMode, IndicatorStyle};
 pub use named_output::{Mode, NamedOutput, Vrr};
 pub use outline::Outline;
 pub use parser::Diagnostic;
@@ -165,6 +167,8 @@ pub struct Config {
     pub disable_tearing: bool,
     /// `focus-follows-mouse = no`: keyboard focus moves only on click.
     pub click_to_focus: bool,
+    /// `focus-indicator` and `focus-indicator-style`.
+    pub focus_indicator: FocusIndicator,
     /// `None`: no `panel` setting, so the panel starts when its binary exists.
     pub panel: Option<bool>,
     pub notifications: Option<bool>,

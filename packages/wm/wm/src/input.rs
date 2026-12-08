@@ -258,6 +258,7 @@ impl State {
 
         self.pressed[i] = down;
         self.update_modifiers(key);
+        self.indicator_modifiers(self.mods[0]);
 
         if self.dnd_key(key, down) {
             return;
@@ -315,7 +316,9 @@ impl State {
 
         if let Some(action) = action {
             self.routes[i] = KeyRoute::Binding;
+            self.focus_by_keyboard();
             self.execute(action);
+            self.focus_by_other();
             self.trace.push(Event::Action(action.name()));
             return;
         }

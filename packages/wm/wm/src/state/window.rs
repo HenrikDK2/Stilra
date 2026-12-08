@@ -3,10 +3,21 @@ use super::*;
 impl Surface {
     /// Configured border color for a focus state.
     pub fn outline_color(&self, active: bool) -> [u8; 4] {
-        if active {
+        if active && self.marked && !self.handle_style {
             self.outline.active
         } else {
             self.outline.inactive
+        }
+    }
+
+    /// Handle bar color for a focus state: the active color while marked, else clear.
+    pub fn handle_target(&self, active: bool) -> [u8; 4] {
+        let [r, g, b, a] = self.outline.active;
+
+        if active && self.marked && self.handle_style {
+            [r, g, b, a]
+        } else {
+            [r, g, b, 0]
         }
     }
 
@@ -25,6 +36,7 @@ impl Surface {
     pub(crate) fn set_outline(&mut self, outline: wm_core::config::Outline) {
         self.outline = outline;
         self.border_color = self.outline_color(self.active);
+        self.handle_color = self.handle_target(self.active);
     }
 
     /// What app rules match this window by.

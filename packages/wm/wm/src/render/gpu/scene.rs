@@ -231,6 +231,14 @@ fn draw(
         border(frame, place.outline, clip, color)?;
     }
 
+    if focus && color.is_some() && surface.handle_color[3] != 0 {
+        let bar = place.outline.handle_rect().clip(clip);
+
+        if visible(bar) {
+            frame.fill(area(bar), premultiplied(surface.handle_color))?;
+        }
+    }
+
     let content = place.content.clip(clip);
 
     if state.effects_enabled && surface.force_opaque && visible(content) {

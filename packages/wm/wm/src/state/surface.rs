@@ -105,6 +105,12 @@ pub struct Surface {
     pub outline: wm_core::config::Outline,
     /// Border color drawn now (straight RGBA); fades between the outline colors.
     pub border_color: [u8; 4],
+    /// Focus indicator marks this window when active (set by arrange).
+    pub marked: bool,
+    /// Indicator style is the top-center handle rather than the outline.
+    pub handle_style: bool,
+    /// Handle bar color drawn now (straight RGBA, alpha 0 when hidden).
+    pub handle_color: [u8; 4],
     pub(crate) pending: crate::handlers::staged::Update<WlBuffer>,
     pub presentation: crate::handlers::presentation::Feedback,
     pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,

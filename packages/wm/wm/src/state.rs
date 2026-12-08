@@ -2,6 +2,7 @@ mod pixel_storage;
 pub use pixel_storage::PixelStorage;
 
 mod arrange;
+pub(crate) mod focus_indicator;
 mod commit;
 mod commit_damage;
 mod frame_callbacks;
@@ -125,6 +126,7 @@ pub struct State {
     pub dirty: Damage,
     pub notice: crate::notice::Notice,
     pub(crate) bell_flash: crate::handlers::system_bell::Flash,
+    pub(crate) indicator: focus_indicator::Indicator,
     pub banner: Option<crate::overlay::Banner>,
     pub child_queue: Vec<(WlSurface, bool)>,
     pub surfaces: Vec<Surface>,
@@ -262,6 +264,7 @@ impl State {
             fake_input: None,
             idle: crate::session::idle::Idle::new()?,
             bell_flash: Default::default(),
+            indicator: Default::default(),
             banner: None,
             consumed_buttons: 0,
             drag: None,

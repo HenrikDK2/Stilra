@@ -22,6 +22,8 @@ pub(crate) struct Picture<'a> {
     pub content: Rect,
     /// Straight RGBA border color, if the window has a border.
     pub border: Option<[u8; 4]>,
+    /// Focus indicator handle color (straight RGBA, alpha 0 when hidden).
+    pub handle: [u8; 4],
     pub outline: Outline,
 }
 
@@ -41,6 +43,7 @@ impl<'a> Picture<'a> {
             buffer: surface.buffer_rect_in(content),
             content,
             border: surface.border.then_some(surface.border_color),
+            handle: surface.handle_color,
             outline: Outline::for_surface(surface, base),
         }
     }
@@ -214,6 +217,10 @@ fn paint_picture<const GHOST: bool>(
         let alpha = (u16::from(color[3]) * u16::from(opacity) / 100) as u8;
         let outline = picture.outline.animated(visual);
         outline.paint(frame, stride, damage, [color[0], color[1], color[2], alpha]);
+
+        let [r, g, b, a] = picture.handle;
+        let alpha = (u16::from(a) * u16::from(opacity) / 100) as u8;
+        outline.paint_handle(frame, stride, damage, [r, g, b, alpha]);
     }
 
     let (source, target) = picture.paint_rects(visual);

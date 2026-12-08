@@ -59,6 +59,8 @@ struct Fade {
     clock: Clock,
     from: [u8; 4],
     to: [u8; 4],
+    /// Fades the handle bar instead of the border.
+    handle: bool,
 }
 
 /// Running animations and their settings.

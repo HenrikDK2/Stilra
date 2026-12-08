@@ -92,6 +92,7 @@ impl State {
             && self.model.current() != Some(window)
             && !self.focus_locked()
         {
+            self.focus_by_pointer();
             self.model.focus(window);
             self.arrange();
         }
