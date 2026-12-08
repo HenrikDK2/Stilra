@@ -42,6 +42,7 @@ COMPANIONS = {
     "energy-idle": (
         "files",
         "panel",
+        "stilra-notify",
         "lock",
         "osd",
         "screenshot",

@@ -98,6 +98,7 @@ def desktop(session, env, bus):
     log = closing(log_lines(path, session.stack))
     XWaylandRun(session, 0, {}).x_client()
     panel = session.process([session.bench.with_name("panel")], env=env)
+    notify = session.process([session.bench.with_name("stilra-notify")], env=env)
     bus.wait_owner("org.freedesktop.Notifications")
     wallpaper = session.start_wallpaper()
     session.wait_layer(wallpaper)
@@ -117,7 +118,8 @@ def desktop(session, env, bus):
                     break
 
     return {
-        "panel and notifications": panel.pid,
+        "panel": panel.pid,
+        "notifications": notify.pid,
         "Files": files.pid,
         "wallpaper": wallpaper.pid,
         "wm (desktop)": session.wm.pid,
