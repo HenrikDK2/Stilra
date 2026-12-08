@@ -1,6 +1,8 @@
-use super::{MAX_DIMENSION, Result};
+use super::Result;
+use crate::buffers::Buffers;
 use crate::surface_mode::{FirstCallback, Mode, requested_progress_frames, requested_size};
 use std::io::{self, Write};
+use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle, delegate_noop,
@@ -17,20 +19,13 @@ use wayland_protocols::wp::tearing_control::v1::client::{
 };
 
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
-use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
+use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_wm_base};
 
 mod keyboard;
+mod subsurface;
+mod toplevel;
 
-/// State `activate-frames` keeps between toplevel configures and frame callbacks.
-#[derive(Default)]
-struct Activation {
-    /// `activated` flag of the latest toplevel configure.
-    active: bool,
-    /// The activated state changed; the next surface configure redraws.
-    redraw_pending: bool,
-    /// Redraw commits whose frame callback has not arrived yet.
-    callbacks: u32,
-}
+use toplevel::Activation;
 
 delegate_noop!(Surface: ignore WpTearingControlManagerV1);
 delegate_noop!(Surface: ignore WpTearingControlV1);
@@ -48,6 +43,8 @@ pub(crate) struct Surface {
     pending_size: Option<(i32, i32)>,
     /// Activation tracking for `activate-frames`.
     activation: Activation,
+    /// Child surface of `subsurface-frames`.
+    sub: Option<subsurface::Sub>,
     /// Every buffer is still held by the compositor; commit resumes on release.
     waiting_for_release: bool,
     /// The first frame was committed.
@@ -63,6 +60,11 @@ pub(crate) struct Surface {
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
+        if self.mode == Mode::SubsurfaceFrames && !self.sub_frame(queue_handle) {
+            self.waiting_for_release = true;
+            return;
+        }
+
         let frame = self
             .buffers
             .attach(&self.surface, queue_handle, self.sync.as_mut())
@@ -132,46 +134,13 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Surface {
         queue_handle: &QueueHandle<Self>,
     ) {
         state.buffers.release(buffer);
+        if let Some(sub) = &mut state.sub {
+            sub.buffers.release(buffer);
+        }
 
         if state.waiting_for_release {
             state.frame(queue_handle);
         }
-    }
-}
-
-impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
-    fn event(
-        state: &mut Self,
-        _: &xdg_toplevel::XdgToplevel,
-        event: xdg_toplevel::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        let xdg_toplevel::Event::Configure {
-            width,
-            height,
-            states,
-        } = event
-        else {
-            return;
-        };
-
-        if (1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height) {
-            state.pending_size = Some((width, height));
-        }
-
-        let activated = states
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .any(|word| u32::from_ne_bytes(*word) == xdg_toplevel::State::Activated as u32);
-
-        if state.mode == Mode::ActivateFrames && activated != state.activation.active {
-            state.activation.redraw_pending = true;
-        }
-
-        state.activation.active = activated;
     }
 }
 
@@ -198,6 +167,12 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
     ) {
         if let Some(presentation) = &mut state.presentation {
             presentation.callback();
+            return;
+        }
+
+        if state.mode == Mode::SubsurfaceFrames {
+            state.sub_callback();
+            state.frame(queue_handle);
             return;
         }
 
@@ -354,6 +329,23 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     } else {
         None
     };
+    let sub = (mode == Mode::SubsurfaceFrames)
+        .then(|| -> Result<_> {
+            let subcompositor = globals.bind::<WlSubcompositor, _, _>(queue_handle, 1..=1, ())?;
+            let child = compositor.create_surface(queue_handle, ());
+            let role = subcompositor.get_subsurface(&child, &surface, queue_handle, ());
+            let buffers = Buffers::new(
+                &shm,
+                queue_handle,
+                subsurface::Sub::size(),
+                true,
+                None,
+                None,
+            )?;
+            let desync = args.get(1).is_some_and(|argument| argument == "desync");
+            Ok(subsurface::Sub::new(child, role, buffers, desync))
+        })
+        .transpose()?;
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
@@ -381,6 +373,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         first_callback: mode.first_callback_action(),
         pending_size: None,
         activation: Activation::default(),
+        sub,
         waiting_for_release: false,
         started: false,
         callbacks_until_progress: mode.counts_progress().then_some(progress_frames),

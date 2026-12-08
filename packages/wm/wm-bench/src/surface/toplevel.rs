@@ -1,0 +1,52 @@
+//! Toplevel configure handling: requested size and `activate-frames` tracking.
+use super::Surface;
+use crate::{MAX_DIMENSION, surface_mode::Mode};
+use wayland_client::{Connection, Dispatch, QueueHandle};
+use wayland_protocols::xdg::shell::client::xdg_toplevel;
+
+/// State `activate-frames` keeps between toplevel configures and frame callbacks.
+#[derive(Default)]
+pub(super) struct Activation {
+    /// `activated` flag of the latest toplevel configure.
+    pub(super) active: bool,
+    /// The activated state changed; the next surface configure redraws.
+    pub(super) redraw_pending: bool,
+    /// Redraw commits whose frame callback has not arrived yet.
+    pub(super) callbacks: u32,
+}
+
+impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
+    fn event(
+        state: &mut Self,
+        _: &xdg_toplevel::XdgToplevel,
+        event: xdg_toplevel::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let xdg_toplevel::Event::Configure {
+            width,
+            height,
+            states,
+        } = event
+        else {
+            return;
+        };
+
+        if (1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height) {
+            state.pending_size = Some((width, height));
+        }
+
+        let activated = states
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|word| u32::from_ne_bytes(*word) == xdg_toplevel::State::Activated as u32);
+
+        if state.mode == Mode::ActivateFrames && activated != state.activation.active {
+            state.activation.redraw_pending = true;
+        }
+
+        state.activation.active = activated;
+    }
+}

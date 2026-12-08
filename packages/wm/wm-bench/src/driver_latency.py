@@ -159,6 +159,7 @@ def next_step(index, anchor, other):
         return FocusStep(combo, key, anchor, "enter")
 
     combo, key = right if mirrored else left
+
     return FocusStep(combo, key, other, "enter")
 
 
@@ -195,13 +196,13 @@ def latency(scenario, n, load, measure_cpu=False):
             except TimeoutError:
                 timed_out = True
 
-            end = CLOCK()
-
             if redraw and not timed_out:
                 # Both windows restyle (one deactivates, one activates): wait for each
                 # redraw's frame callback so the CPU sample covers commit and compose.
                 for client in (anchor, other):
                     receive(client, "redraw")
+
+            end = CLOCK()
 
             if record_cpu:
                 cpu += bench_session.cpu_time(s.wm.pid) - before
@@ -224,8 +225,10 @@ def latency(scenario, n, load, measure_cpu=False):
         cpu_fields = {"wm_cpu_ns_per_frame": cpu / n} if measure_cpu else {}
 
         if redraw:
-            cpu_fields["client_redraws_per_focus"] = (bench_session.REDRAWS[0] - redraws_before) / n
-            print("client_redraws_per_focus", cpu_fields["client_redraws_per_focus"], file=sys.stderr)
+            redraws = (bench_session.REDRAWS[0] - redraws_before) / (n + WARMUP)
+            cpu_fields["client_redraws_per_focus"] = redraws
+            print("client_redraws_per_focus", redraws, file=sys.stderr)
+
         return dict(
             scenario=scenario,
             requested=n,
