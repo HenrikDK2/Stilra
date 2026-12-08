@@ -198,9 +198,11 @@ impl App {
             menu.damage.add(menu.area);
             self.menu_action(token, action);
         }
+
+        self.track_submenu(token, event.position());
     }
 
-    fn menu_action(&mut self, token: u64, action: MenuAction) {
+    pub(in crate::app) fn menu_action(&mut self, token: u64, action: MenuAction) {
         let child = self.menu.as_ref().is_some_and(|menu| menu.token != token);
 
         if child {
@@ -222,7 +224,7 @@ impl App {
             .and_then(|menu| menu.data.command(action, self.settings.hidden));
 
         if let Some(Command::OpenWith(_) | Command::Editors(_) | Command::SortMenu) = command {
-            self.show_submenu(command, action);
+            self.show_submenu(command, action, false);
             return;
         }
 

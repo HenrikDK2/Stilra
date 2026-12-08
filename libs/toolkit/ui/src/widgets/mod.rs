@@ -41,7 +41,10 @@ mod form;
 mod indicator;
 mod insert_gap;
 mod menu;
-pub use menu::{Menu, MenuAction, MenuItem, PopupIcon, PopupItem};
+pub use menu::{
+    HoverClock, Menu, MenuAction, MenuItem, OpenSubmenu, PopupIcon, PopupItem, SubmenuIntent,
+};
+
 mod picker;
 mod preview_tile;
 mod pulse_glow;

@@ -46,6 +46,18 @@ impl Screen {
             return;
         };
 
+        // Hover already opened, or is opening, this row's page.
+        let shown = match menu.hovered_page {
+            Some(index) => {
+                index + 1 == menu.parent_pages.len() && menu.parent_pages[index].anchor == row
+            }
+            None => menu.opening == Some(row),
+        };
+
+        if shown {
+            return;
+        }
+
         if let Some(index) = menu.hovered_page.take() {
             let page = menu.parent_pages.remove(index);
             menu.parent_pages.truncate(index);
@@ -119,6 +131,8 @@ impl Screen {
         }
 
         popup.dirty |= changed;
+
+        self.track_menu_submenu(position);
     }
 
     pub fn app_menu_button(&mut self, position: (f64, f64), pressed: bool) {

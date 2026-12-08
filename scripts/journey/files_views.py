@@ -63,9 +63,8 @@ def inspect_menu(desktop, row, trace):
     desktop.pointer("button left down")
     desktop.region(rect, lambda area: area.pixel(width - 28, 61) != hover.pixel(width - 28, 61))
     desktop.pointer(f"move {padding[0]} {padding[1]}", "button left up")
-    desktop.region(rect, lambda area: area.pixel(width + 18, 74) == baseline.pixel(width + 18, 74))
     files_feedback.assert_cursor(desktop, "default")
-    click(desktop, x + 80, y + 60)
+    # Resting on Open With opened its submenu; the canceled press neither closed nor reopened it.
     line = trace(b"files-menu-ready", b"child=true")
     height = round(int(line.split(b"height=")[1].split()[0]) * 1.15)
     assert height >= round((16 + 32 * 2 + 8) * 1.15)

@@ -50,6 +50,7 @@ from files_launch import (
     verify_default,
     verify_image_viewer,
 )
+from files_open import open_home_folder, open_row, open_screenshots
 from files_properties import inspect_properties
 from files_removable import capture_removable
 from files_scroll import scroll_retained_rows
@@ -58,6 +59,7 @@ from files_sidebar import (
     inspect_sidebar_empty,
     inspect_shipped_sidebar,
 )
+from files_submenu import inspect_submenu_hover
 from files_views import (
     context_menu,
     inspect_grid_pitch,
@@ -72,24 +74,6 @@ from shell_cases import changed
 
 DIALOG = (650, 310, 620, 420)
 ROW = (600, 113)
-
-
-def open_row(desktop, directory, listed, *, row=0):
-    desktop.key("Home", *(["Down"] * row), "Return")
-    listed(directory)
-
-
-def open_home_folder(desktop, directory, listed, *, row=0):
-    desktop.key("Alt+Home")
-    listed(desktop.home)
-    open_row(desktop, directory, listed, row=row)
-
-
-def open_screenshots(desktop, folder, listed):
-    click(desktop, 170, 160)
-    listed(folder.parent)
-    desktop.key("F6")
-    open_row(desktop, folder, listed)
 
 
 def appearance(desktop, area):
@@ -330,6 +314,7 @@ def files(desktop):
         browse(desktop, folder, image, listed, open_row)
         discard_old_frames(desktop)
         inspect_menu(desktop, ROW, trace)
+        inspect_submenu_hover(desktop, ROW, trace)
         verify_default(desktop, image, trace, config, listed)
         operate(desktop, folder, image, target, listed, trace)
         archives(desktop, folder, target, broken, gate, listed, trace)

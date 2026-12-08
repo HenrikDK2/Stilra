@@ -397,6 +397,7 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | `files/list-grid-boundaries` | files-trash |
 | `files/menu` | files-trash |
 | `files/menu-style-and-adjacent-submenu` | files-trash |
+| `files/submenu-hover` including hover-open with no click, aimed diagonal path, row switching, and keyboard open and close at 1.15 | files-trash |
 | `files/open-with` | files-trash |
 | Image Viewer embedded by double-click and Enter with clean MIME settings, Escape restores the listing, and explicit MIME defaults launch their application | files-trash |
 | Files sidebar edge drag with cursor and saved width, Details divider strokes with hover, drive capacity inset, and stamped double-click boundary at 500 ms | files-trash |

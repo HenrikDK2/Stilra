@@ -87,6 +87,15 @@ impl<'a> PopupItem<'a> {
         self
     }
 
+    /// Whether the row opens a submenu.
+    pub const fn is_submenu(&self) -> bool {
+        matches!(self.kind, Kind::Submenu)
+    }
+
+    pub(in crate::widgets::menu) const fn is_enabled_row(&self) -> bool {
+        self.enabled && !matches!(self.kind, Kind::Separator)
+    }
+
     pub const fn separator() -> Self {
         let mut item = Self::new("").enabled(false);
         item.kind = Kind::Separator;

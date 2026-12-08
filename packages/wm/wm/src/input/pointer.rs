@@ -58,7 +58,10 @@ impl State {
         }
 
         if value == server_pointer::ButtonState::Pressed {
-            if self.focused != self.host.over && self.dismiss_popup() {
+            if self.focused != self.host.over
+                && !self.inside_popup_grab(self.host.over.as_ref())
+                && self.dismiss_popup()
+            {
                 return;
             }
 
