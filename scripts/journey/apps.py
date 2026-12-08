@@ -181,6 +181,7 @@ def browser(desktop):
         preferences = (
             'user_pref("browser.aboutwelcome.enabled", false);\n'
             'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+            'user_pref("security.sandbox.warn_unprivileged_namespaces", false);\n'
         )
 
         if desktop.env["WM_VK_RENDER_NODE"] == "0":

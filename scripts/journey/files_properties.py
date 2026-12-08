@@ -230,7 +230,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     trace(b"files-properties-frame tab=Permissions")
     popup = capture("owner-dropdown", 1, popup=True)
     dropdown_edges_match(popup, properties_origin(popup))
-    account_row(owner, 225, permissions)
+    account_row(owner, 225, permissions, system=renamed.stat().st_uid < 1000)
     trace(b"files-properties-ownership-saved")
     assert renamed.owner() == owner
 

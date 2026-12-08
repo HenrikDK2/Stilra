@@ -24,7 +24,11 @@ from session_io import log_lines
 
 BLUE = (34, 96, 142)
 RED = (190, 48, 36)
-TIMEOUT_SCALE = int(os.environ.get("JOURNEY_TIMEOUT_SCALE", "1"))
+# Two parallel software-rendered desktops saturate a 4 CPU host (cloud containers): with the
+# default 1x deadlines a full run failed 6 unrelated cases, at 2x only 1. Larger hosts keep 1x.
+TIMEOUT_SCALE = int(
+    os.environ.get("JOURNEY_TIMEOUT_SCALE", "2" if len(os.sched_getaffinity(0)) <= 4 else "1")
+)
 TEST_TIME_SCALE = int(os.environ.get("WM_TEST_TIME_SCALE", "1"))
 FIELD_FOCUS = bytes((247, 181, 74))
 
