@@ -36,7 +36,7 @@ Apply these principles to every surface. Cite them by name in reviews.
 
 ## Review evidence
 
-- Capture real UI with `just shot --list` and `just shot <surface> [--state X] [--renderer software|vulkan]`. Keep native 1× and 2× pixels. Add `--scale 1.15` for labeled fractional crops.
+- Capture real UI at 1.15, 1× and 2× in one `just journey --captures <dir> <case...>` run; see [captures](journey.md#captures-and-probes). Crop and measure with `just frame`. Keep native pixels.
 - Show the full flow, alternatives and outcomes in one storyboard, clip or interactive mockup. Show motion in playback or key frames. Present desktop effects at full output with fullscreen and native zoom; scroll tall flows at native size. Lead verifies the owner’s viewer.
 - The handoff names the approved revision, viewer entry point and steps to reach each state. Label source layers and simulated behavior. Before editing, the implementer opens that revision and reproduces the rendered states. Resolve missing or conflicting details with the author or lead.
 - Compare native output side by side with those states at matching scale and content, including overlays. Exercise visible controls with real input and measure discrepancies.

@@ -35,4 +35,6 @@ def report(renderer, case, status, progress, logs):
         log.write(output)
 
     print(excerpt(output), file=sys.stderr)
-    print(f"{renderer} {case} FAILED ({status}), full output {log.name}", flush=True)
+    frame = re.search(r"^failure frame: (\S+)", output, re.MULTILINE)
+    crop = f", frame {frame[1]}" if frame else ""
+    print(f"{renderer} {case} FAILED ({status}), full output {log.name}{crop}", flush=True)

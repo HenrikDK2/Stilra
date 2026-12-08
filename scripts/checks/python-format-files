@@ -160,6 +160,8 @@ scripts/bench/bench_startup_desktop.py
 scripts/fixtures/icc_fixture.py
 scripts/journey/host.py
 scripts/journey/apps.py
+scripts/journey/break_check.py
+scripts/journey/captures.py
 scripts/journey/chromium_rgba.py
 scripts/journey/config_reload.py
 scripts/journey/drag_cadence.py
@@ -170,6 +172,8 @@ scripts/journey/dock_menu_pin.py
 scripts/journey/dock_preview_grid.py
 scripts/journey/files_artwork.py
 scripts/journey/files_breadcrumb.py
+scripts/journey/files_capture_tour.py
+scripts/journey/frame_tool.py
 scripts/journey/files_cases.py
 scripts/journey/files_create.py
 scripts/journey/files_details.py
@@ -287,3 +291,4 @@ scripts/journey/files_drive_layout.py
 scripts/journey/files_subtype_default.py
 scripts/journey/files_submenu.py
 scripts/journey/files_open.py
+scripts/journey/suite.py

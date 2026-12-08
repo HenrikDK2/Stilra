@@ -9,6 +9,7 @@ import zipfile
 from contextlib import contextmanager
 from pathlib import Path
 
+from captures import capture, from_physical
 from directory_events import CREATE, DirectoryEvents
 from frame_pixels import rgb_png
 
@@ -28,11 +29,7 @@ def fixture_theme(focus):
 
 
 def save_preview(desktop, frame, name, rect):
-    artifacts = Path("/workspace/.target")
-
-    if artifacts.is_dir():
-        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-        (artifacts / f"files-{name}-{renderer}.ppm").write_bytes(frame.crop(*rect).ppm())
+    capture(frame, f"files-{name}", crop=from_physical(rect))
 
 
 def fixture_png(color=(235, 21, 161), *, pixels=None):

@@ -2,10 +2,12 @@
 
 import os
 
+import captures
 from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_artwork import inspect_appimage_properties
 from files_breadcrumb import check_mouse_history
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
+from files_capture_tour import tour
 from files_create import create_file
 from files_details import inspect_details, resize_details, resize_sidebar
 from files_feedback import (
@@ -270,6 +272,11 @@ def files(desktop):
     expansion = seed_path_expansion(desktop.home, env["XDG_CONFIG_HOME"])
     trash = seed_trash(env)
 
+    if captures.scaled_variant():
+        desktop.step("skip the Files checks measured at 1.15 in a scale capture variant")
+        tour(desktop, env, config, file_window)
+        return
+
     with (
         DirectoryEvents(desktop.home, CREATE) as events,
         file_window(desktop, desktop.home, env, config) as (process, trace, listed),
@@ -333,3 +340,8 @@ def files(desktop):
     resize_details(desktop, env, config, file_window)
     resize_sidebar(desktop, env, config, file_window)
     scroll_retained_rows(desktop, target / "scroll", config)
+
+    if captures.enabled():
+        # Match the scale variants, which tour with the starting config.
+        config.write_text(stable_options + theme)
+        tour(desktop, env, config, file_window)

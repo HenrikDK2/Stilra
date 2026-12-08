@@ -7,6 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
+import captures
 from desktop import CASES
 from failure_report import report
 from log_guard import assert_sandbox_log_isolation
@@ -20,11 +21,13 @@ HOST = Path(__file__).with_name("host.py")
 def suite(binaries, cases):
     from concurrent.futures import ThreadPoolExecutor
 
+    cases, request = captures.request(cases, binaries)
     cases = cases or list(CASES)
 
     if missing := set(cases) - CASES.keys():
         sys.exit(f"unknown journey cases: {sorted(missing)}")
 
+    target = binaries.parent
     renderers = os.environ.get("JOURNEY_RENDERERS", "software,vulkan").split(",")
 
     if set(renderers) - {"software", "vulkan"}:
@@ -49,6 +52,7 @@ def suite(binaries, cases):
             renderer,
             case,
             *options,
+            *request.options,
         ]
 
         # A passing run prints nothing: setup and timing lines only matter beside a failure.
@@ -61,7 +65,9 @@ def suite(binaries, cases):
             if result.returncode:
                 progress.seek(0)
                 logs.seek(0)
-                report(renderer, case + variant, result.returncode, progress.read(), logs.read())
+                # Failure crops live in the worker's view of the build output.
+                output = logs.read().replace(b"/workspace/.target/", os.fsencode(target) + b"/")
+                report(renderer, case + variant, result.returncode, progress.read(), output)
             elif TIMEOUT_SCALE > 1:
                 print(f"{renderer} {case}{variant} passed in {elapsed:.1f} s", flush=True)
 
@@ -75,6 +81,7 @@ def suite(binaries, cases):
         jobs.extend(
             pool.submit(isolate, *variant) for variant in output_variants.parallel(cases, renderers)
         )
+        jobs.extend(pool.submit(isolate, *job) for job in request.variants(cases, renderers))
 
         runs = [job.result() for job in jobs]
 
@@ -83,6 +90,7 @@ def suite(binaries, cases):
         runs.append(isolate("windows", "vulkan", "--wide"))
 
     failed = any(status for status, *_ in runs)
+    request.collect()
 
     if not failed:
         _, renderer, case, slowest = max(runs, key=lambda run: run[3])
@@ -92,4 +100,3 @@ def suite(binaries, cases):
         )
 
     return int(failed)
-

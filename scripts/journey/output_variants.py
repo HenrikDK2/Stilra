@@ -2,6 +2,11 @@
 
 import chromium_rgba
 
+# `--captures` reruns these cases at each scale; their steps derive coordinates
+# from `captures.scale()` or skip scale variants where a check is scale-specific.
+CAPTURE_SCALES = ("1", "2")
+SCALE_READY = {"files-trash"}
+
 
 def size(options):
     sizes = {

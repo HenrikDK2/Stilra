@@ -22,6 +22,7 @@ from dock_drag_fixture import (
     system_panel,
     terminal_art,
 )
+from captures import capture, from_physical
 from dock_menu_pin import check_appimage_pin, dock_menu_pin
 from files_cases import click
 from files_fixture import executable_appimage
@@ -35,11 +36,7 @@ PITCH = 55
 
 
 def save(desktop, frame, name):
-    artifacts = Path("/workspace/.target")
-
-    if artifacts.is_dir():
-        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-        (artifacts / f"dock-drag-{renderer}-{name}.ppm").write_bytes(frame.crop(*RAIL).ppm())
+    capture(frame, f"dock-drag-{name}", crop=from_physical(RAIL))
 
 
 def launch_pin(desktop, position, app):
@@ -329,7 +326,6 @@ def browser_pin(desktop, root, entry, config):
         with deadline("Firefox did not show the draggable launcher", seconds=12):
             first_map(desktop, rb'app_id=Some\("[^"]*(?i:firefox)[^"]*"\)', started)
             desktop.until_frame(lambda shot: shot.pixel(406, 165)[0] > 170)
-            artifacts = Path("/workspace/.target")
 
         before = order(config)
         position = marker(desktop.until_frame(lambda shot: marker(shot) is not None))
@@ -350,10 +346,7 @@ def browser_pin(desktop, root, entry, config):
             with deadline("Firefox drag did not open a dock gap"):
                 desktop.until_frame(lambda shot: (marker(shot) or 0) >= position + PITCH - 2)
         except AssertionError as error:
-            if artifacts.is_dir():
-                renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-                frame = desktop.until_frame(lambda _: True)
-                (artifacts / f"dock-drag-{renderer}-browser.ppm").write_bytes(frame.ppm())
+            capture(desktop, "dock-drag-browser")
 
             messages = [
                 line

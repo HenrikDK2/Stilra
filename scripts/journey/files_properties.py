@@ -6,6 +6,7 @@ import shutil
 import time
 from pathlib import Path
 
+import captures
 from files_fixture import PROPERTIES_RGB as PREVIEW, fixture_png
 from files_drag_trash import click, open_path
 from files_feedback import (
@@ -126,7 +127,9 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
             return True
 
         with deadline(f"Properties did not render {name}"):
-            return desktop.until_frame(ready)
+            frame = desktop.until_frame(ready)
+
+        return captures.capture(frame, "properties-" + name.replace(" ", "-"))
 
     show("Home")
     usage(4096, 2, 1)

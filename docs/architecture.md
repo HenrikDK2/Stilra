@@ -326,7 +326,7 @@ scripts/             entry points behind `just` recipes, grouped by purpose
 - Screenshot journey annotation interactions live in `scripts/journey/screenshot_annotations.py`.
 - Seek's folder search journey and native captures live in `scripts/journey/seek_folders.py` and `scripts/journey/seek_shot.py`.
 - External launcher placement journeys live in `scripts/journey/look_placement.py`.
-- Native host journey output variants live in `scripts/journey/output_variants.py`.
+- Native host journey output variants live in `scripts/journey/output_variants.py`. `host.py` drives one worker; `suite.py` runs workers in parallel. Design captures and failure crops live in `captures.py`, the Files capture tour in `files_capture_tour.py`, `just frame` in `frame_tool.py` and `just break-check` in `break_check.py`.
 - Files sidebar input lives in `sidebar/input.rs`. The Files journey checks disclosure and destination feedback in `scripts/journey/files_sidebar.py` and zoom continuity in `scripts/journey/files_zoom.py`.
 
 ## Docs

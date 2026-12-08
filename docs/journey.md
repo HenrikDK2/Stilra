@@ -513,6 +513,38 @@ focus restoration, Dashboard handoff and reversal during dismissal.
 | Managed wallpaper takes precedence over stale embedded defaults, reloads local overrides and picks up a later generation. | reload |
 | Greeter shows wallpaper from legacy and fresh Home Manager account configs before the login flow. | greeter-login |
 
+## Captures and probes
+
+`just journey --captures <dir> <case...>` builds once and runs the cases on both
+renderers at their default scale. Cases listed in `SCALE_READY` in
+`scripts/journey/output_variants.py` also run at scale 1 and 2 in parallel; other
+cases print why they stay at the default scale. Each `capture(desktop_or_frame,
+name, crop=None)` call from `scripts/journey/captures.py` writes
+`<dir>/<case>/<renderer>-<scale>-<name>.png` from a real render at that scale.
+Crops are logical pixels. When the frame before the capture was checked against
+a region, a `-checked` PNG of that region sits beside it. Without `--captures`,
+`capture` returns at once and runs add no steps.
+
+`files-trash` captures Properties tabs, sidebar states, marquee, drag and empty
+Trash previews at 1.15. Its capture tour finds the Details geometry from the
+frame and captures `details-rest`, `details-header-hover`,
+`details-sidebar-drag` and `grid` at every scale; scale variants skip the checks
+measured at 1.15 and run only the tour.
+
+A failed run saves the region its last frame check examined, or the full frame
+halved to at most 1000 px wide, and names the PNG on the `FAILED` line.
+
+`just frame <ppm|png> [x y w h] [--scale N] [--find RRGGBB] [--out PATH]` writes a
+crop as PNG and prints the bounds and count of pixels with exactly that color.
+`--scale` treats the rectangle as logical pixels.
+
+`just break-check <case...> -- <patch>...` applies each patch to product code in
+turn, runs the cases on both renderers and reverts the patch, also on
+interruption. A patch passes only when a run fails with a journey assertion; a
+clean pass, panic, setup failure or edit under `scripts/` or `docs/` is reported
+instead. The final table lists each patch, verdict, wall time and assertion
+messages.
+
 ## NixOS VM
 
 | Guest coverage | Subtest |

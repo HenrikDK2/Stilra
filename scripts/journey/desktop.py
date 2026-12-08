@@ -16,6 +16,7 @@ from directory_events import DELETE, MOVED_TO, DirectoryEvents
 
 
 import apps
+import captures
 import config_reload
 import visuals
 import windows as window_cases
@@ -104,8 +105,10 @@ class Desktop:
             process.terminate()
             process.wait(timeout=10)
 
-    def until_frame(self, predicate, *, trigger=None):
+    def until_frame(self, predicate, *, trigger=None, rect=None):
         """Check the latest frame, or watch from before a new interaction."""
+        predicate = captures.watch(predicate, rect)
+
         with closing(recorded_frames(self.frames)) as events:
             if trigger is not None:
                 trigger()
@@ -118,7 +121,7 @@ class Desktop:
             return next(frame for frame in map(Frame.parse, events) if predicate(frame))
 
     def region(self, rect, predicate):
-        return self.until_frame(lambda shot: predicate(shot.crop(*rect))).crop(*rect)
+        return self.until_frame(lambda shot: predicate(shot.crop(*rect)), rect=rect).crop(*rect)
 
     def golden(self, rect, expected, tolerance=0):
         return self.region(rect, lambda crop: crop.max_difference(expected) <= tolerance)

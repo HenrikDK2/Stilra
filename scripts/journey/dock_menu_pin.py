@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from apps import application
+from captures import capture, from_physical
 from directory_events import MOVED_TO, DirectoryEvents
 from dock_drag_fixture import TERMINAL_COLORS, drag_from_files, order, panel_stopped
 from files_cases import click
@@ -31,13 +32,7 @@ def check_appimage_pin(desktop, image, position, *, sibling=False):
         return artwork(frame, TERMINAL_COLORS)
 
     def save(frame, phase):
-        path = Path("/workspace/.target")
-
-        if path.is_dir():
-            renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-            (path / f"dock-group-{renderer}-{phase}.ppm").write_bytes(
-                frame.crop(0, 90, 83, 285).ppm()
-            )
+        capture(frame, f"dock-group-{phase}", crop=from_physical((0, 90, 83, 285)))
 
     with deadline("the idle AppImage pin did not show its saved artwork"):
         before = desktop.until_frame(pinned_artwork)

@@ -114,6 +114,16 @@ journey *cases:
     esac; \
     python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
+# Crop a PPM or PNG frame and locate a color without throwaway probe scripts.
+[positional-arguments]
+frame *args:
+    @python3 scripts/journey/frame_tool.py "$@"
+
+# Apply each product-breaking patch, require a journey assertion failure, revert.
+[positional-arguments]
+break-check *args:
+    @python3 scripts/journey/break_check.py "$@"
+
 journey-list hint="":
     @python3 scripts/checks/check-journey.py --list "{{hint}}"
 

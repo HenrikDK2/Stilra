@@ -1,8 +1,8 @@
 """Verify Files rectangle selection with pointer input and visible pixels."""
 
 import re
-from pathlib import Path
 
+from captures import capture, from_physical
 from files_drag_trash import LIST_SOFT, open_path
 from files_fixture import FOLDER_RGB
 from visuals import deadline
@@ -12,10 +12,7 @@ ACCENT = (18, 102, 170)
 
 
 def capture_marquee(desktop, shot, view, bounds):
-    if Path("/workspace/.target").is_dir():
-        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-        path = Path("/workspace/.target") / f"marquee-{renderer}-{view}.ppm"
-        path.write_bytes(shot.crop(*bounds).ppm())
+    capture(shot, f"marquee-{view}", crop=from_physical(bounds))
 
 
 def inspect_marquee(desktop, listed):

@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from desktop import CASES, Desktop, logout
+import captures
 import chromium_rgba
 import config_reload
 import panel_resources
@@ -30,7 +31,18 @@ from sharing import DAEMON_WARNINGS, prepare, start_audio_video, start_buses, st
 from visuals import TIMEOUT_SCALE, first_map
 
 
-def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=False, *, shot=None):
+def run(
+    root,
+    binaries,
+    renderer,
+    cases,
+    output_size=None,
+    lavapipe=False,
+    hdr=False,
+    *,
+    shot=None,
+    scale=None,
+):
     setup = time.monotonic()
     file_chooser = "file-chooser" in cases
     uses_portal = bool(
@@ -39,7 +51,8 @@ def run(root, binaries, renderer, cases, output_size=None, lavapipe=False, hdr=F
 
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
-        scale = "1.2" if "lock" in cases else "1.15"
+        scale = scale or ("1.2" if "lock" in cases else "1.15")
+        os.environ[captures.SCALE] = scale
         env = (
             shot.environment(root, binaries, renderer, cases)
             if shot
@@ -274,8 +287,9 @@ def timeout(*_):
 
 def worker(binaries, renderer, case, *options):
     signal.signal(signal.SIGALRM, timeout)
+    scale = captures.configure(binaries, renderer, case, options)
 
-    with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home:
+    with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():
         signal.alarm(90 * TIMEOUT_SCALE)
         run(
             Path(home),
@@ -285,6 +299,7 @@ def worker(binaries, renderer, case, *options):
             output_variants.size(options),
             lavapipe="--lavapipe" in options,
             hdr="--hdr" in options,
+            scale=scale,
         )
         signal.alarm(0)
 

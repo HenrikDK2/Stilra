@@ -12,6 +12,7 @@ from contextlib import closing
 from pathlib import Path
 
 if __name__ != "__main__":
+    from captures import capture, from_physical
     from directory_events import MOVED_TO, DirectoryEvents
     from files_cases import appearance, click
     from files_fixture import APPIMAGE_RGB, fixture_appimages, fixture_png
@@ -54,10 +55,7 @@ def pulse(desktop, point, region, baseline):
 
 
 def review_frame(desktop, phase, shot):
-    if folder := desktop.env.get("WM_PROFILE"):
-        renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
-        path = Path(folder) / f"dock-launch-{renderer}-{phase}.ppm"
-        path.write_bytes(shot.crop(*DOCK_CROP).ppm())
+    capture(shot, f"dock-launch-{phase}", crop=from_physical(DOCK_CROP))
 
 
 def icon_edges(shot):
