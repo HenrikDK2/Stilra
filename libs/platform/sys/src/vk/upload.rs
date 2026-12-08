@@ -6,6 +6,7 @@ use super::texture::{
 };
 
 use super::Format;
+use super::upload_region::upload_region_valid;
 
 use std::io::{Error, Result};
 use std::ptr::null;
@@ -75,24 +76,6 @@ impl Canvas {
             )
         };
     }
-}
-
-/// Checks that `rect` is nonempty and inside a `width` x `height` texture, and that
-/// `pixels` holds the whole texture.
-fn upload_region_valid(
-    rect: Area,
-    width: u32,
-    height: u32,
-    pixels: &[u8],
-    pixel_bytes: usize,
-) -> bool {
-    rect.x >= 0
-        && rect.y >= 0
-        && rect.width != 0
-        && rect.height != 0
-        && rect.width <= width.saturating_sub(rect.x as u32)
-        && rect.height <= height.saturating_sub(rect.y as u32)
-        && pixels.len() >= width as usize * height as usize * pixel_bytes
 }
 
 /// Copy of tightly packed `rect` rows at `buffer_offset` into the same texture region.
@@ -244,6 +227,20 @@ impl Uploads<'_> {
         pixels: &[u8],
         solid_rows: &[Option<[u8; 4]>],
     ) -> Result<()> {
+        self.write_strided(id, rect, pixels, None, solid_rows)
+    }
+
+    /// Like `write`, with `pixels` rows `stride` bytes apart, such as a client
+    /// buffer mapping; `None` means tightly packed. The last row may end at its
+    /// last pixel.
+    pub fn write_strided(
+        &mut self,
+        id: u32,
+        rect: Area,
+        pixels: &[u8],
+        stride: Option<usize>,
+        solid_rows: &[Option<[u8; 4]>],
+    ) -> Result<()> {
         let canvas = &mut self.canvas;
         let texture = canvas
             .textures
@@ -252,8 +249,9 @@ impl Uploads<'_> {
         let (width, height, _) = texture.dimensions;
 
         let pixel_bytes = texture.pixel_bytes;
+        let stride = stride.unwrap_or(width as usize * pixel_bytes);
 
-        if !upload_region_valid(rect, width, height, pixels, pixel_bytes) {
+        if !upload_region_valid(rect, (width, height), pixels, stride, pixel_bytes) {
             return Err(Error::other("invalid texture upload region"));
         }
 
@@ -266,10 +264,10 @@ impl Uploads<'_> {
             .uploads
             .reserve(&canvas.target.graphics, size, pixel_bytes)?;
 
-        let start = (rect.y as usize * width as usize + rect.x as usize) * pixel_bytes;
+        let start = rect.y as usize * stride + rect.x as usize * pixel_bytes;
 
         for (row_index, source_row) in pixels[start..]
-            .chunks(width as usize * pixel_bytes)
+            .chunks(stride)
             .take(rect.height as usize)
             .enumerate()
         {

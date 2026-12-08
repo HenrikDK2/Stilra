@@ -18,6 +18,7 @@ pub use output_stage::Light;
 mod staging;
 mod texture;
 mod upload;
+mod upload_region;
 pub use upload::Uploads;
 mod submission;
 pub use blur::{BlurSpec, Blurred, Layer, LayerImage};
