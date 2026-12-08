@@ -44,10 +44,14 @@ while os.read(0, 64):
     ]
 
     def tile(frame):
+        # The 48-pixel tile is centred on the output; crop it with a margin.
+        return frame.crop(frame.width // 2 - 30, frame.height // 2 - 30, 61, 61)
+
+    def corner(frame):
         return frame.crop(frame.width - 76, frame.height - 132, 61, 61)
 
-    def muted_pixels(frame):
-        data = tile(frame).data
+    def muted_pixels(frame, area=tile):
+        data = area(frame).data
         return sum(
             r > 190 and g < 140 and b < 130 for r, g, b in zip(data[::3], data[1::3], data[2::3])
         )
@@ -76,8 +80,9 @@ while os.read(0, 64):
                 assert next(files.names(timeout=2)) == proof.name.encode()
                 assert proof.read_text() == "still typing\n"
                 frame = desktop.until_frame(lambda frame: muted_pixels(frame) > 25)
+                assert muted_pixels(frame, corner) == 0, "microphone tile left the output centre"
                 desktop.pointer(
-                    f"move {frame.width - 44} {frame.height - 101}",
+                    f"move {frame.width // 2} {frame.height // 2}",
                     "button left down",
                     "button left up",
                     "move 400 400",

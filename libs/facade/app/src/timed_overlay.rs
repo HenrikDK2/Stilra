@@ -51,7 +51,7 @@ pub struct TimedOverlay<'a> {
     name: &'a str,
     duration: Duration,
     margin: i32,
-    corner_glyph: bool,
+    centered_glyph: bool,
 }
 
 impl<'a> TimedOverlay<'a> {
@@ -65,7 +65,7 @@ impl<'a> TimedOverlay<'a> {
             name,
             duration,
             margin: 64,
-            corner_glyph: false,
+            centered_glyph: false,
         }
     }
 
@@ -74,9 +74,9 @@ impl<'a> TimedOverlay<'a> {
         self
     }
 
-    /// Use a 48-pixel frosted glyph tile above the bottom-right corner.
-    pub fn corner_glyph(mut self) -> Self {
-        self.corner_glyph = true;
+    /// Use a 48-pixel frosted glyph tile centred on the output.
+    pub fn centered_glyph(mut self) -> Self {
+        self.centered_glyph = true;
         self
     }
 
@@ -89,7 +89,7 @@ impl<'a> TimedOverlay<'a> {
             let state;
             let reading = RefCell::new(&mut reading);
             let session = self.open()?;
-            state = RefCell::new(Popup::new(self.duration, self.corner_glyph));
+            state = RefCell::new(Popup::new(self.duration, self.centered_glyph));
             run_commands(
                 session,
                 first,
@@ -105,16 +105,16 @@ impl<'a> TimedOverlay<'a> {
     }
 
     fn open<'s>(&self) -> Result<OverlaySession<'s>> {
-        let ((width, height), anchor, right) = if self.corner_glyph {
-            ((48, 48), Anchor::Bottom | Anchor::Right, 16)
+        let ((width, height), anchor, bottom) = if self.centered_glyph {
+            ((48, 48), Anchor::empty(), 0)
         } else {
-            (IndicatorCard::SIZE, Anchor::Bottom, 0)
+            (IndicatorCard::SIZE, Anchor::Bottom, self.margin)
         };
         let role = LayerSurface::builder(Layer::Overlay)
             .namespace(self.name)
             .anchor(anchor)
             .size(Size::new(width, height))
-            .margin(0, right, self.margin, 0)
+            .margin(0, 0, bottom, 0)
             .exclusive_zone(-1)
             .input_passthrough();
 
@@ -147,7 +147,7 @@ struct Popup<R> {
 }
 
 impl<R: Card> Popup<R> {
-    fn new(duration: Duration, corner_glyph: bool) -> Self {
+    fn new(duration: Duration, centered_glyph: bool) -> Self {
         let look = Look::load();
         let fade = Duration::from_millis(220) / stilra_os::time::scale();
 
@@ -157,7 +157,7 @@ impl<R: Card> Popup<R> {
             text: Text::from_look(&look),
             look,
             dirty: false,
-            fade_ns: if corner_glyph {
+            fade_ns: if centered_glyph {
                 fade.as_nanos() as u64
             } else {
                 0

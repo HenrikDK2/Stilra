@@ -49,7 +49,7 @@ impl TimedOverlay<'_> {
         let mut session = self.open()?;
         state = RefCell::new(AudioIndicator {
             name: self.name,
-            popup: Popup::new(self.duration, self.corner_glyph),
+            popup: Popup::new(self.duration, self.centered_glyph),
             apply,
             audio: None,
             waiting: Vec::new(),

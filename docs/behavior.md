@@ -482,7 +482,7 @@ The optional `osd` component shows a bottom-center indicator for volume, brightn
 
 To rebind Super+M, set `Super+M = none` and assign `spawn osd mic-mute` to the desired combo under `keybinds`. Super+M uses Super even when `--mod alt` is set.
 
-Super+M and XF86AudioMicMute toggle the current default Pulse source. After the server confirms the source state, a small frosted tile above the bottom-right corner shows a red slashed microphone when muted and a neutral microphone when live. The tile passes pointer input through, keeps keyboard focus in the current app, and fades out within 1.5 s.
+Super+M and XF86AudioMicMute toggle the current default Pulse source. After the server confirms the source state, a small frosted tile centred on the output shows a red slashed microphone when muted and a neutral microphone when live. The tile passes pointer input through, keeps keyboard focus in the current app, and fades out within 1.5 s.
 
 `osd power` opens the power menu with Lock, Log out, Suspend, Restart and Power off. Lock starts `lock` or calls logind, Log out sends SIGTERM to wm, and the other actions call logind. Log out, Restart and Power off ask for confirmation. Escape backs out of confirmation or closes the menu. Clicking outside dismisses it.
 
