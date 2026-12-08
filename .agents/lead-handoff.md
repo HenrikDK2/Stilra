@@ -21,7 +21,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Tray: two columns when tray items + status indicators exceed five (owner, 96f80b4).
 - Plan requests: plan mode, two passes (draft + depth/edge cases), wait for owner confirmation (owner, 2026-12-08; lead.md#owner).
 - Subagents never run on the lead model: `model: sonnet` (owner, 2026-12-08).
-- B-HDR default: untagged SDR decodes gamma 2.2, keep 203-nit white, sRGB-piecewise configurable. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
+- B-HDR: SDR content in HDR must match SDR mode 1:1 (owner: "not broken like Windows"); reference-white auto (config > EDID FALL 203-400 > 300); fix MaxCLL/MaxFALL; browsers keep protocol sRGB tag. Gamma 2.2 is already the default. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
 
 ## Owner requests (2026-12-08, planning)
 - Bugs: HDR too dark, no archive icons, trash needs polkit, Files footer right inset, video thumbnails, wm crash (SIGKILL 23:03:57, owner says crashed). Plus profile findings. Draft plan `.agents/plan-2026-12-08.md` (1161580); two-pass plan pending owner approval, then replaces the draft.
