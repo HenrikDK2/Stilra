@@ -3,6 +3,7 @@ use super::{
     CLIENTS, COMPONENTS, CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS,
     procfs::{self, Stat, Tag},
 };
+
 use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::sync::atomic::Ordering::Relaxed;

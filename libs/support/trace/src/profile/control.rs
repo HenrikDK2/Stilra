@@ -208,6 +208,7 @@ fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
         .map_err(|error| io::Error::other(format!("{}: {error}", path.display())))?;
 
     let wakeups = directory.join(format!("{component}-{}.wakeups.json", std::process::id()));
+
     AtomicWrite::private(&wakeups)
         .write_with(|file| {
             let mut out = BufWriter::new(file);

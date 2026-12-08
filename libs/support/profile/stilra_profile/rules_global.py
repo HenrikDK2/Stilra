@@ -201,7 +201,10 @@ def process_cpu(context, data, episodes):
             1,
             0,
             f"{name} ({pid}) used {percent:.0f}% of a core; split: {split}",
-            {"core_percent": round(percent, 1), "seconds": round((last[pid, name][0] - first[pid, name][0]) / 1e9, 1)},
+            {
+                "core_percent": round(percent, 1),
+                "seconds": round((last[pid, name][0] - first[pid, name][0]) / 1e9, 1),
+            },
             {"process": name, "pid": pid},
             [],
         )

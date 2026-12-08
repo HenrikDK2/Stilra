@@ -4,6 +4,7 @@ use std::{
     collections::BTreeMap,
     io::{self, Write},
 };
+
 use stilra_trace::profile::resources;
 use stilra_trace::profile::{self, Snapshot, json_string};
 use wayland_server::Resource;
