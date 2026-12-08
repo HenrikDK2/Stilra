@@ -234,6 +234,7 @@ scripts/journey/shot.py
 scripts/journey/shot_surfaces.py
 scripts/journey/session_env.py
 scripts/journey/shell_cases.py
+scripts/journey/microphone_case.py
 scripts/journey/visuals.py
 scripts/journey/vpn_prompt.py
 scripts/journey/window_focus.py

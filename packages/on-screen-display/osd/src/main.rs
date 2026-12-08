@@ -22,7 +22,7 @@ fn main() {
 
             if command == Command::MicMute {
                 return TimedOverlay::standard("osd-microphone")
-                    .corner_glyph()
+                    .centered_glyph()
                     .run_with_audio(
                         command,
                         |command| match command {
