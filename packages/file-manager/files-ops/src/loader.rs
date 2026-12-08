@@ -83,7 +83,10 @@ pub struct PathQuery {
 }
 
 pub enum Task {
-    FileAction { path: PathBuf, archive_only: bool },
+    FileAction {
+        path: PathBuf,
+        archive_only: bool,
+    },
     Archiver(String),
     BookmarkEdit(Box<dyn FnOnce() -> BookmarkResult + Send>),
     Applications(PathBuf, ApplicationIntent, Option<String>),
@@ -93,6 +96,8 @@ pub enum Task {
     FileSymbols,
     TileSymbols,
     List(PathBuf),
+    /// Lists with metadata and folder sizes, for a size-sorted view that must not reorder.
+    ListSized(PathBuf, listing::Sizing),
     RememberFolder(PathBuf),
     ExpandPath(PathBuf, PathQuery),
     Complete(PathBuf, PathQuery),
@@ -179,6 +184,12 @@ impl Task {
                 let id = watch.add(&path).ok();
                 profile.measure("service:files-enumerate", || {
                     Loaded::Listed(listing::list(&path), id)
+                })
+            }
+            Self::ListSized(path, sizing) => {
+                let id = watch.add(&path).ok();
+                profile.measure("service:files-enumerate", || {
+                    Loaded::Listed(listing::list_sized(&path, sizing), id)
                 })
             }
             Self::RememberFolder(path) => {

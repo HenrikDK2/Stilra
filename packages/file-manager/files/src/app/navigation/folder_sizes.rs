@@ -145,7 +145,15 @@ impl App {
         }
 
         let blank = self.list.entries.size(scan.id).is_none();
-        let movement = self.list.entries.set_directory_size(scan.id, bytes);
+
+        let movement = if self.navigation.size_settled {
+            self.list
+                .entries
+                .set_directory_size_in_place(scan.id, bytes);
+            None
+        } else {
+            self.list.entries.set_directory_size(scan.id, bytes)
+        };
 
         if bytes.is_none() {
             return;

@@ -7,6 +7,10 @@ use std::{
 
 use files_core::{Entries, Kind};
 
+mod sized;
+
+pub use sized::{Sizing, list_sized};
+
 pub fn list(path: &Path) -> io::Result<Entries> {
     let mut entries = Entries::default();
 
