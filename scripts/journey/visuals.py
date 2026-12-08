@@ -245,7 +245,7 @@ def wallpaper(desktop):
         ppm(first, 1, 4, [BLUE, RED, RED, BLUE])
         ppm(folder / "02.ppm", 1, 4, [RED, BLUE, BLUE, RED])
         settings = (
-            f"path = {folder}\nmode = fill\ninterval = {1400 * TEST_TIME_SCALE}ms\n"
+            f"path = {folder}\nmode = fill\ninterval = {700 * TEST_TIME_SCALE}ms\n"
             "order = sorted\ntransition = slide\nduration = 300ms"
         )
 

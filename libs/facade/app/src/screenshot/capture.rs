@@ -45,7 +45,8 @@ impl Editor {
 
         self.controls.options = OptionsMenu::Closed;
         self.focus = None;
-        let delay = u64::from(self.controls.delay) * 1_000_000_000;
+        let delay =
+            u64::from(self.controls.delay) * 1_000_000_000 / u64::from(stilra_os::time::scale());
 
         if delay != 0 || self.controls.pointer {
             self.displays.hide();

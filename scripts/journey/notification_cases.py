@@ -89,6 +89,8 @@ def playback(desktop, bus):
                 "--format=s16le",
                 "--rate=16000",
                 "--channels=1",
+                # The default 2 s capture buffer would delay every read below by 2 s.
+                "--latency-msec=20",
             ],
             desktop.env,
         )
@@ -102,7 +104,8 @@ def playback(desktop, bus):
         sound = {"sound-file": ("s", str(destination))}
         call(bus, HISTORY, "SetDnd", "b", (True,))
         missed = notify(bus, "Suppressed sound", "Do Not Disturb", hints=sound)
-        assert recording.stdout.read(4096) == bytes(4096)
+        # 256 ms of silence; an eligible sound reaches the sink within one 128 ms read.
+        assert recording.stdout.read(8192) == bytes(8192)
         call(bus, HISTORY, "SetDnd", "b", (False,))
         assert recording.stdout.read(4096) == bytes(4096)
         call(bus, HISTORY, "Dismiss", "u", (missed,))
@@ -194,7 +197,7 @@ def exercise(desktop):
             *TOAST
         )
         started = time.monotonic_ns()
-        identifier = notify(bus, "Ordinary message", "Retained body after expiry", timeout=2500)
+        identifier = notify(bus, "Ordinary message", "Retained body after expiry", timeout=1000)
 
         with deadline("ordinary notification did not map"):
             first_map(desktop, LAYER, started)

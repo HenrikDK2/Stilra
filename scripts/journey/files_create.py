@@ -52,7 +52,15 @@ def create_file(desktop, folder, listed, trace):
 
     with DirectoryEvents(scratch, CREATE) as events:
         desktop.key("Return")
-        names = list(events.names(timeout=5))
+        # Stop at the created name; draining the iterator would wait out the whole timeout.
+        names = []
+
+        for name in events.names(timeout=5):
+            names.append(name)
+
+            if name == b"notes.txt":
+                break
+
         assert b"notes.txt" in names, names
 
     trace(b"files-op-done kind=new-file status=ok")

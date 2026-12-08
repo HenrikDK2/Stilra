@@ -14,7 +14,8 @@ from visuals import config_edit, deadline
 
 @contextmanager
 def screenshot_process(desktop, *, files=True, animations=True):
-    env = desktop.env | {"WM_FILES_TRACE": "1"}
+    # Time scale 8 runs the chosen 3 s capture delay in 375 ms.
+    env = desktop.env | {"WM_FILES_TRACE": "1", "WM_TEST_TIME_SCALE": "8"}
     env["WM_TEST_ANIMATIONS"] = "on" if animations else "off"
     binary = shutil.which("screenshot", path=env["PATH"])
     assert binary is not None
