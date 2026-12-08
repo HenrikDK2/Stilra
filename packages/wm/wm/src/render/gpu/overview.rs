@@ -83,7 +83,8 @@ pub(super) fn prepare(
     };
 
     let mut layer = uploads.layer(area(bounds))?;
-    scene::paint_region(state, &mut layer, backdrops, bounds)?;
+    // The blur samples the whole layer, so draw all of it, not only the damage.
+    scene::paint_whole(state, &mut layer, backdrops, bounds)?;
 
     if let Some((image, weight)) = &outgoing {
         layer.layer_image(image, area(bounds), *weight)?;

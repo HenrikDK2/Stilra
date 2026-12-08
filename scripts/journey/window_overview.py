@@ -5,7 +5,16 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from drag_cadence import held_drag, pointer_input
-from overview_cards import FOCUS, card, color_distance, contrast, miniature, selected
+from overview_cards import (
+    FOCUS,
+    card,
+    color_distance,
+    contrast,
+    miniature,
+    selected,
+    stable_backdrop,
+    sweep_cards,
+)
 from visuals import BLUE, config_edit, deadline, focused_bounds, outline, replace_wallpaper
 from window_tiling import FOOT, FOOT_MAP, client
 
@@ -325,12 +334,21 @@ def workspace_overview(desktop):
                 send("button left up")
 
             with deadline("released outside a card unexpectedly switched workspace"):
-                desktop.until_frame(
+                settled = desktop.until_frame(
                     lambda frame: (
                         selected(frame, 0)
                         and color_distance(frame.pixel(*edge), frame.pixel(*neighbor)) <= 2
                     ),
                     trigger=release_outside,
+                )
+
+            desktop.step("sweep the pointer across cards without flickering the backdrop")
+            swept = sweep_cards(desktop, send, edge, neighbor)
+            backdrop = stable_backdrop(settled)
+
+            for index, frame in enumerate(swept):
+                assert stable_backdrop(frame) == backdrop, (
+                    f"backdrop changed on sweep frame {index}"
                 )
 
             def click():

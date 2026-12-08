@@ -64,14 +64,33 @@ pub(super) fn paint_region(
     backdrops: &Backdrops,
     region: Rect,
 ) -> Result<()> {
+    let damage = state.dirty.iter().map(|damage| damage.clip(region));
+    paint_rects(state, frame, backdrops, damage)
+}
+
+/// Paints every pixel of `region`, ignoring damage: offscreen layers start
+/// undefined, so a layer that is sampled whole (blur) must be drawn whole.
+pub(super) fn paint_whole(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    region: Rect,
+) -> Result<()> {
+    paint_rects(state, frame, backdrops, std::iter::once(region))
+}
+
+fn paint_rects(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    damages: impl Iterator<Item = Rect>,
+) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
     let preview = state.tile_preview_bounds();
     let split = preview.is_some();
 
-    for damage in state.dirty.iter() {
-        let damage = damage.clip(region);
-
+    for damage in damages {
         if !visible(damage) {
             continue;
         }
