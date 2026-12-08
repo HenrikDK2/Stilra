@@ -24,7 +24,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 | Phase2 | session_018eWcZ9aheR3bhDCrMwDptJ | claude/phase2-focus-indicator | focus indicators | 1f48ae8 merged; archive after review |
 | I3 | session_018eWcZ7yotxrbpWAcZ7UNwA | claude/speed-i3-tests | journey reliability | 80faa6c merged; told: fix files-viewer, panel-dock, panel-dashboard journeys |
 | K | session_018eWcZ7AiDBMFbzJ3rftTCG | claude/bug-k-kdialog | bisect windows journey "kdialog never mapped" | started 22:19 |
-| B1 | (dispatching) | claude/plan-b-quiet-run | plan item B | new |
+| B1 | session_018eWcZ7auz4vQ2RKKXvMdbh | claude/plan-b-quiet-run | plan item B | new |
 
 ## Queued
 - After A2: render/gpu damage-scissor overdraw fix (wallpaper redrawn under moved window, 28 ms/frame lavapipe; scene.rs culls only via visibility::top_cover); P3 hot-path instrumentation; plan item E.
