@@ -59,7 +59,7 @@ def refusal():
             return f"`{state}` names no commit; record the pushed handoff SHA."
 
         if sha != git("rev-parse", "HEAD") or sha != upstream:
-            return "Handoff SHA must equal HEAD and its pushed upstream: commit, push, update handoff."
+            return "Handoff SHA must equal HEAD and its pushed upstream; push and update it."
 
         if git("status", "--porcelain", "--untracked-files=no"):
             return "Tracked changes are uncommitted; commit or revert them before handing off."
