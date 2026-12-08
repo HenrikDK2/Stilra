@@ -43,7 +43,7 @@ RENDERERS = ("software", "vulkan")
 SETTLE_SECONDS = 0.25
 
 
-def measure(root, binaries, renderer, size, watchers, slideshow):
+def measure(root, binaries, renderer, size, watchers, slideshow, screenshot=True):
     with ExitStack() as stack:
         # An exact-wallpaper case makes the environment write wallpapers/blue.ppm.
         env = environment(root, binaries, renderer, cases=("launcher",))
@@ -177,7 +177,9 @@ def measure(root, binaries, renderer, size, watchers, slideshow):
         desktop.key("Super+n")
         rows.append(capture("panel-popup"))
         desktop.key("Escape")
-        rows.extend(screenshot_rows(stack, desktop, host.child, capture, size))
+
+        if screenshot:
+            rows.extend(screenshot_rows(stack, desktop, host.child, capture, size))
 
         for index in range(4):
             app_id = f"ram-foot-{index}"
@@ -265,6 +267,9 @@ def main():
         "--redraws", action="store_true", help="time greeter input after caret idle"
     )
     parser.add_argument("--photo", action="store_true", help="load a private greeter wallpaper")
+    parser.add_argument(
+        "--skip-screenshot", action="store_true", help="omit the screenshot editor phases"
+    )
     args = parser.parse_args()
 
     if (args.pixels or args.redraws or args.photo) and not args.greeter_only:
@@ -326,7 +331,9 @@ def main():
                 if args.greeter_only:
                     rows, peaks = measure_greeter(*inputs, args.pixels, args.redraws, args.photo)
                 else:
-                    rows, peaks = measure(*inputs, args.watchers, args.slideshow)
+                    rows, peaks = measure(
+                        *inputs, args.watchers, args.slideshow, not args.skip_screenshot
+                    )
 
             result = dict(
                 **scenario,

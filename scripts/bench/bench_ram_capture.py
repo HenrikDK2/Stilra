@@ -13,8 +13,12 @@ def screenshot_rows(stack, desktop, child, capture, size):
     shot = capture("screenshot", screenshot_map_ns=time.monotonic_ns() - start)
     pid = next(row["pid"] for row in shot["settled"] if row["name"] == "screenshot")
     width, height = map(int, size.split("x"))
-    desktop.pointer(f"move {width // 2} {height // 2}")
-    desktop.key("Tab", "Tab", "Tab", "Return", "Return")
+    # Select the whole output with the rail's output button: bottom-centred,
+    # reference x 550 / y 492 on a 960 x 540 rail at the session's 1.15 scale
+    # (same projection as the journey's rail_point).
+    x = round(width / 2 + (550 - 480) * 1.15)
+    y = round(height + (492 - 540) * 1.15)
+    desktop.pointer(f"move {x} {y}", "button left down", "button left up")
     paste = child(
         stack,
         [
