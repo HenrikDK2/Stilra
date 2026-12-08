@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_share">
   <copyright>
-    Private protocol of wm. Spec: docs/behavior.md "Screen sharing";
-    See Screen sharing in docs/behavior.md.
+    Private protocol of wm. Spec: docs/behavior/behavior-capture.md "Screen sharing";
+    See Screen sharing in docs/behavior/behavior-capture.md.
   </copyright>
 
   <interface name="wm_share_v1" version="4">

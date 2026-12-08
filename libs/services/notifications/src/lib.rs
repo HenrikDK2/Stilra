@@ -10,7 +10,7 @@ mod sound;
 pub use client::Client;
 pub use image::Image;
 pub use notifications::{Action, NAME, Notification, Notifications};
-pub use server::Server;
+pub use server::{Claim, Server};
 pub use sound::Sound;
 use std::ops::Range;
 

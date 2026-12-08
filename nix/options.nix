@@ -56,7 +56,7 @@ in {
             scale = optional (types.either types.number types.str) "Output scale.";
             position = optional (types.either types.str (types.listOf types.int)) "Logical X,Y position.";
             mode = text "Mode in WxH[@Hz] format.";
-            hdr = optional types.bool "Enable HDR on this output.";
+            hdr = optional types.bool "Force HDR on or off for this output; unset enables HDR automatically when the display reports it.";
             vrr = optional (enum [ "off" "on" "auto" ]) "Variable refresh rate policy.";
             transform = optional (enum [
               "normal" "90" "180" "270" "flipped" "flipped-90" "flipped-180" "flipped-270"

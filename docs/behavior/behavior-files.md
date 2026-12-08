@@ -1,6 +1,5 @@
 # Files
 
-See [worker lanes](../decisions/0005-files-worker-lanes.md).
 
 ## Launch and picker
 - `Mod+E`, dock or `files [--config FILE] [path]`. Use `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later invocations to the owner; exit after last window. Without D-Bus, run independently.

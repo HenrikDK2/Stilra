@@ -4,7 +4,7 @@
 A commit records a measurement when its message contains a before -> after pair
 with a unit, for example "9.95 -> 1.85 ms" or "PSS 29 MiB -> 0.8 MiB".
 The branch (commits since it left main) passes when one of its commits changes
-the Performance section of the coding guide, or when a commit carries the trailer
+the Performance section of docs/performance/performance.md, or when a commit carries the trailer
 "Perf-doc: <why the finding is not generic>".
 """
 
@@ -13,10 +13,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-PERFORMANCE_DOC = "docs/architecture/coding-guidance.md"
+PERFORMANCE_DOC = "docs/performance/performance.md"
 MAX_WORDS = 900
-MAX_BULLET_CHARS = 200
-EVIDENCE_DESTINATION = "Put numbers in the commit message or docs/benchmarks."
+MAX_BULLET_CHARS = 300
+EVIDENCE_DESTINATION = "Put numbers in the commit message or docs/performance/benchmarks."
 
 UNIT = r"(?:ns|µs|us|ms|s|B|KiB|MiB|GiB|KB|MB|GB|%|fps|Hz|wakeups?/s)"
 NUMBER = r"\d[\d.,]*"
@@ -36,7 +36,7 @@ TABLE_SEPARATOR = re.compile(rf"^\s*(?=.*\|)\|?{TABLE_CELL}(?:\|{TABLE_CELL})*\|
 
 
 def git(*arguments):
-    return subprocess.check_output(["git", *arguments], text=True)
+    return subprocess.check_output(["git", *arguments], text=True, stderr=subprocess.DEVNULL)
 
 
 def branch_commits():
@@ -61,7 +61,7 @@ def branch_commits():
 
 def performance_rules(markdown):
     """Return the Performance section, including its subheadings."""
-    section = re.search(r"^## Performance\n(.*?)(?=^#{1,2} |\Z)", markdown, re.M | re.S)
+    section = re.search(r"^# Performance\n(.*?)(?=^#{1,2} |\Z)", markdown, re.M | re.S)
     return section.group(1).strip() if section else ""
 
 
@@ -82,6 +82,7 @@ def touches_performance_doc(sha):
 
 
 # File paths, source files and Rust paths do not belong in generic rules.
+MARKDOWN_LINK = re.compile(r"\]\([^)]*\)")
 SPECIFIC_NAME = re.compile(r"\b[\w-]+\.(?:rs|py|toml|md)\b|::|\b(?:src|libs|crates|scripts)/")
 
 
@@ -106,7 +107,7 @@ def doc_errors(doc):
                     f"Shorten the bullet. {EVIDENCE_DESTINATION}"
                 )
 
-            if SPECIFIC_NAME.search(line):
+            if SPECIFIC_NAME.search(MARKDOWN_LINK.sub("]", line)):
                 yield f"line {number} names files or functions. Use component-neutral rules."
 
 

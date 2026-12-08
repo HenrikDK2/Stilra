@@ -1,6 +1,6 @@
 # Stilra
 
-- Run `nix develop -c just start`; verify role, branch, base SHA. Prefix repo commands with `nix develop -c`.
+- Run `scripts/dev/dev just start`; verify role, branch, base SHA. Prefix repo commands with `scripts/dev/dev` (cached dev env, ~0.05 s; `nix develop -c` stays valid but costs ~3 s per call). See [dev shell](docs/workflow/dev-shell.md).
 - Read assigned [worker](docs/workflow/worker.md) or [lead](docs/workflow/lead.md) role once. One bounded task/session; [route context](docs/workflow/task-routing.md) on demand.
 - Finish and verify active work; queue new requests. Apply corrections and answer status without abandoning it. Switch only on explicit pause, cancellation or reprioritization.
 - Respect ownership; isolate tests. Never touch live desktop, other worktrees or processes you did not start. Only owner pushes/live-tests; only lead integrates.

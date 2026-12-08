@@ -90,7 +90,7 @@ let
   portal = component {
     pname = "wm-portal";
     crates = [ "wm-portal" ];
-    # Portal registration (packages/wm/wm-portal/data, docs/behavior.md Screen sharing).
+    # Portal registration (packages/wm/wm-portal/data, docs/behavior/behavior-capture.md Screen sharing).
     postInstall = ''
       install -Dm644 packages/wm/wm-portal/data/wm.portal -t $out/share/xdg-desktop-portal/portals
       install -Dm644 packages/wm/wm-portal/data/wm-portals.conf -t $out/share/xdg-desktop-portal

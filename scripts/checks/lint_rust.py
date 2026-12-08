@@ -20,13 +20,12 @@ GLOBAL_NAMES = {
 
 
 def changed_files():
+    """Return files changed since main; without a main ref (cloud clones), since HEAD."""
     base = subprocess.run(["git", "merge-base", "main", "HEAD"], capture_output=True, text=True)
-
-    if base.returncode:
-        return None
+    revision = base.stdout.strip() if not base.returncode else "HEAD"
 
     tracked = subprocess.check_output(
-        ["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base.stdout.strip()]
+        ["git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", revision]
     )
     untracked = subprocess.check_output(["git", "ls-files", "-z", "-o", "--exclude-standard"])
 

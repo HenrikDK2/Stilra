@@ -1,6 +1,7 @@
 //! Portal capture sources (`wm_share_source_v1`): what a stream shows and where it lands.
 //!
-//! Behavior: `docs/behavior.md` `## Screen sharing`. Coordinates from the portal are
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`.
+//! Coordinates from the portal are
 //! logical pixels local to the named output. Resolved areas use canvas pixels.
 
 use crate::state::Output;
