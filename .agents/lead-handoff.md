@@ -37,10 +37,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - R2 session_018eWcZ8HGNbrJqWQQd79bx1 → claude/perf-r2-damage
 - R3 session_018eWcZ72821eXRhGBxFGfdu → claude/perf-r3-pacing
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry
+- K1 session_018eWcZ8D4sHoWbN8uikbEod → claude/fix-k1-rttime-crash (base c8122f8; crash = RLIMIT_RTTIME SIGKILL of RT main thread, soft==hard 200 ms, trigger likely sync profile dump; plan § K1)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- K1 crash worker: blocked on owner running `scripts/dev/stilra-crash-report` (c794681) and uploading the tarball; `-b -1` logs were the wrong boot (crash is in the current boot).
 - Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
 
 ## Known failures
@@ -49,5 +49,5 @@ First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 
 
 ## Next actions
 1. Watchdog every 10 min; review/merge workers as they finish (R1 before R2). main = ca61169.
-2. Owner: run scripts/dev/stilra-crash-report, upload tarball (unblocks K1).
+2. Owner workaround until K1 merges: avoid manual profile captures (dump can exceed the RT limit).
 3. After merges: owner test build, HDR A/B, reprofile, before/after table (covers A2 gaps).
