@@ -33,6 +33,7 @@ from bench_ram_services import (
 )
 from desktop import Desktop
 from files_fixture import fixture_png
+from input_devices import Fake
 from session_env import environment
 from sharing import prepare, start_frontend
 
@@ -60,16 +61,21 @@ def measure(root, binaries, renderer, size, watchers, slideshow):
         if watchers:
             env["WM_BENCH_WATCHERS"] = "1"
 
+        # The wallpaper reads the whole directory: the generated desktop.ppm,
+        # plus blue.ppm renamed to next.ppm as the slideshow's second image.
         wallpaper = root / "wallpapers"
+        config = root / "config/stilra/config"
+        settings = config.read_text().replace(
+            f"path = {wallpaper / 'blue.ppm'}", f"path = {wallpaper}"
+        )
 
         if slideshow:
-            config = root / "config/stilra/config"
-            config.write_text(
-                config.read_text().replace("interval = 1h", "interval = 1h\n order = sorted")
-            )
+            settings = settings.replace("interval = 1h", "interval = 1h\n order = sorted")
             (wallpaper / "blue.ppm").rename(wallpaper / "next.ppm")
         else:
             (wallpaper / "blue.ppm").unlink()
+
+        config.write_text(settings)
 
         wallpaper_image(binaries / "wm-bench", wallpaper, size)
         prepare(root, env)
@@ -212,7 +218,7 @@ def measure(root, binaries, renderer, size, watchers, slideshow):
 
         logs.begin("log out")
 
-        with closing(host.Fake(root / "keyboard")) as keyboard:
+        with closing(Fake(root / "keyboard")) as keyboard:
             keyboard.send(
                 2_000_000, (1, 125, 1), (1, 42, 1), (1, 18, 1), (1, 18, 0), (1, 42, 0), (1, 125, 0)
             )
