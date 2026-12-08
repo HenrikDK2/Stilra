@@ -88,10 +88,9 @@ def assert_headings_left(frame, divider, spans):
     heading = column_spans(frame, divider, frame.width, 64)[-3:]
     assert len(heading) == 3, heading
     size, date, kind = spans
-    # Size starts one column gap past the Name divider and leaves room before the
-    # right edge its cells share; a right-aligned heading would end on that edge.
+    # Size starts one column gap past the Name divider, like its cells.
     assert 20 <= heading[0][0] - divider <= 36, (heading, divider)
-    assert size[1] - heading[0][1] >= 20, (heading, spans)
+    assert abs(heading[0][0] - size[0]) <= 2, (heading, spans)
     assert abs(heading[1][0] - date[0]) <= 2, (heading, spans)
     assert abs(heading[2][0] - kind[0]) <= 2, (heading, spans)
 
@@ -99,7 +98,7 @@ def assert_headings_left(frame, divider, spans):
 
 
 def inspect_details_columns(desktop):
-    desktop.step("see complete Modified dates and right-aligned sizes in Details")
+    desktop.step("see complete Modified dates and left-aligned sizes in Details")
     frame = desktop.until_frame(
         lambda frame: row_pitch(frame) == 48 and frame.pixel(600, 242) != RULE
     )
@@ -134,12 +133,12 @@ def inspect_details_columns(desktop):
     }
     assert dates[0] != dates[1]
     assert min(date[0] - size[1] - 1, kind[0] - max(date[1], lower[1][1]) - 1) >= 27
-    assert size[1] == lower[0][1]
+    assert size[0] == lower[0][0], (upper, lower)
 
     desktop.step("see the sidebar outline and left-aligned headings")
     assert_sidebar_outline(details, left - 1, rule_y)
-    divider = stroke_groups(details, RULE, left, 77)[0][0]
-    heading = assert_headings_left(details, divider, upper)
+    dividers = stroke_groups(details, RULE, left, 77)
+    heading = assert_headings_left(details, dividers[0][0], upper)
     assert heading[1] - heading[0] <= 32, heading
 
     desktop.step("show and hide a file with Ctrl+H")
@@ -201,13 +200,13 @@ def inspect_details_columns(desktop):
             )
 
     desktop.step("click Size and see its sort marker at the column end")
-    size_marker = (size[1] - 18, 65, 24, 28)
+    size_marker = (dividers[1][0] - 22, 65, 24, 28)
 
     for descending in (False, True):
         with deadline(f"Size sort chevron did not settle, descending={descending}"):
             desktop.until_frame(
                 lambda frame: chevron(frame, size_marker, descending),
-                trigger=lambda: click(desktop, size[1] - 12, 77),
+                trigger=lambda: click(desktop, size[0] + 8, 77),
             )
 
 
@@ -266,7 +265,7 @@ def resize_details(desktop, env, config, file_window):
             columns = metadata(frame)
 
             if len(columns) == 3:
-                return (columns[0][1], columns[1][0], columns[2][0], type_end(frame))
+                return (columns[0][0], columns[1][0], columns[2][0], type_end(frame))
 
             return ()
 
@@ -275,11 +274,16 @@ def resize_details(desktop, env, config, file_window):
             trace(b"files-details-cursor " + shape)
 
         for index in range(4):
+            # A frame without hover feedback shows every resting divider.
+            frame = desktop.until_frame(
+                lambda frame: len(stroke_groups(frame, RULE, left, heading_y)) == 4
+            )
             widths = signature(frame)
-            edges = (left + (right - left) * 2 // 5, widths[0], widths[2] - 32, widths[3] + 3)
-            x = edges[index] + 4
+            strokes = stroke_groups(frame, RULE, left, heading_y)
+            x = strokes[index][0]
             delta = -18 if index == 0 else 18
-            first_moved = (0, 0, 2, 3)[index]
+            # Size cells sit at their column's left edge, so only the Name divider moves them.
+            first_moved = (0, 1, 2, 3)[index]
             expected = tuple(
                 value + (delta if field >= first_moved else 0) for field, value in enumerate(widths)
             )
@@ -304,7 +308,10 @@ def resize_details(desktop, env, config, file_window):
                     trace(b"files-details-cursor Default")
                     move_and_check_cursor(left + 30, 77, b"Pointer")
             except AssertionError as error:
-                error.add_note(f"x={x}, original={widths}, expected={expected}, frames={samples}")
+                error.add_note(
+                    f"strokes={strokes}, x={x}, original={widths}, "
+                    f"expected={expected}, frames={samples}"
+                )
                 raise
 
         expected = signature(frame)

@@ -269,7 +269,7 @@ impl List {
 
         if let Some(size) = self.entries.size(id) {
             let color = self.size_color(id, now, brush.theme.text2);
-            brush.label_right(&bytes(size), DETAILS_TEXT, size_area, color);
+            brush.label_left(&bytes(size), DETAILS_TEXT, size_area, color);
         }
 
         if let Some(time) = self.entries.modified(id) {
