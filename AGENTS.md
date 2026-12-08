@@ -6,5 +6,6 @@
 - Respect ownership; isolate tests. Never touch live desktop, other worktrees or processes you did not start. Only owner pushes/live-tests; only lead integrates.
 - Preserve unrelated behavior, preferences and security. Escalate conflicts; never infer approval.
 - Batch independent commands; keep raw evidence local. Return actionable summaries; wait, don't poll; diagnose before retrying.
+- Chat replies to humans: terse, outcome first, no narration, recaps or restated context; list only decisions, failures, uncertainty and unverified gates. Code, plans, briefs, commit messages and docs keep full rigor.
 - Preserve checkpoints/approvals across resets; require [independent acceptance](docs/workflow/verification.md#independent-acceptance); disclose uncertainty.
 - Doc edits: follow [maintenance rules](docs/workflow/docs-maintenance.md#read-and-write-budgets).
