@@ -5,8 +5,11 @@ pub mod contract;
 mod control;
 mod exit;
 mod recorder;
+pub mod resources;
+mod wakeups;
 
 pub use chrome::json_string;
+pub use wakeups::write_wakeups;
 
 /// Record reserved and occupied ring storage on the profile control thread.
 /// ```
@@ -15,10 +18,16 @@ pub use chrome::json_string;
 /// ```
 pub fn sample_ring_memory() {
     if enabled() {
-        let (reserved, used) = recorder::ring_bytes();
+        let (reserved, resident, used) = recorder::ring_bytes();
         memory("memory:Profiler rings reserved", reserved, 0, (0, 0));
+        memory("memory:Profiler rings resident", resident, 0, (0, 0));
         memory("memory:Profiler ring entries", used, 0, (0, 0));
     }
+}
+
+/// Bytes the trace rings may grow to, bytes allocated so far and bytes holding events.
+pub fn ring_bytes() -> (usize, usize, usize) {
+    recorder::ring_bytes()
 }
 
 /// Mark a complete set of retained allocation counters from this process.

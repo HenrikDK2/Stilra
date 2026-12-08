@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import frame_misses, gpu_clients, memory, repaint
+from . import extras, frame_misses, gpu_clients, memory, repaint
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .compare import frame_metrics
@@ -188,6 +188,7 @@ def markdown(data):
     lines.extend(["", "## Worst frames", *map(frame_line, data["worst_frames"])])
     lines.extend(["", "## Processes", *map(process_line, data["processes"][:24])])
     lines.extend(memory.markdown(data["memory"]))
+    lines.extend(extras.markdown(data["extras"]))
 
     attribution = data["attribution"]
     keyboard = attribution["keyboard_input"]
@@ -319,6 +320,7 @@ def report(directory, *, runtime=None):
     )
     data["findings"].extend(gpu_clients.clock_findings(data["gpu_clocks"], clocks))
     data["frame_misses"] = frame_misses.summary(frames)
+    data["extras"] = extras.load(directory)
     data["memory"] = memory.summarize(
         samples, events.get("memory", ()), data["surfaces"], idle_periods=data["idle"]["periods"]
     )

@@ -1,5 +1,6 @@
 mod bisect;
 mod capture;
+mod evidence;
 mod frames;
 mod memory;
 mod retention;
@@ -61,6 +62,17 @@ fn remember_live_app_ids(state: &State) {
     }
 }
 
+/// Start the trace recording and the wm-owned resource sampler together.
+fn start_recording() {
+    profile::start();
+    profile::resources::start();
+}
+
+fn stop_recording() {
+    profile::resources::stop();
+    profile::stop();
+}
+
 pub(crate) struct Control {
     socket: profile::Endpoint,
     path: PathBuf,
@@ -92,6 +104,7 @@ impl Control {
 
         let poll: &Poll = &state.dma_poll;
         let socket = profile::Endpoint::bind(path.clone())?;
+        profile::resources::set_component_socket(path.clone());
         let control = Self {
             socket,
             path,
@@ -112,7 +125,7 @@ impl Control {
         profile::register_control_thread(retention::priority);
 
         if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
-            profile::start();
+            start_recording();
         }
     }
 
@@ -166,6 +179,7 @@ impl Control {
 
     pub(crate) fn flush_captures(control: Option<&Self>, state: &mut State) {
         if control.is_some() {
+            evidence::publish_clients(state);
             Capture::flush(state);
         }
     }
@@ -183,11 +197,11 @@ impl Control {
 
         let command = if profile::enabled() {
             remember_live_app_ids(state);
-            profile::stop();
+            stop_recording();
             "stop"
         } else {
             APP_IDS.with_borrow_mut(BTreeMap::clear);
-            profile::start();
+            start_recording();
             "start"
         };
         let _ = profile::forward_components(&self.path, command);
@@ -229,12 +243,12 @@ fn run_command(
         "start" => {
             state.profile_capture.reset_misses();
             APP_IDS.with_borrow_mut(BTreeMap::clear);
-            profile::start();
+            start_recording();
             *test_stall_ns = headless.then(capture::test_stall).flatten();
         }
         "stop" => {
             remember_live_app_ids(state);
-            profile::stop();
+            stop_recording();
             *test_stall_ns = None;
         }
         "dump" => {
@@ -295,6 +309,25 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
     write_file(directory.join("session.json"), |out| {
         metadata(out, state, &snapshot)
     })?;
+    write_file(directory.join("surfaces.identity.json"), |out| {
+        evidence::identities(out, state)
+    })?;
+    write_file(directory.join("memory.snapshot.json"), |out| {
+        evidence::memory_snapshot(out, &snapshot)
+    })?;
+    write_file(directory.join("profiler.json"), |out| {
+        evidence::overhead(out, &snapshot)
+    })?;
+    write_file(directory.join("wm.wakeups.json"), |out| {
+        profile::write_wakeups(out, "wm")
+    })?;
+
+    // A timed record keeps its collector samples; the rolling dump has none to keep.
+    if let Some(cutoff) = cutoff {
+        write_file(directory.join("samples.jsonl"), |out| {
+            profile::resources::export(out, cutoff)
+        })?;
+    }
 
     Ok(format!("ok {}", directory.display()))
 }
