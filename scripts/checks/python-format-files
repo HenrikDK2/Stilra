@@ -207,6 +207,7 @@ scripts/journey/network_secrets.py
 scripts/journey/notification_cases.py
 scripts/journey/notification_toast.py
 scripts/journey/notification_tray.py
+scripts/journey/overview_cards.py
 scripts/journey/output_variants.py
 scripts/journey/panel_calendar.py
 scripts/journey/panel_cases.py

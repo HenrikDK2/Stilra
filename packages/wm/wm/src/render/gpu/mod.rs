@@ -7,6 +7,7 @@ mod compose;
 mod damage;
 pub(crate) mod dmabuf;
 mod effects;
+mod ghost;
 mod hdr;
 mod kms;
 pub mod lost;

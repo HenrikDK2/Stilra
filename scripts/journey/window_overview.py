@@ -5,45 +5,25 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from drag_cadence import held_drag, pointer_input
+from overview_cards import (
+    FOCUS,
+    card,
+    color_distance,
+    contrast,
+    miniature,
+    selected,
+    stable_backdrop,
+    sweep_cards,
+)
 from visuals import BLUE, config_edit, deadline, focused_bounds, outline, replace_wallpaper
 from window_tiling import FOOT, FOOT_MAP, client
 
 
-FOCUS = (247, 181, 74)
 RED = (123, 32, 54)
 GREEN = (22, 105, 74)
 PANEL = (0, 0, 75, 255)
 WINDOW_EDGE = (76, 80, 20, 220)
 GTK = ["env", "GDK_BACKEND=wayland", "GSK_RENDERER=cairo", "GTK_A11Y=none", "journey-minimize"]
-
-
-def card(index, count=3):
-    return (1920 - count * 480 - (count - 1) * 16) // 2 + index * 496, 390
-
-
-def selected(frame, index, count=3):
-    x, y = card(index, count)
-    return frame.pixel(x + 240, y) == FOCUS
-
-
-def miniature(frame, index, point):
-    x, y = card(index)
-    return frame.pixel(x + 8 + point[0] * 464 // 1920, y + 8 + point[1] * 261 // 1080)
-
-
-def color_distance(first, second):
-    return max(abs(a - b) for a, b in zip(first, second, strict=True))
-
-
-def contrast(frame, rect):
-    x, y, width, height = rect
-    result = 0
-
-    for row in range(y, y + height, 3):
-        pixels = frame.row(row)[x * 3 : (x + width) * 3]
-        result += sum(abs(a - b) for a, b in zip(pixels, pixels[3:]))
-
-    return result
 
 
 def tab(send):
@@ -354,12 +334,21 @@ def workspace_overview(desktop):
                 send("button left up")
 
             with deadline("released outside a card unexpectedly switched workspace"):
-                desktop.until_frame(
+                settled = desktop.until_frame(
                     lambda frame: (
                         selected(frame, 0)
                         and color_distance(frame.pixel(*edge), frame.pixel(*neighbor)) <= 2
                     ),
                     trigger=release_outside,
+                )
+
+            desktop.step("sweep the pointer across cards without flickering the backdrop")
+            swept = sweep_cards(desktop, send, edge, neighbor)
+            backdrop = stable_backdrop(settled)
+
+            for index, frame in enumerate(swept):
+                assert stable_backdrop(frame) == backdrop, (
+                    f"backdrop changed on sweep frame {index}"
                 )
 
             def click():

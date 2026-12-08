@@ -1,6 +1,6 @@
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
-use super::{Renderer, coalesce, color, effects, hdr, lost, overview, scene};
+use super::{Renderer, coalesce, color, effects, ghost, hdr, lost, overview, scene};
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::profile::surfaces;
 use crate::{state::State, trace::Event};
@@ -138,7 +138,7 @@ impl Renderer {
                 || state.surfaces.iter().any(|surface| {
                     surface.id == id && surface.mapped && surface.solid_pixel.is_none()
                 })
-                || scene::ghost_shown(state, id)
+                || ghost::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
         });
 
@@ -146,7 +146,7 @@ impl Renderer {
         self.overview.upload(state, &mut uploads)?;
         self.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);
-        scene::upload_ghosts(state, &mut uploads)?;
+        ghost::upload_ghosts(state, &mut uploads)?;
         self.imports.purge(&state.surfaces);
 
         for surf in &state.surfaces {

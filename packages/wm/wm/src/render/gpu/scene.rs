@@ -1,9 +1,9 @@
 use super::effects::{self, Backdrops};
-use crate::animation::Ghost;
+use super::ghost;
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
-use stilra_sys::vk::{Area, Paint, Uploads};
+use stilra_sys::vk::{Area, Paint};
 use wm_core::layout::Rect;
 
 pub(super) fn indicator(
@@ -27,8 +27,6 @@ pub(super) fn erase_indicator(state: &mut State) {
 
 /// Stacking layers, bottom to top, as `Scene::ordered` walks them.
 const LAYERS: std::ops::RangeInclusive<i8> = -2..=3;
-/// High bit of a closing snapshot texture id; surface ids count up from 1.
-const GHOST_TEXTURE: u32 = 1 << 31;
 
 pub(super) fn background(pixel: [u8; 4]) -> [f32; 4] {
     let [blue, green, red, _] = pixel.map(|channel| f32::from(channel) / 255.0);
@@ -66,14 +64,33 @@ pub(super) fn paint_region(
     backdrops: &Backdrops,
     region: Rect,
 ) -> Result<()> {
+    let damage = state.dirty.iter().map(|damage| damage.clip(region));
+    paint_rects(state, frame, backdrops, damage)
+}
+
+/// Paints every pixel of `region`, ignoring damage: offscreen layers start
+/// undefined, so a layer that is sampled whole (blur) must be drawn whole.
+pub(super) fn paint_whole(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    region: Rect,
+) -> Result<()> {
+    paint_rects(state, frame, backdrops, std::iter::once(region))
+}
+
+fn paint_rects(
+    state: &State,
+    frame: &mut Paint<'_>,
+    backdrops: &Backdrops,
+    damages: impl Iterator<Item = Rect>,
+) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
     let preview = state.tile_preview_bounds();
     let split = preview.is_some();
 
-    for damage in state.dirty.iter() {
-        let damage = damage.clip(region);
-
+    for damage in damages {
         if !visible(damage) {
             continue;
         }
@@ -122,7 +139,7 @@ pub(super) fn paint_region(
             // Closing snapshots sit above the windows they leave behind.
             if layer == i8::from(split) && !covered {
                 for ghost in &state.anim.ghosts {
-                    draw_ghost(frame, ghost, damage)?;
+                    ghost::draw_ghost(frame, ghost, damage)?;
                 }
             }
         }
@@ -146,71 +163,6 @@ pub(super) fn paint_region(
     }
 
     Ok(())
-}
-
-/// Texture id of a closing snapshot, apart from every surface id.
-pub(super) fn ghost_texture(id: u32) -> u32 {
-    id | GHOST_TEXTURE
-}
-
-/// Whether texture `id` holds a closing snapshot still animating.
-pub(super) fn ghost_shown(state: &State, id: u32) -> bool {
-    state
-        .anim
-        .ghosts
-        .iter()
-        .any(|ghost| ghost_texture(ghost.id) == id)
-}
-
-/// Uploads each new closing snapshot once; its pixels never change.
-pub(super) fn upload_ghosts(state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
-    for ghost in &state.anim.ghosts {
-        let picture = ghost.picture();
-
-        if !picture.complete() || picture.solid.is_some() {
-            continue;
-        }
-
-        let id = ghost_texture(ghost.id);
-        let width = picture.width as u32;
-        let height = picture.height as u32;
-
-        if uploads.texture(id, width, height, picture.alpha)? {
-            let bounds = Rect::new(0, 0, picture.width, picture.height);
-            uploads.write(id, area(bounds), picture.pixels, picture.solid_rows)?;
-        }
-    }
-
-    Ok(())
-}
-
-/// Draws closing snapshot `ghost` at its latest animated rectangle.
-fn draw_ghost(frame: &mut Paint<'_>, ghost: &Ghost, damage: Rect) -> Result<()> {
-    let Some(visual) = ghost.drawn else {
-        return Ok(());
-    };
-
-    let picture = ghost.picture();
-    let place = Placement::animated(&picture, visual);
-    let clip = place.tile.clip(damage);
-
-    if !visible(clip) {
-        return Ok(());
-    }
-
-    border(frame, place.outline, clip, place.border)?;
-
-    if !picture.complete() {
-        return Ok(());
-    }
-
-    let opacity = place.opacity * (picture.multiplier as f32 / u32::MAX as f32);
-
-    if let Some(color) = picture.solid {
-        solid(frame, &place, clip, color, opacity)
-    } else {
-        blit(frame, ghost_texture(ghost.id), &place, clip, opacity)
-    }
 }
 
 /// Paints what lies below `target` inside `source` the way effects/sample.rs
