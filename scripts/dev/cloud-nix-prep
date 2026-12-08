@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Prepare Nix in a cloud agent container whose proxy blocks GitHub archives.
+
+Cloud containers reach GitHub through a proxy that serves plain git but
+refuses `/archive/*.tar.gz` downloads, and their TLS chain ends at a
+proxy CA that sandboxed fetchers do not trust. This script:
+
+1. trusts the proxy CA inside Nix builds (sandbox path plus impure env,
+   written to the per-user nix.conf),
+2. fills every GitHub flake input and every `fetchFromGitHub` source the
+   dev shell needs into the store from a shallow git clone, so Nix finds
+   the fixed-output paths and never downloads the archive.
+
+Run once per container before the first `nix develop`. Idempotent; a
+no-op on hosts without the proxy CA. Usage:
+
+    scripts/dev/cloud-nix-prep [installable]   # default: the dev shell
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+CA = Path("/root/.ccr/ca-bundle.crt")
+NIX_CONF = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "nix/nix.conf"
+MARK = "# stilra cloud-nix-prep"
+CONF = f"""{MARK}
+ssl-cert-file = {CA}
+extra-sandbox-paths = {CA}
+extra-experimental-features = configurable-impure-env
+impure-env = NIX_GIT_SSL_CAINFO={CA} NIX_SSL_CERT_FILE={CA}
+"""
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def run(*args, check=True, **kw):
+    return subprocess.run(args, check=check, text=True, capture_output=True, **kw)
+
+
+def configure_nix():
+    text = NIX_CONF.read_text() if NIX_CONF.exists() else ""
+    if MARK in text:
+        return
+    # The per-user file overrides /etc/nix (whose ssl-cert-file names the
+    # system bundle) without touching system config; root is trusted, so
+    # the sandbox and impure-env settings apply.
+    NIX_CONF.parent.mkdir(parents=True, exist_ok=True)
+    NIX_CONF.write_text(text.rstrip("\n") + "\n\n" + CONF)
+    print(f"configured {NIX_CONF}")
+
+
+def store_valid(path):
+    return run("nix-store", "--check-validity", path, check=False).returncode == 0
+
+
+def add_from_git(owner, repo, rev, name, expected=None):
+    """Clone owner/repo at rev and add it to the store as a recursive
+    sha256 fixed-output path called `name`; return the store path."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / name
+        src.mkdir()
+        url = f"https://github.com/{owner}/{repo}"
+        for cmd in (
+            ["git", "init", "-q"],
+            ["git", "fetch", "-q", "--depth", "1", url, rev],
+            ["git", "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"],
+        ):
+            subprocess.run(cmd, cwd=src, check=True, env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"})
+        shutil.rmtree(src / ".git")
+        out = run("nix-store", "--add-fixed", "--recursive", "sha256", str(src)).stdout.strip()
+    if expected and out != expected:
+        print(
+            f"warning: {owner}/{repo}@{rev[:12]} gave {out}, expected {expected}", file=sys.stderr
+        )
+    else:
+        print(f"added {owner}/{repo}@{rev[:12]} -> {out}")
+    return out
+
+
+def flake_inputs():
+    lock = json.loads((ROOT / "flake.lock").read_text())
+    for node in lock["nodes"].values():
+        locked = node.get("locked", {})
+        if locked.get("type") != "github":
+            continue
+        nar = locked["narHash"]
+        # A flake input lives at the "source" fixed-output path of its narHash.
+        path = store_path_for_nar("source", nar)
+        if path and store_valid(path):
+            continue
+        add_from_git(locked["owner"], locked["repo"], locked["rev"], "source", path)
+
+
+def store_path_for_nar(name, nar_hash):
+    out = run(
+        "nix",
+        "eval",
+        "--raw",
+        "--expr",
+        f"builtins.unsafeDiscardStringContext (builtins.toString (derivation {{"
+        f' name = "{name}"; system = "x"; builder = "x";'
+        f' outputHashMode = "recursive"; outputHashAlgo = "sha256";'
+        f' outputHash = "{nar_hash}"; }}).outPath)',
+        check=False,
+    )
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def pending_drvs(installable):
+    res = run("nix", "build", "--dry-run", "--no-link", installable, check=False)
+    drvs, take = [], False
+    for line in res.stderr.splitlines():
+        if "will be built" in line:
+            take = True
+            continue
+        if take and line.startswith("  /nix/store/") and line.endswith(".drv"):
+            drvs.append(line.strip())
+        elif take and not line.startswith("  "):
+            take = False
+    return drvs
+
+
+def github_sources(installable):
+    drvs = pending_drvs(installable)
+    if not drvs:
+        return
+    shown = json.loads(run("nix", "derivation", "show", *drvs).stdout)
+    shown = shown.get("derivations", shown)
+    for drv, info in shown.items():
+        attrs = info.get("structuredAttrs") or info.get("env", {})
+        if attrs.get("githubBase") != "github.com" or not attrs.get("rev"):
+            continue
+        if (
+            attrs.get("fetchSubmodules")
+            or attrs.get("forceFetchGit")
+            or not attrs.get("stripRoot", True)
+        ):
+            continue  # fetchgit-based variants already use git.
+        out = info["outputs"]["out"]
+        expected = out.get("path")
+        if expected and not expected.startswith("/nix/store/"):
+            expected = "/nix/store/" + expected
+        if expected and store_valid(expected):
+            continue
+        add_from_git(attrs["owner"], attrs["repo"], attrs["rev"], info["name"], expected)
+
+
+def main():
+    if not CA.exists():
+        print("no proxy CA; nothing to do")
+        return
+    configure_nix()
+    installable = sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}#devShells.x86_64-linux.default"
+    flake_inputs()
+    github_sources(installable)
+    print("cloud-nix-prep done")
+
+
+if __name__ == "__main__":
+    main()

@@ -6,16 +6,15 @@ from jeepney import HeaderFields, new_method_return
 from jeepney.bus_messages import message_bus
 
 from drag_cadence import held_drag
+from keyring_mock import ITEM, search
 from network_secrets import (
     AGENT,
-    ITEM,
     KEYRING,
     PROFILE_PATH,
     activations,
     expect_secret,
     get,
     prompt_frame,
-    search,
     settings,
     username_update,
 )

@@ -147,20 +147,17 @@ def run():
         ):
             args.extend(("--ro-bind", path, path))
 
-    sandbox_path = ":".join(p for p in os.environ["PATH"].split(":") if p.startswith("/nix/store/"))
-
-    for path, name in (("/bin/sh", "sh"), ("/usr/bin/env", "env")):
-        # Only /nix/store is mounted, so a host binary linked against /lib cannot start
-        # inside; use the dev shell's copy on non-NixOS hosts.
-        source = Path(path).resolve()
-
-        if not str(source).startswith("/nix/store/"):
-            source = shutil.which(name, path=sandbox_path) or source
-
-        args.extend(("--ro-bind", str(source), path))
-
     for path in ("/etc/passwd", "/etc/group", "/etc/os-release"):
         args.extend(("--ro-bind", path, path))
+
+    # The sandbox exposes only the Nix store, so a host /bin/sh or env
+    # that is a dynamic FHS binary (e.g. dash on Debian-based cloud
+    # containers) cannot load. Use the dev shell's own binaries then.
+    for path, name in (("/bin/sh", "bash"), ("/usr/bin/env", "env")):
+        source = os.path.realpath(path)
+        if not source.startswith("/nix/store/"):
+            source = os.path.realpath(shutil.which(name) or path)
+        args.extend(("--ro-bind", source, path))
 
     args.extend(("--ro-bind", os.environ["JOURNEY_FONTS"], "/usr/share/fonts"))
     shell = pwd.getpwuid(os.getuid()).pw_shell
@@ -189,7 +186,7 @@ def run():
         "CARGO_HOME": "/tmp/cargo",
         "CARGO_NET_OFFLINE": "true",
         "CARGO_TARGET_DIR": "/workspace/.target",
-        "PATH": sandbox_path,
+        "PATH": ":".join(p for p in os.environ["PATH"].split(":") if p.startswith("/nix/store/")),
         "TMPDIR": "/tmp",
         "PYTHONDONTWRITEBYTECODE": "1",
     }

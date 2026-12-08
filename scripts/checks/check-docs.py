@@ -2,7 +2,7 @@
 """Keep docs linked and links unbroken.
 
 1. Every tracked file under docs/ must be reachable by markdown links from
-   AGENTS.md or docs/architecture.md, followed transitively. A non-markdown
+   AGENTS.md or docs/architecture/architecture.md, followed transitively. A non-markdown
    file also counts when scripts/, the justfile, packages/, libs/ or a reachable doc
    names its path (relative to that doc).
    Delete docs that nothing links to (git keeps history).
@@ -16,7 +16,7 @@ import sys
 from lint_cache import LintCache
 from quality_sources import working_files
 
-ROOT_DOCS = ["AGENTS.md", "docs/architecture.md"]
+ROOT_DOCS = ["AGENTS.md", "docs/architecture/architecture.md"]
 
 # Files `just bench` and scripts/bench/bench-competitors write: dated reports and
 # their JSON records. They are generated, so no doc needs to link them.
@@ -176,7 +176,7 @@ def problems_in(files, probes):
 
     if orphans:
         problems.append(
-            "docs not linked from AGENTS.md or docs/architecture.md (link or delete):\n  "
+            "docs not linked from AGENTS.md or docs/architecture/architecture.md (link or delete):\n  "
             + "\n  ".join(orphans)
         )
 

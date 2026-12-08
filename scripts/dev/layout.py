@@ -3,14 +3,14 @@
 
     just layout panel dbus
 
-Replaces reading the whole Layout tree in docs/architecture.md to find where
+Replaces reading the whole Layout tree in docs/architecture/architecture.md to find where
 one crate or component lives.
 """
 
 from pathlib import Path
 import sys
 
-ARCHITECTURE = Path("docs/architecture.md")
+ARCHITECTURE = Path("docs/architecture/architecture.md")
 
 
 def layout_lines():
@@ -58,7 +58,7 @@ def main(words):
             keep.update(parents(lines, index), [index], children(lines, index))
 
     if not keep:
-        sys.exit(f"No layout entry matches {' '.join(words)}. Search docs/architecture.md.")
+        sys.exit(f"No layout entry matches {' '.join(words)}. Search docs/architecture/architecture.md.")
 
     for index in sorted(keep):
         print(lines[index])
