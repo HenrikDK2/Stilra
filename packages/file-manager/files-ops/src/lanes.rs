@@ -172,6 +172,7 @@ impl Lanes {
             self.folder_sizes = self
                 .workers
                 .lane("files-folder-size", 1, |(path, stop): FolderSizeRequest| {
+                    stilra_sys::scheduling::idle_thread();
                     Reply::FolderSize(crate::folder_size::measure(&path, &stop))
                 })
                 .ok();

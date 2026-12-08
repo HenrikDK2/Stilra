@@ -33,8 +33,8 @@ struct Walk<'a> {
 
 /// Returns the recursive logical bytes of the folder at `path`, or `None` after an
 /// error or once `stop` is set. Symbolic links are never followed and folders on
-/// another filesystem than `path` are skipped. Up to four threads share one work
-/// queue, so wide and deep trees both use spare cores.
+/// another filesystem than `path` are skipped. Up to four `SCHED_IDLE` threads share
+/// one work queue, so wide and deep trees both use spare cores.
 ///
 /// ```
 /// use std::sync::atomic::AtomicBool;
@@ -59,6 +59,7 @@ pub fn measure(path: &Path, stop: &AtomicBool) -> Option<u64> {
         device: metadata.dev(),
         stop,
     };
+
     let workers = thread::available_parallelism()
         .map_or(1, NonZeroUsize::get)
         .div_ceil(2)
@@ -68,7 +69,10 @@ pub fn measure(path: &Path, stop: &AtomicBool) -> Option<u64> {
         for _ in 1..workers {
             let _ = thread::Builder::new()
                 .name("files-folder-walk".into())
-                .spawn_scoped(scope, || walk.run());
+                .spawn_scoped(scope, || {
+                    stilra_sys::scheduling::idle_thread();
+                    walk.run();
+                });
         }
 
         walk.run();
@@ -122,6 +126,7 @@ impl Walk<'_> {
         let Ok(entries) = fs::read_dir(folder) else {
             return false;
         };
+
         let mut bytes = 0u64;
 
         for entry in entries {
@@ -149,6 +154,7 @@ impl Walk<'_> {
         }
 
         self.bytes.fetch_add(bytes, Ordering::Relaxed);
+
         true
     }
 }

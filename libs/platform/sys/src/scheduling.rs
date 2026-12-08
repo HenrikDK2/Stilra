@@ -4,6 +4,7 @@ use std::io;
 const RLIMIT_RTTIME: i32 = 15;
 const PRIO_PROCESS: i32 = 0;
 const SCHED_OTHER: i32 = 0;
+const SCHED_IDLE: i32 = 5;
 const SCHED_RESET_ON_FORK: i32 = 0x4000_0000;
 
 #[repr(C)]
@@ -98,4 +99,17 @@ pub fn raise_nice(priority: i32) -> bool {
 
     // SAFETY: PRIO_PROCESS with ID zero selects the calling thread.
     unsafe { setpriority(PRIO_PROCESS, 0, priority) == 0 }
+}
+
+/// Move the calling thread to `SCHED_IDLE`, so it runs only when CPUs are otherwise idle.
+/// Children do not inherit the policy. Returns false when the kernel refuses.
+///
+/// ```
+/// let _ = stilra_sys::scheduling::idle_thread();
+/// ```
+pub fn idle_thread() -> bool {
+    let params = SchedulingParameters { priority: 0 };
+
+    // SAFETY: PID zero selects the calling thread; SCHED_IDLE requires the zero priority.
+    unsafe { sched_setscheduler(0, SCHED_IDLE | SCHED_RESET_ON_FORK, &params) == 0 }
 }
