@@ -4,7 +4,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Base
 - Branch `claude/eager-feynman-knyy4x`; owner test build `443f6ae`. Since then merged: docs plan C/D, Phase 2 1f48ae8, I3 80faa6c, tray wraps at 6 items, B1 (c843976), A2 split 644b4df (72c58b9).
-- Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script prebuilds release/flow/clippy into `.target/base`).
+- Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script: Nix prep only; workers compile only what their gates need — owner rule).
 
 ## Owner requests (open)
 - Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. Open: E (worker E). Plan text: first commit of this file.
@@ -17,6 +17,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Non-overlapping phases may run concurrently; wait when paths overlap. Workers never idle.
 - Owner AGENTS rule: terse replies (794e4f7) is owner-authored.
 - No perf judgement or revert of A2 until more data (owner, 22:45).
+- Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner, 96f80b4).
 
 ## Workers

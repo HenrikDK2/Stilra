@@ -9,7 +9,7 @@
 - Owner test builds: merge requested branches onto the lead branch, run lint, workspace flow tests, release build and touched journeys, push, then report the SHA and every failure.
 
 ## Dispatch
-- Do small cohesive tasks directly. Delegate independent work to cloud sessions only, never subagents: `create_session` with the full base SHA as `source_revision` (push it first; check `get_session` for `last_init_error` a minute later), an `outcome_branch`, the worker model as its exact latest ID (confirm `configured_model`): latest Sonnet when the lead runs on Anthropic, latest Sol when it runs on OpenAI Codex; effort medium, tag `stilra-perf`. The environment setup script prebuilds so workers start warm.
+- Do small cohesive tasks directly. Delegate independent work to cloud sessions only, never subagents: `create_session` with the full base SHA as `source_revision` (push it first; check `get_session` for `last_init_error` a minute later), an `outcome_branch`, the worker model as its exact latest ID (confirm `configured_model`): latest Sonnet when the lead runs on Anthropic, latest Sol when it runs on OpenAI Codex; effort medium, tag `stilra-perf`. The environment setup script only prepares Nix; briefs name the crates and gates so workers compile only those (docs-only: `just check-docs`, no cargo).
 - Phases run concurrently when owned paths, shared files (behavior sections, config schema, journey case tables) and rules do not overlap; otherwise queue behind the running worker's merge.
 - Brief = assignment YAML plus task facts only. Shared rules live in [worker](worker.md); never paste them.
 

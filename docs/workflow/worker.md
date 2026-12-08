@@ -10,7 +10,7 @@
 The assignment is the plan; small fixes need a few lines. Inspect existing mechanisms, ownership, callers and failure paths. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk or approval conflicts.
 
 ## Cloud worker
-- Prefix commands with `scripts/dev/dev`; if Nix fails on a GitHub download run `scripts/dev/cloud-nix-prep` once and retry. Baseline release binaries: `.target/base`. Iterate on the `bench-fast` profile; report numbers from release.
+- Prefix commands with `scripts/dev/dev`; if Nix fails on a GitHub download run `scripts/dev/cloud-nix-prep` once and retry. Compile only what your gates need: docs-only runs no cargo; tests via `just test-crates -p <crate>`; build baseline release binaries into `.target/base` (`STILRA_BENCH_PROFILE=release just bench-ram-snapshot .target/base` at the base SHA, before your edits) only when the brief asks for before/after numbers. Iterate on the `bench-fast` profile; report numbers from release.
 - `just session start/launch` dies in the sandbox: use `just session run <cmd>`. No real display, input or GPU node: Vulkan is lavapipe.
 - Run full `scripts/dev/dev just lint` and check its exit code (never pipe it through `tail`). Install `cp scripts/hooks/commit-msg $(git rev-parse --git-common-dir)/hooks/`; commits carry verification and a `roadmap:` line, never Co-Authored-By or tool attribution.
 - First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`. The Stop hook blocks until `.target/worker/handoff` reads `done <pushed HEAD sha>` (clean tree, every item `- [x]` or `- [~] <reason>`) or `blocked: <external blocker, decision needed>`. A finished subset is not a handoff.
