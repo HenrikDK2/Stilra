@@ -71,6 +71,14 @@ Score each offender as:
   - the candidate command with fixed cores (paired against the snapshot binaries, at least 8 pairs);
   - targets, entry points and journeys to rerun;
   - any visual risk that needs owner approval.
+- One journey-speed brief, always present. It works from the baseline journey timings and owns `scripts/journey/` and the harness. It covers:
+  - ranked slow cases and steps, each with its share of the full-suite wall time and the critical path through the slots;
+  - waits that block on the wrong event;
+  - setup repeated across cases;
+  - product startup costs that journeys pay, routed to the owning area's brief;
+  - flakes, with failure rates.
+
+  Target: full suite under 60 s on the shared slots. The worker measures only its candidate suite runs against the baseline timings.
 - Hand off the report commit with `just handoff-ready`. Put the briefs in the report, not as agents: only the lead starts agents.
 
 ## Workers
