@@ -30,6 +30,8 @@ impl Shadow {
         {
             self.mask.resize(width, height);
             self.mask.shadow(outline, sigma);
+            // Rebuilds are rare; keep only the coverage between them.
+            self.mask.release_scratch();
             self.commands.clone_from(&outline.commands);
             self.sigma = Some(sigma);
         }

@@ -134,6 +134,12 @@ impl State {
         self.reply = None;
         self.edit.clear();
         self.frost_region = FrostRegion::default();
+        // Toasts are hidden most of the time: drop the paint buffer, card
+        // layout and shape masks, then return the freed heap to the kernel.
+        self.canvas = PixelCanvas::default();
+        self.stack = Stack::default();
+        self.shapes = Shapes::default();
+        stilra_sys::memory::release_unused_heap();
     }
 
     pub fn update(&mut self, service: &Service, queue: &QueueHandle<Self>) -> Result<()> {

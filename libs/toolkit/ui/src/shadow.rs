@@ -138,6 +138,7 @@ impl BoxShadow {
 
         self.outside = Mask::new(width, height);
         self.outside.fill(&outline, FillRule::NonZero);
+        self.outside.release_scratch();
 
         // Shadow pixel (x, y) of the output reads the blurred shape displaced by
         // the offset; coverage inside the shape is cut out.
