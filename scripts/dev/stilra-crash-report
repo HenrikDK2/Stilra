@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Bundle everything the lead needs to diagnose a compositor crash into one tarball.
+# Usage: stilra-crash-report ["YYYY-MM-DD HH:MM[:SS]"] [minutes-around]
+#   default time: newest wm crash/exit in stilra-session.log; default window: 2 minutes each side.
+# Output: ~/stilra-crash-<time>.tar.gz (upload that file). Reads only; needs no root.
+set -euo pipefail
+
+logs=${STILRA_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/stilra/logs}
+around=${2:-2}
+
+if [[ -n ${1:-} ]]; then
+    at=$1
+else
+    # Newest "session exited" record, else now.
+    wall=$(grep -h 'session exited' "$logs"/stilra-session.log* 2>/dev/null \
+        | sed -nE 's/^wall=([0-9]+).*/\1/p' | sort -n | tail -1)
+    at=$(date -d "@${wall:-$(date +%s)}" '+%Y-%m-%d %H:%M:%S')
+fi
+
+center=$(date -d "$at" +%s)
+since=$(date -d "@$((center - around * 60))" '+%Y-%m-%d %H:%M:%S')
+until=$(date -d "@$((center + around * 60))" '+%Y-%m-%d %H:%M:%S')
+stamp=$(date -d "@$center" '+%Y%m%dT%H%M%S')
+out="$HOME/stilra-crash-$stamp.tar.gz"
+
+umask 077
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+echo "Collecting $since .. $until" >&2
+
+# Journal: the whole window (all units), and the kernel ring for the boot.
+# The boot holding the crash is found by time, not assumed to be the current one.
+journalctl --since "$since" --until "$until" --no-pager -o short-precise \
+    > "$staging/journal-window.txt" 2>&1 || true
+journalctl -k --since "$since" --until "$until" --no-pager -o short-precise \
+    > "$staging/kernel-window.txt" 2>&1 || true
+journalctl -k --since "$(date -d "@$((center - 3600))" '+%Y-%m-%d %H:%M:%S')" --until "$until" \
+    --no-pager -o short-precise 2>/dev/null \
+    | grep -iE 'amdgpu|drm|oom|killed process|out of memory|ring .* timeout|gpu reset|hang|segfault|traps' \
+    > "$staging/kernel-gpu-oom-1h.txt" || true
+journalctl --since "$since" --until "$until" --no-pager -o short-precise 2>/dev/null \
+    | grep -iE 'oomd|earlyoom|nohang|killed|sigkill|core ?dump|stilra|wm\b|logind' \
+    > "$staging/userspace-kills.txt" || true
+coredumpctl list --since "$since" --until "$until" --no-pager > "$staging/coredumps.txt" 2>&1 || true
+
+# Stilra logs and crash reports.
+mkdir -p "$staging/logs/apps"
+cp -- "$logs"/*.log "$logs"/*.log.[12] "$logs"/crash-*.log "$staging/logs/" 2>/dev/null || true
+cp -- "$logs"/apps/*.log "$staging/logs/apps/" 2>/dev/null || true
+
+# Machine state that bears on OOM and GPU resets.
+{
+    echo "== crash time: $at (window ±${around} min)"
+    uname -srm
+    grep -E '^(NAME|VERSION)=' /etc/os-release || true
+    echo "== uptime / boots"; uptime; journalctl --list-boots --no-pager 2>/dev/null | tail -3
+    echo "== memory"; free -m; grep -E 'MemTotal|SwapTotal|Committed_AS' /proc/meminfo
+    echo "== swap / zram"; swapon --show 2>/dev/null || true
+    echo "== oom killers"; systemctl is-active systemd-oomd earlyoom nohang 2>/dev/null || true
+    echo "== kernel cmdline"; cat /proc/cmdline
+    echo "== gpu"; cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null || true
+    for f in /sys/class/drm/card*/device/mem_info_vram_used; do [[ -r $f ]] && echo "vram_used $(cat "$f")"; done
+} > "$staging/system.txt" 2>&1
+
+tar -czf "$out" -C "$staging" .
+echo "Wrote $out ($(du -h "$out" | cut -f1)) — upload this file." >&2
