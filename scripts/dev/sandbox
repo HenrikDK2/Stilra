@@ -239,6 +239,7 @@ def run():
 
     for key in (
         "JOURNEY_COMPOSITOR",
+        "JOURNEY_LOOK",
         "JOURNEY_RENDERERS",
         "JOURNEY_TIMEOUT_SCALE",
         "JOURNEY_WORKERS",
