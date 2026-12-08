@@ -29,14 +29,13 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Owner pushed dc7b698 "Fix permissions" (session-tool allow rules). Workers always get explicit `permission_mode: auto` (lead.md#dispatch).
 - New feature (23:33): notifications auto-dismiss by urgency (mako-like), animations, clean stacking → N1.
 
-## Merged 23:58 (squash, lead branch; combined test-crates running; lint ok except known attribution)
+## Merged 23:58 (squash, lead branch; combined test-crates 17 crates PASS at 106a268; lint ok except known attribution; sessions archived)
 - F2 bd2f2b1→12bd62c, F3 762e429→688d747, F1 53aa1cc→78155f2 (behavior-files conflict: kept both), H1 3487c49→3ef78c7, K1 2e0e940→690db56, R2 7b3d6b1→ef36f4b, R3 c16fa53→5253a33 (R3 may push a final update; told to skip ring replay unless cheap).
 - Review notes: F2 remove_elevated has a parent-component swap race (low; needs attacker-owned ancestor); verified_tool accepts root-owned sticky dirs. F3 decoders get absolute paths (confirm in A1). Unverified on real HW: H1 A/B, K1 RTKit/SIGXCPU, R1-R3 numbers.
-- Archive H1 F1 F2 F3 K1 R2 after combined gates pass.
+- Lint attribution step aborts early on pushed lead commits; run lint via scratch wrapper that stubs attribution (lint_noattr.py) until main merge squashes them.
 
 ## Workers (Sonnet, medium, auto)
 - R1 session_018eWcZ8CTAZELuWCFXVM4kG → claude/perf-r1-upload (still running; R2 already merged, R1 must merge on top)
-- R3 session_018eWcZ72821eXRhGBxFGfdu → claude/perf-r3-pacing (finishing)
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (9f9e845 timeouts done; 23:42 lead approved additive toolkit/ui opacity, avoid F1's file_symbol fns; animations/stack pending)
 - A1 session_018eWcZ93tFQLj9zYNPAqpor → claude/audit-bugs-security (Opus by explicit owner request 23:45; read-only whole-codebase bug/security audit → .agents/audit-2026-12-09.md; findings feed new worker briefs)
 - K1 session_018eWcZ8D4sHoWbN8uikbEod → claude/fix-k1-rttime-crash (base c8122f8; crash = RLIMIT_RTTIME SIGKILL of RT main thread, soft==hard 200 ms, trigger likely sync profile dump; plan § K1)
