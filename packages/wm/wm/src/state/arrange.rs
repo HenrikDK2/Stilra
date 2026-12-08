@@ -62,6 +62,8 @@ impl State {
         let locked = self.session_lock.locked();
         let hold_notifications = self.notification_hold();
         let focus = self.keyboard_target(current);
+        // A layer overlay holding the keyboard leaves the current window activated.
+        let activated = if locked { focus } else { current };
         let change = self
             .anim
             .layout_change(self.model.active_workspace(), self.drag.is_some());
@@ -104,7 +106,7 @@ impl State {
             } else {
                 self.model.rect(s.id)
             };
-            let active = focus == Some(s.id);
+            let active = s.layer.as_ref().map_or(activated, |_| focus) == Some(s.id);
             let full = full.map(|(id, _)| id);
             let border = (s.top.is_some() || s.xwindow.is_some()) && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
