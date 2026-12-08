@@ -51,11 +51,43 @@ impl Action {
 #[derive(Default)]
 pub struct Results {
     pub rows: Vec<Row>,
+    /// The rows still belong to the previous query, which this one has not answered yet.
+    pub stale: bool,
     snapshot: Option<Matches>,
 }
 
 impl Results {
+    /// Whether the top row of `snapshot` is the item already on top here.
+    pub fn same_top(&self, snapshot: &Matches) -> bool {
+        let Some(previous) = &self.snapshot else {
+            return false;
+        };
+
+        match (previous.apps.first(), snapshot.apps.first()) {
+            (Some(a), Some(b)) => a.id == b.id,
+            (None, None) => {
+                previous.files.first().map(|f| &f.path) == snapshot.files.first().map(|f| &f.path)
+            }
+            _ => false,
+        }
+    }
+
     pub fn update(&mut self, snapshot: Matches, home: &Path) -> bool {
+        // Rows are shared across snapshots only while the app rows are the same items.
+        let same_apps = self.snapshot.as_ref().is_some_and(|previous| {
+            previous.apps.len() == snapshot.apps.len()
+                && previous
+                    .apps
+                    .iter()
+                    .zip(snapshot.apps.iter())
+                    .all(|(a, b)| a.id == b.id)
+        });
+
+        if !same_apps {
+            self.snapshot = None;
+            self.rows.clear();
+        }
+
         if self.snapshot.is_none() {
             self.rows.extend(snapshot.apps.iter().map(|app| Row {
                 title: app.name.clone(),

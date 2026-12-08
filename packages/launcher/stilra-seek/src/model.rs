@@ -169,14 +169,23 @@ impl<'a> Seek<'a> {
         self.answer = calculate(query);
         self.searching = !query.is_empty() && self.answer.is_none();
         self.generation = self.search.query(if self.searching { query } else { "" });
-        self.hit_revision = self.hit_revision.wrapping_add(1);
-        self.results = Results::default();
+
+        // Keep showing the previous rows until this query's first matches arrive, so a
+        // refilter that leaves the same item on top never paints a frame without it.
+        self.results.stale = self.searching && !self.results.rows.is_empty();
+
+        if !self.results.stale {
+            self.hit_revision = self.hit_revision.wrapping_add(1);
+            self.results = Results::default();
+        }
+
         self.selected = 0;
         self.scroll = 0;
         self.fraction = 0.0;
         self.intent = Intent::Editing;
         self.selected_by_user = false;
         self.changed_height(height, now);
+        self.dirty = true;
     }
 
     fn receive_matches(&mut self, now: u64) {
@@ -190,11 +199,15 @@ impl<'a> Seek<'a> {
 
         let height = view::content_height(self);
 
-        if self.results.rows.is_empty() && (!matches.apps.is_empty() || !matches.files.is_empty()) {
+        let arrived = !matches.apps.is_empty() || !matches.files.is_empty();
+        let top_changed = self.results.rows.is_empty() || !self.results.same_top(&matches);
+
+        if arrived && top_changed {
             self.motion.select(now);
         }
 
-        self.searching = matches.scanning;
+        let searching = std::mem::replace(&mut self.searching, matches.scanning);
+        self.results.stale = false;
 
         if self.selected_by_user && self.results.is_path(self.selected) {
             let Some(selected) = self.results.path_index(self.selected, &matches) else {
@@ -206,19 +219,21 @@ impl<'a> Seek<'a> {
             self.selected = selected;
         }
 
-        if self.results.update(matches, &self.home) {
+        let changed = self.results.update(matches, &self.home);
+
+        if changed {
             self.hit_revision = self.hit_revision.wrapping_add(1);
         }
 
         self.changed_height(height, now);
+        self.dirty |= changed || searching != self.searching;
     }
 
     fn changed_height(&mut self, before: i32, now: u64) {
         if before != view::content_height(self) {
             self.motion.resize(self.motion.height(before), now);
+            self.dirty = true;
         }
-
-        self.dirty = true;
     }
 
     fn select(&mut self, index: usize, layout: &Layout, now: u64) {
@@ -234,6 +249,8 @@ impl<'a> Seek<'a> {
     fn accept(&mut self) {
         self.action = if let Some(answer) = &self.answer {
             Some(Action::Copy(answer.clone()))
+        } else if self.results.stale {
+            None
         } else {
             self.results.action(self.selected)
         };
