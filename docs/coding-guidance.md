@@ -60,7 +60,7 @@ Read before hot-path work. [Benchmarks](benchmarks/README.md).
 - Trace source, copies, conversions and destination. Target one copy into final storage.
 - Give each datum one owner and source of truth. Keep APIs storage-independent.
 - Change rate: unchanged input costs a lookup and emits nothing.
-- Budget: µs at 1080p and 5120×1440 against 8.33 ms.
+- Budget: µs at 5120×1440 against 8.33 ms.
 - Memory: peak and retained bytes, owner, release point.
 - Wakeups: zero idle or occluded; every wake has an fd or deadline; one wake per frame.
 
@@ -95,8 +95,9 @@ Evidence: [research](research/2026-12-08-advanced-optimisation.md).
 
 ### Measuring honestly
 
-- Bench hot-path changes on realistic content at each size, including neighbours and scroll modes. Repeat mismatched baseline captures.
-- At both sizes report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
+- Measure performance at 5120×1440 only, the owner's single output; no 1920×1080 or multi-output bench rows. Journeys keep their own sizes.
+- Bench hot-path changes on realistic content, including neighbours and scroll modes. Repeat mismatched baseline captures.
+- Report p50/p99, CPU, GPU time, PSS and idle wakes against targets. Profile misses.
 - After builds, alternate old/new for ≥8 pairs on a fixed base. Isolate flagged reruns.
 - Split input, client, compose, fence and flip latency. Separate cold, warm, deferred and dispatch work. Timestamp receivers on one clock.
 - Time startup through the first usable frame with fresh or primed private caches.

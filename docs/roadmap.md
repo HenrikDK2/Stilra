@@ -13,6 +13,7 @@ See the [behavior specification](behavior.md). After merge, lead alone clears th
 
 - API leftovers: remaining native D-Bus callers (wm logind), full flow fixture unification, MPRIS growth, shared Runtime dispatch clones messages per listener, panel layer-popup setup, toolkit rectangle adoption, login lease lifecycle.
 - Tooling leftovers: gate per-package feature builds (workspace feature unification hid osd/panel breakage that only `nix build` caught), Cargo feature keys without a matching donor, historical rebase/timestamp validation, cold Clippy cost, leaf-edit rebuild variance.
+- Bench tooling: default every area to 5120x1440 and drop 1920x1080 and multimonitor rows (`scripts/bench/bench_suite.py` `NARROW`, `bench_area_apps.py`, `bench_components.py`, per-area scripts); after the 2026-12-08 audit hands off.
 - Files: existing 1080p viewport checksum mismatch in `bench-files`.
 - File manager: AVIF thumbnails; TIFF 1/4/16-bit, CMYK, planar.
 - Input latency (closed at -1.63%): wide key p99 65 us and motion p99 71 us vs sway-pixman 34 / 40 us; 1080p at parity.
@@ -118,7 +119,7 @@ No new features. First known bugs and WM and panel leftovers, then performance b
 Goal: fastest compositor, every feature on; frame budget is an alarm, not a target. Beat KWin, sway, Hyprland, niri on every comparable row (`scripts/bench/bench-competitors`). Games first: client-frame-done to photon and input to photon, p50/p99, 120 Hz, VRR on/off, 1000+ Hz mice, zero fps cost.
 
 Method:
-1. Measure per-stage latency, CPU per frame/event, RAM, GPU time, wakeups and startup at 5120x1440@120 and 1920x1080, idle and loaded.
+1. Measure per-stage latency, CPU per frame/event, RAM, GPU time, wakeups and startup at 5120x1440@120, idle and loaded.
 2. Weight by frequency (`benchmarks/usage-profile.md`), rank in `benchmarks/cost-ranking.md`; missed frames and game latency first.
 3. Take the top row, fix, keep wins beyond noise, one commit per change with before/after.
 
