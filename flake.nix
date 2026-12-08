@@ -78,7 +78,7 @@
           libarchive  # bsdtar: files archive extract and compress flows
           glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation
-          mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland lookapp.packages.${system}.default
+          mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
           libnotify mako pulseaudio sound-theme-freedesktop
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
@@ -117,7 +117,8 @@
         '';
       };
 
-      packages.${system} = packages;
+      # Look (gpui) compiles from source: built only on demand (`nix build .#look`), never by the dev shell.
+      packages.${system} = packages // { look = lookapp.packages.${system}.default; };
       overlays.default = final: _: { stilraPackages = (packagesFor final).packages; };
 
       homeManagerModules.stilra = mkModule ./nix/home-manager.nix;

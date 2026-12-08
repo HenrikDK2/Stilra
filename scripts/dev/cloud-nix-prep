@@ -17,12 +17,14 @@ no-op on hosts without the proxy CA. Usage:
     scripts/dev/cloud-nix-prep [installable]   # default: the dev shell
 """
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 CA = Path("/root/.ccr/ca-bundle.crt")
@@ -35,6 +37,7 @@ extra-experimental-features = configurable-impure-env
 impure-env = NIX_GIT_SSL_CAINFO={CA} NIX_SSL_CERT_FILE={CA}
 """
 ROOT = Path(__file__).resolve().parents[2]
+STAMP = ROOT / ".target/dev-env/cloud-nix-prep.stamp"
 
 
 def run(*args, check=True, **kw):
@@ -153,11 +156,36 @@ def main():
     if not CA.exists():
         print("no proxy CA; nothing to do")
         return
+    start = time.monotonic()
     configure_nix()
     installable = sys.argv[1] if len(sys.argv) > 1 else f"{ROOT}#devShells.x86_64-linux.default"
+    key = stamp_key(installable)
+    if STAMP.exists() and STAMP.read_text() == key and store_valid(stamp_probe()):
+        return  # Same flake inputs and sources as a completed run: nothing to fetch.
     flake_inputs()
     github_sources(installable)
-    print("cloud-nix-prep done")
+    STAMP.parent.mkdir(parents=True, exist_ok=True)
+    STAMP.write_text(key)
+    print(f"cloud-nix-prep done in {time.monotonic() - start:.1f}s")
+
+
+def stamp_key(installable):
+    """Hash of everything that decides which sources must be in the store."""
+    digest = hashlib.sha256(installable.encode())
+    for path in [ROOT / "flake.nix", ROOT / "flake.lock", *sorted((ROOT / "nix").rglob("*"))]:
+        if path.is_file():
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def stamp_probe():
+    """One locked input's store path: a wiped store invalidates the stamp."""
+    lock = json.loads((ROOT / "flake.lock").read_text())
+    for node in lock["nodes"].values():
+        locked = node.get("locked", {})
+        if locked.get("type") == "github":
+            return store_path_for_nar("source", locked["narHash"]) or "/nix/store/missing"
+    return "/nix/store/missing"
 
 
 if __name__ == "__main__":

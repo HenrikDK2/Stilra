@@ -2,6 +2,7 @@
 
 import shlex
 import shutil
+import os
 import time
 
 from visuals import BLUE, config_edit, deadline, first_map
@@ -50,11 +51,27 @@ def centered_launcher(desktop):
         desktop.golden(center, before.crop(*center), tolerance=2)
 
 
+def find_look(path):
+    """Look is not in the dev shell: `just journey` builds `.#look` on demand
+    (store-cached) and passes its output as JOURNEY_LOOK; one on PATH also works.
+    Returns None, with the reason printed, where neither exists."""
+    out = os.environ.get("JOURNEY_LOOK")
+    found = shutil.which("lookapp", path=f"{out}/bin:{path}" if out else path)
+
+    if found is None:
+        print(
+            "look placement skipped: no lookapp (JOURNEY_LOOK unset or `nix build .#look` failed)",
+            flush=True,
+        )
+
+    return found
+
+
 def look_placement(desktop):
-    binary = shutil.which("lookapp", path=desktop.env["PATH"])
+    binary = find_look(desktop.env["PATH"])
 
     if binary is None:
-        return  # The external launcher is optional in the guest and installed session.
+        return  # The external launcher is optional; find_look printed why.
 
     desktop.step("open and dismiss the explicitly configured Look launcher")
     config = desktop.home / ".look/config"

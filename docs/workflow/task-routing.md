@@ -1,6 +1,6 @@
 # Task routing — lookup only
 
-Start with assigned contracts/gates. Lead resolves IDs and required dependencies; pass pointers or exact retained sections, not redundant copies. Batch missing-ID lookups; never load the whole [index](../context-index.json). Commands omit required `nix develop -c` prefix.
+Start with assigned contracts/gates. Lead resolves IDs and required dependencies; pass pointers or exact retained sections, not redundant copies. Batch missing-ID lookups; never load the whole [index](../context-index.json). Commands omit required `scripts/dev/dev` (or `nix develop -c`) prefix.
 
 - `python3 scripts/checks/task-context.py show ID...`: canonical sections + required dependencies, once each. `related` entries are optional expansion pointers, not evidence. Read any additional invariants affected by the actual change.
 - `python3 scripts/checks/task-context.py search 'query' --kind spec`: pointers only; kinds `spec`, `policy`, `layout`, `journey`, `trace`, `reference`. Search layout/journey for matching entries, not whole files. Trace matches point to complete schemas and shared evidence rules.

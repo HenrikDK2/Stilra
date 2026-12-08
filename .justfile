@@ -108,6 +108,10 @@ journey *cases:
     @cargo flow-build --quiet --locked --workspace --bins
     @cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client
     @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
+    @case " $* " in "  "|*" launcher "*) \
+      JOURNEY_LOOK="$(nix build --no-link --print-out-paths .#look 2>/dev/null)" && export JOURNEY_LOOK || \
+        echo "look placement will skip: nix build .#look unavailable" >&2;; \
+    esac
     @case " $* " in "  "|*" greeter-login "*) \
       JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(nix build --no-link --print-out-paths .#compositor)}" || exit; \
       export JOURNEY_COMPOSITOR;; \
