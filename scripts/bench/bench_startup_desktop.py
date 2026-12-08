@@ -64,7 +64,9 @@ def services(connection, ready):
             elif member == "RegisterAuthenticationAgent":
                 reply = new_method_return(message)
                 ready.put(("polkit registration", stamp))
-            elif member == "Register" and message.body == ("org.stilra.NetworkAgent",):
+            elif member == "RegisterWithCapabilities" and message.body[0] == (
+                "org.stilra.NetworkAgent"
+            ):
                 reply = new_method_return(message)
                 ready.put(("NM agent registration", stamp))
             elif member == "UnregisterAuthenticationAgent":

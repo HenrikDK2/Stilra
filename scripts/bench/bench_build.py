@@ -34,6 +34,7 @@ STARTUP_BINARIES = (
     "wm-portal",
     "stilra-polkit",
     "lock",
+    "stilra-notify",
 )
 COMPANIONS = {
     "capture": ("wm-portal", "screenshot"),
