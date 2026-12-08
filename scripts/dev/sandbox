@@ -147,7 +147,19 @@ def run():
         ):
             args.extend(("--ro-bind", path, path))
 
-    for path in ("/bin/sh", "/usr/bin/env", "/etc/passwd", "/etc/group", "/etc/os-release"):
+    sandbox_path = ":".join(p for p in os.environ["PATH"].split(":") if p.startswith("/nix/store/"))
+
+    for path, name in (("/bin/sh", "sh"), ("/usr/bin/env", "env")):
+        # Only /nix/store is mounted, so a host binary linked against /lib cannot start
+        # inside; use the dev shell's copy on non-NixOS hosts.
+        source = Path(path).resolve()
+
+        if not str(source).startswith("/nix/store/"):
+            source = shutil.which(name, path=sandbox_path) or source
+
+        args.extend(("--ro-bind", str(source), path))
+
+    for path in ("/etc/passwd", "/etc/group", "/etc/os-release"):
         args.extend(("--ro-bind", path, path))
 
     args.extend(("--ro-bind", os.environ["JOURNEY_FONTS"], "/usr/share/fonts"))
@@ -177,7 +189,7 @@ def run():
         "CARGO_HOME": "/tmp/cargo",
         "CARGO_NET_OFFLINE": "true",
         "CARGO_TARGET_DIR": "/workspace/.target",
-        "PATH": ":".join(p for p in os.environ["PATH"].split(":") if p.startswith("/nix/store/")),
+        "PATH": sandbox_path,
         "TMPDIR": "/tmp",
         "PYTHONDONTWRITEBYTECODE": "1",
     }
