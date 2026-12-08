@@ -104,6 +104,7 @@ def download(desktop, rows):
     (profile / "user.js").write_text(
         'user_pref("browser.aboutwelcome.enabled", false);\n'
         'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+        'user_pref("security.sandbox.warn_unprivileged_namespaces", false);\n'
         'user_pref("browser.download.useDownloadDir", false);\n'
         'user_pref("browser.download.alwaysOpenPanel", false);\n'
         'user_pref("widget.use-xdg-desktop-portal.inhibit", 0);\n'

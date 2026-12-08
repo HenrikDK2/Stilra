@@ -304,6 +304,7 @@ def browser_pin(desktop, root, entry, config):
     (profile / "user.js").write_text(
         'user_pref("browser.aboutwelcome.enabled", false);\n'
         'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+        'user_pref("security.sandbox.warn_unprivileged_namespaces", false);\n'
         'user_pref("gfx.webrender.software", true);\n'
     )
     started = time.monotonic_ns()
