@@ -10,6 +10,52 @@ pub(super) fn has_aspect_default(layouts: &[Layout]) -> bool {
 }
 
 impl Workspace {
+    /// Sets every tiled window's rectangle and the drop zones from the layout.
+    pub(super) fn arrange_tiles(&mut self, layout: &Layout) {
+        let area = self.area;
+        let count = self.tiled();
+        let kept = self.kept_slots();
+
+        if let Some(kept) = kept {
+            self.arrange_reserved(kept, layout);
+            return;
+        }
+
+        let tiles = &mut self.windows[..count];
+        let column =
+            |slot, window: &Window| window.column.unwrap_or_else(|| layout.slot_column(slot));
+        self.zones.rebuild(
+            layout,
+            area,
+            self.gap_scale,
+            tiles
+                .iter()
+                .enumerate()
+                .map(|(slot, window)| column(slot, window)),
+        );
+
+        if self.reserved {
+            for (slot, window) in tiles.iter_mut().enumerate() {
+                window.rect = self.zones.next_row(column(slot, window));
+            }
+
+            return;
+        }
+
+        // Numbered windows keep slot order once their workspace falls back to the layout.
+        let order = self.reservations.is_some().then(|| {
+            let mut order: Vec<usize> = (0..count).collect();
+            order.sort_by_key(|&i| self.windows[i].reservation.unwrap_or(u8::MAX));
+            order
+        });
+
+        layout.arrange(area.w, area.h, count, self.gap_scale, |i, mut rect| {
+            rect.x += area.x;
+            rect.y += area.y;
+            self.windows[order.as_ref().map_or(i, |order| order[i])].rect = rect;
+        });
+    }
+
     pub(super) fn use_default_layout(&mut self, layouts: &[Layout]) {
         self.layout = usize::from(self.aspect == OutputAspect::Wide && has_aspect_default(layouts));
     }
@@ -87,48 +133,7 @@ impl Desktop {
 
         let space = &mut self.spaces[workspace];
         space.tile_revision = space.tile_revision.wrapping_add(1);
-        let area = space.area;
-        let layout = &self.layouts[space.layout];
-
-        let count = space.tiled();
-
-        if let Some(reservations) = space.reservations.as_mut() {
-            reservations.arrange(
-                &mut space.zones,
-                layout,
-                area,
-                space.gap_scale,
-                &mut space.windows[..count],
-            );
-            return;
-        }
-
-        let tiles = &mut space.windows[..count];
-        let column =
-            |slot, window: &Window| window.column.unwrap_or_else(|| layout.slot_column(slot));
-        space.zones.rebuild(
-            layout,
-            area,
-            space.gap_scale,
-            tiles
-                .iter()
-                .enumerate()
-                .map(|(slot, window)| column(slot, window)),
-        );
-
-        if space.reserved {
-            for (slot, window) in tiles.iter_mut().enumerate() {
-                window.rect = space.zones.next_row(column(slot, window));
-            }
-
-            return;
-        }
-
-        layout.arrange(area.w, area.h, count, space.gap_scale, |i, mut rect| {
-            rect.x += area.x;
-            rect.y += area.y;
-            space.windows[i].rect = rect;
-        });
+        space.arrange_tiles(&self.layouts[space.layout]);
     }
 
     /// Rectangle a new tiled window would get on the active workspace.

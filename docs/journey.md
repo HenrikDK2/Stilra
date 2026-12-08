@@ -256,8 +256,10 @@ overrides the wide default.
 `windows` opens real terminals in reverse tile-slot order and checks their
 visible placement around a missing app. It checks that silent maps preserve
 the current workspace and focused terminal, that a reopened native terminal
-reclaims its slot, and that a late Xwayland autostart fills and releases the
-vacant middle slot. A raw X11 client on a silent workspace 2 rule then sends
+reclaims its slot, and that a late Xwayland autostart fills the vacant middle
+slot. Lifting the first tile re-tiles the other two, the Shift preview covers
+the vacated slot, the drop reclaims it, and closing the middle app hands the
+rest to the ordinary layout. A raw X11 client on a silent workspace 2 rule then sends
 `_NET_ACTIVE_WINDOW` for itself; the wm must mark it urgent and keep the
 workspace 1 terminal focused and visible.
 

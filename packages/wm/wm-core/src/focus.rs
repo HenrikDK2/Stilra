@@ -315,6 +315,7 @@ impl Desktop {
             },
         );
         space.index = index;
+        space.mark_used(reservation);
 
         self.retile(target)
     }

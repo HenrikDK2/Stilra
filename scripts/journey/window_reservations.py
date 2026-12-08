@@ -6,11 +6,13 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
+from drag_cadence import held_drag
 from visuals import BLUE, config_edit, deadline, focused_bounds, outline, wm_event
 from window_tiling import FOOT, FOOT_MAP, client
 
 
 WHITE = (255, 255, 255)
+PREVIEW = (160, 176, 208)
 
 
 def tile_reservations(desktop):
@@ -128,14 +130,73 @@ app journey-slot-3 {
                     lambda box: focus[2] < box[0] < anchor[2] - (anchor[2] - anchor[0]) // 3,
                     trigger=lambda: desktop.key("Super+Right"),
                 )
+                lift_and_drop(desktop, anchor, palette, tiles)
+                outline(
+                    desktop,
+                    "the middle tile did not take focus after the drop",
+                    lambda box: focus[2] < box[0] < anchor[2] - (anchor[2] - anchor[0]) // 3,
+                    trigger=lambda: desktop.key("Super+Right"),
+                )
 
-                with deadline("closing the Xwayland app did not free the middle tile"):
+                with deadline("closing the Xwayland app did not re-tile the rest"):
                     desktop.until_frame(
-                        lambda frame: tiles(frame, (1, 0, 3)),
+                        # The first tile widens past the old middle third.
+                        lambda frame: (
+                            halves(frame, anchor, palette, (1, 3))
+                            and frame.pixel(
+                                anchor[0] + (anchor[2] - anchor[0]) * 45 // 100,
+                                (anchor[1] + anchor[3]) // 2,
+                            )
+                            == palette[1]
+                        ),
                         trigger=lambda: desktop.key("Super+d"),
                     )
         finally:
             desktop.key("Super+1")
+
+
+def halves(frame, anchor, palette, slots, y=None):
+    left, top, right, bottom = anchor
+    width = right - left + 1
+    y = (top + bottom) // 2 if y is None else y
+
+    return all(
+        frame.pixel(left + width * (2 * i + 1) // 4, y) == palette[slot]
+        for i, slot in enumerate(slots)
+    )
+
+
+def lift_and_drop(desktop, anchor, palette, tiles):
+    desktop.step("lift a numbered tile, re-tile the rest, and drop it back into its slot")
+    left, top, right, bottom = anchor
+    width = right - left + 1
+    high = top + 40
+
+    with held_drag(desktop, "left", (left + width // 6, (top + bottom) // 2)) as send:
+        send(f"move {left + width // 6} {bottom - 1}")
+
+        with deadline("lifting the first tile did not re-tile the other two"):
+            desktop.until_frame(lambda frame: halves(frame, anchor, palette, (2, 3), high))
+
+        send("key 42 down")
+        send("key 42 up")
+        send(f"move {left + width // 6} {bottom - 2}")
+
+        def previewed(frame):
+            # The outline's right edge sits at the first third, not the halfway split.
+            def found(start, end):
+                return any(
+                    frame.pixel(x, high) == PREVIEW
+                    for x in range(left + width * start // 100, left + width * end // 100)
+                )
+
+            return found(30, 36) and not found(37, 60)
+
+        with deadline("Shift preview did not cover the vacated first slot"):
+            desktop.until_frame(previewed)
+
+    with deadline("drop did not claim the first slot"):
+        desktop.until_frame(lambda frame: tiles(frame, (1, 2, 3)))
 
 
 def x11_activation(desktop):

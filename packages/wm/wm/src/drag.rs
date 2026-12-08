@@ -143,6 +143,11 @@ impl State {
             self.model.focus(id);
         }
 
+        if !resize {
+            // A lifted window gives up its numbered slot so the rest re-tile.
+            self.model.release_slot(id);
+        }
+
         self.set_floating_at(id, true, Some((x, y)), move_origin);
         self.model.focus(id);
 
