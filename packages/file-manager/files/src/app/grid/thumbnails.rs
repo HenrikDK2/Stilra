@@ -18,6 +18,10 @@ use files_ops::{
 
 use super::super::App;
 
+mod ready;
+mod video;
+use video::Video;
+
 const TILE_TOKEN: u64 = u64::MAX - 12;
 const FLUSH_TOKEN: u64 = u64::MAX - 13;
 const MAX_MEMORY: usize = 64 * 1024 * 1024;
@@ -48,6 +52,7 @@ pub(in super::super) struct Thumbnails {
     view: Option<View>,
     jobs: VecDeque<(EntryId, Priority)>,
     pending: Option<Job>,
+    video: Video,
     generation: Arc<AtomicU64>,
     size: (usize, usize),
     last_scroll: i32,
@@ -73,6 +78,10 @@ impl Thumbnails {
         {
             self.cancel_pending();
         }
+
+        if self.video.running(id) {
+            self.video.cancel();
+        }
     }
 
     pub(super) fn reset(&mut self) {
@@ -86,6 +95,7 @@ impl Thumbnails {
         self.replan();
         self.jobs.clear();
         self.fill_start = None;
+        self.video.clear();
 
         self.cancel_pending();
     }
@@ -115,6 +125,7 @@ impl App {
         }
 
         self.plan_thumbnails(now);
+        self.queue_video();
         let thumbs = &mut self.thumbnails;
 
         if thumbs.pending.is_some() || thumbs.flush == Flush::Queued {
@@ -214,7 +225,8 @@ impl App {
 
         let count = 2 * (view.visible.len() + view.ahead.len());
         thumbs.jobs.clear();
-        let mut pending_wanted = false;
+        thumbs.video.jobs.clear();
+        let (mut pending_wanted, mut video_wanted) = (false, false);
         let generation = thumbs.generation.load(Ordering::Relaxed);
 
         for (range, priority) in [
@@ -222,9 +234,15 @@ impl App {
             (view.ahead.clone(), Priority::Prefetch),
         ] {
             for &id in &entries.visible()[range] {
-                if entries.kind(id) != Some(Kind::File)
-                    || !entries.name(id).is_some_and(preview_name)
-                {
+                let Some(name) = entries
+                    .name(id)
+                    .filter(|_| entries.kind(id) == Some(Kind::File))
+                else {
+                    continue;
+                };
+                let video = !preview_name(name) && files_ops::thumb::video_mime(name).is_some();
+
+                if !video && !preview_name(name) {
                     continue;
                 }
 
@@ -234,10 +252,16 @@ impl App {
                     .is_some_and(|job| job.id == id && job.generation == generation)
                 {
                     pending_wanted = true;
+                } else if video && thumbs.video.running(id) {
+                    video_wanted = true;
                 } else if !thumbs.tiles.touch(id)
                     || thumbs.tiles.get(id).is_some_and(|tile| tile.size != size)
                 {
-                    thumbs.jobs.push_back((id, priority));
+                    if video {
+                        thumbs.video.jobs.push_back(id);
+                    } else {
+                        thumbs.jobs.push_back((id, priority));
+                    }
                 }
             }
         }
@@ -251,6 +275,10 @@ impl App {
             thumbs.cancel_pending();
         }
 
+        if !video_wanted {
+            thumbs.video.cancel();
+        }
+
         thumbs.fill_start =
             matches!(thumbs.jobs.front(), Some((_, Priority::Visible))).then_some(now);
         thumbs.view = Some(view);
@@ -262,44 +290,15 @@ impl App {
             return;
         };
 
-        if job.generation != thumbs.generation.load(Ordering::Relaxed) {
-            return;
-        }
-
-        match result {
-            Result::Finished(ready) => {
-                if let Some(ready) = &ready {
-                    self.trace.emit(format_args!(
-                        "files-thumbnail hit={} ns={}",
-                        u8::from(ready.hit),
-                        ready.elapsed
-                    ));
-                    let viewport = self.layout.list;
-                    let visible = self.list.entries.visible();
-
-                    for index in viewport.visible(visible.len(), self.list.scroll) {
-                        if visible[index] == job.id {
-                            let tile = viewport.cell(index, self.list.scroll);
-                            self.damage.add(tile.intersection(viewport.area()));
-                            break;
-                        }
-                    }
-                }
-
-                thumbs.tiles.insert(job.id, ready.map(|ready| ready.tile));
-            }
-            Result::Excluded => {
-                thumbs.excluded = true;
-                thumbs.tiles = TileCache::default();
-                self.damage.add(self.layout.list.area());
-            }
-            Result::Cancelled => {}
+        if job.generation == thumbs.generation.load(Ordering::Relaxed) {
+            self.tile_ready(job.id, result);
         }
     }
 
     fn flush_thumbnails(&mut self) {
         if self.thumbnails.flush == Flush::Dirty
             && self.thumbnails.pending.is_none()
+            && self.thumbnails.video.pending.is_none()
             && self
                 .lanes
                 .load(FLUSH_TOKEN, None, Priority::Prefetch, Task::FlushThumbnails)

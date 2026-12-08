@@ -16,6 +16,14 @@ use stilra_sys::{fs::open_regular, time::monotonic_ns};
 use stilra_image::thumbnail::{DiskCache, Key};
 pub use stilra_image::thumbnail::{Tile, TileCache};
 
+mod decoder;
+mod md5;
+mod shared;
+mod video;
+
+pub(crate) use video::Worker as VideoWorker;
+pub use video::video_mime;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
     None,
@@ -52,7 +60,7 @@ pub struct Request {
 }
 
 impl Request {
-    fn cancelled(&self) -> bool {
+    pub(crate) fn cancelled(&self) -> bool {
         self.generation != self.active_generation.load(Ordering::Relaxed)
     }
 }
@@ -90,6 +98,33 @@ impl Loader {
         }
 
         let start = monotonic_ns();
+
+        if !self.admit(&request) {
+            return Result::Excluded;
+        }
+
+        let tile = read(
+            &request.path,
+            request.size,
+            request.limits,
+            self.disk(),
+            || request.cancelled(),
+        )
+        .map(|(tile, hit)| Ready {
+            tile,
+            hit,
+            elapsed: monotonic_ns() - start,
+        });
+
+        if request.cancelled() {
+            Result::Cancelled
+        } else {
+            Result::Finished(tile)
+        }
+    }
+
+    /// Whether the request's folder may be thumbnailed under its scope rules.
+    pub(crate) fn admit(&mut self, request: &Request) -> bool {
         let directory = request.path.parent().unwrap_or(Path::new("/"));
 
         if !self.policy.as_ref().is_some_and(|policy| {
@@ -105,30 +140,41 @@ impl Loader {
             });
         }
 
-        if !self.policy.as_ref().unwrap().allowed {
-            return Result::Excluded;
+        self.policy.as_ref().is_some_and(|policy| policy.allowed)
+    }
+
+    fn disk(&mut self) -> Option<&mut DiskCache> {
+        self.disk
+            .get_or_insert_with(|| {
+                xdg::cache_home()
+                    .and_then(|path| DiskCache::open(path.join("wm/files/thumbs")).ok())
+            })
+            .as_mut()
+    }
+
+    pub(crate) fn cached(
+        &mut self,
+        key: Key,
+        size: (usize, usize),
+        limits: Limits,
+    ) -> Option<Tile> {
+        if limits.disk == 0 {
+            return None;
         }
 
-        let disk = self.disk.get_or_insert_with(|| {
-            xdg::cache_home().and_then(|path| DiskCache::open(path.join("wm/files/thumbs")).ok())
-        });
-        let tile = read(
-            &request.path,
-            request.size,
-            request.limits,
-            disk.as_mut(),
-            || request.cancelled(),
-        )
-        .map(|(tile, hit)| Ready {
-            tile,
-            hit,
-            elapsed: monotonic_ns() - start,
-        });
+        let cache = self.disk()?;
+        let _ = cache.trim(limits.disk);
 
-        if request.cancelled() {
-            Result::Cancelled
-        } else {
-            Result::Finished(tile)
+        cache
+            .get(key, size)
+            .filter(|tile| tile.source_pixels() <= limits.pixels)
+    }
+
+    pub(crate) fn remember(&mut self, key: Key, tile: &Tile, limits: Limits) {
+        if limits.disk != 0
+            && let Some(cache) = self.disk()
+        {
+            let _ = cache.insert(key, tile, limits.disk);
         }
     }
 

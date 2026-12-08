@@ -1,7 +1,7 @@
 //! Stream line output from a cancellable child process group.
 
 use std::{
-    io::{self, BufRead, BufReader},
+    io::{self, BufRead, BufReader, Read},
     os::{
         fd::OwnedFd,
         unix::{net::UnixStream, process::CommandExt},
@@ -10,10 +10,16 @@ use std::{
     sync::{
         Mutex,
         atomic::{AtomicBool, Ordering},
+        mpsc,
     },
+    thread,
+    time::{Duration, Instant},
 };
 
+const SIGKILL: i32 = 9;
 const SIGTERM: i32 = 15;
+const KILL_GRACE: Duration = Duration::from_secs(1);
+const STOP_TICK: Duration = Duration::from_millis(25);
 const P_PID: i32 = 1;
 const WEXITED: i32 = 4;
 const WNOWAIT: i32 = 0x01000000;
@@ -99,6 +105,109 @@ impl ProcessOutput {
     }
 }
 
+/// Run a child in its own process group and return its status with up to `capture`
+/// bytes of stdout. Stderr is discarded.
+///
+/// The group gets SIGTERM after `timeout` or once `stop` returns true, and SIGKILL one
+/// second later. A killed child is `TimedOut` or `Interrupted`.
+///
+/// ```no_run
+/// use std::{process::Command, time::Duration};
+/// let (status, out) = stilra_sys::process_output::run_timeout(
+///     Command::new("date"), Duration::from_secs(5), || false, 64)?;
+/// assert!(status.success() && !out.is_empty());
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub fn run_timeout(
+    mut command: Command,
+    timeout: Duration,
+    stop: impl Fn() -> bool + Sync,
+    capture: usize,
+) -> io::Result<(ExitStatus, Vec<u8>)> {
+    command
+        .stdin(Stdio::null())
+        .stdout(if capture == 0 {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        })
+        .stderr(Stdio::null())
+        .process_group(0);
+    crate::event::unblock_termination_in_child(&mut command);
+
+    if stop() {
+        return Err(io::Error::from(io::ErrorKind::Interrupted));
+    }
+
+    let mut child = command.spawn()?;
+    drop(command);
+    let pid = child.id();
+    let mut output = Vec::new();
+    let (done, finished) = mpsc::channel::<()>();
+
+    let killed = thread::scope(|scope| {
+        let stop = &stop;
+        let watchdog = scope.spawn(move || watch(pid as i32, timeout, stop, &finished));
+
+        if let Some(mut stdout) = child.stdout.take() {
+            let _ = (&mut stdout).take(capture as u64).read_to_end(&mut output);
+            let _ = io::copy(&mut stdout, &mut io::sink());
+        }
+
+        let exited = wait_exited(pid);
+        drop(done);
+        let killed = watchdog.join().ok().flatten();
+        exited.map(|()| killed)
+    })?;
+    let status = child.wait()?;
+
+    match killed {
+        Some(kind) => Err(io::Error::from(kind)),
+        None => Ok((status, output)),
+    }
+}
+
+/// Returns why the group was killed, if it was. The channel disconnects when the child exits.
+fn watch(
+    group: i32,
+    timeout: Duration,
+    stop: &impl Fn() -> bool,
+    finished: &mpsc::Receiver<()>,
+) -> Option<io::ErrorKind> {
+    let deadline = Instant::now() + timeout;
+
+    let kind = loop {
+        let now = Instant::now();
+
+        if stop() {
+            break io::ErrorKind::Interrupted;
+        }
+
+        if now >= deadline {
+            break io::ErrorKind::TimedOut;
+        }
+
+        if matches!(
+            finished.recv_timeout(STOP_TICK.min(deadline - now)),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ) {
+            return None;
+        }
+    };
+
+    terminate(group);
+
+    if matches!(
+        finished.recv_timeout(KILL_GRACE),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    ) {
+        // SAFETY: the leader stays unreaped until the caller has joined this thread.
+        unsafe { kill(-group, SIGKILL) };
+    }
+
+    Some(kind)
+}
+
 fn read_lines(reader: UnixStream, line: &mut impl FnMut(&[u8])) -> io::Result<()> {
     let mut reader = BufReader::with_capacity(BUFFER, reader);
     let mut bytes = Vec::new();
@@ -148,5 +257,62 @@ fn wait_exited(pid: u32) -> io::Result<()> {
         if error.kind() != io::ErrorKind::Interrupted {
             return Err(error);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+
+    use super::*;
+
+    fn shell(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+
+        command
+    }
+
+    #[test]
+    fn captures_output_and_status() {
+        let (status, out) =
+            run_timeout(shell("printf hello"), Duration::from_secs(5), || false, 3).unwrap();
+        assert!(status.success());
+        assert_eq!(out, b"hel");
+    }
+
+    #[test]
+    fn timeout_escalates_past_ignored_sigterm() {
+        let start = Instant::now();
+        let error = run_timeout(
+            shell("trap '' TERM; while :; do sleep 1; done"),
+            Duration::from_millis(100),
+            || false,
+            0,
+        )
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn stop_kills_the_group() {
+        let flag = AtomicBool::new(false);
+        let start = Instant::now();
+        let error = thread::scope(|scope| {
+            scope.spawn(|| {
+                thread::sleep(Duration::from_millis(100));
+                flag.store(true, Ordering::Relaxed);
+            });
+            run_timeout(
+                shell("sleep 30"),
+                Duration::from_secs(30),
+                || flag.load(Ordering::Relaxed),
+                1,
+            )
+        })
+        .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+        assert!(start.elapsed() < Duration::from_secs(3));
     }
 }

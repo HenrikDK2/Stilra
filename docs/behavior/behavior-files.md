@@ -21,7 +21,7 @@ files {
     grid-size        = 192       # Grid zoom: 96 | 144 | 192 | 224
     single-click     = no
     thumbnails       = local     # local | all | none
-    thumbnail-max    = 64MB      # larger files keep the type glyph
+    thumbnail-max    = 64MB      # larger images keep the type glyph; videos ignore it (see Video thumbnails)
     thumbnail-pixels = 50MP
     thumbnail-cache  = 256MB     # disk cache cap, LRU
     terminal         = inherit   # inherit: wm terminal resolution; or a command line
@@ -95,6 +95,12 @@ files {
 - Open MIME default, then parent MIME defaults (most specific first); otherwise chooser or supported archive extraction. Open With lists exact-type associations first and supports setting default.
 - Launch executable/AppImage from its folder, granting owner execute permission to non-executable AppImages. Pass activation token when available; apps survive Files exit. Report launch errors.
 - Shared menus support delayed submenu hover, pointer-aim tolerance, keyboard navigation and Escape/Left dismissal. Pointer-opened menus start without selected row.
+
+## Video thumbnails
+- Files whose MIME type (shared MIME database) is `video/*` get a frame thumbnail only when a decoder is installed; nothing is bundled and no in-process decoder exists. Lookup order: valid freedesktop shared cache entry (`~/.cache/thumbnails`, read-only; `Thumb::URI` and `Thumb::MTime` must match; never written) → Stilra cache → installed `*.thumbnailer` for the MIME type → `ffmpegthumbnailer` → `ffmpeg` (seek ~10%, via `ffprobe` duration when present).
+- Size rule: `thumbnail-max` does not apply. Zero-length files and files modified in the last 2 s are skipped, each decoder gets 10 s (SIGTERM, then SIGKILL after 1 s), and its PNG is read only up to 32 MiB and `thumbnail-pixels`. A file that changes while decoding is discarded.
+- `thumbnails` scope rules are unchanged: with `local`, network, FUSE and removable folders never spawn a decoder. Decoders run argv-only in their own process group at idle priority on a separate one-worker lane, so image tiles are never delayed; folder or view changes kill the running decoder.
+- With no usable decoder the type icon stays; one warning is logged per cause and nothing is re-spawned.
 
 ## AppImage artwork
 - Read embedded type 2 SquashFS artwork without executing the app. Respect thumbnail limits/cache; use generic executable icon when unavailable.

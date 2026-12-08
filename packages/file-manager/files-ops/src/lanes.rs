@@ -48,6 +48,7 @@ pub enum Reply {
     Operation(Box<Operation>, Notice),
     Property(u64, PropertyReply),
     FolderSize(Option<u64>),
+    Video(crate::thumb::Result),
 }
 
 pub enum PropertyReply {
@@ -101,6 +102,8 @@ pub struct Lanes {
     properties: Lane<(u64, PropertyTask)>,
     folder_sizes: Option<Lane<FolderSizeRequest>>,
     thumbnails: Arc<Mutex<Thumbnails>>,
+    /// One idle-priority worker, so decoder processes never compete with image tiles.
+    video: Lane<crate::thumb::Request>,
 }
 
 impl Lanes {
@@ -128,6 +131,15 @@ impl Lanes {
                 Reply::Property(token, reply)
             },
         )?;
+        let video = {
+            let thumbnails: Arc<Mutex<Thumbnails>> = Arc::clone(&thumbnails);
+            let mut worker = crate::thumb::VideoWorker::default();
+            workers.lane("files-video", 2, move |request: crate::thumb::Request| {
+                stilra_sys::scheduling::idle_thread();
+                Reply::Video(worker.load(&thumbnails, request))
+            })?
+        };
+
         let primary = open_loader(&workers, &watch, &thumbnails, 0)?;
         let loaders = PriorityLanes::new(primary, 64, Duration::from_millis(300))
             .disconnect_message("loader disconnected");
@@ -141,6 +153,7 @@ impl Lanes {
                 folder_sizes: None,
                 loaders,
                 thumbnails,
+                video,
             },
             results,
         ))
@@ -157,6 +170,11 @@ impl Lanes {
         request.mark("service:files-submit", priority as u64);
         self.loaders
             .submit(token, device, priority as usize, (task, request))
+    }
+
+    /// Queue a video frame request on its own lane. Cancel by bumping the request's generation.
+    pub fn video(&self, request: crate::thumb::Request) -> bool {
+        self.video.submit(request).is_ok()
     }
 
     pub fn cancel(&mut self, token: u64) {

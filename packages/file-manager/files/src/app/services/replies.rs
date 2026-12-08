@@ -60,6 +60,7 @@ impl App {
         match reply {
             Reply::Property(token, reply) => self.property_reply(token, reply),
             Reply::FolderSize(bytes) => self.folder_sized(bytes),
+            Reply::Video(result) => self.video_reply(result),
             Reply::Operation(job, notice) => self.operation_reply(job, notice),
             Reply::Started(Ok(())) => {}
             Reply::Started(Err(error)) => self.report(format!("Could not launch: {error}")),
