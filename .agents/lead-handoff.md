@@ -25,17 +25,19 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (2026-12-08)
 - Approved plan `.agents/plan-2026-12-08.md` (99ab73a): HDR SDR 1:1, Files MIME icons + footer, elevated delete via polkit, video thumbnails, wm crash, profile perf (uploads, damage, pacing, idle, ring).
-- Owner wants sessions started without approval; my settings edit was refused by the auto-mode classifier, so the owner adds the allow rule.
+- Owner pushed dc7b698 "Fix permissions" (session-tool allow rules). Workers always get explicit `permission_mode: auto` (lead.md#dispatch).
+- New feature (23:33): notifications auto-dismiss by urgency (mako-like), animations, clean stacking → N1.
 
-## Workers (base 99ab73a, Sonnet, medium; dispatched 23:27)
-- H1 session_018eWcZ6L1GjtfiPkF5Pp3gy → claude/fix-h1-hdr-sdr-match
-- F1 session_018eWcZ8RqKP23dbutjwqiXn → claude/fix-f1-files-icons-footer
-- F2 session_018eWcZ65NxVzEFnHmbJtRkh → claude/fix-f2-trash-polkit
-- F3 session_018eWcZ7ZLVhJVQ3Y2SqTytB → claude/feat-f3-video-thumbnails
-- R1 session_018eWcZ6Q4qt6gtybyJUK5mK → claude/perf-r1-upload (merge before R2 on conflict)
-- R2 session_018eWcZ6P8oKC3sMjtdCbJoT → claude/perf-r2-damage
-- R3 session_018eWcZ7HcBdNFGP9r9jzsnH → claude/perf-r3-pacing
-Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
+## Workers (base dc7b698 full SHA, Sonnet, medium, auto; dispatched 23:32)
+- H1 session_018eWcZ7rQA1PPzdMtusYPa1 → claude/fix-h1-hdr-sdr-match
+- F1 session_018eWcZ9vFPT9Z5SirznNg9A → claude/fix-f1-files-icons-footer
+- F2 session_018eWcZ7ziiZWdxqPckxzPMY → claude/fix-f2-trash-polkit
+- F3 session_018eWcZ6sYb6ecCvMr75NbfY → claude/feat-f3-video-thumbnails
+- R1 session_018eWcZ8CTAZELuWCFXVM4kG → claude/perf-r1-upload (merge before R2 on conflict)
+- R2 session_018eWcZ8HGNbrJqWQQd79bx1 → claude/perf-r2-damage
+- R3 session_018eWcZ72821eXRhGBxFGfdu → claude/perf-r3-pacing
+- N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry
+First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
 - K1 crash worker: blocked on owner journalctl/kernel log from the crash boot (plan § K1).
