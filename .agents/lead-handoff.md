@@ -3,12 +3,12 @@
 Read first after any context loss. Update, commit and push after every dispatch, merge, owner request or worker state change. Cap 80 lines.
 
 ## Base
-- Branch `claude/eager-feynman-knyy4x`; owner test build `443f6ae`; head now has docs plan C/D (7f73330) and Phase 2 1f48ae8 + I3 80faa6c merged (2856200).
+- Branch `claude/eager-feynman-knyy4x`; owner test build `443f6ae`. Since then merged: docs plan C/D, Phase 2 1f48ae8, I3 80faa6c, tray wraps at 6 items, B1 (c843976), A2 split 644b4df (72c58b9).
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script prebuilds release/flow/clippy into `.target/base`).
 
 ## Owner requests (open)
-- Docs/context plan (approved 2026-12-08). Done: A (handoff, guards), C (split docs, context-budget lint), D (Paseo and verifier removed). Open: B quiet `scripts/dev/run` wrapper + token-guard cargo refusal (worker B1); E lookup-docs worker after A2 merge. Plan text: first commit of this file.
-- Report after owner testing of `443f6ae` (owed: kdialog failure, line limits, attribution).
+- Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. Open: E (worker E). Plan text: first commit of this file.
+- Report after owner testing of `443f6ae` (sent; follow up with K2 cause).
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 
 ## Decisions
@@ -16,25 +16,24 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Worker model = exact latest ID: Sonnet (`claude-sonnet-5-5`) when the lead runs on Anthropic, latest Sol when it runs on OpenAI Codex; effort medium.
 - Non-overlapping phases may run concurrently; wait when paths overlap. Workers never idle.
 - Owner AGENTS rule: terse replies (794e4f7) is owner-authored.
+- Tray: two columns when tray items + status indicators exceed five (owner, 96f80b4).
 
 ## Workers
-| Name | Session | Branch | Task | State 22:40Z |
+| Name | Session | Branch | Task | State 22:50Z |
 |---|---|---|---|---|
-| A2 | session_018eWcZ6W7EcLvET68XSF4qd | claude/perf-a-shm-upload | drop SHM CPU pixel copy | told: merge lead head, split state.rs/commit.rs under 300, then measure gain |
-| I3 | session_018eWcZ7yotxrbpWAcZ7UNwA | claude/speed-i3-tests | journey reliability | 80faa6c merged; told: fix files-viewer, panel-dock, panel-dashboard journeys |
-| K2 | session_018eWcZ7dCuED4kneYienVYg | claude/bug-k-kdialog | bisect windows journey "kdialog never mapped" | started 22:29 (K failed: unpushed base) |
-| B1 | session_018eWcZ7auz4vQ2RKKXvMdbh | claude/plan-b-quiet-run | plan item B | new |
+| A2 | session_018eWcZ6W7EcLvET68XSF4qd | claude/perf-a-shm-upload | SHM copy drop | report cb90c0a: +30 MB PSS (staging pool), no CPU gain; told: bound staging so PSS <= base, else revert 299d07a |
+| I3 | session_018eWcZ7yotxrbpWAcZ7UNwA | claude/speed-i3-tests | journey reliability | files-viewer fixed; on panel-dock |
+| K2 | session_018eWcZ7dCuED4kneYienVYg | claude/bug-k-kdialog | windows journey "kdialog never mapped" | running since 22:29 |
+| E | session_018eWcZAmbG4Y2yDd6emACF9 | claude/plan-e-lookup-docs | plan item E: lookup docs | started 22:42 |
 
 ## Queued
-- After A2: render/gpu damage-scissor overdraw fix (wallpaper redrawn under moved window, 28 ms/frame lavapipe; scene.rs culls only via visibility::top_cover); P3 hot-path instrumentation; plan item E.
+- After A2: render/gpu damage-scissor overdraw fix (wallpaper redrawn under moved window, 28 ms/frame lavapipe; scene.rs culls only via visibility::top_cover); P3 hot-path instrumentation.
 
 ## Known failures
-- `just journey windows` "kdialog never mapped" (both renderers) since 443f6ae; K bisecting.
-- Line limit: wm state.rs 301, state/commit.rs 306 (A2 fixing).
-- Attribution check rejects 299d07a (Co-Authored-By); cannot rewrite pushed history. Use scratch lint_noattr for other rules.
-- Full journey: files-viewer, panel-dock, panel-dashboard (I3).
+- `just journey windows` "kdialog never mapped" (both renderers) since 443f6ae; K2.
+- Attribution check rejects 299d07a (Co-Authored-By); cannot rewrite pushed history. All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
+- Full journey: panel-dock (I3); panel-dashboard passes on lead head.
 
 ## Next actions
 1. Watchdog every 10 min: lead.md#watchdog with this file.
-2. Review/merge K, A2, I3, B1 as they hand off.
-3. Send owner the 443f6ae test report.
+2. Review/merge K2, A2, I3 as they hand off; dispatch queued items when A2 settles.

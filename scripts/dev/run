@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Run a long command with its output in a log and print a short digest.
+
+    scripts/dev/run [--tail N] NAME -- CMD...
+
+`--tail N` also prints the last N log lines when CMD passes (benchmark results).
+The full output goes to `.target/logs/NAME.log`. Stdout gets the exit code, duration,
+at most DIGEST_LINES digest lines (rustc errors, failed or panicked tests, `test result`
+summaries, journey failures, lint rule failures) and the log path. Exits with CMD's code.
+"""
+
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+
+DIGEST_LINES = 40
+LINE_WIDTH = 160
+FAILURE = re.compile(
+    r"^(?:error(?:\[E\d+\])?:|thread '.*' panicked|panicked at|test .* \.\.\. FAILED|"
+    r"test result:|failures:|.*\bFAILED\b|AssertionError|Traceback \(most recent|"
+    r"journey .*(?:fail|step)|step .*(?:fail|FAIL)|assert(?:ion)?\b.*(?:fail|FAIL)|"
+    r"[\w./-]+:\d+(?::\d+)?: [\w-]+(?:\[[\w-]+\])?:|lint\b.*(?:fail|FAIL)|✗|\s*-->\s)"
+)
+
+
+def digest(log: pathlib.Path) -> list[str]:
+    seen, lines = set(), []
+
+    for raw in log.read_text(errors="replace").splitlines():
+        line = raw.rstrip()
+
+        if FAILURE.match(line) and line not in seen:
+            seen.add(line)
+            lines.append(line[:LINE_WIDTH])
+
+    if len(lines) > DIGEST_LINES:
+        extra = len(lines) - DIGEST_LINES + 1
+        lines = [*lines[: DIGEST_LINES - 1], f"... {extra} more digest lines in the log"]
+
+    return lines
+
+
+def main() -> int:
+    arguments = sys.argv[1:]
+    tail = 0
+
+    if arguments[:1] == ["--tail"] and len(arguments) > 2 and arguments[1].isdigit():
+        tail, arguments = int(arguments[1]), arguments[2:]
+
+    if len(arguments) < 3 or arguments[1] != "--" or not re.fullmatch(r"[\w.-]+", arguments[0]):
+        print("usage: scripts/dev/run [--tail N] NAME -- CMD...", file=sys.stderr)
+        return 2
+
+    name, command = arguments[0], arguments[2:]
+    root = pathlib.Path(os.environ.get("CARGO_TARGET_DIR") or ".target")
+    log = root / "logs" / f"{name}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    start = time.monotonic()
+
+    try:
+        with log.open("wb") as out:
+            code = subprocess.run(
+                command, stdin=subprocess.DEVNULL, stdout=out, stderr=out
+            ).returncode
+    except OSError as error:
+        print(f"{name}: cannot run {command[0]}: {error}", file=sys.stderr)
+        return 127
+
+    status = "ok" if code == 0 else f"FAILED exit {code}"
+    print(f"{name}: {status} in {time.monotonic() - start:.1f}s")
+    lines = digest(log)
+
+    if code:
+        for line in lines or ["(no recognised failure line; read the log tail)"]:
+            print(line)
+    elif tail:
+        print("\n".join(log.read_text(errors="replace").splitlines()[-tail:]))
+    else:
+        for line in [line for line in lines if line.startswith("test result:")]:
+            print(line)
+
+    print(f"log {log}")
+
+    return code if code >= 0 else 128 - code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

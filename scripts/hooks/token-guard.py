@@ -49,6 +49,49 @@ def unwrapped(command: str) -> str:
     return "\n".join([command, *(WRAPPER.sub(lambda match: match.group(1), b) for b in bodies)])
 
 
+RAW_NIX_CARGO = re.compile(
+    r"(?:^|[;&|(\n])\s*(?:\w+=\S+\s+)*nix\s+develop(?:\s+\S+)?\s+-c\s+(?:\S+\s+)*?cargo\b"
+)
+LOUD_CARGO = re.compile(
+    r"(?:^|[;&|(\n])\s*(?:scripts/dev/dev\s+)?cargo\s+(?:\+\S+\s+)?"
+    r"(test|build|clippy|flow-test|flow-build)\b([^;&|\n]*)"
+)
+
+
+# Multi-line quoted text (commit messages) is prose, not commands.
+QUOTED_PROSE = re.compile(r"'[^']*\n[^']*'|\"[^\"]*\n[^\"]*\"")
+
+
+def loud_cargo(command: str) -> str | None:
+    """Return a refusal for cargo invocations that print a full build log into the context."""
+    command = QUOTED_PROSE.sub('""', command)
+
+    if RAW_NIX_CARGO.search(command):
+        return (
+            "raw `nix develop -c cargo` costs ~3 s per call and prints the whole log. Allowed "
+            "instead: `scripts/dev/dev cargo ... --quiet`, `just test-crates -p CRATE` or "
+            "`scripts/dev/run NAME -- CMD` (log in .target/logs, 40-line digest)"
+        )
+
+    for match in LOUD_CARGO.finditer(command):
+        subcommand, rest = match.groups()
+
+        if re.search(r"(?:^|\s)(?:--quiet|-q)\b", rest) or ">" in rest:
+            continue
+
+        if OUTPUT_SINK.match(command, match.end()):
+            continue
+
+        return (
+            f"`cargo {subcommand}` without --quiet floods the context with build output. Allowed "
+            f"instead: `just test-crates -p CRATE` (tests), `cargo {subcommand} --quiet ...`, "
+            "`scripts/dev/run NAME -- CMD` (full log in .target/logs, 40-line digest) or "
+            "redirect to a file"
+        )
+
+    return None
+
+
 def exceeds_line_limit(path: pathlib.Path) -> bool:
     try:
         with path.open("rb") as file:
@@ -154,7 +197,8 @@ def show(path: pathlib.Path, cwd: pathlib.Path) -> str:
 
 def main() -> None:
     event = json.load(sys.stdin)
-    command = unwrapped(event.get("tool_input", {}).get("command", ""))
+    raw = event.get("tool_input", {}).get("command", "")
+    command = unwrapped(raw)
     cwd = pathlib.Path(event.get("cwd") or ".")
 
     if polling(command):
@@ -164,6 +208,11 @@ def main() -> None:
             "To wait on a condition use the Monitor tool with an until-loop. "
             "A short `sleep 2; cat FILE` status check is allowed"
         )
+
+    reason = loud_cargo(raw if RAW_NIX_CARGO.search(raw) else command)
+
+    if reason:
+        block(reason)
 
     if "# allow-read" in command:
         return

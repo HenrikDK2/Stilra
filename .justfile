@@ -30,7 +30,12 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 
 [private]
 workspace-tests:
-    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/sandbox env {{workspace_test}}
+    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run workspace-tests -- scripts/dev/sandbox env {{workspace_test}}
+
+# Quiet flow-test for named crates: `just test-crates -p wm -p files`.
+[positional-arguments]
+test-crates +args:
+    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run test-crates -- scripts/dev/sandbox env RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked "$@"
 
 [private]
 workspace-test-artifacts:
@@ -150,12 +155,12 @@ journey-list hint="":
 vm-test *cases:
     #!/usr/bin/env bash
     set -euo pipefail
-    driver=$(nix build -L --no-link --print-out-paths .#checks.x86_64-linux.session.driver)
+    driver=$(nix build --no-link --print-out-paths .#checks.x86_64-linux.session.driver)
     output=$(mktemp -d)
     trap 'rm -rf "$output"' EXIT
     # Keep the caller's CPU affinity for the VM.
     env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$output" LOGFILE=/dev/null \
-        STILRA_VM_JOURNEY_CASES="$*" "$driver/bin/nixos-test-driver" -o "$output"
+        STILRA_VM_JOURNEY_CASES="$*" scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output"
 
 # Show direct workspace users of a crate without building.
 [positional-arguments]
@@ -170,22 +175,22 @@ dmabuf-gpu mode="":
 # Measure fullscreen tearing policy on private headless outputs.
 bench-tearing *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
+    @scripts/dev/run --tail 30 bench-tearing -- scripts/dev/sandbox --bench python3 scripts/bench/bench-tearing "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
 
 # Measure plane planner cost per frame on private headless outputs.
 bench-planes *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
+    @scripts/dev/run --tail 30 bench-planes -- scripts/dev/sandbox --bench python3 scripts/bench/bench-planes "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" {{args}}
 
 # Profile partial photo updates in a release compositor at both output sizes.
 dmabuf-gpu-profile:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
-    scripts/dev/sandbox --bench ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" profile
+    @scripts/dev/run --tail 30 dmabuf-gpu-profile -- scripts/dev/sandbox --bench ./scripts/fixtures/dmabuf-gpu "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" profile
 
 # Measure compositor latency and resource usage.
 [positional-arguments]
 bench *args:
-    scripts/dev/sandbox --bench ./scripts/bench/bench "$@"
+    @scripts/dev/run --tail 30 bench -- scripts/dev/sandbox --bench ./scripts/bench/bench "$@"
 
 # Show benchmark flags and examples without building.
 bench-help:
@@ -203,23 +208,23 @@ bench-help:
 [positional-arguments]
 bench-files *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p files -p wm -p wm-bench --bins
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
+    @scripts/dev/run --tail 30 bench-files -- scripts/dev/sandbox --bench python3 scripts/bench/bench-files "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Measure archive creation through the headless file manager.
 [positional-arguments]
 bench-files-compress *formats:
     @cargo build --quiet --locked --profile {{bench_profile}} -p files -p wm -p wm-bench --bins
-    scripts/dev/sandbox --bench python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
+    @scripts/dev/run --tail 30 bench-files-compress -- scripts/dev/sandbox --bench python3 scripts/bench/bench-files-compress "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Compare two headless releases in alternating pairs.
 [positional-arguments]
 bench-ab *args:
-    ./scripts/bench/bench-ab "$@"
+    @scripts/dev/run --tail 30 bench-ab -- ./scripts/bench/bench-ab "$@"
 
 # Capture a pinned, repeated Stage 2 run.
 [positional-arguments]
 bench-stage2 *args:
-    python3 scripts/bench/bench_stage2.py --sandbox "$@"
+    @scripts/dev/run --tail 30 bench-stage2 -- python3 scripts/bench/bench_stage2.py --sandbox "$@"
 
 # Build every binary bench-ram spawns and copy them to DIR, immune to later rebuilds.
 # DIR must be inside the workspace (e.g. .target/ram-base); the sandbox hides host /tmp.
@@ -234,7 +239,7 @@ bench-ram-snapshot dir:
 # Compare installed desktop processes in private sessions.
 [positional-arguments]
 bench-ram *args:
-    scripts/dev/sandbox --bench python3 scripts/bench/bench_ram.py "$@"
+    @scripts/dev/run --tail 30 bench-ram -- scripts/dev/sandbox --bench python3 scripts/bench/bench_ram.py "$@"
 
 # Print regressions against a saved Stage 2 run.
 [no-exit-message]
@@ -300,11 +305,11 @@ show file name:
 
 # Measure panel startup, one widget redraw, PSS and idle wakeups.
 bench-panel: build-bench
-    scripts/dev/sandbox --bench ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" --services
+    @scripts/dev/run --tail 30 bench-panel -- scripts/dev/sandbox --bench ./scripts/bench/bench-panel "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" --services
 
 # Measure rail blur: cold build, hover redraws, fading wallpaper behind it, neighbour window.
 bench-panel-blur: build-bench
-    scripts/dev/sandbox --bench ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}"
+    @scripts/dev/run --tail 30 bench-panel-blur -- scripts/dev/sandbox --bench ./scripts/bench/bench-panel-blur "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}"
 
 # Check portal streams against real PipeWire, xdg-desktop-portal and libpipewire consumers
 # in a private sandbox. Manual: needs daemons, so not part of `check`. `--bench` adds rows.

@@ -101,6 +101,27 @@ class Hooks(unittest.TestCase):
         self.allowed("git log many..HEAD", self.repo)
         self.allowed("git diff -- small.txt", self.repo)
 
+    def test_loud_cargo_is_refused_with_wrapper(self):
+        for command in ("cargo test -p wm", "scripts/dev/dev cargo clippy --workspace; ls"):
+            code, message = run(command)
+            self.assertEqual(code, 2, command)
+            self.assertIn("scripts/dev/run", message)
+
+        code, message = run("nix develop -c cargo fmt --check")
+        self.assertEqual(code, 2)
+        self.assertIn("scripts/dev/dev cargo", message)
+
+    def test_quiet_or_redirected_cargo_is_allowed(self):
+        self.allowed("cargo test --quiet -p wm")
+        self.allowed("cargo build -q --locked")
+        self.allowed("cargo clippy --workspace > .target/clippy.log 2>&1")
+        self.allowed("cargo test -p wm 2>&1 | tail -20")
+        self.allowed("scripts/dev/run t -- cargo test -p wm")
+        self.allowed("cargo fmt --all")
+        self.allowed(
+            "git commit -m 'Guard\n\nnix develop -c cargo test is refused\ncargo test -p wm'"
+        )
+
     def test_large_git_output_is_refused_with_command(self):
         self.refused("git log many", "git log --oneline -20", self.repo)
         self.refused("git log --oneline many", "git log --oneline -20", self.repo)

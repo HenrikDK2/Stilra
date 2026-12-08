@@ -71,6 +71,7 @@ fn commit_copy_reaches_texture_without_a_cpu_copy() {
         width: 10,
         height: 6,
     };
+
     let second = Area {
         x: 6,
         y: 3,
