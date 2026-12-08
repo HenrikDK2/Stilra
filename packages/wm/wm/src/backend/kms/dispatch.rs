@@ -8,6 +8,9 @@ use wayland_server::{
 
 use stilra_sys::evdev;
 
+mod noop;
+use noop::is_noop;
+
 #[inline]
 fn profile_input(device: &evdev::Device, event: &evdev::InputEvent, slot: usize) {
     stilra_trace::profile::instant!(
@@ -61,6 +64,11 @@ impl Session<'_> {
                     } else {
                         self.plan.refresh_mhz()
                     };
+
+                    if e.page_flip {
+                        self.timing.flip_landed(super::timing::timestamp(&e));
+                    }
+
                     self.timing
                         .observe(super::timing::timestamp(&e), self.enabled || asynchronous);
                     super::timing::complete(s, &e, refresh, asynchronous);
@@ -75,6 +83,7 @@ impl Session<'_> {
 
             if let Some(deadline) = self.deadline.take() {
                 self.due = true;
+                self.timing.wake(deadline);
                 super::frame_trace::wake(s.seq.wrapping_add(1), deadline, || {
                     self.timing.next_vblank(deadline)
                 });
@@ -119,6 +128,11 @@ impl Session<'_> {
                     return Ok(());
                 }
             };
+
+            // Idle devices report SYN-only or zero-delta batches; they change nothing.
+            if is_noop(&batch[..count]) {
+                continue;
+            }
 
             let device = self.inputs[slot].as_ref().unwrap();
             let routed = device.routed.is_some();

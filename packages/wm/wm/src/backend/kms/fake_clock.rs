@@ -287,6 +287,8 @@ impl Clock {
 
     fn arm_flip(&mut self, timer: &Timer, flip: bool, submitted: u64) -> io::Result<()> {
         // A repaint can cross a refresh boundary before the frame is ready.
+        self.timing.frame_done(submitted);
+
         let at = if self.enabled {
             // A variable-refresh fake accepts the next frame as soon as it is submitted.
             submitted
@@ -312,6 +314,7 @@ impl Clock {
     pub(in crate::backend) fn tick(&mut self, state: &mut State, timer: &Timer) -> io::Result<()> {
         match self.wake.take() {
             Some(Wake::Repaint(at)) => {
+                self.timing.wake(at);
                 super::frame_trace::wake(state.seq.wrapping_add(1), at, || {
                     self.timing.next_vblank(at)
                 });

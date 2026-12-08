@@ -128,6 +128,7 @@ impl Session<'_> {
         }
 
         drop(compose);
+        self.timing.frame_done(stilra_sys::time::monotonic_ns());
 
         let b = &mut self.buffers[self.next];
 

@@ -1,13 +1,62 @@
 use crate::{handlers::presentation::Frame, state::State, trace::Event};
 use stilra_sys::drm::FlipEvent;
 
-const REPAINT_LEAD_NS: u64 = 4_000_000;
+const INITIAL_LEAD_NS: u64 = 4_000_000;
+const MIN_LEAD_NS: u64 = 2_000_000;
+const MARGIN_NS: u64 = 500_000;
+const MISS_BUMP_NS: u64 = 1_000_000;
+const DECAY_NS: u64 = 50_000;
+const WINDOW: usize = 64;
+
+/// Recent frame demand (wake delay + compose + GPU) as an adaptive repaint lead.
+struct Lead {
+    samples: [u64; WINDOW],
+    next: usize,
+    len: usize,
+    held: u64,
+}
+
+impl Lead {
+    fn new() -> Self {
+        Self {
+            samples: [0; WINDOW],
+            next: 0,
+            len: 0,
+            held: INITIAL_LEAD_NS,
+        }
+    }
+
+    /// Rises at once, decays by `DECAY_NS` per frame.
+    fn push(&mut self, demand: u64, period: u64) {
+        self.samples[self.next] = demand;
+        self.next = (self.next + 1) % WINDOW;
+        self.len = (self.len + 1).min(WINDOW);
+        self.held = self.target(period).max(self.held.saturating_sub(DECAY_NS));
+    }
+
+    fn target(&self, period: u64) -> u64 {
+        let mut sorted = self.samples;
+        let sorted = &mut sorted[..self.len];
+        sorted.sort_unstable();
+        let p99 = sorted.get((self.len * 99).div_ceil(100).saturating_sub(1));
+
+        p99.map_or(INITIAL_LEAD_NS, |p99| p99 + MARGIN_NS)
+            .clamp(MIN_LEAD_NS, (period / 2).max(MIN_LEAD_NS))
+    }
+
+    fn get(&self, period: u64) -> u64 {
+        self.held.clamp(MIN_LEAD_NS, (period / 2).max(MIN_LEAD_NS))
+    }
+}
 
 /// Fixed refresh grid anchored by the latest synchronized DRM completion.
 #[derive(Default)]
 pub(super) struct Timing {
     anchor: Option<u64>,
     period: u64,
+    lead: Option<Lead>,
+    armed: Option<u64>,
+    expected: Option<u64>,
 }
 
 impl Timing {
@@ -15,7 +64,43 @@ impl Timing {
         Self {
             anchor: None,
             period: 1_000_000_000_000 / refresh_mhz.max(1) as u64,
+            lead: None,
+            armed: None,
+            expected: None,
         }
+    }
+
+    pub fn lead(&self) -> u64 {
+        self.lead
+            .as_ref()
+            .map_or(INITIAL_LEAD_NS, |lead| lead.get(self.period))
+    }
+
+    /// The repaint timer fired for `deadline`.
+    pub fn wake(&mut self, deadline: u64) {
+        self.armed = Some(deadline);
+        self.expected = Some(self.next_vblank(deadline));
+    }
+
+    /// The frame was submitted; its demand is how far past the deadline it ran.
+    pub fn frame_done(&mut self, now: u64) {
+        if let Some(deadline) = self.armed.take() {
+            self.sample(now.saturating_sub(deadline));
+        }
+    }
+
+    /// A flip landing a refresh late means the lead was too short, whatever we measured.
+    pub fn flip_landed(&mut self, timestamp: u64) {
+        if let Some(expected) = self.expected.take()
+            && timestamp > expected + self.period / 2
+        {
+            self.sample(self.lead() + MISS_BUMP_NS);
+        }
+    }
+
+    fn sample(&mut self, demand: u64) {
+        let period = self.period;
+        self.lead.get_or_insert_with(Lead::new).push(demand, period);
     }
 
     pub fn observe(&mut self, timestamp: u64, variable: bool) {
@@ -30,12 +115,17 @@ impl Timing {
 
     pub fn observe_event(&mut self, event: &FlipEvent, variable: bool) {
         note_flip_event(event);
+
+        if event.page_flip {
+            self.flip_landed(timestamp(event));
+        }
+
         self.observe(timestamp(event), variable);
     }
 
     /// Repaint ahead of the next vblank, or immediately inside its lead window.
     pub fn deadline(&self, now: u64) -> Option<u64> {
-        self.deadline_with_lead(now, REPAINT_LEAD_NS)
+        self.deadline_with_lead(now, self.lead())
     }
 
     pub fn deadline_with_lead(&self, now: u64, lead_ns: u64) -> Option<u64> {
@@ -181,3 +271,6 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
         callback.done((ns / 1_000_000) as u32);
     }
 }
+
+#[cfg(test)]
+mod tests;

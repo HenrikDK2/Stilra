@@ -158,8 +158,10 @@ impl Session<'_> {
             .iter()
             .position(Option::is_none)
             .unwrap_or(self.inputs.len());
-        self.poll
-            .watch(device.as_fd(), super::INPUT_TOKEN_BASE + slot as u64)?;
+        let token = super::INPUT_TOKEN_BASE + slot as u64;
+        self.poll.watch(device.as_fd(), token)?;
+        // One small label per opened device, so wakeup reports name the hardware.
+        stilra_sys::event::name_wakeup(token, Box::leak(format!("evdev: {name}").into_boxed_str()));
         let keyboard = kind == evdev::Kind::Keyboard;
         let typing_keyboard = keyboard && capabilities.keyboard();
         stilra_log::info!(

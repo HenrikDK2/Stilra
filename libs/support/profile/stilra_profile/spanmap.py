@@ -146,6 +146,7 @@ def token_name(token):
         return "KMS device or hotplug"
 
     if token >> 54 == 1:
-        return "fake KMS input"
+        # The wm registers each opened evdev device by name; this is an unnamed one.
+        return f"evdev input device (slot {token - (1 << 54)})"
 
     return "wayland client or backend fd"

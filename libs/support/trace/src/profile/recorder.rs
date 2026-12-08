@@ -12,7 +12,9 @@ use stilra_sys::time::monotonic_ns;
 mod lane;
 
 const LANES: usize = 16;
-const DEFAULT_RING_MIB: usize = 16;
+/// Storage is acquired as events arrive, so an idle ring costs nothing; 128 MiB holds a 10 s
+/// capture at ~130k events/s (about 96 B per `Sample`).
+const DEFAULT_RING_MIB: usize = 128;
 const MAX_RING_MIB: usize = 256;
 const MIB: usize = 1024 * 1024;
 static RING_BYTES: OnceLock<usize> = OnceLock::new();
@@ -349,4 +351,13 @@ pub(super) fn push(
             _ => {}
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn default_ring_holds_a_ten_second_busy_capture() {
+        // 5120x1440@120 with ~500 commits/s: ~130k events/s over 10 s.
+        assert!(super::slots() >= 1_300_000, "{} slots", super::slots());
+    }
 }
