@@ -16,7 +16,7 @@ from bench_latency import BenchRunner, LatencyRun, drag_runs, idle_and_load_runs
 import bench_markdown as markdown
 
 DESKTOP_TOOLS = Path("packages/wm/wm-bench/src")
-BENCHMARK_DIRECTORY = Path("docs/benchmarks")
+BENCHMARK_DIRECTORY = Path("docs/performance/benchmarks")
 DEFAULT_SIZE = "1920x1080"
 SIBLING_SCRIPTS = Path(__file__).parent
 
@@ -103,7 +103,7 @@ def publish(quick, size, snapshot, runs, resources, desktop, sections, competito
     """Write the machine-readable JSON, cost ranking and Markdown atomically."""
     workload = resources["content_overrides"]
     dest = destination(quick, size, workload)
-    dest.parent.mkdir(exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
 
     if workload:
         sections.insert(1, f"Workload: {workload_tag(workload)}")

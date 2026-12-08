@@ -108,6 +108,10 @@ journey *cases:
     @cargo flow-build --quiet --locked --workspace --bins
     @cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client
     @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
+    @case " $* " in "  "|*" launcher "*) \
+      JOURNEY_LOOK="$(nix build --no-link --print-out-paths .#look 2>/dev/null)" && export JOURNEY_LOOK || \
+        echo "look placement will skip: nix build .#look unavailable" >&2;; \
+    esac
     @case " $* " in "  "|*" greeter-login "*) \
       JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(nix build --no-link --print-out-paths .#compositor)}" || exit; \
       export JOURNEY_COMPOSITOR;; \
@@ -294,7 +298,16 @@ review *paths:
 outline *files:
     @./scripts/dev/outline "$@"
 
-# Print one section of a Markdown doc by heading text.
+# Print a cloud worker's final report from a saved list_events JSON file.
+[positional-arguments]
+last-report file *args:
+    @python3 scripts/dev/last-report.py "$@"
+
+# Run the Bash PreToolUse hooks against allowed and refused commands.
+test-hooks:
+    @python3 scripts/hooks/test-hooks.py
+
+# Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
 section file heading:
     @./scripts/dev/section "$@"

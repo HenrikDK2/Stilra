@@ -29,6 +29,7 @@ import file_chooser
 import files_picker
 import greeter_cases
 import notification_cases
+import notification_duplicate as duplicate_notify
 import notification_tray
 import panel_cases
 import polkit_cases
@@ -191,6 +192,10 @@ def notifications(desktop):
         notification_tray.entry_card(desktop)
 
     notification_cases.exercise(desktop)
+
+
+def notification_duplicate(desktop):
+    duplicate_notify.duplicate(desktop)
 
 
 def notification_actions(desktop):
@@ -385,6 +390,7 @@ CASES = {
     "panel-dock": panel_dock,
     "notifications": notifications,
     "notification-actions": notification_actions,
+    "notification-duplicate": notification_duplicate,
     "notifications-mako": notifications,
     "osd-power": power_menu,
     "launcher": launcher,

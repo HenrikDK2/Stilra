@@ -363,19 +363,22 @@ def generate(data, usage, label, source, competitor_path=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("json", type=Path)
-    parser.add_argument("--profile", type=Path, default=Path("docs/benchmarks/usage-profile.md"))
+    parser.add_argument("--profile", type=Path, default=Path("docs/performance/usage-profile.md"))
     parser.add_argument("--label", default="Desktop benchmark")
-    parser.add_argument("--output", type=Path, default=Path("docs/benchmarks/cost-ranking.md"))
+    parser.add_argument(
+        "--output", type=Path, default=Path("docs/performance/benchmarks/cost-ranking.md")
+    )
     parser.add_argument("--competitors", action="store_true", help="include saved peer comparisons")
     args = parser.parse_args()
     usage = profile(args.profile)
-    directory = Path(__file__).resolve().parents[4] / "docs/benchmarks"
+    directory = Path(__file__).resolve().parents[4] / "docs/performance/benchmarks"
     latest = (
         max(directory.glob("????-??-??-competitors.json"), default=None)
         if args.competitors
         else None
     )
     result = generate(json.loads(args.json.read_text()), usage, args.label, args.json.name, latest)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     staged = args.output.with_suffix(".tmp")
     staged.write_text(result)
     staged.replace(args.output)

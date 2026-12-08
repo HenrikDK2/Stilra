@@ -68,3 +68,48 @@ pub fn pq_metadata(
 
     Ok(blob)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn word(blob: &[u8], offset: usize) -> u16 {
+        u16::from_ne_bytes([blob[offset], blob[offset + 1]])
+    }
+
+    #[test]
+    fn layout_matches_struct_hdr_output_metadata() {
+        let blob = pq_metadata(1000., 0.005, 1000, 400).unwrap();
+        assert_eq!(blob.len(), 32);
+        assert_eq!(blob[..4], [0; 4], "metadata_type: static type 1");
+        assert_eq!(blob[4], 2, "eotf: SMPTE ST 2084");
+        assert_eq!(blob[5], 0, "infoframe metadata_type: type 1");
+        assert_eq!(word(&blob, 6), 35400, "red x");
+        assert_eq!(word(&blob, 16), 2300, "blue y");
+        assert_eq!(word(&blob, 18), 15635, "white x");
+        assert_eq!(word(&blob, 20), 16450, "white y");
+        assert_eq!(word(&blob, 22), 1000, "max mastering luminance, nits");
+        assert_eq!(word(&blob, 24), 50, "min mastering luminance, 0.0001 nits");
+        assert_eq!(word(&blob, 26), 1000, "MaxCLL");
+        assert_eq!(word(&blob, 28), 400, "MaxFALL");
+        assert_eq!(blob[30..], [0; 2], "tail padding");
+    }
+
+    #[test]
+    fn unknown_and_boundary_luminance() {
+        let unknown = pq_metadata(0., 0., 0, 0).unwrap();
+        assert_eq!(word(&unknown, 22), 0);
+        assert_eq!(word(&unknown, 24), 0);
+        let max = pq_metadata(65535., 6.5535, 0, 0).unwrap();
+        assert_eq!((word(&max, 22), word(&max, 24)), (65535, 65535));
+    }
+
+    #[test]
+    fn rejects_out_of_range_luminance() {
+        assert!(pq_metadata(65536., 0., 0, 0).is_err());
+        assert!(pq_metadata(-1., 0., 0, 0).is_err());
+        assert!(pq_metadata(1000., 6.6, 0, 0).is_err());
+        assert!(pq_metadata(100., 200., 0, 0).is_err(), "min above peak");
+        assert!(pq_metadata(f64::NAN, 0., 0, 0).is_err());
+    }
+}

@@ -2,6 +2,9 @@
 
 `stilra-notify [--config FILE]` owns `org.freedesktop.Notifications`; panel subscribes to its history.
 
+- Name claim: request the name replacing an owner that allows replacement (a D-Bus-activated foreign daemon); behind one that does not, wait in the bus queue and serve when it exits. Never allow replacement itself. A foreign owner is logged at Info.
+- A second `stilra-notify` finds the owner answers the history `Snapshot` call, logs Info `stilra-notify already running` naming the owner and exits 0, with no crash report. Losing the name later logs Info and exits 0. wm does not restart a companion that exited 0.
+
 ```conf
 notifications {
     backend = native

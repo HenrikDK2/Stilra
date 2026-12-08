@@ -1,6 +1,6 @@
 //! `ext_image_copy_capture_manager_v1`: sessions and frames over `capture/`.
 //!
-//! Behavior: `docs/behavior.md` `## Screen sharing`. Cursor sessions report the
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`. Cursor sessions report the
 //! pointer position; their capture sessions deliver the cursor sprite.
 
 use crate::capture::{

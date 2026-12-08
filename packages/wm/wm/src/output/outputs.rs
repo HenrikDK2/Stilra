@@ -1,6 +1,6 @@
 //! The output list: where each output sits in the canvas (the compositor
 //! frame, physical pixels) and in the global logical space clients see.
-//! See Outputs in `docs/behavior.md`.
+//! See Outputs in `docs/behavior/behavior-display.md`.
 
 use crate::scale::Scale;
 use stilra_scale::Transform;

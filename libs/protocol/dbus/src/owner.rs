@@ -12,6 +12,15 @@ const BUS_NAME: &str = "org.freedesktop.DBus";
 /// `RequestName` flag: fail instead of waiting in the queue behind the current owner.
 pub const DO_NOT_QUEUE: u32 = 4;
 
+/// `RequestName` flag: let a later `REPLACE_EXISTING` request take the name over.
+pub const ALLOW_REPLACEMENT: u32 = 1;
+
+/// `RequestName` flag: take the name from a current owner that allows replacement.
+pub const REPLACE_EXISTING: u32 = 2;
+
+/// `RequestName` reply: not the owner, but waiting in the queue behind it.
+const IN_QUEUE: u32 = 2;
+
 /// `RequestName` replies that mean this connection owns the name: primary owner, already owner.
 const OWNER_REPLIES: [u32; 2] = [1, 4];
 
@@ -47,10 +56,11 @@ pub struct OwnedName {
     /// Serial of the `RequestName` call until its reply arrives.
     request: Option<u32>,
     owned: bool,
+    queued: bool,
 }
 
-/// Requests `name` with `flags` (`0` or [`DO_NOT_QUEUE`]). The answer comes through
-/// [`OwnedName::handle`].
+/// Requests `name` with `flags` (`0`, [`DO_NOT_QUEUE`], [`REPLACE_EXISTING`], ...). The answer
+/// comes through [`OwnedName::handle`].
 pub fn own_name(connection: &mut Connection, name: &str, flags: u32) -> io::Result<OwnedName> {
     let request = connection.request_name(name, flags)?;
 
@@ -58,6 +68,7 @@ pub fn own_name(connection: &mut Connection, name: &str, flags: u32) -> io::Resu
         name: name.to_owned(),
         request: Some(request),
         owned: false,
+        queued: false,
     })
 }
 
@@ -71,11 +82,18 @@ impl OwnedName {
         self.owned
     }
 
+    /// Whether the request waits in the queue behind the current owner. A queued name reports
+    /// [`Ownership::Denied`] once and [`Ownership::Acquired`] when the owner lets go.
+    pub fn queued(&self) -> bool {
+        self.queued
+    }
+
     /// Consumes the request reply and the `NameAcquired` / `NameLost` signals for the name.
     /// Returns what changed; `None` for any other message or no change.
     pub fn handle(&mut self, message: &Message) -> Option<Ownership> {
         if from_bus(message) && self.request.is_some() && self.request == message.reply_serial {
             self.request = None;
+            self.queued = matches!(message.body.as_slice(), [Value::U32(IN_QUEUE)]);
 
             return self.settle(matches!(
                 message.body.as_slice(),
@@ -101,6 +119,10 @@ impl OwnedName {
     /// Records the new state. A denied request is reported even when the name was not owned.
     fn settle(&mut self, owned: bool) -> Option<Ownership> {
         let was_owned = std::mem::replace(&mut self.owned, owned);
+
+        if owned {
+            self.queued = false;
+        }
 
         match (was_owned, owned) {
             (false, true) => Some(Ownership::Acquired),

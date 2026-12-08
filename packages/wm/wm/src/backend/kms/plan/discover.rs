@@ -141,7 +141,7 @@ impl Plan {
                         && p.properties.get("type").is_some_and(|v| v.value == 1)
                     {
                         let color = super::hdr::ConnectorPlan::new(
-                            opts.hdr,
+                            opts.hdr_request(&name),
                             caps.as_mut(),
                             &c.properties,
                             &p.formats,
@@ -303,8 +303,8 @@ impl Plan {
                 if opts.dry {
                     color.print_restore();
                     super::matrix::print(&cp, opts, color.hdr.is_some());
-                } else if let Some(reason) = color.fallback_reason() {
-                    stilra_log::warn!("kms", "SDR fallback: {reason}");
+                } else {
+                    color.log(&name);
                 }
 
                 stilra_log::info!(

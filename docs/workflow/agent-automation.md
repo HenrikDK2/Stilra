@@ -14,7 +14,7 @@ nix develop -c python3 /protected/agent-verify.py verify /protected/task.json \
   --red /private/red --red-sha "$RED_SHA" --output /protected/evidence/new-run
 ```
 
-Approved docs/maintenance: omit `--red`/`--red-sha`; give `no_regression_reason`. All behavior changes require red with identical regression command at both revisions. Add tests only in approved paths; freeze relevant harness, existing tests, gate/config paths and workflows during implementation. Changes require lead-approved policy/baseline and fresh verification. Red must emit the exact stable intended assertion from trusted harness, not setup/compile errors or generic `FAILED`. Run assigned `just break-check`.
+Approved docs or maintenance work: omit `--red`/`--red-sha`; give `no_regression_reason`. All behavior changes require red with identical regression command at both revisions. Add tests only in approved paths; freeze relevant harness, existing tests, gate/config paths and workflows during implementation. Changes require lead-approved policy/baseline and fresh verification. Red must emit the exact stable intended assertion from trusted harness, not setup/compile errors or generic `FAILED`. Run assigned `just break-check`.
 
 4. **Integration:** allow `just handoff-verified`/merge only when the protected process returns zero and its new `result.json` says pass for the exact task, policy and candidate. Keep combined-tip verification and owner approvals; if candidate or policy changes, rerun. Store logs/evidence using existing assignment references. Start fresh sessions for rework or next task; use existing session review to improve rules. Never remove approvals, isolation, live-test or push restrictions to automate.
 
