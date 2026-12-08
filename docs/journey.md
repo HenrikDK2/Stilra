@@ -393,20 +393,20 @@ measured at 1.15 and run only the tour.
 | `config/window` | windows |
 | `files/appimage-icons` | files-viewer |
 | Embedded AppImage artwork matches between Grid and Properties without launching the image at 1.15 | files-viewer |
-| `files/bookmarks` including Ctrl+D, disclosure in place of the plus, and opening a bookmark | files-viewer |
+| `files/bookmarks` including Ctrl+D, disclosure in place of the plus, and opening a bookmark | files-ops |
 | Sidebar heading and destination contrast in the shipped theme, pointer press, keyboard focus, and expanded and collapsed chevrons at 1.15 | files-trash |
-| `files/browse` | files-viewer |
+| `files/browse` | files-ops |
 | `files/mouse-history` | files-trash |
-| `files/clipboard` | files-viewer |
+| `files/clipboard` | files-ops |
 | `files/drag-and-drop` including thumbnail, neutral stack, accent count, drop-target pixels and Inter Regular ink in the folder row and Move chip at 1.15 | files-trash |
 | Source disconnect during Files drag clears the visible thumbnail and restores the cursor before button release at 1.15 | files-trash |
 | `files/delete-permanently` including the confirmation action cursor, hover, press, drag-off, canceled release and accepted click | files-trash |
 | `files/empty-trash` including Frost pixels, confirmation button hovers, Cancel, destructive click, and Empty visibility as the count changes at 1.15 | files-trash |
-| `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-viewer |
-| `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-viewer |
+| `files/compress-extract` including format, destination, folder browser, progress, and recovery action pointer states at 1.15 | files-ops |
+| `files/flash` including disabled Accept, target hover, erase and Back, progress Cancel, and result actions. Verify the image bytes and Eject through a private UDisks peer. | files-ops |
 | `files/list-grid` including cursor, hover tint and clicks on both header segments at 1.15 | files-trash |
 | Files Search, Minimize and Close cursor, hover, press and canceled release. Pictures Place cursor, hover and navigation on press. Details row and Grid tile cursors and press tint. | files-viewer |
-| Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-viewer |
+| Files context, Sort and Open With rows, submenu activation, padding arrow and application search text cursor | files-ops |
 | Files restart restores the clicked Grid view and both zoom levels. First write saves sort and hidden files in a sparse local file and preserves the managed source. | files-restart |
 | Grid row and column pitch at all four zoom levels, item selection pixels, and cached previews on the first zoom and reset frames at 1.15 | files-viewer |
 | Grid artwork clearance above one- and two-line AppImage captions on hover, press and selection at two zoom levels at 1.15 | files-viewer |
@@ -418,10 +418,10 @@ measured at 1.15 and run only the tour.
 | Drag all four Details dividers, see live cell and sort marker alignment, verify cursor changes and restore widths after switching views and restarting at 1.15 | files-restart |
 | Details shows recursive logical folder sizes, including an empty folder and a symbolic link loop, sorts measured values within folder grouping, and measures again after navigation at 1.15 | files-viewer |
 | `files/list-grid-boundaries` | files-viewer |
-| `files/menu` | files-viewer |
-| `files/menu-style-and-adjacent-submenu` | files-viewer |
-| `files/submenu-hover` including hover-open with no click, aimed diagonal path, row switching, and keyboard open and close at 1.15 | files-viewer |
-| `files/open-with` | files-viewer |
+| `files/menu` | files-ops |
+| `files/menu-style-and-adjacent-submenu` | files-ops |
+| `files/submenu-hover` including hover-open with no click, aimed diagonal path, row switching, and keyboard open and close at 1.15 | files-ops |
+| `files/open-with` | files-ops |
 | Image Viewer embedded by double-click and Enter with clean MIME settings, Escape restores the listing, and explicit MIME defaults launch their application | files-viewer |
 | Files sidebar edge drag with cursor and saved width, Details divider strokes with hover, drive capacity inset, and stamped double-click boundary at 500 ms | files-restart |
 | Clicking the embedded Image Viewer right arrow at 4 / 4 shows the first image and restores the 1 / 4 counter | files-viewer |
@@ -430,9 +430,9 @@ measured at 1.15 and run only the tour.
 | Find Image Viewer in Seek and select an image in native Files to open a standalone window | launcher |
 | Native Files picker filters unsupported files, navigates folders and returns selections and save destinations. Checks disabled navigation cursors, enabled Back, Forward, Up and every filter row cursor, hover, press and cancellation with motion enabled. Checks disabled Accept and both footer and replacement actions with reduced motion at 1.15. | files-picker |
 | `portal/FileChooser` activates Files, returns a Steam-style library folder, returns multiple MIME/glob matches and saves, cancels and replaces a Firefox document | file-chooser |
-| `files/open-default-and-change-default` including chooser search, app row hover and the Set as default switch | files-viewer |
+| `files/open-default-and-change-default` including chooser search, app row hover and the Set as default switch | files-ops |
 | A `.jsub` file whose type only inherits `text/plain` opens that default on double-click and its menu names the app | files-viewer |
-| `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-viewer |
+| `files/operation-error` and copy conflict action cursors, hover, press, canceled release and applying Skip to both conflicts | files-ops |
 | `files/properties` including cursors, hover, press and canceled release on tabs, Change, containing folder Open, owner and group selectors, permission scope and bits, enabled Apply and both checksum Calculate buttons. Checks disabled Apply pixels and cursor and the group search text cursor. | files-viewer |
 | `files/properties-aggregate` | files-viewer |
 | `files/properties-default-app` including Change cursor, hover, press, canceled release and accepted click | files-viewer |
@@ -445,9 +445,9 @@ measured at 1.15 and run only the tour.
 | `files/properties-details-checksum` including Calculate and Copy feedback and clipboard contents, and `files/properties-storage` Next filesystem feedback across two mounts | files-viewer |
 | `files/properties-open-containing-folder` | files-viewer |
 | `files/properties-window-close-and-middle-ellipsis` | files-viewer |
-| `files/removable` including sidebar section and drive controls, and private mount and unmount | files-viewer |
+| `files/removable` including sidebar section and drive controls, and private mount and unmount | files-ops |
 | `files/new-file` including empty folder background menu, cancel, exclusive create and duplicate name | files-viewer |
-| `files/rename` | files-viewer |
+| `files/rename` | files-ops |
 | `files/run` | files-viewer |
 | `files/run-survives-close` | files-viewer |
 | `files/scroll-retained-rows` | files-restart |

@@ -15,6 +15,7 @@ from private_bus import private_bus
 
 EXACT_WALLPAPER_CASES = {
     "calibrate",
+    "files-ops",
     "files-restart",
     "files-trash",
     "files-viewer",

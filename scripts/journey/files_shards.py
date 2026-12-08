@@ -1,5 +1,7 @@
 """Independent Files journey shards, each run in a fresh window over the shared fixture."""
 
+import shutil
+
 from files_artwork import inspect_appimage_properties
 from files_breadcrumb import check_mouse_history, edit_path, expand_path_field, inspect_breadcrumb
 from files_cases import ROW, archives, operate
@@ -53,7 +55,7 @@ def sidebar_shard(desktop, s):
 
 
 def viewer_shard(desktop, s):
-    """Viewer, Properties, sizes, zoom, Details, Run, menus, operations, archives, removables."""
+    """Viewer, Properties, sizes, zoom, Details and Run."""
     config, stable_options, trace, listed = s.config, s.stable_options, s.trace, s.listed
     folder, image, target = s.folder, s.image, s.target
     config.write_text(stable_options)
@@ -72,6 +74,25 @@ def viewer_shard(desktop, s):
     run_files(desktop, target, listed, trace)
     open_home_folder(desktop, s.appimages, listed, row=3)
     inspect_appimage_properties(desktop, trace)
+
+    if "WM_PROFILE" in desktop.env:
+        from profile_services import retain_thumbnails
+
+        open_screenshots(desktop, folder, listed)
+        retain_thumbnails(desktop, s.process.pid, folder, listed, trace)
+
+    keep_run_app(desktop, open_home_folder, listed, s.process)
+
+
+def operations_shard(desktop, s):
+    """Bookmarks, menus, Open With, file operations, archives and removables."""
+    config, trace, listed = s.config, s.trace, s.listed
+    folder, image, target = s.folder, s.image, s.target
+    # The fixture config, stable options plus theme, matches what the viewer shard reaches here.
+    # Properties removes the aggregate fixture folder; Home must select the first file.
+    shutil.rmtree(target / "entries")
+    install_mime_apps(desktop)
+    discard_old_frames(desktop)
     browse(desktop, folder, image, listed, open_row)
     discard_old_frames(desktop)
     inspect_menu(desktop, ROW, trace)
@@ -81,14 +102,6 @@ def viewer_shard(desktop, s):
     archives(desktop, folder, target, s.broken, s.gate, listed, trace)
     open_home_folder(desktop, s.images, listed, row=1)
     capture_removable(desktop, ROW, s.images, listed, trace)
-
-    if "WM_PROFILE" in desktop.env:
-        from profile_services import retain_thumbnails
-
-        open_screenshots(desktop, folder, listed)
-        retain_thumbnails(desktop, s.process.pid, folder, listed, trace)
-
-    keep_run_app(desktop, open_home_folder, listed, s.process)
 
 
 def restart_shard(desktop, s):
