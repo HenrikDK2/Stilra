@@ -146,5 +146,59 @@ class Hooks(unittest.TestCase):
         )
 
 
+def lead_guard(cwd: pathlib.Path) -> str:
+    """Return the lead stop guard's block reason in cwd, or ""."""
+    done = subprocess.run(
+        [sys.executable, str(HOOKS / "lead-stop-guard.py")],
+        input="{}",
+        text=True,
+        capture_output=True,
+        cwd=cwd,
+        check=True,
+    )
+
+    return json.loads(done.stdout)["reason"] if done.stdout.strip() else ""
+
+
+class LeadGuard(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.repo = pathlib.Path(self.temp.name)
+        git(self.repo, "init", "-q", "-b", "lead")
+        (self.repo / ".agents").mkdir()
+        self.handoff = self.repo / ".agents/lead-handoff.md"
+        self.handoff.write_text("# Lead handoff\n\n## Base\n- Branch `lead`.\n\n## Workers\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "handoff")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_current_handoff_passes(self):
+        self.assertEqual(lead_guard(self.repo), "")
+
+    def test_commit_after_handoff_blocks_until_updated(self):
+        (self.repo / "work.txt").write_text("merged\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "merge worker")
+        self.assertIn("landed after", lead_guard(self.repo))
+        self.handoff.write_text(self.handoff.read_text() + "- merged worker\n")
+        self.assertIn("Commit and push", lead_guard(self.repo))
+        git(self.repo, "commit", "-q", "-am", "update handoff")
+        self.assertEqual(lead_guard(self.repo), "")
+
+    def test_other_branches_and_workers_are_ignored(self):
+        git(self.repo, "checkout", "-q", "-b", "worker")
+        (self.repo / "work.txt").write_text("worker\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "worker change")
+        self.assertEqual(lead_guard(self.repo), "")
+        git(self.repo, "checkout", "-q", "lead")
+        (self.repo / ".target/worker").mkdir(parents=True)
+        (self.repo / ".target/worker/brief").write_text("- [ ] item\n")
+        self.handoff.write_text("edited\n## Base\n`lead`\n")
+        self.assertEqual(lead_guard(self.repo), "")
+
+
 if __name__ == "__main__":
     unittest.main()

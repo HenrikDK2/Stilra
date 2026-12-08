@@ -1,19 +1,42 @@
 # Lead
 
 ## Startup
-- Reconcile assignments, approvals, worktrees and gates with owner priorities/evidence.
+- Resume from [`.agents/lead-handoff.md`](../../.agents/lead-handoff.md) (SessionStart prints it on the lead branch). Reconcile it with session states, branches and owner priorities before acting.
+- Update, commit and push the handoff after every dispatch, merge, owner request or worker state change; the lead Stop hook refuses to end a turn while it is stale or unpushed. Cap 80 lines: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions.
 
 ## Owner
-- Define scope, behavior, acceptance; obtain approval for destructive actions/new designs. Group defects by root cause.
+- Define scope, behavior and acceptance; get approval for destructive actions and new designs. Group defects by root cause. Owner rulings go to handoff Decisions.
+- Owner test builds: merge requested branches onto the lead branch, run lint, workspace flow tests, release build and touched journeys, push, then report the SHA and every failure.
 
 ## Dispatch
-- Handle small cohesive tasks directly; delegate independent work via [assignment](agent-assignment.md) and [routing](task-routing.md). Isolate timed workloads; reserve owner resources. Use [visual review](lead-operations.md#review) when relevant.
-- Workers run in their own workspace and machine: without Paseo, start each as a separate cloud session on the pushed base branch (full SHA as revision), never an in-process subagent or Agent-tool worktree. The environment setup script prebuilds so workers start warm.
-- Every brief tells the worker to write `.target/worker/brief` first (see [worker](worker.md)). While any worker runs, check each one at least every 10 minutes; one that went idle without a valid handoff gets its unfinished items sent back at once, and a finished one gets its review and next ranked task at once.
-- Model family names from the owner ("Sonnet", "Opus") mean the latest version: pass its exact current model ID, never a bare alias, and confirm the configured model after creation.
-- Owner phases may run at once when owned paths, shared files (behavior sections, config schema, journeys) and rules do not overlap; a phase touching a running worker's paths waits for that merge to avoid repeated rebases.
+- Do small cohesive tasks directly. Delegate independent work to cloud sessions only, never subagents: `create_session` with the full base SHA as `source_revision`, an `outcome_branch`, the worker model as its exact latest ID (confirm `configured_model`): latest Sonnet when the lead runs on Anthropic, latest Sol when it runs on OpenAI Codex; effort medium, tag `stilra-perf`. The environment setup script prebuilds so workers start warm.
+- Phases run concurrently when owned paths, shared files (behavior sections, config schema, journey case tables) and rules do not overlap; otherwise queue behind the running worker's merge.
+- Brief = assignment YAML plus task facts only. Shared rules live in [worker](worker.md); never paste them.
+
+## Assignment format
+```yaml
+goal: <observable result>
+base: <full SHA>
+owned: [<paths>]
+contracts: [<IDs or canonical section links>]
+acceptance: [<observable assertions, failure cases, numbers to report>]
+gates: [<exact commands>]
+coordination: <running workers whose paths are off-limits>
+```
+Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead transcript copies.
+
+## Watchdog
+- While any worker runs, check every 10 minutes with a one-line `send_later` ("Watchdog: follow lead.md#watchdog with .agents/lead-handoff.md"); session IDs live in the handoff.
+- Per worker: `get_session` summary, then `git fetch origin <branch>` and `git log -3 --format='%h %s%n%b' HEAD..FETCH_HEAD`, `git diff --stat HEAD...FETCH_HEAD`. Use `list_events` only with `kinds:["result"]`; never page raw transcripts.
+- Idle without `done`/`blocked:` handoff: send unfinished items back at once. Finished: review and merge, archive, dispatch the next queued task.
 
 ## Merge
-- Reconcile via `just start`; verify ancestry, cleanliness and combined-tip gates. Require [independent acceptance](verification.md#independent-acceptance) at exact candidate SHA, including own changes. Hold failures/pending approvals.
-- Manual: `just handoff-verified <branch> <handoff-sha> <tested-sha>`. Verify deployed SHA before reporting shipped. Owner controls settings.
-- [Cleanup](lead-operations.md#session-review-and-cleanup).
+- Review the handoff commit body (the worker report), diff and evidence. Merge onto the lead branch, then run full `scripts/dev/dev just lint` (exit 0: line limits, attribution, docs), the touched crates' flow tests and touched journeys; fix integration breakage or return it. Hold failures and pending approvals.
+- Require [independent acceptance](verification.md#independent-acceptance): the lead re-runs the gates at the merged SHA; worker claims are not proof.
+- Verify the deployed SHA before reporting shipped. Owner controls settings.
+
+## Review
+- Inspect visual artifacts personally at native scale and edge cases; return defects and recheck replacements. Owner approves new designs.
+
+## Session cleanup
+- Archive merged or superseded sessions. Before archiving, record open work and any evidenced recurring failure in the handoff; turn recurring failures into one canonical rule or check.

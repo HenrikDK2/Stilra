@@ -1,8 +1,20 @@
 # Worker
 
-- Work privately at assigned base/ownership; coordinate only via lead. No merge, delegation or direct owner contact. Obtain design approval via lead.
-- Follow [plan](agent-assignment.md#plan-before-editing), assigned contracts/gates and [routing](task-routing.md). Reproduce defects; inspect callers (`just review`); reuse native mechanisms/themed widgets. Follow [coding constraints](../architecture/coding-guidance.md), including 300-code-line limit and shrink-only exemptions.
-- Follow [verification](verification.md); freeze required regression checkpoints before product edits. Report failed/unverified gates.
-- Commit scoped paths (`git commit -- <paths>`); preserve lockfiles. Rebase at handoff/upstream conflict; rewrite only own unmerged commits.
-- After local gates use `just handoff-ready` or review-only `just handoff-review <evidence-file>`; hold for acceptance/approval. [Compact handoff](agent-assignment.md#handoff-and-reset).
-- At start write the brief's required outcomes and evidence as a checklist to `.target/worker/brief`. The Stop hook (`scripts/hooks/worker-stop-guard.py`) keeps you working until `.target/worker/handoff` reads `done <pushed HEAD sha>` with a clean tree and every checklist item `- [x]` (or `- [~] <reason>`), or `blocked: <external blocker, decision needed>`. A finished subset is not a handoff: continue to the next unchecked item.
+## Rules
+- Work privately at the assigned base and owned paths; coordinate only via the lead. No merge, delegation or owner contact; design approval goes through the lead.
+- Reproduce defects; inspect callers (`just review`); reuse native mechanisms and themed widgets. [Coding constraints](../architecture/coding-guidance.md) apply, including the 300-code-line limit.
+- [Verification](verification.md): freeze a failing regression check against the base before product edits; report failed or unverified gates.
+- Commit scoped paths (`git commit -- <paths>`); preserve lockfiles; rewrite only your own unpushed commits.
+
+## Plan before editing
+The assignment is the plan; small fixes need a few lines. Inspect existing mechanisms, ownership, callers and failure paths. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk or approval conflicts.
+
+## Cloud worker
+- Prefix commands with `scripts/dev/dev`; if Nix fails on a GitHub download run `scripts/dev/cloud-nix-prep` once and retry. Baseline release binaries: `.target/base`. Iterate on the `bench-fast` profile; report numbers from release.
+- `just session start/launch` dies in the sandbox: use `just session run <cmd>`. No real display, input or GPU node: Vulkan is lavapipe.
+- Run full `scripts/dev/dev just lint` and check its exit code (never pipe it through `tail`). Install `cp scripts/hooks/commit-msg $(git rev-parse --git-common-dir)/hooks/`; commits carry verification and a `roadmap:` line, never Co-Authored-By or tool attribution.
+- First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`. The Stop hook blocks until `.target/worker/handoff` reads `done <pushed HEAD sha>` (clean tree, every item `- [x]` or `- [~] <reason>`) or `blocked: <external blocker, decision needed>`. A finished subset is not a handoff.
+- Push `git push -u origin HEAD` at milestones and at the end. Keep tool output small: redirect long runs to `.target/logs/` and print summaries.
+
+## Handoff
+The body of the last commit is the report: root cause with file:line, fix, failing-first and break-check evidence, numbers asked for, gates run with results, files touched outside owned paths, leftovers. Restart confused sessions from the last pushed checkpoint, never by destructive reset.

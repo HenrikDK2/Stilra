@@ -1174,7 +1174,7 @@
     "coding.commands": {
       "kind": "policy",
       "file": "docs/architecture/coding-guidance.md",
-      "heading": "Commands — lookup only"
+      "heading": "Commands \u2014 lookup only"
     },
     "architecture.ownership": {
       "kind": "policy",
@@ -1251,21 +1251,13 @@
     },
     "lead.review": {
       "kind": "policy",
-      "file": "docs/workflow/lead-operations.md",
+      "file": "docs/workflow/lead.md",
       "heading": "Review"
     },
     "lead.cleanup": {
       "kind": "policy",
-      "file": "docs/workflow/lead-operations.md",
-      "heading": "Session review and cleanup"
-    },
-    "lead.cleanup-verify": {
-      "kind": "policy",
-      "file": "docs/workflow/lead-operations.md",
-      "heading": "Verify assignment cleanup",
-      "requires": [
-        "lead.cleanup"
-      ]
+      "file": "docs/workflow/lead.md",
+      "heading": "Session cleanup"
     },
     "docs.authority": {
       "kind": "policy",
@@ -1466,12 +1458,12 @@
     },
     "assignment.format": {
       "kind": "policy",
-      "file": "docs/workflow/agent-assignment.md",
+      "file": "docs/workflow/lead.md",
       "heading": "Assignment format"
     },
     "assignment.plan": {
       "kind": "policy",
-      "file": "docs/workflow/agent-assignment.md",
+      "file": "docs/workflow/worker.md",
       "heading": "Plan before editing",
       "related": [
         "assignment.format",
@@ -1480,8 +1472,8 @@
     },
     "assignment.handoff": {
       "kind": "policy",
-      "file": "docs/workflow/agent-assignment.md",
-      "heading": "Handoff and reset",
+      "file": "docs/workflow/worker.md",
+      "heading": "Handoff",
       "related": [
         "lead.cleanup"
       ]
@@ -1491,16 +1483,76 @@
       "file": "docs/workflow/verification.md",
       "heading": "Independent acceptance",
       "related": [
-        "verification.regressions",
-        "automation.integration"
+        "verification.regressions"
       ]
     },
-    "automation.integration": {
-      "kind": "policy",
-      "file": "docs/workflow/agent-automation.md",
+    "trace.spanmap": {
+      "kind": "trace",
+      "file": "docs/performance/trace-contract.md",
+      "requires": [
+        "trace.evidence"
+      ],
+      "heading": "Span source map",
+      "aliases": [
+        "diagnosis entry points span code map"
+      ]
+    },
+    "trace.resources-history": {
+      "kind": "trace",
+      "file": "docs/performance/trace-contract.md",
+      "requires": [
+        "trace.evidence"
+      ],
+      "heading": "Rolling resource history",
+      "aliases": [
+        "samples.jsonl process CPU RSS PSS"
+      ]
+    },
+    "trace.wakeups": {
+      "kind": "trace",
+      "file": "docs/performance/trace-contract.md",
+      "requires": [
+        "trace.evidence"
+      ],
+      "heading": "Wakeup sources",
+      "aliases": [
+        "event loop wakeups per source idle"
+      ]
+    },
+    "trace.memory": {
+      "kind": "trace",
+      "file": "docs/performance/trace-contract.md",
+      "requires": [
+        "trace.evidence"
+      ],
+      "heading": "Memory snapshot",
+      "aliases": [
+        "memory owners duplicate holders smaps"
+      ]
+    },
+    "trace.surfaces": {
+      "kind": "trace",
+      "file": "docs/performance/trace-contract.md",
+      "requires": [
+        "trace.evidence"
+      ],
+      "heading": "Surface identity",
+      "aliases": [
+        "surface app id pid owner"
+      ]
+    },
+    "window.focus-indicator": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-windowing.md",
+      "heading": "Focus indicator",
+      "requires": [
+        "desktop.behavior"
+      ],
       "related": [
-        "verification.acceptance",
-        "assignment.plan"
+        "window.activation"
+      ],
+      "aliases": [
+        "focus outline handle keyboard modifier"
       ]
     }
   }

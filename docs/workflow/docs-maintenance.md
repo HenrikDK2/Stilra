@@ -14,4 +14,4 @@ Shared instructions govern safety; roles govern workflow; approved assignments g
 
 ## Verification
 - Run `python3 scripts/checks/docs-context.py check` and `just check-docs`.
-- Index/routing: also `python3 scripts/checks/task-context.py check` and `python3 scripts/checks/test-task-context.py`. Acceptance automation: `python3 scripts/checks/test-agent-verify.py`.
+- Index/routing: also `python3 scripts/checks/task-context.py check` and `python3 scripts/checks/test-task-context.py`.

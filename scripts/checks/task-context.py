@@ -212,7 +212,7 @@ def layout_rows(root):
     stack = []
 
     for path in sorted(
-        (root / "docs").glob("architecture-layout-*.md"),
+        (root / "docs/architecture").glob("architecture-layout-*.md"),
         key=lambda p: int(p.stem.rsplit("-", 1)[1]),
     ):
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -225,12 +225,12 @@ def layout_rows(root):
                 stack.pop()
 
             context = " > ".join(x[1] for x in stack)
-            yield f"docs/{path.name}:{n}", line.strip(), context
+            yield f"{path.relative_to(root).as_posix()}:{n}", line.strip(), context
             stack.append((indent, line.strip().split("  ", 1)[0].strip()))
 
 
 def journey_rows(root):
-    for path in sorted((root / "docs").glob("journey-*.md")):
+    for path in sorted((root / "docs/testing").glob("journey-*.md")):
         if not path.name.startswith(
             ("journey-coverage-map-", "journey-case-notes-", "journey-nixos-vm")
         ):
@@ -242,7 +242,7 @@ def journey_rows(root):
                 and not re.fullmatch(r"\|[ |:-]+\|", line)
                 and not re.match(r"^\| (Surface|Guest coverage) \|", line)
             ):
-                yield f"docs/{path.name}:{n}", line, ""
+                yield f"{path.relative_to(root).as_posix()}:{n}", line, ""
 
 
 def search(root, entries, query, kind):
@@ -277,8 +277,8 @@ def search(root, entries, query, kind):
 
 def check_coverage(root, entries):
     # Fail on unindexed new sections in behavior/trace contracts; prose remains canonical.
-    for path in sorted((root / "docs").glob("behavior-*.md")) + [
-        root / "docs" / f for f in ("trace-contract.md", "trace-resources.md")
+    for path in sorted((root / "docs/behavior").glob("behavior-*.md")) + [
+        root / "docs/performance" / f for f in ("trace-contract.md", "trace-resources.md")
     ]:
         file = path.relative_to(root).as_posix()
         rows = [r for r in entries.values() if r["file"] == file]

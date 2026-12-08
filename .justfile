@@ -260,40 +260,7 @@ read +args:
 
 # Print session orientation: branch, HEAD, main tip, dirty files, CPUs, nix, render nodes.
 start:
-    @python3 -B scripts/dev/agent-cleanup.py sweep
     @python3 scripts/dev/start.py
-
-# Preserve the exact handoff even if its worktree is removed.
-handoff-ready:
-    @python3 -B scripts/dev/agent-cleanup.py ready
-
-# Preserve final review evidence before reclaiming a review-only assignment.
-[positional-arguments]
-handoff-review evidence:
-    @python3 -B scripts/dev/agent-cleanup.py review "$1"
-
-# Record lead findings for every session on this handoff.
-[positional-arguments]
-session-digest branch *selection:
-    @python3 -B scripts/dev/session-digest.py "$@"
-
-# Store the lead's findings in the assignment record.
-[positional-arguments]
-session-review branch sha evidence:
-    @python3 -B scripts/dev/agent-cleanup.py session-review "$1" "$2" "$3"
-
-# Clear only the reviewed handoff, after its passing gate reaches local main.
-[positional-arguments]
-handoff-verified branch sha tested:
-    @python3 -B scripts/dev/agent-cleanup.py verified "$1" "$2" "$3"
-
-# List eligible and held project assignments without changing them.
-cleanup-list:
-    @python3 -B scripts/dev/agent-cleanup.py list
-
-# Retry all currently eligible assignments and retain unknown ignored artifacts.
-cleanup-apply:
-    @python3 -B scripts/dev/agent-cleanup.py apply
 
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]

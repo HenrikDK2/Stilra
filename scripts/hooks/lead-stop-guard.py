@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Keep the lead handoff current so a cleared lead can resume from it.
+
+Active only on the branch named in `.agents/lead-handoff.md` (`## Base`) and never
+for a briefed worker. Ending the turn is refused while the handoff has uncommitted
+edits, commits landed after the last handoff update, or the branch is unpushed.
+"""
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+HANDOFF = ".agents/lead-handoff.md"
+
+
+def git(*args):
+    result = subprocess.run(["git", *args], capture_output=True, text=True)
+
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def lead_branch(text):
+    """Return the first backticked branch in the `## Base` section."""
+    base = text.split("## Base", 1)[-1].split("\n## ", 1)[0]
+    found = re.search(r"`([^`\s]+)`", base)
+
+    return found.group(1) if found else None
+
+
+def refusal():
+    """Return why the lead may not stop yet, or None."""
+    root = Path(git("rev-parse", "--show-toplevel") or ".")
+    handoff = root / HANDOFF
+
+    if not handoff.is_file() or (root / ".target/worker/brief").is_file():
+        return None
+
+    if git("branch", "--show-current") != lead_branch(handoff.read_text(encoding="utf-8")):
+        return None
+
+    if git("status", "--porcelain", "--", HANDOFF):
+        return f"Commit and push the edited {HANDOFF}."
+
+    last = git("log", "-1", "--format=%H", "--", HANDOFF)
+    later = git("rev-list", "--count", f"{last}..HEAD") if last else "1"
+
+    if later != "0":
+        return (
+            f"{later} commit(s) landed after the last {HANDOFF} update. Update Base, "
+            "Workers, Queued, Known failures and Next actions, then commit and push it."
+        )
+
+    upstream = git("rev-parse", "--verify", "@{upstream}")
+
+    if upstream and upstream != git("rev-parse", "HEAD"):
+        return f"Push the lead branch so {HANDOFF} survives this session."
+
+    return None
+
+
+def main():
+    json.load(sys.stdin)
+
+    if reason := refusal():
+        print(json.dumps({"decision": "block", "reason": reason}))
+
+
+if __name__ == "__main__":
+    main()
