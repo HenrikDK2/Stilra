@@ -3,7 +3,7 @@
 Read first after any context loss. Update, commit and push after every dispatch, merge, owner request or worker state change. Cap 80 lines.
 
 ## Base
-- Branch `claude/eager-feynman-knyy4x`; owner test build `443f6ae`. Since then merged: docs plan C/D, Phase 2 1f48ae8, I3 80faa6c, tray wraps at 6 items, B1 (c843976), A2 split 644b4df (72c58b9).
+- Branch `claude/eager-feynman-knyy4x`; owner test build `443f6ae`; owner profiles from `ca61169`; draft plan 1161580. Since then merged: docs plan C/D, Phase 2 1f48ae8, I3 80faa6c, tray wraps at 6 items, B1 (c843976), A2 split 644b4df (72c58b9).
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script: Nix prep only; workers compile only what their gates need — owner rule).
 
 ## Owner requests (open)
@@ -19,9 +19,15 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - No perf judgement or revert of A2 until more data (owner, 22:45).
 - Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner, 96f80b4).
+- Plan requests: plan mode, two passes (draft + depth/edge cases), wait for owner confirmation (owner, 2026-12-08; lead.md#owner).
+- Subagents never run on the lead model: `model: sonnet` (owner, 2026-12-08).
+- B-HDR default: untagged SDR decodes gamma 2.2, keep 203-nit white, sRGB-piecewise configurable. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
+
+## Owner requests (2026-12-08, planning)
+- Bugs: HDR too dark, no archive icons, trash needs polkit, Files footer right inset, video thumbnails, wm crash (SIGKILL 23:03:57, owner says crashed). Plus profile findings. Draft plan `.agents/plan-2026-12-08.md` (1161580); two-pass plan pending owner approval, then replaces the draft.
 
 ## Workers
-None running (owner paused 23:00). Merged: A2 cef82cd, I3 9b62ee1, E e359565 (squashed).
+None running (no dispatch until plan approval). Merged: A2 cef82cd, I3 9b62ee1, E e359565 (squashed).
 K2 session_018eWcZ7dCuED4kneYienVYg interrupted with nothing pushed; windows journey
 now passes on lead head, so the kdialog failure looks load-related (I3 deadline scaling).
 
@@ -33,6 +39,6 @@ now passes on lead head, so the kdialog failure looks load-related (I3 deadline 
 - Attribution check rejects 299d07a (Co-Authored-By); cannot rewrite pushed history. All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
 
 ## Next actions
-1. Paused by owner. main = ca61169 (fast-forwarded from the lead branch, owner request 23:00).
-2. A2 missing data: compose/upload span, PSS with several large idle windows, real GPU.
-3. Queued items stay on hold until the owner resumes them.
+1. Finish second planning pass; present plan; on approval dispatch K1, H1, F1, F2, F3, R1, R2, R3 (Sonnet) per plan. main = ca61169.
+2. A2 missing data: compose/upload span, PSS with several large idle windows, real GPU (R1 covers the first two).
+3. Owner action: journalctl/dmesg around 23:03:57 for the crash.
