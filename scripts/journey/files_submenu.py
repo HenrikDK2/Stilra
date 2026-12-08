@@ -12,8 +12,12 @@ def inspect_submenu_hover(desktop, row, trace):
     desktop.pointer("move 120 380")
     baseline = desktop.until_frame(details_selection).crop(*rect)
     click(desktop, x, y, "right")
+    # The default lookup precedes this menu's ready line, past the Open With chooser's.
+    trace(b"files-menu-default app=journey-open")
     line = trace(b"files-menu-ready", b"child=false")
     width = round(int(line.split(b"width=")[1].split()[0]) * 1.15)
+    # Hover only after the menu is visible, so the pointer enters a mapped popup.
+    desktop.region(rect, lambda area: area.pixel(22, 55) == CARD)
     closed = baseline.pixel(width + 9, 74)
 
     def opened(area):
