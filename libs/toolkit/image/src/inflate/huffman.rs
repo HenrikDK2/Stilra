@@ -8,6 +8,11 @@ const MAX_CODE_BITS: usize = 15;
 /// Literal/length symbol that ends a compressed block.
 pub(super) const END_OF_BLOCK: u16 = 256;
 
+/// Codes up to this many bits decode with one table lookup.
+const FAST_BITS: u32 = 10;
+/// Bit position of the code length in a `Tree::fast` entry.
+const FAST_LENGTH_SHIFT: u32 = 9;
+
 /// Largest literal/length symbol count a dynamic header may declare.
 const MAX_LITERAL_CODES: usize = 286;
 
@@ -59,6 +64,21 @@ impl<'a> Bits<'a> {
         Ok(value)
     }
 
+    /// Returns up to the next 16 or more buffered and unread input bits without
+    /// consuming them, and how many of them are valid.
+    #[inline]
+    fn peek(&self) -> (u32, u8) {
+        let mut window = self.pending;
+        let mut count = self.bit_count;
+
+        for &byte in self.bytes.iter().take(2) {
+            window |= u32::from(byte) << count;
+            count += 8;
+        }
+
+        (window, count)
+    }
+
     /// Discards the rest of the current partially read byte.
     pub(super) fn align_to_byte(&mut self) {
         self.bit_count = 0;
@@ -81,6 +101,9 @@ pub(super) struct Tree {
     counts: [u16; MAX_CODE_BITS + 1],
     /// Symbols ordered by code length, then by symbol value.
     symbols: Vec<u16>,
+    /// Indexed by the next `FAST_BITS` stream bits: `length << 9 | symbol`
+    /// for codes of at most `FAST_BITS` bits, 0 when the code is longer.
+    fast: Vec<u16>,
 }
 
 impl Tree {
@@ -114,11 +137,33 @@ impl Tree {
             return Err("incomplete deflate tree");
         }
 
-        Ok(Self { counts, symbols })
+        let fast = fast_table(&symbols, lengths);
+
+        Ok(Self {
+            counts,
+            symbols,
+            fast,
+        })
+    }
+
+    /// Decodes one symbol: one table lookup for short codes, bit by bit
+    /// otherwise or near the end of the input.
+    #[inline]
+    pub(super) fn symbol(&self, bits: &mut Bits<'_>) -> Result<u16, Error> {
+        let (window, available) = bits.peek();
+        let entry = self.fast[(window & ((1 << FAST_BITS) - 1)) as usize];
+        let length = (entry >> FAST_LENGTH_SHIFT) as u8;
+
+        if length != 0 && length <= available {
+            bits.read(length)?;
+            return Ok(entry & ((1 << FAST_LENGTH_SHIFT) - 1));
+        }
+
+        self.symbol_bitwise(bits)
     }
 
     /// Decodes one symbol, reading the code bit by bit.
-    pub(super) fn symbol(&self, bits: &mut Bits<'_>) -> Result<u16, Error> {
+    fn symbol_bitwise(&self, bits: &mut Bits<'_>) -> Result<u16, Error> {
         let mut code = 0u32;
         let mut first_code = 0u32;
         let mut first_index = 0usize;
@@ -136,6 +181,34 @@ impl Tree {
 
         Err("invalid deflate code")
     }
+}
+
+/// Builds the `Tree::fast` lookup table from canonical codes (RFC 1951
+/// 3.2.2). The stream sends codes most significant bit first, so each code
+/// is bit-reversed and fills every index that starts with it.
+fn fast_table(symbols: &[u16], lengths: &[u8]) -> Vec<u16> {
+    let mut fast = vec![0; 1 << FAST_BITS];
+    let mut code = 0u32;
+    let mut previous_length = 0;
+
+    for &symbol in symbols {
+        let length = u32::from(lengths[symbol as usize]);
+        code <<= length - previous_length;
+        previous_length = length;
+
+        if length <= FAST_BITS {
+            let reversed = code.reverse_bits() >> (32 - length);
+            let entry = (length << FAST_LENGTH_SHIFT) as u16 | symbol;
+
+            for index in (reversed as usize..fast.len()).step_by(1 << length) {
+                fast[index] = entry;
+            }
+        }
+
+        code += 1;
+    }
+
+    fast
 }
 
 /// Literal/length and distance trees of one compressed block.
