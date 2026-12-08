@@ -294,7 +294,16 @@ review *paths:
 outline *files:
     @./scripts/dev/outline "$@"
 
-# Print one section of a Markdown doc by heading text.
+# Print a cloud worker's final report from a saved list_events JSON file.
+[positional-arguments]
+last-report file *args:
+    @python3 scripts/dev/last-report.py "$@"
+
+# Run the Bash PreToolUse hooks against allowed and refused commands.
+test-hooks:
+    @python3 scripts/hooks/test-hooks.py
+
+# Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
 section file heading:
     @./scripts/dev/section "$@"

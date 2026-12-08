@@ -311,3 +311,6 @@ scripts/checks/test-task-context.py
 scripts/hooks/guard_common.py
 scripts/hooks/guard_git.py
 scripts/hooks/test-hooks.py
+scripts/dev/section
+scripts/dev/last-report.py
+scripts/bench/bench_renderer.py
