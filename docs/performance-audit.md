@@ -2,6 +2,13 @@
 
 Every optimisation round starts with one audit agent. It measures the whole desktop, ranks the offenders, and writes a shared baseline plus one brief per worker. The lead then starts the workers. Workers never re-measure the baseline: everything they need to start, compare and gate is in the baseline directory and their brief.
 
+The audit runs in two phases so that time goes where the costs are:
+
+1. **Sweep** (target ≤2 h wall): every catalogue row once per sweep cell, 3 runs, to find candidates.
+2. **Deep dive** (target ≤3 h wall): the top ~25 candidates by provisional impact get solo confirmation runs, profiles, heaptrack, syscall and protocol counts, and code-path tracing. Expensive tools run only here.
+
+Save time on breadth, never on depth: a worker must be able to act on each top offender from its record and brief alone.
+
 The audit is judged by how well workers can act on it. Every number needs:
 
 - the command that produced it;
@@ -47,7 +54,10 @@ The audit is judged by how well workers can act on it. Every number needs:
 
 ## Measurement catalogue
 
-Measure every row in every applicable cell before ranking anything. A cell is component × scenario × renderer × output size × scale × effects. Skip a cell only with a written reason, such as "software only, by design". Default content, unless a row says otherwise: photo wallpaper, three real clients (foot, Files, Alacritty), effects as configured by default, 120 Hz grid.
+Sweep every row in every sweep cell before ranking anything. A cell is component × scenario × renderer × scale × effects × load. Skip a cell only with a written reason, such as "software only, by design". Default content, unless a row says otherwise: photo wallpaper, three real clients (foot, Files, Alacritty), effects as configured by default, 120 Hz grid.
+
+- **Hangs:** give every run a timeout of 3× its expected wall time. A run that hits it becomes a skipped cell plus an unconfirmed correctness finding with its log; never wait on it or rerun it more than once.
+- **Lanes:** at most 3 parallel lanes, each on its own physical core pair, so that sweep rows stay usable without solo reruns.
 
 ### Matrix axes
 
@@ -58,9 +68,10 @@ Measure every row in every applicable cell before ranking anything. A cell is co
   - **External clients the owner runs:** foot, Alacritty, Firefox, Thunderbird, Discord, Steam (XWayland), wherever the sandbox can launch them. Otherwise use the nearest fixture, and record which. Measure only what Stilra costs while they run (compositor, XWayland bridge, shell); their own startup, CPU and memory are out of scope.
 - **Renderers:** software and Vulkan (RADV on the host GPU; lavapipe only for the headless check).
 - **Outputs:** 5120x1440 only, the owner's single output.
-- **Scales:** 1, 1.15 and 2.
-- **Effects:** on and off.
-- **Load:** idle host and loaded host (the `game_*_loaded` rows: two spin workers on the measured core pair).
+- **Sweep cell defaults:** scale 1, effects on, idle host. Add the other axis values only where they change the code path:
+  - **Scales 1.15 and 2:** compose, video, effects and text rows (fractional paths and scaling filters).
+  - **Effects off:** the effects and compose rows, to attribute effect cost.
+  - **Loaded host** (two spin workers on the measured core pair): game, input and compose rows.
 
 ### 1. Frame time and composition
 
@@ -86,7 +97,7 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 ### 3. Application and session startup
 
 - **Session:** greeter visible → login → wm ready → panel first frame → wallpaper shown → dashboard usable → autostart apps mapped (`bench_startup_desktop.py`, `--area startup --full`). Record the critical path and which component gates "desktop usable".
-- **Per component** (every component above, plus Files on home with 200k entries and Files sorted by Size), split into phases:
+- **Per component** (every component above, plus Files on home with 50k entries and Files sorted by Size), split into phases:
   - process exec → `main`: dynamic loader time with `LD_DEBUG=statistics`, page faults;
   - `main` → Wayland connected (registry roundtrips counted);
   - first configure → first buffer committed → first usable frame (input accepted, content final);
@@ -100,9 +111,9 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 ### 4. CPU
 
 - **Busy CPU:** per process CPU seconds per wall second for each scenario in sections 1–3, from `/proc/<pid>/stat` deltas, with threads split via `/proc/<pid>/task`.
-- **Profiles:** `perf record -F 999 -g --call-graph dwarf` on the `profiling` build for each component in each of its top scenarios. Save `perf.data`, folded stacks, and a flame graph SVG (inclusive and self).
+- **Profiles:** `perf record -F 999 -g --call-graph dwarf` on the `profiling` build, deep dive only: each candidate's scenario, plus wm, panel and Files at idle and typing. Save `perf.data`, folded stacks, and a flame graph SVG (inclusive and self).
   - Make differential flame graphs between pairs of scenarios: idle vs cursor motion, typing vs idle, effects on vs off.
-- **Counters:** `perf stat` IPC, cache misses per kilo-instruction, branch misses, migrations, context switches per frame.
+- **Counters** (deep dive, when a profile points at memory or branch stalls): `perf stat` IPC, cache misses per kilo-instruction, branch misses, migrations, context switches per frame.
 - **Idle CPU:** every process over 60 s idle; it must be zero.
 
 ### 5. Wakeups and energy
@@ -111,12 +122,11 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 - **Bench areas:** `--area idle|energy|energy-idle`.
 - **Attribution:** attribute each wakeup to its fd or timer, from trace spans or `strace -f -T -e trace=epoll_wait,poll,timerfd_settime,futex,nanosleep,clock_nanosleep`.
 - **Targets:** zero idle wakes; one wake per frame while animating.
-- **GPU energy:** `/sys/class/drm/card*/device/gpu_busy_percent`, `pp_dpm_mclk`/`pp_dpm_sclk` residency, and `hwmon power1_average` when idle and while composing static content. These are host only; mark them owner-run if the sandbox hides them.
 
 ### 6. Memory
 
 - **Process memory:** PSS, USS and RSS for each process in each scenario, split into anon, file, shm, DRM/GPU and swap from `smaps_rollup`, mapping names from `smaps` (`just bench-ram`, `bench_proc_memory.py`, `bench_files_ram.py`, `bench_wallpaper_ram.py`).
-- **Heap:** `heaptrack` on the `profiling` build for each component over startup + scenario + idle. Report:
+- **Heap:** `heaptrack` on the `profiling` build over startup + scenario + idle, deep dive only: every RAM or allocation candidate, plus wm, panel and Files. Report:
   - peak heap;
   - retained heap at idle;
   - leaked bytes;
@@ -124,8 +134,8 @@ Measure every row in every applicable cell before ranking anything. A cell is co
   - temporary allocations, freed within the same function call;
   - fragmentation: RSS minus live heap (`malloc_info`, or `release_unused_heap` before/after).
 - **GPU memory:** `VK_EXT_memory_budget` heap usage, DRM fdinfo `drm-memory-*`, staging and texture bytes held per surface.
-- **Growth:** a 30-minute scripted mixed session (open/close 50 windows, 200 notifications, 20 Files navigations, 10 screenshots, wallpaper slideshow). Sample PSS every 30 s and report the slope in KB/min per process.
-- **Scaling:** PSS with 1, 10 and 50 windows; 0, 100 and 1,000 notifications in history; Files at 1k, 20k and 200k entries.
+- **Growth:** a 15-minute scripted mixed session (open/close 50 windows, 200 notifications, 20 Files navigations, 10 screenshots, wallpaper slideshow). Sample PSS every 30 s and report the slope in KB/min per process.
+- **Scaling:** PSS with 1, 10 and 50 windows; 0, 100 and 1,000 notifications in history; Files at 1k, 10k and 50k entries.
 
 ### 7. GPU
 
@@ -139,20 +149,19 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 - **Per process, per scenario:** `read_bytes`, `write_bytes`, `cancelled_write_bytes`, `syscr`, `syscw` from `/proc/<pid>/io`.
 - **Writes and syncs:** fsync/fdatasync/rename counts (`strace -c`). List every file written during normal use, with size and frequency: config, state, caches, thumbnails, profiles, logs.
 - **Files:**
-  - directory listing of 1k, 20k and 200k entries: syscalls per entry (`getdents64`, `statx`), time, bytes read;
+  - directory listing of 1k, 10k and 50k entries: syscalls per entry (`getdents64`, `statx`), time, bytes read;
   - folder-size walk;
   - thumbnail generation and cache hits;
   - inotify watches held;
-  - copy/move/trash and extraction throughput (`just bench-files`, `bench-files-compress`, `bench-files-extract`) against `cp`/`tar` baselines.
+  - copy/move/trash and extraction throughput (`just bench-files`, `bench-files-compress`, `bench-files-extract`).
 - **Startup IO:** opened files and bytes per component (section 3). Duplicate reads of the same file across components count as an offender: fonts, icons, MIME, desktop entries.
-- **Page cache:** resident page-cache footprint of each component's binaries and data files (`mincore`).
 - **Logging:** bytes per hour to stderr and journald at default verbosity.
 
 ### 9. Syscalls and IPC
 
-- **Syscalls:** `strace -f -c` profile for each component per scenario: calls per frame, per key and per pointer event. Flag calls the [hot-path rules](coding-guidance.md#performance) forbid, such as blocking IO, allocation-heavy calls and redundant flushes.
+- **Syscalls:** `strace -f -c` profile for each component at idle and typing in the sweep, and per candidate scenario in the deep dive: calls per frame, per key and per pointer event. Flag calls the [hot-path rules](coding-guidance.md#performance) forbid, such as blocking IO, allocation-heavy calls and redundant flushes.
 - **Wayland:** messages per second each way per client (`WAYLAND_DEBUG=1` counted by interface and request); startup roundtrips; buffer attach/release cadence; frame-callback rate for hidden and occluded surfaces.
-- **D-Bus:** messages per second and per action (`busctl capture` or `dbus-monitor --pcap` in the sandbox bus): notifications, MPRIS, NetworkManager, BlueZ, portal, polkit. Count startup method calls per component.
+- **D-Bus:** messages per second and per action (`busctl capture` or `dbus-monitor --pcap` in the sandbox bus): notifications, MPRIS, portal. Count startup method calls per component.
 - **Child processes:** spawns per action (thumbnailers, helpers), with exec time.
 
 ### 10. Build
@@ -162,13 +171,13 @@ Measure every row in every applicable cell before ranking anything. A cell is co
 ### 11. Journeys
 
 - **Timings:** `JOURNEY_TIMING=1 just journey` on the dev snapshot, all cases, both renderers, 1x and 2x captures (`--captures <baseline>/captures`).
-- **Runs:** 5 full-suite runs. Per case and step: median and max duration; failure rate and failure messages; sandbox start → greeter → session-ready time; time spent waiting per wait kind (frame, log line, protocol event, process exit).
+- **Runs:** 3 full-suite runs. Per case and step: median and max duration; failure rate and failure messages; sandbox start → greeter → session-ready time; time spent waiting per wait kind (frame, log line, protocol event, process exit).
 - **Critical path:** the longest-first schedule across the 6 slots, and the cases that bound wall time.
 
 ## Statistics
 
 - **Runs:** discard warm-up runs (first launch, first frame after map, shader compilation), unless the row measures cold behaviour.
-- **Repeats:** at least 5 runs per row; at least 8 alternating pairs for any before/after comparison. Report median, p99, min, max, IQR and n.
+- **Repeats:** 3 runs per sweep row; at least 5 solo runs (one lane, PSI recorded) per ranked offender; at least 8 alternating pairs for any before/after comparison. Report median, p99, min, max, IQR and n.
 - **Noise:** call a difference real only when its bootstrap 95% CI of the median difference excludes zero and it exceeds both 2% and the row's own run-to-run IQR. Record each row's minimum detectable effect so that workers know which gains the row can show.
 - **Clocks:** use one clock domain per row (`CLOCK_MONOTONIC` trace timestamps). Never mix wall-clock and monotonic sources.
 - **Outliers:** keep them, and report max separately. Investigate any run beyond 3× IQR: environment, or a real stall.
@@ -190,7 +199,7 @@ The audit is a search for the largest costs, not a list of the first ones found.
 
 The audit hands off only when all of these hold:
 
-1. Every matrix cell is measured or listed as skipped with a reason.
+1. Every sweep cell is measured or listed as skipped with a reason, and every top-25 candidate went through the deep dive.
 2. Every ranked offender repeats across at least 5 runs and passes the noise rule. Unconfirmed findings go to a separate list with what is needed to confirm them.
 3. **Saturation:** the last 3 scenarios explored added nothing to the top 20. Name them.
 4. Each dimension (sections 1–11) has its own top 10, or a stated reason it has fewer.
@@ -258,6 +267,8 @@ Each entry:
   - `scaling`: if measured, the cost against n.
 - **Cause:**
   - `call_path`: from the entry point to the first wasteful step;
+  - `evidence`: inline text, so a worker needs no tool to start: the top 10 inclusive and self frames with percentages, the top heaptrack sites, the syscall or protocol counts, and the exact scenario steps that trigger the cost;
+  - `history`: earlier attempts at this cost from `perf/*` commits and `status/*.md`, with their outcome and why they lost;
   - `first_waste`: `file::function`, with the reason.
 - **Fix:**
   - `technique`: the candidate approach, with its research or rules reference;
@@ -281,6 +292,7 @@ Each entry:
 6. Saturation evidence.
 7. Calibration: the previous round's estimates against measured gains.
 8. Worker briefs.
+9. Successor queue: offenders ranked 21–60 with full records, grouped by owner, so that the lead starts successors from it without a new audit.
 
 ### Worker briefs
 
@@ -290,7 +302,8 @@ One brief per disjoint ownership area. Group offenders by owning module so that 
 - **Ranked offenders:** ids from `offenders.json`, with their baseline numbers and normalised impact.
 - **Cores:** fixed CPUs (disjoint physical cores per worker).
 - **Pairing command:** paired against `bin/release`, at least 8 pairs, with the exact `bench-ab`/`bench-gate`/`bench-ram` invocation and row labels.
-- **Profiles to read first:** flame graphs, heaptrack and traces, by path.
+- **Profiles to read first:** flame graphs, heaptrack and traces, by path, with each offender's `evidence` excerpt copied in.
+- **Prior attempts:** each offender's `history`, so that rejected techniques are not retried without a new reason.
 - **Entry points** (`file::function`) and the first wasteful step for each offender.
 - **Techniques to try, in order,** with references.
 - **No-visible-difference bar** ([research](research/2026-12-08-advanced-optimisation.md#how-to-verify-no-visible-difference)) and any owner-approval gate.
