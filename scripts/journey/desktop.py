@@ -182,6 +182,10 @@ def panel_dashboard(desktop):
     panel_cases.desktop_panel(desktop)
 
 
+def panel_dock(desktop):
+    panel_cases.panel_dock(desktop)
+
+
 def notifications(desktop):
     if desktop.env.get("JOURNEY_NOTIFICATION_RENDERER") != "mako":
         notification_tray.entry_card(desktop)
@@ -378,6 +382,7 @@ CASES = {
     "webrtc-share": webrtc_share,
     "portal": portal,
     "panel-dashboard": panel_dashboard,
+    "panel-dock": panel_dock,
     "notifications": notifications,
     "notification-actions": notification_actions,
     "notifications-mako": notifications,

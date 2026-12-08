@@ -21,6 +21,7 @@ from log_guard import LogGuard, inspect_diagnostics
 import output_variants
 from pulse_case import dashboard_audio
 from session_env import (
+    PANEL_CASES,
     assert_activation_lifecycle,
     environment,
     prepare_x11_activation,
@@ -45,9 +46,7 @@ def run(
 ):
     setup = time.monotonic()
     file_chooser = "file-chooser" in cases
-    uses_portal = bool(
-        {"file-chooser", "panel-dashboard", "portal", "webrtc-share"}.intersection(cases)
-    )
+    uses_portal = bool({"file-chooser", "portal", "webrtc-share", *PANEL_CASES}.intersection(cases))
 
     with ExitStack() as stack:
         # At 1.2, the lock's logical buffer resamples to the exact output dimensions.
@@ -65,7 +64,7 @@ def run(
         if "webrtc-share" in cases:
             env["WM_TEST_PANEL_CLOCK_ON_PRESS"] = "1"
 
-        if "panel-dashboard" in cases and shot is None:
+        if PANEL_CASES.intersection(cases) and shot is None:
             panel_resources.prepare(root, env)
 
         chromium = output_size and cases == ["dmabuf-rgba"]
@@ -128,7 +127,7 @@ def run(
             start_audio_video(stack, env, child)
 
         fixtures = binaries / "examples/panel-fixtures"
-        power_fixture = "power:100" if "panel-dashboard" in cases and shot is None else "power"
+        power_fixture = "power:100" if PANEL_CASES.intersection(cases) and shot is None else "power"
         peers = child(stack, [fixtures, "nm", "bluez", power_fixture, "mpris"], env)
         ready = []
 

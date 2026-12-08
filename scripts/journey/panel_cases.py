@@ -63,12 +63,16 @@ def notify(connection):
     ).body[0]
 
 
-def desktop_panel(desktop):
-    panel_frost(desktop)
+def panel_dock(desktop):
+    """Dock launches, AppImage pins, icons and drags in their own session."""
     dock_launch(desktop)
     appimage_launch(desktop)
     dock_icons(desktop)
     dock_drag(desktop)
+
+
+def desktop_panel(desktop):
+    panel_frost(desktop)
 
     with cursor_capture(desktop):
         tray(desktop)

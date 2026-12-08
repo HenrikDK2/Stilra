@@ -13,6 +13,8 @@ import jeepney
 from private_bus import private_bus
 
 
+PANEL_CASES = {"panel-dashboard", "panel-dock"}
+
 EXACT_WALLPAPER_CASES = {
     "calibrate",
     "files-ops",
@@ -24,6 +26,7 @@ EXACT_WALLPAPER_CASES = {
     "lock",
     "osd-power",
     "panel-dashboard",
+    "panel-dock",
     "notification-actions",
     "notifications",
     "notifications-mako",
@@ -133,7 +136,7 @@ def prepare_x11_activation(root):
 
 
 def worker_env(case):
-    if case != "panel-dashboard":
+    if case not in PANEL_CASES:
         return None
 
     # Match the NixOS default of Inter without the panel's default mono family.
@@ -179,7 +182,7 @@ def environment(
         if key in os.environ
     }
 
-    if "panel-dashboard" in cases:
+    if PANEL_CASES.intersection(cases):
         env["WM_TEST_TIME_SCALE"] = os.environ.get("WM_TEST_TIME_SCALE", "8")
         env["WM_PANEL_MEASURE"] = "1"
 

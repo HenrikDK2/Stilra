@@ -16,7 +16,7 @@ from desktop import CASES
 from failure_report import report
 from log_guard import assert_sandbox_log_isolation
 import output_variants
-from session_env import worker_env
+from session_env import PANEL_CASES, worker_env
 from visuals import TIMEOUT_SCALE
 
 HOST = Path(__file__).with_name("host.py")
@@ -121,7 +121,7 @@ def suite(binaries, cases):
     def isolate(case, renderer, *options):
         sandbox_options = []
 
-        if case == "panel-dashboard":
+        if case in PANEL_CASES:
             sandbox_options = ["--appimage-runtime", binaries / "examples/flow-client"]
 
         argv = [
