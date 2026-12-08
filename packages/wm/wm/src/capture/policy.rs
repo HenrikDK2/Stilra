@@ -1,7 +1,8 @@
 //! Policy for clients that capture directly (ext-image-copy-capture, wlr-screencopy,
 //! ext-foreign-toplevel-list): who may capture, who is asked, who is refused.
 //!
-//! Behavior: `docs/behavior.md` `## Screen sharing`, direct clients. A usability gate, not a
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`,
+//! direct clients. A usability gate, not a
 //! sandbox: the client is identified by its executable, which a same-user process can spoof.
 
 use super::{CaptureEvent, Source, StopReason};

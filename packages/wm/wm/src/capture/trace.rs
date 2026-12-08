@@ -17,7 +17,7 @@ pub(crate) enum StopReason {
     Error,
 }
 
-/// Capture events of the trace contract (`docs/behavior.md` `## Trace contract`).
+/// Capture events of the trace contract (`docs/performance/trace.md`).
 pub(crate) enum CaptureEvent {
     Session {
         id: u32,

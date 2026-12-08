@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Run the Bash PreToolUse hooks against legitimate and dangerous commands.
+
+    python3 scripts/hooks/test-hooks.py
+
+Allowed cases are commands the guard once refused wrongly (a short `sleep; cat`, small
+git listings, heredocs that only feed Python); refused cases keep the guard's intent.
+"""
+
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HOOKS = pathlib.Path(__file__).resolve().parent
+ROOT = HOOKS.parents[1]
+GUARDS = ["no-heredoc-patch.py", "token-guard.py"]
+
+
+def run(command: str, cwd: pathlib.Path = ROOT) -> tuple[int, str]:
+    """Return (exit code, stderr) of the first guard that refuses command, else (0, "")."""
+    event = json.dumps({"tool_input": {"command": command}, "cwd": str(cwd)})
+
+    for guard in GUARDS:
+        done = subprocess.run(
+            [sys.executable, str(HOOKS / guard)],
+            input=event,
+            text=True,
+            capture_output=True,
+            cwd=cwd,
+        )
+
+        if done.returncode:
+            return done.returncode, done.stderr
+
+    return 0, ""
+
+
+def git(directory: pathlib.Path, *arguments: str, stdin: str | None = None) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@t", *arguments],
+        cwd=directory,
+        input=stdin,
+        text=True,
+        check=True,
+        capture_output=True,
+    )
+
+
+class Hooks(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.repo = pathlib.Path(cls.temp.name)
+        git(cls.repo, "init", "-q")
+        (cls.repo / "small.txt").write_text("one\n")
+        git(cls.repo, "add", ".")
+        git(cls.repo, "commit", "-q", "-m", "first")
+        git(cls.repo, "worktree", "add", "-q", str(cls.repo / "wt"), "-b", "side")
+        (cls.repo / "small.txt").write_text("one\ntwo\n")
+        stream = "".join(
+            f"commit refs/heads/many\ncommitter t <t@t> {i} +0000\ndata {len(m)}\n{m}\n"
+            for i in range(400)
+            for m in [f"commit message number {i:06d}\n"]
+        )
+        git(cls.repo, "fast-import", "--quiet", stdin=stream)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temp.cleanup()
+
+    def allowed(self, command, cwd=ROOT):
+        code, error = run(command, cwd)
+        self.assertEqual(code, 0, f"{command!r} was refused: {error}")
+
+    def refused(self, command, expect, cwd=ROOT):
+        code, error = run(command, cwd)
+        self.assertEqual(code, 2, f"{command!r} was allowed")
+        self.assertIn(expect, error)
+
+    def test_short_status_check_is_allowed(self):
+        self.allowed("sleep 1; cat AGENTS.md")
+
+    def test_polling_is_refused_with_replacement(self):
+        self.refused("sleep 30", "run_in_background")
+        self.refused("while true; do sleep 1; done", "Monitor")
+        self.refused("until test -f x; do sleep 2; done", "Monitor")
+        self.refused("while pgrep wm; do :; done", "Monitor")
+
+    def test_small_git_output_is_allowed(self):
+        self.allowed("git diff", self.repo)
+        self.allowed("git worktree list", self.repo)
+        self.allowed("git show --stat HEAD", self.repo)
+        self.allowed("git branch --list", self.repo)
+
+    def test_piped_or_bounded_git_is_allowed(self):
+        self.allowed("git diff | head -20", self.repo)
+        self.allowed("git log -5", self.repo)
+        self.allowed("git log many..HEAD", self.repo)
+        self.allowed("git diff -- small.txt", self.repo)
+
+    def test_large_git_output_is_refused_with_command(self):
+        self.refused("git log many", "git log --oneline -20", self.repo)
+        self.refused("git log --oneline many", "git log --oneline -20", self.repo)
+        big = self.repo / "big.txt"
+        big.write_text("x\n" * 20000)
+        git(self.repo, "add", "-N", "big.txt")
+        self.refused("git diff", "git diff --stat", self.repo)
+        self.allowed("git diff --stat", self.repo)
+        git(self.repo, "rm", "-q", "--cached", "big.txt")
+        big.unlink()
+
+    def test_unmeasurable_git_options_are_not_executed(self):
+        self.allowed("git diff --output=/tmp/hook-test-should-not-exist", self.repo)
+        self.assertFalse(pathlib.Path("/tmp/hook-test-should-not-exist").exists())
+
+    def test_whole_long_file_is_refused_with_command(self):
+        self.refused("cat packages/wm/wm/src/main.rs", "scripts/dev/read.py", ROOT)
+        self.allowed("cat packages/wm/wm/src/main.rs | head -20")
+        self.allowed("cat packages/wm/wm/src/main.rs # allow-read")
+
+    def test_reads_feeding_a_filter_are_allowed(self):
+        self.allowed("cat docs/behavior/behavior-config.md | rg -c Config")
+
+    def test_heredoc_that_only_feeds_python_is_allowed(self):
+        self.allowed("python3 -I - <<'EOF'\nprint(open('AGENTS.md').read()[:20])\nEOF")
+        self.allowed("python3 - <<'EOF'\nimport json\nprint(json.dumps({'a': 1}))\nEOF")
+        self.allowed("cat <<'EOF' | jq .\n{\"a\": 1}\nEOF")
+        self.allowed("cat > /dev/null <<'EOF'\nignored\nEOF")
+        self.allowed("python3 -I - <<'EOF'\nprint(open('writes.txt', 'r').read())\nEOF")
+
+    def test_heredoc_that_writes_a_file_is_refused_with_replacement(self):
+        self.refused("cat > notes.txt <<'EOF'\nhello\nEOF", "Write(file_path", ROOT)
+        self.refused("cat >> notes.txt <<'EOF'\nhello\nEOF", "notes.txt", ROOT)
+        self.refused("tee notes.txt <<'EOF'\nhello\nEOF", "Edit(file_path", ROOT)
+        self.refused("cat <<'EOF' > notes.txt\nhello\nEOF", "notes.txt", ROOT)
+        self.refused(
+            "python3 -I - <<'EOF'\nfrom pathlib import Path\nPath('a').write_text('b')\nEOF",
+            "Edit(file_path",
+            ROOT,
+        )
+        self.refused(
+            "python3 - <<'EOF'\nopen('a.txt', 'w').write('b')\nEOF", "Edit(file_path", ROOT
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -30,7 +30,7 @@ pub mod testing;
 pub use bus_endpoint::BusEndpoint;
 pub use connection::Connection;
 pub use message::{Kind, Message};
-pub use owner::DO_NOT_QUEUE;
+pub use owner::{ALLOW_REPLACEMENT, DO_NOT_QUEUE, REPLACE_EXISTING};
 pub use owner::{NameWatch, OwnedName, OwnerChange, Ownership};
 pub use owner::{own_name, owner_changed_rule};
 pub use proxy::Proxy;

@@ -1,7 +1,7 @@
 //! Consent for direct capture clients under `screenshare.direct = ask`.
 //!
 //! wm asks the portal (`consent_request`); the held sessions and lists wait for its answer.
-//! Behavior: `docs/behavior.md` `## Screen sharing`, direct clients.
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`, direct clients.
 
 use super::protocol::{
     wm_share_consent_v1::{self as consent, Answer, WmShareConsentV1},

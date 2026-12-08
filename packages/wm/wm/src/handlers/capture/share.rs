@@ -1,6 +1,6 @@
 //! `wm_share_v1`: the private screen sharing protocol of the wm-spawned portal.
 //!
-//! Behavior: `docs/behavior.md` `## Screen sharing`. Only the portal's private
+//! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`. Only the portal's private
 //! connection sees the global. Sources and sessions map onto `capture/`
 //! streams; `session.rs` owns sessions and pools, `picker.rs` the picker feed,
 //! `actions.rs` the share keybinds and scope requests.

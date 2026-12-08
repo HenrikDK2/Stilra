@@ -48,7 +48,7 @@ from the same set.
 
 Import `homeManagerModules.stilra` and set `programs.stilra.enable = true` to
 manage your desktop settings in Nix. Import `nixosModules.stilra` to add the
-Wayland session and portal on NixOS. See [Configure Stilra with Nix](docs/nix.md)
+Wayland session and portal on NixOS. See [Configure Stilra with Nix](docs/nix/nix.md)
 for a full example and the nixpkgs license policy.
 
 ## First start
@@ -59,7 +59,7 @@ From a local text-console login, run `stilra-session`. The session uses one conn
 output and your usual config. Press Ctrl+Alt+Backspace for an emergency logout, or
 Mod+Shift+E to quit normally. Select Plasma at the next login to switch back.
 Check `stilra-session.log` and `wm.log` under the [log directory](#troubleshooting)
-for startup errors. See the [first hardware test](docs/hardware-test.md).
+for startup errors. See the [first hardware test](docs/testing/hardware-test.md).
 
 For a preview inside an existing Wayland desktop, run `nix run .#nested` from the
 checkout or `wm --backend nested`. Stilra opens in its own resizable window. The left rail shows workspaces, apps,
@@ -88,7 +88,7 @@ On NixOS, enable `services.stilra.greeter.enable` in `nixosModules.stilra` for S
 ## Default shortcuts
 
 Mod is Super (usually the Windows key), or Alt when the nested host cannot
-inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/behavior.md#keybindings).
+inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/behavior/behavior-input.md#keybindings).
 
 | Shortcut | Action |
 | --- | --- |
@@ -168,7 +168,7 @@ wm --check-config
 
 Pass a file path after `--check-config` to check a different file.
 Validation prints errors with line and column numbers without starting the
-compositor or writing a file. See the [config reference](docs/behavior.md#config)
+compositor or writing a file. See the [config reference](docs/behavior/behavior-config.md)
 for more settings.
 
 ## Choose your components
@@ -180,7 +180,7 @@ for more settings.
 | Wallpaper | Included with `wm`. Set `wallpaper = off` at the top level to disable it, or `wallpaper = on` to enable it. |
 | Portal | Included with `wm`. Set the environment variable `WM_PORTAL` to an empty value before starting Stilra to disable it, or leave it unset for normal startup. |
 | Files | Install `files` or `desktop`. It opens on demand. Leave the package out of a component-by-component install, or remove or change its shortcut in `keybinds`. |
-| Polkit agent | Install `polkit` or `desktop` for session authentication dialogs. See [Polkit setup](docs/behavior.md#polkit-agent). |
+| Polkit agent | Install `polkit` or `desktop` for session authentication dialogs. See [Polkit setup](docs/behavior/behavior-session.md#polkit-agent). |
 | OSD | Install `osd` or `desktop`. Shortcuts start it on demand. Leave it out of a component-by-component install to disable the indicators and power menu. |
 | Lock | Install `lock` or `desktop` to enable the lock command and logind watcher. The NixOS module configures the `stilra-lock` PAM service. On other systems configure its authentication and account stacks and install `pamtester` before locking. Press Enter with an empty field to start a PAM-configured fingerprint check. |
 
@@ -194,7 +194,7 @@ select the `wm` backend for ScreenCast and Screenshot.
 Start sharing from your app, then choose a display, window, or region in the
 picker. The panel's LIVE indicator opens a list of active shares with stop
 controls. Press Mod+Shift+X to stop all captures. Apps that capture directly
-prompt for consent by default. See the [screen-sharing reference](docs/behavior.md#screen-sharing).
+prompt for consent by default. See the [screen-sharing reference](docs/behavior/behavior-capture.md#screen-sharing).
 
 ## Browse files
 
@@ -233,7 +233,7 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
 ## For developers
 
 Read [AGENTS.md](AGENTS.md) for workspace instructions and
-[architecture](docs/architecture.md) for the repository map. From a checkout,
+[architecture](docs/architecture/architecture.md) for the repository map. From a checkout,
 `nix develop -c just check` runs lint, tests and a release build.
 `nix develop -c just flow NAME` runs a named headless flow.
 

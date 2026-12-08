@@ -38,7 +38,7 @@ from bench_churn import MAX_CYCLES
 SAMPLES = 1000
 REPEATS = 3
 STARTUP_PAIRS = 8
-DIRECTORY = Path("docs/benchmarks")
+DIRECTORY = Path("docs/performance/benchmarks")
 KEEP_WALLPAPER_AREAS = ("color", "idle", "effects", "startup", "components", "video")
 
 
@@ -223,7 +223,7 @@ def paired_reports(
 
     with phase("prepare A/B binaries"):
         for directory, release in zip(directories, releases):
-            directory.mkdir()
+            directory.mkdir(parents=True)
             snapshots.append(build_snapshot(directory, release=release, area=area, only=only))
 
     claim_stage2()

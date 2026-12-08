@@ -3,8 +3,11 @@ use super::{Options, Result, hdr::ConnectorPlan};
 use std::path::Path;
 use stilra_sys::drm::{self, Property};
 
-pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
-    let mut caps = stilra_display::parse(&std::fs::read(dir.join("edid"))?)?;
+type Loaded = (stilra_display::Capabilities, drm::Properties, Vec<u32>);
+
+/// Reads the saved EDID, connector properties and primary-plane formats.
+pub(super) fn load(dir: &Path) -> Result<Loaded> {
+    let caps = stilra_display::parse(&std::fs::read(dir.join("edid"))?)?;
     let mut formats = Vec::new();
     let mut props = drm::Properties::new();
 
@@ -67,9 +70,15 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
         props.insert(key.into(), p);
     }
 
-    let color = ConnectorPlan::new(opts.hdr, Some(&mut caps), &props, &formats, &opts.overrides);
-    color.print();
+    Ok((caps, props, formats))
+}
+
+pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
+    let (mut caps, props, formats) = load(dir)?;
     let name = opts.output.as_deref().unwrap_or("snapshot");
+    let request = opts.hdr_request(name);
+    let color = ConnectorPlan::new(request, Some(&mut caps), &props, &formats, &opts.overrides);
+    color.print();
     super::rotation::print(
         name,
         super::rotation::configured(opts, name),

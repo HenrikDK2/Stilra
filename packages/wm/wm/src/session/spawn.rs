@@ -78,7 +78,7 @@ impl Programs {
             polkit: polkit::Agent::default(),
             wallpaper: Companion::new("wallpaper"),
             panel: Companion::new("panel"),
-            notifications: Companion::new("stilra-notify"),
+            notifications: Companion::new("stilra-notify").stay_down_on_success(),
             lock: Companion::new("lock"),
             signals,
             display: display.map(|(name, auth)| (name.to_owned(), auth.to_owned())),
