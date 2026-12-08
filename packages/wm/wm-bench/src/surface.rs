@@ -21,6 +21,17 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 
 mod keyboard;
 
+/// State `activate-frames` keeps between toplevel configures and frame callbacks.
+#[derive(Default)]
+struct Activation {
+    /// `activated` flag of the latest toplevel configure.
+    active: bool,
+    /// The activated state changed; the next surface configure redraws.
+    redraw_pending: bool,
+    /// Redraw commits whose frame callback has not arrived yet.
+    callbacks: u32,
+}
+
 delegate_noop!(Surface: ignore WpTearingControlManagerV1);
 delegate_noop!(Surface: ignore WpTearingControlV1);
 
@@ -35,10 +46,8 @@ pub(crate) struct Surface {
     first_callback: FirstCallback,
     /// Size from the latest toplevel configure, applied on the next surface configure.
     pending_size: Option<(i32, i32)>,
-    /// `activated` flag of the latest toplevel configure.
-    activated: bool,
-    /// The activated state changed; the next surface configure redraws.
-    redraw_pending: bool,
+    /// Activation tracking for `activate-frames`.
+    activation: Activation,
     /// Every buffer is still held by the compositor; commit resumes on release.
     waiting_for_release: bool,
     /// The first frame was committed.
@@ -63,6 +72,7 @@ impl Surface {
 
         let wants_callback = self.mode.animates()
             || self.mode == Mode::ResizeFrames
+            || self.mode == Mode::ActivateFrames
             || self.first_callback == FirstCallback::ReportShown;
         if wants_callback {
             self.surface.frame(queue_handle, ());
@@ -157,11 +167,11 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
             .iter()
             .any(|word| u32::from_ne_bytes(*word) == xdg_toplevel::State::Activated as u32);
 
-        if state.mode == Mode::ActivateFrames && activated != state.activated {
-            state.redraw_pending = true;
+        if state.mode == Mode::ActivateFrames && activated != state.activation.active {
+            state.activation.redraw_pending = true;
         }
 
-        state.activated = activated;
+        state.activation.active = activated;
     }
 }
 
@@ -188,6 +198,16 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
     ) {
         if let Some(presentation) = &mut state.presentation {
             presentation.callback();
+            return;
+        }
+
+        if state.mode == Mode::ActivateFrames {
+            // The redraw's frame callback: the compositor composed and presented it.
+            if state.activation.callbacks > 0 {
+                state.activation.callbacks -= 1;
+                println!("redraw");
+            }
+
             return;
         }
 
@@ -275,14 +295,14 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Surface {
 
         let resized_still = new_size.is_some() && !state.mode.animates();
 
-        let redraw = std::mem::take(&mut state.redraw_pending) && state.started;
+        let redraw = std::mem::take(&mut state.activation.redraw_pending) && state.started;
 
         if !state.started || resized_still || redraw {
             state.started = true;
             state.frame(queue_handle);
 
-            if state.mode == Mode::ActivateFrames {
-                println!("redraw");
+            if state.mode == Mode::ActivateFrames && redraw {
+                state.activation.callbacks += 1;
             }
         }
     }
@@ -360,8 +380,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         mode,
         first_callback: mode.first_callback_action(),
         pending_size: None,
-        activated: false,
-        redraw_pending: false,
+        activation: Activation::default(),
         waiting_for_release: false,
         started: false,
         callbacks_until_progress: mode.counts_progress().then_some(progress_frames),

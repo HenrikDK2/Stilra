@@ -27,7 +27,7 @@ from bench_wallpaper_fixture import wallpaper_image as wallpaper_image
 CLOCK = time.monotonic_ns
 SIZE = os.environ.get("WM_BENCH_SIZE", "800x600")
 WORKERS = 2
-TIMEOUT = 4
+TIMEOUT = float(os.environ.get("WM_BENCH_TIMEOUT", "4"))
 WARMUP = 4
 
 WM_SOCKET_NAME = "wm-bench"

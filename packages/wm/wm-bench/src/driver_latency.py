@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from collections import Counter
 import os
+import sys
 from typing import NamedTuple
 
 import bench_session
@@ -148,10 +149,17 @@ def next_step(index, anchor, other):
     if other is None:
         return FocusStep("Super+Return", KEY_ENTER, anchor, "leave")
 
-    if index % 2 == 0:
-        return FocusStep("Super+Right", KEY_RIGHT, anchor, "enter")
+    width, height = (int(part) for part in bench_session.SIZE.split("x"))
+    # Ultrawide outputs use the centered layout: the second window sits right of the anchor.
+    mirrored = width >= 3 * height
+    right, left = ("Super+Right", KEY_RIGHT), ("Super+Left", KEY_LEFT)
 
-    return FocusStep("Super+Left", KEY_LEFT, other, "enter")
+    if index % 2 == 0:
+        combo, key = left if mirrored else right
+        return FocusStep(combo, key, anchor, "enter")
+
+    combo, key = right if mirrored else left
+    return FocusStep(combo, key, other, "enter")
 
 
 def latency(scenario, n, load, measure_cpu=False):
@@ -189,6 +197,12 @@ def latency(scenario, n, load, measure_cpu=False):
 
             end = CLOCK()
 
+            if redraw and not timed_out:
+                # Both windows restyle (one deactivates, one activates): wait for each
+                # redraw's frame callback so the CPU sample covers commit and compose.
+                for client in (anchor, other):
+                    receive(client, "redraw")
+
             if record_cpu:
                 cpu += bench_session.cpu_time(s.wm.pid) - before
 
@@ -211,6 +225,7 @@ def latency(scenario, n, load, measure_cpu=False):
 
         if redraw:
             cpu_fields["client_redraws_per_focus"] = (bench_session.REDRAWS[0] - redraws_before) / n
+            print("client_redraws_per_focus", cpu_fields["client_redraws_per_focus"], file=sys.stderr)
         return dict(
             scenario=scenario,
             requested=n,
