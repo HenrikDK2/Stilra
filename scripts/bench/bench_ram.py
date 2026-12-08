@@ -21,6 +21,7 @@ sys.path.insert(0, str(SCRIPTS / "journey"))
 import host
 from bench_ram_capture import screenshot_rows
 from bench_ram_greeter import measure_greeter
+from bench_ram_inputs import COMPONENTS, missing_binaries
 from bench_ram_services import (
     capture_notification,
     capture_portal,
@@ -39,31 +40,12 @@ from sharing import prepare, start_frontend
 SIZES = ("1920x1080", "5120x1440")
 RENDERERS = ("software", "vulkan")
 SETTLE_SECONDS = 0.25
-COMPONENTS = {
-    "wm",
-    "wm-portal",
-    "wallpaper",
-    "panel",
-    "osd",
-    "lock",
-    "stilra-greeter",
-    "stilra-polkit",
-    "stilra-session",
-    "files",
-    "screenshot",
-    "wm-calibrate",
-    "Xwayland",
-    "dbus-daemon",
-    "pipewire",
-    "wireplumber",
-    "xdg-desktop-portal",
-    "xdg-permission-store",
-}
 
 
 def measure(root, binaries, renderer, size, watchers, slideshow):
     with ExitStack() as stack:
-        env = environment(root, binaries, renderer)
+        # An exact-wallpaper case makes the environment write wallpapers/blue.ppm.
+        env = environment(root, binaries, renderer, cases=("launcher",))
         pause = root / "pause-recording"
         pause.touch()
         frames = root / "frames"
@@ -292,6 +274,10 @@ def main():
 
     if args.candidate:
         versions.append(("candidate", args.candidate.resolve()))
+
+    for _, directory in versions:
+        if reason := missing_binaries(directory):
+            parser.error(reason)
 
     option_names = ("watchers", "slideshow", "greeter_only", "pixels", "redraws", "photo")
     options = {name: True for name in option_names if getattr(args, name)}

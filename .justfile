@@ -203,6 +203,16 @@ bench-ab *args:
 bench-stage2 *args:
     python3 scripts/bench/bench_stage2.py --sandbox "$@"
 
+# Build every binary bench-ram spawns and copy them to DIR, immune to later rebuilds.
+# DIR must be inside the workspace (e.g. .target/ram-base); the sandbox hides host /tmp.
+bench-ram-snapshot dir:
+    @cargo build --quiet --locked --release --workspace --bins
+    @cargo build --quiet --locked --release -p wm-bench --bins
+    @cargo build --quiet --locked --release -p panel --example panel-fixtures
+    @mkdir -p "{{dir}}/examples"
+    @find "${CARGO_TARGET_DIR:-.target}/release" -maxdepth 1 -type f -perm -u+x -exec cp {} "{{dir}}/" \;
+    @cp "${CARGO_TARGET_DIR:-.target}/release/examples/panel-fixtures" "{{dir}}/examples/"
+
 # Compare installed desktop processes in private sessions.
 [positional-arguments]
 bench-ram *args:
