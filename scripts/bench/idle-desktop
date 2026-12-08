@@ -25,10 +25,13 @@ def wait_map(session, namespace, count=1):
     """Block until the wm log shows `count` first maps of a layer namespace (polls the log)."""
     needle = f'namespace="{namespace}" msg=first map'.encode()
     deadline = time.monotonic() + 20
+
     while time.monotonic() < deadline:
         if (session.path / "log").read_bytes().count(needle) >= count:
             return
+
         time.sleep(0.05)
+
     raise RuntimeError(f"{namespace} never mapped")
 
 
@@ -61,6 +64,7 @@ def companions(session):
         session, dict(env, DBUS_SYSTEM_BUS_ADDRESS=agent_address), agent_bus.connection
     )
     launcher = start_launcher(session, env)
+
     return {
         "wallpaper": wallpaper,
         "panel": panel,
@@ -74,11 +78,13 @@ def companions(session):
 def tree(pid):
     """Return pid plus all descendants."""
     out = [pid]
+
     for task in Path(f"/proc/{pid}/task").iterdir():
         try:
             out += [int(c) for c in (task / "children").read_text().split()]
         except OSError:
             pass
+
     return out
 
 
@@ -88,47 +94,60 @@ def sample(pid):
         Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[12]
     )
     switches = 0
+
     for task in Path(f"/proc/{pid}/task").iterdir():
         for line in (task / "status").read_text().splitlines():
             if line.startswith(("voluntary_ctxt_switches", "nonvoluntary_ctxt_switches")):
                 switches += int(line.split()[1])
+
     pss = rss = 0
+
     for line in Path(f"/proc/{pid}/smaps_rollup").read_text().splitlines():
         if line.startswith("Pss:"):
             pss = int(line.split()[1])
         elif line.startswith("Rss:"):
             rss = int(line.split()[1])
+
     threads = len(list(Path(f"/proc/{pid}/task").iterdir()))
+
     return cpu / TICK, switches, pss, rss, threads
 
 
 def main():
     seconds, windows, out = float(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
     result = {}
+
     with bench.session(wallpaper=False) as session:
         procs = {"wm": session.wm, **companions(session)}
+
         for i in range(windows):
             client = session.process([session.bench, "surface", "ready-keys"], stdout=sp.PIPE)
             bench.receive(client, "shown")
             procs[f"window-{i}"] = client
+
         time.sleep(3)
         names = {}
+
         for name, p in procs.items():
             for pid in tree(p.pid):
                 try:
                     comm = Path(f"/proc/{pid}/comm").read_text().strip()
                 except OSError:
                     continue
+
                 names[pid] = name if pid == p.pid else f"{name}/{comm}"
+
         start = {pid: sample(pid) for pid in names}
         t0 = time.monotonic()
         time.sleep(seconds)
         elapsed = time.monotonic() - t0
+
         for pid, name in names.items():
             try:
                 end = sample(pid)
             except OSError:
                 continue
+
             s = start[pid]
             result[name] = {
                 "cpu_pct": round(100 * (end[0] - s[0]) / elapsed, 3),
@@ -137,9 +156,12 @@ def main():
                 "rss_kb": end[3],
                 "threads": end[4],
             }
+
         session.finish()
+
     result["_elapsed_s"] = round(elapsed, 2)
     Path(out).write_text(json.dumps(result, indent=1))
+
     for k, v in result.items():
         print(k, v)
 

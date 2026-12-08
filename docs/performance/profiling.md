@@ -1,0 +1,22 @@
+# Profile the desktop
+
+- Run `stilra-profile record 30s` inside the session and reproduce the interaction. `start`, `status`, `stop` control manual capture; `--perf` enables call stacks.
+- `scenario --workload NAME [--step]` records guided phases; match workload labels and interactions. `record` and `start` also accept `--workload`.
+- `diff BASELINE CANDIDATE` compares p99 and misses; `gate BASELINE CANDIDATE` returns 0 clean, 1 regression, 2 invalid evidence. Default threshold 5%, ≥100 frames/output; override `--max-regression-percent`, `--min-frames`. Diff returns 0 for valid pairs, 2 invalid. Match boot, renderer, geometry, scale, refresh, config, mode and duration; build IDs may differ.
+- Captures live under `$XDG_STATE_HOME/stilra/profiles/` (default `~/.local/state/stilra/profiles/`). Review private app, window, path and symbol data before sharing.
+- Read `report.md` for findings, `report.json` for distributions, `collector.evidence.json` for coverage. Open `trace.json` in [Perfetto](https://ui.perfetto.dev). Keep raw component traces, `frames.jsonl`, `session.json`, `capture.json`, `samples.jsonl` and optional perf data; rebuild with `stilra-profile report DIR` after raw changes.
+
+## What the recording measures
+- Spans/counters use Linux monotonic time; stage durations can overlap. Observed presentation excludes hardware input and panel scanout. Missing evidence is unknown, not zero. Separate CPU preparation, GPU completion, deadline causes, presentation slip and stale content.
+- `STILRA_PROFILE=1` enables continuous startup recording; `STILRA_PROFILE_RING_MIB` sets 1–256 MiB/process (default 16). Dumps snapshot retained events without stopping; new captures clear history. Lost/overwritten events, exhausted lanes or mismatched clocks/windows invalidate dependent comparisons. F12 can save partial evidence.
+- Count actual presentations, applied surface generations and observed commit-to-present latencies. Nested uses host monotonic feedback where available.
+- Resource samples every 2 s and at boundaries cover wm, registered components and same-user session clients. CPU percent is relative to one core; deltas require both endpoints; peak is highest observed sample.
+- Voluntary context-switch deltas proxy wakeups; actual waker attribution requires scheduler events. Run-queue wait uses schedstat. Idle intervals exclude presentation activity. Sum nonnegative DRM engine deltas; engines may overlap and shared GPU memory may be counted multiple times.
+- `stacks.md` and `stacks.evidence.json` report sampled CPU/off-CPU stacks. Use matching `NIX_DEBUG_INFO_DIRS` debug outputs; unsupported perf sources retain diagnostics.
+
+## Memory
+- Rank host memory by total/process/mapping PSS (apportions shared pages). Growth: first vs last sample. Raw samples include RSS, mappings, SHM, swap; unnamed mappings limit attribution.
+- Keep owner/cache bytes, PSS and DRM totals separate to avoid double counting. Vulkan memory-budget values are estimates. Profiler ring capacity, occupied bytes and residency differ; compare matched PSS.
+- Allocation lifetime evidence joins stack allocations/frees by process generation. Optional `heaptrack.<component>.<pid>.zst` snapshots are analyzed with `heaptrack_print` when available.
+
+References: [Perfetto import](https://perfetto.dev/docs/getting-started/other-formats), [procfs](https://docs.kernel.org/filesystems/proc.html), [PSI](https://docs.kernel.org/accounting/psi.html), [schedstat](https://docs.kernel.org/scheduler/sched-stats.html), [DRM fdinfo](https://docs.kernel.org/gpu/drm-usage-stats.html), [perf](https://github.com/torvalds/linux/blob/master/tools/perf/Documentation/perf.txt), [PowerTOP](https://github.com/fenrus75/powertop).

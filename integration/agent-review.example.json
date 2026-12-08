@@ -1,0 +1,10 @@
+{
+  "task": "EXAMPLE-only-files-resize",
+  "revision": "REPLACE WITH FULL CANDIDATE SHA",
+  "policy_sha256": "REPLACE WITH SHA256 OF PROTECTED POLICY FILE",
+  "session": "REPLACE WITH AUTHENTICATED FRESH REVIEWER SESSION ID",
+  "result": "pass",
+  "acceptance": ["Headers and cells remain aligned during drag and after restart"],
+  "findings": [],
+  "evidence": ["REPLACE WITH ACTUAL READ-ONLY REVIEW EVIDENCE LOCATION"]
+}
