@@ -202,14 +202,20 @@ impl State {
     pub fn flush_configures(&mut self) {
         let overview = self.anim.overview.visible();
 
-        for s in &mut self.surfaces {
+        let watched: Vec<bool> = self
+            .surfaces
+            .iter()
+            .map(|s| self.captures_toplevel(s))
+            .collect();
+
+        for (s, watched) in self.surfaces.iter_mut().zip(watched) {
             s.hide_feedback(&mut self.trace);
 
             if s.configured.is_none() {
                 s.suspended = false;
             }
 
-            let suspended = s.should_suspend(overview);
+            let suspended = s.should_suspend(overview) && !watched && !self.anim.shows(s.id);
             let toggled = suspended != s.suspended || std::mem::take(&mut s.resend_configure);
 
             let Some(cfg) = s
@@ -271,8 +277,8 @@ const SUSPENDED_SINCE: u32 = 6;
 
 impl Surface {
     /// A mapped toplevel nothing shows: off every workspace or minimized, and not in an
-    /// overview, a capture or a preview. Callbacks wait for it (`State::callbacks`), and
-    /// `suspended` tells the client to stop drawing.
+    /// overview, a capture, a preview or a slide or swipe into view. Callbacks wait for it
+    /// (`State::callbacks`), and `suspended` tells the client to stop drawing.
     fn should_suspend(&self, overview: bool) -> bool {
         self.top.is_some() && self.mapped && self.rect.is_none() && !self.captured && !overview
     }

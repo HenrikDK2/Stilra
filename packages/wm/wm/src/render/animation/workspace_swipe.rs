@@ -32,6 +32,10 @@ impl Preview {
         self.clip.is_some()
     }
 
+    pub fn shows(&self, id: u32) -> bool {
+        self.clip.is_some() && self.tiles.iter().any(|tile| tile.id == id)
+    }
+
     pub fn take_commit(&mut self) -> Option<(i32, Rect)> {
         self.commit.take()
     }

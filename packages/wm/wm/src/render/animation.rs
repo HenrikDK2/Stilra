@@ -128,6 +128,11 @@ impl Animations {
         }
     }
 
+    /// A window with no tile still draws: sliding out or in, or shown by a workspace swipe.
+    pub(crate) fn shows(&self, id: u32) -> bool {
+        self.tracks.iter().any(|track| track.id == id) || self.swipe.shows(id)
+    }
+
     /// Windows are drawn away from their committed geometry; shortcuts that
     /// present or keep a client image 1:1 must stay off.
     pub fn moving(&self) -> bool {

@@ -96,7 +96,7 @@ impl State {
         }
     }
 
-    pub(super) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
+    pub(crate) fn captures_toplevel(&self, toplevel: &Surface) -> bool {
         self.capture
             .sessions
             .iter()
