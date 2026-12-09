@@ -69,7 +69,30 @@ def dispatch_problems(tool_input):
     if "stilra-perf" not in (tool_input.get("tags") or []):
         problems.append('add tag "stilra-perf"')
 
+    # The worker copies these items into .target/worker/brief, which arms its Stop hook.
+    if not re.search(r"(?m)^\s*acceptance:", str(tool_input.get("prompt") or "")):
+        problems.append("prompt needs an `acceptance:` key (lead.md Assignment format)")
+
     return problems
+
+
+BRIEF_BYTES = 2500
+# Phrases of rules that live in worker.md, start.py or hooks; pasting them repeats ~750 B.
+BOILERPLATE = ("env dead", "attribution", "never just gate", "push wip", "co-authored")
+
+
+def brief_notes(prompt):
+    """Return advice for an oversized or boilerplate-carrying brief (allowed, not refused)."""
+    notes = []
+    size = len(prompt.encode("utf-8"))
+
+    if size > BRIEF_BYTES:
+        notes.append(f"brief is {size} B (> {BRIEF_BYTES})")
+
+    if found := [phrase for phrase in BOILERPLATE if phrase in prompt.lower()]:
+        notes.append("repeats shared rules: " + ", ".join(found))
+
+    return notes
 
 
 def deny(reason):
@@ -92,6 +115,10 @@ def main():
         deny(reason + ". Use `git rev-parse origin/<branch>` output verbatim.")
     elif problems := dispatch_problems(tool_input):
         deny("Worker dispatch: " + "; ".join(problems) + ".")
+    elif notes := brief_notes(str(tool_input.get("prompt") or "")):
+        context = "Brief: " + "; ".join(notes) + ". Brief = YAML + task facts (lead.md)."
+        output = {"hookEventName": "PreToolUse", "additionalContext": context}
+        print(json.dumps({"hookSpecificOutput": output}))
 
 
 if __name__ == "__main__":

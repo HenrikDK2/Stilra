@@ -8,7 +8,7 @@ import pathlib
 import re
 import shlex
 
-from guard_common import OUTPUT_SINK, measured_output, small_enough
+from guard_common import OUTPUT_SINK, briefed, measured_output, small_enough
 
 GIT_SEGMENT = re.compile(r"(?:^|[;&|(\n]|\bthen\b|\bdo\b)\s*git\s+([^;&|<>\n)]*)")
 COMMIT_MESSAGE = re.compile(r"(?:-m|--message)(?:=|\s+)(?:\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
@@ -101,6 +101,26 @@ def advice(subcommand: str, args: list[str]) -> str:
         return "`git worktree list | rg NAME` or `git worktree list | head -20`"
 
     return "`git branch --list 'PATTERN*'` or `git branch --show-current`"
+
+
+def commit_refusal(command: str, cwd: pathlib.Path) -> str | None:
+    """Briefed workers commit named paths (`git commit -- <paths>`), never the whole index."""
+    for match in GIT_SEGMENT.finditer(without_messages(command)):
+        parsed = parse(match.group(1))
+
+        if not parsed or parsed[1][0] != "commit":
+            continue
+
+        args = parsed[1][1:]
+        paths = args[args.index("--") + 1 :] if "--" in args else []
+
+        # Amends, empty report commits and merge conclusions (`--no-edit`) take no paths.
+        if paths or {"--amend", "--allow-empty", "--no-edit"} & set(args) or not briefed(cwd):
+            continue
+
+        return "commit named paths: `git commit -m MSG -- <paths>` (worker.md)"
+
+    return None
 
 
 def refusal(command: str, cwd: pathlib.Path) -> str | None:

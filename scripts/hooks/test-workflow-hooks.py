@@ -171,15 +171,19 @@ class DispatchGuard(Repo):
             "model": "claude-sonnet-5-5",
             "permission_mode": "auto",
             "tags": ["stilra-perf"],
+            "prompt": "goal: g\nacceptance: [a]\n",
         }
 
     def reason(self, **changes) -> str:
         event = {"tool_input": {**self.good, **changes}}
         output = hook("session-revision-guard.py", self.repo, event)
 
-        return (
-            json.loads(output)["hookSpecificOutput"]["permissionDecisionReason"] if output else ""
-        )
+        if not output:
+            return ""
+
+        result = json.loads(output)["hookSpecificOutput"]
+
+        return result.get("permissionDecisionReason") or result.get("additionalContext", "")
 
     def test_complete_dispatch_is_allowed(self):
         self.assertEqual(self.reason(), "")
@@ -193,6 +197,16 @@ class DispatchGuard(Repo):
 
     def test_missing_outcome_branch_is_refused(self):
         self.assertIn("outcome_branch", self.reason(outcome_branch=""))
+
+    def test_prompt_without_acceptance_is_refused(self):
+        self.assertIn("acceptance:", self.reason(prompt="goal: g\nfix it\n"))
+
+    def test_long_or_boilerplate_brief_is_allowed_with_advice(self):
+        prompt = "goal: g\nacceptance: [a]\nreply env dead; never just gate --changed\n"
+        reason = self.reason(prompt=prompt + "x" * 2500)
+
+        self.assertIn("B (> 2500)", reason)
+        self.assertIn("env dead, never just gate", reason)
 
     def test_unpushed_revision_is_still_refused_first(self):
         self.assertIn("is not a commit", self.reason(source_revision="a" * 40))

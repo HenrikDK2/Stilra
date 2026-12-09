@@ -86,9 +86,9 @@ class Hooks(unittest.TestCase):
 
     def test_polling_is_refused_with_replacement(self):
         self.refused("sleep 30", "run_in_background")
-        self.refused("while true; do sleep 1; done", "Monitor")
-        self.refused("until test -f x; do sleep 2; done", "Monitor")
-        self.refused("while pgrep wm; do :; done", "Monitor")
+        self.refused("while true; do sleep 1; done", "run_in_background")
+        self.refused("until test -f x; do sleep 2; done", "run_in_background")
+        self.refused("while pgrep wm; do :; done", "run_in_background")
 
     def test_small_git_output_is_allowed(self):
         self.allowed("git diff", self.repo)
@@ -120,7 +120,7 @@ class Hooks(unittest.TestCase):
         self.allowed("scripts/dev/run t -- cargo test -p wm")
         self.allowed("cargo fmt --all")
         self.allowed(
-            "git commit -m 'Guard\n\nnix develop -c cargo test is refused\ncargo test -p wm'"
+            "git commit -m 'Guard\n\nnix develop -c cargo test is refused\ncargo test -p wm' -- a"
         )
 
     def test_large_git_output_is_refused_with_command(self):
@@ -161,18 +161,16 @@ class Hooks(unittest.TestCase):
         self.refused("cat > src/target/x.rs <<'EOF'\nx\nEOF", "x.rs", ROOT)
 
     def test_heredoc_that_writes_a_file_is_refused_with_replacement(self):
-        self.refused("cat > notes.txt <<'EOF'\nhello\nEOF", "Write(file_path", ROOT)
+        self.refused("cat > notes.txt <<'EOF'\nhello\nEOF", "Edit/Write", ROOT)
         self.refused("cat >> notes.txt <<'EOF'\nhello\nEOF", "notes.txt", ROOT)
-        self.refused("tee notes.txt <<'EOF'\nhello\nEOF", "Edit(file_path", ROOT)
+        self.refused("tee notes.txt <<'EOF'\nhello\nEOF", "Edit/Write", ROOT)
         self.refused("cat <<'EOF' > notes.txt\nhello\nEOF", "notes.txt", ROOT)
         self.refused(
             "python3 -I - <<'EOF'\nfrom pathlib import Path\nPath('a').write_text('b')\nEOF",
-            "Edit(file_path",
+            "Edit/Write",
             ROOT,
         )
-        self.refused(
-            "python3 - <<'EOF'\nopen('a.txt', 'w').write('b')\nEOF", "Edit(file_path", ROOT
-        )
+        self.refused("python3 - <<'EOF'\nopen('a.txt', 'w').write('b')\nEOF", "Edit/Write", ROOT)
 
 
 def lead_guard(cwd: pathlib.Path) -> str:
@@ -325,13 +323,13 @@ class WorkerGuard(unittest.TestCase):
         self.assertIn("- [ ] item", reason)
         self.assertNotIn("shipped", reason)
 
-    def test_live_background_job_allows_idle_wait(self):
+    def test_live_background_job_refuses_idle_wait_and_names_foreground_wait(self):
         waiting = self.repo / ".target/worker/waiting"
         job = subprocess.Popen(["sleep", "30"])
 
         try:
             waiting.write_text(f"{job.pid}\n")
-            self.assertEqual(self.guard(), "")
+            self.assertIn(f"tail --pid={job.pid}", self.guard())
         finally:
             job.kill()
             job.wait()
@@ -340,12 +338,13 @@ class WorkerGuard(unittest.TestCase):
 
 
 def load_tests(loader, tests, pattern):
-    """Also run the session-hook cases kept in test-workflow-hooks.py."""
-    path = HOOKS / "test-workflow-hooks.py"
-    spec = importlib.util.spec_from_file_location("test_workflow_hooks", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    tests.addTests(loader.loadTestsFromModule(module))
+    """Also run the cases kept in test-workflow-hooks.py and test-worker-guards.py."""
+    for name in ("test-workflow-hooks.py", "test-worker-guards.py"):
+        module_name = name[:-3].replace("-", "_")
+        spec = importlib.util.spec_from_file_location(module_name, HOOKS / name)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        tests.addTests(loader.loadTestsFromModule(module))
 
     return tests
 

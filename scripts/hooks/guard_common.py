@@ -60,3 +60,12 @@ def small_enough(measure: tuple[int, int, bool] | None) -> bool:
     size, lines, truncated = measure
 
     return not truncated and size <= OUTPUT_BYTES and lines <= OUTPUT_LINES
+
+
+def briefed(cwd: pathlib.Path) -> bool:
+    """True inside a briefed worker checkout (`.target/worker/brief` at the repo root)."""
+    top = subprocess.run(
+        ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"], capture_output=True, text=True
+    ).stdout.strip()
+
+    return bool(top) and (pathlib.Path(top) / ".target/worker/brief").is_file()

@@ -23,6 +23,7 @@
       "SuggestConnectors",
       "ListConnectors",
       "ListAgents",
+      "Monitor",
       "SearchPlugins",
       "SuggestPluginInstall",
       "SuggestSkills",
@@ -132,6 +133,15 @@
           {
             "type": "command",
             "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/session-revision-guard.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__send_message",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/message-size-guard.py\""
           }
         ]
       },

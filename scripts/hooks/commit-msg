@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
-"""Strip co-author and tool attribution lines from every commit message (owner rule)."""
+"""Strip co-author and tool attribution lines from every commit message (owner rule).
 
+In a briefed worker checkout (`.target/worker/brief`) also refuse a message without a
+`roadmap:` line (worker.md), except merge commits.
+"""
+
+import os
 import re
+import subprocess
 import sys
 
 ATTRIBUTION = re.compile(r"(?im)^(?:co-authored-by:.*|.*generated with \[?claude code\]?.*)\n?")
@@ -16,3 +22,12 @@ cleaned = ATTRIBUTION.sub("", message).rstrip() + "\n"
 if cleaned != message:
     with open(message_path, "w", encoding="utf-8") as stream:
         stream.write(cleaned)
+
+top = subprocess.run(
+    ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True
+).stdout.strip()
+briefed = bool(top) and os.path.isfile(os.path.join(top, ".target/worker/brief"))
+
+if briefed and not cleaned.startswith("Merge ") and not re.search(r"(?m)^roadmap:", cleaned):
+    print("commit-msg: add a `roadmap: <item or none (reason)>` line (worker.md)", file=sys.stderr)
+    sys.exit(1)

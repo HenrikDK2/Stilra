@@ -60,6 +60,14 @@ LOUD_CARGO = re.compile(
 
 # Multi-line quoted text (commit messages) is prose, not commands.
 QUOTED_PROSE = re.compile(r"'[^']*\n[^']*'|\"[^\"]*\n[^\"]*\"")
+HEREDOC_BODY = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*\n).*?^\s*\2\s*$", re.S | re.M)
+
+
+def without_prose(command: str) -> str:
+    """Drop heredoc bodies, commit messages and multi-line quotes: text, not commands."""
+    command = HEREDOC_BODY.sub(lambda match: match.group(3), command)
+
+    return QUOTED_PROSE.sub('""', guard_git.without_messages(command))
 
 
 def loud_cargo(command: str) -> str | None:
@@ -201,17 +209,19 @@ def main() -> None:
     command = unwrapped(raw)
     cwd = pathlib.Path(event.get("cwd") or ".")
 
-    if polling(command):
+    if polling(without_prose(command)):
         block(
-            "sleep over 5 s or a polling loop. Run the long command with run_in_background: "
-            "true; you are notified when it exits, so end the turn or do other work. "
-            "To wait on a condition use the Monitor tool with an until-loop. "
-            "A short `sleep 2; cat FILE` status check is allowed"
+            "sleep over 5 s or a polling loop. Run the command with run_in_background: true "
+            "and end the turn; its exit wakes you (workers: `echo $$ > .target/worker/waiting` "
+            "first). `sleep ≤5; cat FILE` is allowed"
         )
 
     reason = loud_cargo(raw if RAW_NIX_CARGO.search(raw) else command)
 
     if reason:
+        block(reason)
+
+    if reason := guard_git.commit_refusal(raw, cwd):
         block(reason)
 
     if "# allow-read" in command:

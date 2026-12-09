@@ -36,7 +36,16 @@ if [ ! -s "$file" ] || [ "${STILRA_DEV_REFRESH:-}" = 1 ]; then
     tail -n 4 "$log" | cut -c1-300 >&2
     rm -f "$tmp" "$log"
     if grep -qE 'HTTP error 40[0-9]|unable to download|Could not resolve' .target/logs/dev-env.log; then
-      echo "scripts/dev/dev: nix cannot download inputs (full log .target/logs/dev-env.log); run scripts/dev/cloud-nix-prep once and retry" >&2
+      # Cloud proxies refuse GitHub archives: prepare the store from git once, then retry.
+      if [ -z "${STILRA_DEV_PREPPED:-}" ]; then
+        echo "scripts/dev/dev: nix cannot download inputs; running cloud-nix-prep (log .target/logs/cloud-nix-prep.log), then retrying once" >&2
+        if "${STILRA_NIX_PREP:-$root/scripts/dev/cloud-nix-prep}" >.target/logs/cloud-nix-prep.log 2>&1; then
+          cd "$orig"
+          STILRA_DEV_PREPPED=1 exec "$root/scripts/dev/dev" "$@"
+        fi
+        tail -n 4 .target/logs/cloud-nix-prep.log | cut -c1-300 >&2
+      fi
+      echo "scripts/dev/dev: nix cannot download inputs (logs .target/logs/dev-env.log, cloud-nix-prep.log); message the lead as blocked" >&2
       exit 1
     fi
     echo "scripts/dev/dev: nix print-dev-env failed (log .target/logs/dev-env.log); falling back to nix develop" >&2

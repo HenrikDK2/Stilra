@@ -8,8 +8,8 @@ every item is `- [x]` or `- [~] <reason>`, `waiting: <question sent to lead>`
 (the reply wakes it), or `blocked: <reason>` naming an external blocker the lead
 must resolve.
 While `.target/worker/waiting` names a live PID (a background gate or journey),
-stopping is allowed: the harness wakes the worker when that job exits, so it
-idles instead of re-polling on every refusal.
+stopping is refused and the refusal names a foreground wait (`tail --pid`):
+an ended turn is not reliably woken by the job's exit, so workers stalled.
 Sessions without a brief file (lead, owner) are never affected.
 """
 
@@ -27,20 +27,20 @@ def git(*args):
 
 
 def waiting_on_job(root):
-    """True while .target/worker/waiting names a live process."""
+    """Return the PID .target/worker/waiting names while that process lives, else 0."""
     marker = root / ".target/worker/waiting"
 
     try:
         pid = int(marker.read_text(encoding="utf-8").split()[0])
 
         if pid <= 1:
-            return False
+            return 0
 
         os.kill(pid, 0)
     except (OSError, ValueError, IndexError):
-        return False
+        return 0
 
-    return True
+    return pid
 
 
 def gate_passed(root, checklist):
@@ -72,8 +72,13 @@ def refusal():
     if not brief.is_file():
         return None
 
-    if waiting_on_job(root):
-        return None
+    # Ending the turn on a running job stalled workers until a lead nudge.
+    if pid := waiting_on_job(root):
+        return (
+            f"Background job {pid} still runs; an ended turn may never wake. Wait in the "
+            f"foreground: `timeout 590 tail --pid={pid} -f /dev/null` (Bash timeout 600000), "
+            "then read its log."
+        )
 
     handoff = root / ".target/worker/handoff"
     checklist = brief.read_text(encoding="utf-8").strip()

@@ -445,3 +445,5 @@ scripts/dev/explore.py
 scripts/hooks/compact-focus.py
 scripts/hooks/test-workflow-hooks.py
 scripts/journey/notification_design.py
+scripts/hooks/message-size-guard.py
+scripts/hooks/test-worker-guards.py

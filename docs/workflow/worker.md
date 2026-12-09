@@ -13,9 +13,9 @@ The assignment is the plan; small fixes need a few lines. Inspect mechanisms, ca
 - Compile only what your gates need: docs-only runs no cargo; tests via `just test-crates -p <crate>`; numbers per [build profile](verification.md#build-profile).
 - `just session start/launch` dies in the sandbox: use `just session run <cmd>`. No real display, input or GPU node: Vulkan is lavapipe.
 - Gates: the brief's `gates:`; default `just gate --changed`. Judge by exit code.
-- First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`; the Stop hook enforces the handoff file. Long gates/journeys: `echo $$ > .target/worker/waiting; <cmd>` in background, end the turn; its exit wakes you. Awaiting a lead reply: handoff `waiting: <question sent>`.
+- First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`; the Stop hook enforces the handoff file. Long gates/journeys: `echo $$ > .target/worker/waiting; <cmd>` in background, then `timeout 590 tail --pid=PID -f /dev/null` in foreground; never end a turn on your own job. Awaiting a lead reply: handoff `waiting: <question sent>`.
 - Silent: no chat text, including after harness reminders; a waiting turn ends with only `waiting`. Findings go in the handoff body; message the lead only for done/blocked/waiting, ≤600 B.
-- Push `git push -u origin HEAD` at milestones and at the end. Redirect long output to `.target/logs/`; print summaries.
+- Push `git push -u origin HEAD` within 20 minutes, at milestones and at the end. Redirect long output to `.target/logs/`; print summaries.
 
 ## Handoff
 The body of the last commit is the report: root cause with file:line, fix, failing-first and break-check evidence (journey flows; unit tests only per [verification](verification.md#interactions-and-regressions)), numbers asked for, gates run with results, files touched outside owned paths, leftovers. Reader is the lead agent: terse fragments, paths, numbers. Restart confused sessions from the last pushed checkpoint, never by destructive reset. Profiler-based perf work: then send the [improvement report](../performance/profiling.md#improvement-report).

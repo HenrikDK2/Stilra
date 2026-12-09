@@ -23,12 +23,7 @@ PYTHON_WRITE = re.compile(
     r"\.write_(?:text|bytes)\(|\bopen\([^)\n]*,\s*(?:mode\s*=\s*)?['\"][wax][bt+]*['\"]"
 )
 
-REPLACEMENT = (
-    "Use Edit(file_path, old_string, new_string) for changes after a ranged Read "
-    "(offset/limit) of the target lines, or Write(file_path, content) for new files; "
-    "Codex uses apply_patch. To run a script, Write it under the scratchpad directory "
-    "and call `python3 -I SCRIPT`"
-)
+REPLACEMENT = "Use Edit/Write (Codex: apply_patch); scripts: Write to scratchpad, `python3 -I` it"
 
 
 def untracked_scratch(path: str) -> bool:
