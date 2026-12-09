@@ -12,21 +12,23 @@ use std::{
 };
 
 use super::{
-    DirectoryEvent, IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_MOVED_TO, IN_NONBLOCK,
-    READ_BUFFER_SIZE, WatchId, inotify_add_watch, inotify_init1, inotify_rm_watch, record,
+    DirectoryEvent, IN_ATTRIB, IN_CLOEXEC, IN_CLOSE_WRITE, IN_CREATE, IN_DELETE, IN_MOVED_FROM,
+    IN_MOVED_TO, IN_NONBLOCK, READ_BUFFER_SIZE, WatchId, inotify_add_watch, inotify_init1,
+    inotify_rm_watch, record,
 };
 
 use crate::syscall::check;
 
-// linux/inotify.h event masks for entries leaving a directory.
-const IN_MOVED_FROM: u32 = 0x0000_0040;
-const IN_ATTRIB: u32 = 0x0000_0004;
+// linux/inotify.h event masks.
 const IN_MODIFY: u32 = 0x0000_0002;
-const IN_DELETE: u32 = 0x0000_0200;
 const IN_ONLYDIR: u32 = 0x0100_0000;
 
 /// Every way an entry can appear, change or go away.
 const ENTRY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE;
+
+/// Entries appearing, going away or changing permissions, but not writes: any client
+/// may open and close a device node read-write without changing it.
+const NODE_EVENTS: u32 = IN_CREATE | IN_MOVED_TO | IN_MOVED_FROM | IN_DELETE | IN_ATTRIB;
 
 /// Reports that some entry of the watched directories was added, rewritten, renamed
 /// or removed.
@@ -57,6 +59,12 @@ impl DirectoryWatch {
     /// Also watch metadata changes, such as udev granting access to a device node.
     pub fn with_attributes(directories: &[PathBuf]) -> io::Result<Self> {
         Self::with_events(directories, ENTRY_EVENTS | IN_ATTRIB)
+    }
+
+    /// Watch device nodes: entries appearing, going away or gaining access, such as
+    /// udev granting access to a new node. Opening and closing a node is no event.
+    pub fn nodes(directories: &[PathBuf]) -> io::Result<Self> {
+        Self::with_events(directories, NODE_EVENTS)
     }
 
     fn with_events(directories: &[PathBuf], events: u32) -> io::Result<Self> {

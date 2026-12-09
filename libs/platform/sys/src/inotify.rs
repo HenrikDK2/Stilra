@@ -22,6 +22,9 @@ const IN_CLOSE_WRITE: u32 = 0x0000_0008;
 const IN_MOVED_TO: u32 = 0x0000_0080;
 const IN_CREATE: u32 = 0x0000_0100;
 const IN_Q_OVERFLOW: u32 = 0x0000_4000;
+const IN_ATTRIB: u32 = 0x0000_0004;
+const IN_MOVED_FROM: u32 = 0x0000_0040;
+const IN_DELETE: u32 = 0x0000_0200;
 
 /// Events that can make the watched name appear or change in its directory.
 const DIRECTORY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO | record::SELF_EVENTS;

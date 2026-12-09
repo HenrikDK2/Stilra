@@ -2,7 +2,10 @@
 
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 
-use super::{EVENT_HEADER_SIZE, EVENT_MASK, EVENT_NAME_LENGTH, EVENT_WATCH, IN_Q_OVERFLOW};
+use super::{
+    EVENT_HEADER_SIZE, EVENT_MASK, EVENT_NAME_LENGTH, EVENT_WATCH, IN_ATTRIB, IN_CREATE, IN_DELETE,
+    IN_MOVED_FROM, IN_MOVED_TO, IN_Q_OVERFLOW,
+};
 
 const IN_DELETE_SELF: u32 = 0x0000_0400;
 const IN_MOVE_SELF: u32 = 0x0000_0800;
@@ -43,6 +46,21 @@ impl DirectoryEvent<'_> {
     /// True when events were lost and watched directories must be rescanned.
     pub fn overflow(&self) -> bool {
         self.mask & IN_Q_OVERFLOW != 0
+    }
+
+    /// True when the entry was created or moved in, possibly over an existing name.
+    pub fn appeared(&self) -> bool {
+        self.mask & (IN_CREATE | IN_MOVED_TO) != 0
+    }
+
+    /// True when the entry was deleted or moved out.
+    pub fn removed(&self) -> bool {
+        self.mask & (IN_DELETE | IN_MOVED_FROM) != 0
+    }
+
+    /// True when the entry's metadata changed, such as its permissions or ACL.
+    pub fn attributes(&self) -> bool {
+        self.mask & IN_ATTRIB != 0
     }
 
     /// True when the directory itself moved or its watch ended.

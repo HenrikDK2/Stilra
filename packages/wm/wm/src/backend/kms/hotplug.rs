@@ -3,23 +3,76 @@ use crate::{state::State, trace::Event};
 use std::{
     fs::{self, Metadata},
     io,
-    os::{fd::AsFd, unix::fs::MetadataExt},
-    path::Path,
+    os::{
+        fd::AsFd,
+        unix::{ffi::OsStrExt, fs::MetadataExt},
+    },
+    path::{Path, PathBuf},
 };
 
 use stilra_sys::{evdev, event::Poll, inotify::DirectoryWatch};
 
 pub(super) const TOKEN: u64 = 1 << 55;
+const DIRECTORY: &str = "/dev/input";
 
 pub(super) fn watch(poll: &Poll) -> io::Result<DirectoryWatch> {
-    watch_nodes(poll, Path::new("/dev/input"), TOKEN)
+    watch_nodes(poll, Path::new(DIRECTORY), TOKEN)
 }
 
+/// Clients opening and closing existing nodes (Steam polls controllers) wake nothing:
+/// the watch reports nodes appearing, going away or changing access only.
 pub(super) fn watch_nodes(poll: &Poll, directory: &Path, token: u64) -> io::Result<DirectoryWatch> {
-    let watch = DirectoryWatch::with_attributes(&[directory.to_path_buf()])?;
+    let watch = DirectoryWatch::nodes(&[directory.to_path_buf()])?;
     poll.watch(watch.as_fd(), token)?;
 
     Ok(watch)
+}
+
+/// Evdev node paths named by one drained batch of directory events.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Changes {
+    /// Events were lost or the directory itself changed: check everything.
+    pub everything: bool,
+    /// Nodes that went away or were replaced; an open device there may be stale.
+    pub gone: Vec<PathBuf>,
+    /// Nodes that appeared or changed access and may now be openable.
+    pub openable: Vec<PathBuf>,
+}
+
+impl Changes {
+    pub fn drain(watch: &DirectoryWatch, directory: &Path) -> io::Result<Self> {
+        let mut changes = Self::default();
+
+        watch.drain(|event| {
+            if event.overflow() || event.directory_changed() {
+                changes.everything = true;
+            }
+
+            let Some(name) = event
+                .name
+                .filter(|name| name.as_bytes().starts_with(b"event"))
+            else {
+                return;
+            };
+            let path = directory.join(name);
+
+            // A node moved or created over an existing name replaces it.
+            if event.removed() || event.appeared() {
+                changes.gone.push(path.clone());
+            }
+
+            if event.appeared() || event.attributes() {
+                changes.openable.push(path);
+            }
+        })?;
+
+        Ok(changes)
+    }
+
+    /// Whether `path` needs an open attempt, given which paths hold an open device.
+    pub fn wants(&self, path: &Path, open: impl Fn(&Path) -> bool) -> bool {
+        (self.everything || self.openable.iter().any(|candidate| candidate == path)) && !open(path)
+    }
 }
 
 /// File identity detects replacement even when udev reuses the event number.
@@ -46,28 +99,49 @@ impl Node {
 
 impl Session<'_> {
     pub(super) fn input_nodes_changed(&mut self, state: &mut State) -> plan::Result<()> {
-        if self.hotplug.changed()? && self.phase == super::Phase::Active {
-            self.reconcile_inputs(state)?;
+        let changes = Changes::drain(&self.hotplug, Path::new(DIRECTORY))?;
+
+        if self.phase == super::Phase::Active {
+            self.apply_node_changes(&changes, state)?;
         }
 
         Ok(())
     }
 
     pub(crate) fn reconcile_inputs(&mut self, state: &mut State) -> plan::Result<()> {
+        let everything = Changes {
+            everything: true,
+            ..Changes::default()
+        };
+
+        self.apply_node_changes(&everything, state)
+    }
+
+    /// Drops devices whose node went away and opens nodes that became available.
+    /// Only a node that is not open yet costs a sysfs scan.
+    fn apply_node_changes(&mut self, changes: &Changes, state: &mut State) -> plan::Result<()> {
         for slot in 0..self.inputs.len() {
-            let replaced = self.inputs[slot]
-                .as_ref()
-                .is_some_and(|input| input.node.replaced(&input.path));
+            let replaced = self.inputs[slot].as_ref().is_some_and(|input| {
+                (changes.everything || changes.gone.contains(&input.path))
+                    && input.node.replaced(&input.path)
+            });
 
             if replaced {
                 self.remove_input(slot, state);
             }
         }
 
-        let known = |path: &Path| self.inputs.iter().flatten().any(|input| input.path == path);
+        let open = |path: &Path| self.inputs.iter().flatten().any(|input| input.path == path);
+
+        if !changes.everything && !changes.openable.iter().any(|path| !open(path)) {
+            return Ok(());
+        }
+
+        state.trace.push(Event::Number("kms-input-scan", 0));
+        let skip = |path: &Path| !changes.wants(path, open);
 
         for input in
-            plan::open_new_inputs(false, |path| self.devices.borrow_mut().input(path), known)?
+            plan::open_new_inputs(false, |path| self.devices.borrow_mut().input(path), skip)?
         {
             self.add_input(input, state)?;
         }
@@ -237,3 +311,6 @@ impl Session<'_> {
             .push(Event::Number("kms-input-remove", slot as u64));
     }
 }
+
+#[cfg(test)]
+mod tests;
