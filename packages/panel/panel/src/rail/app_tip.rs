@@ -106,6 +106,43 @@ impl Screen {
         self.previews = None;
     }
 
+    /// Rewrites an open indicator or tray tooltip whose text changed, such as the
+    /// volume percentage while it is shown.
+    pub fn refresh_tip(&mut self, content: &Content) {
+        let Some(Detail::AppTip(index)) = self.detail else {
+            return;
+        };
+
+        let Some(kind) = self
+            .rail
+            .as_ref()
+            .and_then(|rail| rail.widgets.get(index))
+            .map(|widget| widget.kind)
+        else {
+            return;
+        };
+
+        let Some((name, description)) = self
+            .tray_tip(index)
+            .map(|(name, description)| (name.into(), description.into()))
+            .or_else(|| indicator_tip(kind, content))
+        else {
+            return;
+        };
+
+        if self
+            .tip
+            .as_ref()
+            .is_some_and(|tip| tip.name != name || tip.description != description)
+        {
+            self.tip = Some(Tip { name, description });
+
+            if let Some(popup) = &mut self.popup {
+                popup.dirty = true;
+            }
+        }
+    }
+
     /// Opens the tooltip of the hovered tile when no other rail popup is open.
     fn show_tip(&mut self, content: &Content, desktop: &crate::desktop::Desktop, previews: bool) {
         let Some(index) = self.tip_hover.filter(|_| self.detail.is_none()) else {

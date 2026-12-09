@@ -95,6 +95,11 @@ fn run() -> Result<()> {
             let content = content.borrow();
             state.update_status(&content.services);
             state.sync_tray(&content);
+
+            for (_, screen) in state.screens.iter_mut() {
+                screen.refresh_tip(&content);
+            }
+
             Ok(())
         },
     )?;

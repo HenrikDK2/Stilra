@@ -11,7 +11,7 @@ pub fn paint_clock(
     minute: &str,
     colors: &Colors,
 ) {
-    use crate::widgets::status::{CLOCK_BOTTOM, CLOCK_GAP, clock_ink_tops, separator_rise};
+    use crate::widgets::status::{CLOCK_GAP, clock_ink_tops};
 
     // The minute reading provides at most two ASCII digits per field.
     let mut time = [b':'; 5];
@@ -19,9 +19,8 @@ pub fn paint_clock(
     time[hour.len() + 1..hour.len() + 3].copy_from_slice(minute.as_bytes());
     let joined = std::str::from_utf8(&time[..hour.len() + 3]).unwrap_or_default();
     let scale = brush.painter.scale();
-    // Below the separator line down to the rail edge.
-    let top = rect.y - separator_rise(compact) + 1;
-    let (slot_top, slot) = scale.physical_span(top, rect.bottom() + CLOCK_BOTTOM - top);
+    // Centred in the tile, so its outline pads the digits equally above and below.
+    let (slot_top, slot) = scale.physical_span(rect.y, rect.height);
 
     let (style, height, gap) = if compact {
         (Style::CompactTime, rect.height, 0)
