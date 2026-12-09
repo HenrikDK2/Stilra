@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "clock_domain": "linux-clock-monotonic",
+  "capture_id": "202b2c3f24ae490eacccf68fb08a21a9",
+  "boot_id": "7ab4b3f7-c5f3-4f5f-9afa-552816f732f3",
+  "wm_pid": 37647,
+  "wayland_display": "wayland-stilra-37614",
+  "os_release": "7.3.8-cachyos-lto",
+  "diagnostics": {
+    "builds": [
+      {
+        "pid": 37647,
+        "component": "wm",
+        "version": "0.1.0",
+        "git_rev": "5c5d392ec9b853600c21664d2f6910a6da794665"
+      }
+    ],
+    "version": "0.1.0",
+    "git_rev": "5c5d392ec9b853600c21664d2f6910a6da794665",
+    "config": "/home/henrik/.config/stilra/config.managed",
+    "config_sha256": "deb7d8c8952e1114932daac377636e7f2c2f991a79842069fbb3feeee7296a9d",
+    "renderer": "vulkan",
+    "gpu": "AMD Radeon RX 7900 XTX (RADV NAVI31)"
+  },
+  "mode": "rolling",
+  "deep_perf": false,
+  "missing_component_dumps": {},
+  "duration_ns": 30135921588,
+  "start_mono_ns": 2033106367786,
+  "collector_cpu_percent": 0,
+  "clock_ticks": 100,
+  "trigger": "Profile dump shortcut",
+  "scenario": false,
+  "process_start_ticks": 202166
+}

@@ -39,25 +39,19 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - OWNER 09:0x direct fixes (no new agents): indicator hold 1.6 s + eased 2.5x fade + taller handle + no inactive outline with handle (6f858b3); sound tooltip live refresh + clock centred in tile (3989c10); audio list wheel scrolls window, fixed overflow height; gates m14 ok.
 - OWNER 09:1x direct fixes: Files folder menu drops Bookmark, editor next to terminal, no Compress on single archive, AppImage icons via squashfs scan (5798159); ffmpegthumbnailer in Files runtime (7d2ed2f); DnD folder onto Bookmarks edge pins + Properties Details keeps height (5c5d392). Owner said merge now, fix later: lint + journeys files-ops/files (properties) NOT rerun after 5c5d392. HDR-off crash zip 091712 = old 6dba681 sample.rs panic, fixed 9d0bb5b; owner to rebuild.
 
-## Workers (Sonnet, medium, auto)
-- FK2 MERGED 9d18c4f. FK3 MERGED 73327e1 (journey conflicts with FK2 resolved by lead, both kept); gates ok. Both archived.
-- WR MERGED (journey-only: Stop/Revoke x for 384 popover; picker detector fix, no backwards glide; assert_idle ignore rect), archived.
-- VK2 MERGED (copier shares renderer VkDevice; RSS -8..9 MiB; real-GPU dmabuf copy untested), archived; gates ok (m9, after line-limit split 4ef4055).
-- WP6 MERGED 1ae54c9 (headless GPU path resets CPU blur tiles; 28 MiB premise not reproduced on lavapipe = GPU canvas memfd; owner-HW unconfirmed). PF16 MERGED c0d7ea9 (`stilra-profile trim`). Both archived; gates ok except webrtc-share (fails on main → WR).
-- PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
-- PF13 MERGED 295a328 (sampler ≤0.05%: smaps_rollup every 5th heavy tick). PF14 MERGED ba9f0d8 (Mod+Shift+F12 = profile toggle; notify-send start/saved). Both archived; gates ok (m7).
-- PF15 MERGED 96fd50f (report streams all segments; frames stay newest window; synthetic 7.8M-sample report peak 837 MiB), archived; gates m8 running.
+## Idle plan (owner-approved 2026-12-09)
+- Plan `.agents/plan-idle-2026-12-09.md`; evidence `.agents/profiles/owner-20261209T082421/` (wm 5c5d392, HDR on, apps open).
+- Workers Opus `claude-opus-5-5` medium; brief = YAML + plan section. Owner approved: HDR pointer on cursor plane (in-pass fallback + A/B switch), banners on GPU, no callback throttling (S2 target 0.5 %), 3 workers at once (4 in wave 1).
+- Wave 1 (concurrent): I0a bench + owner-idle script, I0b profiler evidence, C5 hotplug, C7 notify spin.
+- Chain A: C6 -> C2a -> C2b -> C4a -> M1. Chain B: C3 -> C1a -> C1b -> M3 -> M2. Chain C: C4b. Chains start after I0a scenarios exist.
+- Final: owner `owner-idle` S1-S4 + `record --perf 30`; then C8 frame floor, M6 baseline.
+- ICD question closed: owner log `loader="enumerated: VK_LOADER_DRIVERS_DISABLE is set"`, libLLVM 4 MB PSS.
 
-- MI finding: ICD cause needs owner wm log `loader=`; headless idle 0% CPU → owner 1% is KMS/HW-only.
+## Workers
+- none yet (wave 1 dispatching).
 
-## Merged 06:30-07:10 (gates by lead)
-- FK (keyboard, FocusRing, size fade), PF6 part 1, XC, O4, PF7, WJ, MI, PF9, WP5F (replaces hotfix bd45a42), PF10 (headless software redraws without damage), PF12 (component heap), PF8 4dbcccb (disk session segments; gates ok after profile-gpu heap env fix).
-
-## Merged 05:00-06:30
-- 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates ok.
-- HC (HDR pointer GPU light pass; gates ok).
-- WP5 56a726d + hotfix bd45a42 (EFFECTS gate restored after panic in effects/sample.rs).
-- H4 12c615f, H4b 565d601, WB 76dfc78, K3 57aad78 + gcr-ssh-agent, PU, FI (PE parser reviewed), WT, SC2 (Files blank rows = damage clipped to output; bounds 8192).
+## Merged before 10:00
+- All earlier workers merged and archived (FK2/FK3, WR, VK2, WP6, PF6-PF16, WP5/WP5F, HC, MI, XC, O4, WJ ...); details in git history of this file.
 
 ## Open review notes
 - F2 remove_elevated parent-component swap race (low); verified_tool accepts root-owned sticky dirs.
@@ -76,5 +70,5 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Next actions
 0. Gate 5c5d392: just lint; just journey files-ops + properties shard (Details height==Permissions assert assumes window fits rows).
-1. Watchdog every 10 min; review/squash-merge workers as they finish.
-2. Owner: send wm log `loader=` line (Vulkan device selected) → ICD fix worker. After merges: owner test build, HDR A/B, idle profile with PF6/PF7 → ranked fix list.
+1. Watchdog every 10 min; review/squash-merge wave 1; then dispatch chains A/B/C.
+2. Owner pending: HDR A/B (`stilra hdr status --verbose`, `stilra hdr match`), rebuild for crash fix 9d0bb5b, HM `programs.stilra` config.managed link.
