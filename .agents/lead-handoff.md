@@ -19,7 +19,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Decisions
 - Workers are cloud sessions (create_session, full SHA, outcome branch), never subagents.
-- Worker model = exact latest ID: Sonnet (`claude-sonnet-5-5`) for most jobs; Opus (`claude-opus-5-5`) only for tasks too hard for Sonnet, sparingly (owner 2026-12-09, lead.md#dispatch; replaces "perf = Opus": wave 1 keeps running on Opus, later idle-plan items are judged one by one); effort medium; `permission_mode: auto`; tag stilra-perf.
+- Worker model = exact latest ID: latest Sonnet for most jobs; latest Opus only for tasks too hard for Sonnet, sparingly (owner 2026-12-09, lead.md#dispatch; replaces "perf = Opus": wave 1 keeps running on Opus, later idle-plan items are judged one by one); effort medium; `permission_mode: auto`; tag stilra-perf.
 - Non-overlapping phases may run concurrently; wait when paths overlap.
 - Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner).
@@ -38,14 +38,14 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Idle plan (owner-approved 2026-12-09)
 - Plan `.agents/plan-idle-2026-12-09.md`; evidence `.agents/profiles/owner-20261209T082421/` (wm 5c5d392, HDR on, apps open).
-- Workers Opus `claude-opus-5-5` medium; brief = YAML + plan section. Owner approved: HDR pointer on cursor plane (in-pass fallback + A/B switch), banners on GPU, no callback throttling (S2 target 0.5 %), 3 workers at once (4 in wave 1).
+- Workers latest Opus, medium; brief = YAML + plan section. Owner approved: HDR pointer on cursor plane (in-pass fallback + A/B switch), banners on GPU, no callback throttling (S2 target 0.5 %), 3 workers at once (4 in wave 1).
 - Wave 1 (concurrent): I0a bench + owner-idle script, I0b profiler evidence, C5 hotplug, C7 notify spin.
 - Chain A: C6 -> C2a -> C2b -> C4a -> M1. Chain B: C3 -> C1a -> C1b -> M3 -> M2. Chain C: C4b. Chains start after I0a scenarios exist.
 - Final: owner `owner-idle` S1-S4 + `record --perf 30`; then C8 frame floor, M6 baseline.
 - ICD question closed: owner log `loader="enumerated: VK_LOADER_DRIVERS_DISABLE is set"`, libLLVM 4 MB PSS.
 
 ## Workers
-Wave 1 dispatched 08:46Z at base 2d4b703 (Opus 5.5, medium, auto):
+Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
 - I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
 - I0b `session_018eWcZ6HTyKV8BwWjrRbY43` branch `worker/i0b-profiler-evidence`.
 - C5 `session_018eWcZ71fVNAGgGKqF3rb5G` branch `worker/c5-hotplug-reconcile`.
