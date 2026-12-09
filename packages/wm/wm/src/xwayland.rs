@@ -23,6 +23,8 @@ use stilra_sys::{
 
 use wayland_server::DisplayHandle;
 
+mod acceleration;
+pub use acceleration::set as set_acceleration;
 pub(crate) mod interactive;
 mod manager;
 mod ready;
@@ -69,6 +71,7 @@ struct Running {
     child: Child,
     ready: Option<ready::Notice>,
     announced: bool,
+    glamor: bool,
     manager: manager::Manager,
 }
 
@@ -186,14 +189,9 @@ impl Server {
         let (wm, xwm) = UnixStream::pair()?;
         let (ready, notify) = UnixStream::pair()?;
         let mut cmd = Command::new("Xwayland");
-        cmd.args([
-            &self.display,
-            "-rootless",
-            "-terminate",
-            "-shm",
-            "-nolisten",
-            "tcp",
-        ]);
+        cmd.args([&self.display, "-rootless", "-terminate"]);
+        let glamor = acceleration::configure(&mut cmd);
+        cmd.args(["-nolisten", "tcp"]);
         cmd.arg("-auth").arg(self.authority());
 
         for fd in &self.listeners {
@@ -221,6 +219,7 @@ impl Server {
             child: cmd.spawn()?,
             ready: Some(notice),
             announced: false,
+            glamor,
             manager,
         };
 
@@ -304,9 +303,11 @@ impl Server {
     }
 
     fn reset(&mut self, state: &mut crate::State, poll: &Poll) -> io::Result<()> {
-        let early = self.running.take().is_some_and(|s| !s.announced);
+        let lost = self.running.take();
+        let early = lost.as_ref().is_some_and(|s| !s.announced);
 
-        if early {
+        // A glamor failure keeps the pending connection queued: the listener restarts on shm.
+        if early && !lost.is_some_and(|s| acceleration::retry(s.glamor)) {
             self.reject_pending()?;
         }
 

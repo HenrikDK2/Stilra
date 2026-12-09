@@ -1,5 +1,7 @@
 """Environment variables a journey case needs in the session it starts."""
 
+from pathlib import Path
+
 
 def apply(env, cases, panel_cases, environ):
     """Add the per-case variables for `cases` to `env`."""
@@ -9,6 +11,12 @@ def apply(env, cases, panel_cases, environ):
 
     if "windows" in cases:
         env["STILRA_PROFILE_RING_MIB"] = "1"
+
+    if "xwayland-glamor-fallback" in cases:
+        # Force the glamor path without a render node; the fake Xwayland fails unless `-shm`.
+        fake = Path(__file__).with_name("xwayland_glamor_fake")
+        env["WM_TEST_XWAYLAND_GLAMOR"] = "1"
+        env["PATH"] = f"{fake}:{env.get('PATH', environ.get('PATH', ''))}"
 
     if "profile-session" in cases:
         env["STILRA_PROFILE"] = "1"

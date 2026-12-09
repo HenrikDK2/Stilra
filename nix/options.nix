@@ -47,6 +47,8 @@ in {
           brightness = optional (types.either (types.ints.between 10 100) (types.strMatching "[0-9]+%"))
             "Default output brightness as a percentage.";
           xwayland-scale = optional (enum [ "native" "upscale" ]) "XWayland scaling policy.";
+          xwayland-acceleration = optional (enum [ "auto" "off" ])
+            "XWayland GPU acceleration (DRI3): auto uses glamor when a render node exists, off forces software.";
         } "Default output settings. Use attributes named `output NAME` for named outputs.";
         outputs = mkOption {
           default = {};

@@ -16,6 +16,7 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "min",
     "scale",
     "xwayland-scale",
+    "xwayland-acceleration",
     "vividness",
     "brightness",
     "night-temperature",
@@ -167,6 +168,10 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         return;
     }
 
+    if key.text == "xwayland-acceleration" {
+        return acceleration(value, config, errors);
+    }
+
     let setting = match key.text {
         "peak" => &mut config.peak_nits,
         "min" => &mut config.min_nits,
@@ -182,6 +187,16 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
             *setting = Some(nits);
         }
         _ => errors.push(value.error("Invalid luminance.", "nits")),
+    }
+}
+
+fn acceleration(value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    use crate::config::XwaylandAcceleration::{Auto, Off};
+
+    match value.text {
+        "auto" => config.xwayland_acceleration = Auto,
+        "off" => config.xwayland_acceleration = Off,
+        _ => errors.push(value.error("Invalid xwayland-acceleration.", "auto or off")),
     }
 }
 

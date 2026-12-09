@@ -20,6 +20,7 @@ import config_reload
 from hdr_registry import HDR_CASES
 from window_registry import WINDOW_CASES
 import xwayland_cursor
+import xwayland_dri3
 import visuals
 import wallpaper_default as wallpaper_default_cases
 import windows as window_cases
@@ -346,6 +347,14 @@ def xwayland_cursor_case(desktop):
     xwayland_cursor.xwayland_cursor(desktop)
 
 
+def xwayland_dri3_case(desktop):
+    xwayland_dri3.xwayland_dri3(desktop)
+
+
+def xwayland_glamor_fallback_case(desktop):
+    xwayland_dri3.xwayland_glamor_fallback(desktop)
+
+
 CASES = {
     "greeter-login": greeter_login,
     "wallpaper": wallpaper,
@@ -368,6 +377,8 @@ CASES = {
     "file-chooser": public_file_chooser,
     "windows": windows,
     "xwayland-cursor": xwayland_cursor_case,
+    "xwayland-dri3": xwayland_dri3_case,
+    "xwayland-glamor-fallback": xwayland_glamor_fallback_case,
     **HDR_CASES,
     **WINDOW_CASES,
     "firefox": browser,

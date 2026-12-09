@@ -136,6 +136,16 @@ pub enum XwaylandScale {
     Upscale,
 }
 
+/// Whether Xwayland may use glamor (DRI3) when a render node exists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum XwaylandAcceleration {
+    /// Glamor when a render node exists; one retry on shm if it fails to start.
+    #[default]
+    Auto,
+    /// Always `-shm`: no DRI3, software GL for X11 clients.
+    Off,
+}
+
 /// Parsed configuration file with defaults applied by `Config::parse`.
 #[derive(Default)]
 #[cfg_attr(test, derive(Debug, PartialEq))]
@@ -148,6 +158,8 @@ pub struct Config {
     pub scale_120: Option<u32>,
     /// How X11 clients are scaled (`output { xwayland-scale }`).
     pub xwayland_scale: XwaylandScale,
+    /// Xwayland glamor policy (`output { xwayland-acceleration }`).
+    pub xwayland_acceleration: XwaylandAcceleration,
     /// `output NAME { ... }` blocks.
     pub named_outputs: Vec<NamedOutput>,
     /// Top-level gaps; layouts without their own gaps inherit them.

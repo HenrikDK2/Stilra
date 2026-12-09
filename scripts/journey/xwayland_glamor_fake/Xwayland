@@ -1,0 +1,14 @@
+#!/bin/sh
+# Journey stand-in for Xwayland whose glamor cannot start: fails unless run with -shm,
+# otherwise execs the real server. Every start's argv is appended to $HOME/xwayland-argv.
+echo "$*" >> "$HOME/xwayland-argv"
+
+for arg in "$@"; do
+    if [ "$arg" = "-shm" ]; then
+        here=$(cd "$(dirname "$0")" && pwd)
+        PATH=$(printf %s "$PATH" | tr ':' '\n' | grep -vx "$here" | paste -sd: -)
+        exec Xwayland "$@"
+    fi
+done
+
+exit 1
