@@ -37,7 +37,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - FK2 MERGED 9d18c4f, archived. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
-- VK2 session_018eWcZ9Mi4CK3GnCb1fqdUr → claude/perf-vk2-shared-device (dmabuf copier reuses renderer VkDevice; RSS before/after).
+- VK2 MERGED (copier shares renderer VkDevice; RSS -8..9 MiB; real-GPU dmabuf copy untested), archived; gates m9 running.
 - WP6 session_018eWcZ7WjiX92Lb4kr3gJcs → claude/perf-wp6-vulkan-cpu-buffers (drop CPU canvas/blur backdrops on Vulkan; RSS table).
 - PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
 - PF13 MERGED 295a328 (sampler ≤0.05%: smaps_rollup every 5th heavy tick). PF14 MERGED ba9f0d8 (Mod+Shift+F12 = profile toggle; notify-send start/saved). Both archived; gates ok (m7).
@@ -61,6 +61,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WP5 follow-ups after reprofile: SHM ingest off main thread, blur p99 cause.
 
 ## Known failures
+- Load flakes 07:3x (pass alone): vulkan profile-idle sampler 0.055% vs 0.05 bound; vulkan files-compress FK2 dropdown-close 4-rendering check.
 - panel-dashboard flaky after WJ (portal start timeout once; vulkan Calendar reveal frame once; software passes). launcher software flake once, rerun ok.
 - files-restart fixed by WJ (4-6 s).
 - panel-dock gap frames, windows x11_activation, files-ops, launcher software: load flakes → WJ.
