@@ -41,7 +41,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - FK2 MERGED 9d18c4f. FK3 MERGED 73327e1 (journey conflicts with FK2 resolved by lead, both kept); gates ok. Both archived.
-- WR session_018eWcZ71yLknUVCm4ZVKuNF → claude/fix-wr-webrtc-share-stop. Part 1 9db40d7: journey Stop/Revoke x consts for LIVE popover 384/18. Now: portal picker scroll "moved backwards" [560,412,488] in many_windows (real glide bug vs detector); scope extended to picker scroll.
+- WR MERGED (journey-only: Stop/Revoke x for 384 popover; picker detector fix, no backwards glide; assert_idle ignore rect), archived.
 - VK2 MERGED (copier shares renderer VkDevice; RSS -8..9 MiB; real-GPU dmabuf copy untested), archived; gates ok (m9, after line-limit split 4ef4055).
 - WP6 MERGED 1ae54c9 (headless GPU path resets CPU blur tiles; 28 MiB premise not reproduced on lavapipe = GPU canvas memfd; owner-HW unconfirmed). PF16 MERGED c0d7ea9 (`stilra-profile trim`). Both archived; gates ok except webrtc-share (fails on main → WR).
 - PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
@@ -66,6 +66,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WP5 follow-ups after reprofile: SHM ingest off main thread, blur p99 cause.
 
 ## Known failures
+- webrtc-share software: portal_feedback portal_button cancellation check flakes (3/4 runs per WR); ease settle vs harness unverified. panel-dashboard vulkan scroll-never-settled once.
 - Load flakes 07:3x (pass alone): vulkan profile-idle sampler 0.055% vs 0.05 bound; vulkan files-compress FK2 dropdown-close 4-rendering check.
 - panel-dashboard flaky after WJ (portal start timeout once; vulkan Calendar reveal frame once; software passes). launcher software flake once, rerun ok.
 - files-restart fixed by WJ (4-6 s).
