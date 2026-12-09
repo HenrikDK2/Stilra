@@ -37,12 +37,12 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - FK2 MERGED 9d18c4f, archived. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
-- VK2 MERGED (copier shares renderer VkDevice; RSS -8..9 MiB; real-GPU dmabuf copy untested), archived; gates m9 running.
-- WP6 session_018eWcZ7WjiX92Lb4kr3gJcs → claude/perf-wp6-vulkan-cpu-buffers (drop CPU canvas/blur backdrops on Vulkan; RSS table).
+- VK2 MERGED (copier shares renderer VkDevice; RSS -8..9 MiB; real-GPU dmabuf copy untested), archived; gates ok (m9, after line-limit split 4ef4055).
+- WP6 MERGED 1ae54c9 (headless GPU path resets CPU blur tiles; 28 MiB premise not reproduced on lavapipe = GPU canvas memfd; owner-HW unconfirmed). PF16 MERGED c0d7ea9 (`stilra-profile trim`). Both archived; gates m10 running (incl. webrtc-share, reported failing by WP6).
 - PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
 - PF13 MERGED 295a328 (sampler ≤0.05%: smaps_rollup every 5th heavy tick). PF14 MERGED ba9f0d8 (Mod+Shift+F12 = profile toggle; notify-send start/saved). Both archived; gates ok (m7).
 - PF15 MERGED 96fd50f (report streams all segments; frames stay newest window; synthetic 7.8M-sample report peak 837 MiB), archived; gates m8 running.
-- PF16 session_018eWcZ9QdfudiH5Cu5tGQe8 → claude/perf-pf16-profile-trim.
+
 - MI finding: ICD cause needs owner wm log `loader=`; headless idle 0% CPU → owner 1% is KMS/HW-only.
 
 ## Merged 06:30-07:10 (gates by lead)
