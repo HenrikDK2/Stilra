@@ -1,3 +1,4 @@
+use super::configure::valid_configure_mask;
 use super::window_state::handle_visibility_request;
 use super::*;
 use stilra_x11::PropertyRange;
@@ -101,6 +102,9 @@ impl Manager {
                     w.parent = Some(self.focused);
                 }
             }
+            // Never touch the root or our own windows, whatever the event claims.
+            Event::MapRequest { window, .. }
+                if [self.root, self.owner, self.settings.owner].contains(&window) => {}
             Event::MapRequest { window, .. } => {
                 s.trace
                     .push(crate::trace::Event::Number("x_map_request", window.into()));
@@ -178,6 +182,7 @@ impl Manager {
                     sibling,
                     stack_mode.into(),
                 ];
+                let mask = valid_configure_mask(mask, g.width, g.height, stack_mode);
                 let mut values = [0; 7];
                 let mut count = 0;
 

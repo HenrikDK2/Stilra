@@ -74,14 +74,16 @@ impl Mouse {
                     self.absolute_changed = true;
                 }
             }
-            (EV_REL, REL_X) => self.pending.0 += raw.value,
-            (EV_REL, REL_Y) => self.pending.1 += raw.value,
+            (EV_REL, REL_X) => self.pending.0 = self.pending.0.saturating_add(raw.value),
+            (EV_REL, REL_Y) => self.pending.1 = self.pending.1.saturating_add(raw.value),
             (EV_REL, code @ (REL_WHEEL | REL_HWHEEL)) => {
-                self.wheel_axes[usize::from(code == REL_WHEEL)].0 += raw.value;
+                let axis = &mut self.wheel_axes[usize::from(code == REL_WHEEL)];
+                axis.0 = axis.0.saturating_add(raw.value);
             }
             (EV_REL, code @ (REL_WHEEL_HI_RES | REL_HWHEEL_HI_RES)) => {
                 let axis = &mut self.wheel_axes[usize::from(code == REL_WHEEL_HI_RES)];
-                *axis.1.get_or_insert(0) += raw.value;
+                let total = axis.1.get_or_insert(0);
+                *total = total.saturating_add(raw.value);
             }
             (EV_KEY, code @ BTN_LEFT..=BTN_TASK) if raw.value != 2 => {
                 self.button(code, raw.value == 1, out)
@@ -169,5 +171,25 @@ impl Mouse {
             dy,
             unaccelerated,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hostile_rel_values_saturate_instead_of_overflowing() {
+        let mut mouse = Mouse::new(Settings::mouse());
+        let mut sink = |_| {};
+
+        for code in [REL_X, REL_Y, REL_WHEEL, REL_WHEEL_HI_RES] {
+            for _ in 0..2 {
+                let raw = Raw { kind: EV_REL, code, value: i32::MAX, ..Raw::default() };
+                mouse.event(raw, &mut sink);
+            }
+        }
+
+        assert_eq!(mouse.pending, (i32::MAX, i32::MAX));
     }
 }

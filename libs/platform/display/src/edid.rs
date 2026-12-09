@@ -20,7 +20,6 @@ const CHROMATICITY_LOW_BITS: usize = 0x19;
 const CHROMATICITY_HIGH_BITS: usize = 0x1b;
 const STANDARD_TIMINGS: std::ops::Range<usize> = 0x26..0x36;
 const DESCRIPTORS: std::ops::Range<usize> = 0x36..0x7e;
-const EXTENSION_COUNT: usize = 0x7e;
 
 /// Video input definition bit 7: digital input, so bits 6:4 encode color depth.
 const DIGITAL_INPUT: u8 = 0x80;
@@ -59,20 +58,12 @@ pub(super) fn validate(bytes: &[u8]) -> Result<&[u8; EDID_BLOCK_LEN], Error> {
         return Err("invalid EDID header");
     }
 
-    if base[VERSION] != 1 || base[REVISION] != 4 {
-        return Err("expected EDID 1.4");
+    if base[VERSION] != 1 || !matches!(base[REVISION], 3 | 4) {
+        return Err("expected EDID 1.3 or 1.4");
     }
 
-    let block_count = usize::from(base[EXTENSION_COUNT]) + 1;
-
-    if bytes.len() != block_count * EDID_BLOCK_LEN {
-        return Err("EDID block count mismatch");
-    }
-
-    let blocks = bytes.as_chunks::<EDID_BLOCK_LEN>().0;
-
-    if !blocks.iter().all(|block| checksum(block)) {
-        return Err("invalid EDID block checksum");
+    if !checksum(base) {
+        return Err("invalid EDID base checksum");
     }
 
     Ok(base)

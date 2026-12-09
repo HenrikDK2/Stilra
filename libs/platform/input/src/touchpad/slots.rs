@@ -96,8 +96,11 @@ impl Slots {
     /// Average movement of live fingers since the reference, in device units.
     pub fn mean_motion(&self) -> (f64, f64) {
         let count = self.live().count().max(1) as f64;
-        let (dx, dy) = self.live().fold((0, 0), |(dx, dy), slot| {
-            (dx + slot.x - slot.last_x, dy + slot.y - slot.last_y)
+        let (dx, dy) = self.live().fold((0i32, 0i32), |(dx, dy), slot| {
+            (
+                dx.saturating_add(slot.x.saturating_sub(slot.last_x)),
+                dy.saturating_add(slot.y.saturating_sub(slot.last_y)),
+            )
         });
 
         (f64::from(dx) / count, f64::from(dy) / count)
@@ -119,5 +122,26 @@ impl Slots {
             .map(|slot| (f64::from(slot.last_x), f64::from(slot.last_y)));
 
         Some((fingers.next()?, fingers.next()?))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hostile_coordinates_saturate_instead_of_overflowing() {
+        let mut slots = Slots::default();
+        slots.items[0] = Slot {
+            active: true,
+            x: i32::MAX,
+            y: i32::MAX,
+            last_x: i32::MIN,
+            last_y: i32::MIN,
+            ..Slot::default()
+        };
+
+        let (dx, dy) = slots.mean_motion();
+        assert!(dx > 0.0 && dy > 0.0);
     }
 }

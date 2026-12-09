@@ -21,13 +21,19 @@ pub(crate) struct Devices {
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
 }
 
+/// Longest the compositor loop waits for one logind reply after startup (well under the
+/// 200 ms-RT/10 s-watchdog budget of a stalled loop); a timeout fails that one call.
+pub(super) const LOGIND_LOOP_TIMEOUT_NS: u64 = 1_000_000_000;
+const _: () = assert!(LOGIND_LOOP_TIMEOUT_NS <= 1_000_000_000);
+
 fn id(path: &Path) -> io::Result<DeviceId> {
     Ok(fs::metadata(path)?.rdev().into())
 }
 
 impl Devices {
     pub fn new() -> io::Result<Self> {
-        let seat = Seat::acquire()?;
+        let mut seat = Seat::acquire()?;
+        seat.set_timeout(LOGIND_LOOP_TIMEOUT_NS);
         let console = stilra_sys::device::vt::ManagedConsole::guard(&seat)?;
         stilra_log::info!("logind", "seat acquired and VT console guarded");
 

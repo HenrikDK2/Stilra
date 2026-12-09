@@ -37,7 +37,7 @@ const NATIVE_SVDS: std::ops::RangeInclusive<u8> = 129..=192;
 const NATIVE_SVD_VIC_MASK: u8 = 127;
 
 /// HDR static metadata data block (CTA-861.3).
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Hdr {
     /// Bit `n` set: EOTF `n` supported (see [`Eotf`]).
     pub eotfs: Option<Field<u8>>,
@@ -67,7 +67,7 @@ pub enum VrrKind {
     DynamicTiming,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Vrr {
     pub min_hz: u16,
     pub max_hz: u16,
@@ -122,7 +122,7 @@ const COLORIMETRY_NAMES: [&str; 16] = [
 ];
 
 /// Colorimetry data block bitmap: byte 3 in the low bits, byte 4 in the high bits.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Colorimetry(pub u16);
 
 impl Colorimetry {
@@ -137,7 +137,7 @@ impl Colorimetry {
 }
 
 /// Video capability data block. Scan fields are 2-bit codes.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct VideoCapability {
     pub selectable_ycc: bool,
     pub selectable_rgb: bool,

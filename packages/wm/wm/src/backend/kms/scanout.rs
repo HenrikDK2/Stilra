@@ -11,6 +11,7 @@ mod composed;
 pub(crate) mod device;
 mod import;
 pub(crate) mod request;
+mod retry;
 mod session;
 pub(in crate::backend::kms) use session::apply;
 pub(crate) mod setup;
@@ -163,15 +164,11 @@ impl State {
         cursor: Option<CursorImage>,
     ) -> Option<u32> {
         let mut scanout = self.scanout.take()?;
-        let mut primary = None;
 
         // Each refusal blacklists one (plane, format), so this ends within MAX_PLANES.
-        for _ in 0..=MAX_PLANES {
+        let settled = retry::tested_within(MAX_PLANES + 1, || {
             match self.build_request(&mut scanout, device, cursor) {
-                Ok(fb) => {
-                    primary = fb;
-                    break;
-                }
+                Ok(fb) => Some(fb),
                 Err(Refused(slot, format)) => {
                     let fourcc = String::from_utf8_lossy(&format.fourcc);
                     let name = scanout.plane(slot).map_or_else(String::new, |p| p.name());
@@ -187,9 +184,19 @@ impl State {
                     // The next frame composes the refused surface; its lease is imported then.
                     self.dirty.add(self.bounds());
                     self.plan_planes();
+                    None
                 }
             }
-        }
+        });
+
+        // Never commit an untested request: fall back to composite-only,
+        // with no direct scanout and no cursor plane.
+        let primary = settled.unwrap_or_else(|| {
+            self.planes = None;
+            self.build_request(&mut scanout, device, None)
+                .ok()
+                .flatten()
+        });
 
         // A GPU frame traces its request once the render fence is attached.
         if !scanout.gpu.awaits_fence(primary.is_some()) {

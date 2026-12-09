@@ -196,18 +196,14 @@ fn auto_stays_sdr_without_pq_or_edid() {
 }
 
 #[test]
-fn malformed_edids_do_not_parse() {
+fn malformed_base_edids_do_not_parse() {
     let good = edid(Some(5));
-    let mut bad_sum = good.clone();
-    bad_sum[200] ^= 1;
     let mut bad_header = good.clone();
     bad_header[0] = 1;
 
     for bytes in [
         vec![],
         good[..100].to_vec(),
-        good[..128].to_vec(),
-        bad_sum,
         bad_header,
     ] {
         assert!(stilra_display::parse(&bytes).is_err());

@@ -82,7 +82,14 @@ impl Plan {
                     continue;
                 }
 
-                let mut caps = c.edid.as_deref().map(stilra_display::parse).transpose()?;
+                // EDID is best-effort: a hostile or quirky sink must not abort discovery.
+                let mut caps = c.edid.as_deref().and_then(|bytes| {
+                    stilra_display::parse(bytes)
+                        .inspect_err(|error| {
+                            stilra_log::warn!("kms", "{name}: ignoring unparsable EDID: {error}")
+                        })
+                        .ok()
+                });
                 let mode = select(&c.modes, caps.as_ref(), opts.mode.as_deref())?;
 
                 if !(5..=8192).contains(&mode.hdisplay) || !(5..=8192).contains(&mode.vdisplay) {

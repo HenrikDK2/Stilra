@@ -153,6 +153,19 @@ pub struct Recovery {
 }
 
 impl Recovery {
+    /// Drains the retry timer. `false` for a spurious wakeup (timer not expired).
+    fn consume_due(&mut self) -> Result<bool> {
+        let Some(timer) = &mut self.timer else {
+            return Ok(true);
+        };
+
+        match timer.consume() {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == ErrorKind::WouldBlock => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     fn arm(&mut self, poll: &Poll) -> Result<()> {
         if self.retries_left == 0 {
             return Ok(());
@@ -205,6 +218,12 @@ impl State {
 
         self.dirty.add(self.bounds());
 
+        if !retryable(&cause) {
+            // A renderer error that is not device loss (an oversized canvas, say) would
+            // fail again on reopen: stay in software instead of flapping.
+            self.gpu_recovery = None;
+        }
+
         if let Some(recovery) = &mut self.gpu_recovery
             && let Err(e) = recovery.arm(poll)
         {
@@ -250,8 +269,16 @@ impl State {
             return Ok(());
         };
 
-        if let Some(timer) = &mut recovery.timer {
-            timer.consume()?;
+        // Restored whatever happens, or Vulkan would never be retried.
+        let result = self.gpu_retry_step(&mut recovery, poll);
+        self.gpu_recovery = Some(recovery);
+
+        result
+    }
+
+    fn gpu_retry_step(&mut self, recovery: &mut Recovery, poll: &Poll) -> Result<()> {
+        if !recovery.consume_due()? {
+            return Ok(());
         }
 
         recovery.retries_left = recovery.retries_left.saturating_sub(1);
@@ -271,8 +298,6 @@ impl State {
                 recovery.arm(poll)?;
             }
         }
-
-        self.gpu_recovery = Some(recovery);
 
         Ok(())
     }
@@ -295,4 +320,32 @@ pub(super) fn import_error() -> Error {
 /// keeps the copier path and the next compose falls back.
 pub(super) fn is_lost(error: &io::Error) -> bool {
     error.kind() == ErrorKind::BrokenPipe
+}
+
+/// Only a real device loss can heal by reopening Vulkan; other renderer errors repeat.
+fn retryable(cause: &Error) -> bool {
+    is_lost(cause)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_device_loss_is_retried() {
+        assert!(retryable(&import_error()));
+        assert!(!retryable(&Error::other("invalid surface texture dimensions")));
+    }
+
+    #[test]
+    fn unexpired_retry_timer_is_a_spurious_wakeup_not_an_error() {
+        let mut recovery = Recovery {
+            retries_left: 1,
+            delay_ns: 1,
+            timer: Some(Timer::new().unwrap()),
+        };
+
+        assert!(!recovery.consume_due().unwrap());
+        assert!(Recovery { timer: None, ..recovery }.consume_due().unwrap());
+    }
 }

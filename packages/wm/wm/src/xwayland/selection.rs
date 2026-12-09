@@ -12,9 +12,14 @@ use stilra_x11::{Connection, Event, wm::Atoms};
 
 pub const FIRST: u64 = 1 << 63;
 pub const LIMIT: usize = 240 * 1024;
+/// Live transfers allowed per direction, so a stuck owner cannot exhaust descriptors.
+const MAX_PER_DIRECTION: usize = 16;
+/// Time a transfer may stay unfinished; expired ones are reaped on the next request.
+const DEADLINE_NS: u64 = 10_000_000_000;
+
 #[derive(Default)]
 pub struct Selection {
-    transfers: HashMap<u64, Transfer>,
+    transfers: HashMap<u64, (u64, Transfer)>,
     next: u32,
     pub timestamp: u32,
     pub remote: u32,
@@ -39,9 +44,40 @@ impl Selection {
         FIRST + u64::from(self.next)
     }
 
+    /// Drops transfers past their deadline and returns the requests of expired
+    /// receives, which the caller answers with a refusal.
+    fn expire(&mut self, now: u64) -> Vec<Event> {
+        let mut refused = Vec::new();
+
+        self.transfers.retain(|_, (started, transfer)| {
+            if now.saturating_sub(*started) < DEADLINE_NS {
+                return true;
+            }
+
+            if let Transfer::Receive { request, .. } = transfer {
+                refused.push(*request);
+            }
+
+            false
+        });
+
+        refused
+    }
+
+    fn count(&self, receive: bool) -> usize {
+        self.transfers
+            .values()
+            .filter(|(_, t)| matches!(t, Transfer::Receive { .. }) == receive)
+            .count()
+    }
+
     pub fn writes(&mut self, s: &mut State, poll: &Poll) {
+        self.expire(stilra_sys::time::monotonic_ns());
+
         for (mut file, text) in s.clipboard.writes.drain(..) {
-            if stilra_sys::inherit::nonblocking(&file).is_err() {
+            if self.count(false) >= MAX_PER_DIRECTION
+                || stilra_sys::inherit::nonblocking(&file).is_err()
+            {
                 continue;
             }
 
@@ -53,8 +89,13 @@ impl Selection {
                 if poll.watch(file.as_fd(), t).is_ok()
                     && poll.interest(file.as_fd(), t, false, true).is_ok()
                 {
-                    self.transfers
-                        .insert(t, Transfer::Send { file, text, offset });
+                    self.transfers.insert(
+                        t,
+                        (
+                            stilra_sys::time::monotonic_ns(),
+                            Transfer::Send { file, text, offset },
+                        ),
+                    );
                 }
             }
         }
@@ -82,6 +123,24 @@ impl Selection {
         let property = if property == 0 { target } else { property };
         let mut accepted = 0;
 
+        for expired in self.expire(stilra_sys::time::monotonic_ns()) {
+            if let Event::SelectionRequest {
+                requestor,
+                selection,
+                target,
+                time,
+                ..
+            } = expired
+            {
+                c.selection_notify(requestor, selection, target, 0, time)?;
+            }
+        }
+
+        if self.count(true) >= MAX_PER_DIRECTION {
+            c.selection_notify(requestor, selection, target, 0, time)?;
+            return Ok(());
+        }
+
         if let Some((source, mime)) = s.clipboard.native_text() {
             if target == a.targets {
                 let mut bytes = [0; 8];
@@ -97,11 +156,14 @@ impl Selection {
                 source.send(mime, out.as_fd());
                 self.transfers.insert(
                     token,
-                    Transfer::Receive {
-                        socket,
-                        request: event,
-                        bytes: Vec::new(),
-                    },
+                    (
+                        stilra_sys::time::monotonic_ns(),
+                        Transfer::Receive {
+                            socket,
+                            request: event,
+                            bytes: Vec::new(),
+                        },
+                    ),
                 );
                 return Ok(());
             }
@@ -112,7 +174,7 @@ impl Selection {
     }
 
     pub fn service(&mut self, c: &mut Connection, token: u64) -> io::Result<()> {
-        let Some(transfer) = self.transfers.get_mut(&token) else {
+        let Some((_, transfer)) = self.transfers.get_mut(&token) else {
             return Ok(());
         };
 
@@ -181,4 +243,36 @@ fn pending_write(file: &mut File, text: &[u8], offset: &mut usize) -> io::Result
     }
 
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn send(started: u64) -> (u64, Transfer) {
+        let file = File::open("/dev/null").unwrap();
+        let text: Arc<[u8]> = Arc::from(&b"x"[..]);
+
+        (
+            started,
+            Transfer::Send {
+                file,
+                text,
+                offset: 0,
+            },
+        )
+    }
+
+    #[test]
+    fn stuck_transfers_expire_and_are_counted_per_direction() {
+        let mut selection = Selection::default();
+        selection.transfers.insert(1, send(0));
+        selection.transfers.insert(2, send(DEADLINE_NS));
+
+        assert_eq!(selection.count(false), 2);
+        assert_eq!(selection.count(true), 0);
+
+        selection.expire(DEADLINE_NS + 1);
+        assert_eq!(selection.transfers.len(), 1);
+    }
 }

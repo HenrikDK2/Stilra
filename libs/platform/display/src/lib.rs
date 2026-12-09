@@ -1,6 +1,6 @@
 //! Pure display capability decoding. Timing dimensions and blanking are per frame.
 //!
-//! [`parse`] decodes an EDID 1.4 base block (VESA E-EDID Release A, Revision 2)
+//! [`parse`] decodes an EDID 1.3/1.4 base block (VESA E-EDID Release A, Revision 2)
 //! and its CTA-861 and DisplayID extension blocks into [`Capabilities`]. Every
 //! decoded value records the block that reported it.
 //!
@@ -22,6 +22,8 @@ mod cta;
 mod displayid;
 mod edid;
 mod metadata;
+#[cfg(test)]
+mod parse_tests;
 mod timings;
 
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
@@ -92,7 +94,7 @@ pub type Xy = [f64; 2];
 pub type Primaries = [Xy; 4];
 
 /// Display range limits descriptor: inclusive `[min, max]` pairs.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct RangeLimits {
     pub vertical_hz: [u16; 2],
     pub horizontal_khz: [u16; 2],
@@ -105,7 +107,7 @@ pub struct RangeLimits {
 /// `modes` holds each distinct timing once, sorted by width, height and
 /// refresh rate, largest first. `unsupported` lists descriptor, block and
 /// extension tags the decoder skipped.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Capabilities {
     pub manufacturer: Option<Field<String>>,
     pub product: Option<Field<u16>>,
@@ -182,22 +184,35 @@ pub fn parse(bytes: &[u8]) -> Result<Capabilities, Error> {
     let base = edid::validate(bytes)?;
     let mut capabilities = edid::parse_base(base)?;
 
-    parse_extensions(&mut capabilities, &bytes[EDID_BLOCK_LEN..])?;
+    parse_extensions(&mut capabilities, &bytes[EDID_BLOCK_LEN..]);
     sort_modes(&mut capabilities.modes);
 
     Ok(capabilities)
 }
 
-fn parse_extensions(capabilities: &mut Capabilities, extensions: &[u8]) -> Result<(), Error> {
+/// Extensions are optional: a bad checksum, a short block count or a block that
+/// fails to decode drops only that block; the base block and earlier blocks stay.
+fn parse_extensions(capabilities: &mut Capabilities, extensions: &[u8]) {
     for extension in extensions.as_chunks::<EDID_BLOCK_LEN>().0 {
-        match extension[0] {
-            CTA_EXTENSION_TAG => cta::parse(capabilities, extension)?,
-            DISPLAYID_EXTENSION_TAG => displayid::parse(capabilities, extension)?,
-            tag => capabilities.unsupported.push(Source::Edid.field(tag)),
+        if !checksum(extension) {
+            continue;
+        }
+
+        let mut staged = capabilities.clone();
+
+        let result = match extension[0] {
+            CTA_EXTENSION_TAG => cta::parse(&mut staged, extension),
+            DISPLAYID_EXTENSION_TAG => displayid::parse(&mut staged, extension),
+            tag => {
+                staged.unsupported.push(Source::Edid.field(tag));
+                Ok(())
+            }
+        };
+
+        if result.is_ok() {
+            *capabilities = staged;
         }
     }
-
-    Ok(())
 }
 
 /// Largest width first, then largest height, then highest refresh rate.

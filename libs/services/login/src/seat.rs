@@ -50,6 +50,7 @@ pub struct Seat {
     owner: String,
     seat_path: String,
     queued: VecDeque<Message>,
+    timeout_ns: u64,
 }
 
 impl AsFd for Seat {
@@ -66,6 +67,7 @@ impl Seat {
             owner: String::new(),
             seat_path: String::new(),
             queued: VecDeque::new(),
+            timeout_ns: 5_000_000_000,
         };
 
         let reply = seat.request(stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(
@@ -110,9 +112,14 @@ impl Seat {
         Ok(seat)
     }
 
+    /// Bounds every later logind call; callers on a latency-sensitive loop use a short value.
+    pub fn set_timeout(&mut self, nanos: u64) {
+        self.timeout_ns = nanos;
+    }
+
     fn request(&mut self, message: Message) -> io::Result<Message> {
         let reply =
-            stilra_dbus::wait_reply(&mut self.bus, message, 5_000_000_000, |serial, messages| {
+            stilra_dbus::wait_reply(&mut self.bus, message, self.timeout_ns, |serial, messages| {
                 let mut answer = None;
 
                 for message in messages {

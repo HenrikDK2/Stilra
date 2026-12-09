@@ -24,7 +24,7 @@ const ADAPTIVE_SYNC: u8 = 0x2b;
 const CTA_DATA_BLOCKS: u8 = 0x81;
 
 /// Panel luminance from DisplayID 2.0 display parameters.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Luminance {
     /// Maximum luminance with the full screen lit.
     pub full_nits: Option<f64>,
@@ -34,7 +34,7 @@ pub struct Luminance {
 }
 
 /// Dynamic video timing range limits.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct DynamicRange {
     pub min_hz: u8,
     pub max_hz: u16,

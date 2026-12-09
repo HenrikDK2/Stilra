@@ -162,11 +162,26 @@ impl Manager {
                     }
                 }
                 Packet::Error { sequence, code, .. } => {
-                    self.replies.remove(&sequence);
+                    let tracked = matches!(
+                        self.replies.remove(&sequence),
+                        Some(
+                            Reply::Atom(_)
+                                | Reply::Composite
+                                | Reply::Fixes
+                                | Reply::Owner
+                                | Reply::SettingsOwner(_)
+                        )
+                    );
 
-                    if code != 3 && code != 8 {
+                    // Only a failed setup request we were waiting on, or a refused
+                    // redirect, is fatal. Other async errors answer requests that X
+                    // clients can provoke (stale windows, forged atoms); they must not
+                    // drop every X window.
+                    if fatal_error(tracked, code) {
                         return Err(io::Error::other(format!("X11 error {code}")));
                     }
+
+                    stilra_log::debug!("xwayland", "ignored X11 error {code} (seq {sequence})");
                 }
                 Packet::Reply(r) => match self.replies.remove(&r.sequence) {
                     Some(Reply::Atom(i)) => {
@@ -278,7 +293,33 @@ impl Manager {
     }
 }
 
+/// X error code BadAccess: another client already holds the redirect selection.
+const BAD_ACCESS: u8 = 10;
+
+/// Whether an asynchronous X error ends the session: a setup request failed or the
+/// redirect was refused. Everything else only wrongs the one window or request.
+fn fatal_error(setup_request: bool, code: u8) -> bool {
+    setup_request || code == BAD_ACCESS
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::fatal_error;
+
+    #[test]
+    fn client_provoked_errors_do_not_reset_xwayland() {
+        // BadWindow, BadMatch, BadAtom, BadValue from forged events.
+        for code in [3, 8, 5, 2, 9, 15] {
+            assert!(!fatal_error(false, code));
+        }
+
+        assert!(fatal_error(true, 5));
+        assert!(fatal_error(false, 10));
+    }
+}
+
 mod arrange;
+mod configure;
 mod dpi;
 mod events;
 mod properties;
