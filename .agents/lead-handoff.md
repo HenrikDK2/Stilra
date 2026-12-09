@@ -48,7 +48,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
 - S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
-- C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (a5669da reviewed; asked: launch via systemd-run --user to escape session teardown, fallback process_group; then merge)
+- C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
+- Owner 00:3x asked `files <dir>`: already supported (main.rs arg, forwards to running instance via ShowFolders). No work.
 - P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
 - RC1 session_018eWcZ9nsskQnqNx9uKhpHS → claude/fix-rc1-rail-clock (rail clock centring + owner 00:3x: dashboard rail icon arrow should point sideways toward where dashboard opens; if RC1 refuses, dispatch separately; shots as extra commit on own branch — workers refuse other branches)
 - T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
