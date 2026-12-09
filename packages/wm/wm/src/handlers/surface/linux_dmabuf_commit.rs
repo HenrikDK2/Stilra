@@ -171,6 +171,7 @@ impl Commit {
 
     pub(super) fn enqueue(mut self, surface: &mut Surface, scheduler: &mut Scheduler) {
         self.swap(surface);
+        surface.dma.coalesce(&mut self);
         stilra_trace::profile::instant!(
             "surface-queued",
             [

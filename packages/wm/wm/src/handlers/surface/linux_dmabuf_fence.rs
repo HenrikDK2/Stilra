@@ -1,3 +1,5 @@
+#[path = "linux_dmabuf_fence/coalesce.rs"]
+mod coalesce;
 #[path = "linux_dmabuf_fence/ready.rs"]
 mod ready;
 
