@@ -53,7 +53,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - PU session_018eWcZ89zpdgBYJ7aExUhKP → claude/fix-pu-panel-hover-tooltips (base a6e0bff; hover outline symmetry, dashboard-styled tooltips, clock empty-tray, drop idle tooltips).
 - FK session_018eWcZ77bRadjaVD9gkSQ4A → claude/fix-fk-files-keyboard-transitions (base a6e0bff; compress keyboard nav, toolkit state transitions, size fade-in).
 - HC MERGED (HDR pointer in GPU light pass, themed CPU fallback, arrow deleted; journey hdr-cursor). Gates running (hc-gates.txt). Archived. Owner: HDR cursor shape + CPU under motion + reprofile.
-- MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (OWNER 05:4x: wm idle 1% CPU / 381 MB (profiler DISABLED, owner 06:1x) vs kwin 0.1%/100 MB; target <80 MB, ~0.1%; measure + bench-idle + profiler/idle/allocator/Vulkan fixes; off HC/WP5F paths).
+- MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (OWNER 05:4x: wm idle 1% CPU / 381 MB (profiler DISABLED, HDR OFF — owner 06:1x; HC not the cause) vs kwin 0.1%/100 MB; target <80 MB, ~0.1%; measure + bench-idle + profiler/idle/allocator/Vulkan fixes; off HC/WP5F paths).
 - PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session (base e3cb84e; session recording, 30 s on-demand, perf TASK_CLOCK sampler, per-source wakeups, report skeleton).
 - PF7 session_018eWcZAn4JVbiy8Qm89fVmd → claude/perf-pf7-profiler-memory (base e3cb84e; smaps classes, VMA naming, sampling allocator, malloc_info, VK memory report, gauges coverage).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only vs CPU effect readers).
