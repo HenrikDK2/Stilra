@@ -221,5 +221,10 @@ fn restore(
 
     let grant = grants.find(id, &session.app_id)?;
 
+    // A grant of another source type than the one asked for goes to the picker.
+    if grant.selection.source.source_type() & request.types == 0 {
+        return None;
+    }
+
     Some((id.to_owned(), grant.clone()))
 }

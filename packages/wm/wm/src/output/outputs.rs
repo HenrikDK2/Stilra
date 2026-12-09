@@ -53,7 +53,7 @@ impl Output {
     }
 
     pub(crate) fn refresh_period_ns(&self) -> u64 {
-        1_000_000_000_000 / self.refresh_mhz as u64
+        1_000_000_000_000 / self.refresh_mhz.max(1) as u64
     }
 
     pub fn set_native_size(&mut self, size: (i32, i32)) {

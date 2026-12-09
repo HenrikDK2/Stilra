@@ -28,8 +28,20 @@ impl SlotPixels {
             return None;
         }
 
-        let mut pixels = Vec::with_capacity(width * height);
-        let mut row = vec![0u8; width * 4];
+        let row_bytes = width.checked_mul(4)?;
+        let end = (y as usize)
+            .checked_add(height - 1)?
+            .checked_mul(self.stride)?
+            .checked_add(self.offset)?
+            .checked_add((x as usize).checked_mul(4)?)?
+            .checked_add(row_bytes)?;
+
+        if end > self.mapping.len() {
+            return None;
+        }
+
+        let mut pixels = Vec::with_capacity(width.checked_mul(height)?);
+        let mut row = vec![0u8; row_bytes];
 
         for line in 0..height {
             let offset = self.offset + (y as usize + line) * self.stride + x as usize * 4;

@@ -185,7 +185,7 @@ fn newest(topology: &Topology, wanted: impl Fn(&ToplevelInfo) -> bool) -> Option
 /// full height (the whole output when narrower), left and right halves.
 fn ultrawide(output: OutputMode, part: UltrawidePart) -> (u32, Rect) {
     let half = output.width / 2;
-    let center_width = (output.height * 16 / 9).min(output.width);
+    let center_width = (output.height.saturating_mul(16) / 9).min(output.width);
 
     let (protocol_part, x, width) = match part {
         UltrawidePart::Center => (PART_CENTER, (output.width - center_width) / 2, center_width),
@@ -207,8 +207,8 @@ fn ultrawide(output: OutputMode, part: UltrawidePart) -> (u32, Rect) {
 fn stream_size(option: Option<&str>, logical: Rect, scale: u32) -> (u32, u32) {
     let scale = scale.max(1);
     let native = (
-        (logical.width * scale).div_ceil(SCALE_UNIT).max(1),
-        (logical.height * scale).div_ceil(SCALE_UNIT).max(1),
+        logical.width.saturating_mul(scale).div_ceil(SCALE_UNIT).max(1),
+        logical.height.saturating_mul(scale).div_ceil(SCALE_UNIT).max(1),
     );
 
     match option {

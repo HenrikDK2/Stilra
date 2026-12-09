@@ -77,7 +77,7 @@ impl Trace {
             Event::Dmabuf(id, fmt, modifier, exporter, cpu) => writeln!(
                 out,
                 "{ns} dmabuf surface={id} fmt={} mod={modifier:#x} exporter={exporter} path={}",
-                std::str::from_utf8(fmt).unwrap(),
+                String::from_utf8_lossy(fmt),
                 if *cpu { "cpu" } else { "gpu-needed" }
             ),
             Event::Present(path) => {
