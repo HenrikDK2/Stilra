@@ -35,16 +35,16 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Lead gating: `echo $BASHPID > .target/lead/gating` lets the turn end while gates run.
 
 ## Workers (Sonnet, medium, auto)
-- WJ stopped by owner 06:4x ("done"), archived; branch claude/perf-wj-journey-speed b0bc822 reviewed, merge after current gates.
+- WJ stopped by owner 06:4x ("done"); merged 208800e; archived.
 - FK session_018eWcZ77bRadjaVD9gkSQ4A: parts 1+2 MERGED (compress/extract/confirm/conflict keyboard, FocusRing, eased checkbox, press frames; gates ok); now leftovers (size-fade frames, toolbar/sidebar/dropdown easing, extract/conflict journeys).
-- MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (bench-idle + RAM/CPU fixes; no profiler files).
+- MI merged 2cab69d (bench-idle, loader=direct/enumerated log), archived. No RSS fix: ICD cause needs owner wm log `loader=`; dmabuf_copier.rs:64 opens a 2nd VkInstance+Device (share renderer device); headless idle 0% CPU → owner 1% is KMS/HW-only.
 - PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
 - PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk (disk session segments, sampler ≤0.05% both renderers, profile trim, env-off journey + notify, self-cost table).
 - PF9 session_018eWcZATMQd4WxFAz5RWLG8 → claude/perf-pf9-profiler-dispatch-motion (dispatch CPU/no-work, motion chain counters, paranoid fallback, non-wm heap sampler).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only safe under blur; drop sw canvas/backdrops on Vulkan).
 
 ## Merged 05:00-06:15 (gates by lead)
-- 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates pending.
+- 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates ok.
 - HC (HDR pointer GPU light pass; gates ok).
 - WP5 56a726d + hotfix bd45a42 (EFFECTS gate restored after panic in effects/sample.rs).
 - H4 12c615f, H4b 565d601, WB 76dfc78, K3 57aad78 + gcr-ssh-agent, PU, FI (PE parser reviewed), WT, SC2 (Files blank rows = damage clipped to output; bounds 8192).
@@ -64,4 +64,4 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Next actions
 1. Watchdog every 10 min; review/squash-merge workers as they finish.
-2. After merges: owner test build, HDR A/B, idle profile with PF6/PF7 → ranked fix list.
+2. Owner: send wm log `loader=` line (Vulkan device selected) → ICD fix worker. After merges: owner test build, HDR A/B, idle profile with PF6/PF7 → ranked fix list.
