@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - TK2a MERGED (explore.py, read.py multi-range, PreCompact compact-focus hook [unverified effect], heredoc into .target allowed, lead.md 200K); lead .claude/settings.local.json sets CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 (gitignored; effective next start/resume; check first-call ctx after next compaction ~65-70K). TK running A/B pairs (stilra-ab) for W1/T1.
 - 22:02 TK A/B: briefs FG/C6/H3 pushed 81d9be3 (.agents/ab/); TK probes real compact threshold for WINDOW=N, lead settings.local N may change on TK's word. Watchdog trig_01USdL599sEHX5GZCJdjA2TR 22:22Z.
 - 22:03 TK probe: threshold = 0.8*(N-20000); lead settings.local WINDOW=270000 (trigger ~200K), pending TK 2nd probe.
+- 22:05 OWNER: compact window 300K globally -> .claude/settings.json env (committed); settings.local removed. W1 A/B moot (TK: only T1/X1 remain).
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
