@@ -149,7 +149,16 @@ pub(super) fn changes(
     devices: &std::cell::RefCell<Devices>,
     mut apply: impl FnMut(Change) -> Result<()>,
 ) -> Result<()> {
-    let events = devices.borrow_mut().seat.events()?;
+    let (events, failures) = {
+        let mut devices = devices.borrow_mut();
+        let events = devices.seat.events()?;
+
+        (events, devices.seat.take_failures())
+    };
+
+    for (call, error) in failures {
+        stilra_log::warn!("logind", call = call, "call failed: {error}");
+    }
 
     for event in events {
         match &event {

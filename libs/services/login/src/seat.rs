@@ -1,9 +1,10 @@
 //! Device control for a compositor running inside a local logind session.
 use crate::{MANAGER, MANAGER_PATH, SERVICE, SESSION};
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     io,
     os::fd::{AsFd, BorrowedFd, OwnedFd},
+    time::{Duration, Instant},
 };
 
 use stilra_dbus::{Connection, Kind, Message, Value};
@@ -51,6 +52,9 @@ pub struct Seat {
     seat_path: String,
     queued: VecDeque<Message>,
     timeout_ns: u64,
+    /// Unacknowledged tracked calls by serial: name and reply deadline.
+    pending: HashMap<u32, (&'static str, Instant)>,
+    failed: Vec<(&'static str, io::Error)>,
 }
 
 impl AsFd for Seat {
@@ -68,6 +72,8 @@ impl Seat {
             seat_path: String::new(),
             queued: VecDeque::new(),
             timeout_ns: 5_000_000_000,
+            pending: HashMap::new(),
+            failed: Vec::new(),
         };
 
         let reply = seat.request(stilra_dbus::Proxy::new(MANAGER_PATH, MANAGER).call(
@@ -125,7 +131,11 @@ impl Seat {
                 for message in messages {
                     if message.reply_serial == Some(serial) {
                         answer = Some(message);
-                    } else if message.kind == Kind::Signal {
+                    } else if message.kind == Kind::Signal
+                        || message
+                            .reply_serial
+                            .is_some_and(|serial| self.pending.contains_key(&serial))
+                    {
                         self.queued.push_back(message);
                     }
                 }
@@ -188,6 +198,25 @@ impl Seat {
         descriptor.map(Some)
     }
 
+    /// Send without waiting; `events` matches the reply, `take_failures` reports errors.
+    fn track(&mut self, name: &'static str, message: Message) -> io::Result<()> {
+        let deadline = Instant::now() + Duration::from_nanos(self.timeout_ns);
+        let serial = self.bus.send(message)?;
+        self.pending.insert(serial, (name, deadline));
+
+        Ok(())
+    }
+
+    /// Whether the bus holds unsent output; keep write interest while true.
+    pub fn wants_write(&self) -> bool {
+        self.bus.wants_write()
+    }
+
+    /// Tracked calls that errored or timed out since the last call.
+    pub fn take_failures(&mut self) -> Vec<(&'static str, io::Error)> {
+        std::mem::take(&mut self.failed)
+    }
+
     pub fn release(&mut self, device: DeviceId) -> io::Result<()> {
         self.call("ReleaseDevice", device.args()).map(drop)
     }
@@ -197,8 +226,15 @@ impl Seat {
         self.call("ReleaseControl", Vec::new()).map(drop)
     }
 
+    /// Acknowledge a pause without blocking the caller's loop.
     pub fn paused(&mut self, device: DeviceId) -> io::Result<()> {
-        self.call("PauseDeviceComplete", device.args()).map(drop)
+        let message = stilra_dbus::Proxy::new(&self.path, SESSION).call(
+            &self.owner,
+            "PauseDeviceComplete",
+            device.args(),
+        );
+
+        self.track("PauseDeviceComplete", message)
     }
 
     pub fn events(&mut self) -> io::Result<Vec<DeviceEvent>> {
@@ -206,6 +242,18 @@ impl Seat {
         let mut events = Vec::new();
 
         for message in self.queued.drain(..) {
+            if let Some((name, _)) = message
+                .reply_serial
+                .and_then(|serial| self.pending.remove(&serial))
+            {
+                if message.kind == Kind::Error {
+                    let text = message.error_name.unwrap_or_default();
+                    self.failed.push((name, io::Error::other(text)));
+                }
+
+                continue;
+            }
+
             if message.sender.as_deref() == Some("org.freedesktop.DBus")
                 && message.member.as_deref() == Some("NameOwnerChanged")
             {
@@ -236,6 +284,18 @@ impl Seat {
             }
         }
 
+        let now = Instant::now();
+        let failed = &mut self.failed;
+        self.pending.retain(|_, (name, deadline)| {
+            let live = *deadline > now;
+
+            if !live {
+                failed.push((name, io::ErrorKind::TimedOut.into()));
+            }
+
+            live
+        });
+
         Ok(events)
     }
 
@@ -243,14 +303,14 @@ impl Seat {
         !self.queued.is_empty()
     }
 
+    /// Request a VT switch without blocking; a refusal arrives via `take_failures`.
     pub fn switch_vt(&mut self, number: u32) -> io::Result<()> {
-        self.request(
-            stilra_dbus::Proxy::new(&self.seat_path, "org.freedesktop.login1.Seat").call(
-                &self.owner,
-                "SwitchTo",
-                vec![Value::U32(number)],
-            ),
-        )
-        .map(drop)
+        let message = stilra_dbus::Proxy::new(&self.seat_path, "org.freedesktop.login1.Seat").call(
+            &self.owner,
+            "SwitchTo",
+            vec![Value::U32(number)],
+        );
+
+        self.track("SwitchTo", message)
     }
 }
