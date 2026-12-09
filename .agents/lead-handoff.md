@@ -29,6 +29,9 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Owner pushed dc7b698 "Fix permissions" (session-tool allow rules). Workers always get explicit `permission_mode: auto` (lead.md#dispatch).
 - New feature (23:33): notifications auto-dismiss by urgency (mako-like), animations, clean stacking → N1.
 
+## Owner crash 01:16 (2026-12-09, build 2323e00): wm crash loop, profiler.json ring_bytes on K1 offload thread hit control-thread assert. Lead hotfix f978d6a (test-crates wm + lint ok; no failing-first test possible). Owner to retest main.
+## Owner requests 00:20: C1 auto crash zip, H2 CLI HDR/SDR toggle (dispatched).
+
 ## Merged 2026-12-09: R1 ea81ab6→47134d1 (lint ok; HDR path unexercised by journeys; session archived)
 
 ## Merged 23:58 (squash, lead branch; combined test-crates 17 crates PASS at 106a268; lint ok except known attribution; sessions archived)
@@ -49,6 +52,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
   S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
 - T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (owner 00:00: Shift+drag tile preview filled translucent rounded zone, animated morph like Plasma; color = new theme token defaulting to panel bg, not accent (owner 00:02); shots → owner)
 - O2 session_018eWcZ6ki59MGU9fgUUGneP → claude/fix-o2-outline-missing (owner 00:05: no window outline or focus indicator/"flap" on latest build; repro main ca61169 vs lead 431c9ce; suspects R2 occlusion, context mode, HDR color; don't change defaults, report per-mode behavior)
+- C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (auto zip crash bundle via session, debounce bursts)
+- H2 session_018eWcZ95mreCJcAoEVj8AiP → claude/feat-h2-hdr-toggle-cli (runtime HDR/SDR CLI; merge after S2a/S4, kms overlap)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
