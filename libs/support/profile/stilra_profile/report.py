@@ -264,6 +264,7 @@ def report(directory, *, runtime=None):
     data["memory"] = memory.summarize(
         samples, events.get("memory", ()), data["surfaces"], idle_periods=data["idle"]["periods"]
     )
+    data["memory"]["idle_budget"] = memory.memory_tree.load(directory)
 
     data["diagnosis"] = glance.diagnose(
         directory, events, capture, data["session"], samples, frames, data

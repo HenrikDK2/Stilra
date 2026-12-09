@@ -85,6 +85,8 @@ impl PixelMemory {
             handle_alloc_error(layout);
         }
 
+        crate::vma::name(address, len, c"stilra:pixels");
+
         Self {
             map: Some(Arc::new(Mapping {
                 base: address as usize,
@@ -139,6 +141,8 @@ impl PixelMemory {
             handle_alloc_error(layout);
         }
 
+        crate::vma::unname(map.base as *const c_void);
+        crate::vma::name(address, len, c"stilra:pixels");
         map.base = address as usize;
         map.len = len;
 

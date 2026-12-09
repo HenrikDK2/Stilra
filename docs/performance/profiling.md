@@ -40,6 +40,16 @@
 - Keep owner/cache bytes, PSS and DRM totals separate to avoid double counting. Vulkan memory-budget values are estimates. Profiler ring capacity, occupied bytes and residency differ; compare matched PSS.
 - Allocation lifetime evidence joins stack allocations/frees by process generation. Optional `heaptrack.<component>.<pid>.zst` snapshots are analyzed with `heaptrack_print` when available.
 
+### Idle-budget memory tree (PF7)
+- Report section `## Idle budget: memory` (`stilra_profile/memory_tree.py`, from wm `memory.snapshot.json`): wm PSS by kernel mapping class (`/proc/self/smaps`: `[heap]`, glibc arenas, `[anon:stilra:*]`, memfd/shm, GPU/driver, thread stacks, per-library text/data) → allocator (`mallinfo2`: live vs held) → gauges → sampled heap subsystem → top 20 call sites (function, file:line, live bytes, bytes from last 60 s).
+- **Unclassified** = anonymous PSS no class owns after subtracting malloc's mmapped chunks. Limit 15% of wm PSS in headless idle (journey `profile-gpu`); above it a reporter is missing: inspect `top_plain_anon`.
+- Heap sampler: `stilra_sys::heap_profile::SamplingAllocator`, wm `#[global_allocator]`. Off = one relaxed load per alloc; on (whenever profiling records) = per-thread byte countdown (mean 512 KiB, `STILRA_HEAP_SAMPLE_KIB`), frame-pointer stack walk on trip, live table keyed by pointer, unbiased weights. Hooks never allocate; tables are static (resident only when touched). It sees only allocations made after it starts: for startup memory run with `STILRA_PROFILE` set; the report prints the sampled fraction of live heap.
+- Symbolization is offline (`addr2line` on the module, separate debug info by build id from `STILRA_DEBUG_DIRS`/`NIX_DEBUG_INFO_DIRS`). Without debug info rows show function names only.
+- Mappings we create are named with `stilra_sys::vma::name` (`PR_SET_VMA_ANON_NAME`; silent on old kernels) and memfds with `anonymous_file_named(c"stilra:<owner>")`.
+- Sampler starts with wm under `STILRA_PROFILE=1` or an explicit `STILRA_HEAP_SAMPLE_KIB` (`0` disables), otherwise when a capture starts; ordinary sessions never sample. It needs frame pointers: release builds and, via `.cargo/config.toml`, dev/flow builds force them. Named regions are also kept in an in-process registry (`vma::regions`), because the kernel label is missing without `CONFIG_ANON_VMA_NAME`.
+- wl_shm pool mappings split per client (`shm:client pid N <comm>`) from the pool file inode recorded at `create_pool`. Heap tags set: shm, dmabuf, icons, config; gauge: `Toplevel icons`. wm holds no font/glyph cache (those live in app processes).
+- Not yet: `VK_EXT_device_memory_report` log (needs a real GPU to confirm RADV support; none in the dev VM), `stilra profile trim` and allocator install in non-wm binaries (PF6 control/profiling paths), tags for wayland/render/input.
+
 
 ## Improvement report
 After handoff of profiler-based perf work, send lead `profiler:` (report only). Rank gaps you hit; per item: problem hit, design, value, effort S/M/L, file:line, journey/bench proof. Push for best-in-class:

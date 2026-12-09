@@ -18,6 +18,8 @@ pub fn apply_saved(
     starts: &mut crate::autostart::Autostart,
     xserver: Option<&mut crate::xwayland::Server>,
 ) -> io::Result<()> {
+    let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Config);
+
     let Some((path, result)) = reload.ready(s.binding_mod) else {
         return Ok(());
     };

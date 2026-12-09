@@ -285,6 +285,7 @@ libs/support/profile/stilra_profile/gpu_state.py
 libs/support/profile/stilra_profile/idle_budget.py
 libs/support/profile/stilra_profile/idle_symbols.py
 libs/support/profile/stilra_profile/memory.py
+libs/support/profile/stilra_profile/memory_tree.py
 libs/support/profile/stilra_profile/metadata.py
 libs/support/profile/stilra_profile/perf.py
 libs/support/profile/stilra_profile/perf_symbols.py

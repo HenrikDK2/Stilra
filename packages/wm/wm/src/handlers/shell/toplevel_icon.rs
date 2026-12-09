@@ -68,6 +68,15 @@ impl ToplevelIcons {
 }
 
 impl ToplevelIcons {
+    /// Pixel bytes of every client-set toplevel icon, for the memory gauges.
+    pub fn retained_bytes(&self) -> usize {
+        self.icons
+            .iter()
+            .flat_map(|(_, icon)| &icon.images)
+            .map(|image| image.pixels.capacity() * 4)
+            .sum()
+    }
+
     pub fn get(&self, surface: u32) -> Option<&Arc<ToplevelIcon>> {
         self.icons
             .iter()
@@ -149,6 +158,8 @@ requests!(
 
 /// Copy a square shm buffer's pixels.
 fn read_image(buffer: &wl_buffer::WlBuffer, scale: i32) -> Option<IconImage> {
+    let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Icons);
+
     let shm = buffer.data::<Buffer>()?;
     let size = shm.w;
 

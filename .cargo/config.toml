@@ -1,6 +1,9 @@
 [build]
 target-dir = ".target"
 
+# The heap profiler walks frame pointers; release builds already force them (nix/packages.nix).
+rustflags = ["-C", "force-frame-pointers=yes"]
+
 # Keep incremental flow builds from generating up to 256 codegen units per crate.
 [profile.flow]
 codegen-units = 32

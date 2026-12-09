@@ -53,9 +53,15 @@ const MADV_DONTNEED: i32 = 4;
 
 /// Create a close-on-exec memfd that accepts seals.
 pub fn anonymous_file() -> io::Result<File> {
+    anonymous_file_named(c"stilra:wm")
+}
+
+/// Like [`anonymous_file`]; `smaps` shows mappings of it as `/memfd:<name>`. Use
+/// `c"stilra:<owner>"` names.
+pub fn anonymous_file_named(name: &std::ffi::CStr) -> io::Result<File> {
     // SAFETY: name is NUL terminated; successful call returns a fresh fd.
     unsafe {
-        let fd = memfd_create(c"wm".as_ptr(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
+        let fd = memfd_create(name.as_ptr(), MFD_CLOEXEC | MFD_ALLOW_SEALING);
 
         if fd < 0 {
             Err(io::Error::last_os_error())

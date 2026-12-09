@@ -283,6 +283,8 @@ fn size_sealed(fd: BorrowedFd<'_>, len: usize) -> bool {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
+        crate::vma::unname(self.base as *const _);
+
         // SAFETY: this object uniquely owns this entire mmap range.
         unsafe {
             munmap(self.base as *mut _, self.len);

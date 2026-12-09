@@ -56,6 +56,17 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
 
         match Mapping::new(&fd, size as usize) {
             Ok(map) => {
+                use std::os::unix::fs::MetadataExt;
+
+                if let (Ok(meta), Some(pid)) = (
+                    fd.metadata(),
+                    obj.client().and_then(|client| {
+                        client.get_data::<crate::capture::policy::Origin>()?.pid
+                    }),
+                ) {
+                    stilra_sys::vma::pool_owner(meta.ino(), pid);
+                }
+
                 init.init(
                     id,
                     Mutex::new(Pool {

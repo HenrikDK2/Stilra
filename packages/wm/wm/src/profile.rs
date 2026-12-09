@@ -122,13 +122,21 @@ impl Control {
     }
 
     pub(crate) fn startup(restricted: bool) {
+        // The heap sampler runs only while profiling (or when its own variable asks for it), so
+        // ordinary sessions keep no sample tables.
+        let session = std::env::var("STILRA_PROFILE").as_deref() == Ok("1");
+
+        if session || std::env::var_os("STILRA_HEAP_SAMPLE_KIB").is_some() {
+            stilra_sys::heap_profile::enable_from_env();
+        }
+
         if restricted {
             return;
         }
 
         profile::register_control_thread(retention::priority);
 
-        if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
+        if session {
             SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
             start_recording();
         }
@@ -229,6 +237,7 @@ impl Control {
             self.save_window(state, started);
         } else {
             APP_IDS.with_borrow_mut(BTreeMap::clear);
+            stilra_sys::heap_profile::enable_from_env();
             start_recording();
             let _ = profile::forward_components(&self.path, "start");
             self.window = Some(stilra_sys::time::monotonic_ns());
@@ -284,6 +293,7 @@ fn run_command(
         "start" => {
             state.profile_capture.reset_misses();
             APP_IDS.with_borrow_mut(BTreeMap::clear);
+            stilra_sys::heap_profile::enable_from_env();
             start_recording();
             *test_stall_ns = headless.then(capture::test_stall).flatten();
         }

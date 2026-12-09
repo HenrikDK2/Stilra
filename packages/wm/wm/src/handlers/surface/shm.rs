@@ -45,6 +45,8 @@ impl Buffer {
         solid_rows: &mut [Option<[u8; 4]>],
         scratch: &mut [u8],
     ) -> bool {
+        let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Shm);
+
         let x = rect.x as usize * 4;
         let y = rect.y as usize;
         let width = rect.w as usize * 4;

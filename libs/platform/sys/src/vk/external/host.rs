@@ -52,6 +52,8 @@ impl Mapping {
             return Err(Error::last_os_error());
         }
 
+        crate::vma::name(base, len, c"stilra:vk-host-import");
+
         let pixels = base.map_addr(|addr| addr.next_multiple_of(alignment));
 
         Ok(Self { base, len, pixels })
@@ -60,6 +62,8 @@ impl Mapping {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
+        crate::vma::unname(self.base);
+
         // SAFETY: the owner frees the imported memory first; this releases exactly
         // the region `new` mapped.
         unsafe {

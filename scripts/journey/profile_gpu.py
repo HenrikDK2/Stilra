@@ -7,6 +7,28 @@ import profile_overhead
 from visuals import deadline
 
 
+def verify_memory_tree(directory, data):
+    """The report names where wm memory sits, bounds the unowned part and names heap call sites."""
+    budget = data["memory"]["idle_budget"]
+    assert budget, "memory.snapshot.json carries no kernel classes"
+    assert budget["wm_pss_kib"] > 0 and budget["groups"], budget
+    assert "Heap (brk + glibc arenas)" in budget["groups"], list(budget["groups"])
+    fraction = budget["unclassified_fraction"]
+    assert fraction is not None and fraction < budget["unclassified_limit"], (
+        fraction,
+        budget["unclassified_kib"],
+        budget["top_plain_anon"],
+    )
+    assert budget["allocator"]["live_kib"] > 0, budget["allocator"]
+
+    heap = budget["heap"]
+    assert heap["live_samples"] > 0 and heap["top"], heap
+    named = [row for row in heap["top"] if row["function"] != "?"]
+    assert named, f"no heap call site resolved to a function: {heap['top'][:3]}"
+    assert all(row["live_bytes"] > 0 and row["subsystem"] for row in heap["top"]), heap["top"]
+    assert "## Idle budget: memory" in (directory / "report.md").read_text()
+
+
 def verify(desktop):
     profile = desktop.run
     directory = Path(profile("stilra-profile", "start", "--no-perf").decode().strip())
@@ -48,6 +70,7 @@ def verify(desktop):
     data = json.loads((directory / "report.json").read_text())
     trace = json.loads((directory / "wm.trace.json").read_text())["traceEvents"]
     profile_overhead.verify(directory, trace)
+    verify_memory_tree(directory, data)
     jobs = data["gpu_job_outliers"]
     renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
     assert data["session"]["outputs"][0]["scale"] == 1.15, data["session"]

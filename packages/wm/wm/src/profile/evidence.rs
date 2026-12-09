@@ -267,7 +267,10 @@ pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io:
         )?;
     }
 
-    out.write_all(b"]}\n")
+    out.write_all(b"]")?;
+    super::memory::write_process(out)?;
+
+    out.write_all(b"}\n")
 }
 
 /// `profiler.json`: what the profiler itself costs.

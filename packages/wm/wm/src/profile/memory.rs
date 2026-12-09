@@ -1,3 +1,14 @@
+mod kernel;
+mod smaps;
+
+pub(in crate::profile) use kernel::write_process;
+
+use stilra_sys::heap_profile::SamplingAllocator;
+
+/// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
+#[global_allocator]
+static ALLOCATOR: SamplingAllocator = SamplingAllocator;
+
 use crate::State;
 use stilra_trace::profile;
 use wayland_server::Resource;
@@ -22,6 +33,12 @@ pub(super) fn sample(state: &State) {
         size,
     );
     state.capture.sample_memory();
+    profile::memory(
+        "memory:Toplevel icons",
+        state.toplevel_icons.retained_bytes(),
+        0,
+        size,
+    );
 
     if let Some(renderer) = &state.gpu {
         renderer.sample_memory(size);
