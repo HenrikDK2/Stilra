@@ -244,8 +244,15 @@ def summarize(directory, duration_s):
 
     wake = [summarize_wakeups(path, duration_s) for path in wake_files]
     costs = self_cost(raw, wake, duration_s)
+    session = None
+
+    try:
+        session = json.loads((directory / "session.recording.json").read_text())
+    except (OSError, ValueError):
+        pass
 
     return {
+        "session": session if session and session.get("enabled") else None,
         "duration_s": duration_s,
         "cpu": cpu,
         "wakeups": wake,
@@ -328,6 +335,36 @@ def markdown(budget):
         f"{row['ring_bytes_reserved'] / 2**20:.1f} MiB reserved"
         for row in budget["profiler_cost"]
     )
+    lines.extend(session_lines(budget.get("session")))
     lines.extend(f"- note: {problem}" for problem in budget["problems"])
+
+    return lines
+
+
+def session_lines(session):
+    """The disk-backed session recording: size, compression and what the cap pruned."""
+    if not session:
+        return []
+
+    mib = 2**20
+    lines = [
+        f"- session recording: {session['segments']} segments, "
+        f"{session['disk_bytes'] / mib:.1f} of {session['cap_bytes'] / mib:.0f} MiB on disk "
+        f"({'zstd' if session['compressed'] else 'uncompressed: libzstd missing'}), "
+        f"RAM buffer {session['ram_flush_bytes'] * 4 / mib:.0f} MiB, "
+        "files in session-segments/ of this capture"
+    ]
+
+    if session["pruned_segments"]:
+        lines.append(
+            f"  - PRUNED: oldest {session['pruned_segments']} segments "
+            f"({session['pruned_bytes'] / mib:.1f} MiB) dropped at the cap; "
+            f"nothing before monotonic {session['pruned_before_ns']} ns is recorded "
+            "(raise profile-session-max)"
+        )
+
+    if session["dropped_blocks"]:
+        dropped = session["dropped_samples"]
+        lines.append(f"  - {dropped} samples dropped: the disk writer fell behind")
 
     return lines

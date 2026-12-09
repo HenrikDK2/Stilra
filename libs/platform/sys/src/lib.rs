@@ -44,3 +44,4 @@ mod syscall;
 pub mod time;
 pub mod vk;
 pub mod vma;
+pub mod zstd;

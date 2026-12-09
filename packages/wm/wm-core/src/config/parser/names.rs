@@ -12,6 +12,7 @@ pub(super) const TOP_ACCEPTS_DEFAULT: &[&str] = &[
 
 pub(super) const TOP: &[&str] = &[
     "profile-auto-dump",
+    "profile-session-max",
     "allow-tearing",
     "focus-follows-mouse",
     "focus-indicator",

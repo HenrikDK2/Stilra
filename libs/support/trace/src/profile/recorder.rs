@@ -11,8 +11,13 @@ use stilra_sys::time::monotonic_ns;
 
 mod lane;
 mod pending;
+mod session;
 
 pub use pending::{Pending, snapshot_deferred, snapshot_since_deferred};
+pub use session::{
+    link_segments as link_session_segments, set_max_bytes as set_session_max_bytes,
+    write_status as write_session_status,
+};
 
 const LANES: usize = 16;
 /// Storage is acquired as events arrive, so an idle ring costs nothing; 128 MiB holds a 10 s
@@ -31,8 +36,16 @@ static NEXT_THREAD: AtomicUsize = AtomicUsize::new(1);
 type Priority = fn(&str) -> bool;
 static CONTROL_THREAD: OnceLock<(ThreadId, Priority)> = OnceLock::new();
 
+fn lane(capacity: usize) -> Lane {
+    Lane::sealing(capacity, session::active())
+}
+
 fn ring_budget() -> usize {
     *RING_BYTES.get_or_init(|| {
+        if session::active() {
+            return session::ram_budget(CONTROL_THREAD.get().is_some()).0;
+        }
+
         std::env::var("STILRA_PROFILE_RING_MIB")
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
@@ -107,7 +120,7 @@ fn with_local(visit: impl FnOnce(&RefCell<[Lane; 2]>)) {
         assert_eq!(owner, thread::current().id());
         PRODUCER.with(|slot| {
             let producer = slot.get_or_init(|| Producer::Local {
-                lanes: RefCell::new([Lane::new(slots() / 4), Lane::new(slots() / 2)]),
+                lanes: RefCell::new([lane(slots() / 4), lane(slots() / 2)]),
                 thread: NEXT_THREAD.fetch_add(1, Relaxed),
                 priority,
             });
@@ -180,6 +193,7 @@ pub fn start() {
     let mut control = CONTROL.lock().unwrap();
     control.snapshot = Snapshot::default();
     EPOCH.store(0, SeqCst);
+    session::prepare(CONTROL_THREAD.get().is_some());
     let rings = RINGS.get_or_init(|| {
         let shared_slots = if CONTROL_THREAD.get().is_some() {
             slots() / 4
@@ -187,7 +201,7 @@ pub fn start() {
             slots()
         };
         std::array::from_fn(|_| Ring {
-            samples: Mutex::new(Lane::new(shared_slots / LANES)),
+            samples: Mutex::new(lane(shared_slots / LANES)),
             claimed: AtomicBool::new(false),
         })
     });

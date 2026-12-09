@@ -196,9 +196,7 @@ def environment(
 
     # bwrap already isolates the case; Firefox's nested user-namespace sandbox dies there
     # ("writing /proc/self/uid_map: EPERM", every child SIGSEGV), leaving a black page.
-    env.update(
-        MOZ_ASSUME_USER_NS="0",
-    )
+    env["MOZ_ASSUME_USER_NS"] = "0"
 
     if PANEL_CASES.intersection(cases):
         env["WM_TEST_TIME_SCALE"] = os.environ.get("WM_TEST_TIME_SCALE", "8")
@@ -206,6 +204,9 @@ def environment(
 
     if "windows" in cases:
         env["STILRA_PROFILE_RING_MIB"] = "1"
+
+    if "profile-session" in cases:
+        env["STILRA_PROFILE"] = "1"
 
     if "profile-gpu" in cases:
         env.update(

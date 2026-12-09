@@ -60,8 +60,9 @@ pub use control::{Endpoint, Replier, forward_components};
 pub use exit::{FlushOnExit, flush_on_exit};
 pub use heap::start_from_environment as start_heap_sampler;
 pub use recorder::{
-    Pending, Snapshot, enabled, register_control_thread, snapshot, snapshot_deferred,
-    snapshot_since, snapshot_since_deferred, start, stop,
+    Pending, Snapshot, enabled, link_session_segments, register_control_thread,
+    set_session_max_bytes, snapshot, snapshot_deferred, snapshot_since, snapshot_since_deferred,
+    start, stop, write_session_status,
 };
 
 /// One timed observation. Instant events carry up to four numeric arguments.

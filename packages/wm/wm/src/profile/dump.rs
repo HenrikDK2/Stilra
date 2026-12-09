@@ -115,6 +115,16 @@ fn dump(
     writer.file(directory.join("wm.cpu.json"), move |out| {
         profile::write_cpu_samples(out, "wm")
     });
+    writer.file(directory.join("session.recording.json"), |out| {
+        profile::write_session_status(out)
+    });
+
+    // `STILRA_PROFILE=1`: segments already on disk travel in the dump (hard links) so the zip
+    // holds the whole session even where the trace above covers only the newest samples.
+    if cutoff.is_none_or(|from| from == 0) {
+        let target = directory.clone();
+        writer.job(move || profile::link_session_segments(&target).map(drop));
+    }
 
     // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
     // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write

@@ -11,6 +11,8 @@ pub(super) struct Lane {
     pub(super) cap: usize,
     pub(super) overwritten: usize,
     pub(super) next: usize,
+    /// Hand a full block to the session writer instead of overwriting the oldest samples.
+    pub(super) seal: bool,
 }
 
 impl Lane {
@@ -20,6 +22,15 @@ impl Lane {
             cap: capacity,
             overwritten: 0,
             next: 0,
+            seal: false,
+        }
+    }
+
+    /// A lane that drains to the session writer when full, if `seal`.
+    pub(super) fn sealing(capacity: usize, seal: bool) -> Self {
+        Self {
+            seal,
+            ..Self::new(capacity)
         }
     }
 
@@ -39,6 +50,9 @@ impl Lane {
                 self.samples.reserve_exact(target - self.samples.len());
             }
 
+            self.samples.push(sample);
+        } else if self.seal {
+            super::session::submit(std::mem::take(&mut self.samples));
             self.samples.push(sample);
         } else {
             self.samples[self.next] = sample;

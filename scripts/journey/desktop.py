@@ -48,6 +48,7 @@ from profile_case import terminal_profile
 import profile_gpu
 import profile_idle
 import profile_motion
+import profile_session
 import shell_cases
 import x11_login_cases
 from input_devices import Fake
@@ -312,6 +313,10 @@ def motion_profile(desktop):
     profile_motion.verify(desktop)
 
 
+def session_profile(desktop):
+    profile_session.verify(desktop)
+
+
 def browser(desktop):
     apps.browser(desktop)
 
@@ -375,6 +380,7 @@ CASES = {
     "profile-gpu": gpu_profile,
     "profile-idle": idle_profile,
     "profile-motion": motion_profile,
+    "profile-session": session_profile,
     "files-trash": files_trash,
     "files-viewer": files_viewer,
     "files-ops": files_operations,

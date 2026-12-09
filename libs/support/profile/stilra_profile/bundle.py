@@ -177,7 +177,9 @@ def bundle(directory, env=None, out_dir=None):
         with os.fdopen(fd, "wb") as stream:
             with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as archive:
                 for name, data in entries(directory, env, start, end):
-                    archive.writestr(name, data)
+                    # Session segments are already zstd frames: deflating them only burns CPU.
+                    stored = zipfile.ZIP_STORED if name.endswith(".seg") else zipfile.ZIP_DEFLATED
+                    archive.writestr(name, data, compress_type=stored)
 
         os.chmod(partial, 0o600)
         partial.replace(target)

@@ -107,6 +107,15 @@ impl Parser<'_> {
                     .errors
                     .push(value.error("Enter a focus indicator style.", "outline or handle")),
             },
+            "profile-session-max" => match value.text.parse::<u32>() {
+                Ok(mib) if (16..=1 << 20).contains(&mib) => {
+                    self.config.profile_session_max_mib = Some(mib);
+                }
+                _ => self.errors.push(value.error(
+                    "Enter a profile session size.",
+                    "megabytes of disk, 16 to 1048576",
+                )),
+            },
             _ => self.errors.push(key.unknown(SETTING, TOP)),
         }
     }

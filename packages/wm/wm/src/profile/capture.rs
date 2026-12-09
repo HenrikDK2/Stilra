@@ -88,6 +88,11 @@ impl Capture {
         self.pending = None;
     }
 
+    /// `profile-session-max` in MiB; default 2 GiB.
+    pub(crate) fn set_session_max(&mut self, mib: Option<u32>) {
+        profile::set_session_max_bytes(u64::from(mib.unwrap_or(2048)) << 20);
+    }
+
     pub(crate) fn config_saved(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.force_software_cursor(false);

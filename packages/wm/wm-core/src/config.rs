@@ -186,6 +186,8 @@ pub struct Config {
     pub bell_flash: Option<bool>,
     /// Automatically save rolling profiles after severe or repeated frame misses.
     pub profile_auto_dump: Option<bool>,
+    /// `profile-session-max`: disk cap in MiB for the `STILRA_PROFILE=1` session recording.
+    pub profile_session_max_mib: Option<u32>,
     /// `nested-host-key`: releases input capture in a nested session.
     pub nested_host_key: HostKey,
     pub screenshare: Screenshare,

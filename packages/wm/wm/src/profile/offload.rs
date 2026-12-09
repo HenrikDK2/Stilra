@@ -78,6 +78,11 @@ impl Writer {
         let _ = self.jobs.send(Message::Job(job));
     }
 
+    /// Queue work that writes its own files.
+    pub(super) fn job(&self, run: impl FnOnce() -> io::Result<()> + Send + 'static) {
+        let _ = self.jobs.send(Message::Job(Box::new(run)));
+    }
+
     /// Render on the calling thread, then queue the bytes. Yields first and last.
     pub(super) fn rendered(
         &self,

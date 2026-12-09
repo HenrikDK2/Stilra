@@ -99,7 +99,13 @@ impl Pending {
                     );
                 }
 
+                samples.extend(super::session::collect(started_ns, ended_ns));
                 samples.sort_by_key(|sample| sample.timestamp_ns);
+                // A block sealed while the lanes were copied appears in both places.
+                samples.dedup_by(|b, a| {
+                    (a.timestamp_ns, a.thread, a.name, a.args, a.duration_ns)
+                        == (b.timestamp_ns, b.thread, b.name, b.args, b.duration_ns)
+                });
 
                 Snapshot {
                     samples: samples.into(),
