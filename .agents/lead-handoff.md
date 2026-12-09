@@ -35,11 +35,12 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Lead gating: `echo $BASHPID > .target/lead/gating` lets the turn end while gates run.
 
 ## Workers (Sonnet, medium, auto)
-- WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (journey speed + flakes).
+- WJ stopped by owner 06:4x ("done"), archived; branch claude/perf-wj-journey-speed b0bc822 reviewed, merge after current gates.
 - FK session_018eWcZ77bRadjaVD9gkSQ4A: parts 1+2 MERGED (compress/extract/confirm/conflict keyboard, FocusRing, eased checkbox, press frames; gates ok); now leftovers (size-fade frames, toolbar/sidebar/dropdown easing, extract/conflict journeys).
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (bench-idle + RAM/CPU fixes; no profiler files).
-- PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session: part 1 MERGED be09791 (CPU sampler, arming sites, Idle budget, key modes; gates ok); now disk session segments, sampler ≤0.05%, env-off journey+notify, dispatch CPU, motion chain, paranoid fallback, overhead table.
-- PF6 also owns PF7 handoff: `stilra profile trim`, sampling allocator in non-wm components.
+- PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
+- PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk (disk session segments, sampler ≤0.05% both renderers, profile trim, env-off journey + notify, self-cost table).
+- PF9 session_018eWcZATMQd4WxFAz5RWLG8 → claude/perf-pf9-profiler-dispatch-motion (dispatch CPU/no-work, motion chain counters, paranoid fallback, non-wm heap sampler).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only safe under blur; drop sw canvas/backdrops on Vulkan).
 
 ## Merged 05:00-06:15 (gates by lead)
