@@ -235,6 +235,11 @@ fn watch_applications<'a>(
     })
 }
 
+/// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
+#[global_allocator]
+static ALLOCATOR: stilra_sys::heap_profile::SamplingAllocator =
+    stilra_sys::heap_profile::SamplingAllocator;
+
 fn main() {
     let _logs = stilra_log::init("panel");
 

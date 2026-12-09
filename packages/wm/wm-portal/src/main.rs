@@ -4,6 +4,11 @@
 
 use stilra_app::command_status;
 
+/// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
+#[global_allocator]
+static ALLOCATOR: stilra_sys::heap_profile::SamplingAllocator =
+    stilra_sys::heap_profile::SamplingAllocator;
+
 fn main() {
     if !stilra_log::in_session() {
         std::process::exit(1);

@@ -28,6 +28,18 @@ def verify_memory_tree(directory, data):
     assert all(row["live_bytes"] > 0 and row["subsystem"] for row in heap["top"]), heap["top"]
     assert "## Idle budget: memory" in (directory / "report.md").read_text()
 
+    components = data["memory"]["component_heaps"]
+    resolved = [
+        row["component"]
+        for row in components
+        if any(site["location"] not in ("?", "") for site in row["top"])
+    ]
+    assert any(name.startswith("panel") for name in resolved), (
+        "no panel heap call site resolved to file:line",
+        [(row["component"], row["live_samples"], row["top"][:2]) for row in components],
+    )
+    assert "## Component heap by call site" in (directory / "report.md").read_text()
+
 
 def verify(desktop):
     profile = desktop.run

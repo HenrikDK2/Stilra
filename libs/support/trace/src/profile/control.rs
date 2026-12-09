@@ -127,6 +127,7 @@ impl Endpoint {
             match command {
                 "start" => {
                     self.dump_error.replace(None);
+                    super::heap::start_capture();
                     start();
                 }
                 "stop" => {
@@ -262,5 +263,15 @@ fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
             super::write_cpu_samples(&mut out, component)?;
             out.flush()
         })
-        .map_err(|error| io::Error::other(format!("{}: {error}", cpu.display())))
+        .map_err(|error| io::Error::other(format!("{}: {error}", cpu.display())))?;
+
+    let heap = directory.join(format!("{component}-{}.heap.json", std::process::id()));
+
+    AtomicWrite::private(&heap)
+        .write_with(|file| {
+            let mut out = BufWriter::new(file);
+            super::heap::write(&mut out, component)?;
+            out.flush()
+        })
+        .map_err(|error| io::Error::other(format!("{}: {error}", heap.display())))
 }

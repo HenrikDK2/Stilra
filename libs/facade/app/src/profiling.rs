@@ -18,7 +18,9 @@ thread_local! {
 /// assert_eq!(status, 0);
 /// ```
 pub fn on_exit<R>(component: &'static str, run: impl FnOnce() -> R) -> R {
+    start_heap_sampler();
     let _exit_profile = stilra_trace::profile::flush_on_exit(component);
+
     run()
 }
 
@@ -28,12 +30,31 @@ pub fn on_exit<R>(component: &'static str, run: impl FnOnce() -> R) -> R {
 /// stilra_app::profiling::start_one_shot();
 /// ```
 pub fn start_one_shot() {
+    start_heap_sampler();
+
     if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
         stilra_trace::profile::start();
     }
 }
 
+/// Start the heap sampler when the session is profiled (`STILRA_PROFILE=1` or an explicit
+/// `STILRA_HEAP_SAMPLE_KIB`); a forwarded `start` command also starts it. Ordinary sessions
+/// keep it off. Call early: allocations made before it starts are never sampled.
+///
+/// ```
+/// if std::env::var_os("STILRA_PROFILE").is_none()
+///     && std::env::var_os("STILRA_HEAP_SAMPLE_KIB").is_none()
+/// {
+///     stilra_app::profiling::start_heap_sampler();
+///     assert!(!stilra_sys::heap_profile::enabled());
+/// }
+/// ```
+pub fn start_heap_sampler() {
+    stilra_trace::profile::start_heap_sampler();
+}
+
 pub(crate) fn endpoint() -> Option<stilra_trace::profile::Endpoint> {
+    start_heap_sampler();
     stilra_trace::profile::Endpoint::component().ok().flatten()
 }
 

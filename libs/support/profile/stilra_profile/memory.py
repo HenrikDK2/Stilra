@@ -3,7 +3,7 @@
 from collections import defaultdict
 import re
 
-from . import memory_tree
+from . import memory_components, memory_tree
 from .resources import gpu_memory_regions
 
 HEADER = re.compile(r"^[0-9a-f]+-[0-9a-f]+ \S+ \S+ (\S+) (\d+)\s*(.*)$")
@@ -286,6 +286,7 @@ def line(row):
 
 def markdown(data):
     lines = memory_tree.markdown(data.get("idle_budget"))
+    lines.extend(memory_components.markdown(data.get("component_heaps")))
     lines.extend(["", "## Memory", "", "Peak PSS and change from first to last observation."])
 
     if data["overall"]:

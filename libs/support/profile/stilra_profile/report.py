@@ -13,6 +13,7 @@ from . import (
     idle_budget,
     idle_motion,
     memory,
+    memory_components,
     pacing,
     repaint,
 )
@@ -268,6 +269,7 @@ def report(directory, *, runtime=None):
         samples, events.get("memory", ()), data["surfaces"], idle_periods=data["idle"]["periods"]
     )
     data["memory"]["idle_budget"] = memory.memory_tree.load(directory)
+    data["memory"]["component_heaps"] = memory_components.load(Path(directory))
 
     data["diagnosis"] = glance.diagnose(
         directory, events, capture, data["session"], samples, frames, data

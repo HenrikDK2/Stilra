@@ -5,6 +5,7 @@ pub mod contract;
 mod control;
 pub mod cpu;
 mod exit;
+mod heap;
 mod recorder;
 pub mod resources;
 mod wakeups;
@@ -57,6 +58,7 @@ pub fn memory(name: &'static str, bytes: usize, id: u32, (width, height): (i32, 
 
 pub use control::{Endpoint, Replier, forward_components};
 pub use exit::{FlushOnExit, flush_on_exit};
+pub use heap::start_from_environment as start_heap_sampler;
 pub use recorder::{
     Pending, Snapshot, enabled, register_control_thread, snapshot, snapshot_deferred,
     snapshot_since, snapshot_since_deferred, start, stop,

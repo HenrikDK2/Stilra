@@ -204,6 +204,8 @@ impl PixelCanvas {
 
 /// Report a command failure with the program name and exit with status one.
 pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>) {
+    profiling::start_heap_sampler();
+
     if let Err(error) = run() {
         stilra_log::fatal(format_args!("{name}: {error}"));
         std::process::exit(1);
@@ -215,6 +217,8 @@ pub fn command_status(
     name: &str,
     run: impl FnOnce() -> Result<i32, Box<dyn std::error::Error>>,
 ) -> ! {
+    profiling::start_heap_sampler();
+
     match run() {
         Ok(status) => {
             stilra_log::flush();

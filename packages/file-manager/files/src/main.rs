@@ -4,6 +4,11 @@ use std::{env, io, path::PathBuf};
 
 use stilra_desktop::file_picker::PickerRequest;
 
+/// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
+#[global_allocator]
+static ALLOCATOR: stilra_sys::heap_profile::SamplingAllocator =
+    stilra_sys::heap_profile::SamplingAllocator;
+
 fn main() {
     if !stilra_log::in_session() && env::args_os().skip(1).any(|arg| arg == "--dbus-activate") {
         std::process::exit(1);
