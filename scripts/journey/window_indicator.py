@@ -1,9 +1,10 @@
 """Verify the focus indicator: keyboard and pointer focus changes show it briefly."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import re
 import time
 
+from input_devices import Pad
 from visuals import config_edit, deadline, focused_bounds, outline
 from window_tiling import FOOT, client
 
@@ -98,6 +99,8 @@ def focus_indicator(desktop):
         desktop.key("up:code125")
         fades(desktop, "releasing Super did not fade the indicator")
 
+        workspace_switch(desktop, stack)
+
     desktop.step("show nothing when the focus indicator is disabled")
 
     with config_edit(desktop, indicator_mode("off")), ExitStack() as stack:
@@ -116,6 +119,87 @@ def focus_indicator(desktop):
             "single window showed the indicator on click",
             lambda: desktop.pointer("move 400 400", "button left down", "button left up"),
         )
+
+
+def workspace_switch(desktop, stack):
+    """Workspace bindings are keyboard focus changes: the new focus shows the indicator."""
+    desktop.step("show the focus indicator on the focused window after a workspace switch")
+    first = focused_bounds(desktop.until_frame(lambda frame: True))
+    desktop.key("Super+4")
+    stack.callback(desktop.key, "Super+1")
+
+    for name in ("journey-indicator-e", "journey-indicator-f"):
+        client(stack, desktop, [*FOOT, "-a", name], name.encode())
+
+    fades(desktop, "opening windows on workspace 4 left the indicator showing")
+    # Remember the right tile there, so the two workspaces focus different tiles.
+    desktop.key("Super+Right")
+    fades(desktop, "focus change on workspace 4 did not fade")
+    back = lambda combo: lambda: desktop.key(combo)
+    appears(desktop, "Super+1 did not show the indicator", back("Super+1"))
+    fades(desktop, "workspace switch indicator did not fade")
+    second = appears(desktop, "Super+4 did not show the indicator", back("Super+4"))
+    assert second != first, (second, first)
+    fades(desktop, "workspace switch back indicator did not fade")
+
+    desktop.key("Super+1")
+    fades(desktop, "workspace switch indicator did not fade before the swipe")
+    swiped = appears(
+        desktop, "swipe to workspace 4 did not show the indicator", lambda: swipe_left(desktop)
+    )
+    assert swiped is not None
+    fades(desktop, "swipe indicator did not fade")
+
+    desktop.step("show the indicator after clicking workspace 4 in the panel")
+    appears(desktop, "Super+1 did not show the indicator", back("Super+1"))
+    fades(desktop, "workspace switch indicator did not fade before the panel click")
+    clicked = appears(
+        desktop,
+        "panel click on workspace 4 did not show the indicator",
+        lambda: desktop.pointer("move 40 90", "button left down", "button left up"),
+    )
+    assert clicked is not None
+    fades(desktop, "panel click indicator did not fade")
+
+    desktop.step("keep the indicator hidden after switching to a single-window workspace")
+    desktop.key("Super+2")
+    client(stack, desktop, [*FOOT, "-a", "journey-indicator-g"], b"journey-indicator-g")
+    appears(desktop, "Super+1 did not show the indicator", back("Super+1"))
+    fades(desktop, "switching back did not fade before the single-window probe")
+    stays_hidden(
+        desktop,
+        "single-window workspace switch showed the indicator",
+        lambda: desktop.key("Super+2"),
+    )
+
+    desktop.step("keep the active outline on the focused window after a switch in always mode")
+    desktop.key("Super+1")
+
+    with config_edit(desktop, indicator_mode("always")):
+        home = focused_bounds(desktop.until_frame(lambda frame: focused_bounds(frame) is not None))
+        assert home != second, (home, second)
+
+        for combo, expected in (("Super+4", second), ("Super+1", home)):
+            with deadline(f"{combo} did not move the always outline to the focused window"):
+                desktop.until_frame(
+                    lambda frame: focused_bounds(frame) == expected,
+                    trigger=lambda combo=combo: desktop.key(combo),
+                )
+
+        desktop.key("Super+1")
+
+
+def swipe_left(desktop):
+    """Three-finger swipe left: the journey config binds it to workspace 4."""
+    with closing(Pad(desktop.home / "touchpad")) as pad:
+        start = time.monotonic_ns() // 1000
+        fingers = [(0, 400, 250), (1, 550, 300), (2, 700, 250)]
+        pad.down(start, *fingers)
+
+        for index in range(1, 5):
+            pad.move(start + index * 10000, *((slot, x - 65 * index, y) for slot, x, y in fingers))
+
+        pad.up(start + 45000, 0, 1, 2)
 
 
 def stays_hidden_inverse(desktop):

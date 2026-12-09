@@ -252,7 +252,9 @@ impl State {
                 });
 
                 if let Some(action) = action {
+                    self.focus_by_pointer();
                     self.execute(action);
+                    self.focus_by_other();
                 }
             }
             _ => {}

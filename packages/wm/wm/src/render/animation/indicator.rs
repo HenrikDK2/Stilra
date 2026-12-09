@@ -233,6 +233,11 @@ impl State {
         self.anim.indicator.machine.cause = Cause::Other;
     }
 
+    /// Marks the next focus change as pointer-driven (panel click, swipe).
+    pub(crate) fn focus_by_pointer(&mut self) {
+        self.anim.indicator.machine.cause = Cause::Pointer;
+    }
+
     /// Marks the next focus change as keyboard-driven.
     pub(crate) fn focus_by_keyboard(&mut self) {
         self.anim.indicator.machine.cause = Cause::Keyboard;

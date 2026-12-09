@@ -264,7 +264,9 @@ impl Dispatch<Manager, ()> for State {
                     state
                         .trace
                         .push(crate::trace::Event::Action(Action::Workspace(i).name()));
+                    state.focus_by_pointer();
                     state.execute(Action::Workspace(i));
+                    state.focus_by_other();
                 }
             }
             manager::Request::Stop => {
