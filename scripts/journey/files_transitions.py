@@ -37,3 +37,34 @@ def press_ease(desktop):
     assert middle, f"press jumped from {rest} to {final} without an in-between frame: {seen}"
     desktop.pointer(f"move {x} {y - 120}", "button left up")
     time.sleep(0.3)
+
+
+def size_fade(desktop, folder):
+    """A file appearing later gets its size faded in, never popped in.
+
+    The size cell is watched from the moment the file is created; a fade shows at least
+    four distinct renderings (nothing, bare row, partial strengths, final), a pop only three.
+    """
+    from files_compress import FACTOR, PITCH, ROW
+
+    x = round(1010 * FACTOR)
+    y = ROW[1] + PITCH * 2 + round(10 * FACTOR) - round(18 * FACTOR)
+    zone = (x, y, round(70 * FACTOR), round(36 * FACTOR))
+    blank = desktop.until_frame(lambda _: True).crop(*zone)
+    seen = []
+
+    def fading(frame):
+        seen.append(frame.crop(*zone).max_difference(blank))
+
+        # Nothing, the bare row and the final size are three renderings; a fade adds more.
+        return len(set(seen)) >= 4
+
+    def create():
+        (folder / "zz.txt").write_bytes(bytes(2048))
+
+    try:
+        with deadline("the new size popped in without intermediate frames"):
+            desktop.until_frame(fading, trigger=create)
+    except AssertionError as error:
+        error.add_note(f"size cell differences per frame: {seen}")
+        raise

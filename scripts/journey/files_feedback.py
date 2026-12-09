@@ -3,6 +3,7 @@
 import hashlib
 import shutil
 import subprocess
+import time
 from functools import wraps
 from pathlib import Path
 
@@ -240,6 +241,19 @@ def check_operation_error(desktop):
     for offset in (-160, 160):
         hover_and_cancel(desktop, (center + offset, mid + 83), (center, mid - 105), leave=True)
 
+    row = (center - 230, mid + 83 - 26, 460, 52)
+    resting = desktop.until_frame(lambda _: True).crop(*row)
+    desktop.key("shift+Tab")
+
+    with deadline("Shift+Tab did not draw a focus ring on an answer"):
+        ringed = desktop.until_frame(lambda shot: shot.crop(*row).max_difference(resting) > 20)
+
+    ringed = ringed.crop(*row)
+    desktop.key("Tab")
+
+    with deadline("Tab did not move the focus ring to the other answer"):
+        desktop.until_frame(lambda shot: shot.crop(*row).max_difference(ringed) > 20)
+
     desktop.pointer(f"move {center + 160} {mid + 83}", "button left down", "button left up")
 
 
@@ -263,6 +277,18 @@ def check_extract_feedback(desktop, row, trace):
 
     for action in actions:
         hover_and_cancel(desktop, action, away, idle=editor, leave=True)
+
+    focus_zone = (actions[0][0] - 60, 266 - 26, 120, 52)
+    resting = desktop.until_frame(lambda _: True).crop(*focus_zone)
+    desktop.key("Tab")
+
+    with deadline("Tab did not draw a focus ring on Cancel"):
+        desktop.until_frame(lambda shot: shot.crop(*focus_zone).max_difference(resting) > 20)
+
+    desktop.key("shift+Tab")
+
+    with deadline("Shift+Tab did not return focus to the name"):
+        desktop.until_frame(lambda shot: shot.crop(*focus_zone).max_difference(resting) < 12)
 
     browser_controls = (frame.width - 480, 6, 300, 48)
     before = desktop.until_frame(lambda _: True).crop(*browser_controls)

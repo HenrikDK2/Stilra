@@ -1,6 +1,9 @@
 /// Duration of every state transition: hover, press, focus, selection, disabled.
 pub const EASE_NS: u64 = 120_000_000;
 
+/// Slack after the end of a transition that still asks for a frame (a few at 60 Hz).
+const SETTLE_NS: u64 = 50_000_000;
+
 /// One eased value between 0 (state off) and 1 (state on). Retarget at any time:
 /// the new transition starts from the value reached so far, so reversals never jump.
 ///
@@ -56,8 +59,9 @@ impl Ease {
         eased.mul_add(self.to - self.from, self.from)
     }
 
-    /// Whether another frame is needed to finish the transition.
+    /// Whether another frame is needed to finish the transition. It stays true for one frame
+    /// past the end, so the settled value is painted and no frame is left mid-ease.
     pub fn moving(&self, now_ns: u64) -> bool {
-        self.from != self.to && now_ns < self.start_ns.saturating_add(EASE_NS)
+        self.from != self.to && now_ns < self.start_ns.saturating_add(EASE_NS + SETTLE_NS)
     }
 }

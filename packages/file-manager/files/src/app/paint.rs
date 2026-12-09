@@ -62,7 +62,7 @@ impl App {
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
-        let item_animation = list.click.map(|_| start);
+        let item_animation = (list.click.is_some() || !list.size_fades.is_empty()).then_some(start);
         let cut = self.ops.cut_names(current);
         let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
         let view = super::viewport::View {

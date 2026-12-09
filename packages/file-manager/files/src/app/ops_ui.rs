@@ -252,6 +252,10 @@ impl App {
     }
 
     fn operation_damage(&mut self) {
+        if self.ops.visible_dialog().is_none() {
+            self.ops.ring = Default::default();
+        }
+
         self.damage.add(self.layout.list.area());
         self.damage.add(self.layout.footer);
     }
