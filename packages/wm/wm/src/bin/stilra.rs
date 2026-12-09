@@ -6,6 +6,7 @@
 //! stilra hdr white NITS [OUTPUT] [--persist]    runtime SDR reference white (80-1000)
 //! stilra hdr ab [SECONDS] [OUTPUT]     toggle every SECONDS (default 3) until interrupted
 //! stilra hdr match [OUTPUT]            guided A/B: 2 s flips, +/- white, Enter keeps
+//! stilra hdr compare [OUTPUT]          test card in SDR and HDR; answers into a report file
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
 
@@ -18,12 +19,16 @@ use std::{
     time::Duration,
 };
 
+#[path = "stilra/compare.rs"]
+mod compare;
+
 const USAGE: &str = concat!(
     "usage: stilra hdr on|off|toggle|status [OUTPUT] [--persist]\n",
     "       stilra hdr report [OUTPUT]\n",
     "       stilra hdr white NITS [OUTPUT] [--persist]\n",
     "       stilra hdr ab [SECONDS] [OUTPUT]\n",
-    "       stilra hdr match [OUTPUT]"
+    "       stilra hdr match [OUTPUT]\n",
+    "       stilra hdr compare [OUTPUT]"
 );
 
 fn socket() -> Result<PathBuf, String> {
@@ -155,6 +160,7 @@ fn guide(args: &[String]) -> Result<(), String> {
 
 fn run(args: &[String]) -> Result<(), String> {
     match args {
+        [hdr, word, rest @ ..] if hdr == "hdr" && word == "compare" => compare::run(rest),
         [hdr, word, rest @ ..] if hdr == "hdr" && word == "match" => guide(rest),
         [hdr, ab_word, rest @ ..] if hdr == "hdr" && ab_word == "ab" => ab(rest),
         [hdr, ..] if hdr == "hdr" => {

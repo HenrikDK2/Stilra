@@ -1,5 +1,7 @@
+mod card;
 mod color;
 mod config;
+mod desktop_gamut;
 mod font;
 mod pattern;
 mod sdr_match;
@@ -28,6 +30,8 @@ struct Calibration {
     /// Paper white nits, peak nits, and black level in thousandths of a nit.
     values: [i32; 3],
     color: color::Color,
+    /// The desktop's SDR gamut options, for the SDR-match preview.
+    gamut: stilra_color::Options,
 }
 
 impl Model for Calibration {
@@ -56,7 +60,15 @@ impl Model for Calibration {
     fn paint(&mut self, size: Size, memory: &mut OutputMemory) {
         let (width, height) = (size.width as usize, size.height as usize);
 
-        pattern::paint(memory, width, height, self.step, self.values, self.color.pq);
+        pattern::paint(
+            memory,
+            width,
+            height,
+            self.step,
+            self.values,
+            self.color.pq,
+            self.gamut,
+        );
     }
 }
 
@@ -71,6 +83,14 @@ impl Calibration {
 }
 
 fn run(args: std::env::ArgsOs) -> Result<()> {
+    let mut args = args.collect::<Vec<_>>().into_iter();
+
+    if args.as_slice().first().is_some_and(|word| word == "card") {
+        args.next();
+
+        return card::run(args);
+    }
+
     let options = config::Options::parse(args)?;
     let app = App::fullscreen_keyboard("wm-calibrate", "Output calibration", Size::new(640, 480));
     let model = State::run(app, |globals, surface, queue| Calibration {
@@ -78,6 +98,7 @@ fn run(args: std::env::ArgsOs) -> Result<()> {
         step: Step::SdrMatch,
         values: INITIAL_VALUES,
         color: color::configure_color(globals.list(), surface, queue),
+        gamut: desktop_gamut::options(),
     })?;
 
     if model.save {

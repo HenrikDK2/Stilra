@@ -56,6 +56,11 @@ impl Canvas<'_> {
         let text_width = text.len() * GLYPH_ADVANCE * scale;
         let left = self.width.saturating_sub(text_width) / 2;
 
+        self.text_at(text, left, y, scale, gray);
+    }
+
+    /// Draws text out of glyph-sized blocks with its top-left corner at `left`, `y`.
+    pub(crate) fn text_at(&mut self, text: &str, left: usize, y: usize, scale: usize, gray: u8) {
         for (index, character) in text.bytes().enumerate() {
             let glyph = &GLYPHS[(character - b' ') as usize];
 
@@ -188,6 +193,7 @@ pub fn paint(
     step: Step,
     values: [i32; 3],
     pq: bool,
+    options: stilra_color::Options,
 ) {
     let mut canvas = Canvas {
         pixels,
@@ -238,7 +244,7 @@ pub fn paint(
     if step == Step::SdrMatch {
         let white = values[0] as f32;
 
-        super::sdr_match::paint(&mut canvas, white, pq, height / 4, height * 3 / 4);
+        super::sdr_match::paint(&mut canvas, white, options, height / 4, height * 3 / 4, pq);
     } else {
         // The previous screen may have painted anywhere in the picture band.
         canvas.rect(0, height / 4, width, height / 2, 0);

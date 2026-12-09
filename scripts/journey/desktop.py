@@ -17,10 +17,8 @@ from directory_events import DELETE, DirectoryEvents
 import apps
 import captures
 import config_reload
-import hdr_cases, hdr_parity, hdr_cursor
+from hdr_registry import HDR_CASES
 import xwayland_cursor
-import hdr_identity
-import hdr_report
 import visuals
 import wallpaper_default as wallpaper_default_cases
 import windows as window_cases
@@ -339,26 +337,6 @@ def reload_config(desktop):
         config_reload.reload_managed_config(desktop)
 
 
-def hdr_switch(desktop):
-    hdr_cases.switch(desktop)
-
-
-def hdr_parity_case(desktop):
-    hdr_parity.parity(desktop)
-
-
-def hdr_cursor_case(desktop):
-    hdr_cursor.hdr_cursor(desktop)
-
-
-def hdr_identity_case(desktop):
-    hdr_identity.hdr_identity(desktop)
-
-
-def hdr_sdr_match_case(desktop):
-    hdr_report.sdr_match_case(desktop)
-
-
 def windows(desktop):
     window_cases.windows(desktop)
 
@@ -389,11 +367,7 @@ CASES = {
     "file-chooser": public_file_chooser,
     "windows": windows,
     "xwayland-cursor": xwayland_cursor_case,
-    "hdr-switch": hdr_switch,
-    "hdr-sdr-match": hdr_sdr_match_case,
-    "hdr-parity": hdr_parity_case,
-    "hdr-cursor": hdr_cursor_case,
-    "hdr-identity": hdr_identity_case,
+    **HDR_CASES,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,

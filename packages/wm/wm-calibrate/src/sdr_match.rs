@@ -9,8 +9,9 @@ const RAMP_PATCHES: usize = 11;
 const PICTURE_COLUMNS: usize = 96;
 const PICTURE_ROWS: usize = 32;
 
-/// SDR white in HDR mode at `white` nits, as 8-bit PQ pixels on a BT.2020 surface.
-fn transform(white: f32) -> Transform {
+/// SDR white in HDR mode at `white` nits, as 8-bit PQ pixels on a BT.2020 surface, with
+/// the desktop's gamut `options`.
+fn transform(white: f32, options: Options) -> Transform {
     let mut source = ColorDescription::default();
     source.luminance.reference_white = white;
     source.luminance.max = white;
@@ -24,7 +25,7 @@ fn transform(white: f32) -> Transform {
         ..source
     };
 
-    Transform::new(&source, &target, Options::default())
+    Transform::new(&source, &target, options)
 }
 
 /// XRGB8888 pixel of the sRGB-primaries, gamma 2.2 color `rgb`.
@@ -75,8 +76,15 @@ fn picture(column: usize, row: usize) -> [f32; 3] {
 }
 
 /// Paints the gray ramp and the picture below the title at `top`.
-pub fn paint(canvas: &mut Canvas, white: f32, pq: bool, top: usize, bottom: usize) {
-    let transform = pq.then(|| transform(white));
+pub fn paint(
+    canvas: &mut Canvas,
+    white: f32,
+    options: Options,
+    top: usize,
+    bottom: usize,
+    pq: bool,
+) {
+    let transform = pq.then(|| transform(white, options));
     let left = canvas.width / 16;
     let width = canvas.width - 2 * left;
     let ramp_height = (bottom - top) / 5;

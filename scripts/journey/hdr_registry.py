@@ -1,0 +1,17 @@
+"""The HDR journey cases, by name."""
+
+import hdr_card
+import hdr_cases
+import hdr_cursor
+import hdr_identity
+import hdr_parity
+import hdr_report
+
+HDR_CASES = {
+    "hdr-switch": hdr_cases.switch,
+    "hdr-sdr-match": hdr_report.sdr_match_case,
+    "hdr-card": hdr_card.card,
+    "hdr-parity": hdr_parity.parity,
+    "hdr-cursor": hdr_cursor.hdr_cursor,
+    "hdr-identity": hdr_identity.hdr_identity,
+}
