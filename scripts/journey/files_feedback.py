@@ -264,15 +264,15 @@ def check_extract_feedback(desktop, row, trace):
     for action in actions:
         hover_and_cancel(desktop, action, away, idle=editor, leave=True)
 
-    browser_controls = (frame.width - 206, 6, 198, 36)
+    browser_controls = (frame.width - 480, 6, 300, 48)
     before = desktop.until_frame(lambda _: True).crop(*browser_controls)
     desktop.pointer(f"move {center} 266", "button left down", "button left up")
     changed(desktop, browser_controls, before)
 
-    for offset in (160, 59):
-        hover_and_cancel(desktop, (frame.width - offset, 27), away)
+    for offset in (396, 284):
+        hover_and_cancel(desktop, (frame.width - offset, 32), away)
 
-    desktop.pointer(f"move {frame.width - 59} 27", "button left down", "button left up")
+    desktop.pointer(f"move {frame.width - 284} 32", "button left down", "button left up")
     desktop.pointer(f"move {away[0]} {away[1]}")
     desktop.golden(browser_controls, before, tolerance=3)
     desktop.pointer(f"move {actions[0][0]} 266", "button left down", "button left up")

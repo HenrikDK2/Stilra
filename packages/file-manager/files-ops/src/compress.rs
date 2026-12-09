@@ -35,10 +35,44 @@ impl ArchiveFormat {
         }
     }
 
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Zip => "Opens everywhere, including Windows and macOS",
+            Self::Gzip => "Fast and common on Linux",
+            Self::Xz => "Smallest result, slower to create",
+            Self::Tar => "Bundles files without compressing",
+        }
+    }
+
+    /// Whether the format compresses, so a level applies.
+    pub fn compresses(self) -> bool {
+        self != Self::Tar
+    }
+
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
             .find(|format| format.suffix() == value)
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Level {
+    Fast,
+    #[default]
+    Normal,
+    Best,
+}
+
+impl Level {
+    pub const ALL: [Self; 3] = [Self::Fast, Self::Normal, Self::Best];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fast => "Fast",
+            Self::Normal => "Normal",
+            Self::Best => "Best",
+        }
     }
 }
 
@@ -65,6 +99,21 @@ impl Levels {
         true
     }
 
+    /// Fast and Best override the configured levels; Normal keeps them.
+    pub fn with(self, level: Level) -> Self {
+        let all = |level| Self {
+            zip: Some(level),
+            gzip: Some(level),
+            xz: Some(level),
+        };
+
+        match level {
+            Level::Normal => self,
+            Level::Fast => all(1),
+            Level::Best => all(9),
+        }
+    }
+
     fn option(self, format: ArchiveFormat) -> Option<String> {
         let (module, level) = match format {
             ArchiveFormat::Zip => ("zip", self.zip),
@@ -77,6 +126,19 @@ impl Levels {
     }
 }
 
+/// The name `publish` picks: `name.ext`, else the first free `name (N).ext`.
+pub fn free_name(parent: &Path, name: &str, format: ArchiveFormat) -> String {
+    let suffix = format.suffix();
+
+    (1..=u32::MAX)
+        .map(|number| match number {
+            1 => format!("{name}.{suffix}"),
+            _ => format!("{name} ({number}).{suffix}"),
+        })
+        .find(|candidate| parent.join(candidate).symlink_metadata().is_err())
+        .unwrap_or_default()
+}
+
 pub fn valid_name(name: &OsStr) -> bool {
     matches!(Path::new(name).components().next(), Some(Component::Normal(part)) if part == name)
         && !name.as_bytes().contains(&0)
@@ -85,7 +147,10 @@ pub fn valid_name(name: &OsStr) -> bool {
 /// One archive creation request, with settings captured when it is queued.
 pub struct Compression {
     pub sources: Vec<PathBuf>,
+    /// Folder the sources live in; member names are relative to it.
     pub parent: PathBuf,
+    /// Folder the archive is written to.
+    pub destination: PathBuf,
     pub name: String,
     pub format: ArchiveFormat,
     pub levels: Levels,
@@ -112,7 +177,7 @@ impl Compression {
 
         let archiver = Archiver::new(&self.archiver, Format::Other)?;
         let format = self.format.suffix();
-        let destination = self.parent.join(format!("{}.{format}", self.name));
+        let destination = self.destination.join(format!("{}.{format}", self.name));
         let stage = Stage::beside(&destination)?;
         let staged = stage.path().join(format!(".archive.part.{format}"));
         let members = self.members()?;
@@ -205,7 +270,7 @@ impl Compression {
             let destination = if number == 1 {
                 destination.to_owned()
             } else {
-                self.parent
+                self.destination
                     .join(format!("{} ({number}).{format}", self.name))
             };
             let created = Copied::new(staged, &destination)?;

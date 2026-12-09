@@ -23,7 +23,7 @@ use super::{
     App, Operations,
 };
 
-use paint::{edit_buttons, pick_buttons};
+pub(super) use paint::{edit_buttons, pick_buttons};
 
 pub(in crate::app) enum ArchiveIntent {
     Open,

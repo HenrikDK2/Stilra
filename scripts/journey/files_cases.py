@@ -180,11 +180,10 @@ def archives(desktop, folder, isolated, broken, gate, listed, trace):
     trace(b"files-compress-dialog")
     changed(desktop, DIALOG, before)
 
-    for x in (960, 1075, 1190, 1305):
-        hover_and_cancel(desktop, (x, 572), (1100, 480))
+    hover_and_cancel(desktop, (1307, 560), (1100, 480))
 
-    for x in (1030, 1240):
-        hover_and_cancel(desktop, (x, 645), (1100, 480))
+    for x in (1188, 1303):
+        hover_and_cancel(desktop, (x, 647), (1100, 480))
 
     desktop.key("Ctrl+a")
     desktop.text("bundle")
@@ -193,7 +192,7 @@ def archives(desktop, folder, isolated, broken, gate, listed, trace):
     with DirectoryEvents(folder, MOVED_TO) as events:
         with hold_archive(gate) as archive_opened:
             frame = desktop.until_frame(lambda _: True)
-            click(desktop, 1240, 645)
+            click(desktop, 1303, 647)
             archive_opened()
             capture_archive_progress(desktop, frame)
 

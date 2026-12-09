@@ -13,13 +13,14 @@ pub(in crate::app) enum Target {
     CancelProgress,
     Pill,
     CompressFormat(usize),
+    CompressSuffix,
     CompressAction(usize),
     ExtractAction(bool, usize),
 }
 
 impl Operations {
     pub fn overlays_list(&self) -> bool {
-        self.compress.is_some() || self.sheet || self.name.is_some() || self.extract_overlay()
+        self.compress_overlay() || self.sheet || self.name.is_some() || self.extract_overlay()
     }
 
     pub(in crate::app::ops_ui) fn pill(&self, layout: Layout) -> Option<Rect> {
@@ -42,7 +43,11 @@ impl Operations {
         y: i32,
     ) -> Option<Target> {
         if self.compress.is_some() {
-            return self.compress_target(layout, x, y);
+            let target = self.compress_target(layout, x, y);
+
+            if target.is_some() || self.compress_overlay() {
+                return target;
+            }
         }
 
         if let Some(target) = self.extract_target(layout, x, y) {

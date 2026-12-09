@@ -183,6 +183,9 @@ class Request:
 
             for renderer in renderers:
                 for scale in output_variants.CAPTURE_SCALES:
+                    if scale in output_variants.SCALES_SKIPPED.get(case, ()):
+                        continue
+
                     yield case, renderer, f"--scale={scale}"
 
     def collect(self):

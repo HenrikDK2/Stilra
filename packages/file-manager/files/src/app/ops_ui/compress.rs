@@ -1,22 +1,16 @@
-use std::{ffi::OsStr, path::PathBuf, sync::atomic::Ordering};
+mod paint;
+
+use std::{ffi::OsStr, fs, path::PathBuf, sync::atomic::Ordering};
 
 use files_ops::{
-    compress::{ArchiveFormat, Compression, valid_name},
+    compress::{ArchiveFormat, Compression, Level, free_name, valid_name},
     fileops::Kind,
 };
 
-use stilra_app::{
-    ui::{
-        Brush, TextEdit,
-        interact::State,
-        text::Style,
-        widgets::{ButtonStrip, DialogCard, SuffixField},
-    },
-    wl::KeyEvent,
-};
+use stilra_app::{ui::TextEdit, wl::KeyEvent};
 
 use super::{
-    super::{bindings, layout::Layout},
+    super::{bindings, list::bytes},
     Active, App, Operations,
 };
 
@@ -38,18 +32,116 @@ pub(super) fn archive_pill(active: &Active) -> String {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Focus {
+    Name,
+    Format,
+}
+
 pub(super) struct CompressEdit {
     sources: Vec<PathBuf>,
     parent: PathBuf,
     name: TextEdit,
     format: ArchiveFormat,
-    picking_format: bool,
-    invalid: bool,
+    focus: Focus,
+    /// The format list under the name suffix is open.
+    menu: bool,
+    /// Focus marks show only after a key press, never after pointer input.
+    keyboard: bool,
+    /// What is being compressed, for the header.
+    summary: String,
+    /// The free name when the wanted one is taken.
+    renamed: Option<String>,
 }
 
 impl CompressEdit {
     pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
-        (!self.picking_format).then_some(&mut self.name)
+        (self.focus == Focus::Name).then_some(&mut self.name)
+    }
+
+    fn valid(&self) -> bool {
+        valid_name(OsStr::new(self.name.value()))
+    }
+
+    /// Re-check the destination for a name clash after the name, format or folder changed.
+    fn refresh(&mut self) {
+        let name = self.name.value();
+        let wanted = format!("{name}.{}", self.format.suffix());
+        let free = free_name(&self.parent, name, self.format);
+        self.renamed = (self.valid() && free != wanted).then_some(free);
+    }
+
+    fn tab(&mut self, backward: bool) {
+        const ORDER: [Focus; 2] = [Focus::Name, Focus::Format];
+        let index = ORDER.iter().position(|&focus| focus == self.focus);
+        let delta = if backward { -1 } else { 1 };
+        let next = (index.unwrap_or(0) + ORDER.len()).wrapping_add_signed(delta);
+        self.focus = ORDER[next % ORDER.len()];
+        self.menu = false;
+    }
+
+    /// Move the highlighted format; the suffix follows at once so Esc keeps it.
+    fn step(&mut self, delta: isize) {
+        let all = ArchiveFormat::ALL;
+        let index = all.iter().position(|&f| f == self.format).unwrap_or(0);
+        self.format = all[(index as isize + delta).rem_euclid(all.len() as isize) as usize];
+        self.refresh();
+    }
+
+    fn pick_format(&mut self, format: ArchiveFormat) {
+        self.format = format;
+        self.focus = Focus::Format;
+        self.menu = false;
+        self.refresh();
+    }
+}
+
+/// Total size of regular files, or `None` when the tree is too large to measure inline.
+fn measure(sources: &[PathBuf]) -> Option<u64> {
+    let mut waiting = sources.to_vec();
+    let (mut total, mut seen) = (0u64, 0);
+
+    while let Some(path) = waiting.pop() {
+        seen += 1;
+
+        if seen > 5000 {
+            return None;
+        }
+
+        let metadata = path.symlink_metadata().ok()?;
+
+        if metadata.is_dir() {
+            for child in fs::read_dir(&path).ok()? {
+                waiting.push(child.ok()?.path());
+            }
+        } else if metadata.is_file() {
+            total += metadata.len();
+        }
+    }
+
+    Some(total)
+}
+
+/// "name · 6 B" for one item, "3 items · 12 KB" for a selection.
+fn summary(sources: &[PathBuf]) -> String {
+    let what = match sources {
+        [only] => only
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned(),
+        _ => format!("{} items", sources.len()),
+    };
+
+    match measure(sources) {
+        Some(size) => format!("{what} · {}", bytes(size)),
+        None => what,
+    }
+}
+
+impl Operations {
+    pub(super) fn compress_overlay(&self) -> bool {
+        self.compress.as_ref().is_some()
     }
 }
 
@@ -73,29 +165,40 @@ impl App {
         } else {
             &parent
         };
-        let name = template
-            .file_name()
+
+        // The archive suffix replaces a file's own extension; folders keep their full name.
+        let stem = if template.is_file() {
+            template.file_stem()
+        } else {
+            template.file_name()
+        };
+        let name = stem
             .unwrap_or(OsStr::new("Archive"))
             .to_string_lossy()
             .into_owned();
         let end = name.len();
-        self.ops.compress = Some(CompressEdit {
+        let mut edit = CompressEdit {
+            summary: summary(&sources),
             sources,
             parent,
             name: TextEdit::new(name, end),
             format: self.settings.compress_format,
-            picking_format: false,
-            invalid: false,
-        });
+            focus: Focus::Name,
+            menu: false,
+            keyboard: false,
+            renamed: None,
+        };
+
+        edit.refresh();
+        self.ops.compress = Some(edit);
         self.trace.emit(format_args!("files-compress-dialog"));
         self.operation_damage();
     }
 
     fn create_archive(&mut self) {
-        let edit = self.ops.compress.as_mut().expect("compression dialog");
+        let edit = self.ops.compress.as_ref().expect("compression dialog");
 
-        if !valid_name(OsStr::new(edit.name.value())) {
-            edit.invalid = true;
+        if !edit.valid() {
             return;
         }
 
@@ -108,10 +211,11 @@ impl App {
         self.enqueue(
             Compression {
                 sources: edit.sources,
+                destination: edit.parent.clone(),
                 parent: edit.parent,
                 name: edit.name.value().into(),
                 format: edit.format,
-                levels: self.settings.compress_levels,
+                levels: self.settings.compress_levels.with(Level::Normal),
                 archiver: self.settings.archiver.clone(),
                 config: self.config.clone(),
             }
@@ -124,21 +228,47 @@ impl App {
             return false;
         };
 
+        edit.keyboard = true;
+        let typing = edit.focus == Focus::Name;
+
+        let format = edit.focus == Focus::Format;
+
         match event.sym {
+            bindings::ESC if edit.menu => edit.menu = false,
             bindings::ESC => self.ops.compress = None,
+            bindings::ENTER if edit.menu => edit.menu = false,
             bindings::ENTER => self.create_archive(),
-            bindings::TAB | 0xfe20 => edit.picking_format = !edit.picking_format,
-            bindings::LEFT | bindings::UP if edit.picking_format => edit.cycle(-1),
-            bindings::RIGHT | bindings::DOWN if edit.picking_format => edit.cycle(1),
-            _ if edit.picking_format => {}
+            bindings::TAB => edit.tab(false),
+            0xfe20 => edit.tab(true),
+            0x20 if format => edit.menu = !edit.menu,
+            bindings::DOWN | bindings::UP if format && !edit.menu => edit.menu = true,
+            bindings::LEFT | bindings::UP if format => edit.step(-1),
+            bindings::RIGHT | bindings::DOWN if format => edit.step(1),
+            _ if !typing => {}
             _ => {
                 stilra_app::text_field::key(&mut edit.name, event);
+                edit.refresh();
             }
         }
 
+        self.trace_menu();
         self.operation_damage();
 
         true
+    }
+
+    /// Report the open list's and the trigger's x/width for the journey.
+    fn trace_menu(&self) {
+        let Some(_) = self.ops.compress.as_ref().filter(|edit| edit.menu) else {
+            return;
+        };
+
+        let geometry = paint::Geometry::new(self.layout);
+        let (menu, trigger) = (geometry.menu_area(), geometry.suffix);
+        self.trace.emit(format_args!(
+            "files-compress-menu x={} width={} trigger-x={} trigger-width={}",
+            menu.x, menu.width, trigger.x, trigger.width
+        ));
     }
 
     pub(super) fn compress_click(&mut self, x: i32, y: i32) -> bool {
@@ -146,108 +276,31 @@ impl App {
             return false;
         };
 
-        let card = card(self.layout);
-        let buttons = actions(card);
+        edit.keyboard = false;
+        let geometry = paint::Geometry::new(self.layout);
 
-        if buttons.button(0).contains(x, y) {
+        if edit.menu {
+            // An open list takes the click: pick a format, or just close.
+            let hit = geometry.format_hit(x, y);
+            edit.menu = false;
+
+            if let Some(index) = hit {
+                edit.pick_format(ArchiveFormat::ALL[index]);
+            }
+        } else if geometry.actions.button(0).contains(x, y) {
             self.ops.compress = None;
-        } else if buttons.button(1).contains(x, y) {
+        } else if geometry.actions.button(1).contains(x, y) {
             self.create_archive();
-        } else if let Some(index) = formats(card).hit(x, y) {
-            edit.format = ArchiveFormat::ALL[index];
-            edit.picking_format = true;
-        } else if field(card).input().contains(x, y) {
-            edit.picking_format = false;
+        } else if geometry.suffix.contains(x, y) {
+            edit.focus = Focus::Format;
+            edit.menu = true;
+        } else if geometry.name.contains(x, y) {
+            edit.focus = Focus::Name;
         }
 
+        self.trace_menu();
         self.operation_damage();
 
         true
     }
-}
-
-impl CompressEdit {
-    fn cycle(&mut self, delta: isize) {
-        let index = ArchiveFormat::ALL
-            .iter()
-            .position(|&format| format == self.format)
-            .unwrap();
-        self.format = ArchiveFormat::ALL
-            [(index as isize + delta).rem_euclid(ArchiveFormat::ALL.len() as isize) as usize];
-    }
-}
-
-impl Operations {
-    pub(super) fn compress_target(&self, layout: Layout, x: i32, y: i32) -> Option<super::Target> {
-        let card = card(layout);
-        actions(card)
-            .hit(x, y)
-            .map(super::Target::CompressAction)
-            .or_else(|| formats(card).hit(x, y).map(super::Target::CompressFormat))
-    }
-
-    pub(super) fn paint_compress(
-        &self,
-        brush: &mut Brush,
-        layout: Layout,
-        tint: &impl Fn(super::Target) -> f32,
-    ) {
-        use stilra_app::ui::widgets::Button;
-        let Some(edit) = &self.compress else {
-            return;
-        };
-
-        let card = card(layout);
-        card.paint_title(brush, "Compress", card.row(10, 30));
-        field(card).paint(
-            brush,
-            &edit.name,
-            &format!(".{}", edit.format.suffix()),
-            !edit.picking_format,
-        );
-
-        for (index, format) in ArchiveFormat::ALL.into_iter().enumerate() {
-            Button::new(formats(card).button(index), format.suffix())
-                .pointer_tint(tint(super::Target::CompressFormat(index)))
-                .paint(
-                    brush,
-                    State {
-                        focus: edit.picking_format && edit.format == format,
-                        selected: edit.format == format,
-                        ..State::default()
-                    },
-                );
-        }
-
-        if edit.invalid && !valid_name(OsStr::new(edit.name.value())) {
-            brush.label_left(
-                "Enter an archive name",
-                Style::new(12, 500),
-                card.row(115, 30),
-                brush.theme.text2,
-            );
-        }
-
-        for (index, label) in ["Cancel", "Create"].into_iter().enumerate() {
-            Button::new(actions(card).button(index), label)
-                .pointer_tint(tint(super::Target::CompressAction(index)))
-                .paint(brush, State::default());
-        }
-    }
-}
-
-fn card(layout: Layout) -> DialogCard {
-    DialogCard::centered(layout.list.area(), 440, 192)
-}
-
-fn field(card: DialogCard) -> SuffixField {
-    SuffixField::new(card.row(44, 30))
-}
-
-fn formats(card: DialogCard) -> ButtonStrip {
-    ButtonStrip::new(card.row(82, 30), ArchiveFormat::ALL.len())
-}
-
-fn actions(card: DialogCard) -> ButtonStrip {
-    ButtonStrip::new(card.row(146, 30), 2)
 }

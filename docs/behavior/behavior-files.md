@@ -28,7 +28,7 @@ files {
     editor           = auto      # auto: installed TextEditor entries; or one desktop file ID such as code.desktop
     extract-here     = smart     # smart | flat
     compress-format  = zip       # zip | tar.gz | tar.xz | tar; successful choice written back
-    compress-level {             # unset: bsdtar defaults; no dialog control
+    compress-level {             # Normal level in the dialog; unset: bsdtar defaults. Fast=1, Best=9
         zip  = 6                 # 0..9
         gzip = 6                 # 1..9
         xz   = 6                 # 0..9
@@ -124,7 +124,7 @@ files {
 | `files-update n=<changes>` | coalesced inotify changes applied (at most one per frame) |
 | `files-op-done kind=<copy\|move\|link\|trash\|empty-trash\|delete\|rename\|new-folder\|new-file\|undo\|redo\|extract\|compress> status=<ok\|error\|cancel>` | operation job finished |
 | `files-archiver <ok\|missing>` | archiver looked up (loader lane) at start and on config change |
-| `files-compress-dialog` | archive name and format dialog opened |
+| `files-compress-dialog` | compress dialog (name, format, level, destination) opened |
 | `files-menu-ready width=<w> height=<h> child=<bool> open=<label>` | context popup configured; `open` is the default-application row label, empty when none |
 | `files-free mount=<path> free=<bytes>` | statvfs result applied |
 | `files-thumbnail hit=<0\|1> ns=<duration>` | tile result applied, with elapsed loader time |

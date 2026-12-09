@@ -7,18 +7,21 @@ archiver greys Compress out and these checks fail.
 
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
-from files_drag_trash import FOCUS, click
-from files_fixture import fixture_theme
+from captures import capture, scale, scaled_variant
+from files_drag_trash import click
 from files_feedback import assert_cursor, cursor_capture
 from files_launch import file_window
 from visuals import deadline
 
-ROW = (600, 113)
-PITCH = 48
-SCALE = 1.15
+BASE = 1.15
+FACTOR = scale() / BASE
+ROW = (round(600 * FACTOR), round(113 * FACTOR))
+PITCH = round(48 * FACTOR)
+SCALE = scale()
 
 
 def runtime_bin(desktop):
@@ -34,33 +37,104 @@ def members(archive, bsdtar):
     return sorted(line.removeprefix("./").rstrip("/") for line in listing.stdout.splitlines())
 
 
-def compress(desktop, trace, folder, row, expected, bsdtar, name):
+def click_at(desktop, x, y):
+    desktop.pointer(f"move {round(x)} {round(y)}", "button left down", "button left up")
+    time.sleep(0.5)
+
+
+# Dialog origin in window pixels at 1.15 and 1x; the card is 420 logical px wide.
+ORIGIN = (893, 459) if SCALE > 1.1 else (875, 468)
+
+
+def card_point(x, y):
+    """A dialog-relative point in logical px, as window pixels."""
+    return ORIGIN[0] + x * SCALE, ORIGIN[1] + y * SCALE
+
+
+def assert_menu_matches_trigger(trace):
+    """The open format list has exactly the trigger's left edge and width."""
+    line = trace(b"files-compress-menu").decode()
+    fields = dict(part.split("=") for part in line.split()[1:])
+    assert (fields["x"], fields["width"]) == (fields["trigger-x"], fields["trigger-width"]), line
+
+
+def choose_format(desktop, trace, slot):
+    """Open the suffix dropdown with the pointer and click the format in `slot`."""
+    click_at(desktop, *card_point(420 - 16 - 48, 88))
+    assert_menu_matches_trigger(trace)
+    click_at(desktop, *card_point(420 - 16 - 48, 122.5 + 21 * slot))
+
+
+def compress(
+    desktop, trace, folder, row, expected, bsdtar, name, states=(), cancel=False, pick=None
+):
     """Open the menu on a row, check Compress is drawn enabled, activate it, create the archive."""
     x, y = ROW[0], ROW[1] + PITCH * row
-    bounds = (x + 12, y + 14, 312, 180)
+    bounds = tuple(round(v * FACTOR) for v in (12, 14, 312, 180))
+    bounds = (x + bounds[0], y + bounds[1], bounds[2], bounds[3])
     baseline = desktop.until_frame(lambda _: True).crop(*bounds)
     click(desktop, x, y, "right")
     line = trace(b"files-menu-ready")
     height = int(line.split(b"height=")[1].split()[0])
     # Compress is the last row; the menu opens at the pointer with 8px padding and 32px rows.
-    last = (x + 60, y + round((height - 16) * SCALE))
+    last = (x + round(60 * FACTOR), y + round((height - 16) * SCALE))
     desktop.until_frame(lambda frame: frame.crop(*bounds).max_difference(baseline) > 20)
-    before = desktop.until_frame(lambda _: True).crop(last[0] - 40, last[1] - 12, 80, 24)
+    zone = (
+        last[0] - round(40 * FACTOR),
+        last[1] - round(12 * FACTOR),
+        round(80 * FACTOR),
+        round(24 * FACTOR),
+    )
+    before = desktop.until_frame(lambda _: True).crop(*zone)
 
-    with deadline(f"Compress was not drawn enabled at {last}"):
-        desktop.until_frame(
-            lambda frame: frame.crop(last[0] - 40, last[1] - 12, 80, 24).max_difference(before) > 3,
-            trigger=lambda: desktop.pointer(f"move {last[0]} {last[1]}"),
-        )
+    if scaled_variant():
+        # The hover check is measured at 1.15; scale captures walk the menu with the keyboard.
+        before = set(folder.iterdir())
+        menu = desktop.until_frame(lambda _: True).crop(*bounds)
+        desktop.key(*["Down"] * 10)
+        desktop.key("Return")
+        trace(b"files-compress-dialog")
+    else:
+        with deadline(f"Compress was not drawn enabled at {last}"):
+            desktop.until_frame(
+                lambda frame: frame.crop(*zone).max_difference(before) > 3,
+                trigger=lambda: desktop.pointer(f"move {last[0]} {last[1]}"),
+            )
 
-    assert_cursor(desktop, "pointer")
+        assert_cursor(desktop, "pointer")
 
-    before = set(folder.glob("*.zip"))
-    desktop.pointer("button left down", "button left up")
-    trace(b"files-compress-dialog")
+        before = set(folder.iterdir())
+        menu = desktop.until_frame(lambda _: True).crop(*bounds)
+        desktop.pointer("button left down", "button left up")
+        trace(b"files-compress-dialog")
+
+    opened = desktop.until_frame(lambda frame: frame.crop(*bounds).max_difference(menu) > 20)
+
+    for state, keys, text in states:
+        for key in keys:
+            desktop.key(key)
+
+        if text:
+            desktop.text(text)
+
+        if state == "dropdown-open":
+            assert_menu_matches_trigger(trace)
+
+        # Frames lag input by one repaint; let the last one land before capturing.
+        time.sleep(0.5)
+        capture(desktop.until_frame(lambda _: True), state)
+
+    if cancel:
+        desktop.key("Escape")
+        assert set(folder.iterdir()) == before, "cancelled dialog created an archive"
+        return
+
+    if pick is not None:
+        pick(desktop)
+
     desktop.key("Return")
     trace(b"files-op-done kind=compress status=ok")
-    created = set(folder.glob("*.zip")) - before
+    created = set(folder.iterdir()) - before
     assert len(created) == 1, f"compress created {sorted(created)}"
     (archive,) = created
     assert archive.name == name, f"archive named {archive.name}, expected {name}"
@@ -78,7 +152,7 @@ def exercise(desktop):
     (folder / "a.txt").write_text("a\n")
     (folder / "b.txt").write_text("b\n")
     config = desktop.home / "files-compress.conf"
-    config.write_text("files {\n folders-first = yes\n}\n" + fixture_theme(FOCUS))
+    config.write_text("files {\n folders-first = yes\n}\nanimations = off\n")
     marker = desktop.home / "archiver-ready"
     # Only the launcher and the installed package's runtime inputs are on Files' PATH.
     launcher = desktop.home / "files-launcher"
@@ -98,13 +172,53 @@ def exercise(desktop):
         listed,
     ):
         desktop.step("compress a folder")
-        compress(desktop, trace, folder, 0, ["d", "d/inner.txt"], bsdtar, "d.zip")
+        trace(b"files-idle")
+        compress(
+            desktop, trace, folder, 0, ["d", "d/inner.txt"], bsdtar, "d.zip", (("default", (), ""),)
+        )
         desktop.step("compress a selection of a folder and a file")
         desktop.pointer(f"move {ROW[0]} {ROW[1]}", "button left down", "button left up")
         desktop.key("Shift+Down")
         compress(desktop, trace, folder, 1, ["a.txt", "d", "d/inner.txt"], bsdtar, "Compress.zip")
         desktop.step("compress one file")
         desktop.pointer(f"move {ROW[0]} {ROW[1] + PITCH}", "button left down", "button left up")
-        compress(desktop, trace, folder, 1, ["a.txt"], bsdtar, "a.txt.zip")
+        compress(desktop, trace, folder, 1, ["a.txt"], bsdtar, "a.zip")
+        desktop.step("compress a folder whose archive name is taken")
+        compress(
+            desktop,
+            trace,
+            folder,
+            0,
+            ["d", "d/inner.txt"],
+            bsdtar,
+            "d (2).zip",
+            (("conflict", (), ""),),
+        )
+        desktop.step("pick tar.gz from the suffix dropdown and check the archive type")
+        compress(
+            desktop,
+            trace,
+            folder,
+            1,
+            ["a.txt"],
+            bsdtar,
+            "a.tar.gz",
+            pick=lambda desktop: choose_format(desktop, trace, 1),
+        )
+        magic = (folder / "a.tar.gz").read_bytes()[:2]
+        assert magic == b"\x1f\x8b", "tar.gz holds gzip data"
+        desktop.step("walk every format with the keyboard, long and empty names, then cancel")
+        long_name = "-a-very-long-archive-name-that-needs-the-whole-field-and-more"
+        states = (
+            ("focus-suffix", ("Tab",), ""),
+            ("dropdown-open", ("Down",), ""),
+            ("format-tar-xz", ("Down",), ""),
+            ("format-tar", ("Down",), ""),
+            ("format-zip", ("Down",), ""),
+            ("format-tar-gz", ("Down",), ""),
+            ("name-long", ("Escape", "shift+Tab"), long_name),
+            ("name-empty", ("ctrl+a", "BackSpace"), ""),
+        )
+        compress(desktop, trace, folder, 0, [], bsdtar, "", states, cancel=True)
 
     return SimpleNamespace(folder=folder)

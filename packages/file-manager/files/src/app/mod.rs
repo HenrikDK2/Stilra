@@ -129,12 +129,13 @@ impl App {
 
     fn apply_filter(&mut self) {
         self.cancel_marquee();
+        self.sidebar.browsing = self.ops.picking_extract_folder();
         self.thumbnails.replan();
         self.filter.apply(
             &mut self.list.entries,
             self.settings.sort,
             self.settings.hidden,
-            self.ops.picking_extract_folder(),
+            self.sidebar.browsing,
         );
 
         if let Some(picker) = &self.picker {

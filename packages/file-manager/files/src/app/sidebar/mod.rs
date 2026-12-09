@@ -31,6 +31,8 @@ pub(super) struct Sidebar {
     pub watched: Vec<PlaceWatch>,
     pub spaces: BTreeMap<PathBuf, Space>,
     sections: SectionList<3>,
+    /// Choosing a folder: drives show no capacity readings, and their row keeps its height.
+    pub browsing: bool,
 }
 
 impl Sidebar {
@@ -54,6 +56,7 @@ impl Default for Sidebar {
             watched: Vec::new(),
             spaces: BTreeMap::new(),
             sections: SectionList::default(),
+            browsing: false,
         }
     }
 }
@@ -297,7 +300,7 @@ impl Sidebar {
                     brush,
                     rect,
                     drive,
-                    (&self.spaces, current),
+                    (&self.spaces, current, self.browsing),
                     tint,
                 ),
             }

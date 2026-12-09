@@ -196,7 +196,7 @@ pub(super) fn paint(
     brush: &mut Brush,
     area: Rect,
     drive: &Drive,
-    (spaces, current): (&BTreeMap<PathBuf, Space>, &Path),
+    (spaces, current, browsing): (&BTreeMap<PathBuf, Space>, &Path, bool),
     tint: &impl Fn(Rect) -> f32,
 ) {
     let selected = root(drive, spaces).is_some_and(|point| point == current);
@@ -216,6 +216,10 @@ pub(super) fn paint(
         Button::glyph(rect, icon, 0, 15)
             .pointer_tint(tint(rect))
             .paint(brush, State::default());
+    }
+
+    if browsing {
+        return;
     }
 
     let label_area = SectionList::<3>::label_area(area);
