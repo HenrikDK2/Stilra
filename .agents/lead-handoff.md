@@ -70,7 +70,6 @@ Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame
 - webrtc-share software: portal_feedback portal_button cancellation check flakes (3/4 runs per WR); ease settle vs harness unverified. panel-dashboard vulkan scroll-never-settled once.
 - Load flakes 07:3x (pass alone): vulkan profile-idle sampler 0.055% vs 0.05 bound; vulkan files-compress FK2 dropdown-close 4-rendering check.
 - panel-dashboard flaky after WJ (portal start timeout once; vulkan Calendar reveal frame once; software passes). launcher software flake once, rerun ok.
-- files-restart fixed by WJ (4-6 s).
 - panel-dock gap frames, windows x11_activation, files-ops, launcher software: load flakes → WJ.
 - terminal, lock journeys fail at base in cloud env.
 - Attribution: never add attribution trailers; hook installed.
