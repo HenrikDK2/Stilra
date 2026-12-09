@@ -9,6 +9,7 @@ stilra-dbus.workspace = true
 stilra-image.workspace = true
 stilra-icons.workspace = true
 stilra-sys.workspace = true
+stilra-log.workspace = true
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }

@@ -8,6 +8,21 @@ const BLINK_PERIOD_NS: u64 = 1_100_000_000;
 const BLINK_VISIBLE_NS: u64 = BLINK_PERIOD_NS * 2 / 3;
 const BLINK_IDLE_NS: u64 = 10_000_000_000;
 
+/// Longest value a field holds.
+const MAX_VALUE_BYTES: usize = 4096;
+
+/// The head of `value` that fits beside `retained` bytes already in the field, cut at a
+/// character boundary.
+pub(super) fn fit_room(value: &str, retained: usize) -> &str {
+    let room = MAX_VALUE_BYTES.saturating_sub(retained).min(value.len());
+    let end = (0..=room)
+        .rev()
+        .find(|end| value.is_char_boundary(*end))
+        .unwrap_or(0);
+
+    &value[..end]
+}
+
 /// Shared blink schedule and last painted caret bounds.
 ///
 /// ```text

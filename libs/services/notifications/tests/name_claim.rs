@@ -57,20 +57,13 @@ fn waits_for_a_foreign_daemon_and_takes_the_name_when_it_leaves() {
     let Some(bus) = TestBus::start() else { return };
     let mut plasma = foreign(&bus, 0);
     let owner = unique(&mut plasma);
-    // Plasma rejects the probe for the history interface it does not implement.
-    let plasma = std::thread::spawn(move || {
-        let call = plasma.receive(|message| message.kind == Kind::Call);
-        let reply = call.error("org.freedesktop.DBus.Error.UnknownObject", "no such object");
-
-        plasma.bus.send(reply).unwrap();
-        plasma
-    });
+    // Nobody owns the private history name, so the bus rejects the probe.
     let mut peer = bus.peer();
     let mut server = Server::attach(&mut peer.bus).unwrap();
 
     assert_eq!(claim(&mut peer, &mut server), Claim::Waiting { owner });
 
-    drop(plasma.join().unwrap());
+    drop(plasma);
 
     assert_eq!(claim(&mut peer, &mut server), Claim::Serving);
 }

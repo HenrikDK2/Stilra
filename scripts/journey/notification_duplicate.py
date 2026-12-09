@@ -5,7 +5,8 @@ from contextlib import closing
 
 from jeepney.io.blocking import open_dbus_connection
 
-from notification_cases import NAME, notify, snapshot
+from jeepney import DBusAddress, new_method_call
+from notification_cases import HISTORY, NAME, notify, snapshot
 from sharing import Bus
 
 
@@ -36,3 +37,6 @@ def duplicate(desktop):
         assert "stilra-notify already running" in errors + output, errors
         assert notify(bus, "After duplicate", "same daemon") > before
         assert snapshot(bus)[1].keys() >= {before}
+        public = DBusAddress(HISTORY.object_path, NAME, HISTORY.interface)
+        denied = bus.send_and_get_reply(new_method_call(public, "Snapshot"))
+        assert denied.header.message_type.name == "error", "history served on the public name"

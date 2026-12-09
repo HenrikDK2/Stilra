@@ -150,10 +150,6 @@ impl<B: TextStorage> TextEdit<B> {
     }
 
     /// Insert clipboard text for the current request, dropping line breaks and controls.
-    pub fn finish_paste(&mut self, token: u64, value: String) -> bool {
-        self.finish_paste_text(token, &value)
-    }
-
     pub fn finish_paste_text(&mut self, token: u64, value: &str) -> bool {
         if self.paste != Some(token) {
             return false;
@@ -219,6 +215,7 @@ impl<B: TextStorage> TextEdit<B> {
     /// Replace the selected text and collapse the selection after the insertion.
     pub fn replace(&mut self, value: &str) -> bool {
         let selection = self.selection();
+        let value = field::fit_room(value, self.value().len() - selection.len());
         let cursor = selection.start + value.len();
         let changed = self.value.replace_text(selection, value);
 

@@ -218,6 +218,7 @@ fn run() -> Result<i32> {
     }
 
     let (mut runtime, globals) = Runtime::<App>::connect()?;
+    runtime.on_fonts_ready(|app| app.screens.invalidate())?;
     let queue = runtime.queue();
     let seat = Seat::<OutputId>::builder()
         .keyboard()

@@ -244,6 +244,7 @@ impl Overlay {
             None
         };
         let mut runtime = Runtime::new(source)?;
+        runtime.on_fonts_ready(Self::invalidate)?;
 
         if let Some(clipboard) = &window.clipboard {
             clipboard.watch(&mut runtime)?;

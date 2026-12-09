@@ -11,7 +11,8 @@ from visuals import deadline
 
 NAME = "org.freedesktop.Notifications"
 PUBLIC = DBusAddress("/org/freedesktop/Notifications", NAME, NAME)
-HISTORY = DBusAddress("/org/stilra/Notifications", NAME, "org.stilra.Notifications")
+HISTORY_NAME = "org.stilra.Notifications"
+HISTORY = DBusAddress("/org/stilra/Notifications", HISTORY_NAME, HISTORY_NAME)
 MAGENTA = (255, 0, 255)
 BODY = ("First body line", "Second body line", "Third body line")
 

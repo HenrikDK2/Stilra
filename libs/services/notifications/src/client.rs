@@ -1,8 +1,8 @@
-use crate::{HISTORY_INTERFACE, HISTORY_PATH, NAME, Notifications};
+use crate::{HISTORY_INTERFACE, HISTORY_NAME, HISTORY_PATH, Notifications};
 use std::io;
 use stilra_dbus::{Connection, Kind, Message, NameWatch, Value};
 
-/// Panel-side history snapshot. The standard name belongs to the desktop daemon.
+/// Panel-side history snapshot, read from the private `HISTORY_NAME` the desktop daemon owns.
 pub struct Client {
     watch: NameWatch,
     snapshot: Notifications,
@@ -17,7 +17,7 @@ impl Client {
             "member='Changed',path='/org/stilra/Notifications'",
         ))?;
         Ok(Self {
-            watch: NameWatch::name(bus, NAME)?,
+            watch: NameWatch::name(bus, HISTORY_NAME)?,
             snapshot: Notifications::default(),
             pending: None,
             dirty: false,
@@ -37,7 +37,7 @@ impl Client {
             return Ok(true);
         }
 
-        if message.sender.as_deref() != self.watch.owner(NAME) {
+        if message.sender.as_deref() != self.watch.owner(HISTORY_NAME) {
             return Ok(false);
         }
 
@@ -61,10 +61,10 @@ impl Client {
     fn refresh(&mut self, bus: &mut Connection) -> io::Result<()> {
         if self.pending.is_none()
             && std::mem::take(&mut self.dirty)
-            && let Some(owner) = self.watch.owner(NAME)
+            && self.watch.owner(HISTORY_NAME).is_some()
         {
             self.pending = Some(bus.send(Message::call(
-                owner,
+                HISTORY_NAME,
                 HISTORY_PATH,
                 HISTORY_INTERFACE,
                 "Snapshot",
@@ -81,10 +81,9 @@ impl Client {
         member: &str,
         body: Vec<Value>,
     ) -> io::Result<()> {
-        if self.snapshot.available()
-            && let Some(owner) = self.watch.owner(NAME)
-        {
-            let mut message = Message::call(owner, HISTORY_PATH, HISTORY_INTERFACE, member, body);
+        if self.snapshot.available() && self.watch.owner(HISTORY_NAME).is_some() {
+            let mut message =
+                Message::call(HISTORY_NAME, HISTORY_PATH, HISTORY_INTERFACE, member, body);
             message.flags = 1;
             bus.send(message)?;
         }

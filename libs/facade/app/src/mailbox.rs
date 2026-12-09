@@ -48,6 +48,20 @@ impl<'a, M: 'static> Runtime<'a, M> {
         })
     }
 
+    /// Runs `update` on the loop whenever system fallback fonts finish loading for any
+    /// `Text` in the process, so glyphs the configured font lacks stop drawing as its
+    /// missing glyph. `update` marks the app's text-bearing surfaces dirty.
+    #[cfg(feature = "ui")]
+    pub fn on_fonts_ready(
+        &mut self,
+        mut update: impl FnMut(&mut M) + 'a,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mailbox = self.model_mailbox(move |model, ()| update(model))?;
+
+        stilra_ui::text::add_default_fonts_ready(move || drop(mailbox.send(())));
+        Ok(())
+    }
+
     pub fn mailbox<T: Send + 'a>(
         &mut self,
         mut receive: impl FnMut(&mut M, T) -> Result<(), Box<dyn std::error::Error>> + 'a,

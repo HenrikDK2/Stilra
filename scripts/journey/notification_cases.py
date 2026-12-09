@@ -19,7 +19,8 @@ from visuals import config_edit, deadline, first_map, wm_event
 
 NAME = "org.freedesktop.Notifications"
 PUBLIC = DBusAddress("/org/freedesktop/Notifications", NAME, NAME)
-HISTORY = DBusAddress("/org/stilra/Notifications", NAME, "org.stilra.Notifications")
+HISTORY_NAME = "org.stilra.Notifications"
+HISTORY = DBusAddress("/org/stilra/Notifications", HISTORY_NAME, HISTORY_NAME)
 TOAST = (1630, 20, 220, 100)
 LAYER = rb'namespace="notifications"'
 

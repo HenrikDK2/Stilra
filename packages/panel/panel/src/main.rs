@@ -80,6 +80,11 @@ fn run() -> Result<()> {
     let dock_launches = State::watch_dock_launches(&mut runtime)?;
     let resource_view = resources::Resources::watch(&mut runtime)?;
     let mut state = State::new(&globals, &handle, dock_launches)?;
+    runtime.on_fonts_ready(|state: &mut State| {
+        for (_, screen) in state.screens.iter_mut() {
+            screen.fonts_changed();
+        }
+    })?;
 
     state.setup_reply_field(&mut runtime, &content.borrow().config)?;
     state.setup_dock_drop(&mut runtime, &globals)?;

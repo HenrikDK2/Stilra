@@ -60,6 +60,7 @@ pub(super) fn window(
     let mut settings = Settings::load(config);
     shared.preferences().apply(&mut settings);
     let (mut runtime, globals) = Runtime::<App>::connect_profiled(App::sample_memory)?;
+    runtime.on_fonts_ready(App::invalidate)?;
     let queue = runtime.queue();
     let seat = Seat::<window::Role>::builder()
         .pointer()

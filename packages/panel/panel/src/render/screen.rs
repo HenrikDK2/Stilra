@@ -308,6 +308,17 @@ impl Screen {
         }
     }
 
+    /// Fallback fonts arrived: repaint all text.
+    pub fn fonts_changed(&mut self) {
+        if let Some(popup) = &mut self.popup {
+            popup.dirty = true;
+        }
+
+        if self.rail.is_some() {
+            self.dirty[0] = true;
+        }
+    }
+
     pub fn reload(&mut self, next: &Config, old: &Config) {
         if let Some(popup) = &mut self.popup {
             popup.dirty |= next.theme != old.theme

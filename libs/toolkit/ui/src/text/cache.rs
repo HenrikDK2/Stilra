@@ -62,6 +62,11 @@ impl<P: Copy + Eq + Hash, V> Lru<P, V> {
         &self.buckets[&params][text].value
     }
 
+    pub(crate) fn clear(&mut self) {
+        self.buckets.clear();
+        self.len = 0;
+    }
+
     fn evict(&mut self) {
         let oldest = self
             .buckets

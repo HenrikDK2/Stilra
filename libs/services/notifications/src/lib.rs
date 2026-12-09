@@ -18,6 +18,9 @@ use std::ops::Range;
 
 use stilra_dbus::{Type, Value};
 
+/// Private bus name for the history control interface: sandboxed apps hold talk access to the
+/// public notification name only, so history is never served there.
+const HISTORY_NAME: &str = "org.stilra.Notifications";
 const HISTORY_INTERFACE: &str = "org.stilra.Notifications";
 const HISTORY_PATH: &str = "/org/stilra/Notifications";
 

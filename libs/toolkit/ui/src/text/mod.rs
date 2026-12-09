@@ -4,12 +4,14 @@
 mod cache;
 mod fit;
 mod label;
+mod prewarm;
 mod shaper;
 
 use crate::{Look, Rect, Rgba};
 use cache::Lru;
 use fit::{fit_label, fit_middle, line_end};
 pub use label::Label;
+pub use prewarm::add_default_fonts_ready;
 use shaper::Shaper;
 use stilra_raster::Canvas;
 use stilra_scale::Scale;
@@ -145,6 +147,30 @@ impl Text {
         self
     }
 
+    /// Whether system fallback faces are still loading in the background. Glyphs the
+    /// configured font lacks draw as its missing glyph until then; repaint once this
+    /// turns false to show them.
+    pub fn fonts_pending(&self) -> bool {
+        self.shaper.fonts_pending()
+    }
+
+    /// Registers `wake`, called from a worker thread when fallback faces for glyphs the
+    /// configured font lacks are ready. Have it wake the host's event loop and repaint
+    /// whatever shows text; cached labels refresh on that paint.
+    pub fn set_fonts_ready(&mut self, wake: impl Fn() + Send + Sync + 'static) {
+        self.shaper.set_fonts_ready(wake);
+    }
+
+    /// Drops cached labels shaped before fallback faces arrived.
+    fn sync_fonts(&mut self) {
+        if self.shaper.fonts_changed() {
+            self.labels.clear();
+            self.fitted.clear();
+            self.ends.clear();
+            self.wraps.clear();
+        }
+    }
+
     /// `text` at `style` and `scale`, shrunk to fit `height` logical pixels.
     pub fn label(
         &mut self,
@@ -153,6 +179,8 @@ impl Text {
         height: i32,
         scale: impl Into<Scale>,
     ) -> Option<&Label> {
+        self.sync_fonts();
+
         let scale = scale.into();
         let style = style.into().at(height, scale);
         let shaper = &mut self.shaper;
@@ -181,6 +209,8 @@ impl Text {
         width: i32,
         scale: Scale,
     ) -> Option<Label> {
+        self.sync_fonts();
+
         fit_label(
             &mut self.shaper,
             &mut self.ends,
@@ -220,6 +250,8 @@ impl Text {
         scale: Scale,
         middle: bool,
     ) -> Option<&Label> {
+        self.sync_fonts();
+
         let style = style.at(rect.height, scale);
         let limit = scale.physical(rect.width);
         let Self {
@@ -249,6 +281,8 @@ impl Text {
         rect: Rect,
         scale: impl Into<Scale>,
     ) -> usize {
+        self.sync_fonts();
+
         let scale = scale.into();
         let style = style.into().at(rect.height, scale);
 
@@ -269,6 +303,8 @@ impl Text {
 
     /// At most `max_lines` lines of `width` buffer pixels; the last is ellipsized.
     pub fn wrap(&mut self, text: &str, style: Style, width: i32, max_lines: usize) -> &[String] {
+        self.sync_fonts();
+
         let shaper = &mut self.shaper;
 
         self.wraps

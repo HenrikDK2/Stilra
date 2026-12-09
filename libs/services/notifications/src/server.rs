@@ -1,9 +1,10 @@
 use crate::notifications::{CloseReason, NAME, NO_REPLY_EXPECTED_FLAG, Notifications, PATH};
-use crate::{Change, HISTORY_INTERFACE, HISTORY_PATH};
+use crate::{Change, HISTORY_INTERFACE, HISTORY_NAME, HISTORY_PATH};
 use std::io;
 use std::time::Instant;
 use stilra_dbus::{
-    Connection, Kind, Message, NameWatch, OwnedName, Ownership, REPLACE_EXISTING, Value, own_name,
+    Connection, DO_NOT_QUEUE, Kind, Message, NameWatch, OwnedName, Ownership, REPLACE_EXISTING,
+    Value, own_name,
 };
 
 /// How the server stands with the notification bus name; see [`Server::claim_event`].
@@ -23,6 +24,8 @@ pub enum Claim {
 /// One session's notification server, driven by its owner's D-Bus readiness loop.
 pub struct Server {
     name: OwnedName,
+    /// Private history name, taken with the public one; sandboxes cannot reach it.
+    history_name: Option<OwnedName>,
     history: Notifications,
     /// Follows the current owner while the request waits in the queue.
     watch: Option<NameWatch>,
@@ -37,6 +40,7 @@ impl Server {
     pub fn attach(bus: &mut Connection) -> io::Result<Self> {
         Ok(Self {
             name: own_name(bus, NAME, REPLACE_EXISTING)?,
+            history_name: None,
             history: Notifications::default(),
             watch: None,
             probe: None,
@@ -55,12 +59,34 @@ impl Server {
             None => None,
         };
 
-        match self.name.handle(message) {
+        // Serving starts once the private history name is ours too: without it nothing
+        // could read or act on the history.
+        match self
+            .history_name
+            .as_mut()
+            .and_then(|history_name| history_name.handle(message))
+        {
             Some(Ownership::Acquired) => {
                 self.history.available = true;
+                self.claim = Some(Claim::Serving);
+            }
+            Some(Ownership::Denied | Ownership::Lost) => {
+                stilra_log::warn!(
+                    "notifications",
+                    name = HISTORY_NAME,
+                    "history name unavailable"
+                );
+                self.history.available = false;
+                self.claim = Some(Claim::Lost);
+            }
+            None => {}
+        }
+
+        match self.name.handle(message) {
+            Some(Ownership::Acquired) => {
+                self.history_name = Some(own_name(bus, HISTORY_NAME, DO_NOT_QUEUE)?);
                 self.watch = None;
                 self.probe = None;
-                self.claim = Some(Claim::Serving);
             }
             Some(Ownership::Denied) if self.name.queued() => {
                 self.watch = Some(NameWatch::name(bus, NAME)?);
@@ -69,9 +95,9 @@ impl Server {
             None => {}
         }
 
-        if let Some(owner) = change.and_then(|change| change.owner) {
+        if change.and_then(|change| change.owner).is_some() {
             self.probe = Some(bus.send(Message::call(
-                &owner,
+                HISTORY_NAME,
                 HISTORY_PATH,
                 HISTORY_INTERFACE,
                 "Snapshot",
@@ -221,7 +247,17 @@ impl Server {
 
         let responses = match (message.path.as_deref(), message.interface.as_deref()) {
             (Some(PATH), None | Some(NAME)) => self.history.handle(message, &mut changes),
-            (Some(HISTORY_PATH), Some(HISTORY_INTERFACE)) => self.control(message, &mut changes),
+            (Some(HISTORY_PATH), Some(HISTORY_INTERFACE)) => {
+                if message.destination.as_deref() == Some(HISTORY_NAME) {
+                    self.control(message, &mut changes)
+                } else {
+                    // Sent to the public name or our unique name, which a sandbox may reach.
+                    vec![message.error(
+                        "org.freedesktop.DBus.Error.AccessDenied",
+                        "History is served on the private name only",
+                    )]
+                }
+            }
             _ => return Ok(changes),
         };
 

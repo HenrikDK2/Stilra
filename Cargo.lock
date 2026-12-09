@@ -460,6 +460,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-icons",
  "stilra-image",
+ "stilra-log",
  "stilra-os",
  "stilra-sys",
 ]

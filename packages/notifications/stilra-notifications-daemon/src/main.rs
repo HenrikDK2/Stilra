@@ -47,6 +47,7 @@ fn run() -> Result<()> {
     let (mut runtime, globals) = Runtime::connect()?;
     let queue = runtime.queue();
     let mut state = State::new(&globals, &queue)?;
+    runtime.on_fonts_ready(|state: &mut State| state.changed = true)?;
     runtime.roundtrip(&mut state)?;
     runtime.on_readable(&signals.termination, |_, _| Ok(false))?;
     let handle = runtime.attach(service, |state: &mut State, ()| {
