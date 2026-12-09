@@ -38,7 +38,9 @@ def refusal(revision):
     if re.fullmatch(r"[0-9a-f]{4,39}", revision):
         full = git("rev-parse", "--verify", "-q", f"{revision}^{{commit}}")
 
-        return f"short SHA {revision} is refused by the clone; pass the full SHA {full or '(unknown)'}"
+        full = full or "(unknown)"
+
+        return f"short SHA {revision} is refused by the clone; pass the full SHA {full}"
 
     if not git("ls-remote", "--exit-code", "origin", revision):
         return f"{revision} does not exist on origin"
