@@ -49,7 +49,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - D1/M1 merged, shots (9b1774c shots/d1, 7c7ab5e shots/m1) sent to owner, archived.
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
-- S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
+- S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (pushed, tests stripped; asked: restore hostile-input edge tests EDID/X11/overflow, do WM-16; then merge before H2)
+- W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check)
 - C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
 - Owner 00:3x asked `files <dir>`: already supported (main.rs arg, forwards to running instance via ShowFolders). No work.
 - P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
