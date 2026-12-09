@@ -51,6 +51,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:46 SV session_018eWcZAcwNTHSYqFBF9Go7C (read-only): verifies owner-pasted warm setup script from fresh container -> 'SV <verdict>'; also read its context_usage as AR ctx probe (vs 65.5K). If cold, start a 2nd fresh session (first one may build the snapshot).
 - MG MERGED c895ebba (Fix merge docstring line length); gate ok
 - 23:52 MG merged c895ebb (scratch-worktree gate + batch). Sent: UD 'P3R landed' -> 'UD wiring <sha>' (needs reviewer); P3R round 2 (DL, commit_fast.rs:53 vclock panic, 4b/F10) -> 'P3R2 <item> <sha>'; JS: JS2B, JS3, H6.
+- 23:55 archived: DP NT FS HT LK FC2 BD BC MG AR. HT and FC2 sessions showed unpushed_work=true at archive (merged tips 97ea370 / 672a183; content of the unpushed remainder unknown). Live: OC2 (no branch pushed yet), TR, JS, P3R, UD, SV.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
