@@ -115,9 +115,15 @@ impl Card {
     /// Full height of the card for `options`.
     pub fn height(options: &Options) -> i32 {
         let card = Self::new(Rect::default(), options, false);
-        let list: i32 = (card.first..card.end)
-            .map(|index| row_height(options, index))
-            .sum();
+
+        // An overflowing list keeps one height while it scrolls.
+        let list: i32 = if card.end - card.first < options.rows.len() {
+            rows::list_limit(options)
+        } else {
+            (card.first..card.end)
+                .map(|index| row_height(options, index))
+                .sum()
+        };
         let entry = if card.entry { ENTRY } else { 0 };
         let list = if options.rows.is_empty() { EMPTY } else { list };
 

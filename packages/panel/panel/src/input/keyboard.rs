@@ -98,6 +98,7 @@ pub fn press(screen: &mut crate::Screen, event: KeyEvent, serial: u32) {
         }
 
         if matches!(key, KEY_UP | KEY_DOWN | KEY_TAB) {
+            screen.options.scroll = None;
             screen.options.focus = CardFocus::Row;
             screen.damage_detail();
             return;

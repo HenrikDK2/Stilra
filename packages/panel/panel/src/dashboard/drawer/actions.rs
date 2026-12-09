@@ -233,15 +233,13 @@ impl crate::Screen {
     pub fn scroll_card(&mut self, position: (f64, f64), direction: i8) -> bool {
         let (x, y) = (position.0 as i32, position.1 as i32);
 
-        if !self
-            .drawer_card()
-            .is_some_and(|card| card.rect.contains(x, y))
-        {
+        let Some(card) = self.drawer_card().filter(|card| card.rect.contains(x, y)) else {
             return false;
-        }
+        };
 
+        // The wheel moves the list from the first stroke; the selection stays put.
         if self.options.reply.is_none() {
-            self.options.selected = self.options.step(self.options.selected, direction < 0);
+            self.options.scroll = Some(card.scrolled(&self.options, direction < 0));
             self.damage_detail();
         }
 

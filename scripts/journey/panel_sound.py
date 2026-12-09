@@ -170,3 +170,12 @@ def sound_controls(desktop):
             lambda frame: frame.crop(*outputs).max_difference(scrolled) > 40,
             trigger=lambda: desktop.pointer("move 186 812", "scroll up"),
         )
+
+    desktop.step("scroll the list to the top, then one stroke down moves it at once")
+    desktop.pointer("move 186 812", *["scroll up"] * 8)
+    time.sleep(0.4)
+    top = desktop.until_frame(lambda _: True).crop(*outputs)
+
+    with deadline("the first wheel stroke at the top did not move the list"):
+        desktop.pointer("move 186 812", "scroll down")
+        desktop.until_frame(lambda frame: frame.crop(*outputs).max_difference(top) > 40)

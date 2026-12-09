@@ -172,17 +172,33 @@ impl Card {
     }
 }
 
-/// First and end index of the rows that fit the list, keeping the selection visible.
-pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
-    let rows = &options.rows;
-
-    let limit = if options.control == Some(Control::Volume) && !options.applications() {
+/// Tallest list part of the card shown for `options`.
+pub(super) fn list_limit(options: &Options) -> i32 {
+    if options.control == Some(Control::Volume) && !options.applications() {
         DEVICES_LIST_MAX
     } else if options.control == Some(Control::Notifications) {
         NOTICES_MAX
     } else {
         LIST_MAX
-    };
+    }
+}
+
+impl Card {
+    /// First row after one wheel step down (`down`) or up from the shown window.
+    pub fn scrolled(&self, options: &Options, down: bool) -> usize {
+        if down {
+            (self.first + 1).min(options.rows.len().saturating_sub(1))
+        } else {
+            self.first.saturating_sub(1)
+        }
+    }
+}
+
+/// First and end index of the rows that fit the list: from the wheel position, else
+/// keeping the selection visible.
+pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
+    let rows = &options.rows;
+    let limit = list_limit(options);
     let extra = |index: usize| {
         if entry && index == options.selected {
             ENTRY
@@ -200,8 +216,15 @@ pub(super) fn window(options: &Options, entry: bool) -> (usize, usize) {
     let selected = options.selected.min(rows.len().saturating_sub(1));
     let mut first = 0;
 
-    while first < selected && span(first, selected + 1) > limit {
-        first += 1;
+    if let Some(scroll) = options.scroll {
+        // The wheel moved the list itself; the last rows end it.
+        while first < scroll && span(first, rows.len()) > limit {
+            first += 1;
+        }
+    } else {
+        while first < selected && span(first, selected + 1) > limit {
+            first += 1;
+        }
     }
 
     if first > 0 && rows.get(first).is_some_and(trust) {

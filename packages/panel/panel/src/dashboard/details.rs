@@ -1,5 +1,7 @@
 #[path = "details/notices.rs"]
 pub mod notices;
+#[path = "details/pairing.rs"]
+mod pairing;
 #[path = "details/rows.rs"]
 mod rows;
 #[path = "details/slide.rs"]
@@ -139,6 +141,8 @@ pub struct Options {
     next_audio: Option<AudioPage>,
     /// Rows that changed place and still glide to it.
     pub slide: slide::Slide,
+    /// First row shown after wheel scrolling; `None` follows the selection.
+    pub scroll: Option<usize>,
 }
 
 impl Options {
@@ -182,6 +186,7 @@ impl Screen {
                 AudioPage::Devices
             });
             self.options.selected = 0;
+            self.options.scroll = None;
             self.damage_detail();
         }
     }
@@ -203,6 +208,7 @@ impl Screen {
 
         if switched {
             self.options.reply = None;
+            self.options.scroll = None;
             self.options.focus = CardFocus::None;
             self.options.audio = AudioPage::Devices;
             self.options.audio_device_height = 0;
@@ -267,40 +273,6 @@ impl Screen {
         self.damage_detail();
     }
 
-    fn refresh_pairing(&mut self, services: &Services, rows: &[Row]) -> Option<usize> {
-        let wanted = services
-            .system
-            .pairing_prompt()
-            .and_then(|(path, serial, kind)| {
-                let index = rows.iter().position(|row| {
-                    matches!(&row.action,
-                Some(Action::Bluetooth(device, DeviceAction::Pair)) if device == path)
-                })?;
-
-                Some((index, Prompt::Bluetooth(serial, kind)))
-            });
-
-        if let Some((index, prompt)) = wanted {
-            if self
-                .options
-                .reply
-                .as_ref()
-                .is_none_or(|(current, _)| *current != prompt)
-            {
-                self.options.reply =
-                    Some((prompt, stilra_app::text_field::Credential::field(4096)));
-                self.damage_detail();
-            }
-
-            return Some(index);
-        } else if matches!(self.options.reply, Some((Prompt::Bluetooth(..), _))) {
-            self.options.reply = None;
-            self.damage_detail();
-        }
-
-        None
-    }
-
     pub fn damage_detail(&mut self) {
         if self.drawer.is_some()
             && let Some(rail) = &self.rail
@@ -344,36 +316,6 @@ impl Screen {
             action => self.commands.push(crate::drawer::Command::Choose(action)),
         }
 
-        self.damage_detail();
-    }
-
-    pub fn answer_pairing(&mut self, accept: bool) {
-        let Some((Prompt::Bluetooth(serial, kind), text)) = &self.options.reply else {
-            return;
-        };
-
-        let text = text.value();
-
-        if accept
-            && match kind {
-                PairingPrompt::Confirm(_) => false,
-                PairingPrompt::DisplayPasskey(_) => true,
-                PairingPrompt::Pin => text.is_empty() || text.len() > 16 || !text.is_ascii(),
-                PairingPrompt::Passkey => {
-                    text.is_empty()
-                        || text.len() > 6
-                        || !text.bytes().all(|byte| byte.is_ascii_digit())
-                }
-            }
-        {
-            return;
-        }
-
-        self.commands.push(crate::drawer::Command::Pairing(
-            *serial,
-            accept.then(|| text.to_owned()),
-        ));
-        self.options.reply = None;
         self.damage_detail();
     }
 }
