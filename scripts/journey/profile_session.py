@@ -42,6 +42,7 @@ def verify(desktop):
         status = json.loads(
             archive.read(next(n for n in names if n.endswith("/session.recording.json")))
         )
+        data = json.loads(archive.read(next(n for n in names if n.endswith("/report.json"))))
 
     assert rows and any(name.endswith(".seg") for name in names), names[:20]
     assert status["enabled"] and status["segments"] >= len(rows) > 0, status
@@ -49,4 +50,10 @@ def verify(desktop):
     # holds more than the window around the save.
     assert min(row["first_ns"] for row in rows) < began, (rows[0], began)
     assert not status["pruned_segments"], status
+    # The report analyses the whole recorded span (minus anything pruned), not the dump window.
+    span = data["session_span"]
+    recorded = (max(row["last_ns"] for row in rows) - min(row["first_ns"] for row in rows)) / 1e9
+    assert span and span["span_s"] >= recorded, (span, recorded)
+    assert data["idle_budget"]["duration_s"] >= recorded, data["idle_budget"]["duration_s"]
+    assert span["segments_read"] + span["segments_in_trace"] >= len(rows), span
     assert any(name.endswith("/wm.trace.json") for name in names), names[:20]

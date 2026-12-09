@@ -31,7 +31,7 @@ from .compare import frame_metrics
 from .evidence import coverage, exit_evidence, sidecars
 from .frame_evidence import FRAME_ANALYZER
 from .perf import hot_functions
-from . import phases
+from . import phases, session_segments
 from .resources import summarize_resources, write_service_evidence
 from .stacks import ANALYZER as STACK_ANALYZER
 from .trace import merge
@@ -72,6 +72,7 @@ def markdown(data):
         "",
         f"{capture['duration_ns'] / 1e9:.2f} s · collector "
         f"{capture['collector_cpu_percent']:.3f}% of one CPU during sampling",
+        *([span["line"], *span["lines"]] if (span := data.get("session_span")) else []),
         "",
         *glance.markdown(data["diagnosis"]),
         *idle_budget.markdown(data.get("idle_budget")),
@@ -180,19 +181,52 @@ def markdown(data):
 
 def report(directory, *, runtime=None):
     """Create viewable artifacts from an existing recording. Return the report data."""
+    directory = Path(directory)
+
+    if directory.is_file():  # a profile zip: unpack beside it, report the capture inside
+        directory = session_segments.unpack(directory)
+
     samples = jsonl(directory / "samples.jsonl")
     frames = jsonl(directory / "frames.jsonl")
     capture = json.loads((directory / "capture.json").read_text())
+    recording = session_segments.Recording(directory) if capture.get("mode") == "rolling" else None
+
+    if recording and recording.first_ns and recording.last_ns:
+        # `profile-dump` saves from cutoff 0: the capture is the whole session, not "since boot".
+        end = capture.get("start_mono_ns", 0) + capture["duration_ns"]
+        capture["start_mono_ns"] = recording.first_ns
+        capture["duration_ns"] = max(end, recording.last_ns) - recording.first_ns
+    else:
+        recording = None
+
     session_file = directory / "session.json"
     session = json.loads(session_file.read_text()) if session_file.exists() else {}
     ticks = capture["clock_ticks"]
     kinds = {kind for names, _ in ANALYZERS for kind in names}
     dropped, overwritten, applied, events, producers = atomic(
-        directory, "trace.json", lambda path: merge(directory, samples, ticks, path, capture, kinds)
+        directory,
+        "trace.json",
+        lambda path: merge(directory, samples, ticks, path, capture, kinds, recording),
     )
     producer = producers.get("wm.trace.json", {})
     capture["process_start_ticks"] = producer.get("process_start_ticks")
     sources = coverage(capture, producers, dropped, overwritten, samples, directory)
+    span = None
+
+    if recording:
+        # Frame rows come from the dump's snapshot (newest samples): say so rather than imply
+        # they cover the whole session.
+        newest = min((frame["frame_ns"] for frame in frames), default=None)
+        span = recording.summary(newest, capture["start_mono_ns"] + capture["duration_ns"])
+
+        if sources["frames"]["status"] == "complete" and (
+            newest is None or newest > recording.first_ns
+        ):
+            sources["frames"] = {
+                **sources["frames"],
+                "status": "partial",
+                "reason": "frames.jsonl covers only the newest part of the session",
+            }
 
     if runtime is not None:
         atomic(
@@ -216,6 +250,7 @@ def report(directory, *, runtime=None):
     repaint.evidence(repaint_events, frames)
     data = {
         "version": 1,
+        "session_span": span,
         "session": {
             "wayland_display": capture["wayland_display"],
             "os_release": capture["os_release"],

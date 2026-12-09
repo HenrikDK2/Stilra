@@ -90,7 +90,26 @@ def thread_counters(samples):
                 yield activity
 
 
-def exports(paths, dropped, overwritten, applied, attribution, producers, capture, analyzer_kinds):
+def first_ns(events):
+    return min((round(event["ts"] * 1000) for event in events if "ts" in event), default=None)
+
+
+def older(recording, data):
+    """Session events from before the dump's own trace, streamed segment by segment."""
+    stamp = first_ns(data["traceEvents"])
+    pid = data.get("processId")
+
+    if not recording or stamp is None or pid is None:
+        return iter(())
+
+    recording.count_trace(data["traceEvents"])
+
+    return recording.events(pid, stamp)
+
+
+def exports(
+    paths, dropped, overwritten, applied, attribution, producers, capture, analyzer_kinds, recording
+):
     for path in paths:
         data = json.loads(path.read_text())
         provenance = data.get("profile", {})
@@ -110,7 +129,16 @@ def exports(paths, dropped, overwritten, applied, attribution, producers, captur
         compositor = path.name == "wm.trace.json"
         gpu_lane = None
 
-        for event in data["traceEvents"]:
+        history = older(recording, data) if compositor else iter(())
+
+        if compositor and recording and recording.first_ns is not None:
+            begin = provenance.get("start_ns")
+            producers[path.name]["profile"] = {
+                **provenance,
+                "start_ns": min(begin, recording.first_ns) if begin else recording.first_ns,
+            }
+
+        for event in chain(history, data["traceEvents"]):
             if compositor and event.get("name") in analyzer_kinds:
                 attribution["analyzer_events"][event["name"]].append(event)
 
@@ -171,7 +199,7 @@ def exports(paths, dropped, overwritten, applied, attribution, producers, captur
             yield event
 
 
-def merge(directory, samples, ticks, target, capture, analyzer_kinds):
+def merge(directory, samples, ticks, target, capture, analyzer_kinds, recording=None):
     paths = sorted(directory.glob("*.trace.json"))
     dropped = {}
     overwritten = {}
@@ -181,7 +209,15 @@ def merge(directory, samples, ticks, target, capture, analyzer_kinds):
     producers = {}
     events = chain(
         exports(
-            paths, dropped, overwritten, applied, attribution, producers, capture, analyzer_kinds
+            paths,
+            dropped,
+            overwritten,
+            applied,
+            attribution,
+            producers,
+            capture,
+            analyzer_kinds,
+            recording,
         ),
         commit_flows(attribution),
         counters(samples, ticks),
