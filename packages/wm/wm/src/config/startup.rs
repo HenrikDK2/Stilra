@@ -96,6 +96,27 @@ pub(crate) struct Companions {
 }
 
 impl Companions {
+    /// Starts the companions from `config`, before the renderer opens: they load fonts and
+    /// config meanwhile, and the socket queues their connections.
+    pub(crate) fn start(
+        config: &mut Config,
+        state: &mut State,
+        terminal: String,
+        launcher: String,
+        path: Option<&Path>,
+    ) {
+        let companions = Self {
+            wallpaper: config.wallpaper.take(),
+            wallpaper_off: config.wallpaper_off,
+            panel: config.panel,
+            notifications: config.notifications,
+        };
+
+        state.notice.configure(terminal, launcher, path);
+        companions.configure(state, path);
+        crate::diagnostics::phase("companions-spawned");
+    }
+
     pub(crate) fn configure(self, state: &mut State, path: Option<&Path>) {
         if !state.greeter {
             state.configure_wallpaper(self.wallpaper, self.wallpaper_off, path);
@@ -110,7 +131,7 @@ impl State {
         &mut self,
         config: Config,
         keyboard: Option<PreparedLayouts>,
-    ) -> io::Result<Companions> {
+    ) -> io::Result<()> {
         self.apply_policies(config.disable_tearing, config.click_to_focus, config.idle);
         self.profile_capture.configure(config.profile_auto_dump);
         self.profile_capture
@@ -134,13 +155,6 @@ impl State {
             config.workspace_swipe.unwrap_or(true),
             config.swipe_actions,
         );
-        self.configure_keyboard_layouts(keyboard)?;
-
-        Ok(Companions {
-            wallpaper: config.wallpaper,
-            wallpaper_off: config.wallpaper_off,
-            panel: config.panel,
-            notifications: config.notifications,
-        })
+        self.configure_keyboard_layouts(keyboard)
     }
 }

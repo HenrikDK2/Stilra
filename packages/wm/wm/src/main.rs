@@ -139,6 +139,8 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     s.greeter = restricted;
     s.presentation_clock = backend != "headless";
     s.start_outputs(&handle, refresh_mhz, outputs, &config, &backend);
+    // Companions load fonts and config while the renderer opens; the socket queues them.
+    config::startup::Companions::start(&mut config, &mut s, term, launch, config_path.as_deref());
     let canvas = (s.w, s.h);
     renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
     s.backdrop.set_prewarm(s.gpu_recovery.is_none());
@@ -151,13 +153,11 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, outputs);
-    let companions = s.apply_startup_config(config, keyboard)?;
+    s.apply_startup_config(config, keyboard)?;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
     let poll = s.dma_poll.clone();
     let mut profile = profile::Control::new(runtime.as_ref(), name, &s, restricted, &backend)?;
-    s.notice.configure(term, launch, config_path.as_deref());
-    companions.configure(&mut s, config_path.as_deref());
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
     let mut reload = config::Reload::for_watch(watch, &poll)?;
     let control = ctl::Endpoint::open(&runtime, name, restricted, &poll);
@@ -165,6 +165,8 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
     session::start_x11(&mut xserver, xmode, &poll, &s, &mut handle)?;
+
+    session::serve_early(&mut d, &mut s, &mut handle, socket.as_ref())?;
 
     let independent_clocks =
         backend == "headless" && (outputs > 1 || s.outputs[0].refresh_mhz != refresh_mhz);
@@ -181,6 +183,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
         None
     };
+    diagnostics::phase("initial-frame");
     diagnostics::outputs(&s);
     let mut starts = autostart::Autostart::new(&poll, scale)?;
     let mut greeter = session::greeter::Greeter::launch(

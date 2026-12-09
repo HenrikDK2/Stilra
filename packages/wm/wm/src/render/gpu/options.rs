@@ -94,6 +94,7 @@ impl Selection {
             loader = device.loader(),
             "Vulkan device selected"
         );
+        crate::diagnostics::phase("vk-device");
         let graphics = if std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1")
             && stilra_trace::profile::enabled()
         {
@@ -103,8 +104,10 @@ impl Selection {
         } else {
             QuadPipelines::new(device)?
         };
+        crate::diagnostics::phase("vk-pipelines");
         let graphics = Rc::new(graphics);
         let canvas = Canvas::new(graphics, size.0 as u32, size.1 as u32)?;
+        crate::diagnostics::phase("vk-canvas");
 
         let mut renderer = Renderer::new(canvas);
 

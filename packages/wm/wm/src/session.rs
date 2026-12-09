@@ -176,3 +176,25 @@ pub(crate) fn boot_portal(
     // The portal connects before any public client is accepted.
     state.programs.boot_portal(poll, display, config)
 }
+
+/// Accepts the clients already waiting on the socket and answers their first requests.
+///
+/// Runs after the portal and every global exist (the portal connects before any public
+/// client) and before the first frame, so a modeset or compose does not delay clients.
+pub(crate) fn serve_early(
+    display: &mut Display<State>,
+    state: &mut State,
+    handle: &mut DisplayHandle,
+    socket: Option<&ListeningSocket>,
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(socket) = socket {
+        socket::accept_clients(socket, state, handle)?;
+    }
+
+    display.dispatch_clients(state)?;
+    state.cleanup();
+    State::flush_wayland(display)?;
+    crate::diagnostics::phase("served-early");
+
+    Ok(())
+}

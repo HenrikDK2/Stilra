@@ -3,8 +3,10 @@ use wayland_server::backend::{ClientId, DisconnectReason};
 
 mod frames;
 mod mapping;
+mod phase;
 pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
+pub(crate) use phase::phase;
 
 pub(crate) fn session(name: &str, backend: &str) {
     stilra_log::info!(

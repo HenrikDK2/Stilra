@@ -142,6 +142,7 @@ impl Selection {
             delay_ns: u64::from(retry.seconds) * 1_000_000_000 / u64::from(scale),
             timer: None,
         });
+        crate::diagnostics::phase("renderer-open");
 
         Ok(())
     }
