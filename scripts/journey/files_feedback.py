@@ -368,7 +368,8 @@ def dropdown_edges_match(frame, origin):
 
         return min(pixels), max(pixels)
 
-    field = edges(265, bytes.fromhex("2d2f34"))
+    # An open dropdown tints its field with the hover colour.
+    field = edges(265, bytes.fromhex("404246"))
     popup = edges(346, bytes.fromhex("212328"))
     assert all(abs(a - b) <= 1 for a, b in zip(field, popup, strict=True)), (field, popup)
 

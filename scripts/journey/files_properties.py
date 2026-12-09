@@ -23,6 +23,7 @@ from visuals import FIELD_FOCUS as FOCUS, deadline, field_caret
 
 SELECTION = bytes.fromhex("382d1d")
 ACCENT = bytes.fromhex("f5a524")
+FIELD = bytes.fromhex("404246")
 
 
 def inspect_properties(desktop, root, image, listed, trace, open_row):
@@ -101,7 +102,12 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
 
             if popup is not None:
                 search = shot.crop(left + round(335 * 1.15), top + round(253 * 1.15), 200, 8)
-                return (FOCUS * 50 in search.data) == popup
+
+                if (FOCUS * 50 in search.data) != popup:
+                    return False
+
+                # The field eases to its open colour; the edge check needs the settled one.
+                return not popup or FIELD * 50 in shot.crop(left + 320, top + 265, 300, 1).data
 
             return True
 
