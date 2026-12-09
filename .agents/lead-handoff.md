@@ -49,7 +49,7 @@ Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
 - I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
 - I0b MERGED 9f (squash of ec4aef1): profiler banners removed, notifications only; lint + profile-gpu/idle/key pass at merge; archived.
 - C5 MERGED 94cb62a, archived (gate: lint+tests ok; journey failures load/base only: osd-power, terminal, hdr-sdr-match, wallpaper-default).
-- C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`. Added (owner 09:4x): smooth per-frame timeout indicator.
+- C7 MERGED (timer wakes/toast 21->1, bar per frame, damage = bar; ~1 % core while counting accepted by lead; checks lint + notifications, notification-timer, notification-expiry, profile-idle running 11:0xZ; archived). Profiler follow-ups: no surface->client tag in commit-copy trace; `stilra-profile stop` toast lands in next capture; set(0) disarm counted as zero-delay arm. H2 checks: lint + hdr-identity/parity/sdr-match/switch/cursor pass; lock base failure; polkit-teardown flake hit hdr-cursor once.
 - OWNER 10:5x: X11 GL apps print "MESA-EGL DRI3 error: Could not get DRI3 device" -> XD `session_018eWcZADMn7VfFDSZz2FcMa` `worker/xd-xwayland-dri3` (Sonnet, base eddba8f; hypothesis: xwayland.rs launches with -shm = no glamor).
 Sonnet, base 3f14022 (owner 09:4x bugs):
 - XR MERGED 5bfe438 (themed X root cursor). FA MERGED 3582f20 (lead reviewed archive-tool runner: read-only fd, capped output, 20 s kill; real Bloodborne AppImage unverified; type 1 ISO unsupported). Checks: lint + xwayland-cursor, files-appimage-icons, files-viewer running 10:25Z (.target/logs/lead-*.log). Sessions archived.
