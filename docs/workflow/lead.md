@@ -26,7 +26,7 @@ acceptance: [<observable assertions, failure cases, numbers to report>]
 gates: [<exact commands>]
 coordination: <running workers whose paths are off-limits>
 ```
-Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead transcript copies. Acceptance asks for journey flows and shots, never synthetic unit tests ([test rule](verification.md#interactions-and-regressions)).
+Optional keys and brief rules: [briefs](briefs.md). No lead transcript copies. Acceptance asks for journey flows and shots, never synthetic unit tests ([test rule](verification.md#interactions-and-regressions)).
 
 ## Watchdog
 - While any worker runs, check every 10 minutes with a one-line `send_later` ("Watchdog: follow lead.md#watchdog with .agents/lead-handoff.md"); session IDs live in the handoff.
