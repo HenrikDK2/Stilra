@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from hdr_sdr_match import PRIMARIES, edid, quantize
+from hdr_sdr_match import PRIMARIES, edid, quantize, sdr_match
 from visuals import config_edit
 
 REPO = Path(__file__).resolve().parents[2]
@@ -118,3 +118,9 @@ def hdr_report(desktop):
             zips(desktop, text)
     finally:
         (config / "fixture.edid").unlink(missing_ok=True)
+
+
+def sdr_match_case(desktop):
+    """The `hdr-sdr-match` case: SDR parity, then the report of the same fixture."""
+    sdr_match(desktop)
+    hdr_report(desktop)

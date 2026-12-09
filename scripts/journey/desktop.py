@@ -21,7 +21,6 @@ import config_reload
 import hdr_cases, hdr_parity, hdr_cursor
 import xwayland_cursor
 import hdr_report
-import hdr_sdr_match
 import visuals
 import wallpaper_default as wallpaper_default_cases
 import windows as window_cases
@@ -369,8 +368,7 @@ def hdr_cursor_case(desktop):
 
 
 def hdr_sdr_match_case(desktop):
-    hdr_sdr_match.sdr_match(desktop)
-    hdr_report.hdr_report(desktop)
+    hdr_report.sdr_match_case(desktop)
 
 
 def windows(desktop):
