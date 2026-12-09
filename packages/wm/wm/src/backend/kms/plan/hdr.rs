@@ -1,119 +1,9 @@
-use stilra_display::{Capabilities, Overrides, WhiteSource};
+mod select;
+
+pub use select::HdrPlan;
+
+use stilra_display::{Capabilities, Overrides};
 use stilra_sys::drm::{self, Properties};
-
-pub struct HdrPlan {
-    pub peak: Option<f64>,
-    pub min: Option<f64>,
-    pub metadata: [u8; 32],
-    /// EDID desired maximum frame-average luminance, for the SDR white.
-    pub frame_average: Option<f64>,
-    /// EDID panel chromaticity, for the native SDR gamut.
-    pub primaries: Option<stilra_display::Primaries>,
-    /// Resolved SDR white and where it came from.
-    pub white: u16,
-    pub white_source: WhiteSource,
-    colorspace: u64,
-    bpc: u64,
-    pub format: u32,
-    /// `hdr-metadata = none`: MaxCLL and MaxFALL stay 0.
-    unknown_light_levels: bool,
-}
-
-impl HdrPlan {
-    /// Enum value of `BT2020_RGB` the plan requests.
-    pub fn colorspace(&self) -> u64 {
-        self.colorspace
-    }
-
-    /// The metadata blob with MaxFALL set to `white`; all zero levels stay zero.
-    pub fn metadata_with_white(&self, white: u16) -> Result<[u8; 32], String> {
-        let peak = self.peak.unwrap_or(0.);
-
-        let (cll, fall) = if self.unknown_light_levels {
-            (0, 0)
-        } else {
-            (peak.round() as u16, white)
-        };
-
-        Ok(drm::pq_metadata(peak, self.min.unwrap_or(0.), cll, fall)?)
-    }
-
-    pub fn select(
-        caps: Option<&mut Capabilities>,
-        props: &Properties,
-        formats: &[u32],
-        overrides: &Overrides,
-    ) -> Result<Self, String> {
-        let caps = caps.ok_or("no HDR EDID block")?;
-
-        if caps.hdr.eotfs.is_none() {
-            return Err("no HDR EDID block".into());
-        }
-
-        if !caps.hdr.supports(2)
-            || !caps
-                .hdr
-                .static_descriptors
-                .as_ref()
-                .is_some_and(|v| v.value & 1 != 0)
-        {
-            return Err("EDID lacks PQ static metadata type 1".into());
-        }
-
-        caps.apply(overrides)?;
-
-        for key in [drm::HDR_OUTPUT_METADATA, drm::COLORSPACE, drm::MAX_BPC] {
-            if !props.contains_key(key) {
-                return Err(format!("missing {key}"));
-            }
-        }
-
-        let colorspace = props[drm::COLORSPACE]
-            .enums
-            .iter()
-            .find(|(_, name)| name == "BT2020_RGB")
-            .ok_or("missing BT2020_RGB")?
-            .0;
-        if !matches!(props[drm::MAX_BPC].values.as_slice(), [lo, hi] if *lo <= 10 && *hi >= 10) {
-            return Err("max bpc lacks 10 bpc".into());
-        }
-
-        if !formats.contains(&drm::XR30) {
-            return Err("no XR30 primary plane format".into());
-        }
-
-        // MaxCLL is the output peak and MaxFALL the SDR white, so the monitor
-        // has no reason to re-tone-map the frame.
-        let (white, white_source) = caps.reference_white();
-        let white = white.round().clamp(1., f64::from(u16::MAX)) as u16;
-        let peak = caps.peak_nits().map_or(0., |v| v.value);
-
-        let (max_cll, max_fall) = if overrides.unknown_light_levels {
-            (0, 0)
-        } else {
-            (peak.round() as u16, white)
-        };
-        let metadata = drm::pq_metadata(
-            peak,
-            caps.min_nits().map_or(0., |v| v.value),
-            max_cll,
-            max_fall,
-        )?;
-        Ok(Self {
-            frame_average: caps.hdr.frame_average_nits.as_ref().map(|n| n.value),
-            primaries: caps.primaries.as_ref().map(|p| p.value),
-            white,
-            white_source,
-            peak: caps.peak_nits().map(|n| n.value),
-            min: caps.min_nits().map(|n| n.value),
-            metadata,
-            colorspace,
-            bpc: 10,
-            format: drm::XR30,
-            unknown_light_levels: overrides.unknown_light_levels,
-        })
-    }
-}
 
 /// Values used by the initial atomic request and by its restore request.
 pub struct Setting {
@@ -151,6 +41,10 @@ pub struct ConnectorPlan {
     pub sdr_format: u32,
     pub settings: Vec<Setting>,
     fallback: Option<String>,
+    /// The driver refused the HDR modeset after the plan chose HDR.
+    rejected: bool,
+    /// What `hdr = yes` overrode in the EDID.
+    warnings: Vec<String>,
 }
 
 impl ConnectorPlan {
@@ -160,13 +54,15 @@ impl ConnectorPlan {
         props: &Properties,
         formats: &[u32],
         overrides: &Overrides,
+        brightness: u8,
     ) -> Self {
-        let (hdr, fallback) = match (request != Request::Off)
-            .then(|| HdrPlan::select(caps, props, formats, overrides))
+        let force = request == Request::On;
+        let (hdr, fallback, warnings) = match (request != Request::Off)
+            .then(|| HdrPlan::select(caps, props, formats, overrides, brightness, force))
         {
-            Some(Ok(plan)) => (Some(plan), None),
-            Some(Err(reason)) => (None, Some(reason)),
-            None => (None, None),
+            Some(Ok((plan, warnings))) => (Some(plan), None, warnings),
+            Some(Err(reason)) => (None, Some(reason), Vec::new()),
+            None => (None, None, Vec::new()),
         };
         let sdr_bpc = props
             .get(drm::MAX_BPC)
@@ -200,7 +96,87 @@ impl ConnectorPlan {
             hdr,
             settings,
             fallback,
+            rejected: false,
+            warnings,
         }
+    }
+
+    /// Takes the restore values of `old`, the plan of the same connector before
+    /// this compositor changed it; a re-plan reads the connector as we left it.
+    pub fn inherit_previous(&mut self, old: &Self) {
+        for setting in &mut self.settings {
+            if let Some(held) = old.settings.iter().find(|held| held.key == setting.key) {
+                setting.previous = held.previous;
+            }
+        }
+    }
+
+    /// Restore writes of the non-blob settings: property id and value.
+    pub fn restore_values(&self) -> Vec<(u32, u64)> {
+        self.settings.iter().map(|p| (p.id, p.previous)).collect()
+    }
+
+    /// The driver refused the HDR modeset: the connector is SDR with `reason`.
+    pub fn fall_back(&mut self, reason: String) {
+        self.hdr = None;
+        self.fallback = Some(reason);
+        self.rejected = true;
+
+        for setting in &mut self.settings {
+            setting.value = setting.sdr;
+        }
+    }
+
+    /// What `hdr = yes` forced past the EDID.
+    pub fn warnings(&self) -> &[String] {
+        &self.warnings
+    }
+
+    /// Whether `other` signals the connector identically.
+    pub fn same_signalling(&self, other: &Self) -> bool {
+        match (&self.hdr, &other.hdr) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.same_as(b),
+            _ => false,
+        }
+    }
+
+    /// What the connector was last committed with, or why it is SDR. `value`
+    /// reads a committed connector property by name.
+    pub fn signalling(&self, value: impl Fn(&str) -> String) -> Vec<String> {
+        let Some(hdr) = self.hdr.as_ref() else {
+            return self
+                .fallback
+                .iter()
+                .map(|reason| {
+                    if self.rejected {
+                        format!("SDR (HDR modeset rejected): {reason}")
+                    } else {
+                        format!("SDR: {reason}")
+                    }
+                })
+                .collect();
+        };
+
+        let word = |at: usize| u16::from_ne_bytes([hdr.metadata[at], hdr.metadata[at + 1]]);
+        let format = String::from_utf8_lossy(&hdr.format.to_le_bytes()).into_owned();
+
+        vec![
+            format!(
+                "committed Colorspace={} (BT2020_RGB id {}) max bpc={}",
+                value("Colorspace"),
+                hdr.colorspace(),
+                value("max bpc")
+            ),
+            format!(
+                "committed InfoFrame max-mastering={} min-mastering={} MaxCLL={} MaxFALL={}",
+                word(22),
+                word(24),
+                word(26),
+                word(28)
+            ),
+            format!("committed framebuffer format {format}"),
+        ]
     }
 
     /// Why the connector stayed SDR despite being asked for HDR.
@@ -212,6 +188,10 @@ impl ConnectorPlan {
     /// first atomic commit carries, so a log shows why a display stayed SDR.
     pub fn log(&self, output: &str) {
         let message = self.describe();
+
+        for warning in &self.warnings {
+            stilra_log::warn!("kms", output = output, "{warning}");
+        }
 
         if self.hdr.is_none() && self.request == Request::On && self.fallback.is_some() {
             stilra_log::warn!("kms", output = output, "{message}");

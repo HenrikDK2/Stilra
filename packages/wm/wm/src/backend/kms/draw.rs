@@ -78,6 +78,48 @@ impl Session<'_> {
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
     )]
+    /// The driver refused the HDR modeset: the connector and the plan become SDR
+    /// with `reason`, and the frame is drawn again. Only for an HDR output.
+    fn fall_back_to_sdr(&mut self, s: &mut State, reason: &str) -> Result<()> {
+        s.output_color.take();
+        stilra_log::warn!(
+            "kms",
+            "HDR {reason}; retrying SDR with {}",
+            self.plan.color.values(true)
+        );
+        self.plan.fall_back_to_sdr(reason.to_owned());
+
+        self.redraw_sdr(s)
+    }
+
+    fn redraw_sdr(&mut self, s: &mut State) -> Result<()> {
+        s.set_output_color(Default::default());
+        s.dirty.add(s.bounds());
+
+        for p in &self.plan.color.settings {
+            self.initial.set(
+                self.plan.connector,
+                &self.plan.card.scalar_property(p.id)?,
+                p.sdr,
+            )?;
+        }
+
+        if self.plan.color.sdr_format == drm::XR30 {
+            return self.draw(s);
+        }
+
+        let sdr = [
+            super::Buffer::new(&self.plan, super::plan::FORMAT)?,
+            super::Buffer::new(&self.plan, super::plan::FORMAT)?,
+        ];
+        let old_buffers = std::mem::replace(&mut self.buffers, sdr);
+        self.draw(s)?;
+
+        drop(old_buffers);
+
+        Ok(())
+    }
+
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
         if self.phase != super::Phase::Active || self.pending.is_some() || s.exit {
             return Ok(());
@@ -199,6 +241,16 @@ impl Session<'_> {
             p.place(req, self.cursor, &s.cursor, self.plan.crtc, software)?;
         }
 
+        // Ask the driver about the HDR modeset first: a refusal picks SDR before
+        // any frame of the failed configuration is committed.
+        if self.modeset
+            && self.plan.color.hdr.is_some()
+            && s.output_color.is_some()
+            && let Err(e) = req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
+        {
+            return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
+        }
+
         let flags = drm::PAGE_FLIP_EVENT
             | if self.modeset {
                 drm::ALLOW_MODESET
@@ -261,37 +313,8 @@ impl Session<'_> {
                 return Err(e.into());
             }
 
-            if s.output_color.take().is_some() {
-                stilra_log::warn!(
-                    "kms",
-                    "HDR modeset rejected ({e}); retrying SDR with {}",
-                    self.plan.color.values(true)
-                );
-                s.set_output_color(Default::default());
-                s.dirty.add(s.bounds());
-
-                for p in &self.plan.color.settings {
-                    self.initial.set(
-                        self.plan.connector,
-                        &self.plan.card.scalar_property(p.id)?,
-                        p.sdr,
-                    )?;
-                }
-
-                if self.plan.color.sdr_format == drm::XR30 {
-                    return self.draw(s);
-                }
-
-                let sdr = [
-                    super::Buffer::new(&self.plan, super::plan::FORMAT)?,
-                    super::Buffer::new(&self.plan, super::plan::FORMAT)?,
-                ];
-                let old_buffers = std::mem::replace(&mut self.buffers, sdr);
-                self.draw(s)?;
-
-                drop(old_buffers);
-
-                return Ok(());
+            if s.output_color.is_some() {
+                return self.fall_back_to_sdr(s, &format!("modeset rejected ({e})"));
             }
 
             let Some(p) = self.cursor_plane.take() else {

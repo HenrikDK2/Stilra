@@ -11,8 +11,21 @@ use stilra_sys::drm::{self, Properties, Property};
 
 const BT2020_RGB: u64 = 9;
 
+mod signalling;
+
+/// Colorimetry data block with the BT2020RGB bit (bit 7).
+const BT2020_BLOCK: [u8; 4] = [7 << 5 | 3, 0x05, 0x80, 0];
+
 /// EDID 1.4 with one CTA extension; `eotfs` is the HDR static metadata EOTF byte.
+/// The panel reports BT2020RGB.
 fn edid(eotfs: Option<u8>) -> Vec<u8> {
+    let hdr = eotfs.map(|eotfs| vec![7 << 5 | 6, 0x06, eotfs, 0x01, 0x60, 0x50, 0x20]);
+
+    cta_edid(&[BT2020_BLOCK.to_vec(), hdr.unwrap_or_default()].concat())
+}
+
+/// EDID 1.4 with one CTA extension holding the data blocks `blocks`.
+fn cta_edid(blocks: &[u8]) -> Vec<u8> {
     let mut base = vec![0u8; 128];
     base[..8].copy_from_slice(&[0, 255, 255, 255, 255, 255, 255, 0]);
     base[8..10].copy_from_slice(&[0x04, 0x21]);
@@ -20,12 +33,7 @@ fn edid(eotfs: Option<u8>) -> Vec<u8> {
     base[19] = 4;
     base[126] = 1;
     let mut cta = vec![0x02, 3, 0, 0];
-
-    if let Some(eotfs) = eotfs {
-        // Extended tag block (7), length 6: HDR static metadata (0x06).
-        cta.extend([7 << 5 | 6, 0x06, eotfs, 0x01, 0x60, 0x50, 0x20]);
-    }
-
+    cta.extend(blocks);
     cta[2] = cta.len() as u8;
     cta.resize(128, 0);
 
@@ -72,7 +80,7 @@ fn plan(
     props: &Properties,
     formats: &[u32],
 ) -> ConnectorPlan {
-    ConnectorPlan::new(request, caps, props, formats, &Overrides::default())
+    ConnectorPlan::new(request, caps, props, formats, &Overrides::default(), 100)
 }
 
 fn reason(
@@ -175,6 +183,7 @@ fn metadata_carries_peak_as_max_cll_and_white_as_max_fall() {
         &props(),
         &FORMATS,
         &overrides,
+        100,
     );
     let hdr = plan.hdr.as_ref().unwrap();
 

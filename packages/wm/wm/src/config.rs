@@ -17,6 +17,7 @@ pub fn apply_saved(
     commands: &impl Fn(&Config, &mut ExecutableSearch) -> (String, String),
     starts: &mut crate::autostart::Autostart,
     xserver: Option<&mut crate::xwayland::Server>,
+    display: impl FnOnce(&Config, &mut State),
 ) -> io::Result<()> {
     let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Config);
 
@@ -42,6 +43,8 @@ pub fn apply_saved(
             s.configure_bell_flash(c.bell_flash.unwrap_or_default());
             s.notice.configure(term, launch, path);
             s.profile_capture.config_saved();
+            // KMS re-plans `hdr`, peak, min and `hdr-metadata` before the color settings apply.
+            display(&c, s);
             s.reload(c);
             s.show_errors(&[])?;
             starts.configure(s)?;

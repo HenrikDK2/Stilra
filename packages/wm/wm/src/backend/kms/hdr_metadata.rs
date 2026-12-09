@@ -5,43 +5,21 @@ use stilra_sys::drm;
 
 impl Session<'_> {
     /// What the connector was last committed with: Colorspace, max bpc, the
-    /// InfoFrame levels and the scanout format. Empty outside HDR.
+    /// InfoFrame levels and the scanout format; in SDR, why it is SDR (empty
+    /// when HDR was never requested).
     pub(crate) fn signalling(&self) -> Vec<String> {
-        let Some(hdr) = self.plan.color.hdr.as_ref() else {
-            return Vec::new();
-        };
-
-        let value = |name: &str| {
+        self.plan.color.signalling(|name| {
             self.plan
                 .props
                 .iter()
                 .find(|(_, key, _, _)| key == name)
                 .map_or("-".to_owned(), |(_, _, _, value)| value.to_string())
-        };
-
-        let word = |at: usize| u16::from_le_bytes([hdr.metadata[at], hdr.metadata[at + 1]]);
-        let format = String::from_utf8_lossy(&hdr.format.to_le_bytes()).into_owned();
-
-        vec![
-            format!(
-                "committed Colorspace={} (BT2020_RGB id {}) max bpc={}",
-                value("Colorspace"),
-                hdr.colorspace(),
-                value("max bpc")
-            ),
-            format!(
-                "committed InfoFrame max-mastering={} min-mastering={} MaxCLL={} MaxFALL={}",
-                word(22),
-                word(24),
-                word(26),
-                word(28)
-            ),
-            format!("committed framebuffer format {format}"),
-        ]
+        })
     }
 
-    /// Sets MaxFALL to `white` nits. The driver is asked first with a test-only commit;
-    /// a refusal leaves the modeset blob as it was and says why.
+    /// Sets MaxFALL from `white` nits (times the brightness percentage). The
+    /// driver is asked first with a test-only commit; a refusal leaves the
+    /// modeset blob as it was and says why.
     pub(crate) fn recommit_max_fall(&mut self, white: u16) -> Result<(), String> {
         let hdr = self.plan.color.hdr.as_ref().ok_or("output is not in HDR")?;
         let bytes = hdr.metadata_with_white(white)?;

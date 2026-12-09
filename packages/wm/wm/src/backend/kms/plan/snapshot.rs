@@ -77,7 +77,14 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
     let (mut caps, props, formats) = load(dir)?;
     let name = opts.output.as_deref().unwrap_or("snapshot");
     let request = opts.hdr_request(name);
-    let color = ConnectorPlan::new(request, Some(&mut caps), &props, &formats, &opts.overrides);
+    let color = ConnectorPlan::new(
+        request,
+        Some(&mut caps),
+        &props,
+        &formats,
+        &opts.overrides,
+        opts.tuning.brightness,
+    );
     color.print();
     super::rotation::print(
         name,

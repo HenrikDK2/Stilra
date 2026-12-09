@@ -153,6 +153,7 @@ impl Plan {
                             &c.properties,
                             &p.formats,
                             &opts.overrides,
+                            opts.tuning.brightness,
                         );
 
                         if color.hdr.is_some()
@@ -169,20 +170,24 @@ impl Plan {
                     card.property_blob(&c.properties, drm::HDR_OUTPUT_METADATA)?;
                 let cp = card.properties(crtc, drm::CRTC)?;
                 let vrr = super::vrr::Plan::new(opts, &name, &c.properties, &cp);
-                println!(
-                    "{} {name} {}x{}@{:.2}",
-                    node.node.display(),
-                    mode.hdisplay,
-                    mode.vdisplay,
-                    hz(&mode)
-                );
-                vrr.print();
 
-                if let Some(range) = caps.as_ref().and_then(|caps| caps.vrr.as_ref()) {
+                // Only `--dry-run` reports on stdout; a live re-plan (`stilra hdr`) is silent.
+                if opts.dry {
                     println!(
-                        "EDID VRR range {}–{} Hz",
-                        range.value.min_hz, range.value.max_hz
+                        "{} {name} {}x{}@{:.2}",
+                        node.node.display(),
+                        mode.hdisplay,
+                        mode.vdisplay,
+                        hz(&mode)
                     );
+                    vrr.print();
+
+                    if let Some(range) = caps.as_ref().and_then(|caps| caps.vrr.as_ref()) {
+                        println!(
+                            "EDID VRR range {}–{} Hz",
+                            range.value.min_hz, range.value.max_hz
+                        );
+                    }
                 }
 
                 let mut props: Vec<(u32, String, u32, u64)> = Vec::new();

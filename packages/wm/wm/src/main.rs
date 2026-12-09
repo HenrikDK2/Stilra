@@ -245,6 +245,18 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
                 &commands,
                 &mut starts,
                 xserver.as_mut(),
+                |config, state| {
+                    if let Some(mut parts) =
+                        Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref())
+                    {
+                        backend::kms::hdr_switch::reload(
+                            &mut parts,
+                            &mut kms_options,
+                            state,
+                            config,
+                        );
+                    }
+                },
             )?,
 
             handlers::security_context::BASE..xwayland::LISTENER => {

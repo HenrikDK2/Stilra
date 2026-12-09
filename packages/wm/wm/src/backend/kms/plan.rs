@@ -144,6 +144,33 @@ impl Options {
             .map_or(hdr::Request::Auto, hdr::Request::from)
     }
 
+    /// Config reload: takes the settings that decide HDR signalling. A runtime
+    /// `stilra hdr on|off` holds until the config changes an output's `hdr`.
+    pub fn reload_hdr(&mut self, config: &wm_core::config::Config) {
+        let requested = |named: &[wm_core::config::NamedOutput]| {
+            named
+                .iter()
+                .map(|output| (output.name.clone(), output.hdr))
+                .collect::<std::collections::BTreeMap<_, _>>()
+        };
+
+        if requested(&self.named) != requested(&config.named_outputs) {
+            self.runtime_hdr = None;
+        }
+
+        self.named.clone_from(&config.named_outputs);
+        self.tuning = config.color.clone();
+        self.hdr_overrides(config);
+    }
+
+    fn hdr_overrides(&mut self, config: &wm_core::config::Config) {
+        self.overrides.peak_nits = config.peak_nits;
+        self.overrides.min_nits = config.min_nits;
+        self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
+        self.overrides.unknown_light_levels =
+            config.color.metadata == wm_core::config::HdrMetadata::None;
+    }
+
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
         self.named.clone_from(&config.named_outputs);
         self.backend = backend.to_owned();
@@ -151,11 +178,7 @@ impl Options {
         self.tuning = config.color.clone();
         self.vrr_policy = self.vrr.as_deref().map(vrr::Policy::cli).transpose()?;
         self.vrr_default = config.vrr;
-        self.overrides.peak_nits = config.peak_nits;
-        self.overrides.min_nits = config.min_nits;
-        self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
-        self.overrides.unknown_light_levels =
-            config.color.metadata == wm_core::config::HdrMetadata::None;
+        self.hdr_overrides(config);
 
         if self.snapshot.is_some() && !self.dry {
             return Err("--kms-snapshot requires --dry-run".into());
@@ -248,6 +271,26 @@ impl Plan {
         }
 
         snapshot::print(dir, opts)
+    }
+
+    /// This plan re-reads a connector we already changed: the connector as it was
+    /// before the first change, held by `old`, is what restoring must write.
+    pub fn inherit_restore(&mut self, old: &Self) {
+        self.color.inherit_previous(&old.color);
+        self.previous_metadata.clone_from(&old.previous_metadata);
+    }
+
+    /// The driver refused the HDR modeset; the connector is committed as SDR.
+    pub fn fall_back_to_sdr(&mut self, reason: String) {
+        self.color.fall_back(reason);
+
+        for setting in &self.color.settings {
+            for (_, key, _, value) in &mut self.props {
+                if key == setting.key {
+                    *value = setting.value;
+                }
+            }
+        }
     }
 
     pub fn restore_color(&self) -> std::io::Result<()> {
