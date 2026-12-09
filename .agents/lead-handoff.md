@@ -18,6 +18,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - OWNER 05:3x bugs (shots in chat): hover outline asymmetric (panel clock/VPN/dock hover pills); compress dialog no keyboard nav + no button state transitions; Files size column pops in (needs fade); tooltips don't match dashboard design; clock says "Right-click for tray" then shows empty "No tray items" (no tray → no hint, no empty popup); no tooltip for idle items (Files "Not running"). Rule added to design-language: interaction states always transition; tooltips dashboard-styled and only when informative. → PU (panel) + FK (files/toolkit).
 - OWNER 05:3x profile 20261209T053245 + logs (scratchpad up-prof/up-logs): HDR cursor = built-in arrow; high CPU/mem. Plan APPROVED `.agents/plan-hdr-cursor-2026-12-09.md`: 12c615f forces sw cursor in HDR → CPU compose every frame (947/947, p99 27.8 ms, RSS 412 MiB) + arrow fallback buffer.rs:217 → HC worker. Wallpaper OK now; VPN resume works (owner deleted state). Owner unsure about VPN icon accent colour: asked neutral/green/glyph, awaiting answer.
 - Step 0 hotfix DONE bd45a42 (EFFECTS gate restored; lint, wm tests, windows files-scroll profile-gpu ok; launcher software flake passed rerun). WP5F does proper fix.
+- OWNER 06:0x profiler plan APPROVED `.agents/plan-profiler-idle-2026-12-09.md` (idle CPU/RAM to function/call site; STILRA_PROFILE = whole-session disk recording, key saves all; env off = key records next 30 s + notifications) → PF6 + PF7.
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 - Provenance tags banned in docs; check-docs enforces.
 
@@ -37,7 +38,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Profiler-based perf work ends with a profiler improvement report; lead triages into a profiler worker.
 
 ## Workers (Sonnet, medium, auto)
-- SC2 MERGED (all scroll surfaces on shared scroller; Files blank rows = wm damage clipped to output size -> bounds 8192; audio card wheel rules). Gates running (sc-gates.txt). Archived. Leftovers: drawer list pixel glide; 1.15 fling assert.
+- SC2 MERGED (all scroll surfaces on shared scroller; Files blank rows = wm damage clipped to output size -> bounds 8192; audio card wheel rules). Gates ok (lint, tests, files-scroll files-viewer launcher files-pe-icon). Archived. Leftovers: drawer list pixel glide; 1.15 fling assert.
 - K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates at 57aad78 ok: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. OWNER 05:0x: allow gcr-ssh-agent → lead commit (trusted by root-owned program file, no bus-name requirement; gcr-prompter stays denied; lint/stilra-polkit/polkit ok).
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT MERGED (just gate + pass cache, scoped lint, test-crates resolver; lead gates check-docs, lint, test-hooks, test-crates ok). Archived. Lead may use `echo $$ > .target/lead/gating` to end turn while gates run.
@@ -53,9 +54,11 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - FK session_018eWcZ77bRadjaVD9gkSQ4A → claude/fix-fk-files-keyboard-transitions (base a6e0bff; compress keyboard nav, toolkit state transitions, size fade-in).
 - HC session_018eWcZ93uUfYw1JTsSLM5Tt → claude/fix-hc-hdr-cursor-gpu (base d965ba0; HDR cursor in GPU pass, themed CPU fallback).
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (OWNER 05:4x: wm idle 1% CPU / 381 MB vs kwin 0.1%/100 MB; target <80 MB, ~0.1%; measure + bench-idle + profiler/idle/allocator/Vulkan fixes; off HC/WP5F paths).
+- PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session (base e3cb84e; session recording, 30 s on-demand, perf TASK_CLOCK sampler, per-source wakeups, report skeleton).
+- PF7 session_018eWcZAn4JVbiy8Qm89fVmd → claude/perf-pf7-profiler-memory (base e3cb84e; smaps classes, VMA naming, sampling allocator, malloc_info, VK memory report, gauges coverage).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only vs CPU effect readers).
 - PU MERGED (986999d squash), archived. Lead gates: lint, panel+stilra-ui tests ok; panel-dock vulkan ok, software gap-frames flake (known); panel-dashboard fails at known pre-existing step (launch foot from dock). Owner checks hover symmetry at 1.15. DONE awaiting lead review:.
-- FI MERGED (PE icon parser, lead security review ok); gates running (fi-gates.txt). Archived. Owner checks .exe icon.
+- FI MERGED (PE icon parser, lead security review ok); gates ok (tests, files-pe-icon). Archived. Owner checks .exe icon.
 
 ## Recently merged (04:xx)
 - F5 604639e (compress dialog suffix dropdown, owner approved), SC1 519de2b. Lead gates at 519de2b ok: lint, test-crates files/files-ops/stilra-ui/stilra-app/stilra-wlclient/wm, journeys files-compress/files-scroll/files-restart/panel-dock. Archived.
