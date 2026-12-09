@@ -73,6 +73,7 @@ let
       install -Dm644 packages/wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
       wrapProgram "$out/bin/wm" --run ${cursorEnvironment} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
+        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]} \
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \

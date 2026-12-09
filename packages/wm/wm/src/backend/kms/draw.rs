@@ -157,6 +157,12 @@ impl Session<'_> {
         let req = if self.modeset {
             initial = self.initial.clone();
 
+            // The initial request attaches the cursor plane with the built-in arrow:
+            // `place` must detach it again when the frame draws the pointer itself.
+            if let Some(plane) = &mut self.cursor_plane {
+                plane.visible = true;
+            }
+
             for id in self.plan.card.plane_ids()? {
                 if id == self.plan.plane || Some(id) == self.plan.cursor {
                     continue;
