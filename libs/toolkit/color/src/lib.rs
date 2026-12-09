@@ -279,8 +279,14 @@ fn native_conversion(panel: [[f32; 2]; 4], destination: Primaries) -> Matrix {
     matrix
 }
 
+/// Content peak of PQ content that states neither MaxCLL nor a valid mastering display:
+/// the common HDR10 mastering peak, not the 10000 nit signal limit, so such content is not
+/// compressed from a few hundred nits on a 1000 nit output.
+const PQ_UNSTATED_CONTENT_PEAK: f32 = 1000.;
+
 /// Builds the highlight roll-off when the source content peak exceeds the destination peak.
-/// Content peak prefers MaxCLL, then a valid mastering display, then the source peak.
+/// Content peak prefers MaxCLL, then a valid mastering display, then the source peak
+/// (`PQ_UNSTATED_CONTENT_PEAK` at most for PQ).
 fn tone_curve(
     src: &ColorDescription,
     dst: &ColorDescription,
@@ -294,11 +300,17 @@ fn tone_curve(
             && display.max <= PQ_PEAK
     });
     let source_black = mastering.map_or(src.luminance.min, |display| display.min);
+
+    let unstated = match src.transfer {
+        Transfer::Pq => source.peak.min(PQ_UNSTATED_CONTENT_PEAK),
+        _ => source.peak,
+    };
+
     let content_peak = src
         .luminance
         .max_cll
         .filter(|max_cll| max_cll.is_finite() && *max_cll > source_black)
-        .unwrap_or_else(|| mastering.map_or(source.peak, |display| display.max))
+        .unwrap_or_else(|| mastering.map_or(unstated, |display| display.max))
         .min(PQ_PEAK);
 
     (src != dst && content_peak > destination.peak).then(|| {

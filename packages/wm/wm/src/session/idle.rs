@@ -24,7 +24,7 @@ use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_powe
 use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::config::Idle as IdleConfig;
 
-pub(crate) use veil::{Veil, shade_rgb, shade_xr30};
+pub(crate) use veil::{Veil, shade_pq, shade_rgb, shade_xr30};
 
 pub(crate) const TOKEN: u64 = 1 << 59;
 pub(crate) use logind::SUSPEND_TOKEN;

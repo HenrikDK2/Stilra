@@ -5,6 +5,7 @@ use crate::{
 };
 
 use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
+use crate::backend::sprite::{blend_sdr_row, sdr_under};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use stilra_sys::drm;
 use wm_core::layout::Rect;
@@ -224,6 +225,9 @@ impl Buffer {
         let sprite = sprite_rect(pointer, image);
         let shown = sprite.clip(s.bounds());
         let ten_bit = s.output_color.is_some() || self.format == drm::XR30;
+        // HDR codes blend on the SDR frame under the sprite when it holds the picture there.
+        let sdr_under = s.presented.is_none() && sdr_under(s, shown);
+        let veil = s.veil_areas(shown).next().map_or(0, |(_, alpha)| alpha);
 
         for y in shown.y..shown.y + shown.h {
             // Logical scanline index; the target maps it through its pitch.
@@ -243,6 +247,11 @@ impl Buffer {
             let colors = &image.pixels[first..first + shown.w as usize];
 
             match &s.output_color {
+                Some(output) if sdr_under => {
+                    let under = &s.shown_frame()[start * 4..(start + shown.w as usize) * 4];
+                    let encode = |from: &[u32], to: &mut [u32]| output.encode(from, to);
+                    blend_sdr_row(colors, under, veil, pixels, &encode);
+                }
                 Some(output) => {
                     blend_xr30_row(colors, pixels, &|from, to| output.encode(from, to));
                 }
@@ -256,14 +265,25 @@ impl Buffer {
     }
 
     fn shade(&mut self, state: &State) {
-        use crate::session::idle::{shade_rgb, shade_xr30};
+        use crate::session::idle::{shade_pq, shade_rgb, shade_xr30};
 
         for damage in self.damage.iter() {
             for (area, alpha) in state.veil_areas(damage) {
                 for y in area.y..area.y + area.h {
-                    if self.format == drm::XR30 {
-                        let start = (y * state.w + area.x) as usize;
-                        shade_xr30(&mut self.target[start..start + area.w as usize], alpha);
+                    let start = (y * state.w + area.x) as usize;
+                    let end = start + area.w as usize;
+
+                    // PQ codes converted from the composed frame (`paint`).
+                    let pq = state
+                        .output_color
+                        .as_ref()
+                        .filter(|_| state.presented.is_none());
+
+                    if let Some(output) = pq {
+                        let frame = &state.shown_frame()[start * 4..end * 4];
+                        shade_pq(&mut self.target[start..end], frame, alpha, output);
+                    } else if self.format == drm::XR30 {
+                        shade_xr30(&mut self.target[start..end], alpha);
                     } else if let Pixels::Scanout { map, .. } = &mut self.target {
                         let start = y as usize * self.pitch + area.x as usize * 4;
                         shade_rgb(

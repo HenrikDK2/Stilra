@@ -202,6 +202,8 @@ scripts/journey/files_zoom.py
 scripts/journey/hdr_cases.py
 scripts/journey/hdr_parity.py
 scripts/journey/hdr_cursor.py
+scripts/journey/hdr_decode.py
+scripts/journey/hdr_identity.py
 scripts/journey/hdr_report.py
 scripts/journey/hdr_sdr_match.py
 scripts/journey/focus_geometry.py
@@ -237,6 +239,7 @@ scripts/journey/profile_key.py
 scripts/journey/profile_motion.py
 scripts/journey/pulse_case.py
 scripts/journey/screenshot.py
+scripts/journey/screenshot_save.py
 scripts/journey/screenshot_annotations.py
 scripts/journey/screenshot_destination.py
 scripts/journey/seek.py

@@ -77,9 +77,12 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 for (area, alpha) in s.veil_areas(s.bounds()) {
                     for y in area.y..area.y + area.h {
                         let start = (y * w + area.x) as usize;
-                        crate::session::idle::shade_xr30(
-                            &mut pixels[start..start + area.w as usize],
+                        let end = start + area.w as usize;
+                        crate::session::idle::shade_pq(
+                            &mut pixels[start..end],
+                            &s.shown_frame()[start * 4..end * 4],
                             alpha,
+                            color,
                         );
                     }
                 }
@@ -128,22 +131,28 @@ fn blend_cursor(
     color: &crate::render::output_color::OutputColor,
     pixels: &mut [u32],
 ) {
-    use crate::backend::sprite::{blend_xr30_row, sprite_rect};
+    use crate::backend::sprite::{blend_sdr_row, blend_xr30_row, sdr_under, sprite_rect};
 
     let image = state.cursor.image();
     let (x, y) = state.host.position;
     let sprite = sprite_rect(wm_core::layout::Rect::new(x as i32, y as i32, 1, 1), image);
     let shown = sprite.clip(state.bounds());
+    let sdr_under = sdr_under(state, shown);
+    let veil = state.veil_areas(shown).next().map_or(0, |(_, alpha)| alpha);
+    let encode = |from: &[u32], to: &mut [u32]| color.encode(from, to);
 
     for y in shown.y..shown.y + shown.h {
         let start = (y * state.w + shown.x) as usize;
+        let end = start + shown.w as usize;
         let first = (y - sprite.y) as usize * image.width as usize + (shown.x - sprite.x) as usize;
         let colors = &image.pixels[first..first + shown.w as usize];
-        blend_xr30_row(
-            colors,
-            &mut pixels[start..start + shown.w as usize],
-            &|from, to| color.encode(from, to),
-        );
+
+        if sdr_under {
+            let under = &state.shown_frame()[start * 4..end * 4];
+            blend_sdr_row(colors, under, veil, &mut pixels[start..end], &encode);
+        } else {
+            blend_xr30_row(colors, &mut pixels[start..end], &encode);
+        }
     }
 }
 
@@ -222,7 +231,11 @@ fn write_mixed(out: &mut impl Write, state: &crate::state::State) -> io::Result<
             } else if output.hdr {
                 pq_row.clear();
                 pq_row.extend_from_slice(&pq.pixels[start..end]);
-                crate::session::idle::shade_xr30(&mut pq_row, alpha);
+
+                if alpha != 0 {
+                    let frame = &state.shown_frame()[start * 4..end * 4];
+                    crate::session::idle::shade_pq(&mut pq_row, frame, alpha, pq);
+                }
 
                 for &strip in &state.capture.indicator.strips {
                     let row = wm_core::layout::Rect::new(area.x, y, area.w, 1);

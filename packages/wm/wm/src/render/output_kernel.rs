@@ -2,10 +2,25 @@
 use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transfer, Transform};
 use wm_core::config::ColorTuning;
 
-pub(super) fn kernel(white: u16, options: Options) -> SdrPqRows {
+/// Why the sRGB path replaced a native gamut the SDR frame kernel cannot use.
+const UNUSABLE: &str = "native gamut unusable";
+
+/// SDR frame rows for `options`. A native gamut the fast SDR path cannot take is dropped
+/// from `native` too, so the GPU frame transform, HDR surface conversions and status pick
+/// the same sRGB gamut as these rows.
+pub(super) fn kernel(
+    white: u16,
+    options: Options,
+    native: &mut Result<[[f32; 2]; 4], &'static str>,
+) -> SdrPqRows {
     try_kernel(white, options)
         .or_else(|| {
             stilra_log::warn!("hdr", "native SDR gamut unusable, using sRGB");
+
+            if options.native.is_some() {
+                *native = Err(UNUSABLE);
+            }
+
             try_kernel(
                 white,
                 Options {

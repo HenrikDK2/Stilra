@@ -11,7 +11,7 @@ use crate::{
 
 use mirror::{Shadow, mirror};
 use std::cell::{Cell, RefCell};
-use stilra_color::ColorDescription;
+use stilra_color::{ColorDescription, Transfer};
 use stilra_sys::pool::Pool;
 use wm_core::layout::Rect;
 
@@ -57,13 +57,24 @@ impl Image {
     }
 }
 
+/// Wider-gamut, PQ, HLG or extended-range content: it takes the HDR light pass. SDR-range
+/// content (sRGB primaries, sRGB or gamma 2.2 transfer, nothing above SDR white) keeps its
+/// SDR shadow, converted as in SDR mode, and composes and blends in the SDR scene.
+fn hdr_content(source: &ColorDescription) -> bool {
+    let gamma = matches!(source.transfer, Transfer::Srgb | Transfer::Gamma22);
+    let sdr = ColorDescription {
+        transfer: Transfer::Gamma22,
+        ..*source
+    };
+
+    !(gamma && sdr.is_sdr_passthrough())
+}
+
 pub(crate) fn visibility(s: &mut State) {
-    s.hdr_active = s.surfaces.iter().any(|w| {
-        w.rect.is_some()
-            && w.hdr
-                .as_ref()
-                .is_some_and(|h| h.source != ColorDescription::default())
-    });
+    s.hdr_active = s
+        .surfaces
+        .iter()
+        .any(|w| w.rect.is_some() && w.hdr.as_ref().is_some_and(|h| hdr_content(&h.source)));
 }
 
 pub(crate) fn import(s: &mut State, index: usize) {
@@ -125,7 +136,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
     });
 
     if image.source != src {
-        if src == ColorDescription::default() {
+        if !hdr_content(&src) {
             image.path.set(None);
         }
 
@@ -145,7 +156,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
 
     s.solid_rows.resize(image.raw_rows.len(), None);
 
-    if src == ColorDescription::default() || image.path.get() == Some("fallback") {
+    if !hdr_content(&src) || image.path.get() == Some("fallback") {
         for area in s.damage.iter() {
             let shadow = Shadow {
                 pixels: &mut s.pixels,
@@ -161,7 +172,7 @@ fn finish(s: &mut Surface, src: ColorDescription, active: &mut bool, pool: Optio
         image.stale = true;
     }
 
-    *active |= src != ColorDescription::default();
+    *active |= hdr_content(&src);
 }
 
 pub(crate) fn plan(s: &mut State) {
@@ -184,7 +195,7 @@ pub(crate) fn plan(s: &mut State) {
         let surface = scene.ordered().nth(i).unwrap();
         let Some(h) = &surface.hdr else { continue };
 
-        if surface.rect.is_none() || h.source == ColorDescription::default() {
+        if surface.rect.is_none() || !hdr_content(&h.source) {
             continue;
         }
 

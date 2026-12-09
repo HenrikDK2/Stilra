@@ -1,5 +1,6 @@
-//! `color-swatch-none|srgb R G B`: a solid 8-bit window, untagged or tagged sRGB,
-//! for journeys that compare SDR content in HDR against SDR mode.
+//! `color-swatch-none|srgb R G B [A]`: a solid 8-bit window, untagged or tagged sRGB,
+//! for journeys that compare SDR content in HDR against SDR mode. With `A` the buffer
+//! is premultiplied ARGB8888 at that alpha.
 use super::*;
 use std::{io::Write, os::fd::AsFd};
 
@@ -22,13 +23,24 @@ pub(super) fn run(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let q = &queue.handle();
     let mut probe = Probe::default();
-    let rgb: Vec<u8> = std::env::args()
+    let rgba: Vec<u8> = std::env::args()
         .skip(2)
-        .take(3)
+        .take(4)
         .map(|word| word.parse())
         .collect::<Result<_, _>>()?;
-    let [red, green, blue] = rgb[..] else {
-        return Err("color-swatch needs R G B".into());
+    let (&[red, green, blue, ..], alpha) = (&rgba[..], rgba.get(3).copied()) else {
+        return Err("color-swatch needs R G B [A]".into());
+    };
+
+    let premultiply = |channel: u8| {
+        let alpha = u32::from(alpha.unwrap_or(255));
+        ((u32::from(channel) * alpha + 127) / 255) as u8
+    };
+
+    let format = if alpha.is_some() {
+        wl_shm::Format::Argb8888
+    } else {
+        wl_shm::Format::Xrgb8888
     };
 
     let comp = globals.bind::<wl_compositor::WlCompositor, _, _>(q, 1..=4, ())?;
@@ -56,9 +68,15 @@ pub(super) fn run(
     }
 
     let mut file = crate::harness::shm_file((WIDTH * HEIGHT * 4) as usize)?;
-    file.write_all(&[blue, green, red, 255].repeat((WIDTH * HEIGHT) as usize))?;
+    let pixel = [
+        premultiply(blue),
+        premultiply(green),
+        premultiply(red),
+        alpha.unwrap_or(255),
+    ];
+    file.write_all(&pixel.repeat((WIDTH * HEIGHT) as usize))?;
     let pool: wl_shm_pool::WlShmPool = shm.create_pool(file.as_fd(), WIDTH * HEIGHT * 4, q, ());
-    let buffer = pool.create_buffer(0, WIDTH, HEIGHT, WIDTH * 4, wl_shm::Format::Xrgb8888, q, ());
+    let buffer = pool.create_buffer(0, WIDTH, HEIGHT, WIDTH * 4, format, q, ());
     wl.attach(Some(&buffer), 0, 0);
     wl.damage(0, 0, WIDTH, HEIGHT);
     wl.commit();

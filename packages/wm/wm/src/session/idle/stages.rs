@@ -6,7 +6,7 @@ use wayland_protocols_wlr::output_power_management::v1::server::zwlr_output_powe
 use wayland_server::Resource;
 use wm_core::config::Idle as IdleConfig;
 
-use super::veil::{DIM_ALPHA, DIM_FADE_NS};
+use super::veil::{DIM_FADE_NS, dim_alpha};
 use crate::{state::State, trace::Event};
 
 pub(super) const COUNT: usize = 4;
@@ -62,7 +62,7 @@ impl State {
     fn dim_screen(&mut self, now: u64) {
         let duration_ns = DIM_FADE_NS / u64::from(self.idle.scale);
 
-        self.idle.veil.fade_to(DIM_ALPHA, now, duration_ns);
+        self.idle.veil.fade_to(dim_alpha(), now, duration_ns);
         self.dirty.add(self.bounds());
     }
 

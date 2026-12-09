@@ -3,7 +3,6 @@
 import os
 import re
 import shutil
-import struct
 import subprocess
 import sys
 from contextlib import closing, contextmanager
@@ -12,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixtures"))
 from frame_pixels import Frame
 from session_io import log_lines, recorded_frames
-from directory_events import DELETE, MOVED_TO, DirectoryEvents
+from directory_events import DELETE, DirectoryEvents
 
 
 import apps
@@ -20,12 +19,14 @@ import captures
 import config_reload
 import hdr_cases, hdr_parity, hdr_cursor
 import xwayland_cursor
+import hdr_identity
 import hdr_report
 import visuals
 import wallpaper_default as wallpaper_default_cases
 import windows as window_cases
 import portal_cases
 from screenshot import exercise_editor
+from screenshot_save import save_region
 from sharing import share_window
 import files_cases
 import files_compress as files_compress_cases
@@ -141,28 +142,6 @@ class Desktop:
 
     def golden(self, rect, expected, tolerance=0):
         return self.region(rect, lambda crop: crop.max_difference(expected) <= tolerance)
-
-
-def save_region(desktop):
-    desktop.step("save screenshot")
-    folder = desktop.home / "Pictures/Screenshots"
-    folder.mkdir(parents=True, exist_ok=True)
-
-    with DirectoryEvents(folder, MOVED_TO) as events:
-        desktop.key("Print")
-        desktop.mapped(b'namespace="screenshot"')
-        desktop.pointer("drag left 230 230", "move 460 460", "button left up")
-        desktop.key(*(["Tab"] * 8), "Return")
-        desktop.pointer("drag left 270 270", "move 420 400", "button left up")
-        desktop.key("Ctrl+s")
-        png = folder / os.fsdecode(next(name for name in events.names() if name.endswith(b".png")))
-
-    content = png.read_bytes()
-    assert content[:8] == b"\x89PNG\r\n\x1a\n"
-    assert struct.unpack_from(">II", content, 16) == (230, 230)
-    assert png.stat().st_mode & 0o777 == 0o600
-
-    return png
 
 
 def screenshot_region(desktop):
@@ -367,6 +346,10 @@ def hdr_cursor_case(desktop):
     hdr_cursor.hdr_cursor(desktop)
 
 
+def hdr_identity_case(desktop):
+    hdr_identity.hdr_identity(desktop)
+
+
 def hdr_sdr_match_case(desktop):
     hdr_report.sdr_match_case(desktop)
 
@@ -405,6 +388,7 @@ CASES = {
     "hdr-sdr-match": hdr_sdr_match_case,
     "hdr-parity": hdr_parity_case,
     "hdr-cursor": hdr_cursor_case,
+    "hdr-identity": hdr_identity_case,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,

@@ -21,14 +21,14 @@ def quantize(point):
     return tuple(round(value * 1024) / 1024 for value in point)
 
 
-def edid():
+def edid(primaries=PRIMARIES):
     base = bytearray(128)
     base[0:8] = bytes([0, 255, 255, 255, 255, 255, 255, 0])
     base[8:10] = bytes([0x4E, 0x8C])  # STL
     base[18], base[19] = 1, 4
     base[20] = 0xB5  # digital, 10 bits per color, DisplayPort
     base[21], base[22] = 60, 34
-    codes = [round(value * 1024) for point in PRIMARIES for value in point]
+    codes = [round(value * 1024) for point in primaries for value in point]
     low = [0, 0]
 
     for index, code in enumerate(codes):

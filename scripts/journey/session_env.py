@@ -202,6 +202,11 @@ def environment(
     env["MOZ_ASSUME_USER_NS"] = "0"
 
     case_env.apply(env, cases, PANEL_CASES, os.environ)
+
+    if "hdr-identity" in cases:
+        # The dim stage fades to the alpha written here, so the case holds the veil still.
+        env["WM_TEST_DIM_ALPHA"] = str(root / "dim-alpha")
+
     user = pwd.getpwuid(os.getuid()).pw_name
     shims = root / "bin"
     shims.mkdir()

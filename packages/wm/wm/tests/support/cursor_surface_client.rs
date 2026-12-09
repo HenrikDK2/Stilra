@@ -4,7 +4,8 @@
 //! `grow` commits a 6x6 blue buffer on the same surface, `scale` commits an 8x8
 //! green buffer with buffer scale 2, `big` a 300x300 shm buffer, `dma` a 32x32
 //! ARGB dma-buf of one gray pixel (prints `cursor dma skipped` when
-//! /dev/udmabuf is missing), `hide` sets a null surface.
+//! /dev/udmabuf is missing), `glass` a 16x16 buffer of white at half coverage, `hide`
+//! sets a null surface.
 use super::protocols_client::{Probe, map_window};
 use super::*;
 use std::io::BufRead;
@@ -39,6 +40,8 @@ const RED: u32 = 0xffff_0000;
 const BLUE: u32 = 0xff00_00ff;
 const GREEN: u32 = 0xff00_ff00;
 const GRAY: u32 = 0xff80_8080;
+/// White at half coverage, premultiplied.
+const GLASS: u32 = 0x8080_8080;
 
 pub(super) fn run(
     globals: &wayland_client::globals::GlobalList,
@@ -93,6 +96,7 @@ pub(super) fn run(
             "grow" => show((6, 6), BLUE, 1, queue, probe)?,
             "scale" => show((8, 8), GREEN, 2, queue, probe)?,
             "big" => show((300, 300), BLUE, 1, queue, probe)?,
+            "glass" => show((16, 16), GLASS, 1, queue, probe)?,
             "dma" => match dma_buffer(globals, q)? {
                 Some((buffer, memory)) => {
                     cursor.attach(Some(&buffer), 0, 0);

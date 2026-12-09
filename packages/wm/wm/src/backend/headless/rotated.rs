@@ -45,7 +45,9 @@ pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
                     );
 
                     if gpu.is_none() && veil != 0 {
-                        crate::session::idle::shade_xr30(std::slice::from_mut(&mut word), veil);
+                        let frame = &state.shown_frame()[index * 4..][..4];
+                        let word = std::slice::from_mut(&mut word);
+                        crate::session::idle::shade_pq(word, frame, veil, pq);
                     }
 
                     if gpu.is_none() {

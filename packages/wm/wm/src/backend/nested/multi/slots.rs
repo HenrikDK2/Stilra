@@ -49,7 +49,12 @@ impl Window {
                     if alpha != 0 {
                         self.shade_pq.clear();
                         self.shade_pq.extend_from_slice(row);
-                        crate::session::idle::shade_xr30(&mut self.shade_pq, alpha);
+                        crate::session::idle::shade_pq(
+                            &mut self.shade_pq,
+                            &state.shown_frame()[source * 4..end * 4],
+                            alpha,
+                            state.output_color.as_ref().unwrap(),
+                        );
                         row = &self.shade_pq;
                     }
 

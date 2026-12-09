@@ -42,10 +42,15 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     let white = description.luminance.reference_white as u16;
     let tuning = settings.tuning.clone();
     let source = settings.resolved_white().1;
-    let native = settings.native_gamut();
+    let mut native = settings.native_gamut();
+    let rows = kernel(
+        white,
+        options(&settings.tuning, None, display, native.ok()),
+        &mut native,
+    );
     s.output_color = Some(Box::new(OutputColor {
         description,
-        rows: kernel(white, options(&settings.tuning, None, display, native.ok())),
+        rows,
         frame_average: settings.frame_average,
         edid_primaries: settings.edid_primaries,
         native,
@@ -112,7 +117,7 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
     }
 
     let white = description.luminance.reference_white as u16;
-    let native = settings.native_gamut();
+    let mut native = settings.native_gamut();
 
     if let Some(output) = &mut s.output_color
         && (output.description != description
@@ -127,6 +132,7 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
         output.rows = kernel(
             white,
             options(&settings.tuning, output.temperature, display, native.ok()),
+            &mut native,
         );
         output.display = display;
         output.native = native;
@@ -163,6 +169,7 @@ pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
     output.rows = kernel(
         output.description.luminance.reference_white as u16,
         options(&output.tuning, kelvin, output.display, output.native.ok()),
+        &mut output.native,
     );
     state.refresh_indicator_colors();
     state.dirty.add(state.bounds());
