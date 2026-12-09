@@ -47,6 +47,28 @@ pub(crate) fn ready(
 }
 
 /// Start Xwayland for a client on its listening socket; a failure rejects the client.
+/// Reserves the X display unless Xwayland is off.
+pub(crate) fn reserve_x11(
+    mode: crate::xwayland::Mode,
+    runtime: &std::ffi::OsStr,
+    headless: bool,
+) -> io::Result<Option<crate::xwayland::Server>> {
+    if mode == crate::xwayland::Mode::Off {
+        return Ok(None);
+    }
+
+    let (tmp, runtime) = (Path::new("/tmp"), Path::new(runtime));
+    crate::xwayland::Server::reserve(tmp, runtime, headless).map(Some)
+}
+
+/// Suspend on idle: never for the greeter; on headless only with a test logind.
+pub(crate) fn suspend_enabled(restricted: bool, backend: &str) -> bool {
+    !restricted
+        && (backend != "headless"
+            || std::env::var_os("WM_TEST_LOGIND").is_some()
+                && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some())
+}
+
 pub(crate) fn xwayland_listener(
     xserver: &mut crate::xwayland::Server,
     poll: &Poll,

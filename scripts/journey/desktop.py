@@ -18,6 +18,7 @@ from directory_events import DELETE, MOVED_TO, DirectoryEvents
 import apps
 import captures
 import config_reload
+import hdr_cases
 import visuals
 import windows as window_cases
 import portal_cases
@@ -370,6 +371,10 @@ def reload_config(desktop):
         config_reload.reload_managed_config(desktop)
 
 
+def hdr_switch(desktop):
+    hdr_cases.switch(desktop)
+
+
 def windows(desktop):
     window_cases.windows(desktop)
 
@@ -387,6 +392,7 @@ CASES = {
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,
     "windows": windows,
+    "hdr-switch": hdr_switch,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,

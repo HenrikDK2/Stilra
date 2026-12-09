@@ -25,6 +25,8 @@ pub struct Options {
     pub hdr: bool,
     /// `--hdr on|off` as given; `None` leaves KMS to config and the EDID.
     pub hdr_flag: Option<bool>,
+    /// `stilra hdr on|off`: wins over config and `--hdr`; never written to disk.
+    pub runtime_hdr: Option<bool>,
     pub dry: bool,
     pub snapshot: Option<PathBuf>,
     pub fake: Option<super::scanout::FakeDevice>,
@@ -123,10 +125,13 @@ impl Options {
     /// HDR request for connector `name`: its `output NAME { hdr }`, then `--hdr`,
     /// else automatic for displays whose EDID reports PQ.
     pub fn hdr_request(&self, name: &str) -> hdr::Request {
-        self.named
-            .iter()
-            .find(|output| output.name == name)
-            .and_then(|output| output.hdr)
+        self.runtime_hdr
+            .or_else(|| {
+                self.named
+                    .iter()
+                    .find(|output| output.name == name)
+                    .and_then(|output| output.hdr)
+            })
             .or(self.hdr_flag)
             .map_or(hdr::Request::Auto, hdr::Request::from)
     }

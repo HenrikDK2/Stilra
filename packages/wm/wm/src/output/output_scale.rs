@@ -119,17 +119,29 @@ impl State {
         named: &[NamedOutput],
         settings: &crate::render::output_color::Settings,
     ) {
+        self.named_hdr = named
+            .iter()
+            .filter_map(|output| Some((output.name.clone(), output.hdr?)))
+            .collect();
+        self.reapply_hdr(settings);
+    }
+
+    /// Re-evaluates every output's HDR switch: runtime override, then config, then default.
+    pub(crate) fn reapply_hdr(&mut self, settings: &crate::render::output_color::Settings) {
         let Some(default) = self.per_output_hdr else {
             return;
         };
 
         let mut changed = false;
+        let lookup = |list: &[(String, bool)], name: &str| {
+            list.iter()
+                .find(|(held, _)| held == name)
+                .map(|(_, hdr)| *hdr)
+        };
 
         for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
-            let hdr = named
-                .iter()
-                .find(|setting| setting.name == output.name)
-                .and_then(|output| output.hdr)
+            let hdr = lookup(&self.hdr_override, &output.name)
+                .or_else(|| lookup(&self.named_hdr, &output.name))
                 .unwrap_or(default);
 
             if output.hdr != hdr {

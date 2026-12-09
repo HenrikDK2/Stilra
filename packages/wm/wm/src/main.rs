@@ -2,6 +2,7 @@ mod args;
 mod backend;
 mod capture;
 mod config;
+mod ctl;
 mod diagnostics;
 mod drag;
 mod handlers;
@@ -13,6 +14,7 @@ mod session;
 mod state;
 mod trace;
 mod xwayland;
+use backend::kms::hdr_switch::Parts;
 use config::{notice, overlay};
 use input::{cursor_theme, input_devices, pointer};
 use output::scale;
@@ -111,15 +113,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
     let refresh_mhz = args::refresh_mhz(plan.as_ref(), &backend, refresh);
 
-    let mut xserver = if xmode == xwayland::Mode::Off {
-        None
-    } else {
-        Some(xwayland::Server::reserve(
-            std::path::Path::new("/tmp"),
-            std::path::Path::new(&runtime),
-            backend == "headless",
-        )?)
-    };
+    let mut xserver = session::reserve_x11(xmode, &runtime, backend == "headless")?;
     let programs = spawn::Programs::new(
         signals,
         term.clone(),
@@ -149,10 +143,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     s.fake_kms_clock = fake_clock.is_some();
     kms_options.start_planes(&mut s, planes, plan.as_ref())?;
     s.direct_dmabuf = backend == "headless";
-    s.idle.suspend_enabled = !restricted
-        && (backend != "headless"
-            || std::env::var_os("WM_TEST_LOGIND").is_some()
-                && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some());
+    s.idle.suspend_enabled = session::suspend_enabled(restricted, &backend);
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
     kms_options.start_color(&mut s, plan.as_ref(), &backend, outputs);
@@ -165,6 +156,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     companions.configure(&mut s, config_path.as_deref());
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
     let mut reload = config::Reload::for_watch(watch, &poll)?;
+    let control = ctl::Endpoint::open(&runtime, name, restricted, &poll);
 
     session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
@@ -216,6 +208,12 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
                 .as_mut()
                 .unwrap()
                 .dispatch(&mut s, config_path.as_deref())?,
+            ctl::TOKEN if control.is_some() => control.as_ref().unwrap().serve(|line| {
+                let kms = Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref());
+                let mut target =
+                    ctl::Live::new(&mut s, &mut kms_options, kms, config_path.as_deref());
+                ctl::run(&mut target, line)
+            })?,
             profile::BISECT_TIMER => profile.as_mut().unwrap().expire_bisect(&mut s)?,
             handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
             handlers::commit_timing::TOKEN => s.timing_wake()?,

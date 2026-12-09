@@ -154,6 +154,10 @@ pub struct State {
     pub scale: crate::scale::Scale,
     pub(crate) configured_scale: Option<u32>,
     pub(crate) per_output_hdr: Option<bool>,
+    /// `output NAME { hdr }` of the loaded config, kept for runtime re-evaluation.
+    pub(crate) named_hdr: Vec<(String, bool)>,
+    /// `stilra hdr` runtime switches; they win over config until persisted or restart.
+    pub(crate) hdr_override: Vec<(String, bool)>,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,
@@ -284,6 +288,8 @@ impl State {
             scale: crate::scale::Scale::ONE,
             configured_scale: None,
             per_output_hdr: None,
+            named_hdr: Vec::new(),
+            hdr_override: Vec::new(),
             demand_focus: None,
             focused: None,
             keymap,

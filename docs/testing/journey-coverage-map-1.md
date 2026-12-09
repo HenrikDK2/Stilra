@@ -35,6 +35,7 @@
 | `bin/stilra-polkit` | polkit |
 | `bin/stilra-ssh-askpass` | polkit |
 | `bin/stilra-profile` | terminal |
+| `bin/stilra` | hdr-switch |
 | `bin/stilra-seek` | launcher |
 | `bin/stilra-session` | greeter-login |
 | `bin/wallpaper` | wallpaper |

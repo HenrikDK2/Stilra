@@ -173,6 +173,11 @@ impl ConnectorPlan {
         }
     }
 
+    /// Why the connector stayed SDR despite being asked for HDR.
+    pub fn fallback_reason(&self) -> Option<&str> {
+        self.fallback.as_deref()
+    }
+
     /// Logs the connector's HDR decision and the exact property values the
     /// first atomic commit carries, so a log shows why a display stayed SDR.
     pub fn log(&self, output: &str) {

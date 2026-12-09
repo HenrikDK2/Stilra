@@ -49,6 +49,11 @@ impl ColorControl {
         self.night = NightOverride::Configured;
     }
 
+    /// The config settings the output started from or last reloaded.
+    pub(crate) fn base(&self) -> Option<&Settings> {
+        self.base.as_ref()
+    }
+
     /// The tuning the output runs: config with overrides on top.
     fn tuning(&self) -> Option<ColorTuning> {
         let mut tuning = self.base.as_ref()?.tuning.clone();
