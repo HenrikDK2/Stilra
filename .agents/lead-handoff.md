@@ -36,6 +36,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - One worker, one deliverable (owner 06:5x; lead.md#dispatch).
 - Lead gating: `echo $BASHPID > .target/lead/gating` lets the turn end while gates run.
 
+- OWNER 09:0x direct fixes (no new agents): indicator hold 1.6 s + eased 2.5x fade + taller handle + no inactive outline with handle (6f858b3); sound tooltip live refresh + clock centred in tile (3989c10); audio list wheel scrolls window, fixed overflow height; gates m14 running.
+
 ## Workers (Sonnet, medium, auto)
 - FK2 MERGED 9d18c4f. FK3 MERGED 73327e1 (journey conflicts with FK2 resolved by lead, both kept); gates ok. Both archived.
 - WR session_018eWcZ71yLknUVCm4ZVKuNF → claude/fix-wr-webrtc-share-stop. Part 1 9db40d7: journey Stop/Revoke x consts for LIVE popover 384/18. Now: portal picker scroll "moved backwards" [560,412,488] in many_windows (real glide bug vs detector); scope extended to picker scroll.
