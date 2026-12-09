@@ -6,16 +6,19 @@ use std::{
 
 use crate::syscall::check;
 
+mod arming;
 mod interest;
 mod signal;
 mod timer;
 mod wakeups;
 mod watchdog;
 
+pub use arming::{ArmSite, arm_sites};
 pub(crate) use signal::unblock_termination_in_child;
 pub(crate) use signal::{SignalAction, SignalSet, install_fault_handlers, sigaction, terminating};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
 pub use timer::Timer;
+pub use wakeups::{Dispatch, long_dispatches};
 pub use wakeups::{HANDLER_BUCKETS, WakeupSource, handler_done, handler_start};
 pub use wakeups::{name_wakeup, set_wakeup_counting, wakeup_sources};
 pub use watchdog::StallWatchdog;

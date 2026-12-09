@@ -3,7 +3,7 @@
 //! Counting is off until [`set_wakeup_counting`]; then every epoll wakeup bumps a total and a
 //! per-second bucket for its token. State is fixed-size and never allocates on the hot path.
 use std::sync::{
-    OnceLock,
+    Mutex, OnceLock,
     atomic::{
         AtomicBool, AtomicU8, AtomicU64,
         Ordering::{Acquire, Relaxed, Release},
@@ -100,6 +100,13 @@ pub struct WakeupSource {
 /// Start or stop counting. Starting clears earlier counts but keeps names.
 pub fn set_wakeup_counting(on: bool) {
     if on {
+        super::arming::reset();
+        let mut ring = LONG.lock().unwrap();
+        ring.rows.clear();
+        ring.rows.reserve_exact(DISPATCHES);
+        ring.next = 0;
+        drop(ring);
+
         for slot in &TABLE {
             slot.total.store(0, Relaxed);
             slot.busy_ns.store(0, Relaxed);
@@ -181,11 +188,71 @@ pub fn handler_start() -> Option<u64> {
     ENABLED.load(Relaxed).then(monotonic_ns)
 }
 
+/// Handlers at least this long are kept as intervals so CPU samples can be tied to a source.
+const LONG_HANDLER_NS: u64 = 100_000;
+const DISPATCHES: usize = 4096;
+
+/// One handler run that took at least 100 µs.
+#[derive(Debug, Clone, Copy)]
+pub struct Dispatch {
+    pub tid: u32,
+    pub start_ns: u64,
+    pub end_ns: u64,
+    pub token: u64,
+}
+
+struct DispatchRing {
+    rows: Vec<Dispatch>,
+    next: usize,
+}
+
+static LONG: Mutex<DispatchRing> = Mutex::new(DispatchRing {
+    rows: Vec::new(),
+    next: 0,
+});
+
+/// Whether wakeup counting is on.
+#[inline]
+pub(super) fn counting() -> bool {
+    ENABLED.load(Relaxed)
+}
+
+/// The most recent long handler runs, oldest first.
+pub fn long_dispatches() -> Vec<Dispatch> {
+    let ring = LONG.lock().unwrap();
+    let (newer, older) = ring.rows.split_at(ring.next.min(ring.rows.len()));
+
+    older.iter().chain(newer).copied().collect()
+}
+
+fn note_long(token: u64, start: u64, ns: u64) {
+    let row = Dispatch {
+        tid: crate::scheduling::thread_id() as u32,
+        start_ns: start,
+        end_ns: start + ns,
+        token,
+    };
+
+    let mut ring = LONG.lock().unwrap();
+
+    if ring.rows.len() < DISPATCHES {
+        ring.rows.push(row);
+    } else {
+        let at = ring.next;
+        ring.rows[at] = row;
+        ring.next = (at + 1) % DISPATCHES;
+    }
+}
+
 /// End of the handler `handler_start` timed for `token`.
 #[inline]
 pub fn handler_done(token: u64, start: Option<u64>) {
     let Some(start) = start else { return };
     let ns = monotonic_ns().saturating_sub(start);
+
+    if ns >= LONG_HANDLER_NS {
+        note_long(token, start, ns);
+    }
 
     named_family(token)
         .or_else(|| find(token, false))

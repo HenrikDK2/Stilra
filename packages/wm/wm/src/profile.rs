@@ -26,6 +26,12 @@ use stilra_trace::profile;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 2;
 pub(crate) const BISECT_TIMER: u64 = TOKEN + 1;
+/// The on-demand capture window ends on the bisect token: one `expire_bisect` arm serves both.
+const WINDOW_TIMER: u64 = BISECT_TIMER;
+const WINDOW_NS: u64 = 30_000_000_000;
+
+/// `STILRA_PROFILE=1`: the whole session is recorded and the profile key saves it.
+static SESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
     static APP_IDS: RefCell<BTreeMap<u64, String>> = RefCell::default();
@@ -71,6 +77,9 @@ pub(crate) struct Control {
     headless: bool,
     test_stall_ns: Option<u64>,
     bisect: bisect::Bisect,
+    /// Start (monotonic ns) of the running on-demand capture, which `window_timer` ends.
+    window: Option<u64>,
+    window_timer: stilra_sys::event::Timer,
 }
 
 impl Control {
@@ -104,6 +113,8 @@ impl Control {
             headless: backend == "headless",
             test_stall_ns: None,
             bisect: bisect::Bisect::new(poll)?,
+            window: None,
+            window_timer: stilra_sys::event::Timer::registered(poll, WINDOW_TIMER)?,
         };
 
         poll.watch(control.socket.as_fd(), TOKEN)?;
@@ -118,6 +129,7 @@ impl Control {
         profile::register_control_thread(retention::priority);
 
         if std::env::var("STILRA_PROFILE").as_deref() == Ok("1") {
+            SESSION.store(true, std::sync::atomic::Ordering::Relaxed);
             start_recording();
         }
     }
@@ -129,6 +141,7 @@ impl Control {
             headless,
             test_stall_ns,
             bisect,
+            ..
         } = self;
         socket.dispatch_deferred(|command, replier| {
             if let Some(case) = command.strip_prefix("bisect ") {
@@ -176,7 +189,14 @@ impl Control {
         })
     }
 
+    /// A profile timer fired: the 30 s capture window and/or the bisect restore.
     pub(crate) fn expire_bisect(&mut self, state: &mut State) -> io::Result<()> {
+        if self.window_timer.consume().is_ok()
+            && let Some(started) = self.window.take()
+        {
+            self.save_window(state, started);
+        }
+
         self.bisect.expire(state)
     }
 
@@ -195,19 +215,37 @@ impl Control {
         }
     }
 
+    /// The profile key. With `STILRA_PROFILE=1` the session is already recording: save all of
+    /// it. Otherwise record the next 30 s; pressing again saves early.
     fn toggle(&mut self, state: &mut State) {
         state.profile_capture.reset_misses();
 
-        let command = if profile::enabled() {
+        if SESSION.load(std::sync::atomic::Ordering::Relaxed) {
             remember_live_app_ids(state);
-            stop_recording();
-            "stop"
+            state.profile_capture.request_save(0, false);
+            state.show_banner("Saving the whole-session profile…");
+        } else if let Some(started) = self.window.take() {
+            let _ = self.window_timer.set(0);
+            self.save_window(state, started);
         } else {
             APP_IDS.with_borrow_mut(BTreeMap::clear);
             start_recording();
-            "start"
-        };
-        let _ = profile::forward_components(&self.path, command);
+            let _ = profile::forward_components(&self.path, "start");
+            self.window = Some(stilra_sys::time::monotonic_ns());
+
+            if let Err(error) = self.window_timer.set(WINDOW_NS) {
+                stilra_log::warn!("profile", "capture window timer: {error}");
+            }
+
+            state.show_banner("Profiling for 30 s… press the profile key again to stop and save");
+        }
+    }
+
+    fn save_window(&mut self, state: &mut State, started: u64) {
+        remember_live_app_ids(state);
+        // `stilra-profile _rolling … stop` stops recording once the files are written.
+        state.profile_capture.request_save(started, true);
+        state.show_banner("Profile captured, saving…");
     }
 
     pub(crate) fn stall_next_frame(control: Option<&mut Self>, state: &mut State) {

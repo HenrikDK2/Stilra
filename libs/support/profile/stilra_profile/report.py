@@ -4,7 +4,17 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import commit_report, extras, frame_misses, glance, gpu_clients, memory, pacing, repaint
+from . import (
+    commit_report,
+    extras,
+    frame_misses,
+    glance,
+    gpu_clients,
+    idle_budget,
+    memory,
+    pacing,
+    repaint,
+)
 from .analysis import summarize_frames
 from .attribution import summarize_attribution
 from .report_lines import (
@@ -62,6 +72,7 @@ def markdown(data):
         f"{capture['collector_cpu_percent']:.3f}% of one CPU during sampling",
         "",
         *glance.markdown(data["diagnosis"]),
+        *idle_budget.markdown(data.get("idle_budget")),
         "",
         "## Findings",
         *[f"- {row['evidence']}" for row in data["findings"][:12]],
@@ -243,6 +254,7 @@ def report(directory, *, runtime=None):
     data["findings"].extend(gpu_clients.clock_findings(data["gpu_clocks"], clocks))
     data["frame_misses"] = frame_misses.summary(frames)
     data["extras"] = extras.load(directory)
+    data["idle_budget"] = idle_budget.summarize(directory, capture["duration_ns"] / 1e9)
     data["commit_rate"] = commit_report.summarize(
         events,
         {row["surface_id"]: row["app_id"] for row in data["surfaces"]},

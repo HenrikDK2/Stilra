@@ -45,6 +45,7 @@ import panel_cases
 import polkit_cases
 from profile_case import terminal_profile
 import profile_gpu
+import profile_idle
 import shell_cases
 import x11_login_cases
 from input_devices import Fake
@@ -301,6 +302,10 @@ def gpu_profile(desktop):
     profile_gpu.verify(desktop)
 
 
+def idle_profile(desktop):
+    profile_idle.verify(desktop)
+
+
 def browser(desktop):
     apps.browser(desktop)
 
@@ -358,6 +363,7 @@ CASES = {
     "wallpaper-default": wallpaper_default,
     "terminal": terminal,
     "profile-gpu": gpu_profile,
+    "profile-idle": idle_profile,
     "files-trash": files_trash,
     "files-viewer": files_viewer,
     "files-ops": files_operations,

@@ -45,7 +45,15 @@ def finish(path, args):
 
 def main():
     if sys.argv[1:2] == ["_rolling"]:
-        flight_recorder(Session(), sys.argv[2], int(sys.argv[3]))
+        session = Session()
+        stop = sys.argv[4:5] == ["stop"]
+
+        try:
+            flight_recorder(session, sys.argv[2], int(sys.argv[3]))
+        finally:
+            if stop:  # on-demand window: recording ends once the profile is saved
+                session.request("stop")
+
         return 0
 
     if sys.argv[1:2] == ["_worker"]:

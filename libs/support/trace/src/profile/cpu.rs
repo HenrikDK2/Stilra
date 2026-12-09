@@ -1,0 +1,229 @@
+//! In-process CPU sampler: samples taken only while threads burn CPU, kept as raw addresses.
+//!
+//! The kernel walks frame pointers (`stilra_sys::perf`); this module drains the rings on a
+//! thread that sleeps in `poll` until a ring fills (no timer while idle apart from a slow
+//! thread-set refresh), deduplicates stacks, tags each sample with the event-loop source whose
+//! handler was running, and exports addresses plus the module map for offline symbolization.
+use std::{
+    collections::HashMap,
+    io,
+    os::fd::{AsFd, AsRawFd},
+    sync::{
+        Condvar, Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
+    },
+    thread::JoinHandle,
+    time::Duration,
+};
+
+mod export;
+
+pub use export::write_samples;
+use stilra_sys::{eventfd::EventFd, perf::CpuSampler, time::monotonic_ns};
+
+const DEFAULT_HZ: u64 = 199;
+const RING_PAGES_LOG2: u32 = 4;
+const MAX_ROWS: usize = 200_000;
+const MAX_STACKS: usize = 30_000;
+/// Poll timeout: how stale the covered thread set may get while nothing burns CPU.
+const REFRESH_MS: i32 = 10_000;
+
+#[derive(Clone, Copy)]
+struct Row {
+    time_ns: u64,
+    tid: u32,
+    stack: u32,
+    source: u64,
+}
+
+#[derive(Default)]
+struct Store {
+    rows: Vec<Row>,
+    stacks: Vec<Vec<u64>>,
+    index: HashMap<Vec<u64>, u32>,
+    status: String,
+    dropped_rows: u64,
+    lost: u64,
+    uncovered: u32,
+    hz: u64,
+    started_ns: u64,
+}
+
+struct Running {
+    wake: EventFd,
+    handle: JoinHandle<()>,
+}
+
+static STORE: Mutex<Option<Store>> = Mutex::new(None);
+static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
+static STOP: AtomicBool = AtomicBool::new(false);
+static DRAINED: (Mutex<u64>, Condvar) = (Mutex::new(0), Condvar::new());
+
+fn configured_hz() -> u64 {
+    std::env::var("STILRA_PROFILE_CPU_HZ")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .filter(|hz| (10..=1000).contains(hz))
+        .unwrap_or(DEFAULT_HZ)
+}
+
+/// Start sampling this process; clears earlier samples. `STILRA_PROFILE_CPU=0` disables it.
+pub fn start() {
+    stop();
+
+    if std::env::var("STILRA_PROFILE_CPU").as_deref() == Ok("0") {
+        *STORE.lock().unwrap() = Some(Store {
+            status: "disabled by STILRA_PROFILE_CPU=0".into(),
+            ..Store::default()
+        });
+        return;
+    }
+
+    let hz = configured_hz();
+    *STORE.lock().unwrap() = Some(Store {
+        hz,
+        started_ns: monotonic_ns(),
+        status: "starting".into(),
+        ..Store::default()
+    });
+    let Ok(wake) = EventFd::new(0, false) else {
+        return;
+    };
+
+    let Ok(thread_wake) = wake.try_clone() else {
+        return;
+    };
+
+    STOP.store(false, Relaxed);
+    let handle = std::thread::Builder::new()
+        .name("profile-cpu".into())
+        .spawn(move || run(hz, &thread_wake))
+        .ok();
+
+    if let Some(handle) = handle {
+        *RUNNING.lock().unwrap() = Some(Running { wake, handle });
+    }
+}
+
+/// Stop sampling after a final drain. Samples stay readable until the next start.
+pub fn stop() {
+    let Some(running) = RUNNING.lock().unwrap().take() else {
+        return;
+    };
+
+    STOP.store(true, Relaxed);
+    let _ = running.wake.signal(1);
+    let _ = running.handle.join();
+}
+
+/// Move samples the kernel has queued into the store, waiting briefly for the drain thread.
+pub fn flush() {
+    let guard = RUNNING.lock().unwrap();
+
+    let Some(running) = guard.as_ref() else {
+        return;
+    };
+
+    let before = *DRAINED.0.lock().unwrap();
+    let _ = running.wake.signal(1);
+    let drained = DRAINED.0.lock().unwrap();
+    let _ = DRAINED
+        .1
+        .wait_timeout_while(drained, Duration::from_millis(500), |now| *now == before);
+}
+
+fn run(hz: u64, wake: &EventFd) {
+    let mut sampler = match CpuSampler::open(hz, RING_PAGES_LOG2) {
+        Ok(sampler) => sampler,
+        Err(error) => {
+            let hint = if error.kind() == io::ErrorKind::PermissionDenied {
+                " (kernel.perf_event_paranoid forbids it; set <= 2 or grant CAP_PERFMON)"
+            } else {
+                ""
+            };
+            set_status(format!("unavailable: {error}{hint}"), 0, 0);
+            return;
+        }
+    };
+
+    let mut batch = Vec::new();
+    set_status(
+        format!("perf_event_open task-clock {hz} Hz, per-thread rings, kernel frame-pointer walk"),
+        0,
+        sampler.uncovered(),
+    );
+
+    loop {
+        sampler.wait(wake.as_fd().as_raw_fd(), REFRESH_MS);
+        let _ = wake.read();
+        sampler.refresh();
+        sampler.drain(&mut batch);
+        absorb(&mut batch, sampler.lost(), sampler.uncovered());
+        *DRAINED.0.lock().unwrap() += 1;
+        DRAINED.1.notify_all();
+
+        if STOP.load(Relaxed) {
+            return;
+        }
+    }
+}
+
+fn set_status(status: String, lost: u64, uncovered: u32) {
+    if let Some(store) = STORE.lock().unwrap().as_mut() {
+        store.status = status;
+        store.lost = lost;
+        store.uncovered = uncovered;
+    }
+}
+
+fn absorb(batch: &mut Vec<stilra_sys::perf::CpuSample>, lost: u64, uncovered: u32) {
+    let dispatches = if batch.is_empty() {
+        Vec::new()
+    } else {
+        stilra_sys::event::long_dispatches()
+    };
+    let mut guard = STORE.lock().unwrap();
+    let Some(store) = guard.as_mut() else {
+        batch.clear();
+        return;
+    };
+
+    store.lost = lost;
+    store.uncovered = uncovered;
+
+    for sample in batch.drain(..) {
+        let source = dispatches
+            .iter()
+            .rev()
+            .find(|run| {
+                run.tid == sample.tid
+                    && run.start_ns <= sample.time_ns
+                    && sample.time_ns <= run.end_ns
+            })
+            .map_or(0, |run| run.token);
+        let next = store.stacks.len();
+
+        let stack = match store.index.get(&sample.frames) {
+            Some(&id) => id,
+            None if next < MAX_STACKS => {
+                store.index.insert(sample.frames.clone(), next as u32);
+                store.stacks.push(sample.frames);
+                next as u32
+            }
+            None => u32::MAX,
+        };
+
+        if store.rows.len() >= MAX_ROWS {
+            let half = MAX_ROWS / 2;
+            store.rows.drain(..half);
+            store.dropped_rows += half as u64;
+        }
+
+        store.rows.push(Row {
+            time_ns: sample.time_ns,
+            tid: sample.tid,
+            stack,
+            source,
+        });
+    }
+}

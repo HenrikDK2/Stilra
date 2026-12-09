@@ -199,6 +199,7 @@ pub fn start() {
     with_local(|lanes| lanes.borrow_mut().iter_mut().for_each(Lane::clear));
     debug_assert!(ring_bytes().0 <= ring_budget());
     stilra_sys::event::set_wakeup_counting(true);
+    super::cpu::start();
     UNREGISTERED_DROPS.store(0, Relaxed);
     control.epoch = control.epoch.wrapping_add(1).max(1);
     control.started_ns = monotonic_ns();
@@ -211,6 +212,7 @@ pub fn stop() -> Snapshot {
 
     if EPOCH.swap(0, SeqCst) != 0 {
         stilra_sys::event::set_wakeup_counting(false);
+        super::cpu::stop();
         control.snapshot = collect(control.started_ns);
     }
 

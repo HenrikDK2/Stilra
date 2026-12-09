@@ -13,6 +13,11 @@ use stilra_sys::time::monotonic_ns;
 
 const TOP_CLIENTS: usize = 4;
 const SECOND: u64 = 1_000_000_000;
+/// Fraction of one core our processes may use per tick before the sampler runs at full rate.
+const BUSY_FRACTION: f64 = 0.05;
+/// Quiet ticks before backing off to 1 Hz light ticks.
+const IDLE_TICKS: u32 = 8;
+const IDLE_HEAVY_EVERY: u64 = 10;
 
 struct Track {
     pid: u32,
@@ -49,19 +54,33 @@ fn thread_cpu_ns() -> u64 {
 pub(super) fn run(hz: u64) {
     let mut tracks: Vec<Track> = Vec::with_capacity(64);
     let mut pids = Pids::default();
-    let period = SECOND / hz;
+    let fast = SECOND / hz;
+    let mut period = fast;
     let mut next = monotonic_ns();
     let mut tick = 0;
+    // Heavy ticks (thread table, smaps_rollup, DRM fdinfo) cost far more than light ones.
+    // Busy: heavy once a second at `hz`. Quiet for `IDLE_TICKS`: one light read a second and
+    // a heavy tick every 10 s, so an idle process is not kept awake by its own profiler.
+    let (mut heavy_every, mut since_heavy, mut heavy_n, mut quiet) = (hz, hz, 0u64, 0u32);
 
     while RUNNING.load(Relaxed) {
         let now = monotonic_ns();
         let before = thread_cpu_ns();
-        let rows = step(&mut tracks, &mut pids, now, tick, hz);
+        let heavy = since_heavy >= heavy_every;
+        since_heavy = if heavy { 1 } else { since_heavy + 1 };
+        heavy_n += u64::from(heavy);
+        let (rows, spent) = step(&mut tracks, &mut pids, now, (tick, hz), (heavy, heavy_n));
         let after = thread_cpu_ns();
         let cost = after.saturating_sub(before);
         RING.lock().unwrap().stamp_newest(rows, cost);
+        // `spent` is in 1/100 s ticks of our own processes; busy above 5% of one core.
+        let used = spent as f64 / 100.0 / (period as f64 / SECOND as f64);
+        quiet = if used > BUSY_FRACTION { 0 } else { quiet + 1 };
+        let idle = quiet >= IDLE_TICKS;
+        period = if idle { SECOND } else { fast };
+        heavy_every = if idle { IDLE_HEAVY_EVERY } else { hz };
 
-        if tick.is_multiple_of(hz) {
+        if heavy {
             HEAVY_TICKS.fetch_add(1, Relaxed);
             HEAVY_CPU_NS.fetch_add(cost, Relaxed);
         } else {
@@ -130,8 +149,18 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
     tracks.last_mut().unwrap()
 }
 
-fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) -> usize {
-    let heavy = tick.is_multiple_of(hz);
+/// One sampling pass. `rate` is `(tick, hz)`, `cadence` is `(heavy, heavy_index)`.
+/// Returns the rows pushed and the CPU ticks our own and component processes spent.
+fn step(
+    tracks: &mut Vec<Track>,
+    pids: &mut Pids,
+    now: u64,
+    rate: (u64, u64),
+    cadence: (bool, u64),
+) -> (usize, u64) {
+    let (tick, hz) = rate;
+    let (heavy, heavy_n) = cadence;
+    let mut busy_ticks = 0;
 
     if heavy {
         refresh_pids(pids);
@@ -169,6 +198,11 @@ fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) 
 
         let spent = (stat.utime + stat.stime).saturating_sub(track.stat.utime + track.stat.stime);
         let fresh = track.seen == 0 || track.stat.started != stat.started;
+
+        if !fresh && !matches!(source, Source::Client) {
+            busy_ticks += spent;
+        }
+
         track.ema = if fresh {
             0
         } else {
@@ -197,7 +231,7 @@ fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) 
             && (!matches!(track.source, Source::Client) || chosen.contains(&index));
 
         if wanted {
-            let row = measure(track, now, tick, hz, heavy);
+            let row = measure(track, now, heavy_n, heavy);
             RING.lock().unwrap().push(row);
             rows += 1;
         }
@@ -206,10 +240,10 @@ fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) 
     ROWS.fetch_add(rows, Relaxed);
     tracks.retain(|track| track.seen + 2 * hz > tick);
 
-    rows as usize
+    (rows as usize, busy_ticks)
 }
 
-fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row {
+fn measure(track: &mut Track, now: u64, heavy_n: u64, heavy: bool) -> Row {
     let mut row = track.last.unwrap_or(Row {
         mono_ns: now,
         pid: track.pid,
@@ -266,7 +300,7 @@ fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row 
     }
 
     if heavy {
-        heavy_fields(track, &mut row, tick, hz);
+        heavy_fields(track, &mut row, heavy_n);
     }
 
     track.last = Some(row);
@@ -274,7 +308,7 @@ fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row 
     row
 }
 
-fn heavy_fields(track: &mut Track, row: &mut Row, tick: u64, hz: u64) {
+fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
     let mut buffer = [0; 2048];
     let mut storage = [0; 96];
 
@@ -300,7 +334,7 @@ fn heavy_fields(track: &mut Track, row: &mut Row, tick: u64, hz: u64) {
         row.pss_shmem = rollup.shmem;
     }
 
-    if tick.is_multiple_of(hz * 30) || track.drm_fds.is_empty() && tick < hz {
+    if heavy_n % 30 == 1 || track.drm_fds.is_empty() && heavy_n < 3 {
         track.drm_fds.clear();
 
         if let Ok(entries) = fs::read_dir(format!("/proc/{}/fd", track.pid)) {

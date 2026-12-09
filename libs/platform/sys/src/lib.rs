@@ -30,6 +30,7 @@ pub mod memory;
 pub mod oom;
 pub mod opacity;
 pub mod peercred;
+pub mod perf;
 pub mod pool;
 pub mod process_output;
 pub mod rename;

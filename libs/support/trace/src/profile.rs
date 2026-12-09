@@ -3,12 +3,14 @@
 mod chrome;
 pub mod contract;
 mod control;
+pub mod cpu;
 mod exit;
 mod recorder;
 pub mod resources;
 mod wakeups;
 
 pub use chrome::json_string;
+pub use cpu::write_samples as write_cpu_samples;
 pub use wakeups::write_wakeups;
 
 /// Record reserved and occupied ring storage on the profile control thread.

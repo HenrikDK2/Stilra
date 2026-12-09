@@ -112,6 +112,9 @@ fn dump(
     writer.file(directory.join("wm.wakeups.json"), move |out| {
         profile::write_wakeups(out, "wm", rings)
     });
+    writer.file(directory.join("wm.cpu.json"), move |out| {
+        profile::write_cpu_samples(out, "wm")
+    });
 
     // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
     // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write

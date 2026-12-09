@@ -5,11 +5,14 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd},
 };
 
-use super::{O_CLOEXEC, Poll};
+use super::{O_CLOEXEC, Poll, arming};
 use crate::{
     syscall::{O_NONBLOCK, check},
     time::{CLOCK_MONOTONIC, NANOSECONDS_PER_SECOND, Timespec},
 };
+
+use std::panic::Location;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 // linux/timerfd.h creation and settime flags.
 const TFD_NONBLOCK: i32 = O_NONBLOCK;
@@ -48,7 +51,7 @@ unsafe extern "C" {
 /// # Ok(())
 /// # }
 /// ```
-pub struct Timer(File);
+pub struct Timer(File, AtomicU64);
 
 impl Timer {
     /// Create an unarmed timer and register its expiry with the poll.
@@ -61,6 +64,7 @@ impl Timer {
 
     /// Report this timer's expirations as `token`.
     pub fn watch(&self, poll: &Poll, token: u64) -> io::Result<()> {
+        self.1.store(token, Relaxed);
         poll.watch(self.as_fd(), token)
     }
 
@@ -70,16 +74,24 @@ impl Timer {
 
         // SAFETY: a successful timerfd_create returns a fresh descriptor
         // nothing else owns.
-        Ok(Self(unsafe { File::from_raw_fd(fd) }))
+        Ok(Self(unsafe { File::from_raw_fd(fd) }, AtomicU64::new(0)))
     }
 
     /// Expire `ns` nanoseconds from now.
+    #[track_caller]
     pub fn set(&self, ns: u64) -> io::Result<()> {
+        arming::record(Location::caller(), ns, self.1.load(Relaxed));
         self.set_time(ns, TFD_RELATIVE)
     }
 
     /// Expire at the CLOCK_MONOTONIC deadline `ns`.
+    #[track_caller]
     pub fn set_at(&self, ns: u64) -> io::Result<()> {
+        arming::record(
+            Location::caller(),
+            ns.saturating_sub(crate::time::monotonic_ns()),
+            self.1.load(Relaxed),
+        );
         self.set_time(ns, TFD_TIMER_ABSTIME)
     }
 

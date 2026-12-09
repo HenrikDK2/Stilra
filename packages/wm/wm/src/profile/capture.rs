@@ -61,6 +61,8 @@ impl Trigger {
 pub(crate) struct Capture {
     toggle: bool,
     manual: bool,
+    /// Save everything recorded since `.0` (monotonic ns); stop recording afterwards when `.1`.
+    save: Option<(u64, bool)>,
     automatic: bool,
     pending: Option<Trigger>,
     last_auto: Option<u64>,
@@ -93,6 +95,11 @@ impl Capture {
 
     pub(crate) fn request_manual(&mut self) {
         self.manual = true;
+    }
+
+    /// Package everything recorded since `since_ns`; `stop` ends the recording once saved.
+    pub(super) fn request_save(&mut self, since_ns: u64, stop: bool) {
+        self.save = Some((since_ns, stop));
     }
 
     pub(crate) fn reset_misses(&mut self) {
@@ -160,6 +167,19 @@ impl Capture {
     pub(super) fn flush(state: &mut State) {
         let manual = std::mem::take(&mut state.profile_capture.manual);
         let automatic = state.profile_capture.pending.take();
+        let save = state.profile_capture.save.take();
+
+        if let Some((since, stop)) = save
+            && profile::enabled()
+        {
+            let since = since.to_string();
+            let mut command = vec!["stilra-profile", "_rolling", "manual", &since];
+            command.extend(stop.then_some("stop"));
+
+            if let Err(error) = state.programs.run_session(&command) {
+                state.show_banner(&format!("Could not start stilra-profile: {error}"));
+            }
+        }
 
         if !manual && automatic.is_none() {
             return;

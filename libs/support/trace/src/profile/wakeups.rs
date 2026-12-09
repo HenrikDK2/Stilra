@@ -73,5 +73,21 @@ pub fn write_wakeups(
         out.write_all(b"]}")?;
     }
 
+    out.write_all(br#"],"timers":["#)?;
+
+    for (index, site) in stilra_sys::event::arm_sites().iter().enumerate() {
+        if index != 0 {
+            out.write_all(b",")?;
+        }
+
+        out.write_all(br#"{"file":"#)?;
+        json_string(out, site.file)?;
+        write!(
+            out,
+            r#","line":{},"token":{},"arms":{},"total_delay_ns":{},"min_delay_ns":{}}}"#,
+            site.line, site.token, site.arms, site.total_delay_ns, site.min_delay_ns
+        )?;
+    }
+
     writeln!(out, "]}}")
 }

@@ -20,7 +20,11 @@ impl Bisect {
     }
 
     pub(super) fn expire(&mut self, state: &mut State) -> io::Result<()> {
-        self.timer.consume()?;
+        // Shares its wake token with the capture window timer: not ours when unreadable.
+        if self.timer.consume().is_err() {
+            return Ok(());
+        }
+
         self.restore(state)
     }
 

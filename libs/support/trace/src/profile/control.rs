@@ -252,5 +252,15 @@ fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
             super::write_wakeups(&mut out, component, rings)?;
             out.flush()
         })
-        .map_err(|error| io::Error::other(format!("{}: {error}", wakeups.display())))
+        .map_err(|error| io::Error::other(format!("{}: {error}", wakeups.display())))?;
+
+    let cpu = directory.join(format!("{component}-{}.cpu.json", std::process::id()));
+
+    AtomicWrite::private(&cpu)
+        .write_with(|file| {
+            let mut out = BufWriter::new(file);
+            super::write_cpu_samples(&mut out, component)?;
+            out.flush()
+        })
+        .map_err(|error| io::Error::other(format!("{}: {error}", cpu.display())))
 }
