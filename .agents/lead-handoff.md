@@ -48,14 +48,14 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (lead decided: bar tick only while popups visible, "+N more" local expand (history IPC follow-up), shots + idle wakes, rebase on main)
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
-- W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check)
+- W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check) OWNER 02:2x: option B per-app trust setting (`panel-control = allow`), sent.
 - C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
 - P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 01:08: Super+Shift+F12 binding must also zip → bundle subcommand + tiny wm call; owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
 - Merged+archived: RC1 ba61864, T1 39421a4 (low contrast over dark noted), H2 afe7087 (KMS modeset untested on HW), S4, D1/M1.
 - H3 session_018eWcZ8sJWXytVB53LD6Nea → claude/fix-h3-hdr-kms-switch (owner: monitor OSD does switch → modeset works, status text wrong; SDR-in-HDR genuinely darker → transfer/metadata audit + `stilra hdr white N`)
-- K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn (owner: GTK "Unlock Login Keyring" after greeter login, should unlock via PAM + Stilra-styled prompter; last VPN not remembered/autoconnected)
+- K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn (owner: GTK "Unlock Login Keyring" after greeter login, should unlock via PAM + Stilra-styled prompter; last VPN not remembered/autoconnected) OWNER 02:2x: build Stilra keyring prompter (SystemPrompter), sent; VPN done on branch e8e108d.
 - O3 session_018eWcZ8N3NL1HQZLPkRApEC → claude/fix-o3-indicator-mouse-focus (owner 01:08: context mode shows indicator on mouse/touch focus change to another window; not same window, not single window)
-- F4 session_018eWcZ8z2pKRRkHXT71f4V8 → claude/feat-f4-compress-dialog (owner 01:09: compress dialog redesign + progress + more; phase 1 design shots → owner approval, then phase 2 progress/cancel/result)
+- F4 session_018eWcZ8z2pKRRkHXT71f4V8 → claude/feat-f4-compress-dialog (owner 01:09: compress dialog redesign + progress + more; phase 1 design shots → owner approval, then phase 2 progress/cancel/result) OWNER 02:2x: phase 1 rejected ("still very ugly, modern, read design docs"), redo sent; worker.md now requires design-language read.
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 
 ## WM perf plan (owner approved 2026-12-09, `.agents/plan-wm-perf-2026-12-09.md`)

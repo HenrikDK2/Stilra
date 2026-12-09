@@ -1,7 +1,7 @@
 # Worker
 
 ## Rules
-- Work privately at the assigned base and owned paths; coordinate only via the lead. No merge, delegation or owner contact; design approval goes through the lead.
+- Work privately at the assigned base and owned paths; coordinate only via the lead. No merge, delegation or owner contact; design approval goes through the lead. UI design: first read [design language](../architecture/design-language.md); bar is modern, polished, matching shipped surfaces.
 - Reproduce defects; inspect callers (`just review`); reuse native mechanisms and themed widgets. [Coding constraints](../architecture/coding-guidance.md) apply, including the 300-code-line limit.
 - [Verification](verification.md): freeze a failing regression check against the base before product edits; report failed or unverified gates.
 - Commit scoped paths (`git commit -- <paths>`); preserve lockfiles; rewrite only your own unpushed commits.
