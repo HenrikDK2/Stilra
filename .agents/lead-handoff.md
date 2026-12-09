@@ -56,6 +56,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - RC1 session_018eWcZ9nsskQnqNx9uKhpHS → claude/fix-rc1-rail-clock (rail clock centring + owner 00:3x: dashboard rail icon arrow should point sideways toward where dashboard opens; if RC1 refuses, dispatch separately; shots as extra commit on own branch — workers refuse other branches)
 - T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
 - H2 session_018eWcZ95mreCJcAoEVj8AiP → claude/feat-h2-hdr-toggle-cli (runtime HDR/SDR CLI; merge after S4, kms overlap)
+- X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
