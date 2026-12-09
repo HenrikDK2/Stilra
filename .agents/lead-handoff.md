@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - DP MERGED 813d8606 (dp: dock preview peek (hover fades covering windows, shows hovered in ); gate ok
 - UD MERGED 369e52b6 (Merge remote-tracking branch 'origin/main' into worker/ud-shm-udmabuf); gate ok
 - NT2 MERGED 269fb5e3 (journey: move panel toast frost sample left of the corner close glyph); gate ok
+- BC MERGED f5c1037d (plan: worker build/gate time and cache (BC)); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
