@@ -85,6 +85,11 @@ impl Item {
         }
 
         let Some(trigger) = Trigger::parse(&self.trigger) else {
+            stilra_log::info!(
+                "action",
+                trigger = self.trigger.as_str(),
+                "global shortcut trigger does not parse"
+            );
             return;
         };
 

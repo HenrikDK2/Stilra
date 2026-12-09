@@ -1,6 +1,8 @@
 //! Portal GlobalShortcuts: the combos `bind_shortcut` registered and the keys
 //! currently held for them. wm key binds win; the key path in `input.rs` asks
-//! here only when no wm action matched.
+//! here only when no wm action matched. A pointer button takes the same path
+//! (`Combo.key` is its evdev code) and, like a bound key, is not delivered to
+//! the focused client on press or release.
 
 use super::protocol::wm_share_v1::WmShareV1;
 use crate::{state::State, trace::Event};
@@ -78,7 +80,19 @@ impl State {
 
         let (trigger, num) = split_num(trigger);
 
-        let combo = Combo::parse(&trigger, self.binding_mod).filter(|combo| {
+        // A pointer button is a trigger like a key; bare left and right are refused.
+        let combo = Combo::parse(&trigger, self.binding_mod)
+            .or_else(|| Combo::parse_button(&trigger, self.binding_mod));
+
+        if combo.is_none() && !trigger.is_empty() {
+            stilra_log::info!(
+                "input",
+                trigger = trigger.as_str(),
+                "portal shortcut trigger refused: unknown key or button, or bare left/right"
+            );
+        }
+
+        let combo = combo.filter(|combo| {
             let taken = shortcuts
                 .entries
                 .iter()
@@ -141,12 +155,31 @@ impl State {
         true
     }
 
-    /// A key went up: ends the shortcut it started, if any.
-    pub(crate) fn portal_shortcut_release(&mut self, time: u32, key: u32) {
+    /// A pointer button went down: true when a portal shortcut took it. Not during a
+    /// drag, a locked session or a shortcut inhibitor, as for keys.
+    pub(crate) fn portal_shortcut_button(&mut self, time: u32, button: u32) -> bool {
+        if self.drag.is_some()
+            || self.drag_drop.is_some()
+            || self.session_lock.locked()
+            || self.shortcuts_inhibited()
+        {
+            return false;
+        }
+
+        let combo = Combo {
+            modifiers: self.mods[0],
+            key: button,
+        };
+
+        self.portal_shortcut_press(time, button, combo)
+    }
+
+    /// A key or button went up: ends the shortcut it started; true when it was one.
+    pub(crate) fn portal_shortcut_release(&mut self, time: u32, key: u32) -> bool {
         let held = &mut self.share.shortcuts.held;
 
         let Some(index) = held.iter().position(|held| held.key == key) else {
-            return;
+            return false;
         };
 
         let held = held.remove(index);
@@ -159,6 +192,8 @@ impl State {
 
             self.trace.push(Event::Text(text.into()));
         }
+
+        true
     }
 
     /// Input state reset (focus loss, lock): ends every held shortcut.

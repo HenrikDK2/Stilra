@@ -136,6 +136,8 @@ impl Host {
 
             Event::Key(Kind::Bind, key) => self.bind_input(|bind| bind.ui.key(&key)),
             Event::Key(Kind::Access, key) => self.access_input(|dialog| dialog.key(key)),
+            Event::Button(Kind::Bind, code) => self.bind_input(|bind| bind.ui.button(code)),
+            Event::Button(..) => false,
             Event::Pointer(Kind::Access, pointer) => {
                 self.access_input(|dialog| dialog.pointer(pointer))
             }

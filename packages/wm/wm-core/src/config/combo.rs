@@ -57,7 +57,22 @@ const KEY_ROWS: [(&str, u32); 5] = [
     ("\\", 43),
 ];
 
-/// A key with the exact set of modifiers that must be held.
+/// Pointer buttons a global shortcut can name (`linux/input-event-codes.h`).
+const BUTTONS: [(&str, u32); 8] = [
+    ("btn_left", 0x110),
+    ("btn_right", 0x111),
+    ("btn_middle", 0x112),
+    ("btn_side", 0x113),
+    ("btn_extra", 0x114),
+    ("btn_forward", 0x115),
+    ("btn_back", 0x116),
+    ("btn_task", 0x117),
+];
+
+/// Left and right button: no global trigger without a modifier.
+const PRIMARY_BUTTONS: [u32; 2] = [0x110, 0x111];
+
+/// A key (or pointer button) with the exact set of modifiers that must be held.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(Debug))]
 pub struct Combo {
@@ -69,6 +84,18 @@ impl Combo {
     /// Parses case-insensitive shortcut text; `mod` stands for `binding_mod`.
     /// Returns `None` for unknown or repeated modifiers and unknown keys.
     pub fn parse(text: &str, binding_mod: u32) -> Option<Self> {
+        Self::parse_with(text, binding_mod, key_code)
+    }
+
+    /// Like `parse`, with a pointer button (`BTN_EXTRA`, `ctrl+BTN_SIDE`) in
+    /// place of the key; `key` holds its evdev code. Left and right need a
+    /// modifier: alone they would take over the pointer.
+    pub fn parse_button(text: &str, binding_mod: u32) -> Option<Self> {
+        Self::parse_with(text, binding_mod, button_code)
+            .filter(|combo| combo.modifiers != 0 || !PRIMARY_BUTTONS.contains(&combo.key))
+    }
+
+    fn parse_with(text: &str, binding_mod: u32, code: fn(&str) -> Option<u32>) -> Option<Self> {
         let lowercase;
 
         let lower = if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
@@ -93,10 +120,18 @@ impl Combo {
             modifiers |= bit;
         }
 
-        let key = key_code(name)?;
+        let key = code(name)?;
 
         Some(Self { modifiers, key })
     }
+}
+
+/// Maps a lowercase `BTN_*` name to its evdev code.
+fn button_code(name: &str) -> Option<u32> {
+    BUTTONS
+        .iter()
+        .find(|(button, _)| *button == name)
+        .map(|&(_, code)| code)
 }
 
 fn modifier_bit(name: &str, binding_mod: u32) -> Option<u32> {

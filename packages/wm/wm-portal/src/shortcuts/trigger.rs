@@ -1,7 +1,8 @@
 //! `preferred_trigger` of the XDG shortcuts spec turned into wm combo text.
 //!
 //! A trigger is modifiers (`CTRL`, `ALT`, `SHIFT`, `NUM`, `LOGO`) and one XKB
-//! key name joined by `+`, for example `CTRL+ALT+a`, `LOGO+Return`, `F5`.
+//! key name joined by `+`, for example `CTRL+ALT+a`, `LOGO+Return`, `F5`. The
+//! key may instead be an evdev pointer button, `BTN_EXTRA` or `CTRL+BTN_SIDE`.
 
 /// XKB names of punctuation keys and the character wm's combo parser knows.
 const PUNCTUATION: [(&str, &str); 11] = [
@@ -17,6 +18,28 @@ const PUNCTUATION: [(&str, &str); 11] = [
     ("bracketleft", "["),
     ("bracketright", "]"),
 ];
+
+/// Pointer buttons a trigger can name instead of a key: evdev code, the
+/// `BTN_*` spelling (an extension: the XDG spec only has keys) and its title.
+pub(crate) const BUTTONS: [(u32, &str, &str); 8] = [
+    (0x110, "BTN_LEFT", "Left Button"),
+    (0x111, "BTN_RIGHT", "Right Button"),
+    (0x112, "BTN_MIDDLE", "Middle Button"),
+    (0x113, "BTN_SIDE", "Side Button"),
+    (0x114, "BTN_EXTRA", "Extra Button"),
+    (0x115, "BTN_FORWARD", "Forward Button"),
+    (0x116, "BTN_BACK", "Back Button"),
+    (0x117, "BTN_TASK", "Task Button"),
+];
+
+/// The trigger spelling of a pointer button the dialog may record: every
+/// button but left and right, which are clicks.
+pub(crate) fn recordable_button(code: u32) -> Option<&'static str> {
+    BUTTONS
+        .iter()
+        .find(|(button, _, _)| *button == code && !(0x110..=0x111).contains(button))
+        .map(|&(_, name, _)| name)
+}
 
 /// A parsed trigger.
 #[derive(Debug, PartialEq, Eq)]
@@ -52,8 +75,20 @@ impl Trigger {
             description.push(shown.to_owned());
         }
 
-        combo.push(key_name(key));
-        description.push(key_title(key));
+        match BUTTONS
+            .iter()
+            .find(|(_, name, _)| name.eq_ignore_ascii_case(key))
+        {
+            // wm refuses bare left and right buttons.
+            Some((_, name, title)) => {
+                combo.push(name.to_ascii_lowercase());
+                description.push((*title).to_owned());
+            }
+            None => {
+                combo.push(key_name(key));
+                description.push(key_title(key));
+            }
+        }
 
         Some(Self {
             combo: combo.join("+"),

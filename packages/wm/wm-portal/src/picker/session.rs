@@ -37,6 +37,8 @@ pub enum Event {
     BufferScale(Kind, WlSurface, i32),
     Key(Kind, Key),
     Pointer(Kind, Pointer),
+    /// A button other than the left one went down (evdev code).
+    Button(Kind, u32),
 }
 
 pub struct OutputName {

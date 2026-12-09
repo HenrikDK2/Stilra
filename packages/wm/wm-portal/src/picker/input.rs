@@ -43,6 +43,15 @@ impl SeatHandler for State {
                 ..
             } => Pointer::Up(x as i32, y as i32),
             PointerEvent::Scroll { .. } => Pointer::Scroll(event),
+            // Other buttons only matter to the shortcut dialog's trigger recorder.
+            PointerEvent::Button {
+                button,
+                pressed: true,
+                ..
+            } => {
+                self.events.push(Event::Button(kind, button));
+                return;
+            }
             PointerEvent::Button { .. } => return,
         };
 

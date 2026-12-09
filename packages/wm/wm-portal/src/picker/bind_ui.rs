@@ -14,6 +14,8 @@ use super::{
     },
 };
 
+use crate::shortcuts::trigger::recordable_button;
+
 use stilra_ui::{
     Rect,
     interact::{PointerFeedback, PointerHit},
@@ -190,6 +192,20 @@ impl BindUi {
         } else if let Some(trigger) = bind_keys::capture(key) {
             self.edit = Edit::None;
             self.set_trigger(trigger);
+        }
+    }
+
+    /// A pointer button went down: while a trigger is being recorded it becomes
+    /// the trigger (left and right are clicks and never recorded).
+    pub fn button(&mut self, code: u32) -> (Reply, Option<BindOutcome>) {
+        match recordable_button(code).filter(|_| self.edit == Edit::Trigger) {
+            Some(trigger) => {
+                self.edit = Edit::None;
+                self.set_trigger(trigger.to_owned());
+
+                (Reply::Redraw, None)
+            }
+            None => (Reply::None, None),
         }
     }
 

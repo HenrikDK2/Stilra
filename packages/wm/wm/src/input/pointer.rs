@@ -32,6 +32,16 @@ impl State {
         );
         self.note_input();
 
+        // A button owned by a portal GlobalShortcuts trigger is swallowed on press and
+        // release, as a bound key is; it never counts as a held pointer button.
+        if !down && self.portal_shortcut_release(time, button) {
+            return;
+        }
+
+        if down && self.portal_shortcut_button(time, button) {
+            return;
+        }
+
         if down {
             self.pointer_focus.buttons_held += 1;
         } else {
