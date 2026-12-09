@@ -32,10 +32,12 @@ impl Session<'_> {
         // A plane-only request cannot be validated on an inactive CRTC.
         // Use the initial modeset request and its composed buffer first.
         if self.modeset {
+            state.kms_software_frame();
             return Ok(false);
         }
 
         let Some(scanout) = &state.scanout else {
+            state.kms_software_frame();
             return Ok(false);
         };
 

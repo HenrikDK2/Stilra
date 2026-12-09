@@ -178,7 +178,13 @@ impl Entry {
             &solid[..len]
         } else {
             let start = ((row - buffer.y) * surface.image_w + column - buffer.x) as usize;
-            &surface.pixels.as_chunks::<4>().0[start..start + len]
+            // A textured-only surface has no CPU pixels: leave the span unpainted
+            // rather than index out of range if a software frame was not prepared.
+            let Some(pixels) = surface.pixels.as_chunks::<4>().0.get(start..start + len) else {
+                return;
+            };
+
+            pixels
         };
 
         crate::handlers::alpha_modifier::blend(

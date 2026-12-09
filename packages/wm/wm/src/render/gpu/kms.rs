@@ -16,6 +16,33 @@ impl State {
             .set_prewarm(software && self.gpu_recovery.is_none());
     }
 
+    /// A frame composed on the CPU while a GPU renderer exists: the modeset frame
+    /// (`Session::scan_out` plans no planes for it) has to prepare like any other.
+    pub(crate) fn kms_software_frame(&mut self) {
+        if let Some(mut gpu) = self.gpu.take() {
+            self.enter_software_frame(&mut gpu, false);
+            self.gpu = Some(gpu);
+        }
+    }
+
+    fn enter_software_frame(&mut self, gpu: &mut crate::gpu::Renderer, client: bool) {
+        if !gpu.software {
+            self.dirty.add(self.bounds());
+            gpu.caches.clear();
+            gpu.propagation.clear();
+        }
+
+        gpu.software = true;
+        self.software_backdrops(true);
+
+        if !client {
+            // Software frames paint from surface pixels: textured-only surfaces
+            // (banner, mixed HDR, veiled capture, modeset) need theirs back first.
+            gpu.materialize_all(self);
+            gpu.imports.restore_pixels(self, true);
+        }
+    }
+
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
     pub(crate) fn kms_compose(
         &mut self,
@@ -95,22 +122,7 @@ impl State {
         if gpu.imports.lost {
             self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
         } else {
-            if !gpu.software {
-                self.dirty.add(self.bounds());
-                gpu.caches.clear();
-                gpu.propagation.clear();
-            }
-
-            gpu.software = true;
-            self.software_backdrops(true);
-
-            if !client {
-                // Software frames paint from surface pixels: textured-only surfaces
-                // (banner, mixed HDR, veiled capture) need theirs back first.
-                gpu.materialize_all(self);
-                gpu.imports.restore_pixels(self, true);
-            }
-
+            self.enter_software_frame(&mut gpu, client);
             self.gpu = Some(gpu);
         }
 
