@@ -32,25 +32,32 @@ Read first after any context loss. Update, commit and push after every dispatch,
 ## Merged 23:58 (squash, lead branch; combined test-crates 17 crates PASS at 106a268; lint ok except known attribution; sessions archived)
 - F2 bd2f2b1→12bd62c, F3 762e429→688d747, F1 53aa1cc→78155f2 (behavior-files conflict: kept both), H1 3487c49→3ef78c7, K1 2e0e940→690db56, R2 7b3d6b1→ef36f4b, R3 c16fa53→5253a33 (R3 may push a final update; told to skip ring replay unless cheap).
 - Review notes: F2 remove_elevated has a parent-component swap race (low; needs attacker-owned ancestor); verified_tool accepts root-owned sticky dirs. F3 decoders get absolute paths (confirm in A1). Unverified on real HW: H1 A/B, K1 RTKit/SIGXCPU, R1-R3 numbers.
-- Lint attribution step aborts early on pushed lead commits; run lint via scratch wrapper that stubs attribution (lint_noattr.py) until main merge squashes them.
 
 ## Workers (Sonnet, medium, auto)
 - R1 session_018eWcZ8CTAZELuWCFXVM4kG → claude/perf-r1-upload (still running; R2 already merged, R1 must merge on top)
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (9f9e845 timeouts done; 23:42 lead approved additive toolkit/ui opacity, avoid F1's file_symbol fns; animations/stack pending)
 - D1 session_018eWcZ9UBygRAkgEDhqEAb2 → claude/feat-d1-dashboard-audio (owner 23:57: wider dashboard, mic slider beside output, default device first animated, scroll indicator + wheel-not-captured-by-slider; shots → owner approval)
 - M1 session_018eWcZ9gvCYy8Qfc6zNPDYL → claude/fix-m1-mic-mute-feedback (owner 23:58: bigger mic OSD + label, mute/unmute sound cue (theme→pw-play/paplay→generated tone, only if installed), tray muted-mic indicator; + rail clock spacing fix (owner 00:03); shots → owner)
-- A1 session_018eWcZ93tFQLj9zYNPAqpor → claude/audit-bugs-security (Opus by explicit owner request 23:45; read-only whole-codebase bug/security audit → .agents/audit-2026-12-09.md; findings feed new worker briefs)
+- Audit fix workers (base 2323e00, from .agents/audit-2026-12-09.md; A1 archived; lead verified WMH-05, WM-01, SVG-01):
+  S1a session_018eWcZ8oRqbmxdk45kHK9WG → claude/sec-s1a-surface-dos (WM-01 WMH-01 SCL-01 WMH-06 WM-08 WM-10 WM-11)
+  S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
+  S2a session_018eWcZAqiouT2pfobu5MJHU → claude/sec-s2a-lock-gating (WMH-05 WM-03 WM-07 WMH-08 APP-01 WM-06)
+  S2b session_018eWcZ8jo4aHMH1Cw3Q6asV → claude/sec-s2b-capture-portal (CAP-01..03 WMH-04 PRT-01..04 PRT-07)
+  S3a session_018eWcZ8MJi7exEsPDeZzpXT → claude/sec-s3a-wire-decoders (DBS-01 PW-01/02 SHP-01 WLC-01/02 LGN-01)
+  S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
+  S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
 - T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (owner 00:00: Shift+drag tile preview filled translucent rounded zone, animated morph like Plasma; color = new theme token defaulting to panel bg, not accent (owner 00:02); shots → owner)
 - O2 session_018eWcZ6ki59MGU9fgUUGneP → claude/fix-o2-outline-missing (owner 00:05: no window outline or focus indicator/"flap" on latest build; repro main ca61169 vs lead 431c9ce; suspects R2 occlusion, context mode, HDR color; don't change defaults, report per-mode behavior)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- A1 audit done → verify top findings, then split fixes into disjoint-path Sonnet workers and dispatch without waiting (owner pre-approved 23:47). Wait on paths owned by in-flight workers; group by crate/area; crit/high first.
+- Audit leftovers (owner pre-approved dispatch): NTF-01 after N1 merges; FNT-01 UI-01..03 after N1 (toolkit/ui); SYS-02..05 SYS-07 after R1; DBS-02/WM-05 check K1 covered; remaining lows (TRC-01 DSK-01 LOG-01 UDK-01 SCR-01 PRT-03 etc.) → one low-sweep worker after the S wave.
+- Merge order for S wave: S2a before S4 (both touch kms/dispatch.rs); S3a may need N1 first (ay consumer).
 - Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
 
 ## Known failures
 - panel-dock "dock did not show all three gap frames" failed once, passed on rerun (load flake).
-- Attribution check rejects 299d07a, c8122f8, 4b3822c, 05365b9, f42d614 (Co-Authored-By); cannot rewrite pushed history (K1 based on c8122f8). commit-msg hook now installed locally; never add attribution trailers (repo rule overrides harness reminder). All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
+- Attribution: old lead commits are now in main history, so the check (base..HEAD vs main) passes. Hook installed; never add attribution trailers.
 
 ## Next actions
 1. Watchdog every 10 min; review/squash-merge workers into main as they finish. A1 audit done (a615fcc): dispatch fix workers next.
