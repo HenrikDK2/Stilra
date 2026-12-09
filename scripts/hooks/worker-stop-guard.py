@@ -6,10 +6,14 @@ it starts. While that file exists, ending the turn is refused until
 `.target/worker/handoff` holds either `done <sha>` for a pushed, clean HEAD once
 every item is `- [x]` or `- [~] <reason>`, or `blocked: <reason>` naming an
 external blocker the lead must resolve.
+While `.target/worker/waiting` names a live PID (a background gate or journey),
+stopping is allowed: the harness wakes the worker when that job exits, so it
+idles instead of re-polling on every refusal.
 Sessions without a brief file (lead, owner) are never affected.
 """
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -21,12 +25,32 @@ def git(*args):
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
+def waiting_on_job(root):
+    """True while .target/worker/waiting names a live process."""
+    marker = root / ".target/worker/waiting"
+
+    try:
+        pid = int(marker.read_text(encoding="utf-8").split()[0])
+
+        if pid <= 1:
+            return False
+
+        os.kill(pid, 0)
+    except (OSError, ValueError, IndexError):
+        return False
+
+    return True
+
+
 def refusal():
     """Return why the worker may not stop yet, or None."""
     root = Path(git("rev-parse", "--show-toplevel") or ".")
     brief = root / ".target/worker/brief"
 
     if not brief.is_file():
+        return None
+
+    if waiting_on_job(root):
         return None
 
     handoff = root / ".target/worker/handoff"
@@ -37,7 +61,9 @@ def refusal():
             "Your brief is not finished. Continue with the next unchecked item of "
             f".target/worker/brief:\n{checklist}\n"
             "Stop only after writing .target/worker/handoff as `done <pushed sha>` "
-            "or `blocked: <external blocker and decision needed>`."
+            "or `blocked: <external blocker and decision needed>`. Waiting on a "
+            "background job? Write its PID to .target/worker/waiting and end the turn; "
+            "its exit wakes you. Never poll with sleep."
         )
 
     state = handoff.read_text(encoding="utf-8").strip()

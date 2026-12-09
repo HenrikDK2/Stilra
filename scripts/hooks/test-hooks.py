@@ -221,5 +221,45 @@ class LeadGuard(unittest.TestCase):
         self.assertEqual(lead_guard(self.repo), "")
 
 
+class WorkerGuard(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.repo = pathlib.Path(self.temp.name)
+        git(self.repo, "init", "-q")
+        (self.repo / ".target/worker").mkdir(parents=True)
+        (self.repo / ".target/worker/brief").write_text("- [ ] item\n")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def guard(self) -> str:
+        done = subprocess.run(
+            [sys.executable, str(HOOKS / "worker-stop-guard.py")],
+            input="{}",
+            text=True,
+            capture_output=True,
+            cwd=self.repo,
+            check=True,
+        )
+
+        return json.loads(done.stdout)["reason"] if done.stdout.strip() else ""
+
+    def test_unfinished_brief_blocks(self):
+        self.assertIn("brief is not finished", self.guard())
+
+    def test_live_background_job_allows_idle_wait(self):
+        waiting = self.repo / ".target/worker/waiting"
+        job = subprocess.Popen(["sleep", "30"])
+
+        try:
+            waiting.write_text(f"{job.pid}\n")
+            self.assertEqual(self.guard(), "")
+        finally:
+            job.kill()
+            job.wait()
+
+        self.assertIn("brief is not finished", self.guard())
+
+
 if __name__ == "__main__":
     unittest.main()
