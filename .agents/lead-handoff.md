@@ -47,7 +47,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - MI finding: ICD cause needs owner wm log `loader=`; headless idle 0% CPU → owner 1% is KMS/HW-only.
 
 ## Merged 06:30-07:10 (gates by lead)
-- FK (keyboard, FocusRing, size fade), PF6 part 1, XC, O4, PF7, WJ, MI, PF9, WP5F (replaces hotfix bd45a42), PF10 (headless software redraws without damage), PF12 (component heap), PF8 4dbcccb (disk session segments; gates pending).
+- FK (keyboard, FocusRing, size fade), PF6 part 1, XC, O4, PF7, WJ, MI, PF9, WP5F (replaces hotfix bd45a42), PF10 (headless software redraws without damage), PF12 (component heap), PF8 4dbcccb (disk session segments; gates ok after profile-gpu heap env fix).
 
 ## Merged 05:00-06:30
 - 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates ok.
