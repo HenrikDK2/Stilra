@@ -56,8 +56,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WP5 follow-ups after reprofile: SHM ingest off main thread, blur p99 cause.
 
 ## Known failures
-- panel-dashboard fails at "launch foot from the dock" (pre-existing) → WJ.
-- files-restart slow/timeout at Ctrl+2 (pre-existing) → WJ.
+- panel-dashboard flaky after WJ (portal start timeout once; vulkan Calendar reveal frame once; software passes). launcher software flake once, rerun ok.
+- files-restart fixed by WJ (4-6 s).
 - panel-dock gap frames, windows x11_activation, files-ops, launcher software: load flakes → WJ.
 - terminal, lock journeys fail at base in cloud env.
 - Attribution: never add attribution trailers; hook installed.
