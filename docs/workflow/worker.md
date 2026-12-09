@@ -14,6 +14,7 @@ The assignment is the plan; small fixes need a few lines. Inspect existing mecha
 - `just session start/launch` dies in the sandbox: use `just session run <cmd>`. No real display, input or GPU node: Vulkan is lavapipe.
 - Run full `scripts/dev/dev just lint` and check its exit code (never pipe it through `tail`). Install `cp scripts/hooks/commit-msg $(git rev-parse --git-common-dir)/hooks/`; commits carry verification and a `roadmap:` line, never Co-Authored-By or tool attribution.
 - First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`. The Stop hook blocks until `.target/worker/handoff` reads `done <pushed HEAD sha>` (clean tree, every item `- [x]` or `- [~] <reason>`) or `blocked: <external blocker, decision needed>`. A finished subset is not a handoff. Long gates/journeys: run in background as `echo $$ > .target/worker/waiting; <cmd>` and end the turn; the Stop hook allows idling while that PID lives and its exit wakes you. Never poll with `sleep`.
+- Silent work: no chat text between or after tool calls. A turn that ends to wait ends with the single word `waiting`; never restate progress, findings, plans or uncommitted state. Findings go only into the handoff commit body; message the lead only for `done` or `blocked:`.
 - Push `git push -u origin HEAD` at milestones and at the end. Keep tool output small: redirect long runs to `.target/logs/` and print summaries.
 
 ## Handoff
