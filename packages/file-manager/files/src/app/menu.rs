@@ -107,12 +107,7 @@ impl PopupMenu {
         choices: Option<Arc<Choices>>,
         grab: bool,
     ) -> Self {
-        let compress = (target.is_some()
-            && matches!(
-                kind,
-                MenuKind::Context { .. } | MenuKind::Folder | MenuKind::Archive { .. }
-            ))
-        .then(|| app.archiver_available());
+        let compress = compress_row(app, kind, target.is_some());
 
         let flash = matches!(kind, MenuKind::Context { .. } | MenuKind::Archive { .. })
             && target
@@ -328,4 +323,18 @@ impl MenuData {
             hidden,
         }
     }
+}
+
+/// Whether the menu offers Compress, and whether it is enabled. A lone archive is
+/// already compressed; with others selected it joins the new archive.
+fn compress_row(app: &App, kind: MenuKind, targeted: bool) -> Option<bool> {
+    let archive_alone = matches!(kind, MenuKind::Archive { .. }) && app.selected_paths().len() <= 1;
+
+    (targeted
+        && !archive_alone
+        && matches!(
+            kind,
+            MenuKind::Context { .. } | MenuKind::Folder | MenuKind::Archive { .. }
+        ))
+    .then(|| app.archiver_available())
 }

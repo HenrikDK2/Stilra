@@ -50,7 +50,7 @@ files {
     }
     menu {                           # optional; a list shows only these actions, in this order
         file       = open open-with edit open-code cut copy rename trash delete properties compress
-        folder     = open terminal cut copy paste rename trash delete bookmark edit properties compress
+        folder     = open terminal edit cut copy paste rename trash delete properties compress
         background = new-folder new-file paste terminal bookmark new-window hidden sort   # `none` hides every entry
     }
 }
@@ -78,7 +78,7 @@ files {
 ## Navigation and devices
 - Breadcrumbs retain current name and collapse middle segments as needed. Ctrl+L edits path; Tab completes directories; Enter opens. Expand `~`, `~user` and supported HOME/XDG variables without shell execution; unknown expressions stay literal.
 - List root and eligible mounted devices, excluding boot/EFI, loops and subtree bind mounts. Respect device visibility settings.
-- Places, Bookmarks and Devices are collapsible. Ctrl+D, context menu and folder drag create bookmarks.
+- Places, Bookmarks and Devices are collapsible. Ctrl+D and dragging a folder into Bookmarks (onto a row edge, the heading or the Devices heading to append) create bookmarks; the folder context menu has no Bookmark entry.
 
 ## Trash and drag operations
 - Count supported Trash directories across mounted volumes. Empty and permanent deletion require one confirmation (Cancel focused first); show progress and errors, refresh count, remove matching trash records. Broken metadata must not prevent payload deletion.

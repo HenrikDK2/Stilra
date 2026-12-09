@@ -259,9 +259,28 @@ def inspect_sidebar(desktop, folder, bookmarks, listed):
     assert bookmarks.read_bytes() == contents
     click(desktop, SIDEBAR_LEFT + 82, 120)
     listed(desktop.home)
+    pin_by_drag(desktop, bookmarks, contents, expanded)
     click(desktop, SIDEBAR_LEFT + 83, 262)
     listed(folder)
     desktop.key("F6")
+
+
+def pin_by_drag(desktop, bookmarks, contents, expanded):
+    """Drag the first Home folder onto the Devices heading: it pins after the bookmarks."""
+    desktop.step("pin a folder by dragging it onto the end of Bookmarks")
+    x, y = 600, 113
+    target = (SIDEBAR_LEFT + 72, 299)
+
+    with DirectoryEvents(bookmarks.parent, CREATE | MODIFY | MOVED_TO) as events:
+        desktop.pointer(f"move {x} {y}", "button left down", f"move {x - 20} {y + 4}")
+        desktop.pointer(f"move {target[0]} {target[1]}", "button left up")
+        assert b"bookmarks" in events.names(timeout=5), "the dragged folder was not pinned"
+
+    added = bookmarks.read_text().splitlines()[-1]
+    assert added.startswith(desktop.home.as_uri() + "/"), added
+    # Restore the list so the Devices heading stays where later steps look for it.
+    bookmarks.write_bytes(contents)
+    sidebar_frame(desktop, "bookmarks-restored", expanded)
 
 
 def inspect_devices(desktop):

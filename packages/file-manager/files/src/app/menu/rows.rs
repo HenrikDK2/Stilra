@@ -216,17 +216,17 @@ impl<'a> Declaration<'a> {
                 ),
                 Choice::SortMenu.submenu(),
             ][..8 + usize::from(show_sort)],
+            // Folders are bookmarked by dragging them into the sidebar, not from here.
             MenuKind::Folder => &[
                 Choice::Open.row(),
                 Choice::Terminal.row(),
+                Choice::Edit.row(),
                 Choice::Cut.row(),
                 Choice::Copy.row(),
                 Choice::PasteInto.enabled_row(self.paste),
                 Choice::Rename.row(),
                 (Choice::Trash, trash),
                 (Choice::Delete, delete),
-                Choice::Bookmark.row(),
-                Choice::Edit.row(),
                 Choice::Properties.row(),
             ],
             MenuKind::Place { empty_trash } => &[

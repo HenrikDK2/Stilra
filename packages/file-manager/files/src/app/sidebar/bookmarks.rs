@@ -109,6 +109,8 @@ impl Sidebar {
                         .then(|| (index + usize::from(after), line(edge)));
                 }
                 Row::Bookmark(_) => index += 1,
+                // The Devices heading right below the list appends, like the dock's end.
+                Row::Section(2, _) if rect.contains(x, y) => return Some((index, line(rect.y))),
                 _ => {}
             }
         }

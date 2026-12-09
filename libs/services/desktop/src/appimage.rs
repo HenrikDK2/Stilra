@@ -81,8 +81,14 @@ fn squashfs_offset(file: &File) -> Option<u64> {
     let mut header = [0; 64];
     file.read_exact_at(&mut header, 0).ok()?;
 
-    if &header[..4] != b"\x7fELF" || &header[8..11] != b"AI\x02" {
+    if &header[..4] != b"\x7fELF" {
         return None;
+    }
+
+    // Runtimes without the type 2 marker, or with data between the ELF and the image
+    // (signatures, update information), still carry a squashfs after the runtime.
+    if &header[8..11] != b"AI\x02" {
+        return scan_superblock(file);
     }
 
     let little_endian = match header[5] {
@@ -117,7 +123,59 @@ fn squashfs_offset(file: &File) -> Option<u64> {
     let mut magic = [0; 4];
     file.read_exact_at(&mut magic, offset).ok()?;
 
-    (count != 0 && &magic == b"hsqs").then_some(offset)
+    if count != 0 && &magic == b"hsqs" {
+        Some(offset)
+    } else {
+        scan_superblock(file)
+    }
+}
+
+/// Bytes searched for a squashfs superblock after the start of the runtime.
+const SCAN_LIMIT: u64 = 32 << 20;
+
+/// First squashfs 4.0 superblock in the runtime part of the file.
+fn scan_superblock(file: &File) -> Option<u64> {
+    let mut chunk = vec![0; 1 << 16];
+    let mut start = 0;
+
+    while start < SCAN_LIMIT {
+        let read = file.read_at(&mut chunk, start).ok()?;
+
+        if read < 96 {
+            return None;
+        }
+
+        for at in memchr_all(&chunk[..read - 32]) {
+            if superblock(&chunk[at..at + 32]) {
+                return Some(start + at as u64);
+            }
+        }
+
+        // Overlap so a superblock across the chunk boundary is still seen.
+        start += (read - 32) as u64;
+    }
+
+    None
+}
+
+fn memchr_all(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
+    bytes
+        .windows(4)
+        .enumerate()
+        .filter(|(_, window)| *window == b"hsqs")
+        .map(|(at, _)| at)
+}
+
+/// A plausible squashfs 4.0 superblock head: version, and a block size that matches its log.
+fn superblock(head: &[u8]) -> bool {
+    let u16_at = |at: usize| u16::from_le_bytes([head[at], head[at + 1]]);
+    let block_size = u32::from_le_bytes([head[12], head[13], head[14], head[15]]);
+    let block_log = u32::from(u16_at(22));
+
+    u16_at(28) == 4
+        && u16_at(30) == 0
+        && (12..=20).contains(&block_log)
+        && block_size == 1 << block_log
 }
 
 fn number(bytes: &[u8], little_endian: bool) -> u64 {
