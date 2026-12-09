@@ -6,6 +6,7 @@ use stilra_desktop::search::Search;
 mod model;
 mod motion;
 mod results;
+mod scrolling;
 mod view;
 
 fn main() {

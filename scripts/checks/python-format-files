@@ -188,6 +188,7 @@ scripts/journey/files_picker.py
 scripts/journey/files_removable.py
 scripts/journey/file_chooser.py
 scripts/journey/files_scroll.py
+scripts/journey/files_scroll_feel.py
 scripts/journey/files_sidebar.py
 scripts/journey/files_shards.py
 scripts/journey/files_viewer_motion.py

@@ -30,6 +30,7 @@ mod rect;
 mod region_selection;
 pub use region_selection::RegionSelection;
 pub mod retained;
+pub mod scroll;
 mod shadow;
 mod shapes;
 pub mod text;

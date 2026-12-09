@@ -191,7 +191,6 @@ impl App {
         let viewport = self.layout.list;
         self.list.scroll =
             (viewport.cell(top, 0).y - viewport.area().y).clamp(0, viewport.max_scroll(count));
-        self.input.scroll_rest = 0.0;
         let (x, y) = self.input.position();
         self.list.hovered = self.list.hit(self.layout, x, y);
         self.damage.add(previous.area().union(viewport.area()));

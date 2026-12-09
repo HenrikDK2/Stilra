@@ -87,11 +87,14 @@ impl State {
 
                 true
             }
-            PointerEvent::Scroll { vertical } if matches!(kind, Kind::Cell(_) | Kind::Dock(_)) => {
+            PointerEvent::Scroll { vertical, .. }
+                if vertical != 0.0 && matches!(kind, Kind::Cell(_) | Kind::Dock(_)) =>
+            {
                 scroll(screen, index, vertical);
 
                 true
             }
+
             _ => false,
         }
     }

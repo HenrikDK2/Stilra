@@ -8,6 +8,7 @@
     files_feedback.py  Files pointer action & cancellation assertions
     files_removable.py  Files sidebar & Flash interactions with a private UDisks peer
     files_scroll.py  retained Files rows after wheel input
+    files_scroll_feel.py  per-frame Files offsets for wheel bursts & touchpad flings, idle after settle
     files_submenu.py  Files submenu hover, aim & keyboard assertions
     files_open.py  Files folder opening from the keyboard & sidebar
     files_views.py   Files tile & details frames at fractional scale

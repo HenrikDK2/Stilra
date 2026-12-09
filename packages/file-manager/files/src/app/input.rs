@@ -5,6 +5,7 @@ mod item_click;
 mod keys;
 mod marquee;
 mod pointer;
+mod scrolling;
 mod sidebar_grip;
 
 use std::path::PathBuf;
@@ -36,7 +37,7 @@ pub(super) struct Input {
     pub(super) sidebar_focused: bool,
     pub(super) sidebar_cursor: usize,
     pub(super) sidebar_action: bool,
-    pub(super) scroll_rest: f64,
+    pub(super) scroll_feed: stilra_app::ScrollFeed,
     pub keyboard_active: bool,
     pub(super) header_feedback: feedback::HeaderFeedback,
 }

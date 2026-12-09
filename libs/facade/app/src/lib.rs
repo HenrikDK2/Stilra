@@ -45,7 +45,7 @@ pub use damage_surface::DamageSurface;
 pub use drag_icon::DragIcon;
 pub use lane::{Completions, Lane, WorkerPool};
 #[cfg(feature = "ui")]
-pub use scroll_viewport::{ScrollView, ScrollViewport};
+pub use scroll_viewport::{ScrollFeed, ScrollView, ScrollViewport};
 #[cfg(feature = "config")]
 mod config;
 #[cfg(feature = "config")]

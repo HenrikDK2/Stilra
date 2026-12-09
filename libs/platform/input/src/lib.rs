@@ -33,7 +33,7 @@ pub mod touchscreen;
 
 pub use accel::{Accel, Profile};
 pub use event::{Event, Raw};
-pub use mouse::Mouse;
+pub use mouse::{Mouse, WHEEL_PX_PER_DETENT};
 pub use settings::{Scroll, ScrollMethod, Settings};
 pub use touchpad::Touchpad;
 pub use touchscreen::Touchscreen;

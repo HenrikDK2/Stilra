@@ -168,6 +168,7 @@ impl App {
 
         let now = monotonic_ns();
         self.advance_sidebar(now);
+        self.scroll_tick(now);
 
         if self.view_toggle.needs_frame() {
             self.damage.add(self.layout.view_toggle());

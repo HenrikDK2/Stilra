@@ -31,17 +31,16 @@ def scroll_retained_rows(desktop, folder, config):
                 lambda frame: frame.crop(*hover) != initial,
                 trigger=lambda: desktop.pointer("move 600 390"),
             )
-            expected = before.crop(bounds[0], bounds[1] + 15, *bounds[2:])
+            # One wheel notch glides 72 pixels and settles on whole pixels.
+            expected = before.crop(bounds[0], bounds[1] + 72, *bounds[2:])
             assert expected != before.crop(*bounds), "expected visible rows before scrolling"
-            # The highlight moves even when the retained rows fail to scroll.
-            highlighted = before.crop(*hover)
             after = desktop.until_frame(
-                lambda frame: frame.crop(*hover) != highlighted,
+                lambda frame: frame.crop(*bounds) == expected,
                 trigger=lambda: desktop.pointer("scroll down"),
             )
             observed = after.crop(*bounds)
             assert observed == expected, (
-                "retained rows did not translate 15 pixels",
+                "retained rows did not translate 72 pixels",
                 sum(a != b for a, b in zip(observed.data, expected.data, strict=True)),
             )
         finally:

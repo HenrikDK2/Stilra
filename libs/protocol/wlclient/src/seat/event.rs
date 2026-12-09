@@ -47,8 +47,35 @@ pub enum PointerEvent {
         y: f64,
     },
 
-    /// Vertical scroll in logical pixels, positive down.
-    Scroll { vertical: f64 },
+    /// One `wl_pointer.frame` of scrolling, positive down and right. Feed it to
+    /// `stilra_ui::scroll::Scroller` instead of interpreting the fields.
+    Scroll {
+        /// Logical pixels.
+        vertical: f64,
+        horizontal: f64,
+        source: ScrollSource,
+        /// Wheel travel in detents (`axis_value120 / 120`, or `axis_discrete`); zero when the
+        /// compositor sent none.
+        notches: (f64, f64),
+        /// `axis_stop` was sent for the (horizontal, vertical) axis: fingers left the pad.
+        stop: (bool, bool),
+        /// Compositor timestamp of the last axis event, milliseconds.
+        time: u32,
+    },
+}
+
+/// Origin of a scroll frame (`wl_pointer.axis_source`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScrollSource {
+    /// The compositor did not say; treat like a wheel when notches arrive, else like fingers.
+    #[default]
+    Unknown,
+    Wheel,
+    WheelTilt,
+    /// Touchpad or touch: pixel-exact, ends with `stop`.
+    Finger,
+    /// Trackpoint button scrolling and similar.
+    Continuous,
 }
 
 impl PointerEvent {

@@ -14,6 +14,7 @@ use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, RETURN, UP};
 use crate::{
     motion::Motion,
     results::{Action, ArtCache, Results},
+    scrolling::Scrolling,
     view::{self, Layout},
 };
 
@@ -40,7 +41,7 @@ pub struct Seek<'a> {
     last_query: String,
     generation: u64,
     hit_revision: usize,
-    fraction: f64,
+    scrolling: Scrolling,
     dirty: bool,
     intent: Intent,
     selected_by_user: bool,
@@ -66,7 +67,7 @@ impl<'a> Seek<'a> {
             last_query: String::new(),
             generation: 0,
             hit_revision: 0,
-            fraction: 0.0,
+            scrolling: Scrolling::default(),
             dirty: true,
             intent: Intent::Editing,
             selected_by_user: false,
@@ -110,15 +111,11 @@ impl<'a> Seek<'a> {
                     self.accept();
                 }
             }
-            Input::Pointer(PointerEvent::Scroll { vertical }) => {
-                let scroll = layout.grid(view::content_height(self)).scroll_by(
-                    self.results.rows.len(),
-                    self.scroll,
-                    vertical,
-                    &mut self.fraction,
-                );
-                self.dirty |= self.scroll != scroll;
-                self.scroll = scroll;
+            Input::Pointer(event @ PointerEvent::Scroll { .. }) => {
+                let max = layout
+                    .grid(view::content_height(self))
+                    .max_scroll(self.results.rows.len());
+                self.dirty |= self.scrolling.input(&mut self.scroll, max, event);
                 self.selected_by_user = true;
             }
             Input::Pointer(_) => {}
@@ -144,8 +141,13 @@ impl<'a> Seek<'a> {
         }
 
         let (moving, deadline) = self.motion.update(now);
+        let (scrolled, gliding) = self.scrolling.tick(&mut self.scroll, now);
+        let deadline = deadline.or(gliding.then_some(now + crate::scrolling::FRAME_NS));
 
-        ControlFlow::Continue((std::mem::take(&mut self.dirty) || moving, deadline))
+        ControlFlow::Continue((
+            std::mem::take(&mut self.dirty) || moving || scrolled || gliding,
+            deadline,
+        ))
     }
 
     pub fn pointer_id(&self, index: usize) -> usize {
@@ -181,7 +183,6 @@ impl<'a> Seek<'a> {
 
         self.selected = 0;
         self.scroll = 0;
-        self.fraction = 0.0;
         self.intent = Intent::Editing;
         self.selected_by_user = false;
         self.changed_height(height, now);
@@ -239,9 +240,10 @@ impl<'a> Seek<'a> {
     fn select(&mut self, index: usize, layout: &Layout, now: u64) {
         self.selected = index;
         self.selected_by_user = true;
-        self.scroll = layout
-            .grid(view::content_height(self))
-            .reveal(index, self.scroll);
+        let grid = layout.grid(view::content_height(self));
+        let max = grid.max_scroll(self.results.rows.len());
+        self.scrolling
+            .reveal(&mut self.scroll, max, now, |goal| grid.reveal(index, goal));
         self.motion.select(now);
         self.dirty = true;
     }

@@ -48,7 +48,8 @@
 | `files/rename` | files-ops |
 | `files/run` | files-viewer |
 | `files/run-survives-close` | files-viewer |
-| `files/scroll-retained-rows` | files-restart |
+| `files/scroll-retained-rows` | files-scroll |
+| `files/scroll-feel` | files-scroll |
 | `files/thumbnails` | files-viewer |
 | `files/trash` | files-trash |
 | `files/undo` | files-viewer |

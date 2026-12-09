@@ -22,7 +22,6 @@ from files_launch import (
 from files_open import open_home_folder, open_row, open_screenshots
 from files_properties import inspect_properties
 from files_removable import capture_removable
-from files_scroll import scroll_retained_rows
 from files_sidebar import browse, inspect_shipped_sidebar, inspect_sidebar_empty
 from files_submenu import inspect_submenu_hover
 from files_views import inspect_grid_pitch, inspect_menu, inspect_views
@@ -105,7 +104,7 @@ def operations_shard(desktop, s):
 
 
 def restart_shard(desktop, s):
-    """Restarted windows: viewer restarts, Details and sidebar resizing, retained scroll."""
+    """Restarted windows: viewer restarts, Details and sidebar resizing."""
     # The image viewer navigation folder and explicit image default the viewer shard creates.
     folder = desktop.home / ".viewer-navigation"
     folder.mkdir()
@@ -117,4 +116,3 @@ def restart_shard(desktop, s):
     verify_restarts(desktop, s.env, s.config, s.options + s.theme, file_window)
     resize_details(desktop, s.env, s.config, file_window)
     resize_sidebar(desktop, s.env, s.config, file_window)
-    scroll_retained_rows(desktop, s.target / "scroll", s.config)

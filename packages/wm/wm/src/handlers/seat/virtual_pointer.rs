@@ -52,6 +52,34 @@ requests!(
                     p.axis(time, axis, value)
                 }
             }
+            AxisSource {
+                axis_source: WEnum::Value(source),
+            } => {
+                for p in s.pointer_targets().filter(|p| p.version() >= 5) {
+                    p.axis_source(source)
+                }
+            }
+            AxisStop {
+                time,
+                axis: WEnum::Value(axis),
+            } => {
+                for p in s.pointer_targets().filter(|p| p.version() >= 5) {
+                    p.axis_stop(time, axis)
+                }
+            }
+            AxisDiscrete {
+                axis: WEnum::Value(axis),
+                discrete,
+                ..
+            } => {
+                for p in s.pointer_targets() {
+                    if p.version() >= 8 {
+                        p.axis_value120(axis, discrete * 120)
+                    } else if p.version() >= 5 {
+                        p.axis_discrete(axis, discrete)
+                    }
+                }
+            }
             Frame => {
                 for p in s.pointer_targets() {
                     if p.version() >= 5 {

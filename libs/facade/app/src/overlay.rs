@@ -31,7 +31,7 @@ stilra_wlclient::wayland_client::delegate_noop!(Overlay: ignore WpCursorShapeDev
 /// Highest versions bound.
 const COMPOSITOR_VERSION: u32 = 4;
 const SHELL_VERSION: u32 = 4;
-const SEAT_VERSION: u32 = 5;
+const SEAT_VERSIONS: std::ops::RangeInclusive<u32> = 5..=8;
 
 /// Input for the menu callback.
 ///
@@ -301,7 +301,7 @@ impl Overlay {
         };
 
         if with_seat {
-            let seat: WlSeat = globals.bind(&queue, SEAT_VERSION)?;
+            let seat: WlSeat = globals.bind_range(&queue, SEAT_VERSIONS)?;
 
             if clipboard {
                 app.clipboard = crate::text_field::Clipboard::bind(&globals, &queue, &seat)?;

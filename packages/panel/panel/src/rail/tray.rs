@@ -184,7 +184,7 @@ impl Screen {
 
                 true
             }
-            PointerEvent::Scroll { vertical } => {
+            PointerEvent::Scroll { vertical, .. } => {
                 if vertical != 0. {
                     self.tray_commands
                         .push(Command::Scroll(id, (-vertical * 12.).round() as i32));

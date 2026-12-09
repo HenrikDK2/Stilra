@@ -87,7 +87,7 @@ macro_rules! shell_client {
                 let (builder, size, keyboard, animated, mut services) = app.into_parts();
 
                 if keyboard {
-                    seat.attach(globals.bind_range(&queue, 3..=4)?);
+                    seat.attach(globals.bind_range(&queue, 3..=8)?);
                 }
 
                 let shm = globals.bind(&queue, 1)?;

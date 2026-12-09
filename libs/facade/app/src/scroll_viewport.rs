@@ -1,5 +1,9 @@
 use std::sync::Arc;
 
+#[path = "scroll_feed.rs"]
+mod feed;
+pub use feed::ScrollFeed;
+
 use crate::{
     CroppedSurface,
     ui::{Damage, Rect, ViewportGrid},

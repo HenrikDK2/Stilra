@@ -129,7 +129,7 @@ impl ImageView {
                 self.scroll = 0.0;
                 None
             }
-            Input::Pointer(PointerEvent::Scroll { vertical }) => {
+            Input::Pointer(PointerEvent::Scroll { vertical, .. }) if vertical != 0.0 => {
                 if self.scroll.signum() != vertical.signum() {
                     self.scroll = 0.0;
                 }

@@ -75,7 +75,7 @@ impl App {
                 self.hover(self.hovered_pointer_row());
             }
             PointerEvent::Leave => self.hover(None),
-            PointerEvent::Scroll { vertical } => self.scroll(vertical),
+            PointerEvent::Scroll { .. } => self.scroll(event),
             PointerEvent::Button {
                 pressed: true,
                 button,
@@ -114,7 +114,11 @@ impl App {
         }
     }
 
-    fn scroll(&mut self, vertical: f64) {
+    fn scroll(&mut self, event: PointerEvent) {
+        let PointerEvent::Scroll { vertical, .. } = event else {
+            return;
+        };
+
         if self.flash_scroll(vertical) {
             return;
         }
@@ -133,26 +137,12 @@ impl App {
             return;
         }
 
-        let previous = self.list.scroll;
-        self.list.scroll = self.layout.list.scroll_by(
-            self.list.entries.visible().len(),
-            previous,
-            vertical,
-            &mut self.input.scroll_rest,
-        );
-
-        if self.list.scroll != previous {
-            self.list.hovered = self.list.hit(self.layout, x, y);
-
-            if let ScrollPaint::Copy { pending } = &mut self.scroll_paint {
-                *pending = true;
-            } else {
-                self.damage.add(self.layout.list.area());
-            }
-        }
+        self.scroll_list(event);
     }
 
     fn click(&mut self, button: u32, x: i32, y: i32) {
+        self.grab_scroll();
+
         if self.picker.is_some() && (button != BUTTON_LEFT || self.picker_click(x, y)) {
             return;
         }

@@ -6,7 +6,7 @@ use crate::state::State;
 use stilra_input::{Event, Raw};
 use wayland_server::{
     Resource,
-    protocol::wl_pointer::{Axis, AxisSource, ButtonState},
+    protocol::wl_pointer::{Axis, AxisSource, ButtonState, WlPointer},
 };
 
 impl State {
@@ -156,12 +156,16 @@ impl State {
                 pointer.axis_source(source);
             }
 
-            if dx != 0.0 {
-                pointer.axis(time, Axis::HorizontalScroll, dx);
-            }
+            for (axis, delta) in [(Axis::HorizontalScroll, dx), (Axis::VerticalScroll, dy)] {
+                if delta == 0.0 {
+                    continue;
+                }
 
-            if dy != 0.0 {
-                pointer.axis(time, Axis::VerticalScroll, dy);
+                if matches!(source, AxisSource::Wheel) {
+                    wheel_detents(pointer, axis, delta);
+                }
+
+                pointer.axis(time, axis, delta);
             }
 
             if pointer.version() >= 5 {
@@ -178,5 +182,16 @@ impl State {
             pointer.axis_stop(time, Axis::VerticalScroll);
             pointer.frame();
         }
+    }
+}
+
+/// Reports wheel travel as detents: `axis_value120` from version 8, `axis_discrete` from 5 to 7.
+fn wheel_detents(pointer: &WlPointer, axis: Axis, delta: f64) {
+    let detents = delta / stilra_input::WHEEL_PX_PER_DETENT;
+
+    if pointer.version() >= 8 {
+        pointer.axis_value120(axis, (detents * 120.0).round() as i32);
+    } else if pointer.version() >= 5 {
+        pointer.axis_discrete(axis, detents.round() as i32);
     }
 }

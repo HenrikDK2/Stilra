@@ -58,7 +58,7 @@ impl Screen {
                 }
                 _ => {}
             }
-        } else if let PointerEvent::Scroll { vertical } = event
+        } else if let PointerEvent::Scroll { vertical, .. } = event
             && vertical != 0.
         {
             changed = previews.layout.scroll_rows(vertical.signum() as i32);

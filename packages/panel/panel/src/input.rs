@@ -193,7 +193,7 @@ impl State {
                 pressed: true,
                 ..
             } => self.secondary_click(key),
-            PointerEvent::Scroll { vertical } => self.scroll(key, vertical),
+            PointerEvent::Scroll { vertical, .. } if vertical != 0.0 => self.scroll(key, vertical),
             _ => {}
         }
     }

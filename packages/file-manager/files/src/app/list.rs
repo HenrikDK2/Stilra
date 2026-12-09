@@ -10,6 +10,7 @@ use super::layout::Layout;
 
 mod details;
 mod preview;
+mod scroll;
 mod types;
 
 pub(super) use types::{FileTypes, glyph as category_glyph};
@@ -32,7 +33,11 @@ pub(super) const COLUMNS: [(Column, &str); 4] = [
 #[derive(Default)]
 pub(super) struct List {
     pub entries: Entries,
+    /// Painted offset. Writing it outside [`List::tick_scroller`] jumps there.
     pub scroll: i32,
+    pub scroller: stilra_app::ui::scroll::Scroller,
+    /// The last `scroll` the scroller published; a different `scroll` was written from outside.
+    scroll_published: i32,
     pub cursor: Option<usize>,
     pub hovered: Option<usize>,
     pub anchor: Option<usize>,
@@ -105,7 +110,7 @@ impl List {
         }
 
         self.cursor = Some(index);
-        self.scroll = layout.list.reveal(index, self.scroll);
+        self.reveal(index, layout, stilra_sys::time::monotonic_ns());
     }
 
     pub fn selection(

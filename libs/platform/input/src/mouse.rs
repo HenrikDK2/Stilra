@@ -3,7 +3,7 @@
 use crate::{Accel, Event, Raw, ScrollMethod, Settings, codes::*};
 
 /// Pixels one wheel detent scrolls.
-const WHEEL_PX_PER_DETENT: f64 = 10.0;
+pub const WHEEL_PX_PER_DETENT: f64 = 10.0;
 /// Pixels one device unit scrolls while the scroll button is held.
 const BUTTON_SCROLL_PX_PER_UNIT: f64 = 1.0;
 /// Longest frame gap that counts for speed.

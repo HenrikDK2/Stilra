@@ -11,7 +11,8 @@ delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 
 const COMMAND_USAGE: &str = concat!(
     "pointer move X Y | button left|middle|right|CODE down|up | drag left|right X Y",
-    " | scroll DY | scroll up|down [NOTCHES] | key CODE down|up | modifiers MASK",
+    " | scroll DY | scroll up|down [NOTCHES] | pan DY | pan-end | sleep MS",
+    " | key CODE down|up | modifiers MASK",
     "; a leading @MS stamps the event with that protocol time",
 );
 
@@ -103,6 +104,19 @@ impl Injector {
                 self.keyboard.modifiers(MASK_SUPER, 0, 0, 0);
                 self.pointer.button(time_ms, button, ButtonState::Pressed);
                 self.keyboard.modifiers(0, 0, 0, 0);
+            }
+            // Touchpad scrolling: `pan DY` moves the fingers, `pan-end` lifts them.
+            ["pan", amount] => {
+                self.pointer.axis_source(AxisSource::Finger);
+                self.pointer
+                    .axis(time_ms, Axis::VerticalScroll, amount.parse()?);
+            }
+            ["pan-end"] => {
+                self.pointer.axis_source(AxisSource::Finger);
+                self.pointer.axis_stop(time_ms, Axis::VerticalScroll);
+            }
+            ["sleep", millis] => {
+                std::thread::sleep(std::time::Duration::from_millis(millis.parse()?));
             }
             ["scroll", direction, notches @ ..] => {
                 let notches: i32 = notches.first().map_or(Ok(1), |count| count.parse())?;

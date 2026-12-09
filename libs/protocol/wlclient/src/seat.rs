@@ -74,7 +74,9 @@ use wayland_client::{
     },
 };
 
-pub use event::{BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent};
+pub use event::{
+    BUTTON_LEFT, BUTTON_MIDDLE, BUTTON_RIGHT, KeyEvent, KeyMods, PointerEvent, ScrollSource,
+};
 
 use keyboard::Keys;
 
@@ -174,7 +176,7 @@ impl SeatBuilder {
     where
         D: Dispatch<WlSeat, ()> + 'static,
     {
-        self.bind_with_versions(globals, queue, 1..=5)
+        self.bind_with_versions(globals, queue, 1..=8)
     }
 
     /// Build and attach a seat within the app's supported protocol versions.
@@ -240,6 +242,7 @@ impl SeatBuilder {
             serial: 0,
             press_serial: 0,
             button_time: 0,
+            axis: pointer::AxisFrame::default(),
             keys: Keys::default(),
         }
     }
@@ -272,6 +275,7 @@ pub struct Seat<K> {
     serial: u32,
     press_serial: u32,
     button_time: u32,
+    axis: pointer::AxisFrame,
     keys: Keys,
 }
 
@@ -321,7 +325,7 @@ impl<K> Seat<K> {
         SeatBuilder::default()
     }
 
-    /// Start using a bound `wl_seat` (bind at version 5 or lower).
+    /// Start using a bound `wl_seat` (bind at version 8 or lower).
     pub fn attach(&mut self, seat: WlSeat) {
         self.seat = Some(seat);
     }

@@ -41,7 +41,7 @@ impl App {
         let point = event.position().map(|(x, y)| (x as i32, y as i32));
 
         let action = match event {
-            PointerEvent::Scroll { vertical } => {
+            PointerEvent::Scroll { vertical, .. } if vertical != 0.0 => {
                 if let Some(picker) = &mut state.picker {
                     picker.list.step(if vertical > 0. { 3 } else { -3 });
                 }

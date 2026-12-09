@@ -26,6 +26,8 @@ from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
 import files_compress as files_compress_cases
+import files_scroll as files_scroll_steps
+import files_scroll_feel
 import files_shards
 import file_chooser
 import files_picker
@@ -179,6 +181,13 @@ def files_restart(desktop):
     files_cases.files(desktop, files_shards.restart_shard)
 
 
+def files_scroll(desktop):
+    config = desktop.home / "files-scroll.conf"
+    config.write_text("")
+    files_scroll_steps.scroll_retained_rows(desktop, desktop.home / "scroll", config)
+    files_scroll_feel.scroll_feel(desktop, desktop.home / "feel", config)
+
+
 def native_picker(desktop):
     files_picker.files_picker(desktop)
 
@@ -328,6 +337,7 @@ CASES = {
     "files-ops": files_operations,
     "files-compress": files_compress,
     "files-restart": files_restart,
+    "files-scroll": files_scroll,
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,
     "windows": windows,
