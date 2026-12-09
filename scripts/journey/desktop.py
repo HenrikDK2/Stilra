@@ -21,6 +21,7 @@ import config_reload
 import hdr_cases
 import hdr_parity
 import hdr_cursor
+import xwayland_cursor
 import hdr_sdr_match
 import visuals
 import wallpaper_default as wallpaper_default_cases
@@ -357,6 +358,10 @@ def windows(desktop):
     window_cases.windows(desktop)
 
 
+def xwayland_cursor_case(desktop):
+    xwayland_cursor.xwayland_cursor(desktop)
+
+
 CASES = {
     "greeter-login": greeter_login,
     "wallpaper": wallpaper,
@@ -374,6 +379,7 @@ CASES = {
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,
     "windows": windows,
+    "xwayland-cursor": xwayland_cursor_case,
     "hdr-switch": hdr_switch,
     "hdr-sdr-match": hdr_sdr_match_case,
     "hdr-parity": hdr_parity_case,

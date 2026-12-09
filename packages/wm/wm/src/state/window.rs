@@ -70,11 +70,13 @@ impl Surface {
     }
 
     /// Whether the surface plays a role: toplevel, popup, layer, subsurface,
-    /// X11 window or input method popup.
+    /// X11 window or input method popup. The Xwayland client's cursor surface
+    /// has no X role, so it stays a cursor candidate.
     pub(crate) fn has_role(&self) -> bool {
         self.drag_icon
             || self.top.is_some()
-            || self.xclient.is_some()
+            || self.xrole
+            || self.xwindow.is_some()
             || self.layer.is_some()
             || self.lock.is_some()
             || self.sub.is_some()
