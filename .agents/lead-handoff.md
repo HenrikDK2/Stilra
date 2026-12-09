@@ -36,7 +36,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - One worker, one deliverable (owner 06:5x; lead.md#dispatch).
 - Lead gating: `echo $BASHPID > .target/lead/gating` lets the turn end while gates run.
 
-- OWNER 09:0x direct fixes (no new agents): indicator hold 1.6 s + eased 2.5x fade + taller handle + no inactive outline with handle (6f858b3); sound tooltip live refresh + clock centred in tile (3989c10); audio list wheel scrolls window, fixed overflow height; gates m14 running.
+- OWNER 09:0x direct fixes (no new agents): indicator hold 1.6 s + eased 2.5x fade + taller handle + no inactive outline with handle (6f858b3); sound tooltip live refresh + clock centred in tile (3989c10); audio list wheel scrolls window, fixed overflow height; gates m14 ok.
+- OWNER 09:1x direct fixes: Files folder menu drops Bookmark, editor next to terminal, no Compress on single archive, AppImage icons via squashfs scan (5798159); ffmpegthumbnailer in Files runtime (7d2ed2f); DnD folder onto Bookmarks edge pins + Properties Details keeps height (5c5d392). Owner said merge now, fix later: lint + journeys files-ops/files (properties) NOT rerun after 5c5d392. HDR-off crash zip 091712 = old 6dba681 sample.rs panic, fixed 9d0bb5b; owner to rebuild.
 
 ## Workers (Sonnet, medium, auto)
 - FK2 MERGED 9d18c4f. FK3 MERGED 73327e1 (journey conflicts with FK2 resolved by lead, both kept); gates ok. Both archived.
@@ -73,5 +74,6 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Attribution: never add attribution trailers; hook installed.
 
 ## Next actions
+0. Gate 5c5d392: just lint; just journey files-ops + properties shard (Details height==Permissions assert assumes window fits rows).
 1. Watchdog every 10 min; review/squash-merge workers as they finish.
 2. Owner: send wm log `loader=` line (Vulkan device selected) → ICD fix worker. After merges: owner test build, HDR A/B, idle profile with PF6/PF7 → ranked fix list.
