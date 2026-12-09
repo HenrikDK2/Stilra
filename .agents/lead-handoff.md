@@ -38,7 +38,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - F2 bd2f2b1→12bd62c, F3 762e429→688d747, F1 53aa1cc→78155f2 (behavior-files conflict: kept both), H1 3487c49→3ef78c7, K1 2e0e940→690db56, R2 7b3d6b1→ef36f4b, R3 c16fa53→5253a33 (R3 may push a final update; told to skip ring replay unless cheap).
 - Review notes: F2 remove_elevated has a parent-component swap race (low; needs attacker-owned ancestor); verified_tool accepts root-owned sticky dirs. F3 decoders get absolute paths (confirm in A1). Unverified on real HW: H1 A/B, K1 RTKit/SIGXCPU, R1-R3 numbers.
 
-## Merged 00:3x (combined test-crates 13 crates + lint pending): S3a 3800d23→bc56576, S2b ccbddc8→21a57ac, S2a bf7ecb7→7444f57, S1a 8a8ec33→99dc725, D1 0623386, M1 bf1a675 (shot.py/python-format-files conflict: kept both). S1a S2a S2b S3a O2 archived.
+## Merged 00:3x (combined test-crates 13 crates + lint PASS at 8d33734 after D1/M1 tests fix): S3a 3800d23→bc56576, S2b ccbddc8→21a57ac, S2a bf7ecb7→7444f57, S1a 8a8ec33→99dc725, D1 0623386, M1 bf1a675 (shot.py/python-format-files conflict: kept both). S1a S2a S2b S3a O2 archived.
 - Open: LGN-01 unfixed (with WM-04 reply tracking); WMH-08 inhibitor escape key = owner choice; PRT-02 List/Manage left ungated (lead: keep, settings tools use them); WMH-01/WM-08/CAP-01/02/WMH-04 no regression tests (no in-process Wayland harness); DBS-01 rejects ay >2 MiB; S1a windows-journey "dump" failure = profiler panic, fixed f978d6a.
 - O2: no regression; context mode hides active outline on mouse focus / single window by design. Owner asked: try focus-indicator=always, focus method, config.
 
@@ -51,11 +51,12 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
 - T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (Shift+drag filled translucent zone, animated morph; theme token default panel bg; shots → owner)
 - C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (auto zip crash bundle via session, debounce bursts)
+- P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
+- RC1 session_018eWcZ9nsskQnqNx9uKhpHS → claude/fix-rc1-rail-clock (rail clock centring; shots → claude/shots-rc1)
 - H2 session_018eWcZ95mreCJcAoEVj8AiP → claude/feat-h2-hdr-toggle-cli (runtime HDR/SDR CLI; merge after S4, kms overlap)
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- Rail clock vertical centring (owner 00:03; panel rail/widgets.rs, widgets/status.rs; ink-height centring, no shift with mic indicator; shots 1.0/1.15) → new worker on main after tests pass.
 - Audit leftovers (owner pre-approved): NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
 - Regression test: profiler dump with registered control thread (separate test binary).
 
