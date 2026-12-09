@@ -57,7 +57,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (OWNER 05:4x: wm idle 1% CPU / 381 MB vs kwin 0.1%/100 MB; target <80 MB, ~0.1%; measure + bench-idle + profiler/idle/allocator/Vulkan fixes; off HC/WP5F paths).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only vs CPU effect readers).
 - PU MERGED (986999d squash), archived. Lead gates: lint, panel+stilra-ui tests ok; panel-dock vulkan ok, software gap-frames flake (known); panel-dashboard fails at known pre-existing step (launch foot from dock). Owner checks hover symmetry at 1.15. DONE awaiting lead review:.
-- FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
+- FI MERGED (PE icon parser, lead security review ok); gates running (fi-gates.txt). Archived. Owner checks .exe icon.
 
 ## Recently merged (04:xx)
 - F5 604639e (compress dialog suffix dropdown, owner approved), SC1 519de2b. Lead gates at 519de2b ok: lint, test-crates files/files-ops/stilra-ui/stilra-app/stilra-wlclient/wm, journeys files-compress/files-scroll/files-restart/panel-dock. Archived.
