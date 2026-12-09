@@ -57,6 +57,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - RC1 merged ba61864 (clock ink-centred separator..bottom, chevron). Archived.
 - T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
 - H2 merged afe7087 (journey hdr-switch passes sw+vk on merged tree; KMS modeset path untested on HW). Archived.
+- H3 session_018eWcZ8sJWXytVB53LD6Nea → claude/fix-h3-hdr-kms-switch (owner: real KMS reports WM-1 "no runtime HDR switch" → ctl Parts::new None, A/B likely invalid; HDR looks darker; add `stilra hdr white N`)
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
