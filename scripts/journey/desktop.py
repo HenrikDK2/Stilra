@@ -18,6 +18,7 @@ import apps
 import captures
 import config_reload
 from hdr_registry import HDR_CASES
+from window_registry import WINDOW_CASES
 import xwayland_cursor
 import visuals
 import wallpaper_default as wallpaper_default_cases
@@ -368,6 +369,7 @@ CASES = {
     "windows": windows,
     "xwayland-cursor": xwayland_cursor_case,
     **HDR_CASES,
+    **WINDOW_CASES,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,

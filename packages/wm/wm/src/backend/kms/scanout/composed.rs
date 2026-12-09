@@ -270,6 +270,16 @@ impl State {
         self.scan_out(device, cursor).is_some()
     }
 
+    /// Test audit: the image this frame rendered and each image's stale damage.
+    pub(crate) fn gpu_audit_view(&self) -> Option<(usize, Vec<Vec<wm_core::layout::Rect>>)> {
+        let scanout = self.scanout.as_ref()?;
+        let targets = scanout.gpu.targets.as_ref()?;
+        let frame = scanout.gpu.frame?;
+        let stale = (0..targets.count()).map(|i| targets.stale(i).collect());
+
+        Some((frame, stale.collect()))
+    }
+
     /// Every swapchain image already shows the current scene.
     pub(crate) fn gpu_images_clean(&self) -> bool {
         self.scanout

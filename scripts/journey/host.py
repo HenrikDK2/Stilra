@@ -94,6 +94,9 @@ def run(
                 WM_TEST_KMS_TRACE=str(root / "trace"),
             )
 
+            if "window-move-trails" in cases:
+                env["WM_TEST_IMAGE_AUDIT"] = str(root / "image-audit")
+
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
         )

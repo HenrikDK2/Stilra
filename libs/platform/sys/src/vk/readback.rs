@@ -221,6 +221,34 @@ impl Canvas {
         Ok(Some(staging.dump_bytes().to_vec()))
     }
 
+    /// Test hook: synchronous dump of PQ swapchain image `index` itself (not the shared
+    /// code image `dump_codes` prefers); `None` without a PQ swapchain or index.
+    pub fn dump_chain_codes(&mut self, index: usize) -> Result<Option<Vec<u8>>> {
+        let Some(image) = self.pq_chain.get(index).map(|target| target.image) else {
+            return Ok(None);
+        };
+
+        self.slot.wait()?;
+
+        let extent = self.target.extent;
+        let size = extent.width as usize * extent.height as usize * BYTES_PER_CODE;
+        let graphics = self.target.graphics.clone();
+        let staging = Staging::readback(graphics, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT)?;
+        let current = std::mem::replace(&mut self.current, index);
+
+        self.slot.begin()?;
+        self.acquire_pq();
+        self.record_codes(image, &staging, self.full_readback_area());
+        self.record_host_read_barrier();
+        self.release_pq();
+        let submission = self.slot.submit();
+        self.current = current;
+        self.slot.wait()?;
+        drop(submission?);
+
+        Ok(Some(staging.dump_bytes().to_vec()))
+    }
+
     /// Completed PQ area and packed codes from the same submission as the BGRA scene.
     pub fn captured_codes(&self) -> Result<Option<(Area, &[u8])>> {
         if !self.capture_ready || self.capture_codes_area.is_none() {

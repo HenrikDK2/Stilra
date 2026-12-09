@@ -136,6 +136,11 @@ impl GpuTargets {
         self.targets[index].stale.iter()
     }
 
+    /// Swapchain images.
+    pub(crate) fn count(&self) -> usize {
+        self.targets.len()
+    }
+
     /// No image misses any change: a frame would repaint nothing.
     pub(crate) fn clean(&self) -> bool {
         self.targets.iter().all(|target| target.stale.is_empty())

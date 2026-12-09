@@ -1,3 +1,4 @@
+mod audit;
 mod callbacks;
 mod capture;
 pub(crate) use capture::CAPTURE;
@@ -268,6 +269,7 @@ impl State {
                 }
 
                 self.gpu_scanned_out_fake(fd.as_fd(), client);
+                self.audit_images(&mut gpu.canvas);
                 poll.watch(fd.as_fd(), COMPLETE)?;
 
                 if !self.fake_kms_clock {
