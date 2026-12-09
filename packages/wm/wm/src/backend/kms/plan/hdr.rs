@@ -1,6 +1,6 @@
 mod select;
 
-pub use select::HdrPlan;
+pub use select::{HdrPlan, MetadataMode};
 
 use stilra_display::{Capabilities, Overrides};
 use stilra_sys::drm::{self, Properties};

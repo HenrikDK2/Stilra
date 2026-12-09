@@ -207,6 +207,7 @@ scripts/journey/hdr_cursor.py
 scripts/journey/hdr_dither.py
 scripts/journey/hdr_decode.py
 scripts/journey/hdr_identity.py
+scripts/journey/hdr_metadata.py
 scripts/journey/hdr_registry.py
 scripts/journey/hdr_report.py
 scripts/journey/hdr_sdr_match.py

@@ -1,14 +1,15 @@
 //! `stilra hdr compare [OUTPUT]`: the guided SDR/HDR test-card comparison.
 //!
-//! Shows `wm-calibrate card` in SDR, then in HDR at the current SDR white, 75 % and 50 %
-//! of it, one full run of on-screen questions per variant. Every variant, the status
-//! after each switch, the card's own timestamps and the answers go to
+//! Shows `wm-calibrate card` in SDR, then in HDR at the current SDR white with each
+//! `hdr metadata` variant (content, none, capped), then at 75 % and 50 % of the white
+//! with content metadata, one full run of on-screen questions per variant. The card
+//! settles 6 s after it appears, so a monitor that blanks on an infoframe change has
+//! recovered before answers count. Every variant, the status and committed infoframe
+//! bytes after each switch, the card's own timestamps and the answers go to
 //! `$XDG_STATE_HOME/stilra/hdr-compare-<unix seconds>.txt`. Nothing is persisted to the
-//! config; the starting mode and white come back on exit, Escape, error and signals
-//! (the white as a runtime value, the one thing the control protocol cannot unset).
-//!
-//! Not run: the metadata variants (`hdr-metadata = content|none`) have no runtime
-//! control command yet; the report names them as skipped.
+//! config; the starting mode and white and the `content` metadata come back on exit,
+//! Escape, error and signals (the white as a runtime value, the one thing the control
+//! protocol cannot unset).
 
 use crate::request;
 use std::{
@@ -23,64 +24,9 @@ use std::{
 
 use stilra_sys::event::{SignalEvent, SignalWatch};
 
-/// The card does not take answers before this long after it appeared.
-const SETTLE_SECONDS: u32 = 6;
-const MIN_WHITE: u32 = 80;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Variant {
-    id: String,
-    hdr: bool,
-    /// SDR white nits in HDR mode; `None` leaves it as it is (SDR).
-    white: Option<u32>,
-}
-
-/// SDR, then HDR at 100 %, 75 % and 50 % of the starting white.
-fn variants(white: u32) -> Vec<Variant> {
-    let mut list = vec![Variant {
-        id: "sdr".into(),
-        hdr: false,
-        white: None,
-    }];
-
-    for percent in [100, 75, 50] {
-        list.push(Variant {
-            id: format!("hdr-white{percent}"),
-            hdr: true,
-            white: Some((white * percent / 100).max(MIN_WHITE)),
-        });
-    }
-
-    list
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Status {
-    hdr: bool,
-    white: u32,
-}
-
-/// `mode=HDR white=400 nits ...` or `mode=SDR ... hdr-white=400 nits ...`.
-fn parse_status(text: &str) -> Result<Status, String> {
-    if let Some(reason) = text.split("hdr-capable=no").nth(1) {
-        return Err(format!(
-            "output is not HDR-capable{}",
-            reason.lines().next().unwrap_or("")
-        ));
-    }
-
-    let hdr = text.contains("mode=HDR");
-    let white = text
-        .split_whitespace()
-        .find_map(|word| {
-            word.strip_prefix("white=")
-                .or(word.strip_prefix("hdr-white="))
-                .and_then(|nits| nits.parse().ok())
-        })
-        .ok_or("cannot read the SDR white from hdr status")?;
-
-    Ok(Status { hdr, white })
-}
+#[path = "variants.rs"]
+mod variants;
+use variants::{CONTENT, Restore, SETTLE_SECONDS, Status, Variant, infoframe, parse_status};
 
 fn unix_ms() -> u128 {
     SystemTime::now()
@@ -109,46 +55,6 @@ fn card_program() -> PathBuf {
             sibling.exists().then_some(sibling)
         })
         .unwrap_or_else(|| "wm-calibrate".into())
-}
-
-/// Puts the starting mode and white back when dropped.
-struct Restore {
-    output: String,
-    start: Status,
-    now: Status,
-}
-
-impl Restore {
-    fn set(&mut self, hdr: bool, white: Option<u32>) -> Result<String, String> {
-        let output = &self.output;
-
-        if hdr != self.now.hdr {
-            request(&format!("hdr {}{output}", if hdr { "on" } else { "off" }))?;
-            self.now.hdr = hdr;
-        }
-
-        if let Some(nits) = white.filter(|nits| *nits != self.now.white) {
-            request(&format!("hdr white {nits}{output}"))?;
-            self.now.white = nits;
-        }
-
-        request(&format!("hdr status{output}"))
-    }
-}
-
-impl Drop for Restore {
-    fn drop(&mut self) {
-        let (hdr, white) = (self.start.hdr, self.start.white);
-
-        // White first, in the mode we are in: a mode switch is a modeset.
-        let now = self.now.hdr;
-        let result = self.set(now, Some(white)).and_then(|_| self.set(hdr, None));
-
-        match result {
-            Ok(status) => println!("restored: {status}"),
-            Err(error) => eprintln!("stilra: could not restore the starting mode: {error}"),
-        }
-    }
 }
 
 struct Report(File);
@@ -252,39 +158,52 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "start output={output:?} {}",
         text.replace('\n', " | ")
     ));
-    report.line(concat!(
-        "skipped variant=hdr-metadata-content/none reason=\"no runtime control command ",
-        "for hdr-metadata; needs a new ctl command\""
-    ));
 
     let mut restore = Restore {
         output,
         now: Status { ..start },
         start,
+        metadata: CONTENT,
     };
 
-    let all = variants(restore.start.white);
+    let all = variants::variants(restore.start.white);
 
     for variant in &all {
         let label = format!(
-            "{}{}",
+            "{}{}{}",
             if variant.hdr { "HDR" } else { "SDR" },
             variant
                 .white
-                .map_or(String::new(), |nits| format!(" white {nits} nits"))
+                .map_or(String::new(), |nits| format!(" white {nits} nits")),
+            variant
+                .metadata
+                .map_or(String::new(), |mode| format!(" metadata {mode}"))
         );
-        let status = restore.set(variant.hdr, variant.white)?;
+        let status = restore.set(variant.hdr, variant.white, variant.metadata)?;
 
         println!("{}/{}: {label}", variant.id, all.len());
         report.line(&format!(
-            "variant={} set {}",
+            "variant={} metadata={} set {}",
             variant.id,
+            variant.metadata.unwrap_or("-"),
             status.replace('\n', " | ")
+        ));
+        report.line(&format!(
+            "variant={} infoframe {}",
+            variant.id,
+            infoframe(&status).unwrap_or("none (SDR)")
         ));
 
         let verified = parse_status(&status)?;
 
-        if verified.hdr != variant.hdr || variant.white.is_some_and(|nits| nits != verified.white) {
+        let shown = infoframe(&status).and_then(|line| line.split_whitespace().next());
+
+        if verified.hdr != variant.hdr
+            || variant.white.is_some_and(|nits| nits != verified.white)
+            || variant
+                .metadata
+                .is_some_and(|mode| shown != Some(&format!("runtime={mode}")[..]))
+        {
             return Err(format!(
                 "{}: status does not show the switch ({status})",
                 variant.id
@@ -302,50 +221,4 @@ pub fn run(args: &[String]) -> Result<(), String> {
     println!("report: {}", path.display());
 
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn variants_follow_the_starting_white() {
-        let ids: Vec<_> = variants(400)
-            .iter()
-            .map(|v| (v.id.clone(), v.hdr, v.white))
-            .collect();
-
-        assert_eq!(
-            ids,
-            [
-                ("sdr".to_owned(), false, None),
-                ("hdr-white100".to_owned(), true, Some(400)),
-                ("hdr-white75".to_owned(), true, Some(300)),
-                ("hdr-white50".to_owned(), true, Some(200)),
-            ]
-        );
-        assert_eq!(variants(100)[3].white, Some(80), "the ctl floor is 80 nits");
-    }
-
-    #[test]
-    fn status_reads_both_modes() {
-        let hdr = "DP-1: mode=HDR white=350 nits (source edid) peak=1000";
-        let sdr = "DP-1: mode=SDR white=panel (OSD) hdr-white=300 nits (source default)";
-
-        assert_eq!(
-            parse_status(hdr),
-            Ok(Status {
-                hdr: true,
-                white: 350
-            })
-        );
-        assert_eq!(
-            parse_status(sdr),
-            Ok(Status {
-                hdr: false,
-                white: 300
-            })
-        );
-        assert!(parse_status("DP-1: mode=SDR hdr-capable=no (EDID)").is_err());
-    }
 }

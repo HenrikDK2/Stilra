@@ -1,6 +1,7 @@
 mod discover;
 mod gamma;
 mod hdr;
+pub use hdr::MetadataMode;
 #[cfg(test)]
 mod hdr_tests;
 mod inputs;
@@ -30,6 +31,8 @@ pub struct Options {
     pub hdr_flag: Option<bool>,
     /// `stilra hdr on|off`: wins over config and `--hdr`; never written to disk.
     pub runtime_hdr: Option<bool>,
+    /// `stilra hdr metadata` on a backend without a KMS session: the mode asked for.
+    pub runtime_metadata: MetadataMode,
     pub dry: bool,
     /// Running backend name (set by `configure`).
     pub backend: String,

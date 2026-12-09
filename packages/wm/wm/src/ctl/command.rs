@@ -4,6 +4,7 @@
 //! or `hdr white NITS [OUTPUT] [--persist]`.
 //! Reply: `ok <text>` or `err <text>`; the text may span lines.
 
+use crate::backend::kms::plan::MetadataMode;
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub(crate) enum Action {
     White(u16),
     /// Runtime SDR gamut on HDR outputs.
     Gamut(wm_core::config::SdrGamut),
+    /// Runtime InfoFrame static metadata variant.
+    Metadata(MetadataMode),
 }
 
 /// Same range as the `reference-white` config key.
@@ -34,7 +37,8 @@ pub(crate) struct HdrCommand {
 }
 
 pub(crate) const USAGE: &str = "usage: hdr on|off|toggle|status [OUTPUT] [--verbose] [--persist] \
-    | hdr report [OUTPUT] | hdr white NITS [OUTPUT] [--persist]";
+    | hdr report [OUTPUT] | hdr white NITS [OUTPUT] [--persist] \
+    | hdr metadata content|none|capped [OUTPUT]";
 
 pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     let mut words = line.split_whitespace();
@@ -64,6 +68,12 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
             Some("srgb") => Action::Gamut(wm_core::config::SdrGamut::Srgb),
             _ => return Err("gamut needs native or srgb".into()),
         },
+        Some("metadata") => match words.next() {
+            Some("content") => Action::Metadata(MetadataMode::Content),
+            Some("none") => Action::Metadata(MetadataMode::None),
+            Some("capped") => Action::Metadata(MetadataMode::Capped),
+            _ => return Err("metadata needs content, none or capped".into()),
+        },
         _ => return Err(USAGE.into()),
     };
 
@@ -81,8 +91,13 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
         }
     }
 
-    if persist && matches!(action, Action::Status | Action::Report) {
-        return Err("--persist needs on, off, toggle or white".into());
+    if persist
+        && matches!(
+            action,
+            Action::Status | Action::Report | Action::Metadata(_)
+        )
+    {
+        return Err("--persist needs on, off, toggle, white or gamut".into());
     }
 
     Ok(HdrCommand {
@@ -91,4 +106,27 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
         persist,
         verbose,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metadata_takes_a_variant_and_an_output() {
+        for (word, mode) in [
+            ("content", MetadataMode::Content),
+            ("none", MetadataMode::None),
+            ("capped", MetadataMode::Capped),
+        ] {
+            let command = parse(&format!("hdr metadata {word} DP-1")).unwrap();
+
+            assert_eq!(command.action, Action::Metadata(mode));
+            assert_eq!(command.output.as_deref(), Some("DP-1"));
+        }
+
+        assert!(parse("hdr metadata").is_err());
+        assert!(parse("hdr metadata loud").is_err());
+        assert!(parse("hdr metadata none --persist").is_err());
+    }
 }

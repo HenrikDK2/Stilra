@@ -10,6 +10,28 @@ pub const DEFAULT_MIN_NITS: f64 = 0.005;
 /// Bit of the EDID colorimetry block that announces `BT2020RGB`.
 const BT2020_RGB_BIT: u16 = 1 << 7;
 
+/// Runtime `hdr metadata` variant of the InfoFrame static values.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MetadataMode {
+    /// The plan's own: MaxCLL = panel peak, MaxFALL = SDR white.
+    #[default]
+    Content,
+    /// MaxCLL and MaxFALL zero ("unknown"), as `hdr-metadata = none`.
+    None,
+    /// MaxCLL, MaxFALL and the mastering maximum are the current SDR white.
+    Capped,
+}
+
+impl MetadataMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Content => "content",
+            Self::None => "none",
+            Self::Capped => "capped",
+        }
+    }
+}
+
 pub struct HdrPlan {
     pub peak: Option<f64>,
     pub min: Option<f64>,
@@ -87,6 +109,23 @@ impl HdrPlan {
             self.brightness,
             self.unknown_light_levels,
         )
+    }
+
+    /// The blob of runtime `mode` at SDR white `white` nits (times the brightness).
+    pub fn metadata_variant(&self, mode: MetadataMode, white: u16) -> Result<[u8; 32], String> {
+        let peak = self.peak.unwrap_or(DEFAULT_PEAK_NITS);
+        let min = self.min.unwrap_or(DEFAULT_MIN_NITS);
+
+        match mode {
+            MetadataMode::Content => self.metadata_with_white(white),
+            MetadataMode::None => Ok(drm::pq_metadata(peak, min, 0, 0)?),
+            MetadataMode::Capped => {
+                let cap = Self::max_fall(white, self.brightness);
+
+                // The mastering maximum may not sit below the minimum.
+                Ok(drm::pq_metadata(f64::from(cap).max(min), min, cap, cap)?)
+            }
+        }
     }
 
     /// `Ok` with the plan and, when `force` overrode the EDID, a warning per

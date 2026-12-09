@@ -1,6 +1,6 @@
 //! Runtime MaxFALL: `stilra hdr white` re-commits `HDR_OUTPUT_METADATA` without a modeset.
 
-use super::Session;
+use super::{Session, plan::MetadataMode};
 use stilra_sys::drm;
 
 impl Session<'_> {
@@ -17,12 +17,31 @@ impl Session<'_> {
         })
     }
 
-    /// Sets MaxFALL from `white` nits (times the brightness percentage). The
-    /// driver is asked first with a test-only commit; a refusal leaves the
-    /// modeset blob as it was and says why.
+    /// The runtime `hdr metadata` variant in force and the bytes last
+    /// committed, `None` in SDR.
+    pub(crate) fn committed_metadata(&self) -> Option<(MetadataMode, Vec<u8>)> {
+        let hdr = self.plan.color.hdr.as_ref()?;
+
+        Some((self.metadata_mode, hdr.metadata.to_vec()))
+    }
+
+    /// Sets MaxFALL from `white` nits (times the brightness percentage) in the
+    /// variant in force.
     pub(crate) fn recommit_max_fall(&mut self, white: u16) -> Result<(), String> {
+        self.recommit_metadata(self.metadata_mode, white)
+    }
+
+    /// Re-commits the InfoFrame as variant `mode` at SDR white `white` nits. The
+    /// driver is asked first with a test-only commit and the commit never
+    /// allows a modeset; a refusal leaves the blob and the variant as they
+    /// were and says why.
+    pub(crate) fn recommit_metadata(
+        &mut self,
+        mode: MetadataMode,
+        white: u16,
+    ) -> Result<(), String> {
         let hdr = self.plan.color.hdr.as_ref().ok_or("output is not in HDR")?;
-        let bytes = hdr.metadata_with_white(white)?;
+        let bytes = hdr.metadata_variant(mode, white)?;
         let id = self
             .plan
             .props
@@ -61,6 +80,8 @@ impl Session<'_> {
         if let Some(hdr) = self.plan.color.hdr.as_mut() {
             hdr.metadata = bytes;
         }
+
+        self.metadata_mode = mode;
 
         Ok(())
     }

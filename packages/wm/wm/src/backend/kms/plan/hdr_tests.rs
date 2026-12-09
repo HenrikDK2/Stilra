@@ -14,6 +14,7 @@ const BT2020_RGB: u64 = 9;
 mod edid_builder;
 mod monitors;
 mod signalling;
+mod variants;
 
 /// Colorimetry data block with the BT2020RGB bit (bit 7).
 const BT2020_BLOCK: [u8; 4] = [7 << 5 | 3, 0x05, 0x80, 0];

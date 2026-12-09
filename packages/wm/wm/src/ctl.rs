@@ -2,6 +2,7 @@
 //! Requests are single text lines; see [`command`].
 
 mod command;
+mod diagnostics;
 mod hdr;
 mod live;
 mod live_facts;

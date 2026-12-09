@@ -6,6 +6,7 @@ import hdr_content
 import hdr_cursor
 import hdr_dither
 import hdr_identity
+import hdr_metadata
 import hdr_monitor
 import hdr_parity
 import hdr_report
@@ -18,6 +19,7 @@ HDR_CASES = {
     "hdr-parity": hdr_parity.parity,
     "hdr-cursor": hdr_cursor.hdr_cursor,
     "hdr-identity": hdr_identity.hdr_identity,
+    "hdr-metadata": hdr_metadata.hdr_metadata,
     "hdr-monitor": hdr_monitor.hdr_monitor,
     "hdr-dither": hdr_dither.hdr_dither,
 }

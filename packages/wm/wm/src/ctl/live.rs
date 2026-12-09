@@ -1,18 +1,19 @@
 //! The running compositor as a control target.
 
 use super::{
+    diagnostics::diagnostics,
     hdr::{OutputStatus, Target},
     report,
 };
 
 use crate::{
     backend::kms::{Options, Session, hdr_switch},
-    render::output_color::{OutputColor, Settings, gamut_text},
+    render::output_color::{Settings, gamut_text},
     state::State,
 };
 
+use crate::backend::kms::plan::MetadataMode;
 use std::path::{Path, PathBuf};
-use wm_core::config::HdrMetadata;
 
 pub(crate) struct Live<'a, 'k> {
     pub state: &'a mut State,
@@ -93,53 +94,6 @@ impl Live<'_, '_> {
     }
 }
 
-/// `status --verbose` facts of a running HDR output, one per line.
-fn diagnostics(color: &OutputColor, committed: Vec<String>) -> Vec<String> {
-    let xy = |[x, y]: [f64; 2]| format!("({x:.4},{y:.4})");
-    let luminance = &color.description.luminance;
-
-    let (cll, fall) = match color.tuning.metadata {
-        HdrMetadata::Content => (
-            format!("{}", luminance.max.round()),
-            format!("{}", luminance.reference_white.round()),
-        ),
-        HdrMetadata::None => ("0".into(), "0".into()),
-    };
-
-    let mut lines = vec![match &color.edid_primaries {
-        Some([red, green, blue, white]) => format!(
-            "edid primaries R{} G{} B{} W{}",
-            xy(*red),
-            xy(*green),
-            xy(*blue),
-            xy(*white)
-        ),
-        None => "edid primaries none".to_owned(),
-    }];
-
-    lines.push(format!("gamut {}", gamut_text(&color.native)));
-    lines.push(format!(
-        "frame-average raw {} nits",
-        color
-            .frame_average
-            .map_or("-".to_owned(), |nits| format!("{nits:.1}"))
-    ));
-    lines.push(format!(
-        "peak {} nits min {} nits",
-        luminance.max, luminance.min
-    ));
-    lines.push(format!(
-        "metadata {:?} MaxCLL={cll} MaxFALL={fall}",
-        color.tuning.metadata
-    ));
-    lines.push(format!("vividness {}%", color.tuning.vividness));
-
-    lines.extend(committed);
-    lines.push("cursor software (the plane bypasses PQ)".to_owned());
-
-    lines
-}
-
 impl Target for Live<'_, '_> {
     fn outputs(&mut self) -> Vec<OutputStatus> {
         let incapable = self.incapable();
@@ -171,11 +125,23 @@ impl Target for Live<'_, '_> {
         let frame_average = color
             .and_then(|color| color.frame_average)
             .or_else(|| settings.as_ref().and_then(|s| s.frame_average));
-        let committed = self
-            .kms
-            .as_ref()
-            .and_then(|parts| parts.session.as_ref())
-            .map_or_else(Vec::new, Session::signalling);
+        let session = self.kms.as_ref().and_then(|parts| parts.session.as_ref());
+        let mut committed = session.map_or_else(Vec::new, Session::signalling);
+
+        if let Some((mode, bytes)) = session.and_then(Session::committed_metadata) {
+            committed.push(format!(
+                "infoframe runtime={} bytes={}",
+                mode.name(),
+                report::hex(&bytes)
+            ));
+        } else if self.kms.is_none() && color.is_some() {
+            // No connector to commit to: the mode is recorded, no bytes exist.
+            committed.push(format!(
+                "infoframe runtime={} bytes=- (no KMS output)",
+                self.options.runtime_metadata.name()
+            ));
+        }
+
         let mut details = color.map_or_else(Vec::new, |color| diagnostics(color, committed));
 
         if color.is_some() {
@@ -248,6 +214,23 @@ impl Target for Live<'_, '_> {
             ));
             facts.gamut = Some(gamut_text(&color.native));
             facts.metadata = Some(format!("{:?}", color.tuning.metadata));
+
+            let runtime = match self.kms.as_ref() {
+                Some(parts) => parts
+                    .session
+                    .as_ref()
+                    .and_then(Session::committed_metadata)
+                    .map(|(mode, _)| mode),
+                None => Some(self.options.runtime_metadata),
+            };
+
+            if let Some(mode) = runtime.filter(|mode| *mode != MetadataMode::Content) {
+                facts.metadata = Some(format!(
+                    "{:?} (runtime: {})",
+                    color.tuning.metadata,
+                    mode.name()
+                ));
+            }
         }
 
         let text = report::render(&facts);
@@ -307,6 +290,31 @@ impl Target for Live<'_, '_> {
         self.state.set_sdr_gamut(gamut);
 
         Ok(())
+    }
+
+    fn set_metadata(&mut self, mode: MetadataMode) -> Result<String, String> {
+        self.refuse_blind()?;
+        let white = self
+            .state
+            .output_color
+            .as_ref()
+            .map(|color| color.description.luminance.reference_white as u16)
+            .ok_or("output is not in HDR")?;
+        let Some(session) = self.kms.as_mut().and_then(|parts| parts.session.as_mut()) else {
+            self.options.runtime_metadata = mode;
+
+            return Ok(format!(
+                "infoframe: {} recorded; no KMS output, nothing committed",
+                mode.name()
+            ));
+        };
+
+        session.recommit_metadata(mode, white)?;
+
+        Ok(format!(
+            "infoframe: {} committed at white {white} nits (no modeset)",
+            mode.name()
+        ))
     }
 
     fn clear_override(&mut self, name: &str) {

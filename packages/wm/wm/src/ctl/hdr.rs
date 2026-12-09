@@ -1,6 +1,7 @@
 //! `hdr on|off|toggle|status`: validate everything first, then switch.
 
 use super::command::{Action, HdrCommand};
+use crate::backend::kms::plan::MetadataMode;
 use std::{fmt::Write, path::PathBuf};
 
 #[derive(Clone)]
@@ -35,6 +36,8 @@ pub(crate) trait Target {
     fn set_white(&mut self, nits: u16) -> Result<String, String>;
     /// Runtime SDR gamut; nothing is written to disk.
     fn set_gamut(&mut self, gamut: wm_core::config::SdrGamut) -> Result<(), String>;
+    /// Runtime InfoFrame variant; nothing is written to disk, never a modeset.
+    fn set_metadata(&mut self, mode: MetadataMode) -> Result<String, String>;
     fn config_path(&self) -> Option<PathBuf>;
     /// Identity of the monitor on output `name`, for its state file.
     fn monitor_id(&mut self, name: &str) -> stilra_display::MonitorId;
@@ -163,6 +166,15 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
             text.push('\n');
             text.push_str(&note);
         }
+
+        return Ok(text);
+    }
+
+    if let Action::Metadata(mode) = command.action {
+        let note = target.set_metadata(mode)?;
+        let mut text = report(target, &names, command.verbose);
+        text.push('\n');
+        text.push_str(&note);
 
         return Ok(text);
     }
