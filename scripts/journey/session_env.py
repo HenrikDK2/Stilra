@@ -212,6 +212,9 @@ def environment(
         env.update(
             STILRA_PROFILE_GPU="1", WM_TEST_GPU_PROFILE="1", MESA_SHADER_CACHE_DISABLE="true"
         )
+        # The heap sampler otherwise starts with the capture; the case checks heap call sites,
+        # so sample from startup and densely enough for a short run.
+        env.setdefault("STILRA_HEAP_SAMPLE_KIB", "16")
 
     user = pwd.getpwuid(os.getuid()).pw_name
     shims = root / "bin"
