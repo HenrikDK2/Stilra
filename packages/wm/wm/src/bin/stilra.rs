@@ -9,6 +9,7 @@
 //! stilra hdr metadata content|none|capped [OUTPUT]     runtime InfoFrame variant
 //! stilra hdr ab [SECONDS] [OUTPUT]     toggle every SECONDS (default 3) until interrupted
 //! stilra hdr compare [OUTPUT]          test card in SDR and HDR; answers into a report file
+//! stilra shortcuts [manage [APP]]      list apps' global shortcuts; open the trigger editor
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
 
@@ -23,6 +24,8 @@ use std::{
 
 #[path = "stilra/compare.rs"]
 mod compare;
+#[path = "stilra/shortcuts.rs"]
+mod shortcuts;
 
 const USAGE: &str = concat!(
     "usage: stilra hdr on|off|toggle [OUTPUT] [--persist]\n",
@@ -32,7 +35,8 @@ const USAGE: &str = concat!(
     "       stilra hdr gamut native|srgb [OUTPUT] [--persist]\n",
     "       stilra hdr metadata content|none|capped [OUTPUT]\n",
     "       stilra hdr ab [SECONDS] [OUTPUT]\n",
-    "       stilra hdr compare [OUTPUT]"
+    "       stilra hdr compare [OUTPUT]\n",
+    "       stilra shortcuts [manage [APP]]"
 );
 
 fn socket() -> Result<PathBuf, String> {
@@ -100,6 +104,7 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", request(&args.join(" "))?);
             Ok(())
         }
+        [word, rest @ ..] if word == "shortcuts" => shortcuts::run(rest),
         _ => Err(USAGE.into()),
     }
 }

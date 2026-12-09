@@ -35,7 +35,7 @@ impl BindUi {
 
         painter.label(&title, TITLE, dialog.x + 24, dialog.y + 22, theme.text1);
         painter.label(
-            "Enter or click a shortcut, then press its keys. Delete clears it.",
+            "Enter or click a shortcut, then press a key or mouse button. Delete clears.",
             SMALL,
             dialog.x + 24,
             dialog.y + 54,

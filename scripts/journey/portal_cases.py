@@ -19,6 +19,7 @@ from layout_flow import FOCUS
 from picker_flow import read_png
 from pointer_feedback import assert_cursor
 from portal_buttons import bind_button_shortcut
+from portal_rerecord import rerecord_as_buttons
 from portal_feedback import assert_crosshair, frontend_restart, portal_button
 from session_io import log_lines
 from focus_geometry import focused_content_center
@@ -249,6 +250,7 @@ def portal_requests(desktop):
         assert all(abs(a * 255 - b) < 1 for a, b in zip(picked, frame.pixel(*point), strict=True))
         bind_shortcut(desktop, bus)
         bind_button_shortcut(desktop, bus)
+        rerecord_as_buttons(desktop, bus)
         direct_consent(desktop)
 
         if hasattr(desktop, "portal_frontend"):
