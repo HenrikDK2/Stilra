@@ -47,7 +47,7 @@ HDR wave + BD dispatched 09:21Z at base ec3a594: H0b `session_018eWcZ9dfjjMKKioV
 ## Workers
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
 - I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
-- I0b `session_018eWcZ6HTyKV8BwWjrRbY43` branch `worker/i0b-profiler-evidence`.
+- I0b MERGED (squash of ec4aef1; profiler banners removed, notifications only; lint + profile journeys running at merge, pushed before result); archive session_018eWcZ6HTyKV8BwWjrRbY43 after.
 - C5 MERGED 94cb62a, archived (gate: lint+tests ok; journey failures load/base only: osd-power, terminal, hdr-sdr-match, wallpaper-default).
 - C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`. Added (owner 09:4x): smooth per-frame timeout indicator.
 - I0b also got (owner 09:4x): remove every profiler banner; notifications only.
