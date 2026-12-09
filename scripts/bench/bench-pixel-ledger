@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Gate: the memory snapshot reports pixel copies that exist, once, at resident size.
+
+Usage: bench-pixel-ledger BIN_DIR [--base DIR] [--modes sdr,hdr] [--scales 1,1.15]
+Owner profile 20261209T201907Z (F3, F4, F5): HDR on, scale 1.15, Vulkan: the wallpaper was
+reported held 2x, dma-buf surfaces 64.4 MiB of fallback images, and the `stilra:pixels`
+gauges 74.5 % above kernel PSS. Each case runs a 5120x1440 Vulkan session with a wallpaper
+and, where /dev/udmabuf exists, a sampled dma-buf subsurface, then reads the dump snapshot:
+the `Surface pixel copy` and `Surface DMA-BUF fallback image` gauges, the most holders any
+surface has, and the gauge-to-kernel gap of `stilra:pixels` (`pixel_ledger.reconcile`).
+Fails when a gauge holds more than LIMIT_MIB, a surface has more than one holder, or the
+gap is outside the ledger limit.
+`--base DIR` runs that directory's wm first with this BIN_DIR's clients, for one table.
+"""
+
+import json
+import os
+import shutil
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import bench_paths  # noqa: F401
+import idle_scenarios
+from flow_session import BIN, line, session
+from stilra_profile import pixel_ledger
+from wallpaper_flow import launch
+
+SIZE = "5120x1440"
+LIMIT_MIB = 1
+MIB = 2**20
+SETTLE_SECONDS = 3
+PROFILES = Path(os.environ.get("BENCH_IDLE_PROFILES", ".target/bench-pixel-ledger"))
+GAUGES = ("Surface pixel copy", "Surface DMA-BUF fallback image")
+
+
+def read(directory):
+    """Gauge MiB, the most holders of one surface and the ledger of the dump snapshot."""
+    snapshot = json.loads((directory / "memory.snapshot.json").read_text())
+    totals = dict.fromkeys(GAUGES, 0.0)
+
+    for row in snapshot["categories"]:
+        name = row["name"].removeprefix("memory:")
+
+        if name in totals:
+            totals[name] += row["bytes"] / MIB
+
+    holders = max((len(row["holders"]) for row in snapshot["surfaces"]), default=0)
+
+    return totals, holders, pixel_ledger.reconcile(snapshot)
+
+
+def measure(mode, scale, wm):
+    directory = PROFILES / f"{wm.parent.name}-{mode}-{scale}"
+    shutil.rmtree(directory, ignore_errors=True)
+    directory.mkdir(parents=True)
+    args = ["--size", SIZE, "--renderer", "vulkan", "--refresh", "120"]
+    args += ["--hdr", "on"] if mode == "hdr" else []
+    env = {"WM_VK_RENDER_NODE": "0", "WM_PROFILE": str(directory.resolve()), "STILRA_PROFILE": "1"}
+    config = f"output {{\n scale = {scale}\n}}\n"
+
+    with session(*args, env=env, config=config, wm=wm) as current:
+        image = current.path / "wallpaper.ppm"
+        sp.run([BIN / "wm-bench", "wallpaper", SIZE, "29", image], check=True)
+        launch(current, BIN / "wallpaper", line, "-i", str(image), "-m", "stretch")
+        load = idle_scenarios.Load(current)
+
+        if idle_scenarios.udmabuf_available():
+            idle_scenarios.dmabuf_sub(load)
+
+        load.run(SETTLE_SECONDS)
+        time.sleep(1)
+        capture = current.capture.directory
+
+        try:
+            current.finish()
+        except Exception:  # noqa: BLE001 - report renderer failure; the dump is on disk
+            current.finish()
+
+    return read(capture)
+
+
+def option(args, name, default):
+    return args[args.index(name) + 1] if name in args else default
+
+
+def main():
+    args = sys.argv[2:]
+    modes = option(args, "--modes", "sdr,hdr").split(",")
+    scales = option(args, "--scales", "1,1.15").split(",")
+    base = option(args, "--base", None)
+    builds = ([("base", Path(base).resolve() / "wm")] if base else []) + [("candidate", BIN / "wm")]
+    failures = []
+    print(f"dma-buf client: {'yes' if idle_scenarios.udmabuf_available() else 'no /dev/udmabuf'}")
+    print("| build | mode | scale | pixel copy MiB | fallback MiB | holders | gauges/PSS MiB |")
+    print("|---|---|---|---:|---:|---:|---|")
+
+    for label, wm in builds:
+        for mode in modes:
+            for scale in scales:
+                totals, holders, ledger = measure(mode, scale, wm)
+                copy, fallback = (totals[name] for name in GAUGES)
+                tracked, pss = ledger["tracked_kib"] / 1024, ledger["kernel_pss_kib"] / 1024
+                verdict = "ok" if ledger["within_limit"] else "GAP"
+                print(
+                    f"| {label} | {mode} | {scale} | {copy:.1f} | {fallback:.1f} | {holders} | "
+                    f"{tracked:.1f}/{pss:.1f} {verdict} |",
+                    flush=True,
+                )
+
+                if label != "candidate":
+                    continue
+
+                case = f"{mode} scale {scale}"
+                failures += [
+                    f"{case}: {name} {totals[name]:.1f} MiB"
+                    for name in GAUGES
+                    if totals[name] > LIMIT_MIB
+                ]
+
+                if holders > 1:
+                    failures.append(f"{case}: a surface is reported with {holders} holders")
+
+                if not ledger["within_limit"]:
+                    failures.append(f"{case}: gauges {tracked:.1f} MiB, kernel PSS {pss:.1f} MiB")
+
+    for failure in failures:
+        print("FAIL", failure)
+
+    sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

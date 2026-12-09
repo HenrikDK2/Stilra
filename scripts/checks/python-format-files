@@ -65,6 +65,7 @@ scripts/bench/bench-gpu
 scripts/checks/quality_spacing.py
 scripts/bench/bench-direct-text
 scripts/bench/bench-panel
+scripts/bench/bench-pixel-ledger
 scripts/bench/bench-tearing
 scripts/bench/bench-files
 scripts/bench/bench-files-compress
@@ -418,6 +419,7 @@ scripts/bench/bench-idle
 scripts/bench/bench-pw-interactions
 scripts/bench/bench-pw-probe
 scripts/bench/bench-shm-pool-rss
+scripts/bench/bench-texture-only
 scripts/bench/bench-watchdog-syscalls
 scripts/journey/profile_session.py
 scripts/journey/case_env.py

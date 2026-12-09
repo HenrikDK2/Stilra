@@ -8,6 +8,11 @@ pub(crate) enum DamageMode {
     /// Text lines for terminal content, the full scrolling area otherwise.
     Auto,
     Full,
+    /// Full damage claimed while only a 48 pixel tall strip changes (a browser repainting
+    /// its whole buffer for a blinking caret): the wm's row diff finds the rest unchanged.
+    FullStatic,
+    /// Full damage claimed while nothing changes (an idle repaint).
+    FullSame,
     /// An 8x16 pixel cell in the top-left corner.
     Cell,
     /// A 16 pixel tall strip.
@@ -23,6 +28,8 @@ impl DamageMode {
         match name.as_str() {
             "auto" => Ok(Self::Auto),
             "full" => Ok(Self::Full),
+            "full-static" => Ok(Self::FullStatic),
+            "full-same" => Ok(Self::FullSame),
             "cell" => Ok(Self::Cell),
             "line" => Ok(Self::Line),
             "25%" => Ok(Self::Quarter),
@@ -35,9 +42,16 @@ impl DamageMode {
         match self {
             Self::Cell => (width.min(CELL_WIDTH), height.min(TEXT_LINE_HEIGHT)),
             Self::Line => (width, height.min(TEXT_LINE_HEIGHT)),
+            Self::FullStatic => (width, height.min(3 * TEXT_LINE_HEIGHT)),
+            Self::FullSame => (0, 0),
             Self::Quarter => (1.max(width / 2), 1.max(height / 2)),
             Self::Auto | Self::Full => (width, height),
         }
+    }
+
+    /// Whether every commit damages the whole surface, whatever changed.
+    pub(crate) fn claims_all(self) -> bool {
+        matches!(self, Self::Full | Self::FullStatic | Self::FullSame)
     }
 }
 

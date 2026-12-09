@@ -195,7 +195,12 @@ CASES = {
         {"episode": "focus switching (keyboard)", "app_id": "firefox", "pid": 5490},
     ),
     "full-upload": (full_upload, "full-upload", "render/gpu/damage.rs::upload_damage", 7),
-    "commit-storm": (commit_storm, "commit-storm", "handlers/surface/subcompositor.rs::commit", 12),
+    "commit-storm": (
+        commit_storm,
+        "commit-storm",
+        "handlers/surface/subsurface_commit.rs::commit",
+        12,
+    ),
     "idle-wakeups": (idle_wakeups, "idle-wakeups", "render/night_light.rs", None),
     "frame-callback-rate": (
         frame_callbacks,

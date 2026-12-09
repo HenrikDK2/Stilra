@@ -321,7 +321,7 @@ impl Buffers {
     fn damage(&self, surface: &wl_surface::WlSurface, patch: &Patch) {
         let (width, height) = self.size;
 
-        if self.frame == 0 || self.damage_mode == DamageMode::Full {
+        if self.frame == 0 || self.damage_mode.claims_all() {
             surface.damage(0, 0, width, height);
         } else if self.terminal && self.damage_mode == DamageMode::Auto {
             for y in (0..height).step_by(TEXT_LINE_HEIGHT as usize) {

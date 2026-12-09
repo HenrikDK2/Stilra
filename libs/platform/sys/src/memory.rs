@@ -263,6 +263,7 @@ mod fade;
 mod mapping;
 mod opaque;
 mod pixels;
+mod resident;
 mod scatter;
 
 pub use blend::blend_argb;

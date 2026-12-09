@@ -6,8 +6,8 @@ truncates the pool, destroys the buffer or surface, or commits again. Every case
 the copy path ran (`shm-copy` trace), that the screen ends at the last commit's gray where one
 is shown, and that no copy keeps staging afterwards (`shm-copy-held` back to 0).
 
-The copy thread is opt-in (`STILRA_SHM_COPY_THREAD=1`); `default_path` runs the burst without
-it and checks that no commit left the event loop and the screen still shows the last commit.
+The copy thread is the default; `inline_path` runs the burst with `STILRA_SHM_COPY_THREAD=0`
+and checks that no commit left the event loop and the screen still shows the last commit.
 """
 
 import subprocess as sp
@@ -35,7 +35,7 @@ def held(trace):
 
 def race(case, threaded=True):
     """Run one race case; returns the client's `race done` detail and the wm trace."""
-    env = {"WM_VK_RENDER_NODE": "0", "STILRA_SHM_COPY_THREAD": "1" if threaded else None}
+    env = {"WM_VK_RENDER_NODE": "0", "STILRA_SHM_COPY_THREAD": None if threaded else "0"}
 
     with session("--size", SIZE, "--renderer", "vulkan", env=env) as s:
         client = s.process([HELPER, f"shm-race-{case}"], stdin=sp.PIPE, stderr=sp.PIPE)
@@ -60,14 +60,14 @@ def race(case, threaded=True):
     return (done[3].decode() if len(done) > 3 else ""), trace
 
 
-def default_path():
-    """Without the switch every commit copies inline, as before C1b."""
+def inline_path():
+    """With the switch off every commit copies inline, as before C1b."""
     race("burst", threaded=False)
-    print("shm race default path: inline")
+    print("shm race inline path: ok")
 
 
 def races():
-    default_path()
+    inline_path()
 
     for case in CASES:
         detail, trace = race(case)

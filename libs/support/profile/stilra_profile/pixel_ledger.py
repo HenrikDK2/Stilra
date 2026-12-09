@@ -14,6 +14,7 @@ GAUGES = (
     "memory:Surface CPU reader copy",
     "memory:SHM row-diff scratch",
     "memory:Software canvas",
+    "memory:HDR output buffer",
 )
 LIMIT = 0.05
 

@@ -99,6 +99,12 @@ impl PixelMemory {
         }
     }
 
+    /// Bytes of the storage that are resident: mapped pages nobody wrote count nothing.
+    pub fn resident_bytes(&self) -> usize {
+        let map = self.map.as_ref();
+        map.map_or(0, |map| super::resident::bytes(map.base, map.len))
+    }
+
     /// Resizes the mapping, preserving its prefix and returning excess pages on shrink.
     /// Outstanding leases are reclaimed before the mapping can move. A failed resize
     /// leaves the original mapping intact.

@@ -3,10 +3,13 @@
 //! Each texture keeps its largest finished buffer as a spare, so a surface that
 //! commits a full image every time reuses one already-faulted buffer instead of
 //! allocating, zeroing and faulting a new one per commit. The spare outlives idle
-//! trims and goes away with the texture (`retain`) or `release`.
+//! trims for `SPARE_NS` after its last use, then it is freed: a window that stopped
+//! committing holds no image-sized staging. It also goes away with the texture
+//! (`retain`) or `release`.
 use super::canvas::Area;
 use super::commit_stats::Ledger;
 use super::staging::Staging;
+use crate::time::monotonic_ns;
 use std::collections::HashMap;
 
 /// Smallest staging buffer; sizes round up to a power of two up to `LARGE`.
@@ -17,6 +20,11 @@ const LARGE: usize = 1 << 20;
 /// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
 const FREE_BUFFERS: usize = 8;
 const FREE_BYTES: usize = 16 << 20;
+/// How long a texture's spare waits for the next commit. A burst of commits (typing,
+/// scrolling, video) reuses it; after a pause the next commit allocates again.
+pub(super) const SPARE_NS: u64 = 3_000_000_000;
+/// A spare serves requests down to this fraction of its size.
+const SPARE_FIT: usize = 4;
 /// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
 pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 
@@ -43,8 +51,8 @@ pub(super) struct CommitCopies {
     /// Recorded into the frame in flight, by texture.
     pub(super) inflight: Vec<(u32, Staging)>,
     free: Vec<Staging>,
-    /// Largest finished buffer of each texture, kept across idle trims.
-    spare: HashMap<u32, Staging>,
+    /// Largest finished buffer of each texture and when it was last put back.
+    spare: HashMap<u32, (Staging, u64)>,
 }
 
 impl CommitCopies {
@@ -67,14 +75,17 @@ impl CommitCopies {
 
     /// Keeps `staging` as texture `id`'s spare when it is the larger one.
     pub(super) fn recycle_for(&mut self, id: u32, staging: Staging) {
+        let now = monotonic_ns();
+
         match self.spare.remove(&id) {
-            Some(old) if old.len() >= staging.len() => {
-                self.spare.insert(id, old);
+            Some((old, used)) if old.len() >= staging.len() => {
+                // The larger spare was not used: its retention keeps running.
+                self.spare.insert(id, (old, used));
                 self.recycle(staging);
             }
             old => {
-                self.spare.insert(id, staging);
-                old.into_iter().for_each(|old| self.recycle(old));
+                self.spare.insert(id, (staging, now));
+                old.into_iter().for_each(|(old, _)| self.recycle(old));
             }
         }
     }
@@ -82,12 +93,18 @@ impl CommitCopies {
     /// Idle buffer for texture `id` that fits `size`: its spare, else the free
     /// buffer with the least waste.
     pub(super) fn take(&mut self, id: u32, size: usize) -> Option<Staging> {
-        if let Some(spare) = self.spare.remove(&id) {
-            if spare.len() >= size {
+        if let Some((spare, used)) = self.spare.remove(&id) {
+            // A spare several times the request stays where it is: small commits must
+            // not keep an image-sized buffer alive past its retention.
+            if spare.len() >= size && spare.len() <= bucket(size) * SPARE_FIT {
                 return Some(spare);
             }
 
-            self.recycle(spare);
+            if spare.len() >= size {
+                self.spare.insert(id, (spare, used));
+            } else {
+                self.recycle(spare);
+            }
         }
 
         let index = self
@@ -126,18 +143,35 @@ impl CommitCopies {
 
     /// Buffers no commit is waiting on.
     pub(super) fn holds_idle(&self) -> bool {
-        !self.free.is_empty() || !self.inflight.is_empty()
+        !self.free.is_empty() || !self.inflight.is_empty() || !self.spare.is_empty()
     }
 
-    /// Frees idle buffers once no frame is using them; spares stay.
-    pub(super) fn trim(&mut self) {
+    /// Frees idle buffers once no frame is using them, and spares unused for
+    /// `SPARE_NS`. Returns how long the youngest remaining spare still has.
+    pub(super) fn trim(&mut self, now: u64) -> Option<u64> {
         self.free.clear();
+        self.expire_spares(now)
+    }
+
+    /// Frees spares unused for `SPARE_NS`; returns the longest wait left among the rest.
+    pub(super) fn expire_spares(&mut self, now: u64) -> Option<u64> {
+        self.spare
+            .retain(|_, (_, at)| now.saturating_sub(*at) < SPARE_NS);
+
+        let left = |(_, at): &(Staging, u64)| SPARE_NS - now.saturating_sub(*at);
+
+        self.spare.values().map(left).max()
     }
 
     /// The frame that recorded the in-flight copies completed.
     pub(super) fn complete(&mut self) {
         for (id, staging) in std::mem::take(&mut self.inflight) {
             self.recycle_for(id, staging);
+        }
+
+        // While frames flow no idle trim runs: a window that went quiet still lets go.
+        if !self.spare.is_empty() {
+            self.expire_spares(monotonic_ns());
         }
     }
 
@@ -147,7 +181,7 @@ impl CommitCopies {
         pending
             .chain(self.inflight.iter().map(|(_, staging)| staging.len()))
             .chain(self.free.iter().map(Staging::len))
-            .chain(self.spare.values().map(Staging::len))
+            .chain(self.spare.values().map(|(staging, _)| staging.len()))
             .sum()
     }
 }

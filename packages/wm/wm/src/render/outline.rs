@@ -1,10 +1,12 @@
 use super::{Rect, State, Surface, fill, strips};
+use crate::handlers::Buffer;
 use crate::scale::resample::Source;
 
 impl State {
-    pub(crate) fn update_outline_corners(&mut self, index: usize) {
+    /// Detects the committed image's rounded corners; `buffer` is the commit's shm buffer.
+    pub(crate) fn update_outline_corners(&mut self, index: usize, buffer: Option<&Buffer>) {
+        let corners = self.detect_corners(index, buffer);
         let surface = &mut self.surfaces[index];
-        let corners = Corners::from_surface(surface);
         let changed = corners != surface.outline_corners;
 
         if changed {
@@ -32,15 +34,8 @@ impl State {
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Corners([i32; 4]);
 
-impl Surface {
-    /// Whether corner radii come from the surface's alpha pixels (`Corners::from_surface`).
-    pub(crate) fn has_pixel_corners(&self) -> bool {
-        !self.force_opaque && (self.top.is_some() || self.xwindow.is_some() || self.popup.is_some())
-    }
-}
-
 impl Corners {
-    fn from_surface(surface: &Surface) -> Self {
+    pub(super) fn from_surface(surface: &Surface) -> Self {
         if !surface.alpha
             || surface.force_opaque
             || surface.dma.current.is_some()

@@ -16,7 +16,7 @@
 //! Staging held by copies is bounded by `BYTES_LIMIT`; past it, or past the
 //! per-surface bound, a commit copies on the event loop when it applies.
 //!
-//! Opt-in: `STILRA_SHM_COPY_THREAD=1` (read once). Unset or `0` keeps the inline copy
+//! On by default; `STILRA_SHM_COPY_THREAD=0` (read once) keeps the inline copy
 //! in `commit_lazily` with no queueing and no extra wake. The worker runs at the
 //! default `SCHED_OTHER` priority, so a CPU-bound build cannot starve window updates
 //! more than any other normal thread.
@@ -42,18 +42,23 @@ use stilra_sys::{
 
 use wayland_server::Resource;
 
+pub(crate) mod diff;
+mod run;
 mod start;
+
+pub(crate) use diff::RowDiff;
+use run::run;
 
 /// Commits whose damage copies at least this many bytes copy off the event loop.
 pub(crate) const THRESHOLD: usize = 1 << 20;
 /// Staging all unapplied copies may hold.
 const BYTES_LIMIT: usize = 256 << 20;
 
-/// Whether `STILRA_SHM_COPY_THREAD=1` turned the off-loop copy on.
+/// Whether the off-loop copy is on: always, unless `STILRA_SHM_COPY_THREAD=0`.
 pub(crate) fn enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
-    *ENABLED.get_or_init(|| std::env::var_os("STILRA_SHM_COPY_THREAD").is_some_and(|v| v == "1"))
+    *ENABLED.get_or_init(|| std::env::var_os("STILRA_SHM_COPY_THREAD").is_none_or(|v| v != "0"))
 }
 
 const QUEUED: u8 = 0;
@@ -87,6 +92,8 @@ struct Job {
     map: Arc<Mapping>,
     stride: usize,
     parts: Vec<Part>,
+    /// Diff the rows before copying; with no parts, instead of copying.
+    diff: Option<diff::Request>,
 }
 
 struct Done {
@@ -94,6 +101,7 @@ struct Done {
     /// The worker wrote the destinations (false when cancelled before it started).
     ran: bool,
     ok: bool,
+    diff: Option<RowDiff>,
 }
 
 struct Record {
@@ -112,6 +120,8 @@ struct Record {
     plain: bool,
     /// Cancelled for a newer commit, which copies its damage.
     superseded: bool,
+    /// The worker's row diff, when the job carried the row table.
+    diff: Option<RowDiff>,
 }
 
 impl Record {
@@ -131,6 +141,13 @@ pub(crate) enum Prepared {
     Copied {
         damage: Vec<Rect>,
         regions: Vec<(Rect, DetachedRows)>,
+        diff: Option<RowDiff>,
+    },
+    /// The rows of `damage` were hashed, not copied: `diff.bands` are the changed ones.
+    Hashed {
+        damage: Vec<Rect>,
+        regions: Vec<(Rect, DetachedRows)>,
+        diff: RowDiff,
     },
     /// A newer commit applying in the same dispatch copies this one's damage.
     Superseded,
@@ -183,6 +200,7 @@ impl ShmCopies {
 
             if done.ran {
                 record.result = Some(done.ok);
+                record.diff = done.diff;
                 record.ready.set(true);
                 record.joined.drain(..).for_each(|ready| ready.set(true));
             }
@@ -219,9 +237,17 @@ impl ShmCopies {
 
         match record.result {
             _ if record.superseded => Prepared::Superseded,
-            Some(true) => Prepared::Copied {
-                damage: record.damage,
-                regions: record.regions,
+            Some(true) => match record.diff {
+                Some(diff) if diff.bands.is_some() => Prepared::Hashed {
+                    damage: record.damage,
+                    regions: record.regions,
+                    diff,
+                },
+                diff => Prepared::Copied {
+                    damage: record.damage,
+                    regions: record.regions,
+                    diff,
+                },
             },
             _ => Prepared::Inline(record.regions),
         }
@@ -234,7 +260,9 @@ impl ShmCopies {
         let mut gpu = gpu;
 
         match self.take(ticket) {
-            Prepared::Copied { regions, .. } | Prepared::Inline(regions) => {
+            Prepared::Copied { regions, .. }
+            | Prepared::Hashed { regions, .. }
+            | Prepared::Inline(regions) => {
                 give_back(&mut gpu, surface, regions);
             }
             Prepared::Superseded => {}
@@ -279,47 +307,4 @@ pub(crate) fn clipped(damage: impl Iterator<Item = Rect>, bounds: Rect) -> Vec<R
 
 fn rect_bytes(rects: &[Rect]) -> usize {
     rects.iter().map(|r| r.w as usize * r.h as usize * 4).sum()
-}
-
-/// Worker body: reads each part's rows from the pool file into its staging.
-fn run(job: Job) -> Done {
-    if job
-        .state
-        .compare_exchange(QUEUED, RUNNING, Ordering::AcqRel, Ordering::Acquire)
-        .is_err()
-    {
-        return Done {
-            id: job.id,
-            ran: false,
-            ok: false,
-        };
-    }
-
-    let bytes = job
-        .parts
-        .iter()
-        .map(|part| part.target.bytes_len())
-        .sum::<usize>();
-    let _span = stilra_trace::profile::span!("shm-copy", [job.surface.into(), bytes as u64, 0, 0]);
-    let mut ok = true;
-
-    for mut part in job.parts {
-        // Zeroes a new buffer even after a failed part, so it can be pooled.
-        let rows = part.target.bytes();
-
-        if ok {
-            let rows = rows
-                .chunks_exact_mut(part.row)
-                .map(|row| [row, Default::default(), Default::default()]);
-            ok = job
-                .map
-                .scatter_rows(job.file.as_fd(), part.source, job.stride, part.row, rows);
-        }
-    }
-
-    Done {
-        id: job.id,
-        ran: true,
-        ok,
-    }
 }

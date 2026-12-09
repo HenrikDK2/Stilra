@@ -134,17 +134,18 @@ impl Canvas {
         self.uploads.has_transient_chunks() || self.commits.holds_idle()
     }
 
-    /// Release excess staging once the queue has finished using it.
-    pub fn trim_idle_uploads(&mut self) -> Result<bool> {
+    /// Release excess staging once the queue has finished using it. `Some(ns)` asks
+    /// for another call that much later: the queue is busy, or a commit spare is
+    /// still inside its retention.
+    pub fn trim_idle_uploads(&mut self, retry_ns: u64) -> Result<Option<u64>> {
         if !self.slot.ready()? {
-            return Ok(false);
+            return Ok(Some(retry_ns));
         }
 
         self.uploads.trim_completed();
         self.commits.complete();
-        self.commits.trim();
 
-        Ok(true)
+        Ok(self.commits.trim(crate::time::monotonic_ns()))
     }
 
     /// Release resources removed by the last frame once the submission has finished.

@@ -37,7 +37,8 @@ pub(crate) mod gate {
     // renderer's backdrop readers have no `gpu`, so no gate applies to background layers.
     pub const CAPTURE_BLOCKS: u32 = 1 << 17;
     pub const TEXTURE: u32 = 1 << 18;
-    pub const DIFF: u32 = 1 << 19;
+    // 1 << 19 was DIFF: a surface whose row diff paid kept its pixels to diff against.
+    // Textured-only commits diff against a table of row hashes (`shm_copy::diff`).
     pub const CORNERS: u32 = 1 << 20;
 }
 
@@ -112,6 +113,8 @@ impl State {
         // surface without one has, so only another description blocks.
         let color = *surface.current_color() != stilra_color::ColorDescription::default();
         let checks = [
+            // Hidden workspaces defer uploads, and dock previews and overview cards read
+            // a hidden window's pixels: a commit while hidden brings the pixels back.
             (!surface.mapped || !shown, gate::HIDDEN),
             (surface.ten_bit, gate::TEN_BIT),
             (surface.pixels_lost, gate::PIXELS_LOST),
@@ -123,9 +126,12 @@ impl State {
             (surface.hdr.is_some(), gate::HDR),
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
-            (surface.diff_score > 0, gate::DIFF),
-            // Rounded-corner detection reads alpha pixels of windows and popups.
-            (surface.alpha && surface.has_pixel_corners(), gate::CORNERS),
+            // Rounded-corner detection reads alpha pixels of windows and popups; it follows
+            // the client buffer's corner blocks (`corner_key`) unless a transform hides them.
+            (
+                surface.alpha && surface.has_pixel_corners() && !surface.corner_key_supported(),
+                gate::CORNERS,
+            ),
             (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
             (!gpu.takes_commits(surface), gate::TEXTURE),
         ];
@@ -149,6 +155,7 @@ impl State {
                 surface.solid_rows.iter_mut().for_each(|row| *row = None);
                 surface.drop_native_pixels();
                 surface.lazy = true;
+                surface.forget_row_hashes();
             }
         }
     }
@@ -165,6 +172,12 @@ impl State {
         if !surface.lazy {
             surface.pixels = PixelStorage::default();
             surface.lazy = true;
+            surface.forget_row_hashes();
+        }
+
+        // A surface whose diff failed tries again later: its content can change character.
+        if surface.diff_score <= DIFF_OFF {
+            surface.diff_score += 1;
         }
 
         // Rows go to the texture as copied; no row is known solid.
@@ -179,8 +192,9 @@ impl State {
             return true;
         }
 
-        // No row diff: it would need the previous pixels, which only the texture holds.
         let mut damages = super::shm_copy::clipped(surface.damage.iter(), bounds);
+        // Changed row bands that replace the damage (`shm_copy::diff`), once diffed.
+        let mut diffed = None;
 
         // Past the limit, one copy of the bounding area from this buffer replaces
         // every waiting commit: the buffer holds the newest pixels everywhere, and
@@ -188,11 +202,25 @@ impl State {
         let (waiting, extent) = gpu.commit_extent(surface.id);
 
         let unused = match prepared {
+            Some(Prepared::Hashed {
+                damage,
+                regions,
+                diff,
+            }) if waiting + damages.len() <= COMMIT_LIMIT && damage == damages => {
+                diffed = surface.take_row_diff(Some(diff)).map(Some);
+                regions
+            }
             Some(Prepared::Copied {
                 damage,
                 mut regions,
+                diff,
             }) if waiting + damages.len() <= COMMIT_LIMIT && damage == damages => {
-                if regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows)) {
+                surface.take_row_diff(diff);
+                diffed = Some(None);
+
+                // A hash-only job brought no rows: the damage copies below.
+                if !regions.is_empty() && regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows))
+                {
                     let mut copy = surface.commit_copy_span(bounds, 2);
                     super::shm::set_copied(
                         &mut copy,
@@ -203,18 +231,41 @@ impl State {
                         let _ = gpu.commit_attach(surface.id, rect, rows);
                     }
 
+                    surface.row_epoch = surface.row_epoch.wrapping_add(1);
+
                     return true;
                 }
 
                 regions
             }
             // Damage or the waiting commits changed since the copy started.
-            Some(Prepared::Copied { regions, .. } | Prepared::Inline(regions)) => regions,
+            Some(
+                Prepared::Copied { regions, .. }
+                | Prepared::Hashed { regions, .. }
+                | Prepared::Inline(regions),
+            ) => regions,
             _ => Vec::new(),
         };
 
         for (_, rows) in unused {
             gpu.commit_return(surface.id, rows);
+        }
+
+        let bands = match diffed {
+            Some(bands) => bands,
+            None => match surface.diff_rows_inline(buffer, &damages, bounds) {
+                Ok(bands) => bands,
+                Err(()) => return false,
+            },
+        };
+
+        surface.row_epoch = surface.row_epoch.wrapping_add(1);
+
+        // The rows that changed are this commit's damage, for the copy and the scene.
+        if let Some(bands) = bands {
+            surface.damage.clear();
+            bands.iter().for_each(|band| surface.damage.add(*band));
+            damages = bands;
         }
 
         let mut copy = surface.commit_copy_span(bounds, 0);
@@ -250,92 +301,6 @@ impl State {
         }
 
         true
-    }
-
-    /// Rebuilds `Surface::pixels` from the texture and the commits not yet uploaded.
-    pub(crate) fn materialize_pixels(&mut self, index: usize) {
-        if let Some(mut gpu) = self.gpu.take() {
-            self.materialize_from(index, &mut gpu);
-            self.gpu = Some(gpu);
-        }
-    }
-
-    /// `materialize_pixels` while the renderer is out of `State` during composition.
-    pub(crate) fn materialize_from(&mut self, index: usize, gpu: &mut crate::gpu::Renderer) {
-        if !self.surfaces[index].lazy {
-            return;
-        }
-
-        let surface = &self.surfaces[index];
-        let id = surface.id;
-        // A native-scaled texture holds the buffer-size image.
-        let (width, height) = surface
-            .native_scaled_image()
-            .map_or((surface.image_w, surface.image_h), |image| {
-                (image.width, image.height)
-            });
-        let bytes = width.max(0) as usize * height.max(0) as usize * 4;
-        let mut pixels = PixelStorage::new(bytes);
-
-        if let Err(error) = gpu.read_pixels(id, &mut pixels) {
-            stilra_log::warn!("renderer", "cannot read back surface pixels: {error}");
-        }
-
-        // The pixels now hold those commits; the frame uploads them by damage.
-        gpu.release_commits(id);
-
-        let surface = &mut self.surfaces[index];
-        surface.lazy = false;
-        surface.solid_rows.iter_mut().for_each(|row| *row = None);
-        surface.restore_pixels(pixels);
-    }
-
-    /// Leaves the textured-only state before `buffer` is copied the ordinary way.
-    pub(super) fn leave_lazy(&mut self, index: usize, buffer: &Buffer) {
-        let surface = &self.surfaces[index];
-
-        if !surface.lazy {
-            return;
-        }
-
-        let (max_w, max_h) = self.import_limit(index);
-        let same = (buffer.w.min(max_w), buffer.h.min(max_h)) == (surface.image_w, surface.image_h)
-            && buffer.alpha == surface.alpha
-            && buffer.ten_bit == surface.ten_bit;
-
-        if same {
-            self.materialize_pixels(index);
-        } else {
-            self.drop_lazy(index);
-        }
-    }
-
-    /// The texture will be replaced: nothing to read back.
-    pub(crate) fn drop_lazy(&mut self, index: usize) {
-        let id = self.surfaces[index].id;
-
-        if let Some(gpu) = &mut self.gpu {
-            gpu.release_commits(id);
-        }
-
-        let surface = &mut self.surfaces[index];
-        surface.lazy = false;
-        surface.forget_native_texture();
-    }
-
-    /// A commit that is not an shm buffer reads the pixels first, or just forgets
-    /// the texture when the surface unmaps.
-    pub(super) fn leave_lazy_for_other_buffer(&mut self, index: usize, shm: bool) {
-        let s = &self.surfaces[index];
-
-        if s.lazy && !shm && !s.pending.is_preserved() {
-            // A closing window keeps its last pixels for the close animation.
-            if s.pending.as_set().is_some() || s.mapped {
-                self.materialize_pixels(index);
-            } else {
-                self.drop_lazy(index);
-            }
-        }
     }
 
     /// Imports `buffer` through staging when it can; otherwise leaves the textured-only
@@ -382,6 +347,7 @@ impl State {
             if surface.lazy {
                 let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
                 surface.lazy = false;
+                surface.forget_row_hashes();
                 surface.pixels_lost = true;
                 surface.pixels = PixelStorage::new(bytes);
                 surface.forget_native_texture();

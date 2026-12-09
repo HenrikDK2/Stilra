@@ -108,10 +108,15 @@ def check_tokens():
 
     lazy = (ROOT / "packages/wm/wm/src/state/lazy.rs").read_text()
     bits = re.findall(r"pub const ([A-Z_]+): u32 = 1 << (\d+);", lazy)
-    names = [name.lower().replace("_", "-") for name, _ in sorted(bits, key=lambda b: int(b[1]))]
 
-    if names != list(surface_report.GATE_BITS):
-        errors.append(f"surface_report.GATE_BITS {surface_report.GATE_BITS} != lazy.rs {names}")
+    # GATE_BITS is indexed by bit; retired bits keep their name there and have no constant.
+    for name, bit in bits:
+        name, bit = name.lower().replace("_", "-"), int(bit)
+        known = surface_report.GATE_BITS
+
+        if bit >= len(known) or known[bit] != name:
+            reported = known[bit] if bit < len(known) else "nothing"
+            errors.append(f"lazy.rs gate bit {bit} is {name}, surface_report reports {reported}")
 
     return errors
 

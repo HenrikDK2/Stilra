@@ -6,8 +6,10 @@ pub struct PixelStorage {
 }
 
 impl PixelStorage {
-    pub(crate) fn retained_bytes(&self) -> usize {
-        self.bytes.len()
+    /// Resident bytes, as the kernel charges them: a profiler gauge of the mapped length
+    /// counts storage that was sized but never written (sampled dma-buf fallbacks).
+    pub(crate) fn resident_bytes(&self) -> usize {
+        self.bytes.resident_bytes()
     }
 
     pub(crate) fn new(len: usize) -> Self {

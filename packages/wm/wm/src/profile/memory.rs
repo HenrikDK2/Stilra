@@ -22,7 +22,7 @@ pub(super) fn sample(state: &State) {
     let size = (state.w, state.h);
     profile::memory(
         "memory:Software canvas",
-        state.frame.retained_bytes(),
+        state.frame.resident_bytes(),
         0,
         size,
     );
@@ -107,7 +107,7 @@ fn output_buffers(state: &State, size: (i32, i32)) {
 /// Per-surface CPU images, each a `stilra:pixels` mapping except the readback host buffer.
 fn surface_copies(surface: &crate::state::Surface) {
     let size = (surface.image_w, surface.image_h);
-    let bytes = surface.pixels.retained_bytes();
+    let bytes = surface.pixels.resident_bytes();
 
     // Sampled dmabufs keep `pixels` sized for software readers (`dmabuf.rs::stale_pixels`).
     let name = if surface.dma.current.is_some() {
@@ -119,7 +119,7 @@ fn surface_copies(surface: &crate::state::Surface) {
 
     if let Some(parked) = &surface.scaling.other {
         let size = (parked.width, parked.height);
-        let bytes = parked.pixels.retained_bytes();
+        let bytes = parked.pixels.resident_bytes();
         profile::memory(
             "memory:Surface parked unscaled pixels",
             bytes,
@@ -134,7 +134,7 @@ fn surface_copies(surface: &crate::state::Surface) {
         .as_ref()
         .and_then(|cell| cell.get())
     {
-        let bytes = copy.retained_bytes();
+        let bytes = copy.resident_bytes();
         profile::memory("memory:Surface CPU reader copy", bytes, surface.id, size);
     }
 

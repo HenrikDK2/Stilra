@@ -225,7 +225,8 @@ pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io:
             args[0], args[2], args[3]
         )?;
 
-        if name.starts_with("memory:Surface ") && *id != 0 {
+        // A gauge that reads zero holds nothing: only real copies count as holders.
+        if name.starts_with("memory:Surface ") && *id != 0 && args[0] != 0 {
             let entry = holders.entry(*id).or_default();
             entry.0.push(name);
             entry.1 += args[0];

@@ -66,7 +66,7 @@ impl State {
         }
 
         let damage = clipped(self.surfaces[index].damage.iter(), bounds);
-        let ticket = self.submit_shm_copy(id, buffer, damage, plain, &mut joined);
+        let ticket = self.submit_shm_copy(index, buffer, damage, plain, &mut joined);
 
         // Superseded commits whose damage this one now copies inline apply with it.
         joined.iter().for_each(|ready| ready.set(true));
@@ -101,13 +101,28 @@ impl State {
 
     fn submit_shm_copy(
         &mut self,
-        id: u32,
+        index: usize,
         buffer: &Buffer,
         damage: Vec<Rect>,
         plain: bool,
         joined: &mut Vec<Rc<Cell<bool>>>,
     ) -> Option<Ticket> {
-        let bytes = rect_bytes(&damage);
+        let surface = &self.surfaces[index];
+        let (id, bounds) = (surface.id, Rect::new(0, 0, buffer.w, buffer.h));
+        // One commit at a time diffs: a second copy in flight would diff against rows
+        // the first has not applied yet.
+        let diff = (surface.diffs_rows(&damage, bounds) && self.shm_copies.in_flight(id) == 0)
+            .then(|| diff::Request {
+                rect: bounds,
+                source: buffer.offset,
+                previous: surface.row_hashes.clone(),
+                epoch: surface.row_epoch,
+            });
+        // A surface whose diff has paid reserves no staging: its changed bands are
+        // small and copy when the commit applies. Should most rows change after all,
+        // that one commit copies on the event loop.
+        let hash_only = diff.is_some() && surface.diff_proven();
+        let bytes = if hash_only { 0 } else { rect_bytes(&damage) };
         let copies = &mut self.shm_copies;
         let gpu = self.gpu.as_mut()?;
 
@@ -117,7 +132,7 @@ impl State {
 
         let mut regions = Vec::with_capacity(damage.len());
 
-        for &rect in &damage {
+        for &rect in damage.iter().filter(|_| !hash_only) {
             match gpu.commit_detach(id, rect.w as usize * rect.h as usize * 4) {
                 Ok(rows) => regions.push((rect, rows)),
                 Err(_) => {
@@ -156,6 +171,7 @@ impl State {
             map: buffer.map.clone(),
             stride: buffer.stride,
             parts,
+            diff,
         };
 
         copies.records.push(Record {
@@ -169,6 +185,7 @@ impl State {
             result: None,
             plain,
             superseded: false,
+            diff: None,
         });
         copies.worker.as_ref()?.submit(job);
 

@@ -108,6 +108,8 @@ pub struct Surface {
     pub border: bool,
     pub(crate) tiled_outline: bool,
     pub(crate) outline_corners: crate::render::outline::Corners,
+    /// Inputs `outline_corners` was detected from (alpha windows and popups).
+    pub(crate) corner_key: Option<crate::render::corner_key::CornerKey>,
     /// Border colors from config and app rules.
     pub outline: wm_core::config::Outline,
     /// Border color drawn now (straight RGBA); fades between the outline colors.
@@ -141,9 +143,15 @@ pub struct Surface {
     /// Send the toplevel's current configure again (new serial, same state): its client
     /// repaints when its texture was lost and it has no other reason to commit.
     pub(crate) resend_configure: bool,
-    /// Row-diff payoff of large client damage: above 0 keeps the pixels so the diff runs,
-    /// at `DIFF_OFF` or below the diff is skipped for good (content changes everywhere).
+    /// Row-diff payoff of large client damage: at `DIFF_OFF` or below the diff is skipped
+    /// until the score counts back up (content changes everywhere).
     pub(crate) diff_score: i8,
+    /// One hash per image row of a textured-only surface (`shm_copy::diff`); empty when
+    /// unknown. A commit that damages the whole image uploads only rows whose hash changed.
+    pub(crate) row_hashes: Vec<u64>,
+    /// Counts every change of what `row_hashes` describes: a diff taken against an older
+    /// table is discarded.
+    pub(crate) row_epoch: u32,
     pub ten_bit: bool,
     pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
     pub(crate) solid_pixel: Option<[u8; 4]>,

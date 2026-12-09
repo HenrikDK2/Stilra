@@ -30,6 +30,7 @@
 
 - Repeat isolated, pinned baseline/candidate runs with equivalent optimized builds, renderer, workload, settings and instrumentation; report variance.
 - Test affected scenarios: sustained idle, focus changes, window movement, and cold/warm/sustained workloads. Measure relevant CPU, memory including PSS, GPU, wakeups, frame misses and p50/p99 input-to-presentation latency; label unavailable metrics and proxies.
+- Bench clients must carry the properties a fast path tests: pixel format and alpha, real change versus claimed damage, visibility, buffer scale. A path proven only with opaque, fully changing buffers is unproven for real applications (`bench-texture-only`).
 - Build profile: iterate with `bench-fast` (no LTO, within about 5% of release wm CPU); take reported and gate numbers with `STILRA_BENCH_PROFILE=release`, never mixing profiles in one comparison. See [build profile](../workflow/verification.md#build-profile).
 - Use consistent clocks and actual presentation feedback; CPU submission time is not GPU completion. Account for profiler overhead. Software-rendered results do not prove physical-GPU gains.
 

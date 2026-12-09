@@ -99,6 +99,15 @@ pub(super) fn upload_commits(
     id: u32,
 ) -> Result<()> {
     let stats = uploads.commit_stats_take(id);
+
+    // No commit since the last frame: nothing to upload and no upload to report.
+    if stats.rects == 0 {
+        uploads.apply_commits(id)?;
+        damage.remove(&id);
+
+        return Ok(());
+    }
+
     let mut upload = crate::profile::surfaces::upload(id, false);
     crate::profile::surfaces::upload_stats(
         upload.as_mut(),

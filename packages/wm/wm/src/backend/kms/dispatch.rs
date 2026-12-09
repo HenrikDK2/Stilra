@@ -96,6 +96,9 @@ impl Session<'_> {
 
             if let Some(deadline) = self.deadline.take() {
                 self.due = true;
+                // This wake starts the frame's composition: the flip event paced it,
+                // the deadline lets later commits and pointer motion into the frame.
+                stilra_sys::event::note_work();
                 self.timing.wake(deadline);
                 self.timing.woke(stilra_sys::time::monotonic_ns());
                 super::frame_trace::wake(s.seq.wrapping_add(1), deadline, || {

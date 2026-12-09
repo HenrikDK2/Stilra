@@ -16,7 +16,7 @@ SPANS = {
         "cpu",
         "client-commit",
         [
-            (WM + "handlers/surface/subcompositor.rs", "commit"),
+            (WM + "handlers/surface/subsurface_commit.rs", "commit"),
             (WM + "handlers/surface/shm.rs", "copy_damage"),
         ],
     ),

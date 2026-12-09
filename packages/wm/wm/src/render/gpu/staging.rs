@@ -89,10 +89,11 @@ impl StagingIdle {
             return timer.set_at(deadline);
         }
 
-        if !canvas.trim_idle_uploads()? {
+        // The queue is busy, or a commit spare waits out its retention: come back then.
+        if let Some(wait) = canvas.trim_idle_uploads(RETAIN_NS)? {
             self.plan.armed = true;
 
-            return timer.set(RETAIN_NS);
+            return timer.set(wait.max(1));
         }
 
         self.plan.trimmed();

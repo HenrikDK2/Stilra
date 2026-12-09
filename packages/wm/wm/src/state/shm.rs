@@ -249,7 +249,7 @@ impl State {
 impl State {
     /// Bytes of the row-diff scratch (profiler memory gauge).
     pub(crate) fn row_scratch_bytes(&self) -> usize {
-        self.row_scratch.retained_bytes()
+        self.row_scratch.resident_bytes()
     }
 }
 

@@ -281,9 +281,10 @@ impl State {
 
         let now = stilra_sys::time::monotonic_ns();
 
-        let Some(clock) = self.anim.clock(self.anim.settings.close, now) else {
+        // Checked first: with animations off nothing reads the pixels back.
+        if self.anim.clock(self.anim.settings.close, now).is_none() {
             return;
-        };
+        }
 
         if self.frame_image.is_some_and(|image| image.id == id) {
             self.restore_frame_image();
@@ -292,6 +293,15 @@ impl State {
         self.materialize_pixels(index);
         let surface = &mut self.surfaces[index];
         surface.materialize_scaled_pixels();
+        // The animation starts once the snapshot exists: reading a textured-only
+        // window's pixels back takes time that must not come out of its close animation.
+        let now = stilra_sys::time::monotonic_ns();
+
+        let Some(clock) = self.anim.clock(self.anim.settings.close, now) else {
+            return;
+        };
+
+        let surface = &mut self.surfaces[index];
 
         if !crate::render::animated::Picture::of(surface, base).complete() {
             return;

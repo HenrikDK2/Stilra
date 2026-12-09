@@ -34,7 +34,16 @@ CONFIG = (
 # Scenarios whose cost is loop pacing, not composition: run on the fake-clock KMS path.
 PACED = ("callback-loop", "motion-1000hz", "kms-frames")
 # Run only when `--scenarios` names them; they have no stored limits.
-OPT_IN = ("scale2-shm-4mb-30hz",)
+OPT_IN = (
+    "scale2-shm-4mb-30hz",
+    # Owner profile 20261209T201907Z F1: gates that kept Firefox's pixels (bench-texture-only).
+    "scale2-argb-30hz",
+    "scale2-static-30hz",
+    "scale2-argb-static-30hz",
+    "scale2-argb-same-30hz",
+    "scale2-argb-line-30hz",
+    "scale2-argb-same-idle",
+)
 
 
 def udmabuf_available():
@@ -49,6 +58,8 @@ class Load:
         self.tasks = []
         self.counts = {"commits": 0, "cycles": 0, "motion": 0, "banners": 0}
         self.loops = []
+        # Step clients (`shm_toplevel`), for a driver that commits outside `run`.
+        self.clients = []
 
     def every(self, period, work):
         self.tasks.append([period, 0.0, work])
@@ -87,20 +98,26 @@ class Load:
         self.counts["cycles"] = self.cycles() - cycles
 
 
-def shm_toplevel(load, rate, size=SHM_SIZE):
-    """Firefox-like scale-2 SHM toplevel committing full damage `rate` times a second."""
+def shm_toplevel(load, rate, size=SHM_SIZE, *, damage="full", alpha=False):
+    """Firefox-like scale-2 SHM toplevel committing full damage `rate` times a second.
+
+    `alpha` makes the buffer ARGB8888 with a translucent shadow margin, as Firefox and
+    Thunderbird commit; `damage="full-static"` claims full damage while one strip changes.
+    """
     client = load.session.process(
         [BIN / "wm-bench", "surface", "step"],
         env={
             "WM_BENCH_SIZE": size,
             "WM_BENCH_BUFFER_SCALE": "2",
-            "WM_BENCH_DAMAGE": "full",
+            "WM_BENCH_DAMAGE": damage,
             "WM_BENCH_CONTENT": "video",
+            "WM_BENCH_SHADOW": "1" if alpha else "0",
         },
         stdin=sp.PIPE,
         stdout=sp.PIPE,
     )
     line(client.stdout, b"^shown")
+    load.clients.append(client)
 
     def commit():
         client.stdin.write(b"next\n")
@@ -190,6 +207,15 @@ SCENARIOS = {
     "scale2-shm-2hz": lambda load: shm_toplevel(load, 2),
     "scale2-shm-30hz": lambda load: shm_toplevel(load, 30),
     "scale2-shm-4mb-30hz": lambda load: shm_toplevel(load, 30, SHM_SMALL),
+    "scale2-argb-30hz": lambda load: shm_toplevel(load, 30, alpha=True),
+    "scale2-static-30hz": lambda load: shm_toplevel(load, 30, damage="full-static"),
+    "scale2-argb-static-30hz": lambda load: shm_toplevel(
+        load, 30, damage="full-static", alpha=True
+    ),
+    "scale2-argb-same-30hz": lambda load: shm_toplevel(load, 30, damage="full-same", alpha=True),
+    "scale2-argb-line-30hz": lambda load: shm_toplevel(load, 30, damage="line", alpha=True),
+    # An idle repaint every 4 s: longer than the wm keeps a staging spare.
+    "scale2-argb-same-idle": lambda load: shm_toplevel(load, 0.25, damage="full-same", alpha=True),
     "callback-loop": callback_loop,
     "dmabuf-sampled": dmabuf_sub,
     "motion-1000hz": motion,

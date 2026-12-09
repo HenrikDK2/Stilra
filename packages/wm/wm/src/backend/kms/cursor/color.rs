@@ -43,18 +43,18 @@ impl ColorFacts {
 
     /// An SDR output always takes the plane; an HDR one only with a pre-encoded sprite
     /// that matches what the frame would draw.
-    /// `switch` is `STILRA_HDR_CURSOR_PLANE=1`.
+    /// `switch` is on unless `STILRA_HDR_CURSOR_PLANE=0`.
     pub(in crate::backend::kms) fn plane_allowed(self, switch: bool) -> bool {
         !self.hdr || (switch && !self.mixed && !self.icc)
     }
 }
 
-/// Opt-in switch for A/B on hardware: `STILRA_HDR_CURSOR_PLANE=1` shows the HDR pointer
-/// on the plane, pre-encoded; unset or `0` keeps it in the GPU light pass.
+/// Default on; `STILRA_HDR_CURSOR_PLANE=0` is the A/B switch on hardware. On, the HDR pointer is
+/// on the plane, pre-encoded, and motion composes no frame; `0` keeps it in the GPU light pass.
 fn hdr_plane_enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
-    *ON.get_or_init(|| std::env::var("STILRA_HDR_CURSOR_PLANE").as_deref() == Ok("1"))
+    *ON.get_or_init(|| std::env::var("STILRA_HDR_CURSOR_PLANE").as_deref() != Ok("0"))
 }
 
 /// Premultiplied ARGB `pixels` as the frame transform shows them: un-premultiply,
@@ -119,7 +119,7 @@ mod tests {
     fn plane_refused_where_the_sprite_cannot_match_the_frame() {
         assert!(
             !facts(true, false, false).plane_allowed(false),
-            "default (switch unset): in-pass, OutputColor refusal"
+            "switch off: in-pass, OutputColor refusal"
         );
         assert!(
             !facts(true, true, false).plane_allowed(true),

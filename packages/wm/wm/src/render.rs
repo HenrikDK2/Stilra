@@ -31,6 +31,7 @@ mod margins;
 use fill::{clear_around, fill};
 pub(crate) use fill::{edges, strips};
 
+pub(crate) mod corner_key;
 mod limited;
 pub(crate) mod outline;
 pub(crate) mod overview;
