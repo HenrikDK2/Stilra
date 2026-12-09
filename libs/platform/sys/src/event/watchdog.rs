@@ -1,105 +1,112 @@
-//! Process-wide stall watchdog on ITIMER_REAL.
-use std::{cell::Cell, io};
+//! Process-wide stall watchdog: the loop publishes a monotonic "dispatch
+//! started at" stamp and one coarse thread kills the process when it is old.
+use std::{
+    io,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU64, Ordering::Acquire, Ordering::Release},
+    },
+    thread::{Builder, JoinHandle},
+    time::Duration,
+};
 
 use super::Poll;
 
-/// `ITIMER_REAL` from linux/time.h: counts wall time and raises SIGALRM.
-const ITIMER_REAL: i32 = 0;
+/// asm-generic/signal.h `SIGALRM`: the shutdown thread consumes it, runs the
+/// shutdown deadline and exits with status 142.
+const SIGALRM: i32 = 14;
 
-const MICROSECONDS_PER_SECOND: u32 = 1_000_000;
+const NANOSECONDS_PER_MICROSECOND: u64 = 1_000;
 
-/// Re-arm interval in nanoseconds per microsecond of timeout: 1000 / 10,
-/// so busy loops re-arm at most once per tenth of the timeout.
-const REFRESH_NS_PER_TIMEOUT_US: u64 = 100;
-
-/// `struct timeval` on LP64 Linux.
-#[repr(C)]
-#[derive(Default)]
-struct Timeval {
-    seconds: i64,
-    microseconds: i64,
-}
-
-/// `struct itimerval`. A zero `interval` makes the timer one-shot and a zero
-/// `value` disarms it.
-#[repr(C)]
-#[derive(Default)]
-struct Itimerval {
-    interval: Timeval,
-    value: Timeval,
-}
+/// Stamp value while the loop is idle in a blocking wait.
+const IDLE: u64 = 0;
 
 unsafe extern "C" {
-    fn setitimer(which: i32, new: *const Itimerval, old: *mut Itimerval) -> i32;
+    fn kill(pid: i32, signal: i32) -> i32;
 }
 
-/// Process-wide ITIMER_REAL. The shutdown thread consumes its SIGALRM.
+struct Shared {
+    /// Monotonic ns of the last dispatch start or progress mark; `IDLE` while
+    /// the loop blocks waiting for events.
+    stamp: AtomicU64,
+    stopped: AtomicBool,
+}
+
+/// Kills the process when one dispatch runs longer than the timeout.
 ///
-/// The timer runs while events are dispatched and is disarmed only while the
-/// loop is idle, so a dispatch that stalls past the timeout kills the process.
+/// The loop writes an atomic stamp (no syscall per turn). A background thread
+/// wakes every `timeout / 2` on CLOCK_MONOTONIC, which does not count
+/// suspend, and raises SIGALRM when the stamp is non-zero and older than the
+/// timeout. A stall is detected within `timeout + timeout / 2` of the last
+/// stamp; an idle loop or one making progress is never killed.
 pub struct StallWatchdog {
-    /// Monotonic time of the last arm, or 0 before the first.
-    last_arm: Cell<u64>,
-    /// One-shot timeout loaded on every arm.
-    timeout: Itimerval,
-    /// Minimum time between re-arms while events keep arriving.
-    refresh_ns: u64,
+    shared: Arc<Shared>,
+    clock: fn() -> u64,
+    thread: Option<JoinHandle<()>>,
 }
 
 impl StallWatchdog {
-    pub fn new(micros: u32) -> Self {
-        let micros = micros.max(1);
-        Self {
-            last_arm: Cell::new(0),
-            timeout: Itimerval {
-                interval: Timeval::default(),
-                value: Timeval {
-                    seconds: (micros / MICROSECONDS_PER_SECOND).into(),
-                    microseconds: (micros % MICROSECONDS_PER_SECOND).into(),
-                },
-            },
-            refresh_ns: u64::from(micros) * REFRESH_NS_PER_TIMEOUT_US,
-        }
-    }
-
-    pub fn restart(&self) {
-        self.arm(crate::time::monotonic_ns());
-    }
-
-    fn arm(&self, now: u64) {
-        // SAFETY: `timeout` is an initialized itimerval the kernel only
-        // reads; no old value is requested.
-        unsafe {
-            setitimer(ITIMER_REAL, &self.timeout, std::ptr::null_mut());
-        }
-
-        self.last_arm.set(now);
-    }
-
-    fn disarm(&self) {
-        // SAFETY: a zero itimerval cancels the process timer; no old value
-        // is requested.
-        unsafe {
-            setitimer(ITIMER_REAL, &Itimerval::default(), std::ptr::null_mut());
-        }
-    }
-
-    /// Wait for the next ready token while keeping the watchdog armed
-    /// during dispatch.
-    pub fn wait(&self, poll: &Poll) -> io::Result<u64> {
-        // Keep the timer across ready events. Disarm only at the idle boundary.
-        if let Some(token) = poll.next(0)? {
-            let now = crate::time::monotonic_ns();
-            let last_arm = self.last_arm.get();
-
-            if last_arm == 0 || now - last_arm >= self.refresh_ns {
-                self.arm(now);
+    pub fn new(micros: u32) -> io::Result<Self> {
+        Self::with(micros, crate::time::monotonic_ns, || {
+            // SAFETY: kill takes no pointers; SIGALRM to this process is
+            // consumed by the shutdown thread's sigwait, or ends the process
+            // by default action when no shutdown thread exists.
+            unsafe {
+                kill(std::process::id() as i32, SIGALRM);
             }
+        })
+    }
 
+    fn with(
+        micros: u32,
+        clock: fn() -> u64,
+        on_stall: impl Fn() + Send + 'static,
+    ) -> io::Result<Self> {
+        let timeout = u64::from(micros.max(1)) * NANOSECONDS_PER_MICROSECOND;
+        let interval = Duration::from_nanos(timeout / 2);
+        let shared = Arc::new(Shared {
+            stamp: AtomicU64::new(IDLE),
+            stopped: AtomicBool::new(false),
+        });
+        let seen = shared.clone();
+        let thread = Builder::new().name("wm-watchdog".into()).spawn(move || {
+            loop {
+                std::thread::park_timeout(interval);
+
+                if seen.stopped.load(Acquire) {
+                    return;
+                }
+
+                let stamp = seen.stamp.load(Acquire);
+
+                if stamp != IDLE && clock().saturating_sub(stamp) >= timeout {
+                    on_stall();
+                    return;
+                }
+            }
+        })?;
+
+        Ok(Self {
+            shared,
+            clock,
+            thread: Some(thread),
+        })
+    }
+
+    /// Mark progress: the stall timeout counts from now.
+    pub fn restart(&self) {
+        self.shared.stamp.store((self.clock)().max(1), Release);
+    }
+
+    /// Wait for the next ready token while the stamp tracks dispatch time.
+    pub fn wait(&self, poll: &Poll) -> io::Result<u64> {
+        // Events kept arriving: the loop is busy, not stalled.
+        if let Some(token) = poll.next(0)? {
+            self.restart();
             return Ok(token);
         }
 
-        self.disarm();
+        self.shared.stamp.store(IDLE, Release);
         let token = poll.wait()?;
         self.restart();
 
@@ -109,6 +116,14 @@ impl StallWatchdog {
 
 impl Drop for StallWatchdog {
     fn drop(&mut self) {
-        self.disarm();
+        self.shared.stopped.store(true, Release);
+
+        if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
+            let _ = thread.join();
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -403,6 +403,7 @@ scripts/dev/run_timing.py
 scripts/dev/test-crates.py
 scripts/journey/wallpaper_default.py
 scripts/bench/bench-idle
+scripts/bench/bench-watchdog-syscalls
 scripts/journey/profile_session.py
 scripts/journey/case_env.py
 scripts/journey/files_video_thumbnail.py

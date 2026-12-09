@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Syscalls per wm loop turn and CPU on the bench-idle `callback-loop` (SDR) scenario.
+
+Usage: bench-watchdog-syscalls BIN_DIR [--seconds N]
+Runs the scenario with the headless stall watchdog on (`WM_TEST_STALL_WATCHDOG`, as KMS
+always has it). A plain window gives wm CPU and turns/s; a second window attaches
+`strace` to the loop thread and counts syscalls by name. A turn is one blocking
+`epoll_wait`. Prints JSON; exits 1 when any `setitimer` ran (the watchdog must stamp an
+atomic, not arm a timer, per turn).
+"""
+
+import collections
+import json
+import re
+import subprocess as sp
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import bench_paths  # noqa: F401
+from flow_session import session
+import idle_desktop
+import idle_probe
+import idle_scenarios
+
+NAME = "callback-loop"
+SYSCALL = re.compile(r"^(?:\[pid\s+\d+\]\s+)?(\w+)\(")
+BLOCKING_WAIT = re.compile(r"^epoll_wait\(.*, -1\)")
+
+
+def window(seconds, tracer):
+    env = {"WM_VK_RENDER_NODE": "0", "WM_TEST_STALL_WATCHDOG": "1"}
+    args = idle_desktop.session_args(NAME, "sdr")
+
+    with session(*args, env=env, config=idle_scenarios.CONFIG) as current:
+        load = idle_scenarios.start(NAME, current)
+        time.sleep(idle_desktop.SETTLE_SECONDS)
+        pid = current.wm.pid
+        before = idle_probe.counters(pid)
+        trace = tracer(pid) if tracer else None
+        load.run(seconds)
+        after = idle_probe.counters(pid)
+
+        if trace:
+            trace.terminate()
+            trace.wait()
+
+        idle_desktop.finish(current)
+
+    return idle_probe.rates(before, after)
+
+
+def strace(log):
+    def attach(pid):
+        return sp.Popen(["strace", "-p", str(pid), "-o", str(log)], stderr=sp.DEVNULL)
+
+    return attach
+
+
+def counted(log):
+    names = collections.Counter()
+    waits = 0
+
+    for text in Path(log).read_text().splitlines():
+        match = SYSCALL.match(text)
+
+        if match:
+            names[match.group(1)] += 1
+            waits += bool(BLOCKING_WAIT.match(text))
+
+    total = sum(names.values())
+
+    return dict(
+        turns=waits,
+        syscalls=total,
+        syscalls_per_turn=total / waits if waits else None,
+        setitimer=names["setitimer"],
+        setitimer_per_turn=names["setitimer"] / waits if waits else None,
+        by_name=dict(names.most_common(12)),
+    )
+
+
+def main():
+    seconds = int(sys.argv[sys.argv.index("--seconds") + 1]) if "--seconds" in sys.argv else 5
+    plain = window(seconds, None)
+
+    with tempfile.TemporaryDirectory() as directory:
+        log = Path(directory) / "strace"
+        window(seconds, strace(log))
+        traced = counted(log)
+
+    print(
+        json.dumps(
+            dict(
+                plain=dict(
+                    cpu=plain["cpu"],
+                    utime=plain["utime"],
+                    stime=plain["stime"],
+                    turns_s=plain["turns_s"],
+                ),
+                strace=traced,
+            ),
+            indent=2,
+        )
+    )
+    sys.exit(1 if traced["setitimer"] else 0)
+
+
+main()
