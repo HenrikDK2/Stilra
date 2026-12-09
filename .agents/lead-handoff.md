@@ -8,8 +8,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (open)
 - OWNER 03:27: start no more workers (PF4 was last); finish existing sessions. Security reviews (K3 keyring) → lead reviews itself unless owner allows a reviewer.
-- OWNER 03:2x: focus on merging profiler improvements (PF2 gating int8 → merge, then PF3 rebase/merge). S3b 89ffc05 stacked int7, gates deferred.
-- PF2 session_018eWcZ8A81xtbyUgJKwPdPM → claude/perf-pf2-profiler ef4f6e7 (gating). PF4 session_018eWcZ6HNXC9WXmis2HY41b → claude/perf-pf4-profiler (owner 03:27, parallel w/ PF3, base ef4f6e7): dump-block backfill, samples.jsonl every dump, per-surface GPU upload bytes/time, lazy dwell ns, viewport fallback reason, wm ring/sampler overhead, auto-diagnosis/critical path/schema versioning.
+- OWNER 03:2x: focus on merging profiler improvements (PF2 merged; PF3+PF4 rebase on 52d183d, merge on handoff). Security batch S1b+S3b+NU1 gating int9 (logs9).
+- PF2 session_018eWcZ8A81xtbyUgJKwPdPM → claude/perf-pf2-profiler ef4f6e7 MERGED 52d183d 03:3x (panel-dock sw fails 2/3 on main too; windows x11 flake; files-ops hover flake). Archived. PF4 session_018eWcZ6HNXC9WXmis2HY41b → claude/perf-pf4-profiler (owner 03:27, parallel w/ PF3, base ef4f6e7): dump-block backfill, samples.jsonl every dump, per-surface GPU upload bytes/time, lazy dwell ns, viewport fallback reason, wm ring/sampler overhead, auto-diagnosis/critical path/schema versioning.
 - Unified smooth scroll module w/ acceleration, all apps (owner 02:55): SC1 session_018eWcZ72NeVdJweh9gXiNMh → claude/feat-sc1-smooth-scroll (base 4dbba14).
 - Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. E done. Plan text: first commit of this file.
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
