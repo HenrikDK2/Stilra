@@ -1,7 +1,7 @@
 # Lead
 
 ## Startup
-- The lead branch is `main` (owner, 2026-12-09): work, merge and push on `main` directly; no separate lead branch. Workers still use their own outcome branches based on a `main` SHA; the lead squash-merges them into `main`.
+- The lead branch is `main`: work, merge and push on `main` directly; no separate lead branch. Workers still use their own outcome branches based on a `main` SHA; the lead squash-merges them into `main`.
 - Resume from [`.agents/lead-handoff.md`](../../.agents/lead-handoff.md) (SessionStart prints it on the lead branch). Reconcile it with session states, branches and owner priorities before acting.
 - Update, commit and push the handoff after every dispatch, merge, owner request or worker state change; the lead Stop hook refuses to end a turn while it is stale or unpushed. Cap 80 lines: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions.
 
@@ -31,7 +31,7 @@ Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead tr
 - While any worker runs, check every 10 minutes with a one-line `send_later` ("Watchdog: follow lead.md#watchdog with .agents/lead-handoff.md"); session IDs live in the handoff.
 - Per worker: `get_session` summary, then `git fetch origin <branch>` and `git log -3 --format='%h %s%n%b' HEAD..FETCH_HEAD`, `git diff --stat HEAD...FETCH_HEAD`. Use `list_events` only with `kinds:["result"]`; never page raw transcripts.
 - Idle without `done`/`blocked:` handoff: send unfinished items back at once. Finished: review and merge, archive, dispatch the next queued task.
-- Degraded worker (ignores or misreads a directive, repeats a rejected defect, long-running context): archive it and hand off to a fresh session with a compact brief (goal, owner directives verbatim, current branch/SHA, open defects) (owner rule).
+- Degraded worker (ignores or misreads a directive, repeats a rejected defect, long-running context): archive it and hand off to a fresh session with a compact brief (goal, owner directives verbatim, current branch/SHA, open defects).
 
 ## Merge
 - Review the handoff commit body (the worker report), diff and evidence. Merge onto the lead branch, then run full `scripts/dev/dev just lint` (exit 0: line limits, attribution, docs), the touched crates' flow tests and touched journeys; fix integration breakage or return it. Hold failures and pending approvals.
@@ -40,8 +40,8 @@ Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead tr
 
 ## Review
 - Inspect visual artifacts personally at native scale and edge cases; return defects and recheck replacements. Owner approves new designs.
-- Security-sensitive changes (auth, secrets, crypto, privileges, IPC trust, untrusted input) get an independent security/bug review worker before merge (owner rule).
-- Triage profiler [improvement reports](../performance/profiling.md#improvement-report) into a profiler worker (owner rule).
+- Security-sensitive changes (auth, secrets, crypto, privileges, IPC trust, untrusted input) get an independent security/bug review worker before merge.
+- Triage profiler [improvement reports](../performance/profiling.md#improvement-report) into a profiler worker.
 
 ## Session cleanup
 - Archive merged or superseded sessions. Before archiving, record open work and any evidenced recurring failure in the handoff; turn recurring failures into one canonical rule or check.

@@ -34,6 +34,9 @@ INLINE_LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 REFERENCE_LINK = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?(\S+?)>?(?:\s+.*)?$", re.MULTILINE)
 FENCED_BLOCK = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
+PROVENANCE = re.compile(
+    r"\((?:owner|user)(?: rule|,? \d{4}-\d{2}-\d{2}|,? \d{2}:\d{2})[^)]*\)", re.IGNORECASE
+)
 EXTERNAL_TARGET = re.compile(r"^([a-zA-Z][a-zA-Z0-9+.-]*:|#|//)")
 
 
@@ -201,9 +204,34 @@ def dangling_doc_paths(files, probes):
     return sorted(set(dangling))
 
 
+def provenance_tags(markdown_files, probes):
+    """Instruction docs state rules directly; who asked and when belongs in git."""
+    tagged = []
+
+    for source in markdown_files:
+        if source.startswith(".agents/"):
+            continue
+
+        text = INLINE_CODE.sub("", probes.read(source, errors="replace"))
+
+        for number, line in enumerate(text.splitlines(), 1):
+            if PROVENANCE.search(line):
+                tagged.append(f"{source}:{number}")
+
+    return tagged
+
+
 def problems_in(files, probes):
     markdown_files = [path for path in files if path.endswith(".md")]
     problems = []
+
+    tagged = provenance_tags(markdown_files, probes)
+
+    if tagged:
+        problems.append(
+            "provenance tags like '(owner rule)' or '(owner, <date>)' in docs "
+            "(state the rule; history lives in git):\n  " + "\n  ".join(tagged)
+        )
 
     dangling = dangling_doc_paths(files, probes)
 
