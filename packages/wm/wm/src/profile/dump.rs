@@ -73,7 +73,7 @@ fn dump(
     remember_live_app_ids(state);
 
     // Loop thread: copy only what lives here (private lanes, `State` fields, app ids).
-    let pending = match cutoff {
+    let mut pending = match cutoff {
         Some(cutoff) => profile::snapshot_since_deferred(cutoff),
         None => profile::snapshot_deferred(),
     };
@@ -94,6 +94,9 @@ fn dump(
         evidence::identities(out, state)
     })?;
 
+    // The handler's own span would land in the next capture; put this block in this one.
+    pending.backfill_interval("dump-block", started_ns, [0; 4]);
+
     let shared = Arc::new(Deferred {
         pending: Mutex::new(Some(pending)),
         done: OnceLock::new(),
@@ -110,15 +113,21 @@ fn dump(
         profile::write_wakeups(out, "wm", rings)
     });
 
-    // A timed record keeps its collector samples; the rolling dump has none to keep.
-    if let Some(cutoff) = cutoff {
-        writer.file(directory.join("samples.jsonl"), move |out| {
-            profile::resources::export(out, cutoff)
-        });
-    }
+    // The sampler ring (last 30 s) with its per-tick cost. A timed record's collector owns
+    // `samples.jsonl` (created before the dump, still open): keep its rows untouched and write
+    // ours next to it.
+    let from = cutoff.unwrap_or(0);
 
-    // The dump's own loop block, up to queueing the worker; the `control-handler` span lands
-    // in the next capture, so this is the figure for this one.
+    let name = if cutoff.is_none() && directory.join("samples.jsonl").exists() {
+        "profiler.samples.jsonl"
+    } else {
+        "samples.jsonl"
+    };
+    writer.file(directory.join(name), move |out| {
+        profile::resources::export(out, from)
+    });
+
+    // The dump's loop block up to queueing the worker; also in this capture as `dump-block`.
     let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
     writer.file(directory.join("profiler.json"), move |out| {
         evidence::overhead(out, rings, overwritten, block_ns)

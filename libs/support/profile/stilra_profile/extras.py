@@ -129,6 +129,12 @@ def load(directory):
     }
 
 
+def ring_fill(rings):
+    """` (N% of reserved)`: how much of the ring budget this capture used; empty if unknown."""
+    used, reserved = rings.get("occupied_bytes"), rings.get("reserved_bytes")
+    return f" ({100 * used / reserved:.0f}% of reserved)" if used is not None and reserved else ""
+
+
 def markdown(data):
     lines = ["", "## Wakeup sources"]
     rows = data["wakeups"][:12]
@@ -183,7 +189,8 @@ def markdown(data):
                 f" · {sampler.get('ring_bytes_resident')} B resident",
                 f"- Trace rings · {rings.get('reserved_bytes')} B reserved · "
                 f"{rings.get('resident_bytes')} B resident · "
-                f"{rings.get('overwritten')} overwritten",
+                f"{rings.get('occupied_bytes')} B used"
+                f"{ring_fill(rings)} · {rings.get('overwritten')} overwritten",
             ]
         )
 

@@ -79,7 +79,7 @@ impl UploadRing {
         graphics: &Rc<QuadPipelines>,
         size: usize,
         alignment: usize,
-    ) -> Result<(&mut Staging, usize)> {
+    ) -> Result<(&mut Staging, usize, bool)> {
         while let Some(chunk) = self.chunks.get_mut(self.index) {
             let offset = chunk.used.next_multiple_of(alignment);
 
@@ -90,7 +90,9 @@ impl UploadRing {
             self.index += 1;
         }
 
-        if self.index == self.chunks.len() {
+        let grew = self.index == self.chunks.len();
+
+        if grew {
             let capacity = size.next_power_of_two().max(MIN_CHUNK_SIZE);
             let staging = Staging::new(graphics.clone(), capacity, BUFFER_USAGE_TRANSFER_SRC)?;
             self.chunks.push(Chunk { staging, used: 0 });
@@ -99,7 +101,7 @@ impl UploadRing {
         let chunk = &mut self.chunks[self.index];
         let offset = chunk.used.next_multiple_of(alignment);
         chunk.used = offset + size;
-        Ok((&mut chunk.staging, offset))
+        Ok((&mut chunk.staging, offset, grew))
     }
 }
 

@@ -197,6 +197,16 @@ pub(crate) fn oversized(surface: u32, width: i32, height: i32) {
     );
 }
 
+/// Viewport damage fell back to the whole buffer: arg1 reason (1 geometry changed this commit,
+/// 2 buffer size unknown, 3 `viewport_damage` rejected the geometry: buffer not a multiple of
+/// its scale, fractional source without destination, or empty extent), arg2 damage pixels.
+pub(crate) fn viewport_fallback(surface: u32, reason: u64, before: u64) {
+    stilra_trace::profile::instant!(
+        "surface-viewport-fallback",
+        [surface.into(), reason, before, 0]
+    );
+}
+
 /// Traced when the reasons a surface is not textured-only change.
 pub(crate) fn lazy_gate(surface: u32, mask: u32) {
     stilra_trace::profile::instant!("surface-lazy-gate", [surface.into(), mask.into(), 0, 0]);
@@ -223,6 +233,29 @@ pub(crate) fn upload_stats(
             (pool_hits.min(u32::MAX.into()) << 32) | pool_misses.min(u32::MAX.into()),
         );
     }
+}
+
+/// Close a composition-time CPU upload: the staging pool outcome goes on the span (arg3) and
+/// `surface-upload-path` splits the bytes by route (arg1 staged through the frame pool, arg2
+/// copied on the GPU from pinned client pages).
+pub(crate) fn upload_routes(
+    span: &mut Option<stilra_trace::profile::Span>,
+    uploads: &mut stilra_sys::vk::Uploads<'_>,
+    surface: u32,
+) {
+    let stats = uploads.write_stats_take(surface);
+
+    if let Some(span) = span {
+        span.set_arg(
+            3,
+            (stats.pool_hits.min(u32::MAX.into()) << 32) | stats.pool_misses.min(u32::MAX.into()),
+        );
+    }
+
+    stilra_trace::profile::instant!(
+        "surface-upload-path",
+        [surface.into(), stats.bytes, stats.pinned_bytes, 0]
+    );
 }
 
 /// Upload span for CPU-written `rects` of a surface whose whole image is `bounds`.

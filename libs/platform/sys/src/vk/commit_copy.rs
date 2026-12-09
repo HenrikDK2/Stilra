@@ -49,7 +49,7 @@ struct Pending {
 #[derive(Default)]
 pub(super) struct CommitCopies {
     pending: HashMap<u32, Vec<Pending>>,
-    stats: Ledger,
+    pub(super) stats: Ledger,
     /// Recorded into the frame in flight.
     inflight: Vec<Staging>,
     free: Vec<Staging>,

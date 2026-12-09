@@ -30,6 +30,8 @@ SETUP = {
     "surface-client",
     "surface-lazy-gate",
     "surface-buffer-viewport",
+    "surface-viewport-fallback",
+    "surface-upload-path",
     "surface-oversized",
 }
 UPLOADS = {"surface-full-upload", "surface-damage-upload"}
@@ -144,12 +146,18 @@ def client_summary(events, surfaces, duration):
         }
     )
 
+    end_us = max((event["ts"] for event in events), default=0)
+
     for event in sorted(events, key=lambda event: event["ts"]):
         name = event["name"]
         args = event["args"]
 
         if name in GPU_SURFACE and gpu_pass(event):
             rows[args["arg3"]]["gpu_ns"] += args["arg1"]
+
+            if name == "gpu-upload-surface":
+                rows[args["arg3"]]["upload"]["gpu_copy_ns"] += args["arg1"]
+
             continue
 
         if name not in PATHS | SETUP:
@@ -167,7 +175,7 @@ def client_summary(events, surfaces, duration):
         elif name == "surface-buffer-geometry":
             buffer_geometry(row, args)
         elif name in surface_report.EVENTS:
-            surface_report.observe(row, name, args)
+            surface_report.observe(row, name, args, event["ts"])
         elif name != "surface-scene":
             path = "commit" if name == "surface-applied" else name.removeprefix("surface-")
             row["counts"][path] += 1
@@ -199,7 +207,7 @@ def client_summary(events, surfaces, duration):
                     else {}
                 ),
                 "buffer": row.get("buffer"),
-                **surface_report.evidence(row),
+                **surface_report.evidence(row, end_us),
                 "warnings": [path for path in WARN if steady(row, path)],
             }
         )

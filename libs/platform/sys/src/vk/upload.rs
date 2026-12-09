@@ -268,9 +268,12 @@ impl Uploads<'_> {
 
         let row = rect.width as usize * pixel_bytes;
         let size = row * rect.height as usize;
-        let (chunk, offset) = canvas
-            .uploads
-            .reserve(&canvas.target.graphics, size, pixel_bytes)?;
+        let (chunk, offset, grew) =
+            canvas
+                .uploads
+                .reserve(&canvas.target.graphics, size, pixel_bytes)?;
+        // A hit fits an existing chunk; a miss had to allocate one.
+        canvas.commits.stats.written(id, size, !grew);
 
         let start = rect.y as usize * stride + rect.x as usize * pixel_bytes;
 

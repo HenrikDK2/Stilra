@@ -172,6 +172,7 @@ impl Canvas {
         self.retired_pixels.clear();
         self.dmabufs.rewind();
         self.uploads.rewind();
+        self.commits.stats.end_frame();
         self.effects.rewind();
 
         Ok(Uploads { canvas: self })

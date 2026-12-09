@@ -11,6 +11,18 @@ use wm_core::layout::Rect;
 /// Importing pages costs a kernel page-table setup: only worth it for large surfaces.
 const MIN_PINNED_BYTES: usize = 256 * 1024;
 
+/// [`write`] for each of `rects`.
+pub(super) fn write_all(
+    uploads: &mut Uploads<'_>,
+    surface: &Surface,
+    rects: &[Rect],
+    pixels: &[u8],
+) -> Result<()> {
+    rects
+        .iter()
+        .try_for_each(|&rect| write(uploads, surface, rect, pixels))
+}
+
 /// Uploads `rect` of texture `surface.id`, from the pinned pixels when possible and
 /// through staging otherwise. Rows stored as one solid color have no pixels to read.
 pub(super) fn write(

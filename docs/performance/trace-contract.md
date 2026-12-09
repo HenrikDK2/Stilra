@@ -68,7 +68,7 @@ Each producer/analyzer writes `<source>.evidence.json`: `schema_version: 1`, `ca
 - V1 is additive; ignore unknown fields/kinds. Preserve names, types, units, scopes and meanings; incompatible changes require a new version. Unsupported/mismatched evidence is invalid.
 
 # Rolling resource history
-Profiling on starts one wm-owned sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; no thread while off). It keeps the last 30 s in a fixed ring; a rolling dump writes `[cutoff, now)` to `samples.jsonl` in the schema `stilra-profile record` writes (`proc.Sampler`), so `resources.summarize_resources` and `memory.summarize` read it unchanged. Timed `record` keeps its collector samples.
+Profiling on starts one wm-owned sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; no thread while off). It keeps the last 30 s in a fixed ring; a rolling dump writes `[cutoff, now)` (a plain dump the whole ring) to `samples.jsonl` (`profiler.samples.jsonl` beside a collector's own file), including per-tick sampler cost, in the schema `stilra-profile record` writes (`proc.Sampler`), so `resources.summarize_resources` and `memory.summarize` read it unchanged. Timed `record` keeps its collector samples.
 - Coverage: wm, each component with a `<display>.profile.<pid>` socket, and the top 4 Wayland client pids by CPU delta known to the wm.
 - Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (one aggregate row: `tid`=pid, `name`, summed `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: PSS, rollups, GPU carried from an earlier tick; they refresh at 1 Hz, CPU and switches every tick) and `tick_cpu_ns` (sampler-thread CPU the whole tick cost; compare `heavy` and light rows). `memory_mappings` is empty.
 - `profiler.json`: `resource_sampler {hz, window_s, ticks, rows, cpu_ns, heavy_ticks, heavy_cpu_ns, light_cpu_ns, elapsed_ns, cpu_percent, ring_bytes_reserved, ring_bytes_resident}`; `loop_block_ns` (the dump's loop-thread time until the worker took over); `trace_rings {reserved_bytes, occupied_bytes, resident_bytes, cap_bytes, overwritten}` for wm (components report `memory:Profiler rings *` counters). Unknown is null.
@@ -110,7 +110,9 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `surface-readback` | cpu | surface-import | `handlers/surface/linux_dmabuf_import.rs::profile_readback` |
 | `surface-full-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
 | `surface-damage-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
+| `surface-upload-path` | marker | upload | `profile/surfaces.rs::upload_routes` |
 | `control-handler` | cpu | evidence | `libs/support/trace/src/profile/control.rs::dispatch_deferred` |
+| `dump-block` | cpu | evidence | `libs/support/trace/src/profile/recorder/pending.rs::backfill_interval` |
 | `capture-readback` | cpu | capture | `render/gpu/capture.rs::finish_gpu_capture` |
 | `syncobj-wait` | wait | client-commit | `handlers/surface/linux_dmabuf_fence.rs::defer_dma` |
 | `repaint-wait` | wait | pacing | `backend/kms/pacing.rs::profile_wait` |
@@ -120,6 +122,7 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `surface-lazy-gate` | marker | evidence | `profile/surfaces.rs::lazy_gate` |
 | `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-oversized` | marker | evidence | `profile/surfaces.rs::oversized` |
+| `surface-viewport-fallback` | marker | evidence | `profile/surfaces.rs::viewport_fallback` |
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-commit` | marker | evidence | `profile/surfaces.rs::committed` |
@@ -127,7 +130,7 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 
 Emitted each composed frame: `frame-paint-area` instant: arg0 frame id, arg1 painted pixels (background plus surface draws after occlusion), arg2 damaged pixels, arg3 output id (0 for the single composed output).
 
-Arguments: `control-handler` arg0 request bytes (loop-thread block per control command; a dump's own span lands in the next capture, its figure is `profiler.json` `loop_block_ns`). `surface-*-upload` arg0 surface, arg1 bytes, arg2 rect count, arg3 staging pool hits (high 32 bits) and misses (low 32; 0/0 off the commit pool). `surface-lazy-gate` arg1 mask (bits in `state/lazy.rs::gate`); the report aggregates bits per app. `surface-buffer-viewport` arg1 surface-coordinate damage pixels before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` of the buffer rect after viewport, scale and transform. `surface-oversized` (WM-16, once per size) arg1 width, arg2 height, arg3 texture edge limit.
+Arguments: `control-handler` arg0 request bytes (loop-thread block per control command; a dump's own handler span lands in the next capture). `dump-block` is backfilled into the dump's own capture: loop-thread time from dump start to queueing the worker (`profiler.json` `loop_block_ns` adds the rest). `surface-*-upload` arg0 surface, arg1 bytes, arg2 rect count, arg3 staging pool hits (high 32 bits) and misses (low 32): commit pool on lazy surfaces, frame staging chunks on CPU-written (compose/HDR) uploads, 0/0 for pinned-only. `surface-upload-path` arg1 staged bytes, arg2 bytes copied on the GPU from pinned client pages. The report adds staged/pinned bytes and `gpu-upload-surface` copy ms per surface. `surface-lazy-gate` arg1 mask (bits in `state/lazy.rs::gate`); the report aggregates bits per app. `surface-buffer-viewport` arg1 surface-coordinate damage pixels before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` of the buffer rect after viewport, scale and transform. `surface-viewport-fallback` arg1 reason (1 geometry changed this commit, 2 buffer size unknown, 3 geometry does not fit the buffer), arg2 surface damage pixels. `surface-oversized` (WM-16, once per size) arg1 width, arg2 height, arg3 texture edge limit.
 
 Optional events used when a wm build emits them, otherwise listed as missing evidence:
 

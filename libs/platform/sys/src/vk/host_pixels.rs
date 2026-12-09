@@ -280,6 +280,11 @@ impl Uploads<'_> {
             )
         };
 
+        canvas
+            .commits
+            .stats
+            .pinned(id, rect.width as usize * rect.height as usize * 4);
+
         Ok(true)
     }
 }

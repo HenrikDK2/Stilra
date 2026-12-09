@@ -21,13 +21,24 @@ def verify(directory, trace):
     assert own["ring_bytes_reserved"] > 0 and own["sampler"]["ticks"] > 0, own
     assert "Per process:" in text and f"wm ({wakeups['pid']})" in text, text
 
-    path = directory / "samples.jsonl"
-    rows = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    # The collector owns samples.jsonl; the wm's ring (with tick_cpu_ns) is written beside it.
+    rows = [
+        json.loads(line)
+        for name in ("samples.jsonl", "profiler.samples.jsonl")
+        if (directory / name).exists()
+        for line in (directory / name).read_text().splitlines()
+    ]
     # Only the profiler's own rows (`source`) carry the sampler tick cost.
     ticks = [process for row in rows for process in row["processes"] if "source" in process]
+    assert ticks, "no sampler rows with tick cost in samples.jsonl or profiler.samples.jsonl"
     assert all("tick_cpu_ns" in process for process in ticks), "rows lack tick_cpu_ns"
 
+    # The dump's own block is in the capture it measured, not the next one.
+    blocks = [event for event in trace if event["name"] == "dump-block"]
+    assert blocks and blocks[0]["dur"] > 0, "dump-block span missing from its own capture"
+
     uploads = [event for event in trace if event["name"] in UPLOADS]
+    routes = [event for event in trace if event["name"] == "surface-upload-path"]
     gates = [event for event in trace if event["name"] == "surface-lazy-gate"]
 
     if uploads:
@@ -41,6 +52,10 @@ def verify(directory, trace):
     light = [process["tick_cpu_ns"] for process in ticks if not process["heavy"]]
     metrics.record(
         loop_block_ms=profiler["loop_block_ns"] / 1e6,
+        dump_block_span_ms=blocks[0]["dur"] / 1e3,
+        upload_route_events=len(routes),
+        upload_pinned_bytes=sum(event["args"]["arg2"] for event in routes),
+        upload_staged_bytes=sum(event["args"]["arg1"] for event in routes),
         sampler_cpu_percent=sampler["cpu_percent"],
         sampler_heavy_us=sampler["heavy_cpu_ns"] / sampler["heavy_ticks"] / 1e3,
         sampler_row_heavy_us=sum(heavy) / len(heavy) / 1e3 if heavy else 0,

@@ -82,14 +82,25 @@ impl Surface {
                 ),
             };
 
+            let before = u64::from(raw.w.max(0) as u32) * u64::from(raw.h.max(0) as u32);
+
             if !changed
                 && let Some(damage) = size.and_then(|size| geometry.viewport_damage(damage, size))
             {
-                let before = u64::from(raw.w.max(0) as u32) * u64::from(raw.h.max(0) as u32);
                 self.profile_viewport_damage = Some((before, damage));
                 self.damage.add(damage);
                 return;
             }
+
+            // Why the whole buffer is uploaded instead of the mapped damage.
+            let reason = if changed {
+                1
+            } else if size.is_none() {
+                2
+            } else {
+                3
+            };
+            crate::profile::surfaces::viewport_fallback(self.id, reason, before);
         } else if !changed || self.damage.is_empty() {
             return;
         }

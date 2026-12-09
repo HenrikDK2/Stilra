@@ -197,9 +197,10 @@ impl Renderer {
             }
 
             if fresh || repaint {
-                let _upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
+                let mut upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
                 uploads.gpu_upload_boundary(0);
                 pinned::write(&mut uploads, surf, bounds, pixels)?;
+                surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
                 uploads.gpu_upload_boundary(surf.id);
             } else if let Some((_, damage)) = self.damage.get(&surf.id) {
                 coalesce::coalesce(
@@ -209,13 +210,11 @@ impl Renderer {
                 );
 
                 if !self.merged.is_empty() {
-                    let _upload = surfaces::upload_rects(surf.id, &self.merged, bounds);
+                    let mut upload = surfaces::upload_rects(surf.id, &self.merged, bounds);
                     uploads.gpu_upload_boundary(0);
 
-                    for &r in &self.merged {
-                        pinned::write(&mut uploads, surf, r, pixels)?;
-                    }
-
+                    pinned::write_all(&mut uploads, surf, &self.merged, pixels)?;
+                    surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
                     uploads.gpu_upload_boundary(surf.id);
                 }
             }

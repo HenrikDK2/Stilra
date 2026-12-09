@@ -1,6 +1,7 @@
 //! A recording whose expensive half runs off the control thread.
 use super::{
-    CONTROL, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled, visit_lanes, with_local,
+    CONTROL, PRODUCER, Producer, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled, visit_lanes,
+    with_local,
 };
 
 use std::sync::atomic::Ordering::Relaxed;
@@ -37,6 +38,30 @@ impl Pending {
     /// Older observations replaced by newer samples in the rolling buffer.
     pub fn overwritten(&self) -> usize {
         self.overwritten
+    }
+
+    /// Add an interval of this thread's own work that ends now, so a capture contains the cost
+    /// of taking it. Control thread only; ignored for a stopped recording.
+    pub fn backfill_interval(&mut self, name: &'static str, start_ns: u64, args: [u64; 4]) {
+        let PendingState::Live { samples, .. } = &mut self.state else {
+            return;
+        };
+
+        let Some(thread) = PRODUCER.with(|slot| match slot.get() {
+            Some(Producer::Local { thread, .. }) => Some(*thread),
+            _ => None,
+        }) else {
+            return;
+        };
+
+        samples.push(Sample {
+            name,
+            timestamp_ns: start_ns,
+            duration_ns: Some(monotonic_ns().saturating_sub(start_ns)),
+            args,
+            thread,
+            counter: false,
+        });
     }
 
     /// Copy the shared lanes, merge and sort. Safe to call off the control thread.
