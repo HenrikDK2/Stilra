@@ -39,6 +39,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LK MERGED 38fbd3b (wm: GPU device loss re-asks texture-only clients for their image); gate ok
 - AR MERGED f3e5a99 (Merge remote-tracking branch 'origin/main' into worker/ar-agent-rules); gate ok
 - FC2 MERGED d5b5ea1 (Merge remote-tracking branch 'origin/main' into worker/fc2-files-capti); gate ok
+- BD MERGED 28a5b3b (Merge remote-tracking branch 'origin/worker/fs-frame-stall' into worke); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
