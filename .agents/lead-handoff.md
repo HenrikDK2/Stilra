@@ -49,7 +49,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (base 42bb837; outline after workspace switch). Fix 8327045: panel click + swipe used Cause::Other; Super+N fine at base. Finishing journeys/shots; owner asked which switch method.
 
 - WB MERGED 76dfc78: not reproduced headless; journey wallpaper-default + log "wallpaper surface state". Archived. Owner asked what they see + log line.
-- CF session_018eWcZ7HnMnwoTYKRDpXcbw → claude/chore-cf-default-config (base 7a91ade; OWNER 05:0x "clean up the default config, too many comments, hard to read"; new generated file pasted for owner review; rebase vs H4 output keys).
+- CF session_018eWcZ7HnMnwoTYKRDpXcbw → claude/chore-cf-default-config: done (421→168 lines, parse-identical). Sent owner scratchpad stilra-default-config-new.conf 05:5x; merge on owner OK (rebase vs H4 sdr-gamut/hdr-metadata keys).
 
 - PU session_018eWcZ89zpdgBYJ7aExUhKP → claude/fix-pu-panel-hover-tooltips (base a6e0bff; hover outline symmetry, dashboard-styled tooltips, clock empty-tray, drop idle tooltips).
 - FK session_018eWcZ77bRadjaVD9gkSQ4A → claude/fix-fk-files-keyboard-transitions (base a6e0bff; compress keyboard nav, toolkit state transitions, size fade-in).
