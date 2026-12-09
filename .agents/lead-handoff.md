@@ -48,7 +48,7 @@ HDR wave + BD dispatched 09:21Z at base ec3a594: H0b `session_018eWcZ9dfjjMKKioV
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
 - I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
 - I0b `session_018eWcZ6HTyKV8BwWjrRbY43` branch `worker/i0b-profiler-evidence`.
-- C5 `session_018eWcZ71fVNAGgGKqF3rb5G` branch `worker/c5-hotplug-reconcile`.
+- C5 MERGED (squash of fa10b3db, gate running at merge, pushed before result: check .target/lead/gate.log); archive session_018eWcZ71fVNAGgGKqF3rb5G after gate.
 - C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`. Added (owner 09:4x): smooth per-frame timeout indicator.
 - I0b also got (owner 09:4x): remove every profiler banner; notifications only.
 Sonnet, base 3f14022 (owner 09:4x bugs):
