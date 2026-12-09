@@ -157,7 +157,7 @@ impl Plan {
                         );
 
                         if let Some(hdr) = color.hdr.as_mut() {
-                            crate::render::ddc_white::plan_white(hdr, &name);
+                            crate::render::white_ease::plan_white(hdr, &name);
                         }
 
                         if color.hdr.is_some()

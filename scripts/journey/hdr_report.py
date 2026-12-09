@@ -1,4 +1,4 @@
-"""`stilra hdr report` on the headless HDR fixture, and the zips that carry it."""
+"""The HDR report the bundles carry, on the headless HDR fixture, and the zips that carry it."""
 
 import re
 import sys
@@ -13,18 +13,15 @@ from visuals import config_edit
 REPO = Path(__file__).resolve().parents[2]
 
 
-def report(desktop, *args):
-    done = subprocess.run(
-        ["stilra", "hdr", "report", *args],
-        env=desktop.env,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
-    assert done.returncode == 0, done
-    assert done.stderr == "", done.stderr
+def report(desktop):
+    """The report as the profile bundler asks for it on the control socket."""
+    sys.path.insert(0, str(REPO / "libs/support/profile"))
+    from stilra_profile import bundle
 
-    return done.stdout
+    text = bundle.hdr_report(desktop.env)
+    assert not text.startswith(("#", "hdr report unavailable")), text
+
+    return text
 
 
 def field(text, name):
@@ -61,11 +58,10 @@ def check(text):
     assert field(text, "infoframe-bytes").startswith("none")
     assert field(text, "framebuffer-format") == "-"
     assert field(text, "white") == "400 nits (source edid)"
-    assert field(text, "gamut") == "native"
-    assert field(text, "metadata-mode") == "Content"
+    assert field(text, "gamut") == "srgb (default)"
+    assert field(text, "metadata-mode") == "Average"
     assert field(text, "decision") == "HDR"
     assert field(text, "fallback-reason") == "-"
-    assert field(text, "ddc") == "unavailable (no KMS output)"
 
 
 def zips(desktop, text):
@@ -101,7 +97,7 @@ def zips(desktop, text):
 
 
 def hdr_report(desktop):
-    desktop.step("stilra hdr report shows every diagnostics field on the HDR fixture")
+    desktop.step("the HDR report shows every diagnostics field on the HDR fixture")
     config = Path(desktop.env["XDG_CONFIG_HOME"]) / "stilra"
     (config / "fixture.edid").write_bytes(edid())
 
@@ -112,9 +108,6 @@ def hdr_report(desktop):
         with config_edit(desktop, hdr_on):
             text = report(desktop)
             check(text)
-            assert report(desktop, "WM-1") == text
-            status = desktop.run("stilra", "hdr", "status", "--verbose").decode()
-            assert "edid primaries" in status, status
             zips(desktop, text)
     finally:
         (config / "fixture.edid").unlink(missing_ok=True)

@@ -32,12 +32,10 @@ enum NightOverride {
 pub(crate) struct ColorControl {
     base: Option<Settings>,
     brightness: Option<u8>,
-    /// `stilra hdr white NITS`: SDR reference white over the config and the EDID.
+    /// Runtime SDR reference white (brightness ease) over the config and the EDID.
     pub(super) white: Option<u16>,
-    /// `stilra hdr gamut`: SDR gamut over the config until the next reload.
-    gamut: Option<wm_core::config::SdrGamut>,
     night: NightOverride,
-    pub(super) ddc: super::ddc_white::DdcWhite,
+    pub(super) eased: super::white_ease::WhiteEase,
 }
 
 pub(crate) struct ColorReport {
@@ -57,7 +55,6 @@ impl ColorControl {
     /// A config reload makes the file the source of truth again.
     pub(super) fn clear_white(&mut self) {
         self.white = None;
-        self.gamut = None;
     }
 
     /// The runtime reference white, if one is in force.
@@ -81,10 +78,6 @@ impl ColorControl {
 
         if let Some(percent) = self.brightness {
             tuning.brightness = percent;
-        }
-
-        if let Some(gamut) = self.gamut {
-            tuning.gamut = gamut;
         }
 
         tuning.night = match &self.night {
@@ -146,19 +139,13 @@ impl State {
         self.send_color_state();
     }
 
-    /// Runtime request (`stilra hdr white`): SDR reference white in nits.
+    /// Runtime SDR reference white in nits.
     pub(crate) fn set_reference_white(&mut self, nits: u16) {
         self.color_control.white = Some(nits);
         self.trace.push(crate::trace::Event::Number(
             "runtime-white",
             u64::from(nits),
         ));
-        self.retune();
-    }
-
-    /// Runtime request (`stilra hdr gamut`): SDR gamut on HDR outputs.
-    pub(crate) fn set_sdr_gamut(&mut self, gamut: wm_core::config::SdrGamut) {
-        self.color_control.gamut = Some(gamut);
         self.retune();
     }
 

@@ -27,7 +27,6 @@ NOTIFICATION_SETTINGS = {
 }
 
 EXACT_WALLPAPER_CASES = {
-    "calibrate",
     "files-compress",
     "files-ops",
     "files-restart",

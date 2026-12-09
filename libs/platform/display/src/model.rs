@@ -1,6 +1,6 @@
-//! Luminance model: SDR white from the monitor's own brightness setting.
+//! Luminance model: the SDR white range of a monitor, which the brightness keys scale within.
 //!
-//! `white = sdr_min + (ddc / max) x (sdr_max - sdr_min)`. The SDR range comes from a small
+//! The range comes from a small
 //! built-in table keyed by monitor identity, else the DisplayID full-screen luminance, else
 //! the EDID frame-average luminance, else 300 nits; the minimum is 15 % of the maximum
 //! unless the table row says otherwise.
@@ -26,7 +26,7 @@ pub struct Row {
     pub sdr_max: f64,
     /// SDR white at DDC brightness 0 %, nits.
     pub sdr_min: f64,
-    /// Where the numbers come from: `published, unmeasured` until `hdr compare` measured them.
+    /// Where the numbers come from: `published, unmeasured` until measured.
     pub basis: &'static str,
     /// `content` or `none`: how the infoframe light levels should be sent. Unused yet.
     pub metadata_policy: Option<&'static str>,
@@ -126,25 +126,6 @@ impl Range {
             (None, Some(nits)) => Self::generic(nits, RangeSource::FrameAverage),
             (None, None) => Self::generic(DEFAULT_SDR_MAX_NITS, RangeSource::Default),
         }
-    }
-
-    /// `sdr_min + value / max x (sdr_max - sdr_min)`; a reading outside 0..=max is clamped.
-    pub fn white(&self, value: u16, max: u16) -> f64 {
-        let share = (f64::from(value) / f64::from(max.max(1))).clamp(0., 1.);
-
-        self.min + share * (self.max - self.min)
-    }
-
-    /// `table Samsung Odyssey G9 C49G95T 60..350`, for reports.
-    pub fn describe(&self) -> String {
-        let source = match self.source {
-            RangeSource::Table(label) => format!("table {label}"),
-            RangeSource::DisplayId => "displayid full-screen".to_owned(),
-            RangeSource::FrameAverage => "edid frame-average".to_owned(),
-            RangeSource::Default => "default".to_owned(),
-        };
-
-        format!("{source} {:.0}..{:.0}", self.min, self.max)
     }
 }
 

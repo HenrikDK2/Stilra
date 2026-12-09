@@ -1,20 +1,18 @@
 //! The running compositor as a control target.
 
 use super::{
-    diagnostics::diagnostics,
     hdr::{OutputStatus, Target},
     report,
 };
 
 use crate::{
-    backend::kms::{Options, Session, hdr_switch},
+    backend::kms::{Options, hdr_switch},
     render::output_color::{Settings, gamut_text},
     state::State,
 };
 
 use wm_core::config::HdrMode;
 
-use crate::backend::kms::plan::MetadataMode;
 use std::path::{Path, PathBuf};
 
 pub(crate) struct Live<'a, 'k> {
@@ -127,32 +125,6 @@ impl Target for Live<'_, '_> {
         let frame_average = color
             .and_then(|color| color.frame_average)
             .or_else(|| settings.as_ref().and_then(|s| s.frame_average));
-        let session = self.kms.as_ref().and_then(|parts| parts.session.as_ref());
-        let mut committed = session.map_or_else(Vec::new, Session::signalling);
-
-        if let Some((mode, bytes)) = session.and_then(Session::committed_metadata) {
-            committed.push(format!(
-                "infoframe runtime={} bytes={}",
-                mode.name(),
-                report::hex(&bytes)
-            ));
-        } else if self.kms.is_none() && color.is_some() {
-            // No connector to commit to: the mode is recorded, no bytes exist.
-            committed.push(format!(
-                "infoframe runtime={} bytes=- (no KMS output)",
-                self.options.runtime_metadata.name()
-            ));
-        }
-
-        let mut details = color.map_or_else(Vec::new, |color| diagnostics(color, committed));
-
-        if color.is_some() {
-            details.push(format!("cursor path={}", self.state.cursor.path));
-        }
-
-        if let Some(note) = settings.as_ref().and_then(|s| s.monitor.ddc_note.as_ref()) {
-            details.push(format!("white chain {note}"));
-        }
 
         self.state
             .outputs
@@ -193,26 +165,8 @@ impl Target for Live<'_, '_> {
                     .any(|(n, _)| *n == output.name),
                 gamut: gamut.clone(),
                 frame_average,
-                details: details.clone(),
             })
             .collect()
-    }
-
-    fn monitor_id(&mut self, name: &str) -> stilra_display::MonitorId {
-        let facts = self.facts();
-        let edid = (facts.output == name)
-            .then(|| {
-                facts
-                    .edid
-                    .as_deref()
-                    .and_then(|bytes| stilra_display::parse(bytes).ok())
-            })
-            .flatten();
-
-        stilra_display::MonitorId::new(
-            edid.as_ref().map(stilra_display::EdidIdentity::of).as_ref(),
-            name,
-        )
     }
 
     fn report(&mut self) -> String {
@@ -231,23 +185,6 @@ impl Target for Live<'_, '_> {
             ));
             facts.gamut = Some(gamut_text(&color.native));
             facts.metadata = Some(format!("{:?}", color.tuning.metadata));
-
-            let runtime = match self.kms.as_ref() {
-                Some(parts) => parts
-                    .session
-                    .as_ref()
-                    .and_then(Session::committed_metadata)
-                    .map(|(mode, _)| mode),
-                None => Some(self.options.runtime_metadata),
-            };
-
-            if let Some(mode) = runtime.filter(|mode| *mode != MetadataMode::Content) {
-                facts.metadata = Some(format!(
-                    "{:?} (runtime: {})",
-                    color.tuning.metadata,
-                    mode.name()
-                ));
-            }
         }
 
         let text = report::render(&facts);
@@ -263,52 +200,6 @@ impl Target for Live<'_, '_> {
 
     fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {
         self.apply_mode(name, mode)
-    }
-
-    fn set_white(&mut self, nits: u16) -> Result<String, String> {
-        self.refuse_blind()?;
-        self.state.set_reference_white(nits);
-
-        let Some(session) = self.kms.as_mut().and_then(|parts| parts.session.as_mut()) else {
-            return Ok("MaxFALL metadata: no KMS output".to_owned());
-        };
-
-        Ok(match session.recommit_max_fall(nits) {
-            Ok(()) => format!("MaxFALL metadata: re-committed {nits} nits"),
-            Err(reason) => format!("MaxFALL metadata: deferred to next modeset ({reason})"),
-        })
-    }
-
-    fn set_gamut(&mut self, gamut: wm_core::config::SdrGamut) -> Result<(), String> {
-        self.refuse_blind()?;
-        self.state.set_sdr_gamut(gamut);
-
-        Ok(())
-    }
-
-    fn set_metadata(&mut self, mode: MetadataMode) -> Result<String, String> {
-        self.refuse_blind()?;
-        let white = self
-            .state
-            .output_color
-            .as_ref()
-            .map(|color| color.description.luminance.reference_white as u16)
-            .ok_or("output is not in HDR")?;
-        let Some(session) = self.kms.as_mut().and_then(|parts| parts.session.as_mut()) else {
-            self.options.runtime_metadata = mode;
-
-            return Ok(format!(
-                "infoframe: {} recorded; no KMS output, nothing committed",
-                mode.name()
-            ));
-        };
-
-        session.recommit_metadata(mode, white)?;
-
-        Ok(format!(
-            "infoframe: {} committed at white {white} nits (no modeset)",
-            mode.name()
-        ))
     }
 
     fn clear_override(&mut self, name: &str) {

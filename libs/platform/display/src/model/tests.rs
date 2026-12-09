@@ -27,21 +27,6 @@ fn displayid(full: f64) -> Option<Field<Luminance>> {
 }
 
 #[test]
-fn white_interpolates_between_min_and_max() {
-    let range = Range {
-        min: 60.,
-        max: 350.,
-        source: RangeSource::Default,
-    };
-
-    assert_eq!(range.white(0, 100), 60.);
-    assert_eq!(range.white(100, 100), 350.);
-    assert_eq!(range.white(40, 100), 176.);
-    assert_eq!(range.white(250, 100), 350., "a reading above max clamps");
-    assert_eq!(range.white(5, 0), 350., "a zero max reads as full");
-}
-
-#[test]
 fn table_row_is_found_by_manufacturer_and_name() {
     let row = lookup(&caps("SAM", "C49G95T")).expect("g9");
 
@@ -84,5 +69,4 @@ fn range_tiers_are_table_displayid_edid_default() {
         (range.source, range.max),
         (RangeSource::Default, DEFAULT_SDR_MAX_NITS)
     );
-    assert_eq!(range.describe(), "default 45..300");
 }

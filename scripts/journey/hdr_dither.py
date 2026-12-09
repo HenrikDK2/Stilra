@@ -1,21 +1,20 @@
-"""The test card's 256-step gradient shows no banding on an HDR output (`hdr-dither`).
+"""A 256-step gray gradient shows no banding on an HDR output (`hdr-dither`).
 
 SDR content converted to PQ is quantized to ten bits. Plain rounding leaves each flat gradient
 step off its exact PQ value by up to half a code, the same way across the whole step: bands.
 A static blue-noise dither (`encode.frag`, `SdrPqRows`) spreads that error, so the average of
 any 4x4 block of a step reproduces the exact, unrounded PQ code. The check reads 4x4 blocks
-inside every gradient step of `wm-calibrate card` in the frame, for both gamuts and both
+inside every gradient step of the flow client's `scale-gradient` window, for both gamuts and both
 renderers, and requires every channel's block mean within `LIMIT` codes of the ideal value
-(rounding alone misses it by up to 0.5). The card is shown twice; both frames must be
+(rounding alone misses it by up to 0.5). The gradient is shown twice; both frames must be
 byte-identical: the pattern is static, so idle frames and damage tracking are unaffected.
 """
 
 import subprocess
 
 from apps import application
-from hdr_card import across, layout
 from hdr_decode import matrix
-from hdr_parity import fixture, hdr_config
+from hdr_parity import fixture, flow_client, hdr_config
 from hdr_sdr_match import WHITE, apply
 from visuals import config_edit, deadline
 
@@ -25,6 +24,25 @@ BLOCK_ROWS = 6
 # Mean-code error allowed for a 4x4 block; aligned blocks of the blue-noise tile stay under 0.2.
 LIMIT = 0.3
 MIN_STEP_WIDTH = BLOCK + 2
+
+
+def across(frame, x, width):
+    """Column of the frame under buffer column `x` when the frame is one pixel wider."""
+    return min(frame.width - 1, x * frame.width // width)
+
+
+def gradient_steps(width, height):
+    """`(name, x, y, w, h, rgb)` of the bars `scale-gradient` paints: bar i is gray i.
+
+    The first 24 and last 8 bars are left out: the screen edges carry compositor overlays.
+    """
+    edges = [-(-index * width // 256) for index in range(257)]
+    top, tall = height // 4, height // 2
+
+    return [
+        (f"grad{index}", edges[index], top, edges[index + 1] - edges[index], tall, (index,) * 3)
+        for index in range(24, 248)
+    ]
 
 
 def pq_exact(nits):
@@ -66,18 +84,16 @@ def worst_block(frame, steps, width, native):
 
 
 def card_frame(desktop, label, native):
-    """The settled card frame; fails with the worst block when the gradient bands."""
-    argv = ["wm-calibrate", "card", "--label", label, "--settle", "0", "--no-questions"]
+    """The settled gradient frame; fails with the worst block when the gradient bands."""
+    argv = [flow_client(desktop), "scale-gradient"]
 
-    with application(desktop, argv, stdout=subprocess.PIPE, text=True) as card:
-        with deadline("the card never painted", 20):
-            size = card.stdout.readline().split()
+    with application(desktop, argv, stderr=subprocess.PIPE, text=True) as card:
+        with deadline("the gradient never painted", 20):
+            while not (line := card.stderr.readline()).startswith("gradient buffer"):
+                assert line, "the gradient client exited"
 
-        assert size[0] == "shown", size
-        width, height = map(int, size[2].split("x"))
-        solids, _ = layout(desktop, width, height)
-        steps = [row for row in solids if row[0].startswith("grad")]
-        assert len(steps) == 256, len(steps)
+        width, height = map(int, line.split()[2].split("x"))
+        steps = gradient_steps(width, height)
         last = []
 
         def smooth(frame):
@@ -105,7 +121,7 @@ def card_frame(desktop, label, native):
 
 
 def hdr_dither(desktop):
-    desktop.step("test card gradient: 4x4 blocks match the exact PQ codes, frames repeat exactly")
+    desktop.step("gradient window: 4x4 blocks match the exact PQ codes, frames repeat exactly")
 
     with fixture(desktop):
         for gamut in ("native", "srgb"):

@@ -2,12 +2,11 @@
 
 Monitors lock their own brightness in HDR mode, so the panel slider and keys (both send
 `set_brightness`) move SDR white: `white = sdr_max x percent / 100`. The headless fixture is a
-Samsung G9 EDID (table range 60..350) answering DDC 40 %, which is only a note: the white
-starts at the EDID value, 400 nits. A drag eases the white (PQ codes of a white window
-move monotonically, nothing jumps), the MaxFALL signal is raised once after the drag settles
-and never during it, the
-value is stored per monitor once, survives a reload, and the preferred image description
-follows. In SDR mode the request keeps its old meaning and stores nothing.
+Samsung G9 EDID (table range 60..350): the white starts at the EDID value, 400 nits. A drag
+eases the white (PQ codes of a white window move monotonically, nothing jumps), the MaxFALL
+signal is raised once after the drag settles and never during it, the value is stored per
+monitor once, survives a reload, and the preferred image description follows. In SDR mode the
+request keeps its old meaning and stores nothing.
 """
 
 import re
@@ -17,7 +16,7 @@ from pathlib import Path
 
 from apps import application
 from hdr_content import preferred_lines
-from hdr_ddc import ID, g9_edid, log, whites
+from hdr_fixture import ID, g9_edid, log, whites
 from hdr_parity import fixture, flow_client, hdr_config
 from hdr_sdr_match import pq_code
 from visuals import config_edit, deadline
@@ -106,13 +105,12 @@ def hdr_brightness(desktop):
 
     with fixture(desktop):
         (config / "fixture.edid").write_bytes(g9_edid())
-        (config / "fixture.ddc").write_text("40 100\n")
         state.unlink(missing_ok=True)
 
         try:
             with config_edit(desktop, allowed(True)):
                 time.sleep(1.0)
-                assert whites(desktop) == (400, "edid"), "DDC is no white source"
+                assert whites(desktop) == (400, "edid"), "the white starts at the EDID value"
 
                 with (
                     application(desktop, swatch),
@@ -136,8 +134,7 @@ def hdr_brightness(desktop):
                     assert "brightness = 50" in state.read_text()
                     drag(desktop, panel, [90], 315)
 
-                desktop.step("the value survives a reload and wins over DDC")
-                (config / "fixture.ddc").write_text("10 100\n")
+                desktop.step("the value survives a reload")
 
             with config_edit(desktop, allowed(True)):
                 time.sleep(1.0)
@@ -160,4 +157,3 @@ def hdr_brightness(desktop):
         finally:
             state.unlink(missing_ok=True)
             (config / "fixture.edid").unlink(missing_ok=True)
-            (config / "fixture.ddc").unlink(missing_ok=True)

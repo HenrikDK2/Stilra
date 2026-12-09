@@ -22,13 +22,6 @@ in {
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
     fonts.packages = [ pkgs.inter ];
-    # The compositor reads the monitor's brightness (DDC/CI VCP 0x10, read-only) from the
-    # I2C adapter of each display connector. uaccess hands exactly those nodes to the
-    # logged-in seat user, as ddcutil's rule does, but not the SMBus/sensor adapters.
-    boot.kernelModules = [ "i2c-dev" ];
-    services.udev.extraRules = ''
-      SUBSYSTEM=="i2c-dev", ATTR{name}=="AMDGPU*|AUX *|DPDDC*|*DDC*|i915 gmbus*|NVIDIA i2c adapter*|nvkm-*|mgag200*|ast_*|Radeon*|radeon*|card*|DP-*|HDMI-*|eDP-*", TAG+="uaccess"
-    '';
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];

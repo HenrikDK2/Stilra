@@ -65,7 +65,7 @@ let
 
   compositor = component {
     pname = "wm";
-    crates = [ "wm" "wm-calibrate" ];
+    crates = [ "wm" ];
     inputs = buildInputs;
     passthru.providedSessions = [ "stilra" ];
     postInstall = ''

@@ -115,57 +115,5 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
         crate::backend::kms::scanout::setup::print_snapshot(&planes)?;
     }
 
-    println!("{}", report_text(dir, name, &props, &color, opts));
-
     Ok(())
-}
-
-/// The `hdr report` text for the snapshot, same shape as on the live compositor.
-pub(super) fn report_text(
-    dir: &Path,
-    name: &str,
-    props: &drm::Properties,
-    color: &ConnectorPlan,
-    opts: &Options,
-) -> String {
-    use crate::ctl::report::{Facts, render};
-
-    let rows = props
-        .iter()
-        .map(|(key, p)| format!("{key}={} (id {})", p.value, p.id))
-        .collect();
-    let mut facts = Facts {
-        output: name.to_owned(),
-        edid: std::fs::read(dir.join("edid")).ok(),
-        edid_source: "snapshot",
-        objects: vec![(format!("connector {name} (snapshot)"), rows)],
-        hdr: Some(color.hdr.is_some()),
-        fallback: color.fallback_reason().map(str::to_owned),
-        ..Facts::default()
-    };
-
-    if let Some(hdr) = &color.hdr {
-        facts.committed = Some(hdr.metadata.to_vec());
-        facts.format = Some(String::from_utf8_lossy(&hdr.format.to_le_bytes()).into_owned());
-        facts.white = Some((hdr.white, hdr.white_source.as_str().to_owned()));
-        facts.gamut = Some(
-            match hdr.primaries.as_ref().map(stilra_display::native_gamut) {
-                Some(Ok(_)) => "native".to_owned(),
-                Some(Err(reason)) => format!("srgb ({reason})"),
-                None => "srgb (no edid primaries)".to_owned(),
-            },
-        );
-        facts.metadata = Some(
-            if opts.overrides.unknown_light_levels {
-                "None"
-            } else if opts.overrides.content_light_levels {
-                "Content"
-            } else {
-                "Average"
-            }
-            .to_owned(),
-        );
-    }
-
-    render(&facts)
 }

@@ -1,4 +1,4 @@
-//! Facts of the live output for `hdr report`: display, monitor identity, state and DDC.
+//! Facts of the live output for the HDR report: display, monitor identity and state.
 
 use super::{live::Live, report::Facts};
 use std::path::PathBuf;
@@ -28,7 +28,7 @@ impl Live<'_, '_> {
         facts
     }
 
-    /// Identity, state file, the white source chain and the DDC reading of the output.
+    /// Identity, state file and the white source chain of the output.
     pub(super) fn monitor_facts(&self, facts: &mut Facts) {
         let caps = facts
             .edid
@@ -58,36 +58,12 @@ impl Live<'_, '_> {
         if let Some(inputs) = self.settings().map(|settings| settings.white_inputs()) {
             let show = |nits: Option<f64>| nits.map_or("-".to_owned(), |n| format!("{n:.0}"));
             facts.white_chain = Some(format!(
-                "config={} state={} ddc={} edid={} default={}",
+                "config={} state={} edid={} default={}",
                 show(inputs.configured),
                 show(inputs.state),
-                show(inputs.ddc),
                 show(inputs.frame_average),
                 stilra_display::DEFAULT_WHITE_NITS
             ));
         }
-
-        let note = self
-            .settings()
-            .and_then(|settings| settings.monitor.ddc_note);
-
-        facts.ddc = Some(if let Some(note) = note {
-            note
-        } else if self.kms.is_none() {
-            "unavailable (no KMS output)".to_owned()
-        } else {
-            match stilra_sys::ddc::request(&facts.output) {
-                stilra_sys::ddc::Reading::Pending => {
-                    "pending (read runs in the background; run the report again)".to_owned()
-                }
-                stilra_sys::ddc::Reading::Done(Ok(b)) => format!(
-                    "VCP 0x10 brightness {} of {} ({}%)",
-                    b.value,
-                    b.max,
-                    u32::from(b.value) * 100 / u32::from(b.max)
-                ),
-                stilra_sys::ddc::Reading::Done(Err(reason)) => format!("unavailable ({reason})"),
-            }
-        });
     }
 }

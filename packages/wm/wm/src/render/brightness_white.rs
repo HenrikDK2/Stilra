@@ -8,7 +8,7 @@
 //! DDC read or ease; the next request restarts the ease, so a drag is one continuous ease.
 //! Once it ends, the value is stored per monitor (white and percentage) and the MaxFALL
 //! signal is raised once. The stored white then wins over DDC.
-use super::{color_control::MIN_BRIGHTNESS, ddc_white::Ease, hdr_white::Settings};
+use super::{color_control::MIN_BRIGHTNESS, hdr_white::Settings, white_ease::Ease};
 use crate::{state::State, trace::Event};
 use stilra_display::Range;
 
@@ -49,13 +49,12 @@ impl State {
         // The request is the monitor's state from now on: DDC no longer sets the first white.
         base.monitor.state.white = Some(to as u16);
         base.monitor.state.brightness = Some(percent);
-        self.color_control.ddc.watch = None;
-        self.color_control.ddc.ease = Some(Ease {
+        self.color_control.eased.ease = Some(Ease {
             from,
             to,
             start_ns: stilra_sys::time::monotonic_ns(),
             shown: None,
-            brightness: Some(percent),
+            brightness: percent,
         });
 
         true
@@ -65,7 +64,7 @@ impl State {
     pub(super) fn settle_brightness(&mut self, percent: u8, white: u16) {
         self.color_control.white = Some(white);
         self.retune();
-        self.color_control.ddc.signal = Some(white);
+        self.color_control.eased.signal = Some(white);
         self.trace
             .push(Event::Number("brightness-white", u64::from(white)));
         stilra_log::info!(

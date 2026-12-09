@@ -196,10 +196,7 @@ def measure(root, binaries, renderer, size, watchers, slideshow, screenshot=True
         rows.append(capture("xwayland"))
         desktop.key("Super+d")
 
-        for name, args, label in (
-            ("osd", ["power"], b'namespace="osd-power"'),
-            ("wm-calibrate", [], b"wm-calibrate"),
-        ):
+        for name, args, label in (("osd", ["power"], b'namespace="osd-power"'),):
             start = time.monotonic_ns()
             process = host.child(stack, [name, *args], env)
             desktop.mapped(label)

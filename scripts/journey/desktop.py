@@ -253,10 +253,6 @@ def logout(desktop, root, *, power_menu):
     assert menu.wait(timeout=10 * visuals.TIMEOUT_SCALE) == 0
 
 
-def calibrate(desktop):
-    shell_cases.calibrate(desktop)
-
-
 def lock(desktop):
     shell_cases.lock(desktop)
 
@@ -402,7 +398,6 @@ CASES = {
     "notifications-mako": notifications,
     "osd-power": power_menu,
     "launcher": launcher,
-    "calibrate": calibrate,
     "logs": application_logs,
     "reload": reload_config,
     "lock": lock,

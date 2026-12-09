@@ -12,7 +12,7 @@ POWERCAP = Path("/sys/devices/virtual/powercap")
 TICKS = os.sysconf("SC_CLK_TCK")
 STILRA = frozenset(
     "wm stilra-session panel files wallpaper wm-portal osd lock screenshot "
-    "stilra-greeter stilra-polkit lookapp wm-calibrate".split()
+    "stilra-greeter stilra-polkit lookapp".split()
 )
 
 

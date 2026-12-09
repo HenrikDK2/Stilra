@@ -2,13 +2,7 @@
 //!
 //! ```text
 //! stilra hdr on|auto|off|toggle [OUTPUT] [--persist]
-//! stilra hdr status [OUTPUT] [--verbose]
-//! stilra hdr report [OUTPUT]           complete HDR diagnostics text (EDID, KMS, signalling)
-//! stilra hdr white NITS [OUTPUT] [--persist]    runtime SDR reference white (80-1000)
-//! stilra hdr gamut native|srgb [OUTPUT] [--persist]    SDR gamut
-//! stilra hdr metadata content|none|capped [OUTPUT]     runtime InfoFrame variant
-//! stilra hdr ab [SECONDS] [OUTPUT]     toggle every SECONDS (default 3) until interrupted
-//! stilra hdr compare [OUTPUT]          test card in SDR and HDR; answers into a report file
+//! stilra hdr status [OUTPUT]
 //! stilra shortcuts [manage [APP]]      list apps' global shortcuts; open the trigger editor
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
@@ -22,20 +16,12 @@ use std::{
     time::Duration,
 };
 
-#[path = "stilra/compare.rs"]
-mod compare;
 #[path = "stilra/shortcuts.rs"]
 mod shortcuts;
 
 const USAGE: &str = concat!(
     "usage: stilra hdr on|auto|off|toggle [OUTPUT] [--persist]\n",
-    "       stilra hdr status [OUTPUT] [--verbose]\n",
-    "       stilra hdr report [OUTPUT]\n",
-    "       stilra hdr white NITS [OUTPUT] [--persist]\n",
-    "       stilra hdr gamut native|srgb [OUTPUT] [--persist]\n",
-    "       stilra hdr metadata content|none|capped [OUTPUT]\n",
-    "       stilra hdr ab [SECONDS] [OUTPUT]\n",
-    "       stilra hdr compare [OUTPUT]\n",
+    "       stilra hdr status [OUTPUT]\n",
     "       stilra shortcuts [manage [APP]]"
 );
 
@@ -78,28 +64,8 @@ fn request(line: &str) -> Result<String, String> {
     }
 }
 
-fn ab(args: &[String]) -> Result<(), String> {
-    let seconds = match args.first().map(|word| word.parse::<f64>()) {
-        Some(Ok(seconds)) if seconds >= 0.5 && seconds.is_finite() => seconds,
-        Some(_) => return Err("SECONDS must be a number of at least 0.5".into()),
-        None => 3.,
-    };
-
-    let output = args
-        .get(1)
-        .map(|name| format!(" {name}"))
-        .unwrap_or_default();
-
-    loop {
-        println!("{}", request(&format!("hdr toggle{output}"))?);
-        std::thread::sleep(Duration::from_secs_f64(seconds));
-    }
-}
-
 fn run(args: &[String]) -> Result<(), String> {
     match args {
-        [hdr, word, rest @ ..] if hdr == "hdr" && word == "compare" => compare::run(rest),
-        [hdr, ab_word, rest @ ..] if hdr == "hdr" && ab_word == "ab" => ab(rest),
         [hdr, ..] if hdr == "hdr" => {
             println!("{}", request(&args.join(" "))?);
             Ok(())

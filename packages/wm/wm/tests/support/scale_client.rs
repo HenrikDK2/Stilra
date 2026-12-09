@@ -10,6 +10,8 @@
 //! `motion <x> <y>` (logical, two decimals) for pointer motion.
 //! `scale-game`, `scale-game-legacy`: fullscreen toplevel in gray 95 at the
 //! exact physical size or at the logical size; prints `game buffer <w>x<h>`.
+//! `scale-gradient`: fullscreen toplevel at the exact physical size, 256 vertical gray bars
+//! (bar i is gray i, from x = ceil(i W / 256)); prints `gradient buffer <w>x<h>`.
 //! `scale-popup`: fractional toplevel (gray 95) with a 20x20 popup anchored at
 //! 10,10 (gray 200); prints `popup configure <x> <y> <w> <h>` and `popup drawn`.
 //! `scale-layer`: fractional top panel, 20 tall with exclusive zone 20 (gray
@@ -239,6 +241,13 @@ fn draw_window(
             canvas.draw(globals, handle, exact, logical, |_, _| 95)?;
             format!("game buffer {}x{}", exact.0, exact.1)
         }
+        "scale-gradient" => {
+            let width = exact.0;
+            canvas.draw(globals, handle, exact, logical, move |x, _| {
+                (i64::from(x) * 256 / i64::from(width)) as u8
+            })?;
+            format!("gradient buffer {}x{}", exact.0, exact.1)
+        }
         "scale-game-legacy" => {
             canvas.draw(globals, handle, logical, logical, |_, _| 95)?;
             format!("game buffer {}x{}", logical.0, logical.1)
@@ -300,7 +309,7 @@ fn assign_role(
         let xdg = base.get_xdg_surface(surface, handle, Role::Window);
         let toplevel = xdg.get_toplevel(handle, ());
 
-        if mode.starts_with("scale-game") {
+        if mode.starts_with("scale-game") || mode == "scale-gradient" {
             toplevel.set_fullscreen(None);
         }
 

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -115,26 +116,48 @@ def journal(start, end):
     yield "journal-kernel.txt", run(["journalctl", "-k", *window], 30)
 
 
+def ctl_path(env):
+    """The compositor control socket, as `stilra` finds it."""
+    if explicit := env.get("STILRA_CTL"):
+        return explicit
+
+    display = env.get("WAYLAND_DISPLAY")
+
+    if not display:
+        return None
+
+    if os.path.isabs(display):
+        return f"{display}.stilra-ctl"
+
+    runtime = env.get("XDG_RUNTIME_DIR")
+
+    return f"{runtime}/{display}.stilra-ctl" if runtime else None
+
+
 def hdr_report(env):
-    """`stilra hdr report` from the running compositor, else the last one it saved."""
-    reason = "stilra not found"
+    """The HDR report the running compositor gives on its socket, else the last it saved."""
+    reason = "no control socket"
+    path = ctl_path(env)
 
-    if shutil.which("stilra", path=env.get("PATH")):
+    if path:
         try:
-            result = subprocess.run(
-                ["stilra", "hdr", "report"],
-                capture_output=True,
-                text=True,
-                timeout=20,
-                stdin=subprocess.DEVNULL,
-                env=dict(env),
-            )
+            with socket.socket(socket.AF_UNIX) as client:
+                client.settimeout(20)
+                client.connect(path)
+                client.sendall(b"report\n")
+                client.shutdown(socket.SHUT_WR)
+                reply = b""
 
-            if result.returncode == 0 and result.stdout.strip():
-                return result.stdout
+                while chunk := client.recv(65536):
+                    reply += chunk
 
-            reason = (result.stderr or result.stdout).strip() or "empty reply"
-        except (OSError, subprocess.SubprocessError) as error:
+            text = reply.decode(errors="replace")
+
+            if text.startswith("ok ") and text[3:].strip():
+                return text[3:]
+
+            reason = text.strip() or "empty reply"
+        except OSError as error:
             reason = str(error)
 
     try:

@@ -1,7 +1,6 @@
 //! `hdr on|off|toggle|status`: validate everything first, then switch.
 
 use super::command::{Action, HdrCommand};
-use crate::backend::kms::plan::MetadataMode;
 use std::{fmt::Write, path::PathBuf};
 use wm_core::config::HdrMode;
 
@@ -24,8 +23,6 @@ pub(crate) struct OutputStatus {
     pub gamut: Option<String>,
     /// Raw EDID desired maximum frame-average luminance behind an `edid` white.
     pub frame_average: Option<f64>,
-    /// `status --verbose` lines, one fact each.
-    pub details: Vec<String>,
 }
 
 /// What the commands act on: the compositor, or a fake in tests.
@@ -36,33 +33,7 @@ pub(crate) trait Target {
     /// Runtime mode only; nothing is written to disk.
     fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String>;
     fn clear_override(&mut self, name: &str);
-    /// Runtime SDR reference white; nothing is written to disk.
-    /// Returns a note on the MaxFALL metadata.
-    fn set_white(&mut self, nits: u16) -> Result<String, String>;
-    /// Runtime SDR gamut; nothing is written to disk.
-    fn set_gamut(&mut self, gamut: wm_core::config::SdrGamut) -> Result<(), String>;
-    /// Runtime InfoFrame variant; nothing is written to disk, never a modeset.
-    fn set_metadata(&mut self, mode: MetadataMode) -> Result<String, String>;
     fn config_path(&self) -> Option<PathBuf>;
-    /// Identity of the monitor on output `name`, for its state file.
-    fn monitor_id(&mut self, name: &str) -> stilra_display::MonitorId;
-}
-
-/// `--persist` of white or gamut: the per-monitor state file, never the config.
-fn remember(
-    target: &mut impl Target,
-    names: &[String],
-    change: impl Fn(&mut stilra_display::MonitorState),
-) -> Result<String, String> {
-    let mut written = Vec::new();
-
-    for name in names {
-        let id = target.monitor_id(name);
-        let path = super::persist::update(&id, &change)?;
-        written.push(format!("{name}: state {}", path.display()));
-    }
-
-    Ok(written.join("\n"))
 }
 
 fn line(status: &OutputStatus) -> String {
@@ -120,22 +91,12 @@ fn line(status: &OutputStatus) -> String {
     text
 }
 
-fn report(target: &mut impl Target, names: &[String], verbose: bool) -> String {
+fn report(target: &mut impl Target, names: &[String]) -> String {
     target
         .outputs()
         .iter()
         .filter(|status| names.contains(&status.name))
-        .map(|status| {
-            let mut text = line(status);
-
-            if verbose {
-                for detail in &status.details {
-                    let _ = write!(text, "\n  {detail}");
-                }
-            }
-
-            text
-        })
+        .map(line)
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -158,70 +119,7 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
     let names: Vec<String> = chosen.iter().map(|status| status.name.clone()).collect();
 
     if command.action == Action::Status {
-        return Ok(report(target, &names, command.verbose));
-    }
-
-    if command.action == Action::Report {
-        return Ok(target.report());
-    }
-
-    if let Action::White(nits) = command.action {
-        let note = target.set_white(nits)?;
-
-        let saved = if command.persist {
-            Some(remember(target, &names, |state| state.white = Some(nits))?)
-        } else {
-            None
-        };
-
-        let mut text = report(target, &names, command.verbose);
-
-        if let Some(saved) = saved {
-            text.push('\n');
-            text.push_str(&saved);
-        }
-
-        if target.outputs().iter().any(|status| status.hdr) {
-            text.push('\n');
-            text.push_str(&note);
-        }
-
-        return Ok(text);
-    }
-
-    if let Action::Metadata(mode) = command.action {
-        let note = target.set_metadata(mode)?;
-        let mut text = report(target, &names, command.verbose);
-        text.push('\n');
-        text.push_str(&note);
-
-        return Ok(text);
-    }
-
-    if let Action::Gamut(gamut) = command.action {
-        target.set_gamut(gamut)?;
-
-        let saved = if command.persist {
-            let value = if gamut == wm_core::config::SdrGamut::Native {
-                "native"
-            } else {
-                "srgb"
-            };
-
-            Some(remember(target, &names, |state| {
-                state.gamut = Some(value.to_owned());
-            })?)
-        } else {
-            None
-        };
-        let mut text = report(target, &names, command.verbose);
-
-        if let Some(saved) = saved {
-            text.push('\n');
-            text.push_str(&saved);
-        }
-
-        return Ok(text);
+        return Ok(report(target, &names));
     }
 
     switch(target, command, &chosen, &names)
@@ -277,7 +175,7 @@ fn switch(
         }
     }
 
-    Ok(report(target, names, command.verbose))
+    Ok(report(target, names))
 }
 
 fn persist(

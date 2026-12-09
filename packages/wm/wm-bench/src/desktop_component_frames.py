@@ -150,24 +150,6 @@ def editor_frames(count):
     }
 
 
-def calibrate_frames(count):
-    samples = []
-
-    with session() as desktop:
-        client = ClientFrames(desktop, "wm-calibrate", "--dry-run")
-        client.mapped()
-
-        for index in desktop.trials(count):
-            desktop.send("Right" if index % 2 else "Left")
-            samples.append(client.paint(KEY_PRESS))
-
-        desktop.send("Escape")
-        client.exited()
-        desktop.finish()
-
-    return {"Calibrate adjust to commit": samples[WARMUP:]}
-
-
 def osd_frames(count):
     show, hide = [], []
 
@@ -211,7 +193,7 @@ def lock_frames(count):
     }
 
 
-FRAME_SCENARIOS = (wallpaper, editor_frames, calibrate_frames, osd_frames, lock_frames)
+FRAME_SCENARIOS = (wallpaper, editor_frames, osd_frames, lock_frames)
 COMPONENT_SCENARIOS = (
     *(scenario.__name__ for scenario in FRAME_SCENARIOS),
     "wallpaper_kernels",

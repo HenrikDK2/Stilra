@@ -82,7 +82,7 @@ fn clean(text: &str) -> String {
 /// What is remembered about one monitor.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MonitorState {
-    /// SDR white in nits (`hdr white NITS --persist`).
+    /// SDR white in nits (set by the brightness keys).
     pub white: Option<u16>,
     /// Brightness percentage.
     pub brightness: Option<u8>,
@@ -145,8 +145,7 @@ impl MonitorState {
 
     /// The text [`parse`](Self::parse) reads back.
     pub fn render(&self) -> String {
-        let mut text =
-            String::from("# stilra per-monitor state; written by `stilra hdr ... --persist`\n");
+        let mut text = String::from("# stilra per-monitor state; written by the brightness keys\n");
         let mut line = |key: &str, value: Option<String>| {
             if let Some(value) = value {
                 text.push_str(&format!("{key} = {value}\n"));
@@ -176,10 +175,8 @@ impl MonitorState {
 pub struct WhiteInputs {
     /// `reference-white` in the config.
     pub configured: Option<f64>,
-    /// Remembered by `hdr white --persist`.
+    /// Remembered per monitor.
     pub state: Option<f64>,
-    /// Estimated from the monitor's own brightness setting (DDC/CI).
-    pub ddc: Option<f64>,
     /// EDID desired maximum frame-average luminance.
     pub frame_average: Option<f64>,
 }

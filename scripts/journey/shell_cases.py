@@ -248,29 +248,3 @@ def osd(desktop):
         check_power_menu_feedback(desktop)
         desktop.key("Escape")
         desktop.golden(CENTER, base.crop(*CENTER), tolerance=2)
-
-
-def calibrate(desktop):
-    desktop.step("open calibration and advance to peak clipping")
-    baseline = wallpaper_pixel(desktop)
-    rect = (320, 450, 32, 32)
-    before = desktop.until_frame(lambda _: True).crop(*rect)
-    config = desktop.home / "calibration"
-    config.write_text("output {\n scale = 1.15\n}\n")
-    argv = ["wm-calibrate", "--config", config]
-
-    with subprocess.Popen(argv, env=desktop.env) as process:
-        try:
-            paper = changed(desktop, rect, before)
-            desktop.key("Return")
-            changed(desktop, rect, paper)
-            desktop.step("cancel calibration without saving")
-            desktop.key("Escape")
-            assert process.wait(timeout=10) == 0
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                process.wait(timeout=10)
-
-    desktop.golden(EDGE, baseline, tolerance=2)
-    assert config.read_text() == "output {\n scale = 1.15\n}\n"

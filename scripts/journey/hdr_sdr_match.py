@@ -170,9 +170,8 @@ def sdr_match(desktop):
                     with config_edit(desktop, solid(color)):
                         previous = shown(desktop, color, previous, native)
 
-                status = desktop.run("stilra", "hdr", "status", "--verbose").decode()
+                status = desktop.run("stilra", "hdr", "status").decode()
                 assert f"gamut={gamut}" in status, status
-                assert "edid primaries" in status, status
                 assert "white=400 nits (source edid)" in status, status
 
         assert expected((255, 0, 0), True) != expected((255, 0, 0), False)

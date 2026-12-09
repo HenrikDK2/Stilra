@@ -47,8 +47,6 @@ fn toggles_keep_the_original_restore_values() {
 fn sdr_fallback_clears_hdr_and_reports_the_reason() {
     let mut plan = plan_at(Request::Auto, &props());
     assert!(plan.hdr.is_some());
-    let value = |_: &str| "0".to_owned();
-    assert!(plan.signalling(value)[0].contains("committed Colorspace"));
 
     plan.fall_back("modeset rejected: EINVAL".into());
 
@@ -56,10 +54,6 @@ fn sdr_fallback_clears_hdr_and_reports_the_reason() {
     assert_eq!(plan.fallback_reason(), Some("modeset rejected: EINVAL"));
     assert!(plan.describe().contains("modeset rejected: EINVAL"));
     assert!(plan.settings.iter().all(|p| p.value == p.sdr));
-    assert_eq!(
-        plan.signalling(value),
-        ["SDR (HDR modeset rejected): modeset rejected: EINVAL"]
-    );
 }
 
 #[test]

@@ -2,7 +2,6 @@
 //! Requests are single text lines; see [`command`].
 
 mod command;
-mod diagnostics;
 mod hdr;
 mod live;
 mod live_facts;
@@ -97,7 +96,12 @@ impl Drop for Endpoint {
     }
 }
 
-/// Parses `line` and runs it on `target`.
+/// Parses `line` and runs it on `target`. `report` is no `stilra` word: the profile
+/// bundler asks for it on the socket and the compositor keeps the last text for crash zips.
 pub(crate) fn run(target: &mut impl hdr::Target, line: &str) -> Result<String, String> {
+    if line == "report" {
+        return Ok(target.report());
+    }
+
     hdr::handle(target, &command::parse(line)?)
 }

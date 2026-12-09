@@ -1089,18 +1089,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "wm-calibrate"
-version = "0.1.0"
-dependencies = [
- "stilra-app",
- "stilra-color",
- "stilra-config",
- "stilra-wlclient",
- "wayland-client",
- "wayland-protocols",
-]
-
-[[package]]
 name = "wm-core"
 version = "0.1.0"
 dependencies = [

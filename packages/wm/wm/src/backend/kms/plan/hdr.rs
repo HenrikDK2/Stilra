@@ -2,7 +2,7 @@ mod auto;
 mod select;
 
 pub use auto::{Auto, Engaged};
-pub use select::{HdrPlan, MetadataMode};
+pub use select::HdrPlan;
 
 use stilra_display::{Capabilities, Overrides};
 use stilra_sys::drm::{self, Properties};
@@ -154,44 +154,6 @@ impl ConnectorPlan {
             (Some(a), Some(b)) => a.same_as(b),
             _ => false,
         }
-    }
-
-    /// What the connector was last committed with, or why it is SDR. `value`
-    /// reads a committed connector property by name.
-    pub fn signalling(&self, value: impl Fn(&str) -> String) -> Vec<String> {
-        let Some(hdr) = self.hdr.as_ref() else {
-            return self
-                .fallback
-                .iter()
-                .map(|reason| {
-                    if self.rejected {
-                        format!("SDR (HDR modeset rejected): {reason}")
-                    } else {
-                        format!("SDR: {reason}")
-                    }
-                })
-                .collect();
-        };
-
-        let word = |at: usize| u16::from_ne_bytes([hdr.metadata[at], hdr.metadata[at + 1]]);
-        let format = String::from_utf8_lossy(&hdr.format.to_le_bytes()).into_owned();
-
-        vec![
-            format!(
-                "committed Colorspace={} (BT2020_RGB id {}) max bpc={}",
-                value("Colorspace"),
-                hdr.colorspace(),
-                value("max bpc")
-            ),
-            format!(
-                "committed InfoFrame max-mastering={} min-mastering={} MaxCLL={} MaxFALL={}",
-                word(22),
-                word(24),
-                word(26),
-                word(28)
-            ),
-            format!("committed framebuffer format {format}"),
-        ]
     }
 
     /// Why the connector stayed SDR despite being asked for HDR.

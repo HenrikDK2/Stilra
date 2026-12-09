@@ -52,10 +52,7 @@ def commit_after(log, event, surface):
 
 
 def app_frame(display, binaries, scenario, compare_pixels):
-    if scenario == "calibrate":
-        command = [binaries / "wm-calibrate", "--dry-run"]
-    else:
-        command = [binaries / "osd", "power"]
+    command = [binaries / "osd", "power"]
 
     app = display.process(command, env={"WAYLAND_DEBUG": "1"}, stderr=subprocess.PIPE)
     latency = commit_after(app.stderr, CONFIGURE, root_surface(app.stderr))
@@ -124,7 +121,7 @@ def runs(stack, size, versions, scenario):
             lambda verify, display=display: solid_frame(display, verify) for display in displays
         ]
 
-    if scenario in ("calibrate", "osd"):
+    if scenario == "osd":
         display = stack.enter_context(session("--size", f"{width}x{height}", config=FONT_CONFIG))
 
         return [
@@ -182,7 +179,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("after", type=Path)
     parser.add_argument("before", type=Path)
-    parser.add_argument("scenario", choices=["calibrate", "osd", "picker", "thumbnail", *SOLID])
+    parser.add_argument("scenario", choices=["osd", "picker", "thumbnail", *SOLID])
     parser.add_argument("pairs", type=int, nargs="?", default=100)
     args = parser.parse_args()
 

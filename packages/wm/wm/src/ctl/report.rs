@@ -26,10 +26,8 @@ pub(crate) struct Facts {
     /// Per-monitor state file and its parsed content.
     pub state_file: Option<String>,
     pub state: Option<String>,
-    /// Every white candidate, strongest first: `config=- state=250 ddc=- edid=400 default=300`.
+    /// Every white candidate, strongest first: `config=- state=250 edid=400 default=300`.
     pub white_chain: Option<String>,
-    /// DDC/CI VCP 0x10 reading, or why there is none.
-    pub ddc: Option<String>,
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -301,7 +299,6 @@ pub(crate) fn render(facts: &Facts) -> String {
     let _ = writeln!(text, "state-file: {}", show(&facts.state_file));
     let _ = writeln!(text, "state: {}", show(&facts.state));
     let _ = writeln!(text, "white-chain: {}", show(&facts.white_chain));
-    let _ = writeln!(text, "ddc: {}", show(&facts.ddc));
 
     text
 }
@@ -334,7 +331,6 @@ mod tests {
             "monitor-id: -",
             "state-file: -",
             "white-chain: -",
-            "ddc: -",
         ] {
             assert!(text.contains(key), "{key}\n{text}");
         }

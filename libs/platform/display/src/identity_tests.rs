@@ -64,7 +64,6 @@ fn white_precedence_is_config_state_edid_default() {
     let all = WhiteInputs {
         configured: Some(100.),
         state: Some(200.),
-        ddc: Some(300.),
         frame_average: Some(1000.),
     };
 
@@ -91,14 +90,6 @@ fn white_precedence_is_config_state_edid_default() {
             },
             500.,
             WhiteSource::Edid,
-        ),
-        (
-            WhiteInputs {
-                ddc: Some(300.),
-                ..WhiteInputs::default()
-            },
-            200.,
-            WhiteSource::Default,
         ),
         (edid(150.), 200., WhiteSource::Edid),
         (edid(283.), 283., WhiteSource::Edid),

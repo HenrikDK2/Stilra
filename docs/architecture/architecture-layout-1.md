@@ -38,7 +38,6 @@ packages/<component>/<crate>/
                      `scripts/bench/bench_{churn,energy,energy_idle}.py`: Stage 2 lifecycle, light-load and per-process idle rows
                      `scripts/fixtures/callback_probe.py`: pending frame callback lifetime check
                      `packages/wm/wm-bench/src/surface_probe.rs`: pending frame callback workload
-    wm-calibrate/    bin `wm-calibrate`: fullscreen output calibration client
     stilra-profile/  bin `stilra-profile`: desktop capture & offline report command
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings), grants, PipeWire stream producer, picker
       src/dbus/portal/settings.rs  appearance snapshot for the Settings portal

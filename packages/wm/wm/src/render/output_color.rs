@@ -89,7 +89,6 @@ pub(crate) fn reload(state: &mut State, mut settings: Settings) {
     state.color_control.set_base(&settings);
     apply(state, settings);
     state.send_color_state();
-    state.watch_ddc_fixture();
 }
 
 /// Starts the SDR path: no PQ output, tuning goes to the SDR stage.

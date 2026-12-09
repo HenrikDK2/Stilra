@@ -103,9 +103,6 @@ def hdr_cursor(desktop):
             desktop.pointer(f"move {x} {y}")
             assert_sprite(desktop, x, y, ("text", "xterm"), ("default", "pointer", "grabbing"))
             desktop.key("Escape")
-
-            status = desktop.run("stilra", "hdr", "status", "--verbose").decode()
-            assert "cursor path=gpu-pass" in status or "cursor path=cpu" in status, status
     finally:
         flag.unlink(missing_ok=True)
         (config / "fixture.edid").unlink(missing_ok=True)

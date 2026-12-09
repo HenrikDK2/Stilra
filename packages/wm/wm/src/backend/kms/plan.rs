@@ -1,7 +1,6 @@
 mod discover;
 mod gamma;
 pub(crate) mod hdr;
-pub use hdr::MetadataMode;
 mod hdr_request;
 #[cfg(test)]
 mod hdr_tests;
@@ -38,8 +37,6 @@ pub struct Options {
     pub hdr_engaged: hdr::Engaged,
     /// A plan under test asks for this instead of what the settings resolve to.
     hdr_candidate: Option<hdr::Request>,
-    /// `stilra hdr metadata` on a backend without a KMS session: the mode asked for.
-    pub runtime_metadata: MetadataMode,
     pub dry: bool,
     /// Running backend name (set by `configure`).
     pub backend: String,
@@ -91,7 +88,6 @@ impl Options {
             );
 
             output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
-            s.watch_ddc_white(plan.map_or("", |p| p.name.as_str()), false);
         } else if backend == "nested"
             && outputs == 1
             && s.gpu.is_some()

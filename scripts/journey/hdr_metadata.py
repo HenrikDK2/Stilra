@@ -1,39 +1,33 @@
-"""`stilra hdr metadata` and the scripted `stilra hdr compare` metadata variants (`hdr-metadata`).
+"""`hdr-metadata`: the config values load and `stilra hdr` keeps only the mode control.
 
-The headless fixture has no KMS connector: the runtime mode is recorded and shown in
-`status --verbose` and `report`, nothing is committed (the committed InfoFrame bytes of the
-three variants are decoded in the `hdr_tests::variants` unit tests). The compare run
-uses a stub card that answers `done` at once, so the whole sequence, the report and the
-restore are exercised without a person.
+The headless fixture has no KMS connector, so the committed InfoFrame bytes are decoded in the
+`hdr_tests` unit tests. Here every `hdr-metadata` value (`average`, `content`, `none`) keeps the
+output in HDR, an invalid one is a config error, `stilra hdr` offers only on|auto|off|toggle and
+status, and no `stilra hdr` call rewrites the config.
 """
 
 import hashlib
-import stat
+import re
 import subprocess
-import tempfile
 from pathlib import Path
 
 from hdr_parity import fixture, hdr_config
 from visuals import config_edit
 
-VARIANTS = [
-    "sdr",
-    "hdr-white100",
-    "hdr-white100-none",
-    "hdr-white100-capped",
-    "hdr-white75",
-    "hdr-white50",
-]
-
-CARD = """#!/bin/sh
-echo "settle 6"
-echo "answer first-visible-bar 3"
-echo "done"
-"""
+REMOVED = (
+    ["metadata", "none"],
+    ["white", "250"],
+    ["gamut", "srgb"],
+    ["report"],
+    ["ab"],
+    ["compare"],
+    ["status", "--verbose"],
+    ["on", "--verbose"],
+)
 
 
 def hdr_metadata(desktop):
-    desktop.step("stilra hdr metadata cycles the variants at runtime; compare runs them all")
+    desktop.step("hdr-metadata values keep HDR; stilra hdr has only the mode control")
     config = Path(desktop.env["XDG_CONFIG_HOME"]) / "stilra"
 
     def digest():
@@ -43,64 +37,37 @@ def hdr_metadata(desktop):
             if path.is_file()
         ]
 
-    def hdr(*args, env=None, timeout=60):
+    def hdr(*args):
         return subprocess.run(
             ["stilra", "hdr", *args],
-            env=env or desktop.env,
+            env=desktop.env,
             capture_output=True,
             text=True,
-            timeout=timeout,
+            timeout=60,
         )
 
+    def tuned(mode):
+        def edit(text):
+            text = hdr_config(hdr=True)(text)
+
+            return re.sub(r"(?m)^output \{", f"output {{\n hdr-metadata = {mode}", text, count=1)
+
+        return edit
+
     with fixture(desktop):
+        for mode in ("average", "content", "none"):
+            with config_edit(desktop, tuned(mode)):
+                assert "mode=HDR" in hdr("status").stdout, (mode, hdr("status"))
+
         with config_edit(desktop, hdr_config(hdr=True)):
             before = digest()
-            assert "mode=HDR" in hdr("status").stdout, hdr("status")
 
-            for bad in (["metadata"], ["metadata", "loud"], ["metadata", "none", "--persist"]):
-                refused = hdr(*bad)
-                assert refused.returncode != 0, (bad, refused)
+            for words in REMOVED:
+                refused = hdr(*words)
+                assert refused.returncode != 0, (words, refused)
+                assert "usage" in refused.stderr, (words, refused)
 
-            for mode in ("capped", "none", "content"):
-                done = hdr("metadata", mode)
-                assert done.returncode == 0, done
-                assert f"infoframe: {mode}" in done.stdout, done.stdout
-                verbose = hdr("status", "--verbose").stdout
-                assert f"infoframe runtime={mode}" in verbose, verbose
-                report = hdr("report").stdout
-                shown = "Average" if mode == "content" else f"(runtime: {mode})"
-                assert shown in report, report
+            for word in ("auto", "on", "off", "toggle"):
+                assert hdr(word).returncode == 0, (word, hdr(word))
 
-            assert digest() == before, "a runtime metadata variant rewrote the config"
-            compare(desktop, hdr)
-            assert digest() == before
-
-
-def compare(desktop, hdr):
-    with tempfile.TemporaryDirectory() as scratch:
-        card = Path(scratch) / "card"
-        card.write_text(CARD)
-        card.chmod(card.stat().st_mode | stat.S_IXUSR)
-        state = Path(scratch) / "state"
-        env = {**desktop.env, "STILRA_CALIBRATE": str(card), "XDG_STATE_HOME": str(state)}
-        start = hdr("status").stdout
-        ran = hdr("compare", env=env, timeout=300)
-        assert ran.returncode == 0, ran
-        [report] = (state / "stilra").glob("hdr-compare-*.txt")
-        text = report.read_text()
-
-        for variant in VARIANTS:
-            assert f"variant={variant} " in text, (variant, text)
-
-        for mode in ("content", "none", "capped"):
-            assert f"infoframe runtime={mode}" in text or f"metadata={mode}" in text, text
-
-        assert text.count("card done") == len(VARIANTS), text
-        assert "variant=sdr infoframe none (SDR)" in text, text
-
-        def mode(text):  # the runtime override and white source stay by design
-            return text.split(" (source")[0]
-
-        restored = mode(hdr("status").stdout)
-        assert restored == mode(start), "compare did not restore the starting mode"
-        assert "infoframe runtime=content" in hdr("status", "--verbose").stdout
+            assert digest() == before, "a runtime mode switch rewrote the config"

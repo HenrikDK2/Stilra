@@ -41,7 +41,6 @@
 | `bin/wallpaper` | wallpaper |
 | `bin/wm` | windows |
 | `bin/wm-bench` | windows |
-| `bin/wm-calibrate` | calibrate |
 | `bin/wm-portal` | webrtc-share |
 | `bug/Print` | screenshot-region |
 | `bug/screenshot-live` | screenshot-region |

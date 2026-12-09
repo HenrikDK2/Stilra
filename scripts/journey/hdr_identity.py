@@ -207,7 +207,7 @@ def unusable_native(desktop):
             config_edit(desktop, solid(color)),
         ):
             wait_for(desktop, encoder(False)(color), what="wallpaper through the sRGB fallback")
-            status = desktop.run("stilra", "hdr", "status", "--verbose").decode()
+            status = desktop.run("stilra", "hdr", "status").decode()
             assert "native gamut unusable" in status, status
     finally:
         path.write_bytes(edid())

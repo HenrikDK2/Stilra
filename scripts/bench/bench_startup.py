@@ -19,7 +19,6 @@ from session_io import log_lines
 STARTUP_SAMPLES = 4
 APPLICATIONS = (
     ("Files", ("files",), rb'app_id=Some\("files"\)'),
-    ("calibrate", ("wm-calibrate", "--dry-run"), rb'app_id=Some\("wm-calibrate"\)'),
     ("OSD power menu", ("osd", "power"), rb'namespace="osd-power"'),
     ("foot", ("foot", "-o", "cursor.blink=no", "cat"), rb'app_id=Some\("foot"\)'),
     ("Alacritty", ("alacritty", "-e", "cat"), rb'app_id=Some\("Alacritty"\)'),

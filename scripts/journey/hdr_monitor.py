@@ -1,14 +1,11 @@
 """`hdr-monitor`: monitor identity, per-monitor state files and the white precedence.
 
-On the headless HDR fixture: `--persist` writes `$XDG_STATE_HOME/stilra/monitors/<id>` and
-never the config; a reload then resolves the white as config > state > (DDC) > EDID >
-default; a corrupt state file is ignored with one log line. The DDC tier needs a monitor:
-it is covered against recorded replies by the stilra-sys tests and by the unit test of
-`resolve_white`; here the report says why there is no reading.
+On the headless HDR fixture: a reload resolves the white as config > state > EDID > default
+from `$XDG_STATE_HOME/stilra/monitors/<id>`; a corrupt state file is ignored with one log line.
+The state file is written here directly, as the brightness keys write it.
 """
 
 import hashlib
-import subprocess
 from pathlib import Path
 
 from hdr_report import field, report
@@ -16,15 +13,6 @@ from hdr_sdr_match import edid
 from visuals import config_edit
 
 ID = "STL-0000-WM-1"
-
-
-def hdr(desktop, *args):
-    done = subprocess.run(
-        ["stilra", "hdr", *args], env=desktop.env, capture_output=True, text=True, timeout=30
-    )
-    assert done.returncode == 0, done
-
-    return done.stdout
 
 
 def digest(config):
@@ -56,7 +44,7 @@ def warnings(desktop):
 
 
 def hdr_monitor(desktop):
-    desktop.step("monitor identity and per-monitor state: persist writes state, config wins")
+    desktop.step("monitor identity and per-monitor state: state is read, config wins")
     config = Path(desktop.env["XDG_CONFIG_HOME"]) / "stilra"
     state = Path(desktop.env["XDG_STATE_HOME"]) / "stilra/monitors" / ID
     (config / "fixture.edid").write_bytes(edid())
@@ -67,32 +55,27 @@ def hdr_monitor(desktop):
         assert field(text, "monitor-id") == ID, text
         assert field(text, "state-file") == f"{state} (absent)", text
         assert field(text, "state") == "", text
-        assert field(text, "white-chain") == "config=- state=- ddc=- edid=400 default=300", text
+        assert field(text, "white-chain") == "config=- state=- edid=400 default=200", text
         assert field(text, "white") == "400 nits (source edid)", text
-        assert field(text, "ddc") == "unavailable (no KMS output)", text
 
         before = digest(config)
-        saved = hdr(desktop, "white", "250", "--persist")
-        assert str(state) in saved, saved
-        assert hdr(desktop, "gamut", "srgb", "--persist").count(str(state)) == 1
-        assert digest(config) == before, "--persist rewrote the config"
-        assert state.read_text().splitlines()[1:] == ["white = 250", "gamut = srgb"], (
-            state.read_text()
-        )
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text("white = 250\ngamut = native\n")
 
         text = reload(desktop)
         assert field(text, "state-file") == str(state), text
-        assert field(text, "state") == "white = 250; gamut = srgb", text
-        assert field(text, "white-chain") == "config=- state=250 ddc=- edid=400 default=300", text
+        assert field(text, "state") == "white = 250; gamut = native", text
+        assert field(text, "white-chain") == "config=- state=250 edid=400 default=200", text
         assert field(text, "white") == "250 nits (source state)", text
-        assert field(text, "gamut") == "srgb (state)", text
+        assert field(text, "gamut").startswith("native"), text
 
         text = reload(desktop, 300)
         assert field(text, "white") == "300 nits (source config)", text
-        assert field(text, "state") == "white = 250; gamut = srgb", text
+        assert field(text, "state") == "white = 250; gamut = native", text
 
-        assert hdr(desktop, "gamut", "native", "--persist").count(str(state)) == 1
-        assert field(reload(desktop), "gamut") == "native"
+        state.write_text("white = 250\ngamut = srgb\n")
+        assert field(reload(desktop), "gamut") == "srgb (default)"
+        assert digest(config) == before, "a reload rewrote the config"
 
         desktop.step(
             "ignore a corrupt monitor state file with one log line",

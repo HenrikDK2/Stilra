@@ -23,13 +23,8 @@ pub(crate) struct Settings {
 pub(crate) struct Monitor {
     pub id: Option<MonitorId>,
     pub state: MonitorState,
-    /// White estimated from the monitor's own brightness setting once the DDC reply
-    /// arrived (`ddc_white` module); `None` before and when DDC is unavailable.
-    pub ddc_white: Option<f64>,
     /// SDR white range of the monitor: table, DisplayID, EDID, default.
     pub range: Option<stilra_display::Range>,
-    /// `ddc 40/100, table G9 60..350 -> 176 nits`, or why DDC gave nothing.
-    pub ddc_note: Option<String>,
     /// `state.gamut` is what put the SDR gamut on sRGB.
     gamut_from_state: bool,
 }
@@ -173,7 +168,7 @@ impl Settings {
         self
     }
 
-    /// SDR white before the brightness percentage: config, remembered state, DDC estimate,
+    /// SDR white before the brightness percentage: config, remembered state,
     /// EDID estimate, else 300 nits.
     pub(crate) fn resolved_white(&self) -> (u16, WhiteSource) {
         let (nits, source) = stilra_display::resolve_white(&self.white_inputs());
@@ -186,7 +181,6 @@ impl Settings {
         WhiteInputs {
             configured: self.white.map(f64::from),
             state: self.monitor.state.white.map(f64::from),
-            ddc: self.monitor.ddc_white,
             frame_average: self.frame_average,
         }
     }

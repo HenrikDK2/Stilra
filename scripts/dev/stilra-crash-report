@@ -77,9 +77,32 @@ mkdir -p "$staging/logs/apps"
 cp -- "$logs"/*.log "$logs"/*.log.[12] "$logs"/crash-*.log "$staging/logs/" 2>/dev/null || true
 cp -- "$logs"/apps/*.log "$staging/logs/apps/" 2>/dev/null || true
 
-# HDR diagnostics: the running compositor, else the last report it saved.
-if command -v stilra >/dev/null 2>&1 \
-    && timeout 20 stilra hdr report > "$staging/hdr-report.txt" 2>/dev/null \
+# HDR diagnostics: the running compositor's socket, else the last report it saved.
+if command -v python3 >/dev/null 2>&1 \
+    && timeout 20 python3 -I -c '
+import os, socket, sys
+env = os.environ
+path = env.get("STILRA_CTL")
+if not path:
+    display, runtime = env.get("WAYLAND_DISPLAY"), env.get("XDG_RUNTIME_DIR")
+    if display and display.startswith("/"):
+        path = display + ".stilra-ctl"
+    elif display and runtime:
+        path = runtime + "/" + display + ".stilra-ctl"
+if not path:
+    sys.exit(1)
+with socket.socket(socket.AF_UNIX) as client:
+    client.settimeout(15)
+    client.connect(path)
+    client.sendall(b"report\n")
+    client.shutdown(socket.SHUT_WR)
+    reply = b""
+    while chunk := client.recv(65536):
+        reply += chunk
+if not reply.startswith(b"ok "):
+    sys.exit(1)
+sys.stdout.buffer.write(reply[3:])
+' > "$staging/hdr-report.txt" 2>/dev/null \
     && [[ -s $staging/hdr-report.txt ]]; then :
 elif [[ -s $logs/hdr-report.txt ]]; then
     { echo "# compositor unreachable; last saved report follows"; cat -- "$logs/hdr-report.txt"; } \

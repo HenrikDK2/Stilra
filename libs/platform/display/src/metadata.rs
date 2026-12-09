@@ -127,8 +127,6 @@ pub enum WhiteSource {
     Config,
     /// Remembered per monitor.
     State,
-    /// Derived from the monitor's own brightness setting.
-    Ddc,
     Edid,
     Default,
 }
@@ -138,7 +136,6 @@ impl WhiteSource {
         match self {
             Self::Config => "config",
             Self::State => "state",
-            Self::Ddc => "ddc",
             Self::Edid => "edid",
             Self::Default => "default",
         }
@@ -157,8 +154,7 @@ pub fn resolve_reference_white(
     })
 }
 
-/// Precedence: config, remembered state, EDID estimate, default. The DDC estimate is
-/// no default source: a monitor-side brightness change must not move the white.
+/// Precedence: config, remembered state, EDID estimate, default.
 pub fn resolve_white(inputs: &crate::WhiteInputs) -> (f64, WhiteSource) {
     let valid = |nits: &f64| nits.is_finite() && *nits > 0.;
 
