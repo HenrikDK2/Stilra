@@ -38,6 +38,7 @@ mod dock_mark;
 mod drag_feedback;
 mod dropdown;
 mod feedback;
+mod film_preview;
 mod form;
 mod indicator;
 mod insert_gap;

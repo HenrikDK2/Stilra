@@ -47,7 +47,9 @@ pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, acti
     brush.painter.fill(front, 8, card);
 
     let artwork = match preview {
-        ItemPreview::Image((width, height), _) if width > 0 && height > 0 => {
+        ItemPreview::Image((width, height), _) | ItemPreview::Film((width, height), _)
+            if width > 0 && height > 0 =>
+        {
             let longest = width.max(height) as f32;
             front.place(
                 (32.0 * width as f32 / longest).round().max(1.0) as i32,
@@ -56,6 +58,7 @@ pub fn drag_icon(brush: &mut Brush, preview: ItemPreview<'_>, count: usize, acti
                 0.5,
             )
         }
+
         _ => front,
     };
 

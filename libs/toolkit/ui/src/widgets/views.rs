@@ -1,6 +1,6 @@
 use crate::{Rect, ViewportGrid, text::Style};
 
-use super::Brush;
+use super::{Brush, film_preview::paint_film};
 
 mod caption;
 mod columns;
@@ -160,6 +160,8 @@ impl ListView {
 #[derive(Clone, Copy)]
 pub enum ItemPreview<'a> {
     Image((usize, usize), &'a [u32]),
+    /// A video frame, drawn between film-strip bands (a play badge when small).
+    Film((usize, usize), &'a [u32]),
     Glyph(&'a str, bool),
     Icon(crate::IconKind, bool),
     /// Theme artwork by icon name, with a built-in glyph while it loads.
@@ -169,7 +171,7 @@ pub enum ItemPreview<'a> {
 impl ItemPreview<'_> {
     /// Paint a fitted image or a file symbol on a rounded card.
     pub fn paint_thumbnail(self, brush: &mut Brush, area: Rect) {
-        if let Self::Image((width, height), _) = self {
+        if let Self::Image((width, height), _) | Self::Film((width, height), _) = self {
             if width == 0 || height == 0 {
                 return;
             }
@@ -192,6 +194,7 @@ impl ItemPreview<'_> {
     pub(super) fn paint(self, brush: &mut Brush, area: Rect, radius: i32, size: i32) {
         match self {
             Self::Image(size, pixels) => brush.painter.image(area, radius, size, pixels),
+            Self::Film(size, pixels) => paint_film(brush, area, radius, size, pixels),
             Self::Glyph(glyph, accent) => {
                 let ink = if accent {
                     brush.theme.accent_text
@@ -344,7 +347,7 @@ impl GridView {
             let preview = Rect::new(label.x, cell.y + Self::VERTICAL_PADDING, width, height);
 
             let preview = match item.preview {
-                ItemPreview::Image(..) => preview,
+                ItemPreview::Image(..) | ItemPreview::Film(..) => preview,
                 _ => preview.place(self.icon_size, self.icon_size, 0.5, 0.5),
             };
 

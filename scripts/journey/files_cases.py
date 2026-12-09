@@ -72,6 +72,7 @@ from files_views import (
     rename_text,
 )
 from files_viewer_restart import verify_restarts
+from files_video_thumbnail import inspect_video_thumbnail
 from files_zoom import inspect_zoom
 from shell_cases import changed
 
@@ -278,8 +279,12 @@ def files(desktop, shard):
     if captures.scaled_variant():
         desktop.step("skip the Files checks measured at 1.15 in a scale capture variant")
         tour(desktop, env, config, file_window)
+        inspect_video_thumbnail(desktop, env, config, file_window)
         grid_names(desktop, env, config, file_window)
         return
+
+    if shard.__name__ == "viewer_shard":
+        inspect_video_thumbnail(desktop, env, config, file_window)
 
     if shard.__name__ == "restart_shard":
         shard(desktop, SimpleNamespace(**locals()))

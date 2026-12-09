@@ -31,6 +31,7 @@ pub struct Painter<'a> {
     clip: Rect,
 }
 
+mod film;
 mod gauge;
 mod image;
 pub use image::image_bounds;

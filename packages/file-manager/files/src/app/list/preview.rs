@@ -18,6 +18,9 @@ impl List {
         tile: Option<&'a Tile>,
     ) -> ItemPreview<'a> {
         match tile {
+            Some(tile) if name.is_some_and(|name| files_ops::thumb::video_mime(name).is_some()) => {
+                ItemPreview::Film(tile.size, &tile.pixels)
+            }
             Some(tile) => ItemPreview::Image(tile.size, &tile.pixels),
             None if kind.is_directory() => ItemPreview::Icon(folder_icon(name), true),
             None if kind == Kind::File => {

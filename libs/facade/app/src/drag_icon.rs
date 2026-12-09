@@ -67,7 +67,9 @@ impl DragIcon {
         count: usize,
     ) -> Self {
         let artwork = match preview {
-            ItemPreview::Image(size, pixels) => Artwork::Image(size, pixels.into()),
+            ItemPreview::Image(size, pixels) | ItemPreview::Film(size, pixels) => {
+                Artwork::Image(size, pixels.into())
+            }
             ItemPreview::Glyph(glyph, accent) => Artwork::Glyph(glyph.into(), accent),
             ItemPreview::Icon(kind, accent) => Artwork::Icon(kind, accent),
             ItemPreview::FileIcon(name, fallback) => Artwork::FileIcon(name.into(), fallback),
