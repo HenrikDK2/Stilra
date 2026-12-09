@@ -24,7 +24,8 @@ def extension(x, name):
     return reply[9]
 
 
-def main(label, log):
+def main(label, log, mode=""):
+    hook = mode == "bare"
     x = Connection()
     window = x.new_id()
     # CWBackPixel white, CWEventMask ButtonPress|ButtonRelease.
@@ -38,9 +39,13 @@ def main(label, log):
     x.request(xi, 47, struct.pack("<HH", 2, 0))
     x.read(32)
     # Master devices (1): XI_RawButtonPress (15) and XI_RawButtonRelease (16).
-    mask = bytes((0, 0x80, 0x01, 0))
+    # A `bare` hook also records raw keys (13, 14) and never maps a window.
+    mask = bytes((0, 0xE0 if hook else 0x80, 0x01, 0))
     x.request(xi, 46, struct.pack("<IHH", x.root, 1, 0) + struct.pack("<HH", 1, 1) + mask)
-    x.request(8, 0, struct.pack("<I", window))
+
+    if not hook:
+        x.request(8, 0, struct.pack("<I", window))
+
     x.request(43, 0, b"")
     x.read(32)
 
@@ -57,12 +62,15 @@ def main(label, log):
                 evtype = struct.unpack_from("<H", event, 8)[0]
                 detail = struct.unpack_from("<I", event, 16)[0]
                 name = {RAW_PRESS: "press", RAW_RELEASE: "release"}.get(evtype)
+                key = {13: "press", 14: "release"}.get(evtype)
 
                 if name:
                     out.write(f"raw {name} {detail}\n")
+                elif key:
+                    out.write(f"rawkey {key} {detail}\n")
             elif kind in (PRESS, RELEASE):
                 out.write(f"core {'press' if kind == PRESS else 'release'} {event[1]}\n")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
