@@ -412,3 +412,4 @@ scripts/journey/hdr_ddc.py
 scripts/journey/hdr_brightness.py
 scripts/journey/frame_settle.py
 scripts/bench/bench-startup
+scripts/bench/bench-loop-turn

@@ -188,9 +188,12 @@ impl State {
             return false;
         }
 
-        let mut pending = vec![(obj, false)];
+        // Runs on every callback-only commit: the walk allocates only when a
+        // synchronized descendant exists (`Vec::new` holds no heap memory).
+        let mut pending = Vec::new();
+        let (mut parent, mut inherited) = (obj, false);
 
-        while let Some((parent, inherited)) = pending.pop() {
+        loop {
             for surface in &self.surfaces {
                 let Some(sub) = surface.sub.as_ref().filter(|sub| sub.parent == *parent) else {
                     continue;
@@ -205,12 +208,16 @@ impl State {
                         return false;
                     }
 
-                    pending.push((&surface.obj, true));
+                    pending.push(&surface.obj);
                 }
             }
-        }
 
-        true
+            let Some(next) = pending.pop() else {
+                return true;
+            };
+
+            (parent, inherited) = (next, true);
+        }
     }
 
     pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {

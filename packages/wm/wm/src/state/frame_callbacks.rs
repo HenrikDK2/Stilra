@@ -1,11 +1,14 @@
 use super::{State, Surface};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use wm_core::layout::Rect;
 
 /// The occluded surfaces of the last frame, keyed by what they depend on.
 #[derive(Default)]
 pub(crate) struct Occlusion {
     cached: RefCell<Option<(u64, Vec<u32>)>>,
+    /// The buffer `occluded_ids` fills; `recycle` hands it back, so the callback loop
+    /// allocates nothing per frame.
+    scratch: Cell<Vec<u32>>,
     /// Full commits applied so far: any of them may change a surface's cover.
     pub(crate) commits: u64,
 }
@@ -31,11 +34,17 @@ impl Mix {
     }
 }
 
+impl Occlusion {
+    /// Return an `occluded_ids` result for reuse by the next call.
+    pub(crate) fn recycle(&self, ids: Vec<u32>) {
+        self.scratch.set(ids);
+    }
+}
+
 impl State {
     pub fn pending_callbacks(&self) -> bool {
         let hidden = self.occluded_ids();
-
-        self.dma_release.pending()
+        let pending = self.dma_release.pending()
             // Running animations advance on the frame clock.
             || self.anim.active()
             || self.night.fading()
@@ -54,7 +63,10 @@ impl State {
                             && surface.mapped
                             && surface.committed_callbacks > 0
                     }
-                })
+                });
+        self.occlusion.recycle(hidden);
+
+        pending
     }
 
     /// Ids of surfaces with frame callbacks waiting that nothing of can show: opaque
@@ -64,38 +76,46 @@ impl State {
     ///
     /// The occluded set of all placed surfaces is cached between frames while nothing it
     /// depends on changes (`Occlusion`), so a callback loop does not rebuild it per draw.
+    ///
+    /// Pass the result to `Occlusion::recycle` when done with it.
     pub(crate) fn occluded_ids(&self) -> Vec<u32> {
+        let mut hidden = self.occlusion.scratch.take();
+        hidden.clear();
+
         if self.anim.moving() || self.anim.active() {
-            return Vec::new();
+            return hidden;
         }
 
         let waiting =
             |surface: &&Surface| surface.rect.is_some() && surface.committed_callbacks > 0;
 
         let Some(key) = self.occlusion_key() else {
-            return self.occluded_where(waiting);
+            hidden.extend(self.occluded_where(waiting));
+            return hidden;
         };
 
         let mut cache = self.occlusion.cached.borrow_mut();
 
         if cache.as_ref().is_none_or(|(cached, _)| *cached != key) {
-            let all = self.occluded_where(|surface| surface.rect.is_some());
+            let all = self
+                .occluded_where(|surface| surface.rect.is_some())
+                .collect();
             *cache = Some((key, all));
         }
 
         let all = &cache.as_ref().unwrap().1;
-        let hidden: Vec<u32> = self
-            .surfaces
-            .iter()
-            .filter(waiting)
-            .filter(|surface| all.contains(&surface.id))
-            .map(|surface| surface.id)
-            .collect();
+        hidden.extend(
+            self.surfaces
+                .iter()
+                .filter(waiting)
+                .filter(|surface| all.contains(&surface.id))
+                .map(|surface| surface.id),
+        );
 
         if super::commit_fast::verify() {
             assert_eq!(
                 hidden,
-                self.occluded_where(waiting),
+                self.occluded_where(waiting).collect::<Vec<_>>(),
                 "cached occlusion is stale"
             );
         }
@@ -103,13 +123,15 @@ impl State {
         hidden
     }
 
-    fn occluded_where(&self, filter: impl Fn(&&Surface) -> bool) -> Vec<u32> {
+    fn occluded_where<'a>(
+        &'a self,
+        filter: impl Fn(&&Surface) -> bool + 'a,
+    ) -> impl Iterator<Item = u32> + 'a {
         self.surfaces
             .iter()
             .filter(filter)
             .filter(|surface| self.occluded(surface))
             .map(|surface| surface.id)
-            .collect()
     }
 
     /// What the occluded set depends on, or `None` while damage is pending: every visible
@@ -231,6 +253,8 @@ impl State {
                 throttled += s.committed_callbacks as u64;
             }
         }
+
+        self.occlusion.recycle(hidden);
 
         if let Some(span) = &mut callbacks {
             span.set_arg(1, throttled);

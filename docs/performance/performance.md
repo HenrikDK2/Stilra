@@ -23,6 +23,7 @@
 
 - Define owners, complete cache keys, invalidation, bounds and eviction before adding caches/pools; release obsolete resources after final use. Balance reuse/recreation cost against memory pressure.
 - If allocation/copying is hot, reuse bounded buffers and improve data locality. Avoid oversized preallocation or repeated shrink/regrow; distinguish retained capacity from leaks.
+- Event-loop turns and callback-only client cycles allocate nothing and make no syscalls beyond the wake, the client read/write and the vblank request; gate syscalls and allocations per cycle, counting only what the protocol library itself adds as the floor.
 
 ### Measurement
 

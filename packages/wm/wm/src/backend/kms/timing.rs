@@ -256,6 +256,8 @@ pub(super) fn submit(state: &mut State) {
             surface.vblank_callbacks
         };
     }
+
+    state.occlusion.recycle(hidden);
 }
 
 pub(super) fn callbacks_only(state: &State) -> bool {
@@ -275,6 +277,8 @@ pub(super) fn submit_callback_vblank(state: &mut State) {
             surface.submitted_callbacks = surface.vblank_callbacks;
         }
     }
+
+    state.occlusion.recycle(hidden);
 }
 
 pub(super) fn complete_callback_vblank(state: &mut State, event: &FlipEvent) {
