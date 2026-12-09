@@ -41,6 +41,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - M1 session_018eWcZ9gvCYy8Qfc6zNPDYL → claude/fix-m1-mic-mute-feedback (owner 23:58: bigger mic OSD + label, mute/unmute sound cue (theme→pw-play/paplay→generated tone, only if installed), tray muted-mic indicator; + rail clock spacing fix (owner 00:03); shots → owner)
 - A1 session_018eWcZ93tFQLj9zYNPAqpor → claude/audit-bugs-security (Opus by explicit owner request 23:45; read-only whole-codebase bug/security audit → .agents/audit-2026-12-09.md; findings feed new worker briefs)
 - T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (owner 00:00: Shift+drag tile preview filled translucent rounded zone, animated morph like Plasma; color = new theme token defaulting to panel bg, not accent (owner 00:02); shots → owner)
+- O2 session_018eWcZ6ki59MGU9fgUUGneP → claude/fix-o2-outline-missing (owner 00:05: no window outline or focus indicator/"flap" on latest build; repro main ca61169 vs lead 431c9ce; suspects R2 occlusion, context mode, HDR color; don't change defaults, report per-mode behavior)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
