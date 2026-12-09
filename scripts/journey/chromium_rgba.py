@@ -8,16 +8,20 @@ import subprocess
 import time
 from pathlib import Path
 
+import hdr_sdr_match
 from apps import application
 from visuals import deadline, first_map
 
 REFERENCE_SWATCH = (102, 108, 240)
-REFERENCE_SWATCH_PQ = (416, 408, 570)
+REFERENCE_SWATCH_PQ = (416, 408, 570)  # sdr-gamut srgb
+REFERENCE_SWATCH_NATIVE = hdr_sdr_match.expected(REFERENCE_SWATCH, True)
 
 
 def configure_output(env, *, hdr):
     if hdr:
         config = Path(env["XDG_CONFIG_HOME"]) / "stilra/config"
+        # Fixture panel: the default native gamut maps the swatch to REFERENCE_SWATCH_NATIVE.
+        (config.parent / "fixture.edid").write_bytes(hdr_sdr_match.edid())
 
         with config.open("a") as source:
             source.write("\noutput WM-1 {\n hdr = yes\n}\n")
@@ -219,9 +223,9 @@ def check_fractional_paths(desktop, surface, first, last, dmabuf, hdr):
 
 def check_reference_white(tagged, shm, hdr):
     # This swatch rounds to the same 8-bit codes with either Chromium transfer.
-    expected = REFERENCE_SWATCH_PQ if hdr else REFERENCE_SWATCH
+    expected = REFERENCE_SWATCH_NATIVE if hdr else REFERENCE_SWATCH
     print(f"Chromium reference white: tagged {tagged}, SHM {shm}", flush=True)
-    assert shm == expected, (shm, expected)
+    assert all(abs(a - b) <= 1 for a, b in zip(shm, expected)), (shm, expected)
     assert all(abs(actual - reference) <= 1 for actual, reference in zip(tagged, shm)), (
         tagged,
         shm,

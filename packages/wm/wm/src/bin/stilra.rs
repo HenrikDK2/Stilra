@@ -97,6 +97,7 @@ fn guide(args: &[String]) -> Result<(), String> {
         })
         .and_then(|nits| nits.parse::<u16>().ok())
         .ok_or("cannot read the SDR white from hdr status")?;
+    let mut gamut = None;
     let (keys, input) = std::sync::mpsc::channel::<String>();
 
     std::thread::spawn(move || {
@@ -106,7 +107,10 @@ fn guide(args: &[String]) -> Result<(), String> {
             }
         }
     });
-    println!("flipping HDR/SDR every 2 s: + / - step white (now {white}), Enter keeps, q quits");
+    println!(
+        "flipping HDR/SDR every 2 s: + / - step white (now {white}), g flips gamut, \
+         Enter keeps, q quits"
+    );
 
     loop {
         println!("{}", request(&format!("hdr toggle{output}"))?);
@@ -118,7 +122,24 @@ fn guide(args: &[String]) -> Result<(), String> {
                     "{}",
                     request(&format!("hdr white {white}{output} --persist"))?
                 );
+
+                if let Some(gamut) = gamut {
+                    println!("{}", request(&format!("hdr gamut {gamut} --persist"))?);
+                }
+
                 return Ok(());
+            }
+            Ok(key) if key.trim() == "g" => {
+                let now = request(&format!("hdr status{output}"))?;
+
+                let next = if now.contains("gamut=native") {
+                    "srgb"
+                } else {
+                    "native"
+                };
+
+                gamut = Some(next);
+                println!("{}", request(&format!("hdr gamut {next}{output}"))?);
             }
             Ok(key) => {
                 let step = if key.trim() == "+" { 10 } else { -10 };

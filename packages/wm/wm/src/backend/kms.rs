@@ -1,5 +1,6 @@
 mod buffer;
 mod cursor;
+mod hdr_metadata;
 pub(crate) mod devices;
 mod dispatch;
 mod draw;

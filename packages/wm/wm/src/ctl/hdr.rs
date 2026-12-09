@@ -29,7 +29,10 @@ pub(crate) trait Target {
     fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String>;
     fn clear_override(&mut self, name: &str);
     /// Runtime SDR reference white; nothing is written to disk.
-    fn set_white(&mut self, nits: u16) -> Result<(), String>;
+    /// Returns a note on the MaxFALL metadata.
+    fn set_white(&mut self, nits: u16) -> Result<String, String>;
+    /// Runtime SDR gamut; nothing is written to disk.
+    fn set_gamut(&mut self, gamut: wm_core::config::SdrGamut) -> Result<(), String>;
     fn config_path(&self) -> Option<PathBuf>;
 }
 
@@ -116,7 +119,7 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
     }
 
     if let Action::White(nits) = command.action {
-        target.set_white(nits)?;
+        let note = target.set_white(nits)?;
 
         if command.persist {
             persist(target, &names, |text, name| {
@@ -126,12 +129,30 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
 
         let mut text = report(target, &names, command.verbose);
 
-        // The InfoFrame blob is built at modeset: MaxFALL follows the white then.
         if target.outputs().iter().any(|status| status.hdr) {
-            text.push_str("\nMaxFALL metadata: deferred to next modeset");
+            text.push('\n');
+            text.push_str(&note);
         }
 
         return Ok(text);
+    }
+
+    if let Action::Gamut(gamut) = command.action {
+        target.set_gamut(gamut)?;
+
+        if command.persist {
+            let value = if gamut == wm_core::config::SdrGamut::Native {
+                "native"
+            } else {
+                "srgb"
+            };
+
+            persist(target, &[String::new()], |text, _| {
+                super::persist::set_gamut(text, value)
+            })?;
+        }
+
+        return Ok(report(target, &names, command.verbose));
     }
 
     let wants: Vec<(String, bool, bool)> = chosen

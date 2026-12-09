@@ -2,7 +2,7 @@
 
 use super::hdr::{OutputStatus, Target};
 use crate::{
-    backend::kms::{Options, hdr_switch},
+    backend::kms::{Options, Session, hdr_switch},
     render::output_color::{OutputColor, Settings, gamut_text},
     state::State,
 };
@@ -90,7 +90,7 @@ impl Live<'_, '_> {
 }
 
 /// `status --verbose` facts of a running HDR output, one per line.
-fn diagnostics(color: &OutputColor, kms: bool) -> Vec<String> {
+fn diagnostics(color: &OutputColor, committed: Vec<String>) -> Vec<String> {
     let xy = |[x, y]: [f64; 2]| format!("({x:.4},{y:.4})");
     let luminance = &color.description.luminance;
 
@@ -130,12 +130,8 @@ fn diagnostics(color: &OutputColor, kms: bool) -> Vec<String> {
     ));
     lines.push(format!("vividness {}%", color.tuning.vividness));
 
-    if kms {
-        lines.push("Colorspace BT2020_RGB, max bpc 10, framebuffer XR30".to_owned());
-        lines.push("cursor software (plane bypasses PQ)".to_owned());
-    } else {
-        lines.push("cursor software".to_owned());
-    }
+    lines.extend(committed);
+    lines.push("cursor software (the plane bypasses PQ)".to_owned());
 
     lines
 }
@@ -171,7 +167,12 @@ impl Target for Live<'_, '_> {
         let frame_average = color
             .and_then(|color| color.frame_average)
             .or_else(|| settings.as_ref().and_then(|s| s.frame_average));
-        let details = color.map_or_else(Vec::new, |color| diagnostics(color, self.kms.is_some()));
+        let committed = self
+            .kms
+            .as_ref()
+            .and_then(|parts| parts.session.as_ref())
+            .map_or_else(Vec::new, Session::signalling);
+        let details = color.map_or_else(Vec::new, |color| diagnostics(color, committed));
 
         self.state
             .outputs
@@ -233,9 +234,23 @@ impl Target for Live<'_, '_> {
         Ok(())
     }
 
-    fn set_white(&mut self, nits: u16) -> Result<(), String> {
+    fn set_white(&mut self, nits: u16) -> Result<String, String> {
         self.refuse_blind()?;
         self.state.set_reference_white(nits);
+
+        let Some(session) = self.kms.as_mut().and_then(|parts| parts.session.as_mut()) else {
+            return Ok("MaxFALL metadata: no KMS output".to_owned());
+        };
+
+        Ok(match session.recommit_max_fall(nits) {
+            Ok(()) => format!("MaxFALL metadata: re-committed {nits} nits"),
+            Err(reason) => format!("MaxFALL metadata: deferred to next modeset ({reason})"),
+        })
+    }
+
+    fn set_gamut(&mut self, gamut: wm_core::config::SdrGamut) -> Result<(), String> {
+        self.refuse_blind()?;
+        self.state.set_sdr_gamut(gamut);
 
         Ok(())
     }

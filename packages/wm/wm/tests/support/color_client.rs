@@ -158,6 +158,10 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mut probe = Probe::default();
     let manager = globals.bind::<manager::WpColorManagerV1, _, _>(q, 1..=1, ())?;
 
+    if mode.starts_with("color-swatch-") {
+        return swatch::run(mode, globals, queue, manager);
+    }
+
     if mode.starts_with("color-patch-") {
         return patch::run(mode, globals, queue, manager);
     }
@@ -258,5 +262,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
 #[path = "color_patch.rs"]
 mod patch;
+#[path = "color_swatch.rs"]
+mod swatch;
 #[path = "color_representation_client.rs"]
 mod representation;

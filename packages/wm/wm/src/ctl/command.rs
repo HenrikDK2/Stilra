@@ -14,6 +14,8 @@ pub(crate) enum Action {
     Status,
     /// Runtime SDR reference white in nits.
     White(u16),
+    /// Runtime SDR gamut on HDR outputs.
+    Gamut(wm_core::config::SdrGamut),
 }
 
 /// Same range as the `reference-white` config key.
@@ -53,6 +55,11 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
                     WHITE_NITS.end()
                 ));
             }
+        },
+        Some("gamut") => match words.next() {
+            Some("native") => Action::Gamut(wm_core::config::SdrGamut::Native),
+            Some("srgb") => Action::Gamut(wm_core::config::SdrGamut::Srgb),
+            _ => return Err("gamut needs native or srgb".into()),
         },
         _ => return Err(USAGE.into()),
     };

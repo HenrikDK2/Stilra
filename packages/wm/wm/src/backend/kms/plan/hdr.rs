@@ -15,9 +15,29 @@ pub struct HdrPlan {
     colorspace: u64,
     bpc: u64,
     pub format: u32,
+    /// `hdr-metadata = none`: MaxCLL and MaxFALL stay 0.
+    unknown_light_levels: bool,
 }
 
 impl HdrPlan {
+    /// Enum value of `BT2020_RGB` the plan requests.
+    pub fn colorspace(&self) -> u64 {
+        self.colorspace
+    }
+
+    /// The metadata blob with MaxFALL set to `white`; all zero levels stay zero.
+    pub fn metadata_with_white(&self, white: u16) -> Result<[u8; 32], String> {
+        let peak = self.peak.unwrap_or(0.);
+
+        let (cll, fall) = if self.unknown_light_levels {
+            (0, 0)
+        } else {
+            (peak.round() as u16, white)
+        };
+
+        Ok(drm::pq_metadata(peak, self.min.unwrap_or(0.), cll, fall)?)
+    }
+
     pub fn select(
         caps: Option<&mut Capabilities>,
         props: &Properties,
@@ -90,6 +110,7 @@ impl HdrPlan {
             colorspace,
             bpc: 10,
             format: drm::XR30,
+            unknown_light_levels: overrides.unknown_light_levels,
         })
     }
 }
