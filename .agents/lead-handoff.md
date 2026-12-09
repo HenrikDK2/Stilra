@@ -40,7 +40,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
 - H4 session_018eWcZ9tqJitfSUR5BNL55D → claude/fix-h4-hdr-native-gamut (base 42bb837; HDR native gamut, white match, cursor, metadata knob; owner A/B after).
-- WP5 session_018eWcZ9frTp99wdk7JsvJM5 → claude/perf-wp5-profile-uploads (base 42bb837; uploads, SHM ingest, blur cache, CPU copy drop, callbacks, trace events).
+- WP5 session_018eWcZ9frTp99wdk7JsvJM5 → claude/perf-wp5-profile-uploads (base 42bb837). 05:1x partial 8a8e90d (row-diff damage, focus-change/window-grab events) sent back: diff off main + adaptive, SHM off main, blur p99 root cause, firefox #74 104 commits/s, EFFECTS audit.
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (base 42bb837; outline after workspace switch).
 
 - WB session_018eWcZ9gDXkEFwWxLrMDmYe → claude/fix-wb-wallpaper-render (base 7a91ade; OWNER 05:0x "Wallpaper currently not rendering"; WP5 defers wallpaper copy drop until WB merges).
