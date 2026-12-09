@@ -1,5 +1,6 @@
 """The HDR journey cases, by name."""
 
+import hdr_brightness
 import hdr_card
 import hdr_cases
 import hdr_content
@@ -24,4 +25,5 @@ HDR_CASES = {
     "hdr-monitor": hdr_monitor.hdr_monitor,
     "hdr-ddc": hdr_ddc.hdr_ddc,
     "hdr-dither": hdr_dither.hdr_dither,
+    "hdr-brightness": hdr_brightness.hdr_brightness,
 }

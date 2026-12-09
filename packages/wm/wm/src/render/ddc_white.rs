@@ -16,27 +16,29 @@ const EASE_NS: u64 = 300_000_000;
 /// Fixture reply delay: the fake read is `Pending` first like the real one.
 const FIXTURE_DELAY_NS: u64 = 150_000_000;
 
-struct Watch {
+pub(super) struct Watch {
     connector: String,
     /// Headless/nested: the reply comes from `fixture.ddc`, not an I2C bus.
     fixture: bool,
     started_ns: u64,
 }
 
-struct Ease {
-    from: f64,
-    to: f64,
-    start_ns: u64,
+pub(super) struct Ease {
+    pub(super) from: f64,
+    pub(super) to: f64,
+    pub(super) start_ns: u64,
     /// Whole nits last handed to the renderer; `None` before the first step.
-    shown: Option<u16>,
+    pub(super) shown: Option<u16>,
+    /// A panel brightness request drives this ease: its percentage is stored at the end.
+    pub(super) brightness: Option<u8>,
 }
 
 #[derive(Default)]
 pub(crate) struct DdcWhite {
-    watch: Option<Watch>,
-    ease: Option<Ease>,
+    pub(super) watch: Option<Watch>,
+    pub(super) ease: Option<Ease>,
     /// White to put into MaxFALL once the ease ended.
-    signal: Option<u16>,
+    pub(super) signal: Option<u16>,
 }
 
 /// Plan time: the white the InfoFrame carries is the stored one, else the DDC one when its
@@ -222,6 +224,7 @@ impl State {
             to: target,
             start_ns: now,
             shown: None,
+            brightness: None,
         });
     }
 
@@ -234,6 +237,7 @@ impl State {
         let nits = ease.from + (ease.to - ease.from) * progress;
         let step = nits.round().clamp(1., f64::from(u16::MAX)) as u16;
         let (shown, from, to, start_ns) = (ease.shown, ease.from, ease.to, ease.start_ns);
+        let brightness = ease.brightness;
 
         // A runtime `hdr white` during the ease wins.
         if shown.is_some() && self.color_control.white() != shown {
@@ -244,6 +248,13 @@ impl State {
 
         if progress >= 1. {
             self.color_control.ddc.ease = None;
+
+            if let Some(percent) = brightness {
+                self.settle_brightness(percent, step);
+
+                return;
+            }
+
             self.color_control.white = None;
             self.retune();
             self.color_control.ddc.signal = Some(step);

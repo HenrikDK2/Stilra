@@ -6,6 +6,7 @@ pub(crate) mod visibility;
 use crate::state::{State, Surface};
 use wm_core::layout::Rect;
 pub(crate) mod animated;
+mod brightness_white;
 pub(crate) mod color_control;
 mod damage;
 pub(crate) mod ddc_white;

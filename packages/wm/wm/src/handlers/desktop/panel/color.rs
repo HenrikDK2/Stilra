@@ -13,7 +13,7 @@ impl State {
             return;
         }
 
-        let report = self.color_control.report();
+        let report = self.color_control.report(self.output_color.is_some());
 
         obj.brightness(u32::from(report.brightness));
         obj.night_light(u32::from(report.kelvin != 0), u32::from(report.kelvin));

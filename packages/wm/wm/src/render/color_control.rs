@@ -105,14 +105,21 @@ impl ColorControl {
     }
 
     /// Settings shown in the panel. Zero kelvin means night light is off.
-    pub(crate) fn report(&self) -> ColorReport {
+    /// On an HDR output (`hdr`) the brightness is the SDR white as a share of `sdr_max`.
+    pub(crate) fn report(&self, hdr: bool) -> ColorReport {
         let base = self.base.as_ref().map(|settings| &settings.tuning);
         let night = self.night_light(base.and_then(|tuning| tuning.night.as_ref()));
+        let shown = self.base.as_ref().filter(|_| hdr).map(|settings| {
+            let white = self.white.unwrap_or_else(|| settings.resolved_white().0);
+
+            super::brightness_white::percent(settings, white)
+        });
 
         ColorReport {
-            brightness: self
-                .brightness
-                .unwrap_or_else(|| base.map_or(100, |tuning| tuning.brightness)),
+            brightness: shown.unwrap_or_else(|| {
+                self.brightness
+                    .unwrap_or_else(|| base.map_or(100, |tuning| tuning.brightness))
+            }),
             kelvin: night.map_or(0, |night| night.kelvin),
             scheduled: night.is_some_and(|night| night.schedule.is_some()),
         }
@@ -164,11 +171,17 @@ impl State {
             return;
         };
 
-        self.color_control.brightness = Some(percent);
         self.trace.push(crate::trace::Event::Number(
             "panel-brightness",
             u64::from(percent),
         ));
+
+        // HDR: monitors lock their own brightness, so the request moves SDR white.
+        if self.hdr_brightness(percent) {
+            return;
+        }
+
+        self.color_control.brightness = Some(percent);
         self.retune();
     }
 
