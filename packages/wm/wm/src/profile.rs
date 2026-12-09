@@ -304,10 +304,6 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
     writer.file(directory.join("memory.snapshot.json"), move |out| {
         evidence::memory_snapshot(out, &memory)
     });
-    let overhead = snapshot.clone();
-    writer.file(directory.join("profiler.json"), move |out| {
-        evidence::overhead(out, &overhead)
-    });
     writer.file(directory.join("wm.wakeups.json"), |out| {
         profile::write_wakeups(out, "wm")
     });
@@ -319,9 +315,15 @@ fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Res
         });
     }
 
+    // profiler.json reads the loop thread's private ring lanes, so it renders here.
     let rendered = writer
-        .rendered(directory.join("frames.jsonl"), |out| {
-            frames::write(out, &snapshot, state)
+        .rendered(directory.join("profiler.json"), |out| {
+            evidence::overhead(out, &snapshot)
+        })
+        .and_then(|()| {
+            writer.rendered(directory.join("frames.jsonl"), |out| {
+                frames::write(out, &snapshot, state)
+            })
         })
         .and_then(|()| {
             writer.rendered(directory.join("session.json"), |out| {
