@@ -14,7 +14,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - OWNER 05:4x idle budget: wm 1% CPU idle, 4% on mouse motion, 381 MB (profiler OFF, HDR OFF, SDR) vs kwin 0.1%/100 MB; target <80 MB, ~0.1%. Owner smaps 06:1x: anon 164, libLLVM 85.9 (lavapipe ICD loaded), memfd 62.9, heap 30.1, radeon 14.7, nouveau 6.1, lvp 6.1 MB → MI (P1 only matching Vulkan ICD, P2 shm pool mappings), WP5F (pixel copies/canvases), PF7 (attribution).
 - OWNER 05:3x UI rule (design-language): interaction states always transition; tooltips dashboard-styled, only when informative. PU merged; FK partial (leftovers: other Files dialogs/controls on Ease, mid-transition frames).
 - Owner unsure about VPN icon accent colour: asked neutral/green/glyph, awaiting answer. VPN resume works.
-- CF config cleanup approved + handle default + `=` aligned → merge.
+- CF MERGED (shorter aligned config, handle default); gates running (cf-gates.txt).
 - Owner checks: .exe icon (FI), panel hover symmetry 1.15 (PU), Files scroll rows + audio card wheel (SC2), outline after workspace switch (O4 asked method).
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 - Provenance tags banned in docs; check-docs enforces.
@@ -37,7 +37,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 ## Workers (Sonnet, medium, auto)
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (journey speed + flakes).
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (fix 8327045 panel click + swipe Cause::Other; finishing journeys/shots).
-- CF session_018eWcZ7HnMnwoTYKRDpXcbw → done cd8af35 (aligned, handle default) → lead merging.
+- CF MERGED, archived.
 - FK session_018eWcZ77bRadjaVD9gkSQ4A → partial 9347f47 (compress keyboard, toolkit Ease, size fade) → review/merge, then leftovers.
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (bench-idle + RAM/CPU fixes; no profiler files).
 - PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session (session recording, 30 s on-demand, perf TASK_CLOCK sampler, wakeups, report skeleton).
