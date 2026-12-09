@@ -158,7 +158,7 @@ def saved_permissions(desktop, stop_all_y, stop_visible):
     # One session and one saved grant. The header stays beside the rail chip.
     saved = 267, stop_all_y + round(94 * 1.15)
     back = 128, stop_all_y
-    revoke = 402, back[1] + round(54 * 1.15)
+    revoke = round((80 + 384 - 18 - 32) * PANEL_SCALE), back[1] + round(54 * 1.15)
 
     def click_at(point):
         x, y = point
@@ -212,7 +212,7 @@ def saved_permissions(desktop, stop_all_y, stop_visible):
 
 
 def stop_from_panel(desktop, cast, *, all_sessions):
-    stop_x = round((80 + 320 - 12 - 28) * PANEL_SCALE)
+    stop_x = round((80 + 384 - 18 - 28) * PANEL_SCALE)  # popover WIDTH 384, PAD 18, Stop centre
 
     # The LIVE chip moves vertically as service indicators change.
 

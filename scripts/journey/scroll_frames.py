@@ -8,6 +8,7 @@ no further frames once settled.
 import time
 
 import captures
+from frame_pixels import Frame
 
 QUIET = 0.8
 
@@ -91,11 +92,42 @@ def check_glide(
     assert max(map(abs, steps)) < travel, (name, "one frame covered the whole travel", positions)
 
 
-def assert_idle(desktop, name):
-    """No frame arrives once the glide settled: an idle surface asks for nothing."""
+def assert_idle(desktop, name, *, ignore=None):
+    """No frame arrives once the glide settled: an idle surface asks for nothing.
+
+    `ignore` is a pixel rect (x, y, width, height) of something that legitimately keeps
+    animating, such as a focused field's blinking caret: later frames may differ from the
+    settled one inside it, and nowhere else.
+    """
     before = newest_frame(desktop)
     time.sleep(QUIET)
-    assert newest_frame(desktop) == before, (name, "frames after the scroll settled")
+    after = newest_frame(desktop)
+
+    if after == before or ignore is None:
+        assert after == before, (name, "frames after the scroll settled")
+        return
+
+    def masked(path):
+        frame = Frame.parse(path.read_bytes())
+        x, y, width, height = ignore
+        rows = []
+
+        for row in range(frame.height):
+            data = bytearray(frame.row(row))
+
+            if y <= row < y + height:
+                data[3 * x : 3 * (x + width)] = bytes(3 * width)
+
+            rows.append(bytes(data))
+
+        return rows
+
+    reference = masked(before)
+    later = sorted(path for path in desktop.frames.glob("*.ppm") if path > before)
+    assert all(masked(path) == reference for path in later), (
+        name,
+        "frames after the scroll settled",
+    )
 
 
 def shot(desktop, name):
