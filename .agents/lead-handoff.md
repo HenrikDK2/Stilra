@@ -47,6 +47,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 22:02 TK A/B: briefs FG/C6/H3 pushed 81d9be3 (.agents/ab/); TK probes real compact threshold for WINDOW=N, lead settings.local N may change on TK's word. Watchdog trig_01USdL599sEHX5GZCJdjA2TR 22:22Z.
 - 22:03 TK probe: threshold = 0.8*(N-20000); lead settings.local WINDOW=270000 (trigger ~200K), pending TK 2nd probe.
 - 22:05 OWNER: compact window 300K globally -> .claude/settings.json env (committed); settings.local removed. W1 A/B moot (TK: only T1/X1 remain).
+- 22:07 b066bc0 lead.md budget fix after a800214 (lint was red on push; chain with pipefail from now). TK told: W1 moot, A/B only T1+X1.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
