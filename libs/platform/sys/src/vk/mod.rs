@@ -7,6 +7,7 @@ mod blur_passes;
 mod canvas;
 mod command;
 mod commit_copy;
+mod commit_pool;
 mod commit_stats;
 mod dmabuf_frame;
 pub use dmabuf_frame::{DmabufDraw, WriteFence};

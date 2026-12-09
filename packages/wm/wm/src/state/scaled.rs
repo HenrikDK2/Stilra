@@ -1,6 +1,7 @@
 //! Commit-time placement of buffers that do not match physical size.
 
 mod gpu;
+mod texture;
 
 use super::{PixelStorage, Rect, State};
 use crate::handlers::{single_pixel_buffer::SolidPixel, viewporter::Swapped};
@@ -35,6 +36,7 @@ impl State {
     /// and puts the buffer-size image back where importers expect it.
     /// Returns false when the commit raised a protocol error.
     pub(super) fn begin_scaled_import(&mut self, index: usize) -> bool {
+        self.materialize_native(index, true);
         let mut buffer = self.pending_buffer_size(index);
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
@@ -263,6 +265,7 @@ impl State {
             return;
         }
 
+        self.materialize_native(index, false);
         let first_buffer = self.first_buffer.as_ref().map(|(id, _)| *id);
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;

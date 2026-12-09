@@ -108,9 +108,10 @@ impl Surface {
     }
 
     pub(super) fn can_sample_native(&self, placement: Placement) -> bool {
+        // Firefox and GTK set the default sRGB description: that is no description.
         !self.ten_bit
             && self.hdr.is_none()
-            && self.color.is_none()
+            && *self.current_color() == stilra_color::ColorDescription::default()
             && self.dma.current.is_none()
             && placement.transform.is_normal()
             && placement.crop == (0, 0, self.image_w, self.image_h)
@@ -153,9 +154,11 @@ impl Surface {
     }
 
     pub(crate) fn physical_pixels(&self) -> &PixelStorage {
+        // A textured-only surface has no pixels until `State::materialize_pixels`.
         if let Some(cache) = &self.scaling.gpu_pixels
             && let Some(native) = &self.scaling.other
             && self.pixels.is_empty()
+            && !self.lazy
         {
             return cache.get_or_init(|| {
                 let source = Source {

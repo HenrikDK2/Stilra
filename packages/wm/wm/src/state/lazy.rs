@@ -9,6 +9,8 @@ use wayland_server::Resource;
 
 /// `Surface::diff_score` at or below which the row diff stays off for the surface.
 pub(crate) const DIFF_OFF: i8 = -3;
+/// Score after a failed diff: it counts up once per commit and retries above `DIFF_OFF`.
+pub(crate) const DIFF_RETRY: i8 = -64;
 
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
@@ -29,7 +31,7 @@ pub(crate) mod gate {
     pub const HDR: u32 = 1 << 11;
     pub const HELD: u32 = 1 << 12;
     pub const DMABUF: u32 = 1 << 13;
-    pub const NATIVE_SCALED: u32 = 1 << 14;
+    // 1 << 14 was NATIVE_SCALED: native-scaled images now take commits (`RESAMPLE`).
     pub const EFFECTS: u32 = 1 << 15;
     pub const CAPTURE_BLOCKS: u32 = 1 << 17;
     pub const TEXTURE: u32 = 1 << 18;
@@ -91,17 +93,13 @@ impl State {
             (surface.ten_bit, gate::TEN_BIT),
             (surface.pixels_lost, gate::PIXELS_LOST),
             (surface.captured, gate::CAPTURED),
-            // Crop-only commits of a placed image resample its CPU pixels again.
-            (
-                surface.scaling.resample || surface.scaling.placement.is_some(),
-                gate::RESAMPLE,
-            ),
+            // CPU resampling reads the buffer-size pixels; native sampling reads the texture.
+            (surface.cpu_resampled(), gate::RESAMPLE),
             (surface.solid_pixel.is_some(), gate::SOLID),
             (color, gate::COLOR),
             (surface.hdr.is_some(), gate::HDR),
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
-            (surface.native_scaled_image().is_some(), gate::NATIVE_SCALED),
             // Background layers (wallpaper) keep their pixels until the WB wallpaper fix merges.
             (self.effects_enabled && surface.stack < 0, gate::EFFECTS),
             (surface.diff_score > 0, gate::DIFF),
@@ -122,15 +120,13 @@ impl State {
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
             let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
+            let held = surface.native_pixels_held() || (bytes > 0 && surface.pixels.len() == bytes);
 
-            if !surface.lazy
-                && bytes > 0
-                && surface.pixels.len() == bytes
-                && self.texture_only_ok(surface, gpu)
-            {
+            if !surface.lazy && held && self.texture_only_ok(surface, gpu) {
                 let surface = &mut self.surfaces[index];
                 surface.pixels = PixelStorage::default();
                 surface.solid_rows.iter_mut().for_each(|row| *row = None);
+                surface.drop_native_pixels();
                 surface.lazy = true;
             }
         }
@@ -154,24 +150,13 @@ impl State {
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
         let mut copy = surface.commit_copy_span(bounds, 0);
 
+        // No row diff: it would need the previous pixels, which only the texture holds.
         let mut damages: Vec<Rect> = surface
             .damage
             .iter()
             .map(|damage| damage.clip(bounds))
             .filter(|damage| damage.w != 0 && damage.h != 0)
             .collect();
-
-        // Mostly-damaged commits may be mostly unchanged: keep pixels so the next one diffs.
-        let covered_px: i64 = damages
-            .iter()
-            .map(|d| i64::from(d.w) * i64::from(d.h))
-            .sum();
-
-        if surface.diff_score > DIFF_OFF
-            && covered_px * 2 >= i64::from(bounds.w) * i64::from(bounds.h)
-        {
-            surface.diff_score = 1;
-        }
 
         // Past the limit, one copy of the bounding area from this buffer replaces
         // every waiting commit: the buffer holds the newest pixels everywhere, and
@@ -194,10 +179,15 @@ impl State {
 
             let row = damage.w as usize * 4;
             let source = buffer.offset + damage.y as usize * buffer.stride + damage.x as usize * 4;
+            // Packed rows are read from the pool file (`preadv2`), so the client's
+            // pages are never faulted into the compositor.
+            let rows = rows
+                .chunks_exact_mut(row)
+                .map(|row| [row, Default::default(), Default::default()]);
 
             if !buffer
                 .map
-                .copy_rows(source, buffer.stride, rows, row, row, damage.h as usize)
+                .scatter_rows(&*buffer.file, source, buffer.stride, row, rows)
             {
                 return false;
             }
@@ -222,7 +212,13 @@ impl State {
 
         let surface = &self.surfaces[index];
         let id = surface.id;
-        let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
+        // A native-scaled texture holds the buffer-size image.
+        let (width, height) = surface
+            .native_scaled_image()
+            .map_or((surface.image_w, surface.image_h), |image| {
+                (image.width, image.height)
+            });
+        let bytes = width.max(0) as usize * height.max(0) as usize * 4;
         let mut pixels = PixelStorage::new(bytes);
 
         if let Err(error) = gpu.read_pixels(id, &mut pixels) {
@@ -230,12 +226,12 @@ impl State {
         }
 
         // The pixels now hold those commits; the frame uploads them by damage.
-        gpu.discard_commits(id);
+        gpu.release_commits(id);
 
         let surface = &mut self.surfaces[index];
         surface.lazy = false;
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
-        surface.pixels = pixels;
+        surface.restore_pixels(pixels);
     }
 
     /// Leaves the textured-only state before `buffer` is copied the ordinary way.
@@ -263,10 +259,12 @@ impl State {
         let id = self.surfaces[index].id;
 
         if let Some(gpu) = &mut self.gpu {
-            gpu.discard_commits(id);
+            gpu.release_commits(id);
         }
 
-        self.surfaces[index].lazy = false;
+        let surface = &mut self.surfaces[index];
+        surface.lazy = false;
+        surface.forget_native_texture();
     }
 
     /// A commit that is not an shm buffer reads the pixels first, or just forgets
@@ -325,6 +323,7 @@ impl State {
                 surface.lazy = false;
                 surface.pixels_lost = true;
                 surface.pixels = PixelStorage::new(bytes);
+                surface.forget_native_texture();
             }
         }
     }

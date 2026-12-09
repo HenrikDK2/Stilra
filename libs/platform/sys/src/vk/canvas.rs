@@ -3,7 +3,7 @@ use super::pipelines::{
     FILL_PIPELINE, QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS, VK_SHADER_STAGE_FRAGMENT_BIT,
 };
 
-use super::commit_copy::CommitCopies;
+use super::commit_pool::CommitCopies;
 use super::dmabuf_frame::DmabufFrame;
 use super::effect_pool::EffectImages;
 use super::host_pixels::HostPixels;

@@ -8,16 +8,30 @@ use wm_core::layout::Rect;
 impl Renderer {
     /// Whether a commit to `surface` can go straight to its texture: the texture
     /// shows everything committed before, or the surface is already textured-only.
+    /// A native-scaled image keeps a buffer-size texture sampled with linear filtering;
+    /// while a placed buffer imports, the surface's image is that buffer-size one.
     pub(crate) fn takes_commits(&self, surface: &Surface) -> bool {
-        let (width, height) = (surface.image_w.max(0) as u32, surface.image_h.max(0) as u32);
+        let (width, height, linear) = surface.native_scaled_image().map_or(
+            (surface.image_w, surface.image_h, surface.scaling.resample),
+            |image| (image.width, image.height, true),
+        );
         let uploaded = self
             .damage
             .get(&surface.id)
             .is_none_or(|(_, damage)| damage.is_empty());
 
-        self.canvas
-            .texture_matches(surface.id, width, height, surface.alpha)
-            && (surface.lazy || uploaded)
+        self.canvas.texture_matches(
+            surface.id,
+            width.max(0) as u32,
+            height.max(0) as u32,
+            surface.alpha,
+            linear,
+        ) && (surface.lazy || uploaded)
+    }
+
+    /// The surface keeps CPU pixels again: free the staging kept for its commits.
+    pub(crate) fn release_commits(&mut self, id: u32) {
+        self.canvas.commit_release(id);
     }
 
     /// Packed BGRA rows of `rect` that the next frame uploads to texture `id`.

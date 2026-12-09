@@ -84,7 +84,10 @@ pub(crate) fn import(s: &mut State, index: usize) {
         return;
     }
 
-    if w.hdr.is_none() && !w.ten_bit && w.color.is_none() {
+    // The default sRGB description (Firefox, GTK) is no description: nothing to convert.
+    let default = w.xclient.is_some() || *w.current_color() == ColorDescription::default();
+
+    if w.hdr.is_none() && !w.ten_bit && default {
         return;
     }
 

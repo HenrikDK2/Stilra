@@ -12,122 +12,15 @@ use super::texture::{
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
 
-use super::commit_stats::{CommitStats, Ledger};
+use super::commit_pool::{Pending, bucket};
+use super::commit_stats::CommitStats;
 use super::{Format, Uploads};
-use std::collections::HashMap;
 use std::io::{Error, Result};
 
 const BYTES_PER_PIXEL: usize = 4;
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 const BUFFER_USAGE_TRANSFER_DST: u32 = 0x2;
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
-/// Smallest staging buffer; sizes round up to a power of two up to `LARGE`.
-const GRANULE: usize = 64 * 1024;
-/// Above this, sizes round up to a multiple of it instead of a power of two.
-const LARGE: usize = 1 << 20;
-/// Idle buffers kept for the next commits: at most this many, holding at most
-/// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
-const FREE_BUFFERS: usize = 8;
-const FREE_BYTES: usize = 16 << 20;
-
-/// Capacity of the buffer that serves `size` bytes, so buffers serve damage of
-/// slightly different sizes.
-fn bucket(size: usize) -> usize {
-    if size > LARGE {
-        size.next_multiple_of(LARGE)
-    } else {
-        size.next_power_of_two().max(GRANULE)
-    }
-}
-
-struct Pending {
-    area: Area,
-    staging: Staging,
-}
-
-/// Staging buffers holding commits the next frame has not uploaded yet.
-#[derive(Default)]
-pub(super) struct CommitCopies {
-    pending: HashMap<u32, Vec<Pending>>,
-    pub(super) stats: Ledger,
-    /// Recorded into the frame in flight.
-    inflight: Vec<Staging>,
-    free: Vec<Staging>,
-}
-
-impl CommitCopies {
-    /// Keeps `staging` for reuse; the oldest idle buffers go first over budget.
-    fn recycle(&mut self, staging: Staging) {
-        self.free.push(staging);
-
-        let mut bytes: usize = self.free.iter().map(Staging::len).sum();
-        let mut excess = self.free.len().saturating_sub(FREE_BUFFERS);
-
-        while excess > 0 || bytes > FREE_BYTES {
-            let Some(oldest) = (!self.free.is_empty()).then(|| self.free.remove(0)) else {
-                break;
-            };
-
-            bytes -= oldest.len();
-            excess = excess.saturating_sub(1);
-        }
-    }
-
-    /// Idle buffer that fits `size` with the least waste.
-    fn take_free(&mut self, size: usize) -> Option<Staging> {
-        let index = self
-            .free
-            .iter()
-            .enumerate()
-            .filter(|(_, staging)| staging.len() >= size)
-            .min_by_key(|(_, staging)| staging.len())
-            .map(|(index, _)| index)?;
-
-        Some(self.free.remove(index))
-    }
-
-    /// Drops the commits of textures `keep` rejects.
-    pub(super) fn retain(&mut self, keep: impl Fn(u32) -> bool) {
-        let gone: Vec<u32> = self
-            .pending
-            .keys()
-            .copied()
-            .filter(|id| !keep(*id))
-            .collect();
-
-        for id in gone {
-            for pending in self.pending.remove(&id).unwrap_or_default() {
-                self.recycle(pending.staging);
-            }
-        }
-    }
-
-    /// Buffers no commit is waiting on.
-    pub(super) fn holds_idle(&self) -> bool {
-        !self.free.is_empty() || !self.inflight.is_empty()
-    }
-
-    /// Frees idle buffers once no frame is using them.
-    pub(super) fn trim(&mut self) {
-        self.free.clear();
-    }
-
-    /// The frame that recorded the in-flight copies completed.
-    pub(super) fn complete(&mut self) {
-        for staging in std::mem::take(&mut self.inflight) {
-            self.recycle(staging);
-        }
-    }
-
-    pub(super) fn bytes(&self) -> usize {
-        let pending = self.pending.values().flatten().map(|p| p.staging.len());
-
-        pending
-            .chain(self.inflight.iter().map(Staging::len))
-            .chain(self.free.iter().map(Staging::len))
-            .sum()
-    }
-}
 
 fn covers(outer: Area, inner: Area) -> bool {
     outer.x <= inner.x
@@ -137,12 +30,20 @@ fn covers(outer: Area, inner: Area) -> bool {
 }
 
 impl Canvas {
-    /// Whether `id` has a plain surface texture of this size, ready for commit copies.
-    pub fn texture_matches(&self, id: u32, width: u32, height: u32, alpha: bool) -> bool {
+    /// Whether `id` has a surface texture of this size and filter, ready for commit
+    /// copies. `linear` textures are buffer-size images sampled at another size.
+    pub fn texture_matches(
+        &self,
+        id: u32,
+        width: u32,
+        height: u32,
+        alpha: bool,
+        linear: bool,
+    ) -> bool {
         self.textures.get(&id).is_some_and(|texture| {
             texture.dimensions == (width, height, alpha)
                 && texture.format == Format::AR24.raw()
-                && !texture.linear
+                && texture.linear == linear
                 && !self.created.contains(&id)
         })
     }
@@ -183,10 +84,10 @@ impl Canvas {
             .collect::<Vec<_>>();
 
         for old in dropped {
-            commits.recycle(old.staging);
+            commits.recycle_for(id, old.staging);
         }
 
-        let free = commits.take_free(size);
+        let free = commits.take(id, size);
         commits.stats.reserved(id, size, free.is_some());
 
         let staging = match free {
@@ -217,15 +118,22 @@ impl Canvas {
         self.commits.stats.take(id)
     }
 
-    /// Forgets commits that texture `id` will never upload.
+    /// Forgets commits that texture `id` will never upload; their buffers stay
+    /// pooled for its next commits.
     pub fn commit_discard(&mut self, id: u32) {
         self.commits.stats.take(id);
 
         if let Some(list) = self.commits.pending.remove(&id) {
             for pending in list {
-                self.commits.recycle(pending.staging);
+                self.commits.recycle_for(id, pending.staging);
             }
         }
+    }
+
+    /// Also frees the staging buffer texture `id` keeps for its next commits.
+    pub fn commit_release(&mut self, id: u32) {
+        self.commit_discard(id);
+        self.commits.release(id);
     }
 
     /// Reads texture `id` as packed BGRA rows into `out`, then overlays the commits
@@ -376,7 +284,7 @@ impl Uploads<'_> {
                     &copy,
                 )
             };
-            canvas.commits.inflight.push(pending.staging);
+            canvas.commits.inflight.push((id, pending.staging));
         }
 
         Ok(any)

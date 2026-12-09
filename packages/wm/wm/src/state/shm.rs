@@ -1,4 +1,4 @@
-use super::lazy::DIFF_OFF;
+use super::lazy::{DIFF_OFF, DIFF_RETRY};
 use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
@@ -148,6 +148,11 @@ impl State {
         let mut copy = surface.commit_copy_span(bounds, 0);
         let mut copied_px = 0;
 
+        // A surface whose diff failed tries again later: its content can change character.
+        if surface.diff_score <= DIFF_OFF {
+            surface.diff_score += 1;
+        }
+
         // Damage rects that diffed to fewer changed rows replace the client's claim.
         let mut narrowed: Option<Vec<Rect>> = None;
         let mut diffed = false;
@@ -226,14 +231,14 @@ impl State {
             }
 
             // At least half the diffed pixels unchanged pays for the pass; an unproven
-            // surface that fails it stays off, a proven one decays.
+            // surface that fails it backs off for `DIFF_RETRY` commits, a proven one decays.
             let score = surface.diff_score;
             surface.diff_score = if kept * 2 <= diffed_area {
                 (score + 1).min(4)
             } else if score > 1 {
                 score - 1
             } else {
-                DIFF_OFF
+                DIFF_RETRY
             };
         }
 

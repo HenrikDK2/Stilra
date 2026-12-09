@@ -11,6 +11,7 @@ from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from pointer_feedback import assert_cursor
 from profile_wrap import verify as verify_profile_wrap
+from scaled_shm import scaled_shm
 from input_devices import Pad
 from session_io import recorded_frames
 from visuals import (
@@ -181,6 +182,7 @@ def windows(desktop):
 
     desktop.step("keep a bufferless subsurface frame-callback loop cycling")
     verify_callback_loop(desktop.env, 4 * TIMEOUT_SCALE)
+    scaled_shm(desktop)
 
     def settings(config):
         config = focus_outline(config)
