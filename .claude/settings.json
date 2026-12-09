@@ -73,6 +73,17 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/lead-merge-check.py\""
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
