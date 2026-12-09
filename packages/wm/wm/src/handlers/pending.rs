@@ -62,11 +62,7 @@ fn bound_surface<I: Resource>(object: &I) -> Option<WlSurface> {
                 .map(|data| data.0.clone())
         })
         .or_else(|| toplevel_surface(object))
-        .or_else(|| {
-            object
-                .data::<XdgToplevel>()
-                .and_then(|toplevel| toplevel_surface(toplevel))
-        })
+        .or_else(|| object.data::<XdgToplevel>().and_then(toplevel_surface))
 }
 
 #[cfg(test)]

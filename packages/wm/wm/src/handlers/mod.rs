@@ -33,7 +33,10 @@ macro_rules! requests {
         |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block
     ) => {
         stilra_wlserver::requests!(
-            crate::state::State, $interface, $data, |$state, $object, $request, $user_data, $init| {
+            crate::state::State,
+            $interface,
+            $data,
+            |$state, $object, $request, $user_data, $init| {
                 crate::handlers::pending::note($state, $object, $request.opcode());
                 $body
             }

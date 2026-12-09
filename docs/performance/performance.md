@@ -8,6 +8,7 @@
 - Own authoritative state once; update derived state incrementally when inputs change.
 - Schedule from presentation feedback; park between events/deadlines and disarm completed timers. No idle redraws or wakeups without pending work.
 - Keep input/render paths nonblocking. Bound queued/running work and payload bytes; handle overload without blocking input. Cancel obsolete work safely; check input generations before applying results. Preserve event order, protocol semantics and client progress.
+- Give requests that stage nothing a fast path decided from an explicit "state staged" mark set by every staging request; prove mark completeness by a test over all handlers and compare fast and full paths in test runs.
 
 ### Rendering
 
