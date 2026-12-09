@@ -111,7 +111,11 @@ pub fn save<'grant>(
 
 /// Replaces `path` with `text` through a temporary file and rename, mode 0600.
 pub(crate) fn write_atomic(path: &Path, text: &str) -> io::Result<()> {
-    AtomicWrite::private(path).write(text.as_bytes())
+    // No fsync: this runs on the portal's single epoll loop, and a stall there
+    // stutters live PipeWire streams. The rename still replaces atomically.
+    AtomicWrite::private(path)
+        .without_sync()
+        .write(text.as_bytes())
 }
 
 pub(crate) fn escape(field: &str) -> String {

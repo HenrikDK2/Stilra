@@ -225,6 +225,18 @@ impl Session {
         Ok(oldest)
     }
 
+    /// Validate `buffer` against `crop` without touching the slots, for a request that
+    /// arrives while a worker copy holds slot indices.
+    pub(crate) fn check(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
+        Target::new(
+            buffer,
+            crop,
+            self.content.fourcc(),
+            self.formats == Formats::SdrAndHdr,
+        )
+        .map(drop)
+    }
+
     pub(crate) fn mark_used(&mut self, index: usize) {
         self.slots[index].used = self.seq;
         self.slots[index].damage.clear();

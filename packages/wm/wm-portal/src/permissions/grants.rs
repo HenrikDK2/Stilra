@@ -163,7 +163,9 @@ impl Grants {
 
         let was_permanent = grant.persist == Persist::Permanent;
 
-        grant.persist = persist;
+        // A restore with a lower persist_mode answers the app lower; it never
+        // downgrades the stored grant, which `save` would then drop.
+        grant.persist = grant.persist.max(persist);
         grant.last_used = now();
 
         if was_permanent || persist == Persist::Permanent {
@@ -285,4 +287,36 @@ pub fn restore_id(restore_data: &Value) -> Option<String> {
     };
 
     valid_id(id).then(|| id.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Grant, Grants, Persist,
+        source::{Options, Selection, Source},
+    };
+
+    #[test]
+    fn restoring_a_permanent_grant_never_lowers_it() {
+        let grant = Grant {
+            app_key: "app".into(),
+            selection: Selection {
+                source: Source::Output {
+                    name: "DP-1".into(),
+                },
+                options: Options::default(),
+            },
+            persist: Persist::Permanent,
+            last_used: 0,
+        };
+
+        let mut grants = Grants {
+            entries: [("id".to_owned(), grant)].into(),
+            path: None,
+            rejected: false,
+        };
+
+        assert!(grants.touch("id", Persist::Session));
+        assert_eq!(grants.entries["id"].persist, Persist::Permanent);
+    }
 }

@@ -88,11 +88,8 @@ impl Source {
             }
             "toplevel" => {
                 let (app_id, title_glob) = rest.split_once(':')?;
+                // The app id holds no `:`, so the first one splits it; a title may.
                 let app_id = name(app_id)?;
-
-                if title_glob.contains(':') {
-                    return None;
-                }
 
                 Self::Toplevel {
                     app_id: app_id.into(),
@@ -323,5 +320,24 @@ impl Selection {
         let options = Options::parse(&self.options.to_string());
 
         source.as_ref() == Some(&self.source) && options.as_ref() == Some(&self.options)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Options, Selection, Source};
+
+    #[test]
+    fn window_title_with_colon_round_trips() {
+        let selection = Selection {
+            source: Source::Toplevel {
+                app_id: "org.example.Editor".into(),
+                title_glob: "notes: draft*".into(),
+                handle: None,
+            },
+            options: Options::default(),
+        };
+
+        assert!(selection.round_trips());
     }
 }

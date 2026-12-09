@@ -284,7 +284,12 @@ pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) 
 
     let start = monotonic_ns();
     let index = copy.index;
-    let ended = session.slots[index].target.end();
+    let Some(slot) = session.slots.get(index) else {
+        fail(session, FailureReason::Unknown);
+        return Err(());
+    };
+
+    let ended = slot.target.end();
 
     if copy.masked && ended.is_ok() && matches!(done.outcome, Outcome::Copied) {
         for rect in copy.damage.rects() {
@@ -308,6 +313,7 @@ pub(super) fn finish(session: &mut Session, done: &Finished, trace: &mut Trace) 
         _ => {
             // The buffer may be truncated; a new frame maps it afresh or refuses it.
             session.slots.remove(index);
+
             fail(session, FailureReason::Unknown);
             return Err(());
         }

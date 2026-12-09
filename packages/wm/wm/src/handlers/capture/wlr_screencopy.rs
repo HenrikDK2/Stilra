@@ -260,8 +260,15 @@ impl Dispatch<ZwlrScreencopyFrameV1, FrameData> for State {
         // Check the buffer now: a mismatch is a protocol error, not a failed frame.
         let crop = pending.crop;
 
-        match session.slot(&buffer, crop) {
-            Ok(_) => {}
+        // A worker copy holds slot indices: leave the slots alone until it lands.
+        let checked = if session.copying.is_some() {
+            session.check(&buffer, crop)
+        } else {
+            session.slot(&buffer, crop).map(drop)
+        };
+
+        match checked {
+            Ok(()) => {}
             Err(Refused::Constraints) => {
                 object.post_error(frame::Error::InvalidBuffer, "buffer does not fit the frame");
                 return;

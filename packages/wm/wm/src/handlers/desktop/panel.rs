@@ -267,6 +267,15 @@ impl Dispatch<WmPanelV1, ()> for State {
         display: &DisplayHandle,
         init: &mut DataInit<'_, State>,
     ) {
+        // The global is bound by any unsandboxed client; only the launched panel may act.
+        let trusted = client
+            .get_data::<crate::capture::policy::Origin>()
+            .is_some_and(|origin| origin.is_panel(state.programs.panel_pid()));
+
+        if !trusted {
+            return;
+        }
+
         match req {
             wm_panel_v1::Request::Preview {
                 toplevel,

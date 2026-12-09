@@ -30,6 +30,9 @@ pub(crate) struct Pending {
     consent: WmShareConsentV1,
     client: Client,
     exe: String,
+    /// What the dialog asked about; only requests for the same source join it.
+    kind: SourceKind,
+    label: String,
     sessions: Vec<u32>,
     lists: Vec<ExtList>,
 }
@@ -50,7 +53,9 @@ pub(crate) struct Subject<'a> {
 }
 
 impl State {
-    /// Hold `held` until the portal answers. One dialog per client: later requests join it.
+    /// Hold `held` until the portal answers. One dialog per client and source:
+    /// only requests for the same source join it; a different source asks
+    /// anew, so one answer never releases it.
     ///
     /// Without a portal that can ask, the request is denied at once.
     pub(crate) fn hold(
@@ -69,11 +74,10 @@ impl State {
             Held::List(list) => self.policy.gate(list.clone()),
         }
 
-        let joined = self
-            .policy
-            .pending
-            .iter_mut()
-            .find(|pending| pending.client.id() == client.id());
+        let joined =
+            self.policy.pending.iter_mut().find(|pending| {
+                pending.client.id() == client.id() && same_source(pending, subject)
+            });
 
         if let Some(pending) = joined {
             pending.add(held);
@@ -90,6 +94,8 @@ impl State {
             consent,
             client: client.clone(),
             exe,
+            kind: subject.kind,
+            label: subject.label.to_owned(),
             sessions: Vec::new(),
             lists: Vec::new(),
         };
@@ -253,6 +259,15 @@ impl State {
     }
 }
 
+/// Whether the pending dialog asks about the source `subject` names.
+fn same_source(pending: &Pending, subject: &Subject<'_>) -> bool {
+    source_matches((pending.kind, &pending.label), subject)
+}
+
+fn source_matches(asked: (SourceKind, &str), subject: &Subject<'_>) -> bool {
+    asked.0 == subject.kind && asked.1 == subject.label
+}
+
 fn origin_exe(client: &Client) -> String {
     client
         .get_data::<Origin>()
@@ -297,5 +312,35 @@ impl Dispatch<WmShareConsentV1, ()> for State {
         _: &(),
     ) {
         state.finish_consent(object, Answer::Deny, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SourceKind, Subject, source_matches};
+
+    #[test]
+    fn a_different_source_never_joins_a_pending_dialog() {
+        let window = Subject {
+            kind: SourceKind::Toplevel,
+            label: "Notes",
+        };
+
+        let everything = Subject {
+            kind: SourceKind::Toplevel,
+            label: "",
+        };
+
+        let screen = Subject {
+            kind: SourceKind::Output,
+            label: "Notes",
+        };
+
+        assert!(source_matches((SourceKind::Toplevel, "Notes"), &window));
+        assert!(!source_matches(
+            (SourceKind::Toplevel, "Notes"),
+            &everything
+        ));
+        assert!(!source_matches((SourceKind::Toplevel, "Notes"), &screen));
     }
 }

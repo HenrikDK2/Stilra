@@ -23,8 +23,8 @@ use crate::{
 };
 
 use bind::Pending;
-pub use manage::MANAGE;
 use manage::{Edit, Management};
+pub use manage::{MANAGE, edits_without_dialog};
 use std::{collections::BTreeMap, io};
 use stilra_dbus::{Interface, Message, Type, Value};
 use store::Store;

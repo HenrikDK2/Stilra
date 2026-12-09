@@ -53,7 +53,10 @@ impl State {
             self.flush_streams(pointer.as_ref());
         }
 
+        // PQ copies take no sprite or mask: excluded content turns them off per frame,
+        // whatever was offered when the session started.
         let hdr_ready = composed
+            && self.capture.exclude.is_empty()
             && self.capture.sessions.iter().any(Session::wants_hdr)
             && self.fill_hdr_bytes();
 

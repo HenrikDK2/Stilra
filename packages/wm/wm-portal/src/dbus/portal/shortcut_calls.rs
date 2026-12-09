@@ -1,6 +1,9 @@
 //! Portal glue for [`GlobalShortcuts`]: calls, frontend changes and wm events.
 use super::Portal;
-use crate::shortcuts::{Env, GlobalShortcuts};
+use crate::{
+    frontend::ACCESS_DENIED,
+    shortcuts::{self, Env, GlobalShortcuts},
+};
 
 use std::io;
 use stilra_dbus::Message;
@@ -19,6 +22,20 @@ impl Portal {
 
     pub(super) fn shortcuts_call(&mut self, call: &Message) -> io::Result<()> {
         self.with_shortcuts(|shortcuts, env| shortcuts.call(call, env))
+    }
+
+    /// Listing and the editor dialog are for any peer of the user's bus; the
+    /// methods that persist or drop triggers without a dialog are the frontend's.
+    pub(super) fn manage_call(&mut self, call: &Message) -> io::Result<()> {
+        if shortcuts::edits_without_dialog(call.member.as_deref())
+            && !self.frontend.allows(call.sender.as_deref())
+        {
+            let denied = call.error(ACCESS_DENIED, "caller is not the portal frontend");
+
+            return self.bus.send(denied);
+        }
+
+        self.shortcuts_call(call)
     }
 
     pub(super) fn shortcuts_close_all(&mut self) -> io::Result<()> {

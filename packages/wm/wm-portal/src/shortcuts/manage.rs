@@ -23,6 +23,11 @@ pub const MANAGE: &str = "org.stilra.PortalShortcuts";
 
 const INVALID_ARGS: &str = "org.freedesktop.DBus.Error.InvalidArgs";
 
+/// Manage methods that change remembered triggers with no approval dialog.
+pub fn edits_without_dialog(member: Option<&str>) -> bool {
+    matches!(member, Some("SetTrigger" | "Revoke"))
+}
+
 /// A new trigger wm has not judged yet.
 pub(super) struct Edit {
     pub(super) session: String,
@@ -249,5 +254,19 @@ impl GlobalShortcuts {
             "ShortcutsChanged",
             body,
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::edits_without_dialog;
+
+    #[test]
+    fn only_dialog_free_edits_need_the_frontend() {
+        assert!(edits_without_dialog(Some("SetTrigger")));
+        assert!(edits_without_dialog(Some("Revoke")));
+        assert!(!edits_without_dialog(Some("List")));
+        assert!(!edits_without_dialog(Some("Manage")));
+        assert!(!edits_without_dialog(None));
     }
 }

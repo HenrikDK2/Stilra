@@ -85,15 +85,26 @@ impl Consent {
         self.confirm = self.confirm.accept_enabled(true);
     }
 
-    /// Name shown for the client: its app id, else the executable name.
+    /// Name shown for the client: its verified executable name. The app id is
+    /// client-chosen and only a fallback when the executable is unknown.
     pub fn name(&self) -> &str {
-        let source = if self.app_id.is_empty() {
-            &self.exe
-        } else {
-            &self.app_id
-        };
+        fn base(path: &str) -> &str {
+            path.trim_end_matches('/').rsplit('/').next().unwrap_or("")
+        }
 
-        source.rsplit('/').next().unwrap_or(source)
+        [base(&self.exe), self.app_id.as_str()]
+            .into_iter()
+            .find(|name| !name.is_empty())
+            .unwrap_or("An application")
+    }
+
+    /// The executable path, then the client-chosen app id marked unverified.
+    pub fn identity(&self) -> String {
+        match (self.exe.is_empty(), self.app_id.is_empty()) {
+            (_, true) => self.exe.clone(),
+            (true, false) => format!("app id {} (unverified)", self.app_id),
+            (false, false) => format!("{} · app id {} (unverified)", self.exe, self.app_id),
+        }
     }
 
     pub fn key(&mut self, key: &Key) -> (Reply, Option<Decision>) {
@@ -177,7 +188,7 @@ impl Consent {
 
         let detail = format!(
             "{} · It captures the screen itself, without the share dialog.",
-            self.exe
+            self.identity()
         );
         let detail = painter.text.ellipsize(&detail, SMALL, dialog.width - 48);
 
@@ -225,5 +236,32 @@ impl Consent {
             .map(|choice| self.feedback.amount(Button::Confirm(choice), now));
         self.confirm
             .paint_feedback(&mut painter.brush(), areas.footer, ["Deny", "Allow"], tint);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Consent;
+
+    fn consent(exe: &str, app_id: &str) -> Consent {
+        Consent::new(exe.into(), app_id.into(), "Screen", String::new())
+    }
+
+    #[test]
+    fn title_names_the_executable_not_the_claimed_app_id() {
+        let consent = consent("/tmp/evil", "org.mozilla.firefox");
+
+        assert_eq!(consent.name(), "evil");
+        assert_eq!(
+            consent.identity(),
+            "/tmp/evil · app id org.mozilla.firefox (unverified)"
+        );
+    }
+
+    #[test]
+    fn trailing_slash_or_unknown_exe_still_names_something() {
+        assert_eq!(consent("/opt/app/", "").name(), "app");
+        assert_eq!(consent("", "org.example.App").name(), "org.example.App");
+        assert_eq!(consent("", "").name(), "An application");
     }
 }

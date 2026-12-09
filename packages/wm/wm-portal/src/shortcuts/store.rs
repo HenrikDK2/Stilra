@@ -12,6 +12,10 @@ use std::{fs, io, path::PathBuf};
 
 const HEADER: &str = "wm-share-shortcuts 1";
 
+/// Bounds on what any bus peer can make the file hold.
+const MAX_FIELD: usize = 256;
+const MAX_ENTRIES: usize = 1024;
+
 /// One remembered trigger.
 #[derive(Debug, PartialEq, Eq)]
 struct Entry {
@@ -95,7 +99,16 @@ impl Store {
 
     /// Remembers `trigger`; writes the file only when something changed.
     pub fn remember(&mut self, app_id: &str, shortcut_id: &str, trigger: &str) {
-        if app_id.is_empty() || self.trigger(app_id, shortcut_id) == Some(trigger) {
+        let oversized = [app_id, shortcut_id, trigger]
+            .iter()
+            .any(|field| field.len() > MAX_FIELD);
+        let new = self.trigger(app_id, shortcut_id).is_none();
+
+        if app_id.is_empty()
+            || oversized
+            || (new && self.entries.len() >= MAX_ENTRIES)
+            || self.trigger(app_id, shortcut_id) == Some(trigger)
+        {
             return;
         }
 
@@ -156,4 +169,26 @@ fn parse_line(line: &str) -> Option<Entry> {
         shortcut_id,
         trigger,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_ENTRIES, MAX_FIELD, Store};
+
+    #[test]
+    fn remembered_triggers_are_bounded() {
+        let mut store = Store::empty(None, false);
+
+        store.remember("app", &"x".repeat(MAX_FIELD + 1), "Ctrl+J");
+        assert_eq!(store.entries().count(), 0);
+
+        for index in 0..MAX_ENTRIES + 5 {
+            store.remember("app", &index.to_string(), "Ctrl+J");
+        }
+
+        assert_eq!(store.entries().count(), MAX_ENTRIES);
+
+        store.remember("app", "0", "Ctrl+K");
+        assert_eq!(store.trigger("app", "0"), Some("Ctrl+K"));
+    }
 }
