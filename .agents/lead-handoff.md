@@ -44,7 +44,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - PF9 session_018eWcZATMQd4WxFAz5RWLG8 → claude/perf-pf9-profiler-dispatch-motion: scope cut to per-dispatch CPU/no-work only.
 - PF10 session_018eWcZ6zoex2HcEyfcPAsGP → claude/perf-pf10-motion-counters. PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback. PF12 session_018eWcZ6cRFXiPJsLySoxEs8 → claude/perf-pf12-component-heap. PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost (≤0.05% + on/off table).
 - Queued after PF8 (profile.rs key paths): `stilra profile trim`; env-off key journey + stilra-notify start/saved.
-- WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only safe under blur; drop sw canvas/backdrops on Vulkan).
+- WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan: cc576d8 reviewed ok (4 pixel readers fixed); merging origin/main to replace hotfix bd45a42. Then queue separate worker: drop sw canvas/blur backdrops on Vulkan + RSS before/after.
 
 ## Merged 05:00-06:15 (gates by lead)
 - 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates ok.
