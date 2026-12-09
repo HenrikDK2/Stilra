@@ -19,6 +19,7 @@ from flow_session import session
 import idle_probe
 import idle_profile
 import idle_scenarios
+import idle_syscalls
 
 SIZE = "5120x1440"
 REFRESH = "120"
@@ -49,9 +50,14 @@ def presents(trace_text, start, end):
     return count
 
 
-def measure(name, mode, seconds, *, profiled=False):
+def measure(name, mode, seconds, *, profiled=False, strace=False):
     env = {"WM_VK_RENDER_NODE": "0", "STILRA_PROFILE": None, "WM_PROFILE": None}
     directory = PROFILES / f"{name}-{mode}"
+
+    if name == "callback-loop":
+        # A real session arms the stall watchdog (two `setitimer` per loop turn, E4); the
+        # headless wm only does with this variable, so the syscall gate sees the real cost.
+        env["WM_TEST_STALL_WATCHDOG"] = "1"
 
     if profiled:
         shutil.rmtree(directory, ignore_errors=True)
@@ -62,10 +68,13 @@ def measure(name, mode, seconds, *, profiled=False):
         load = idle_scenarios.start(name, current)
         time.sleep(SETTLE_SECONDS)
         pid = current.wm.pid
+        summary = idle_syscalls.scratch(current.path)
+        tracer = idle_syscalls.start(pid, summary) if strace else None
         before = idle_probe.counters(pid)
         load.run(seconds)
         after = idle_probe.counters(pid)
         memory = idle_probe.classes(pid)
+        calls = idle_syscalls.stop(tracer, summary) if strace else {}
         report_error = finish(current)
         trace = (current.path / "trace").read_text()
         capture = current.capture.directory if current.capture else None
@@ -85,6 +94,9 @@ def measure(name, mode, seconds, *, profiled=False):
         cpu_per_cycle_us=1e4 * row["cpu"] / (cycles / row["seconds"]) if cycles else None,
         load=dict(load.counts),
     )
+
+    if strace:
+        row["syscalls_per_cycle"], row["syscalls_top"] = idle_syscalls.per_cycle(calls, cycles)
 
     if capture is not None:
         row["profile"] = idle_profile.evidence(capture, before["at"], after["at"])

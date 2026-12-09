@@ -97,12 +97,12 @@ class Trace:
             at += step
             i += 1
 
-    def memory(self, source, surface, value):
+    def memory(self, source, surface, value, at=0):
         self.events.append(
             {
                 "name": f"memory:{source}",
                 "ph": "C",
-                "ts": T0 / 1000,
+                "ts": (T0 + at) / 1000,
                 "pid": PID,
                 "tid": 0,
                 "args": {"id": surface, "value": value, "width": 5120, "height": 1440},

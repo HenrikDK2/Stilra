@@ -251,7 +251,7 @@ bench-ram-snapshot dir:
 # owner-desktop scenarios at scale 1.15 on the fake-clock KMS path; fails above thresholds and idle_limits.json.
 [positional-arguments]
 bench-idle *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p stilra-notifications-daemon --bins --example flow-client
     @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench ./scripts/bench/bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Compare installed desktop processes in private sessions.

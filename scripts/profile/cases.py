@@ -1,6 +1,6 @@
 """Defect cases for the diagnosis corpus: builder plus the diagnosis it must produce."""
 
-from corpus import MS, T0, Trace
+from corpus import MS, PID, T0, Trace
 
 
 def firefox_shm_focus_switch():
@@ -80,6 +80,21 @@ def memory_growth():
     t = Trace(20)
     t.frames_at(30)
     t.grow("firefox", 2000, 200, 420)
+
+    return t
+
+
+def memory_growth_profiler():
+    # The wm's PSS rises 40 MiB, all of it profiler ring pages: recording cost, not a leak.
+    t = Trace(20)
+    t.frames_at(30)
+    t.grow("wm", PID, 100, 140)
+
+    for sample in t.samples:
+        sample["processes"][0]["utime"] = 0
+
+    t.memory("Profiler rings resident", 0, 0)
+    t.memory("Profiler rings resident", 0, 40 * 2**20, at=20 * 10**9)
 
     return t
 
@@ -195,6 +210,7 @@ CASES = {
         None,
     ),
     "memory-growth": (memory_growth, "memory-growth", None, None),
+    "memory-growth-profiler": (memory_growth_profiler, None, None, None),
     "process-cpu-split": (process_cpu_split, "process-cpu", None, None),
     "overdraw": (overdraw, "overdraw", "render/gpu/mod.rs::merge_dirty", None),
     "compose-blur": (compose_blur, "compose-cost", "render/gpu/compose.rs::draw_scene", None),

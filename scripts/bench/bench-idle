@@ -7,7 +7,8 @@ Usage: bench-idle BIN_DIR [--only cases|desktop] [--seconds N] [--cases NAME,...
 Cases: renderer vulkan x {sdr,hdr} x {0,5 windows} x {profile on/off} and pointer motion.
 Desktop scenarios (owner capture 20261209T082421, 5120x1440@120, scale 1.15; backends in
 idle_desktop.py): scale2-shm-2hz, scale2-shm-30hz, callback-loop, dmabuf-sampled,
-motion-1000hz, animate (control for banner), banner, desktop; scale2-shm-4mb-30hz (fake clock,
+motion-1000hz, kms-frames (E2 fence gate), animate (control for banner), banner, desktop; also
+workspace-roundtrip, notification (idle_extra.py); scale2-shm-4mb-30hz (fake clock,
 C1b latency A/B) only when named. Each runs `--runs` plain
 windows (gated against idle_limits.json) and one profiled window (wakes by source, copies,
 CPU/GPU frames; never gated). `--write-limits` writes new limits to
@@ -246,10 +247,11 @@ def desktop(args):
     """Owner-desktop scenarios: per-run /proc numbers, one profiled run, limits."""
     import idle_desktop
     import idle_report
+    import idle_extra
     import idle_scenarios
 
     gated = [name for name in idle_scenarios.SCENARIOS if name not in idle_scenarios.OPT_IN]
-    names = option(args, "--scenarios", ",".join(gated)).split(",")
+    names = option(args, "--scenarios", ",".join([*gated, *idle_extra.EXTRA])).split(",")
     modes = option(args, "--modes", "sdr,hdr").split(",")
     runs, window = int(option(args, "--runs", "5")), float(option(args, "--window", "6"))
     # The cargo profile is the BIN_DIR name (`.target/<profile>`); limits are per profile.
@@ -259,6 +261,17 @@ def desktop(args):
     print(idle_report.header(), flush=True)
 
     for name in names:
+        if name in idle_extra.EXTRA:
+            lines, more, bad, found, kept = idle_extra.run(
+                name, runs, window, limits, idle_desktop.PROFILES
+            )
+            print("\n".join(lines), flush=True)
+            evidence += more
+            failures += bad
+            entries.update(found)
+            saved.update(kept)
+            continue
+
         if reason := idle_scenarios.skipped(name):
             print(f"| {name} | skipped: {reason} |", flush=True)
             continue
@@ -272,10 +285,25 @@ def desktop(args):
                     rows.append(idle_desktop.measure(name, mode, window, profiled=index == runs))
 
             plain = rows[:runs]
-            source = idle_report.fill_pixels(plain, rows[-1])
+
+            if name == "callback-loop":
+                with scenario_deadline(int(window) + 120, label=f"bench-idle {label} strace"):
+                    traced = idle_desktop.measure(name, mode, window, strace=True)
+
+                idle_report.fill_syscalls(plain, traced)
+                evidence += idle_report.describe_syscalls(label, plain, traced)
+                rows.append(traced)
+
+            if name == "kms-frames":
+                idle_report.fill_fence(plain, rows[runs])
+
+            if "profile" in rows[runs]:
+                evidence += idle_report.describe_fence(label, rows[runs])
+
+            source = idle_report.fill_pixels(plain, rows[runs])
             print(idle_report.row(label, plain), flush=True)
             evidence.append(f"  {label} pixels PSS source: {source}")
-            evidence += idle_report.describe(label, plain, rows[-1])
+            evidence += idle_report.describe(label, plain, rows[runs])
             failures += idle_report.check(label, plain, limits)
             entries[label] = idle_report.baseline(plain)
             saved[label] = rows

@@ -83,6 +83,10 @@ def evidence(directory, start, end):
         cpu_frames=cpu_frames(events),
         gpu_frames=len(named("submit", "X")),
         readbacks=len(named("surface-readback", "X")),
+        # `fence` spans run on the main thread: a per-frame wait is E2 (C4a removed it).
+        fence_spans=len(named("fence", "X")),
+        fence_spans_per_frame=len(named("fence", "X")) / presented if presented else 0.0,
+        frame_fence_wakes_s=sources.get("gpu frame fence", 0.0),
         directory=str(directory),
         **memory,
     )

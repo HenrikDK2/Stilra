@@ -32,7 +32,7 @@ CONFIG = (
 
 
 # Scenarios whose cost is loop pacing, not composition: run on the fake-clock KMS path.
-PACED = ("callback-loop", "motion-1000hz")
+PACED = ("callback-loop", "motion-1000hz", "kms-frames")
 # Run only when `--scenarios` names them; they have no stored limits.
 OPT_IN = ("scale2-shm-4mb-30hz",)
 
@@ -194,6 +194,7 @@ SCENARIOS = {
     "dmabuf-sampled": dmabuf_sub,
     "motion-1000hz": motion,
     "animate": animate,
+    "kms-frames": animate,
     "banner": banner,
     "desktop": desktop,
 }

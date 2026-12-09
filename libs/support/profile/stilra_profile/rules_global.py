@@ -143,6 +143,23 @@ def duplicate_copy(context, data, episodes):
     return found
 
 
+# Memory the profiler itself holds while recording: ring pages fault in as events arrive, so a
+# process's PSS grows by them. That is recording cost, not a leak; see `profiler-overhead`.
+PROFILER_OWN = "Profiler rings resident"
+
+
+def profiler_own_mib(data, pid):
+    """MiB of profiler ring growth of process `pid` over the capture."""
+    return (
+        sum(
+            row["growth"]
+            for row in data["memory"]["owners"]
+            if row["pid"] == pid and row["source"] == PROFILER_OWN
+        )
+        / MIB
+    )
+
+
 def memory_growth(context, data, episodes):
     found = []
     series = defaultdict(list)
@@ -156,7 +173,9 @@ def memory_growth(context, data, episodes):
 
     for (pid, name), rows in series.items():
         seconds = (rows[-1][0] - rows[0][0]) / 1e9
-        growth = rows[-1][1] - rows[0][1]
+        own = max(0.0, profiler_own_mib(data, pid))
+        total = rows[-1][1] - rows[0][1]
+        growth = total - min(own, max(total, 0.0))
 
         if (
             len(rows) >= 3
@@ -170,8 +189,13 @@ def memory_growth(context, data, episodes):
                     1,
                     0,
                     f"{name} ({pid}) PSS grew {growth:.0f} MiB in {seconds:.0f} s "
-                    f"({rows[0][1]:.0f} to {rows[-1][1]:.0f} MiB)",
-                    {"growth_mib": round(growth, 1), "seconds": round(seconds, 1)},
+                    f"({rows[0][1]:.0f} to {rows[-1][1]:.0f} MiB)"
+                    + (f", not counting {own:.0f} MiB of profiler rings" if own >= 1 else ""),
+                    {
+                        "growth_mib": round(growth, 1),
+                        "profiler_own_mib": round(own, 1),
+                        "seconds": round(seconds, 1),
+                    },
                     {"process": name, "pid": pid},
                     [],
                 )

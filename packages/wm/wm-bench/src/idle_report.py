@@ -20,7 +20,27 @@ SLACK = {
     "turns_per_frame": 0.5,
     "pixels": 2.0,
     "rss": 10.0,
+    # callback-loop: loop turns per client callback cycle; strace-counted syscalls per turn.
+    "turns_per_cycle": 0.1,
+    "syscalls_per_turn": 0.5,
+    # kms-frames (E2/C4a): `gpu frame fence` wakes/s and main-thread `fence` spans per frame.
+    "fence_wakes_s": 0.5,
+    "fence_spans_per_frame": 0.05,
+    # workspace-roundtrip: wm PSS growth after the trip, `pixels` PSS and parked pixels after.
+    "pss_growth": 4.0,
+    "pss_growth_ex_texture": 4.0,
+    "pixels_after": 2.0,
+    "parked_after": 2.0,
 }
+# notification: daemon wakes and commits per second, wm frames and loop turns per second,
+# while the countdown bar runs and while hover pauses it.
+for _window in ("countdown", "paused"):
+    SLACK |= {
+        f"{_window}_daemon_wakes_s": 5.0,
+        f"{_window}_daemon_commits_s": 2.0,
+        f"{_window}_frames_s": 1.0,
+        f"{_window}_wm_turns_s": 5.0,
+    }
 COLUMNS = (
     ("utime %", "utime", 2),
     ("stime %", "stime", 2),
@@ -45,6 +65,47 @@ def fill_pixels(plain, profiled):
         run["vk-host-import"] = profiled["profile"]["vk_host_import"]
 
     return "profiler region table"
+
+
+def fill_syscalls(plain, traced):
+    """Syscalls per turn come from the separate strace pass (strace slows the wm, so it never
+    shares a window with the gated CPU and wakes)."""
+    for run in plain:
+        # strace inflates the turn counter (ptrace stops), so convert via untraced turns/cycle.
+        run["syscalls_per_cycle"] = traced["syscalls_per_cycle"]
+        run["syscalls_per_turn"] = traced["syscalls_per_cycle"] / run["turns_per_cycle"]
+
+
+def fill_fence(plain, profiled):
+    """E2 gate values come from the profiled window's trace (never from /proc)."""
+    for run in plain:
+        run["fence_wakes_s"] = profiled["profile"]["frame_fence_wakes_s"]
+        run["fence_spans_per_frame"] = profiled["profile"]["fence_spans_per_frame"]
+
+
+def describe_fence(label, profiled):
+    profile = profiled["profile"]
+    scanout = (
+        "GPU frames: the gate is live"
+        if profile["gpu_frames"]
+        else "no GPU frames on this path (lavapipe has no scanout targets): the gate is vacuous"
+    )
+
+    return [
+        f"  {label} E2: {profile['fence_spans']} main-thread fence spans"
+        f" ({profile['fence_spans_per_frame']:.2f}/frame), 'gpu frame fence' wakes"
+        f" {profile['frame_fence_wakes_s']:.1f}/s, GPU frames {profile['gpu_frames']}; {scanout}"
+    ]
+
+
+def describe_syscalls(label, plain, traced):
+    top = ", ".join(f"{name} {rate:.2f}" for name, rate in traced["syscalls_top"].items())
+
+    return [
+        f"  {label} syscalls (strace -c -f over {traced['cycles_s']:.0f} cycles/s):"
+        f" {traced['syscalls_per_cycle']:.2f}/cycle = {mean(plain, 'syscalls_per_turn'):.2f}/turn"
+        f" at {mean(plain, 'turns_per_cycle'):.2f} turns/cycle; per cycle: {top}"
+    ]
 
 
 def spread(runs, key):

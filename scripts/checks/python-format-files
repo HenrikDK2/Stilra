@@ -348,10 +348,14 @@ scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
 scripts/bench/owner-idle
 packages/wm/wm-bench/src/idle_desktop.py
+packages/wm/wm-bench/src/idle_notification.py
 packages/wm/wm-bench/src/idle_probe.py
 packages/wm/wm-bench/src/idle_profile.py
+packages/wm/wm-bench/src/idle_extra.py
 packages/wm/wm-bench/src/idle_report.py
+packages/wm/wm-bench/src/idle_roundtrip.py
 packages/wm/wm-bench/src/idle_scenarios.py
+packages/wm/wm-bench/src/idle_syscalls.py
 scripts/hooks/worker-stop-guard.py
 scripts/hooks/lead-stop-guard.py
 scripts/hooks/lead-merge-check.py
