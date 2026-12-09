@@ -48,6 +48,8 @@ impl Damage {
             return;
         }
 
+        stilra_sys::event::note_work();
+
         if r == self.bounds {
             self.clear()
         }

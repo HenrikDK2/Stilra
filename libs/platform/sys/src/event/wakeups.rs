@@ -10,7 +10,8 @@ use std::sync::{
     },
 };
 
-use crate::time::monotonic_ns;
+use super::dispatch_cpu::{self, CpuStats, Stats};
+use crate::{scheduling::thread_cpu_ns, time::monotonic_ns};
 
 const SLOTS: usize = 64;
 const SECONDS: usize = 32;
@@ -39,6 +40,8 @@ struct Slot {
     /// handlers of `2^(n-1)..2^n` µs; bucket 0 is under 1 µs, the last one open-ended).
     busy_ns: AtomicU64,
     handled: [AtomicU64; HANDLER_BUCKETS],
+    /// Thread CPU time per dispatch of this token.
+    cpu: Stats,
 }
 
 impl Slot {
@@ -51,6 +54,7 @@ impl Slot {
             buckets: [const { AtomicU64::new(0) }; SECONDS],
             busy_ns: AtomicU64::new(0),
             handled: [const { AtomicU64::new(0) }; HANDLER_BUCKETS],
+            cpu: Stats::new(),
         }
     }
 
@@ -93,6 +97,8 @@ pub struct WakeupSource {
     /// reports it through [`handler_done`].
     pub busy_ns: u64,
     pub handled: [u64; HANDLER_BUCKETS],
+    /// Thread CPU time per dispatch (count, percentiles, dispatches with no work).
+    pub cpu: CpuStats,
     /// `(monotonic ns at the start of the second, wakeups)`, oldest first.
     pub per_second: Vec<(u64, u64)>,
 }
@@ -110,6 +116,7 @@ pub fn set_wakeup_counting(on: bool) {
         for slot in &TABLE {
             slot.total.store(0, Relaxed);
             slot.busy_ns.store(0, Relaxed);
+            slot.cpu.reset();
             slot.handled
                 .iter()
                 .for_each(|bucket| bucket.store(0, Relaxed));
@@ -181,11 +188,24 @@ pub(super) fn record(token: Option<u64>) {
     .inspect(|slot| slot.add(second));
 }
 
-/// Start of a handler: the monotonic time when counting is on. Two clock reads and a few
-/// relaxed adds per wake, no ring writes, so a 2500 wakes/s loop pays well under 0.01% CPU.
+/// Clock readings at the start of a handler.
+#[derive(Debug, Clone, Copy)]
+pub struct Stamp {
+    wall_ns: u64,
+    cpu_ns: u64,
+}
+
+/// Start of a handler: wall and thread-CPU clocks when counting is on. Two clock reads at each
+/// end and a few relaxed adds per wake, no ring writes.
 #[inline]
-pub fn handler_start() -> Option<u64> {
-    ENABLED.load(Relaxed).then(monotonic_ns)
+pub fn handler_start() -> Option<Stamp> {
+    ENABLED.load(Relaxed).then(|| {
+        dispatch_cpu::begin();
+        Stamp {
+            wall_ns: monotonic_ns(),
+            cpu_ns: thread_cpu_ns(),
+        }
+    })
 }
 
 /// Handlers at least this long are kept as intervals so CPU samples can be tied to a source.
@@ -246,17 +266,21 @@ fn note_long(token: u64, start: u64, ns: u64) {
 
 /// End of the handler `handler_start` timed for `token`.
 #[inline]
-pub fn handler_done(token: u64, start: Option<u64>) {
+pub fn handler_done(token: u64, start: Option<Stamp>) {
     let Some(start) = start else { return };
-    let ns = monotonic_ns().saturating_sub(start);
+    let ns = monotonic_ns().saturating_sub(start.wall_ns);
+    let cpu = thread_cpu_ns().saturating_sub(start.cpu_ns);
 
     if ns >= LONG_HANDLER_NS {
-        note_long(token, start, ns);
+        note_long(token, start.wall_ns, ns);
     }
 
     named_family(token)
         .or_else(|| find(token, false))
-        .inspect(|slot| slot.handled(ns));
+        .inspect(|slot| {
+            slot.handled(ns);
+            slot.cpu.record(cpu, dispatch_cpu::worked());
+        });
 }
 
 /// Counted sources with at least one wakeup, busiest first.
@@ -284,6 +308,7 @@ pub fn wakeup_sources() -> Vec<WakeupSource> {
                 total: slot.total.load(Relaxed),
                 busy_ns: slot.busy_ns.load(Relaxed),
                 handled: std::array::from_fn(|bucket| slot.handled[bucket].load(Relaxed)),
+                cpu: slot.cpu.summary(),
                 per_second,
             }
         })

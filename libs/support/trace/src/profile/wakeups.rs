@@ -58,8 +58,22 @@ pub fn write_wakeups(
 
         write!(
             out,
-            r#","total":{},"busy_ns":{},"handler_log2_us":{:?},"per_second":["#,
-            source.total, source.busy_ns, source.handled
+            concat!(
+                r#","total":{},"busy_ns":{},"handler_log2_us":{:?},"dispatches":{},"#,
+                r#""no_work_dispatches":{},"cpu_ns":{},"cpu_max_ns":{},"cpu_p50_ns":{},"#,
+                r#""cpu_p90_ns":{},"cpu_p99_ns":{},"cpu_p999_ns":{},"per_second":["#
+            ),
+            source.total,
+            source.busy_ns,
+            source.handled,
+            source.cpu.dispatches,
+            source.cpu.no_work,
+            source.cpu.cpu_ns,
+            source.cpu.max_ns,
+            source.cpu.p50_ns,
+            source.cpu.p90_ns,
+            source.cpu.p99_ns,
+            source.cpu.p999_ns
         )?;
 
         for (bucket, (second, count)) in source.per_second.iter().enumerate() {

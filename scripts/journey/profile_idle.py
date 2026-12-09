@@ -61,6 +61,12 @@ def verify(desktop):
     # Wakeups are counted per source; timers name the call site that armed them.
     assert wakeups["sources"], wakeups
     assert all(timer["file"] and timer["line"] for timer in wakeups["timers"]), wakeups["timers"]
+    # Per-dispatch thread CPU and the no-work counter are reported for every handled source.
+    handled = [source for source in wakeups["sources"] if source["dispatches"]]
+    assert handled, wakeups["sources"]
+    assert all(source["no_work_dispatches"] <= source["dispatches"] for source in handled)
+    assert all(source["cpu_p50_ns"] <= source["cpu_max_ns"] for source in handled), handled
+    assert "CPU per dispatch" in report, report
 
     own = wakeups["profiler"]["sampler"]
     cost = 100 * own["cpu_ns"] / own["elapsed_ns"]

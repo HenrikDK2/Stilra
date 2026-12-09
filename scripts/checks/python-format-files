@@ -283,6 +283,7 @@ libs/support/profile/stilra_profile/gpu_clients.py
 libs/support/profile/stilra_profile/gpu_jobs.py
 libs/support/profile/stilra_profile/gpu_state.py
 libs/support/profile/stilra_profile/idle_budget.py
+libs/support/profile/stilra_profile/idle_dispatch.py
 libs/support/profile/stilra_profile/idle_symbols.py
 libs/support/profile/stilra_profile/memory.py
 libs/support/profile/stilra_profile/memory_tree.py

@@ -9,6 +9,7 @@ row says why not. Memory parts of this section belong to the memory report.
 import json
 from collections import Counter, defaultdict
 
+from . import idle_dispatch
 from .idle_symbols import resolve
 
 TOP = 20
@@ -156,6 +157,7 @@ def summarize_wakeups(path, duration_s):
                 "per_s": round(source["total"] / duration_s, 2) if duration_s else None,
                 "total": source["total"],
                 "busy_ms": round(source["busy_ns"] / 1e6, 2),
+                "dispatch": idle_dispatch.summarize(source),
                 "armed_at": [
                     {
                         "file": timer["file"],
@@ -309,6 +311,7 @@ def markdown(budget):
                 f"  - {source['name']} · {source['per_s']}/s · handlers {source['busy_ms']} ms"
                 + (f" · armed at {sites}" if sites else "")
             )
+            lines.extend(idle_dispatch.markdown(source["dispatch"]))
 
     for wake in budget["wakeups"]:
         lines.extend(
