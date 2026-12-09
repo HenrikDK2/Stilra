@@ -1,6 +1,6 @@
 //! The line protocol: one request line, one reply, then the peer closes.
 //!
-//! Request: `hdr on|off|toggle|status [OUTPUT] [--persist]`,
+//! Request: `hdr on|off|toggle|status [OUTPUT] [--persist]`, `hdr gamut native|srgb`,
 //! or `hdr white NITS [OUTPUT] [--persist]`.
 //! Reply: `ok <text>` or `err <text>`; the text may span lines.
 
@@ -38,7 +38,7 @@ pub(crate) struct HdrCommand {
 
 pub(crate) const USAGE: &str = "usage: hdr on|off|toggle|status [OUTPUT] [--verbose] [--persist] \
     | hdr report [OUTPUT] | hdr white NITS [OUTPUT] [--persist] \
-    | hdr metadata content|none|capped [OUTPUT]";
+    | hdr gamut native|srgb [OUTPUT] [--persist] | hdr metadata content|none|capped [OUTPUT]";
 
 pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     let mut words = line.split_whitespace();

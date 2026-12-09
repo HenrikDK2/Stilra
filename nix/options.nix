@@ -42,8 +42,25 @@ in {
       type = block {
         output = optionalBlock {
           scale = optional (types.either types.number types.str) "Default output scale.";
-          reference-white = optional (types.either (types.ints.between 80 1000) (enum [ "@default" ]))
-            "SDR reference white in nits.";
+          vrr = optional (enum [ "off" "on" "auto" ]) "Variable refresh rate policy.";
+          reference-white = optional (types.either (types.ints.between 80 1000) (enum [ "auto" "@default" ]))
+            "SDR reference white in nits; auto resolves remembered state, EDID, then 300 nits.";
+          peak = optional (types.either types.number types.str) "HDR peak luminance in nits; unset uses the EDID, else 1000.";
+          min = optional (types.either types.number types.str) "HDR minimum luminance in nits; unset uses the EDID, else 0.005.";
+          sdr-gamut = optional (enum [ "native" "srgb" ])
+            "Gamut of SDR content on an HDR output: the panel's EDID primaries or colorimetric sRGB.";
+          hdr-metadata = optional (enum [ "content" "none" ])
+            "HDR InfoFrame light levels: content sends MaxCLL and MaxFALL, none sends 0.";
+          vividness = optional (types.either (types.ints.between 0 100) (types.strMatching "[0-9]+%"))
+            "Colorimetric sRGB saturation boost as a percentage.";
+          icc = optional (types.either types.path types.str) "ICC v2/v4 profile for the output.";
+          night-temperature = optional (types.either (types.ints.between 1700 6500) (types.strMatching "[0-9]+[Kk]"))
+            "Night light color temperature in kelvin.";
+          night-from = text "Night light start: HH:MM, sunrise or sunset.";
+          night-to = text "Night light end: HH:MM, sunrise or sunset.";
+          night-fade = text "Night light fade duration with a time unit.";
+          latitude = optional (types.either types.number types.str) "Latitude in degrees for sunrise and sunset.";
+          longitude = optional (types.either types.number types.str) "Longitude in degrees for sunrise and sunset.";
           brightness = optional (types.either (types.ints.between 10 100) (types.strMatching "[0-9]+%"))
             "Default output brightness as a percentage.";
           xwayland-scale = optional (enum [ "native" "upscale" ]) "XWayland scaling policy.";

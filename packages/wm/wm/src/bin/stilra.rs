@@ -1,11 +1,13 @@
 //! `stilra`: control a running compositor.
 //!
 //! ```text
-//! stilra hdr on|off|toggle|status [OUTPUT] [--persist]
+//! stilra hdr on|off|toggle [OUTPUT] [--persist]
+//! stilra hdr status [OUTPUT] [--verbose]
 //! stilra hdr report [OUTPUT]           complete HDR diagnostics text (EDID, KMS, signalling)
 //! stilra hdr white NITS [OUTPUT] [--persist]    runtime SDR reference white (80-1000)
+//! stilra hdr gamut native|srgb [OUTPUT] [--persist]    SDR gamut
+//! stilra hdr metadata content|none|capped [OUTPUT]     runtime InfoFrame variant
 //! stilra hdr ab [SECONDS] [OUTPUT]     toggle every SECONDS (default 3) until interrupted
-//! stilra hdr match [OUTPUT]            guided A/B: 2 s flips, +/- white, Enter keeps
 //! stilra hdr compare [OUTPUT]          test card in SDR and HDR; answers into a report file
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
@@ -23,11 +25,13 @@ use std::{
 mod compare;
 
 const USAGE: &str = concat!(
-    "usage: stilra hdr on|off|toggle|status [OUTPUT] [--persist]\n",
+    "usage: stilra hdr on|off|toggle [OUTPUT] [--persist]\n",
+    "       stilra hdr status [OUTPUT] [--verbose]\n",
     "       stilra hdr report [OUTPUT]\n",
     "       stilra hdr white NITS [OUTPUT] [--persist]\n",
+    "       stilra hdr gamut native|srgb [OUTPUT] [--persist]\n",
+    "       stilra hdr metadata content|none|capped [OUTPUT]\n",
     "       stilra hdr ab [SECONDS] [OUTPUT]\n",
-    "       stilra hdr match [OUTPUT]\n",
     "       stilra hdr compare [OUTPUT]"
 );
 
@@ -88,80 +92,9 @@ fn ab(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Guided A/B: flips HDR and SDR every 2 s. Type `+` or `-` (then Enter) to step the
-/// HDR white by 10 nits, an empty line to keep it in the config, `q` to leave it unsaved.
-fn guide(args: &[String]) -> Result<(), String> {
-    let output = args
-        .first()
-        .map(|name| format!(" {name}"))
-        .unwrap_or_default();
-    let status = request(&format!("hdr status{output}"))?;
-    let mut white = status
-        .split_whitespace()
-        .find_map(|word| {
-            word.strip_prefix("white=")
-                .or(word.strip_prefix("hdr-white="))
-        })
-        .and_then(|nits| nits.parse::<u16>().ok())
-        .ok_or("cannot read the SDR white from hdr status")?;
-    let mut gamut = None;
-    let (keys, input) = std::sync::mpsc::channel::<String>();
-
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lines().map_while(Result::ok) {
-            if keys.send(line).is_err() {
-                break;
-            }
-        }
-    });
-    println!(
-        "flipping HDR/SDR every 2 s: + / - step white (now {white}), g flips gamut, \
-         Enter keeps, q quits"
-    );
-
-    loop {
-        println!("{}", request(&format!("hdr toggle{output}"))?);
-
-        match input.recv_timeout(Duration::from_secs(2)) {
-            Ok(key) if key.trim() == "q" => return Ok(()),
-            Ok(key) if key.trim().is_empty() => {
-                println!(
-                    "{}",
-                    request(&format!("hdr white {white}{output} --persist"))?
-                );
-
-                if let Some(gamut) = gamut {
-                    println!("{}", request(&format!("hdr gamut {gamut} --persist"))?);
-                }
-
-                return Ok(());
-            }
-            Ok(key) if key.trim() == "g" => {
-                let now = request(&format!("hdr status{output}"))?;
-
-                let next = if now.contains("gamut=native") {
-                    "srgb"
-                } else {
-                    "native"
-                };
-
-                gamut = Some(next);
-                println!("{}", request(&format!("hdr gamut {next}{output}"))?);
-            }
-            Ok(key) => {
-                let step = if key.trim() == "+" { 10 } else { -10 };
-                white = (i32::from(white) + step).clamp(80, 1000) as u16;
-                println!("{}", request(&format!("hdr white {white}{output}"))?);
-            }
-            Err(_) => {}
-        }
-    }
-}
-
 fn run(args: &[String]) -> Result<(), String> {
     match args {
         [hdr, word, rest @ ..] if hdr == "hdr" && word == "compare" => compare::run(rest),
-        [hdr, word, rest @ ..] if hdr == "hdr" && word == "match" => guide(rest),
         [hdr, ab_word, rest @ ..] if hdr == "hdr" && ab_word == "ab" => ab(rest),
         [hdr, ..] if hdr == "hdr" => {
             println!("{}", request(&args.join(" "))?);
