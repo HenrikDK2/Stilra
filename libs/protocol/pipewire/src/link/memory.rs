@@ -5,6 +5,7 @@
 use std::fs::File;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::abi::data_type;
 use crate::node::Memory;
@@ -21,6 +22,8 @@ const U64_SIZE: usize = size_of::<u64>();
 /// covers the whole file, so daemon offsets index it directly.
 pub(super) struct MappedBlock {
     mapping: SharedMapping,
+    /// The daemon shrank the file under an access; see [`MappedBlock::guarded`].
+    truncated: AtomicBool,
 }
 
 impl MappedBlock {
@@ -34,7 +37,30 @@ impl MappedBlock {
             return Err(out_of_bounds(offset, source.len()));
         }
 
-        self.mapping.write(offset, source).map_err(read_only)
+        self.guarded(|mapping| mapping.write(offset, source).map_err(read_only))
+    }
+
+    /// Runs `access` with SIGBUS contained: the daemon does not seal its memfds
+    /// against shrinking, so a truncation mid-access turns the mapping into
+    /// private pages and fails the access instead of killing this process.
+    fn guarded<T>(&self, access: impl FnOnce(&SharedMapping) -> Result<T>) -> Result<T> {
+        let truncated = || Error::State("memory block truncated");
+
+        // After a truncation the mapping holds private pages; every later
+        // access would silently succeed on stale data, so the block stays failed.
+        if self.truncated.load(Ordering::Acquire) {
+            return Err(truncated());
+        }
+
+        let guard = self.mapping.guard().map_err(|_| truncated())?;
+        let result = access(&self.mapping);
+
+        if guard.finish().is_err() {
+            self.truncated.store(true, Ordering::Release);
+            return Err(truncated());
+        }
+
+        result
     }
 
     /// Checks `size` bytes at `offset` as one aligned word; every word
@@ -62,49 +88,55 @@ impl SharedWords for MappedBlock {
     fn load_u32(&self, offset: usize) -> Result<u32> {
         self.checked(offset, U32_SIZE)?;
 
-        self.mapping
-            .load_u32(offset)
-            .map_err(|_| out_of_bounds(offset, U32_SIZE))
+        self.guarded(|mapping| {
+            mapping
+                .load_u32(offset)
+                .map_err(|_| out_of_bounds(offset, U32_SIZE))
+        })
     }
 
     fn store_u32(&mut self, offset: usize, value: u32) -> Result<()> {
         self.checked(offset, U32_SIZE)?;
 
-        self.mapping.store_u32(offset, value).map_err(read_only)
+        self.guarded(|mapping| mapping.store_u32(offset, value).map_err(read_only))
     }
 
     fn load_u64(&self, offset: usize) -> Result<u64> {
         self.checked(offset, U64_SIZE)?;
 
-        self.mapping
-            .load_u64(offset)
-            .map_err(|_| out_of_bounds(offset, U64_SIZE))
+        self.guarded(|mapping| {
+            mapping
+                .load_u64(offset)
+                .map_err(|_| out_of_bounds(offset, U64_SIZE))
+        })
     }
 
     fn store_u64(&mut self, offset: usize, value: u64) -> Result<()> {
         self.checked(offset, U64_SIZE)?;
 
-        self.mapping.store_u64(offset, value).map_err(read_only)
+        self.guarded(|mapping| mapping.store_u64(offset, value).map_err(read_only))
     }
 
     fn compare_exchange_u32(&mut self, offset: usize, current: u32, new: u32) -> Result<bool> {
         self.checked(offset, U32_SIZE)?;
 
-        self.mapping
-            .compare_exchange_u32(offset, current, new)
-            .map_err(read_only)
+        self.guarded(|mapping| {
+            mapping
+                .compare_exchange_u32(offset, current, new)
+                .map_err(read_only)
+        })
     }
 
     fn swap_u32(&mut self, offset: usize, value: u32) -> Result<u32> {
         self.checked(offset, U32_SIZE)?;
 
-        self.mapping.swap_u32(offset, value).map_err(read_only)
+        self.guarded(|mapping| mapping.swap_u32(offset, value).map_err(read_only))
     }
 
     fn fetch_sub_u32(&mut self, offset: usize, value: u32) -> Result<u32> {
         self.checked(offset, U32_SIZE)?;
 
-        self.mapping.fetch_sub_u32(offset, value).map_err(read_only)
+        self.guarded(|mapping| mapping.fetch_sub_u32(offset, value).map_err(read_only))
     }
 }
 
@@ -142,7 +174,13 @@ impl MemoryBlocks {
             SharedMapping::read_only(&file, length)?
         };
 
-        self.blocks.push((mem_id, MappedBlock { mapping }));
+        self.blocks.push((
+            mem_id,
+            MappedBlock {
+                mapping,
+                truncated: AtomicBool::new(false),
+            },
+        ));
 
         Ok(())
     }

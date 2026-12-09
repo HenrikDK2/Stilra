@@ -58,17 +58,43 @@ impl PlaneFiles {
     /// accepted only for one buffer per Y'CbCr format plane.
     pub(super) fn layouts(
         &self,
+        size: &ImageSize,
         format: Format,
         planes: &[Plane<'_>],
     ) -> Result<Vec<SubresourceLayout>> {
-        if self.disjoint && (!format.is_ycbcr() || planes.len() != format.planes().len()) {
+        let shapes = format.planes();
+
+        if self.disjoint && (!format.is_ycbcr() || planes.len() != shapes.len()) {
             return Err(Error::other("planes span several dma-bufs"));
         }
 
+        // Subsampled planes are defined for even dimensions only; flooring them
+        // would shrink the bounds checks below the real allocation.
+        if shapes
+            .iter()
+            .any(|shape| shape.x_div > 1 || shape.y_div > 1)
+            && (!size.width.is_multiple_of(2) || !size.height.is_multiple_of(2))
+        {
+            return Err(Error::other("odd size for subsampled format"));
+        }
+
+        // Residual: for tiled modifiers the plane's byte extent depends on the
+        // driver's tiling, so only the first row is checked here and the driver's
+        // `req.size <= file_len` backs the rest. Linear planes get the full
+        // `offset + rows * stride` check in `check_linear_bounds`.
         let mut layouts = Vec::with_capacity(planes.len());
 
-        for (plane, meta) in planes.iter().zip(&self.metas) {
-            if plane.offset >= meta.len() || plane.stride == 0 {
+        for (index, (plane, meta)) in planes.iter().zip(&self.metas).enumerate() {
+            // Auxiliary planes beyond the format's own have no known row size.
+            let row = shapes
+                .get(index)
+                .map_or(1, |shape| shape.row_bytes(size.width));
+            let first_row_end = plane.offset.checked_add(u64::from(plane.stride));
+
+            if plane.stride == 0
+                || u64::from(plane.stride) < row
+                || first_row_end.is_none_or(|end| end > meta.len())
+            {
                 return Err(Error::other("invalid modifier plane"));
             }
 

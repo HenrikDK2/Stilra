@@ -201,7 +201,18 @@ impl Drop for Work {
         // Freeing imported host memory precedes unmapping `host`, which drops later.
         unsafe {
             if self.pending {
-                (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, u64::MAX);
+                let code =
+                    (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, dev.fence_timeout());
+
+                if code != VK_SUCCESS {
+                    // Still in flight (or device lost): leak the objects, the host
+                    // pages the GPU may touch and the device itself rather than
+                    // free them or block forever.
+                    let _ = dev.check_fence(code, "vkWaitForFences");
+                    std::mem::forget(self.host.take());
+                    leak(&self.dev);
+                    return;
+                }
             }
 
             if !self.cmd.is_null() {

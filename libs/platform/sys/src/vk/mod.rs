@@ -65,6 +65,13 @@ pub type DevT = u64;
 /// `VK_SUCCESS`.
 const VK_SUCCESS: i32 = 0;
 
+/// `VK_TIMEOUT`.
+const VK_TIMEOUT: i32 = 2;
+
+/// Longest a fence wait blocks the calling thread. A submission can wait on a
+/// client's implicit dma-buf fence that never signals.
+const FENCE_TIMEOUT_NS: u64 = 2_000_000_000;
+
 /// `VK_ERROR_DEVICE_LOST`: reported as `BrokenPipe` so callers can reopen the device.
 const VK_ERROR_DEVICE_LOST: i32 = -4;
 
@@ -82,6 +89,18 @@ fn check(code: i32, call: &str) -> Result<()> {
         ))
     } else {
         Err(Error::other(format!("{call}: VkResult {code}")))
+    }
+}
+
+/// Like [`check`], reporting a fence wait that outlasted [`FENCE_TIMEOUT_NS`] as `TimedOut`.
+fn check_wait(code: i32, call: &str) -> Result<()> {
+    if code == VK_TIMEOUT {
+        Err(Error::new(
+            std::io::ErrorKind::TimedOut,
+            format!("{call}: fence not signalled in time"),
+        ))
+    } else {
+        check(code, call)
     }
 }
 
@@ -117,6 +136,9 @@ pub struct Device {
     slots: Vec<command::Slot>,
     /// A submission failed after taking a slot; the device must be reopened.
     submission_failed: bool,
+    /// A fence wait timed out: later waits are short until one signals, so a stuck client fence
+    /// stalls the thread once, and the device is never torn down (see `leak`).
+    wedged: FenceBudget,
     name: String,
     driver: String,
 }
@@ -253,6 +275,7 @@ impl Device {
             buffer: null_mut(),
             slots: Vec::new(),
             submission_failed: false,
+            wedged: FenceBudget::default(),
             name: selected.name,
             driver: selected.driver,
         };
@@ -280,6 +303,54 @@ impl Device {
     }
 }
 
+impl Device {
+    /// Nanoseconds a fence wait may block; short once a wait timed out.
+    fn fence_timeout(&self) -> u64 {
+        self.wedged.timeout()
+    }
+
+    /// [`check_wait`] that also feeds the result to [`Device::wedged`].
+    fn check_fence(&self, code: i32, call: &str) -> Result<()> {
+        self.wedged.record(code);
+
+        check_wait(code, call)
+    }
+}
+
+/// Fence wait bound that shrinks after a timeout and recovers on progress.
+#[derive(Default)]
+struct FenceBudget(std::cell::Cell<bool>);
+
+impl FenceBudget {
+    /// Wait bound after a timeout: enough for the compositor's own short
+    /// submissions, too short to stall the main thread again.
+    const WEDGED_TIMEOUT_NS: u64 = 20_000_000;
+
+    fn timeout(&self) -> u64 {
+        if self.0.get() {
+            Self::WEDGED_TIMEOUT_NS
+        } else {
+            FENCE_TIMEOUT_NS
+        }
+    }
+
+    /// A timeout shrinks the bound; any signalled fence restores it.
+    fn record(&self, code: i32) {
+        match code {
+            VK_TIMEOUT => self.0.set(true),
+            VK_SUCCESS => self.0.set(false),
+            _ => {}
+        }
+    }
+}
+
+/// Keep `owner` (and the device it holds) alive for the rest of the process.
+/// Used after a fence timed out: `vkDeviceWaitIdle` in `Device::drop` has no
+/// timeout and would block on the same stuck fence.
+fn leak<T>(owner: &std::rc::Rc<T>) {
+    std::mem::forget(std::rc::Rc::clone(owner));
+}
+
 impl Drop for Device {
     fn drop(&mut self) {
         // SAFETY: sole owner; drain pending work before releasing children, then device.
@@ -294,5 +365,25 @@ impl Drop for Device {
             (self.functions.drop_pool)(self.device, self.pool, null());
             (self.instance.functions.destroy_device)(self.device, null());
         }
+    }
+}
+
+#[cfg(test)]
+mod fence_budget_tests {
+    use super::*;
+
+    #[test]
+    fn timeout_shrinks_the_bound_until_a_fence_signals() {
+        let budget = FenceBudget::default();
+        assert_eq!(budget.timeout(), FENCE_TIMEOUT_NS);
+
+        budget.record(VK_TIMEOUT);
+        assert_eq!(budget.timeout(), FenceBudget::WEDGED_TIMEOUT_NS);
+
+        budget.record(VK_TIMEOUT);
+        assert_eq!(budget.timeout(), FenceBudget::WEDGED_TIMEOUT_NS);
+
+        budget.record(VK_SUCCESS);
+        assert_eq!(budget.timeout(), FENCE_TIMEOUT_NS);
     }
 }

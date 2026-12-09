@@ -1,7 +1,7 @@
 use super::ffi::*;
 use super::profile_wait::ProbeWait;
 use super::timestamps::{GpuSubmitTiming, GpuTiming, Queries, SubmitDiagnostics};
-use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check};
+use super::{QuadPipelines, SEMAPHORE_HANDLE_SYNC_FD, check, leak};
 use std::io::{Error, Result};
 use std::os::fd::{FromRawFd, OwnedFd};
 use std::ptr::{from_ref, null, null_mut};
@@ -327,8 +327,14 @@ impl Submission {
 
             // SAFETY: wait only for a fence attached to a successful submission.
             unsafe {
-                check(
-                    (self.graphics.functions.wait)(dev.device, 1, &self.fence, WAIT_ALL, u64::MAX),
+                dev.check_fence(
+                    (self.graphics.functions.wait)(
+                        dev.device,
+                        1,
+                        &self.fence,
+                        WAIT_ALL,
+                        dev.fence_timeout(),
+                    ),
                     "vkWaitForFences",
                 )?
             };
@@ -365,7 +371,12 @@ impl Submission {
 
 impl Drop for Submission {
     fn drop(&mut self) {
-        let _ = self.wait();
+        // A fence that never signals leaks the slot: destroying it in flight is worse.
+        if self.wait().is_err() && self.pending && !self.confirmed {
+            leak(&self.graphics);
+            return;
+        }
+
         let dev = &self.graphics.device;
 
         // SAFETY: slot has drained or device was lost. Pool owns its command buffer.

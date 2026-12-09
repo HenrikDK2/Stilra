@@ -103,7 +103,7 @@ impl Work {
         let flags = files.create_flags();
         self.check_import_support(size, (format.raw(), flags), modifier, planes, usage)?;
 
-        let layouts = files.layouts(format, planes)?;
+        let layouts = files.layouts(size, format, planes)?;
 
         if modifier == DRM_FORMAT_MOD_LINEAR {
             files.check_linear_bounds(size, format, planes)?;
@@ -293,5 +293,37 @@ mod tests {
         assert!(!accepts(tiled, 2, true));
         assert!(!accepts(tiled + 1, 2, false));
         assert!(accepts(0, 1, true));
+    }
+
+    #[test]
+    fn layouts_reject_odd_subsampled_sizes_and_short_strides() {
+        let file = crate::memory::anonymous_file().unwrap();
+        file.set_len(8192).unwrap();
+        let plane = |offset, stride| Plane {
+            fd: file.as_fd(),
+            offset,
+            stride,
+        };
+
+        let planes = [plane(0, 64), plane(1024, 64)];
+        let files = PlaneFiles::new(&planes).unwrap();
+        let size = |width, height| ImageSize { width, height };
+
+        assert!(files.layouts(&size(64, 16), Format::NV12, &planes).is_ok());
+        assert!(files.layouts(&size(63, 16), Format::NV12, &planes).is_err());
+        assert!(files.layouts(&size(64, 15), Format::NV12, &planes).is_err());
+        assert!(
+            files
+                .layouts(&size(128, 16), Format::NV12, &planes)
+                .is_err()
+        );
+
+        let past_end = [plane(0, 64), plane(8192 - 32, 64)];
+        let files = PlaneFiles::new(&past_end).unwrap();
+        assert!(
+            files
+                .layouts(&size(64, 16), Format::NV12, &past_end)
+                .is_err()
+        );
     }
 }

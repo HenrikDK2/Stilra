@@ -71,8 +71,8 @@ impl Work {
 
             // SAFETY: this fence belongs to the last successful submission.
             unsafe {
-                check(
-                    (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, u64::MAX),
+                dev.check_fence(
+                    (self.functions.wait)(dev.device, 1, &self.fence, VK_TRUE, dev.fence_timeout()),
                     "vkWaitForFences",
                 )?;
                 check(
