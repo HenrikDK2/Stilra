@@ -34,7 +34,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - SC2 session_018eWcZ7PKzAHx38yGRP64sg → claude/feat-sc2-scroll-migrate (panel/menus/dropdown/pickers/portal/image_view onto Scroller); told to rebase onto main (519de2b/604639e).
-- K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn; 97de19a security-review fixes (MED-1 caller spoof, LOW NameOwnerChanged sender, denial cache, session cap, zeroize). Await done → lead re-review → merge.
+- K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates running 04:5x: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. Owner Q open: K3 narrowed prompter callers to gnome-keyring-daemon only; gcr-ssh-agent (SSH key passphrase prompts) now denied — allow it?
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
