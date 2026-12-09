@@ -1,5 +1,5 @@
 use stilra_notifications::Notification;
-use stilra_ui::{Rect, text::Style, widgets::Brush};
+use stilra_ui::{Rect, Text, text::Style, widgets::Brush};
 
 pub const BODY: Style = Style::new(14, 400);
 
@@ -66,4 +66,20 @@ pub fn paint_body(
     paint(&item.body[at..end], false, false);
     paint(&line[prefix.len()..], false, false);
     brush.painter.set_clip(clip);
+}
+
+/// Wrap a body for at most `available` (capped at 4) lines.
+pub fn body_lines(item: &Notification, text: &mut Text, width: i32, available: i32) -> Vec<String> {
+    if available <= 0 || item.body.is_empty() {
+        return vec![];
+    }
+
+    let style = if item.body_spans.iter().any(|span| span.bold) {
+        BODY.with_weight(600)
+    } else {
+        BODY
+    };
+
+    text.wrap(&item.body, style, width, available.min(4) as usize)
+        .to_vec()
 }

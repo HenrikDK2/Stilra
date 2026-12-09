@@ -71,7 +71,7 @@ pub(super) fn rows(services: &Services) -> Vec<Row> {
             let mut actions: Vec<_> = entry
                 .actions
                 .iter()
-                .filter(|action| entry.open && !action.label.is_empty())
+                .filter(|action| entry.open && action.is_button())
                 .collect();
             // The reply field opens under the selected row; keep it after the other buttons.
             actions.sort_by_key(|action| action.key == "inline-reply");

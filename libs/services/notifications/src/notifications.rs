@@ -28,6 +28,22 @@ pub struct Action {
     pub label: String,
 }
 
+impl Action {
+    /// Whether surfaces render this action as a button.
+    ///
+    /// `default` is the body click and never a button; empty labels and labels that only
+    /// echo the key or the generic verbs "default"/"activate" carry no human text.
+    pub fn is_button(&self) -> bool {
+        let label = self.label.trim();
+
+        self.key != "default"
+            && !label.is_empty()
+            && label != self.key
+            && !label.eq_ignore_ascii_case("default")
+            && !label.eq_ignore_ascii_case("activate")
+    }
+}
+
 /// One notification. `owner` is the sender's unique name and receives its signals.
 #[derive(Debug)]
 pub struct Notification {

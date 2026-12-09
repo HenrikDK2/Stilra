@@ -440,3 +440,4 @@ scripts/dev/watch.py
 scripts/dev/transcript-stats.py
 scripts/dev/explore.py
 scripts/hooks/compact-focus.py
+scripts/journey/notification_design.py

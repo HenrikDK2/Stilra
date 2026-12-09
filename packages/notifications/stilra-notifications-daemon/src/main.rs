@@ -9,6 +9,7 @@ mod motion;
 mod service;
 mod stack_paint;
 mod toast;
+mod toast_actions;
 mod view;
 
 use config::Config;

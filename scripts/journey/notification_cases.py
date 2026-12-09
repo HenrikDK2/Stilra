@@ -156,6 +156,8 @@ def exclusions(desktop, bus):
 
 
 def actions_at_integer_scales(desktop):
+    from notification_design import toast_states
+
     address = desktop.env["DBUS_SESSION_BUS_ADDRESS"]
 
     with closing(Bus(address)) as owner, closing(open_dbus_connection(address)) as bus:
@@ -171,15 +173,16 @@ def actions_at_integer_scales(desktop):
                 area = (1920 - 350 * scale, 0, 350 * scale, 200 * scale)
                 idle = desktop.until_frame(lambda frame: frame.pixel(1700, 40) == (34, 96, 142))
                 started = time.monotonic_ns()
-                item = notify(bus, "Ready", "Open the file", actions=("default", "Open"))
+                item = notify(bus, "Ready", "Open the file", actions=("open", "Open"))
                 first_map(desktop, LAYER, started)
                 backdrop = idle.crop(*area)
                 probe = (1920 - 252 * scale, 50 * scale)
                 frame = desktop.until_frame(lambda frame: frame.pixel(*probe) != idle.pixel(*probe))
                 native_action(desktop, backdrop, frame, scale)
-                assert signal(bus, "ActionInvoked", item) == (item, "default")
+                assert signal(bus, "ActionInvoked", item) == (item, "open")
                 assert signal(bus, "NotificationClosed", item) == (item, 2)
                 desktop.golden(area, backdrop, tolerance=2)
+                toast_states(desktop, bus, backdrop, area, scale)
 
 
 def exercise(desktop):
@@ -235,7 +238,8 @@ def exercise(desktop):
         )
 
         for via in ("toast", "tray"):
-            item = notify(bus, "Handled message", "Interact", actions=("default", "Open"))
+            actions = ("default", "Open") if via == "toast" else ("open", "Open")
+            item = notify(bus, "Handled message", "Interact", actions=actions)
             desktop.region(TOAST, lambda crop: crop.max_difference(idle) > 20)
             desktop.region(bell, lambda crop: crop.max_difference(clean) > 20)
 
@@ -328,9 +332,9 @@ def exercise(desktop):
                 desktop.until_frame(lambda frame: frame.pixel(15, 940) == frame.pixel(90, 940))
 
             started = time.monotonic_ns()
-            standalone = notify(
-                bus, "Standalone toast", "Panel is stopped", actions=("default", "Open")
-            )
+            mako = desktop.env.get("JOURNEY_NOTIFICATION_RENDERER") == "mako"
+            key = "default" if mako else "open"
+            standalone = notify(bus, "Standalone toast", "Panel is stopped", actions=(key, "Open"))
 
             with deadline("notification did not display without Panel"):
                 first_map(desktop, LAYER, started)
@@ -348,7 +352,7 @@ def exercise(desktop):
                     with deadline("native toast action did not respond to pointer and keyboard"):
                         native_action(desktop, idle, frame)
 
-                assert bus.recv_until_filtered(actions, timeout=5).body == (standalone, "default")
+                assert bus.recv_until_filtered(actions, timeout=5).body == (standalone, key)
                 assert bus.recv_until_filtered(closes, timeout=5).body == (standalone, 2)
 
         call(bus, HISTORY, "Dismiss", "u", (standalone,))

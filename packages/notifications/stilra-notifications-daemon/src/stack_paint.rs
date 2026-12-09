@@ -1,13 +1,13 @@
 use crate::{
     body::{BODY, paint_body},
     motion::fade_rect,
-    toast::{APP, ART, PAD, Stack, TITLE},
+    toast::{APP, ART, Command, PAD, Stack, TITLE},
 };
 
 use std::time::{Duration, Instant};
 use stilra_notifications::Notifications;
 use stilra_ui::{
-    Rect, Scale, TextEdit,
+    IconKind, Rect, Scale, TextEdit,
     interact::{Focus, Interact},
     widgets::{Brush, Button, Kind, TextField, progress_bar},
 };
@@ -167,6 +167,11 @@ impl Stack {
                     (true, false) => 0.65,
                     (false, _) => 0.,
                 };
+
+                if target.command == Command::Dismiss(target.card) {
+                    Button::glyph(target.area, IconKind::Close, 1, 12).paint(brush, state);
+                    continue;
+                }
 
                 let fill = brush.theme.card;
                 Button::new(target.area, label)
