@@ -333,8 +333,11 @@ def worker(binaries, renderer, case, *options):
         # Teardown is everything after the cases: logout, greeter return, diagnostics, cleanup.
         total = time.monotonic() - started
         teardown = max(0.0, total - PHASES["setup"] - PHASES["case"])
-        print(f"journey-phases setup={PHASES['setup']:.2f} case={PHASES['case']:.2f} "
-              f"teardown={teardown:.2f}", flush=True)
+        print(
+            f"journey-phases setup={PHASES['setup']:.2f} case={PHASES['case']:.2f} "
+            f"teardown={teardown:.2f}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

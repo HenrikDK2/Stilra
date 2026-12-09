@@ -60,7 +60,10 @@ impl Library {
             let (major, minor) = super::instance::device_numbers(render_node);
             let link = format!("/sys/dev/char/{major}:{minor}/device/driver");
             let kernel = fs::read_link(&link).map_err(|error| format!("{link}: {error}"))?;
-            let kernel = kernel.file_name().and_then(|name| name.to_str()).unwrap_or("");
+            let kernel = kernel
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("");
 
             match kernel {
                 "amdgpu" => "radeon",

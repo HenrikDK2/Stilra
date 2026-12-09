@@ -123,6 +123,7 @@ def tray_layouts(desktop):
     with closing(open_dbus_connection(address)) as app:
         desktop.step("see one column and a stacked clock after the fixture services leave")
         register(app)
+
         # Own deadline: without one a stall here inherits the whole remaining case budget.
         with deadline("one tray icon column with a stacked clock did not appear", 10):
             sparse = desktop.until_frame(
