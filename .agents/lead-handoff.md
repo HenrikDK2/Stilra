@@ -36,19 +36,20 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Lead gating: `echo $BASHPID > .target/lead/gating` lets the turn end while gates run.
 
 ## Workers (Sonnet, medium, auto)
-- WJ stopped by owner 06:4x ("done"); merged 208800e; archived.
-- FK MERGED a3ef801 (size fade, settle frame, ring reset), archived. FK2 session_018eWcZ6H9dfP5a85vdjamBt → claude/fix-fk2-ui-checkbox-dropdown-ease. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
+- FK2 session_018eWcZ6H9dfP5a85vdjamBt → claude/fix-fk2-ui-checkbox-dropdown-ease. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
 - VK2 session_018eWcZ9Mi4CK3GnCb1fqdUr → claude/perf-vk2-shared-device (dmabuf copier reuses renderer VkDevice; RSS before/after).
-- MI merged 2cab69d (bench-idle, loader=direct/enumerated log), archived. No RSS fix: ICD cause needs owner wm log `loader=`; dmabuf_copier.rs:64 opens a 2nd VkInstance+Device (share renderer device); headless idle 0% CPU → owner 1% is KMS/HW-only.
-- PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
-- PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk: scope cut to disk session segments only (owner: split large tasks).
-- PF9 MERGED (per-dispatch CPU + no-work; wm loop only), archived; gates pending. FK final gates ok.
-- PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback. PF12 session_018eWcZ6cRFXiPJsLySoxEs8 → claude/perf-pf12-component-heap. PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost (≤0.05% + on/off table).
-- Queued after PF8 (profile.rs key paths): `stilra profile trim`; env-off key journey + stilra-notify start/saved.
-- WP5F MERGED ee4ee31 (replaces hotfix bd45a42), archived. PF10 MERGED 5c7657f (motion counters; headless software shows redraws without damage), archived. Gates pending.
 - WP6 session_018eWcZ7WjiX92Lb4kr3gJcs → claude/perf-wp6-vulkan-cpu-buffers (drop CPU canvas/blur backdrops on Vulkan; RSS table).
+- PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback: sent back (SIGPROF is in signal.rs TERMINATION_SIGNALS: blocked + sigwaited).
+- PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost: sent back (vulkan 0.049%; per-read timing, target ≤0.04).
+- PF14 session_018eWcZAiaCVsarpHViPDow2 → claude/perf-pf14-profile-key (default Mod+Shift+F12 is profile-dump = old rolling dump; make it whole session / next 30 s + notifications).
+- PF15 session_018eWcZ8kLojwb8U45ZyvjoF → claude/perf-pf15-session-report (report reads all segments, not newest 1.3M samples).
+- Queued after PF14 (profile.rs): `stilra profile trim`.
+- MI finding: ICD cause needs owner wm log `loader=`; headless idle 0% CPU → owner 1% is KMS/HW-only.
 
-## Merged 05:00-06:15 (gates by lead)
+## Merged 06:30-07:10 (gates by lead)
+- FK (keyboard, FocusRing, size fade), PF6 part 1, XC, O4, PF7, WJ, MI, PF9, WP5F (replaces hotfix bd45a42), PF10 (headless software redraws without damage), PF12 (component heap), PF8 4dbcccb (disk session segments; gates pending).
+
+## Merged 05:00-06:30
 - 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates ok.
 - HC (HDR pointer GPU light pass; gates ok).
 - WP5 56a726d + hotfix bd45a42 (EFFECTS gate restored after panic in effects/sample.rs).
