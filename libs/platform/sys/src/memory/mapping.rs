@@ -26,6 +26,58 @@ pub struct Mapping {
     pub(super) sealed: bool,
 }
 
+#[repr(C)]
+struct FileSystemStatus {
+    kind: i64,
+    rest: [i64; 14],
+}
+
+unsafe extern "C" {
+    fn fstatfs(fd: i32, buffer: *mut FileSystemStatus) -> i32;
+}
+
+/// Filesystems whose page faults and reads complete without a remote peer:
+/// tmpfs and memfd, ramfs, hugetlbfs, ext2/3/4, xfs, btrfs, f2fs, overlayfs, zfs and bcachefs.
+const LOCAL_FILE_SYSTEMS: [i64; 10] = [
+    0x0102_1994,
+    0x8584_58f6,
+    0x9584_58f6,
+    0xEF53,
+    0x5846_5342,
+    0x9123_683E,
+    0xF2F5_2010,
+    0x794c_7630,
+    0x2fc1_2fc1,
+    0xca45_1a4e,
+];
+
+/// Whether `fd` is a regular file or memfd on a filesystem that cannot stall a
+/// reader on another process (FUSE, NFS and pipes are refused).
+///
+/// ```
+/// use stilra_sys::memory::{anonymous_file, mappable_pool_file};
+/// assert!(mappable_pool_file(&anonymous_file().unwrap()));
+/// let (reader, _writer) = std::io::pipe().unwrap();
+/// assert!(!mappable_pool_file(&reader));
+/// ```
+pub fn mappable_pool_file(fd: impl AsFd) -> bool {
+    let fd = fd.as_fd();
+    let mut status = FileSystemStatus {
+        kind: 0,
+        rest: [0; 14],
+    };
+
+    // SAFETY: fd is live and status is writable storage for a Linux statfs.
+    let known = unsafe { fstatfs(fd.as_raw_fd(), &mut status) } == 0;
+    let regular = fd.try_clone_to_owned().is_ok_and(|owned| {
+        std::fs::File::from(owned)
+            .metadata()
+            .is_ok_and(|meta| meta.is_file())
+    });
+
+    known && regular && LOCAL_FILE_SYSTEMS.contains(&status.kind)
+}
+
 impl Mapping {
     pub fn new(fd: impl AsFd, len: usize) -> io::Result<Self> {
         let mut map = map_shared(fd.as_fd().as_raw_fd(), len, PROT_READ)?;

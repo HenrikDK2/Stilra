@@ -6,7 +6,6 @@
 use crate::handlers::protocol_trace::ProtocolEvent;
 use crate::handlers::*;
 use crate::trace::Event;
-use std::os::unix::fs::FileExt;
 use std::sync::{Arc, Mutex};
 use wayland_protocols::xdg::toplevel_icon::v1::server::{
     xdg_toplevel_icon_manager_v1 as manager, xdg_toplevel_icon_v1 as icon,
@@ -137,9 +136,10 @@ requests!(
 
         match req {
             icon::Request::SetName { icon_name } => icon.name = Some(icon_name),
+            // Past the cap the buffer is not read at all.
+            icon::Request::AddBuffer { .. } if icon.images.len() >= MAX_IMAGES => {}
             icon::Request::AddBuffer { buffer, scale } => match read_image(&buffer, scale) {
-                Some(image) if icon.images.len() < MAX_IMAGES => icon.images.push(image),
-                Some(_) => {}
+                Some(image) => icon.images.push(image),
                 None => object.post_error(icon::Error::InvalidBuffer, "need a square shm buffer"),
             },
             _ => {}
@@ -159,9 +159,13 @@ fn read_image(buffer: &wl_buffer::WlBuffer, scale: i32) -> Option<IconImage> {
     let row_bytes = size as usize * 4;
     let mut bytes = vec![0; row_bytes * size as usize];
 
-    for (y, row) in bytes.chunks_exact_mut(row_bytes).enumerate() {
-        let offset = shm.offset + y * shm.stride;
-        shm.file.read_exact_at(row, offset as u64).ok()?;
+    // The pool fd is a local file (checked at CreatePool); the kernel-mediated copy
+    // cannot SIGBUS if the client truncates it.
+    if !shm
+        .map
+        .copy_rows(shm.offset, shm.stride, &mut bytes, row_bytes, row_bytes, size as usize)
+    {
+        return None;
     }
 
     let opaque = if shm.alpha { 0 } else { 0xff00_0000 };

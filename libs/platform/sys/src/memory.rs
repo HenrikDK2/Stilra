@@ -258,7 +258,7 @@ mod pixels;
 mod scatter;
 
 pub use blend::blend_argb;
-pub use mapping::Mapping;
+pub use mapping::{Mapping, mappable_pool_file};
 use mapping::{map_shared, rectangle_span};
 pub use opaque::copy_opaque;
 pub use pixels::{PixelLease, PixelMemory, PixelPin};

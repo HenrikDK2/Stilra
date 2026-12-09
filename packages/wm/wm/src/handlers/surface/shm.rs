@@ -1,12 +1,20 @@
 use crate::handlers::*;
 use std::fs::File;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use stilra_sys::memory::Mapping;
 use wm_core::layout::Rect;
 
+pub(crate) mod budget;
+mod pool;
 mod retirement;
 pub(crate) use retirement::ShmRetirement;
 pub struct Buffer {
+    /// Keeps the pool fd and mapping charged to the client while this buffer lives.
+    #[expect(
+        dead_code,
+        reason = "held for its Drop, which releases the client charge"
+    )]
+    pub(crate) lease: budget::BufferLease,
     pub(crate) file: Arc<File>,
     pub(crate) host_shareable: std::sync::atomic::AtomicBool,
     pub(crate) uses: std::sync::atomic::AtomicUsize,
@@ -155,142 +163,6 @@ fn solid_color(row: &[u8]) -> Option<[u8; 4]> {
     (row[4..] == row[..row.len() - 4]).then(|| *row.first_chunk::<4>().unwrap())
 }
 
-struct Pool {
-    fd: Arc<File>,
-    map: Arc<Mapping>,
-    len: usize,
-}
-global!(wl_shm::WlShm, |_s, obj| {
-    obj.format(wl_shm::Format::Argb8888);
-    obj.format(wl_shm::Format::Xrgb8888);
-    obj.format(wl_shm::Format::Xrgb2101010);
-    obj.format(wl_shm::Format::Argb2101010);
-});
-requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
-    if let wl_shm::Request::CreatePool { id, fd, size } = req {
-        let fd = Arc::new(File::from(fd));
-
-        if size <= 0 {
-            obj.post_error(wl_shm::Error::InvalidFd, "invalid pool size");
-            return;
-        }
-
-        match Mapping::new(&fd, size as usize) {
-            Ok(map) => {
-                init.init(
-                    id,
-                    Mutex::new(Pool {
-                        fd,
-                        map: Arc::new(map),
-                        len: size as usize,
-                    }),
-                );
-            }
-            Err(error) => {
-                stilra_log::warn!("shm", bytes = size, "Cannot map SHM pool: {error}");
-                obj.post_error(wl_shm::Error::InvalidFd, "cannot map pool");
-            }
-        }
-    }
-});
-requests!(
-    wl_shm_pool::WlShmPool,
-    Mutex<Pool>,
-    |_s, obj, req, ud, init| {
-        let mut p = ud.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-
-        match req {
-            wl_shm_pool::Request::Resize { size } => {
-                if size <= 0 || size as usize <= p.len {
-                    obj.post_error(wl_shm::Error::InvalidFd, "invalid pool resize");
-                    return;
-                }
-
-                match Mapping::new(&p.fd, size as usize) {
-                    Ok(map) => {
-                        p.map = Arc::new(map);
-                        p.len = size as usize;
-                    }
-                    Err(error) => {
-                        stilra_log::warn!(
-                            "shm",
-                            old_bytes = p.len,
-                            new_bytes = size,
-                            "Cannot resize SHM pool: {error}"
-                        );
-                        obj.post_error(wl_shm::Error::InvalidFd, "cannot grow pool");
-                    }
-                }
-            }
-            wl_shm_pool::Request::CreateBuffer {
-                id,
-                offset,
-                width,
-                height,
-                stride,
-                format,
-            } => {
-                if !matches!(
-                    format,
-                    WEnum::Value(
-                        wl_shm::Format::Argb8888
-                            | wl_shm::Format::Xrgb8888
-                            | wl_shm::Format::Argb2101010
-                            | wl_shm::Format::Xrgb2101010
-                    )
-                ) {
-                    obj.post_error(wl_shm::Error::InvalidFormat, "unsupported format");
-                    return;
-                }
-
-                if offset < 0
-                    || width <= 0
-                    || height <= 0
-                    || i64::from(stride) < i64::from(width) * 4
-                    || i64::from(offset)
-                        + i64::from(stride) * i64::from(height - 1)
-                        + i64::from(width) * 4
-                        > p.len as i64
-                {
-                    stilra_log::warn!(
-                        "shm",
-                        width = width,
-                        height = height,
-                        offset = offset,
-                        stride = stride,
-                        pool_bytes = p.len,
-                        "Invalid SHM buffer bounds"
-                    );
-                    obj.post_error(wl_shm::Error::InvalidStride, "invalid buffer bounds");
-                    return;
-                }
-
-                init.init(
-                    id,
-                    Buffer {
-                        file: p.fd.clone(),
-                        uses: Default::default(),
-                        host_shareable: Default::default(),
-                        map: p.map.clone(),
-                        offset: offset as usize,
-                        stride: stride as usize,
-                        w: width,
-                        h: height,
-                        alpha: matches!(
-                            format,
-                            WEnum::Value(wl_shm::Format::Argb8888 | wl_shm::Format::Argb2101010)
-                        ),
-                        ten_bit: matches!(
-                            format,
-                            WEnum::Value(wl_shm::Format::Xrgb2101010 | wl_shm::Format::Argb2101010)
-                        ),
-                    },
-                );
-            }
-            _ => {}
-        }
-    }
-);
 impl Dispatch<wl_buffer::WlBuffer, Buffer> for State {
     fn request(
         _: &mut Self,

@@ -45,10 +45,33 @@ pub fn accept_clients(
     state: &State,
     handle: &mut wayland_server::DisplayHandle,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    while let Some(client) = socket.accept()? {
+    loop {
+        let client = match socket.accept() {
+            Ok(Some(client)) => client,
+            Ok(None) => break,
+            Err(error) if stilra_sys::file_limit::exhausted(&error) => {
+                // Client-reachable: drop the queued connection so the socket stops
+                // reporting readiness, and keep the compositor.
+                match stilra_sys::file_limit::shed(|| socket.accept()) {
+                    Ok(true) => stilra_log::warn!("socket", "Out of descriptors: {error}"),
+                    Ok(false) => {}
+                    Err(_) => break,
+                }
+
+                continue;
+            }
+            Err(error) => {
+                stilra_log::warn!("socket", "Cannot accept client: {error}");
+                break;
+            }
+        };
+
         let mut origin = crate::capture::policy::Origin::new(&client, &state.policy);
         origin.identify_panel(state.programs.panel_pid());
-        handle.insert_client(client, std::sync::Arc::new(origin))?;
+
+        if let Err(error) = handle.insert_client(client, std::sync::Arc::new(origin)) {
+            stilra_log::warn!("socket", "Cannot add client: {error}");
+        }
     }
 
     Ok(())

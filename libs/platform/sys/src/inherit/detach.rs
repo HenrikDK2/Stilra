@@ -30,6 +30,7 @@ pub fn spawn_orphan(
     mut command: Command,
     prepare: impl FnOnce(u32) + Send + 'static,
 ) -> io::Result<()> {
+    crate::file_limit::restore_in_child(&mut command);
     let (mut parent, child) = UnixStream::pair()?;
     let parent_fd = parent.as_raw_fd();
     let worker = thread::Builder::new()

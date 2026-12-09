@@ -65,7 +65,7 @@ pub(crate) fn reserve_x11(
 pub(crate) fn suspend_enabled(restricted: bool, backend: &str) -> bool {
     !restricted
         && (backend != "headless"
-            || std::env::var_os("WM_TEST_LOGIND").is_some()
+            || stilra_os::fixture_var("WM_TEST_LOGIND").is_some()
                 && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some())
 }
 

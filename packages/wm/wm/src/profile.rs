@@ -5,6 +5,7 @@ mod evidence;
 mod frames;
 mod memory;
 mod offload;
+mod private;
 mod retention;
 mod session;
 pub(crate) mod surfaces;

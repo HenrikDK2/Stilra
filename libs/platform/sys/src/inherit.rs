@@ -25,6 +25,7 @@ pub fn spawn_bound(mut command: Command) -> io::Result<Child> {
     }
 
     let parent = std::process::id();
+    crate::file_limit::restore_in_child(&mut command);
 
     // SAFETY: the post-fork hook uses scalar syscall arguments and never takes
     // locks. Check the parent after registration to cover death before prctl.

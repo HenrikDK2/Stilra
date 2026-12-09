@@ -103,6 +103,7 @@ impl SignalWatch {
 
     pub fn restore_in_child(&self, command: &mut Command) {
         restore_child_mask(command, self.previous_mask);
+        crate::file_limit::restore_in_child(command);
     }
 
     /// Reap a child, forwarding shutdown as SIGTERM and bounding its grace period.

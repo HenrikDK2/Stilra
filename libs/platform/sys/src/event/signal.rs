@@ -260,6 +260,7 @@ impl Signals {
     pub fn restore_in_child(&self, command: &mut Command) {
         restore_child_mask(command, self.previous_mask);
         crate::oom::raise_in_child(command);
+        crate::file_limit::restore_in_child(command);
     }
 }
 

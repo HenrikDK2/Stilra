@@ -216,10 +216,24 @@ impl State {
                 Ok((stream, _)) => {
                     let origin =
                         Origin::new(&stream, &self.policy).sandboxed(listener.sandbox.clone());
-                    handle.insert_client(stream, Arc::new(origin))?;
+                    if let Err(error) = handle.insert_client(stream, Arc::new(origin)) {
+                        stilra_log::warn!("security", "Cannot add sandboxed client: {error}");
+                    }
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return Ok(()),
-                Err(error) => return Err(error),
+                Err(error) if stilra_sys::file_limit::exhausted(&error) => {
+                    // Client-reachable: drop the queued connection so the listener stops
+                    // reporting readiness, and keep the compositor.
+                    match stilra_sys::file_limit::shed(|| listener.socket.accept()) {
+                        Ok(true) => stilra_log::warn!("security", "Out of descriptors: {error}"),
+                        Ok(false) => {}
+                        Err(_) => return Ok(()),
+                    }
+                }
+                Err(error) => {
+                    stilra_log::warn!("security", "Cannot accept sandboxed client: {error}");
+                    return Ok(());
+                }
             }
         }
     }

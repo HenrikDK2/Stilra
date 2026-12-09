@@ -23,6 +23,8 @@ const STOP_TICK: Duration = Duration::from_millis(25);
 const P_PID: i32 = 1;
 const WEXITED: i32 = 4;
 const WNOWAIT: i32 = 0x01000000;
+const WNOHANG: i32 = 1;
+const WAIT_TICK: Duration = Duration::from_millis(5);
 const BUFFER: usize = 64 * 1024;
 
 unsafe extern "C" {
@@ -67,6 +69,7 @@ impl ProcessOutput {
             .stderr(Stdio::from(OwnedFd::from(writer)))
             .process_group(0);
         crate::event::unblock_termination_in_child(&mut command);
+        crate::file_limit::restore_in_child(&mut command);
 
         if self.cancelled.load(Ordering::Relaxed) {
             return Err(io::Error::from(io::ErrorKind::Interrupted));
@@ -85,13 +88,26 @@ impl ProcessOutput {
 
         drop(command);
 
-        let result = read_lines(reader, &mut line);
+        // A child that ignores SIGTERM keeps the pipe open; escalate once cancelled.
+        let mut cancelled_since = None;
+        let result = read_lines(reader, &mut line, || {
+            if self.cancelled.load(Ordering::Relaxed) {
+                let since = *cancelled_since.get_or_insert_with(Instant::now);
+
+                if since.elapsed() >= KILL_GRACE {
+                    // SAFETY: the unreaped group leader keeps the group's PID reserved.
+                    unsafe { kill(-(pid as i32), SIGKILL) };
+                }
+            }
+        });
 
         if result.is_err() {
             terminate(pid as i32);
         }
 
-        let exited = wait_exited(pid);
+        let exited = wait_exited(pid, || {
+            result.is_err() || self.cancelled.load(Ordering::Relaxed)
+        });
         *self.group.lock().unwrap() = None;
         let status = child.wait();
         exited?;
@@ -134,6 +150,7 @@ pub fn run_timeout(
         .stderr(Stdio::null())
         .process_group(0);
     crate::event::unblock_termination_in_child(&mut command);
+    crate::file_limit::restore_in_child(&mut command);
 
     if stop() {
         return Err(io::Error::from(io::ErrorKind::Interrupted));
@@ -154,7 +171,7 @@ pub fn run_timeout(
             let _ = io::copy(&mut stdout, &mut io::sink());
         }
 
-        let exited = wait_exited(pid);
+        let exited = wait_exited(pid, || false);
         drop(done);
         let killed = watchdog.join().ok().flatten();
         exited.map(|()| killed)
@@ -208,12 +225,30 @@ fn watch(
     Some(kind)
 }
 
-fn read_lines(reader: UnixStream, line: &mut impl FnMut(&[u8])) -> io::Result<()> {
+fn read_lines(
+    reader: UnixStream,
+    line: &mut impl FnMut(&[u8]),
+    mut idle: impl FnMut(),
+) -> io::Result<()> {
+    reader.set_read_timeout(Some(STOP_TICK))?;
     let mut reader = BufReader::with_capacity(BUFFER, reader);
     let mut bytes = Vec::new();
 
     loop {
-        let available = reader.fill_buf()?;
+        let available = match reader.fill_buf() {
+            Ok(available) => available,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                idle();
+                continue;
+            }
+
+            Err(error) => return Err(error),
+        };
 
         if available.is_empty() {
             if !bytes.is_empty() {
@@ -245,74 +280,47 @@ fn terminate(group: i32) {
     unsafe { kill(-group, SIGTERM) };
 }
 
-fn wait_exited(pid: u32) -> io::Result<()> {
+/// Wait for the child to exit, keeping its PID reserved. Once `terminating` reports
+/// true the group has had SIGTERM; it gets SIGKILL after [`KILL_GRACE`].
+fn wait_exited(pid: u32, terminating: impl Fn() -> bool) -> io::Result<()> {
+    let mut since = None;
+
     loop {
-        // SAFETY: Linux permits null siginfo. WNOWAIT keeps the child's PID reserved.
-        if unsafe { waitid(P_PID, pid, core::ptr::null_mut(), WEXITED | WNOWAIT) } == 0 {
+        // siginfo_t is 128 bytes; si_pid at byte 16 stays zero while the child runs.
+        let mut info = [0i32; 32];
+
+        // SAFETY: info is writable siginfo storage. WNOWAIT keeps the child's PID reserved.
+        let status = unsafe {
+            waitid(
+                P_PID,
+                pid,
+                info.as_mut_ptr().cast(),
+                WEXITED | WNOWAIT | WNOHANG,
+            )
+        };
+
+        if status == 0 && info[4] != 0 {
             return Ok(());
         }
 
-        let error = io::Error::last_os_error();
+        if status != 0 {
+            let error = io::Error::last_os_error();
 
-        if error.kind() != io::ErrorKind::Interrupted {
-            return Err(error);
+            if error.kind() != io::ErrorKind::Interrupted {
+                return Err(error);
+            }
+        } else if terminating() {
+            let started = *since.get_or_insert_with(Instant::now);
+
+            if started.elapsed() >= KILL_GRACE {
+                // SAFETY: the unreaped group leader keeps the group's PID reserved.
+                unsafe { kill(-(pid as i32), SIGKILL) };
+            }
         }
+
+        thread::sleep(WAIT_TICK);
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::atomic::AtomicBool;
-
-    use super::*;
-
-    fn shell(script: &str) -> Command {
-        let mut command = Command::new("sh");
-        command.args(["-c", script]);
-
-        command
-    }
-
-    #[test]
-    fn captures_output_and_status() {
-        let (status, out) =
-            run_timeout(shell("printf hello"), Duration::from_secs(5), || false, 3).unwrap();
-        assert!(status.success());
-        assert_eq!(out, b"hel");
-    }
-
-    #[test]
-    fn timeout_escalates_past_ignored_sigterm() {
-        let start = Instant::now();
-        let error = run_timeout(
-            shell("trap '' TERM; while :; do sleep 1; done"),
-            Duration::from_millis(100),
-            || false,
-            0,
-        )
-        .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
-        assert!(start.elapsed() < Duration::from_secs(3));
-    }
-
-    #[test]
-    fn stop_kills_the_group() {
-        let flag = AtomicBool::new(false);
-        let start = Instant::now();
-        let error = thread::scope(|scope| {
-            scope.spawn(|| {
-                thread::sleep(Duration::from_millis(100));
-                flag.store(true, Ordering::Relaxed);
-            });
-            run_timeout(
-                shell("sleep 30"),
-                Duration::from_secs(30),
-                || flag.load(Ordering::Relaxed),
-                1,
-            )
-        })
-        .unwrap_err();
-        assert_eq!(error.kind(), io::ErrorKind::Interrupted);
-        assert!(start.elapsed() < Duration::from_secs(3));
-    }
-}
+mod tests;

@@ -35,7 +35,7 @@ struct Simulation {
 
 impl Simulation {
     fn from_env() -> Option<Self> {
-        let value = std::env::var("WM_TEST_DEVICE_LOST").ok()?;
+        let value = stilra_os::fixture_var("WM_TEST_DEVICE_LOST")?.into_string().ok()?;
         let (name, trigger) = value.split_once(':')?;
 
         let point = match name {
@@ -79,7 +79,7 @@ pub(crate) fn check(point: Point) -> Result<()> {
 
 /// Notify the private device-loss fixture after a renderer transition.
 fn notify_fixture(event: &[u8]) -> Result<()> {
-    let Some(path) = std::env::var_os("WM_TEST_DEVICE_LOST_EVENTS") else {
+    let Some(path) = stilra_os::fixture_var("WM_TEST_DEVICE_LOST_EVENTS") else {
         return Ok(());
     };
 

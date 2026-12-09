@@ -24,8 +24,8 @@ const IN_CREATE: u32 = 0x0000_0100;
 const IN_Q_OVERFLOW: u32 = 0x0000_4000;
 
 /// Events that can make the watched name appear or change in its directory.
-const DIRECTORY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO;
-const _: () = assert!(DIRECTORY_EVENTS == 0x108 | 0x80);
+const DIRECTORY_EVENTS: u32 = IN_CLOSE_WRITE | IN_CREATE | IN_MOVED_TO | record::SELF_EVENTS;
+const _: () = assert!(DIRECTORY_EVENTS == 0x108 | 0x80 | 0xC00);
 
 // linux/inotify.h `struct inotify_event` header: s32 wd, u32 mask,
 // u32 cookie, u32 len, then a NUL-padded name of `len` bytes.
@@ -142,6 +142,7 @@ impl Watch {
     pub fn changed(&mut self) -> io::Result<bool> {
         let mut buffer = [0u8; READ_BUFFER_SIZE];
         let mut hit = false;
+        let mut lost = false;
 
         loop {
             let read = match self.file.read(&mut buffer) {
@@ -152,6 +153,18 @@ impl Watch {
             };
 
             hit |= self.records_hit(&buffer[..read]);
+            lost |= record::records(&buffer[..read]).any(|event| {
+                event.directory_changed() && event.watch == Some(WatchId(self.descriptor))
+            });
+        }
+
+        // The watched directory was removed or moved: watch again and report a change,
+        // since the target may have been replaced meanwhile. `arm` removes the old
+        // watch, which is still live after MOVE_SELF and already gone after IGNORED.
+        if lost {
+            self.arm()?;
+
+            return Ok(true);
         }
 
         if hit && self.ancestor {

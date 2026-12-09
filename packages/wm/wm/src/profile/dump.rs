@@ -2,7 +2,7 @@
 use super::{APP_IDS, evidence, frames, memory, offload, remember_live_app_ids, session};
 use crate::State;
 use std::{
-    fs, io,
+    io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
@@ -82,7 +82,7 @@ fn dump(
     let overwritten = pending.overwritten();
     let outputs = frames::output_names(state);
     let app_ids = APP_IDS.with_borrow(Clone::clone);
-    fs::create_dir_all(&directory)?;
+    super::private::create_private_dir(&directory)?;
 
     // Small renders that need `State` stay on the loop thread, with blocking yields so a
     // realtime budget is never exhausted; everything proportional to the ring runs on the worker.

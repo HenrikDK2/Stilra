@@ -80,7 +80,7 @@ pub(crate) struct FakeDevices {
 impl FakeDevices {
     /// Opens the devices named by `WM_TEST_EVDEV`, if set.
     fn open(poll: &Poll, state: &mut State) -> io::Result<Option<Self>> {
-        let Some(spec) = std::env::var_os("WM_TEST_EVDEV") else {
+        let Some(spec) = stilra_os::fixture_var("WM_TEST_EVDEV") else {
             return Ok(None);
         };
 

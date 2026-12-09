@@ -23,7 +23,7 @@ impl State {
     /// Applies the `idle { }` settings at startup and on reload.
     pub(crate) fn idle_configure(&mut self, config: IdleConfig) {
         // `WM_TEST_IDLE=off`: flows that are not about idle never dim, lock or blank.
-        let stages_off = std::env::var_os("WM_TEST_IDLE").is_some_and(|value| value == "off");
+        let stages_off = stilra_os::fixture_var("WM_TEST_IDLE").is_some_and(|value| value == "off");
 
         self.idle.config = if stages_off {
             IdleConfig {
