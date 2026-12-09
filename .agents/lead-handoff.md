@@ -71,7 +71,7 @@ Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame
 - webrtc-share software: portal_feedback portal_button cancellation check flakes (3/4 runs per WR); ease settle vs harness unverified. panel-dashboard vulkan scroll-never-settled once.
 - panel-dashboard flaky after WJ (portal start timeout once; vulkan Calendar reveal frame once; software passes). launcher software flake once, rerun ok.
 - panel-dock gap frames, windows x11_activation, files-ops, launcher software: load flakes → WJ.
-- terminal, lock journeys fail at base in cloud env. Polkit teardown EOF flake (5 lead runs hit 2026-12-09) -> PK dispatched 14:13Z `session_018eWcZ7ztt9nE2AbnmkKoEu` `worker/pk-polkit-teardown` (Sonnet; security review at merge).
+- terminal, lock journeys fail at base in cloud env. Polkit teardown EOF flake FIXED: PK MERGED 404b140 (keyring prompter wait guard; lead security review ok; 0/60 vs 7/45; archived). OPEN: hdr-parity software 'SDR window beside PQ passthrough' pixel flake 3/60 (2/15 at base). vulkan scroll-settle load timeouts panel-dashboard/webrtc-share seen after C1a/C3: bisect if they recur alone.
 - Attribution: never add attribution trailers; hook installed.
 
 ## Next actions
