@@ -50,6 +50,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 22:07 b066bc0 lead.md budget fix after a800214 (lint was red on push; chain with pipefail from now). TK told: W1 moot, A/B only T1+X1.
 - 22:09 HT done a299aa1 (+268 -5264) NOT merged: sent back (HT2) — restore automatic hdr-report.txt in zips/crash bundles (was KEEP), keep dither coverage, drop dead white_ease branch -> 'HT2 done'. BD: sw files-ops stall = 12 s presentation stall (window.target.ready false), final runs pending.
 - 22:12 TK T1 merged (deny Artifact/SearchMcpRegistry/SuggestConnectors/ListConnectors: first-call ctx 45.0K->32.0K). Window formula confirmed, 300K->224K trigger. TK next: FG/C6/H3 reruns for X1 adoption (~$12) -> 'TK AB'.
+- 22:55 HT merge gate FAILED on squash of 957abb6 (nothing committed): hdr-banner sw+vk 'HDR banner frame differs from SDR max 32' whole frame -> HT3 sent (compare vs main, fix or base-red). Also failed (base/load?): lock, terminal, panel-dashboard sw+vk, vk windows x11_activation, sw files-ops pin, vk files-picker, vk files-compress dropdown fill, vk polkit timeout. Failed squash still STAGED in lead worktree (reset --hard denied by classifier; needs owner ok before next merge).
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
