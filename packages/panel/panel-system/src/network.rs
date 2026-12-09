@@ -2,7 +2,7 @@ use crate::{System, unavailable};
 use std::io;
 use stilra_dbus::Connection;
 
-pub use stilra_network::{AccessPoint, Ethernet, Snapshot as Network, Vpn};
+pub use stilra_network::{AccessPoint, Ethernet, Snapshot as Network, Vpn, VpnState};
 
 impl System {
     pub fn network(&self) -> Option<Network<'_>> {

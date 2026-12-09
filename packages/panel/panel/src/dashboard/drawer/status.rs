@@ -50,7 +50,7 @@ pub fn fallback_icon(control: Control) -> stilra_raster::IconKind {
     match control {
         Control::Wifi => IconKind::WifiOff,
         Control::Ethernet => IconKind::EthernetOff,
-        Control::Vpn => IconKind::Vpn,
+        Control::Vpn => IconKind::VpnOff,
         Control::Bluetooth => IconKind::Bluetooth,
         Control::Dnd => IconKind::DoNotDisturb,
         Control::NightLight => IconKind::Moon,

@@ -69,6 +69,27 @@ pub struct Vpn<'a> {
     pub uuid: Option<&'a str>,
     /// Path of the active connection using this profile.
     pub active: Option<&'a str>,
+    pub state: VpnState,
+}
+
+/// Connection phase of a VPN profile, from its active connection's `State`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VpnState {
+    Off,
+    /// `NM_ACTIVE_CONNECTION_STATE_ACTIVATING`.
+    Connecting,
+    On,
+}
+
+impl VpnState {
+    /// An active connection without a `State` property counts as up.
+    pub fn from_active(state: Option<u32>) -> Self {
+        match state {
+            Some(1) => Self::Connecting,
+            Some(3 | 4) => Self::Off,
+            _ => Self::On,
+        }
+    }
 }
 
 impl<'a> Snapshot<'a> {
@@ -120,17 +141,20 @@ impl<'a> Snapshot<'a> {
             .all("connection")
             .filter(|(_, profile)| matches!(profile.string("type"), Some("vpn" | "wireguard")))
             .filter_map(|(path, profile)| {
-                let active = self
+                let found = self
                     .objects
                     .all(ACTIVE)
-                    .find(|(_, active)| active.string("Connection") == Some(path))
-                    .map(|(active_path, _)| active_path);
+                    .find(|(_, active)| active.string("Connection") == Some(path));
+                let state = found.map_or(VpnState::Off, |(_, active)| {
+                    VpnState::from_active(active.number("State"))
+                });
 
                 Some(Vpn {
                     path,
                     name: profile.string("id")?,
                     uuid: profile.string("uuid"),
-                    active,
+                    active: found.map(|(active_path, _)| active_path),
+                    state,
                 })
             })
     }

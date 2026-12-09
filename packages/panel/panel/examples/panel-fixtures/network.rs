@@ -1,5 +1,5 @@
 //! NetworkManager fixture: Wi-Fi access points, one VPN profile, one wired device.
-use crate::network_profiles::{SAVED_PROFILE, VPN_PROFILE, settings, ssid_bytes};
+use crate::network_profiles::{SAVED_PROFILE, VPN_PROFILE, seed_vpn, settings, ssid_bytes};
 use crate::wire::*;
 use crate::{Service, bench_milestone, log};
 use stilra_dbus::{Connection, Kind, Message, Type, Value, testing::FixtureObjects};
@@ -150,6 +150,8 @@ impl Network {
             self.objects
                 .insert(&point.path, AP, Self::point_properties(point));
         }
+
+        seed_vpn(&mut self.objects, VPN_ACTIVE, ACTIVE);
     }
 
     fn update_wifi(&mut self, bus: &mut Connection) {

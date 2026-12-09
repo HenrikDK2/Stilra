@@ -1,3 +1,4 @@
+use panel_system::network::VpnState;
 use std::borrow::Cow;
 use stilra_raster::IconKind;
 
@@ -110,7 +111,7 @@ impl Control {
                 "VPN",
                 system
                     .network()
-                    .and_then(|net| net.vpns().find(|vpn| vpn.active.is_some()))
+                    .and_then(|net| net.vpns().find(|vpn| vpn.state != VpnState::Off))
                     .map_or("Off", |vpn| vpn.name),
             ),
             Self::Bluetooth => (
@@ -210,7 +211,7 @@ impl Control {
                 .is_some_and(|network| network.ethernet_connected == Some(true)),
             Self::Vpn => system
                 .network()
-                .is_some_and(|network| network.vpns().any(|vpn| vpn.active.is_some())),
+                .is_some_and(|network| network.vpns().any(|vpn| vpn.state != VpnState::Off)),
             Self::Bluetooth => system.bluetooth().is_some_and(|adapter| adapter.powered),
             Self::Dnd => services.media.notifications().dnd(),
             Self::NightLight => services.color.night_light == Some(true),
@@ -223,7 +224,7 @@ impl Control {
         Some(match icon {
             Wifi(_) | WifiOff => Self::Wifi,
             Ethernet | EthernetOff => Self::Ethernet,
-            Vpn => Self::Vpn,
+            Vpn | VpnOff | VpnConnecting => Self::Vpn,
             Bluetooth => Self::Bluetooth,
             VolumeMute | VolumeLow | VolumeHigh => Self::Volume,
             Brightness => Self::Brightness,

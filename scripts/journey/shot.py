@@ -14,6 +14,7 @@ from pathlib import Path
 
 from shot_scale import output_scale
 from shot_sections import TRAY_SECTIONS
+from shot_theme import LIGHT_THEME
 
 
 SURFACES = {
@@ -21,6 +22,8 @@ SURFACES = {
     "panel": (
         "rail",
         "rail-sparse",
+        "rail-vpn-connecting",
+        "rail-vpn-on",
         "drawer",
         "drawer-mic",
         "drawer-sound",
@@ -29,6 +32,8 @@ SURFACES = {
         "drawer-wifi",
         "drawer-ethernet",
         "drawer-vpn",
+        "drawer-vpn-connecting",
+        "drawer-vpn-on",
         "drawer-bluetooth",
         "drawer-notifications",
         "dock-menu",
@@ -127,7 +132,7 @@ class Shot:
 
     def environment(self, root, binaries, renderer, cases):
         from session_env import environment
-        from shot_surfaces import panel_environment
+        from shot_theme import panel_environment
 
         env = environment(
             root, binaries, renderer, scale=self.scale, cases=cases, demo_wallpaper=True
@@ -136,6 +141,10 @@ class Shot:
 
         if self.surface == "panel":
             panel_environment(env, self.state)
+
+        if self.theme == "light":
+            with (Path(env["XDG_CONFIG_HOME"]) / "stilra/config").open("a") as config:
+                config.write(LIGHT_THEME)
 
         return env
 
@@ -194,10 +203,11 @@ class Shot:
         (self.output / "crop.png").write_bytes(rgb_png(width, height, rows))
 
 
-def worker(binaries, surface, state, renderer, scale, output, framing):
+def worker(binaries, surface, state, renderer, scale, output, framing, theme=""):
     from host import run, timeout
 
     shot = Shot(surface, state, scale, Path(output), full=framing == "full")
+    shot.theme = theme
     cases = {"panel": ["panel-dashboard"], "screenshare": ["webrtc-share"]}
     signal.signal(signal.SIGALRM, timeout)
 
@@ -235,6 +245,7 @@ def capture(binaries, surface, state, renderer, scale, output, *, full):
                 scale,
                 output,
                 "full" if full else "crop",
+                os.environ.get("STILRA_SHOT_THEME", ""),
             ],
             stdout=logs,
             stderr=subprocess.STDOUT,
@@ -274,7 +285,7 @@ def main(binaries, argv):
 
     started = time.monotonic()
     binaries = Path(binaries).resolve()
-    destination = Path("/tmp/stilra-shot")
+    destination = Path(os.environ.get("STILRA_SHOT_DIR", "/tmp/stilra-shot"))
     destination.mkdir(mode=0o700, exist_ok=True)
 
     if destination.is_symlink() or destination.stat().st_uid != os.getuid():

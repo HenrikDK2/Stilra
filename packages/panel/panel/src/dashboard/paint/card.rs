@@ -99,7 +99,12 @@ impl Painter<'_> {
             control => control.active(&content.services),
         };
 
-        let (title, glyph) = heading(view.control);
+        let (title, mut glyph) = heading(view.control);
+
+        if view.control == Control::Vpn {
+            glyph = content.services.vpn_glyph();
+        }
+
         let theme = &content.config.theme;
         let icon = card.icon();
 

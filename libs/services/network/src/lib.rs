@@ -14,7 +14,7 @@ mod model;
 #[cfg(feature = "secret-agent")]
 pub mod secret_agent;
 pub use ethernet::Ethernet;
-pub use model::{AccessPoint, Snapshot, Vpn};
+pub use model::{AccessPoint, Snapshot, Vpn, VpnState};
 
 const NM: &str = "org.freedesktop.NetworkManager";
 const ROOT: &str = "/org/freedesktop/NetworkManager";

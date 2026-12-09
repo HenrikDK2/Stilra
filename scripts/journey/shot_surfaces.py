@@ -30,40 +30,7 @@ from sharing import (
 )
 from shell_cases import lock, osd
 from shot_sections import TRAY_SECTIONS
-
-
-def panel_environment(env, state):
-    if state == "sound-motion":
-        env.update(WM_TEST_ANIMATIONS="on", WM_TEST_TIME_SCALE="1")
-
-    if state.startswith("brightness"):
-        levels = {"brightness-half": "050", "brightness-full": "100", "brightness-min": "000"}
-        env["WM_TEST_PANEL_DEFAULT_BRIGHTNESS"] = levels.get(state, "056")
-
-    if state == "rail-sparse":
-        env["WM_TEST_PANEL_SPARSE"] = "yes"
-
-    if state == "mic-muted":
-        env.update(WM_TEST_PANEL_AUDIO_INPUTS="yes", WM_TEST_PANEL_MIC_MUTED="yes")
-
-    if state in (
-        "sound-details",
-        "sound-applications",
-        "sound-no-applications",
-        "sound-usb-input",
-        "drawer-sound",
-        "drawer-sound-applications",
-        "drawer-mic",
-        "drawer-sound-long",
-    ):
-        env["WM_TEST_PANEL_AUDIO_INPUTS"] = "yes"
-        presets = {
-            "drawer-sound-long": "long-names",
-            "sound-details": "four-outputs",
-            "sound-no-applications": "silent",
-            "sound-usb-input": "usb",
-        }
-        env["WM_TEST_PANEL_AUDIO_PREVIEW"] = presets.get(state, "playing")
+from shot_theme import vpn_state
 
 
 BATTERY_STATES = {
@@ -84,8 +51,9 @@ def panel(desktop):
         return dock_previews(desktop)
 
     before = desktop.until_frame(lambda _: True)
+    state, _ = vpn_state(shot.state)
 
-    if shot.state in ("rail", "rail-sparse"):
+    if state in ("rail", "rail-sparse"):
         return shot.save(before, (0, 0, 84, 1080))
 
     if shot.state == "mic-muted":
@@ -151,7 +119,9 @@ def shot_drawer(desktop, before):
         "drawer-notifications": (531, 1037),
     }
 
-    if point := dropdown.get(shot.state):
+    base, vpn = vpn_state(shot.state)
+
+    if point := dropdown.get("drawer-vpn" if vpn else base):
         x, y = point
         frame = shot.changed(
             desktop, frame, (108, 284, 352, 440), lambda: click(desktop, shot.px(x), shot.px(y))

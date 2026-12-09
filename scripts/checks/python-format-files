@@ -259,6 +259,7 @@ scripts/journey/shot.py
 scripts/journey/shot_scale.py
 scripts/journey/shot_sections.py
 scripts/journey/shot_surfaces.py
+scripts/journey/shot_theme.py
 scripts/journey/session_env.py
 scripts/journey/shell_cases.py
 scripts/journey/microphone_case.py

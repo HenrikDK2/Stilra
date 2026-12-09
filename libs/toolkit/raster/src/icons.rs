@@ -10,7 +10,10 @@ pub enum IconKind {
     WifiOff,
     Ethernet,
     EthernetOff,
+    /// VPN connected.
     Vpn,
+    VpnOff,
+    VpnConnecting,
     Bluetooth,
     VolumeMute,
     VolumeLow,

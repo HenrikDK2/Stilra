@@ -8,6 +8,7 @@ use crate::Path;
 mod editing;
 mod interface;
 mod menus;
+mod vpn;
 
 /// Diagonal slash drawn over an icon to mark its "off" state.
 const SLASH: [(f32, f32); 2] = [(3., 3.), (21., 21.)];
@@ -44,7 +45,7 @@ pub(super) fn build(kind: IconKind, outline: &mut Path, solid: &mut Path, dim: &
             ethernet(outline);
             polyline(outline, &SLASH);
         }
-        Vpn => shield(outline),
+        Vpn | VpnOff | VpnConnecting => vpn::build(kind, outline, dim),
         Bluetooth => bluetooth(outline),
         VolumeMute => {
             speaker_cone(outline);
@@ -177,17 +178,6 @@ fn ethernet(outline: &mut Path) {
         outline,
         &[(6.5, 15.5), (6.5, 12.), (17.5, 12.), (17.5, 15.5)],
     );
-}
-
-/// Shield with a check mark.
-fn shield(outline: &mut Path) {
-    polyline(outline, &[(12., 3.), (19., 5.8), (19., 11.2)]);
-    outline.quad_to(19., 17.5, 12., 21.);
-    outline.quad_to(5., 17.5, 5., 11.2);
-    outline.line_to(5., 5.8);
-    outline.close();
-
-    polyline(outline, &[(9., 11.8), (11.2, 14.), (15.2, 10.)]);
 }
 
 fn bluetooth(outline: &mut Path) {
