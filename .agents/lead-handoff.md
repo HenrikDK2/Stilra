@@ -28,7 +28,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Plan requests: plan mode, two passes, wait for owner confirmation (lead.md#owner).
 - Owner reads only the lead; workers/subagents write token-minimal for agents.
 - Subagents never run on the lead model: `model: sonnet`.
-- B-HDR: SDR content in HDR matches SDR 1:1; reference-white auto (config > EDID FALL 203-400 > 300); browsers keep protocol sRGB tag; gamma 2.2 default. Video thumbnails use ffmpegthumbnailer only if installed.
+- B-HDR (OWNER 05:0x, supersedes): SDR content in HDR looks exactly as in SDR mode; only HDR-tagged content differs. All SDR (untagged + sRGB-tagged) uses gamma 2.2 + panel-native primaries; srgb gamut opt-in only. White auto + per-panel match. Video thumbnails use ffmpegthumbnailer only if installed.
 - Tests: journey flows for behavior; unit tests only for what interactions cannot reach; visuals via shots (verification.md).
 - Lead merge → PostToolUse hook lists unstarted work; dispatch what is unblocked.
 - Profiler-based perf work ends with a profiler improvement report; lead triages into a profiler worker.
