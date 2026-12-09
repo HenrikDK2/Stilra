@@ -174,7 +174,7 @@ impl Capture {
             command.extend(stop.then_some("stop"));
 
             if let Err(error) = state.programs.run_session(&command) {
-                state.show_banner(&format!("Could not start stilra-profile: {error}"));
+                super::notify(state, &format!("Could not start stilra-profile: {error}"));
             }
         }
 

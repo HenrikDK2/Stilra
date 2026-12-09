@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "libs/support/profile"), str(Path(__file__).parent)]
 
-from stilra_profile import episodes, report, rule_text, spanmap  # noqa: E402,F401
+from stilra_profile import episodes, report, rule_text, spanmap, surface_report  # noqa: E402,F401
 import cases  # noqa: E402
 
 CONTRACT = ROOT / "docs/performance/trace-contract.md"
@@ -51,13 +51,67 @@ def check_map():
     for name in sorted(documented - spanmap.SPANS.keys()):
         errors.append(f"trace-contract.md Span source map lists `{name}` missing from spanmap.py")
 
-    for token, (_, path) in spanmap.TOKENS.items():
-        if not (ROOT / path).exists():
-            errors.append(f"span map: token {token} file {path} is missing")
+    errors.extend(check_tokens())
 
     for name in spanmap.OPTIONAL:
         if any(f'"{name}"' in body for body in sources.values()):
             print(f"note: `{name}` is now emitted; move it from OPTIONAL to SPANS and document it")
+
+    return errors
+
+
+def module_chain(file):
+    """`file`, then the files of its parent modules (`dir.rs` or `dir/mod.rs`)."""
+    yield file
+    directory = file.parent
+
+    while directory != ROOT and directory.name != "src":
+        yield from (p for p in (directory.with_suffix(".rs"), directory / "mod.rs") if p.exists())
+        directory = directory.parent
+
+
+def const_value(name, file, depth=0):
+    """Value of Rust `const name: u64` defined in `file` or a parent module, or None."""
+    for candidate in module_chain(file):
+        found = re.search(rf"\bconst\s+{name}\s*:\s*u64\s*=\s*([^;]+);", candidate.read_text())
+
+        if found and depth < 4:
+            expression = found[1].replace("u64::MAX", str((1 << 64) - 1))
+
+            for inner in set(re.findall(r"\b(?:[a-z_]+::)*([A-Z][A-Z_0-9]+)\b", expression)):
+                value = const_value(inner, candidate, depth + 1)
+                expression = re.sub(rf"\b(?:[a-z_]+::)*{inner}\b", str(value), expression)
+
+            if re.fullmatch(r"[0-9\s()+\-<]+", expression):
+                return eval(expression)  # noqa: S307 - digits and operators only
+
+            return None
+
+    return None
+
+
+def check_tokens():
+    """Every mapped token names its file, and its Rust constant evaluates to the token."""
+    errors = []
+
+    for token, (_, path, constant) in spanmap.TOKENS.items():
+        file = ROOT / path
+
+        if not file.exists():
+            errors.append(f"span map: token {token} file {path} is missing")
+        elif constant and const_value(constant, file) != token:
+            errors.append(f"span map: token {token} is not `{constant}` in {path}")
+
+    for _, _, name, path in spanmap.FAMILIES:
+        if not (ROOT / path).exists():
+            errors.append(f"span map: token family {name} file {path} is missing")
+
+    lazy = (ROOT / "packages/wm/wm/src/state/lazy.rs").read_text()
+    bits = re.findall(r"pub const ([A-Z_]+): u32 = 1 << (\d+);", lazy)
+    names = [name.lower().replace("_", "-") for name, _ in sorted(bits, key=lambda b: int(b[1]))]
+
+    if names != list(surface_report.GATE_BITS):
+        errors.append(f"surface_report.GATE_BITS {surface_report.GATE_BITS} != lazy.rs {names}")
 
     return errors
 

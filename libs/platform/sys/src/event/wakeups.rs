@@ -163,14 +163,16 @@ fn find(token: u64, create: bool) -> Option<&'static Slot> {
     None
 }
 
-/// Tokens that differ from a named token only in their low 32 bits belong to its source.
+/// Tokens that differ from a named token only in their low 32 bits belong to its source,
+/// unless they carry a name of their own.
 fn named_family(token: u64) -> Option<&'static Slot> {
     let family = token & !0xFFFF_FFFF;
+    let named = |slot: &&Slot| slot.name.get().is_some();
 
-    (family != token && family != 0)
+    (family != token && family != 0 && find(token, false).filter(named).is_none())
         .then(|| find(family, false))
         .flatten()
-        .filter(|slot| slot.name.get().is_some())
+        .filter(named)
 }
 
 #[inline]
@@ -346,5 +348,15 @@ mod tests {
         // 0 µs, 3 µs (bucket 2: 2..4 µs) and 3 s (open-ended last bucket).
         assert_eq!((source.handled[0], source.handled[2]), (1, 1));
         assert_eq!(source.handled[HANDLER_BUCKETS - 1], 1);
+    }
+
+    #[test]
+    fn a_named_token_counts_apart_from_its_named_family() {
+        const FAMILY: u64 = 0x5a << 56;
+        name_wakeup(FAMILY, "family");
+        name_wakeup(FAMILY + 2, "member");
+        let owner = |token| named_family(token).map(|slot| slot.key.load(Relaxed));
+        assert_eq!(owner(FAMILY + 2), None);
+        assert_eq!(owner(FAMILY + 5), Some(FAMILY));
     }
 }

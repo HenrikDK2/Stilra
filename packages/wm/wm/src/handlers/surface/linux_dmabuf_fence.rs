@@ -40,6 +40,11 @@ impl Pending {
     pub(crate) fn restoring(&self) -> bool {
         self.restoring
     }
+
+    /// Bytes of the kept readback host buffer (profiler memory gauge).
+    pub(crate) fn spare_bytes(&self) -> usize {
+        self.spare.as_ref().map_or(0, stilra_sys::vk::external::HostBuffer::bytes)
+    }
 }
 
 impl State {

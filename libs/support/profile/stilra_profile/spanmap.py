@@ -75,6 +75,22 @@ SPANS = {
     "surface-buffer-viewport": ("marker", "evidence", [(WM + "profile/surfaces.rs", "attachment")]),
     "surface-oversized": ("marker", "evidence", [(WM + "profile/surfaces.rs", "oversized")]),
     "frame-paint-area": ("marker", "scene", [(WM + "render/gpu/scene.rs", "paint_rects")]),
+    "surface-upload-path": ("marker", "upload", [(WM + "profile/surfaces.rs", "upload_routes")]),
+    "surface-viewport-fallback": (
+        "marker",
+        "evidence",
+        [(WM + "profile/surfaces.rs", "viewport_fallback")],
+    ),
+    "commit-copy": (
+        "cpu",
+        "client-commit",
+        [(WM + "state/shm.rs", "copy_shm_damage"), (WM + "state/lazy.rs", "commit_lazily")],
+    ),
+    "dump-block": (
+        "cpu",
+        "evidence",
+        [("libs/support/trace/src/profile/recorder/pending.rs", "backfill_interval")],
+    ),
     "control-handler": (
         "cpu",
         "evidence",
@@ -95,21 +111,65 @@ OPTIONAL = {
         "instant: arg0 frame id, arg1 painted pixels, arg2 damaged pixels, arg3 output id"
     ),
     "commit-copy": (
-        "span: arg0 surface, arg1 bytes copied, arg2 damage pixels, arg3 path (0 shm, 1 dmabuf)"
+        "span: arg0 surface, arg1 bytes written after row-diff, arg2 declared damage pixels, "
+        "arg3 path (0 shm, 1 dmabuf)"
     ),
 }
 
-# Wake sources of the main loop (event-handler arg0) known from the source.
+# Wake sources of the main loop (event-handler arg0, `*.wakeups.json` token) known from the
+# source: token -> (name, file, Rust constant or None for a literal token in `file`).
+# `scripts/profile/evaluate.py` checks each constant evaluates to its token.
+GPU = 1 << 60
 TOKENS = {
-    10: ("overlay expiry", WM + "handlers/session/system_bell.rs"),
-    11: ("autostart", WM + "session/autostart.rs"),
-    12: ("capture", WM + "capture/mod.rs"),
-    13: ("portal spawn", WM + "session/spawn/portal.rs"),
-    14: ("night light", WM + "render/night_light.rs"),
-    15: ("commit timing", WM + "handlers/surface/commit_timing.rs"),
-    16: ("effects prewarm", WM + "render/effects/cache/prewarm.rs"),
-    18: ("config reload", WM + "config/source.rs"),
+    1: ("client accept", WM + "session/socket.rs", None),
+    2: ("wayland clients", WM + "main.rs", None),
+    3: ("signals", WM + "main.rs", None),
+    4: ("nested host", WM + "backend/nested/host.rs", None),
+    5: ("headless tick", WM + "backend/headless/events.rs", None),
+    6: ("drm flip events", WM + "backend/kms.rs", None),
+    7: ("repaint timer", WM + "backend/kms.rs", None),
+    8: ("config saved", WM + "config/notice.rs", None),
+    9: ("termination signal", WM + "session/socket.rs", None),
+    10: ("overlay timer", WM + "main.rs", None),
+    11: ("autostart", WM + "session/autostart.rs", "TOKEN"),
+    12: ("capture fence", WM + "capture/mod.rs", "TOKEN"),
+    13: ("portal spawn", WM + "session/spawn/portal.rs", "TOKEN"),
+    14: ("night light timer", WM + "render/night_light.rs", "TOKEN"),
+    15: ("commit timing", WM + "handlers/surface/commit_timing.rs", "TOKEN"),
+    16: ("effects prewarm", WM + "render/effects/cache/prewarm.rs", "TOKEN"),
+    17: ("map timeout", WM + "diagnostics/mapping.rs", "MAP_TIMEOUT"),
+    18: ("config reload", WM + "config/source.rs", "RELOAD_TOKEN"),
+    19: ("capture idle pages", WM + "capture/mod.rs", "IDLE_PAGES"),
+    1 << 55: ("input hotplug", WM + "backend/kms/hotplug.rs", "TOKEN"),
+    (1 << 55) + 1: ("fake KMS nodes", WM + "backend/kms/fake_clock/controls.rs", "NODES"),
+    (1 << 55) + 3: ("KMS devices (logind)", WM + "backend/kms/devices.rs", "TOKEN"),
+    (1 << 55) + 4: ("fake vblank", WM + "backend/kms/fake_clock.rs", "CALLBACK_VBLANK"),
+    1 << 57: ("logind suspend", WM + "session/idle/logind.rs", "SUSPEND_TOKEN"),
+    (1 << 57) + 1: ("system bell", WM + "handlers/session/system_bell.rs", "TOKEN"),
+    (1 << 57) + 2: ("profile control", WM + "profile.rs", "TOKEN"),
+    (1 << 57) + 3: ("profile bisect timer", WM + "profile.rs", "BISECT_TIMER"),
+    (1 << 57) + 16: ("workspace indicator", WM + "render/animation/indicator.rs", "TOKEN"),
+    (1 << 57) + 17: ("control socket", WM + "ctl.rs", "TOKEN"),
+    1 << 58: ("screensaver bus", WM + "session/idle/screensaver.rs", "TOKEN"),
+    1 << 59: ("idle timer", WM + "session/idle.rs", "TOKEN"),
+    # Headless and nested only: KMS watches the frame fence as `gpu frame fence`.
+    GPU: ("gpu complete", WM + "render/gpu/mod.rs", "COMPLETE"),
+    GPU + 1: ("gpu retry timer", WM + "render/gpu/lost.rs", "RETRY"),
+    # KMS render fence, watched every GPU frame for the lead's GPU term and capture readback.
+    GPU + 2: ("gpu frame fence", WM + "render/gpu/capture.rs", "CAPTURE"),
+    GPU + 3: ("gpu staging idle", WM + "render/gpu/staging.rs", "STAGING_IDLE"),
+    1 << 62: ("xwayland listener", WM + "xwayland.rs", "LISTENER"),
+    (1 << 62) + 1: ("xwayland ready", WM + "xwayland.rs", "READY"),
+    (1 << 62) + 2: ("xwayland wire", WM + "xwayland/manager.rs", "WIRE"),
+    (1 << 64) - 2: ("dma-buf fence", WM + "handlers/surface/linux_dmabuf_fence.rs", "TOKEN"),
 }
+# Token ranges: (first, end exclusive, name prefix, file); the name adds the offset.
+FAMILIES = (
+    (1 << 54, 1 << 55, "evdev input device slot", WM + "backend/kms/hotplug.rs"),
+    (1 << 56, (1 << 56) + 16, "fake input device", WM + "input/input_devices/source.rs"),
+    (1 << 61, 1 << 62, "security-context listener", WM + "handlers/session/security_context.rs"),
+    (1 << 63, (1 << 64) - 2, "xwayland selection transfer", WM + "xwayland/selection.rs"),
+)
 
 
 def kind(name):
@@ -137,26 +197,28 @@ def entries(*names):
 
 
 def token_name(token):
+    """Name of a wm main-loop token; unknown tokens say so with their value."""
     if token in TOKENS:
         return TOKENS[token][0]
 
-    if token >> 59 == 1:
-        return "idle notifier"
+    for first, end, name, _ in FAMILIES:
+        if first <= token < end:
+            return f"{name} {token - first}"
 
-    if token >> 58 == 1:
-        return "screensaver"
+    return f"unmapped wm token {token}"
 
-    if token >> 57 == 1:
-        return "system bell or profiler"
 
-    if token >> 56 == 1:
-        return "input device"
+def input_token(token):
+    """True for wm tokens that only wake on user input (evdev and fake input devices)."""
+    return any(first <= token < end for first, end, _, _ in FAMILIES[:2])
 
-    if token >> 55 == 1:
-        return "KMS device or hotplug"
 
-    if token >> 54 == 1:
-        # The wm registers each opened evdev device by name; this is an unnamed one.
-        return f"evdev input device (slot {token - (1 << 54)})"
+def source_label(component, name, token):
+    """Label of a `*.wakeups.json` source: its registered name, or the wm token map."""
+    if name:
+        return name
 
-    return "wayland client or backend fd"
+    if not token:
+        return "idle-timeout"
+
+    return token_name(token) if component == "wm" else f"token {token}"

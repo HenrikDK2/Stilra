@@ -200,6 +200,13 @@ pub struct HostBuffer {
     pub(super) len: usize,
 }
 
+impl HostBuffer {
+    /// Bytes of host memory this buffer imports (profiler memory gauge).
+    pub fn bytes(&self) -> usize {
+        self.len
+    }
+}
+
 impl Drop for HostBuffer {
     fn drop(&mut self) {
         // SAFETY: only completed submissions enter the cache. The device is

@@ -21,6 +21,8 @@ Half-second buckets are classified, then adjacent equal labels merge. Priority: 
 
 Each episode lists main-thread CPU %, frames/s, commits/s, CPU and wait ms by stage, top surfaces and, when resource samples exist, CPU % per process (2 s sample resolution).
 
+**Input and no-input seconds** follows At a glance: a full second is an input second when the wm loop woke for an evdev or fake-input token (`spanmap.input_token`, per-second buckets of `wm.wakeups.json`). A capture with both kinds says it mixes input and idle; the no-input row gives wm CPU (user and kernel %, from resource-sample intervals wholly inside no-input seconds) and loop wakes/s by source for those seconds only. Judge idle cost from that row, not from episode or process totals. Without resource samples the CPU part says so.
+
 ## Rules
 Every rule runs on the whole capture and on each non-idle episode of at least 1 s.
 
@@ -34,7 +36,7 @@ Every rule runs on the whole capture and on each non-idle episode of at least 1 
 | `idle-wakeups` | an idle episode of 2 s wakes the main loop at least `idle_handlers_per_s`, or an idle-gap process reaches `idle_process_wakeups_per_s` voluntary switches | wake token source |
 | `frame-callback-rate` | `frame-callbacks` per second reaches `callback_over_refresh` times refresh | `frame-callbacks` |
 | `commit-storm` | a surface commits at `storm_over_refresh` times refresh, or all surfaces reach `storm_total_per_s` | `client-commit` |
-| `duplicate-copy` | a surface retains `Surface pixel copy` and `Surface Vulkan texture`, both at least `duplicate_min_mib` MiB | `surface-full-upload` |
+| `duplicate-copy` | a surface retains a CPU image (`Surface pixel copy`, `Surface DMA-BUF fallback image`, `Surface parked unscaled pixels` or `Surface CPU reader copy`, summed) and `Surface Vulkan texture`, both at least `duplicate_min_mib` MiB | `surface-full-upload` |
 | `memory-growth` | process PSS grows `growth_min_mib` MiB and `growth_min_percent` % over `growth_min_seconds` s | none |
 | `process-cpu` | a process in the resource samples (rolling history included) uses `process_cpu_core_percent` % of a core over at least 2 s; the symptom lists the five busiest | none |
 | `profiler-overhead` | ring overwrote or dropped events, collector at `collector_cpu_percent` % of a core, or `events_per_s` retained events/s | none |
@@ -69,7 +71,7 @@ Every rule runs on the whole capture and on each non-idle episode of at least 1 
 Thresholds are starting points; change a value in code and here together, the check enforces both.
 
 ## Missing evidence
-Each unknown names the flag or event that provides it: empty `samples.jsonl` (use `stilra-profile record`), absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` events (wm must emit them; see the span source map), `record --perf` stacks, `STILRA_PROFILE_RING_MIB` after ring overwrite, incomplete frame coverage.
+Each unknown names the flag or event that provides it: empty `samples.jsonl` (use `stilra-profile record`), absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` events (absent from older wm builds; see the span source map), `record --perf` stacks, `STILRA_PROFILE_RING_MIB` after ring overwrite, incomplete frame coverage.
 
 ## Evaluation corpus
 `scripts/profile/{corpus,cases}.py` synthesize captures with one injected defect each, using the real trace names and argument layouts. The top finding must carry the expected rule, entry point and culprit surface; `fence-wait` (async wait only) and `clean-typing` must yield none. Add a case with every new rule or diagnosis fix; replace a case with a live-session capture when a client can reproduce the defect.

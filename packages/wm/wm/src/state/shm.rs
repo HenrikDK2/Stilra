@@ -146,7 +146,8 @@ impl State {
     ) -> bool {
         let surface = &mut self.surfaces[index];
         let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
-        let _copy = surface.commit_copy_span(bounds, 0);
+        let mut copy = surface.commit_copy_span(bounds, 0);
+        let mut copied_px = 0;
 
         // Damage rects that diffed to fewer changed rows replace the client's claim.
         let mut narrowed: Option<Vec<Rect>> = None;
@@ -183,10 +184,12 @@ impl State {
                     return false;
                 };
 
+                copied_px += bands.iter().map(area_px).sum::<u64>();
                 narrowed.get_or_insert_with(Vec::new).extend(bands);
                 continue;
             }
 
+            copied_px += area_px(&damage);
             narrowed.get_or_insert_with(Vec::new).push(damage);
 
             let readable = if let Some(image) = direct {
@@ -211,6 +214,8 @@ impl State {
                 return false;
             }
         }
+
+        set_copied(&mut copy, copied_px);
 
         if diffed && let Some(rects) = narrowed {
             let area = |r: &Rect| i64::from(r.w) * i64::from(r.h);
@@ -237,8 +242,16 @@ impl State {
     }
 }
 
+impl State {
+    /// Bytes of the row-diff scratch (profiler memory gauge).
+    pub(crate) fn row_scratch_bytes(&self) -> usize {
+        self.row_scratch.retained_bytes()
+    }
+}
+
 impl Surface {
-    /// `commit-copy` span of one commit's damage copy: bytes and pixels inside `bounds`.
+    /// `commit-copy` span of one commit's damage copy: declared damage pixels inside `bounds`
+    /// (arg2); the caller records the bytes it really wrote with `set_copied` (arg1).
     pub(super) fn commit_copy_span(
         &self,
         bounds: Rect,
@@ -248,11 +261,10 @@ impl Surface {
             let pixels: u64 = self
                 .damage
                 .iter()
-                .map(|damage| damage.clip(bounds))
-                .map(|damage| damage.w.max(0) as u64 * damage.h.max(0) as u64)
+                .map(|damage| area_px(&damage.clip(bounds)))
                 .sum();
 
-            [self.id.into(), pixels * 4, pixels, path]
+            [self.id.into(), 0, pixels, path]
         })
     }
 
@@ -263,5 +275,17 @@ impl Surface {
         self.image_h = bounds.h;
         self.alpha = buffer.alpha;
         self.ten_bit = buffer.ten_bit;
+    }
+}
+
+/// Pixels of a clipped rect.
+pub(super) fn area_px(rect: &Rect) -> u64 {
+    rect.w.max(0) as u64 * rect.h.max(0) as u64
+}
+
+/// Records on a `commit-copy` span the bytes written after row-diff and merging (arg1).
+pub(super) fn set_copied(span: &mut Option<stilra_trace::profile::Span>, pixels: u64) {
+    if let Some(span) = span {
+        span.set_arg(1, pixels * 4);
     }
 }

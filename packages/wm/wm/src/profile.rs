@@ -166,12 +166,7 @@ impl Control {
             }
 
             if let Some(message) = command.strip_prefix("notice ") {
-                state.show_banner(message);
-
-                if message.starts_with("Profile saved") {
-                    notify(state, message);
-                }
-
+                notify(state, message);
                 return Ok(Some("ok".into()));
             }
 
@@ -238,7 +233,7 @@ impl Control {
         if SESSION.load(std::sync::atomic::Ordering::Relaxed) {
             remember_live_app_ids(state);
             state.profile_capture.request_save(0, false);
-            state.show_banner("Saving the whole-session profile…");
+            notify(state, "Saving the whole-session profile…");
         } else if let Some(started) = self.window.take() {
             let _ = self.window_timer.set(0);
             self.save_window(state, started);
@@ -253,8 +248,10 @@ impl Control {
                 stilra_log::warn!("profile", "capture window timer: {error}");
             }
 
-            state.show_banner("Profiling for 30 s… press the profile key again to stop and save");
-            notify(state, "Profiling for 30 s…");
+            notify(
+                state,
+                "Profiling for 30 s… press the profile key again to stop and save",
+            );
         }
     }
 
@@ -262,7 +259,7 @@ impl Control {
         remember_live_app_ids(state);
         // `stilra-profile _rolling … stop` stops recording once the files are written.
         state.profile_capture.request_save(started, true);
-        state.show_banner("Profile captured, saving…");
+        notify(state, "Profile captured, saving…");
     }
 
     pub(crate) fn stall_next_frame(control: Option<&mut Self>, state: &mut State) {
@@ -281,14 +278,18 @@ impl Control {
     }
 }
 
-/// Desktop notification through the session's notification daemon; best effort.
+/// The profiler's only user feedback: a desktop notification through the session's notification
+/// daemon, and the wm log, which keeps the message when `notify-send` cannot run. Never a banner:
+/// a banner makes every frame CPU-composed while it shows.
 fn notify(state: &mut State, message: &str) {
+    stilra_log::info!("profile", "{message}");
+
     if let Err(error) =
         state
             .programs
             .run_session(&["notify-send", "-t", "5000", "Stilra profile", message])
     {
-        stilra_log::warn!("profile", "notify-send: {error}");
+        stilra_log::warn!("profile", "notify-send unavailable ({error}): {message}");
     }
 }
 

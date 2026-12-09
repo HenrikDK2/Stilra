@@ -154,7 +154,7 @@ impl State {
 
         // Rows go to the texture as copied; no row is known solid.
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
-        let _copy = surface.commit_copy_span(bounds, 0);
+        let mut copy = surface.commit_copy_span(bounds, 0);
 
         let mut damages: Vec<Rect> = surface
             .damage
@@ -186,6 +186,8 @@ impl State {
             gpu.discard_commits(surface.id);
             damages = vec![merged.clip(bounds)];
         }
+
+        super::shm::set_copied(&mut copy, damages.iter().map(super::shm::area_px).sum());
 
         for damage in damages {
             let Ok(rows) = gpu.commit_rows(surface.id, damage) else {

@@ -366,6 +366,8 @@ libs/support/profile/stilra_profile/commit_report.py
 libs/support/profile/stilra_profile/flows.py
 libs/support/profile/stilra_profile/report_lines.py
 libs/support/profile/stilra_profile/session_segments.py
+libs/support/profile/stilra_profile/input_split.py
+libs/support/profile/stilra_profile/pixel_ledger.py
 scripts/checks/clippy-scoped.py
 scripts/checks/scope.py
 scripts/dev/gate.py

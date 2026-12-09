@@ -5,8 +5,10 @@ STILRA_PROFILE in the desktop environment: run the case alone (off) and with pro
 """
 
 from contextlib import closing
+import json
 from pathlib import Path
 import time
+import zipfile
 
 from jeepney.io.blocking import open_dbus_connection
 
@@ -15,6 +17,7 @@ from sharing import Bus
 from visuals import deadline
 
 KEY = "Super+Shift+F12"
+BANNER_GATE = 1 << 16
 
 
 def bodies(bus):
@@ -29,6 +32,24 @@ def wait_body(bus, prefix, seconds):
 
 def archives(desktop):
     return set(Path(desktop.env["HOME"]).glob("stilra-profile-*.zip"))
+
+
+def no_banner(archive):
+    """The profiler informs only by notification: no surface was ever gated by a banner.
+
+    A banner (`state/lazy.rs` gate bit 16) makes every frame CPU-composed while it shows.
+    """
+    with zipfile.ZipFile(archive) as bundle:
+        name = next(name for name in bundle.namelist() if name.endswith("wm.trace.json"))
+        events = json.loads(bundle.read(name))["traceEvents"]
+
+    gated = [
+        event
+        for event in events
+        if event.get("name") == "surface-lazy-gate"
+        and event.get("args", {}).get("arg1", 0) & BANNER_GATE
+    ]
+    assert not gated, f"profiling showed a banner: {gated[:3]}"
 
 
 def verify(desktop):
@@ -55,6 +76,7 @@ def verify(desktop):
 
         expected = f"Profile saved: {sorted(fresh)[-1]}"
         assert expected in bodies(bus), bodies(bus)
+        no_banner(sorted(fresh)[-1])
 
         if not session:
             desktop.step("press again within the window: early save, then recording stops")

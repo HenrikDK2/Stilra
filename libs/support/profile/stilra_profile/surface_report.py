@@ -25,6 +25,8 @@ GATE_BITS = (
     "banner",
     "capture-blocks",
     "texture",
+    "diff",
+    "corners",
 )
 
 
@@ -121,6 +123,7 @@ def evidence(row, end_us=0):
 
 
 def bit_name(bit):
+    bit = int(bit)  # report.json round-trips keys as strings
     return GATE_BITS[bit] if bit < len(GATE_BITS) else f"bit{bit}"
 
 

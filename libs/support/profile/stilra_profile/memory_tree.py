@@ -16,6 +16,8 @@ import subprocess
 from collections import defaultdict
 from pathlib import Path
 
+from . import pixel_ledger
+
 UNCLASSIFIED_LIMIT = 0.15
 TOP_SITES = 20
 FRAMES_SHOWN = 4
@@ -260,6 +262,7 @@ def tree(snapshot, resolver=symbolize):
         "heap_sampled_fraction": sampled / live if live else None,
         "gauges": [row for row in snapshot.get("categories", ()) if row.get("bytes")],
         "heap": sites,
+        "pixels": pixel_ledger.reconcile(snapshot),
     }
 
 
@@ -339,6 +342,7 @@ def markdown(data):
             for row in sorted(data["gauges"], key=lambda row: -row["bytes"])[:12]
         )
 
+    lines.extend(pixel_ledger.markdown(data.get("pixels")))
     heap = data["heap"]
     lines.extend(["", "Heap by subsystem and call site (sampled)"])
 

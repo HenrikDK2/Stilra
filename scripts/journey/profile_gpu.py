@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import metrics
 import profile_overhead
 from visuals import deadline
 
@@ -20,6 +21,13 @@ def verify_memory_tree(directory, data):
         budget["top_plain_anon"],
     )
     assert budget["allocator"]["live_kib"] > 0, budget["allocator"]
+    pixels = budget["pixels"]
+    metrics.record(
+        pixels_pss_kib=pixels["kernel_pss_kib"],
+        pixels_tracked_kib=pixels["tracked_kib"],
+        pixels_gap_percent=100 * (pixels["gap_fraction"] or 0),
+    )
+    assert pixels and pixels["kernel_pss_kib"] > 0 and pixels["within_limit"], pixels
 
     heap = budget["heap"]
     assert heap["live_samples"] > 0 and heap["top"], heap

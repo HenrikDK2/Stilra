@@ -6,6 +6,8 @@ Formats are in docs/performance/trace-contract.md: `*.wakeups.json`, `surfaces.i
 
 import json
 
+from . import spanmap
+
 
 def read(path):
     try:
@@ -31,7 +33,10 @@ def wakeups(directory):
                 {
                     "pid": document.get("pid"),
                     "component": document.get("component"),
-                    "source": source.get("name") or f"token {source.get('token')}",
+                    "source": spanmap.source_label(
+                        document.get("component"), source.get("name"), source.get("token")
+                    ),
+                    "token": source.get("token"),
                     "total": source.get("total"),
                     "per_s": counted / window,
                     "busy_ns": source.get("busy_ns"),
@@ -135,12 +140,47 @@ def ring_fill(rings):
     return f" ({100 * used / reserved:.0f}% of reserved)" if used is not None and reserved else ""
 
 
+def annotate_folds(data, commit_rate):
+    """Name trace tokens a wm source counted under its family (named token, same high 32 bits).
+
+    Builds before the exact-name rule in `stilra_sys::event::wakeups` folded every
+    `(1 << 60) + n` GPU token (frame fence, staging idle, retry) into `gpu complete`.
+    """
+    counted = {row.get("token") for row in data["wakeups"] if row["component"] == "wm"}
+
+    for row in data["wakeups"]:
+        token = row.get("token") or 0
+
+        if row["component"] != "wm" or not token or token & 0xFFFF_FFFF:
+            continue
+
+        row["folds"] = [
+            wake
+            for wake in (commit_rate or {}).get("wake_tokens", ())
+            if wake["token"] & ~0xFFFF_FFFF == token
+            and wake["token"] != token
+            and wake["token"] not in counted
+        ]
+
+
+def fold_text(row):
+    folds = row.get("folds")
+
+    return (
+        " · counter folds "
+        + ", ".join(f"{w['source']} ({w['token']}) {w['per_s']:.1f}/s" for w in folds)
+        + " by trace event-handler"
+        if folds
+        else ""
+    )
+
+
 def markdown(data):
     lines = ["", "## Wakeup sources"]
     rows = data["wakeups"][:12]
     lines.extend(
         f"- {row['component']} ({row['pid']}) · {row['source']} · "
-        f"{row['per_s']:.1f}/s · {row['total']} total{handler_text(row)}"
+        f"{row['per_s']:.1f}/s · {row['total']} total{handler_text(row)}{fold_text(row)}"
         for row in rows
     )
 

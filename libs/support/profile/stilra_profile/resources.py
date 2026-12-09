@@ -38,10 +38,14 @@ def interval(before, after, duration, ticks):
         delta(engines.get(engine), now) for engine, now in after["gpu_engine_ns"].items()
     )
     cpu_ticks = delta(before["utime"] + before["stime"], after["utime"] + after["stime"])
+    user, system = (delta(before[key], after[key]) for key in ("utime", "stime"))
+    split = cpu_ticks is not None and user is not None and system is not None
 
     return {
         "seconds": duration,
         "cpu_seconds": cpu_ticks / ticks if cpu_ticks is not None else None,
+        "user_seconds": user / ticks if split else None,
+        "system_seconds": system / ticks if split else None,
         "gpu_ns": gpu_ns,
         **{
             key: delta(before.get("io_bytes", {}).get(key), after.get("io_bytes", {}).get(key))
@@ -219,6 +223,8 @@ def summarize_resources(samples, frames, ticks):
                 "first_sample_ns": first_seen[key],
                 "seconds_observed": sum(row["seconds"] for row in rows),
                 "cpu_percent": rate(rows, "cpu_seconds", 100),
+                "user_percent": rate(rows, "user_seconds", 100),
+                "system_percent": rate(rows, "system_seconds", 100),
                 "wakeups_per_s": rate(rows, "voluntary"),
                 "involuntary_per_s": rate(rows, "involuntary"),
                 "runqueue_ns": optional_sum(row["runqueue_ns"] for row in rows),

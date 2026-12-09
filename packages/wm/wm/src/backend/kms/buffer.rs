@@ -5,6 +5,7 @@ use crate::{
 };
 
 use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use stilra_sys::drm;
 use wm_core::layout::Rect;
 
@@ -29,12 +30,34 @@ impl Drop for OwnedFramebuffer {
     }
 }
 
+/// Bytes of mapped KMS dumb buffers alive in this process (profiler memory gauge).
+pub(crate) static DUMB_BYTES: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one dumb buffer's size in `DUMB_BYTES` while it lives.
+struct DumbGauge(usize);
+
+impl DumbGauge {
+    fn new(bytes: u64) -> Self {
+        let bytes = bytes as usize;
+        DUMB_BYTES.fetch_add(bytes, Relaxed);
+
+        Self(bytes)
+    }
+}
+
+impl Drop for DumbGauge {
+    fn drop(&mut self) {
+        DUMB_BYTES.fetch_sub(self.0, Relaxed);
+    }
+}
+
 pub(super) struct Buffer {
     pub(super) fb: OwnedFramebuffer,
     pitch: usize,
     format: u32,
     target: Pixels,
     pub(super) damage: Damage,
+    _gauge: DumbGauge,
 }
 
 impl Buffer {
@@ -62,6 +85,7 @@ impl Buffer {
         damage.add(Rect::new(0, 0, w as i32, h as i32));
 
         Ok(Self {
+            _gauge: DumbGauge::new(dumb.size()),
             fb,
             format,
             pitch: pitch as usize,

@@ -29,6 +29,7 @@ use stilra_sys::{
     event::{Poll, StallWatchdog, Timer},
 };
 
+pub(crate) use buffer::DUMB_BYTES;
 pub(crate) use target::Pixels;
 use wm_core::layout::Rect;
 

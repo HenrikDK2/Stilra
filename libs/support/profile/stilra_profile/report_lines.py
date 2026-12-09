@@ -58,9 +58,20 @@ def frame_line(frame):
 
 def process_line(row):
     peak = row["peak"]
+    split = (
+        f" (user {row['user_percent']:.2f}% · kernel {row['system_percent']:.2f}%)"
+        if row.get("user_percent") is not None and row.get("system_percent") is not None
+        else ""
+    )
+    faults = (
+        f" · minor faults {row['minor_faults']} ({row['minor_faults'] / seconds:.0f}/s)"
+        if row.get("minor_faults") is not None and (seconds := row.get("seconds_observed"))
+        else ""
+    )
+
     return (
-        f"- {row['name']} ({row['pid']}) · CPU {display(row['cpu_percent'], suffix='%')}"
-        f" · wake proxy {display(row['wakeups_per_s'], suffix='/s')}"
+        f"- {row['name']} ({row['pid']}) · CPU {display(row['cpu_percent'], suffix='%')}{split}"
+        f" · wake proxy {display(row['wakeups_per_s'], suffix='/s')}{faults}"
         f" · run queue {display(row['runqueue_ns'], 1e6, ' ms')}"
         f" · peak PSS/USS/RSS {display(peak.get('pss_kib'), 1024)}/"
         f"{display(peak.get('uss_kib'), 1024)}/{display(peak.get('rss_kib'), 1024)} MiB"

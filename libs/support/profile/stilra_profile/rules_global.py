@@ -103,12 +103,24 @@ def no_change_frames(context, data, episodes):
     return found
 
 
+# Per-surface CPU pixel gauges (`profile/memory.rs`); any of them beside a texture duplicates it.
+CPU_COPIES = (
+    "Surface pixel copy",
+    "Surface DMA-BUF fallback image",
+    "Surface parked unscaled pixels",
+    "Surface CPU reader copy",
+)
+
+
 def duplicate_copy(context, data, episodes):
     rows = defaultdict(dict)
 
     for row in data["memory"]["owners"]:
-        if row["source"] in ("Surface pixel copy", "Surface Vulkan texture"):
-            rows[row["pid"], row["detail"]][row["source"]] = row["peak"]
+        side = "gpu" if row["source"] == "Surface Vulkan texture" else "cpu"
+
+        if row["source"] in CPU_COPIES or side == "gpu":
+            sources = rows[row["pid"], row["detail"]]
+            sources[side] = sources.get(side, 0) + row["peak"]
 
     found = []
 
@@ -119,13 +131,10 @@ def duplicate_copy(context, data, episodes):
                     "duplicate-copy",
                     1,
                     0,
-                    f"{detail}: {sources['Surface pixel copy'] / MIB:.0f} MiB CPU pixel copy and "
-                    f"{sources['Surface Vulkan texture'] / MIB:.0f} MiB Vulkan texture "
+                    f"{detail}: {sources['cpu'] / MIB:.0f} MiB CPU pixel copy and "
+                    f"{sources['gpu'] / MIB:.0f} MiB Vulkan texture "
                     "both retained",
-                    {
-                        "cpu_copy_bytes": sources["Surface pixel copy"],
-                        "gpu_texture_bytes": sources["Surface Vulkan texture"],
-                    },
+                    {"cpu_copy_bytes": sources["cpu"], "gpu_texture_bytes": sources["gpu"]},
                     {"surface": detail, "pid": pid},
                     spanmap.entries("surface-full-upload"),
                 )

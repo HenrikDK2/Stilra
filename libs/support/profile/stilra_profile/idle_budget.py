@@ -9,7 +9,7 @@ row says why not. Memory parts of this section belong to the memory report.
 import json
 from collections import Counter, defaultdict
 
-from . import idle_dispatch
+from . import idle_dispatch, spanmap
 from .idle_symbols import resolve
 
 TOP = 20
@@ -65,7 +65,7 @@ def summarize_cpu(data, names, duration_s, problems):
 
         stack = data["stacks"][stack_id]
         label = names.get(token) if token else f"thread {thread_name(threads, tid)} (no dispatch)"
-        label = label or f"token {token}"
+        label = label or spanmap.source_label(data["component"], None, token)
         frames = []
 
         for depth, address in enumerate(stack):
@@ -153,7 +153,7 @@ def summarize_wakeups(path, duration_s):
         token = source["token"]
         sources.append(
             {
-                "name": source["name"] or (f"token {token}" if token else "idle-timeout"),
+                "name": spanmap.source_label(data["component"], source["name"], token),
                 "per_s": round(source["total"] / duration_s, 2) if duration_s else None,
                 "total": source["total"],
                 "busy_ms": round(source["busy_ns"] / 1e6, 2),
@@ -185,7 +185,7 @@ def source_names(path):
     data = json.loads(path.read_text())
 
     return data["component"], {
-        source["token"]: source["name"] or f"token {source['token']}"
+        source["token"]: spanmap.source_label(data["component"], source["name"], source["token"])
         for source in data["sources"]
         if source["token"]
     }

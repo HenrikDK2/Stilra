@@ -13,16 +13,6 @@ from collections import Counter, defaultdict
 from . import spanmap
 
 KINDS = ("none", "shm", "dmabuf", "solid")
-# Fixed small tokens `main.rs` dispatches (named in `profile/evidence.rs::name_wakeups`).
-MAIN = {
-    1: "client accept",
-    2: "wayland clients",
-    3: "signals",
-    4: "nested host",
-    5: "headless tick",
-    6: "drm flip events",
-    7: "repaint timer",
-}
 
 
 def arg(event, index):
@@ -45,22 +35,22 @@ def wake_table(handlers, seconds):
     return [
         {
             "token": token,
-            "source": MAIN.get(token) or spanmap.token_name(token),
+            "source": spanmap.token_name(token),
             "count": count,
             "per_s": count / seconds,
         }
-        for token, count in tokens.most_common(8)
+        for token, count in tokens.most_common(16)
     ]
 
 
-def summarize(events, apps, seconds, applied=None):
-    """Rows by surface and client; `apps` maps surface id to app id."""
+def summarize(events, apps, seconds, applied=None, presented=None):
+    """Rows by surface and client; `apps` maps surface id to app id, `presented` counts frames."""
     commits = events.get("surface-commit", ())
     handlers = sorted(
         (e for e in events.get("event-handler", ()) if "dur" in e), key=lambda e: e["ts"]
     )
 
-    if not commits or not handlers or seconds <= 0:
+    if not handlers or seconds <= 0:
         return None
 
     starts = [e["ts"] for e in handlers]
@@ -134,6 +124,7 @@ def summarize(events, apps, seconds, applied=None):
         "wakes_per_s": len(handlers) / seconds,
         "wakes_without_commit": len(handlers) - len(carrying),
         "wake_tokens": wake_rows,
+        **loop_turns(len(handlers), presented, total),
         "surfaces": sorted(
             (surface_row(s, r) for s, r in surfaces.items()), key=lambda r: -r["commits"]
         )[:12],
@@ -141,6 +132,27 @@ def summarize(events, apps, seconds, applied=None):
             (client_row(p, r) for p, r in clients.items()), key=lambda r: -r["commits"]
         )[:8],
     }
+
+
+def loop_turns(turns, presented, commits):
+    """Main-loop turns (one `event-handler` span each) per presented frame and per commit."""
+    return {
+        "presented_frames": presented,
+        "turns_per_frame": turns / presented if presented else None,
+        "turns_per_commit": turns / commits if commits else None,
+    }
+
+
+def turns_line(summary):
+    per_frame, per_commit = summary.get("turns_per_frame"), summary.get("turns_per_commit")
+    frames = (
+        f"{per_frame:.1f} per presented frame ({summary['presented_frames']} presented)"
+        if per_frame
+        else "no presented frames"
+    )
+    commits = f"{per_commit:.1f} per client commit" if per_commit else "no client commits"
+
+    return f"- Loop turns: {summary['wakes']} · {frames} · {commits}"
 
 
 def markdown(summary):
@@ -154,6 +166,7 @@ def markdown(summary):
         f"- {summary['commits_per_s']:.0f} commits/s vs {summary['wakes_per_s']:.0f} loop "
         f"wakes/s · {summary['wakes_without_commit']} of {summary['wakes']} wakes carried no "
         "client commit (frame, GPU, timer or input wakes)",
+        turns_line(summary),
         "- Wakes by token: "
         + ", ".join(
             f"{row['source']} ({row['token']}) {row['per_s']:.0f}/s"

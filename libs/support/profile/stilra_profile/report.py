@@ -12,6 +12,7 @@ from . import (
     gpu_clients,
     idle_budget,
     idle_motion,
+    input_split,
     memory,
     memory_components,
     pacing,
@@ -75,6 +76,7 @@ def markdown(data):
         *([span["line"], *span["lines"]] if (span := data.get("session_span")) else []),
         "",
         *glance.markdown(data["diagnosis"]),
+        *input_split.markdown(data.get("input_split")),
         *idle_budget.markdown(data.get("idle_budget")),
         *idle_motion.markdown(data.get("idle_motion")),
         "",
@@ -299,7 +301,10 @@ def report(directory, *, runtime=None):
         {row["surface_id"]: row["app_id"] for row in data["surfaces"]},
         capture["duration_ns"] / 1e9,
         applied,
+        sum(1 for frame in frames if frame.get("presented_ns")),
     )
+    extras.annotate_folds(data["extras"], data["commit_rate"])
+    data["input_split"] = input_split.summarize(Path(directory), samples, capture)
     data["memory"] = memory.summarize(
         samples, events.get("memory", ()), data["surfaces"], idle_periods=data["idle"]["periods"]
     )

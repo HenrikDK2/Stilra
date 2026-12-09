@@ -44,10 +44,10 @@ pub(super) fn sample(state: &State) {
         renderer.sample_memory(size);
     }
 
+    output_buffers(state, size);
+
     for surface in &state.surfaces {
-        let size = (surface.image_w, surface.image_h);
-        let bytes = surface.pixels.retained_bytes();
-        profile::memory("memory:Surface pixel copy", bytes, surface.id, size);
+        surface_copies(surface);
         let dma = surface
             .dma
             .current
@@ -81,4 +81,63 @@ pub(super) fn sample(state: &State) {
     }
 
     profile::finish_memory_sample();
+}
+
+/// Whole-output buffers outside the renderer: KMS dumb buffers (DRM mappings), the HDR output
+/// target (heap `Vec`), and the SHM row-diff scratch (`stilra:pixels`).
+fn output_buffers(state: &State, size: (i32, i32)) {
+    use crate::backend::kms::{DUMB_BYTES, Pixels};
+
+    let dumb = DUMB_BYTES.load(std::sync::atomic::Ordering::Relaxed);
+    profile::memory("memory:KMS dumb buffers", dumb, 0, size);
+
+    let hdr = match state.output_color.as_ref().map(|color| &color.pixels) {
+        Some(Pixels::Memory(words)) => words.len() * 4,
+        _ => 0,
+    };
+
+    profile::memory("memory:HDR output buffer", hdr, 0, size);
+    let scratch = state.row_scratch_bytes();
+    profile::memory("memory:SHM row-diff scratch", scratch, 0, (0, 0));
+}
+
+/// Per-surface CPU images, each a `stilra:pixels` mapping except the readback host buffer.
+fn surface_copies(surface: &crate::state::Surface) {
+    let size = (surface.image_w, surface.image_h);
+    let bytes = surface.pixels.retained_bytes();
+
+    // Sampled dmabufs keep `pixels` sized for software readers (`dmabuf.rs::stale_pixels`).
+    let name = if surface.dma.current.is_some() {
+        "memory:Surface DMA-BUF fallback image"
+    } else {
+        "memory:Surface pixel copy"
+    };
+    profile::memory(name, bytes, surface.id, size);
+
+    if let Some(parked) = &surface.scaling.other {
+        let size = (parked.width, parked.height);
+        let bytes = parked.pixels.retained_bytes();
+        profile::memory(
+            "memory:Surface parked unscaled pixels",
+            bytes,
+            surface.id,
+            size,
+        );
+    }
+
+    if let Some(copy) = surface
+        .scaling
+        .gpu_pixels
+        .as_ref()
+        .and_then(|cell| cell.get())
+    {
+        let bytes = copy.retained_bytes();
+        profile::memory("memory:Surface CPU reader copy", bytes, surface.id, size);
+    }
+
+    let spare = surface.dma.spare_bytes();
+
+    if spare != 0 {
+        profile::memory("memory:DMA-BUF readback spare", spare, surface.id, size);
+    }
 }
