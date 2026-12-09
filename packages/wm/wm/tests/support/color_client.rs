@@ -262,7 +262,7 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
 
 #[path = "color_patch.rs"]
 mod patch;
-#[path = "color_swatch.rs"]
-mod swatch;
 #[path = "color_representation_client.rs"]
 mod representation;
+#[path = "color_swatch.rs"]
+mod swatch;

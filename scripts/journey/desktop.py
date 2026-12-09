@@ -20,6 +20,7 @@ import captures
 import config_reload
 import hdr_cases
 import hdr_parity
+import hdr_cursor
 import hdr_sdr_match
 import visuals
 import wallpaper_default as wallpaper_default_cases
@@ -339,6 +340,10 @@ def hdr_parity_case(desktop):
     hdr_parity.parity(desktop)
 
 
+def hdr_cursor_case(desktop):
+    hdr_cursor.hdr_cursor(desktop)
+
+
 def hdr_sdr_match_case(desktop):
     hdr_sdr_match.sdr_match(desktop)
 
@@ -366,6 +371,7 @@ CASES = {
     "hdr-switch": hdr_switch,
     "hdr-sdr-match": hdr_sdr_match_case,
     "hdr-parity": hdr_parity_case,
+    "hdr-cursor": hdr_cursor_case,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,

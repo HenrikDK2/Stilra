@@ -17,7 +17,10 @@ impl State {
         };
 
         gpu.imports.begin_compose(&mut self.trace);
-        let eligible = !software_cursor
+        // Without a plane an HDR output draws the pointer in the GPU light pass; the
+        // plane's raw ARGB sprite would bypass the SDR to PQ transform.
+        let in_pass = software_cursor && self.output_color.is_some() && self.sdr_output.is_none();
+        let eligible = (!software_cursor || in_pass)
             && !scene::software(self)
             && self.presented.is_none()
             && !gpu.imports.lost;
@@ -32,6 +35,7 @@ impl State {
                 self.dirty.add(self.bounds());
             }
 
+            gpu.cursor.sync(self, in_pass);
             crate::render::hdr_surface::plan(self);
             gpu.propagation.apply(self, &mut gpu.caches);
             gpu.merge_dirty(self);

@@ -153,7 +153,10 @@ def run(
         frames = root / "frames"
         frames.mkdir()
         stack.enter_context(pruning(frames))
-        frame_environment = {"WM_TEST_ANIMATION_FRAMES": str(frames)}
+        frame_environment = {
+            "WM_TEST_ANIMATION_FRAMES": str(frames),
+            "WM_TEST_FRAMES_CURSOR": str(root / "frames.cursor"),
+        }
         session_stderr = config_reload.prepare_login(stack, binaries, env, renderer, cases, shot)
 
         startup_ns = time.monotonic_ns()

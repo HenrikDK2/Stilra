@@ -25,7 +25,7 @@ use wm_core::layout::Rect;
 const NATIVE_TEXTURE: u32 = 1 << 30;
 
 /// `src_tf` flag of the COLOR shader: source alpha reads as one.
-const OPAQUE: u32 = 1 << 8;
+pub(super) const OPAQUE: u32 = 1 << 8;
 
 /// Native image paths seen by the previous frame, by surface id.
 #[derive(Default)]
@@ -192,6 +192,8 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             let texture = native_texture(surface.id);
             light.texture(texture, area(buffer), area(clip), &transform)?;
         }
+
+        super::cursor::draw(&mut light, state, damage, &frame)?;
     }
 
     let icc = output.icc_grid().map(|_| {

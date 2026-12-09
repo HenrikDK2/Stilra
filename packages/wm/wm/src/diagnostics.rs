@@ -85,7 +85,7 @@ pub(crate) fn outputs(state: &crate::State) {
             height = height,
             refresh_mhz = output.refresh_mhz,
             scale_120 = output.scale.units_120(),
-            hdr = output.hdr,
+            hdr = output.hdr || state.output_color.is_some(),
             "output ready"
         );
     }

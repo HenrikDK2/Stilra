@@ -4,6 +4,7 @@ pub(crate) use capture::CAPTURE;
 mod coalesce;
 mod color;
 mod compose;
+mod cursor;
 mod damage;
 pub(crate) mod dmabuf;
 mod effects;
@@ -50,6 +51,7 @@ pub struct Renderer {
     merged: Vec<Rect>,
     imports: dmabuf::Imports,
     native: hdr::NativeImages,
+    cursor: cursor::Sprite,
     color: color::Textures,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
@@ -122,6 +124,7 @@ impl Renderer {
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
             native: hdr::NativeImages::default(),
+            cursor: cursor::Sprite::default(),
             color: color::Textures::default(),
             measured_ns: None,
             profile_fence: None,
@@ -210,9 +213,27 @@ impl State {
 
     pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
         let Some(pending) = self.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
+            // The software dump blends the pointer; a move needs a fresh frame.
+            let at = (crate::backend::headless::frames_cursor() && self.output_color.is_some())
+                .then(|| {
+                    let (x, y) = self.host.position;
+                    wm_core::layout::Rect::new(x as i32, y as i32, 1, 1)
+                });
+
+            if at != self.cursor.pass {
+                self.cursor.pass = at;
+                self.dirty.add(wm_core::layout::Rect::new(0, 0, 1, 1));
+            }
+
             crate::backend::headless::compose(self, measure);
             return Ok(());
         };
+
+        if let Some(mut gpu) = self.gpu.take() {
+            let drawn = crate::backend::headless::frames_cursor() && self.output_color.is_some();
+            gpu.cursor.sync(self, drawn);
+            self.gpu = Some(gpu);
+        }
 
         let compose_now = !pending && !self.dirty.is_empty();
 

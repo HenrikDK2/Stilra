@@ -191,7 +191,13 @@ impl Session<'_> {
             };
         s.seq += 1;
         let seq = s.seq;
-        frame_trace::planes(seq, software, self.cursor_plane.is_some() && !software);
+        let cpu_cursor = software && !(gpu && s.cursor.pass.is_some());
+        s.cursor.path = match (cpu_cursor, software) {
+            (false, true) => "gpu-pass",
+            (false, false) => "plane",
+            _ => "cpu",
+        };
+        frame_trace::planes(seq, cpu_cursor, self.cursor_plane.is_some() && !software);
         let commit = |request: &drm::AtomicRequest| {
             // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();

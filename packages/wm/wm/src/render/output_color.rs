@@ -222,6 +222,12 @@ impl OutputColor {
         white[0]
     }
 
+    /// Encodes XRGB8888 `input` into output codes exactly as frame pixels are,
+    /// so a cursor drawn in output space matches SDR mode.
+    pub(crate) fn encode(&self, input: &[u32], output: &mut [u32]) {
+        self.rows.xrgb2101010(input, output);
+    }
+
     fn span(&mut self, frame: &[u8], start: usize, len: usize) {
         let input = &mut self.scratch[..len];
 

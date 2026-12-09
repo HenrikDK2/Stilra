@@ -172,7 +172,11 @@ impl Target for Live<'_, '_> {
             .as_ref()
             .and_then(|parts| parts.session.as_ref())
             .map_or_else(Vec::new, Session::signalling);
-        let details = color.map_or_else(Vec::new, |color| diagnostics(color, committed));
+        let mut details = color.map_or_else(Vec::new, |color| diagnostics(color, committed));
+
+        if color.is_some() {
+            details.push(format!("cursor path={}", self.state.cursor.path));
+        }
 
         self.state
             .outputs

@@ -4,6 +4,7 @@ use crate::{
     state::State,
 };
 
+use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
 use stilra_sys::drm;
 use wm_core::layout::Rect;
 
@@ -195,47 +196,37 @@ impl Buffer {
         });
         let Some(pointer) = cursor else { return Ok(()) };
 
-        if s.output_color.is_none() && self.format != drm::XR30 {
-            let image = s.cursor.image();
-            let sprite = crate::backend::sprite::sprite_rect(pointer, image);
-            let shown = sprite.clip(s.bounds());
+        let image = s.cursor.image();
+        let sprite = sprite_rect(pointer, image);
+        let shown = sprite.clip(s.bounds());
+        let ten_bit = s.output_color.is_some() || self.format == drm::XR30;
 
-            for y in shown.y..shown.y + shown.h {
-                // Logical scanline index; the target maps it through its pitch.
-                let start = (y * s.w + shown.x) as usize;
-                let pixels = &mut self.target[start..start + shown.w as usize];
-                let row = (y - sprite.y) as usize;
-                let column = (shown.x - sprite.x) as usize;
-                crate::backend::sprite::blend_row(image, row, column, pixels);
+        for y in shown.y..shown.y + shown.h {
+            // Logical scanline index; the target maps it through its pitch.
+            let start = (y * s.w + shown.x) as usize;
+            let pixels = &mut self.target[start..start + shown.w as usize];
+            let row = (y - sprite.y) as usize;
+            let column = (shown.x - sprite.x) as usize;
+
+            if !ten_bit {
+                blend_row(image, row, column, pixels);
+                continue;
             }
 
-            self.damage.add(shown);
+            // 10-bit outputs take the sprite through the transform frame pixels take:
+            // PQ codes on HDR, a plain 8 to 10 bit expansion otherwise.
+            let first = row * image.width as usize + column;
+            let colors = &image.pixels[first..first + shown.w as usize];
 
-            return Ok(());
-        }
-
-        // 10-bit outputs keep the built-in arrow.
-        let cursor = Rect::new(pointer.x, pointer.y, 12, 20).clip(s.bounds());
-        let white = s
-            .output_color
-            .as_ref()
-            .map_or(u32::MAX, |o| o.cursor_white());
-        let mut row = [255; 48];
-
-        if s.output_color.is_some() {
-            for word in row.as_chunks_mut::<4>().0 {
-                *word = white.to_le_bytes();
+            match &s.output_color {
+                Some(output) => {
+                    blend_xr30_row(colors, pixels, &|from, to| output.encode(from, to));
+                }
+                None => blend_xr30_row(colors, pixels, &expand_xr30),
             }
         }
 
-        for y in 0..cursor.h {
-            let width = cursor.w.min(1 + y / 2) as usize;
-            let offset = (cursor.y + y) as usize * self.pitch + cursor.x as usize * 4;
-            self.target.write(offset, &row[..width * 4])?;
-            self.target.write(offset, &[0; 4])?;
-        }
-
-        self.damage.add(cursor);
+        self.damage.add(shown);
 
         Ok(())
     }

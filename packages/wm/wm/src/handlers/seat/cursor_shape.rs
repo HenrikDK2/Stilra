@@ -75,6 +75,10 @@ pub struct Cursor {
     client: bool,
     /// The client cursor surface the pointer shows, if any (`cursor_surface.rs`).
     pub(crate) source: Option<super::cursor_surface::Source>,
+    /// Pointer the GPU output pass draws this frame (HDR outputs); `render/gpu/cursor.rs`.
+    pub(crate) pass: Option<wm_core::layout::Rect>,
+    /// How the last frame drew the pointer: `gpu-pass`, `plane` or `cpu`.
+    pub(crate) path: &'static str,
 }
 
 impl Default for Cursor {
@@ -91,6 +95,8 @@ impl Default for Cursor {
             scale: crate::scale::Scale::ONE,
             client: false,
             source: None,
+            pass: None,
+            path: "cpu",
         };
 
         if let Some(image) = cursor.themed(DEFAULT) {

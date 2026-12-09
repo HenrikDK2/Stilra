@@ -71,7 +71,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
         } else if s.mixed_hdr() {
             write_mixed(&mut out, s)?;
         } else if let Some(color) = &s.output_color {
-            if s.veil_active() || !s.capture.indicator.strips.is_empty() {
+            if s.veil_active() || !s.capture.indicator.strips.is_empty() || frames_cursor() {
                 let mut pixels: Vec<_> = (&color.pixels).into_iter().copied().collect();
 
                 for (area, alpha) in s.veil_areas(s.bounds()) {
@@ -88,6 +88,10 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                     for (offset, width) in strip.rows(s.bounds(), w) {
                         pixels[offset..offset + width].fill(strip.pixel(true, true));
                     }
+                }
+
+                if frames_cursor() {
+                    blend_cursor(s, color, &mut pixels);
                 }
 
                 write_codes(&mut out, pixels.into_iter())?;
@@ -108,6 +112,39 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     out.flush()?;
 
     std::fs::rename(tmp, path)
+}
+
+/// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,
+/// drawn by the GPU light pass (Vulkan) or blended into the dump (software), as on a
+/// plane-less KMS output.
+pub(crate) fn frames_cursor() -> bool {
+    std::env::var_os("WM_TEST_FRAMES_CURSOR")
+        .is_some_and(|path| std::path::Path::new(&path).exists())
+}
+
+/// Blends the pointer sprite over `pixels`, the frame's output codes.
+fn blend_cursor(
+    state: &crate::state::State,
+    color: &crate::render::output_color::OutputColor,
+    pixels: &mut [u32],
+) {
+    use crate::backend::sprite::{blend_xr30_row, sprite_rect};
+
+    let image = state.cursor.image();
+    let (x, y) = state.host.position;
+    let sprite = sprite_rect(wm_core::layout::Rect::new(x as i32, y as i32, 1, 1), image);
+    let shown = sprite.clip(state.bounds());
+
+    for y in shown.y..shown.y + shown.h {
+        let start = (y * state.w + shown.x) as usize;
+        let first = (y - sprite.y) as usize * image.width as usize + (shown.x - sprite.x) as usize;
+        let colors = &image.pixels[first..first + shown.w as usize];
+        blend_xr30_row(
+            colors,
+            &mut pixels[start..start + shown.w as usize],
+            &|from, to| color.encode(from, to),
+        );
+    }
 }
 
 fn write_rgb(out: &mut impl Write, bgra: &[u8], rgb: &mut Vec<u8>) -> io::Result<()> {

@@ -209,7 +209,9 @@ impl Session<'_> {
         };
 
         // The plane's ARGB8888 sprite bypasses the SDR-to-PQ transform and would scan
-        // out as raw PQ codes: on an HDR output the pointer draws with the frame.
+        // out as raw PQ codes: on an HDR output the frame draws the pointer, in the
+        // GPU light pass (`render/gpu/cursor.rs`) or, composing on the CPU, as PQ codes.
+        // This only says the pointer is not on the plane; it never forces a CPU compose.
         let software = state.profile_capture.software_cursor()
             || !plane.fits(&state.cursor)
             || state.output_color.is_some();

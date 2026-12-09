@@ -1,6 +1,9 @@
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
-use super::{Renderer, coalesce, color, effects, ghost, hdr, lost, overview, pinned, scene};
+use super::{
+    Renderer, coalesce, color, cursor, effects, ghost, hdr, lost, overview, pinned, scene,
+};
+
 use crate::diagnostics::{Frames, VulkanStages};
 use crate::profile::surfaces;
 use crate::{state::State, trace::Event};
@@ -110,6 +113,10 @@ impl Renderer {
         result
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
     fn draw_scene(
         &mut self,
         state: &mut State,
@@ -146,8 +153,10 @@ impl Renderer {
                 })
                 || ghost::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
+                || (id == cursor::TEXTURE && state.cursor.pass.is_some())
         });
 
+        self.cursor.upload(state, &mut uploads)?;
         self.color.upload(state, &mut uploads)?;
         self.overview.upload(state, &mut uploads)?;
         self.damage.retain(|id, _| mapped(*id));
