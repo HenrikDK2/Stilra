@@ -39,6 +39,7 @@ Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead tr
 
 ## Review
 - Inspect visual artifacts personally at native scale and edge cases; return defects and recheck replacements. Owner approves new designs.
+- Security-sensitive changes (auth, secrets, crypto, privileges, IPC trust, untrusted input) get an independent security/bug review worker before merge (owner rule).
 - Triage profiler [improvement reports](../performance/profiling.md#improvement-report) into a profiler worker (owner rule).
 
 ## Session cleanup
