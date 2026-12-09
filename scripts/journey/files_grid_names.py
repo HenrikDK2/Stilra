@@ -7,10 +7,10 @@ from files_drag_trash import FOCUS
 from visuals import deadline
 
 BASE = 1.15
-PILL = bytes.fromhex("1266aa")
-# Default text-1, the colour of unselected names, and the on-accent ink it must not use.
-WHITE = (236, 238, 242)
-# A highlight is a long run of that white; glyph strokes at any scale stay far shorter.
+PILL = bytes.fromhex("2b527d")
+# The accent: a selection highlight in the rename editor, never part of the quiet caption pill.
+ACCENT = (18, 102, 170)
+# A highlight is a long run of that colour; glyph strokes at any scale stay far shorter.
 RUN = 24
 LONG = "Bloodborne-Linux-x86_64.AppImage"
 RENAMED = "Renamed-Bloodborne-Linux-x86_64-extra"
@@ -73,14 +73,14 @@ def grid_names(desktop, env, config, file_window):
         assert rows[-1] - rows[0] + 1 <= round(8 * line), "Caption pill is unbounded"
         white, dark = tally(selected, area, rows)
         assert white > 40 and dark == 0, ("Expanded name is not white", white, dark)
-        assert bytes(WHITE) * round(RUN * scale()) not in selected.crop(*area).data, (
+        assert bytes(ACCENT) * round(RUN * scale()) not in selected.crop(*area).data, (
             "Highlight without a selection"
         )
 
         with deadline("Rename did not open a borderless wrapped editor"):
             editing = desktop.until_frame(
                 lambda frame: (
-                    bytes(WHITE) * round(RUN * scale()) in frame.crop(*area).data
+                    bytes(ACCENT) * round(RUN * scale()) in frame.crop(*area).data
                     and FOCUS * 16 not in frame.crop(*area).data
                 ),
                 trigger=lambda: desktop.key("F2"),
@@ -89,8 +89,8 @@ def grid_names(desktop, env, config, file_window):
         capture(editing, "grid-name-renaming", crop=tuple(v / scale() for v in area))
         white, _ = tally(editing, area, pill_rows(editing, area))
         assert white > 40, ("Rename text is not white", white)
-        # The stem is selected on start: a light highlight, far from the pill colour, carries it.
-        assert bytes(WHITE) * round(RUN * scale()) in editing.crop(*area).data, (
+        # The stem is selected on start: an accent highlight, far from the pill colour, carries it.
+        assert bytes(ACCENT) * round(RUN * scale()) in editing.crop(*area).data, (
             "Selected stem is not highlighted"
         )
         before = len(pill_rows(editing, area))

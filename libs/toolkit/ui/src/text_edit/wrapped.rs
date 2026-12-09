@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use crate::{
     Brush, Rect, Scale, Text, TextStorage,
-    widgets::{CAPTION_INSET, CAPTION_LINE, CAPTION_STYLE, wrap_lines},
+    widgets::{CAPTION_INSET, CAPTION_LINE, CAPTION_PAD, CAPTION_STYLE, paint_pill, wrap_lines},
 };
 
 use super::{EditSelection, TextEdit};
@@ -82,13 +82,13 @@ impl<B: TextStorage> TextEdit<B> {
         let pill_width = (widest + 2 * CAPTION_INSET).min(label.width);
         let pill = Rect::new(
             label.x + (label.width - pill_width) / 2,
-            label.y,
+            label.y - CAPTION_PAD,
             pill_width,
-            rows.len() as i32 * CAPTION_LINE,
+            rows.len() as i32 * CAPTION_LINE + 2 * CAPTION_PAD,
         );
         let ink = brush.theme.text1;
         let inverse = brush.theme.ink;
-        brush.painter.fill(pill, 8, brush.theme.accent);
+        paint_pill(brush.painter, brush.theme, pill, 1.0);
         let selection = self.selection();
         let value = self.value();
 
@@ -107,7 +107,7 @@ impl<B: TextStorage> TextEdit<B> {
                 let right = row.x + advance(brush.text, &value[row.bytes.start..to], scale);
                 let highlight = Rect::new(left, y + 1, right - left, CAPTION_LINE - 2);
                 let clip = brush.painter.clip();
-                brush.painter.fill(highlight, 3, ink);
+                brush.painter.fill(highlight, 3, brush.theme.accent);
                 brush.painter.set_clip(clip.intersection(highlight));
                 paint_caption_line(brush, text, area, inverse, true);
                 brush.painter.set_clip(clip);

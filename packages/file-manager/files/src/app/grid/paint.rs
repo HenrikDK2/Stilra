@@ -23,6 +23,10 @@ impl Grid {
         GridView::new(layout.list, entries.visible().len(), self.size())
             .position(list.scroll, list.hovered)
             .icon_size(self.icon_size())
+            .open(
+                list.expansion.revealed.map(|(row, _)| row),
+                list.expansion.overhang,
+            )
             .paint(brush, |index| {
                 let id = entries.visible()[index];
                 let kind = entries.kind(id).unwrap_or(Kind::Other);

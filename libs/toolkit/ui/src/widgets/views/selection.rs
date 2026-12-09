@@ -185,13 +185,11 @@ impl ItemSelection {
 
         let width = scale.logical_ceil(label.width()).min(area.width);
         let text = area.place(width, area.height, 0.5, 0.5);
-        let ink = brush.theme.text1.lerp(brush.theme.ink, self.opacity);
+        let ink = brush.theme.text1;
 
         if self.opacity > 0.0 {
             let pill = text.place(width + 10, text.height.min(18), 0.5, 0.5);
-            brush
-                .painter
-                .fill(pill, 8, fade(brush.theme.accent, self.opacity));
+            super::caption::paint_pill(brush.painter, brush.theme, pill, self.opacity);
         }
 
         label.draw(&mut brush.painter.canvas, text, ink, scale);

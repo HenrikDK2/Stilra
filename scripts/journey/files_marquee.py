@@ -8,9 +8,6 @@ from files_fixture import FOLDER_RGB
 from visuals import deadline
 
 
-ACCENT = (18, 102, 170)
-
-
 def capture_marquee(desktop, shot, view, bounds):
     capture(shot, f"marquee-{view}", crop=from_physical(bounds))
 
@@ -103,7 +100,7 @@ def inspect_grid_marquee(desktop):
     first, second, third = centers(shot)
     gutter = (second + third) // 2
     bounds = (first - 65, 75, third - first + 130, 185)
-    accent = bytes(ACCENT) * 12
+    accent = bytes((43, 82, 125)) * 12  # the selected caption pill (accent-soft)
 
     def pills(frame):
         return tuple(accent in frame.crop(x - 25, 165, 50, 75).data for x in (first, second, third))

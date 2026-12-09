@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Rect, Rgba, Scale, Text, text::Style};
+use crate::{Painter, Rect, Rgba, Scale, Text, Theme, text::Style};
 
 use super::{Brush, ItemSelection};
 
@@ -79,6 +79,22 @@ pub fn overhang(lines: usize) -> i32 {
     lines.saturating_sub(COLLAPSED_LINES) as i32 * LINE
 }
 
+/// Vertical padding of the caption pill above and below its lines.
+pub const PAD: i32 = 1;
+
+/// The selected caption's container: an opaque card (the caption covers tiles below it)
+/// lightly tinted with the accent, like the sidebar selection, with a hairline edge.
+pub(crate) fn paint_pill(painter: &mut Painter, theme: &Theme, pill: Rect, strength: f32) {
+    let base = Rgba {
+        alpha: 255,
+        ..theme.popover
+    };
+
+    painter.fill(pill, 8, fade(base, strength));
+    painter.fill(pill, 8, fade(theme.soft, strength));
+    painter.ring(pill, 8, 1, fade(theme.border, strength));
+}
+
 pub(crate) fn fade(color: Rgba, factor: f32) -> Rgba {
     Rgba {
         alpha: (f32::from(color.alpha) * factor.clamp(0.0, 1.0)).round() as u8,
@@ -154,13 +170,11 @@ impl ItemSelection {
 
         let pill = Rect::new(
             label.x + (label.width - wide - 2 * INSET) / 2,
-            label.y,
+            label.y - PAD,
             wide + 2 * INSET,
-            height,
+            height + 2 * PAD,
         );
-        brush
-            .painter
-            .fill(pill, 8, fade(brush.theme.accent, strength));
+        paint_pill(brush.painter, brush.theme, pill, strength);
 
         if progress < 1.0 {
             let faded = fade(ink, 1.0 - progress);

@@ -189,8 +189,8 @@ def inspect_views(desktop, trace, listed):
     with deadline("Grid click did not show a filename pill"):
         selected = desktop.until_frame(
             lambda frame: (
-                bytes(ACCENT) * 16 in frame.crop(icon_x - 8, icon_y + 35, 136, 88).data
-                and bytes(SELECTION) * 32 not in frame.crop(*item).data
+                bytes(SELECTION) * 16 in frame.crop(icon_x - 8, icon_y + 35, 136, 88).data
+                and bytes(SELECTION) * 160 not in frame.crop(*item).data
             ),
         )
 

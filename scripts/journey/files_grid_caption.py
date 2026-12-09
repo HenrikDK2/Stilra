@@ -11,7 +11,7 @@ from visuals import deadline
 
 
 ARTWORK = re.compile(b"(?:%s){45,}" % re.escape(bytes(APPIMAGE_RGB)))
-PILL = bytes.fromhex("1266aa")
+PILL = bytes.fromhex("2b527d")
 
 
 def tiles(frame, minimum_width):

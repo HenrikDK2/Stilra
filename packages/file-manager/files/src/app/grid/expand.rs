@@ -1,9 +1,9 @@
-use stilra_app::ui::widgets::{GridView, caption_overhang, wrap_lines};
+use stilra_app::ui::widgets::{CAPTION_PAD, GridView, caption_overhang, wrap_lines};
 
 use super::super::{App, theme::Animations};
 
 /// Pill padding below the last caption line.
-const PILL_PAD: i32 = 2;
+const PILL_PAD: i32 = CAPTION_PAD;
 
 impl App {
     /// Open the focused tile's caption (or the one being renamed), close the others, keep
