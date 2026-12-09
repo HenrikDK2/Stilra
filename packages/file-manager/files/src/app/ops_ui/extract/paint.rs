@@ -49,7 +49,13 @@ impl Operations {
             return;
         }
 
+        let now = stilra_sys::time::monotonic_ns();
+
         DestinationDialog::new(layout.list.area())
+            .name_focus(edit.focus.stop() == 0)
+            .focus_rings(std::array::from_fn(|index| {
+                edit.focus.amount(index + 1, now)
+            }))
             .pointer_tint(std::array::from_fn(|index| {
                 tint(Target::ExtractAction(false, index))
             }))

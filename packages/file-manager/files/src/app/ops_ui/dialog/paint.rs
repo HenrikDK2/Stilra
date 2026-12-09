@@ -1,16 +1,15 @@
 use std::sync::atomic::Ordering;
 
-use files_ops::fileops::{Answer, Details, Kind as OperationKind};
+use files_ops::fileops::{Details, Kind as OperationKind};
 use stilra_app::ui::{
     Brush, Rect, Text, Theme, Widgets,
-    interact::State,
     text::Style,
-    widgets::{DialogCard, Kind, OperationProgress},
+    widgets::{DialogCard, OperationProgress},
 };
 
 use stilra_app::wl::Error;
 
-use super::{Decision, Dialog, Layout, Operations, Target, actions, checkbox, sheet};
+use super::{Decision, Dialog, Layout, Operations, Target, checkbox, sheet};
 
 use crate::app::window::Window;
 
@@ -83,7 +82,15 @@ impl Operations {
         {
             let tints =
                 [Decision::Cancel, Decision::Accept].map(|choice| tint(Target::Confirm(choice)));
-            confirm.paint_card_feedback(brush, card, (title, &body), button, tints);
+            let now = stilra_sys::time::monotonic_ns();
+            let rings = [0, 1].map(|index| self.ring.amount(index, now));
+            confirm.focus_rings(rings).paint_card_feedback(
+                brush,
+                card,
+                (title, &body),
+                button,
+                tints,
+            );
             return;
         }
 
@@ -152,36 +159,7 @@ impl Operations {
             }
         }
 
-        if let Some(dialog) = self.visible_dialog() {
-            let choices = dialog.choices();
-
-            let state = |answer| State {
-                focus: dialog.selected() == Some(answer),
-                ..State::default()
-            };
-
-            let buttons = actions(card, dialog);
-
-            if matches!(dialog, Dialog::Conflict { .. }) {
-                buttons.paint_feedback(
-                    brush,
-                    choices.iter().map(|&(answer, label)| {
-                        let kind = if answer == Answer::Replace {
-                            Kind::Destructive
-                        } else {
-                            Kind::Secondary
-                        };
-                        (label, kind, state(answer), tint(Target::Answer(answer)))
-                    }),
-                );
-            } else {
-                for (index, &(answer, label)) in choices.iter().enumerate() {
-                    stilra_app::ui::widgets::Button::new(buttons.button(index), label)
-                        .pointer_tint(tint(Target::Answer(answer)))
-                        .paint(brush, state(answer));
-                }
-            }
-        }
+        self.paint_answers(brush, card, tint);
     }
 
     fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect, tint: f32) {

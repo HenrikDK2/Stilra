@@ -152,12 +152,31 @@ impl ButtonStrip {
         brush: &mut Brush,
         buttons: impl IntoIterator<Item = (&'a str, Kind, State, f32)>,
     ) {
-        for (index, (label, kind, state, tint)) in buttons.into_iter().take(self.count).enumerate()
-        {
-            let button = Button::new(self.button(index), label)
+        let rings = buttons
+            .into_iter()
+            .map(|(label, kind, state, tint)| (label, kind, state, tint, None));
+
+        self.paint_eased(brush, rings);
+    }
+
+    /// Paint actions with pointer tints and optional eased focus ring amounts.
+    pub fn paint_eased<'a>(
+        self,
+        brush: &mut Brush,
+        buttons: impl IntoIterator<Item = (&'a str, Kind, State, f32, Option<f32>)>,
+    ) {
+        let buttons = buttons.into_iter().take(self.count);
+
+        for (index, (label, kind, state, tint, ring)) in buttons.enumerate() {
+            let mut button = Button::new(self.button(index), label)
                 .kind(kind)
                 .radius(8)
                 .focus_gap(0);
+
+            if let Some(ring) = ring {
+                button = button.focus_amount(ring);
+            }
+
             if tint > 0.0 {
                 button.pointer_tint(tint).paint(brush, state);
             } else {

@@ -48,6 +48,8 @@ pub(super) struct Operations {
     compress: Option<compress::CompressEdit>,
     archive: extract::ArchiveUi,
     sheet: bool,
+    /// Eased focus ring of the dialog's answer buttons.
+    ring: stilra_app::ui::interact::FocusRing<8>,
     // Monotonic nanosecond deadlines.
     progress_due_ns: Option<u64>,
     close_due_ns: Option<u64>,

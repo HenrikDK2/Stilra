@@ -15,6 +15,7 @@ pub struct Checkbox<'a> {
     checked: Option<bool>,
     label: Option<&'a str>,
     tint: f32,
+    amount: Option<f32>,
 }
 
 impl<'a> Checkbox<'a> {
@@ -24,6 +25,7 @@ impl<'a> Checkbox<'a> {
             checked: Some(checked),
             label: None,
             tint: 0.0,
+            amount: None,
         }
     }
 
@@ -39,6 +41,13 @@ impl<'a> Checkbox<'a> {
 
     pub fn pointer_tint(mut self, tint: f32) -> Self {
         self.tint = tint;
+        self
+    }
+
+    /// Eased checked amount (0..=1) from [`Ease`](crate::interact::Ease): the fill and the
+    /// mark cross-fade instead of snapping when the value flips.
+    pub fn check_amount(mut self, amount: f32) -> Self {
+        self.amount = Some(amount.clamp(0.0, 1.0));
         self
     }
 
@@ -61,15 +70,27 @@ impl<'a> Checkbox<'a> {
         } else {
             theme.accent
         };
+        let amount = self.amount.unwrap_or(if self.checked == Some(false) {
+            0.0
+        } else {
+            1.0
+        });
+
+        let fill = if state.disabled {
+            fill
+        } else {
+            theme.card.lerp(theme.accent, amount)
+        };
         brush.painter.fill(box_area, 5, fill);
         brush.painter.ring(box_area, 5, 1, theme.text3);
 
-        if self.checked != Some(false) {
-            let ink = if state.disabled {
+        if self.checked != Some(false) || amount > 0.0 {
+            let mut ink = if state.disabled {
                 theme.text3
             } else {
                 theme.ink
             };
+            ink.alpha = (f32::from(ink.alpha) * amount) as u8;
 
             if self.checked.is_none() {
                 brush.painter.fill(box_area.place(9, 2, 0.5, 0.5), 1, ink);

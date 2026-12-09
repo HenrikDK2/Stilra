@@ -175,7 +175,7 @@ impl App {
             self.damage.add(self.layout.header);
         }
 
-        if self.input.header_feedback.overlay_needs_frame || self.ops.compress_easing(now) {
+        if self.input.header_feedback.overlay_needs_frame || self.ops.overlay_easing(now) {
             self.damage.add(self.layout.full);
         }
 

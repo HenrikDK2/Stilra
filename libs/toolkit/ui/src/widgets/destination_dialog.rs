@@ -12,6 +12,8 @@ use super::{Button, TextField};
 pub struct DestinationDialog {
     area: Rect,
     tint: [f32; 3],
+    rings: [f32; 3],
+    name_focus: bool,
 }
 
 impl DestinationDialog {
@@ -20,11 +22,25 @@ impl DestinationDialog {
         Self {
             area: Rect::new(view.x + (view.width - width) / 2, view.y + 28, width, 144),
             tint: [0.0; 3],
+            rings: [0.0; 3],
+            name_focus: true,
         }
     }
 
     pub fn pointer_tint(mut self, tint: [f32; 3]) -> Self {
         self.tint = tint;
+        self
+    }
+
+    /// Eased focus ring visibility of the three actions.
+    pub fn focus_rings(mut self, rings: [f32; 3]) -> Self {
+        self.rings = rings;
+        self
+    }
+
+    /// Whether the name field has keyboard focus (draws its caret and edge).
+    pub fn name_focus(mut self, focused: bool) -> Self {
+        self.name_focus = focused;
         self
     }
 
@@ -57,10 +73,13 @@ impl DestinationDialog {
         brush.label_left(path, Style::new(12, 450), line(36), brush.theme.text2);
         TextField::new(line(66))
             .rounded(6, 4)
-            .paint_value(brush, folder_name, true);
+            .paint_value(brush, folder_name, self.name_focus);
 
-        for ((area, label), tint) in self.actions().into_iter().zip(action_labels).zip(self.tint) {
+        let actions = self.actions().into_iter().zip(action_labels);
+
+        for (((area, label), tint), ring) in actions.zip(self.tint).zip(self.rings) {
             Button::new(area, label)
+                .focus_amount(ring)
                 .pointer_tint(tint)
                 .paint(brush, State::default());
         }

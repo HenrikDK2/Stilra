@@ -44,6 +44,7 @@ pub struct ConfirmDialog {
     accept_enabled: bool,
     destructive: bool,
     roomy: bool,
+    rings: Option<[f32; 2]>,
 }
 
 impl Default for ConfirmDialog {
@@ -54,6 +55,7 @@ impl Default for ConfirmDialog {
             accept_enabled: true,
             destructive: false,
             roomy: false,
+            rings: None,
         }
     }
 }
@@ -86,6 +88,12 @@ impl ConfirmDialog {
     /// Use a left-aligned heading and leave 24 px around the message and actions.
     pub fn roomy(mut self) -> Self {
         self.roomy = true;
+        self
+    }
+
+    /// Eased focus ring visibility of Cancel and the accept button, replacing the snapping ring.
+    pub fn focus_rings(mut self, rings: [f32; 2]) -> Self {
+        self.rings = Some(rings);
         self
     }
 
@@ -273,6 +281,14 @@ impl ConfirmDialog {
             accept.destructive()
         } else {
             accept.primary()
+        };
+
+        let (cancel, accept) = match self.rings {
+            Some([cancel_ring, accept_ring]) => (
+                cancel.focus_amount(cancel_ring),
+                accept.focus_amount(accept_ring),
+            ),
+            None => (cancel, accept),
         };
 
         let (cancel, accept) = match tint {

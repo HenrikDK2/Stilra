@@ -335,6 +335,7 @@ scripts/profile/corpus.py
 scripts/profile/cases.py
 scripts/profile/evaluate.py
 scripts/journey/files_compress.py
+scripts/journey/files_transitions.py
 scripts/bench/bench-subsurface-callbacks
 scripts/journey/seek_filter.py
 libs/support/profile/stilra_profile/pacing.py

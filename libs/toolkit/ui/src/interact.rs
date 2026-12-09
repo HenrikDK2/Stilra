@@ -4,6 +4,8 @@
 
 mod ease;
 pub use ease::{EASE_NS, Ease};
+mod focus_ring;
+pub use focus_ring::FocusRing;
 mod pointer_feedback;
 pub use pointer_feedback::{PointerFeedback, PointerHit, ResizeCursor};
 

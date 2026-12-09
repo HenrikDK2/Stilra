@@ -1,3 +1,4 @@
+mod keys;
 mod paint;
 
 use std::{
@@ -12,11 +13,12 @@ use files_ops::{
     loader::{FileAction, Task},
 };
 
-use stilra_app::{ui::TextEdit, wl::KeyEvent};
+use stilra_app::ui::{TextEdit, interact::FocusRing};
+
+use stilra_sys::time::monotonic_ns;
 
 use super::{
     super::{
-        bindings,
         layout::Layout,
         menu::{MenuKind, commands::ExtractDestination},
     },
@@ -43,6 +45,8 @@ struct DestinationEdit {
     parent: PathBuf,
     name: TextEdit,
     browsing: bool,
+    /// Tab stops: name, Cancel, Browse, Extract.
+    focus: FocusRing<4>,
 }
 
 impl ArchiveUi {
@@ -190,6 +194,7 @@ impl App {
                 parent,
                 name: TextEdit::new(name, end),
                 browsing: false,
+                focus: FocusRing::new(0),
             });
             self.trace.emit(format_args!("files-extract-destination"));
             self.operation_damage();
@@ -241,33 +246,6 @@ impl App {
         self.operation_damage();
     }
 
-    pub(super) fn extract_key(&mut self, event: KeyEvent) -> bool {
-        let Some(edit) = self.ops.archive.edit.as_mut() else {
-            return false;
-        };
-
-        if edit.browsing {
-            return match event.sym {
-                bindings::ESC => self.finish_folder_pick(false),
-                bindings::ENTER if event.mods.ctrl() => self.finish_folder_pick(true),
-                _ => false,
-            };
-        }
-
-        match event.sym {
-            bindings::ESC => self.edit_decision(0),
-            bindings::TAB => self.edit_decision(1),
-            bindings::ENTER => self.edit_decision(2),
-            _ => {
-                stilra_app::text_field::key(&mut edit.name, event);
-            }
-        }
-
-        self.operation_damage();
-
-        true
-    }
-
     fn finish_folder_pick(&mut self, accept: bool) -> bool {
         let current = self.current().to_owned();
         let edit = self.ops.archive.edit.as_mut().expect("folder picker");
@@ -300,6 +278,8 @@ impl App {
             .position(|button| button.contains(x, y))
         {
             self.edit_decision(index);
+        } else if let Some(edit) = self.ops.archive.edit.as_mut() {
+            edit.focus.pointer(Some(0), monotonic_ns());
         }
 
         true
@@ -307,6 +287,15 @@ impl App {
 }
 
 impl Operations {
+    /// A focus ring is still fading; the dialog needs another frame.
+    pub(in crate::app) fn overlay_easing(&self, now: u64) -> bool {
+        let extract = self.archive.edit.as_ref();
+
+        self.compress_easing(now)
+            || self.ring.moving(now)
+            || extract.is_some_and(|edit| edit.focus.moving(now))
+    }
+
     pub(super) fn extract_target(&self, layout: Layout, x: i32, y: i32) -> Option<super::Target> {
         let edit = self.archive.edit.as_ref()?;
 

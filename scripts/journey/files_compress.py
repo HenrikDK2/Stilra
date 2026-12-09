@@ -223,4 +223,19 @@ def exercise(desktop):
         )
         compress(desktop, trace, folder, 0, [], bsdtar, "", states, cancel=True)
 
+    from files_transitions import press_ease
+
+    eased = desktop.home / "Ease"
+    (eased / "d").mkdir(parents=True)
+    config.write_text("files {\n folders-first = yes\n}\n")
+
+    with file_window(desktop, eased, env, config, ready=(b"files-archiver ok",)) as (
+        process,
+        trace,
+        listed,
+    ):
+        desktop.step("press the Compress button and see in-between frames")
+        trace(b"files-idle")
+        compress(desktop, trace, eased, 0, ["d"], bsdtar, "d.zip", pick=press_ease)
+
     return SimpleNamespace(folder=folder)
