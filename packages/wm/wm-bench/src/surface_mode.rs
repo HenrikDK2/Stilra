@@ -5,7 +5,8 @@ use crate::surface::Surface;
 use std::{env, num::NonZeroU32};
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
-    protocol::{wl_pointer, wl_seat},
+    globals::GlobalList,
+    protocol::{wl_compositor::WlCompositor, wl_pointer, wl_seat, wl_surface::WlSurface},
 };
 
 /// Frame count reported by `progress` and `gated` modes when none is given.
@@ -50,6 +51,10 @@ pub(crate) enum Mode {
     /// Commit a subsurface and its parent on every frame callback of the subsurface; prints
     /// `sub-callback` per callback. A second argument `desync` makes the subsurface desynchronized.
     SubsurfaceFrames,
+    /// Map a desynchronized subsurface once, then on each of its frame callbacks commit only
+    /// a new frame callback request without a buffer, like a browser's idle content layer;
+    /// prints `cycles N` every `CALLBACK_LOOP_REPORT` callbacks.
+    CallbackLoop,
     /// Commit `WM_BENCH_BURST` (default 8) frames back to back per frame callback, as fast as
     /// buffer releases allow: a fast-commit client that out-runs the compositor's frame rate.
     Burst,
@@ -109,6 +114,7 @@ impl Mode {
             Some("cursor-frames") => Self::CursorFrames,
             Some("activate-frames") => Self::ActivateFrames,
             Some("subsurface-frames") => Self::SubsurfaceFrames,
+            Some("callback-loop") => Self::CallbackLoop,
             Some("burst") => Self::Burst,
             _ => Self::Still,
         }
@@ -127,6 +133,11 @@ impl Mode {
                 | Self::ClickFrames
                 | Self::Burst
         )
+    }
+
+    /// Modes that create a child surface under the toplevel.
+    pub(crate) fn has_subsurface(self) -> bool {
+        matches!(self, Self::SubsurfaceFrames | Self::CallbackLoop)
     }
 
     pub(crate) fn counts_progress(self) -> bool {
@@ -209,6 +220,50 @@ pub(crate) fn requested_size() -> Result<(i32, i32)> {
     }
 
     Ok((width, height))
+}
+
+/// Buffer scale from `WM_BENCH_BUFFER_SCALE` (default 1), like a toolkit rendering at scale 2
+/// on a fractional output: `WM_BENCH_SIZE` stays in buffer pixels, configure sizes are
+/// multiplied by it.
+pub(crate) fn requested_buffer_scale() -> Result<i32> {
+    let Ok(text) = env::var("WM_BENCH_BUFFER_SCALE") else {
+        return Ok(1);
+    };
+
+    let scale = text.parse::<i32>()?;
+
+    if !(1..=4).contains(&scale) {
+        return Err("WM_BENCH_BUFFER_SCALE takes 1 to 4".into());
+    }
+
+    Ok(scale)
+}
+
+/// Bind `wl_compositor` and read the requested buffer scale. Scaled runs bind version 3 for
+/// `set_buffer_scale`; other runs keep the version 1 they always bound.
+pub(crate) fn bind_compositor(
+    globals: &GlobalList,
+    queue: &QueueHandle<Surface>,
+) -> Result<(WlCompositor, i32)> {
+    let scale = requested_buffer_scale()?;
+    let version = if scale > 1 { 3 } else { 1 };
+
+    Ok((globals.bind(queue, version..=version, ())?, scale))
+}
+
+/// Create the toplevel's surface with its buffer scale.
+pub(crate) fn scaled_surface(
+    compositor: &WlCompositor,
+    queue: &QueueHandle<Surface>,
+    scale: i32,
+) -> WlSurface {
+    let surface = compositor.create_surface(queue, ());
+
+    if scale > 1 {
+        surface.set_buffer_scale(scale);
+    }
+
+    surface
 }
 
 /// Frame count after which `progress` and `gated` modes print their report.

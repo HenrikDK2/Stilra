@@ -247,7 +247,8 @@ bench-ram-snapshot dir:
     @find "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" -maxdepth 1 -type f -perm -u+x -exec cp {} "{{dir}}/" \;
     @cp "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/examples/panel-fixtures" "{{dir}}/examples/"
 
-# Idle budget (RSS/PSS split, CPU, wakes/s; SDR/HDR, 0/5 windows, profiler on/off, pointer motion); fails above thresholds.
+# Idle budget (RSS/PSS split, CPU, wakes/s; SDR/HDR, 0/5 windows, profiler on/off, pointer motion) plus the
+# owner-desktop scenarios at scale 1.15 on the fake-clock KMS path; fails above thresholds and idle_limits.json.
 [positional-arguments]
 bench-idle *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench --bins --example flow-client

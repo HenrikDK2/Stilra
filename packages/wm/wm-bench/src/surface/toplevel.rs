@@ -33,6 +33,9 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
             return;
         };
 
+        let scale = state.buffer_scale;
+        let (width, height) = (width.saturating_mul(scale), height.saturating_mul(scale));
+
         if (1..=MAX_DIMENSION).contains(&width) && (1..=MAX_DIMENSION).contains(&height) {
             state.pending_size = Some((width, height));
         }

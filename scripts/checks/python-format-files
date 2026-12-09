@@ -330,6 +330,12 @@ scripts/journey/suite.py
 scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
+scripts/bench/owner-idle
+packages/wm/wm-bench/src/idle_desktop.py
+packages/wm/wm-bench/src/idle_probe.py
+packages/wm/wm-bench/src/idle_profile.py
+packages/wm/wm-bench/src/idle_report.py
+packages/wm/wm-bench/src/idle_scenarios.py
 scripts/hooks/worker-stop-guard.py
 scripts/hooks/lead-stop-guard.py
 scripts/hooks/lead-merge-check.py

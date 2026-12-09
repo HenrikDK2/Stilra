@@ -1,0 +1,1350 @@
+{
+ "bench-fast": {
+  "scale2-shm-2hz/sdr": {
+   "limits": {
+    "cpu": 21.39,
+    "wakes_s": 42.06,
+    "faults_s": 27665.93,
+    "turns_per_frame": 7.08,
+    "pixels": 56.81,
+    "rss": 479.47
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 16.614,
+     "sd": 0.643,
+     "min": 15.998,
+     "max": 18.164
+    },
+    "wakes_s": {
+     "mean": 29.645,
+     "sd": 1.096,
+     "min": 27.996,
+     "max": 31.496
+    },
+    "faults_s": {
+     "mean": 22116.745,
+     "sd": 0.462,
+     "min": 22115.988,
+     "max": 22117.273
+    },
+    "turns_per_frame": {
+     "mean": 5.267,
+     "sd": 0.166,
+     "min": 5.167,
+     "max": 5.667
+    },
+    "pixels": {
+     "mean": 43.852,
+     "sd": 1.565,
+     "min": 42.367,
+     "max": 45.336
+    },
+    "rss": {
+     "mean": 375.575,
+     "sd": 0.201,
+     "min": 375.254,
+     "max": 375.852
+    }
+   },
+   "runs": 10
+  },
+  "scale2-shm-2hz/hdr": {
+   "limits": {
+    "cpu": 57.24,
+    "wakes_s": 42.77,
+    "faults_s": 27666.34,
+    "turns_per_frame": 6.92,
+    "pixels": 54.96,
+    "rss": 587.2
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 45.394,
+     "sd": 0.734,
+     "min": 43.66,
+     "max": 46.327
+    },
+    "wakes_s": {
+     "mean": 30.212,
+     "sd": 1.209,
+     "min": 27.83,
+     "max": 32.329
+    },
+    "faults_s": {
+     "mean": 22117.07,
+     "sd": 0.228,
+     "min": 22116.716,
+     "max": 22117.362
+    },
+    "turns_per_frame": {
+     "mean": 5.067,
+     "sd": 0.285,
+     "min": 4.667,
+     "max": 5.583
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 461.759,
+     "sd": 0.156,
+     "min": 461.508,
+     "max": 462.047
+    }
+   },
+   "runs": 10
+  },
+  "scale2-shm-30hz/sdr": {
+   "limits": {
+    "cpu": 91.24,
+    "wakes_s": 228.36,
+    "faults_s": 2798.54,
+    "turns_per_frame": 6.28,
+    "pixels": 54.96,
+    "rss": 532.34
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 72.589,
+     "sd": 0.713,
+     "min": 71.538,
+     "max": 73.801
+    },
+    "wakes_s": {
+     "mean": 178.688,
+     "sd": 6.671,
+     "min": 165.815,
+     "max": 186.83
+    },
+    "faults_s": {
+     "mean": 2222.829,
+     "sd": 8.246,
+     "min": 2208.992,
+     "max": 2233.528
+    },
+    "turns_per_frame": {
+     "mean": 4.534,
+     "sd": 0.291,
+     "min": 4.104,
+     "max": 5.029
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 417.874,
+     "sd": 0.209,
+     "min": 417.488,
+     "max": 418.094
+    }
+   },
+   "runs": 10
+  },
+  "scale2-shm-30hz/hdr": {
+   "limits": {
+    "cpu": 112.36,
+    "wakes_s": 86.35,
+    "faults_s": 2764.41,
+    "turns_per_frame": 5.45,
+    "pixels": 54.96,
+    "rss": 640.21
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 89.492,
+     "sd": 0.385,
+     "min": 88.707,
+     "max": 90.089
+    },
+    "wakes_s": {
+     "mean": 64.469,
+     "sd": 3.68,
+     "min": 59.271,
+     "max": 70.735
+    },
+    "faults_s": {
+     "mean": 2195.53,
+     "sd": 23.329,
+     "min": 2158.51,
+     "max": 2229.944
+    },
+    "turns_per_frame": {
+     "mean": 3.958,
+     "sd": 0.137,
+     "min": 3.769,
+     "max": 4.185
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 504.166,
+     "sd": 0.191,
+     "min": 503.773,
+     "max": 504.453
+    }
+   },
+   "runs": 10
+  },
+  "callback-loop/sdr": {
+   "limits": {
+    "cpu": 1.86,
+    "wakes_s": 304.85,
+    "faults_s": 22.71,
+    "pixels": 69.27,
+    "rss": 196.88
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 0.95,
+     "sd": 0.137,
+     "min": 0.667,
+     "max": 1.167
+    },
+    "wakes_s": {
+     "mean": 239.881,
+     "sd": 0.178,
+     "min": 239.47,
+     "max": 239.969
+    },
+    "faults_s": {
+     "mean": 2.166,
+     "sd": 0.0,
+     "min": 2.166,
+     "max": 2.166
+    },
+    "pixels": {
+     "mean": 53.816,
+     "sd": 0.539,
+     "min": 53.305,
+     "max": 54.328
+    },
+    "rss": {
+     "mean": 149.5,
+     "sd": 0.189,
+     "min": 149.098,
+     "max": 149.723
+    }
+   },
+   "runs": 10
+  },
+  "callback-loop/hdr": {
+   "limits": {
+    "cpu": 1.96,
+    "wakes_s": 304.96,
+    "faults_s": 22.71,
+    "pixels": 112.75,
+    "rss": 232.1
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 0.883,
+     "sd": 0.193,
+     "min": 0.5,
+     "max": 1.167
+    },
+    "wakes_s": {
+     "mean": 239.966,
+     "sd": 0.005,
+     "min": 239.955,
+     "max": 239.97
+    },
+    "faults_s": {
+     "mean": 2.166,
+     "sd": 0.0,
+     "min": 2.166,
+     "max": 2.166
+    },
+    "pixels": {
+     "mean": 67.883,
+     "sd": 14.288,
+     "min": 54.328,
+     "max": 81.438
+    },
+    "rss": {
+     "mean": 177.682,
+     "sd": 0.198,
+     "min": 177.398,
+     "max": 177.973
+    }
+   },
+   "runs": 10
+  },
+  "motion-1000hz/sdr": {
+   "limits": {
+    "cpu": 3.37,
+    "wakes_s": 2955.16,
+    "faults_s": 20.45,
+    "turns_per_frame": 9958.25,
+    "pixels": 67.9,
+    "rss": 196.2
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 2.2,
+     "sd": 0.219,
+     "min": 1.833,
+     "max": 2.5
+    },
+    "wakes_s": {
+     "mean": 2360.13,
+     "sd": 15.505,
+     "min": 2334.028,
+     "max": 2379.211
+    },
+    "faults_s": {
+     "mean": 0.117,
+     "sd": 0.112,
+     "min": 0.0,
+     "max": 0.333
+    },
+    "turns_per_frame": {
+     "mean": 7966.2,
+     "sd": 151.268,
+     "min": 7794.0,
+     "max": 8189.0
+    },
+    "pixels": {
+     "mean": 52.723,
+     "sd": 0.0,
+     "min": 52.723,
+     "max": 52.723
+    },
+    "rss": {
+     "mean": 148.961,
+     "sd": 0.166,
+     "min": 148.629,
+     "max": 149.223
+    }
+   },
+   "runs": 10
+  },
+  "motion-1000hz/hdr": {
+   "limits": {
+    "cpu": 3.27,
+    "wakes_s": 2967.5,
+    "faults_s": 20.45,
+    "turns_per_frame": 9851.25,
+    "pixels": 106.4,
+    "rss": 231.51
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 2.216,
+     "sd": 0.112,
+     "min": 2.0,
+     "max": 2.333
+    },
+    "wakes_s": {
+     "mean": 2369.998,
+     "sd": 16.997,
+     "min": 2348.081,
+     "max": 2396.398
+    },
+    "faults_s": {
+     "mean": 0.1,
+     "sd": 0.117,
+     "min": 0.0,
+     "max": 0.333
+    },
+    "turns_per_frame": {
+     "mean": 7880.6,
+     "sd": 81.87,
+     "min": 7733.0,
+     "max": 7996.0
+    },
+    "pixels": {
+     "mean": 69.965,
+     "sd": 11.48,
+     "min": 59.074,
+     "max": 80.855
+    },
+    "rss": {
+     "mean": 177.209,
+     "sd": 0.212,
+     "min": 176.754,
+     "max": 177.434
+    }
+   },
+   "runs": 10
+  },
+  "animate/sdr": {
+   "limits": {
+    "cpu": 101.16,
+    "wakes_s": 465.58,
+    "faults_s": 22.07,
+    "turns_per_frame": 4.94,
+    "pixels": 18.15,
+    "rss": 248.69
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 80.53,
+     "sd": 1.93,
+     "min": 77.157,
+     "max": 83.656
+    },
+    "wakes_s": {
+     "mean": 337.969,
+     "sd": 40.87,
+     "min": 290.126,
+     "max": 397.951
+    },
+    "faults_s": {
+     "mean": 1.4,
+     "sd": 0.225,
+     "min": 1.166,
+     "max": 1.666
+    },
+    "turns_per_frame": {
+     "mean": 3.552,
+     "sd": 0.099,
+     "min": 3.397,
+     "max": 3.694
+    },
+    "pixels": {
+     "mean": 12.918,
+     "sd": 0.943,
+     "min": 12.023,
+     "max": 13.812
+    },
+    "rss": {
+     "mean": 190.953,
+     "sd": 0.226,
+     "min": 190.5,
+     "max": 191.379
+    }
+   },
+   "runs": 10
+  },
+  "animate/hdr": {
+   "limits": {
+    "cpu": 119.71,
+    "wakes_s": 92.77,
+    "faults_s": 20.42,
+    "turns_per_frame": 4.98,
+    "pixels": 15.24,
+    "rss": 356.41
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 95.366,
+     "sd": 0.69,
+     "min": 94.321,
+     "max": 96.321
+    },
+    "wakes_s": {
+     "mean": 68.221,
+     "sd": 4.885,
+     "min": 60.659,
+     "max": 76.325
+    },
+    "faults_s": {
+     "mean": 0.333,
+     "sd": 0.0,
+     "min": 0.333,
+     "max": 0.333
+    },
+    "turns_per_frame": {
+     "mean": 3.374,
+     "sd": 0.295,
+     "min": 2.97,
+     "max": 3.9
+    },
+    "pixels": {
+     "mean": 10.594,
+     "sd": 0.0,
+     "min": 10.594,
+     "max": 10.594
+    },
+    "rss": {
+     "mean": 277.128,
+     "sd": 0.16,
+     "min": 276.859,
+     "max": 277.336
+    }
+   },
+   "runs": 10
+  },
+  "banner/sdr": {
+   "limits": {
+    "cpu": 79.93,
+    "wakes_s": 246.76,
+    "faults_s": 262398.5,
+    "turns_per_frame": 2.44,
+    "pixels": 52.21,
+    "rss": 255.61
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 63.54,
+     "sd": 1.954,
+     "min": 60.158,
+     "max": 65.825
+    },
+    "wakes_s": {
+     "mean": 176.189,
+     "sd": 21.858,
+     "min": 143.981,
+     "max": 198.969
+    },
+    "faults_s": {
+     "mean": 182877.469,
+     "sd": 26500.343,
+     "min": 144067.963,
+     "max": 210724.861
+    },
+    "turns_per_frame": {
+     "mean": 1.555,
+     "sd": 0.076,
+     "min": 1.42,
+     "max": 1.642
+    },
+    "pixels": {
+     "mean": 40.164,
+     "sd": 0.708,
+     "min": 39.492,
+     "max": 40.836
+    },
+    "rss": {
+     "mean": 196.491,
+     "sd": 5.104,
+     "min": 189.809,
+     "max": 203.082
+    }
+   },
+   "runs": 10
+  },
+  "banner/hdr": {
+   "limits": {
+    "cpu": 113.65,
+    "wakes_s": 71.01,
+    "faults_s": 57115.84,
+    "turns_per_frame": 2.42,
+    "pixels": 67.9,
+    "rss": 418.41
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 90.521,
+     "sd": 0.747,
+     "min": 88.988,
+     "max": 91.313
+    },
+    "wakes_s": {
+     "mean": 52.809,
+     "sd": 1.701,
+     "min": 49.828,
+     "max": 55.994
+    },
+    "faults_s": {
+     "mean": 45676.675,
+     "sd": 1655.289,
+     "min": 41956.14,
+     "max": 47883.7
+    },
+    "turns_per_frame": {
+     "mean": 1.536,
+     "sd": 0.036,
+     "min": 1.488,
+     "max": 1.577
+    },
+    "pixels": {
+     "mean": 52.723,
+     "sd": 0.0,
+     "min": 52.723,
+     "max": 52.723
+    },
+    "rss": {
+     "mean": 326.725,
+     "sd": 2.139,
+     "min": 320.676,
+     "max": 327.945
+    }
+   },
+   "runs": 10
+  },
+  "desktop/sdr": {
+   "limits": {
+    "cpu": 70.26,
+    "wakes_s": 1145.64,
+    "faults_s": 130244.6,
+    "turns_per_frame": 5.64,
+    "pixels": 144.25,
+    "rss": 596.2
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 55.81,
+     "sd": 1.079,
+     "min": 54.743,
+     "max": 57.468
+    },
+    "wakes_s": {
+     "mean": 912.51,
+     "sd": 28.572,
+     "min": 867.082,
+     "max": 945.992
+    },
+    "faults_s": {
+     "mean": 104179.682,
+     "sd": 2524.174,
+     "min": 98521.599,
+     "max": 107836.803
+    },
+    "turns_per_frame": {
+     "mean": 4.113,
+     "sd": 0.187,
+     "min": 3.878,
+     "max": 4.369
+    },
+    "pixels": {
+     "mean": 113.801,
+     "sd": 4.406,
+     "min": 109.621,
+     "max": 117.98
+    },
+    "rss": {
+     "mean": 468.962,
+     "sd": 3.922,
+     "min": 464.43,
+     "max": 476.84
+    }
+   },
+   "runs": 10
+  },
+  "desktop/hdr": {
+   "limits": {
+    "cpu": 105.29,
+    "wakes_s": 356.95,
+    "faults_s": 43128.19,
+    "turns_per_frame": 5.45,
+    "pixels": 100.93,
+    "rss": 777.18
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 83.831,
+     "sd": 0.918,
+     "min": 82.654,
+     "max": 85.259
+    },
+    "wakes_s": {
+     "mean": 281.559,
+     "sd": 5.423,
+     "min": 270.213,
+     "max": 288.875
+    },
+    "faults_s": {
+     "mean": 32169.556,
+     "sd": 3646.212,
+     "min": 25710.877,
+     "max": 36597.194
+    },
+    "turns_per_frame": {
+     "mean": 3.752,
+     "sd": 0.216,
+     "min": 3.564,
+     "max": 4.304
+    },
+    "pixels": {
+     "mean": 79.143,
+     "sd": 0.138,
+     "min": 79.012,
+     "max": 79.273
+    },
+    "rss": {
+     "mean": 613.745,
+     "sd": 7.437,
+     "min": 605.781,
+     "max": 634.113
+    }
+   },
+   "runs": 10
+  }
+ },
+ "release": {
+  "scale2-shm-2hz/sdr": {
+   "limits": {
+    "cpu": 21.58,
+    "wakes_s": 42.04,
+    "faults_s": 27666.03,
+    "turns_per_frame": 6.88,
+    "pixels": 54.96,
+    "rss": 479.26
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 16.597,
+     "sd": 1.205,
+     "min": 15.331,
+     "max": 18.331
+    },
+    "wakes_s": {
+     "mean": 29.629,
+     "sd": 0.812,
+     "min": 28.661,
+     "max": 30.829
+    },
+    "faults_s": {
+     "mean": 22116.82,
+     "sd": 0.561,
+     "min": 22115.865,
+     "max": 22117.283
+    },
+    "turns_per_frame": {
+     "mean": 5.1,
+     "sd": 0.181,
+     "min": 4.833,
+     "max": 5.25
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 375.408,
+     "sd": 0.14,
+     "min": 375.309,
+     "max": 375.641
+    }
+   },
+   "runs": 5
+  },
+  "scale2-shm-2hz/hdr": {
+   "limits": {
+    "cpu": 56.99,
+    "wakes_s": 41.62,
+    "faults_s": 27666.4,
+    "turns_per_frame": 6.69,
+    "pixels": 54.96,
+    "rss": 587.29
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 45.194,
+     "sd": 2.079,
+     "min": 41.828,
+     "max": 46.993
+    },
+    "wakes_s": {
+     "mean": 29.296,
+     "sd": 0.74,
+     "min": 28.496,
+     "max": 30.496
+    },
+    "faults_s": {
+     "mean": 22117.118,
+     "sd": 0.112,
+     "min": 22116.976,
+     "max": 22117.231
+    },
+    "turns_per_frame": {
+     "mean": 4.95,
+     "sd": 0.183,
+     "min": 4.667,
+     "max": 5.167
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 461.834,
+     "sd": 0.179,
+     "min": 461.617,
+     "max": 462.098
+    }
+   },
+   "runs": 5
+  },
+  "scale2-shm-30hz/sdr": {
+   "limits": {
+    "cpu": 92.04,
+    "wakes_s": 226.65,
+    "faults_s": 2796.59,
+    "turns_per_frame": 6.21,
+    "pixels": 54.96,
+    "rss": 532.37
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 73.235,
+     "sd": 0.422,
+     "min": 72.802,
+     "max": 73.826
+    },
+    "wakes_s": {
+     "mean": 177.322,
+     "sd": 4.939,
+     "min": 173.707,
+     "max": 185.884
+    },
+    "faults_s": {
+     "mean": 2221.273,
+     "sd": 9.065,
+     "min": 2208.852,
+     "max": 2231.082
+    },
+    "turns_per_frame": {
+     "mean": 4.565,
+     "sd": 0.095,
+     "min": 4.446,
+     "max": 4.681
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 417.898,
+     "sd": 0.12,
+     "min": 417.75,
+     "max": 418.059
+    }
+   },
+   "runs": 5
+  },
+  "scale2-shm-30hz/hdr": {
+   "limits": {
+    "cpu": 112.48,
+    "wakes_s": 83.59,
+    "faults_s": 2752.02,
+    "turns_per_frame": 5.5,
+    "pixels": 54.96,
+    "rss": 640.16
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 89.584,
+     "sd": 0.56,
+     "min": 88.812,
+     "max": 90.166
+    },
+    "wakes_s": {
+     "mean": 62.875,
+     "sd": 1.088,
+     "min": 61.786,
+     "max": 64.081
+    },
+    "faults_s": {
+     "mean": 2185.618,
+     "sd": 33.867,
+     "min": 2146.843,
+     "max": 2233.017
+    },
+    "turns_per_frame": {
+     "mean": 3.996,
+     "sd": 0.208,
+     "min": 3.741,
+     "max": 4.28
+    },
+    "pixels": {
+     "mean": 42.367,
+     "sd": 0.0,
+     "min": 42.367,
+     "max": 42.367
+    },
+    "rss": {
+     "mean": 504.13,
+     "sd": 0.114,
+     "min": 503.992,
+     "max": 504.25
+    }
+   },
+   "runs": 5
+  },
+  "callback-loop/sdr": {
+   "limits": {
+    "cpu": 1.95,
+    "wakes_s": 304.96,
+    "faults_s": 22.71,
+    "pixels": 69.92,
+    "rss": 197.04
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 0.833,
+     "sd": 0.204,
+     "min": 0.5,
+     "max": 1.0
+    },
+    "wakes_s": {
+     "mean": 239.964,
+     "sd": 0.005,
+     "min": 239.955,
+     "max": 239.97
+    },
+    "faults_s": {
+     "mean": 2.166,
+     "sd": 0.0,
+     "min": 2.166,
+     "max": 2.166
+    },
+    "pixels": {
+     "mean": 54.332,
+     "sd": 0.0,
+     "min": 54.332,
+     "max": 54.332
+    },
+    "rss": {
+     "mean": 149.634,
+     "sd": 0.157,
+     "min": 149.383,
+     "max": 149.797
+    }
+   },
+   "runs": 5
+  },
+  "callback-loop/hdr": {
+   "limits": {
+    "cpu": 1.85,
+    "wakes_s": 304.96,
+    "faults_s": 22.71,
+    "pixels": 103.79,
+    "rss": 232.02
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 0.8,
+     "sd": 0.183,
+     "min": 0.667,
+     "max": 1.0
+    },
+    "wakes_s": {
+     "mean": 239.965,
+     "sd": 0.002,
+     "min": 239.962,
+     "max": 239.967
+    },
+    "faults_s": {
+     "mean": 2.166,
+     "sd": 0.0,
+     "min": 2.166,
+     "max": 2.166
+    },
+    "pixels": {
+     "mean": 81.434,
+     "sd": 0.0,
+     "min": 81.434,
+     "max": 81.434
+    },
+    "rss": {
+     "mean": 177.62,
+     "sd": 0.193,
+     "min": 177.402,
+     "max": 177.805
+    }
+   },
+   "runs": 5
+  },
+  "motion-1000hz/sdr": {
+   "limits": {
+    "cpu": 2.87,
+    "wakes_s": 2963.32,
+    "faults_s": 20.42,
+    "turns_per_frame": 10076.75,
+    "pixels": 67.91,
+    "rss": 196.29
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 1.9,
+     "sd": 0.091,
+     "min": 1.833,
+     "max": 2.0
+    },
+    "wakes_s": {
+     "mean": 2366.655,
+     "sd": 12.303,
+     "min": 2346.611,
+     "max": 2378.73
+    },
+    "faults_s": {
+     "mean": 0.333,
+     "sd": 0.0,
+     "min": 0.333,
+     "max": 0.333
+    },
+    "turns_per_frame": {
+     "mean": 8061.0,
+     "sd": 38.62,
+     "min": 8010.0,
+     "max": 8114.0
+    },
+    "pixels": {
+     "mean": 52.727,
+     "sd": 0.0,
+     "min": 52.727,
+     "max": 52.727
+    },
+    "rss": {
+     "mean": 149.031,
+     "sd": 0.201,
+     "min": 148.789,
+     "max": 149.289
+    }
+   },
+   "runs": 5
+  },
+  "motion-1000hz/hdr": {
+   "limits": {
+    "cpu": 3.21,
+    "wakes_s": 2966.29,
+    "faults_s": 20.42,
+    "turns_per_frame": 10049.25,
+    "pixels": 103.06,
+    "rss": 231.29
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 1.966,
+     "sd": 0.247,
+     "min": 1.666,
+     "max": 2.333
+    },
+    "wakes_s": {
+     "mean": 2369.035,
+     "sd": 14.549,
+     "min": 2359.41,
+     "max": 2394.018
+    },
+    "faults_s": {
+     "mean": 0.333,
+     "sd": 0.0,
+     "min": 0.333,
+     "max": 0.333
+    },
+    "turns_per_frame": {
+     "mean": 8039.0,
+     "sd": 52.283,
+     "min": 7962.0,
+     "max": 8091.0
+    },
+    "pixels": {
+     "mean": 80.852,
+     "sd": 0.0,
+     "min": 80.852,
+     "max": 80.852
+    },
+    "rss": {
+     "mean": 177.028,
+     "sd": 0.135,
+     "min": 176.867,
+     "max": 177.141
+    }
+   },
+   "runs": 5
+  },
+  "animate/sdr": {
+   "limits": {
+    "cpu": 102.25,
+    "wakes_s": 377.95,
+    "faults_s": 21.54,
+    "turns_per_frame": 4.7,
+    "pixels": 16.18,
+    "rss": 248.59
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 81.404,
+     "sd": 0.494,
+     "min": 80.656,
+     "max": 81.985
+    },
+    "wakes_s": {
+     "mean": 298.359,
+     "sd": 13.844,
+     "min": 289.305,
+     "max": 321.941
+    },
+    "faults_s": {
+     "mean": 1.233,
+     "sd": 0.091,
+     "min": 1.166,
+     "max": 1.333
+    },
+    "turns_per_frame": {
+     "mean": 3.36,
+     "sd": 0.039,
+     "min": 3.3,
+     "max": 3.406
+    },
+    "pixels": {
+     "mean": 11.348,
+     "sd": 0.0,
+     "min": 11.348,
+     "max": 11.348
+    },
+    "rss": {
+     "mean": 190.873,
+     "sd": 0.09,
+     "min": 190.734,
+     "max": 190.977
+    }
+   },
+   "runs": 5
+  },
+  "animate/hdr": {
+   "limits": {
+    "cpu": 120.76,
+    "wakes_s": 88.27,
+    "faults_s": 20.42,
+    "turns_per_frame": 4.91,
+    "pixels": 16.5,
+    "rss": 356.38
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 96.211,
+     "sd": 0.336,
+     "min": 95.656,
+     "max": 96.488
+    },
+    "wakes_s": {
+     "mean": 66.618,
+     "sd": 2.514,
+     "min": 62.99,
+     "max": 69.992
+    },
+    "faults_s": {
+     "mean": 0.333,
+     "sd": 0.0,
+     "min": 0.333,
+     "max": 0.333
+    },
+    "turns_per_frame": {
+     "mean": 3.531,
+     "sd": 0.204,
+     "min": 3.267,
+     "max": 3.828
+    },
+    "pixels": {
+     "mean": 11.598,
+     "sd": 0.0,
+     "min": 11.598,
+     "max": 11.598
+    },
+    "rss": {
+     "mean": 277.106,
+     "sd": 0.209,
+     "min": 276.809,
+     "max": 277.387
+    }
+   },
+   "runs": 5
+  },
+  "banner/sdr": {
+   "limits": {
+    "cpu": 75.03,
+    "wakes_s": 249.59,
+    "faults_s": 257454.29,
+    "turns_per_frame": 2.47,
+    "pixels": 65.77,
+    "rss": 254.2
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 59.624,
+     "sd": 1.186,
+     "min": 57.659,
+     "max": 60.824
+    },
+    "wakes_s": {
+     "mean": 195.671,
+     "sd": 3.554,
+     "min": 191.808,
+     "max": 199.305
+    },
+    "faults_s": {
+     "mean": 205947.433,
+     "sd": 5266.175,
+     "min": 197308.039,
+     "max": 210343.698
+    },
+    "turns_per_frame": {
+     "mean": 1.576,
+     "sd": 0.012,
+     "min": 1.561,
+     "max": 1.587
+    },
+    "pixels": {
+     "mean": 51.02,
+     "sd": 0.0,
+     "min": 51.02,
+     "max": 51.02
+    },
+    "rss": {
+     "mean": 195.361,
+     "sd": 6.09,
+     "min": 188.973,
+     "max": 202.75
+    }
+   },
+   "runs": 5
+  },
+  "banner/hdr": {
+   "limits": {
+    "cpu": 94.1,
+    "wakes_s": 157.92,
+    "faults_s": 146705.0,
+    "turns_per_frame": 2.44,
+    "pixels": 67.9,
+    "rss": 415.17
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 74.881,
+     "sd": 1.334,
+     "min": 72.989,
+     "max": 76.118
+    },
+    "wakes_s": {
+     "mean": 122.336,
+     "sd": 6.931,
+     "min": 113.978,
+     "max": 130.75
+    },
+    "faults_s": {
+     "mean": 117348.003,
+     "sd": 5989.807,
+     "min": 108084.762,
+     "max": 123016.189
+    },
+    "turns_per_frame": {
+     "mean": 1.552,
+     "sd": 0.028,
+     "min": 1.517,
+     "max": 1.592
+    },
+    "pixels": {
+     "mean": 52.723,
+     "sd": 0.0,
+     "min": 52.723,
+     "max": 52.723
+    },
+    "rss": {
+     "mean": 324.134,
+     "sd": 4.946,
+     "min": 315.582,
+     "max": 327.352
+    }
+   },
+   "runs": 5
+  },
+  "desktop/sdr": {
+   "limits": {
+    "cpu": 67.06,
+    "wakes_s": 1154.65,
+    "faults_s": 131679.45,
+    "turns_per_frame": 6.32,
+    "pixels": 139.03,
+    "rss": 600.55
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 53.246,
+     "sd": 1.872,
+     "min": 51.278,
+     "max": 55.416
+    },
+    "wakes_s": {
+     "mean": 919.031,
+     "sd": 72.064,
+     "min": 836.793,
+     "max": 999.698
+    },
+    "faults_s": {
+     "mean": 105327.559,
+     "sd": 3780.28,
+     "min": 103184.139,
+     "max": 112057.792
+    },
+    "turns_per_frame": {
+     "mean": 4.656,
+     "sd": 0.315,
+     "min": 4.3,
+     "max": 4.996
+    },
+    "pixels": {
+     "mean": 109.621,
+     "sd": 0.0,
+     "min": 109.621,
+     "max": 109.621
+    },
+    "rss": {
+     "mean": 472.437,
+     "sd": 3.045,
+     "min": 470.203,
+     "max": 477.199
+    }
+   },
+   "runs": 5
+  },
+  "desktop/hdr": {
+   "limits": {
+    "cpu": 86.17,
+    "wakes_s": 869.82,
+    "faults_s": 102295.17,
+    "turns_per_frame": 3.91,
+    "pixels": 174.19,
+    "rss": 758.73
+   },
+   "baseline": {
+    "cpu": {
+     "mean": 68.539,
+     "sd": 2.88,
+     "min": 65.835,
+     "max": 71.995
+    },
+    "wakes_s": {
+     "mean": 627.153,
+     "sd": 79.222,
+     "min": 533.582,
+     "max": 686.124
+    },
+    "faults_s": {
+     "mean": 81820.132,
+     "sd": 4296.089,
+     "min": 75076.518,
+     "max": 85176.331
+    },
+    "turns_per_frame": {
+     "mean": 2.728,
+     "sd": 0.187,
+     "min": 2.471,
+     "max": 2.959
+    },
+    "pixels": {
+     "mean": 137.75,
+     "sd": 0.0,
+     "min": 137.75,
+     "max": 137.75
+    },
+    "rss": {
+     "mean": 598.98,
+     "sd": 26.196,
+     "min": 581.969,
+     "max": 644.469
+    }
+   },
+   "runs": 5
+  }
+ }
+}

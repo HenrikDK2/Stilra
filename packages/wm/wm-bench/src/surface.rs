@@ -57,12 +57,14 @@ pub(crate) struct Surface {
     pub(crate) presentation: Option<crate::presentation::Presentation>,
     /// `burst` mode: only the first commit of a burst asks for the next frame callback.
     burst_first: bool,
+    /// `WM_BENCH_BUFFER_SCALE`: buffer pixels per surface unit.
+    pub(super) buffer_scale: i32,
 }
 
 impl Surface {
     /// Attach the next free buffer and commit, or wait for a release.
     pub(super) fn frame(&mut self, queue_handle: &QueueHandle<Self>) {
-        if self.mode == Mode::SubsurfaceFrames && !self.sub_frame(queue_handle) {
+        if self.mode.has_subsurface() && !self.sub_frame(queue_handle) {
             self.waiting_for_release = true;
             return;
         }
@@ -269,7 +271,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let conn = super::private_connection()?;
     let (globals, mut queue) = registry_queue_init::<Surface>(&conn)?;
     let queue_handle = &queue.handle();
-    let compositor = globals.bind::<wl_compositor::WlCompositor, _, _>(queue_handle, 1..=1, ())?;
+    let (compositor, buffer_scale) = crate::surface_mode::bind_compositor(&globals, queue_handle)?;
     let shm = globals.bind::<wl_shm::WlShm, _, _>(queue_handle, 1..=1, ())?;
     let wm_base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(queue_handle, 1..=1, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(queue_handle, 1..=1, ())?;
@@ -295,7 +297,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         None,
         dmabuf.as_ref(),
     )?;
-    let surface = compositor.create_surface(queue_handle, ());
+    let surface = crate::surface_mode::scaled_surface(&compositor, queue_handle, buffer_scale);
     let game = crate::gpu::renders();
     let sync = (game || crate::syncobj::requested())
         .then(|| crate::syncobj::ExplicitSync::new(&globals, queue_handle, &surface))
@@ -309,12 +311,13 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     } else {
         None
     };
-    let sub = (mode == Mode::SubsurfaceFrames)
-        .then(|| {
-            let desync = args.get(1).is_some_and(|argument| argument == "desync");
-            subsurface::Sub::create(&globals, &compositor, &shm, &surface, queue_handle, desync)
-        })
-        .transpose()?;
+    let parts = subsurface::Parts {
+        compositor: &compositor,
+        shm: &shm,
+        dmabuf: dmabuf.as_ref(),
+    };
+
+    let sub = subsurface::Sub::for_mode(mode, args, &globals, &parts, &surface, queue_handle)?;
     let xdg_surface = wm_base.get_xdg_surface(&surface, queue_handle, ());
     let top = xdg_surface.get_toplevel(queue_handle, ());
 
@@ -350,6 +353,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         sync,
         presentation,
         burst_first: true,
+        buffer_scale,
     };
 
     loop {

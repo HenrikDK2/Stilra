@@ -1,5 +1,7 @@
-//! `subsurface-frames` mode: a subsurface whose frame callbacks drive a commit of both
-//! itself and its parent, like a browser compositing a video or content layer.
+//! Subsurface modes. `subsurface-frames`: a subsurface whose frame callbacks drive a commit
+//! of both itself and its parent, like a browser compositing a video or content layer.
+//! `callback-loop`: a mapped subsurface that only re-requests frame callbacks, like an idle
+//! browser content layer waiting for its next paint.
 use super::Surface;
 use crate::{buffers::Buffers, surface_mode::Mode};
 use wayland_client::{
@@ -11,13 +13,30 @@ use wayland_client::{
     },
 };
 
+use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+
 /// Edge length of the subsurface buffers.
 const SIZE: i32 = 256;
+
+/// `callback-loop` prints `cycles N` after every this many callbacks.
+const CALLBACK_LOOP_REPORT: u64 = 16;
+
+/// Globals the child surface and its buffers are created from.
+pub(super) struct Parts<'a> {
+    pub(super) compositor: &'a WlCompositor,
+    pub(super) shm: &'a WlShm,
+    /// Bound when `WM_BENCH_BUFFER=udmabuf|gpu`: the child's buffers are dmabufs too.
+    pub(super) dmabuf: Option<&'a ZwpLinuxDmabufV1>,
+}
 
 /// The child surface and its buffers.
 pub(super) struct Sub {
     pub(super) surface: wl_surface::WlSurface,
     pub(super) buffers: Buffers,
+    /// Frame callbacks received in `callback-loop` mode.
+    cycles: u64,
+    /// The first buffer was attached; `callback-loop` commits none after it.
+    mapped: bool,
     /// Keeps the role alive.
     _role: WlSubsurface,
 }
@@ -38,25 +57,34 @@ impl Sub {
         Self {
             surface,
             buffers,
+            cycles: 0,
+            mapped: false,
             _role: role,
         }
     }
 
-    /// Bind the subcompositor and create the child of `parent` with its buffers.
-    pub(super) fn create(
+    /// Bind the subcompositor and create the child of `parent` with its buffers when `mode`
+    /// has one. `callback-loop` and a `desync` second argument desynchronize it.
+    pub(super) fn for_mode(
+        mode: Mode,
+        args: &[String],
         globals: &GlobalList,
-        compositor: &WlCompositor,
-        shm: &WlShm,
+        parts: &Parts,
         parent: &wl_surface::WlSurface,
         queue: &QueueHandle<Surface>,
-        desync: bool,
-    ) -> crate::Result<Self> {
-        let subcompositor = globals.bind::<WlSubcompositor, _, _>(queue, 1..=1, ())?;
-        let child = compositor.create_surface(queue, ());
-        let role = subcompositor.get_subsurface(&child, parent, queue, ());
-        let buffers = Buffers::new(shm, queue, (SIZE, SIZE), true, None, None)?;
+    ) -> crate::Result<Option<Self>> {
+        if !mode.has_subsurface() {
+            return Ok(None);
+        }
 
-        Ok(Self::new(child, role, buffers, desync))
+        let desync =
+            mode == Mode::CallbackLoop || args.get(1).is_some_and(|argument| argument == "desync");
+        let subcompositor = globals.bind::<WlSubcompositor, _, _>(queue, 1..=1, ())?;
+        let child = parts.compositor.create_surface(queue, ());
+        let role = subcompositor.get_subsurface(&child, parent, queue, ());
+        let buffers = Buffers::new(parts.shm, queue, (SIZE, SIZE), true, None, parts.dmabuf)?;
+
+        Ok(Some(Self::new(child, role, buffers, desync)))
     }
 }
 
@@ -64,17 +92,22 @@ impl Surface {
     /// Commit the subsurface with a frame callback request. False when both of its buffers
     /// are still held by the compositor.
     pub(super) fn sub_frame(&mut self, queue: &QueueHandle<Self>) -> bool {
+        let callback_only = self.mode == Mode::CallbackLoop;
         let Some(sub) = self.sub.as_mut() else {
             return true;
         };
 
-        let attached = sub
-            .buffers
-            .attach(&sub.surface, queue, None)
-            .expect("update subsurface buffer");
+        if !(callback_only && sub.mapped) {
+            let attached = sub
+                .buffers
+                .attach(&sub.surface, queue, None)
+                .expect("update subsurface buffer");
 
-        if attached.is_none() {
-            return false;
+            if attached.is_none() {
+                return false;
+            }
+
+            sub.mapped = true;
         }
 
         sub.surface.frame(queue, ());
@@ -89,6 +122,18 @@ impl Surface {
             Mode::SubsurfaceFrames => {
                 println!("sub-callback {}", stilra_sys::time::monotonic_ns());
                 self.frame(queue);
+            }
+            Mode::CallbackLoop => {
+                // Only the child asks for callbacks in this mode; no buffer, no parent commit.
+                self.sub_frame(queue);
+
+                if let Some(sub) = self.sub.as_mut() {
+                    sub.cycles += 1;
+
+                    if sub.cycles == 1 || sub.cycles.is_multiple_of(CALLBACK_LOOP_REPORT) {
+                        println!("cycles {}", sub.cycles);
+                    }
+                }
             }
             Mode::ActivateFrames => {
                 // The redraw's frame callback: the compositor composed and presented it.

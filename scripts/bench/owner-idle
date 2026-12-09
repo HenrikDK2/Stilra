@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Owner acceptance instrument for the idle plan: measure the live wm with the profiler off.
+
+Usage: scripts/bench/owner-idle [--pid PID] [--only S1,S2,S3-hdr,S3-sdr,S4] [--seconds-scale F]
+                                [--refresh HZ] [--s4-commits HZ] [--yes]
+
+Prompts through the Targets scenarios of .agents/plan-idle-2026-12-09.md (S1 empty desktop,
+S2 owner apps idle, S3 pointer circles with HDR on and off, S4 Firefox repainting), samples
+only /proc/<wm>/stat (utime, stime, minor faults), per-thread status (context switches; the
+main thread's voluntary switches are loop turns), smaps_rollup, per-class smaps
+(`stilra:pixels` and friends) and DRM fdinfo engine time, then prints one pass/fail table.
+
+Profiler-free limits, stated in the table: S2 wakes are bounded by 2 per refresh (one client
+callback loop at refresh rate) because frames and callback cycles are invisible without the
+profiler; S3 "0 GPU frames from motion" reads GPU engine time above S1; S4 per-commit
+numbers divide by `--s4-commits` (Firefox commits per second while animating, default the
+refresh rate) and use the mean main-thread time as a proxy for p99. Start the session
+without STILRA_PROFILE; the script refuses a wm that is recording.
+"""
+
+import os
+from pathlib import Path
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages/wm/wm-bench/src"))
+import idle_probe  # noqa: E402
+
+SETTLE_S = 3
+STEPS = {
+    "S1": (60, "Close every app (wallpaper and panel stay). Hands off mouse and keyboard."),
+    "S2": (60, "Open your usual apps (Firefox, Thunderbird, Steam, Discord, Files). Hands off."),
+    "S3-hdr": (30, "Turn HDR ON. Close apps again. Move the pointer in circles until done."),
+    "S3-sdr": (30, "Turn HDR OFF. Move the pointer in circles until done."),
+    "S4": (
+        30,
+        "Turn HDR back as you use it. Make Firefox repaint continuously (a page with a"
+        " CSS animation in a normal window); hands off.",
+    ),
+}
+WM_NAMES = ("wm", ".wm-wrapped")
+
+
+def option(args, name, default):
+    return args[args.index(name) + 1] if name in args else default
+
+
+def find_wm():
+    uid = os.getuid()
+
+    for entry in Path("/proc").iterdir():
+        try:
+            if entry.name.isdigit() and entry.stat().st_uid == uid:
+                if (entry / "comm").read_text().strip() in WM_NAMES:
+                    return int(entry.name)
+        except OSError:
+            continue
+
+    sys.exit("owner-idle: no running wm of this user; pass --pid")
+
+
+def recording(pid):
+    environ = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+
+    return b"STILRA_PROFILE=1" in environ
+
+
+def gpu_ns(pid):
+    """Summed `drm-engine-*` busy nanoseconds over the wm's DRM fds, or None without fdinfo."""
+    total, seen = 0, set()
+
+    for info in Path(f"/proc/{pid}/fdinfo").iterdir():
+        try:
+            text = info.read_text()
+        except OSError:
+            continue
+
+        lines = text.splitlines()
+        client = next((t.split()[1] for t in lines if t.startswith("drm-client-id")), None)
+
+        if client is None or client in seen:
+            continue
+
+        seen.add(client)
+        total += sum(int(t.split()[1]) for t in lines if t.startswith("drm-engine-"))
+
+    return total if seen else None
+
+
+def main_thread_s(pid):
+    """On-CPU seconds of the main (loop) thread, at scheduler resolution."""
+    return int(Path(f"/proc/{pid}/task/{pid}/schedstat").read_text().split()[0]) / 1e9
+
+
+def sample(pid, seconds):
+    time.sleep(SETTLE_S)
+    before, gpu_before, main_before = idle_probe.counters(pid), gpu_ns(pid), main_thread_s(pid)
+    time.sleep(seconds)
+    after, gpu_after, main_after = idle_probe.counters(pid), gpu_ns(pid), main_thread_s(pid)
+    row = idle_probe.rates(before, after)
+    row.update(idle_probe.classes(pid))
+    row["main_ms_s"] = 1000 * (main_after - main_before) / row["seconds"]
+    row["gpu_ms_s"] = (
+        (gpu_after - gpu_before) / 1e6 / row["seconds"] if gpu_before is not None else None
+    )
+
+    return row
+
+
+def check(name, row, rows, refresh, commits):
+    """[(target text, passed or None)] for one scenario."""
+    base = rows.get("S1", {})
+    pixels_growth = (
+        row["pixels"] - base.get("pixels", 0)
+        if row.get("pixels") is not None and base.get("pixels") is not None
+        else None
+    )
+    gpu = row.get("gpu_ms_s")
+    gpu_growth = gpu - base.get("gpu_ms_s", 0) if gpu is not None and "gpu_ms_s" in base else None
+
+    def at_most(value, bound):
+        return None if value is None else value <= bound
+
+    if name == "S1":
+        return [
+            ("CPU <= 0.1 %", row["cpu"] <= 0.1),
+            ("wakes <= 2/s", row["wakes_s"] <= 2),
+            ("RSS <= 80 MiB", row["rss"] <= 80),
+        ]
+
+    if name == "S2":
+        return [
+            ("CPU <= 0.5 %", row["cpu"] <= 0.5),
+            (f"wakes <= {2 * refresh}/s (2/cycle bound)", row["wakes_s"] <= 2 * refresh),
+            ("pixels <= S1 + 1 MiB", at_most(pixels_growth, 1)),
+        ]
+
+    if name.startswith("S3"):
+        return [("CPU <= 1 %", row["cpu"] <= 1), ("GPU <= S1 + 0.1 ms/s", at_most(gpu_growth, 0.1))]
+
+    faults = row["faults_s"] / commits
+    main_ms = row["main_ms_s"] / commits
+
+    return [
+        (f"faults/commit < 32 ({faults:.0f})", faults < 32),
+        (f"main ms/commit < 0.5 (mean {main_ms:.2f})", main_ms < 0.5),
+        ("pixels <= S1 + 1 MiB", at_most(pixels_growth, 1)),
+    ]
+
+
+def cell(value, digits=2):
+    return "n/a" if value is None else f"{value:.{digits}f}"
+
+
+def main():
+    args = sys.argv[1:]
+    pid = int(option(args, "--pid", 0)) or find_wm()
+    scale = float(option(args, "--seconds-scale", "1"))
+    refresh = int(option(args, "--refresh", "120"))
+    commits = float(option(args, "--s4-commits", str(refresh)))
+    names = option(args, "--only", ",".join(STEPS)).split(",")
+
+    if recording(pid):
+        sys.exit("owner-idle: the wm records a profile (STILRA_PROFILE=1); restart without it")
+
+    if not idle_probe.naming_supported():
+        print("note: kernel drops anon VMA names; pixels PSS reads n/a", flush=True)
+
+    rows, failed = {}, False
+
+    for name in names:
+        seconds, text = STEPS[name]
+        seconds = max(1.0, seconds * scale)
+
+        if "--yes" not in args:
+            input(f"\n[{name}] {text}\nPress Enter, then wait {seconds + SETTLE_S:.0f} s. ")
+
+        rows[name] = sample(pid, seconds)
+        print(f"[{name}] measured {seconds:.0f} s", flush=True)
+
+    print(
+        "\n| scenario | CPU % (user/sys) | wakes/s | turns/s | faults/s | RSS MiB | pixels MiB"
+        " | GPU ms/s | main ms/s | targets |"
+    )
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+
+    for name, row in rows.items():
+        results = check(name, row, rows, refresh, commits)
+        failed |= any(passed is False for _, passed in results)
+        verdicts = "; ".join(
+            f"{text} {'n/a' if ok is None else 'PASS' if ok else 'FAIL'}" for text, ok in results
+        )
+        print(
+            f"| {name} | {row['cpu']:.2f} ({row['utime']:.2f}/{row['stime']:.2f})"
+            f" | {row['wakes_s']:.1f} | {row['turns_s']:.1f} | {row['faults_s']:.0f}"
+            f" | {row['rss']:.1f} | {cell(row['pixels'], 1)} | {cell(row['gpu_ms_s'])}"
+            f" | {row['main_ms_s']:.2f} | {verdicts} |"
+        )
+
+    classes = ("pixels", "vk-host-import", "memfd/shm", "heap/anon", "driver-libs", "gpu", "files")
+
+    for name, row in rows.items():
+        print(f"  {name} PSS MiB: " + ", ".join(f"{k} {cell(row[k], 1)}" for k in classes))
+
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
