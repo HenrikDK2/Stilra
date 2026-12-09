@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Idle cost of every long-running desktop component except the compositor.
+
+Usage: bench-components-idle BIN_DIR [--settle S] [--seconds S] [--strace-seconds S]
+                             [--json OUT] [--check]
+                             [--churn HZ] [--nm-noise HZ] [--raw DIR] [--raw-seconds S]
+Starts a headless `stilra-session` on private buses (the wm spawns wallpaper, panel,
+stilra-notify, lock --watch, wm-portal and the three polkit instances), adds
+`files --file-chooser-portal` and the NM, BlueZ and UPower fixtures, lets it settle, then
+samples per process: voluntary context switches per thread (wakes), CPU, PSS/USS with the
+largest mappings, threads, fds and
+`strace -c -f` syscall rates. Prints one table and writes JSON. `--check` fails above the
+limits in scripts/bench/components_idle_limits.json (wakes/s for every process, PSS MiB per
+process; the clock tick is one wake per minute). `--nm-noise HZ` makes the NetworkManager fixture
+report new access point strengths HZ times a second. `--churn HZ` adds a client that joins and
+leaves the session bus HZ times a second (other apps coming and going).
+"""
+
+from contextlib import closing, ExitStack
+import json
+import os
+from pathlib import Path
+import signal
+import subprocess as sp
+import sys
+import tempfile
+import threading
+import time
+
+sys.dont_write_bytecode = True
+import bench_paths  # noqa: F401
+import idle_components as probe
+from private_bus import private_bus
+from jeepney import HeaderFields, MessageType, new_method_return
+from jeepney.bus_messages import message_bus
+from jeepney.io.blocking import open_dbus_connection
+
+LIMITS = Path(__file__).with_name("components_idle_limits.json")
+OWNED = ("org.freedesktop.login1", "org.freedesktop.PolicyKit1")
+REPLIES = {
+    "GetSessionByPID": ("o", ("/session",)),
+    "Get": ("v", (("s", "bench"),)),
+}
+
+
+def option(args, name, default):
+    return args[args.index(name) + 1] if name in args else default
+
+
+def serve(connection, stop):
+    """Answer the logind and polkit registration calls of the agents, forever."""
+    connection.sock.settimeout(0.5)
+
+    while not stop.is_set():
+        try:
+            message = connection.receive(timeout=0.5)
+        except (TimeoutError, OSError):
+            continue
+
+        if message.header.message_type == MessageType.method_call:
+            member = message.header.fields.get(HeaderFields.member)
+            signature, body = REPLIES.get(member, ("", ()))
+            connection.send(new_method_return(message, signature, body))
+
+
+def noise(address, hertz, stop):
+    """Make the NetworkManager fixture report new access point strengths `hertz` times a second."""
+    from jeepney import DBusAddress, new_method_call
+
+    nm = "org.freedesktop.NetworkManager"
+    target = DBusAddress("/org/freedesktop/NetworkManager", nm, nm)
+
+    with closing(open_dbus_connection(address)) as connection:
+        while not stop.wait(1 / hertz):
+            try:
+                connection.send_and_get_reply(new_method_call(target, "StrengthNoise"), timeout=2)
+            except (TimeoutError, OSError):
+                pass
+
+
+def terminate(proc):
+    """Kill a started process and everything it spawned (the wm's companions)."""
+    # Stopped first: a running wm would respawn the companions killed before it.
+    for sig in (signal.SIGSTOP, signal.SIGSTOP, signal.SIGKILL):
+        for pid in probe.pids(proc.pid):
+            try:
+                os.kill(pid, sig)
+            except ProcessLookupError:
+                pass
+
+    proc.wait()
+
+
+def churn(address, hertz, stop):
+    """Connect to and leave the session bus `hertz` times a second (other apps coming and going)."""
+    while not stop.wait(1 / hertz):
+        try:
+            open_dbus_connection(address).close()
+        except OSError:
+            pass
+
+
+def launch(stack, root, bin_dir, settle, hertz=0.0, strength_hz=0.0):
+    env = dict(
+        os.environ,
+        HOME=str(root),
+        XDG_RUNTIME_DIR=str(root),
+        XDG_CONFIG_HOME=str(root / "config"),
+        XDG_CACHE_HOME=str(root / "cache"),
+        XDG_DATA_HOME=str(root / "data"),
+        XDG_STATE_HOME=str(root / "state"),
+        WM_PANEL_BACKLIGHT_ROOT=str(root / "backlight"),
+        # Fonts and icons are found through the data dirs, as on a desktop.
+        XDG_DATA_DIRS="/usr/share:/usr/local/share",
+        STILRA_SESSION="1",
+        STILRA_SESSION_BACKEND="headless",
+        STILRA_HEADLESS_RENDERER=os.environ.get("WM_BENCH_RENDERER", "software"),
+        STILRA_HEADLESS_SIZE="2560x1440",
+        PATH=f"{root / 'commands'}:{os.environ['PATH']}",
+    )
+    env.pop("WAYLAND_DISPLAY", None)
+    commands = root / "commands"
+    commands.mkdir()
+
+    for name in ("dbus-update-activation-environment", "systemctl"):
+        (commands / name).write_text("#!/bin/sh\nexit 0\n")
+        (commands / name).chmod(0o700)
+
+    images = root / "wallpapers"
+    images.mkdir()
+
+    for seed in ("29", "31"):
+        sp.run(
+            [bin_dir / "wm-bench", "wallpaper", "2560x1440", seed, images / f"{seed}.ppm"],
+            check=True,
+        )
+
+    (root / "config/stilra").mkdir(parents=True)
+    font = Path(__file__).resolve().parents[2] / "libs/toolkit/font/tests/fixtures/NotoSans.ttf"
+    (root / "config/stilra/config").write_text(
+        f"wallpaper {{\n  path = {images}\n  interval = 10m\n  transition = fade\n}}\n"
+        f"panel {{\n  font = {font}\n}}\n"
+    )
+    session = stack.enter_context(private_bus(root, env=env))
+    other = root / "system"
+    other.mkdir()
+    system = stack.enter_context(private_bus(other, env=env))
+    env.update(DBUS_SESSION_BUS_ADDRESS=session, DBUS_SYSTEM_BUS_ADDRESS=system)
+    stop = threading.Event()
+    stack.callback(stop.set)
+    connection = stack.enter_context(closing(open_dbus_connection(system)))
+
+    for name in OWNED:
+        connection.send_and_get_reply(message_bus.RequestName(name, 4))
+
+    threading.Thread(target=serve, args=(connection, stop), daemon=True).start()
+    log = stack.enter_context((root / "log").open("w"))
+    procs = {}
+
+    def spawn(key, args, **extra):
+        procs[key] = sp.Popen(
+            args,
+            env=env,
+            stdout=extra.pop("stdout", log),
+            stderr=log,
+            stdin=sp.PIPE,
+            start_new_session=True,
+        )
+        stack.callback(terminate, procs[key])
+
+    if hertz:
+        threading.Thread(target=churn, args=(session, hertz, stop), daemon=True).start()
+
+    spawn("panel-fixtures", [bin_dir / "examples/panel-fixtures", "nm", "bluez", "battery"])
+    time.sleep(1)
+
+    if strength_hz:
+        threading.Thread(target=noise, args=(system, strength_hz, stop), daemon=True).start()
+
+    spawn("stilra-session", [bin_dir / "stilra-session"], stdout=sp.PIPE)
+    spawn("files --portal", [bin_dir / "files", "--file-chooser-portal"])
+    time.sleep(settle)
+
+    return procs
+
+
+def collect(procs):
+    """pid -> display name for every process of the session, compositor excluded."""
+    names = {}
+
+    for key, proc in procs.items():
+        for pid in probe.pids(proc.pid):
+            name = probe.label(pid)
+
+            if name is None or name.split()[0] in ("wm", "systemctl", "sh", "panel-fixtures"):
+                continue
+
+            names[pid] = name if pid != proc.pid else key
+
+    return names
+
+
+def check(rows, names, limits):
+    failures = []
+
+    for pid, name in names.items():
+        row = rows[pid]
+        wakes = limits["wakes"]
+        pss = limits["pss"].get(name)
+
+        if row["wakes"] > wakes:
+            failures.append(f"{name}: {row['wakes']:.2f} wakes/s > {wakes}")
+
+        if pss is not None and row["pss"] > pss:
+            failures.append(f"{name}: PSS {row['pss']:.1f} MiB > {pss}")
+
+    return failures
+
+
+def main():
+    args = sys.argv[2:]
+    bin_dir = Path(sys.argv[1]).resolve()
+    settle = float(option(args, "--settle", "10"))
+    seconds = float(option(args, "--seconds", "30"))
+    trace = float(option(args, "--strace-seconds", "10"))
+
+    with ExitStack() as stack:
+        root = Path(
+            stack.enter_context(
+                tempfile.TemporaryDirectory(prefix="cmp-idle-", ignore_cleanup_errors=True)
+            )
+        )
+        procs = launch(
+            stack,
+            root,
+            bin_dir,
+            settle,
+            float(option(args, "--churn", "0")),
+            float(option(args, "--nm-noise", "0")),
+        )
+        names = collect(procs)
+        rows = probe.sample(list(names), seconds)
+        calls = probe.strace(list(names), trace) if trace > 0 else {}
+
+        if raw := option(args, "--raw", None):
+            probe.raw(names, float(option(args, "--raw-seconds", "60")), Path(raw))
+
+        print(probe.table(names, rows, calls))
+        logs = sorted(Path(root).rglob("*.log")) + [root / "log"]
+
+        for path in logs:
+            for text in path.read_text(errors="replace").splitlines():
+                if "Warn" in text or "Error" in text or "respawn" in text or "restart" in text:
+                    print(f"  log {path.name}: {text[:200]}")
+
+        print()
+        print(probe.detail(names, rows))
+        out = option(args, "--json", None)
+
+        if out:
+            probe.save(Path(out), names, rows, calls)
+
+    if "--check" in args:
+        failures = check(rows, names, json.loads(LIMITS.read_text()))
+        print("\n".join(failures) or "components idle: ok")
+        sys.exit(1 if failures else 0)
+
+
+if __name__ == "__main__":
+    main()

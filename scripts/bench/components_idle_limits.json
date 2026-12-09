@@ -1,0 +1,15 @@
+{
+ "wakes": 0.1,
+ "pss": {
+  "files --portal": 3.5,
+  "lock --watch": 3.0,
+  "panel": 7.7,
+  "stilra-notify": 4.2,
+  "stilra-polkit": 1.7,
+  "stilra-polkit --keyring": 1.5,
+  "stilra-polkit --network": 1.7,
+  "stilra-session": 1.8,
+  "wallpaper": 2.8,
+  "wm-portal": 3.9
+ }
+}

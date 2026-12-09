@@ -8,6 +8,16 @@ use stilra_dbus::{
 impl Network {
     /// Apply a bus message and report whether observers should refresh.
     pub fn dispatch(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
+        let changed = self.apply(bus, msg)?;
+
+        if changed {
+            self.reconcile(bus)?;
+        }
+
+        Ok(changed)
+    }
+
+    fn apply(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
         let generation = self.mirror.generation();
         let profiles = &mut self.profiles;
         let mut followups = Vec::new();
@@ -63,7 +73,7 @@ impl Network {
         }
     }
 
-    fn request(&mut self, bus: &mut Connection, pending: Pending) -> io::Result<()> {
+    pub(super) fn request(&mut self, bus: &mut Connection, pending: Pending) -> io::Result<()> {
         let owner = self.owner()?;
 
         let msg = match &pending {

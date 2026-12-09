@@ -17,6 +17,11 @@ impl System {
         self.with_network(stilra_network::Network::request_scan)
     }
 
+    /// Follow every access point while the Wi-Fi list is open, the connected one otherwise.
+    pub fn watch_access_points(&mut self, all: bool) -> io::Result<()> {
+        self.with_network(|network, bus| network.watch_access_points(bus, all))
+    }
+
     pub fn connect(&mut self, access_point: &str) -> io::Result<()> {
         self.with_network(|network, bus| network.activate(bus, access_point))
     }

@@ -20,6 +20,8 @@ const ETHERNET_ACTIVE: &str = "/active/ethernet";
 const PRIVACY: u32 = 1;
 const PSK_FLAGS: u32 = 0x108;
 
+mod noise;
+
 struct Point {
     path: String,
     ssid: &'static str,
@@ -257,6 +259,12 @@ impl Network {
                 };
 
                 self.set_wifi(bus, **value == Value::Bool(true));
+                vec![]
+            }
+            // Test hook: every access point but the connected one reports a new `Strength`, as
+            // NetworkManager does on every scan.
+            "StrengthNoise" => {
+                self.strength_noise(bus);
                 vec![]
             }
             "RequestScan" => {

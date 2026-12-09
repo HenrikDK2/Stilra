@@ -10,7 +10,7 @@ use std::{
     io,
 };
 
-use stilra_dbus::{Connection, Kind, Message, Proxy, Value};
+use stilra_dbus::{Connection, Kind, Message, Proxy, Value, owner_changed_rule};
 use zeroize::Zeroizing;
 
 pub const NAME: &str = "org.gnome.keyring.SystemPrompter";
@@ -72,6 +72,9 @@ pub struct Service {
     sessions: HashMap<Key, Session>,
     /// Unique bus names already refused, so a hostile peer costs one lookup.
     denied: HashSet<String>,
+    /// Senders whose departure is subscribed: the bus wakes this process for those names only,
+    /// not for every client that joins or leaves the session bus.
+    watched: HashSet<String>,
     pub jobs: VecDeque<Job>,
 }
 
@@ -114,6 +117,7 @@ impl Service {
                 && call.sender.as_deref() == Some("org.freedesktop.DBus")
             {
                 self.denied.remove(old);
+                self.unwatch(bus, name)?;
                 return Ok(self.forget_sender(name));
             }
 
@@ -140,16 +144,13 @@ impl Service {
         let refused = if self.denied.contains(&sender) {
             true
         } else if member == "BeginPrompting" {
+            self.watch(bus, &sender)?;
+
             let fresh = !caller::allowed(bus, &sender, pending);
 
             if fresh {
                 stilra_log::warn!("keyring", "rejected prompter caller {sender}");
-
-                if self.denied.len() >= MAX_DENIED {
-                    self.denied.clear();
-                }
-
-                self.denied.insert(sender.clone());
+                self.deny(bus, &sender)?;
             }
 
             fresh
@@ -223,6 +224,37 @@ impl Service {
         }
 
         Ok(None)
+    }
+
+    /// Subscribed before the caller lookup: a peer gone before the rule applies fails the lookup.
+    fn watch(&mut self, bus: &mut Connection, sender: &str) -> io::Result<()> {
+        if self.watched.insert(sender.to_owned()) {
+            bus.add_match(&owner_changed_rule(sender))?;
+        }
+
+        Ok(())
+    }
+
+    fn deny(&mut self, bus: &mut Connection, sender: &str) -> io::Result<()> {
+        if self.denied.len() >= MAX_DENIED {
+            let names: Vec<_> = self.denied.drain().collect();
+
+            for name in names {
+                self.unwatch(bus, &name)?;
+            }
+        }
+
+        self.denied.insert(sender.to_owned());
+
+        Ok(())
+    }
+
+    fn unwatch(&mut self, bus: &mut Connection, name: &str) -> io::Result<()> {
+        if self.watched.remove(name) {
+            bus.remove_match(&owner_changed_rule(name))?;
+        }
+
+        Ok(())
     }
 
     fn perform(&mut self, bus: &mut Connection, call: &Message, key: Key) -> io::Result<()> {

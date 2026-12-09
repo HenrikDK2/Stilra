@@ -188,6 +188,13 @@ impl Connection {
         self.send(Message::bus("AddMatch", vec![Value::String(rule.into())]))
     }
 
+    pub fn remove_match(&mut self, rule: &str) -> Result<u32> {
+        self.send(Message::bus(
+            "RemoveMatch",
+            vec![Value::String(rule.into())],
+        ))
+    }
+
     /// Output is pending and not blocked waiting for the SASL reply.
     pub fn wants_write(&self) -> bool {
         !self.output.is_empty()

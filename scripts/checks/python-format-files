@@ -413,3 +413,5 @@ scripts/journey/hdr_brightness.py
 scripts/journey/frame_settle.py
 scripts/bench/bench-startup
 scripts/bench/bench-loop-turn
+scripts/bench/bench-components-idle
+packages/wm/wm-bench/src/idle_components.py

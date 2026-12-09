@@ -102,7 +102,7 @@ impl State {
         content: &mut Content,
         queue: &QueueHandle<State>,
     ) -> Result<()> {
-        self.screens.update(
+        let result = self.screens.update(
             queue,
             |_| {
                 LayerSurface::builder(Layer::Top)
@@ -136,6 +136,14 @@ impl State {
                     &mut self.live,
                 )
             },
-        )
+        );
+        // Strength of every network matters only while a Wi-Fi list is open.
+        let listed = self
+            .screens
+            .iter()
+            .any(|(_, screen)| screen.options.control == Some(crate::popup::Control::Wifi));
+        let _ = content.services.system.watch_access_points(listed);
+
+        result
     }
 }

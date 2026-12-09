@@ -4,7 +4,7 @@
 use std::io;
 use stilra_dbus::{
     Connection, ReplyTracker,
-    object_manager::{ObjectMirror, Objects},
+    object_manager::{MirrorBuilder, ObjectMirror, Objects},
 };
 
 mod commands;
@@ -13,6 +13,7 @@ mod events;
 mod model;
 #[cfg(feature = "secret-agent")]
 pub mod secret_agent;
+mod watch;
 pub use ethernet::Ethernet;
 pub use model::{AccessPoint, Snapshot, Vpn, VpnState};
 
@@ -44,15 +45,37 @@ pub struct Network {
     profiles: Objects,
     pending: ReplyTracker<Pending>,
     last_error: Option<String>,
+    watched: watch::Watched,
 }
+
+/// Interfaces whose property changes the snapshot reads. `AccessPoint` is followed by
+/// [`Network::watch_access_points`] and the connected point instead.
+const WATCHED: [&str; 6] = [
+    NM,
+    WIFI,
+    WIRED,
+    ACTIVE,
+    "org.freedesktop.NetworkManager.Device",
+    "org.freedesktop.NetworkManager.IP4Config",
+];
 
 impl Network {
     pub fn attach(bus: &mut Connection) -> io::Result<Self> {
+        let mirror = MirrorBuilder::new(NM)
+            .root("/org/freedesktop")
+            .properties_anywhere(&WATCHED)
+            .start(bus)?;
+        // A saved profile changed: its settings are read again.
+        bus.add_match(&format!(
+            "type='signal',sender='{NM}',interface='{PROFILE}',member='Updated'"
+        ))?;
+
         Ok(Self {
-            mirror: ObjectMirror::watch(bus, NM, "/org/freedesktop")?,
+            mirror,
             profiles: Objects::default(),
             pending: ReplyTracker::default(),
             last_error: None,
+            watched: watch::Watched::default(),
         })
     }
 

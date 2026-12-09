@@ -17,7 +17,6 @@ use zeroize::Zeroizing;
 const BUS: u64 = 1;
 const SIGNAL: u64 = 2;
 const PARENT: u64 = 3;
-const OWNER_CHANGES: &str = "type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged'";
 
 enum Outcome {
     Answered(Answer),
@@ -221,7 +220,6 @@ pub fn run() -> io::Result<()> {
 
     // Queue behind a stray gcr-prompter instead of giving up; it exits when idle.
     let name = own_name(&mut bus, NAME, 0)?;
-    bus.add_match(OWNER_CHANGES)?;
     let poll = Rc::new(Poll::new()?);
     poll.watch(signals.as_fd(), SIGNAL)?;
 

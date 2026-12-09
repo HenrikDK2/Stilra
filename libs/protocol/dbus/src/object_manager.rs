@@ -41,6 +41,7 @@ pub struct MirrorBuilder<'a> {
     service: &'a str,
     root: Option<&'a str>,
     interfaces: Option<&'a [&'a str]>,
+    anywhere: bool,
 }
 
 impl<'a> MirrorBuilder<'a> {
@@ -49,7 +50,17 @@ impl<'a> MirrorBuilder<'a> {
             service,
             root: Some("/"),
             interfaces: None,
+            anywhere: false,
         }
+    }
+
+    /// Like [`MirrorBuilder::filter_properties`], but property changes of those interfaces
+    /// match at any path, for services whose objects are not all below the root.
+    pub fn properties_anywhere(mut self, interfaces: &'a [&'a str]) -> Self {
+        self.interfaces = Some(interfaces);
+        self.anywhere = true;
+
+        self
     }
 
     pub fn root(mut self, root: &'a str) -> Self {
@@ -75,7 +86,12 @@ impl<'a> MirrorBuilder<'a> {
 
         if let (Some(root), Some(interfaces)) = (self.root, self.interfaces) {
             bus.add_match(&format!("{sender},interface='{MANAGER}',path='{root}'"))?;
-            let properties = format!("{sender},path_namespace='{root}',interface='{PROPS}'");
+
+            let properties = if self.anywhere {
+                format!("{sender},interface='{PROPS}'")
+            } else {
+                format!("{sender},path_namespace='{root}',interface='{PROPS}'")
+            };
 
             for interface in interfaces {
                 bus.add_match(&format!(
