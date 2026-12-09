@@ -5,9 +5,7 @@ use wm_core::config::{Config, DEFAULT_CONFIG};
 const MODIFIER: u32 = 1 << 6;
 
 fn white(value: &str) -> Result<Option<u16>, usize> {
-    let line = "reference-white = @default";
-    assert!(DEFAULT_CONFIG.contains(line));
-    let text = DEFAULT_CONFIG.replace(line, &format!("reference-white = {value}"));
+    let text = format!("{DEFAULT_CONFIG}\noutput {{\n    reference-white = {value}\n}}\n");
 
     Config::parse(&text, MODIFIER)
         .map(|config| config.color.reference_white)

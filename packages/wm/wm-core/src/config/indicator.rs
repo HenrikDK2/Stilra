@@ -4,9 +4,9 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum IndicatorStyle {
     /// The window outline takes the active color.
-    #[default]
     Outline,
     /// A small bar at the top center of the window.
+    #[default]
     Handle,
 }
 

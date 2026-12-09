@@ -26,7 +26,7 @@ def selection_theme(config):
     if "theme {" not in config:
         return config + "theme {\n" + setting + "}\n"
 
-    return config.replace("    accent-soft = @default\n", setting)
+    return config.replace("theme {\n", "theme {\n" + setting, 1)
 
 
 def call_from(connection, member):

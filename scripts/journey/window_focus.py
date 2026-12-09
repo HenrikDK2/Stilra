@@ -173,7 +173,7 @@ def accent_outline(desktop):
             setting = f"    accent = #{custom.hex()}\n"
 
             if "theme {" in config:
-                return config.replace("    accent = @default\n", setting)
+                return config.replace("theme {\n", "theme {\n" + setting, 1)
 
             return config + "\ntheme {\n" + setting + "}\n"
 
