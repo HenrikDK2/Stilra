@@ -121,7 +121,7 @@ impl Image {
             .extension()
             .is_some_and(|ext| ext.eq_ignore_ascii_case("xz"));
         let file = if compressed {
-            expand(source, cancel)?
+            expand(source, cancel, MAX_EXPANDED)?
         } else {
             source
         };
@@ -212,7 +212,10 @@ impl Image {
     }
 }
 
-fn expand(source: File, cancel: &Cancel) -> io::Result<File> {
+/// Largest expanded `.img.xz` kept in the temporary file, which may live in RAM.
+const MAX_EXPANDED: u64 = 16 << 30;
+
+fn expand(source: File, cancel: &Cancel, limit: u64) -> io::Result<File> {
     let program = XZ
         .get_or_init(xz)
         .as_ref()
@@ -232,6 +235,7 @@ fn expand(source: File, cancel: &Cancel) -> io::Result<File> {
     let result: io::Result<()> = (|| {
         poll.watch(pipe.as_fd(), 1)?;
         let mut buffer = vec![0; CHUNK];
+        let mut written = 0u64;
 
         loop {
             poll.wait()?;
@@ -240,6 +244,12 @@ fn expand(source: File, cancel: &Cancel) -> io::Result<File> {
 
             if count == 0 {
                 return Ok(());
+            }
+
+            written += count as u64;
+
+            if written > limit {
+                return Err(io::Error::other("The compressed image expands too far"));
             }
 
             expanded.write_all(&buffer[..count])?;
@@ -258,4 +268,36 @@ fn expand(source: File, cancel: &Cancel) -> io::Result<File> {
     }
 
     Ok(expanded)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expansion_past_the_limit_fails() {
+        let Some(program) = XZ.get_or_init(xz).clone() else {
+            return;
+        };
+
+        let path = std::env::temp_dir().join(format!("stilra-bomb-{}.xz", std::process::id()));
+        let mut compressor = Command::new(program)
+            .args(["--compress", "--stdout"])
+            .stdin(Stdio::piped())
+            .stdout(File::create(&path).unwrap())
+            .spawn()
+            .unwrap();
+        let mut input = compressor.stdin.take().unwrap();
+        input.write_all(&vec![0; 4 << 20]).unwrap();
+        drop(input);
+        assert!(compressor.wait().unwrap().success());
+
+        let cancel = Cancel::new().unwrap();
+        let open = || File::open(&path).unwrap();
+        assert!(expand(open(), &cancel, 8 << 20).is_ok());
+        let error = expand(open(), &cancel, 1 << 20).unwrap_err();
+        std::fs::remove_file(&path).unwrap();
+
+        assert_eq!(error.to_string(), "The compressed image expands too far");
+    }
 }

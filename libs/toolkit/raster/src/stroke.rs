@@ -1,6 +1,6 @@
 use crate::{
     FillRule, Mask, Path,
-    scan::{Point, contours},
+    scan::{MAX_CURVE_POINTS, Point, contours},
 };
 
 /// Shape added at both ends of an open stroked contour.
@@ -51,7 +51,10 @@ impl Segment {
 const JOIN_TOLERANCE: f64 = 0.008;
 
 /// Upper bound on line segments per round join, guarding against huge radii.
-const MAX_JOIN_STEPS: f64 = 65536.;
+const MAX_JOIN_STEPS: f64 = 1024.;
+
+/// Outline commands after which round joins degrade to a single corner point.
+const MAX_OUTLINE_COMMANDS: usize = 1 << 20;
 
 /// Settings shared by every contour of one `Mask::stroke` call.
 #[derive(Clone, Copy)]
@@ -164,7 +167,11 @@ fn round_join_arc(
     turn: f64,
     style: StrokeStyle,
 ) {
-    let steps = (turn / style.max_angle).ceil().clamp(1., MAX_JOIN_STEPS) as usize;
+    let steps = if outline.commands.len() > MAX_OUTLINE_COMMANDS {
+        1
+    } else {
+        (turn / style.max_angle).ceil().clamp(1., MAX_JOIN_STEPS) as usize
+    };
     let start_angle = start_normal.1.atan2(start_normal.0);
 
     for step in 1..steps {
@@ -269,16 +276,24 @@ impl Mask {
 
         let radius = f64::from(width) * 0.5;
 
-        if radius > 0. {
+        if radius > 0. && radius.is_finite() {
             let style = StrokeStyle {
                 radius,
                 max_angle: max_join_angle(radius),
                 cap,
             };
 
-            contours(path, points, |contour_points, closed| {
+            let mut budget = self.scan.allowance.unwrap_or(MAX_CURVE_POINTS);
+            let mut visited = 0;
+            contours(path, points, &mut budget, |contour_points, closed| {
+                visited += contour_points.len();
                 stroke_contour(outline, segments, contour_points, closed, style);
             });
+
+            if self.scan.allowance.is_some() {
+                let charge = visited + outline.commands.len();
+                self.scan.allowance = Some(budget.saturating_sub(charge));
+            }
         }
 
         self.scan.fill(

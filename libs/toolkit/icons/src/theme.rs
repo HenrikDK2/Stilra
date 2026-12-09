@@ -16,6 +16,20 @@ use stilra_desktop::ini;
 
 /// Theme every chain ends with.
 const FALLBACK_THEME: &str = "hicolor";
+/// Whether `name` is a single path component: no separator, no NUL, not empty.
+pub(super) fn is_plain_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(['/', '\0'])
+}
+
+/// Whether `path` stays below its base: relative and without `..` components.
+fn is_contained(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\0')
+        && std::path::Path::new(path)
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
 /// Inheritance beyond this many themes is cut off.
 const MAX_THEMES: usize = 16;
 
@@ -102,7 +116,8 @@ impl Theme {
         let index = index::parse(&text)?;
         let listed = [index.directories, index.scaled_directories]
             .into_iter()
-            .flat_map(ini::list);
+            .flat_map(ini::list)
+            .filter(|path| is_contained(path));
 
         let directories: Vec<Directory> = listed
             .filter_map(|path| index.entries.get(path).map(|entry| directory(path, entry)))
@@ -112,7 +127,10 @@ impl Theme {
             .enumerate()
             .map(|(position, directory)| (directory.path.clone(), position))
             .collect();
-        let inherits = ini::list(index.inherits).map(str::to_owned).collect();
+        let inherits = ini::list(index.inherits)
+            .filter(|name| is_plain_name(name) && !matches!(*name, "." | ".."))
+            .map(str::to_owned)
+            .collect();
 
         Some(Self {
             name: name.to_owned(),
@@ -180,7 +198,27 @@ pub fn chain(requested: &[&str], icon_dirs: &[PathBuf]) -> Vec<Theme> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Entry, directory};
+    use super::{Entry, Theme, directory};
+
+    #[test]
+    fn index_theme_cannot_point_outside_the_theme() {
+        let base = std::env::temp_dir().join(format!("stilra-icons-theme-{}", std::process::id()));
+        let root = base.join("evil");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("index.theme"),
+            "[Icon Theme]\nInherits=../x,/etc,good\nDirectories=/abs,../up,16x16/apps\n\n\
+             [/abs]\nSize=16\n[../up]\nSize=16\n[16x16/apps]\nSize=16\n",
+        )
+        .unwrap();
+
+        let theme = Theme::load("evil", std::slice::from_ref(&base)).unwrap();
+        std::fs::remove_dir_all(&base).unwrap();
+
+        assert_eq!(theme.inherits, ["good"]);
+        let paths: Vec<_> = theme.directories.iter().map(|d| d.path.as_str()).collect();
+        assert_eq!(paths, ["16x16/apps"]);
+    }
 
     #[test]
     fn distance_handles_large_theme_metrics() {

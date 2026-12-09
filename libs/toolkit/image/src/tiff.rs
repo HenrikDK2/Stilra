@@ -9,6 +9,19 @@ mod pixels;
 use crate::{Error, Image};
 use ifd::Plan;
 
+/// Decoded unit bytes always allowed, whatever the compressed length.
+const FREE_UNIT_BYTES: usize = 1 << 20;
+
+/// Largest expansion of `compression` from compressed to raw bytes.
+fn max_expansion(compression: ifd::Compression) -> usize {
+    match compression {
+        ifd::Compression::None => 1,
+        ifd::Compression::PackBits => 64,
+        ifd::Compression::Deflate => 1032,
+        ifd::Compression::Lzw => 2731,
+    }
+}
+
 /// Whether `bytes` start with a little- or big-endian TIFF header.
 pub fn is_tiff(bytes: &[u8]) -> bool {
     bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*")
@@ -59,6 +72,11 @@ fn place(
     let expected = rows
         .checked_mul(row_bytes)
         .ok_or("unsupported image dimensions")?;
+
+    // A unit cannot decode to more than its data can expand to: no big up-front buffer.
+    if expected > FREE_UNIT_BYTES && expected / max_expansion(plan.compression) > data.len() {
+        return Err("TIFF unit larger than its data allows");
+    }
 
     let mut raw = compress::unit(data, plan.compression, expected)?;
 

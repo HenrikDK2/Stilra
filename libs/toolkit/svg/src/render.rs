@@ -16,12 +16,31 @@ use stilra_raster::{Cap, FillRule, Mask, Path};
 /// Nested `use` and group depth that stops reference cycles.
 const MAX_DEPTH: usize = 24;
 
+/// Elements visited (every `use` expansion counts) per document.
+const MAX_VISITS: u32 = 100_000;
+
+/// Opacity or clip layers per document.
+const MAX_LAYERS: u32 = 1024;
+
+/// Clip path children per document.
+const MAX_CLIP_CHILDREN: u32 = 4096;
+
+/// Flattened points, edges and stroke outline commands per document.
+const MAX_CURVE_POINTS: usize = 2 << 20;
+
+/// Canvas pixels touched by fills, paints, layers and clips per document.
+const MAX_PIXEL_OPS: u64 = 2_000_000_000;
+
 pub struct Renderer<'a, 'd> {
     document: &'d Document<'a>,
     mask: Mask,
     width: u32,
     height: u32,
     depth: usize,
+    visits: u32,
+    layers: u32,
+    clips: u32,
+    pixel_ops: u64,
 }
 
 /// Elements that only define content for other elements.
@@ -43,13 +62,35 @@ const DEFINITIONS: &[&str] = &[
 
 impl<'a, 'd> Renderer<'a, 'd> {
     pub fn new(document: &'d Document<'a>, width: u32, height: u32) -> Self {
+        let mut mask = Mask::new(width as usize, height as usize);
+        mask.limit_curve_points(MAX_CURVE_POINTS);
+
         Self {
             document,
-            mask: Mask::new(width as usize, height as usize),
+            mask,
             width,
             height,
             depth: 0,
+            visits: 0,
+            layers: 0,
+            clips: 0,
+            pixel_ops: 0,
         }
+    }
+
+    /// Whether a work budget ran out; the picture is then incomplete and must be dropped.
+    pub fn exhausted(&self) -> bool {
+        self.visits > MAX_VISITS
+            || self.layers > MAX_LAYERS
+            || self.clips > MAX_CLIP_CHILDREN
+            || self.pixel_ops > MAX_PIXEL_OPS
+            || self.mask.curve_points_exhausted()
+    }
+
+    /// Charges `passes` full-canvas passes against the pixel budget.
+    fn charge(&mut self, passes: u64) {
+        let canvas = u64::from(self.width) * u64::from(self.height);
+        self.pixel_ops = self.pixel_ops.saturating_add(canvas * passes);
     }
 
     pub fn children(
@@ -66,6 +107,12 @@ impl<'a, 'd> Renderer<'a, 'd> {
 
     fn element(&mut self, element: &Element, matrix: Matrix, parent: &Style, target: &mut Pixmap) {
         if DEFINITIONS.contains(&element.name.as_str()) || self.depth >= MAX_DEPTH {
+            return;
+        }
+
+        self.visits = self.visits.saturating_add(1);
+
+        if self.exhausted() {
             return;
         }
 
@@ -97,6 +144,13 @@ impl<'a, 'd> Renderer<'a, 'd> {
         target: &mut Pixmap,
     ) {
         let (style, own) = props;
+        self.layers = self.layers.saturating_add(1);
+        self.charge(3);
+
+        if self.exhausted() {
+            return;
+        }
+
         let mut layer = Pixmap::new(self.width, self.height);
         self.content(element, matrix, style, 1., &mut layer);
         let clip = own
@@ -147,6 +201,15 @@ impl<'a, 'd> Renderer<'a, 'd> {
         let mut coverage = vec![0; self.width as usize * self.height as usize];
 
         for child in clip_path.elements() {
+            // Each child costs a mask fill and a full-canvas union.
+            self.visits = self.visits.saturating_add(1);
+            self.clips = self.clips.saturating_add(1);
+            self.charge(2);
+
+            if self.exhausted() {
+                break;
+            }
+
             let local = child.attribute("transform").and_then(transform::parse);
             let child_matrix = matrix.then_after(local.unwrap_or(Matrix::IDENTITY));
 
@@ -178,7 +241,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
     ) {
         let (style, opacity) = look;
 
-        if !style.visible {
+        if !style.visible || self.exhausted() {
             return;
         }
 
@@ -191,6 +254,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
         );
 
         if let Some(source) = fill {
+            self.charge(2);
             self.mask.fill(&geometry.path, style.fill_rule);
             target.paint(&self.mask.pixels, &source);
         }
@@ -205,6 +269,7 @@ impl<'a, 'd> Renderer<'a, 'd> {
         );
 
         if let Some(source) = stroke.filter(|_| width > 0.) {
+            self.charge(2);
             self.stroke_mask(&geometry.path, width, style.line_cap);
             target.paint(&self.mask.pixels, &source);
         }

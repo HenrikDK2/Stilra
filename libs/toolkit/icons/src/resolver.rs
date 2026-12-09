@@ -96,10 +96,13 @@ impl Resolver {
 
     /// Starts loading the icon for `app_id` at logical `size` and `scale`.
     pub fn start(&self, app_id: &str, window_name: Option<&str>, size: u32, scale: u32) -> Load {
+        // Path split: `Icon=` of installed or user `.desktop` files is trusted and may be an
+        // absolute file. Window names and app IDs come from clients and resolve through theme
+        // lookup only, so a name holding a path separator is dropped.
         let mut names = Vec::new();
         names.extend(
             window_name
-                .filter(|name| !name.is_empty())
+                .filter(|name| theme::is_plain_name(name))
                 .map(str::to_owned),
         );
         names.extend(self.applications.icon_name(app_id).or_else(|| {
@@ -108,8 +111,12 @@ impl Resolver {
                 .and_then(|entry| entry.icon)
         }));
         let appimage = names.len();
-        names.push(app_id.to_owned());
-        names.push(app_id.to_lowercase());
+
+        for name in [app_id.to_owned(), app_id.to_lowercase()] {
+            if theme::is_plain_name(&name) {
+                names.push(name);
+            }
+        }
 
         Load {
             names,
@@ -178,4 +185,23 @@ fn strip_extension(name: &str) -> &str {
     name.strip_suffix(".png")
         .or_else(|| name.strip_suffix(".svg"))
         .unwrap_or(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Resolver;
+
+    #[test]
+    fn client_names_never_become_paths() {
+        let resolver = Resolver::build(&["hicolor"]);
+
+        for hostile in ["/etc/passwd", "../../etc/x", "a/b", "/home/u/x.svg"] {
+            let load = resolver.start(hostile, Some(hostile), 24, 1);
+            assert!(load.names.is_empty(), "{hostile}: {:?}", load.names);
+        }
+
+        let load = resolver.start("Firefox-Dev", Some("firefox"), 24, 1);
+        assert!(load.names.iter().any(|name| name == "Firefox-Dev"));
+        assert!(load.names.iter().any(|name| name == "firefox-dev"));
+    }
 }

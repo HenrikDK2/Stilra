@@ -33,3 +33,107 @@ fn renderer_survives_damaged_documents() {
         let _ = render(&text, 16, 16);
     });
 }
+
+/// Renders on a thread so a regression fails by timeout instead of hanging the suite.
+fn render_within(source: String, seconds: u64) -> Option<Result<(), &'static str>> {
+    render_at(source, 16, seconds)
+}
+
+fn render_at(source: String, size: u32, seconds: u64) -> Option<Result<(), &'static str>> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        let _ = sender.send(render(&source, size, size).map(|_| ()));
+    });
+
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(seconds))
+        .ok()
+}
+
+const OPEN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">"#;
+
+#[test]
+fn use_fan_out_is_budgeted() {
+    let mut source = format!("{OPEN}<defs><rect id=\"g0\" width=\"4\" height=\"4\"/>");
+
+    for level in 1..=12 {
+        source.push_str(&format!(r##"<g id="g{level}">"##));
+        source.push_str(&format!(r##"<use href="#g{}"/>"##, level - 1).repeat(10));
+        source.push_str("</g>");
+    }
+
+    source.push_str(r##"</defs><use href="#g12"/></svg>"##);
+
+    assert_eq!(render_within(source, 10), Some(Err("svg too complex")));
+}
+
+#[test]
+fn opacity_layers_are_budgeted() {
+    let mut source = format!("{OPEN}<defs><g id=\"a\" opacity=\"0.5\">");
+    source.push_str("<rect width=\"4\" height=\"4\"/></g></defs>");
+    source.push_str(&r##"<use href="#a"/>"##.repeat(5000));
+    source.push_str("</svg>");
+
+    assert_eq!(render_within(source, 10), Some(Err("svg too complex")));
+}
+
+#[test]
+fn non_finite_numbers_are_rejected_and_curves_stay_bounded() {
+    let mut source = format!("{OPEN}<path fill=\"none\" stroke=\"red\" d=\"");
+    source.push_str(&"M0 0C1e999 0 0 1e999 5 5C1e30 0 0 1e30 5 5".repeat(20_000));
+    source.push_str(r#""/></svg>"#);
+
+    assert!(render_within(source, 20).is_some());
+}
+
+#[test]
+fn curve_points_are_budgeted_across_the_document() {
+    let mut source = format!("{OPEN}<defs><path id=\"p\" fill=\"none\" stroke=\"red\" d=\"");
+    source.push_str(&"M0 0C1e30 0 0 1e30 5 5".repeat(200));
+    source.push_str("\"/></defs>");
+    source.push_str(&"<use href=\"#p\"/>".repeat(5000));
+    source.push_str("</svg>");
+
+    assert_eq!(render_within(source, 20), Some(Err("svg too complex")));
+}
+
+#[test]
+fn clip_path_children_are_budgeted() {
+    let mut source = format!("{OPEN}<defs><clipPath id=\"c\">");
+    source.push_str(&"<rect width=\"4\" height=\"4\"/>".repeat(5000));
+    source.push_str("</clipPath></defs><g clip-path=\"url(#c)\">");
+    source.push_str("<rect width=\"8\" height=\"8\"/></g></svg>");
+
+    assert_eq!(render_within(source, 20), Some(Err("svg too complex")));
+}
+
+#[test]
+fn line_segments_are_budgeted_across_the_document() {
+    let mut source = format!("{OPEN}<defs><path id=\"p\" d=\"M0 0");
+    source.push_str(&"l1 1l-1 -1".repeat(50_000));
+    source.push_str("\"/></defs>");
+    source.push_str(&"<use href=\"#p\"/>".repeat(100));
+    source.push_str("</svg>");
+
+    assert_eq!(render_within(source, 20), Some(Err("svg too complex")));
+}
+
+#[test]
+fn canvas_passes_are_budgeted_across_the_document() {
+    let mut source = format!("{OPEN}<defs><rect id=\"r\" width=\"4\" height=\"4\"/></defs>");
+    source.push_str(&"<use href=\"#r\"/>".repeat(20_000));
+    source.push_str("</svg>");
+
+    assert_eq!(render_at(source, 512, 20), Some(Err("svg too complex")));
+}
+
+#[test]
+fn many_opacity_groups_below_the_caps_still_render() {
+    let mut source = format!("{OPEN}<defs><g id=\"a\" opacity=\"0.5\">");
+    source.push_str("<rect width=\"4\" height=\"4\"/></g></defs>");
+    source.push_str(&"<use href=\"#a\"/>".repeat(300));
+    source.push_str("</svg>");
+
+    assert_eq!(render_within(source, 20), Some(Ok(())));
+}

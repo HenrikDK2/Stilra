@@ -98,6 +98,17 @@ pub struct Mask {
 }
 
 impl Mask {
+    /// Shares `points` of curve flattening and stroke outline across every later fill and
+    /// stroke; once spent, curves flatten to their chords and strokes lose round joins.
+    pub fn limit_curve_points(&mut self, points: usize) {
+        self.scan.allowance = Some(points);
+    }
+
+    /// Whether the allowance set by `limit_curve_points` has run out.
+    pub fn curve_points_exhausted(&self) -> bool {
+        self.scan.allowance == Some(0)
+    }
+
     /// Horizontal bounds of pixels with at least the requested coverage.
     pub fn horizontal_ink(&self, minimum: u8) -> Option<std::ops::Range<i32>> {
         let mut left = self.width;

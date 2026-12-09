@@ -116,7 +116,7 @@ impl Extraction {
 
         let compressed = self.source.metadata()?.len();
 
-        if !approved && listing.bytes > 1 << 30 && listing.bytes > compressed.saturating_mul(1000) {
+        if !approved && needs_confirmation(&listing, compressed) {
             return Ok(None);
         }
 
@@ -227,4 +227,11 @@ impl Payload {
 
         Err(io::Error::other("No available name"))
     }
+}
+
+/// Whether the user must confirm: a very large or very expanding archive, or one whose
+/// listing could not report sizes at all.
+fn needs_confirmation(listing: &crate::archiver::Listing, compressed: u64) -> bool {
+    listing.sizes_unknown
+        || listing.bytes > 1 << 30 && listing.bytes > compressed.saturating_mul(1000)
 }

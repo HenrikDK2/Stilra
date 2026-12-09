@@ -8,7 +8,7 @@ mod coverage;
 mod flatten;
 
 use coverage::{StripEdge, accumulate_span};
-pub(crate) use flatten::{Point, contours};
+pub(crate) use flatten::{MAX_CURVE_POINTS, Point, contours};
 
 use crate::{FillRule, Path};
 
@@ -82,6 +82,8 @@ pub(crate) struct Scan {
     strips: Vec<Strip>,
     /// Coverage of the current pixel row, one value per column.
     row: Vec<f64>,
+    /// Curve points left across all fills and strokes; `None` limits each call alone.
+    pub(crate) allowance: Option<usize>,
 }
 
 impl Scan {
@@ -126,7 +128,8 @@ impl Scan {
     /// Flattens `path` into `edges`, sorted by top.
     fn collect_edges(&mut self, path: &Path) {
         self.edges.clear();
-        contours(path, &mut self.points, |points, _closed| {
+        let mut budget = self.allowance.unwrap_or(MAX_CURVE_POINTS);
+        contours(path, &mut self.points, &mut budget, |points, _closed| {
             let ends = points.iter().cycle().skip(1);
 
             for (&start, &end) in points.iter().zip(ends) {
@@ -135,6 +138,12 @@ impl Scan {
                 }
             }
         });
+
+        if self.allowance.is_some() {
+            // Every emitted edge is charged, line segments included.
+            self.allowance = Some(budget.saturating_sub(self.edges.len()));
+        }
+
         self.edges
             .sort_unstable_by(|first, second| first.top.total_cmp(&second.top));
     }

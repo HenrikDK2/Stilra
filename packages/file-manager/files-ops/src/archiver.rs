@@ -6,10 +6,15 @@ use std::{
     os::unix::{ffi::OsStrExt, fs::PermissionsExt},
     path::{Component, Path, PathBuf},
     process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
 
 use stilra_os::archive::Format;
-use stilra_sys::{fs::open_regular, process_output::ProcessOutput};
+use stilra_sys::{
+    fs::{open_regular, statvfs},
+    process_output::ProcessOutput,
+};
 
 use crate::fileops::Progress;
 
@@ -99,7 +104,11 @@ impl Archiver {
         }
 
         command.arg(source);
-        let mut listing = Listing::default();
+        let mut listing = Listing {
+            sizes_unknown: self.fallback,
+            ..Listing::default()
+        };
+
         let mut invalid = false;
         run(output, command, |line| {
             let (name, size) = if self.fallback {
@@ -157,19 +166,77 @@ impl Archiver {
                 .arg("--no-same-owner");
         }
 
+        // Bound the bytes actually written: listed sizes can lie, and unlisted ones are
+        // bounded by the free space instead.
+        let limit = (!listing.sizes_unknown).then(|| {
+            listing
+                .bytes
+                .saturating_add(LISTING_SLACK)
+                .saturating_add(listing.entries.len() as u64 * 8192)
+        });
         let mut tally = super::archiver_progress::Tally::new(listing, progress);
-        run(&progress.child, command, |line| {
-            if let Some(name) = line.strip_prefix(b"x ").or_else(|| {
-                self.fallback
-                    .then(|| line.strip_prefix(b"Extracting  "))
-                    .flatten()
-            }) {
-                tally.entry(Path::new(OsStr::from_bytes(name)));
-            }
-        })?;
+        let finished = AtomicBool::new(false);
+        let exceeded = AtomicBool::new(false);
+
+        let result = std::thread::scope(|scope| {
+            scope.spawn(|| watch_written(staging, limit, progress, (&finished, &exceeded)));
+
+            let result = run(&progress.child, command, |line| {
+                if let Some(name) = line.strip_prefix(b"x ").or_else(|| {
+                    self.fallback
+                        .then(|| line.strip_prefix(b"Extracting  "))
+                        .flatten()
+                }) {
+                    tally.entry(Path::new(OsStr::from_bytes(name)));
+                }
+            });
+            finished.store(true, Ordering::Relaxed);
+
+            result
+        });
+
+        if exceeded.load(Ordering::Relaxed) {
+            return Err(io::Error::other("The archive expands past the free space"));
+        }
+
+        result?;
         tally.finish();
 
         Ok(())
+    }
+}
+
+/// Free space left untouched when the extraction size is unknown.
+const FREE_SPACE_RESERVE: u64 = 1 << 30;
+
+/// Bytes written beyond the listed total tolerated for filesystem overhead.
+const LISTING_SLACK: u64 = 64 << 20;
+
+/// Cancels the extraction child once it wrote more than `limit` bytes, or, without a
+/// limit, all free space beyond the reserve. `flags` is `(finished, exceeded)`.
+fn watch_written(
+    staging: &Path,
+    limit: Option<u64>,
+    progress: &Progress,
+    flags: (&AtomicBool, &AtomicBool),
+) {
+    let (finished, exceeded) = flags;
+
+    let Ok(start) = statvfs(staging).map(|space| space.available) else {
+        return;
+    };
+
+    let allowed = limit.unwrap_or_else(|| start.saturating_sub(FREE_SPACE_RESERVE).max(64 << 20));
+
+    while !finished.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(25));
+
+        if statvfs(staging).is_ok_and(|space| start.saturating_sub(space.available) > allowed) {
+            exceeded.store(true, Ordering::Relaxed);
+            progress.child.cancel();
+
+            return;
+        }
     }
 }
 
@@ -177,6 +244,8 @@ impl Archiver {
 pub(crate) struct Listing {
     pub entries: Vec<(PathBuf, u64)>,
     pub bytes: u64,
+    /// The listing could not report real sizes (`unrar lb`), so `bytes` is not a bound.
+    pub sizes_unknown: bool,
 }
 
 fn entry(line: &[u8]) -> Option<(&[u8], u64)> {

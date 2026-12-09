@@ -81,6 +81,24 @@ fn tiff_samples() -> Vec<Vec<u8>> {
 }
 
 #[test]
+fn tiny_progressive_jpeg_cannot_reserve_coefficient_storage() {
+    // SOI, progressive SOF2 for an 8000 x 8000 gray image, EOI: ~25 bytes, 128 MB of blocks.
+    let file = b"\xff\xd8\xff\xc2\x00\x0b\x08\x1f\x40\x1f\x40\x01\x01\x11\x00\xff\xd9";
+
+    assert_eq!(decode(file).err(), Some("JPEG coefficient storage limit"));
+}
+
+#[test]
+fn small_progressive_jpeg_cannot_reserve_hundreds_of_megabytes() {
+    // 8000 x 8000 gray progressive frame followed by 32 KiB of filler: 128 MB of blocks.
+    let mut file = b"\xff\xd8\xff\xc2\x00\x0b\x08\x1f\x40\x1f\x40\x01\x01\x11\x00".to_vec();
+    file.extend(vec![0; 32 * 1024]);
+    file.extend(b"\xff\xd9");
+
+    assert_eq!(decode(&file).err(), Some("JPEG coefficient storage limit"));
+}
+
+#[test]
 fn decoders_survive_damaged_files() {
     let png = png_sample();
     let tiffs = tiff_samples();

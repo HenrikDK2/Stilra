@@ -91,7 +91,8 @@ pub enum Edit {
         gid: Option<u32>,
         recursive: bool,
     },
-    Checksum(PathBuf, Checksum),
+    /// Hashes the file; the flag kills the hashing process when set.
+    Checksum(PathBuf, Checksum, Arc<AtomicBool>),
 }
 
 #[derive(Clone, Copy)]
@@ -109,6 +110,14 @@ pub enum Edited {
 }
 
 impl Edit {
+    /// The flag that kills this edit's child process, if it has one.
+    pub fn stop_flag(&self) -> Option<Arc<AtomicBool>> {
+        match self {
+            Self::Checksum(_, _, stop) => Some(stop.clone()),
+            _ => None,
+        }
+    }
+
     pub fn run(self) -> io::Result<Edited> {
         match self {
             Self::Rename(source, name) => {
@@ -142,8 +151,8 @@ impl Edit {
                 permissions::change_owner(&paths, uid, gid, recursive)?;
                 Ok(Edited::Ownership)
             }
-            Self::Checksum(path, algorithm) => {
-                details::checksum(&path, algorithm).map(Edited::Checksum)
+            Self::Checksum(path, algorithm, stop) => {
+                details::checksum(&path, algorithm, &stop).map(Edited::Checksum)
             }
         }
     }
@@ -172,7 +181,7 @@ impl Properties {
                     let preview = thumb::app_image(path, limits, || stop.load(Ordering::Relaxed));
                     (Vec::new(), preview.map(Artwork::AppImage))
                 } else {
-                    let (details, preview) = details::read(path, &choices.mime);
+                    let (details, preview) = details::read(path, &choices.mime, stop);
                     (details, preview.map(Artwork::Photo))
                 }
             },

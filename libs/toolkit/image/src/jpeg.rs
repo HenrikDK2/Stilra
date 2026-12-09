@@ -60,6 +60,11 @@ const MAX_SAMPLING_FACTOR: usize = 4;
 /// Upper bound on 8x8 blocks allocated for all components of one frame.
 const COEFFICIENT_BLOCK_LIMIT: usize = 2_097_152;
 
+/// Blocks a frame may declare beyond what its remaining bytes can plausibly code, so a
+/// tiny file cannot reserve the full limit up front. Blocks per remaining byte follow.
+const FREE_BLOCKS: usize = 4096;
+const BLOCKS_PER_BYTE: usize = 8;
+
 /// Offset of the color transform byte inside an Adobe APP14 segment;
 /// transform 0 means the components are stored as RGB.
 const ADOBE_TRANSFORM_OFFSET: usize = 11;
@@ -219,7 +224,7 @@ impl Decoder {
         match tag {
             SOF0 | SOF2 => {
                 self.progressive = tag == SOF2;
-                self.start_frame(segment)
+                self.start_frame(segment, source.len())
             }
             SOS => self.scan(segment, source),
             DQT => self.define_quant_tables(segment),
@@ -282,7 +287,7 @@ impl Decoder {
     }
 
     /// Reads the frame header and allocates block storage for each component.
-    fn start_frame(&mut self, mut header: &[u8]) -> Result<(), Error> {
+    fn start_frame(&mut self, mut header: &[u8], remaining: usize) -> Result<(), Error> {
         if !self.components.is_empty() || byte(&mut header)? != SAMPLE_PRECISION {
             return Err("unsupported JPEG frame");
         }
@@ -304,7 +309,7 @@ impl Decoder {
         self.mcu_columns = self.width.div_ceil(self.max_horizontal * 8);
         self.mcu_rows = self.height.div_ceil(self.max_vertical * 8);
 
-        self.allocate_blocks()
+        self.allocate_blocks(remaining)
     }
 
     fn read_component(&mut self, header: &mut &[u8]) -> Result<(), Error> {
@@ -342,8 +347,9 @@ impl Decoder {
         Ok(())
     }
 
-    fn allocate_blocks(&mut self) -> Result<(), Error> {
+    fn allocate_blocks(&mut self, remaining: usize) -> Result<(), Error> {
         let mut total_blocks = 0;
+        let plausible = FREE_BLOCKS.saturating_add(remaining.saturating_mul(BLOCKS_PER_BYTE));
 
         for component in &mut self.components {
             component.stride = self.mcu_columns * component.horizontal;
@@ -355,7 +361,7 @@ impl Decoder {
             let block_count = component.stride * self.mcu_rows * component.vertical;
             total_blocks += block_count;
 
-            if total_blocks > COEFFICIENT_BLOCK_LIMIT {
+            if total_blocks > COEFFICIENT_BLOCK_LIMIT.min(plausible) {
                 return Err("JPEG coefficient storage limit");
             }
 

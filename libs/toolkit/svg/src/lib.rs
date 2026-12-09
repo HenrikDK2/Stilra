@@ -58,6 +58,10 @@ pub fn render(source: &str, width: u32, height: u32) -> Result<Pixmap, Error> {
     let mut renderer = render::Renderer::new(&document, width, height);
     renderer.children(&root, matrix, &style, &mut pixmap);
 
+    if renderer.exhausted() {
+        return Err("svg too complex");
+    }
+
     Ok(pixmap)
 }
 

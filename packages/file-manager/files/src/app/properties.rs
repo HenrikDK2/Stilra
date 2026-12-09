@@ -82,6 +82,16 @@ impl Drop for State {
 }
 
 impl State {
+    /// Stops older reads and scans once the lane took an edit; the dialog then follows the
+    /// edit's own flag, so closing it stops a running checksum too.
+    fn restart_work(&mut self, own_stop: Option<Arc<AtomicBool>>) {
+        self.stop.store(true, Ordering::Relaxed);
+
+        if let Some(stop) = own_stop {
+            self.stop = stop;
+        }
+    }
+
     fn new(paths: Vec<PathBuf>) -> Self {
         let name = match paths.as_slice() {
             [path] => filename(path),

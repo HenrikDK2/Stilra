@@ -11,6 +11,24 @@ const FLATNESS_TOLERANCE: f64 = 0.008;
 /// Subdivision stops at this depth even when the curve is not yet flat.
 const MAX_SUBDIVISION_DEPTH: u8 = 16;
 
+/// Curve segments a `contours` call may emit when no shared allowance is set; later curves
+/// flatten to their chord.
+pub(crate) const MAX_CURVE_POINTS: usize = 1 << 20;
+
+/// Whether every coordinate of `command` is finite.
+fn is_finite(command: Command) -> bool {
+    match command {
+        Command::Move(x, y) | Command::Line(x, y) => all_finite(&[x, y]),
+        Command::Quad(x1, y1, x, y) => all_finite(&[x1, y1, x, y]),
+        Command::Cubic(x1, y1, x2, y2, x, y) => all_finite(&[x1, y1, x2, y2, x, y]),
+        Command::Close => true,
+    }
+}
+
+fn all_finite(values: &[f32]) -> bool {
+    values.iter().all(|value| value.is_finite())
+}
+
 fn midpoint(start: Point, end: Point) -> Point {
     ((start.0 + end.0) * 0.5, (start.1 + end.1) * 0.5)
 }
@@ -36,16 +54,16 @@ fn is_near_segment(point: Point, start: Point, end: Point) -> bool {
 /// Emits the end points of line segments approximating a cubic Bézier, using recursive
 /// midpoint subdivision. The start point is not emitted.
 fn flatten_cubic(
-    start: Point,
-    control1: Point,
-    control2: Point,
-    end: Point,
+    [start, control1, control2, end]: [Point; 4],
     depth: u8,
+    budget: &mut usize,
     line_to: &mut impl FnMut(Point),
 ) {
     if depth == MAX_SUBDIVISION_DEPTH
+        || *budget == 0
         || is_near_segment(control1, start, end) && is_near_segment(control2, start, end)
     {
+        *budget = budget.saturating_sub(1);
         line_to(end);
         return;
     }
@@ -58,8 +76,18 @@ fn flatten_cubic(
     let right_control = midpoint(control_middle, end_side);
     let split = midpoint(left_control, right_control);
 
-    flatten_cubic(start, start_side, left_control, split, depth + 1, line_to);
-    flatten_cubic(split, right_control, end_side, end, depth + 1, line_to);
+    flatten_cubic(
+        [start, start_side, left_control, split],
+        depth + 1,
+        budget,
+        line_to,
+    );
+    flatten_cubic(
+        [split, right_control, end_side, end],
+        depth + 1,
+        budget,
+        line_to,
+    );
 }
 
 /// Flattens `path` into polygon contours and calls `visit(points, closed)` for each one.
@@ -70,12 +98,13 @@ fn flatten_cubic(
 pub(crate) fn contours(
     path: &Path,
     points: &mut Vec<Point>,
+    budget: &mut usize,
     mut visit: impl FnMut(&[Point], bool),
 ) {
     points.clear();
     let mut pen = (0., 0.);
 
-    for &command in &path.commands {
+    for &command in path.commands.iter().filter(|&&command| is_finite(command)) {
         if points.is_empty() {
             points.push(pen);
         }
@@ -102,17 +131,23 @@ pub(crate) fn contours(
 
                 let control1 = cubic_control(pen);
                 let control2 = cubic_control(end);
-                flatten_cubic(pen, control1, control2, end, 0, &mut |point| {
-                    points.push(point)
-                });
+                flatten_cubic(
+                    [pen, control1, control2, end],
+                    0,
+                    budget,
+                    &mut |point| points.push(point),
+                );
             }
             Command::Cubic(control1_x, control1_y, control2_x, control2_y, end_x, end_y) => {
                 flatten_cubic(
-                    pen,
-                    (control1_x.into(), control1_y.into()),
-                    (control2_x.into(), control2_y.into()),
-                    (end_x.into(), end_y.into()),
+                    [
+                        pen,
+                        (control1_x.into(), control1_y.into()),
+                        (control2_x.into(), control2_y.into()),
+                        (end_x.into(), end_y.into()),
+                    ],
                     0,
+                    budget,
                     &mut |point| points.push(point),
                 )
             }

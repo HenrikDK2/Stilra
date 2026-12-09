@@ -163,6 +163,49 @@ fn unsupported_and_truncated_files_fail() {
     assert!(decode(&planar_float).is_err());
 }
 
+/// Overwrites the inline value of little-endian `tag` in the first directory.
+fn patch_tag(file: &mut [u8], tag: u16, value: u32) {
+    let ifd = u32::from_le_bytes(file[4..8].try_into().unwrap()) as usize;
+    let count = u16::from_le_bytes(file[ifd..ifd + 2].try_into().unwrap()) as usize;
+
+    for index in 0..count {
+        let entry = ifd + 2 + index * 12;
+
+        if u16::from_le_bytes(file[entry..entry + 2].try_into().unwrap()) == tag {
+            let long = u16::from_le_bytes(file[entry + 2..entry + 4].try_into().unwrap()) == 4;
+            let bytes = value.to_le_bytes();
+            file[entry + 8..entry + if long { 12 } else { 10 }]
+                .copy_from_slice(&bytes[..if long { 4 } else { 2 }]);
+
+            return;
+        }
+    }
+
+    panic!("tag {tag} missing");
+}
+
+#[test]
+fn unit_larger_than_its_data_allows_is_rejected_before_allocation() {
+    let spec = Spec {
+        compression: Compression::Deflate,
+        strip_rows: 1,
+        size: (2048, 1),
+        ..Spec::default()
+    };
+
+    let mut file = build(&spec, &vec![0; 2048 * 3]);
+    assert!(decode(&file).is_ok());
+
+    // Claim a 16384-row strip (96 MiB raw) backed by the same few hundred bytes.
+    patch_tag(&mut file, 257, 16384);
+    patch_tag(&mut file, 278, 16384);
+
+    assert_eq!(
+        decode(&file).err(),
+        Some("TIFF unit larger than its data allows")
+    );
+}
+
 /// `cargo test --release -p stilra-image --test tiff -- --ignored --nocapture`
 #[test]
 #[ignore = "benchmark: run in release mode"]

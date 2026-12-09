@@ -65,7 +65,7 @@ impl<'a> Scanner<'a> {
 
         self.take_exponent();
         let text = std::str::from_utf8(&self.bytes[start..self.position]).ok()?;
-        let value = text.parse::<f32>().ok()?;
+        let value = text.parse::<f32>().ok().filter(|value| value.is_finite())?;
 
         if self.bytes[self.position..].starts_with(b"px") {
             self.position += 2;

@@ -1,7 +1,4 @@
-use std::{
-    path::{Path, PathBuf},
-    sync::atomic::Ordering,
-};
+use std::path::{Path, PathBuf};
 
 use files_ops::{lanes::PropertyTask, properties::Edit};
 
@@ -151,9 +148,11 @@ impl App {
             && let Some(dialog) = self.properties.as_mut()
         {
             dialog.state.checksum_pending = Some(index);
+            // The checksum gets its own flag; it replaces the dialog's once the lane accepts.
             action = Some(Action::Edit(Edit::Checksum(
                 dialog.state.paths[0].clone(),
                 ALGORITHMS[index].1,
+                Default::default(),
             )));
         }
 
@@ -169,10 +168,12 @@ impl App {
 
                 let state = &mut dialog.state;
                 state.error = None;
-                state.stop.store(true, Ordering::Relaxed);
+                let own_stop = edit.stop_flag();
                 state.work.editing = self.lanes.property(state.token, PropertyTask::Edit(edit));
 
-                if !state.work.editing {
+                if state.work.editing {
+                    state.restart_work(own_stop);
+                } else {
                     state.checksum_pending = None;
                     state.error = Some("Properties worker is busy".into());
                 }

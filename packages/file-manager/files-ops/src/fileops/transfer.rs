@@ -172,8 +172,8 @@ impl<'a> Transfer<'a> {
                 Ok(Conflict::Changed(changes))
             }
             Err(error) => {
-                backup.apply(false)?;
-                Err(error)
+                let rollback = backup.apply(false).err();
+                Err(merge_errors(error, rollback))
             }
         }
     }
@@ -200,6 +200,17 @@ impl<'a> Transfer<'a> {
                 Ok(vec![Change::Move(self.source.into(), destination.into())])
             }
         }
+    }
+}
+
+/// The publish error, which stays the reported cause, plus a failed rollback if any.
+fn merge_errors(publish: io::Error, rollback: Option<io::Error>) -> io::Error {
+    match rollback {
+        Some(rollback) => io::Error::new(
+            publish.kind(),
+            format!("{publish}; restoring the original also failed: {rollback}"),
+        ),
+        None => publish,
     }
 }
 

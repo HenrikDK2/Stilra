@@ -2,7 +2,9 @@ use std::{
     fs,
     io::{self, Read, Seek},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, Output, Stdio},
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
 };
 
 use stilra_image::{Image, ImageMetadata, Preview};
@@ -14,7 +16,51 @@ use super::{Checksum, Storage};
 const HEADER_LIMIT: usize = 256 * 1024;
 const PREVIEW_LIMIT: u64 = 16 * 1024 * 1024;
 
-pub(super) fn read(path: &Path, mime: &str) -> (Vec<String>, Option<Image>) {
+/// Runs `command` to completion, killing it as soon as `stop` is set.
+fn output_until(mut command: Command, stop: &AtomicBool) -> io::Result<Output> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut pipe = child.stdout.take().expect("piped stdout");
+    let reader = std::thread::spawn(move || {
+        let mut stdout = Vec::new();
+        let _ = pipe.read_to_end(&mut stdout);
+        stdout
+    });
+
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => {}
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader.join();
+
+                return Err(error);
+            }
+        }
+
+        if stop.load(Ordering::Relaxed) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "Stopped"));
+        }
+
+        std::thread::sleep(Duration::from_millis(20));
+    };
+
+    Ok(Output {
+        status,
+        stdout: reader.join().unwrap_or_default(),
+        stderr: Vec::new(),
+    })
+}
+
+pub(super) fn read(path: &Path, mime: &str, stop: &AtomicBool) -> (Vec<String>, Option<Image>) {
     let mut details = Vec::new();
     let mut preview = None;
 
@@ -49,15 +95,16 @@ pub(super) fn read(path: &Path, mime: &str) -> (Vec<String>, Option<Image>) {
         } else if (mime.starts_with("audio/") || mime.starts_with("video/"))
             && file.rewind().is_ok()
         {
-            details = media(file);
+            details = media(file, stop);
         }
     }
 
     (details, preview)
 }
 
-fn media(file: fs::File) -> Vec<String> {
-    let Ok(result) = Command::new("ffprobe")
+fn media(file: fs::File, stop: &AtomicBool) -> Vec<String> {
+    let mut command = Command::new("ffprobe");
+    command
         .args([
             "-v",
             "error",
@@ -74,10 +121,9 @@ fn media(file: fs::File) -> Vec<String> {
             "-i",
             "pipe:0",
         ])
-        .stdin(file)
-        .stderr(Stdio::null())
-        .output()
-    else {
+        .stdin(file);
+
+    let Ok(result) = output_until(command, stop) else {
         return Vec::new();
     };
 
@@ -125,13 +171,15 @@ fn media(file: fs::File) -> Vec<String> {
     details
 }
 
-pub(super) fn checksum(path: &Path, algorithm: Checksum) -> io::Result<String> {
+pub(super) fn checksum(path: &Path, algorithm: Checksum, stop: &AtomicBool) -> io::Result<String> {
     let command = match algorithm {
         Checksum::Sha256 => "sha256sum",
         Checksum::Md5 => "md5sum",
     };
 
-    let output = Command::new(command).stdin(open_regular(path)?).output()?;
+    let mut process = Command::new(command);
+    process.stdin(open_regular(path)?);
+    let output = output_until(process, stop)?;
 
     if !output.status.success() {
         return Err(io::Error::other(format!("{command} failed")));
