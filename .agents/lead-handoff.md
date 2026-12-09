@@ -38,7 +38,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (journey speed + flakes).
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (fix 8327045 panel click + swipe Cause::Other; finishing journeys/shots).
 - CF MERGED, archived.
-- FK session_018eWcZ77bRadjaVD9gkSQ4A: partial MERGED (compress keyboard, Ease, size fade; gates fk-gates.txt); now leftovers (other dialogs, controls, mid-transition frames).
+- FK session_018eWcZ77bRadjaVD9gkSQ4A: partial MERGED (compress keyboard, Ease, size fade; gates ok); now leftovers (other dialogs, controls, mid-transition frames).
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (bench-idle + RAM/CPU fixes; no profiler files).
 - PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session (session recording, 30 s on-demand, perf TASK_CLOCK sampler, wakeups, report skeleton).
 - PF7 session_018eWcZAn4JVbiy8Qm89fVmd → claude/perf-pf7-profiler-memory: partial 3609b66 unverified (dev shell 403: told to run scripts/dev/cloud-nix-prep); continuing item 3; profile trim + non-wm allocator → PF6 later.
