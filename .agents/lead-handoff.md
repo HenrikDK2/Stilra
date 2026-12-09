@@ -36,6 +36,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 ## Workers (Sonnet, medium, auto)
 - SC2 session_018eWcZ7PKzAHx38yGRP64sg → claude/feat-sc2-scroll-migrate (panel/menus/dropdown/pickers/portal/image_view onto Scroller); told to rebase onto main (519de2b/604639e).
   OWNER 05:1x bug "scrolling in file manager it is streaming in files … visible to the user" (blank rows mid-scroll) → sent to SC2 first priority: no frame with unpainted viewport rows; journey assert.
+  OWNER 05:1x audio popover scroll: target = area under pointer only; headers/gaps scroll; sliders never eat wheel (all lists) → SC2 after Files bug.
 - K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates at 57aad78 ok: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. OWNER 05:0x: allow gcr-ssh-agent → lead commit (trusted by root-owned program file, no bus-name requirement; gcr-prompter stays denied; lint/stilra-polkit/polkit ok).
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
