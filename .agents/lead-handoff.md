@@ -49,6 +49,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WB MERGED 76dfc78: not reproduced headless; journey wallpaper-default + log "wallpaper surface state". Archived. Owner asked what they see + log line.
 - CF session_018eWcZ7HnMnwoTYKRDpXcbw → claude/chore-cf-default-config (base 7a91ade; OWNER 05:0x "clean up the default config, too many comments, hard to read"; new generated file pasted for owner review; rebase vs H4 output keys).
 
+- PU session_018eWcZ89zpdgBYJ7aExUhKP → claude/fix-pu-panel-hover-tooltips (base a6e0bff; hover outline symmetry, dashboard-styled tooltips, clock empty-tray, drop idle tooltips).
+- FK session_018eWcZ77bRadjaVD9gkSQ4A → claude/fix-fk-files-keyboard-transitions (base a6e0bff; compress keyboard nav, toolkit state transitions, size fade-in).
 - FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
 
 ## Recently merged (04:xx)
