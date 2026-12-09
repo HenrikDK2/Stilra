@@ -3,7 +3,7 @@
 Read first after any context loss. Update, commit and push after every dispatch, merge, owner request or worker state change. Cap 80 lines.
 
 ## Base
-- Branch `claude/eager-feynman-knyy4x`; owner test build `443f6ae`; owner profiles from `ca61169`; draft plan 1161580. Since then merged: docs plan C/D, Phase 2 1f48ae8, I3 80faa6c, tray wraps at 6 items, B1 (c843976), A2 split 644b4df (72c58b9).
+- Branch `main` (owner 2026-12-09: lead works on main; claude/eager-feynman-knyy4x fast-forwarded into main at bcc4af5, now retired). Owner test build `443f6ae`; owner profiles from `ca61169`; draft plan 1161580. Since then merged: docs plan C/D, Phase 2 1f48ae8, I3 80faa6c, tray wraps at 6 items, B1 (c843976), A2 split 644b4df (72c58b9).
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script: Nix prep only; workers compile only what their gates need — owner rule).
 
 ## Owner requests (open)
@@ -53,6 +53,6 @@ First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 
 - Attribution check rejects 299d07a, c8122f8, 4b3822c, 05365b9, f42d614 (Co-Authored-By); cannot rewrite pushed history (K1 based on c8122f8). commit-msg hook now installed locally; never add attribution trailers (repo rule overrides harness reminder). All other lint rules pass on lead head. Squash-merge worker commits that carry attribution.
 
 ## Next actions
-1. Watchdog every 10 min; review/merge workers as they finish (R1 before R2). main = ca61169.
+1. Watchdog every 10 min; review/squash-merge workers into main as they finish. A1 audit done (a615fcc): dispatch fix workers next.
 2. K1 merged; owner test build can include it.
 3. After merges: owner test build, HDR A/B, reprofile, before/after table (covers A2 gaps).

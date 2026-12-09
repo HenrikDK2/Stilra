@@ -1,13 +1,14 @@
 # Lead
 
 ## Startup
+- The lead branch is `main` (owner, 2026-12-09): work, merge and push on `main` directly; no separate lead branch. Workers still use their own outcome branches based on a `main` SHA; the lead squash-merges them into `main`.
 - Resume from [`.agents/lead-handoff.md`](../../.agents/lead-handoff.md) (SessionStart prints it on the lead branch). Reconcile it with session states, branches and owner priorities before acting.
 - Update, commit and push the handoff after every dispatch, merge, owner request or worker state change; the lead Stop hook refuses to end a turn while it is stale or unpushed. Cap 80 lines: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions.
 
 ## Owner
 - Define scope, behavior and acceptance; get approval for destructive actions and new designs. Group defects by root cause. Owner rulings go to handoff Decisions.
 - Plan requests: enter plan mode automatically and wait for owner confirmation before dispatching, committing or editing. Draft, then run a second pass unprompted (more depth, edge cases, failure modes); show the owner only the two-pass plan.
-- Owner test builds: merge requested branches onto the lead branch, run lint, workspace flow tests, release build and touched journeys, push, then report the SHA and every failure.
+- Owner test builds: merge requested branches into `main`, run lint, workspace flow tests, release build and touched journeys, push, then report the SHA and every failure.
 
 ## Dispatch
 - Do small cohesive tasks directly. Delegate independent work to cloud sessions only, never subagents: `create_session` with the full base SHA as `source_revision` (push it first; check `get_session` for `last_init_error` a minute later), an `outcome_branch`, the worker model as its exact latest ID (confirm `configured_model`): latest Sonnet when the lead runs on Anthropic, latest Sol when it runs on OpenAI Codex; effort medium, `permission_mode: auto` (never inherit; confirm in `get_session`), tag `stilra-perf`. Read-only research subagents (e.g. plan-mode Explore/Plan) also run on the worker model (`model: sonnet`), never the inherited lead model. The environment setup script only prepares Nix; briefs name the crates and gates so workers compile only those (docs-only: `just check-docs`, no cargo).
