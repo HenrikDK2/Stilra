@@ -8,6 +8,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Merges before 06:00 2026-12-09: git log; older handoff text in git history of this file.
 
 ## Owner requests (open)
+- OWNER 08:5x (crash zip 085053, commit 6dba681): profile key crash = KMS software fallback (banner) painting WP5F textured-only surfaces → 9d0bb5b; notify-send missing on NixOS → wm wrapper PATH; HDR double cursor (white arrow plane + themed pass) = modeset re-attaches arrow plane → lead fix; gates m12. Wallpaper fill colour: ~/.config/stilra/config.managed gone since 08:49 (HM no longer links it) → owner to check HM programs.stilra. Owner: "don't spawn agents, fix it yourself".
 - Iteration-speed plan `.agents/plan-iteration-2026-12-09.md` (WT merged; WJ running).
 - HDR plans `.agents/plan-hdr-perf-2026-12-09.md` + `.agents/plan-hdr-cursor-2026-12-09.md`: H4/H4b/HC merged. Owner A/B pending: `stilra hdr status --verbose`, `stilra hdr match`, HDR cursor shape, CPU under motion.
 - Profiler plan `.agents/plan-profiler-idle-2026-12-09.md` (06:0x): idle CPU/RAM to function/call site; STILRA_PROFILE = whole-session disk recording, key saves all; env off = key records next 30 s + notifications → PF6 + PF7.
