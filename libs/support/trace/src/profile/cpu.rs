@@ -1,6 +1,8 @@
 //! In-process CPU sampler: samples taken only while threads burn CPU, kept as raw addresses.
 //!
-//! The kernel walks frame pointers (`stilra_sys::perf`); this module drains the rings on a
+//! The kernel (perf) or a per-thread CPU-time timer signal handler (fallback when perf is
+//! forbidden; `STILRA_PROFILE_SAMPLER=timer` forces it) walks frame pointers
+//! (`stilra_sys::perf`); the status line names the mode and why. This module drains the rings on a
 //! thread that sleeps in `poll` until a ring fills (no timer while idle apart from a slow
 //! thread-set refresh), deduplicates stacks, tags each sample with the event-loop source whose
 //! handler was running, and exports addresses plus the module map for offline symbolization.
@@ -19,7 +21,11 @@ use std::{
 mod export;
 
 pub use export::write_samples;
-use stilra_sys::{eventfd::EventFd, perf::CpuSampler, time::monotonic_ns};
+use stilra_sys::{
+    eventfd::EventFd,
+    perf::{CpuSampler, SamplerMode},
+    time::monotonic_ns,
+};
 
 const DEFAULT_HZ: u64 = 199;
 const RING_PAGES_LOG2: u32 = 4;
@@ -141,14 +147,30 @@ fn run(hz: u64, wake: &EventFd) {
             } else {
                 ""
             };
-            set_status(format!("unavailable: {error}{hint}"), 0, 0);
+            set_status(format!("unavailable: {error}{hint} (mode=none)"), 0, 0);
             return;
         }
     };
 
     let mut batch = Vec::new();
+
+    let how = match sampler.mode() {
+        SamplerMode::Perf => {
+            format!(
+                "perf_event_open task-clock {hz} Hz, per-thread rings, kernel frame-pointer walk"
+            )
+        }
+        SamplerMode::Timer => format!(
+            "timer_create CLOCK_THREAD_CPUTIME_ID {hz} Hz, SIGPROF handler frame-pointer walk"
+        ),
+    };
+
     set_status(
-        format!("perf_event_open task-clock {hz} Hz, per-thread rings, kernel frame-pointer walk"),
+        format!(
+            "mode={}: {how} ({})",
+            sampler.mode().name(),
+            sampler.reason()
+        ),
         0,
         sampler.uncovered(),
     );

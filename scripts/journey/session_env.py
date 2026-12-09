@@ -190,6 +190,7 @@ def environment(
             "WM_TEST_KMS_DRAG_STALL_MS",
             "WM_PROFILE",
             "STILRA_PROFILE",
+            "STILRA_PROFILE_SAMPLER",
         )
         if key in os.environ
     }

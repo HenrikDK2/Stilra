@@ -271,6 +271,7 @@ def run():
         "DBUS_TEST_SESSION_CONFIG",
         "STILRA_ROBUSTNESS_ITERATIONS",
         "STILRA_BENCH_PROFILE",
+        "STILRA_PROFILE_SAMPLER",
         "XDG_DATA_DIRS",
         "PYTHONPATH",
         "LANG",

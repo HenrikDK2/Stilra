@@ -56,6 +56,25 @@ def verify(desktop):
         if cpu["samples"]:
             assert mine[0]["top"] and mine[0]["top"][0]["function"], mine[0]
 
+        if desktop.env.get("STILRA_PROFILE_SAMPLER") == "timer":
+            assert cpu["status"].startswith("mode=timer"), cpu["status"]
+            assert cpu["samples"], "timer sampler took no samples during the burst"
+            per_thread = {}
+
+            for row in cpu["samples"]:
+                per_thread[row[1]] = per_thread.get(row[1], 0) + 1
+
+            for tid, count in sorted(per_thread.items(), key=lambda item: -item[1]):
+                name, user, system = cpu["threads"].get(str(tid), ["?", 0, 0])[:3]
+                ticks = user + system
+                line = f"timer samples {name} tid {tid}: {count} (cpu ticks {ticks})"
+                print(line)
+
+                root = Path(__file__).resolve().parents[2]
+
+                with (root / ".target/journey-metrics/timer-threads.txt").open("a") as out:
+                    out.write(line + "\n")
+
         metrics.record(idle_cpu_percent=percent, cpu_samples=len(cpu["samples"]))
 
     # Wakeups are counted per source; timers name the call site that armed them.
