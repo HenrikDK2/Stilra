@@ -98,8 +98,7 @@ impl State {
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
             (surface.native_scaled_image().is_some(), gate::NATIVE_SCALED),
-            // Background layers (wallpaper) keep their pixels until the WB wallpaper fix merges.
-            (self.effects_enabled && surface.stack < 0, gate::EFFECTS),
+            (self.effects_enabled, gate::EFFECTS),
             (surface.diff_score > 0, gate::DIFF),
             (self.banner.is_some(), gate::BANNER),
             (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
