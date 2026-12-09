@@ -49,7 +49,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - D1/M1 merged, shots (9b1774c shots/d1, 7c7ab5e shots/m1) sent to owner, archived.
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
-- S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (pushed, tests stripped; asked: restore hostile-input edge tests EDID/X11/overflow, do WM-16; then merge before H2)
+- S4 merged (lint, test-crates ok; windows journey failure pre-existing → W1). WM-16 texture clamp + LGN-01 queued. Archived.
 - W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check)
 - C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
 - Owner 00:3x asked `files <dir>`: already supported (main.rs arg, forwards to running instance via ShowFolders). No work.
@@ -61,7 +61,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- Audit leftovers (owner pre-approved): NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
+- Audit leftovers (owner pre-approved): WM-16 (sys/vk/texture.rs) after S1b; NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
 - Regression test: profiler dump with registered control thread (separate test binary).
 
 ## Known failures
