@@ -11,6 +11,8 @@ use stilra_sys::drm::{self, Properties, Property};
 
 const BT2020_RGB: u64 = 9;
 
+mod edid_builder;
+mod monitors;
 mod signalling;
 
 /// Colorimetry data block with the BT2020RGB bit (bit 7).

@@ -12,7 +12,17 @@ pub(super) fn load(dir: &Path) -> Result<Loaded> {
     let mut props = drm::Properties::new();
 
     for row in std::fs::read_to_string(dir.join("properties"))?.lines() {
+        // The kernel names the property `max bpc`; hand-written snapshots say `max_bpc`.
+        let row = match row.trim_start().strip_prefix("max bpc") {
+            Some(rest) => format!("max_bpc{rest}"),
+            None => row.to_owned(),
+        };
+
         let fields: Vec<_> = row.split_whitespace().collect();
+
+        if fields.is_empty() {
+            continue;
+        }
 
         if let ["formats", names @ ..] = fields.as_slice() {
             for name in names {
