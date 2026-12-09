@@ -35,5 +35,5 @@
 
 ### Workflow
 
-- Identify the dominant measured cost and state a testable hypothesis before editing. Remove redundant work and improve algorithms/data layout before specialization or parallelism; reuse existing mechanisms.
+- Follow the [investigation procedure](investigation.md). Identify the dominant measured cost and state a testable hypothesis before editing. Remove redundant work and improve algorithms/data layout before specialization or parallelism; reuse existing mechanisms.
 - Make attributable changes; test correctness, transitions and fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions and conditions.
