@@ -181,6 +181,7 @@ scripts/journey/files_properties_window.py
 scripts/journey/files_fixture.py
 scripts/journey/files_folder_sizes.py
 scripts/journey/files_grid_caption.py
+scripts/journey/files_grid_names.py
 scripts/journey/files_custom.py
 scripts/journey/files_launch.py
 scripts/journey/files_menu_restart.py

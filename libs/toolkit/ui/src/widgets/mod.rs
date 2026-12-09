@@ -118,7 +118,10 @@ pub use views::{
     ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,
 };
 
+pub use views::{CAPTION_INSET, CAPTION_LINE, CAPTION_STYLE, COLLAPSED_LINES};
 pub use views::{GridItem, GridView, ItemClick, ItemPreview, ItemSelection, ListView};
+pub(crate) use views::{caption_fade, paint_caption_line};
+pub use views::{caption_overhang, wrap_lines};
 #[cfg(feature = "icons")]
 pub use window_previews::{PreviewAction, WindowPreviews};
 pub use workspace_overview::WorkspaceGrid;

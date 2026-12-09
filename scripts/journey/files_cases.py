@@ -9,6 +9,7 @@ from files_artwork import inspect_appimage_properties
 from files_breadcrumb import check_mouse_history
 from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
 from files_capture_tour import tour
+from files_grid_names import grid_names
 from files_create import create_file
 from files_details import inspect_details, resize_details, resize_sidebar
 from files_feedback import (
@@ -277,6 +278,7 @@ def files(desktop, shard):
     if captures.scaled_variant():
         desktop.step("skip the Files checks measured at 1.15 in a scale capture variant")
         tour(desktop, env, config, file_window)
+        grid_names(desktop, env, config, file_window)
         return
 
     if shard.__name__ == "restart_shard":
@@ -291,7 +293,10 @@ def files(desktop, shard):
         trace(b"files-symbols-ready")
         shard(desktop, SimpleNamespace(**locals()))
 
+    if shard.__name__ == "sidebar_shard":
+        config.write_text(stable_options + theme)
+        grid_names(desktop, env, config, file_window)
+
     if shard.__name__ == "sidebar_shard" and captures.enabled():
         # Match the scale variants, which tour with the starting config.
-        config.write_text(stable_options + theme)
         tour(desktop, env, config, file_window)

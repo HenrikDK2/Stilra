@@ -9,10 +9,12 @@ use stilra_app::ui::{
 use super::layout::Layout;
 
 mod details;
+mod expand;
 mod preview;
 mod scroll;
 mod types;
 
+pub(super) use expand::Expansion;
 pub(super) use types::{FileTypes, glyph as category_glyph};
 
 pub(super) use details::{
@@ -44,6 +46,7 @@ pub(super) struct List {
     pub click: Option<(usize, EntryId, ItemClick)>,
     /// Folder sizes that just arrived and the monotonic time they started fading in.
     pub size_fades: Vec<(EntryId, u64)>,
+    pub expansion: Expansion,
     /// Resolved file types, kept across folders.
     pub types: FileTypes,
 }

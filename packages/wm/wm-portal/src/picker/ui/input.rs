@@ -31,7 +31,11 @@ impl Pointer {
             Self::Scroll(stilra_wlclient::PointerEvent::Scroll {
                 vertical, notches, ..
             }) => {
-                let amount = if notches.1 != 0.0 { notches.1 } else { vertical };
+                let amount = if notches.1 != 0.0 {
+                    notches.1
+                } else {
+                    vertical
+                };
 
                 if amount > 0.0 {
                     1

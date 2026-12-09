@@ -2,7 +2,12 @@ use std::path::PathBuf;
 
 use files_ops::fileops::{Job, Kind};
 use stilra_app::{
-    ui::{Brush, TextEdit, text::Style, widgets::TextField},
+    keymap,
+    ui::{
+        Brush, Text, TextEdit,
+        text::Style,
+        widgets::{GridView, TextField},
+    },
     wl::KeyEvent,
 };
 
@@ -30,13 +35,56 @@ impl NameEdit {
             return;
         }
 
+        if layout.columns.height == 0 {
+            let clip = brush.painter.clip();
+            brush
+                .painter
+                .set_clip(clip.intersection(layout.list.area()));
+            self.edit
+                .paint_wrapped(brush, GridView::label_area(row), true);
+            brush.painter.set_clip(clip);
+            return;
+        }
+
         TextField::new(layout.name_edit(row))
             .style(Style::new(13, 500))
             .paint(brush, &self.edit, true);
     }
 }
 
+/// Up, Down, Home and End move between the wrapped lines of a grid caption edit.
+fn wrapped_motion(edit: &mut TextEdit, text: &mut Text, event: KeyEvent) -> bool {
+    if event.mods.alt() || event.mods.logo() || event.mods.ctrl() {
+        return false;
+    }
+
+    let extend = event.mods.shift();
+
+    match event.sym {
+        keymap::UP => edit.move_vertical(text, false, extend),
+        keymap::DOWN => edit.move_vertical(text, true, extend),
+        keymap::HOME => edit.move_line_edge(text, false, extend),
+        keymap::END => edit.move_line_edge(text, true, extend),
+        _ => false,
+    }
+}
+
 impl App {
+    /// The row being renamed and its editor, while one is open.
+    pub(in crate::app) fn renaming(&self) -> Option<(usize, &TextEdit)> {
+        let name = self.ops.name.as_ref()?;
+
+        Some((name.row?, &name.edit))
+    }
+
+    /// Wrapped line count of the open name editor at a caption label width.
+    pub(in crate::app) fn renaming_lines(&mut self, width: i32) -> Option<usize> {
+        let scale = self.window.target.scale();
+        let name = self.ops.name.as_ref()?;
+
+        Some(name.edit.wrapped_lines(&mut self.text, width, scale))
+    }
+
     pub(super) fn begin_rename(&mut self) {
         let Some(row) = self.list.cursor else {
             return;
@@ -105,6 +153,7 @@ impl App {
             bindings::ENTER | bindings::TAB | 0xfe20 => {
                 self.commit_name(event.sym != bindings::ENTER)
             }
+            _ if wrapped_motion(&mut name.edit, &mut self.text, event) => {}
             _ => {
                 stilra_app::text_field::key(&mut name.edit, event);
             }

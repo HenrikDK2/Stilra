@@ -63,7 +63,7 @@ files {
 - Show dates in local time; today uses `Today HH:MM`. Headers and cells share alignment; use tabular sizes and dates.
 
 ## Selection and view geometry
-- Use shared selection/hover/press feedback and consistent spacing. Grid wraps captions to two lines; Details highlights full rows.
+- Use shared selection/hover/press feedback and consistent spacing. Grid captions show two truncated lines; the focused item overlays its whole name, wrapped at the tile width, with the selection pill behind every line (eased with the selection transition, scrolled into view), and Rename edits that wrapped text in place with no input box; Details highlights full rows.
 - Blank-space drag selects intersected items; Shift adds, Ctrl toggles. Release keeps selection, Escape/focus loss restores it. Drag selected items to transfer them.
 - Measure recursive logical folder sizes async, visible first; never follow symlinks or other filesystems. Pending/failed sizes blank. Show listings immediately; preserve order until explicit resort. Reuse valid sizes, cancel stale work, retain old view until reload ready.
 

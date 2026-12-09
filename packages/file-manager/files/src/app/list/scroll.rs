@@ -30,9 +30,14 @@ impl List {
 
     /// Animates just far enough to show `index`, chaining from any scroll already under way.
     pub fn reveal(&mut self, index: usize, layout: Layout, now: u64) {
+        self.reveal_with(index, layout, now, 0);
+    }
+
+    /// Like [`List::reveal`], also keeping `extra` pixels below the cell in view.
+    pub fn reveal_with(&mut self, index: usize, layout: Layout, now: u64, extra: i32) {
         self.sync_scroller(layout);
         let goal = self.scroller.goal().round() as i32;
-        let target = layout.list.reveal(index, goal);
+        let target = layout.list.reveal_with(index, goal, extra);
 
         if target != goal {
             self.scroller.scroll_to(now, f64::from(target));

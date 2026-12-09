@@ -1,16 +1,21 @@
-use std::borrow::Cow;
-
 use crate::{Rect, ViewportGrid, text::Style};
 
 use super::Brush;
 
+mod caption;
 mod columns;
+mod item;
 mod selection;
+
+pub use caption::{COLLAPSED_LINES, INSET as CAPTION_INSET, LINE as CAPTION_LINE};
+pub use caption::{STYLE as CAPTION_STYLE, overhang as caption_overhang, wrap_lines};
+pub(crate) use caption::{fade as caption_fade, paint_line as paint_caption_line};
 
 pub use columns::{
     ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,
 };
 
+pub use item::GridItem;
 pub use selection::{ItemClick, ItemSelection};
 
 /// Paints visible rows of a borrowed item model using the caller's row delegate.
@@ -239,31 +244,6 @@ impl ItemPreview<'_> {
     }
 }
 
-/// A tile's preview and optional caption, borrowed or owned by the model.
-///
-/// ```
-/// use stilra_ui::widgets::{GridItem, ItemPreview};
-/// let item = GridItem::new(ItemPreview::Glyph("▤", false)).label("Example".into());
-/// ```
-pub struct GridItem<'a> {
-    preview: ItemPreview<'a>,
-    label: Option<Cow<'a, str>>,
-}
-
-impl<'a> GridItem<'a> {
-    pub fn new(preview: ItemPreview<'a>) -> Self {
-        Self {
-            preview,
-            label: None,
-        }
-    }
-
-    pub fn label(mut self, label: Cow<'a, str>) -> Self {
-        self.label = Some(label);
-        self
-    }
-}
-
 /// Clips and paints visible tiles with selection and hover treatment.
 ///
 /// ```
@@ -348,6 +328,7 @@ impl GridView {
         }
 
         let (width, height) = self.preview_size;
+        let mut expanded = Vec::new();
 
         for (index, cell) in view.visible_cells() {
             let clipped = clip.intersection(cell);
@@ -372,8 +353,18 @@ impl GridView {
                 .paint(brush, artwork, 6, selection.scaled(self.icon_size));
 
             if let Some(name) = item.label {
-                selection.filename(brush, &name, label);
+                if item.expansion > 0.0 {
+                    expanded.push((selection, name.into_owned(), label, item.expansion));
+                } else {
+                    selection.filename(brush, &name, label);
+                }
             }
+        }
+
+        brush.painter.set_clip(clip);
+
+        for (selection, name, label, progress) in expanded {
+            selection.expanded_caption(brush, &name, label, progress);
         }
 
         brush.painter.set_clip(original);

@@ -1,6 +1,7 @@
 pub(crate) mod field;
 pub use field::Caret;
 mod pointer;
+mod wrapped;
 pub use pointer::FieldPointer;
 
 use std::{

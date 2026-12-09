@@ -12,14 +12,28 @@ const MULTI_CLICK_NS: u64 = 400_000_000;
 /// let press = stilra_ui::FieldPointer::Press { x: 12, y: 8 };
 /// ```
 pub enum FieldPointer {
-    Press { x: i32, y: i32 },
-    Drag { x: i32 },
+    Press {
+        x: i32,
+        y: i32,
+    },
+    Drag {
+        x: i32,
+    },
+    /// Pointer motion with both coordinates, for edits that wrap over several lines.
+    Moved {
+        x: i32,
+        y: i32,
+    },
     Release,
     Leave,
 }
 
 #[derive(Clone, Copy)]
-enum Content {
+pub(super) enum Content {
+    Wrapped {
+        label: Rect,
+        scale: Scale,
+    },
     Plain {
         area: Rect,
         scale: Scale,
@@ -34,7 +48,7 @@ enum Content {
 
 #[derive(Default)]
 pub(super) struct PointerState {
-    layout: Cell<Option<(Rect, Content)>>,
+    pub(super) layout: Cell<Option<(Rect, Content)>>,
     click: Option<Click>,
     dragging: bool,
 }
@@ -67,7 +81,7 @@ impl<B: TextStorage> TextEdit<B> {
             return false;
         };
 
-        let (x, count) = match event {
+        let (x, y, count) = match event {
             FieldPointer::Press { x, y } if bounds.contains(x, y) => {
                 let count = self
                     .pointer
@@ -86,9 +100,10 @@ impl<B: TextStorage> TextEdit<B> {
                     count,
                 });
                 self.pointer.dragging = count == 1;
-                (x, count)
+                (x, y, count)
             }
-            FieldPointer::Drag { x } if self.pointer.dragging => (x, 0),
+            FieldPointer::Drag { x } if self.pointer.dragging => (x, bounds.y, 0),
+            FieldPointer::Moved { x, y } if self.pointer.dragging => (x, y, 0),
             FieldPointer::Release | FieldPointer::Leave => {
                 return std::mem::take(&mut self.pointer.dragging);
             }
@@ -96,6 +111,9 @@ impl<B: TextStorage> TextEdit<B> {
         };
 
         match content {
+            Content::Wrapped { label, scale } => {
+                self.select_wrapped(text, (label, scale), (x, y), count)
+            }
             Content::Plain { area, scale, style } => {
                 self.select_at(text, style, (area, scale), x, count)
             }

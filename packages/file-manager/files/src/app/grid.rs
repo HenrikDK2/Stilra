@@ -1,3 +1,4 @@
+mod expand;
 mod paint;
 mod thumbnails;
 

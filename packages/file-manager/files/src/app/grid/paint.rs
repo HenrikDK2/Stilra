@@ -10,13 +10,14 @@ use super::Grid;
 use super::Thumbnails;
 
 impl Grid {
+    /// `renaming` is the tile whose caption the name editor paints in place of the label.
     pub fn paint(
         self,
         brush: &mut Brush,
         layout: Layout,
         list: &List,
         thumbs: &Thumbnails,
-        now: Option<u64>,
+        (now, renaming): (Option<u64>, Option<usize>),
     ) {
         let entries = &list.entries;
         GridView::new(layout.list, entries.visible().len(), self.size())
@@ -28,8 +29,12 @@ impl Grid {
                 let name = entries.name(id);
                 let mut item = GridItem::new(list.preview(kind, name, thumbs.tiles.get(id)));
 
-                if let Some(name) = name {
-                    item = item.label(name.to_string_lossy());
+                if let Some(name) = name
+                    && renaming != Some(index)
+                {
+                    item = item
+                        .label(name.to_string_lossy())
+                        .expanded(list.expansion.progress(id, now));
                 }
 
                 (list.selection(index, id, entries.selected(id), now), item)

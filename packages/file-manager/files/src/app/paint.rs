@@ -58,11 +58,11 @@ impl App {
         let marquee = self.marquee_rect();
         let picker_enabled = self.picker_enabled();
         let retained_rows = self.retained_rows_available();
+        let (item_animation, renaming) = self.list.item_state(start, self.renaming());
         let view_toggle = &mut self.view_toggle;
         let window = &mut self.window;
         let (list, sidebar, pathbar, text) =
             (&self.list, &self.sidebar, &self.pathbar, &mut self.text);
-        let item_animation = (list.click.is_some() || !list.size_fades.is_empty()).then_some(start);
         let cut = self.ops.cut_names(current);
         let row_labels = (self.status.as_str(), query.map(|edit| edit.value()));
         let view = super::viewport::View {
@@ -114,7 +114,7 @@ impl App {
 
                 if !viewport {
                     if grid.active && count != 0 {
-                        grid.paint(brush, layout, list, thumbs, item_animation);
+                        grid.paint(brush, layout, list, thumbs, (item_animation, renaming));
                     } else {
                         let tiles = (&thumbs.tiles, item_animation);
                         list.paint_rows(brush, layout, row_labels, dates, tiles);
@@ -187,6 +187,7 @@ impl App {
             self.damage.add(self.layout.path);
         }
 
+        self.settle_expansion(now);
         self.damage_size_fades(now);
 
         if let Some((index, id, click)) = self.list.click

@@ -1,8 +1,4 @@
-use crate::{
-    ScrollFeed,
-    ui::scroll::Scroller,
-    wl::seat::PointerEvent,
-};
+use crate::{ScrollFeed, ui::scroll::Scroller, wl::seat::PointerEvent};
 
 /// Frame interval to wake at while a scroll glides and the surface has no frame callback.
 pub const FRAME_NS: u64 = 16_666_667;
@@ -133,7 +129,10 @@ mod tests {
 
         assert_eq!(offset, 72);
         assert!(!driver.animating());
-        assert_eq!(driver.tick(&mut offset, 500, true, now + 8 * MS), (false, false));
+        assert_eq!(
+            driver.tick(&mut offset, 500, true, now + 8 * MS),
+            (false, false)
+        );
     }
 
     #[test]

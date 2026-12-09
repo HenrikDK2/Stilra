@@ -19,6 +19,7 @@ pub struct ViewportGrid {
     height: i32,
     row_gap: i32,
     column_gap: i32,
+    overhang: i32,
 }
 
 /// Direction of keyboard movement between cells.
@@ -45,6 +46,7 @@ impl ViewportGrid {
             height: 24,
             row_gap: 0,
             column_gap: 0,
+            overhang: 0,
         }
     }
 
@@ -106,11 +108,31 @@ impl ViewportGrid {
         Rect::new(x, y, width, self.height)
     }
 
+    /// Extra scroll range below the last row, for a label that overlays past its cell.
+    pub fn overhang(mut self, extra: i32) -> Self {
+        self.overhang = extra.max(0);
+        self
+    }
+
     pub fn max_scroll(self, count: usize) -> i32 {
         let rows = count.div_ceil(self.columns as usize) as i32;
         let height = (rows * self.pitch() - self.row_gap).max(0);
 
-        (height - self.area.height).max(0)
+        (height - self.area.height).max(0) + if count == 0 { 0 } else { self.overhang }
+    }
+
+    /// Scroll that brings a cell and `extra` pixels below it into view.
+    pub fn reveal_with(self, index: usize, scroll: i32, extra: i32) -> i32 {
+        let top = (index as i32 / self.columns) * self.pitch();
+        let bottom = top + self.height + extra.max(0);
+
+        if top < scroll {
+            top
+        } else if bottom > scroll + self.area.height {
+            (bottom - self.area.height).min(top)
+        } else {
+            scroll
+        }
     }
 
     /// Scroll by a fractional input delta, returning any unused fraction to the caller.

@@ -81,11 +81,15 @@ impl Caret {
     }
 
     pub(crate) fn paint(&self, brush: &mut Brush, rect: Rect, focused: bool) {
+        self.paint_with(brush, rect, focused, brush.theme.focus);
+    }
+
+    pub(crate) fn paint_with(&self, brush: &mut Brush, rect: Rect, focused: bool, color: Rgba) {
         if focused {
             self.rect.set(Some(rect));
 
             if !self.hidden {
-                paint_caret(brush, rect, brush.theme.focus);
+                paint_caret(brush, rect, color);
             }
         }
     }

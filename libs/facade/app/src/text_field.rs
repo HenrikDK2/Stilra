@@ -94,7 +94,10 @@ pub fn pointer(
             button: BUTTON_LEFT,
             ..
         } => FieldPointer::Release,
-        PointerEvent::Move { x, .. } => FieldPointer::Drag { x: x as i32 },
+        PointerEvent::Move { x, y } => FieldPointer::Moved {
+            x: x as i32,
+            y: y as i32,
+        },
         PointerEvent::Leave => FieldPointer::Leave,
         _ => return false,
     };

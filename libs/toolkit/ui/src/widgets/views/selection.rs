@@ -18,7 +18,8 @@ pub struct ItemClick {
 }
 
 impl ItemClick {
-    const RELEASE_NS: u64 = 150_000_000;
+    /// Shared duration of item selection transitions.
+    pub const RELEASE_NS: u64 = 150_000_000;
 
     pub fn press(already_selected: bool) -> Self {
         Self {
@@ -132,6 +133,10 @@ impl ItemSelection {
         }
 
         artwork
+    }
+
+    pub(super) fn opacity(self) -> f32 {
+        self.opacity
     }
 
     pub(super) fn selected(self) -> bool {
