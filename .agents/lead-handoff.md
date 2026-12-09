@@ -39,11 +39,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - FK2 session_018eWcZ6H9dfP5a85vdjamBt → claude/fix-fk2-ui-checkbox-dropdown-ease. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
 - VK2 session_018eWcZ9Mi4CK3GnCb1fqdUr → claude/perf-vk2-shared-device (dmabuf copier reuses renderer VkDevice; RSS before/after).
 - WP6 session_018eWcZ7WjiX92Lb4kr3gJcs → claude/perf-wp6-vulkan-cpu-buffers (drop CPU canvas/blur backdrops on Vulkan; RSS table).
-- PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates pending.
-- PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost: sent back (vulkan 0.049%; per-read timing, target ≤0.04).
-- PF14 session_018eWcZAiaCVsarpHViPDow2 → claude/perf-pf14-profile-key (default Mod+Shift+F12 is profile-dump = old rolling dump; make it whole session / next 30 s + notifications).
+- PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
+- PF13 MERGED 295a328 (sampler ≤0.05%: smaps_rollup every 5th heavy tick). PF14 MERGED ba9f0d8 (Mod+Shift+F12 = profile toggle; notify-send start/saved). Both archived; gates pending.
 - PF15 session_018eWcZ8kLojwb8U45ZyvjoF → claude/perf-pf15-session-report (report reads all segments, not newest 1.3M samples).
-- Queued after PF14 (profile.rs): `stilra profile trim`.
+- PF16 session (see list_sessions "PF16") → claude/perf-pf16-profile-trim.
 - MI finding: ICD cause needs owner wm log `loader=`; headless idle 0% CPU → owner 1% is KMS/HW-only.
 
 ## Merged 06:30-07:10 (gates by lead)
