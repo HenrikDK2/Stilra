@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import time
 
 import metrics
@@ -31,6 +32,13 @@ def verify(desktop):
             desktop.until_frame(lambda frame: frame.pixel(960, 540) is not None)
 
     profile("stilra-profile", "stop")
+
+    desktop.step("trim the heap and read how much RSS was allocator retention")
+    trim = profile("stilra-profile", "trim").decode().strip()
+    found = re.match(r"rss ([\d.]+) -> ([\d.]+) MiB \(([-+][\d.]+)\), anon .*heap held/live", trim)
+    assert found, trim
+    # malloc_trim only gives pages back; 0.5 MiB covers the reply's own allocations.
+    assert float(found[2]) <= float(found[1]) + 0.5, trim
     cpu = json.loads((directory / "wm.cpu.json").read_text())
     wakeups = json.loads((directory / "wm.wakeups.json").read_text())
     report = (directory / "report.md").read_text()

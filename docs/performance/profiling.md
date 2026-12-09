@@ -50,7 +50,7 @@
 - Mappings we create are named with `stilra_sys::vma::name` (`PR_SET_VMA_ANON_NAME`; silent on old kernels) and memfds with `anonymous_file_named(c"stilra:<owner>")`.
 - Sampler starts with wm under `STILRA_PROFILE=1` or an explicit `STILRA_HEAP_SAMPLE_KIB` (`0` disables), otherwise when a capture starts; ordinary sessions never sample. It needs frame pointers: release builds and, via `.cargo/config.toml`, dev/flow builds force them. Named regions are also kept in an in-process registry (`vma::regions`), because the kernel label is missing without `CONFIG_ANON_VMA_NAME`.
 - wl_shm pool mappings split per client (`shm:client pid N <comm>`) from the pool file inode recorded at `create_pool`. Heap tags set: shm, dmabuf, icons, config; gauge: `Toplevel icons`. wm holds no font/glyph cache (those live in app processes).
-- Not yet: `VK_EXT_device_memory_report` log (needs a real GPU to confirm RADV support; none in the dev VM), `stilra profile trim` and allocator install in non-wm binaries (PF6 control/profiling paths), tags for wayland/render/input.
+- Not yet: `VK_EXT_device_memory_report` log (needs a real GPU to confirm RADV support; none in the dev VM), allocator install in non-wm binaries (PF6 control/profiling paths), tags for wayland/render/input.
 
 
 ## Improvement report

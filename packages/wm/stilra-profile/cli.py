@@ -72,6 +72,7 @@ def main():
     capture_options(commands.add_parser("start"))
     commands.add_parser("stop").add_argument("--no-zip", action="store_true")
     commands.add_parser("status")
+    commands.add_parser("trim")
     commands.add_parser("bundle").add_argument("directory", type=Path)
 
     guided = commands.add_parser("scenario")
@@ -176,6 +177,8 @@ def main():
                 return child.wait() or 1
 
             print(path)
+        case "trim":
+            print(session.exchange("trim")[1])
         case "status":
             print(session.command("status") or "inactive")
         case "stop":

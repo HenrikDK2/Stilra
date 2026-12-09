@@ -10,6 +10,7 @@ mod private;
 mod retention;
 mod session;
 pub(crate) mod surfaces;
+mod trim;
 
 pub(crate) use capture::Capture;
 
@@ -300,6 +301,7 @@ fn run_command(
     match command {
         "status" => {}
         "memory" => memory::sample(state),
+        "trim" => return trim::run(),
         "active" => {
             return Ok(if profile::enabled() {
                 "ok on"
@@ -325,7 +327,11 @@ fn run_command(
             capture::test_lanes(headless, phase);
             stilra_trace::profile::instant!("profile-marker", [phase, 0, 0, 0]);
         }
-        _ => return Err(io::Error::other("expected start, stop or dump [directory]")),
+        _ => {
+            return Err(io::Error::other(
+                "expected start, stop, trim or dump [directory]",
+            ));
+        }
     }
 
     Ok(String::from("ok"))
