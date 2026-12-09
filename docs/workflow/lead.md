@@ -35,7 +35,7 @@ Optional keys and brief rules: [briefs](briefs.md). No lead transcript copies. A
 - Degraded worker (misreads a directive, repeats a rejected defect, long context) or idle >1 h with little work left (a resume rewrites its whole cache): archive it, hand off to a fresh session with a compact brief (goal, owner directives verbatim, branch/SHA, open defects).
 
 ## Context
-- Every call re-reads the whole lead context: compact window 300K for all agents (`CLAUDE_CODE_AUTO_COMPACT_WINDOW=300000` in `.claude/settings.json` `env`; trigger ≈ 0.8 × (N − 20K) = 224K), tool output ≤2 KB, one call per event (`lead-event`, `merge`, `watch.py`), search/read bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call. Worker messages ≤600 B, details in the commit body.
+- Every call re-reads the whole lead context: compact window 300K (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` in `.claude/settings.json`; trigger ≈224K), tool output ≤2 KB, one call per event (`lead-event`, `merge`, `watch.py`), search/read bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call. Worker messages ≤600 B, details in the commit body.
 
 ## Merge
 - Review the handoff commit body (the worker report), diff and evidence. Then `scripts/dev/merge BRANCH --tag TAG` with `run_in_background: true`: squash with the report, `gate --changed` under the gating PID, push and handoff line only after it passes (failure keeps a local merge commit: fix or return it). Hold failures, pending approvals.
