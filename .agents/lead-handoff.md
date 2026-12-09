@@ -36,6 +36,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - UD: udev uaccess rule for /dev/udmabuf + wiring need security review before merge. H7 on hold (6f46da5). Plan .agents/plan-test-speed-2026-12-09.md. Owner design auto-approved for the session. Stashes on lead: all disposable squashes.
 - TK final: 300K window no measured saving (N=1), T1 -13K ctx/call. worker/ab-* branches experiment-only (delete when convenient).
 - 23:27 handoff rewritten (LK merge failed only on handoff 12079 B budget lint)
+- LK MERGED 38fbd3b (wm: GPU device loss re-asks texture-only clients for their image); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
