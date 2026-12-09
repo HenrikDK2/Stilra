@@ -41,11 +41,11 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
-- H4 session_018eWcZ9tqJitfSUR5BNL55D → claude/fix-h4-hdr-native-gamut (base 42bb837; HDR native gamut, white match, cursor, metadata knob; owner A/B after).
+- H4 core MERGED 12c615f (native gamut, sdr-gamut/hdr-metadata, sw cursor, status --verbose, hdr match); lead gates running. H4 continues as claude/fix-h4b-hdr-parity (g toggle, tagged==untagged/HDR passthrough/cursor asserts, rgba expectation, MaxFALL, real verbose, night/brightness/ICC parity). Owner A/B: stilra hdr status --verbose, stilra hdr match.
 - WP5 session_018eWcZ9frTp99wdk7JsvJM5 → claude/perf-wp5-profile-uploads (base 42bb837). 05:1x partial 8a8e90d (row-diff damage, focus-change/window-grab events) sent back: diff off main + adaptive, SHM off main, blur p99 root cause, firefox #74 104 commits/s, EFFECTS audit.
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (base 42bb837; outline after workspace switch).
 
-- WB session_018eWcZ9gDXkEFwWxLrMDmYe → claude/fix-wb-wallpaper-render (base 7a91ade; OWNER 05:0x "Wallpaper currently not rendering"; WP5 defers wallpaper copy drop until WB merges).
+- WB MERGED 76dfc78: not reproduced headless; journey wallpaper-default + log "wallpaper surface state". Archived. Owner asked what they see + log line.
 - CF session_018eWcZ7HnMnwoTYKRDpXcbw → claude/chore-cf-default-config (base 7a91ade; OWNER 05:0x "clean up the default config, too many comments, hard to read"; new generated file pasted for owner review; rebase vs H4 output keys).
 
 - FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
