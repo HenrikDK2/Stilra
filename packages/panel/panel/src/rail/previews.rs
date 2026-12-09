@@ -23,6 +23,8 @@ use wayland_client::{Proxy, QueueHandle};
 mod events;
 #[path = "previews/input.rs"]
 mod input;
+#[path = "previews/peek.rs"]
+mod peek;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Target {
@@ -42,6 +44,8 @@ pub struct Previews {
     pub(crate) feedback: PointerFeedback<Target>,
     scrolling: ScrollDriver,
     animate: bool,
+    /// Window handle the compositor should peek (hovered or keyboard-selected card).
+    peek: Option<u32>,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
     pub(crate) dismiss_at_monotonic_ns: Option<u64>,
 }
@@ -60,6 +64,7 @@ impl Previews {
             feedback: PointerFeedback::default(),
             scrolling: ScrollDriver::default(),
             animate: ScrollFeed::session_animates(),
+            peek: None,
             dismiss_at_monotonic_ns: None,
         }
     }
@@ -285,6 +290,8 @@ impl Screen {
         output: &Output,
         queue: &QueueHandle<State>,
     ) {
+        self.sync_peek(panel);
+
         let Some((previews, panel)) = self
             .previews
             .as_mut()

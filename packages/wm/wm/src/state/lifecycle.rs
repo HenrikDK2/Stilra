@@ -66,6 +66,7 @@ impl State {
             initial_float: None,
             anchor_buffer: (false, false),
             stack_root: None,
+            lift: 0,
             parent_id: None,
             modal: false,
             ever_floated: false,

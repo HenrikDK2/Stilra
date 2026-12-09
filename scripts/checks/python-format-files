@@ -234,6 +234,7 @@ scripts/journey/panel_cases.py
 scripts/journey/panel_resources.py
 scripts/journey/panel_sections.py
 scripts/journey/panel_sound.py
+scripts/journey/dock_peek.py
 scripts/journey/dock_previews.py
 scripts/journey/panel_tray.py
 scripts/journey/panel_tray_preferences.py

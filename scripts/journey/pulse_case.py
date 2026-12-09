@@ -260,7 +260,7 @@ def pulse(env, *, microphone=False, dashboard=False, device_list=False):
 
 
 def dashboard_audio(stack, env, cases, *, device_list):
-    if {"panel-dashboard", "panel-dock"}.intersection(cases):
+    if {"panel-dashboard", "panel-dock", "dock-peek"}.intersection(cases):
         return stack.enter_context(
             pulse(
                 env,

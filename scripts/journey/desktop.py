@@ -44,6 +44,7 @@ import notification_duplicate as duplicate_notify
 import notification_expiry
 import notification_wakes
 import notification_tray
+import dock_peek
 import panel_cases
 import polkit_cases
 from profile_case import terminal_profile
@@ -204,6 +205,10 @@ def panel_dashboard(desktop):
 
 def panel_dock(desktop):
     panel_cases.panel_dock(desktop)
+
+
+def dock_peek_case(desktop):
+    dock_peek.dock_peek(desktop)
 
 
 def notifications(desktop):
@@ -396,6 +401,7 @@ CASES = {
     "portal": portal,
     "panel-dashboard": panel_dashboard,
     "panel-dock": panel_dock,
+    "dock-peek": dock_peek_case,
     "notifications": notifications,
     "notification-actions": notification_actions,
     "notification-duplicate": notification_duplicate,

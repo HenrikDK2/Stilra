@@ -9,8 +9,10 @@ mod ghost;
 mod hooks;
 pub(crate) mod indicator;
 mod path;
+mod peek;
 mod preview;
 mod workspace_swipe;
+pub(crate) use peek::LIFT_MAX;
 pub(crate) use preview::Zone;
 pub(crate) use workspace_swipe::PreviewEnd;
 
@@ -77,6 +79,7 @@ pub struct Animations {
     fades: Vec<Fade>,
     pub(crate) indicator: indicator::Indicator,
     preview: preview::Preview,
+    pub(crate) peek: peek::Peek,
     /// Workspace shown at the last arrangement.
     workspace: usize,
     pub(crate) swipe: workspace_swipe::Preview,
@@ -113,6 +116,7 @@ impl Animations {
             || !self.ghosts.is_empty()
             || !self.fades.is_empty()
             || self.preview.active()
+            || self.peek.active()
             || self.overview.animating()
     }
 
@@ -130,6 +134,7 @@ impl Animations {
         !self.tracks.is_empty()
             || !self.ghosts.is_empty()
             || self.preview.shown.is_some()
+            || self.peek.shown()
             || self.swipe.active()
             || self.overview.visible()
     }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <protocol name="wm_panel">
-  <interface name="wm_panel_v1" version="12">
+  <interface name="wm_panel_v1" version="13">
     <description summary="workspace previews and drawer shortcuts">
       Workspace numbers are 1 through 10, matching ext_workspace_handle_v1 names.
       Binding sends all workspaces. Later batches replace only changed workspaces.
@@ -234,6 +234,18 @@
       <arg name="max_width" type="uint"/>
       <arg name="max_height" type="uint"/>
       <arg name="session" type="new_id" interface="wm_share_session_v1"/>
+    </request>
+    <request name="peek" since="13">
+      <description summary="show one window above the windows covering it">
+        The toplevel is the protocol object ID of a foreign toplevel handle on
+        this connection, or 0 to end the peek. The compositor fades the
+        windows above it that overlap it and draws it in place on top; real
+        stacking, focus and geometry stay unchanged. Windows that are
+        fullscreen, minimized or on another workspace are not peeked. Only the
+        compositor-launched panel may peek; the peek ends with the request, the
+        panel's disconnect or the peeked window going away.
+      </description>
+      <arg name="toplevel" type="uint"/>
     </request>
     <event name="launch_app_image_started" since="11">
       <description summary="an AppImage launch requested activation">

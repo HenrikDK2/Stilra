@@ -75,7 +75,7 @@ def run(
 
         chromium = output_size and cases == ["dmabuf-rgba"]
 
-        if "windows" in cases:
+        if {"windows", "dock-peek"}.intersection(cases):
             del env["WM_TEST_ANIMATIONS"]
             env["XKB_DEFAULT_LAYOUT"] = "dk"
 

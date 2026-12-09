@@ -140,7 +140,13 @@ fn visible(
                 s.stack_root.is_some()
             };
 
-            if !above || !s.mapped || s.rect.is_none() || occluders.hidden.contains(&s.id) {
+            // Animated and peek-faded windows blend; they never cover (see `covers`).
+            if !above
+                || !s.mapped
+                || s.rect.is_none()
+                || s.visual.is_some()
+                || occluders.hidden.contains(&s.id)
+            {
                 continue;
             }
 

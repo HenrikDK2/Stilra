@@ -60,6 +60,8 @@ pub struct Screen {
     pub scroll_total: f64,
     pub tip: Option<crate::app_tip::Tip>,
     pub previews: Option<crate::previews::Previews>,
+    /// Toplevel handle the compositor was last asked to peek (0 = none).
+    pub(crate) peek_sent: u32,
     pub drawer_pointer: PointerFeedback<crate::drawer::Hit>,
     pub card_pointer: PointerFeedback<crate::drawer::CardHit>,
     pub drawer_focus: Focus,
@@ -130,6 +132,7 @@ impl Default for Screen {
             scroll_total: 0.,
             tip: None,
             previews: None,
+            peek_sent: 0,
             drawer_pointer: Default::default(),
             card_pointer: Default::default(),
             drawer_focus: Focus::default(),

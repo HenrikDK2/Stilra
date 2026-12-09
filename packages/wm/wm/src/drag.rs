@@ -81,6 +81,9 @@ impl State {
 
             self.surfaces[i].stack_root = self.model.floating(s.id).then_some(s.id);
         }
+
+        // Stacking changed: a peek whose window left the screen or rose ends.
+        self.peek_validate();
     }
 
     pub fn set_floating(&mut self, id: u32, on: bool, center: Option<(i32, i32)>) {

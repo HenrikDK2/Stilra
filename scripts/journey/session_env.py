@@ -14,7 +14,7 @@ import case_env
 from private_bus import private_bus
 
 
-PANEL_CASES = {"panel-dashboard", "panel-dock"}
+PANEL_CASES = {"panel-dashboard", "panel-dock", "dock-peek"}
 
 # Notification settings per case. The older cases hold popups open with timeout 0.
 _STICKY = " sticky = always\n client-timeout = honor-exact\n"
@@ -39,6 +39,7 @@ EXACT_WALLPAPER_CASES = {
     "osd-power",
     "panel-dashboard",
     "panel-dock",
+    "dock-peek",
     "notification-actions",
     "notification-expiry",
     "notification-timer",

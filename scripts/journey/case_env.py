@@ -7,6 +7,11 @@ def apply(env, cases, panel_cases, environ):
     """Add the per-case variables for `cases` to `env`."""
     if panel_cases.intersection(cases):
         env["WM_TEST_TIME_SCALE"] = environ.get("WM_TEST_TIME_SCALE", "8")
+
+        if "dock-peek" in cases:
+            # Real fade durations: the case samples the frames between rest and peeked.
+            env["WM_TEST_TIME_SCALE"] = "1"
+
         env["WM_PANEL_MEASURE"] = "1"
 
     if "windows" in cases:

@@ -29,6 +29,7 @@ mod icons;
 pub(crate) mod capture;
 mod color;
 mod launch;
+mod peek;
 
 #[derive(Default)]
 struct Sketch {
@@ -295,6 +296,9 @@ impl Dispatch<WmPanelV1, ()> for State {
                     init,
                 );
             }
+            wm_panel_v1::Request::Peek { toplevel } => {
+                state.panel_peek(client, display, toplevel);
+            }
             wm_panel_v1::Request::SetMode {
                 workspace: n,
                 mode: WEnum::Value(mode),
@@ -331,6 +335,7 @@ impl Dispatch<WmPanelV1, ()> for State {
 
     fn destroyed(state: &mut State, _: wayland_server::backend::ClientId, obj: &WmPanelV1, _: &()) {
         state.panel.clients.retain(|client| client != obj);
+        state.peek_window(None);
 
         if state.panel.clients.is_empty() {
             state.panel.sketches = Default::default();

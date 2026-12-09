@@ -28,6 +28,7 @@ impl<'a> Scene<'a> {
             .filter(move |s| {
                 s.stack == if split && layer > 1 { layer - 1 } else { layer }
                     && s.stack_root.is_none()
+                    && s.lift == 0
             });
         let floats = self
             .model
@@ -36,10 +37,14 @@ impl<'a> Scene<'a> {
             .flat_map(move |id| {
                 self.surfaces
                     .iter()
-                    .filter(move |s| s.stack_root == Some(id))
+                    .filter(move |s| s.stack_root == Some(id) && s.lift == 0)
             });
+        // Peeked windows (dock previews) draw above every window, lowest rank first.
+        let lifted = (1..=crate::animation::LIFT_MAX)
+            .take_while(move |_| layer == i8::from(split))
+            .flat_map(move |rank| self.surfaces.iter().filter(move |s| s.lift == rank));
 
-        windows.chain(floats)
+        windows.chain(floats).chain(lifted)
     }
 
     pub fn ordered(self) -> impl Iterator<Item = &'a Surface> {

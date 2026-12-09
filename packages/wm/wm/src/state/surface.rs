@@ -55,6 +55,8 @@ pub struct Surface {
     pub initial_float: Option<bool>,
     pub anchor_buffer: (bool, bool),
     pub stack_root: Option<u32>,
+    /// Dock-preview peek draw rank above all windows (1 = lowest lifted); 0 keeps the order.
+    pub lift: u8,
     pub parent_id: Option<u32>,
     /// An `xdg_dialog_v1` marked this toplevel modal for its parent.
     pub modal: bool,

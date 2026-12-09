@@ -3,6 +3,7 @@
 use super::{Desktop, Detail, Screen, Step, Target};
 use stilra_ui::interact::PointerHit;
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent, monotonic_ns};
+use wayland_client::Proxy;
 
 impl crate::State {
     /// Steps every preview scroll animation to `now`; the monotonic time the next frame is due,
@@ -93,6 +94,7 @@ impl Screen {
         }
 
         changed |= previews.feedback.track(previews.target(), now);
+        previews.follow_peek();
 
         if changed {
             self.dirty_previews();
@@ -119,6 +121,10 @@ impl Screen {
                     KEY_UP => Step::Up,
                     _ => Step::Down,
                 });
+                previews.peek = previews
+                    .selected
+                    .and_then(|index| previews.window_at(index))
+                    .map(|handle| handle.id().protocol_id());
                 self.dirty_previews();
             }
             KEY_ENTER => {

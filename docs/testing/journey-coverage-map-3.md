@@ -19,6 +19,7 @@
 | `panel/dock-drag` | panel-dock |
 | An AppImage pin without a declared window class gains its running mark, activates independently of a same-named sibling and retains artwork through close, panel restart and relaunch | panel-dashboard |
 | `panel/dock-previews` | panel-dashboard |
+| Dock preview peek: hovering a card fades the windows covering its window and shows it in place, cross-fades between cards, restores the exact frame on leave and hands over to the raise on click without a stacking or opacity jump | dock-peek |
 | Dock preview activation, close buttons and compact scrollbar show cursor and visible pointer feedback. A canceled close leaves the window open. | panel-dashboard |
 | `panel/dock-survives-restart` | panel-dashboard |
 | Do Not Disturb survives a panel restart and preserves unrelated config. | panel-dashboard |
