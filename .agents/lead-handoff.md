@@ -42,7 +42,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - MI merged 2cab69d (bench-idle, loader=direct/enumerated log), archived. No RSS fix: ICD cause needs owner wm log `loader=`; dmabuf_copier.rs:64 opens a 2nd VkInstance+Device (share renderer device); headless idle 0% CPU → owner 1% is KMS/HW-only.
 - PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
 - PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk: scope cut to disk session segments only (owner: split large tasks).
-- PF9 session_018eWcZATMQd4WxFAz5RWLG8 → claude/perf-pf9-profiler-dispatch-motion: scope cut to per-dispatch CPU/no-work only.
+- PF9 MERGED (per-dispatch CPU + no-work; wm loop only), archived; gates pending. FK final gates ok.
 - PF10 session_018eWcZ6zoex2HcEyfcPAsGP → claude/perf-pf10-motion-counters. PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback. PF12 session_018eWcZ6cRFXiPJsLySoxEs8 → claude/perf-pf12-component-heap. PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost (≤0.05% + on/off table).
 - Queued after PF8 (profile.rs key paths): `stilra profile trim`; env-off key journey + stilra-notify start/saved.
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan: cc576d8 reviewed ok (4 pixel readers fixed); merging origin/main to replace hotfix bd45a42. Then queue separate worker: drop sw canvas/blur backdrops on Vulkan + RSS before/after.
