@@ -39,6 +39,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
+- H4 session_018eWcZ9tqJitfSUR5BNL55D → claude/fix-h4-hdr-native-gamut (base 42bb837; HDR native gamut, white match, cursor, metadata knob; owner A/B after).
+- WP5 session_018eWcZ9frTp99wdk7JsvJM5 → claude/perf-wp5-profile-uploads (base 42bb837; uploads, SHM ingest, blur cache, CPU copy drop, callbacks, trace events).
+- O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (base 42bb837; outline after workspace switch).
+
 ## Recently merged (04:xx)
 - F5 604639e (compress dialog suffix dropdown, owner approved), SC1 519de2b. Lead gates at 519de2b ok: lint, test-crates files/files-ops/stilra-ui/stilra-app/stilra-wlclient/wm, journeys files-compress/files-scroll/files-restart/panel-dock. Archived.
 - X2 828bc8f, PF3/PF4/CI1, WP1-4, SY1, LW1, W1, security batch, C1: merged and archived.
