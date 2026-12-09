@@ -50,6 +50,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:44 MERGED (lint+tests, journeys skipped): LK 38fbd3b, AR f3e5a99 + stage C 59df66f (W1 included), FC2 d5b5ea1, BD 28a5b3b, P3R 4cacb5d, JS2A b461950, DP 813d860, UD 369e52b (no udev), NT2 269fb5e, BC plan f5c1037. Open: MG 3e992d4 (lead.md conflict, 'MG rebased'), OC2, TR (vk staging assert; retest after P3R), JS2B/JS3/H6, DL + commit_fast.rs:53 vclock panic -> P3R next round. Full journey run on main in background (.target/lead/final-journey.log). OWNER: warm setup script + 8 vCPU; env tools denied by settings, re-allow edit denied by classifier -> owner pastes script in env settings.
 - 23:46 SV session_018eWcZAcwNTHSYqFBF9Go7C (read-only): verifies owner-pasted warm setup script from fresh container -> 'SV <verdict>'; also read its context_usage as AR ctx probe (vs 65.5K). If cold, start a 2nd fresh session (first one may build the snapshot).
 - MG MERGED c895ebba (Fix merge docstring line length); gate ok
+- 23:52 MG merged c895ebb (scratch-worktree gate + batch). Sent: UD 'P3R landed' -> 'UD wiring <sha>' (needs reviewer); P3R round 2 (DL, commit_fast.rs:53 vclock panic, 4b/F10) -> 'P3R2 <item> <sha>'; JS: JS2B, JS3, H6.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
