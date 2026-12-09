@@ -1,4 +1,5 @@
 mod audit;
+mod banner;
 mod callbacks;
 mod capture;
 pub(crate) use capture::CAPTURE;
@@ -54,6 +55,7 @@ pub struct Renderer {
     imports: dmabuf::Imports,
     native: hdr::NativeImages,
     cursor: cursor::Sprite,
+    banner: banner::Texture,
     color: color::Textures,
     /// Start of the measured frame in flight, for its GPU-inclusive compose time.
     measured_ns: Option<u64>,
@@ -88,6 +90,7 @@ impl Renderer {
             imports: dmabuf::Imports::default(),
             native: hdr::NativeImages::default(),
             cursor: cursor::Sprite::default(),
+            banner: banner::Texture::default(),
             color: color::Textures::default(),
             measured_ns: None,
             profile_fence: None,

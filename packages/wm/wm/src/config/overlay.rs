@@ -6,9 +6,26 @@ pub struct Banner {
     pub rect: Rect,
     pixels: Vec<[u8; 4]>,
     opaque: bool,
+    generation: u64,
 }
 
+static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
 impl Banner {
+    /// Unique per built banner; a GPU copy of the pixels is current while it matches.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn is_opaque(&self) -> bool {
+        self.opaque
+    }
+
+    /// Premultiplied ARGB texels, rows tightly packed (`rect.w` x `rect.h`).
+    pub fn bytes(&self) -> &[u8] {
+        self.pixels.as_flattened()
+    }
+
     pub fn new(w: i32, h: i32, errors: &[String], theme: &Theme) -> Self {
         Self::build(w, h, errors, None, theme)
     }
@@ -117,6 +134,7 @@ impl Banner {
             rect,
             pixels: rasterize(rows, rect, scale, background),
             opaque: background[3] == 255,
+            generation: GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         }
     }
 

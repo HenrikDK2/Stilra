@@ -52,7 +52,6 @@ pub(super) fn software(state: &State) -> bool {
     state.mixed_hdr()
         || (state.capture.reads_frame()
             && (state.veil_active() || !state.capture.exclude.layout.restored.is_empty()))
-        || state.banner.is_some()
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
@@ -167,6 +166,8 @@ fn paint_rects(
                 }
             }
         }
+
+        super::banner::draw(state, frame, damage)?;
 
         if let Some(flash) = state
             .bell_flash_rect()

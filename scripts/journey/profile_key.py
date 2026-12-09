@@ -6,7 +6,10 @@ STILRA_PROFILE in the desktop environment: run the case alone (off) and with pro
 
 from contextlib import closing
 import json
+import os
 from pathlib import Path
+
+import captures
 import time
 import zipfile
 
@@ -50,6 +53,11 @@ def no_banner(archive):
         and event.get("args", {}).get("arg1", 0) & BANNER_GATE
     ]
     assert not gated, f"profiling showed a banner: {gated[:3]}"
+
+    # Banners are GPU overlays: no frame of a Vulkan session is CPU-composed and scaled.
+    if os.environ.get(captures.RENDERER) != "software":
+        scaled = [e for e in events if e.get("name") == "scale" and e.get("ph") == "X"]
+        assert not scaled, f"CPU scale stage on a Vulkan session: {scaled[:3]}"
 
 
 def verify(desktop):

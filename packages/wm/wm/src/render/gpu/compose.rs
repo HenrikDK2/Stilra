@@ -131,8 +131,6 @@ impl Renderer {
     ) -> Result<(OwnedFd, usize)> {
         state.prepare_overview();
 
-        self.materialize_for_readers(state);
-
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
 
@@ -159,9 +157,11 @@ impl Renderer {
                 || ghost::ghost_shown(state, id)
                 || hdr::native_shown(state, id)
                 || (id == cursor::TEXTURE && state.cursor.pass.is_some())
+                || (id == super::banner::TEXTURE && super::banner::Texture::shown(state).is_some())
         });
 
         self.cursor.upload(state, &mut uploads)?;
+        self.banner.upload(state, &mut uploads)?;
         self.color.upload(state, &mut uploads)?;
         self.overview.upload(state, &mut uploads)?;
         self.damage.retain(|id, _| mapped(*id));

@@ -31,7 +31,6 @@ pub(crate) mod gate {
     pub const DMABUF: u32 = 1 << 13;
     pub const NATIVE_SCALED: u32 = 1 << 14;
     pub const EFFECTS: u32 = 1 << 15;
-    pub const BANNER: u32 = 1 << 16;
     pub const CAPTURE_BLOCKS: u32 = 1 << 17;
     pub const TEXTURE: u32 = 1 << 18;
     pub const DIFF: u32 = 1 << 19;
@@ -108,7 +107,6 @@ impl State {
             (surface.diff_score > 0, gate::DIFF),
             // Rounded-corner detection reads alpha pixels of windows and popups.
             (surface.alpha && surface.has_pixel_corners(), gate::CORNERS),
-            (self.banner.is_some(), gate::BANNER),
             (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
             (!gpu.takes_commits(surface), gate::TEXTURE),
         ];
