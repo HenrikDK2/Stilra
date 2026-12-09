@@ -166,6 +166,8 @@ impl Options {
         self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
         self.overrides.unknown_light_levels =
             config.color.metadata == wm_core::config::HdrMetadata::None;
+        self.overrides.content_light_levels =
+            config.color.metadata == wm_core::config::HdrMetadata::Content;
     }
 
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {

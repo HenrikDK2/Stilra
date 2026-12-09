@@ -44,13 +44,13 @@ in {
           scale = optional (types.either types.number types.str) "Default output scale.";
           vrr = optional (enum [ "off" "on" "auto" ]) "Variable refresh rate policy.";
           reference-white = optional (types.either (types.ints.between 80 1000) (enum [ "auto" "@default" ]))
-            "SDR reference white in nits; auto resolves remembered state, EDID, then 300 nits.";
+            "SDR reference white in nits; auto resolves remembered state, the EDID frame average clamped to 200-500 nits, then 200 nits.";
           peak = optional (types.either types.number types.str) "HDR peak luminance in nits; unset uses the EDID, else 1000.";
           min = optional (types.either types.number types.str) "HDR minimum luminance in nits; unset uses the EDID, else 0.005.";
           sdr-gamut = optional (enum [ "native" "srgb" ])
-            "Gamut of SDR content on an HDR output: the panel's EDID primaries or colorimetric sRGB.";
-          hdr-metadata = optional (enum [ "content" "none" ])
-            "HDR InfoFrame light levels: content sends MaxCLL and MaxFALL, none sends 0.";
+            "Gamut of SDR content on an HDR output: colorimetric sRGB (default) or the panel's EDID primaries.";
+          hdr-metadata = optional (enum [ "average" "content" "none" ])
+            "HDR InfoFrame: average (default) sends EDID primaries and the EDID frame average as every level, content sends peak and SDR white, none sends 0.";
           vividness = optional (types.either (types.ints.between 0 100) (types.strMatching "[0-9]+%"))
             "Colorimetric sRGB saturation boost as a percentage.";
           icc = optional (types.either types.path types.str) "ICC v2/v4 profile for the output.";

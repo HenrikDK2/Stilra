@@ -8,26 +8,42 @@ pub use night::{Moment, NightLight, Phase, TimeOfYear};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SdrGamut {
     /// The panel's own EDID primaries and white, as its SDR mode shows them.
-    #[default]
     Native,
-    /// Colorimetric sRGB in BT.2020.
+    /// Colorimetric sRGB in BT.2020, decoded with gamma 2.2 (as KWin).
+    #[default]
     Srgb,
 }
 
 /// Static metadata the HDR InfoFrame carries (`hdr-metadata`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HdrMetadata {
-    /// MaxCLL is the output peak and MaxFALL the SDR white.
+    /// EDID primaries; mastering maximum, MaxCLL and MaxFALL are the EDID maximum
+    /// frame-average luminance (the SDR white without one), as KWin.
     #[default]
+    Average,
+    /// MaxCLL is the output peak and MaxFALL the SDR white.
     Content,
     /// MaxCLL and MaxFALL zero: unknown.
     None,
 }
 
+impl HdrMetadata {
+    /// The mode `hdr-metadata` names.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "average" => Some(Self::Average),
+            "content" => Some(Self::Content),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
+
 /// Tuning applied by the output color pipeline on HDR outputs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorTuning {
-    /// SDR white in nits (`reference-white`); `None` is `auto`: the EDID value, else 300.
+    /// SDR white in nits (`reference-white`); `None` is `auto`: the EDID frame average
+    /// clamped to 200-500 nits, else 200.
     pub reference_white: Option<u16>,
     /// SDR gamut stretch toward the output gamut, 0 to 100 percent.
     pub vividness: u8,

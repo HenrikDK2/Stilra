@@ -1,11 +1,8 @@
-//! SDR white from the monitor's own brightness setting (DDC/CI).
+//! The monitor's own brightness setting (DDC/CI), as a status note and for brightness requests.
 //!
 //! The read starts when the connector is planned and answers whenever the monitor does
-//! (`stilra_sys::ddc::request` returns `Pending` first). When it arrives and neither the
-//! config nor a stored state chose a white, the white eases to the modelled value over
-//! 300 ms and the value is stored once, with a note saying where it came from; later
-//! sessions read the state and never wait for the monitor. No reply: the next tier stays,
-//! logged once.
+//! (`stilra_sys::ddc::request` returns `Pending` first). Its value is never an SDR white
+//! source (KWin does not use DDC in HDR): the white is config, state, EDID, else 200.
 use crate::{backend::kms::plan::hdr::HdrPlan, state::State, trace::Event};
 use std::path::PathBuf;
 use stilra_display::{MonitorId, Range};
@@ -41,18 +38,14 @@ pub(crate) struct DdcWhite {
     pub(super) signal: Option<u16>,
 }
 
-/// Plan time: the white the InfoFrame carries is the stored one, else the DDC one when its
-/// reply is already in. Starts the read.
+/// Plan time: the white the InfoFrame carries is the stored one. Starts the DDC read, whose
+/// value is only a note (no white source: a monitor-side change must not move the white).
 pub(crate) fn plan_white(hdr: &mut HdrPlan, connector: &str) {
     let id = MonitorId::new(Some(&hdr.identity), connector);
     let state = super::super::ctl::persist::load(&id).white.map(f64::from);
 
-    let ddc = match stilra_sys::ddc::request(connector) {
-        Reading::Done(Ok(b)) => Some(hdr.range.white(b.value, b.max)),
-        _ => None,
-    };
-
-    hdr.known_white(state, ddc);
+    let _ = stilra_sys::ddc::request(connector);
+    hdr.known_white(state);
 }
 
 /// True the first time per process that `connector` is reported unavailable.
@@ -157,11 +150,11 @@ impl State {
             let connector = watch.connector.clone();
 
             self.color_control.ddc.watch = None;
-            self.apply_ddc(connector, result, now);
+            self.apply_ddc(connector, result);
         }
     }
 
-    fn apply_ddc(&mut self, connector: String, result: Result<Brightness, String>, now: u64) {
+    fn apply_ddc(&mut self, connector: String, result: Result<Brightness, String>) {
         let Some(base) = self.color_control.base_mut() else {
             return;
         };
@@ -193,39 +186,12 @@ impl State {
             reading.max,
             range.describe()
         );
-        let first = base.white.is_none()
-            && base.monitor.state.white.is_none()
-            && base.monitor.ddc_white.is_none();
-        let before = f64::from(base.resolved_white().0);
-        let id = base.monitor.id.clone();
-
         base.monitor.ddc_white = Some(target);
         base.monitor.ddc_note = Some(note.clone());
-        stilra_log::info!("hdr", "SDR white from the monitor: {note}");
-
-        if !first {
-            return;
-        }
-
-        if let Some(id) = id {
-            let white = target.round().clamp(1., f64::from(u16::MAX)) as u16;
-            let source = format!("white {white} from {note}");
-
-            if let Err(error) = super::super::ctl::persist::update(&id, |state| {
-                state.white = Some(white);
-                state.notes.push(source);
-            }) {
-                stilra_log::warn!("monitor", "cannot store the DDC white: {error}");
-            }
-        }
-
-        self.color_control.ddc.ease = Some(Ease {
-            from: before,
-            to: target,
-            start_ns: now,
-            shown: None,
-            brightness: None,
-        });
+        stilra_log::info!(
+            "hdr",
+            "monitor brightness (note only, no white source): {note}"
+        );
     }
 
     fn step_white_ease(&mut self, now: u64) {

@@ -122,31 +122,37 @@ fn infoframe_and_renderer_share_peak_and_min_defaults() {
     assert_eq!((hdr.peak, hdr.min), (Some(1000.), Some(0.005)));
     assert_eq!(
         (word(&hdr.metadata, 22), word(&hdr.metadata, 24)),
-        (1000, 50)
+        (200, 50),
+        "average without an EDID value: the effective white"
     );
-    assert_eq!(word(&hdr.metadata, 26), 1000, "MaxCLL");
+    assert_eq!(word(&hdr.metadata, 26), 200, "MaxCLL");
 }
 
 #[test]
-fn known_white_beats_the_edid_estimate_in_max_fall() {
+fn remembered_white_beats_the_edid_estimate_in_max_fall() {
+    let content = Overrides {
+        content_light_levels: true,
+        ..Overrides::default()
+    };
+
     let mut plan = ConnectorPlan::new(
         Request::Auto,
         Some(&mut caps(Some(5))),
         &props(),
         &FORMATS,
-        &Overrides::default(),
+        &content,
         50,
     );
     let hdr = plan.hdr.as_mut().unwrap();
 
-    hdr.known_white(None, Some(176.));
-    assert_eq!((hdr.white, hdr.white_source.as_str()), (176, "ddc"));
-    assert_eq!(word(&hdr.metadata, 28), 88, "MaxFALL = 176 x 50 %");
+    hdr.known_white(Some(176.));
+    assert_eq!((hdr.white, hdr.white_source.as_str()), (176, "state"));
+    assert_eq!(word(&hdr.metadata, 28), 88, "content MaxFALL = 176 x 50 %");
 
-    hdr.known_white(Some(200.), Some(176.));
+    hdr.known_white(Some(200.));
     assert_eq!(
         (hdr.white, hdr.white_source.as_str()),
-        (176, "ddc"),
+        (176, "state"),
         "applies once"
     );
 
@@ -165,7 +171,7 @@ fn known_white_beats_the_edid_estimate_in_max_fall() {
     );
     let hdr = plan.hdr.as_mut().unwrap();
 
-    hdr.known_white(Some(200.), Some(176.));
+    hdr.known_white(Some(200.));
     assert_eq!((hdr.white, hdr.white_source.as_str()), (250, "config"));
 }
 
@@ -182,11 +188,28 @@ fn max_fall_is_white_times_brightness() {
     let hdr = plan.hdr.as_ref().unwrap();
 
     assert_eq!(hdr.white, 283);
-    assert_eq!(word(&hdr.metadata, 28), 141, "planned blob");
+    assert_eq!(word(&hdr.metadata, 28), 283, "average is static");
+
+    let content = Overrides {
+        content_light_levels: true,
+        ..Overrides::default()
+    };
+
+    let plan = ConnectorPlan::new(
+        Request::Auto,
+        Some(&mut caps(Some(5))),
+        &props(),
+        &FORMATS,
+        &content,
+        50,
+    );
+    let hdr = plan.hdr.as_ref().unwrap();
+
+    assert_eq!(word(&hdr.metadata, 28), 141, "content planned blob");
     assert_eq!(
         word(&hdr.metadata_with_white(300).unwrap(), 28),
         150,
-        "recommit"
+        "content recommit"
     );
 
     let unknown = Overrides {

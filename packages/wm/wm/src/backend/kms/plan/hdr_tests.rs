@@ -12,6 +12,7 @@ use stilra_sys::drm::{self, Properties, Property};
 const BT2020_RGB: u64 = 9;
 
 mod edid_builder;
+mod kwin;
 mod monitors;
 mod signalling;
 mod variants;
@@ -161,12 +162,16 @@ fn light_levels(metadata: &[u8; 32]) -> (u16, u16, u16) {
 }
 
 #[test]
-fn metadata_carries_peak_as_max_cll_and_white_as_max_fall() {
+fn metadata_carries_the_edid_average_as_every_level() {
     // EDID luminance codes 0x60 / 0x50 are 400 and about 283 nits.
     let plan = plan(Request::Auto, Some(&mut caps(Some(5))), &props(), &FORMATS);
     let hdr = plan.hdr.as_ref().unwrap();
 
-    assert_eq!(light_levels(&hdr.metadata), (400, 400, 283));
+    assert_eq!(
+        light_levels(&hdr.metadata),
+        (283, 283, 283),
+        "average, not the peak"
+    );
     assert_eq!((hdr.white, hdr.white_source.as_str()), (283, "edid"));
     assert!(
         plan.describe().contains("reference_white=283 (edid)"),
@@ -190,7 +195,11 @@ fn metadata_carries_peak_as_max_cll_and_white_as_max_fall() {
     );
     let hdr = plan.hdr.as_ref().unwrap();
 
-    assert_eq!(light_levels(&hdr.metadata), (400, 400, 250));
+    assert_eq!(
+        light_levels(&hdr.metadata),
+        (283, 283, 283),
+        "the config white leaves the average alone"
+    );
     assert_eq!(hdr.white_source.as_str(), "config");
 }
 
@@ -321,7 +330,7 @@ fn snapshot_report_has_every_field() {
         "framebuffer-format: XR30",
         "white: ",
         "gamut: ",
-        "metadata-mode: Content",
+        "metadata-mode: Average",
         "decision: HDR",
         "fallback-reason: -",
         "ddc: -",

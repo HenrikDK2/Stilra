@@ -2,9 +2,10 @@
 
 Monitors lock their own brightness in HDR mode, so the panel slider and keys (both send
 `set_brightness`) move SDR white: `white = sdr_max x percent / 100`. The headless fixture is a
-Samsung G9 EDID (table range 60..350) answering DDC 40 %, so the monitor's own setting is
-176 nits = 50 %. A drag eases the white (PQ codes of a white window rise monotonically, nothing
-jumps), the MaxFALL signal is raised once after the drag settles and never during it, the
+Samsung G9 EDID (table range 60..350) answering DDC 40 %, which is only a note: the white
+starts at the EDID value, 400 nits. A drag eases the white (PQ codes of a white window
+move monotonically, nothing jumps), the MaxFALL signal is raised once after the drag settles
+and never during it, the
 value is stored per monitor once, survives a reload, and the preferred image description
 follows. In SDR mode the request keeps its old meaning and stores nothing.
 """
@@ -16,7 +17,7 @@ from pathlib import Path
 
 from apps import application
 from hdr_content import preferred_lines
-from hdr_ddc import EASED, ID, g9_edid, log, whites
+from hdr_ddc import ID, g9_edid, log, whites
 from hdr_parity import fixture, flow_client, hdr_config
 from hdr_sdr_match import pq_code
 from visuals import config_edit, deadline
@@ -61,7 +62,7 @@ def code(desktop):
     )
 
 
-def drag(desktop, client, steps, want):
+def drag(desktop, client, steps, want, monotonic=True):
     """Slider steps 50 ms apart: no signal while it moves, one after, codes monotonic."""
     before = signals(desktop)
     first = code(desktop)
@@ -80,7 +81,7 @@ def drag(desktop, client, steps, want):
     down = steps[-1] < steps[0]
     sign = -1 if down else 1
     # The blue-noise dither moves a code by one.
-    assert all(sign * (b - a) >= -1 for a, b in zip(samples, samples[1:])), samples
+    assert not monotonic or all(sign * (b - a) >= -1 for a, b in zip(samples, samples[1:])), samples
     assert signals(desktop) == before + 1, "MaxFALL must be signalled exactly once"
     assert re.search(rf"{SIGNAL} {want}\b", log(desktop)), (want, log(desktop)[-400:])
     settled = code(desktop)
@@ -110,9 +111,8 @@ def hdr_brightness(desktop):
 
         try:
             with config_edit(desktop, allowed(True)):
-                with deadline("the DDC ease never ended", 15):
-                    while not EASED.search(log(desktop)):
-                        time.sleep(0.1)
+                time.sleep(1.0)
+                assert whites(desktop) == (400, "edid"), "DDC is no white source"
 
                 with (
                     application(desktop, swatch),
@@ -120,9 +120,10 @@ def hdr_brightness(desktop):
                     application(desktop, preferred, **piped) as client,
                 ):
                     say(panel, "s")
-                    assert whites(desktop)[0] == 176
-                    assert preferred_lines(client)[2] == 176
+                    assert whites(desktop)[0] == 400
+                    assert preferred_lines(client)[2] == 400
 
+                    drag(desktop, panel, [60, 50], 175, monotonic=False)
                     up = drag(desktop, panel, [60, 70, 80, 90], 315)
                     assert len(set(up)) > 2, f"no eased samples: {up}"
                     body = state.read_text()

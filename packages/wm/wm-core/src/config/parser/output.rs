@@ -126,10 +126,9 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
     }
 
     if key.text == "hdr-metadata" {
-        match value.text {
-            "content" => config.color.metadata = HdrMetadata::Content,
-            "none" => config.color.metadata = HdrMetadata::None,
-            _ => errors.push(value.error("Invalid HDR metadata.", "content or none")),
+        match HdrMetadata::parse(value.text) {
+            Some(mode) => config.color.metadata = mode,
+            None => errors.push(value.error("Invalid HDR metadata.", "average, content or none")),
         }
 
         return;

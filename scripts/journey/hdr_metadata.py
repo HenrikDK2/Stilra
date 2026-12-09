@@ -68,7 +68,7 @@ def hdr_metadata(desktop):
                 verbose = hdr("status", "--verbose").stdout
                 assert f"infoframe runtime={mode}" in verbose, verbose
                 report = hdr("report").stdout
-                shown = "Content" if mode == "content" else f"(runtime: {mode})"
+                shown = "Average" if mode == "content" else f"(runtime: {mode})"
                 assert shown in report, report
 
             assert digest() == before, "a runtime metadata variant rewrote the config"

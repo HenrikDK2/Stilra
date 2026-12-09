@@ -28,8 +28,22 @@ const MAX_MIN_NITS: f64 = 6.5535;
 /// Minimum mastering luminance unit: 0.0001 nits.
 const MIN_LUMINANCE_UNITS_PER_NIT: f64 = 10000.;
 
+/// Chromaticity (x, y) of red, green, blue and white.
+pub type Chromaticity = [[f32; 2]; 4];
+
 /// PQ, BT.2020 RGB and D65. Luminances are in nits; zero means unknown.
 pub fn pq_metadata(
+    peak: f64,
+    min: f64,
+    max_cll: u16,
+    max_fall: u16,
+) -> Result<[u8; HDR_OUTPUT_METADATA_SIZE], &'static str> {
+    pq_metadata_with(None, peak, min, max_cll, max_fall)
+}
+
+/// [`pq_metadata`] with the panel's own `primaries`, else BT.2020 and D65.
+pub fn pq_metadata_with(
+    primaries: Option<Chromaticity>,
     peak: f64,
     min: f64,
     max_cll: u16,
@@ -46,15 +60,19 @@ pub fn pq_metadata(
     blob[INFOFRAME_EOTF] = HDMI_EOTF_SMPTE_ST2084;
 
     // The 16-bit infoframe fields after `eotf` and `metadata_type`, in struct order.
+    let [red, green, blue, white] = primaries.map_or(
+        [BT2020_RED, BT2020_GREEN, BT2020_BLUE, D65_WHITE],
+        |points| points.map(|[x, y]| [units(x), units(y)]),
+    );
     let words = [
-        BT2020_RED[0],
-        BT2020_RED[1],
-        BT2020_GREEN[0],
-        BT2020_GREEN[1],
-        BT2020_BLUE[0],
-        BT2020_BLUE[1],
-        D65_WHITE[0],
-        D65_WHITE[1],
+        red[0],
+        red[1],
+        green[0],
+        green[1],
+        blue[0],
+        blue[1],
+        white[0],
+        white[1],
         peak.round() as u16,
         (min * MIN_LUMINANCE_UNITS_PER_NIT).round() as u16,
         max_cll,
@@ -67,6 +85,11 @@ pub fn pq_metadata(
     }
 
     Ok(blob)
+}
+
+/// Chromaticity coordinate in InfoFrame units of 0.00002.
+fn units(value: f32) -> u16 {
+    (f64::from(value) * 50000.).round().clamp(0., 50000.) as u16
 }
 
 #[cfg(test)]

@@ -10,10 +10,22 @@ pub const DEFAULT_MIN_NITS: f64 = 0.005;
 /// Bit of the EDID colorimetry block that announces `BT2020RGB`.
 const BT2020_RGB_BIT: u16 = 1 << 7;
 
+/// Static values of the configured `hdr-metadata`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Levels {
+    /// EDID primaries; mastering maximum, MaxCLL and MaxFALL all the EDID maximum
+    /// frame-average luminance (the effective SDR white without one), as KWin.
+    Average,
+    /// BT.2020; MaxCLL is the panel peak and MaxFALL the effective SDR white.
+    Content,
+    /// BT.2020; MaxCLL and MaxFALL zero.
+    Unknown,
+}
+
 /// Runtime `hdr metadata` variant of the InfoFrame static values.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MetadataMode {
-    /// The plan's own: MaxCLL = panel peak, MaxFALL = SDR white.
+    /// The plan's own: the configured `hdr-metadata` (`average` by default).
     #[default]
     Content,
     /// MaxCLL and MaxFALL zero ("unknown"), as `hdr-metadata = none`.
@@ -50,8 +62,9 @@ pub struct HdrPlan {
     pub(super) colorspace: u64,
     pub(super) bpc: u64,
     pub format: u32,
-    /// `hdr-metadata = none`: MaxCLL and MaxFALL stay 0.
-    unknown_light_levels: bool,
+    levels: Levels,
+    /// Valid EDID primaries and white the `average` InfoFrame carries.
+    chromaticity: Option<drm::Chromaticity>,
     /// Brightness percentage of the SDR white; MaxFALL is white × brightness.
     brightness: u8,
 }
@@ -86,53 +99,49 @@ impl HdrPlan {
         (u32::from(white) * u32::from(brightness) / 100).clamp(1, u32::from(u16::MAX)) as u16
     }
 
-    fn blob(
-        peak: f64,
-        min: f64,
-        white: u16,
-        brightness: u8,
-        unknown: bool,
-    ) -> Result<[u8; 32], String> {
-        let (cll, fall) = if unknown {
-            (0, 0)
-        } else {
-            (peak.round() as u16, Self::max_fall(white, brightness))
-        };
-
-        Ok(drm::pq_metadata(peak, min, cll, fall)?)
-    }
-
-    /// The metadata blob with MaxFALL set from `white`; unknown levels stay zero.
+    /// The metadata blob of the configured levels at SDR white `white`. `average` with an
+    /// EDID value is static: it does not follow the white or the brightness.
     pub fn metadata_with_white(&self, white: u16) -> Result<[u8; 32], String> {
-        Self::blob(
-            self.peak.unwrap_or(DEFAULT_PEAK_NITS),
-            self.min.unwrap_or(DEFAULT_MIN_NITS),
-            white,
-            self.brightness,
-            self.unknown_light_levels,
-        )
+        let peak = self.peak.unwrap_or(DEFAULT_PEAK_NITS);
+        let min = self.min.unwrap_or(DEFAULT_MIN_NITS);
+        let fall = Self::max_fall(white, self.brightness);
+
+        Ok(match self.levels {
+            Levels::Unknown => drm::pq_metadata(peak, min, 0, 0)?,
+            Levels::Content => drm::pq_metadata(peak, min, peak.round() as u16, fall)?,
+            Levels::Average => {
+                let average = self
+                    .frame_average
+                    .filter(|nits| nits.is_finite() && *nits > 0.)
+                    .map_or(fall, |nits| {
+                        nits.round().clamp(1., f64::from(u16::MAX)) as u16
+                    });
+
+                // The mastering maximum may not sit below the minimum.
+                drm::pq_metadata_with(
+                    self.chromaticity,
+                    f64::from(average).max(min),
+                    min,
+                    average,
+                    average,
+                )?
+            }
+        })
     }
 
-    /// Remembered or DDC-derived white beats the EDID estimate (never the config), so the
-    /// InfoFrame MaxFALL and the renderer agree: MaxFALL = white x brightness.
-    pub fn known_white(&mut self, state: Option<f64>, ddc: Option<f64>) {
+    /// A remembered white beats the EDID estimate (never the config), so the renderer
+    /// and the InfoFrame agree. The monitor's own brightness (DDC) is no source.
+    pub fn known_white(&mut self, state: Option<f64>) {
         if !matches!(self.white_source, WhiteSource::Edid | WhiteSource::Default) {
             return;
         }
 
-        let known = [(state, WhiteSource::State), (ddc, WhiteSource::Ddc)]
-            .into_iter()
-            .find_map(|(nits, source)| {
-                nits.filter(|n| n.is_finite() && *n > 0.)
-                    .map(|nits| (nits, source))
-            });
-
-        if let Some((nits, source)) = known {
+        if let Some(nits) = state.filter(|n| n.is_finite() && *n > 0.) {
             let white = nits.round().clamp(1., f64::from(u16::MAX)) as u16;
 
             if let Ok(metadata) = self.metadata_with_white(white) {
                 self.white = white;
-                self.white_source = source;
+                self.white_source = WhiteSource::State;
                 self.metadata = metadata;
             }
         }
@@ -217,8 +226,6 @@ impl HdrPlan {
             return Err("no XR30 primary plane format".into());
         }
 
-        // MaxCLL is the output peak and MaxFALL the SDR white, so the monitor
-        // has no reason to re-tone-map the frame.
         let (white, white_source) = caps.reference_white();
         let white = white.round().clamp(1., f64::from(u16::MAX)) as u16;
         let peak = caps
@@ -235,8 +242,19 @@ impl HdrPlan {
             } else {
                 0.
             });
-        let metadata = Self::blob(peak, min, white, brightness, overrides.unknown_light_levels)?;
-        let plan = Self {
+        let levels = match overrides {
+            Overrides {
+                unknown_light_levels: true,
+                ..
+            } => Levels::Unknown,
+            Overrides {
+                content_light_levels: true,
+                ..
+            } => Levels::Content,
+            _ => Levels::Average,
+        };
+
+        let mut plan = Self {
             frame_average: caps.hdr.frame_average_nits.as_ref().map(|n| n.value),
             primaries: caps.primaries.as_ref().map(|p| p.value),
             identity: stilra_display::EdidIdentity::of(caps),
@@ -245,13 +263,19 @@ impl HdrPlan {
             range: stilra_display::Range::of(caps),
             peak: Some(peak),
             min: Some(min),
-            metadata,
+            metadata: [0; 32],
             colorspace,
             bpc: 10,
             format: drm::XR30,
-            unknown_light_levels: overrides.unknown_light_levels,
+            levels,
+            chromaticity: caps
+                .primaries
+                .as_ref()
+                .and_then(|p| stilra_display::native_gamut(&p.value).ok()),
             brightness,
         };
+
+        plan.metadata = plan.metadata_with_white(white)?;
 
         Ok((plan, warnings))
     }

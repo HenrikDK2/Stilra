@@ -77,3 +77,7 @@ pub(super) fn options(
         native,
     }
 }
+
+#[cfg(test)]
+#[path = "output_kernel_tests.rs"]
+mod tests;

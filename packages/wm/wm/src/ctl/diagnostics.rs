@@ -9,6 +9,14 @@ pub(super) fn diagnostics(color: &OutputColor, committed: Vec<String>) -> Vec<St
     let luminance = &color.description.luminance;
 
     let (cll, fall) = match color.tuning.metadata {
+        HdrMetadata::Average => {
+            let average = color
+                .frame_average
+                .unwrap_or_else(|| f64::from(luminance.reference_white));
+            let nits = format!("{}", average.round());
+
+            (nits.clone(), nits)
+        }
         HdrMetadata::Content => (
             format!("{}", luminance.max.round()),
             format!("{}", luminance.reference_white.round()),

@@ -158,8 +158,10 @@ pub(super) fn report_text(
         facts.metadata = Some(
             if opts.overrides.unknown_light_levels {
                 "None"
-            } else {
+            } else if opts.overrides.content_light_levels {
                 "Content"
+            } else {
+                "Average"
             }
             .to_owned(),
         );

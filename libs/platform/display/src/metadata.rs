@@ -15,8 +15,11 @@ pub struct Overrides {
     pub min_nits: Option<f64>,
     pub reference_white_nits: Option<f64>,
     pub vrr_policy: Option<VrrPolicy>,
-    /// Send MaxCLL and MaxFALL as 0 (unknown) instead of the peak and SDR white.
+    /// Send MaxCLL and MaxFALL as 0 (unknown) instead of the average.
     pub unknown_light_levels: bool,
+    /// `hdr-metadata = content`: MaxCLL is the peak and MaxFALL the SDR white.
+    /// Neither flag set is `average`, the default (as KWin).
+    pub content_light_levels: bool,
 }
 
 impl Capabilities {
@@ -46,7 +49,7 @@ impl Capabilities {
     }
 
     /// SDR white for HDR output: the override, else the EDID desired maximum
-    /// frame-average luminance clamped to 203-400 nits, else 300 nits.
+    /// frame-average luminance clamped to 200-500 nits, else 200 nits.
     pub fn reference_white(&self) -> (f64, WhiteSource) {
         resolve_reference_white(
             self.reference_white_nits.as_ref().map(|nits| nits.value),
@@ -112,11 +115,11 @@ impl Capabilities {
 }
 
 /// SDR white when neither the config nor the EDID gives one.
-pub const DEFAULT_WHITE_NITS: f64 = 300.;
-/// BT.2408 reference white: the floor of the EDID-derived value.
-pub const MIN_AUTO_WHITE_NITS: f64 = 203.;
+pub const DEFAULT_WHITE_NITS: f64 = 200.;
+/// Floor of the EDID-derived value (KWin's default SDR brightness).
+pub const MIN_AUTO_WHITE_NITS: f64 = 200.;
 /// Ceiling of the EDID-derived value.
-pub const MAX_AUTO_WHITE_NITS: f64 = 400.;
+pub const MAX_AUTO_WHITE_NITS: f64 = 500.;
 
 /// Where a resolved SDR white came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,7 +145,7 @@ impl WhiteSource {
     }
 }
 
-/// `configured`, else `frame_average` clamped to 203-400 nits, else 300 nits.
+/// `configured`, else `frame_average` clamped to 200-500 nits, else 200 nits.
 pub fn resolve_reference_white(
     configured: Option<f64>,
     frame_average: Option<f64>,
@@ -154,14 +157,14 @@ pub fn resolve_reference_white(
     })
 }
 
-/// Precedence: config, remembered state, DDC estimate, EDID estimate, default.
+/// Precedence: config, remembered state, EDID estimate, default. The DDC estimate is
+/// no default source: a monitor-side brightness change must not move the white.
 pub fn resolve_white(inputs: &crate::WhiteInputs) -> (f64, WhiteSource) {
     let valid = |nits: &f64| nits.is_finite() && *nits > 0.;
 
     for (nits, source) in [
         (inputs.configured, WhiteSource::Config),
         (inputs.state, WhiteSource::State),
-        (inputs.ddc, WhiteSource::Ddc),
     ] {
         if let Some(nits) = nits.filter(valid) {
             return (nits, source);

@@ -26,7 +26,16 @@ fn variants_commit_the_expected_levels() {
     let hdr = plan.hdr.as_ref().unwrap();
     let at = |mode: MetadataMode, white| levels(&hdr.metadata_variant(mode, white).unwrap());
 
-    assert_eq!(at(Content, 300), (400, 630, 400, 300), "panel peak");
+    assert_eq!(
+        at(Content, 300),
+        (283, 630, 283, 283),
+        "static EDID average"
+    );
+    assert_eq!(
+        at(Content, 80),
+        (283, 630, 283, 283),
+        "does not follow the white"
+    );
     assert_eq!(at(Unknown, 300), (400, 630, 0, 0), "unknown light levels");
     assert_eq!(at(Capped, 300), (300, 630, 300, 300), "white everywhere");
     assert_eq!(at(Capped, 80), (80, 630, 80, 80));
@@ -41,8 +50,8 @@ fn capped_follows_the_brightness_percentage() {
     assert_eq!(levels(&capped), (150, 630, 150, 150));
     assert_eq!(
         levels(&hdr.metadata_variant(Content, 300).unwrap()).3,
-        150,
-        "capped MaxFALL is the content MaxFALL"
+        283,
+        "the average does not follow the brightness; capped does"
     );
 }
 
@@ -65,9 +74,10 @@ fn content_restores_the_planned_blob() {
     let plan = plan_with(100);
     let hdr = plan.hdr.as_ref().unwrap();
 
-    for mode in [Unknown, Capped] {
-        assert_ne!(hdr.metadata_variant(mode, hdr.white).unwrap(), hdr.metadata);
-    }
+    assert_ne!(
+        hdr.metadata_variant(Unknown, hdr.white).unwrap(),
+        hdr.metadata
+    );
 
     assert_eq!(
         hdr.metadata_variant(Content, hdr.white).unwrap(),

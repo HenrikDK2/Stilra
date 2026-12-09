@@ -60,12 +60,17 @@ fn state_round_trips_and_rejects_corruption() {
 }
 
 #[test]
-fn white_precedence_is_config_state_ddc_edid_default() {
+fn white_precedence_is_config_state_edid_default() {
     let all = WhiteInputs {
         configured: Some(100.),
         state: Some(200.),
         ddc: Some(300.),
         frame_average: Some(1000.),
+    };
+
+    let edid = |average| WhiteInputs {
+        frame_average: Some(average),
+        ..WhiteInputs::default()
     };
 
     let cases = [
@@ -84,26 +89,28 @@ fn white_precedence_is_config_state_ddc_edid_default() {
                 state: None,
                 ..all
             },
-            300.,
-            WhiteSource::Ddc,
+            500.,
+            WhiteSource::Edid,
         ),
         (
             WhiteInputs {
-                configured: None,
-                state: None,
-                ddc: None,
-                ..all
+                ddc: Some(300.),
+                ..WhiteInputs::default()
             },
-            400.,
-            WhiteSource::Edid,
+            200.,
+            WhiteSource::Default,
         ),
-        (WhiteInputs::default(), 300., WhiteSource::Default),
+        (edid(150.), 200., WhiteSource::Edid),
+        (edid(283.), 283., WhiteSource::Edid),
+        (edid(500.), 500., WhiteSource::Edid),
+        (edid(1000.), 500., WhiteSource::Edid),
+        (WhiteInputs::default(), 200., WhiteSource::Default),
         (
             WhiteInputs {
                 state: Some(f64::NAN),
                 ..WhiteInputs::default()
             },
-            300.,
+            200.,
             WhiteSource::Default,
         ),
     ];

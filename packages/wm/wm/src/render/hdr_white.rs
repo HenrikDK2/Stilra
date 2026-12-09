@@ -87,14 +87,14 @@ impl Monitor {
         }
     }
 
-    /// State under config: a remembered `srgb` gamut applies unless the config chose a
+    /// State under config: a remembered `native` gamut applies unless the config chose a
     /// gamut other than the default.
     fn tune(&mut self, mut tuning: ColorTuning) -> ColorTuning {
         self.gamut_from_state =
-            self.state.gamut.as_deref() == Some("srgb") && tuning.gamut == SdrGamut::default();
+            self.state.gamut.as_deref() == Some("native") && tuning.gamut == SdrGamut::default();
 
         if self.gamut_from_state {
-            tuning.gamut = SdrGamut::Srgb;
+            tuning.gamut = SdrGamut::Native;
         }
 
         tuning
@@ -129,11 +129,7 @@ impl Settings {
     /// An ICC profile describes the real panel and takes precedence.
     pub(crate) fn native_gamut(&self) -> Result<[[f32; 2]; 4], GamutFallback> {
         if self.tuning.gamut == SdrGamut::Srgb {
-            return Err(if self.monitor.gamut_from_state {
-                "state"
-            } else {
-                "config"
-            });
+            return Err("default");
         }
 
         if self.tuning.icc.is_some() {

@@ -50,11 +50,21 @@ fn sdr(out: &Outcome, reason: &str) {
 }
 
 /// The 32-byte infoframe of PQ static metadata type 1, built from the spec layout.
-fn infoframe(peak: u16, min: u16, cll: u16, fall: u16) -> [u8; 32] {
+fn infoframe(
+    chroma: Option<(e::Primaries, f64)>,
+    peak: u16,
+    min: u16,
+    cll: u16,
+    fall: u16,
+) -> [u8; 32] {
     let mut blob = [0u8; 32];
     blob[4] = 2;
+    let [r, g, b, w] = chroma.map_or(
+        [[35400, 14600], [8500, 39850], [6550, 2300], [15635, 16450]],
+        |(points, steps)| points.map(|[x, y]| [units(x, steps), units(y, steps)]),
+    );
     let words = [
-        35400, 14600, 8500, 39850, 6550, 2300, 15635, 16450, peak, min, cll, fall,
+        r[0], r[1], g[0], g[1], b[0], b[1], w[0], w[1], peak, min, cll, fall,
     ];
 
     for (at, word) in words.iter().enumerate() {
@@ -65,7 +75,11 @@ fn infoframe(peak: u16, min: u16, cll: u16, fall: u16) -> [u8; 32] {
 }
 
 struct Expect<'a> {
-    peak: f64,
+    /// Mastering maximum, MaxCLL and MaxFALL: the EDID frame average, else the white.
+    average: u16,
+    /// EDID primaries the InfoFrame carries; `None` is BT.2020.
+    /// EDID primaries and the steps per unit of their encoding (10-bit base, 12-bit DisplayID).
+    chroma: Option<(e::Primaries, f64)>,
     min: f64,
     white: u16,
     source: &'a str,
@@ -75,10 +89,11 @@ struct Expect<'a> {
 fn hdr(out: &Outcome, want: &Expect) {
     let plan = out.plan.hdr.as_ref().expect(&out.report);
     let expected = infoframe(
-        want.peak.round() as u16,
+        want.chroma,
+        want.average,
         (want.min * 10_000.).round() as u16,
-        want.peak.round() as u16,
-        want.white,
+        want.average,
+        want.average,
     );
 
     assert_eq!(plan.metadata, expected, "{}", out.report);
@@ -109,14 +124,15 @@ fn tv_blocks(colorimetry: u16, eotfs: u8) -> Vec<u8> {
 }
 
 #[test]
-fn hdmi_tv_with_rgb_colorimetry_gets_hdr_and_white_clamped_to_203() {
-    // Frame average code 0x40 is 200 nits: below the 203-nit floor.
+fn hdmi_tv_with_rgb_colorimetry_gets_hdr_and_the_average_infoframe() {
+    // Frame average code 0x40 is 200 nits: the white floor and the whole InfoFrame level.
     let edid = e::edid(SRGB, 2, &[e::cta(&tv_blocks(RGB | YCC, PQ_HLG_SDR))]);
     let peak = e::nits(0x80);
     let want = Expect {
-        peak,
+        average: 200,
+        chroma: Some((SRGB, 1024.)),
         min: e::min_nits(peak, 0x20),
-        white: 203,
+        white: 200,
         source: "edid",
         gamut: "native",
     };
@@ -153,7 +169,8 @@ fn oled_monitor_uses_peak_and_wide_gamut_with_default_black() {
     let blocks = [e::colorimetry(RGB), e::hdr(PQ_AND_SDR, &[0x8a, 0x4b, 0])].concat();
     let edid = e::edid(DCI_P3, 3, &[e::cta(&blocks)]);
     let want = Expect {
-        peak: e::nits(0x8a),
+        average: e::nits(0x4b).round() as u16,
+        chroma: Some((DCI_P3, 1024.)),
         min: 0.005,
         white: e::nits(0x4b).round() as u16,
         source: "edid",
@@ -168,9 +185,10 @@ fn hdr400_lcd_without_luminance_bytes_uses_defaults_not_the_clamp() {
     let blocks = [e::colorimetry(RGB), e::hdr(PQ_AND_SDR, &[])].concat();
     let edid = e::edid(SRGB, 2, &[e::cta(&blocks)]);
     let want = Expect {
-        peak: 1000.,
+        average: 200,
+        chroma: Some((SRGB, 1024.)),
         min: 0.005,
-        white: 300,
+        white: 200,
         source: "default",
         gamut: "native",
     };
@@ -186,9 +204,10 @@ fn displayid_only_luminance_feeds_the_infoframe_and_its_primaries_win() {
     let displayid = e::displayid(DCI_P3, 400., 600., 0.05);
     let edid = e::edid(zero, 3, &[e::cta(&blocks), displayid]);
     let want = Expect {
-        peak: 600.,
+        average: 200,
+        chroma: Some((DCI_P3, 4096.)),
         min: 0.05,
-        white: 300,
+        white: 200,
         source: "default",
         gamut: "native",
     };
@@ -244,9 +263,10 @@ fn primaries_failing_validation_keep_hdr_but_use_srgb() {
         let edid = e::edid(primaries, 2, &[e::cta(&tv_blocks(RGB, PQ_AND_SDR))]);
         let peak = e::nits(0x80);
         let want = Expect {
-            peak,
+            average: 200,
+            chroma: None,
             min: e::min_nits(peak, 0x20),
-            white: 203,
+            white: 200,
             source: "edid",
             gamut: &format!("srgb ({reason})"),
         };
@@ -297,4 +317,9 @@ fn snapshot_accepts_both_max_bpc_spellings_and_blank_lines() {
         assert!(out.plan.hdr.is_some(), "{name}\n{}", out.report);
         assert!(out.report.contains("max bpc=8 (id 12)"), "{}", out.report);
     }
+}
+
+/// An EDID chromaticity quantized to `steps`, in InfoFrame units of 0.00002.
+fn units(value: f64, steps: f64) -> u16 {
+    ((value * steps).round() / steps * 50000.).round() as u16
 }
