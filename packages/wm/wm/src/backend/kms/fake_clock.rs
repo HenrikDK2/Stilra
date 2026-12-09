@@ -43,6 +43,9 @@ pub(crate) struct Clock {
     measure: bool,
     drag_stall: Option<Duration>,
     profile_test: Option<profile_test::Delay>,
+    /// Simulated render time of every full frame (`WM_TEST_GPU_LATENCY_MS`): the fence
+    /// signals this long after submit, so lead, demand and cursor-only frames are exercisable.
+    gpu_latency: Option<Duration>,
 }
 
 impl Options {
@@ -75,6 +78,7 @@ impl Options {
                 .filter(|millis| *millis != 0)
                 .map(Duration::from_millis),
             profile_test: profile_test::Delay::from_env(),
+            gpu_latency: profile_test::gpu_latency_from_env(),
         })
     }
 }
@@ -190,6 +194,13 @@ impl Clock {
         if matches!(self.wake, Some(Wake::Fence)) && !state.gpu_busy() {
             stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
 
+            // The fake loop sees the render fence here, where a KMS loop sees `CAPTURE`.
+            if state.gpu.is_some() {
+                let now = monotonic_ns();
+                stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
+                self.timing.gpu_done(now);
+            }
+
             if state.gpu.is_none() {
                 crate::backend::headless::compose(state, self.measure);
             }
@@ -234,7 +245,7 @@ impl Clock {
             && let Some(at) = self.repaint_deadline(monotonic_ns())
         {
             timer.set_at(self.repaint_timer_at(at))?;
-            super::frame_trace::scheduled(state.seq.wrapping_add(1), at);
+            super::frame_trace::scheduled(state.seq.wrapping_add(1), at, self.timing.lead());
             self.wake = Some(Wake::Repaint(at));
             return Ok(());
         }
@@ -249,6 +260,8 @@ impl Clock {
         flip: bool,
         enabled: bool,
     ) -> io::Result<()> {
+        let mut full_frame = false;
+
         if flip {
             if enabled != self.enabled || self.sequence == 0 {
                 state
@@ -272,13 +285,44 @@ impl Clock {
                 .trace
                 .push(Event::Number("kms-latch", self.sequence.into()));
             self.compose_frame(state, enabled, cursor_only)?;
+            full_frame = !cursor_only;
+
+            if cursor_only {
+                // As on real KMS: a cursor-plane commit has no demand to measure.
+                self.timing.cursor_only();
+            }
         }
 
         self.enabled = enabled;
         timing::submit(state);
 
         if state.gpu_busy() {
+            // The GPU frame's demand completes when its fence is seen in `draw`.
+            self.timing.compose_done(monotonic_ns());
             self.wake = Some(Wake::Fence);
+            return Ok(());
+        }
+
+        if full_frame && state.gpu.is_some() {
+            // The renderer finished inside compose (lavapipe): the fence was already signalled
+            // when first observed, which is now.
+            let now = monotonic_ns();
+            stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
+            self.timing.compose_done(now);
+            self.timing.gpu_done(now);
+        }
+
+        // Only the software fake has no real fence: a GPU renderer signals its own, and
+        // faking a second one here hung the vulkan fake clock.
+        if let Some(latency) = self.gpu_latency
+            && full_frame
+            && state.gpu.is_none()
+        {
+            // Like a real GPU frame: demand is recorded when the render fence signals.
+            let now = monotonic_ns();
+            self.timing.compose_done(now);
+            timer.set_at(now + latency.as_nanos() as u64)?;
+            self.wake = Some(Wake::TestGpu(state.seq));
             return Ok(());
         }
 
@@ -315,6 +359,7 @@ impl Clock {
         match self.wake.take() {
             Some(Wake::Repaint(at)) => {
                 self.timing.wake(at);
+                self.timing.woke(monotonic_ns());
                 super::frame_trace::wake(state.seq.wrapping_add(1), at, || {
                     self.timing.next_vblank(at)
                 });

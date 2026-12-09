@@ -54,7 +54,7 @@ impl Session<'_> {
         if self.deadline.is_none() {
             self.timer.set_at(deadline)?;
             self.deadline = Some(deadline);
-            frame_trace::scheduled(sequence, deadline);
+            frame_trace::scheduled(sequence, deadline, self.timing.lead());
             stilra_trace::profile::instant!("repaint-scheduled", [deadline, 0, 0, 0]);
         }
 

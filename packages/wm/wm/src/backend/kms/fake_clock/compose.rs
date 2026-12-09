@@ -19,6 +19,7 @@ impl Clock {
 
         if cursor_only {
             state.seq = sequence;
+            profile::instant!("frame-cursor-only", [sequence, 0, 0, 0]);
             state.trace_frame(Some(state.outputs[0].id), sequence, true);
         } else {
             self.compose(state)?;

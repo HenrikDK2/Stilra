@@ -13,6 +13,17 @@ use wayland_server::Resource;
 pub(super) fn start_recording() {
     profile::start();
     resources::start();
+    // The loop thread's policy and nice decide how late its wakes run; nice is offset by 20
+    // so the unsigned arg holds negative values. Policy is `u64::MAX` when unreadable.
+    profile::instant!(
+        "loop-thread-policy",
+        [
+            stilra_sys::scheduling::current_policy().map_or(u64::MAX, u64::from),
+            (i64::from(stilra_sys::scheduling::current_nice()) + 20) as u64,
+            0,
+            0
+        ]
+    );
 }
 
 pub(super) fn stop_recording() {
@@ -32,6 +43,8 @@ pub(super) fn name_wakeups() {
         (5, "headless tick"),
         (6, "drm flip events"),
         (7, "repaint timer"),
+        (crate::render::gpu::COMPLETE, "gpu complete"),
+        (crate::render::gpu::lost::RETRY, "gpu retry timer"),
         (crate::render::gpu::CAPTURE, "gpu frame fence"),
         (crate::render::gpu::STAGING_IDLE, "gpu staging idle"),
         (crate::xwayland::WIRE, "xwayland wire"),

@@ -8,6 +8,8 @@ pub(super) struct FrameTimes {
     pub(super) wake: Option<u64>,
     pub(super) compose_end: Option<u64>,
     pub(super) gpu_done: Option<u64>,
+    pub(super) gpu_done_source: Option<&'static str>,
+    pub(super) gpu_uncertainty: u64,
     pub(super) wake_delay: u64,
     pub(super) scheduling: u64,
 }
@@ -33,10 +35,25 @@ impl FrameTimes {
         });
         let wake = frame.wake.or(frame.repaint).map(|event| event.timestamp_ns);
         let compose_end = frame.compose.map(end);
-        let gpu_done = frame
-            .test_gpu_done
-            .or_else(|| frame.gpu_done.map(|event| event.args[1]))
-            .or(frame.gpu_fence);
+        // One source per frame: the loop-observed fence signal wins, never mixed with others.
+        let (gpu_done, gpu_done_source, gpu_uncertainty) = if let Some(time) = frame.test_gpu_done {
+            (Some(time), Some("test-timer"), 0)
+        } else if let Some(time) = frame.fence_signalled {
+            (Some(time), Some("fence-signalled"), 0)
+        } else if let Some(event) = frame.gpu_done {
+            let source = if event.args[3] == 1 {
+                "calibrated-timestamp"
+            } else {
+                "estimated-timestamp"
+            };
+            (Some(event.args[1]), Some(source), event.args[2])
+        } else {
+            (
+                frame.gpu_fence,
+                frame.gpu_fence.map(|_| "fence-wake"),
+                0,
+            )
+        };
         let wake_delay = frame.armed.zip(frame.wake).map_or(0, |(armed, wake)| {
             wake.args[3]
                 .saturating_sub(armed.args[2])
@@ -55,6 +72,8 @@ impl FrameTimes {
             wake,
             compose_end,
             gpu_done,
+            gpu_done_source,
+            gpu_uncertainty,
             wake_delay,
             scheduling,
         }
@@ -75,7 +94,7 @@ impl FrameTimes {
             compose_end: self.compose_end,
             gpu_earliest: self
                 .gpu_done
-                .map(|done| done.saturating_sub(frame.gpu_done.map_or(0, |event| event.args[2]))),
+                .map(|done| done.saturating_sub(self.gpu_uncertainty)),
             atomic_end: frame.commits.iter().map(|event| end(event)).max(),
             wake_delay: self.wake_delay,
             scheduling: self.scheduling,

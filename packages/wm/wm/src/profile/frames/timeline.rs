@@ -20,6 +20,9 @@ struct Frame<'a> {
     fence_start: Option<u64>,
     gpu_done: Option<&'a Sample>,
     gpu_fence: Option<u64>,
+    fence_signalled: Option<u64>,
+    cursor_only: bool,
+    demand: Option<&'a Sample>,
     test_gpu_done: Option<u64>,
     planes: Option<&'a Sample>,
     direct: Option<u64>,
@@ -39,9 +42,16 @@ impl<'a> Timeline<'a> {
     pub(super) fn new(snapshot: &'a Snapshot) -> Self {
         let mut frames = HashMap::<_, Frame<'_>>::new();
         let mut composing = HashMap::new();
+        // `frame-demand` carries the repaint deadline, not a sequence; join via the armed deadline.
+        let mut demands = HashMap::new();
 
         for sample in snapshot.samples() {
             let [mut seq, mut value, _, _] = sample.args;
+
+            if sample.name == "frame-demand" {
+                demands.insert(sample.args[0], sample);
+                continue;
+            }
 
             if sample.name == "gpu-job-submit" {
                 std::mem::swap(&mut seq, &mut value);
@@ -66,6 +76,8 @@ impl<'a> Timeline<'a> {
                     | "submit"
                     | "gpu-done"
                     | "frame-gpu-fence"
+                    | "frame-fence-signalled"
+                    | "frame-cursor-only"
                     | "frame-test-gpu-done"
                     | "fence"
                     | "frame-planes"
@@ -91,6 +103,8 @@ impl<'a> Timeline<'a> {
                 "submit" => frame.gpu_submit = Some(sample),
                 "gpu-done" => frame.gpu_done = Some(sample),
                 "frame-gpu-fence" => frame.gpu_fence = Some(sample.timestamp_ns),
+                "frame-fence-signalled" => frame.fence_signalled = Some(value),
+                "frame-cursor-only" => frame.cursor_only = true,
                 "frame-test-gpu-done" => frame.test_gpu_done = Some(sample.timestamp_ns),
                 "fence" => {
                     frame.fence_start = Some(sample.timestamp_ns);
@@ -106,6 +120,14 @@ impl<'a> Timeline<'a> {
                 "gpu-job-submit" => frame.submit_id = Some(value),
                 _ => {}
             }
+        }
+
+        for frame in frames.values_mut() {
+            frame.demand = frame
+                .armed
+                .or(frame.wake)
+                .and_then(|event| demands.get(&event.args[1]))
+                .copied();
         }
 
         Self { frames }
@@ -132,9 +154,25 @@ impl<'a> Timeline<'a> {
             wake,
             compose_end,
             gpu_done,
+            gpu_done_source,
             scheduling,
             ..
         } = times;
+        // Derived, no kernel tracepoints: slack the GPU left before the flip, and how long
+        // the flip took after the final real atomic commit returned.
+        let gpu_slack = presented
+            .zip(gpu_done)
+            .and_then(|(presented, done)| presented.checked_sub(done));
+        let commit_to_flip = presented
+            .zip(
+                frame
+                    .commits
+                    .iter()
+                    .filter(|attempt| attempt.args[2] == 0 && attempt.args[1] == 0)
+                    .map(|attempt| end(attempt))
+                    .max(),
+            )
+            .and_then(|(presented, returned)| presented.checked_sub(returned));
         let commit_age = presented
             .zip(commits.oldest_received)
             .and_then(|(presented, received)| presented.checked_sub(received));
@@ -213,12 +251,18 @@ impl<'a> Timeline<'a> {
             ("direct_surface_id", frame.direct),
             ("composited_ns", frame.headless_composited),
             ("submit_id", frame.submit_id),
+            ("gpu_slack_ns", gpu_slack),
+            ("commit_to_flip_ns", commit_to_flip),
+            ("repaint_lead_ns", frame.armed.map(|event| event.args[3])),
+            ("demand_wake_ns", frame.demand.map(|event| event.args[1])),
+            ("demand_compose_ns", frame.demand.map(|event| event.args[2])),
+            ("demand_gpu_ns", frame.demand.map(|event| event.args[3])),
         ] {
             write!(out, ",\"{name}\":")?;
             optional(out, value)?;
         }
 
-        frame.write_flags(out, variable, missed, stale, &causes)?;
+        frame.write_flags(out, variable, missed, stale, &causes, gpu_done_source)?;
         frame.write_present_mode(out, flip)?;
         write_atomic(out, &frame.commits)
     }
@@ -232,6 +276,7 @@ impl Frame<'_> {
         missed: bool,
         stale: bool,
         causes: &[&str],
+        source: Option<&str>,
     ) -> io::Result<()> {
         let cursor = match self.planes.map(|event| (event.args[2], event.args[3])) {
             Some((1, _)) => "\"composited\"",
@@ -266,17 +311,12 @@ impl Frame<'_> {
             _ => "null",
         };
 
-        let gpu_done_source = match (self.test_gpu_done, self.gpu_done, self.gpu_fence) {
-            (Some(_), _, _) => "\"test-timer\"",
-            (_, Some(event), _) if event.args[3] == 1 => "\"calibrated-timestamp\"",
-            (_, Some(_), _) => "\"estimated-timestamp\"",
-            (_, _, Some(_)) => "\"fence-wake\"",
-            _ => "null",
-        };
+        let gpu_done_source = source.map_or_else(|| "null".to_owned(), |name| format!("\"{name}\""));
 
         write!(
             out,
-            ",\"wm_latency_grant\":{grant},\"gpu_done_source\":{gpu_done_source}"
+            ",\"wm_latency_grant\":{grant},\"gpu_done_source\":{gpu_done_source},\"cursor_only\":{}",
+            self.cursor_only
         )
     }
 }

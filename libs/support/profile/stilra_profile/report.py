@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from . import extras, frame_misses, glance, gpu_clients, memory, repaint
+from . import extras, frame_misses, glance, gpu_clients, memory, pacing, repaint
 from .analysis import frame_time, summarize_frames
 from .attribution import summarize_attribution
 from .compare import frame_metrics
@@ -184,6 +184,7 @@ def markdown(data):
 
     lines.extend(session_lines(data["session"]))
     lines.extend(repaint.markdown(data["cadence"], data["surface_paths"]))
+    lines.extend(pacing.markdown(data["pacing"]))
     lines.extend(output_lines(data["outputs"]))
     lines.extend(phases.markdown(data["phases"]))
     lines.extend(frame_misses.markdown(data["frame_misses"]))
@@ -306,6 +307,7 @@ def report(directory, *, runtime=None):
             repaint_events, frames, capture, session, samples, overwritten.get("wm.trace.json", 0)
         ),
         "surface_paths": repaint.surface_paths(repaint_events),
+        "pacing": pacing.summarize(events.get("pointer-motion", ()), frames, capture),
         "attribution": summarize_attribution(events, frames),
         "phases": phases.summarize(events.get("profile-marker", ()), frames)
         if capture.get("scenario")

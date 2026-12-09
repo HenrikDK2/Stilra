@@ -52,6 +52,12 @@ pub fn current_policy() -> Option<u32> {
         .map(|policy| policy & !(SCHED_RESET_ON_FORK as u32))
 }
 
+/// Nice value of the calling thread (PID zero queries the caller).
+pub fn current_nice() -> i32 {
+    // SAFETY: getpriority takes plain integers; glibc returns the nice value directly.
+    unsafe { getpriority(PRIO_PROCESS, 0) }
+}
+
 /// CPU time the calling thread has consumed, in nanoseconds.
 pub fn thread_cpu_ns() -> u64 {
     #[repr(C)]

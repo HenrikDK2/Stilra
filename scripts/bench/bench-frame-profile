@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from tempfile import NamedTemporaryFile
 from unittest.mock import patch
 
@@ -144,6 +145,69 @@ def self_test(count, renderer):
             ), directory
 
 
+def pacing_journey(count, renderer, latency_ms):
+    """Full frames from key presses carry the lead/fence sample; a pointer sweep over the
+    idle desktop takes the cursor-only path. Both must show in the stilra-profile report."""
+    common = {
+        "WM_BENCH_KMS_FAKE": "clock",
+        "WM_BENCH_BUFFER": "shm",
+        "WM_BENCH_CONTENT": "video",
+        "WM_BENCH_DAMAGE": "full",
+        "WM_BENCH_SHADOW": "1",
+        "WM_BENCH_RENDERER": renderer,
+        "WM_TEST_GPU_LATENCY_MS": str(latency_ms),
+    }
+
+    with (
+        capture_mode(True, True),
+        patch.dict(os.environ, common),
+        session(trace=count, wallpaper=False) as display,
+    ):
+        client = display.process(
+            [display.bench, "surface", "key-frames", "fullscreen"],
+            stdout=subprocess.PIPE,
+        )
+        receive(client, "shown")
+
+        for _ in range(count):
+            display.send("a")
+
+            for _ in range(2):
+                receive(client)
+
+            receive(client)
+            receive(client, "shown")
+
+        pointer = display.process(
+            [display.bench, "pointer"], stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        )
+        receive(pointer, "ready")
+
+        for step in range(count * 4):
+            pointer.stdin.write(f"move {200 + step * 3} {200 + step % 5}\n".encode())
+            pointer.stdin.flush()
+            receive(pointer)
+            time.sleep(0.004)
+
+        directory = display.capture.directory
+
+    report = json.loads((directory / "report.json").read_text())
+    pacing = report["pacing"]
+    frames = [json.loads(line) for line in (directory / "frames.jsonl").read_text().splitlines()]
+    print((directory / "report.md").read_text().split("## Pacing")[1].split("\n## ")[0])
+    assert pacing["lead"]["frames"], pacing["lead"]
+    if renderer == "software":
+        assert pacing["demand"]["gpu_ns"]["p50"] >= latency_ms * 1e6 * 0.9, pacing["demand"]
+    assert pacing["gpu_slack_ns"] is not None, pacing
+    assert pacing["gpu_fps"]["cursor_only_frames"] > 0, pacing["gpu_fps"]
+    assert pacing["gpu_fps"]["during_pointer_motion"], pacing["gpu_fps"]
+    assert any(row["gpu_done_source"] == "fence-signalled" for row in frames), directory
+    assert not any(
+        row["gpu_done_source"] not in (None, "fence-signalled") for row in frames if row["cursor_only"] is False and row["gpu_done_ns"]
+    ), "gpu_done sources mixed"
+    print(directory)
+
+
 def overhead(count, renderer, sizes):
     for size in sizes:
         bench_session.SIZE = size
@@ -226,6 +290,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="wm-bench executable beside wm")
     parser.add_argument("--overhead", action="store_true")
+    parser.add_argument("--pacing", type=int, metavar="GPU_LATENCY_MS")
     parser.add_argument("--callback-pacing", choices=("callback", "control"))
     parser.add_argument("--size", choices=("1920x1080", "5120x1440"))
     parser.add_argument("--renderer", choices=("software", "vulkan"), required=True)
@@ -234,7 +299,7 @@ def main():
     claim()
     os.environ["WM_BENCH_EXE"] = str(args.binary.resolve())
 
-    if not args.overhead and not args.callback_pacing and "WM_PROFILE" not in os.environ:
+    if not (args.overhead or args.callback_pacing) and "WM_PROFILE" not in os.environ:
         parser.error("set WM_PROFILE to a profile output directory")
 
     with NamedTemporaryFile(mode="w", prefix="frame-profile-config-") as config:
@@ -253,6 +318,8 @@ def main():
                     "WM_PROFILE" in os.environ,
                 )
                 print(json.dumps(result))
+            elif args.pacing:
+                pacing_journey(args.frames, args.renderer, args.pacing)
             elif args.overhead:
                 sizes = (args.size,) if args.size else ("1920x1080", "5120x1440")
                 overhead(args.frames, args.renderer, sizes)

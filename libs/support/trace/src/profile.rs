@@ -94,6 +94,11 @@ impl Span {
     pub fn timestamp_ns(&self) -> u64 {
         self.timestamp_ns
     }
+
+    /// Set argument `index` (0..4) once the value is known, before the span ends.
+    pub fn set_arg(&mut self, index: usize, value: u64) {
+        self.args[index] = value;
+    }
 }
 
 impl Drop for Span {

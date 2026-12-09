@@ -77,8 +77,12 @@ impl State {
     }
 
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
+        let sequence = self.seq;
+
         if let Some(gpu) = &mut self.gpu {
-            gpu.capture.signalled_ns = Some(stilra_sys::time::monotonic_ns());
+            let now = stilra_sys::time::monotonic_ns();
+            gpu.capture.signalled_ns = Some(now);
+            stilra_trace::profile::instant!("frame-fence-signalled", [sequence, now, 0, 0]);
             drop(gpu.profile_fence.take());
 
             if let Some(fence) = gpu.capture.fence.take() {

@@ -129,6 +129,7 @@ def exports(paths, dropped, overwritten, applied, attribution, producers, captur
                 "event-handler",
                 "capture-frame",
                 "profile-marker",
+                "pointer-motion",
             ):
                 attribution[event["name"]].append(event)
 

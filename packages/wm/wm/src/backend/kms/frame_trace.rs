@@ -68,6 +68,9 @@ pub(crate) fn latency_grant(priority: stilra_dbus::LatencyPriority) {
     });
 }
 
+/// `frame-repaint-wake` args: `[sequence, deadline, vblank, run_delay]`; `run_delay` is the
+/// loop thread's cumulative run-queue wait (schedstat, ns) at wake. Its difference from the
+/// `run_delay` of `frame-repaint-armed` is the scheduler delay this wake suffered.
 pub(super) fn wake(sequence: u64, deadline: u64, vblank: impl FnOnce() -> u64) {
     profile::observe(false, || {
         let vblank = vblank();
@@ -83,8 +86,10 @@ pub(super) fn wake(sequence: u64, deadline: u64, vblank: impl FnOnce() -> u64) {
     });
 }
 
-pub(super) fn scheduled(sequence: u64, deadline: u64) {
-    profile::instant!("frame-repaint-armed", [sequence, deadline, run_delay(), 0]);
+/// `frame-repaint-armed` args: `[sequence, deadline, run_delay, lead]`; `lead` is the pacing
+/// lead in ns the deadline was planned with.
+pub(super) fn scheduled(sequence: u64, deadline: u64, lead: u64) {
+    profile::instant!("frame-repaint-armed", [sequence, deadline, run_delay(), lead]);
 }
 
 pub(super) fn begin(

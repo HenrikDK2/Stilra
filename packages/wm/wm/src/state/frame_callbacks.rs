@@ -98,7 +98,9 @@ impl State {
     }
 
     pub fn callbacks(&mut self, headless_hz: Option<u32>) {
-        let _callbacks = stilra_trace::profile::span!("frame-callbacks");
+        // arg1 is `callbacks-throttled`: callbacks held back this tick (hidden surfaces).
+        let mut callbacks = stilra_trace::profile::span!("frame-callbacks");
+        let mut throttled = 0_u64;
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
         let now = (frame.ns / 1_000_000) as u32;
@@ -120,7 +122,13 @@ impl State {
                 {
                     cb.done(now)
                 }
+            } else {
+                throttled += s.committed_callbacks as u64;
             }
+        }
+
+        if let Some(span) = &mut callbacks {
+            span.set_arg(1, throttled);
         }
     }
 }
