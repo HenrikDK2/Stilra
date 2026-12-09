@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from stilra_profile.bundle import publish
 from stilra_profile.record import record
 from stilra_profile.compare import compare
 from stilra_profile.report import report
@@ -34,6 +35,13 @@ def capture_options(parser):
     parser.add_argument("--workload")
 
 
+def finish(path, args):
+    print(path)
+
+    if not args.no_zip and (archive := publish(path)):
+        print(f"zip: {archive}", file=sys.stderr, flush=True)
+
+
 def main():
     if sys.argv[1:2] == ["_rolling"]:
         flight_recorder(Session(), sys.argv[2], int(sys.argv[3]))
@@ -51,14 +59,19 @@ def main():
     timed = commands.add_parser("record")
     timed.add_argument("duration", type=duration)
     capture_options(timed)
+    timed.add_argument("--no-zip", action="store_true", help="skip the upload zip in $HOME")
     capture_options(commands.add_parser("start"))
-    commands.add_parser("stop")
+    commands.add_parser("stop").add_argument("--no-zip", action="store_true")
     commands.add_parser("status")
+    commands.add_parser("bundle").add_argument("directory", type=Path)
 
     guided = commands.add_parser("scenario")
     guided.add_argument("--step", action="store_true")
     guided.add_argument("--workload")
-    commands.add_parser("bisect").add_argument("--step", action="store_true")
+    guided.add_argument("--no-zip", action="store_true")
+    split = commands.add_parser("bisect")
+    split.add_argument("--step", action="store_true")
+    split.add_argument("--no-zip", action="store_true")
 
     offline = commands.add_parser("report")
     offline.add_argument("directory", type=Path)
@@ -88,6 +101,13 @@ def main():
 
         return int(args.command == "gate" and result["status"] == "regression")
 
+    if args.command == "bundle":
+        if not (archive := publish(args.directory)):
+            return 1
+
+        print(archive)
+        return 0
+
     if args.command == "report":
         if (args.directory / "scenario.json").exists():
             scenario_report(args.directory)
@@ -101,11 +121,11 @@ def main():
 
     match args.command:
         case "scenario":
-            print(scenario(session, args.step, args.workload))
+            finish(scenario(session, args.step, args.workload), args)
         case "bisect":
-            print(bisect(session, args.step))
+            finish(bisect(session, args.step), args)
         case "record":
-            print(record(session, args.duration, perf=args.perf, workload=args.workload))
+            finish(record(session, args.duration, perf=args.perf, workload=args.workload), args)
         case "start":
             argv = [sys.executable, __file__, "_worker"]
 
@@ -141,7 +161,7 @@ def main():
             if not path:
                 raise ValueError("profile finalization failed; see collector stderr")
 
-            print(path)
+            finish(path, args)
 
     return 0
 

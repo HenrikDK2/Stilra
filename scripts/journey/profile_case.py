@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 from directory_events import DirectoryEvents, MOVED_TO
 from profile_stacks import verify as verify_profile_stacks
@@ -38,8 +39,10 @@ def terminal_profile(desktop):
             desktop.step("save a rolling profile with the dump shortcut")
             desktop.key("Super+Shift+F12")
             captured = {}
+            events_seen = []
 
             for name in events.names(timeout=15):
+                events_seen.append(name)
                 path = profiles / os.fsdecode(name)
                 captured[name.startswith(b"auto-")] = (path / "report.md").read_text()
 
@@ -47,6 +50,15 @@ def terminal_profile(desktop):
                     break
 
             assert "Profile dump shortcut" in captured.get(False, ""), captured.keys()
+            manual = [name for name in events_seen if not name.startswith(b"auto-")]
+            dumped = profiles / os.fsdecode(manual[0])
+            pattern = f"stilra-profile-*-{dumped.name[-6:]}.zip"
+            wait_until = time.monotonic() + 15
+
+            while not list(Path(env["HOME"]).glob(pattern)):
+                assert time.monotonic() < wait_until, "dump shortcut wrote no zip in $HOME"
+                time.sleep(0.2)
+
             assert "exceeded four refresh periods" in captured.get(True, ""), captured.keys()
             desktop.step("keep a real foot client mapped through the final sample")
             clients.enter_context(
@@ -58,6 +70,18 @@ def terminal_profile(desktop):
     desktop.step("inspect and regenerate the terminal profile")
     assert Path(finished) == folder
     assert profile("status") == "inactive"
+    archives = sorted(Path(env["HOME"]).glob(f"stilra-profile-*-{folder.name[-6:]}.zip"))
+    assert archives, "stop wrote no upload zip in $HOME"
+    assert all(oct(path.stat().st_mode & 0o777) == "0o600" for path in archives)
+
+    with zipfile.ZipFile(archives[-1]) as upload:
+        entries = set(upload.namelist())
+
+    for name in ("wm.trace.json", "frames.jsonl", "capture.json", "report.json"):
+        assert f"{folder.name}/{name}" in entries, sorted(entries)
+
+    assert any(name.startswith("logs/") for name in entries), sorted(entries)
+    assert "system/system.txt" in entries, sorted(entries)
     assert folder.parent == Path(env["XDG_STATE_HOME"]) / "stilra/profiles"
     wm_export = json.loads((folder / "wm.trace.json").read_text())
     wm = wm_export["traceEvents"]

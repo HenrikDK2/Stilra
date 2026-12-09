@@ -8,6 +8,7 @@ import shutil
 import time
 
 from .phases import PHASES, metrics, table
+from .bundle import publish
 from .evidence import identity
 from .metadata import build_metadata
 from .proc import TICKS
@@ -84,7 +85,8 @@ def flight_recorder(session, reason, cutoff):
         raise
 
     if manual:
-        session.request(f"notice Profile saved to {directory}")
+        archive = None if os.environ.get("STILRA_PROFILE_NO_ZIP") else publish(directory)
+        session.request(f"notice Profile saved to {archive or directory}")
 
 
 @contextmanager

@@ -331,3 +331,4 @@ scripts/journey/files_compress.py
 scripts/bench/bench-subsurface-callbacks
 scripts/journey/seek_filter.py
 libs/support/profile/stilra_profile/pacing.py
+libs/support/profile/stilra_profile/bundle.py
