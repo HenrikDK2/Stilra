@@ -1,20 +1,14 @@
 use stilra_app::{
     ui::{
-        Brush, IconKind, Rect,
-        interact::{PointerFeedback, PointerHit, State},
-        widgets::{Button, Segmented},
+        Rect,
+        interact::{PointerFeedback, PointerHit},
     },
     wl::{BUTTON_LEFT, PointerEvent, cursor_shapes::wp_cursor_shape_device_v1::Shape},
 };
 
 use stilra_sys::time::monotonic_ns;
 
-use crate::app::{
-    App,
-    layout::{HeaderButton, Layout, NavigationButtons},
-    picker,
-    theme::Animations,
-};
+use crate::app::{App, layout::HeaderButton, picker, theme::Animations};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -52,15 +46,25 @@ pub(in crate::app) struct HeaderFeedback {
     pub overlay_needs_frame: bool,
     pub sidebar_needs_frame: bool,
     details_shape: Option<Shape>,
+    /// Eased enabled state per header button; `None` until the first paint.
+    enabled: super::enabled::EnabledEases,
 }
 
 impl HeaderFeedback {
-    pub fn tints(&mut self, now: u64, animations: Animations) -> [f32; 6] {
+    /// Pointer tints and eased enabled amounts for the header buttons.
+    pub fn tints(
+        &mut self,
+        now: u64,
+        animations: Animations,
+        enabled: [bool; 6],
+    ) -> ([f32; 6], [f32; 6]) {
         let animate = animations == Animations::On;
-        self.needs_frame = animate
-            && self.tint.moving(now, |key| {
-                matches!(key, Action::Header(_) | Action::View(_))
-            });
+        let (amounts, easing) = self.enabled.advance(enabled, now, animate);
+        self.needs_frame = easing
+            || animate
+                && self.tint.moving(now, |key| {
+                    matches!(key, Action::Header(_) | Action::View(_))
+                });
         self.overlay_needs_frame = animate
             && self.tint.moving(now, |key| {
                 matches!(
@@ -74,40 +78,10 @@ impl HeaderFeedback {
                 .moving(now, |key| matches!(key, Action::Sidebar(_)));
         let sample = if animate { now } else { u64::MAX };
 
-        HeaderButton::ALL.map(|button| self.tint.amount(Action::Header(button), sample))
-    }
-}
-
-pub(in crate::app) fn paint_header(
-    brush: &mut Brush,
-    layout: Layout,
-    (available, tints): (NavigationButtons, [f32; 6]),
-    view_tints: [f32; 2],
-    view_toggle: &mut Segmented<[IconKind; 2]>,
-    now: u64,
-) {
-    for (button, tint) in HeaderButton::ALL.into_iter().zip(tints) {
-        let state = State {
-            disabled: !available.enabled(button),
-            ..State::default()
-        };
-
-        Button::icon(layout.header_button(button), button.icon(), 0)
-            .radius(7)
-            .pointer_tint(tint)
-            .paint(brush, state);
-    }
-
-    let area = layout.header;
-    brush.painter.line(
-        Rect::new(area.x, area.bottom() - 1, area.width, 1),
-        brush.theme.separator,
-    );
-
-    let toggle = layout.view_toggle();
-
-    if toggle.intersects(brush.painter.clip()) {
-        view_toggle.paint_pointer_feedback(brush, toggle, now, |index| view_tints[index]);
+        (
+            HeaderButton::ALL.map(|button| self.tint.amount(Action::Header(button), sample)),
+            amounts,
+        )
     }
 }
 
@@ -173,13 +147,12 @@ impl App {
         move |key| tint.amount(Action::Picker(key), sample)
     }
 
-    pub(in crate::app) fn header_paint_state(&mut self, now: u64) -> (NavigationButtons, [f32; 6]) {
-        (
-            self.navigation_buttons(),
-            self.input
-                .header_feedback
-                .tints(now, self.settings.animations),
-        )
+    pub(in crate::app) fn header_paint_state(&mut self, now: u64) -> ([f32; 6], [f32; 6]) {
+        let enabled = HeaderButton::ALL.map(|button| self.header_button_enabled(button));
+
+        self.input
+            .header_feedback
+            .tints(now, self.settings.animations, enabled)
     }
 
     pub(in crate::app) fn refresh_main_feedback(&mut self) {

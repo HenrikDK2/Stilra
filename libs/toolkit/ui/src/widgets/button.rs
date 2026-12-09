@@ -53,6 +53,7 @@ pub struct Button<'a> {
     toolbar_feedback: Option<[f32; 2]>,
     danger_ink: bool,
     focus_amount: Option<f32>,
+    enabled_amount: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -96,7 +97,14 @@ impl<'a> Button<'a> {
             toolbar_feedback: None,
             danger_ink: false,
             focus_amount: None,
+            enabled_amount: None,
         }
+    }
+
+    /// Eased enabled amount (0 disabled, 1 enabled) for an icon button's ink.
+    pub fn enabled_amount(mut self, amount: f32) -> Self {
+        self.enabled_amount = Some(amount.clamp(0.0, 1.0));
+        self
     }
 
     /// Eased visibility (0..=1) of the focus ring, from [`Ease`](crate::interact::Ease).
@@ -236,11 +244,12 @@ impl<'a> Button<'a> {
                 button.hover(brush, state);
                 button.focus(brush, state);
 
-                let ink = if state.disabled {
-                    brush.theme.text3
-                } else {
-                    brush.theme.text1
+                let ink = match self.enabled_amount {
+                    Some(amount) => brush.theme.text3.lerp(brush.theme.text1, amount),
+                    None if state.disabled => brush.theme.text3,
+                    None => brush.theme.text1,
                 };
+
                 brush.painter.glyph(slot, icon, self.rect, 18, ink);
             }
             Face::LeadingIcon { icon, slot } => self.paint_leading_icon(brush, state, icon, slot),
@@ -359,12 +368,9 @@ impl<'a> Button<'a> {
         if amount > 0.0 {
             let mut color = brush.theme.focus;
             color.alpha = (f32::from(color.alpha) * amount) as u8;
-            brush.painter.ring(
-                self.rect.inset(-self.gap),
-                self.radius + self.gap,
-                2,
-                color,
-            );
+            brush
+                .painter
+                .ring(self.rect.inset(-self.gap), self.radius + self.gap, 2, color);
         }
     }
 }

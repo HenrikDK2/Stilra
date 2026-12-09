@@ -1,5 +1,3 @@
-use std::path::Path;
-
 use files_ops::places::Place;
 use stilra_app::ui::{
     Brush, IconKind, Rect,
@@ -11,12 +9,12 @@ pub(super) fn paint(
     brush: &mut Brush,
     area: Rect,
     place: &Place,
-    current: &Path,
+    selection: f32,
     state: State,
     (tint, empty_tint): (f32, f32),
 ) {
     let empty = place.trash_count.is_some_and(|count| count > 0);
-    SectionList::<3>::paint_icon_link(
+    SectionList::<3>::paint_icon_link_eased(
         brush,
         area,
         match place.name.as_str() {
@@ -30,8 +28,8 @@ pub(super) fn paint(
             _ => IconKind::Folder,
         },
         &place.name,
-        link_state(place, current),
-        (if empty { 68 } else { 0 }, tint),
+        link_state(place),
+        (selection, if empty { 68 } else { 0 }, tint),
     );
 
     if empty {
@@ -57,9 +55,8 @@ pub(super) fn empty_button(row: Rect) -> Rect {
     Rect::new(row.right() - 72, row.y + 2, 64, 28)
 }
 
-pub(super) fn link_state(place: &Place, current: &Path) -> State {
+pub(super) fn link_state(place: &Place) -> State {
     State {
-        selected: place.path == current,
         disabled: !place.available,
         ..State::default()
     }

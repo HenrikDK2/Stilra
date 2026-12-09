@@ -1,10 +1,7 @@
 mod events;
 mod rows;
 
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::{collections::BTreeMap, path::PathBuf};
 
 use files_ops::devices::Drive;
 use stilra_app::ui::{
@@ -196,12 +193,11 @@ pub(super) fn paint(
     brush: &mut Brush,
     area: Rect,
     drive: &Drive,
-    (spaces, current, browsing): (&BTreeMap<PathBuf, Space>, &Path, bool),
-    tint: &impl Fn(Rect) -> f32,
+    (spaces, browsing): (&BTreeMap<PathBuf, Space>, bool),
+    (selection, tint): (f32, &impl Fn(Rect) -> f32),
 ) {
-    let selected = root(drive, spaces).is_some_and(|point| point == current);
     let body = drive_row(area);
-    SectionList::<3>::paint_highlight(brush, body, selected, tint(body));
+    SectionList::<3>::paint_highlight_eased(brush, body, selection, tint(body));
 
     SectionList::<3>::paint_icon_link(
         brush,

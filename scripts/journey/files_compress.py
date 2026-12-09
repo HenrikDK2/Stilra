@@ -223,7 +223,13 @@ def exercise(desktop):
         )
         compress(desktop, trace, folder, 0, [], bsdtar, "", states, cancel=True)
 
-    from files_transitions import dropdown_ease, press_ease, properties_ease, size_fade
+    from files_transitions import (
+        dropdown_ease,
+        navigation_ease,
+        press_ease,
+        properties_ease,
+        size_fade,
+    )
 
     eased = desktop.home / "Ease"
     (eased / "d").mkdir(parents=True)
@@ -250,5 +256,7 @@ def exercise(desktop):
         properties_ease(desktop, trace, ROW[1])
         desktop.step("see a new file's size fade in")
         size_fade(desktop, eased)
+        desktop.step("see the sidebar selection and Back button ease after going up")
+        navigation_ease(desktop)
 
     return SimpleNamespace(folder=folder)

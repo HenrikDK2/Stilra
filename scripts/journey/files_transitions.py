@@ -147,3 +147,39 @@ def dropdown_ease(desktop):
     watch_level(desktop, zone, pointer, "dropdown open fill")
     leave = lambda: (desktop.pointer(f"move {x} {y - 200}"), desktop.key("Escape"))
     watch_level(desktop, zone, leave, "dropdown close fill")
+
+
+def distinct_renderings(desktop, zones, trigger):
+    """Wait until every zone has shown rest, final and an in-between rendering after `trigger`."""
+    seen = [{bytes(desktop.until_frame(lambda _: True).crop(*zone).data)} for zone in zones]
+    counts = []
+
+    def watching(frame):
+        for renderings, zone in zip(seen, zones, strict=True):
+            renderings.add(bytes(frame.crop(*zone).data))
+
+        counts.append([len(renderings) for renderings in seen])
+
+        return all(count >= 3 for count in counts[-1])
+
+    try:
+        with deadline("a state change snapped without intermediate frames"):
+            desktop.until_frame(watching, trigger=trigger)
+    except AssertionError as error:
+        error.add_note(f"distinct renderings per frame, per zone: {counts}")
+        raise
+
+
+def navigation_ease(desktop):
+    """Going up selects Home and enables Back; both ease instead of snapping.
+
+    The pointer stays on the list so hover tints never enter the watched zones.
+    """
+    from files_compress import PITCH, ROW, SCALE
+
+    left = 82
+    sidebar = (left, round(52 * SCALE), round(240 * SCALE), round(300 * SCALE))
+    back = (left + round(8 * SCALE), round(8 * SCALE), round(36 * SCALE), round(36 * SCALE))
+    desktop.pointer(f"move {ROW[0]} {ROW[1] + PITCH * 4}")
+    time.sleep(0.4)
+    distinct_renderings(desktop, (sidebar, back), lambda: desktop.key("alt+Up"))

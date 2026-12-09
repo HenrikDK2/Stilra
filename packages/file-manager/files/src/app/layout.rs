@@ -47,24 +47,6 @@ impl HeaderButton {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(super) struct NavigationButtons {
-    back: bool,
-    forward: bool,
-    up: bool,
-}
-
-impl NavigationButtons {
-    pub fn enabled(&self, button: HeaderButton) -> bool {
-        match button {
-            HeaderButton::Back => self.back,
-            HeaderButton::Forward => self.forward,
-            HeaderButton::Up => self.up,
-            HeaderButton::Search | HeaderButton::Minimize | HeaderButton::Close => true,
-        }
-    }
-}
-
 impl App {
     pub(super) fn header_button_enabled(&self, button: HeaderButton) -> bool {
         let history = &self.navigation.history;
@@ -74,14 +56,6 @@ impl App {
             HeaderButton::Forward => history.forward().is_some(),
             HeaderButton::Up => history.path().parent().is_some(),
             HeaderButton::Search | HeaderButton::Minimize | HeaderButton::Close => true,
-        }
-    }
-
-    pub(super) fn navigation_buttons(&self) -> NavigationButtons {
-        NavigationButtons {
-            back: self.header_button_enabled(HeaderButton::Back),
-            forward: self.header_button_enabled(HeaderButton::Forward),
-            up: self.header_button_enabled(HeaderButton::Up),
         }
     }
 }

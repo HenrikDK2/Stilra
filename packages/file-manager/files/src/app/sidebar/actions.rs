@@ -1,0 +1,104 @@
+use std::path::{Path, PathBuf};
+
+use files_ops::devices::Drive;
+use stilra_app::ui::Rect;
+
+use super::{Row, Sidebar, devices, places};
+
+impl Sidebar {
+    pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
+        self.rows(area).any(|(rect, row)| {
+            matches!(row, Row::Place(place) if place.trash_count.is_some_and(|count| count > 0))
+                && places::empty_button(rect).contains(at.0, at.1)
+        })
+    }
+
+    pub fn can_empty_trash(&self) -> bool {
+        self.places
+            .iter()
+            .any(|place| place.trash_count.is_some_and(|count| count > 0))
+    }
+
+    pub fn offers_empty_trash(&self, path: &Path) -> bool {
+        self.places
+            .iter()
+            .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
+    }
+
+    pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<PathBuf> {
+        let (rect, row) = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?;
+        match row {
+            Row::Section(index, _) => {
+                self.sections.toggle(index, now);
+                None
+            }
+            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Drive(drive) => {
+                let (path, request) = self.devices.click(drive, &self.spaces, rect, at);
+                self.devices.queue(request);
+                path
+            }
+        }
+    }
+
+    pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
+        let (_, row) = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?;
+
+        match row {
+            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
+            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
+            _ => None,
+        }
+    }
+
+    pub fn drop_target(&self, area: Rect, at: (i32, i32)) -> Option<(Rect, &Path, bool)> {
+        let (rect, row) = self
+            .rows(area)
+            .find(|(rect, _)| rect.contains(at.0, at.1))?;
+
+        match row {
+            Row::Place(place) | Row::Bookmark(place)
+                if place.available && place.trash_count.is_none() =>
+            {
+                Some((rect, &place.path, false))
+            }
+
+            Row::Drive(drive) => Some((rect, devices::root(drive, &self.spaces)?, true)),
+            _ => None,
+        }
+    }
+
+    pub fn drive_at(&self, area: Rect, at: (i32, i32)) -> Option<&Drive> {
+        self.rows(area).find_map(|(rect, row)| match row {
+            Row::Drive(drive) if rect.contains(at.0, at.1) => Some(drive),
+            _ => None,
+        })
+    }
+
+    pub fn keyboard_index(&self, area: Rect, requested: usize) -> usize {
+        requested.min(self.rows(area).count().saturating_sub(1))
+    }
+
+    pub fn keyboard_target(
+        &mut self,
+        area: Rect,
+        index: usize,
+        now: Option<u64>,
+    ) -> Option<PathBuf> {
+        let rect = self.rows(area).nth(index)?.0;
+        let at = (rect.center().0, rect.y + 12);
+
+        self.click(area, at, now)
+    }
+
+    pub fn empty_keyboard_target(&self, area: Rect, index: usize) -> bool {
+        matches!(
+            self.rows(area).nth(index),
+            Some((_, Row::Place(place))) if place.trash_count.is_some_and(|count| count > 0)
+        )
+    }
+}

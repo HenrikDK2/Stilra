@@ -1,7 +1,9 @@
+mod actions;
 pub(super) mod bookmarks;
 mod devices;
 mod input;
 mod places;
+mod selection;
 
 pub(super) use devices::gauge;
 
@@ -33,6 +35,7 @@ pub(super) struct Sidebar {
     sections: SectionList<3>,
     /// Choosing a folder: drives show no capacity readings, and their row keeps its height.
     pub browsing: bool,
+    selection: selection::Selection,
 }
 
 impl Sidebar {
@@ -57,6 +60,7 @@ impl Default for Sidebar {
             spaces: BTreeMap::new(),
             sections: SectionList::default(),
             browsing: false,
+            selection: selection::Selection::default(),
         }
     }
 }
@@ -72,9 +76,29 @@ const ROW_HEIGHT: i32 = 32;
 
 impl super::App {
     pub(super) fn advance_sidebar(&mut self, now: u64) {
-        if self.sidebar.sections.advance(now) {
+        let animate = self.settings.animations == super::theme::Animations::On;
+        let current = self.navigation.history.path().to_path_buf();
+        let sidebar = &mut self.sidebar;
+        let paths = sidebar
+            .places
+            .iter()
+            .chain(&sidebar.bookmarks)
+            .map(|place| place.path.clone())
+            .chain(
+                sidebar
+                    .drives
+                    .iter()
+                    .filter_map(|drive| devices::root(drive, &sidebar.spaces).cloned()),
+            );
+        let easing = sidebar.selection.advance(paths, &current, now, animate);
+
+        if sidebar.sections.advance(now) {
             self.damage.add(self.layout.sidebar);
             self.refresh_main_feedback();
+        }
+
+        if easing {
+            self.damage.add(self.layout.sidebar);
         }
     }
 }
@@ -149,102 +173,6 @@ impl Sidebar {
         places.chain(bookmarks).chain(devices)
     }
 
-    pub fn empty_trash_at(&self, area: Rect, at: (i32, i32)) -> bool {
-        self.rows(area).any(|(rect, row)| {
-            matches!(row, Row::Place(place) if place.trash_count.is_some_and(|count| count > 0))
-                && places::empty_button(rect).contains(at.0, at.1)
-        })
-    }
-
-    pub fn can_empty_trash(&self) -> bool {
-        self.places
-            .iter()
-            .any(|place| place.trash_count.is_some_and(|count| count > 0))
-    }
-
-    pub fn offers_empty_trash(&self, path: &Path) -> bool {
-        self.places
-            .iter()
-            .any(|place| place.path == path && place.trash_count.is_some_and(|count| count > 0))
-    }
-
-    pub fn click(&mut self, area: Rect, at: (i32, i32), now: Option<u64>) -> Option<PathBuf> {
-        let (rect, row) = self
-            .rows(area)
-            .find(|(rect, _)| rect.contains(at.0, at.1))?;
-        match row {
-            Row::Section(index, _) => {
-                self.sections.toggle(index, now);
-                None
-            }
-            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
-            Row::Drive(drive) => {
-                let (path, request) = self.devices.click(drive, &self.spaces, rect, at);
-                self.devices.queue(request);
-                path
-            }
-        }
-    }
-
-    pub fn target(&self, area: Rect, at: (i32, i32)) -> Option<PathBuf> {
-        let (_, row) = self
-            .rows(area)
-            .find(|(rect, _)| rect.contains(at.0, at.1))?;
-
-        match row {
-            Row::Place(place) | Row::Bookmark(place) => place.available.then(|| place.path.clone()),
-            Row::Drive(drive) => devices::root(drive, &self.spaces).cloned(),
-            _ => None,
-        }
-    }
-
-    pub fn drop_target(&self, area: Rect, at: (i32, i32)) -> Option<(Rect, &Path, bool)> {
-        let (rect, row) = self
-            .rows(area)
-            .find(|(rect, _)| rect.contains(at.0, at.1))?;
-
-        match row {
-            Row::Place(place) | Row::Bookmark(place)
-                if place.available && place.trash_count.is_none() =>
-            {
-                Some((rect, &place.path, false))
-            }
-
-            Row::Drive(drive) => Some((rect, devices::root(drive, &self.spaces)?, true)),
-            _ => None,
-        }
-    }
-
-    pub fn drive_at(&self, area: Rect, at: (i32, i32)) -> Option<&Drive> {
-        self.rows(area).find_map(|(rect, row)| match row {
-            Row::Drive(drive) if rect.contains(at.0, at.1) => Some(drive),
-            _ => None,
-        })
-    }
-
-    pub fn keyboard_index(&self, area: Rect, requested: usize) -> usize {
-        requested.min(self.rows(area).count().saturating_sub(1))
-    }
-
-    pub fn keyboard_target(
-        &mut self,
-        area: Rect,
-        index: usize,
-        now: Option<u64>,
-    ) -> Option<PathBuf> {
-        let rect = self.rows(area).nth(index)?.0;
-        let at = (rect.center().0, rect.y + 12);
-
-        self.click(area, at, now)
-    }
-
-    pub fn empty_keyboard_target(&self, area: Rect, index: usize) -> bool {
-        matches!(
-            self.rows(area).nth(index),
-            Some((_, Row::Place(place))) if place.trash_count.is_some_and(|count| count > 0)
-        )
-    }
-
     pub fn paint(
         &self,
         brush: &mut Brush,
@@ -287,21 +215,29 @@ impl Sidebar {
                     brush,
                     rect,
                     place,
-                    current,
+                    self.selection.amount(&place.path, current),
                     State {
                         focus: focused && input.sidebar_action,
                         ..State::default()
                     },
                     (strength, tint(places::empty_button(rect))),
                 ),
-                Row::Bookmark(place) => self.edits.paint_row(brush, rect, place, current, strength),
+                Row::Bookmark(place) => {
+                    let selection = self.selection.amount(&place.path, current);
+                    self.edits
+                        .paint_row(brush, rect, place, selection, strength);
+                }
                 Row::Drive(drive) => devices::paint(
                     &self.devices,
                     brush,
                     rect,
                     drive,
-                    (&self.spaces, current, self.browsing),
-                    tint,
+                    (&self.spaces, self.browsing),
+                    (
+                        devices::root(drive, &self.spaces)
+                            .map_or(0.0, |root| self.selection.amount(root, current)),
+                        tint,
+                    ),
                 ),
             }
 

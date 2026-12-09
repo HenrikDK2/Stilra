@@ -1,10 +1,7 @@
 mod input;
 mod store;
 
-use std::{
-    collections::VecDeque,
-    path::{Path, PathBuf},
-};
+use std::{collections::VecDeque, path::PathBuf};
 
 use files_core::bookmarks::Bookmark;
 use files_ops::{
@@ -53,7 +50,7 @@ impl Editor {
         brush: &mut Brush,
         area: Rect,
         place: &Place,
-        current: &Path,
+        selection: f32,
         tint: f32,
     ) {
         if let Some((path, edit)) = &self.rename
@@ -63,7 +60,7 @@ impl Editor {
                 .style(Style::new(13, 400))
                 .paint(brush, edit, true);
         } else {
-            SectionList::<3>::paint_icon_link(
+            SectionList::<3>::paint_icon_link_eased(
                 brush,
                 area,
                 if place.available {
@@ -72,8 +69,8 @@ impl Editor {
                     IconKind::DoNotDisturb
                 },
                 &place.name,
-                super::places::link_state(place, current),
-                (0, tint),
+                super::places::link_state(place),
+                (selection, 0, tint),
             );
         }
     }

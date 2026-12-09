@@ -159,9 +159,12 @@ impl<const N: usize> SectionList<N> {
     }
 
     pub fn paint_highlight(brush: &mut Brush, area: Rect, selected: bool, tint: f32) {
-        if selected {
-            brush.painter.fill(area, 8, brush.theme.soft);
-        }
+        Self::paint_highlight_eased(brush, area, if selected { 1.0 } else { 0.0 }, tint);
+    }
+
+    /// Like [`Self::paint_highlight`] with an eased selection amount, 0 (off) to 1 (selected).
+    pub fn paint_highlight_eased(brush: &mut Brush, area: Rect, selection: f32, tint: f32) {
+        brush.tint(area, 8, brush.theme.soft, selection);
 
         let mut hover = brush.theme.hover;
         hover.alpha = hover.alpha.min(36);
@@ -175,9 +178,30 @@ impl<const N: usize> SectionList<N> {
         icon: crate::IconKind,
         label: &str,
         state: crate::interact::State,
-        (trailing, tint): (i32, f32),
+        extras: (i32, f32),
     ) {
-        Self::paint_highlight(brush, area, state.selected, tint);
+        let selection = if state.selected { 1.0 } else { 0.0 };
+        Self::paint_icon_link_eased(
+            brush,
+            area,
+            icon,
+            label,
+            state,
+            (selection, extras.0, extras.1),
+        );
+    }
+
+    /// Like [`Self::paint_icon_link`] with an eased selection amount replacing
+    /// `state.selected`; `extras` is (selection, trailing width, hover tint).
+    pub fn paint_icon_link_eased(
+        brush: &mut Brush,
+        area: Rect,
+        icon: crate::IconKind,
+        label: &str,
+        state: crate::interact::State,
+        (selection, trailing, tint): (f32, i32, f32),
+    ) {
+        Self::paint_highlight_eased(brush, area, selection, tint);
 
         let ink = if state.disabled {
             brush.theme.text3
@@ -185,11 +209,7 @@ impl<const N: usize> SectionList<N> {
             brush.theme.text1
         };
 
-        let glyph = if state.selected {
-            brush.theme.accent_text
-        } else {
-            brush.theme.text2
-        };
+        let glyph = brush.theme.text2.lerp(brush.theme.accent_text, selection);
         brush
             .painter
             .file_symbol(icon, Self::icon_area(area), 18, glyph);
