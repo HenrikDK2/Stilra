@@ -14,7 +14,7 @@ import subprocess
 import sys
 
 HANDOFF = ".agents/lead-handoff.md"
-MERGE = re.compile(r"^git\s+(?:-C\s+\S+\s+)?merge\b")
+MERGE = re.compile(r"^git\s+(?:-C\s+\S+\s+)?merge(?![\w-])")
 SEGMENTS = re.compile(r"&&|\|\||;|\n")
 WAITING = re.compile(
     r"(?i)\b(queued|deferred|not startable|after \S+ merges?|merges? after|"
