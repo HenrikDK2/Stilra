@@ -149,8 +149,9 @@ let
     crates = [ "stilra-greeter" ];
   };
 
-  # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it.
-  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.libarchive ];
+  # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
+  # video thumbnails run `ffmpegthumbnailer` the same way.
+  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.libarchive pkgs.ffmpegthumbnailer ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 
