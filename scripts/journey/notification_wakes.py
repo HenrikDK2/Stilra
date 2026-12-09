@@ -1,5 +1,6 @@
-"""Profile one timed toast: the daemon's deadline timer wakes only for frames and expiry,
-and the remaining-time bar shrinks by one small step per presented frame."""
+"""Profile one timed toast: while only the countdown runs the daemon has no frame-callback
+loop; its deadline timer fires when the bar's next step is due (at most 30 per second) and
+each step repaints and commits only the bar rows. Hovering pauses it: no wakes at all."""
 
 import json
 import time
@@ -35,11 +36,17 @@ SMOOTH_FROM_S, SMOOTH_S = 1.0, 1.0
 # Steady bar-only frames between entry and exit motion, for the CPU figure.
 STEADY_S = 3.0
 MAX_BAR_DAMAGE_PX = 4000
-# A 5 s bar of ~340 px moves ~1 px per 60 Hz frame; a 250 ms tick jumps ~17 px.
+# A 5 s bar of ~340 px moves ~68 px/s; a 1/30 s step is ~2-3 px.
 MAX_STEP_PX = 6
-MIN_STEPS_PER_S = 15
-# Expiry, settle and hide; frames are paced by callbacks, never by the timer.
-MAX_TIMER_WAKES = 4
+MIN_STEPS_PER_S = 20
+MAX_STEPS_PER_S = 35
+# Daemon wakes and bar commits per second while only the countdown runs; every commit
+# also wakes the daemon once for the compositor's buffer release.
+MAX_STEADY_WAKES_PER_S = 62
+MAX_STEADY_COMMITS_PER_S = 30
+# Wakes allowed while hover pauses the countdown (a stray D-Bus wake would still be one).
+MAX_HELD_WAKES = 2
+HELD_S = 1.5
 
 
 def notify_wakeups(directory):
@@ -50,6 +57,28 @@ def notify_wakeups(directory):
             return data
 
     raise AssertionError(f"no stilra-notify wakeups in {directory}")
+
+
+def ctxt_switches(pid):
+    """Voluntary context switches of every daemon thread: one per wake from poll."""
+    return sum(
+        int(line.split()[1])
+        for path in (Path("/proc") / str(pid) / "task").glob("*/status")
+        for line in path.read_text().splitlines()
+        if line.startswith("voluntary_ctxt_switches")
+    )
+
+
+def steady_wakes(data, start_ns, end_ns):
+    """Daemon wakes of each whole second that lies inside [start_ns, end_ns]."""
+    seconds = {}
+
+    for source in data["sources"]:
+        for second, count in source["per_second"]:
+            if start_ns <= second and second + 1_000_000_000 <= end_ns:
+                seconds[second] = seconds.get(second, 0) + count
+
+    return sorted(seconds.values())
 
 
 def daemon_pid():
@@ -143,6 +172,20 @@ def timer(desktop):
         assert not toast_maps(desktop, hidden), toast_maps(desktop, hidden)
         desktop.step("profile a toast after hide: same cost as the first")
         profiled_toast(desktop, bus, pid, "again")
+        desktop.step("hover pauses the countdown: the daemon sleeps")
+        time.sleep(PROFILER_TOAST_S + SETTLE_S)
+        held = notify(bus, "Held", "timer bar", timeout=5000)
+        time.sleep(SMOOTH_FROM_S)
+        desktop.pointer("move 1700 60")
+        time.sleep(0.5)
+        wakes = ctxt_switches(pid)
+        time.sleep(HELD_S)
+        wakes = ctxt_switches(pid) - wakes
+        print(f"hovered toast: {wakes} daemon wakes in {HELD_S} s")
+        metrics.record(toast_held_wakes=wakes)
+        assert wakes <= MAX_HELD_WAKES, wakes
+        desktop.pointer("move 900 500")
+        assert signal(bus, "NotificationClosed", held)[1] in (1, 2)
         desktop.step("measure steady bar-frame CPU without the profiler")
         time.sleep(PROFILER_TOAST_S + SETTLE_S)
         identifier = notify(bus, "Unprofiled", "timer bar", timeout=5000)
@@ -167,6 +210,7 @@ def profiled_toast(desktop, bus, pid, label):
     assert len(rows) == 1, (label, rows)
     surface = int(rows[0].split(b" surface=")[1].split()[0])
     steady = cpu_ns(pid), time.monotonic()
+    steady_ns = (time.monotonic_ns(), time.monotonic_ns() + int(STEADY_S * 1e9))
     steps = bar_steps(desktop, SMOOTH_S)
     time.sleep(max(0, steady[1] + STEADY_S - time.monotonic()))
     steady_percent = 100 * (cpu_ns(pid) - steady[0]) / ((time.monotonic() - steady[1]) * 1e9)
@@ -210,11 +254,21 @@ def profiled_toast(desktop, bus, pid, label):
     )
     # Bar frames damage only the bar (~1.7k px at 1.15×), not the card (~53k px).
     assert damage and median(damage) <= MAX_BAR_DAMAGE_PX, (label, damage)
-    assert timer <= MAX_TIMER_WAKES, (label, timer, lifetime)
-    # Every arm is a new future deadline: one frame fallback per callback, or expiry.
-    assert armed <= wayland + MAX_TIMER_WAKES, (label, arms, wayland)
+    quiet = steady_wakes(data, *steady_ns)
+    commits = len(damage) / lifetime
+    print(f"{label}: steady wakes/s {quiet}, commits {commits:.1f}/s")
+    metrics.record(
+        **{
+            f"toast_{label}_steady_wakes_per_s": max(quiet, default=0),
+            f"toast_{label}_commits_per_s": commits,
+        }
+    )
+    assert quiet and max(quiet) <= MAX_STEADY_WAKES_PER_S, (label, quiet)
+    assert commits <= MAX_STEADY_COMMITS_PER_S, (label, len(damage), lifetime)
+    # Every arm is a new future deadline, at most one per bar step.
+    assert armed <= MAX_STEADY_WAKES_PER_S * window, (label, arms)
     assert soonest is None or soonest > 0, (label, arms)
-    assert len(steps) >= MIN_STEPS_PER_S * SMOOTH_S, (label, steps)
+    assert MIN_STEPS_PER_S * SMOOTH_S <= len(steps) <= MAX_STEPS_PER_S * SMOOTH_S, (label, steps)
     assert max(steps) <= MAX_STEP_PX, (label, steps)
 
     return settled

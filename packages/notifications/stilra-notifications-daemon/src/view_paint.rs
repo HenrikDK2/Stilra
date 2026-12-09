@@ -12,24 +12,18 @@ impl State {
         }
     }
 
-    /// Bar-only frame: repaint and damage just the bars, skip the paint when no
-    /// bar moved a pixel (a callback-only commit keeps the pace), or repaint
-    /// everything when a full paint is still due.
-    pub(super) fn bar_frame(&mut self, fills: &[Rect], queue: &QueueHandle<Self>, now: u64) {
+    /// Bar-only step: repaint and damage just the bars. Nothing is committed when no bar
+    /// moved a pixel; everything is repainted when a full paint is still due.
+    pub(super) fn bar_frame(&mut self, fills: &[Rect]) {
         let (Some(view), Some(area), false) = (&mut self.view, self.bars.area(), self.bars.full())
         else {
             return self.repaint();
         };
 
-        if self.bars.unchanged(fills) {
-            self.clock.request(view.surface(), queue);
-            view.surface().commit();
-            self.last_frame = now;
-        } else {
+        if !self.bars.unchanged(fills) {
             view.invalidate_rect(area);
+            self.last_tick = monotonic_ns();
         }
-
-        self.last_tick = now;
     }
 
     /// Paint a pending frame: bars alone over their backdrops, or everything.
@@ -37,7 +31,7 @@ impl State {
         &mut self,
         history: &Notifications,
         theme: &Theme,
-        (queue, now, paced): (&QueueHandle<Self>, u64, bool),
+        (queue, now, animating): (&QueueHandle<Self>, u64, bool),
         fills: Vec<Rect>,
     ) -> Result<()> {
         let Some(view) = &mut self.view else {
@@ -52,7 +46,7 @@ impl State {
         let area = Rect::new(0, 0, size.width as i32, size.height as i32);
         let full = self.bars.full();
         let painted = view.paint(&self.shm, queue, |physical, buffer| {
-            if paced && clock.ready() {
+            if animating && clock.ready() {
                 clock.request(&surface, queue);
                 *requested = now;
             }

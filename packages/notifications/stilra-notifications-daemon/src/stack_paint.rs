@@ -4,7 +4,7 @@ use crate::{
     toast::{APP, ART, PAD, Stack, TITLE},
 };
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use stilra_notifications::Notifications;
 use stilra_ui::{
     Rect, Scale, TextEdit,
@@ -47,6 +47,34 @@ impl Stack {
                 Some(Rect::new(area.x, area.y, width, area.height))
             })
             .collect()
+    }
+
+    /// Time until some bar's fill next changes width by a whole logical pixel; `None` once
+    /// every bar is empty (expiry follows) or no bar counts.
+    pub fn next_fill_change(&self, history: &Notifications, now: Instant) -> Option<Duration> {
+        self.cards
+            .iter()
+            .filter(|card| card.alpha == 255)
+            .filter_map(|card| {
+                let item = history.history().iter().find(|item| item.id == card.id)?;
+                let (area, left) = card.timer.zip(history.time_left(item, now))?;
+                let width = area.width as f32;
+                let fill = (width * left).round();
+
+                if fill < 1.0 {
+                    return None;
+                }
+
+                // The fill drops to `fill - 1` when the remainder falls below this.
+                let remainder = (fill - 0.5) / width * item.lifetime.as_secs_f32();
+                let at = item
+                    .deadline?
+                    .checked_sub(Duration::from_secs_f32(remainder))
+                    .unwrap_or(now);
+
+                Some(at.saturating_duration_since(now))
+            })
+            .min()
     }
 
     /// Paint bar `fills` from [`Self::timer_fills`] over cards painted by [`Self::paint`].

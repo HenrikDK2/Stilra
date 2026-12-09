@@ -33,6 +33,9 @@ impl Pace {
 /// Retry cadence while a paced frame waits on a buffer release, and the lost-callback
 /// timeout of the remaining-time bar (hidden or occluded toasts get no callbacks).
 pub const TICK_NS: u64 = 250_000_000;
+/// The remaining-time bar steps at most this often (30 per second). Each step commit
+/// costs the daemon two wakes: its timer and the compositor's buffer release.
+const STEP_NS: u64 = 33_333_333;
 /// A frame callback for a card transition that has not fired by now is presumed lost.
 const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 
@@ -75,6 +78,8 @@ pub struct State {
     last_frame: u64,
     /// When a repaint was last asked for.
     last_tick: u64,
+    /// When the remaining-time bar is next due a step; `None` when no step is pending.
+    step_at: Option<u64>,
     pub pointer: Interact,
     pub focus: Focus,
     pub reply: Option<u32>,
@@ -127,6 +132,7 @@ impl State {
             surface_height: 0,
             last_frame: 0,
             last_tick: 0,
+            step_at: None,
             pointer: Interact::default(),
             focus: Focus::default(),
             reply: None,
@@ -167,15 +173,22 @@ impl State {
         }
     }
 
-    /// Next monotonic wakeup this view needs. Frames are paced by callbacks, so the
-    /// timer only covers a lost callback (from when it was requested) or a declined
-    /// paint (no released buffer yet) while frames are wanted; none once settled.
+    /// Next monotonic wakeup this view needs. Card transitions are paced by frame
+    /// callbacks, so the timer only covers a lost callback (from when it was requested)
+    /// or a declined paint (no released buffer yet). The countdown bar alone has no
+    /// callback loop: it wakes when its next step is due, none while held or settled.
     /// Release and configure events wake the loop by themselves.
-    pub fn wake(&self, paced: bool) -> Option<u64> {
-        if !self.clock.ready() {
-            Some(self.last_frame + self.frame_timeout())
+    pub fn wake(&self, animating: bool, ticking: bool) -> Option<u64> {
+        if animating {
+            if self.clock.ready() {
+                Some(self.last_tick + TICK_NS)
+            } else {
+                Some(self.last_frame + self.frame_timeout())
+            }
+        } else if ticking {
+            self.step_at
         } else {
-            paced.then_some(self.last_tick + TICK_NS)
+            None
         }
     }
 
@@ -218,6 +231,7 @@ impl State {
         self.surface_height = 0;
         self.last_frame = 0;
         self.last_tick = 0;
+        self.step_at = None;
         self.clock.reset();
         self.shapes = Shapes::default();
         stilra_sys::memory::release_unused_heap();
@@ -253,8 +267,6 @@ impl State {
 
         self.animating = Pace::of(self.motion.active(now));
         let animating = self.animating == Pace::Running;
-        // The bar shrinks one step per presented frame while it counts down.
-        let paced = animating || ticking;
 
         if !self.clock.ready() && now.saturating_sub(self.last_frame) >= self.frame_timeout() {
             self.clock.reset();
@@ -267,16 +279,24 @@ impl State {
             self.repaint();
         }
 
-        let fills = self.stack.timer_fills(history, Instant::now());
+        let instant = Instant::now();
+        let fills = self.stack.timer_fills(history, instant);
 
-        if !frame && paced && self.clock.ready() {
-            self.bar_frame(&fills, queue, now);
+        // The countdown alone steps on its own timer, never from a callback loop.
+        if ticking && !animating && self.step_at.is_none_or(|due| now >= due) {
+            if !frame {
+                self.bar_frame(&fills);
+            }
+
+            self.step_at = self.stack.next_fill_change(history, instant).map(|wait| {
+                (now + wait.as_nanos() as u64 + 1_000_000).max(self.last_tick + STEP_NS)
+            });
         }
 
         let theme = &service.config.theme;
-        self.draw(history, theme, (queue, now, paced), fills)?;
+        self.draw(history, theme, (queue, now, animating), fills)?;
 
-        Ok(self.wake(paced))
+        Ok(self.wake(animating, ticking))
     }
 
     /// The stack grows downward from a bottom edge: cards mirror vertically.
