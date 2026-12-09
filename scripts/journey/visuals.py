@@ -351,11 +351,15 @@ def focus_outline(config):
     return config + "\ntheme {\n outline-active = #fd13b7\n}\n"
 
 
-def outline(desktop, message, predicate=lambda bounds: True, *, trigger=None):
+def outline(desktop, message, predicate=lambda bounds: True, *, trigger=None, frame_ready=None):
     bounds = None
 
     def matches(frame):
         nonlocal bounds
+
+        if frame_ready is not None and not frame_ready(frame):
+            return False
+
         bounds = focused_bounds(frame)
 
         return bounds is not None and predicate(bounds)

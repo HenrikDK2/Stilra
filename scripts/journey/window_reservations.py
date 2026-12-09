@@ -231,6 +231,10 @@ app journey-x11 {{
             trigger=lambda: desktop.key("Super+1"),
         )
         started = time.monotonic_ns()
+        # Workspace pills sit in the rail above the clock, left of the tiles.
+        shown = desktop.until_frame(lambda frame: True)
+        rail = (0, 0, anchor[0], shown.height // 8)
+        before = shown.crop(*rail)
 
         with open(fifo, "wb") as trigger:
             trigger.write(b"x")
@@ -238,11 +242,14 @@ app journey-x11 {{
         with deadline("wm did not treat the unfocused X11 activation as urgent"):
             wm_event(desktop, rb"x11 activation urgent", started)
 
+        # Wait for the urgent pill, the visible effect, and judge focus on that very frame.
+        # A key press cannot stand in: the stay-put workspace repaints nothing for it, and the
+        # pill frame can land before a fresh frame stream opens.
         outline(
             desktop,
             "the X11 activation moved focus or workspace",
             lambda box: box == anchor,
-            trigger=lambda: desktop.key("Super+1"),
+            frame_ready=lambda frame: frame.crop(*rail).max_difference(before) > 0,
         )
 
         with open(fifo, "wb") as trigger:
