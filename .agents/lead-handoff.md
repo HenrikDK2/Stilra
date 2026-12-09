@@ -49,6 +49,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:17 FS session_018eWcZ7tTgL4GYgAYGUHzh8 done 220b37c6: sw files-ops stall = harness (files_launch.py stderr pipe full under WM_FILES_TRACE), fix stderr pump thread; sw 5/5, vk 2/2. Merge queue after NT gate: FS, AR T 16f81c9, HT 957abb6. BD commits fail attribution lint (tell BD).
 - 23:08 LK 4f8f795 reviewed by lead (journey-only, 43 lines, no product/LOCK_HELPER gating change): sw lock green; vk lock still red = possible PRODUCT bug: desktop black after Vulkan device-loss recovery (textured-only SHM C1a/C1b?) -> P3R queue item DL. HT4 done 97ea370: hdr-banner first red f523456 (HK sdr-gamut=srgb default), journey bug, 1-line fix on HT tip. Merge queue after NT: FS 220b37c, AR T 16f81c9, HT 97ea370, LK 4f8f795. Watchdog trig_01VSp1DvikCpigpHhowtB8gY 23:26Z. (events 22:55-23:17 above carry clock ~10 min fast)
 - 23:09 handoff pruned; failed HT squash 957abb6 = stash@{0} (disposable), BD squash stash@{1}
+- 23:10 OWNER: automatically agree on any design for the rest of the session (lead approves worker design choices without asking owner; no variant rounds).
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
