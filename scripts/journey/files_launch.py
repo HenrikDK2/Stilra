@@ -1,7 +1,9 @@
 """Verify Files launches scripts, AppImages and a terminal."""
 
 import os
+import queue
 import subprocess
+import threading
 from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
@@ -17,6 +19,25 @@ from files_views import ACCENT, CARD
 from visuals import deadline
 
 
+def drained(stream):
+    """Lines of `stream`, read on a thread so the writer never blocks between `trace` calls.
+
+    Files writes a trace line per frame; a step that only watches frames would otherwise
+    leave the 64 KiB pipe full and freeze Files inside its next stderr write.
+    """
+    lines = queue.SimpleQueue()
+
+    def pump():
+        for line in stream:
+            lines.put(line)
+
+        lines.put(None)
+
+    threading.Thread(target=pump, name="files-stderr", daemon=True).start()
+
+    return iter(lines.get, None)
+
+
 @contextmanager
 def file_window(desktop, folder, env, config=None, *, ready=()):
     desktop.step("launch Files")
@@ -25,10 +46,11 @@ def file_window(desktop, folder, env, config=None, *, ready=()):
     with subprocess.Popen(argv, env=env, stderr=subprocess.PIPE) as process:
         recent = deque(maxlen=8)
         pending = set(ready)
+        lines = drained(process.stderr)
 
         def trace(*parts):
             try:
-                for line in process.stderr:
+                for line in lines:
                     pending.discard(line.rstrip())
 
                     if not line.startswith((b"files-frame ", b"files-presented", b"files-idle ")):
