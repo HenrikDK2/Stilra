@@ -17,8 +17,6 @@ mod slider_keys;
 mod status;
 #[path = "drawer/tiles.rs"]
 mod tiles;
-#[path = "drawer/wheel.rs"]
-mod wheel;
 
 pub use card::{
     Card, CardHit, Overflow, level_mute, level_track, password_buttons, row_tops, trust,
@@ -31,7 +29,6 @@ pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, section_le
 
 pub use slider_keys::SliderKey;
 pub use status::{fallback_icon, indicator};
-pub use wheel::{Route, Wheel};
 
 pub use tiles::{SLIDERS, Tiles, Value};
 

@@ -157,10 +157,15 @@ impl Menu {
 
         if let Some(index) = next.filter(|&index| index < count) {
             self.focus = index;
-            let row = self.popup_row(area, index, &items);
             let inner = area.inset(Self::POPUP_ROW_INSET);
-            self.scroll += (row.bottom() - inner.bottom()).max(0);
-            self.scroll -= (inner.y - row.y).max(0);
+            self.sync_scroll((super::scroll::content_height(count, &items) - inner.height).max(0));
+            // Measure against where a running glide is heading, so held keys chain.
+            let goal = self.scroll_goal();
+            let shift = self.scroll - goal;
+            let row = self.popup_row(area, index, &items);
+            let target = goal + (row.bottom() + shift - inner.bottom()).max(0)
+                - (inner.y - (row.y + shift)).max(0);
+            self.scroll_to(target);
         }
 
         self.hover = None;
@@ -286,7 +291,7 @@ pub(super) fn separator(brush: &mut Brush, row: Rect, y: i32) {
     );
 }
 
-fn height_of(item: PopupItem<'_>) -> i32 {
+pub(super) fn height_of(item: PopupItem<'_>) -> i32 {
     if item.kind == Kind::Separator {
         SECTION
     } else {

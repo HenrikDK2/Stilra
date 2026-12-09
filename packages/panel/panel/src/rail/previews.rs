@@ -15,6 +15,7 @@ use stilra_ui::{
     widgets::{Brush, PreviewAction, WindowPreviews},
 };
 
+use stilra_app::{ScrollDriver, ScrollFeed};
 use stilra_wlclient::{Output, monotonic_ns};
 use wayland_client::{Proxy, QueueHandle};
 
@@ -39,6 +40,8 @@ pub struct Previews {
     selected: Option<usize>,
     pointer: Option<(i32, i32)>,
     pub(crate) feedback: PointerFeedback<Target>,
+    scrolling: ScrollDriver,
+    animate: bool,
     /// Monotonic expiry while the pointer is outside the tile corridor and popup.
     pub(crate) dismiss_at_monotonic_ns: Option<u64>,
 }
@@ -55,6 +58,8 @@ impl Previews {
             selected: None,
             pointer: None,
             feedback: PointerFeedback::default(),
+            scrolling: ScrollDriver::default(),
+            animate: ScrollFeed::session_animates(),
             dismiss_at_monotonic_ns: None,
         }
     }
@@ -121,7 +126,49 @@ impl Previews {
             |index| self.layout.step(index, step),
         );
         self.selected = Some(index);
-        self.layout.reveal(index);
+        let layout = &self.layout;
+        let (mut offset, max) = (layout.offset(), layout.max_offset());
+        self.scrolling
+            .reveal(&mut offset, max, self.animate, monotonic_ns(), |goal| {
+                layout.reveal_from(index, goal)
+            });
+        self.layout.set_offset(offset);
+    }
+
+    pub(crate) fn scrolling_active(&self) -> bool {
+        self.scrolling.animating()
+    }
+
+    /// Animates to `target` (a scrollbar press).
+    fn scroll_to(&mut self, target: i32, now: u64) {
+        let (mut offset, max) = (self.layout.offset(), self.layout.max_offset());
+        self.scrolling
+            .reveal(&mut offset, max, self.animate, now, |_| target);
+        self.layout.set_offset(offset);
+    }
+
+    /// Feeds a wheel or touchpad frame; returns whether the cards moved at once.
+    fn scroll_input(&mut self, event: stilra_wlclient::PointerEvent) -> bool {
+        let (mut offset, max) = (self.layout.offset(), self.layout.max_offset());
+        let moved = self.scrolling.input(&mut offset, max, self.animate, event);
+        self.layout.set_offset(offset);
+
+        moved
+    }
+
+    /// Advances the scroll animation to `now`. Returns whether the cards moved and whether more
+    /// frames are due.
+    pub fn scroll_tick(&mut self, now: u64) -> (bool, bool) {
+        let mut offset = self.layout.offset();
+        let max = self.layout.max_offset();
+        let (moved, more) = self.scrolling.tick(&mut offset, max, self.animate, now);
+        self.layout.set_offset(offset);
+
+        if moved {
+            self.feedback.track(self.target(), now);
+        }
+
+        (moved, more)
     }
 
     fn target(&self) -> Option<Target> {
@@ -155,6 +202,11 @@ impl Previews {
     pub fn paint(&self, brush: &mut Brush, icons: &mut stilra_icons::Icons, now: u64) {
         self.layout
             .paint(brush, self.feedback.amount(Target::Scrollbar, now));
+
+        let clip = brush.painter.clip();
+        brush
+            .painter
+            .set_clip(clip.intersection(self.layout.viewport().inset(-4)));
 
         for index in self.layout.visible() {
             let window = &self.windows[index];
@@ -194,6 +246,8 @@ impl Previews {
                 (index, hover, self.selected == Some(index), tint),
             );
         }
+
+        brush.painter.set_clip(clip);
     }
 }
 

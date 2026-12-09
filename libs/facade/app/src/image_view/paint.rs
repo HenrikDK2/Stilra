@@ -129,25 +129,18 @@ impl ImageView {
                 self.scroll = 0.0;
                 None
             }
-            Input::Pointer(PointerEvent::Scroll { vertical, .. }) if vertical != 0.0 => {
-                if self.scroll.signum() != vertical.signum() {
-                    self.scroll = 0.0;
-                }
-
-                self.scroll += vertical;
-
-                if self.scroll.abs() >= 10.0 {
-                    let control = if self.scroll > 0.0 {
-                        Control::Next
-                    } else {
-                        Control::Previous
-                    };
-                    self.scroll = 0.0;
-                    Some(control)
+            Input::Pointer(PointerEvent::Scroll {
+                vertical,
+                notches,
+                stop,
+                ..
+            }) => super::swipe::flip(&mut self.scroll, vertical, notches.1, stop.1).map(|next| {
+                if next {
+                    Control::Next
                 } else {
-                    None
+                    Control::Previous
                 }
-            }
+            }),
             Input::Pointer(PointerEvent::Button {
                 pressed: true,
                 button: BUTTON_LEFT,

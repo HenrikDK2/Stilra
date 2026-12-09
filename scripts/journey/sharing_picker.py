@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from sharing_picker_scroll import glide_notch
 from files_cases import click as click_pixels
 from pointer_feedback import assert_cursor
 from portal_cases import PortalError, next_overlay
@@ -222,19 +223,8 @@ def many_windows(desktop, bus):
             assert_cursor(desktop, 930, 159, "text", "xterm")
             desktop.pointer("button left up")
 
-            desktop.step("scroll one row and keep the picker header and actions fixed")
-            header = patch(initial, (410, 69, 160, 34))
-            footer = patch(initial, (1126, 841, 90, 32))
-            scrolled = desktop.until_frame(
-                lambda frame: grid_captions(frame, 9) and not accent(frame, 450, 170),
-                trigger=lambda: desktop.pointer(
-                    f"move {round(552 * SCALE)} {round(298 * SCALE)}", "scroll down"
-                ),
-            )
-            assert patch(scrolled, (410, 69, 160, 34)).max_difference(header) <= 2
-            assert patch(scrolled, (1126, 841, 90, 32)).max_difference(footer) <= 2
-            second = patch(initial, (406, 572, 85, 16))
-            assert patch(scrolled, (406, 351, 85, 16)).max_difference(second) <= 2
+            desktop.step("glide one wheel notch frame by frame; header and actions stay fixed")
+            scrolled = glide_notch(desktop, initial, caption, patch, SCALE)
             export_frame(desktop, "scrolled", scrolled, grid_tiles(9))
 
             desktop.step("move selection by whole rows and bring the fourth row fully into view")

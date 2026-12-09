@@ -55,6 +55,18 @@ impl Motion {
         if self.enabled { now } else { u64::MAX }
     }
 
+    /// Keeps frames coming while `moving` (a scroll glide) on top of pointer fades. Call after
+    /// `present` in the same draw.
+    pub fn keep<D>(&mut self, moving: bool, surface: &WlSurface, queue: &QueueHandle<D>)
+    where
+        D: Dispatch<WlCallback, FrameTicket> + 'static,
+    {
+        if self.enabled && moving {
+            self.pending = true;
+            self.clock.request(surface, queue);
+        }
+    }
+
     pub fn present<K: Copy + Eq, D>(
         &mut self,
         feedback: &PointerFeedback<K>,

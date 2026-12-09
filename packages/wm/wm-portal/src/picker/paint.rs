@@ -44,11 +44,19 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
     layout.card.paint_bordered(&mut painter.brush());
     header(painter, view);
 
+    // Cards scroll by pixels: keep partly scrolled rows inside the grid.
+    let clip = painter.ui.clip();
+    painter
+        .ui
+        .set_clip(clip.intersection(layout.grid.area().inset(-2)));
+
     match view.model.tab {
         Tab::Windows => super::paint_tabs::windows(painter, view),
         Tab::Screens => super::paint_tabs::screens(painter, view),
         Tab::Region => super::paint_tabs::region(painter, view),
     }
+
+    painter.ui.set_clip(clip);
 
     painter.brush().scroll_thumb_feedback(
         layout.scrollbar,

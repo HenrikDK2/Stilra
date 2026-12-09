@@ -6,7 +6,7 @@ use stilra_ui::Rect;
 
 #[path = "card/rows.rs"]
 mod rows;
-pub use rows::{Overflow, overflows, row_tops};
+pub use rows::{Overflow, row_tops};
 use rows::{row_height, window};
 
 /// Card header: round icon, title and the optional switch.

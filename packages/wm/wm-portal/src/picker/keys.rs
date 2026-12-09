@@ -179,7 +179,15 @@ fn select(model: &mut Model, catalog: &Catalog, layout: &Layout, index: usize) -
     model.focus = index;
     model.choice = Some(choice);
     model.zone = Zone::Grid;
-    model.scroll_row = layout.row_at(layout.grid.reveal(index, layout.scroll));
+    let mut offset = layout.scroll;
+    model.scrolling.reveal(
+        &mut offset,
+        layout.max_scroll,
+        model.glide.smooth(),
+        stilra_wlclient::monotonic_ns(),
+        |goal| layout.grid.reveal(index, goal),
+    );
+    model.scroll = offset;
 
     Reply::Redraw
 }

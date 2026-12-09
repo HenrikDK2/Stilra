@@ -18,6 +18,52 @@ pub(super) struct Picker {
     pub list: PickerList,
 }
 
+impl State {
+    /// Feeds a wheel or touchpad frame to the open picker's pixel scroll; true when it moved.
+    pub(super) fn scroll_pickers(&mut self, animate: bool, event: PointerEvent) -> bool {
+        let feed = &mut self.scroll_feed;
+        let mut apply = |window: &mut stilra_app::ui::widgets::ScrollWindow| {
+            window.set_animate(animate);
+            window.feed(|scroller| {
+                feed.apply(scroller, event);
+            })
+        };
+
+        let mut moved = false;
+
+        if let Some(picker) = &mut self.picker {
+            moved |= apply(picker.list.window_mut());
+        }
+
+        if let Some(picker) = &mut self.account_picker {
+            picker.popup.clear_focus();
+            moved |= apply(picker.popup.window_mut());
+        }
+
+        moved
+    }
+
+    /// Steps an open picker's glide to `now`: whether the rows moved, whether frames are due.
+    pub(super) fn tick_pickers(&mut self, animate: bool, now: u64) -> (bool, bool) {
+        let mut result = (false, false);
+        let mut tick = |window: &mut stilra_app::ui::widgets::ScrollWindow| {
+            window.set_animate(animate);
+            let (moved, more) = window.tick(now);
+            result = (result.0 | moved, result.1 | more);
+        };
+
+        if let Some(picker) = &mut self.picker {
+            tick(picker.list.window_mut());
+        }
+
+        if let Some(picker) = &mut self.account_picker {
+            tick(picker.popup.window_mut());
+        }
+
+        result
+    }
+}
+
 impl Kind {
     fn accounts(self, data: &Properties) -> &[(u32, String)] {
         match self {
@@ -186,6 +232,8 @@ impl AccountPicker {
                 self.visible.push(index);
             }
         }
+
+        self.popup.set_count(self.visible.len());
     }
 
     pub fn paint(&self, brush: &mut Brush, data: &Properties, page: Page, state: &State) {
@@ -214,10 +262,6 @@ impl AccountPicker {
             .contains(x, y)
     }
 
-    pub fn scroll(&mut self, step: i32) {
-        self.popup.scroll(step, self.visible.len());
-    }
-
     pub fn key(&mut self, event: KeyEvent) -> Option<u32> {
         match event.sym {
             keymap::UP | keymap::DOWN => {
@@ -226,8 +270,11 @@ impl AccountPicker {
                     .iter()
                     .map(|&index| self.options[index].0.is_some())
                     .collect();
-                self.popup
-                    .step(if event.sym == keymap::UP { -1 } else { 1 }, &enabled);
+                self.popup.step(
+                    if event.sym == keymap::UP { -1 } else { 1 },
+                    &enabled,
+                    stilra_sys::time::monotonic_ns(),
+                );
             }
             keymap::ENTER => {
                 return if let Some(index) = self.popup.focused() {

@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import captures
+from frame_pixels import Frame
 from shell_cases import configuration
 
 FRAME_LINE = b"files-frame "
@@ -49,6 +50,66 @@ class Offsets:
         return self.frames[mark:]
 
 
+class BlankRows:
+    """Watches every frame the compositor shows for a band of the list left unpainted.
+
+    Rows carry text, so a run of uniform pixel lines taller than `BAND` inside the name column
+    is a stretch of rows that were committed before they were painted.
+    """
+
+    BAND = 90
+
+    def __init__(self, desktop):
+        self.desktop = desktop
+        self.blank = []
+        self.seen = 0
+        self.running = threading.Event()
+        self.thread = threading.Thread(target=self.watch, daemon=True)
+
+    def __enter__(self):
+        self.running.set()
+        self.thread.start()
+
+        return self
+
+    def __exit__(self, *_):
+        self.running.clear()
+        self.thread.join(timeout=5)
+
+    def watch(self):
+        last = None
+
+        while self.running.is_set():
+            newest = max(self.desktop.frames.glob("*.ppm"), default=None)
+
+            if newest is not None and newest != last:
+                last = newest
+
+                try:
+                    self.check(Frame.parse(newest.read_bytes()), newest.name)
+                except OSError:
+                    continue
+
+            time.sleep(0.004)
+
+    def check(self, frame, name):
+        self.seen += 1
+        left, right = frame.width // 5, frame.width // 2
+        run = longest = 0
+
+        for y in range(frame.height * 18 // 100, frame.height - frame.height // 12):
+            line = frame.row(y)[3 * left : 3 * right]
+            run = run + 1 if line == line[:3] * (right - left) else 0
+            longest = max(longest, run)
+
+        if longest >= self.BAND:
+            self.blank.append((name, longest))
+
+    def assert_painted(self, label):
+        assert self.seen >= 8, (label, "too few frames sampled", self.seen)
+        assert not self.blank, (label, "frames presented with unpainted rows", self.blank[:5])
+
+
 def shot(desktop, name):
     """Save the newest frame as a named capture, when this run writes captures."""
     captures.capture(desktop, name)
@@ -78,18 +139,26 @@ def report(name, frames):
 
 
 def scroll_feel(desktop, folder, config):
+    """Both the integer-scale retained path and the fractional-scale redraw path."""
     desktop.step("scroll a long Files list with a wheel burst and a touchpad fling")
     folder.mkdir()
 
     for index in range(400):
         (folder / f"feel-item-{index:03}.txt").touch()
 
+    for scale in (1, 1.15):
+        feel_at(desktop, folder, config, scale)
+
+
+def feel_at(desktop, folder, config, scale):
+    desktop.step(f"scroll at output scale {scale}")
     env = desktop.env | {"WM_FILES_TRACE": "1"}
     env.pop("WM_TEST_ANIMATIONS", None)
     argv = ["files", "--config", str(config), str(folder)]
+    rows = BlankRows(desktop)
 
     with (
-        configuration(desktop, "\noutput WM-1 {\n scale = 1\n}\n"),
+        configuration(desktop, f"\noutput WM-1 {{\n scale = {scale}\n}}\n"),
         subprocess.Popen(argv, env=env, stderr=subprocess.PIPE) as process,
     ):
         try:
@@ -97,6 +166,7 @@ def scroll_feel(desktop, folder, config):
             assert offsets.idle.wait(30), "Files never went idle"
             desktop.pointer("move 560 360", "move 600 390")
             time.sleep(0.5)
+            rows.__enter__()
 
             # Eight notches 40 ms apart: the flywheel must carry past eight plain notches.
             mark = len(offsets.frames)
@@ -122,6 +192,8 @@ def scroll_feel(desktop, folder, config):
             assert len(burst) >= 10, "wheel burst did not animate over frames"
             assert max(gaps(burst)) < 0.1, "dropped frames during the burst"
 
+            rows.assert_painted(f"scale {scale} wheel burst")
+
             # No frame after the scroll settled: an idle surface asks for nothing.
             quiet = len(offsets.frames)
             time.sleep(1.0)
@@ -138,10 +210,18 @@ def scroll_feel(desktop, folder, config):
             scrolls = [scroll for _, scroll in fling]
             assert scrolls == sorted(scrolls), "fling moved backwards"
             assert scrolls[0] - start <= 25 * 2, "fingers did not track one to one"
-            assert scrolls[-1] - start > 12 * 25 + 100, ("no fling after lift", scrolls[-1] - start)
+
+            if scale == 1:
+                assert scrolls[-1] - start > 12 * 25 + 100, ("no fling", scrolls[-1] - start)
+
             quiet = len(offsets.frames)
             time.sleep(1.0)
             assert len(offsets.frames) == quiet, "frames after the fling settled"
+
+            # No presented frame, during the burst or the fling, may show unpainted rows.
+            rows.__exit__()
+            rows.assert_painted(f"scale {scale}")
         finally:
+            rows.running.clear()
             process.terminate()
             process.wait(timeout=10)

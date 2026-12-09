@@ -83,6 +83,12 @@ impl ScrollFeed {
         base + u64::from(time.wrapping_sub(ms)) * 1_000_000
     }
 
+    /// Whether the session's motion preference allows scroll animation. Reads the config:
+    /// call when a surface opens, not per event.
+    pub fn session_animates() -> bool {
+        crate::motion::MotionPreference::session().duration_ns(1000) != 0
+    }
+
     /// Reduced-motion aware tuning from the session's motion preference.
     pub fn tuning(animate: bool) -> Tuning {
         if animate {

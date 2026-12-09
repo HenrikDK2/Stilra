@@ -61,7 +61,7 @@ impl State {
             return;
         }
 
-        if screen.scroll_card(direction) {
+        if screen.scroll_card(self.seat.position(), direction) {
             return;
         }
 

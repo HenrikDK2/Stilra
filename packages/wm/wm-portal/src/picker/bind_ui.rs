@@ -285,11 +285,11 @@ impl BindUi {
                 self.focus_search();
                 (Reply::Redraw, None)
             }
-            Pointer::Scroll(delta) if delta != 0 => {
+            Pointer::Scroll(_) if event.scroll_step() != 0 => {
                 let last = self.matches.len().saturating_sub(self.rows);
                 self.first = self
                     .first
-                    .saturating_add_signed(delta.signum() as isize)
+                    .saturating_add_signed(event.scroll_step() as isize)
                     .min(last);
                 self.row = self.row.clamp(self.first, self.first + self.rows - 1);
 

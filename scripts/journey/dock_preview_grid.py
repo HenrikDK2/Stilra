@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import scroll_frames
 from files_cases import click
 from panel_sections import check_button_feedback
 from visuals import FIELD_FOCUS, deadline, focused_bounds
@@ -140,8 +141,25 @@ def grid_interactions(desktop, dock, first, single, close):
 
     desktop.step("scroll previews by wheel and scrollbar, then close a window by its card")
     desktop.pointer("move 900 410")
-    show_first()
+    shown = show_first()
     desktop.pointer(f"move {left[0]} {left[1]}")
+
+    def landmark(frame):
+        box = color_box(frame, first)
+        return box[3] if box else None
+
+    # The first wheel notch glides a fixed distance over several frames and then costs none.
+    rest = landmark(shown)
+    positions = scroll_frames.trace(desktop, landmark, lambda: desktop.pointer("scroll down"))
+    scroll_frames.check_glide(
+        "dock-previews",
+        [rest, *positions],
+        travel=round(72 * SCALE),
+        direction=-1,
+        tolerance=3,
+        animated=desktop.env.get("WM_TEST_ANIMATIONS") != "off",
+    )
+    scroll_frames.shot(desktop, "sc2-previews-wheel-settled")
 
     with deadline("wheel scrolling did not show the last row"):
         desktop.until_frame(bottom_row, trigger=lambda: desktop.pointer("scroll down"))

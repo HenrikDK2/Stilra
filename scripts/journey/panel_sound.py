@@ -1,5 +1,7 @@
 """Exercise Sound controls and native overflow name tips."""
 
+import time
+
 from files_cases import click
 from shell_cases import changed
 from visuals import deadline
@@ -153,4 +155,18 @@ def sound_controls(desktop):
         desktop.until_frame(
             lambda frame: frame.crop(*outputs).max_difference(shown) > 40,
             trigger=lambda: desktop.pointer("move 186 1040", "scroll down"),
+        )
+
+    scrolled = desktop.until_frame(lambda _: True).crop(*outputs)
+
+    # The wheel belongs to the list under the pointer: outside the card nothing scrolls.
+    desktop.pointer("move 900 600", "scroll up")
+    time.sleep(0.4)
+    assert desktop.until_frame(lambda _: True).crop(*outputs).max_difference(scrolled) < 12
+
+    # Anywhere inside the card scrolls it, over a heading as well as over a slider.
+    with deadline("wheel over the list heading did not scroll the list"):
+        desktop.until_frame(
+            lambda frame: frame.crop(*outputs).max_difference(scrolled) > 40,
+            trigger=lambda: desktop.pointer("move 186 812", "scroll up"),
         )

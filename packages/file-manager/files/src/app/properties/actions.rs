@@ -41,18 +41,21 @@ impl App {
         let point = event.position().map(|(x, y)| (x as i32, y as i32));
 
         let action = match event {
-            PointerEvent::Scroll { vertical, .. } if vertical != 0.0 => {
-                if let Some(picker) = &mut state.picker {
-                    picker.list.step(if vertical > 0. { 3 } else { -3 });
-                }
+            PointerEvent::Scroll { .. }
+                if state.picker.is_some() || state.account_picker.is_some() =>
+            {
+                let animate = self.settings.animations == super::super::theme::Animations::On;
 
-                if let Some(picker) = &mut state.account_picker {
-                    picker.scroll(if vertical > 0. { 3 } else { -3 });
-                }
-
+                let moved = state.scroll_pickers(animate, event);
                 state.pointer = Default::default();
+
+                if moved {
+                    dialog.invalidate();
+                }
+
                 None
             }
+
             _ => {
                 let hit = point.map_or(PointerHit::None, |(x, y)| state.hit(frame, x, y));
                 let hover = matches!(hit, PointerHit::Text)
@@ -265,9 +268,10 @@ impl State {
             match event.sym {
                 keymap::UP | keymap::DOWN => {
                     if let Some(picker) = &mut self.picker {
-                        picker
-                            .list
-                            .step(if event.sym == keymap::UP { -1 } else { 1 });
+                        picker.list.step(
+                            if event.sym == keymap::UP { -1 } else { 1 },
+                            stilra_sys::time::monotonic_ns(),
+                        );
                     }
                 }
                 keymap::ENTER => {

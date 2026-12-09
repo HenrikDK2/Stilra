@@ -73,7 +73,7 @@ pub fn pointer(
 
             redraw_if(changed | pointer.hover.is_some(), pointer, None)
         }
-        Pointer::Scroll(delta) => {
+        Pointer::Scroll(frame) => {
             if model.options_open
                 || !matches!(
                     pointer.hover,
@@ -83,11 +83,13 @@ pub fn pointer(
                 return Reply::None;
             }
 
-            let next =
-                layout
-                    .grid
-                    .scroll_rows(model.item_count(catalog), layout.scroll, delta.signum());
-            let reply = scroll(model, layout, next);
+            let mut offset = layout.scroll;
+            let moved =
+                model
+                    .scrolling
+                    .input(&mut offset, layout.max_scroll, model.glide.smooth(), frame);
+            model.scroll = offset;
+            let reply = if moved { Reply::Redraw } else { Reply::None };
 
             if reply == Reply::Redraw && pointer.hover != Some(Hit::Scrollbar) {
                 pointer.cancel();
@@ -152,24 +154,14 @@ fn redraw_if(changed: bool, pointer: &mut PickerPointer, hover: Option<Hit>) -> 
 
 fn scroll_to(model: &mut Model, layout: &Layout, y: i32) -> Reply {
     let fraction = (y - layout.scrollbar.y) as f32 / layout.scrollbar.height.max(1) as f32;
-    let last = layout.row_at(layout.max_scroll);
-    let row = (fraction * last as f32).round() as i32;
+    let next = (fraction * layout.max_scroll as f32).round() as i32;
+    let next = next.clamp(0, layout.max_scroll);
 
-    if model.scroll_row == row.clamp(0, last) {
+    if model.scroll == next {
         return Reply::None;
     }
 
-    model.scroll_row = row.clamp(0, last);
-
-    Reply::Redraw
-}
-
-fn scroll(model: &mut Model, layout: &Layout, next: i32) -> Reply {
-    if layout.scroll == next {
-        return Reply::None;
-    }
-
-    model.scroll_row = layout.row_at(next);
+    model.scroll = next;
 
     Reply::Redraw
 }

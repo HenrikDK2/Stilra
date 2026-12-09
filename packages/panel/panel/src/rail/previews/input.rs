@@ -4,6 +4,32 @@ use super::{Desktop, Detail, Screen, Step, Target};
 use stilra_ui::interact::PointerHit;
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent, monotonic_ns};
 
+impl crate::State {
+    /// Steps every preview scroll animation to `now`; the monotonic time the next frame is due,
+    /// or `None` when every scroll is at rest so the loop sleeps.
+    pub fn preview_scroll_deadline(&mut self, now: u64) -> Option<u64> {
+        let mut next = None;
+
+        for (_, screen) in self.screens.iter_mut() {
+            let Some(previews) = screen.previews.as_mut().filter(|p| p.scrolling_active()) else {
+                continue;
+            };
+
+            let (moved, more) = previews.scroll_tick(now);
+
+            if moved {
+                screen.dirty_previews();
+            }
+
+            if more {
+                next = Some(now + stilra_app::SCROLL_FRAME_NS);
+            }
+        }
+
+        next
+    }
+}
+
 impl Screen {
     pub fn preview_pointer_over_action(&self) -> bool {
         self.previews
@@ -50,18 +76,18 @@ impl Screen {
                     handle.close();
                 }
                 Some(Target::Scrollbar) => {
-                    if let Some((x, y)) = previews.pointer
-                        && previews.layout.seek(x, y)
+                    if let Some(target) = previews
+                        .pointer
+                        .and_then(|(x, y)| previews.layout.seek_offset(x, y))
                     {
+                        previews.scroll_to(target, now);
                         changed = true;
                     }
                 }
                 _ => {}
             }
-        } else if let PointerEvent::Scroll { vertical, .. } = event
-            && vertical != 0.
-        {
-            changed = previews.layout.scroll_rows(vertical.signum() as i32);
+        } else if let PointerEvent::Scroll { .. } = event {
+            changed = previews.scroll_input(event);
         } else if event == PointerEvent::Leave {
             previews.pointer = None;
         }

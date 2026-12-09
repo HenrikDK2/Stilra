@@ -2,6 +2,9 @@ mod cleanup;
 
 use super::*;
 
+/// Largest buffer side a surface tracks damage for, as for resampled buffers.
+const SURFACE_DAMAGE_SIDE: i32 = 8192;
+
 impl State {
     #[expect(clippy::too_many_lines, reason = "one line per Surface field")]
     pub fn new_surface(&mut self, obj: WlSurface) {
@@ -117,7 +120,8 @@ impl State {
             completed_callbacks: 0,
             committed_callbacks: 0,
             captured: false,
-            damage: Damage::new(self.w, self.h),
+            // Buffer pixels: a strip taller than the output must keep its rows past the output.
+            damage: Damage::new(SURFACE_DAMAGE_SIDE, SURFACE_DAMAGE_SIDE),
             pixels: PixelStorage::default(),
             lazy: false,
             pixels_lost: false,

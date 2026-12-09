@@ -1,12 +1,9 @@
 //! Pointer input on the detail card and rail icons that open the dashboard.
 
-use super::{CONTROLS, CardHit, Command, Hit, Route, View, Zone, has_chevron, slot_of};
+use super::{CONTROLS, CardHit, Command, Hit, View, Zone, has_chevron, slot_of};
 use crate::details::{CardFocus, Kind};
 use crate::popup::Control;
 use stilra_ui::interact::{Change, PointerHit};
-
-/// Level change of one scroll notch on an application volume row, in percent.
-const STEP: i16 = 5;
 
 impl crate::Screen {
     /// Tracks the card part under the pointer. True when the pointer is over the card,
@@ -28,7 +25,6 @@ impl crate::Screen {
 
         if hit.and_then(CardHit::row) != self.card_hit.and_then(CardHit::row) {
             self.damage_detail();
-            self.wheel.entered(stilra_wlclient::monotonic_ns());
         }
 
         if hit.is_some_and(|hit| hit.row().is_some()) && self.options.focus != CardFocus::None {
@@ -231,37 +227,22 @@ impl crate::Screen {
         }
     }
 
-    /// Wheel over the card: one notch scrolls the list, or adjusts the volume row under the
-    /// pointer when the wheel rule in `wheel.rs` hands it over.
-    pub fn scroll_card(&mut self, direction: i8) -> bool {
-        let over_slider = match self.card_hit {
-            Some(CardHit::Row(_)) => false,
-            Some(CardHit::Level { .. }) => true,
-            _ => return false,
-        };
+    /// Wheel or touchpad over the card: scrolls its list, from any point inside the card
+    /// (headings, gaps and sliders included). Sliders change only by drag, click or keys.
+    /// Outside the card nothing scrolls here.
+    pub fn scroll_card(&mut self, position: (f64, f64), direction: i8) -> bool {
+        let (x, y) = (position.0 as i32, position.1 as i32);
 
-        let overflow = super::card::overflows(&self.options);
-        let route = self
-            .wheel
-            .route(stilra_wlclient::monotonic_ns(), overflow, over_slider);
-
-        let (Route::Slider, Some(CardHit::Level { row, target, .. })) = (route, self.card_hit)
-        else {
-            if self.options.reply.is_none() {
-                self.options.selected = self.options.step(self.options.selected, direction < 0);
-                self.damage_detail();
-            }
-
-            return true;
-        };
-
-        if let Some(Kind::Level(current, percent, _)) =
-            self.options.rows.get(row).map(|row| row.kind)
-            && current == target
+        if !self
+            .drawer_card()
+            .is_some_and(|card| card.rect.contains(x, y))
         {
-            let level = (i16::from(percent) + STEP * i16::from(direction)).clamp(0, 100);
+            return false;
+        }
 
-            self.commands.push(Command::CardLevel(target, level as u8));
+        if self.options.reply.is_none() {
+            self.options.selected = self.options.step(self.options.selected, direction < 0);
+            self.damage_detail();
         }
 
         true

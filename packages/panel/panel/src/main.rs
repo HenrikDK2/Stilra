@@ -135,6 +135,7 @@ fn run() -> Result<()> {
             let mut content = content.borrow_mut();
             let monotonic_now_ns = stilra_wlclient::monotonic_ns();
             let preview = state.preview_hover_deadline(monotonic_now_ns);
+            let scroll = state.preview_scroll_deadline(monotonic_now_ns);
             state.prune_tray_menu(content.services.tray.as_mut());
             state.apply_rail_actions(&mut content, path.as_deref(), &signals);
             state.arm_tooltip(&tooltip)?;
@@ -150,6 +151,7 @@ fn run() -> Result<()> {
             let monotonic_deadline_ns = preview
                 .into_iter()
                 .chain(submenu)
+                .chain(scroll)
                 .chain(drop)
                 .chain(caret)
                 .min();

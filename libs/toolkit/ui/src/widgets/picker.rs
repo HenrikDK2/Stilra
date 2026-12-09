@@ -1,27 +1,32 @@
 use crate::{Rect, interact::State, text::Style};
 
-use super::{Brush, Button, Row};
+use super::{Brush, Button, Row, ScrollWindow};
 
-/// A full-page choice list with shared hit bounds, selection and keyboard movement.
+/// A full-page choice list with shared hit bounds, selection and keyboard movement. Rows
+/// scroll by pixels on the shared animator; the host feeds wheel frames through
+/// [`PickerList::window_mut`], ticks it per frame and asks for another frame only while it
+/// animates.
 ///
 /// ```text
 /// use stilra_ui::{Rect, widgets::PickerList};
 /// let mut picker = PickerList::new(40).visible_rows(5);
-/// picker.step(7);
+/// picker.step(7, 0);
 /// assert_eq!(picker.selected(), Some(7));
-/// assert_eq!(picker.hit(Rect::new(0, 0, 150, 300), 10, 49), Some(3));
 /// ```
 pub struct PickerList {
-    first: usize,
+    window: ScrollWindow,
     selected: usize,
     count: usize,
     rows: usize,
 }
 
+const PITCH: i32 = 33;
+const TOP: i32 = 48;
+
 impl PickerList {
     pub fn new(count: usize) -> Self {
         Self {
-            first: 0,
+            window: ScrollWindow::new(PITCH, 10, count),
             selected: 0,
             count,
             rows: 10,
@@ -30,26 +35,46 @@ impl PickerList {
 
     pub fn visible_rows(mut self, count: usize) -> Self {
         self.rows = count.max(1);
+        self.window = ScrollWindow::new(PITCH, self.rows, self.count);
+
         self
+    }
+
+    /// The pixel scroll: wheel and touchpad frames, frame ticks, reduced motion.
+    pub fn window_mut(&mut self) -> &mut ScrollWindow {
+        &mut self.window
     }
 
     pub fn selected(&self) -> Option<usize> {
         (self.selected < self.count).then_some(self.selected)
     }
 
-    pub fn step(&mut self, delta: isize) {
+    /// Moves the selection and glides just far enough to show it.
+    pub fn step(&mut self, delta: isize, now: u64) {
         self.selected = self
             .selected
             .saturating_add_signed(delta)
             .min(self.count.saturating_sub(1));
-        self.first = self
-            .first
-            .min(self.selected)
-            .max(self.selected.saturating_sub(self.rows - 1));
+        self.window.reveal(self.selected, now);
     }
 
-    fn row(area: Rect, index: usize) -> Rect {
-        Rect::new(area.x, area.y + 48 + index as i32 * 33, area.width, 32)
+    /// The rows' viewport inside `area`; list content paints clipped to it.
+    pub fn viewport(&self, area: Rect) -> Rect {
+        Rect::new(
+            area.x,
+            area.y + TOP,
+            area.width,
+            self.rows as i32 * PITCH - 1,
+        )
+    }
+
+    fn row(&self, area: Rect, index: usize) -> Rect {
+        Rect::new(
+            area.x,
+            area.y + TOP + self.window.row_top(index),
+            area.width,
+            32,
+        )
     }
 
     pub fn back(area: Rect) -> Rect {
@@ -57,9 +82,9 @@ impl PickerList {
     }
 
     pub fn hit(&self, area: Rect, x: i32, y: i32) -> Option<usize> {
-        (0..self.rows.min(self.count.saturating_sub(self.first)))
-            .find(|&index| Self::row(area, index).contains(x, y))
-            .map(|index| self.first + index)
+        let index = self.window.row_at(y - area.y - TOP)?;
+
+        self.row(area, index).contains(x, y).then_some(index)
     }
 
     pub fn paint<'a>(
@@ -94,31 +119,38 @@ impl PickerList {
             .pointer_tint(back)
             .paint(brush, State::default());
 
-        for offset in 0..self.rows {
-            let index = self.first + offset;
+        let clip = brush.painter.clip();
+        brush
+            .painter
+            .set_clip(clip.intersection(self.viewport(area)));
 
+        for index in self.window.visible() {
             if let Some(text) = label(index) {
-                let area = Self::row(area, offset);
-                brush.tint(area, 7, brush.theme.hover, tint(index));
-                Row::new(area, text)
+                let row = self.row(area, index);
+                brush.tint(row, 7, brush.theme.hover, tint(index));
+                Row::new(row, text)
                     .active(index == self.selected)
                     .paint(brush, State::default());
             }
         }
+
+        brush.painter.set_clip(clip);
+
+        let first = self.window.first();
 
         let summary = if self.count == 0 {
             "No choices available".to_owned()
         } else {
             format!(
                 "{}–{} of {}",
-                self.first + 1,
-                (self.first + self.rows).min(self.count),
+                first + 1,
+                (first + self.rows).min(self.count),
                 self.count
             )
         };
 
         let summary_area = Rect {
-            y: area.y + 54 + self.rows as i32 * 33,
+            y: area.y + 54 + self.rows as i32 * PITCH,
             height: 23,
             ..area
         };

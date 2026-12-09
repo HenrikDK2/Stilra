@@ -50,6 +50,7 @@ mod pointer;
 mod preselect;
 mod region_ui;
 mod session;
+mod settings;
 mod surface;
 mod thumbs;
 mod ui;

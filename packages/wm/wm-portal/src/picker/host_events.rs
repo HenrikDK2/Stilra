@@ -75,6 +75,7 @@ impl Host {
         }
 
         redraw |= self.field_frame();
+        redraw |= self.scroll_frame();
 
         if redraw {
             self.sync_thumbs();

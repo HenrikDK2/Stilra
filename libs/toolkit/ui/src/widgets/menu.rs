@@ -7,6 +7,7 @@ use crate::{
 
 mod actions;
 mod popup;
+mod scroll;
 mod submenu;
 use actions::ActionRows;
 pub use popup::{PopupIcon, PopupItem};
@@ -67,7 +68,11 @@ pub enum MenuAction {
 #[derive(Default)]
 pub struct Menu {
     focus: usize,
+    /// Painted offset; the scroller publishes it, other writes become jumps.
     scroll: i32,
+    scroller: crate::scroll::Scroller,
+    /// Host frame clock and motion preference, see [`Menu::set_frame`].
+    frame: Option<(u64, bool)>,
     hover: Option<usize>,
     popup_tint: Option<(usize, f32)>,
     pointer_feedback: Option<(PointerFeedback<usize>, u64)>,
@@ -249,9 +254,15 @@ impl Menu {
     ) {
         let grid = ViewportGrid::in_rect(area).row_height(self.item_height());
         self.focus = self.focus.min(count.saturating_sub(1));
-        self.scroll = grid
-            .reveal(self.focus, self.scroll)
+        self.sync_scroll(grid.max_scroll(count));
+        let goal = self.scroll_goal();
+        let target = grid
+            .reveal(self.focus, goal)
             .clamp(0, grid.max_scroll(count));
+
+        if target != goal {
+            self.scroll_to(target);
+        }
 
         let clip = brush.painter.clip();
         brush.painter.set_clip(clip.intersection(area));

@@ -76,8 +76,7 @@ impl Layout {
             .gap(gap);
         let count = model.item_count(catalog);
         let max_scroll = grid.max_scroll(count);
-        // Re-snap after configure or catalog changes alter the pixel pitch.
-        let scroll = grid.scroll_rows(count, 0, model.scroll_row);
+        let scroll = model.scroll.clamp(0, max_scroll);
         let scrollbar = Rect::new(area.right() + 8, area.y, 6, area.height);
         let action_y = inner.bottom() - 32;
         let primary = Rect::new(inner.right() - 60, action_y, 60, 32);
@@ -139,10 +138,6 @@ impl Layout {
         super::paint_side::active_menu(model, self)
             .and_then(|(_, menu)| menu.menu_area())
             .map_or(bounds, |area| bounds.union(area))
-    }
-
-    pub fn row_at(&self, scroll: i32) -> i32 {
-        self.grid.row_at(scroll)
     }
 }
 

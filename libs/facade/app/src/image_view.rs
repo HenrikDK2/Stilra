@@ -3,6 +3,7 @@
 mod motion;
 mod paint;
 mod read;
+mod swipe;
 
 use std::{
     io,

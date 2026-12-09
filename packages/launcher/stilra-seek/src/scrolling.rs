@@ -4,12 +4,22 @@ use stilra_app::{ScrollFeed, ui::scroll::Scroller, wl::PointerEvent};
 pub const FRAME_NS: u64 = 16_666_667;
 
 /// Shared scroll animator for the results list. `Seek::scroll` stays the painted offset.
-#[derive(Default)]
 pub struct Scrolling {
     scroller: Scroller,
     feed: ScrollFeed,
     /// Largest offset, as of the last input that knew the layout.
     max: i32,
+}
+
+impl Default for Scrolling {
+    /// Honors the session's reduced-motion preference: scrolls jump and ask for no frames.
+    fn default() -> Self {
+        Self {
+            scroller: Scroller::new(ScrollFeed::tuning(ScrollFeed::session_animates())),
+            feed: ScrollFeed::default(),
+            max: 0,
+        }
+    }
 }
 
 impl Scrolling {

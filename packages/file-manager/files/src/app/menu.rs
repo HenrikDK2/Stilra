@@ -45,6 +45,8 @@ pub(super) struct PopupMenu {
     pub model: Menu,
     feedback: stilra_app::ui::interact::PointerFeedback<usize>,
     motion: stilra_app::pointer::Motion,
+    /// Wheel and touchpad state for a menu taller than its surface.
+    scroll: paint::MenuScroll,
     pub token: u64,
     pub open_with: OpenWith,
     pub keyboard_focus: Option<Role>,
@@ -127,7 +129,6 @@ impl PopupMenu {
             _ => "Open in editor".to_owned(),
         };
 
-        let paste = app.can_paste();
         let data = MenuData {
             kind,
             target,
@@ -139,7 +140,7 @@ impl PopupMenu {
             choices,
             default_label,
             editor_label,
-            paste,
+            paste: app.can_paste(),
         };
 
         let size = data.popup_size(app);
@@ -203,6 +204,7 @@ impl PopupMenu {
             },
             feedback: Default::default(),
             motion: Default::default(),
+            scroll: Default::default(),
             token,
             open_with: OpenWith::default(),
             keyboard_focus: app.seat.keyboard_focus(),
@@ -216,6 +218,9 @@ impl PopupMenu {
     }
 
     pub fn key(&mut self, event: KeyEvent, hidden: bool) -> MenuAction {
+        self.model
+            .set_frame(stilra_sys::time::monotonic_ns(), self.scroll.animate);
+
         if matches!(self.data.kind, MenuKind::OpenWith) {
             if self.open_with.edit(event) {
                 self.model = Menu::default();

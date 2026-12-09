@@ -96,14 +96,7 @@ pub enum Setting {
 pub const FRAME_RATES: [Option<u32>; 4] = [None, Some(30), Some(60), Some(120)];
 pub const STREAM_SIZES: [&str; 4] = ["Auto", "Native", "Half", "1080p"];
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Settings {
-    pub stream_size: usize,
-    pub hide_cursor: bool,
-    pub frame_rate: usize,
-    pub resize: bool,
-    pub switchable: bool,
-}
+pub use super::settings::Settings;
 
 /// A window card as the grid shows it.
 #[derive(Clone, Copy, Debug)]
@@ -122,7 +115,11 @@ pub struct Model {
     pub focus: usize,
     pub filter: stilra_ui::TextEdit,
     pub filtering: bool,
-    pub scroll_row: i32,
+    /// Painted pixel offset of the grid; any write outside the animator is adopted as a jump.
+    pub scroll: i32,
+    pub scrolling: stilra_app::ScrollDriver,
+    /// The session allows scroll animation.
+    pub glide: super::settings::Glide,
     pub scrollbar_drag: bool,
     pub options_open: bool,
     pub option_focus: usize,
@@ -146,7 +143,9 @@ impl Model {
             focus: 0,
             filter: stilra_ui::TextEdit::default(),
             filtering: false,
-            scroll_row: 0,
+            scroll: 0,
+            scrolling: stilra_app::ScrollDriver::default(),
+            glide: super::settings::Glide::session(),
             scrollbar_drag: false,
             options_open: false,
             option_focus: 0,
@@ -263,7 +262,7 @@ impl Model {
 
     pub fn first_source(&mut self, catalog: &Catalog) {
         self.focus = 0;
-        self.scroll_row = 0;
+        self.scroll = 0;
         self.choice = match self.tab {
             Tab::Windows => self
                 .cards(catalog)

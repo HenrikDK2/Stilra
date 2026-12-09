@@ -9,9 +9,18 @@ use super::{
     MenuKind, PopupMenu,
 };
 
+/// Scroll input state and the motion preference as of the last paint.
+#[derive(Default)]
+pub(super) struct MenuScroll {
+    pub(super) feed: stilra_app::ScrollFeed,
+    pub(super) animate: bool,
+}
+
 impl PopupMenu {
     pub fn pointer(&mut self, event: PointerEvent, hidden: bool) -> (PointerHit<usize>, bool) {
         if matches!(event, PointerEvent::Scroll { .. }) {
+            self.scroll(event, hidden);
+
             return (PointerHit::None, false);
         }
 
@@ -38,6 +47,31 @@ impl PopupMenu {
         }
 
         (hit, activated.is_some())
+    }
+
+    /// Wheel or touchpad frame over a menu taller than its surface. The glide starts at the
+    /// next paint, which this requests by damaging the menu.
+    fn scroll(&mut self, event: PointerEvent, hidden: bool) {
+        self.model
+            .set_frame(stilra_sys::time::monotonic_ns(), self.scroll.animate);
+        let feed = &mut self.scroll.feed;
+        let apply = |scroller: &mut stilra_app::ui::scroll::Scroller| {
+            feed.apply(scroller, event);
+        };
+
+        let moved = if matches!(self.data.kind, MenuKind::OpenWith) {
+            let count = self.open_with.items(self.keyboard_focus.is_some()).len();
+            self.model
+                .scroll_list(self.area.inset(Menu::POPUP_ROW_INSET), count, apply)
+        } else {
+            let rows = self.data.declaration(hidden).rows();
+            self.model
+                .scroll_popup(self.area, rows.len(), |index| rows.at(index).1, apply)
+        };
+
+        if moved || self.model.scroll_animating() {
+            self.damage.add(self.area);
+        }
     }
 
     pub fn hover(&mut self, at: Option<(i32, i32)>, hidden: bool) {
@@ -69,11 +103,19 @@ impl PopupMenu {
             self.damage.add(self.area);
         }
 
+        let now = stilra_sys::time::monotonic_ns();
+        self.scroll.animate = settings.animations == super::super::theme::Animations::On;
+        self.model.set_frame(now, self.scroll.animate);
+        let (scrolled, scrolling) = self.model.scroll_tick();
+
+        if scrolled {
+            self.damage.add(self.area);
+        }
+
         if self.configured && !self.damage.is_empty() {
             let area = self.area;
             let size = Size::new(area.width as u32, area.height as u32);
             let model = &mut self.model;
-            let now = stilra_sys::time::monotonic_ns();
             model.pointer_feedback(self.feedback, self.motion.sample(now));
             let chooser = matches!(self.data.kind, MenuKind::OpenWith)
                 .then(|| self.open_with.items(self.keyboard_focus.is_some()));
@@ -93,6 +135,9 @@ impl PopupMenu {
                         self.role.surface(),
                         &window.shell.queue,
                     );
+                    // A glide asks for frames until it settles; a resting menu asks for none.
+                    self.motion
+                        .keep(scrolling, self.role.surface(), &window.shell.queue);
 
                     if let Some(chooser) = chooser.as_deref() {
                         model.paint_context(brush, area, chooser, Some(icons));

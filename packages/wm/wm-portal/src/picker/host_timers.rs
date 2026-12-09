@@ -60,6 +60,43 @@ impl Host {
         }
     }
 
+    /// Steps the grid scroll animation to now; true when the grid moved. Arms the next frame
+    /// only while the scroll is still moving, so a resting grid costs no wakeups.
+    pub(super) fn scroll_frame(&mut self) -> bool {
+        self.scroll_due = None;
+
+        let (Some(link), Some(active)) = (&self.link, &mut self.active) else {
+            return false;
+        };
+
+        if !active.model.scrolling.animating() {
+            return false;
+        }
+
+        let Some(size) = active.surface.as_ref().map(|surface| surface.size()) else {
+            return false;
+        };
+
+        let catalog = &link.state.feed.catalog;
+        let model = &mut active.model;
+        let layout = Layout::new(size.width as i32, size.height as i32, model, catalog);
+        let mut offset = layout.scroll;
+        let (moved, more) = model.scrolling.tick(
+            &mut offset,
+            layout.max_scroll,
+            model.glide.smooth(),
+            stilra_wlclient::monotonic_ns(),
+        );
+        model.scroll = offset;
+
+        if more {
+            self.scroll_due =
+                Some(Instant::now() + Duration::from_nanos(stilra_app::SCROLL_FRAME_NS));
+        }
+
+        moved
+    }
+
     /// Arms the single timer for the earliest pending deadline.
     pub(super) fn schedule(&mut self) {
         let now = Instant::now();
@@ -78,6 +115,7 @@ impl Host {
             self.next_tick.filter(|_| thumbs_active),
             self.arm_at,
             self.field_due,
+            self.scroll_due,
             self.buffer_deadline(now),
         ]
         .into_iter()

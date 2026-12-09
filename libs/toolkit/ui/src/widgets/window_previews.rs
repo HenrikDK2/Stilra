@@ -161,6 +161,43 @@ impl WindowPreviews {
         old != self.scroll
     }
 
+    /// Area the cards scroll in; paint cards clipped to it.
+    pub fn viewport(&self) -> Rect {
+        self.grid.area()
+    }
+
+    /// Pixel scroll offset.
+    pub fn offset(&self) -> i32 {
+        self.scroll
+    }
+
+    pub fn max_offset(&self) -> i32 {
+        self.grid.max_scroll(self.count)
+    }
+
+    /// Adopt a pixel offset from a scroll animator, clamped to the content.
+    pub fn set_offset(&mut self, offset: i32) {
+        self.scroll = offset.clamp(0, self.max_offset());
+    }
+
+    /// Offset that brings `index` into view when the scroll sits at `from`.
+    pub fn reveal_from(&self, index: usize, from: i32) -> i32 {
+        self.grid.reveal(index, from)
+    }
+
+    /// Offset a press at `(x, y)` in the scrollbar gutter asks for, on a row boundary.
+    pub fn seek_offset(&self, x: i32, y: i32) -> Option<i32> {
+        if !self.scrollbar_hit(x, y) {
+            return None;
+        }
+
+        let track = self.track();
+        let last = self.grid.row_at(self.max_offset());
+        let row = ((y - track.y) * last + track.height / 2) / track.height;
+
+        Some(self.grid.scroll_rows(self.count, 0, row))
+    }
+
     fn track(&self) -> Rect {
         let area = self.grid.area();
         Rect::new(area.right() + 8, area.y, 4, area.height)

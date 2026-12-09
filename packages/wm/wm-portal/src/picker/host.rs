@@ -77,6 +77,8 @@ pub struct Host {
     pub(super) clipboard_watched: bool,
     pub(super) field_focus: Option<Kind>,
     pub(super) field_due: Option<Instant>,
+    /// Next frame of a running grid scroll; `None` while the grid is at rest.
+    pub(super) scroll_due: Option<Instant>,
     pub(super) active: Option<Active>,
     pub(super) consent: Option<ActiveConsent>,
     pub(super) access: Option<super::access::AccessDialog>,
@@ -119,6 +121,7 @@ impl Host {
             clipboard_watched: false,
             field_focus: None,
             field_due: None,
+            scroll_due: None,
             active: None,
             consent: None,
             access: None,

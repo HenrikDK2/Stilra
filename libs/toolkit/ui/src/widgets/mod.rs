@@ -47,6 +47,8 @@ pub use menu::{
 };
 
 mod picker;
+mod scroll_window;
+pub use scroll_window::ScrollWindow;
 mod preview_tile;
 mod pulse_glow;
 mod readings;

@@ -1,4 +1,5 @@
 mod actions;
+mod dialog;
 mod pages;
 mod picker;
 mod tabs;
@@ -16,10 +17,7 @@ use files_ops::properties::{Properties, PropertyLease};
 
 use stilra_app::{
     DamageSurface, Size,
-    ui::{
-        Damage, Rect, TextEdit,
-        widgets::{DialogFrame, Widgets},
-    },
+    ui::{Damage, TextEdit, widgets::Widgets},
     wl::{self, Error},
 };
 
@@ -62,6 +60,7 @@ struct State {
     recursive: bool,
     picker: Option<picker::Picker>,
     account_picker: Option<picker::AccountPicker>,
+    scroll_feed: stilra_app::ScrollFeed,
     checksums: [Option<String>; 2],
     checksum_pending: Option<usize>,
     storage_index: usize,
@@ -117,6 +116,7 @@ impl State {
             recursive: false,
             picker: None,
             account_picker: None,
+            scroll_feed: Default::default(),
             checksums: Default::default(),
             checksum_pending: None,
             storage_index: 0,
@@ -165,35 +165,6 @@ fn filename(path: &Path) -> String {
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
         .into_owned()
-}
-
-impl Dialog {
-    pub(super) fn name_edit(&mut self) -> Option<&mut TextEdit> {
-        self.state.name_active().then_some(&mut self.state.name)
-    }
-
-    pub(super) fn caret_deadline(&mut self, now: u64) -> Option<u64> {
-        let focused = self.state.name_active();
-        let (deadline, damage) =
-            stilra_app::text_field::advance(&mut self.state.name, focused, now);
-        if let Some(rect) = damage {
-            self.damage.add(rect);
-        }
-
-        deadline
-    }
-
-    fn bounds(&self) -> Rect {
-        Rect::new(0, 0, self.size.width as i32, self.size.height as i32)
-    }
-
-    fn frame(&self) -> DialogFrame {
-        DialogFrame::new(self.bounds()).with_header(76)
-    }
-
-    fn invalidate(&mut self) {
-        self.damage.add(self.bounds());
-    }
 }
 
 impl App {
@@ -312,6 +283,12 @@ impl App {
         } else {
             u64::MAX
         };
+        let (scrolled, scrolling) = dialog.state.tick_pickers(animate, now);
+
+        if scrolled {
+            dialog.invalidate();
+        }
+
         let state = &dialog.state;
         let motion = &mut dialog.motion;
         let surface = dialog.role.surface();
@@ -341,6 +318,11 @@ impl App {
                 TABS[state.tab]
             ));
         }
+
+        // Frames keep coming only while a picker glides; a resting list costs none.
+        dialog
+            .motion
+            .keep(scrolling, dialog.role.surface(), &window.shell.queue);
 
         Ok(())
     }

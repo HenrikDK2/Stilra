@@ -34,7 +34,7 @@ Apply these principles to every surface. Cite them by name in reviews.
 - **Responsive layout** accommodates long labels, larger text and narrow windows. Wrap related controls together, allow scrolling and expose truncated names.
 - **Task states and recovery** distinguish loading, empty and failed states. Put recovery beside the affected content and preserve input for retry.
 - **Destructive actions** name the action and its target. Prefer undo for reversible changes and safe initial focus for irreversible confirmations.
-- **Scroll feel** is owned by `stilra_ui::scroll::Scroller`, fed by `stilra_app::ScrollFeed`: eased, accelerating wheel notches; 1:1 touchpad with fling; hard clamp at the ends; keyboard and reveal scrolls glide; reduced motion jumps; idle costs no frames. Surfaces add no scroll math of their own.
+- **Scroll feel** is owned by `stilra_ui::scroll::Scroller`, fed by `stilra_app::ScrollFeed`: eased, accelerating wheel notches; 1:1 touchpad with fling; hard clamp at the ends; keyboard and reveal scrolls glide; reduced motion jumps; idle costs no frames. Surfaces add no scroll math of their own: a surface with its own integer offset uses `stilra_app::ScrollDriver`, fixed-pitch row lists use `stilra_ui::widgets::ScrollWindow`, menus use `Menu::set_frame` plus `scroll_tick`. Paint clipped to the viewport; ask for frames (`SCROLL_FRAME_NS` deadline or `Motion::keep`) only while the scroll animates.
 - **Motion and continuity** anchor a popover to its visibly active source with a clear gap. Reverse the transition from its current position when input changes. Keep the relationship clear at screen edges and with reduced motion.
 
 ## Review evidence

@@ -79,13 +79,6 @@ pub(super) fn row_height(options: &Options, index: usize) -> i32 {
     }
 }
 
-/// The list has rows beyond the window, so the wheel scrolls it.
-pub fn overflows(options: &Options) -> bool {
-    let (first, end) = window(options, options.reply.is_some());
-
-    end - first < options.rows.len()
-}
-
 /// Scroll position of an overflowing list: bar track, pixels above the window and pixels
 /// below it, or `None` when every row shows.
 pub struct Overflow {

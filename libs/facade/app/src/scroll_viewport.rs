@@ -4,6 +4,10 @@ use std::sync::Arc;
 mod feed;
 pub use feed::ScrollFeed;
 
+#[path = "scroll_driver.rs"]
+mod driver;
+pub use driver::{FRAME_NS as SCROLL_FRAME_NS, ScrollDriver};
+
 use crate::{
     CroppedSurface,
     ui::{Damage, Rect, ViewportGrid},

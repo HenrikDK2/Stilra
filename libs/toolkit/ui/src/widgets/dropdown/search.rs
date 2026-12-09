@@ -1,6 +1,7 @@
 use crate::{Rect, TextEdit, interact::State, text::Style};
 
 use super::{Brush, Dropdown, Row};
+use crate::widgets::ScrollWindow;
 use crate::widgets::TextField;
 
 /// Search and scroll state for an anchored dropdown with optional section headings.
@@ -13,7 +14,7 @@ use crate::widgets::TextField;
 pub struct DropdownSearch {
     search: TextEdit,
     searchable: bool,
-    first: usize,
+    window: ScrollWindow,
     focused: Option<usize>,
 }
 
@@ -25,9 +26,38 @@ impl DropdownSearch {
         Self {
             search: TextEdit::default(),
             searchable,
-            first: 0,
+            window: ScrollWindow::new(ROW, VISIBLE, 0),
             focused: None,
         }
+    }
+
+    /// The pixel scroll: feed wheel frames, tick per frame, and request frames only while it
+    /// animates. Call [`DropdownSearch::set_count`] whenever the option list changes.
+    pub fn window_mut(&mut self) -> &mut ScrollWindow {
+        &mut self.window
+    }
+
+    pub fn set_count(&mut self, count: usize) {
+        self.window.set_count(count);
+    }
+
+    /// Wheel or touchpad travel leaves the keyboard focus behind.
+    pub fn clear_focus(&mut self) {
+        self.focused = None;
+    }
+
+    fn list_top(&self, bounds: Rect) -> i32 {
+        bounds.y + 8 + self.search_height()
+    }
+
+    /// Where rows scroll inside `bounds`; rows paint clipped to it.
+    pub fn viewport(&self, bounds: Rect) -> Rect {
+        Rect::new(
+            bounds.x + 8,
+            self.list_top(bounds),
+            bounds.width - 18,
+            VISIBLE as i32 * ROW,
+        )
     }
 
     pub fn search(&mut self) -> &mut TextEdit {
@@ -46,31 +76,26 @@ impl DropdownSearch {
     }
 
     pub fn reset(&mut self) {
-        self.first = 0;
+        self.window.jump_to_row(0);
         self.focused = None;
     }
 
-    pub fn scroll(&mut self, step: i32, count: usize) {
-        self.first = self
-            .first
-            .saturating_add_signed(step as isize)
-            .min(count.saturating_sub(VISIBLE));
-        self.focused = None;
-    }
+    /// Moves the keyboard focus one enabled row and glides just far enough to show it.
+    pub fn step(&mut self, direction: i32, enabled: &[bool], now: u64) {
+        let first = self.window.first();
 
-    pub fn step(&mut self, direction: i32, enabled: &[bool]) {
         let next = match (self.focused, direction > 0) {
             (Some(index), true) => (index + 1..enabled.len()).find(|&index| enabled[index]),
             (Some(index), false) => (0..index).rev().find(|&index| enabled[index]),
-            (None, true) => (self.first..enabled.len()).find(|&index| enabled[index]),
-            (None, false) => (0..(self.first + VISIBLE).min(enabled.len()))
+            (None, true) => (first..enabled.len()).find(|&index| enabled[index]),
+            (None, false) => (0..(first + VISIBLE).min(enabled.len()))
                 .rev()
                 .find(|&index| enabled[index]),
         };
 
         if let Some(index) = next {
             self.focused = Some(index);
-            self.first = self.first.clamp((index + 1).saturating_sub(VISIBLE), index);
+            self.window.reveal(index, now);
         }
     }
 
@@ -92,19 +117,22 @@ impl DropdownSearch {
         if self.searchable { 38 } else { 0 }
     }
 
-    fn row(&self, bounds: Rect, slot: usize) -> Rect {
+    fn row(&self, bounds: Rect, index: usize) -> Rect {
         Rect::new(
             bounds.x + 8,
-            bounds.y + 8 + self.search_height() + slot as i32 * ROW,
+            self.list_top(bounds) + self.window.row_top(index),
             bounds.width - 18,
             ROW,
         )
     }
 
     pub fn hit(&self, bounds: Rect, x: i32, y: i32) -> Option<usize> {
-        (0..VISIBLE)
-            .find(|&slot| self.row(bounds, slot).contains(x, y))
-            .map(|slot| self.first + slot)
+        let index = self.window.row_at(y - self.list_top(bounds))?;
+
+        self.row(bounds, index)
+            .contains(x, y)
+            .then_some(index)
+            .filter(|_| self.viewport(bounds).contains(x, y))
     }
 
     pub fn paint(&self, brush: &mut Brush, anchor: Rect, options: &[(&str, bool)], selected: &str) {
@@ -145,18 +173,28 @@ impl DropdownSearch {
             );
         }
 
-        for (slot, (label, enabled)) in options.iter().skip(self.first).take(VISIBLE).enumerate() {
-            let area = self.row(bounds, slot);
+        let clip = brush.painter.clip();
+        brush
+            .painter
+            .set_clip(clip.intersection(self.viewport(bounds)));
+        let first = self.window.first();
+
+        for index in self.window.visible() {
+            let Some((label, enabled)) = options.get(index) else {
+                break;
+            };
+
+            let area = self.row(bounds, index);
 
             if *enabled {
-                brush.tint(area, 7, brush.theme.hover, tint(self.first + slot));
-                Row::choice(area, label, slot)
+                brush.tint(area, 7, brush.theme.hover, tint(index));
+                Row::choice(area, label, index - first)
                     .style(Style::new(14, 400))
                     .active(label == &selected)
                     .paint(
                         brush,
                         State {
-                            focus: self.focused == Some(self.first + slot),
+                            focus: self.focused == Some(index),
                             ..State::default()
                         },
                     );
@@ -165,11 +203,13 @@ impl DropdownSearch {
             }
         }
 
+        brush.painter.set_clip(clip);
+
         if options.len() > VISIBLE {
             let track = VISIBLE as i32 * ROW;
             let height = (track * VISIBLE as i32 / options.len() as i32).max(16);
-            let y = self.row(bounds, 0).y
-                + (track - height) * self.first as i32 / (options.len() - VISIBLE) as i32;
+            let max = self.window.max().max(1);
+            let y = self.list_top(bounds) + (track - height) * self.window.offset() / max;
             brush.painter.fill(
                 Rect::new(bounds.right() - 7, y, 3, height),
                 1,
