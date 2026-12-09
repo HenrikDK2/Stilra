@@ -35,7 +35,6 @@ def expiry(desktop):
     with closing(Bus(address)) as owner, closing(open_dbus_connection(address)) as bus:
         owner.wait_owner(NAME)
         call(bus, message_bus, "AddMatch", "s", (MatchRule(interface=NAME).serialise(),))
-
         desktop.step("expire popups by urgency with the server default timeout")
         started = time.monotonic_ns()
         low = notify(bus, "Low", "short", timeout=-1, hints=urgent(LOW))

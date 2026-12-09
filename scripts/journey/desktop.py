@@ -40,6 +40,7 @@ import greeter_cases
 import notification_cases
 import notification_duplicate as duplicate_notify
 import notification_expiry
+import notification_wakes
 import notification_tray
 import panel_cases
 import polkit_cases
@@ -212,6 +213,10 @@ def notification_duplicate(desktop):
 
 def notification_expiry_case(desktop):
     notification_expiry.expiry(desktop)
+
+
+def notification_timer(desktop):
+    notification_wakes.timer(desktop)
 
 
 def notification_actions(desktop):
@@ -400,6 +405,7 @@ CASES = {
     "notification-actions": notification_actions,
     "notification-duplicate": notification_duplicate,
     "notification-expiry": notification_expiry_case,
+    "notification-timer": notification_timer,
     "notifications-mako": notifications,
     "osd-power": power_menu,
     "launcher": launcher,

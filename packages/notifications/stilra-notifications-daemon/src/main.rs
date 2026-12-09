@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod backend;
+mod bars;
 mod body;
 mod config;
 mod input;
@@ -71,6 +72,7 @@ fn run() -> Result<()> {
         },
     )?;
 
+    let mut expiry = None;
     runtime.run(&mut state, |state| {
         let next = handle.command(|service| {
             if let Some(config) = state.config.take() {
@@ -106,10 +108,11 @@ fn run() -> Result<()> {
 
             let now = Instant::now();
             state.changed |= service.expire(now)?;
-            Ok(service.server.history().deadline().map(|deadline| {
-                stilra_wlclient::monotonic_ns()
-                    .saturating_add(deadline.saturating_duration_since(now).as_nanos() as u64)
-            }))
+            Ok(service
+                .server
+                .history()
+                .deadline()
+                .map(|deadline| monotonic(&mut expiry, deadline, now)))
         })?;
         let wake = handle.state(|service| state.update(service, &queue))?;
         Ok(match (next, wake) {
@@ -119,4 +122,18 @@ fn run() -> Result<()> {
     })?;
 
     Ok(())
+}
+
+/// `deadline` on the monotonic timer clock, converted once per deadline: re-deriving
+/// it from a fresh `now` every pass would move the timer by nanoseconds and re-arm it.
+fn monotonic(cache: &mut Option<(Instant, u64)>, deadline: Instant, now: Instant) -> u64 {
+    match *cache {
+        Some((cached, ns)) if cached == deadline => ns,
+        _ => {
+            let ns = stilra_wlclient::monotonic_ns()
+                .saturating_add(deadline.saturating_duration_since(now).as_nanos() as u64);
+            *cache = Some((deadline, ns));
+            ns
+        }
+    }
 }

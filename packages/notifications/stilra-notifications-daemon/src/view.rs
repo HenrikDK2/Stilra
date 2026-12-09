@@ -1,17 +1,21 @@
 use crate::{
     Result,
+    bars::Bars,
     config::Config,
     motion::{Edge, Motion},
     service::Service,
     toast::{Card, Command, Stack},
 };
 
+use std::time::Instant;
 use stilra_wlclient::{FrameClock, monotonic_ns};
 
 #[path = "view_handlers.rs"]
 mod handlers;
 #[path = "view_layout.rs"]
 mod layout_impl;
+#[path = "view_paint.rs"]
+mod paint;
 
 /// Whether card transitions are running and frames are being paced.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,9 +30,10 @@ impl Pace {
     }
 }
 
-/// Repaint cadence of the remaining-time bar; the only wakeups once cards settle.
+/// Retry cadence while a paced frame waits on a buffer release, and the lost-callback
+/// timeout of the remaining-time bar (hidden or occluded toasts get no callbacks).
 pub const TICK_NS: u64 = 250_000_000;
-/// A frame callback that has not fired by now is presumed lost.
+/// A frame callback for a card transition that has not fired by now is presumed lost.
 const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 
 use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};
@@ -66,7 +71,9 @@ pub struct State {
     clock: FrameClock,
     animating: Pace,
     surface_height: i32,
+    /// When the outstanding frame callback was requested.
     last_frame: u64,
+    /// When a repaint was last asked for.
     last_tick: u64,
     pub pointer: Interact,
     pub focus: Focus,
@@ -88,6 +95,7 @@ pub struct State {
     text: Text,
     shapes: Shapes,
     canvas: PixelCanvas,
+    bars: Bars,
     placement: Option<(u32, Anchor, i32, Size)>,
     cursor_shapes: Option<WpCursorShapeManagerV1>,
     queue: QueueHandle<Self>,
@@ -138,6 +146,7 @@ impl State {
             text: Text::new("Inter", "monospace"),
             shapes: Shapes::default(),
             canvas: PixelCanvas::default(),
+            bars: Bars::default(),
             placement: None,
             cursor_shapes: globals.try_bind(queue, 1),
             queue: queue.clone(),
@@ -150,13 +159,23 @@ impl State {
         self.pointer_inside || self.reply.is_some() || self.focus.current().is_some()
     }
 
-    /// Next monotonic wakeup this view needs: frame fallback while animating or
-    /// the remaining-time tick while a timer counts down; none once settled.
-    pub fn wake(&self, counting: bool) -> Option<u64> {
-        if self.animating == Pace::Running {
-            Some(self.last_frame + FRAME_TIMEOUT_NS)
+    /// Lost-callback timeout: short for card transitions, a bar tick for the bar alone.
+    fn frame_timeout(&self) -> u64 {
+        match self.animating {
+            Pace::Running => FRAME_TIMEOUT_NS,
+            Pace::Idle => TICK_NS,
+        }
+    }
+
+    /// Next monotonic wakeup this view needs. Frames are paced by callbacks, so the
+    /// timer only covers a lost callback (from when it was requested) or a declined
+    /// paint (no released buffer yet) while frames are wanted; none once settled.
+    /// Release and configure events wake the loop by themselves.
+    pub fn wake(&self, paced: bool) -> Option<u64> {
+        if !self.clock.ready() {
+            Some(self.last_frame + self.frame_timeout())
         } else {
-            counting.then_some(self.last_tick + TICK_NS)
+            paced.then_some(self.last_tick + TICK_NS)
         }
     }
 
@@ -179,12 +198,6 @@ impl State {
         self.motion.refresh();
     }
 
-    pub fn repaint(&mut self) {
-        if let Some(view) = &mut self.view {
-            view.invalidate();
-        }
-    }
-
     fn hide(&mut self) {
         self.view = None;
         self.role = None;
@@ -198,10 +211,13 @@ impl State {
         // Toasts are hidden most of the time: drop the paint buffer, card
         // layout and shape masks, then return the freed heap to the kernel.
         self.canvas = PixelCanvas::default();
+        self.bars.clear();
         self.stack = Stack::default();
         self.base = Stack::default();
         self.animating = Pace::Idle;
         self.surface_height = 0;
+        self.last_frame = 0;
+        self.last_tick = 0;
         self.clock.reset();
         self.shapes = Shapes::default();
         stilra_sys::memory::release_unused_heap();
@@ -236,66 +252,31 @@ impl State {
         }
 
         self.animating = Pace::of(self.motion.active(now));
+        let animating = self.animating == Pace::Running;
+        // The bar shrinks one step per presented frame while it counts down.
+        let paced = animating || ticking;
 
-        if self.animating == Pace::Running && now.saturating_sub(self.last_frame) > FRAME_TIMEOUT_NS
-        {
+        if !self.clock.ready() && now.saturating_sub(self.last_frame) >= self.frame_timeout() {
             self.clock.reset();
         }
 
-        if relayout || (self.animating == Pace::Running && self.clock.ready()) {
+        let frame = relayout || (animating && self.clock.ready());
+
+        if frame {
             self.compose(now);
-            self.repaint();
-        } else if ticking && now.saturating_sub(self.last_tick) >= TICK_NS {
-            self.last_tick = now;
             self.repaint();
         }
 
-        let animating = self.animating == Pace::Running;
-        let Some(view) = &mut self.view else {
-            return Ok(None);
-        };
+        let fills = self.stack.timer_fills(history, Instant::now());
 
-        let surface = view.surface().clone();
-        let scale = view.scale();
-        let size = view.size();
-        let clock = &mut self.clock;
-        let drawn = &mut self.last_frame;
-        view.paint(&self.shm, queue, |physical, buffer| {
-            if animating {
-                clock.request(&surface, queue);
-            }
+        if !frame && paced && self.clock.ready() {
+            self.bar_frame(&fills, queue, now);
+        }
 
-            *drawn = now;
-            let stride = physical.width as usize;
-            self.canvas.paint(physical, buffer, |pixels| {
-                self.frost.paint(
-                    (&mut self.frost_region, &surface, queue),
-                    &mut self.shapes,
-                    true,
-                    |shapes| {
-                        pixels.fill(0);
-                        let area = Rect::new(0, 0, size.width as i32, size.height as i32);
-                        Widgets::new(&mut self.text, &service.config.theme, shapes).draw(
-                            pixels,
-                            area,
-                            scale,
-                            |brush| {
-                                self.stack.paint(
-                                    brush,
-                                    history,
-                                    &self.pointer,
-                                    &self.focus,
-                                    &self.edit,
-                                );
-                            },
-                        );
-                        self.stack.fade(pixels, stride, scale);
-                    },
-                );
-            });
-        })?;
+        let theme = &service.config.theme;
+        self.draw(history, theme, (queue, now, paced), fills)?;
 
-        Ok(self.wake(ticking))
+        Ok(self.wake(paced))
     }
 
     /// The stack grows downward from a bottom edge: cards mirror vertically.

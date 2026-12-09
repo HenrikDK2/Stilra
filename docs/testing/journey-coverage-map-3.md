@@ -27,6 +27,8 @@
 | `panel/network` | panel-dashboard |
 | `panel/notifications` | panel-dashboard |
 | `bin/stilra-notify` | notifications |
+| `bin/stilra-notify` | notification-timer |
+| Toast timer bar steps once per presented frame; stilra-notify's deadline timer wakes only for expiry, never armed in the past (first toast and after hide) | notification-timer |
 | History entry cards show the image, full body and styled action buttons; the DND switch ends at the cards' right edge (scale 1.15) | notifications |
 | Toast action buttons show the pointer cursor | notification-actions |
 | Managed mako shares DND, notification expiry and history with Panel | notifications-mako |

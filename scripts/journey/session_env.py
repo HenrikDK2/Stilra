@@ -23,6 +23,7 @@ NOTIFICATION_SETTINGS = {
     "notifications": _STICKY,
     "notification-actions": _STICKY,
     "notification-duplicate": _STICKY,
+    "notification-timer": " client-timeout = honor-exact\n",
 }
 
 EXACT_WALLPAPER_CASES = {
@@ -41,6 +42,7 @@ EXACT_WALLPAPER_CASES = {
     "panel-dock",
     "notification-actions",
     "notification-expiry",
+    "notification-timer",
     "notifications",
     "notifications-mako",
     "polkit",

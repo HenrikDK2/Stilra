@@ -361,6 +361,7 @@ libs/support/profile/stilra_profile/pacing.py
 libs/support/profile/stilra_profile/bundle.py
 scripts/journey/notification_expiry.py
 scripts/journey/notification_stack.py
+scripts/journey/notification_wakes.py
 scripts/journey/x11_login_cases.py
 scripts/journey/keyring_prompt.py
 libs/support/profile/stilra_profile/surface_report.py

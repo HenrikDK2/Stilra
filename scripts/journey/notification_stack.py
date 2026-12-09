@@ -56,7 +56,8 @@ def stack(desktop):
         desktop.step("count wakeups while timer bars run")
         ticking = wakes_in_window(pid)
         print(f"wakeups with timer bars: {ticking} in {WINDOW} s")
-        assert ticking <= WINDOW * 4 * 3 + 4, ticking  # 4 Hz tick, ~2 wakes each
+        # Bars step once per 60 Hz frame: callback, buffer release and dispatch, ~4 wakes each.
+        assert ticking <= WINDOW * 60 * 5, ticking
 
         desktop.step("dismiss the newest card and let the overflow promote")
         call(bus, HISTORY, "Dismiss", "u", (items[-1],))

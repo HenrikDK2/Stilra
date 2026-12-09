@@ -26,6 +26,36 @@ impl Stack {
         }
     }
 
+    /// Remaining-time bar areas of opaque cards; painted by [`Self::paint_timers`].
+    pub fn timers(&self) -> impl Iterator<Item = Rect> + '_ {
+        self.cards
+            .iter()
+            .filter(|card| card.alpha == 255)
+            .filter_map(|card| card.timer)
+    }
+
+    /// Filled part of every remaining-time bar at `now`, in logical pixels.
+    pub fn timer_fills(&self, history: &Notifications, now: Instant) -> Vec<Rect> {
+        self.cards
+            .iter()
+            .filter(|card| card.alpha == 255)
+            .filter_map(|card| {
+                let item = history.history().iter().find(|item| item.id == card.id)?;
+                let (area, left) = card.timer.zip(history.time_left(item, now))?;
+                let width = (area.width as f32 * left).round() as i32;
+
+                Some(Rect::new(area.x, area.y, width, area.height))
+            })
+            .collect()
+    }
+
+    /// Paint bar `fills` from [`Self::timer_fills`] over cards painted by [`Self::paint`].
+    pub fn paint_timers(brush: &mut Brush, fills: &[Rect]) {
+        for fill in fills {
+            brush.painter.fill(*fill, 1, brush.theme.accent);
+        }
+    }
+
     pub fn paint(
         &self,
         brush: &mut Brush,
@@ -34,8 +64,6 @@ impl Stack {
         focus: &Focus,
         edit: &TextEdit,
     ) {
-        let now = Instant::now();
-
         for card in &self.cards {
             if let Some(count) = card.more {
                 brush.popover(card.area, 8, false);
@@ -92,18 +120,6 @@ impl Stack {
                 progress_bar(brush, area, f64::from(value) / 100.);
                 let label = Rect::new(area.right() + 4, area.y - 6, 40, APP.line());
                 brush.label_right(&format!("{value}%"), APP, label, brush.theme.text2);
-            }
-
-            if let Some((area, left)) = card
-                .timer
-                .zip(history.time_left(item, now).filter(|_| card.alpha == 255))
-            {
-                let width = (area.width as f32 * left).round() as i32;
-                brush.painter.fill(
-                    Rect::new(area.x, area.y, width, area.height),
-                    1,
-                    brush.theme.accent,
-                );
             }
 
             if let Some(area) = card.reply {
