@@ -91,7 +91,9 @@ mod tests {
     fn burst_of_crashes_makes_one_zip_with_the_wm_crash_log() {
         use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 
-        let root = std::env::temp_dir().join(format!("stilra-crash-test-{}", std::process::id()));
+        // /tmp, not TMPDIR: a dev shell's TMPDIR is private to root, and as root the
+        // script runs as an unprivileged user that must reach this directory.
+        let root = Path::new("/tmp").join(format!("stilra-crash-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
         let logs = root.join("logs");
         fs::create_dir_all(&logs).unwrap();
@@ -144,6 +146,8 @@ mod tests {
             let status = Command::new(&script)
                 .arg("--auto")
                 .env("HOME", &root)
+                // The dev shell's TMPDIR may not be writable by the dropped user.
+                .env("TMPDIR", &root)
                 .env("STILRA_LOG_DIR", &logs)
                 .env("STILRA_CRASH_SETTLE", "0")
                 .status()
@@ -167,6 +171,8 @@ mod tests {
             let status = command
                 .arg("--auto")
                 .env("HOME", &root)
+                // The dev shell's TMPDIR may not be writable by the dropped user.
+                .env("TMPDIR", &root)
                 .env("STILRA_LOG_DIR", &logs)
                 .env("STILRA_CRASH_SETTLE", "0")
                 .env("STILRA_CRASH_DEBOUNCE", "60")

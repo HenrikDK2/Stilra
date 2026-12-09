@@ -82,13 +82,13 @@ cp -- "$logs"/apps/*.log "$staging/logs/apps/" 2>/dev/null || true
     echo "== crash time: $at (window ±${around} min)"
     uname -srm
     grep -E '^(NAME|VERSION)=' /etc/os-release || true
-    echo "== uptime / boots"; uptime; journalctl --list-boots --no-pager 2>/dev/null | tail -3
-    echo "== memory"; free -m; grep -E 'MemTotal|SwapTotal|Committed_AS' /proc/meminfo
+    echo "== uptime / boots"; uptime; { journalctl --list-boots --no-pager 2>/dev/null || true; } | tail -3
+    echo "== memory"; free -m || true; grep -E 'MemTotal|SwapTotal|Committed_AS' /proc/meminfo
     echo "== swap / zram"; swapon --show 2>/dev/null || true
     echo "== oom killers"; systemctl is-active systemd-oomd earlyoom nohang 2>/dev/null || true
     echo "== kernel cmdline"; cat /proc/cmdline
     echo "== gpu"; cat /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null || true
-    for f in /sys/class/drm/card*/device/mem_info_vram_used; do [[ -r $f ]] && echo "vram_used $(cat "$f")"; done
+    for f in /sys/class/drm/card*/device/mem_info_vram_used; do if [[ -r $f ]]; then echo "vram_used $(cat "$f")"; fi; done
 } > "$staging/system.txt" 2>&1
 
 mkdir -p "$outdir"
