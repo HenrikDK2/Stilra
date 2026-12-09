@@ -145,19 +145,15 @@ impl State {
             }
         }
 
-        let fixture = if self.per_output_hdr.is_some() {
-            crate::render::output_color::fixture_edid()
-        } else {
-            (None, None)
-        };
-        let color = crate::render::output_color::Settings {
-            white: config.color.reference_white,
-            frame_average: fixture.1,
-            edid_primaries: fixture.0,
-            peak: config.peak_nits,
-            min: config.min_nits,
-            tuning: config.color.clone(),
-        };
+        let first = self
+            .outputs
+            .first()
+            .map_or("", |output| output.name.as_str());
+        let color = crate::render::output_color::Settings::reloaded(
+            &config,
+            self.per_output_hdr.is_some().then_some(first),
+            self.color_control.base(),
+        );
 
         self.model.replace_layouts(config.layouts);
         self.host.capture.host_key = config.nested_host_key;

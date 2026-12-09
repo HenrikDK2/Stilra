@@ -1,6 +1,6 @@
 //! Output settings and the SDR white they resolve to on an HDR output.
 use stilra_color::{ColorDescription, Primaries, Transfer};
-use stilra_display::WhiteSource;
+use stilra_display::{EdidIdentity, MonitorId, MonitorState, WhiteInputs, WhiteSource};
 use wm_core::config::{ColorTuning, SdrGamut};
 
 /// Output settings from the config and the display.
@@ -15,21 +15,96 @@ pub(crate) struct Settings {
     /// EDID red, green, blue and white chromaticity of the panel.
     pub edid_primaries: Option<stilra_display::Primaries>,
     pub tuning: ColorTuning,
+    pub monitor: Monitor,
+}
+
+/// Identity and remembered state of the monitor behind the output.
+#[derive(Clone, Default)]
+pub(crate) struct Monitor {
+    pub id: Option<MonitorId>,
+    pub state: MonitorState,
+    /// White estimated from the monitor's own brightness setting: the hook H5 fills.
+    pub ddc_white: Option<f64>,
+    /// `state.gamut` is what put the SDR gamut on sRGB.
+    gamut_from_state: bool,
+}
+
+impl Monitor {
+    /// The monitor on `connector` with EDID `caps`, and its state file.
+    pub(crate) fn load(edid: Option<&EdidIdentity>, connector: &str) -> Self {
+        let id = MonitorId::new(edid, connector);
+        let state = crate::ctl::persist::load(&id);
+
+        Self {
+            id: Some(id),
+            state,
+            ..Self::default()
+        }
+    }
+
+    /// The headless/nested fixture monitor on `connector`.
+    pub(crate) fn fixture(connector: &str) -> Self {
+        Self::load(
+            fixture_caps().as_ref().map(EdidIdentity::of).as_ref(),
+            connector,
+        )
+    }
+
+    /// The monitor after a config reload: the fixture on `fixture_output`, else the one
+    /// the running `base` settings already know, with its state file read again.
+    pub(crate) fn reloaded(fixture_output: Option<&str>, base: Option<&Settings>) -> Self {
+        match (fixture_output, base) {
+            (Some(connector), _) => Self::fixture(connector),
+            (None, Some(base)) => base.monitor.refresh(),
+            (None, None) => Self::default(),
+        }
+    }
+
+    /// The same monitor with its state file read again.
+    pub(crate) fn refresh(&self) -> Self {
+        let state = self
+            .id
+            .as_ref()
+            .map(crate::ctl::persist::load)
+            .unwrap_or_default();
+
+        Self {
+            state,
+            ..self.clone()
+        }
+    }
+
+    /// State under config: a remembered `srgb` gamut applies unless the config chose a
+    /// gamut other than the default.
+    fn tune(&mut self, mut tuning: ColorTuning) -> ColorTuning {
+        self.gamut_from_state =
+            self.state.gamut.as_deref() == Some("srgb") && tuning.gamut == SdrGamut::default();
+
+        if self.gamut_from_state {
+            tuning.gamut = SdrGamut::Srgb;
+        }
+
+        tuning
+    }
+}
+
+fn fixture_caps() -> Option<stilra_display::Capabilities> {
+    let path = std::env::var_os("XDG_CONFIG_HOME")
+        .map(|home| std::path::PathBuf::from(home).join("stilra/fixture.edid"));
+    let bytes = path.and_then(|path| std::fs::read(path).ok())?;
+
+    stilra_display::parse(&bytes).ok()
 }
 
 /// Panel chromaticity and frame-average of `$XDG_CONFIG_HOME/stilra/fixture.edid`:
 /// stands in for a display on the headless and nested backends, read by journeys.
 pub(crate) fn fixture_edid() -> (Option<stilra_display::Primaries>, Option<f64>) {
-    let path = std::env::var_os("XDG_CONFIG_HOME")
-        .map(|home| std::path::PathBuf::from(home).join("stilra/fixture.edid"));
-    let bytes = path.and_then(|path| std::fs::read(path).ok());
-
-    match bytes.as_deref().map(stilra_display::parse) {
-        Some(Ok(caps)) => (
+    match fixture_caps() {
+        Some(caps) => (
             caps.primaries.map(|field| field.value),
             caps.hdr.frame_average_nits.map(|field| field.value),
         ),
-        _ => (None, None),
+        None => (None, None),
     }
 }
 
@@ -41,7 +116,11 @@ impl Settings {
     /// An ICC profile describes the real panel and takes precedence.
     pub(crate) fn native_gamut(&self) -> Result<[[f32; 2]; 4], GamutFallback> {
         if self.tuning.gamut == SdrGamut::Srgb {
-            return Err("config");
+            return Err(if self.monitor.gamut_from_state {
+                "state"
+            } else {
+                "config"
+            });
         }
 
         if self.tuning.icc.is_some() {
@@ -53,12 +132,54 @@ impl Settings {
         stilra_display::native_gamut(primaries)
     }
 
-    /// SDR white before the brightness percentage: config, else the EDID, else 300 nits.
+    /// Settings of a reloaded `config`: the fixture display and monitor on
+    /// `fixture_output`, else the monitor the running `base` already knows.
+    pub(crate) fn reloaded(
+        config: &wm_core::config::Config,
+        fixture_output: Option<&str>,
+        base: Option<&Settings>,
+    ) -> Self {
+        let (edid_primaries, frame_average) = match fixture_output {
+            Some(_) => fixture_edid(),
+            None => (None, None),
+        };
+
+        Self {
+            white: config.color.reference_white,
+            frame_average,
+            edid_primaries,
+            peak: config.peak_nits,
+            min: config.min_nits,
+            tuning: config.color.clone(),
+            monitor: Monitor::default(),
+        }
+        .with_monitor(Monitor::reloaded(fixture_output, base))
+    }
+
+    /// The same settings for `monitor`: its state fills what the config leaves open.
+    pub(crate) fn with_monitor(mut self, mut monitor: Monitor) -> Self {
+        self.tuning = monitor.tune(self.tuning);
+        self.monitor = monitor;
+
+        self
+    }
+
+    /// SDR white before the brightness percentage: config, remembered state, DDC estimate,
+    /// EDID estimate, else 300 nits.
     pub(crate) fn resolved_white(&self) -> (u16, WhiteSource) {
-        let (nits, source) =
-            stilra_display::resolve_reference_white(self.white.map(f64::from), self.frame_average);
+        let (nits, source) = stilra_display::resolve_white(&self.white_inputs());
 
         (nits.round().clamp(1., f64::from(u16::MAX)) as u16, source)
+    }
+
+    /// Every candidate for the SDR white, strongest first.
+    pub(crate) fn white_inputs(&self) -> WhiteInputs {
+        WhiteInputs {
+            configured: self.white.map(f64::from),
+            state: self.monitor.state.white.map(f64::from),
+            ddc: self.monitor.ddc_white,
+            frame_average: self.frame_average,
+        }
     }
 }
 

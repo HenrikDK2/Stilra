@@ -321,7 +321,7 @@ fn snapshot_report_has_every_field() {
         "metadata-mode: Content",
         "decision: HDR",
         "fallback-reason: -",
-        "ddc: not implemented",
+        "ddc: -",
     ] {
         assert!(text.contains(key), "{key}\n{text}");
     }

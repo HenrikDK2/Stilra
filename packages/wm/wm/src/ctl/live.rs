@@ -2,7 +2,7 @@
 
 use super::{
     hdr::{OutputStatus, Target},
-    report::{self, Facts},
+    report,
 };
 
 use crate::{
@@ -58,7 +58,7 @@ impl Live<'_, '_> {
             .then(|| "this backend has no runtime HDR switch".to_owned())
     }
 
-    fn settings(&self) -> Option<Settings> {
+    pub(super) fn settings(&self) -> Option<Settings> {
         let mut settings = self.state.color_control.base().cloned()?;
 
         if let Some(nits) = self.state.color_control.white() {
@@ -69,7 +69,7 @@ impl Live<'_, '_> {
     }
 
     /// The DRM connector (`DP-1`) on KMS; the compositor output name elsewhere.
-    fn connector(&self, fallback: &str) -> String {
+    pub(super) fn connector(&self, fallback: &str) -> String {
         self.kms
             .as_ref()
             .and_then(|parts| hdr_switch::connector(parts.session.as_ref()))
@@ -215,25 +215,26 @@ impl Target for Live<'_, '_> {
             .collect()
     }
 
-    fn report(&mut self) -> String {
-        let mut facts = Facts {
-            output: self.connector(self.state.outputs.first().map_or("-", |o| o.name.as_str())),
-            ..Facts::default()
-        };
+    fn monitor_id(&mut self, name: &str) -> stilra_display::MonitorId {
+        let facts = self.facts();
+        let edid = (facts.output == name)
+            .then(|| {
+                facts
+                    .edid
+                    .as_deref()
+                    .and_then(|bytes| stilra_display::parse(bytes).ok())
+            })
+            .flatten();
 
-        if let Some(session) = self.kms.as_ref().and_then(|parts| parts.session.as_ref()) {
-            session.report_facts(&mut facts);
-        } else {
-            facts.hdr = Some(self.state.output_color.is_some());
-            let path = std::env::var_os("XDG_CONFIG_HOME")
-                .map(|home| PathBuf::from(home).join("stilra/fixture.edid"));
-            facts.edid = path.and_then(|path| std::fs::read(path).ok());
-            facts.edid_source = if facts.edid.is_some() {
-                "fixture.edid"
-            } else {
-                "none"
-            };
-        }
+        stilra_display::MonitorId::new(
+            edid.as_ref().map(stilra_display::EdidIdentity::of).as_ref(),
+            name,
+        )
+    }
+
+    fn report(&mut self) -> String {
+        let mut facts = self.facts();
+        self.monitor_facts(&mut facts);
 
         if let Some(color) = self.state.output_color.as_deref() {
             let source = self

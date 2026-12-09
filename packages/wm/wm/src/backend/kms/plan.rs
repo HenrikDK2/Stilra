@@ -6,6 +6,7 @@ mod hdr_tests;
 mod inputs;
 mod layout;
 mod matrix;
+mod named;
 mod report;
 mod restore;
 mod rotation;
@@ -69,7 +70,12 @@ impl Options {
                 peak: h.peak,
                 min: h.min,
                 tuning,
-            };
+                monitor: Default::default(),
+            }
+            .with_monitor(output_color::Monitor::load(
+                Some(&h.identity),
+                plan.map_or("", |p| p.name.as_str()),
+            ));
 
             output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
         } else if backend == "nested"
@@ -90,7 +96,9 @@ impl Options {
                 peak: self.overrides.peak_nits,
                 min: self.overrides.min_nits,
                 tuning,
-            };
+                monitor: Default::default(),
+            }
+            .with_monitor(output_color::Monitor::fixture(&s.outputs[0].name));
 
             output_color::start_with_target(
                 s,
@@ -105,30 +113,10 @@ impl Options {
                 peak: None,
                 min: None,
                 tuning,
+                monitor: Default::default(),
             };
 
             output_color::start_sdr(s, settings);
-        }
-    }
-
-    pub(crate) fn start_named_color(&self, state: &mut crate::state::State) {
-        use crate::render::output_color::{self, Settings};
-
-        let fixture = output_color::fixture_edid();
-        let settings = Settings {
-            white: self.tuning.reference_white,
-            frame_average: fixture.1,
-            edid_primaries: fixture.0,
-            peak: self.overrides.peak_nits,
-            min: self.overrides.min_nits,
-            tuning: self.tuning.clone(),
-        };
-
-        state.per_output_hdr = Some(self.hdr);
-        state.set_named_hdr(&self.named, &settings);
-
-        if state.output_color.is_none() {
-            output_color::start_sdr(state, settings);
         }
     }
 

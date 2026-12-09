@@ -21,6 +21,15 @@ pub(crate) struct Facts {
     /// `Some(true)` HDR signalling, `Some(false)` SDR, `None` unknown.
     pub hdr: Option<bool>,
     pub fallback: Option<String>,
+    /// Monitor identity (EDID manufacturer-product-serial, connector tie-break).
+    pub monitor: Option<String>,
+    /// Per-monitor state file and its parsed content.
+    pub state_file: Option<String>,
+    pub state: Option<String>,
+    /// Every white candidate, strongest first: `config=- state=250 ddc=- edid=400 default=300`.
+    pub white_chain: Option<String>,
+    /// DDC/CI VCP 0x10 reading, or why there is none.
+    pub ddc: Option<String>,
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -288,7 +297,11 @@ pub(crate) fn render(facts: &Facts) -> String {
 
     let _ = writeln!(text, "decision: {decision}");
     let _ = writeln!(text, "fallback-reason: {}", show(&facts.fallback));
-    text.push_str("ddc: not implemented\n");
+    let _ = writeln!(text, "monitor-id: {}", show(&facts.monitor));
+    let _ = writeln!(text, "state-file: {}", show(&facts.state_file));
+    let _ = writeln!(text, "state: {}", show(&facts.state));
+    let _ = writeln!(text, "white-chain: {}", show(&facts.white_chain));
+    let _ = writeln!(text, "ddc: {}", show(&facts.ddc));
 
     text
 }
@@ -318,7 +331,10 @@ mod tests {
             "hdr-block-raw: none",
             "kms: none",
             "decision: unknown",
-            "ddc: not implemented",
+            "monitor-id: -",
+            "state-file: -",
+            "white-chain: -",
+            "ddc: -",
         ] {
             assert!(text.contains(key), "{key}\n{text}");
         }

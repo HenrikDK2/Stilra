@@ -18,6 +18,8 @@ pub struct HdrPlan {
     pub frame_average: Option<f64>,
     /// EDID panel chromaticity, for the native SDR gamut.
     pub primaries: Option<stilra_display::Primaries>,
+    /// EDID fields the monitor is recognised by (per-monitor state).
+    pub identity: stilra_display::EdidIdentity,
     /// Resolved SDR white and where it came from.
     pub white: u16,
     pub white_source: WhiteSource,
@@ -171,6 +173,7 @@ impl HdrPlan {
         let plan = Self {
             frame_average: caps.hdr.frame_average_nits.as_ref().map(|n| n.value),
             primaries: caps.primaries.as_ref().map(|p| p.value),
+            identity: stilra_display::EdidIdentity::of(caps),
             white,
             white_source,
             peak: Some(peak),

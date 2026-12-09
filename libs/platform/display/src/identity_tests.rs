@@ -1,0 +1,114 @@
+use crate::{
+    Capabilities, EdidIdentity, Field, MonitorId, MonitorState, Source, WhiteInputs, WhiteSource,
+};
+
+fn field<T>(value: T) -> Field<T> {
+    Field {
+        value,
+        source: Source::Edid,
+    }
+}
+
+fn caps(serial: u32) -> Capabilities {
+    Capabilities {
+        manufacturer: Some(field("SAM".to_owned())),
+        product: Some(field(0x7101)),
+        serial: Some(field(serial)),
+        ..Capabilities::default()
+    }
+}
+
+#[test]
+fn identity_uses_serial_and_falls_back_to_connector() {
+    assert_eq!(
+        MonitorId::new(Some(&EdidIdentity::of(&caps(42))), "DP-1").as_str(),
+        "SAM-7101-42"
+    );
+    assert_eq!(
+        MonitorId::new(Some(&EdidIdentity::of(&caps(0))), "DP-2").as_str(),
+        "SAM-7101-DP-2"
+    );
+    assert_eq!(MonitorId::new(None, "../x").as_str(), "unknown-.._x");
+    assert!(!MonitorId::new(None, "a/b").as_str().contains('/'));
+}
+
+#[test]
+fn state_round_trips_and_rejects_corruption() {
+    let state = MonitorState {
+        white: Some(250),
+        brightness: Some(80),
+        gamut: Some("srgb".into()),
+        metadata: Some("none".into()),
+        notes: vec!["black floor 0.12".into()],
+    };
+
+    assert_eq!(MonitorState::parse(&state.render()), Ok(state));
+    assert_eq!(MonitorState::parse(""), Ok(MonitorState::default()));
+
+    for bad in [
+        "white = abc",
+        "white = 0",
+        "brightness = 101",
+        "gamut = wide",
+        "mystery = 1",
+        "garbage",
+        "\u{0}\u{1}",
+        &"note = x\n".repeat(1000),
+    ] {
+        assert!(MonitorState::parse(bad).is_err(), "{bad:?}");
+    }
+}
+
+#[test]
+fn white_precedence_is_config_state_ddc_edid_default() {
+    let all = WhiteInputs {
+        configured: Some(100.),
+        state: Some(200.),
+        ddc: Some(300.),
+        frame_average: Some(1000.),
+    };
+
+    let cases = [
+        (all, 100., WhiteSource::Config),
+        (
+            WhiteInputs {
+                configured: None,
+                ..all
+            },
+            200.,
+            WhiteSource::State,
+        ),
+        (
+            WhiteInputs {
+                configured: None,
+                state: None,
+                ..all
+            },
+            300.,
+            WhiteSource::Ddc,
+        ),
+        (
+            WhiteInputs {
+                configured: None,
+                state: None,
+                ddc: None,
+                ..all
+            },
+            400.,
+            WhiteSource::Edid,
+        ),
+        (WhiteInputs::default(), 300., WhiteSource::Default),
+        (
+            WhiteInputs {
+                state: Some(f64::NAN),
+                ..WhiteInputs::default()
+            },
+            300.,
+            WhiteSource::Default,
+        ),
+    ];
+
+    for (inputs, nits, source) in cases {
+        assert_eq!(crate::resolve_white(&inputs), (nits, source), "{inputs:?}");
+    }
+}

@@ -15,6 +15,7 @@ pub mod bilinear;
 pub mod color;
 pub mod color_hdr;
 pub mod color_lut;
+pub mod ddc;
 pub mod device;
 pub mod dmabuf;
 pub mod drm;

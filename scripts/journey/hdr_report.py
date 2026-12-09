@@ -65,7 +65,7 @@ def check(text):
     assert field(text, "metadata-mode") == "Content"
     assert field(text, "decision") == "HDR"
     assert field(text, "fallback-reason") == "-"
-    assert field(text, "ddc") == "not implemented"
+    assert field(text, "ddc") == "unavailable (no KMS output)"
 
 
 def zips(desktop, text):

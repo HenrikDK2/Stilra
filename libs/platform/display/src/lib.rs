@@ -22,6 +22,9 @@ mod cta;
 mod displayid;
 mod edid;
 mod gamut;
+mod identity;
+#[cfg(test)]
+mod identity_tests;
 mod metadata;
 #[cfg(test)]
 mod parse_tests;
@@ -30,9 +33,10 @@ mod timings;
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 pub use displayid::{DynamicRange, Luminance};
 pub use gamut::native_gamut;
+pub use identity::{EdidIdentity, MAX_STATE_BYTES, MonitorId, MonitorState, WhiteInputs};
 pub use metadata::{
-    Eotf, Mastering, Overrides, VrrPolicy, WhiteSource, hdr_output_metadata,
-    resolve_reference_white,
+    DEFAULT_WHITE_NITS, Eotf, Mastering, Overrides, VrrPolicy, WhiteSource, hdr_output_metadata,
+    resolve_reference_white, resolve_white,
 };
 
 /// Block that reported a capability, or a user override.

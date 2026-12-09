@@ -9,7 +9,7 @@ use stilra_display::WhiteSource;
 use wm_core::config::ColorTuning;
 
 use super::hdr_white::description;
-pub(crate) use super::hdr_white::{Settings, fixture_edid};
+pub(crate) use super::hdr_white::{Monitor, Settings, fixture_edid};
 pub(crate) use super::output_kernel::gamut_text;
 use super::output_kernel::{kernel, sdr_transform};
 pub(super) use super::output_kernel::{options, try_kernel};

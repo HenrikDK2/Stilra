@@ -1,16 +1,86 @@
-//! `--persist`: write `hdr = yes|no` or `reference-white = NITS` into the `output NAME { }` block.
+//! `--persist`: `white` and `gamut` go to the per-monitor state file
+//! (`$XDG_STATE_HOME/stilra/monitors/<identity>`), never to the config, which may be
+//! read-only. `hdr = yes|no` still edits the `output NAME { }` block.
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use stilra_display::{MAX_STATE_BYTES, MonitorId, MonitorState};
+
+/// `$XDG_STATE_HOME/stilra/monitors`.
+pub(crate) fn directory() -> Option<PathBuf> {
+    stilra_os::xdg::state_home().map(|home| home.join("stilra/monitors"))
+}
+
+/// State file of monitor `id`.
+pub(crate) fn path(id: &MonitorId) -> Option<PathBuf> {
+    directory().map(|dir| dir.join(id.as_str()))
+}
+
+/// The remembered state of `id`. A missing file is empty; a corrupt one is ignored with
+/// one log line per file and process.
+pub(crate) fn load(id: &MonitorId) -> MonitorState {
+    let Some(path) = path(id) else {
+        return MonitorState::default();
+    };
+
+    match read(&path) {
+        Ok(state) => state.unwrap_or_default(),
+        Err(error) => {
+            static WARNED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+            let first = WARNED
+                .get_or_init(Mutex::default)
+                .lock()
+                .is_ok_and(|mut warned| warned.insert(path.clone()));
+
+            if first {
+                stilra_log::warn!("monitor", "ignoring state {}: {error}", path.display());
+            }
+
+            MonitorState::default()
+        }
+    }
+}
+
+fn read(path: &std::path::Path) -> Result<Option<MonitorState>, String> {
+    use std::io::Read;
+
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.to_string()),
+    };
+
+    let mut bytes = Vec::new();
+    file.take(MAX_STATE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|error| error.to_string())?;
+
+    let text = String::from_utf8(bytes).map_err(|_| "not UTF-8".to_owned())?;
+
+    MonitorState::parse(&text).map(Some)
+}
+
+/// Read-modify-write the state of `id`; returns the file written. A corrupt file is replaced.
+pub(crate) fn update(
+    id: &MonitorId,
+    change: impl FnOnce(&mut MonitorState),
+) -> Result<PathBuf, String> {
+    let path = path(id).ok_or("no $XDG_STATE_HOME or $HOME to keep monitor state in")?;
+    let mut state = read(&path).ok().flatten().unwrap_or_default();
+    change(&mut state);
+    let text = state.render();
+    let failed = |error: std::io::Error| format!("{}: {error}", path.display());
+
+    std::fs::create_dir_all(path.parent().unwrap_or(&path)).map_err(failed)?;
+    stilra_os::AtomicWrite::private(&path)
+        .write_with(|file| std::io::Write::write_all(file, text.as_bytes()))
+        .map_err(failed)?;
+
+    Ok(path)
+}
 
 pub(super) fn set_hdr(text: &str, output: &str, on: bool) -> String {
     set(text, output, "hdr", if on { "yes" } else { "no" })
-}
-
-pub(super) fn set_white(text: &str, output: &str, nits: u16) -> String {
-    set(text, output, "reference-white", &nits.to_string())
-}
-
-/// `sdr-gamut` lives in the unnamed `output { }` block.
-pub(super) fn set_gamut(text: &str, value: &str) -> String {
-    set(text, "", "sdr-gamut", value)
 }
 
 fn set(text: &str, output: &str, name: &str, value: &str) -> String {

@@ -122,6 +122,10 @@ pub const MAX_AUTO_WHITE_NITS: f64 = 400.;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhiteSource {
     Config,
+    /// Remembered per monitor.
+    State,
+    /// Derived from the monitor's own brightness setting.
+    Ddc,
     Edid,
     Default,
 }
@@ -130,6 +134,8 @@ impl WhiteSource {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Config => "config",
+            Self::State => "state",
+            Self::Ddc => "ddc",
             Self::Edid => "edid",
             Self::Default => "default",
         }
@@ -141,13 +147,28 @@ pub fn resolve_reference_white(
     configured: Option<f64>,
     frame_average: Option<f64>,
 ) -> (f64, WhiteSource) {
+    resolve_white(&crate::WhiteInputs {
+        configured,
+        frame_average,
+        ..crate::WhiteInputs::default()
+    })
+}
+
+/// Precedence: config, remembered state, DDC estimate, EDID estimate, default.
+pub fn resolve_white(inputs: &crate::WhiteInputs) -> (f64, WhiteSource) {
     let valid = |nits: &f64| nits.is_finite() && *nits > 0.;
 
-    if let Some(nits) = configured.filter(valid) {
-        return (nits, WhiteSource::Config);
+    for (nits, source) in [
+        (inputs.configured, WhiteSource::Config),
+        (inputs.state, WhiteSource::State),
+        (inputs.ddc, WhiteSource::Ddc),
+    ] {
+        if let Some(nits) = nits.filter(valid) {
+            return (nits, source);
+        }
     }
 
-    match frame_average.filter(valid) {
+    match inputs.frame_average.filter(valid) {
         Some(nits) => (
             nits.clamp(MIN_AUTO_WHITE_NITS, MAX_AUTO_WHITE_NITS),
             WhiteSource::Edid,
