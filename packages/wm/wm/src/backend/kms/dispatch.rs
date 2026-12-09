@@ -54,7 +54,7 @@ impl Session<'_> {
                     s.finish_dma_release();
 
                     // The fence signals before the flip it gates, so its time is known here.
-                    if let Some(signalled) = s.gpu_signalled() {
+                    if let Some(signalled) = s.gpu_signalled(&s.dma_poll.clone()) {
                         self.timing.gpu_done(signalled);
                     }
 

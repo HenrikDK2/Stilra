@@ -83,8 +83,8 @@ impl State {
                     self.gpu_scanned_out(fence.as_fd(), false);
 
                     if self.has_gpu_target() {
-                        // Always watched: the signal time is the GPU term of the lead.
-                        if let Err(error) = gpu.capture.watch(fence, &self.dma_poll, true) {
+                        // Watched only for a capture; the flip reads the signal time.
+                        if let Err(error) = gpu.capture.hold(fence, &self.dma_poll) {
                             self.gpu_lost(gpu, error, &self.dma_poll.clone());
                             return (false, true);
                         }

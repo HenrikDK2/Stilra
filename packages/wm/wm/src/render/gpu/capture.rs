@@ -13,10 +13,31 @@ pub(crate) const CAPTURE: u64 = COMPLETE + 2;
 
 #[derive(Default)]
 pub(super) struct Readback {
+    /// Render fence of the frame in flight; epoll watches it only while `watched`.
     fence: Option<OwnedFd>,
+    watched: bool,
     damage: Option<Rect>,
-    /// When the loop saw the render fence of the frame in flight signalled.
+    /// When the render fence of the frame in flight signalled.
     signalled_ns: Option<u64>,
+}
+
+/// How the fence of the frame in flight is reported when its flip lands.
+#[derive(Debug, PartialEq, Eq)]
+enum AtFlip {
+    /// A capture readback watches the fence; the loop already reported it.
+    Watched,
+    /// Signalled before the flip: the sync_file carries the time.
+    Signalled(u64),
+    /// Not signalled or unreadable (late GPU): watch it for this frame.
+    Late,
+}
+
+fn at_flip(watched: bool, signal: impl FnOnce() -> Option<u64>) -> AtFlip {
+    if watched {
+        AtFlip::Watched
+    } else {
+        signal().map_or(AtFlip::Late, AtFlip::Signalled)
+    }
 }
 
 impl Readback {
@@ -47,14 +68,36 @@ impl Readback {
         Ok(())
     }
 
-    /// KMS and nested presentation own a separate completion event.
+    /// Only a capture needs the loop woken at fence completion; the flip event
+    /// reports the signal time otherwise.
+    fn needs_watch(&self) -> bool {
+        self.damage.is_some()
+    }
+
+    /// Nested presentation has no flip event: the fence is watched for the profiler too.
     pub fn watch(&mut self, fence: OwnedFd, poll: &Poll, profile: bool) -> Result<()> {
         self.signalled_ns = None;
+        self.watched = false;
 
         if self.damage.is_some() || profile {
             poll.watch(fence.as_fd(), CAPTURE)?;
+            self.watched = true;
             self.fence = Some(fence);
         }
+
+        Ok(())
+    }
+
+    /// KMS presentation holds the fence until its flip; a readback watches it.
+    pub fn hold(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
+        self.signalled_ns = None;
+        self.watched = self.needs_watch();
+
+        if self.watched {
+            poll.watch(fence.as_fd(), CAPTURE)?;
+        }
+
+        self.fence = Some(fence);
 
         Ok(())
     }
@@ -72,8 +115,39 @@ impl State {
     }
 
     /// When the render fence of the last KMS frame signalled, once; for pacing.
-    pub(crate) fn gpu_signalled(&mut self) -> Option<u64> {
-        self.gpu.as_mut()?.capture.signalled_ns.take()
+    /// Called when the flip lands: a fence nobody watches is read here.
+    pub(crate) fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
+        let sequence = self.seq;
+        let gpu = self.gpu.as_mut()?;
+        let capture = &mut gpu.capture;
+
+        let action = match &capture.fence {
+            Some(fence) => at_flip(capture.watched, || {
+                stilra_sys::vk::fence_signal_ns(fence.as_fd())
+            }),
+            None => AtFlip::Watched,
+        };
+
+        match action {
+            AtFlip::Watched => capture.signalled_ns.take(),
+            AtFlip::Signalled(signalled) => {
+                let fence = capture.fence.take()?;
+                stilra_trace::profile::instant!(
+                    "frame-fence-signalled",
+                    [sequence, signalled, 0, 0]
+                );
+                drop(gpu.profile_fence.take());
+                gpu.job_fence_wake(fence.as_fd());
+                gpu.publish_gpu_profile();
+                Some(signalled)
+            }
+            AtFlip::Late => {
+                // The lead keeps its CPU-only estimate for this frame (`flip_landed`).
+                let fence = capture.fence.as_ref()?;
+                capture.watched = poll.watch(fence.as_fd(), CAPTURE).is_ok();
+                None
+            }
+        }
     }
 
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
@@ -196,5 +270,32 @@ fn copy_stream_codes(words: &mut [u32], stride: usize, area: Area, codes: &[u8])
         for (word, code) in row[..width].iter_mut().zip(source.as_chunks::<4>().0) {
             *word = u32::from_le_bytes(*code);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_capture_watches_the_fence() {
+        let mut readback = Readback::default();
+        assert!(!readback.needs_watch());
+        readback.damage = Some(Rect::new(0, 0, 1, 1));
+        assert!(readback.needs_watch());
+    }
+
+    #[test]
+    fn flip_reports_the_signal_time_of_an_unwatched_fence() {
+        assert_eq!(at_flip(false, || Some(7)), AtFlip::Signalled(7));
+        assert_eq!(
+            at_flip(true, || panic!("a watched fence is not read")),
+            AtFlip::Watched
+        );
+    }
+
+    #[test]
+    fn late_fence_is_watched_for_that_frame() {
+        assert_eq!(at_flip(false, || None), AtFlip::Late);
     }
 }
