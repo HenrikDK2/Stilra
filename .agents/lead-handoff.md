@@ -16,6 +16,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Unified smooth scroll, all apps (owner 02:55): SC1 merged 519de2b; SC2 migrates remaining surfaces.
 - K3 (owner): login keyring unlocks via PAM + Stilra-styled prompter; last VPN remembered/autoconnected. Owner approved keyring card design (shots/k3/polkit) 04:3x. RustCrypto exception allowed (aes cbc crypto-bigint hkdf sha2 zeroize, pinned).
 - OWNER 05:3x bugs (shots in chat): hover outline asymmetric (panel clock/VPN/dock hover pills); compress dialog no keyboard nav + no button state transitions; Files size column pops in (needs fade); tooltips don't match dashboard design; clock says "Right-click for tray" then shows empty "No tray items" (no tray → no hint, no empty popup); no tooltip for idle items (Files "Not running"). Rule added to design-language: interaction states always transition; tooltips dashboard-styled and only when informative. → PU (panel) + FK (files/toolkit).
+- OWNER 05:3x profile 20261209T053245 + logs (scratchpad up-prof/up-logs): HDR cursor = built-in arrow; high CPU/mem. Plan APPROVED `.agents/plan-hdr-cursor-2026-12-09.md`: 12c615f forces sw cursor in HDR → CPU compose every frame (947/947, p99 27.8 ms, RSS 412 MiB) + arrow fallback buffer.rs:217 → HC worker. Wallpaper OK now; VPN resume works (owner deleted state). Owner unsure about VPN icon accent colour: asked neutral/green/glyph, awaiting answer.
+- Step 0 hotfix: WP5 panic (effects/sample.rs:21 empty pixels, vulkan windows) + files-scroll vulkan fail → lead restores EFFECTS gate (gates running); WP5F proper fix.
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 - Provenance tags banned in docs; check-docs enforces.
 
@@ -51,6 +53,9 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 - PU session_018eWcZ89zpdgBYJ7aExUhKP → claude/fix-pu-panel-hover-tooltips (base a6e0bff; hover outline symmetry, dashboard-styled tooltips, clock empty-tray, drop idle tooltips).
 - FK session_018eWcZ77bRadjaVD9gkSQ4A → claude/fix-fk-files-keyboard-transitions (base a6e0bff; compress keyboard nav, toolkit state transitions, size fade-in).
+- HC session_018eWcZ93uUfYw1JTsSLM5Tt → claude/fix-hc-hdr-cursor-gpu (base d965ba0; HDR cursor in GPU pass, themed CPU fallback).
+- WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only vs CPU effect readers).
+- DONE awaiting lead review: PU 986999d (lead must run lint/panel journeys/shots), H4b 7a86864 (merge before HC), WT perf-wt-tooling.
 - FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
 
 ## Recently merged (04:xx)
