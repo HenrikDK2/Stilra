@@ -29,13 +29,14 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Owner pushed dc7b698 "Fix permissions" (session-tool allow rules). Workers always get explicit `permission_mode: auto` (lead.md#dispatch).
 - New feature (23:33): notifications auto-dismiss by urgency (mako-like), animations, clean stacking → N1.
 
+## Merged 2026-12-09: R1 ea81ab6→47134d1 (lint ok; HDR path unexercised by journeys; session archived)
+
 ## Merged 23:58 (squash, lead branch; combined test-crates 17 crates PASS at 106a268; lint ok except known attribution; sessions archived)
 - F2 bd2f2b1→12bd62c, F3 762e429→688d747, F1 53aa1cc→78155f2 (behavior-files conflict: kept both), H1 3487c49→3ef78c7, K1 2e0e940→690db56, R2 7b3d6b1→ef36f4b, R3 c16fa53→5253a33 (R3 may push a final update; told to skip ring replay unless cheap).
 - Review notes: F2 remove_elevated has a parent-component swap race (low; needs attacker-owned ancestor); verified_tool accepts root-owned sticky dirs. F3 decoders get absolute paths (confirm in A1). Unverified on real HW: H1 A/B, K1 RTKit/SIGXCPU, R1-R3 numbers.
 
 ## Workers (Sonnet, medium, auto)
-- R1 session_018eWcZ8CTAZELuWCFXVM4kG → claude/perf-r1-upload (still running; R2 already merged, R1 must merge on top)
-- N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (9f9e845 timeouts done; 23:42 lead approved additive toolkit/ui opacity, avoid F1's file_symbol fns; animations/stack pending)
+- N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (36cfa2c stack/anim pushed; lead decided: bar tick only while popups visible, "+N more" local expand (history IPC = follow-up), shots + idle wakes required, rebase on 47134d1)
 - D1 session_018eWcZ9UBygRAkgEDhqEAb2 → claude/feat-d1-dashboard-audio (owner 23:57: wider dashboard, mic slider beside output, default device first animated, scroll indicator + wheel-not-captured-by-slider; shots → owner approval)
 - M1 session_018eWcZ9gvCYy8Qfc6zNPDYL → claude/fix-m1-mic-mute-feedback (owner 23:58: bigger mic OSD + label, mute/unmute sound cue (theme→pw-play/paplay→generated tone, only if installed), tray muted-mic indicator; + rail clock spacing fix (owner 00:03); shots → owner)
 - Audit fix workers (base 2323e00, from .agents/audit-2026-12-09.md; A1 archived; lead verified WMH-05, WM-01, SVG-01):
@@ -51,7 +52,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- Audit leftovers (owner pre-approved dispatch): NTF-01 after N1 merges; FNT-01 UI-01..03 after N1 (toolkit/ui); SYS-02..05 SYS-07 after R1; DBS-02/WM-05 check K1 covered; remaining lows (TRC-01 DSK-01 LOG-01 UDK-01 SCR-01 PRT-03 etc.) → one low-sweep worker after the S wave.
+- Audit leftovers (owner pre-approved dispatch): NTF-01 after N1 merges; FNT-01 UI-01..03 after N1 (toolkit/ui); SYS-02..05 SYS-07 after S1b (sys overlap); R1 follow-ups need owner trace (native-scaled wallpaper CPU copy, wallpaper full re-upload cause, staging spread); DBS-02/WM-05 check K1 covered; remaining lows (TRC-01 DSK-01 LOG-01 UDK-01 SCR-01 PRT-03 etc.) → one low-sweep worker after the S wave.
 - Merge order for S wave: S2a before S4 (both touch kms/dispatch.rs); S3a may need N1 first (ay consumer).
 - Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
 
