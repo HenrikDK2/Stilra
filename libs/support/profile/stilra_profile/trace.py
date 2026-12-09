@@ -132,6 +132,10 @@ def exports(paths, dropped, overwritten, applied, attribution, producers, captur
                 "capture-frame",
                 "profile-marker",
                 "pointer-motion",
+                "motion-cpu",
+                "compose-damage",
+                "cursor-path",
+                "cursor-refused",
             ):
                 attribution[event["name"]].append(event)
 

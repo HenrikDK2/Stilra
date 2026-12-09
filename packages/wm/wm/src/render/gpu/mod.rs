@@ -212,6 +212,8 @@ impl State {
     }
 
     pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
+        self.note_headless_cursor();
+
         let Some(pending) = self.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
             // The software dump blends the pointer; a move needs a fresh frame.
             let at = (crate::backend::headless::frames_cursor() && self.output_color.is_some())
@@ -224,6 +226,8 @@ impl State {
                 self.cursor.pass = at;
                 self.dirty.add(wm_core::layout::Rect::new(0, 0, 1, 1));
             }
+
+            self.note_compose_damage();
 
             crate::backend::headless::compose(self, measure);
             return Ok(());

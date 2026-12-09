@@ -114,6 +114,13 @@ impl Session<'_> {
             return Ok(());
         }
 
+        if self.cursor_moved
+            && stilra_trace::profile::enabled()
+            && let Some(reason) = self.cursor_refusal(s, enabled)
+        {
+            crate::profile::motion::refused(reason);
+        }
+
         let compose = frame_trace::begin(s, enabled, || self.timing.predicted());
         let software = self.cursor_in_software(s);
         let allow =
@@ -198,6 +205,11 @@ impl Session<'_> {
             _ => "cpu",
         };
         frame_trace::planes(seq, cpu_cursor, self.cursor_plane.is_some() && !software);
+        crate::profile::motion::cursor_path(match s.cursor.path {
+            "plane" => crate::profile::motion::PATH_PLANE,
+            "gpu-pass" => crate::profile::motion::PATH_GPU_PASS,
+            _ => crate::profile::motion::PATH_CPU,
+        });
         let commit = |request: &drm::AtomicRequest| {
             // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();

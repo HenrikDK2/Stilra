@@ -4,6 +4,7 @@ mod dump;
 mod evidence;
 mod frames;
 mod memory;
+pub(crate) mod motion;
 mod offload;
 mod private;
 mod retention;

@@ -24,6 +24,11 @@ impl Renderer {
 
         self.publish_gpu_profile();
         let profiling = stilra_trace::profile::enabled();
+
+        if profiling {
+            state.note_compose_damage();
+        }
+
         let job = (profiling && self.profile_deep.is_some()).then(|| Job::new(state));
         self.canvas.profile_gpu(profiling);
         self.canvas.profile_gpu_jobs(job.is_some());

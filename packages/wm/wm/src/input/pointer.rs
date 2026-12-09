@@ -142,6 +142,7 @@ impl State {
             "pointer-motion",
             [stilra_sys::time::monotonic_ns(), 0, 0, 0]
         );
+        let _cpu = crate::profile::motion::MotionCpu::start();
         self.note_input();
 
         let Motion::To(x, y) = self.constrain_motion(time, position, delta, unaccelerated) else {

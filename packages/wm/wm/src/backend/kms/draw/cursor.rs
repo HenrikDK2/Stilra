@@ -1,4 +1,5 @@
 use crate::backend::kms::{FlipMode, Session, frame_trace, pacing, plan::Result, timing};
+use crate::profile::motion::{self, Refusal};
 use crate::state::State;
 use stilra_sys::drm;
 
@@ -7,28 +8,40 @@ impl Session<'_> {
     /// every swapchain image is current and the shown frame is a GPU frame that needs
     /// neither the cursor, HDR output stage, banner nor a capture composed into it.
     pub(super) fn cursor_only(&self, s: &State, variable: bool) -> bool {
+        self.cursor_refusal(s, variable).is_none()
+    }
+
+    /// The first reason moving the plane alone cannot show this frame.
+    pub(super) fn cursor_refusal(&self, state: &State, variable: bool) -> Option<Refusal> {
         let Some(plane) = &self.cursor_plane else {
-            return false;
+            return Some(Refusal::NoPlane);
         };
 
-        self.cursor_moved
-            && s.dirty.is_empty()
-            && self.shown_gpu
-            && !self.scanned_out
-            && !self.modeset
-            && !variable
-            && self.flip_mode == FlipMode::Vsync
-            && !pacing::may_tear(s)
-            && plane.visible
-            && plane.fits(&s.cursor)
-            && !s.profile_capture.software_cursor()
-            && !s.capture.blocks_direct()
-            && s.output_color.is_none()
-            && s.sdr_output.is_none()
-            && s.banner.is_none()
-            && s.presented.is_none()
-            && !s.dma_release.pending()
-            && s.gpu_images_clean()
+        [
+            (!self.cursor_moved, Refusal::NotMoved),
+            (!state.dirty.is_empty(), Refusal::Dirty),
+            (!self.shown_gpu, Refusal::NotGpuFrame),
+            (self.scanned_out, Refusal::ScannedOut),
+            (self.modeset, Refusal::Modeset),
+            (variable, Refusal::Variable),
+            (self.flip_mode != FlipMode::Vsync, Refusal::NotVsync),
+            (pacing::may_tear(state), Refusal::MayTear),
+            (!plane.visible, Refusal::Hidden),
+            (!plane.fits(&state.cursor), Refusal::DoesNotFit),
+            (
+                state.profile_capture.software_cursor(),
+                Refusal::SoftwareCursor,
+            ),
+            (state.capture.blocks_direct(), Refusal::Capture),
+            (state.output_color.is_some(), Refusal::OutputColor),
+            (state.sdr_output.is_some(), Refusal::SdrOutput),
+            (state.banner.is_some(), Refusal::Banner),
+            (state.presented.is_some(), Refusal::Presented),
+            (state.dma_release.pending(), Refusal::DmaRelease),
+            (!state.gpu_images_clean(), Refusal::ImagesDirty),
+        ]
+        .into_iter()
+        .find_map(|(blocked, reason)| blocked.then_some(reason))
     }
 
     /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
@@ -53,6 +66,7 @@ impl Session<'_> {
 
         s.seq = seq;
         stilra_trace::profile::instant!("frame-cursor-only", [seq, 0, 0, 0]);
+        motion::cursor_path(motion::PATH_PLANE);
         frame_trace::planes(seq, false, true);
         self.timing.cursor_only();
         self.cursor_moved = false;

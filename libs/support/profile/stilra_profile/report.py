@@ -11,6 +11,7 @@ from . import (
     glance,
     gpu_clients,
     idle_budget,
+    idle_motion,
     memory,
     pacing,
     repaint,
@@ -73,6 +74,7 @@ def markdown(data):
         "",
         *glance.markdown(data["diagnosis"]),
         *idle_budget.markdown(data.get("idle_budget")),
+        *idle_motion.markdown(data.get("idle_motion")),
         "",
         "## Findings",
         *[f"- {row['evidence']}" for row in data["findings"][:12]],
@@ -255,6 +257,7 @@ def report(directory, *, runtime=None):
     data["frame_misses"] = frame_misses.summary(frames)
     data["extras"] = extras.load(directory)
     data["idle_budget"] = idle_budget.summarize(directory, capture["duration_ns"] / 1e9)
+    data["idle_motion"] = idle_motion.summarize(events)
     data["commit_rate"] = commit_report.summarize(
         events,
         {row["surface_id"]: row["app_id"] for row in data["surfaces"]},
