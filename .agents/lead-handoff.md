@@ -64,6 +64,9 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
+## WM perf plan (owner approved 2026-12-09, `.agents/plan-wm-perf-2026-12-09.md`)
+- WP1 pacing dispatched (see Workers). WP4 profiler after P1 merges. WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
+
 ## Queued
 - Audit leftovers (owner pre-approved): WM-16 after S1b: oversized client buffer (>8192 edge) forces software rendering for the session → skip-upload for that surface (upload.rs configure_texture + output_stage.rs:177, host_pixels.rs:244 tolerate missing texture); NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
 - Regression test: profiler dump with registered control thread (separate test binary).
