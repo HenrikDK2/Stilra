@@ -5,6 +5,11 @@ impl Surface {
     pub fn outline_color(&self, active: bool) -> [u8; 4] {
         if active && self.marked && !self.handle_style {
             self.outline.active
+        } else if self.handle_style {
+            // The handle marks focus; windows carry no inactive outline beside it.
+            let [r, g, b, _] = self.outline.inactive;
+
+            [r, g, b, 0]
         } else {
             self.outline.inactive
         }

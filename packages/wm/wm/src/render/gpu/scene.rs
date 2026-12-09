@@ -251,7 +251,7 @@ fn draw(
         if focus {
             color
         } else {
-            premultiplied(surface.outline.inactive)
+            premultiplied(surface.outline_color(false))
         }
     });
 
@@ -260,7 +260,8 @@ fn draw(
     }
 
     if focus && color.is_some() && surface.handle_color[3] != 0 {
-        let bar = place.outline.handle_rect().clip(clip);
+        // The bar reaches a little above the tile, into the gap.
+        let bar = place.outline.handle_rect().clip(damage);
 
         if visible(bar) {
             frame.fill(area(bar), premultiplied(surface.handle_color))?;

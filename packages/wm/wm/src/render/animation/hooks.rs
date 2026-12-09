@@ -173,7 +173,14 @@ impl Animations {
         self.fades
             .retain(|f| !(f.id == surface.id && f.handle == handle));
 
-        match self.clock(self.settings.focus, change.now) {
+        // Indicator fades are slower and eased at both ends than other motion.
+        let focus = self.settings.focus;
+        let motion = wm_core::config::Motion {
+            curve: wm_core::config::Curve::EaseInOut,
+            duration: focus.duration.saturating_mul(5) / 2,
+        };
+
+        match self.clock(motion, change.now) {
             Some(clock) if surface.border && window(surface) => {
                 self.fades.push(Fade {
                     id: surface.id,

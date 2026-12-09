@@ -192,12 +192,14 @@ impl Outline {
     /// The focus indicator handle: a short bar centered in the top border strip.
     pub fn handle_rect(self) -> Rect {
         let width = (self.tile.w / 6).clamp(24, 160).min(self.tile.w);
+        // A little taller than the border strip, growing outward into the gap.
+        let extra = (self.width / 3).max(1);
 
         Rect::new(
             self.tile.x + (self.tile.w - width) / 2,
-            self.tile.y,
+            self.tile.y - extra,
             width,
-            self.width,
+            self.width + extra,
         )
     }
 

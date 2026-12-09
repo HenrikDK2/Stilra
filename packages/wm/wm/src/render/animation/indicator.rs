@@ -13,7 +13,7 @@ use wm_core::config::{FocusIndicator, IndicatorMode, IndicatorStyle};
 pub(crate) const TOKEN: u64 = (1 << 57) + 16;
 
 /// How long a keyboard focus change keeps the indicator visible before it fades.
-const HOLD_NS: u64 = 900_000_000;
+const HOLD_NS: u64 = 1_600_000_000;
 
 /// What moved focus.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
