@@ -371,3 +371,4 @@ scripts/dev/test-crates.py
 scripts/journey/wallpaper_default.py
 scripts/bench/bench-idle
 scripts/journey/profile_session.py
+scripts/journey/case_env.py

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import jeepney
 
+import case_env
 from private_bus import private_bus
 
 
@@ -199,24 +200,7 @@ def environment(
     # ("writing /proc/self/uid_map: EPERM", every child SIGSEGV), leaving a black page.
     env["MOZ_ASSUME_USER_NS"] = "0"
 
-    if PANEL_CASES.intersection(cases):
-        env["WM_TEST_TIME_SCALE"] = os.environ.get("WM_TEST_TIME_SCALE", "8")
-        env["WM_PANEL_MEASURE"] = "1"
-
-    if "windows" in cases:
-        env["STILRA_PROFILE_RING_MIB"] = "1"
-
-    if "profile-session" in cases:
-        env["STILRA_PROFILE"] = "1"
-
-    if "profile-gpu" in cases:
-        env.update(
-            STILRA_PROFILE_GPU="1", WM_TEST_GPU_PROFILE="1", MESA_SHADER_CACHE_DISABLE="true"
-        )
-        # The heap sampler otherwise starts with the capture; the case checks heap call sites,
-        # so sample from startup and densely enough for a short run.
-        env.setdefault("STILRA_HEAP_SAMPLE_KIB", "16")
-
+    case_env.apply(env, cases, PANEL_CASES, os.environ)
     user = pwd.getpwuid(os.getuid()).pw_name
     shims = root / "bin"
     shims.mkdir()
