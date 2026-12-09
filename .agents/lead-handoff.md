@@ -46,6 +46,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WB session_018eWcZ9gDXkEFwWxLrMDmYe → claude/fix-wb-wallpaper-render (base 7a91ade; OWNER 05:0x "Wallpaper currently not rendering"; WP5 defers wallpaper copy drop until WB merges).
 - CF session_018eWcZ7HnMnwoTYKRDpXcbw → claude/chore-cf-default-config (base 7a91ade; OWNER 05:0x "clean up the default config, too many comments, hard to read"; new generated file pasted for owner review; rebase vs H4 output keys).
 
+- FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
+
 ## Recently merged (04:xx)
 - F5 604639e (compress dialog suffix dropdown, owner approved), SC1 519de2b. Lead gates at 519de2b ok: lint, test-crates files/files-ops/stilra-ui/stilra-app/stilra-wlclient/wm, journeys files-compress/files-scroll/files-restart/panel-dock. Archived.
 - X2 828bc8f, PF3/PF4/CI1, WP1-4, SY1, LW1, W1, security batch, C1: merged and archived.
