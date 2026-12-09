@@ -1,0 +1,59 @@
+# Base-red journeys the merge gate tolerates (scripts/dev/known_red.py).
+# journey: case name; renderer: sw|vk; sha: first red main SHA; expires: YYYY-MM-DD (past = no longer tolerated).
+# Remove an entry when its journey is green (the gate reports stale ones).
+
+[[red]]
+journey = "lock"
+renderer = "sw"
+sha = "3922a13"
+reason = "base-red in cloud (LK/DL)"
+owner = "LK"
+expires = "2026-12-16"
+
+[[red]]
+journey = "lock"
+renderer = "vk"
+sha = "3922a13"
+reason = "base-red in cloud (LK/DL)"
+owner = "LK"
+expires = "2026-12-16"
+
+[[red]]
+journey = "terminal"
+renderer = "sw"
+sha = "3922a13"
+reason = "base-red in cloud (TR)"
+owner = "TR"
+expires = "2026-12-16"
+
+[[red]]
+journey = "terminal"
+renderer = "vk"
+sha = "3922a13"
+reason = "base-red in cloud (TR)"
+owner = "TR"
+expires = "2026-12-16"
+
+[[red]]
+journey = "panel-dashboard"
+renderer = "vk"
+sha = "3922a13"
+reason = "base-red (OC2)"
+owner = "OC"
+expires = "2026-12-16"
+
+[[red]]
+journey = "hdr-banner"
+renderer = "sw"
+sha = "f523456"
+reason = "base-red (HT4)"
+owner = "HT"
+expires = "2026-12-16"
+
+[[red]]
+journey = "hdr-banner"
+renderer = "vk"
+sha = "f523456"
+reason = "base-red (HT4)"
+owner = "HT"
+expires = "2026-12-16"

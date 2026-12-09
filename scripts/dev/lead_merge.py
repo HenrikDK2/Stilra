@@ -9,6 +9,9 @@ lives). On success it commits with the worker's tip commit message (or `--messag
 attribution trailers dropped), pushes and appends `TAG MERGED <sha> ...` to the handoff
 Workers section. On a conflict the tree is restored; on a gate failure nothing is committed or
 pushed and the staged squash stays in the tree for the lead to fix and commit or reset.
+Journey failures all listed in `known-red.toml` (unexpired) do not block; unlisted ones block
+(journey, renderer, assertion, log path), passed entries are reported stale, expired ones block
+before the gate runs.
 Run it with run_in_background: true and read the one summary it prints.
 """
 
@@ -20,6 +23,7 @@ import shlex
 import subprocess
 import sys
 
+import known_red
 from lead_handoff import ROOT, git, record
 
 TRAILER = re.compile(r"(?im)^(?:co-authored-by|claude-session|generated with)\b.*\n?")
@@ -63,9 +67,49 @@ def gate(skips):
     finally:
         gating.unlink(missing_ok=True)
 
-    lines = (done.stdout + done.stderr).strip().splitlines()
+    return done.returncode, (done.stdout + done.stderr).strip()
 
-    return done.returncode, "\n".join(lines[-40:])
+
+def tail(text, count=30):
+    return text.splitlines()[-count:]
+
+
+def verdict(code, text, entries, today=None):
+    """Judge a gate run against the known-red list: (passes, report lines, handoff note)."""
+    rows = known_red.stages(text)
+    state, path = rows.get("journey", (None, None))
+    header = text.splitlines()[0] if text else "gate: no output"
+    failed = [stage for stage, (value, _) in rows.items() if value == "FAILED"]
+
+    if code and failed != ["journey"]:
+        return False, tail(text), ""
+
+    if not code:
+        stale = known_red.judge([], entries, today)[2] if state in ("ok", "cached") else []
+        report = [header] + ([stale_line(stale)] if stale else [])
+
+        return True, report, ""
+
+    log = ROOT / path if path and (ROOT / path).exists() else None
+    found = known_red.failures(log.read_text(errors="replace") if log else text)
+
+    if not found:
+        return False, [header, "journey FAILED, no failure lines parsed", *tail(text, 20)], ""
+
+    unlisted, listed, stale = known_red.judge(found, entries, today)
+    report = [header]
+    report += [
+        f"UNLISTED {i['case']} {i['renderer']}: {i['cause']} | {i['log']}" for i in unlisted[:20]
+    ]
+    names = ", ".join(sorted(f"{i['case']}/{known_red.short(i['renderer'])}" for i in listed))
+    report += [f"known-red failed ({len(listed)}): {names}"] if listed else []
+    report += [stale_line(stale)] if stale else []
+
+    return not unlisted, report[:30], f"known-red: {names}" if listed else ""
+
+
+def stale_line(stale):
+    return "STALE (passed; remove from known-red.toml): " + ", ".join(map(known_red.name, stale))
 
 
 def main(argv=None):
@@ -80,6 +124,14 @@ def main(argv=None):
 
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("tracked changes present; commit or stash first")
+
+    entries = known_red.load()
+
+    if gone := known_red.expired(entries):
+        sys.exit(
+            "known-red entries expired (fix, renew or remove): "
+            + ", ".join(map(known_red.name, gone))
+        )
 
     git("fetch", "--quiet", "origin", branch)
     current = git("branch", "--show-current")
@@ -106,11 +158,14 @@ def main(argv=None):
             )
 
     # Gate the staged squash: after the commit `gate --changed` would diff main against itself.
-    code, tail = gate(args.skip)
-    print(tail)
+    code, output = gate(args.skip)
+    passes, report, red = verdict(code, output, entries)
+    print("\n".join(report))
 
-    if code:
+    if not passes:
         sys.exit(f"{branch}: gate FAILED on the staged squash; nothing committed or pushed")
+
+    args.note = "; ".join(part for part in (args.note, red) if part)
 
     commit = subprocess.run(
         ["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=text, capture_output=True, text=True
