@@ -2,6 +2,8 @@
 pub mod notices;
 #[path = "details/rows.rs"]
 mod rows;
+#[path = "details/slide.rs"]
+mod slide;
 
 use crate::{
     popup::{Control, Detail},
@@ -10,6 +12,7 @@ use crate::{
 };
 
 use panel_system::bluetooth::{DeviceAction, PairingPrompt};
+use std::time::Instant;
 use stilra_raster::IconKind;
 
 /// What the open text entry of a detail list is for.
@@ -134,6 +137,8 @@ pub struct Options {
     pub audio_device_height: i32,
     audio: AudioPage,
     next_audio: Option<AudioPage>,
+    /// Rows that changed place and still glide to it.
+    pub slide: slide::Slide,
 }
 
 impl Options {
@@ -151,6 +156,15 @@ impl Options {
         };
 
         found.unwrap_or(from)
+    }
+
+    /// Each row's identity and top within the list, to tell where rows moved.
+    fn keyed_tops(&self) -> Vec<((String, Option<Action>), i32)> {
+        crate::drawer::row_tops(self)
+            .into_iter()
+            .zip(&self.rows)
+            .map(|(top, row)| ((row.label.clone(), row.action.clone()), top))
+            .collect()
     }
 
     /// The first selectable row, or 0.
@@ -181,6 +195,7 @@ impl Screen {
         let switched = self.options.control != control;
 
         let next_audio = self.options.next_audio.take();
+        let page_changed = next_audio.is_some();
 
         if !switched && next_audio.is_none() && (!service_event || control.is_none()) {
             return;
@@ -229,8 +244,19 @@ impl Screen {
             })
         });
 
+        // Sound devices glide when the default one moves to the top of its list.
+        let glide = !switched
+            && control == Some(Control::Volume)
+            && !self.options.applications()
+            && !page_changed;
+        let old_tops = glide.then(|| self.options.keyed_tops());
+
         self.options.control = control;
         self.options.rows = rows;
+        self.options.slide = match old_tops {
+            Some(old) => slide::Slide::between(&old, &self.options.keyed_tops(), Instant::now()),
+            None => Default::default(),
+        };
         self.card_hit = None;
         self.card_pointer = Default::default();
         self.options.selected = pairing.unwrap_or_else(|| match (switched, kept) {

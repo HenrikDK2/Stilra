@@ -116,7 +116,7 @@ impl Expand {
 }
 
 /// Flows set `WM_TEST_ANIMATIONS=off`: the card then jumps to its final height.
-fn animated() -> bool {
+pub fn animated() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
     *ON.get_or_init(|| std::env::var_os("WM_TEST_ANIMATIONS").is_none_or(|value| value != "off"))

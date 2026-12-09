@@ -13,16 +13,25 @@ mod header;
 mod layout;
 #[path = "drawer/slider_keys.rs"]
 mod slider_keys;
+#[path = "drawer/status.rs"]
+mod status;
 #[path = "drawer/tiles.rs"]
 mod tiles;
+#[path = "drawer/wheel.rs"]
+mod wheel;
 
-pub use card::{Card, CardHit, level_mute, level_track, password_buttons, trust};
-pub use expand::{Expand, POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW};
+pub use card::{
+    Card, CardHit, Overflow, level_mute, level_track, password_buttons, row_tops, trust,
+};
+
+pub use expand::{Expand, POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW, animated};
 pub use header::Header;
-pub(crate) use layout::{CONTENT_WIDTH, GLASS_WIDTH, PAD};
+pub(crate) use layout::{CONTENT_WIDTH, DASHBOARD_SURFACE, PAD, SECTION_SURFACE};
 pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, section_level_track};
 
 pub use slider_keys::SliderKey;
+pub use status::{fallback_icon, indicator};
+pub use wheel::{Route, Wheel};
 
 pub use tiles::{SLIDERS, Tiles, Value};
 
@@ -113,8 +122,9 @@ impl Hit {
 }
 
 /// Dashboard rows in visual order: sliders, toggle tiles, media, notifications.
-pub const CONTROLS: [Control; 10] = [
+pub const CONTROLS: [Control; 11] = [
     Control::Volume,
+    Control::Microphone,
     Control::Brightness,
     Control::Wifi,
     Control::Ethernet,
@@ -128,47 +138,6 @@ pub const CONTROLS: [Control; 10] = [
 
 pub fn slot_of(control: Control) -> Option<usize> {
     CONTROLS.iter().position(|item| *item == control)
-}
-
-pub fn indicator(
-    services: &crate::services::Services,
-    indicators: &[Option<crate::providers::Indicator>],
-    control: Control,
-) -> Option<crate::providers::Indicator> {
-    if control == Control::Brightness
-        && let Some(level) = services.output_brightness()
-    {
-        return Some(crate::providers::Indicator {
-            icon: stilra_raster::IconKind::Brightness,
-            available: true,
-            badge: None,
-            percent: Some(level.into()),
-        });
-    }
-
-    indicators
-        .iter()
-        .flatten()
-        .copied()
-        .find(|item| Control::from_icon(item.icon) == Some(control))
-}
-
-pub fn fallback_icon(control: Control) -> stilra_raster::IconKind {
-    use stilra_raster::IconKind;
-
-    match control {
-        Control::Wifi => IconKind::WifiOff,
-        Control::Ethernet => IconKind::EthernetOff,
-        Control::Vpn => IconKind::Vpn,
-        Control::Bluetooth => IconKind::Bluetooth,
-        Control::Dnd => IconKind::DoNotDisturb,
-        Control::NightLight => IconKind::Moon,
-        Control::Volume => IconKind::VolumeMute,
-        Control::Brightness => IconKind::Brightness,
-        Control::Media => IconKind::Play,
-        Control::Notifications => IconKind::Bell,
-        Control::Battery => IconKind::Gear,
-    }
 }
 
 impl crate::Screen {
@@ -204,6 +173,7 @@ impl crate::Screen {
                     | Control::NightLight
                     | Control::Bluetooth
                     | Control::Volume
+                    | Control::Microphone
                     | Control::Vpn
             ) =>
             {

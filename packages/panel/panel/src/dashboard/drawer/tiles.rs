@@ -4,9 +4,9 @@ use crate::providers::Indicator;
 use std::ops::Range;
 
 /// Slots of the slider rows, the toggle grid and the rest, in `CONTROLS` order.
-pub const SLIDERS: Range<usize> = 0..2;
-pub const TOGGLES: Range<usize> = 2..8;
-pub const MEDIA: usize = 8;
+pub const SLIDERS: Range<usize> = 0..3;
+pub const TOGGLES: Range<usize> = 3..9;
+pub const MEDIA: usize = 9;
 
 /// Which drawer tiles currently exist. A slot index stays the tile's identity
 /// (values, dirty bits, hover); hidden slots take no layout space.
@@ -44,6 +44,7 @@ impl Tiles {
                 Control::Volume => {
                     reported(Control::Volume) || !services.media.audio().inputs.is_empty()
                 }
+                Control::Microphone => services.media.audio().default_source().is_some(),
                 control => reported(control),
             }),
         }

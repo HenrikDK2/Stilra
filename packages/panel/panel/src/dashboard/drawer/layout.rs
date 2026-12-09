@@ -36,14 +36,17 @@ const GAP: i32 = 8;
 const HEADER_HEIGHT: i32 = 32;
 const SLIDER_HEIGHT: i32 = 40;
 const TILE_HEIGHT: i32 = 52;
-const TILE_WIDTH: i32 = 148;
+const TILE_WIDTH: i32 = (CONTENT_WIDTH - GAP) / 2;
 const MEDIA_HEIGHT: i32 = 60;
 const ROW_HEIGHT: i32 = 48;
 /// Width of the content column inside the glass; the glass starts right of the rail.
-pub(crate) const CONTENT_WIDTH: i32 = 304;
+pub(crate) const CONTENT_WIDTH: i32 = 388;
 const CONTENT_X: i32 = 86;
 const GLASS_X: i32 = 72;
-pub(crate) const GLASS_WIDTH: i32 = 332;
+/// Layer surface width that holds the dashboard glass or a section popover.
+pub(crate) const DASHBOARD_SURFACE: i32 = GLASS_X + GAP + GLASS_WIDTH;
+pub(crate) const SECTION_SURFACE: i32 = GLASS_X + GAP + CONTENT_WIDTH;
+pub(crate) const GLASS_WIDTH: i32 = 416;
 /// Height of the note shown when no control exists.
 pub const EMPTY_HEIGHT: i32 = 36;
 
@@ -93,7 +96,7 @@ impl Layout {
         (detail, device_height): (i32, i32),
     ) -> Self {
         let width = match control {
-            Control::Volume => 400,
+            Control::Volume => GLASS_WIDTH,
             Control::Battery => 288,
             _ => CONTENT_WIDTH,
         };

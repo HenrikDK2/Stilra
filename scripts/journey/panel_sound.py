@@ -63,6 +63,7 @@ def sound_controls(desktop):
     edge = (470, 988)
     input_track = (250, 1024, 190, 32)
     input_name = (146, 1024, 96, 32)
+    outputs = (110, 800, 400, 200)
     accent = bytes((245, 165, 36)) * 6
     compact = desktop.until_frame(lambda _: True)
 
@@ -140,16 +141,16 @@ def sound_controls(desktop):
         desktop.key("Tab", "Down", "Down", "Down", "Down", "Down", "Return")
         next(row for row in desktop.audio if row == b"default source usb-mic\n")
 
-    with deadline("the longer list did not reveal the selected microphone and its level"):
-        desktop.until_frame(
+    with deadline("the default microphone did not lead the Input list with its level"):
+        shown = desktop.until_frame(
             lambda frame: (
                 frame.crop(*input_name).max_difference(first_input) > 40
                 and accent in frame.crop(*input_track).data
             ),
-        )
+        ).crop(*outputs)
 
-    with deadline("scrolling up did not bring the first microphone back into view"):
+    with deadline("wheel over the default microphone slider did not scroll the list"):
         desktop.until_frame(
-            lambda frame: accent not in frame.crop(*input_track).data,
-            trigger=lambda: desktop.pointer("move 186 1040", "scroll up"),
+            lambda frame: frame.crop(*outputs).max_difference(shown) > 40,
+            trigger=lambda: desktop.pointer("move 186 1040", "scroll down"),
         )

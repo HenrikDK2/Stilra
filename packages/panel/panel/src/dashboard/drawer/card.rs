@@ -6,6 +6,7 @@ use stilra_ui::Rect;
 
 #[path = "card/rows.rs"]
 mod rows;
+pub use rows::{Overflow, overflows, row_tops};
 use rows::{row_height, window};
 
 /// Card header: round icon, title and the optional switch.
@@ -293,7 +294,7 @@ impl Card {
 
 /// Track between the audio name and the numeric reading.
 pub fn level_track(row: Rect) -> Rect {
-    let start = row.width * 46 / 100;
+    let start = row.width * 56 / 100;
     Rect::new(
         row.x + start,
         row.y + row.height / 2 - 3,

@@ -1,6 +1,6 @@
 //! List geometry and the visible window of a detail card.
 
-use super::{Card, ENTRY, ROW, trust};
+use super::{BOTTOM, Card, ENTRY, ROW, trust};
 use crate::details::notices::{ACTIONS, GAP, HEAD, INSET, LINE, TEXT, TEXT_END};
 use crate::details::{Kind, Options};
 use crate::popup::Control;
@@ -79,6 +79,61 @@ pub(super) fn row_height(options: &Options, index: usize) -> i32 {
     }
 }
 
+/// The list has rows beyond the window, so the wheel scrolls it.
+pub fn overflows(options: &Options) -> bool {
+    let (first, end) = window(options, options.reply.is_some());
+
+    end - first < options.rows.len()
+}
+
+/// Scroll position of an overflowing list: bar track, pixels above the window and pixels
+/// below it, or `None` when every row shows.
+pub struct Overflow {
+    pub track: Rect,
+    pub above: i32,
+    pub below: i32,
+}
+
+impl Card {
+    pub fn overflow(&self, options: &Options) -> Option<Overflow> {
+        if self.end - self.first >= options.rows.len() {
+            return None;
+        }
+
+        let tops = row_tops(options);
+        let total = tops
+            .last()
+            .map_or(0, |top| top + row_height(options, tops.len() - 1));
+        let above = tops[self.first];
+        let end = tops.get(self.end).copied().unwrap_or(total);
+        let top = self.rect.y + self.heading_height() + 4;
+
+        Some(Overflow {
+            track: Rect::new(
+                self.rect.right() - 7,
+                top,
+                3,
+                (self.rect.bottom() - BOTTOM - 4 - top).max(0),
+            ),
+            above,
+            below: total - end,
+        })
+    }
+}
+
+/// Top of every row within the list, from the first row.
+pub fn row_tops(options: &Options) -> Vec<i32> {
+    let mut y = 0;
+
+    (0..options.rows.len())
+        .map(|index| {
+            let top = y;
+            y += row_height(options, index);
+            top
+        })
+        .collect()
+}
+
 impl Card {
     /// Visible rows and their rectangles, top to bottom.
     pub fn rows<'a>(&self, options: &'a Options) -> impl Iterator<Item = (usize, Rect)> + 'a {
@@ -116,6 +171,8 @@ impl Card {
             if card.entry && index == options.selected {
                 y += ENTRY;
             }
+
+            rect.y += options.slide.offset(index);
 
             (index, rect)
         })

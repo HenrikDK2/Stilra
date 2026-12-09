@@ -56,6 +56,8 @@ pub enum Control {
     Vpn,
     Bluetooth,
     Volume,
+    /// Default input: level and mute under the output volume.
+    Microphone,
     Brightness,
     Notifications,
     Battery,
@@ -125,6 +127,13 @@ impl Control {
                     .audio()
                     .default_sink()
                     .map_or("", |sink| sink.label.as_str()),
+            ),
+            Self::Microphone => (
+                "Microphone",
+                media
+                    .audio()
+                    .default_source()
+                    .map_or("", |source| source.label.as_str()),
             ),
             Self::Brightness => ("Brightness", "Backlight"),
             Self::Notifications => (

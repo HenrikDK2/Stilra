@@ -71,7 +71,9 @@ impl State {
             None => screen.hovered_control(),
         };
 
-        if let Some(control @ (Control::Volume | Control::Brightness)) = control {
+        if let Some(control @ (Control::Volume | Control::Microphone | Control::Brightness)) =
+            control
+        {
             screen.commands.push(Command::Step(control, direction));
         }
     }

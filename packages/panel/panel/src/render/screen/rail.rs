@@ -6,9 +6,11 @@ use crate::popup::Detail;
 impl Screen {
     /// Advances the detail card animation; true while it needs another frame. Each
     /// animation frame repaints the whole surface because the rows move.
-    pub(super) fn sync_card(&mut self) -> bool {
+    pub(super) fn sync_card(&mut self, motion: crate::config::DockMotion) -> bool {
         let wanted = self.wanted_card();
-        let moving = self.expand.step(wanted, std::time::Instant::now());
+        let now = std::time::Instant::now();
+        let animate = motion == crate::config::DockMotion::Animate && crate::drawer::animated();
+        let moving = self.expand.step(wanted, now) | self.options.slide.step(now, animate);
 
         if moving && let Some(first) = self.dirty.first_mut() {
             *first = true;

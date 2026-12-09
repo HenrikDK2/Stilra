@@ -1,6 +1,6 @@
 //! Pointer input on the detail card and rail icons that open the dashboard.
 
-use super::{CONTROLS, CardHit, Command, Hit, View, Zone, has_chevron, slot_of};
+use super::{CONTROLS, CardHit, Command, Hit, Route, View, Zone, has_chevron, slot_of};
 use crate::details::{CardFocus, Kind};
 use crate::popup::Control;
 use stilra_ui::interact::{Change, PointerHit};
@@ -28,6 +28,7 @@ impl crate::Screen {
 
         if hit.and_then(CardHit::row) != self.card_hit.and_then(CardHit::row) {
             self.damage_detail();
+            self.wheel.entered(stilra_wlclient::monotonic_ns());
         }
 
         if hit.is_some_and(|hit| hit.row().is_some()) && self.options.focus != CardFocus::None {
@@ -230,19 +231,28 @@ impl crate::Screen {
         }
     }
 
-    /// Wheel over an application volume row: one notch up or down.
+    /// Wheel over the card: one notch scrolls the list, or adjusts the volume row under the
+    /// pointer when the wheel rule in `wheel.rs` hands it over.
     pub fn scroll_card(&mut self, direction: i8) -> bool {
-        if let Some(CardHit::Row(_)) = self.card_hit {
+        let over_slider = match self.card_hit {
+            Some(CardHit::Row(_)) => false,
+            Some(CardHit::Level { .. }) => true,
+            _ => return false,
+        };
+
+        let overflow = super::card::overflows(&self.options);
+        let route = self
+            .wheel
+            .route(stilra_wlclient::monotonic_ns(), overflow, over_slider);
+
+        let (Route::Slider, Some(CardHit::Level { row, target, .. })) = (route, self.card_hit)
+        else {
             if self.options.reply.is_none() {
                 self.options.selected = self.options.step(self.options.selected, direction < 0);
                 self.damage_detail();
             }
 
             return true;
-        }
-
-        let Some(CardHit::Level { row, target, .. }) = self.card_hit else {
-            return false;
         };
 
         if let Some(Kind::Level(current, percent, _)) =

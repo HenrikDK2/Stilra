@@ -20,11 +20,33 @@ impl Services {
 
                 Some(volume_percent(volume, VolumeRounding::Down).min(100) as u8)
             }
+            Control::Microphone => {
+                let source = self.media.audio().default_source()?;
+                let volume = source.volume.iter().copied().max()?;
+
+                Some(volume_percent(volume, VolumeRounding::Down).min(100) as u8)
+            }
             Control::Brightness => match self.system.brightness(false) {
                 Brightness::Percent(level) => Some(level),
                 _ => self.output_brightness(),
             },
             _ => None,
+        }
+    }
+
+    /// Sets the default input's volume.
+    pub(super) fn set_microphone(&mut self, level: u8) -> io::Result<()> {
+        match microphone_command(self.media.audio(), Some(level)) {
+            Some(command) => self.media.audio_command(command),
+            None => Ok(()),
+        }
+    }
+
+    /// Mutes or unmutes the default input.
+    pub(super) fn toggle_microphone(&mut self) -> io::Result<()> {
+        match microphone_command(self.media.audio(), None) {
+            Some(command) => self.media.audio_command(command),
+            None => Ok(()),
         }
     }
 
@@ -148,6 +170,13 @@ impl Services {
                     VolumeRounding::Down,
                 )))
             }
+            Control::Microphone => {
+                let Some(level) = self.slider_level(control) else {
+                    return Ok(());
+                };
+
+                self.set_microphone((i32::from(level) + delta).clamp(0, 100) as u8)
+            }
             Control::Brightness => {
                 let Brightness::Percent(level) = self.system.brightness(false) else {
                     return Ok(());
@@ -159,5 +188,82 @@ impl Services {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// What the microphone slider asks of the default input: set its volume to `level`
+/// percent, or with `None` flip its mute. `None` result when there is no default input.
+fn microphone_command(
+    audio: &panel_media::Audio,
+    level: Option<u8>,
+) -> Option<AudioCommand<'static>> {
+    let source = audio.default_source()?;
+
+    Some(match level {
+        Some(level) => AudioCommand::SourceVolume {
+            index: source.index,
+            volume: volume_raw(u16::from(level), VolumeRounding::Up),
+        },
+        None => AudioCommand::SourceMute {
+            index: source.index,
+            mute: !source.muted,
+        },
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn audio(muted: bool) -> panel_media::Audio {
+        let source = |index, name: &str| panel_media::Endpoint {
+            index,
+            name: name.into(),
+            label: name.into(),
+            muted,
+            volume: vec![65536],
+            icon: None,
+        };
+
+        panel_media::Audio {
+            inputs: vec![source(7, "rode"), source(9, "usb")],
+            default_input_name: Some("usb".into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn microphone_slider_sets_the_default_source_volume() {
+        let command = microphone_command(&audio(false), Some(50));
+
+        let wanted = volume_raw(50, VolumeRounding::Up);
+
+        assert!(matches!(
+            command,
+            Some(AudioCommand::SourceVolume { index: 9, volume }) if volume == wanted
+        ));
+    }
+
+    #[test]
+    fn microphone_icon_flips_the_default_source_mute() {
+        assert!(matches!(
+            microphone_command(&audio(false), None),
+            Some(AudioCommand::SourceMute {
+                index: 9,
+                mute: true
+            })
+        ));
+        assert!(matches!(
+            microphone_command(&audio(true), None),
+            Some(AudioCommand::SourceMute {
+                index: 9,
+                mute: false
+            })
+        ));
+    }
+
+    #[test]
+    fn without_a_default_input_the_slider_does_nothing() {
+        assert!(microphone_command(&panel_media::Audio::default(), Some(10)).is_none());
     }
 }

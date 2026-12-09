@@ -298,17 +298,17 @@ def rail_media(desktop):
         check_button_feedback(desktop, media, (77, media[1]))
         open_tray_section(desktop, 43, 112)
         desktop.step("reveal the full Media title by hover and keyboard focus")
-        check_name_tip(desktop, (104, 846, 322, 68), (185, 944), (78, 944), ("Tab",))
+        check_name_tip(desktop, (104, 846, 406, 68), (185, 944), (78, 944), ("Tab",))
 
         with closing(open_dbus_connection(desktop.env["DBUS_SESSION_BUS_ADDRESS"])) as connection:
             watch_properties(connection)
-            check_button_feedback(desktop, status_point(329, 110), status_point(76, 110))
-            click_status(desktop, 329, 110)
+            check_button_feedback(desktop, status_point(413, 110), status_point(76, 110))
+            click_status(desktop, 413, 110)
             assert property_changed(
                 connection, "org.mpris.MediaPlayer2.Player", "PlaybackStatus"
             ) == ("s", "Paused")
 
-            for x, track in ((299, "/track/3"), (359, "/track/0"), (359, "/track/1")):
+            for x, track in ((383, "/track/3"), (443, "/track/0"), (443, "/track/1")):
                 if track != "/track/1":
                     check_button_feedback(desktop, status_point(x, 110), status_point(76, 110))
 

@@ -112,7 +112,7 @@ impl Screen {
             .ok_or("panel too large")?;
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
-        let card_moving = self.sync_card();
+        let card_moving = self.sync_card(content.config.dock_motion);
         let section_moving = self.drawer.is_some()
             && self.section_motion.reveal_step(
                 !self.section_closing,

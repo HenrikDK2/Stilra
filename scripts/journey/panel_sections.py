@@ -107,7 +107,7 @@ def dashboard_controls(desktop, closed, audio):
     with closing(open_dbus_connection(desktop.env["DBUS_SYSTEM_BUS_ADDRESS"])) as connection:
         watch_properties(connection)
 
-        for x, y in ((126, top + 176), (277, top + 236)):
+        for x, y in ((126, top + 176), (330, top + 236)):
             point = round(x * 1.15), round(y * 1.15)
             check_button_feedback(desktop, point, (97, point[1]))
 
@@ -118,7 +118,7 @@ def dashboard_controls(desktop, closed, audio):
             "b",
             False,
         )
-        click_logical(desktop, 277, top + 236)
+        click_logical(desktop, 330, top + 236)
         assert property_changed(connection, "org.bluez.Adapter1", "Powered") == ("b", False)
 
     desktop.key("Escape")

@@ -27,7 +27,7 @@ from sharing import (
     stream_format,
 )
 from shell_cases import lock, osd
-from shot import TRAY_SECTIONS
+from shot_sections import TRAY_SECTIONS
 
 
 def panel_environment(env, state):
@@ -45,9 +45,12 @@ def panel_environment(env, state):
         "sound-usb-input",
         "drawer-sound",
         "drawer-sound-applications",
+        "drawer-mic",
+        "drawer-sound-long",
     ):
         env["WM_TEST_PANEL_AUDIO_INPUTS"] = "yes"
         presets = {
+            "drawer-sound-long": "long-names",
             "sound-details": "four-outputs",
             "sound-no-applications": "silent",
             "sound-usb-input": "usb",
@@ -130,11 +133,11 @@ def shot_drawer(desktop, before):
     body = (105, 350, 370, 705)
     frame = shot.changed(desktop, before, body, lambda: open_drawer(desktop))
     dropdown = {
-        "drawer-wifi": (255, 753),
-        "drawer-ethernet": (435, 753),
-        "drawer-vpn": (255, 822),
-        "drawer-bluetooth": (435, 822),
-        "drawer-notifications": (437, 1037),
+        "drawer-wifi": (305, 753),
+        "drawer-ethernet": (531, 753),
+        "drawer-vpn": (305, 822),
+        "drawer-bluetooth": (531, 822),
+        "drawer-notifications": (531, 1037),
     }
 
     if point := dropdown.get(shot.state):
@@ -151,7 +154,7 @@ def shot_drawer(desktop, before):
         if shot.state == "drawer-sound-applications":
             frame = shot.changed(desktop, frame, (108, 284, 352, 224), lambda: desktop.key("Right"))
 
-    shot.save(frame, (0, 235, 490, 845))
+    shot.save(frame, (0, 235, 640, 845))
 
 
 def shot_sound(desktop, before):

@@ -8,7 +8,7 @@ use stilra_ui::Rect;
 use std::time::Instant;
 
 /// Body width of the popover.
-pub const WIDTH: i32 = 320;
+pub const WIDTH: i32 = 384;
 
 const PAD: i32 = 18;
 const ROW: i32 = 24;

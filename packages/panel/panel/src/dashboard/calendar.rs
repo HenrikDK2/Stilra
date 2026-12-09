@@ -1,9 +1,6 @@
 //! Calendar popup state and geometry. Painting lives in `paint/calendar.rs`.
 
-use crate::{
-    drawer::{GLASS_WIDTH, PAD},
-    popup::Detail,
-};
+use crate::{drawer::PAD, popup::Detail};
 
 use panel_system::{Date, MonthSelection};
 use stilra_ui::{
@@ -11,8 +8,10 @@ use stilra_ui::{
     interact::{PointerFeedback, PointerHit},
 };
 
+/// The calendar keeps its own width; the dashboard column is wider.
+const WIDTH: i32 = 332;
 /// Popup size.
-pub const SIZE: (i32, i32) = (GLASS_WIDTH, GRID_TOP + ROWS * ROW_HEIGHT + PAD);
+pub const SIZE: (i32, i32) = (WIDTH, GRID_TOP + ROWS * ROW_HEIGHT + PAD);
 const BUTTON: i32 = 28;
 const ROWS: i32 = 6;
 const COLUMNS: usize = 7;

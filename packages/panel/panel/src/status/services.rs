@@ -167,6 +167,8 @@ impl Services {
                 )))?
             }
 
+            Command::Activate(Control::Microphone) => self.toggle_microphone()?,
+            Command::Level(Control::Microphone, level) => self.set_microphone(level)?,
             Command::Level(Control::Brightness, level) => self.system.set_brightness(level)?,
             Command::Secondary(control) => self.secondary(control)?,
             Command::Transport(button) => self.media.transport(button)?,

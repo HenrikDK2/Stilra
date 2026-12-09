@@ -195,7 +195,7 @@ def calendar_motion(desktop):
     desktop.until_frame(part, trigger=lambda: desktop.key("Escape"))
     desktop.until_frame(closed)
 
-    dashboard = (260, 670)
+    dashboard = (230, 636)
     desktop.until_frame(
         lambda frame: different(frame, backdrop, dashboard),
         trigger=lambda: desktop.key("Super+s"),

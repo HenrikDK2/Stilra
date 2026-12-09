@@ -50,7 +50,7 @@ pub(super) fn snapshot(
 
     match control {
         Some(Control::Volume) if applications => streams(&mut rows, services),
-        Some(Control::Volume) => volume(&mut rows, services),
+        Some(Control::Volume) => volume(&mut rows, services.media.audio()),
         Some(Control::Wifi) => wifi(&mut rows, services),
         Some(Control::Ethernet) => ethernet(&mut rows, services),
         Some(Control::Vpn) => vpn(&mut rows, services),
@@ -63,14 +63,12 @@ pub(super) fn snapshot(
 }
 
 /// Outputs, microphones, and volume controls for the default input and playback streams.
-fn volume(rows: &mut Rows, services: &Services) {
-    let audio = services.media.audio();
-
+fn volume(rows: &mut Rows, audio: &panel_media::Audio) {
     if !audio.outputs.is_empty() {
         rows.section("Output");
     }
 
-    for sink in &audio.outputs {
+    for sink in default_first(&audio.outputs, audio.default_name.as_ref()) {
         let default = audio.default_name.as_ref() == Some(&sink.name);
         let action = Some(Action::Output(sink.name.clone()));
 
@@ -85,7 +83,7 @@ fn volume(rows: &mut Rows, services: &Services) {
     if !audio.inputs.is_empty() {
         rows.section("Input");
 
-        for source in &audio.inputs {
+        for source in default_first(&audio.inputs, audio.default_input_name.as_ref()) {
             let default = audio.default_input_name.as_ref() == Some(&source.name);
             let action = Some(Action::Input(source.name.clone()));
             let row = rows.add(source.label.clone(), action, default);
@@ -100,6 +98,21 @@ fn volume(rows: &mut Rows, services: &Services) {
             }
         }
     }
+}
+
+/// The device named `default` first, the rest in their order.
+fn default_first<'a>(
+    devices: &'a [panel_media::Endpoint],
+    default: Option<&'a String>,
+) -> impl Iterator<Item = &'a panel_media::Endpoint> {
+    let first = devices
+        .iter()
+        .filter(move |device| Some(&device.name) == default);
+    let rest = devices
+        .iter()
+        .filter(move |device| Some(&device.name) != default);
+
+    first.chain(rest)
 }
 
 fn streams(rows: &mut Rows, services: &Services) {
@@ -272,4 +285,62 @@ fn format_speed(megabits: u32) -> String {
     }
 
     format!("{:.1} Gb/s", f64::from(megabits) / 1000.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn endpoint(index: u32, name: &str) -> panel_media::Endpoint {
+        panel_media::Endpoint {
+            index,
+            name: name.into(),
+            label: format!("{name} label"),
+            muted: false,
+            volume: vec![65536, 65536],
+            icon: None,
+        }
+    }
+
+    fn audio() -> panel_media::Audio {
+        panel_media::Audio {
+            outputs: vec![
+                endpoint(1, "hdmi"),
+                endpoint(2, "fiio"),
+                endpoint(3, "analog"),
+            ],
+            inputs: vec![endpoint(4, "rode"), endpoint(5, "usb")],
+            default_name: Some("fiio".into()),
+            default_input_name: Some("usb".into()),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn default_devices_lead_their_sections() {
+        let mut rows = Rows::default();
+        volume(&mut rows, &audio());
+        let labels: Vec<&str> = rows.0.iter().map(|row| row.label.as_str()).collect();
+
+        assert_eq!(
+            labels,
+            [
+                "Output",
+                "fiio label",
+                "hdmi label",
+                "analog label",
+                "Input",
+                "usb label",
+                "rode label"
+            ]
+        );
+        assert!(matches!(
+            rows.0[1].kind,
+            Kind::Level(LevelTarget::Output, ..)
+        ));
+        assert!(matches!(
+            rows.0[5].kind,
+            Kind::Level(LevelTarget::Input(5), ..)
+        ));
+    }
 }

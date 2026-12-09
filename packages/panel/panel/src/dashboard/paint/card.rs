@@ -7,6 +7,8 @@ mod audio;
 mod entry;
 #[path = "card/notice.rs"]
 mod notice;
+#[path = "card/overflow.rs"]
+mod overflow;
 
 use crate::{
     Content,
@@ -212,6 +214,10 @@ impl Painter<'_> {
 
         if view.control == Control::Volume {
             self.audio_tip(content, view, options);
+        }
+
+        if let Some(overflow) = card.overflow(options) {
+            self.overflow_marks(content, card.rect, &overflow);
         }
     }
 

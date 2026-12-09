@@ -105,7 +105,7 @@ class Client(socketserver.StreamRequestHandler):
             return (
                 b"".join(map(string, (b"Journey", b"1", b"user", b"host")))
                 + SAMPLE
-                + string(b"analog")
+                + string(b"fiio" if self.server.preview == "long-names" else b"analog")
                 + (string(default_source) if self.server.microphone else b"N")
                 + number(335)
             )
@@ -117,6 +117,23 @@ class Client(socketserver.StreamRequestHandler):
                 else b"Speakers"
             )
             speakers = device(1, b"analog", label, self.server.volume, 8, string(b"monitor"))
+
+            if self.server.dashboard and self.server.preview == "long-names":
+                return device(
+                    1,
+                    b"analog",
+                    b"Starship/Matisse HD Audio Controller Analog Stereo",
+                    self.server.volume,
+                    8,
+                    string(b"monitor"),
+                ) + b"".join(
+                    device(index, name, label, 45056, index + 7, string(name + b"-monitor"))
+                    for index, name, label in (
+                        (2, b"fiio", b"FIIO K17 Analog Stereo"),
+                        (3, b"hdmi", b"HDMI / DisplayPort 3 Digital Stereo"),
+                        (4, b"spdif", b"Digital Audio (S/PDIF) Pro Output"),
+                    )
+                )
 
             if self.server.dashboard:
                 volume = 24904 if self.server.preview else 45056
@@ -139,6 +156,31 @@ class Client(socketserver.StreamRequestHandler):
             microphone = device(
                 10, b"mic", b"Microphone", 65536, 0xFFFFFFFF, b"N", self.server.muted
             )
+
+            if self.server.dashboard and self.server.preview == "long-names":
+                long_mic = device(
+                    10,
+                    b"mic",
+                    b"RODE NT-USB Analog Stereo",
+                    45056,
+                    0xFFFFFFFF,
+                    b"N",
+                    self.server.muted,
+                )
+                others = (
+                    (11, b"usb-mic", b"Starship/Matisse HD Audio Controller Analog Stereo"),
+                    (12, b"cam", b"Logitech BRIO Ultra HD Webcam Analog Stereo"),
+                    (13, b"line", b"Scarlett 2i2 USB Analog Stereo"),
+                )
+
+                return (
+                    monitor
+                    + long_mic
+                    + b"".join(
+                        device(index, name, label, 45056, 0xFFFFFFFF, b"N")
+                        for index, name, label in others
+                    )
+                )
 
             if self.server.dashboard:
                 if self.server.preview == "four-outputs":
@@ -241,7 +283,9 @@ if __name__ == "__main__":
         if server.device_list:
             server.default_source = b"monitor"
         else:
-            server.default_source = b"usb-mic" if server.preview == "usb" else b"mic"
+            server.default_source = (
+                b"usb-mic" if server.preview in ("usb", "long-names") else b"mic"
+            )
         server.stream_volume = 32768
         server.stream_muted = False
         server.muted = False

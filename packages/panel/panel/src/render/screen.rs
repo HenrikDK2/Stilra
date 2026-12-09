@@ -62,6 +62,8 @@ pub struct Screen {
     pub previews: Option<crate::previews::Previews>,
     pub drawer_pointer: PointerFeedback<crate::drawer::Hit>,
     pub card_pointer: PointerFeedback<crate::drawer::CardHit>,
+    /// Routes the wheel between the card list and its slider rows.
+    pub wheel: crate::drawer::Wheel,
     pub drawer_focus: Focus,
     pub tiles: crate::drawer::Tiles,
     pub session_actions: crate::drawer::Header,
@@ -132,6 +134,7 @@ impl Default for Screen {
             previews: None,
             drawer_pointer: Default::default(),
             card_pointer: Default::default(),
+            wheel: Default::default(),
             drawer_focus: Focus::default(),
             tiles: crate::drawer::Tiles::all(),
             session_actions: crate::drawer::Header::default(),
@@ -173,9 +176,9 @@ impl Screen {
             use crate::{drawer::View, popup::Control};
 
             let width = match view {
-                Some(View::Dashboard) => 412,
-                Some(View::Section(Control::Volume)) => 480,
-                Some(View::Section(_)) => 384,
+                Some(View::Dashboard) => crate::drawer::DASHBOARD_SURFACE,
+                Some(View::Section(Control::Volume)) => crate::drawer::DASHBOARD_SURFACE,
+                Some(View::Section(_)) => crate::drawer::SECTION_SURFACE,
                 None => 72,
             };
 
@@ -184,7 +187,7 @@ impl Screen {
             } else {
                 0
             };
-            role.set_size(width + shadow, 0);
+            role.set_size(width as u32 + shadow, 0);
             surface.commit()
         }
     }
