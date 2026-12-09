@@ -130,14 +130,22 @@ def run(
 
         fixtures = binaries / "examples/panel-fixtures"
         power_fixture = "power:100" if PANEL_CASES.intersection(cases) and shot is None else "power"
-        peers = child(stack, [fixtures, "nm", "bluez", power_fixture, "mpris"], env)
+        # A sparse rail (few indicators) keeps the stacked two-line clock.
+        sparse = "WM_TEST_PANEL_SPARSE" in env
+        names = ["power"] if sparse else ["nm", "bluez", power_fixture, "mpris"]
+        expected = [b"power", b"power"]
+
+        if not sparse:
+            expected = [b"bluez", b"mpris", b"nm", *expected]
+
+        peers = child(stack, [fixtures, *names], env)
         ready = []
 
         for row in peers.stdout:
             if row.startswith(b"ready "):
                 ready.append(row.strip().split()[1])
 
-            if sorted(ready) == [b"bluez", b"mpris", b"nm", b"power", b"power"]:
+            if sorted(ready) == expected:
                 break
 
         audio = dashboard_audio(stack, env, cases, device_list=shot is None)

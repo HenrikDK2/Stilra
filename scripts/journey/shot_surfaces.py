@@ -39,6 +39,9 @@ def panel_environment(env, state):
         levels = {"brightness-half": "050", "brightness-full": "100", "brightness-min": "000"}
         env["WM_TEST_PANEL_DEFAULT_BRIGHTNESS"] = levels.get(state, "056")
 
+    if state == "rail-sparse":
+        env["WM_TEST_PANEL_SPARSE"] = "yes"
+
     if state == "mic-muted":
         env.update(WM_TEST_PANEL_AUDIO_INPUTS="yes", WM_TEST_PANEL_MIC_MUTED="yes")
 
@@ -81,7 +84,7 @@ def panel(desktop):
 
     before = desktop.until_frame(lambda _: True)
 
-    if shot.state == "rail":
+    if shot.state in ("rail", "rail-sparse"):
         return shot.save(before, (0, 0, 84, 1080))
 
     if shot.state == "mic-muted":

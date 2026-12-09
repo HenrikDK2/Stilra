@@ -13,6 +13,22 @@ const COMPACT_THRESHOLD: usize = 5;
 pub const CLOCK_HEIGHT: i32 = 48;
 pub const CLOCK_BOTTOM: i32 = 12;
 
+/// Rows the indicator separator sits above the clock slot.
+pub const fn separator_rise(compact: bool) -> i32 {
+    if compact { 2 } else { 7 }
+}
+
+/// Logical gap between the hour and minute digits of the stacked clock.
+pub const CLOCK_GAP: i32 = 6;
+
+/// Top rows of `lines` (1 or 2) digit lines of `ink` rows, `gap` rows apart, centred in a
+/// `slot`-row cell; the padding above and below differs by at most one row.
+pub fn clock_ink_tops(slot: i32, ink: i32, gap: i32, lines: i32) -> [i32; 2] {
+    let top = (slot - (ink * lines + gap * (lines - 1))) / 2;
+
+    [top, top + ink + gap]
+}
+
 /// Ten icon slots (including the chevron), the keyboard layout label and the muted microphone.
 pub const SLOTS: usize = 12;
 
@@ -59,7 +75,7 @@ impl Rail {
         let columns = if compact { 2 } else { 1 };
         let clock = self.widgets[chevron + 1].rect;
         // Center the separator between the visible chevron and the first clock line.
-        let line = Rect::new(22, clock.y - if compact { 2 } else { 7 }, 28, 1);
+        let line = Rect::new(22, clock.y - separator_rise(compact), 28, 1);
         let chevron_top = clock.y - 12 - CELL;
         let status_top = chevron_top - rows(status_count, columns) * PITCH;
         let capacity = ((status_top - MIN_TRAY_TOP).max(0) / PITCH) as usize * columns;

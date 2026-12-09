@@ -4,6 +4,8 @@ mod app_menu;
 mod calendar;
 #[path = "../dashboard/paint/card.rs"]
 mod card;
+#[path = "../rail/paint/clock.rs"]
+mod clock;
 #[path = "../dashboard/paint/detail.rs"]
 mod detail;
 #[path = "../rail/paint/dock_icon.rs"]
@@ -14,6 +16,7 @@ mod drawer;
 mod tray;
 
 pub use card::CardView;
+pub use clock::paint_clock;
 pub use drawer::Marks;
 #[path = "../dashboard/paint/live.rs"]
 mod live;
@@ -305,30 +308,5 @@ fn rail_label(
         }
         Kind::Layout(layout) => brush.label(layout.as_str(), Style::Caption, rect, colors.text),
         _ => {}
-    }
-}
-
-fn paint_clock(
-    brush: &mut Brush<'_, '_>,
-    compact: bool,
-    rect: Rect,
-    hour: &str,
-    minute: &str,
-    colors: &Colors,
-) {
-    if compact {
-        // The minute reading provides at most two ASCII digits per field.
-        let mut time = [b':'; 5];
-        time[..hour.len()].copy_from_slice(hour.as_bytes());
-        time[hour.len() + 1..hour.len() + 3].copy_from_slice(minute.as_bytes());
-        let label = std::str::from_utf8(&time[..hour.len() + 3]).unwrap_or_default();
-        brush.label(label, Style::CompactTime, rect, colors.text);
-    } else {
-        let line_height = 20;
-        let top = rect.y + (rect.height - 2 * line_height) / 2;
-        let hours = Rect::new(rect.x, top, rect.width, line_height);
-        let minutes = Rect::new(rect.x, top + line_height, rect.width, line_height);
-        brush.label(hour, Style::Time, hours, colors.text);
-        brush.label(minute, Style::Time, minutes, colors.detail);
     }
 }

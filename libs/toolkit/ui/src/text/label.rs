@@ -14,7 +14,8 @@ impl Label {
         self.mask.horizontal_ink(minimum)
     }
 
-    pub(crate) fn ink_bounds(&self) -> Rect {
+    /// Bounding box of the drawn pixels within the mask, in buffer pixels.
+    pub fn ink_bounds(&self) -> Rect {
         let mut left = self.width();
         let mut right = 0;
         let mut top = self.mask.height as i32;
@@ -56,6 +57,11 @@ impl Label {
         let baseline = y + (height + self.px * 3 / 4) / 2;
 
         canvas.composite(&self.mask, left, baseline - self.px, Color::from(rgba));
+    }
+
+    /// Draws with the mask's top-left corner at buffer pixel `(x, y)`, for callers placing by ink.
+    pub fn draw_at_mask(&self, canvas: &mut Canvas<'_>, (x, y): (i32, i32), rgba: Rgba) {
+        canvas.composite(&self.mask, x, y, Color::from(rgba));
     }
 
     /// Draws with the top-left corner of its line box at buffer pixel `(x, y)`.

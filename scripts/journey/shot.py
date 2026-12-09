@@ -20,6 +20,7 @@ SURFACES = {
     "seek": ("query", "results", "selection", "arithmetic", "dismissed"),
     "panel": (
         "rail",
+        "rail-sparse",
         "drawer",
         "drawer-mic",
         "drawer-sound",

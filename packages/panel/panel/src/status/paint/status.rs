@@ -10,7 +10,7 @@ use stilra_raster::IconKind;
 use stilra_ui::{Rect, widgets::Badge};
 
 impl Painter<'_> {
-    /// One status cell. `drawer_open` flips the chevron.
+    /// One status cell; the chevron points at the drawer and flips while open.
     pub(super) fn status_cell(
         &mut self,
         index: usize,
@@ -20,8 +20,7 @@ impl Painter<'_> {
         drawer_open: bool,
     ) {
         let glyph = match indicator.icon {
-            IconKind::ChevronRight if drawer_open => IconKind::ChevronDown,
-            IconKind::ChevronRight => IconKind::ChevronUp,
+            IconKind::ChevronRight if drawer_open => IconKind::ChevronLeft,
             other => other,
         };
 
