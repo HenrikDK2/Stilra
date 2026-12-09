@@ -128,8 +128,102 @@ def run_case(name, builder, rule, entry, surface, extra=None):
     return errors
 
 
+def check_commit_report():
+    """A desync dmabuf client committing every 3 ms: 1 commit per wake, 2/3 of wakes commit-free."""
+    from stilra_profile import commit_report
+
+    wakes = [
+        {"ts": i * 1000.0, "dur": 300.0, "args": {"arg0": 2 if i % 3 == 0 else 7}}
+        for i in range(300)
+    ]
+    commits = [
+        {"ts": i * 3000.0 + 10, "args": {"arg0": 7, "arg1": 42, "arg2": 2 | 4 | 8, "arg3": i}}
+        for i in range(100)
+    ]
+    summary = commit_report.summarize(
+        {"event-handler": wakes, "surface-commit": commits},
+        {7: "firefox"},
+        0.3,
+        {7: set(range(40))},
+    )
+    row = summary and summary["surfaces"][0]
+    expected = (
+        summary
+        and round(summary["commits_per_s"]) == 333
+        and round(summary["wakes_per_s"]) == 1000
+        and summary["wakes_without_commit"] == 200
+        and row["commits_per_wake"] == 1.0
+        and row["coalesced"] == 60
+        and row["kinds"] == {"dmabuf": 100}
+        and row["flags"]["fenced"] == 100
+        and row["flags"]["subsurface"] == 100
+        and row["flags"]["sync"] == 0
+    )
+
+    errors = [] if expected else [f"commit report: unexpected summary {summary}"]
+
+    from stilra_profile import flows
+
+    def event(name, ns, a0=0, a2=0):
+        return {
+            "name": name,
+            "ts": ns / 1000,
+            "pid": 1,
+            "tid": 2,
+            "args": {"arg0": a0, "arg1": 0, "arg2": a2},
+        }
+
+    attribution = {
+        "client-commit": [event("client-commit", 1000, 7), event("client-commit", 2000, 7)],
+        "flow": [
+            event("surface-applied", 1500, 7, 1000),
+            event("surface-superseded", 2100, 7, 1000),
+            event("output-frame", 1600),
+        ],
+    }
+    attribution["flow"][1]["args"].update(arg1=1000, arg2=2000)
+    phases = [(e["name"], e["ph"]) for e in flows.commit_flows(attribution)]
+    expected = [("superseded", "s"), ("superseded", "f")] + [("commit", ph) for ph in "stf"]
+
+    if phases != expected:
+        errors.append(f"commit flows: unexpected phases {phases}")
+
+    return errors
+
+
+def check_ab():
+    """Noise inside a side is not a regression; a shift beyond it is; one run is unknown."""
+    from stilra_profile import ab
+
+    def runs(p99s, wakes):
+        return [{"frame_p99_ns:HDMI": p99, "wakes_per_s": wake} for p99, wake in zip(p99s, wakes)]
+
+    base = runs([8.0e6, 8.2e6, 7.9e6, 8.1e6, 8.0e6], [2400, 2450, 2380, 2420, 2410])
+    noisy = runs([8.1e6, 7.9e6, 8.2e6, 8.0e6, 8.1e6], [2410, 2440, 2390, 2400, 2430])
+    slower = runs([9.0e6, 9.2e6, 8.9e6, 9.1e6, 9.0e6], [1200, 1250, 1180, 1220, 1210])
+    errors = []
+    same = ab.compare_runs(base, noisy)
+    shift = ab.compare_runs(base, slower)
+    verdicts = {r["metric"]: r["verdict"] for r in shift["rows"]}
+    single = ab.compare_runs(base[:1], slower[:1])
+
+    if same["status"] != "pass" or {r["verdict"] for r in same["rows"]} != {"within noise"}:
+        errors.append(f"ab: noise flagged {same['rows']}")
+
+    if shift["status"] != "regression" or verdicts != {
+        "frame_p99_ns:HDMI": "regression",
+        "wakes_per_s": "improvement",
+    }:
+        errors.append(f"ab: shift verdicts {verdicts} status {shift['status']}")
+
+    if any(r["significant"] is not None for r in single["rows"]):
+        errors.append("ab: a single run per side must report noise unknown")
+
+    return errors
+
+
 def main(names):
-    errors = check_map() + check_thresholds()
+    errors = check_map() + check_thresholds() + check_commit_report() + check_ab()
 
     for name, spec in cases.CASES.items():
         if not names or name in names:

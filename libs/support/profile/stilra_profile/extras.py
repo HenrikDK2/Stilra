@@ -34,10 +34,42 @@ def wakeups(directory):
                     "source": source.get("name") or f"token {source.get('token')}",
                     "total": source.get("total"),
                     "per_s": counted / window,
+                    "busy_ns": source.get("busy_ns"),
+                    "handler_log2_us": source.get("handler_log2_us"),
                 }
             )
 
     return sorted(rows, key=lambda row: -row["per_s"])
+
+
+def handler_percentile(histogram, fraction):
+    """Upper bound in µs of the log2 bucket holding `fraction` of handlers (None if unknown)."""
+    total = sum(histogram or ())
+
+    if not total:
+        return None
+
+    seen = 0
+
+    for bucket, count in enumerate(histogram):
+        seen += count
+
+        if seen >= fraction * total:
+            return 0 if bucket == 0 else 1 << bucket
+
+
+def handler_text(row):
+    """Handler time of one wake source: cumulative and p50/p99 from the in-process histogram."""
+    histogram = row.get("handler_log2_us")
+    p50 = handler_percentile(histogram, 0.5)
+
+    if p50 is None:
+        return ""
+
+    p99 = handler_percentile(histogram, 0.99)
+    busy = (row.get("busy_ns") or 0) / 1e6
+
+    return f" · handler {busy:.1f} ms total, p50 <{p50} µs, p99 <{p99} µs"
 
 
 def overhead(directory):
@@ -102,7 +134,7 @@ def markdown(data):
     rows = data["wakeups"][:12]
     lines.extend(
         f"- {row['component']} ({row['pid']}) · {row['source']} · "
-        f"{row['per_s']:.1f}/s · {row['total']} total"
+        f"{row['per_s']:.1f}/s · {row['total']} total{handler_text(row)}"
         for row in rows
     )
 

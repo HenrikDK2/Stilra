@@ -56,7 +56,11 @@ pub fn write_wakeups(
             None => out.write_all(br#","token":null"#)?,
         }
 
-        write!(out, r#","total":{},"per_second":["#, source.total)?;
+        write!(
+            out,
+            r#","total":{},"busy_ns":{},"handler_log2_us":{:?},"per_second":["#,
+            source.total, source.busy_ns, source.handled
+        )?;
 
         for (bucket, (second, count)) in source.per_second.iter().enumerate() {
             if bucket != 0 {

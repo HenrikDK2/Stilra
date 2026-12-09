@@ -17,6 +17,8 @@ const SECONDS: usize = 32;
 const COUNT_BITS: u32 = 24;
 const COUNT_MASK: u64 = (1 << COUNT_BITS) - 1;
 const SECOND: u64 = 1_000_000_000;
+/// Log2 handler-time buckets: under 1 µs up to 2^(n-2) µs, the last one open-ended (≥ 16 ms).
+pub const HANDLER_BUCKETS: usize = 16;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static TABLE: [Slot; SLOTS] = [const { Slot::new() }; SLOTS];
@@ -33,6 +35,10 @@ struct Slot {
     name: OnceLock<&'static str>,
     /// `second << 24 | count`.
     buckets: [AtomicU64; SECONDS],
+    /// Handler time of this token's wakes: total ns and a log2 histogram (bucket `n` holds
+    /// handlers of `2^(n-1)..2^n` µs; bucket 0 is under 1 µs, the last one open-ended).
+    busy_ns: AtomicU64,
+    handled: [AtomicU64; HANDLER_BUCKETS],
 }
 
 impl Slot {
@@ -43,7 +49,15 @@ impl Slot {
             total: AtomicU64::new(0),
             name: OnceLock::new(),
             buckets: [const { AtomicU64::new(0) }; SECONDS],
+            busy_ns: AtomicU64::new(0),
+            handled: [const { AtomicU64::new(0) }; HANDLER_BUCKETS],
         }
+    }
+
+    fn handled(&self, ns: u64) {
+        self.busy_ns.fetch_add(ns, Relaxed);
+        let bucket = (u64::BITS - (ns / 1000).leading_zeros()) as usize;
+        self.handled[bucket.min(HANDLER_BUCKETS - 1)].fetch_add(1, Relaxed);
     }
 
     fn add(&self, second: u64) {
@@ -75,6 +89,10 @@ pub struct WakeupSource {
     /// Epoll token, or `None` for the timeout source.
     pub token: Option<u64>,
     pub total: u64,
+    /// Total handler time and its log2 histogram ([`HANDLER_BUCKETS`]); zero unless the loop
+    /// reports it through [`handler_done`].
+    pub busy_ns: u64,
+    pub handled: [u64; HANDLER_BUCKETS],
     /// `(monotonic ns at the start of the second, wakeups)`, oldest first.
     pub per_second: Vec<(u64, u64)>,
 }
@@ -84,6 +102,10 @@ pub fn set_wakeup_counting(on: bool) {
     if on {
         for slot in &TABLE {
             slot.total.store(0, Relaxed);
+            slot.busy_ns.store(0, Relaxed);
+            slot.handled
+                .iter()
+                .for_each(|bucket| bucket.store(0, Relaxed));
             slot.buckets
                 .iter()
                 .for_each(|bucket| bucket.store(0, Relaxed));
@@ -152,6 +174,24 @@ pub(super) fn record(token: Option<u64>) {
     .inspect(|slot| slot.add(second));
 }
 
+/// Start of a handler: the monotonic time when counting is on. Two clock reads and a few
+/// relaxed adds per wake, no ring writes, so a 2500 wakes/s loop pays well under 0.01% CPU.
+#[inline]
+pub fn handler_start() -> Option<u64> {
+    ENABLED.load(Relaxed).then(monotonic_ns)
+}
+
+/// End of the handler `handler_start` timed for `token`.
+#[inline]
+pub fn handler_done(token: u64, start: Option<u64>) {
+    let Some(start) = start else { return };
+    let ns = monotonic_ns().saturating_sub(start);
+
+    named_family(token)
+        .or_else(|| find(token, false))
+        .inspect(|slot| slot.handled(ns));
+}
+
 /// Counted sources with at least one wakeup, busiest first.
 pub fn wakeup_sources() -> Vec<WakeupSource> {
     let now = monotonic_ns() / SECOND;
@@ -175,6 +215,8 @@ pub fn wakeup_sources() -> Vec<WakeupSource> {
                 name: slot.name.get().copied(),
                 token: (index != 0).then(|| slot.key.load(Relaxed)),
                 total: slot.total.load(Relaxed),
+                busy_ns: slot.busy_ns.load(Relaxed),
+                handled: std::array::from_fn(|bucket| slot.handled[bucket].load(Relaxed)),
                 per_second,
             }
         })
@@ -183,4 +225,34 @@ pub fn wakeup_sources() -> Vec<WakeupSource> {
     sources.sort_by_key(|source| std::cmp::Reverse(source.total));
 
     sources
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn handler_time_lands_in_a_log2_bucket_of_its_token() {
+        assert!(handler_start().is_none() || ENABLED.load(Relaxed));
+        set_wakeup_counting(true);
+        record(Some(0x7e57));
+        record(Some(0x7e57));
+
+        for micros in [0, 3, 3_000_000] {
+            let slot = find(0x7e57, false).unwrap();
+            slot.handled(micros * 1000);
+        }
+
+        set_wakeup_counting(false);
+        assert!(handler_start().is_none());
+        let source = wakeup_sources()
+            .into_iter()
+            .find(|source| source.token == Some(0x7e57))
+            .unwrap();
+        assert_eq!(source.total, 2);
+        assert_eq!(source.busy_ns, 3_000_003_000);
+        // 0 µs, 3 µs (bucket 2: 2..4 µs) and 3 s (open-ended last bucket).
+        assert_eq!((source.handled[0], source.handled[2]), (1, 1));
+        assert_eq!(source.handled[HANDLER_BUCKETS - 1], 1);
+    }
 }

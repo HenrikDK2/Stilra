@@ -7,6 +7,7 @@ from itertools import chain, pairwise
 from .resources import delta, gpu_memory, intervals
 from .gpu_clients import gpu_pass, observed
 from .evidence import clock_mismatch
+from .flows import commit_flows
 from .repaint import WORK
 from .diag_stats import KINDS as DIAGNOSIS_KINDS
 
@@ -126,12 +127,20 @@ def exports(paths, dropped, overwritten, applied, attribution, producers, captur
                 "key-dispatch",
                 "key-delivery-surface",
                 "client-commit",
+                "surface-commit",
                 "event-handler",
                 "capture-frame",
                 "profile-marker",
                 "pointer-motion",
             ):
                 attribution[event["name"]].append(event)
+
+            if path.name == "wm.trace.json" and event.get("name") in (
+                "surface-applied",
+                "surface-superseded",
+                "output-frame",
+            ):
+                attribution["flow"].append(event)
 
             if path.name == "wm.trace.json" and event.get("name") == "surface-applied":
                 args = event.get("args", {})
@@ -170,6 +179,7 @@ def merge(directory, samples, ticks, target, capture, analyzer_kinds):
         exports(
             paths, dropped, overwritten, applied, attribution, producers, capture, analyzer_kinds
         ),
+        commit_flows(attribution),
         counters(samples, ticks),
         thread_counters(samples),
     )

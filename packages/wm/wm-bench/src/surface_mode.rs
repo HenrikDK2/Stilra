@@ -50,6 +50,9 @@ pub(crate) enum Mode {
     /// Commit a subsurface and its parent on every frame callback of the subsurface; prints
     /// `sub-callback` per callback. A second argument `desync` makes the subsurface desynchronized.
     SubsurfaceFrames,
+    /// Commit `WM_BENCH_BURST` (default 8) frames back to back per frame callback, as fast as
+    /// buffer releases allow: a fast-commit client that out-runs the compositor's frame rate.
+    Burst,
 }
 
 impl Mode {
@@ -106,6 +109,7 @@ impl Mode {
             Some("cursor-frames") => Self::CursorFrames,
             Some("activate-frames") => Self::ActivateFrames,
             Some("subsurface-frames") => Self::SubsurfaceFrames,
+            Some("burst") => Self::Burst,
             _ => Self::Still,
         }
     }
@@ -121,6 +125,7 @@ impl Mode {
                 | Self::KeyFrames
                 | Self::PacingFrames
                 | Self::ClickFrames
+                | Self::Burst
         )
     }
 

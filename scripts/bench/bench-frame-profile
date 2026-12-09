@@ -212,6 +212,50 @@ def pacing_journey(count, renderer, latency_ms):
     print(directory)
 
 
+def commit_burst(seconds, renderer, burst):
+    """A fast-commit client (`burst` commits per frame callback) beside a desync subsurface
+    client, under the fake KMS clock: the report must attribute commits/s, wakes and coalescing
+    per surface, including the desync commits `surface-queued` never sees."""
+    common = {
+        "WM_BENCH_KMS_FAKE": "clock",
+        "WM_BENCH_BUFFER": os.environ.get("WM_BENCH_BUFFER", "shm"),
+        "WM_BENCH_CONTENT": "video",
+        "WM_BENCH_DAMAGE": "full",
+        "WM_BENCH_RENDERER": renderer,
+        "WM_BENCH_BURST": str(burst),
+    }
+
+    with (
+        capture_mode(True, True),
+        patch.dict(os.environ, common),
+        session(trace=1, wallpaper=False) as display,
+    ):
+        burster = display.process([display.bench, "surface", "burst"], stdout=subprocess.PIPE)
+        sub = display.process(
+            [display.bench, "surface", "subsurface-frames", "desync"], stdout=subprocess.PIPE
+        )
+        time.sleep(seconds)
+        directory = display.capture.directory
+
+        for client in (burster, sub):
+            client.terminate()
+
+    report = json.loads((directory / "report.json").read_text())
+    rate = report.get("commit_rate")
+    text = (directory / "report.md").read_text()
+    print(text.split("## Commit rate and wakes")[1].split("\n## ")[0])
+    assert rate, "no surface-commit/event-handler evidence"
+    rows = rate["surfaces"]
+    assert any(row["flags"].get("subsurface") and not row["flags"].get("sync") for row in rows), (
+        rows
+    )
+    print(
+        f"{renderer} | commits/s {rate['commits_per_s']:.0f} | wakes/s {rate['wakes_per_s']:.0f} | "
+        f"coalesced {sum(row['coalesced'] for row in rows)} | {directory}",
+        flush=True,
+    )
+
+
 def overhead(count, renderer, sizes):
     for size in sizes:
         bench_session.SIZE = size
@@ -296,6 +340,10 @@ def main():
     parser.add_argument("--overhead", action="store_true")
     parser.add_argument("--pacing", type=int, metavar="GPU_LATENCY_MS")
     parser.add_argument("--callback-pacing", choices=("callback", "control"))
+    parser.add_argument(
+        "--commit-burst", type=int, metavar="SECONDS", help="fast-commit client + desync subsurface"
+    )
+    parser.add_argument("--burst", type=int, default=8, help="commits per frame callback")
     parser.add_argument("--size", choices=("1920x1080", "5120x1440"))
     parser.add_argument("--renderer", choices=("software", "vulkan"), required=True)
     parser.add_argument("--frames", type=int, default=32)
@@ -322,6 +370,8 @@ def main():
                     "WM_PROFILE" in os.environ,
                 )
                 print(json.dumps(result))
+            elif args.commit_burst:
+                commit_burst(args.commit_burst, args.renderer, args.burst)
             elif args.pacing:
                 pacing_journey(args.frames, args.renderer, args.pacing)
             elif args.overhead:

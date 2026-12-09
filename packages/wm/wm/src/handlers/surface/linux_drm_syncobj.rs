@@ -41,8 +41,8 @@ impl Point {
 
 /// The acquire and release points of one commit.
 #[derive(Default)]
-struct Points {
-    acquire: Option<Point>,
+pub(crate) struct Points {
+    pub(crate) acquire: Option<Point>,
     release: Option<Point>,
 }
 
@@ -51,9 +51,9 @@ struct Points {
 pub(crate) struct SurfaceSync {
     /// The live `wp_linux_drm_syncobj_surface_v1`, if any.
     object: Option<surface::WpLinuxDrmSyncobjSurfaceV1>,
-    pending: Points,
+    pub(crate) pending: Points,
     /// A synchronized subsurface's commit waiting for its parent.
-    cached: Points,
+    pub(crate) cached: Points,
     shown: ShownAcquire<OwnedFd>,
 }
 

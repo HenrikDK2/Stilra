@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+from stilra_profile.ab import ab, markdown as ab_markdown
 from stilra_profile.bundle import publish
 from stilra_profile.record import record
 from stilra_profile.compare import compare
@@ -83,7 +84,24 @@ def main():
         paired.add_argument("--max-regression-percent", type=float, default=5)
         paired.add_argument("--min-frames", type=int, default=100)
 
+    repeated = commands.add_parser(
+        "ab", help="compare repeated captures per side with run-to-run noise (Welch 95%%)"
+    )
+    repeated.add_argument("--baseline", type=Path, nargs="+", required=True, metavar="DIR")
+    repeated.add_argument("--candidate", type=Path, nargs="+", required=True, metavar="DIR")
+    repeated.add_argument("--min-percent", type=float, default=2.0)
+    repeated.add_argument("--markdown", action="store_true", help="print a table, not JSON")
+
     args = parser.parse_args()
+
+    if args.command == "ab":
+        if not math.isfinite(args.min_percent) or args.min_percent < 0:
+            parser.error("--min-percent must be finite and nonnegative")
+
+        result = ab(args.baseline, args.candidate, args.min_percent)
+        print(ab_markdown(result) if args.markdown else json.dumps(result, indent=2))
+
+        return {"invalid": 2, "regression": 1}.get(result["status"], 0)
 
     if args.command in ("diff", "gate"):
         limit = args.max_regression_percent

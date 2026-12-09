@@ -38,6 +38,50 @@ pub(crate) fn cached(surface: &Surface) {
     );
 }
 
+/// Every commit that passes validation, whatever its path (`surface-queued` only covers fenced or
+/// timing-held ones): arg0 surface, arg1 client pid, arg2 flags (bits 0-1 buffer kind
+/// 0 none/1 shm/2 dmabuf/3 solid, bit 2 explicit acquire point, bit 3 subsurface, bit 4
+/// synchronized, bit 5 held in a synchronized subsurface cache), arg3 commit generation.
+pub(crate) fn committed(surface: &Surface, held: bool) {
+    stilra_trace::profile::instant!("surface-commit", {
+        // A subsurface commit has already moved its buffer into the sync cache.
+        let attached = surface
+            .pending
+            .as_set()
+            .or_else(|| surface.sub.as_ref().and_then(|sub| sub.cached_buffer()));
+        let kind = attached.map_or(0, |buffer| {
+            if buffer.data::<Image>().is_some() {
+                2
+            } else if buffer.data::<Buffer>().is_some() {
+                1
+            } else if buffer.data::<SolidPixel>().is_some() {
+                3
+            } else {
+                0
+            }
+        });
+        let pid = surface
+            .obj
+            .client()
+            .and_then(|client| {
+                client
+                    .get_data::<crate::capture::policy::Origin>()
+                    .and_then(|origin| origin.pid)
+            })
+            .map_or(0, u64::from);
+        let sub = surface.sub.as_ref();
+        let flags = kind
+            | u64::from(surface.sync.as_ref().is_some_and(|sync| {
+                sync.pending.acquire.is_some() || sync.cached.acquire.is_some()
+            })) << 2
+            | u64::from(sub.is_some()) << 3
+            | u64::from(sub.is_some_and(|sub| sub.sync)) << 4
+            | u64::from(held) << 5;
+
+        [surface.id.into(), pid, flags, surface.commit_generation]
+    });
+}
+
 pub(crate) fn xwayland_identity(surface: &Surface) {
     stilra_trace::profile::observe(false, || {
         let xid = surface.xwindow?;

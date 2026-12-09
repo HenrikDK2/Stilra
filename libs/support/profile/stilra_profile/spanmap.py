@@ -70,6 +70,16 @@ SPANS = {
     "surface-client": ("marker", "evidence", [(WM + "profile/surfaces.rs", "attachment")]),
     "surface-applied": ("marker", "evidence", [(WM + "profile/surfaces.rs", "applied")]),
     "surface-owner": ("marker", "evidence", [(WM + "trace.rs", "trace_frame")]),
+    "surface-commit": ("marker", "evidence", [(WM + "profile/surfaces.rs", "committed")]),
+    "surface-lazy-gate": ("marker", "evidence", [(WM + "profile/surfaces.rs", "lazy_gate")]),
+    "surface-buffer-viewport": ("marker", "evidence", [(WM + "profile/surfaces.rs", "attachment")]),
+    "surface-oversized": ("marker", "evidence", [(WM + "profile/surfaces.rs", "oversized")]),
+    "frame-paint-area": ("marker", "scene", [(WM + "render/gpu/scene.rs", "paint_rects")]),
+    "control-handler": (
+        "cpu",
+        "evidence",
+        [("libs/support/trace/src/profile/control.rs", "dispatch_deferred")],
+    ),
 }
 
 # Events a future wm build may emit. The report uses them when present and lists them

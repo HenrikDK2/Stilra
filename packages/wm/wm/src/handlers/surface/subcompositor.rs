@@ -4,7 +4,7 @@ use wl_surface::WlSurface;
 pub struct Subsurface {
     pub role: wl_subsurface::WlSubsurface,
     pub parent: WlSurface,
-    pub(super) sync: bool,
+    pub(crate) sync: bool,
     pub(super) offset: (i32, i32),
     pub(super) next_offset: Option<(i32, i32)>,
     pub(super) place: Option<(WlSurface, bool)>,
@@ -22,6 +22,11 @@ impl Subsurface {
     /// Position relative to the parent surface, as last applied by a parent commit.
     pub(crate) fn offset(&self) -> (i32, i32) {
         self.offset
+    }
+
+    /// The buffer the cached commit attaches (a commit moves it here before it applies).
+    pub(crate) fn cached_buffer(&self) -> Option<&wl_buffer::WlBuffer> {
+        self.buffer.as_set()
     }
 
     /// Whether a cached commit waiting for the parent attaches `buffer`.
@@ -245,6 +250,7 @@ impl State {
                 if let Some(surface) = self.surface_mut(obj) {
                     surface.timing.cached.wait = false;
                     crate::profile::surfaces::cached(surface);
+                    crate::profile::surfaces::committed(surface, true);
                 }
 
                 return;
@@ -253,6 +259,7 @@ impl State {
 
         let cached = self
             .surface_mut(obj)
+            .inspect(|surface| crate::profile::surfaces::committed(surface, false))
             .is_some_and(|surface| surface.sub.is_some());
         self.commit_tree(obj, cached);
     }

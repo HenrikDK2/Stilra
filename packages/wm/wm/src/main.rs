@@ -206,6 +206,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         drop(repaint_wait);
         session::latency::phase(session::latency::HANDLER, token);
         let handler = stilra_trace::profile::span!("event-handler", [token, 0, 0, 0]);
+        let wake_began = stilra_sys::event::handler_start();
 
         match token {
             profile::TOKEN => profile
@@ -292,6 +293,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         }
 
         drop(handler);
+        stilra_sys::event::handler_done(token, wake_began);
 
         profile::Control::apply_toggle(profile.as_mut(), &mut s);
 

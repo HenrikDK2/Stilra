@@ -19,7 +19,9 @@ use wayland_protocols::wp::tearing_control::v1::client::{
 use wayland_protocols::wp::linux_dmabuf::zv1::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_wm_base};
 
+mod burst;
 mod keyboard;
+mod progress;
 mod subsurface;
 mod toplevel;
 
@@ -53,6 +55,8 @@ pub(crate) struct Surface {
     /// Bound when `WM_BENCH_SYNCOBJ=1`: commits carry syncobj points.
     sync: Option<crate::syncobj::ExplicitSync>,
     pub(crate) presentation: Option<crate::presentation::Presentation>,
+    /// `burst` mode: only the first commit of a burst asks for the next frame callback.
+    burst_first: bool,
 }
 
 impl Surface {
@@ -74,7 +78,7 @@ impl Surface {
             || self.mode == Mode::ResizeFrames
             || self.mode == Mode::ActivateFrames
             || self.first_callback == FirstCallback::ReportShown;
-        if wants_callback {
+        if wants_callback && self.burst_wants_callback() {
             self.surface.frame(queue_handle, ());
         }
 
@@ -91,20 +95,6 @@ impl Surface {
 
         if let Some(commit_stamp) = commit_stamp {
             println!("commit {commit_stamp}");
-        }
-    }
-
-    /// Count a callback toward the `progress_frames` report.
-    fn count_progress(&mut self) {
-        let Some(left) = self.callbacks_until_progress.as_mut() else {
-            return;
-        };
-
-        *left -= 1;
-
-        if *left == 0 {
-            println!("{} frames", self.progress_frames);
-            self.callbacks_until_progress = None;
         }
     }
 }
@@ -205,7 +195,10 @@ impl Dispatch<wl_callback::WlCallback, ()> for Surface {
         }
 
         state.count_progress();
-        state.frame(queue_handle);
+
+        if !state.burst_callback(queue_handle) {
+            state.frame(queue_handle);
+        }
     }
 }
 
@@ -356,6 +349,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
         progress_frames,
         sync,
         presentation,
+        burst_first: true,
     };
 
     loop {

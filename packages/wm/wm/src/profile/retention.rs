@@ -35,5 +35,6 @@ pub(super) fn priority(name: &str) -> bool {
             | "surface-buffer"
             | "surface-applied"
             | "client-commit"
+            | "surface-commit"
     )
 }
