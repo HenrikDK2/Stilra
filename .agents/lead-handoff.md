@@ -43,6 +43,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - OC2 21:55: lead bisect — should_suspend=false makes vk panel-dashboard pass 2/2, unmodified fails 2/2; OC told to fix (previews count as shown / debounce), 'OC2 done'. Main red on vk panel-dashboard + lock until OC2/LK.
 - TK fix merged (watch.py filter, merge gates staged squash, --message-file); scripts/dev/merge still unused on a real merge. TK plan2 in progress (59 sessions, $369 fleet data); Bash-family aggregate via subagent -> forward to TK.
 - TK plan2 3f0ee697 agreed 21:58 (TK go2): L1 lead window 200K + compact instructions, X1 explore helper, H1 hook-block text, lead.md subagent + idle-resume rules -> 'TK2a done'; W1 worker window 200K and T1 tool denies only after A/B (TK runs 3 pairs, tag stilra-ab, <=$30) -> 'TK AB'. Fleet 12-09: workers $369 (59 sessions), lead ~$200; est saving ~25 %.
+- TK2a MERGED (explore.py, read.py multi-range, PreCompact compact-focus hook [unverified effect], heredoc into .target allowed, lead.md 200K); lead .claude/settings.local.json sets CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000 (gitignored; effective next start/resume; check first-call ctx after next compaction ~65-70K). TK running A/B pairs (stilra-ab) for W1/T1.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
