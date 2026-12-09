@@ -105,6 +105,9 @@ impl State {
             self.software_backdrops(true);
 
             if !client {
+                // Software frames paint from surface pixels: textured-only surfaces
+                // (banner, mixed HDR, veiled capture) need theirs back first.
+                gpu.materialize_all(self);
                 gpu.imports.restore_pixels(self, true);
             }
 

@@ -18,9 +18,13 @@ pub(super) fn opaque(s: &Surface, r: Rect) -> bool {
         }
 
         let start = row * s.image_w as usize + (r.x - c.x) as usize;
-        s.pixels.as_chunks::<4>().0[start..start + r.w as usize]
-            .iter()
-            .all(|p| p[3] == 255)
+
+        // A textured-only surface has no CPU pixels: unknown, so not opaque.
+        s.pixels
+            .as_chunks::<4>()
+            .0
+            .get(start..start + r.w as usize)
+            .is_some_and(|row| row.iter().all(|p| p[3] == 255))
     })
 }
 
