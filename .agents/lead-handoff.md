@@ -47,6 +47,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - UD MERGED 369e52b6 (Merge remote-tracking branch 'origin/main' into worker/ud-shm-udmabuf); gate ok
 - NT2 MERGED 269fb5e3 (journey: move panel toast frost sample left of the corner close glyph); gate ok
 - BC MERGED f5c1037d (plan: worker build/gate time and cache (BC)); gate ok
+- 23:44 MERGED (lint+tests, journeys skipped): LK 38fbd3b, AR f3e5a99 + stage C 59df66f (W1 included), FC2 d5b5ea1, BD 28a5b3b, P3R 4cacb5d, JS2A b461950, DP 813d860, UD 369e52b (no udev), NT2 269fb5e, BC plan f5c1037. Open: MG 3e992d4 (lead.md conflict, 'MG rebased'), OC2, TR (vk staging assert; retest after P3R), JS2B/JS3/H6, DL + commit_fast.rs:53 vclock panic -> P3R next round. Full journey run on main in background (.target/lead/final-journey.log). OWNER: warm setup script + 8 vCPU; env tools denied by settings, re-allow edit denied by classifier -> owner pastes script in env settings.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
