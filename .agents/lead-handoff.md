@@ -61,7 +61,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- Audit leftovers (owner pre-approved): WM-16 (sys/vk/texture.rs) after S1b; NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
+- Audit leftovers (owner pre-approved): WM-16 after S1b: oversized client buffer (>8192 edge) forces software rendering for the session → skip-upload for that surface (upload.rs configure_texture + output_stage.rs:177, host_pixels.rs:244 tolerate missing texture); NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
 - Regression test: profiler dump with registered control thread (separate test binary).
 
 ## Known failures
