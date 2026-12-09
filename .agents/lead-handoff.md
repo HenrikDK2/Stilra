@@ -45,16 +45,13 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - O2: no regression; context mode hides active outline on mouse focus / single window by design. Owner asked: try focus-indicator=always, focus method, config.
 
 ## Workers (Sonnet, medium, auto)
-- N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (lead decided: bar tick only while popups visible, "+N more" local expand (history IPC follow-up), shots + idle wakes, rebase on main)
+- Merged 02:4x to main (squash stack int2, base 1ea1bfb → 991cc98, then 2554fa3): L1, LG1 (LGN-01 partial: TakeDevice/ReleaseDevice still sync), O3, P1, H3 (wants owner HDR numbers re 400-nit EDID default), N1, X1 (O3 tests dropped per rule). Gates: lint ok, test-crates 9 crates ok, journeys hdr-switch/notifications/notification-expiry/profile-gpu/files-ops/portal ok; windows = W1; panel-dock AppImage artwork flake 1/3 (also without S3b); lock fails on main too. greeter-login vulkan check pending (N1 saw a failure). Sessions archived. X1 follow-up pass sent.
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
 - W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check) OWNER 02:2x: option B per-app trust setting (`panel-control = allow`), sent. DONE cae88f6 (windows journey passes sw+vk; x11_activation real flake 1/9 unfixed). SR2 session_018eWcZ8BUdN9bgJm58vXyJa reviewing trust gate before merge.
 - C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
-- P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 01:08: Super+Shift+F12 binding must also zip → bundle subcommand + tiny wm call; owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
 - Merged+archived: RC1 ba61864, T1 39421a4 (low contrast over dark noted), H2 afe7087 (KMS modeset untested on HW), S4, D1/M1.
-- H3 session_018eWcZ8sJWXytVB53LD6Nea → claude/fix-h3-hdr-kms-switch (owner: monitor OSD does switch → modeset works, status text wrong; SDR-in-HDR genuinely darker → transfer/metadata audit + `stilra hdr white N`)
 - K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn (owner: GTK "Unlock Login Keyring" after greeter login, should unlock via PAM + Stilra-styled prompter; last VPN not remembered/autoconnected) OWNER 02:2x: build Stilra keyring prompter (SystemPrompter), sent; VPN done on branch e8e108d. After K3 reports: spawn independent security/bug review worker on the keyring prompter (owner).
-- O3 session_018eWcZ8N3NL1HQZLPkRApEC → claude/fix-o3-indicator-mouse-focus (owner 01:08: context mode shows indicator on mouse/touch focus change to another window; not same window, not single window)
 - F4 session_018eWcZ8z2pKRRkHXT71f4V8 → claude/feat-f4-compress-dialog (owner 01:09: compress dialog redesign + progress + more; phase 1 design shots → owner approval, then phase 2 progress/cancel/result) OWNER 02:2x: phase 1 rejected ("still very ugly, modern, read design docs"), redo sent; worker.md now requires design-language read.
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 
@@ -65,11 +62,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WP2 session_018eWcZ7H1igk4RRigET2usE → claude/perf-wp2-uploads (+WM-16, SYS-03) DONE 63aa964 (native-scaled lazy [~] not done; no numbers). Profiler report: lazy-gate per app, upload bytes/pool hit, post-viewport damage, journey repeat-N variance, WM-16 marker → PF2 session_018eWcZ8A81xtbyUgJKwPdPM claude/perf-pf2-profiler (builds on WP4+WP2 branches; 8 items).
 - WP3 session_018eWcZ6cFap7tB9N7ThZuqj → claude/perf-wp3-commit-coalescing
 - SY1 session_018eWcZ7zYJHQ3ewYm6DXAAd → claude/sec-sy1-sys-fixes (SYS-02/04/05/07, DBS-02 check)
-- LG1 session_018eWcZ9s1fnidZvja4nXaoJ → claude/fix-lg1-login-sync (LGN-01, WM-04)
 - NU1 session_018eWcZAmWJRnfG4a5SHxTDJ → claude/sec-nu1-notify-font-ui (NTF-01 FNT-01 UI-01..03; after N1)
-- LW1 session_018eWcZ9WGjsgWW76gbdcvtE → claude/sec-lw1-low-sweep SR1 session_018eWcZ8LxNfQ4bJd3SRdHbC (first try died: hand-expanded SHA; now blocked by hooks/session-revision-guard.py) reviews S1b+S3b+LW1 before merge (owner security-review rule); later: NU1, SY1, W1 trust, K3.
+- LW1 session_018eWcZ9WGjsgWW76gbdcvtE → claude/sec-lw1-low-sweep (portal regression fixed 46704eb) SR1 session_018eWcZ8LxNfQ4bJd3SRdHbC (first try died: hand-expanded SHA; now blocked by hooks/session-revision-guard.py) reviews S1b+S3b+LW1 before merge (owner security-review rule); later: NU1, SY1, W1 trust, K3.
 - WP4 also owns: profiler control-thread dump regression test; WM-05. WP4 DONE c01523e (sampler −24%, dump loop 4.95→1.97 ms; client rows lose PSS breakdown; backdrop reset untested).
-- Not startable: R1 follow-ups (need owner trace); P1 merge pending its journey run.
+- Not startable: R1 follow-ups (need owner trace); P1 merged.
 
 ## Known failures
 - panel-dock "dock did not show all three gap frames" failed once, passed on rerun (load flake).
