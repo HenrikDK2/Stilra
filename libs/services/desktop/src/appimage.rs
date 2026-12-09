@@ -17,7 +17,8 @@ use crate::{appimage_dwarfs::Dwarfs, appimage_icon::find_icon, appimage_squashfs
 /// Run on a worker. Needs `unsquashfs` (SquashFS) and `dwarfsextract` (DwarFS) on PATH. The
 /// archive is read through the open descriptor by a child bounded in output bytes and time;
 /// nothing from the archive is written to disk and symlinks resolve only inside the
-/// archive. A failure is logged once per file at Info with the precise reason.
+/// archive. A failure is logged once per file at Info with the precise reason. A file
+/// without the `AI\x02` ELF marker is no AppImage: one 64-byte read, logged at Debug.
 ///
 /// ```no_run
 /// use std::fs::File;
@@ -29,24 +30,32 @@ use crate::{appimage_dwarfs::Dwarfs, appimage_icon::find_icon, appimage_squashfs
 pub fn read_app_image_icon(file: &File, max_bytes: u64) -> Option<Vec<u8>> {
     match icon(file, max_bytes) {
         Ok(bytes) => Some(bytes),
-        Err(reason) => {
-            log_once(file, &reason);
+        Err(miss) => {
+            log_once(file, miss);
             None
         }
     }
 }
 
-fn icon(file: &File, max_bytes: u64) -> Result<Vec<u8>, String> {
-    match locate(file)? {
+/// Why no icon came back: `Plain` is not an AppImage at all, `Failed` is a real one.
+enum Miss {
+    Plain(String),
+    Failed(String),
+}
+
+fn icon(file: &File, max_bytes: u64) -> Result<Vec<u8>, Miss> {
+    let found = match locate(file)? {
         Image::Squashfs(offset) => find_icon(&mut Squashfs { file, offset }, max_bytes),
         Image::Dwarfs => find_icon(&mut Dwarfs::new(file, max_bytes), max_bytes),
-    }
+    };
+
+    found.map_err(Miss::Failed)
 }
 
 /// Files already reported, by device, inode, mtime and size.
 static LOGGED: Mutex<Vec<(u64, u64, i64, u64)>> = Mutex::new(Vec::new());
 
-fn log_once(file: &File, reason: &str) {
+fn log_once(file: &File, miss: Miss) {
     let Ok(meta) = file.metadata() else { return };
     let key = (meta.dev(), meta.ino(), meta.mtime_nsec(), meta.size());
     let Ok(mut logged) = LOGGED.lock() else {
@@ -63,7 +72,13 @@ fn log_once(file: &File, reason: &str) {
 
     logged.push(key);
     let path = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok();
-    stilra_log::info!("appimage", path = path, "no icon: {reason}");
+
+    match miss {
+        Miss::Plain(reason) => {
+            stilra_log::debug!("appimage", path = path, "not an AppImage: {reason}");
+        }
+        Miss::Failed(reason) => stilra_log::info!("appimage", path = path, "no icon: {reason}"),
+    }
 }
 
 enum Image {
@@ -71,35 +86,40 @@ enum Image {
     Dwarfs,
 }
 
-fn locate(file: &File) -> Result<Image, String> {
+fn locate(file: &File) -> Result<Image, Miss> {
     let mut header = [0; 64];
     file.read_exact_at(&mut header, 0)
-        .map_err(|error| format!("header unreadable: {error}"))?;
+        .map_err(|error| Miss::Plain(format!("header unreadable: {error}")))?;
 
     if &header[..4] != b"\x7fELF" {
-        return Err("not an ELF file, no AppImage runtime".into());
+        return Err(Miss::Plain("not an ELF file, no AppImage runtime".into()));
     }
 
     if &header[8..11] == b"AI\x01" {
-        return Err("type 1 AppImage (ISO 9660), not supported".into());
+        return Err(Miss::Failed(
+            "type 1 AppImage (ISO 9660), not supported".into(),
+        ));
     }
 
-    // Runtimes without the type 2 marker, or with data between the ELF and the image
-    // (signatures, update information), still carry an image after the runtime.
-    let found = if &header[8..11] == b"AI\x02" {
-        section_end(file, &mut header)
-            .and_then(|offset| squashfs_at(file, offset))
-            .map(Image::Squashfs)
-    } else {
-        None
-    };
+    // Only the type 2 marker makes a file an AppImage; anything else is never scanned.
+    if &header[8..11] != b"AI\x02" {
+        return Err(Miss::Plain(
+            "no AppImage type 2 marker in the ELF header".into(),
+        ));
+    }
 
-    found.or_else(|| scan(file)).ok_or_else(|| {
-        format!(
-            "no SquashFS or DwarFS image in the first {} MiB",
-            SCAN_LIMIT >> 20
-        )
-    })
+    // Data between the ELF and the image (signatures, update information) still leaves
+    // an image after the runtime, found by the bounded scan.
+    section_end(file, &mut header)
+        .and_then(|offset| squashfs_at(file, offset))
+        .map(Image::Squashfs)
+        .or_else(|| scan(file))
+        .ok_or_else(|| {
+            Miss::Failed(format!(
+                "no SquashFS or DwarFS image in the first {} MiB",
+                SCAN_LIMIT >> 20
+            ))
+        })
 }
 
 /// End of the ELF section table, where a plain runtime ends.
