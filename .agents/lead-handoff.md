@@ -47,17 +47,12 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (lead decided: bar tick only while popups visible, "+N more" local expand (history IPC follow-up), shots + idle wakes, rebase on main)
-- D1/M1 merged, shots (9b1774c shots/d1, 7c7ab5e shots/m1) sent to owner, archived.
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
-- S4 merged (lint, test-crates ok; windows journey failure pre-existing → W1). WM-16 texture clamp + LGN-01 queued. Archived.
 - W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check)
 - C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
-- Owner 00:3x asked `files <dir>`: already supported (main.rs arg, forwards to running instance via ShowFolders). No work.
 - P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 01:08: Super+Shift+F12 binding must also zip → bundle subcommand + tiny wm call; owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
-- RC1 merged ba61864 (clock ink-centred separator..bottom, chevron). Archived.
-- T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
-- H2 merged afe7087 (journey hdr-switch passes sw+vk on merged tree; KMS modeset path untested on HW). Archived.
+- Merged+archived: RC1 ba61864, T1 39421a4 (low contrast over dark noted), H2 afe7087 (KMS modeset untested on HW), S4, D1/M1.
 - H3 session_018eWcZ8sJWXytVB53LD6Nea → claude/fix-h3-hdr-kms-switch (owner: monitor OSD does switch → modeset works, status text wrong; SDR-in-HDR genuinely darker → transfer/metadata audit + `stilra hdr white N`)
 - K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn (owner: GTK "Unlock Login Keyring" after greeter login, should unlock via PAM + Stilra-styled prompter; last VPN not remembered/autoconnected)
 - O3 session_018eWcZ8N3NL1HQZLPkRApEC → claude/fix-o3-indicator-mouse-focus (owner 01:08: context mode shows indicator on mouse/touch focus change to another window; not same window, not single window)
@@ -67,9 +62,15 @@ Read first after any context loss. Update, commit and push after every dispatch,
 ## WM perf plan (owner approved 2026-12-09, `.agents/plan-wm-perf-2026-12-09.md`)
 - WP1 merged a99a563 (worker had cloud nix 403; lead ran gates in a shared clone, nix can't read worktrees: lint/test-crates wm/hdr-switch/panel-dock ok, windows = W1). Real KMS timing unverified. Archive WP1. L1 session_018eWcZA7vs3rgL6FAcSrtQs → claude/chore-l1-split-files (main fails check-docs line limit: dispatch/draw from WP1, fake_clock/timeline from PF1; lead missed it behind the attribution lint error). PF1 merged 19fc9cb (bench-frame-profile --pacing 3 sw+vk, test-crates wm, panel-dock, hdr-switch ok). Cloud workers lacked nix: briefs must say run `scripts/dev/cloud-nix-prep` on 403. WP4 session_018eWcZ7j9LvT6CUnbVY3ZW4 → claude/perf-wp4-profiler-overhead (base 6ba8adb; item 2 dropped, WP1 needs fence; P1 is python-only, no overlap). WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
 
-## Queued
-- Audit leftovers (owner pre-approved): WM-16 after S1b: oversized client buffer (>8192 edge) forces software rendering for the session → skip-upload for that surface (upload.rs configure_texture + output_stage.rs:177, host_pixels.rs:244 tolerate missing texture); NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
-- Regression test: profiler dump with registered control thread (separate test binary).
+## Dispatched 02:01 (owner: start all remaining; base 5a23b41; each told to avoid open-branch hunks and rebase after S1b/N1)
+- WP2 session_018eWcZ7H1igk4RRigET2usE → claude/perf-wp2-uploads (+WM-16, SYS-03)
+- WP3 session_018eWcZ6cFap7tB9N7ThZuqj → claude/perf-wp3-commit-coalescing
+- SY1 session_018eWcZ7zYJHQ3ewYm6DXAAd → claude/sec-sy1-sys-fixes (SYS-02/04/05/07, DBS-02 check)
+- LG1 session_018eWcZ9s1fnidZvja4nXaoJ → claude/fix-lg1-login-sync (LGN-01, WM-04)
+- NU1 session_018eWcZAmWJRnfG4a5SHxTDJ → claude/sec-nu1-notify-font-ui (NTF-01 FNT-01 UI-01..03; after N1)
+- LW1 session_018eWcZ9WGjsgWW76gbdcvtE → claude/sec-lw1-low-sweep
+- WP4 also owns: profiler control-thread dump regression test; WM-05.
+- Not startable: R1 follow-ups (need owner trace); P1 merge pending its journey run.
 
 ## Known failures
 - panel-dock "dock did not show all three gap frames" failed once, passed on rerun (load flake).
