@@ -24,7 +24,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Subagents never run on the lead model: `model: sonnet` (owner, 2026-12-08).
 - B-HDR: SDR content in HDR must match SDR mode 1:1 (owner: "not broken like Windows"); reference-white auto (config > EDID FALL 203-400 > 300); fix MaxCLL/MaxFALL; browsers keep protocol sRGB tag. Gamma 2.2 is already the default. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
 
-- New tests = journey flows of real user interactions only; no small unit tests or synthetic checks; visuals via shots (owner 2026-12-09; verification.md). Briefs must not request unit tests.
+- Tests: journey flows for behavior; unit tests only for what interactions cannot reach, edge cases only; synthetic tests removed repo-wide (X1); visuals via shots (owner 2026-12-09; verification.md).
 
 ## Owner requests (2026-12-08)
 - Approved plan `.agents/plan-2026-12-08.md` (99ab73a): HDR SDR 1:1, Files MIME icons + footer, elevated delete via polkit, video thumbnails, wm crash, profile perf (uploads, damage, pacing, idle, ring).

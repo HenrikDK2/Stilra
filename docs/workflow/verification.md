@@ -5,7 +5,7 @@
 
 ## Interactions and regressions
 - Verify affected real interactions, renderers, scales and journeys; synthetic clients only for inaccessible paths.
-- New tests are journey flows: real user interactions end to end (input → visible result) in [journeys](../testing/journey.md). Do not add small unit tests or synthetic checks of layout, constants or values (e.g. "padding is symmetric", "arrow points left"); verify visuals with shots (owner rule).
+- Behavior is tested by journey flows: real user interactions end to end (input → visible result) in [journeys](../testing/journey.md). Unit tests exist only for what no interaction can reach (hostile/malformed input, overflow, limits, races, error paths), and must test edge cases, not restate current behavior. No synthetic checks of layout, constants or values (e.g. "padding is symmetric", "arrow points left"); verify visuals with shots (owner rule).
 - For observable behavior changes, freeze a test-only checkpoint against the assigned base before product edits; verify red then green with identical approved tests. Use `just break-check` for failing-first coverage: only the intended journey assertion failure counts, not setup failure or panic. See [journey commands](../testing/journey.md#agent-quick-reference).
 
 ## Assigned gates
