@@ -48,7 +48,11 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - ICD question closed: owner log `loader="enumerated: VK_LOADER_DRIVERS_DISABLE is set"`, libLLVM 4 MB PSS.
 
 ## Workers
-- none yet (wave 1 dispatching).
+Wave 1 dispatched 08:46Z at base 2d4b703 (Opus 5.5, medium, auto):
+- I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
+- I0b `session_018eWcZ6HTyKV8BwWjrRbY43` branch `worker/i0b-profiler-evidence`.
+- C5 `session_018eWcZ71fVNAGgGKqF3rb5G` branch `worker/c5-hotplug-reconcile`.
+- C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`.
 
 ## Merged before 10:00
 - All earlier workers merged and archived (FK2/FK3, WR, VK2, WP6, PF6-PF16, WP5/WP5F, HC, MI, XC, O4, WJ ...); details in git history of this file.
@@ -69,6 +73,6 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Attribution: never add attribution trailers; hook installed.
 
 ## Next actions
-0. Gate 5c5d392: just lint; just journey files-ops + properties shard (Details height==Permissions assert assumes window fits rows).
+0. 5c5d392 gate FAILS on both renderers (lint fixed 2d4b703): files-ops `pin_by_drag` "the dragged folder was not pinned" (files_sidebar.py:277), vulkan also "Files drag-off at (1307, 560)" timeout; files-viewer `dropdown_edges_match` empty edges (files_properties.py:211, Permissions dropdown after Details height change). Lead fixes directly (owner: no agents for these).
 1. Watchdog every 10 min; review/squash-merge wave 1; then dispatch chains A/B/C.
 2. Owner pending: HDR A/B (`stilra hdr status --verbose`, `stilra hdr match`), rebuild for crash fix 9d0bb5b, HM `programs.stilra` config.managed link.
