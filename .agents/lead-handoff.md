@@ -9,13 +9,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (open)
 - OWNER 08:5x (crash zip 085053, commit 6dba681): profile key crash = KMS software fallback (banner) painting WP5F textured-only surfaces → 9d0bb5b; notify-send missing on NixOS → wm wrapper PATH; HDR double cursor (white arrow plane + themed pass) = modeset re-attaches arrow plane → lead fix; gates m12. Wallpaper fill colour: ~/.config/stilra/config.managed gone since 08:49 (HM no longer links it) → owner to check HM programs.stilra. Owner: "don't spawn agents, fix it yourself".
-- Iteration-speed plan `.agents/plan-iteration-2026-12-09.md` (WT merged; WJ running).
 - HDR plans `.agents/plan-hdr-perf-2026-12-09.md` + `.agents/plan-hdr-cursor-2026-12-09.md`: H4/H4b/HC merged. Owner A/B pending: `stilra hdr status --verbose`, `stilra hdr match`, HDR cursor shape, CPU under motion.
-- Profiler plan `.agents/plan-profiler-idle-2026-12-09.md` (06:0x): idle CPU/RAM to function/call site; STILRA_PROFILE = whole-session disk recording, key saves all; env off = key records next 30 s + notifications → PF6 + PF7.
 - OWNER 05:4x idle budget: wm 1% CPU idle, 4% on mouse motion, 381 MB (profiler OFF, HDR OFF, SDR) vs kwin 0.1%/100 MB; target <80 MB, ~0.1%. Owner smaps 06:1x: anon 164, libLLVM 85.9 (lavapipe ICD loaded), memfd 62.9, heap 30.1, radeon 14.7, nouveau 6.1, lvp 6.1 MB → MI (P1 only matching Vulkan ICD, P2 shm pool mappings), WP5F (pixel copies/canvases), PF7 (attribution).
 - OWNER 05:3x UI rule (design-language): interaction states always transition; tooltips dashboard-styled, only when informative. PU merged; FK parts 1+2 merged, leftovers running.
 - VPN icon neutral (owner 06:2x) → lead commit. Files footer device label truncated with room (owner 06:3x) → lead commit (full width unless footer too narrow; owner to confirm). XWayland cursor shape on hover (owner 06:2x) → XC merged.
-- CF MERGED (shorter aligned config, handle default); gates ok.
 - Owner checks: .exe icon (FI), panel hover symmetry 1.15 (PU), Files scroll rows + audio card wheel (SC2), outline after workspace switch (O4 merged), X11 button hover cursor (XC merged; theme-named cursors unverified).
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 - Provenance tags banned in docs; check-docs enforces.
@@ -52,7 +49,12 @@ Wave 1 dispatched 08:46Z at base 2d4b703 (Opus 5.5, medium, auto):
 - I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
 - I0b `session_018eWcZ6HTyKV8BwWjrRbY43` branch `worker/i0b-profiler-evidence`.
 - C5 `session_018eWcZ71fVNAGgGKqF3rb5G` branch `worker/c5-hotplug-reconcile`.
-- C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`.
+- C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`. Added (owner 09:4x): smooth per-frame timeout indicator.
+- I0b also got (owner 09:4x): remove every profiler banner; notifications only.
+Sonnet, base 3f14022 (owner 09:4x bugs):
+- XR `session_018eWcZ77fQ6oVZLccrE1Pis` branch `worker/xr-xwayland-root-cursor` (X11 windows show "X": XWM sets no root cursor since 00bd640).
+- GS `session_018eWcZ7S1DC7y3fWXXegW4y` branch `worker/gs-mouse-button-shortcuts` (Discord mouse-button keybinds: portal triggers parse keys only).
+Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame without materialize (3f14022 pushed); HDR double pointer = scanout planning attached the cursor plane in software-cursor frames, and tray name-only tooltips removed (local commit, gate running, push after pass).
 
 ## Merged before 10:00
 - All earlier workers merged and archived (FK2/FK3, WR, VK2, WP6, PF6-PF16, WP5/WP5F, HC, MI, XC, O4, WJ ...); details in git history of this file.
