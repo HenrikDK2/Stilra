@@ -9,8 +9,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (open)
 - OWNER 08:5x (crash zip 085053, commit 6dba681): profile key crash = KMS software fallback (banner) painting WP5F textured-only surfaces → 9d0bb5b; notify-send missing on NixOS → wm wrapper PATH; HDR double cursor (white arrow plane + themed pass) = modeset re-attaches arrow plane → lead fix; gates m12. Wallpaper fill colour: ~/.config/stilra/config.managed gone since 08:49 (HM no longer links it) → owner to check HM programs.stilra. Owner: "don't spawn agents, fix it yourself".
-- HDR plans `.agents/plan-hdr-perf-2026-12-09.md` + `.agents/plan-hdr-cursor-2026-12-09.md`: H4/H4b/HC merged. Owner A/B pending: `stilra hdr status --verbose`, `stilra hdr match`, HDR cursor shape, CPU under motion.
-- OWNER 05:4x idle budget: wm 1% CPU idle, 4% on mouse motion, 381 MB (profiler OFF, HDR OFF, SDR) vs kwin 0.1%/100 MB; target <80 MB, ~0.1%. Owner smaps 06:1x: anon 164, libLLVM 85.9 (lavapipe ICD loaded), memfd 62.9, heap 30.1, radeon 14.7, nouveau 6.1, lvp 6.1 MB → MI (P1 only matching Vulkan ICD, P2 shm pool mappings), WP5F (pixel copies/canvases), PF7 (attribution).
+- OWNER 09:2x HDR plan APPROVED `.agents/plan-hdr-auto-2026-12-09.md`: always-on HDR, automatic, all monitors (owner: G9 C49G95T edge-lit LCD); owner rulings: always on (not on-demand), any automatic source so the user never thinks, DDC read-only + udev uaccess rule, per-monitor state dir, one `stilra hdr compare` run by owner after first test build, gate G if monitor black floor differs, `hdr match` removed. Order: H0a,H0b,H1,H2 -> H3; H4->H5->H6 after H0a; H7/H8 after owner compare; H9-H11 after H1. Max 3 HDR workers.
+- OWNER 09:2x Files bookmarks DnD like panel dock pinning: dragged folder opens an animated gap between bookmarks; works into empty list, at bottom, in between; replaces the failing 5c5d392 pin (journey files-ops pin_by_drag) -> worker BD. Idle budget (wm ~0.1 % CPU, <80 MB) -> idle plan.
 - OWNER 05:3x UI rule (design-language): interaction states always transition; tooltips dashboard-styled, only when informative. PU merged; FK parts 1+2 merged, leftovers running.
 - VPN icon neutral (owner 06:2x) → lead commit. Files footer device label truncated with room (owner 06:3x) → lead commit (full width unless footer too narrow; owner to confirm). XWayland cursor shape on hover (owner 06:2x) → XC merged.
 - Owner checks: .exe icon (FI), panel hover symmetry 1.15 (PU), Files scroll rows + audio card wheel (SC2), outline after workspace switch (O4 merged), X11 button hover cursor (XC merged; theme-named cursors unverified).
@@ -42,7 +42,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Wave 1 (concurrent): I0a bench + owner-idle script, I0b profiler evidence, C5 hotplug, C7 notify spin.
 - Chain A: C6 -> C2a -> C2b -> C4a -> M1. Chain B: C3 -> C1a -> C1b -> M3 -> M2. Chain C: C4b. Chains start after I0a scenarios exist.
 - Final: owner `owner-idle` S1-S4 + `record --perf 30`; then C8 frame floor, M6 baseline.
-- ICD question closed: owner log `loader="enumerated: VK_LOADER_DRIVERS_DISABLE is set"`, libLLVM 4 MB PSS.
+HDR wave + BD dispatched 09:3x at the plan commit: H0a hdr report, H0b test card + compare, H2 identity lock (Opus), BD bookmarks DnD; session IDs via list_sessions children (titles H0a/H0b/H2/BD). H1 waits for a slot.
 
 ## Workers
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
@@ -75,6 +75,6 @@ Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame
 - Attribution: never add attribution trailers; hook installed.
 
 ## Next actions
-0. 5c5d392 gate FAILS on both renderers (lint fixed 2d4b703): files-ops `pin_by_drag` "the dragged folder was not pinned" (files_sidebar.py:277), vulkan also "Files drag-off at (1307, 560)" timeout; files-viewer `dropdown_edges_match` empty edges (files_properties.py:211, Permissions dropdown after Details height change). Lead fixes directly (owner: no agents for these).
+0. Gate 2351b78 FAILED under load (1369 s): vulkan windows, panel-dashboard, files-compress, files-scroll, polkit timeout; files-viewer both (dropdown_edges_match, since 5c5d392; field colour sampled mid-ease?); terminal both (base). Lead reruns the non-known ones alone, fixes files-viewer directly; pin_by_drag replaced by BD.
 1. Watchdog every 10 min; review/squash-merge wave 1; then dispatch chains A/B/C.
-2. Owner pending: HDR A/B (`stilra hdr status --verbose`, `stilra hdr match`), rebuild for crash fix 9d0bb5b, HM `programs.stilra` config.managed link.
+2. Owner pending: confirm HDR double pointer + HDR-match crash fixes (2351b78, 3f14022); HM `programs.stilra` config.managed link; later one `stilra hdr compare` run.
