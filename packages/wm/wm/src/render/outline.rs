@@ -114,6 +114,10 @@ impl Corners {
         self.0 != [0; 4]
     }
 
+    pub fn radius(self) -> i32 {
+        self.0.into_iter().max().unwrap_or(0)
+    }
+
     pub fn scaled(self, base: Rect, tile: Rect) -> Self {
         if !self.rounded() || base.w <= 0 || base.h <= 0 {
             return self;
@@ -329,7 +333,7 @@ fn rounded_contains(rect: Rect, corners: [i32; 4], x: i32, y: i32) -> bool {
     dx * dx + dy * dy <= 4 * radius * radius
 }
 
-fn extents(rect: Rect, corners: [i32; 4], y: i32) -> [i32; 2] {
+pub(super) fn extents(rect: Rect, corners: [i32; 4], y: i32) -> [i32; 2] {
     let [tl, tr, br, bl] = corners.map(|r| r.min(rect.w.min(rect.h) / 2).max(0));
     let top = y - rect.y;
     let bottom = rect.y + rect.h - 1 - y;

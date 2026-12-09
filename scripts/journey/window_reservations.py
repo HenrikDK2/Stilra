@@ -9,10 +9,10 @@ from pathlib import Path
 from drag_cadence import held_drag
 from visuals import BLUE, config_edit, deadline, focused_bounds, outline, wm_event
 from window_tiling import FOOT, FOOT_MAP, client
+from zone_colors import tinted
 
 
 WHITE = (255, 255, 255)
-PREVIEW = (160, 176, 208)
 
 
 def tile_reservations(desktop):
@@ -178,19 +178,20 @@ def lift_and_drop(desktop, anchor, palette, tiles):
         with deadline("lifting the first tile did not re-tile the other two"):
             desktop.until_frame(lambda frame: halves(frame, anchor, palette, (2, 3), high))
 
+        before = desktop.until_frame(lambda frame: True)
         send("key 42 down")
         send("key 42 up")
         send(f"move {left + width // 6} {bottom - 2}")
 
         def previewed(frame):
-            # The outline's right edge sits at the first third, not the halfway split.
-            def found(start, end):
-                return any(
-                    frame.pixel(x, high) == PREVIEW
-                    for x in range(left + width * start // 100, left + width * end // 100)
-                )
+            # The zone fills the first third, not the halfway split.
+            def at(percent):
+                x = left + width * percent // 100
+                return frame.pixel(x, high), before.pixel(x, high)
 
-            return found(30, 36) and not found(37, 60)
+            return all(tinted(*at(p)) for p in (10, 20, 28)) and not any(
+                tinted(*at(p)) for p in (38, 45, 55)
+            )
 
         with deadline("Shift preview did not cover the vacated first slot"):
             desktop.until_frame(previewed)

@@ -5,7 +5,7 @@
 # Floating
 - Floating windows retain position/size above tiles; focus raises. `Mod+T` toggles; `Mod+Left` moves and `Mod+Right` resizes, floating first. Client move/resize and X11 equivalents behave alike.
 - Dialogs, fixed-size windows and configured apps float automatically. Center dialogs on parents. First float uses preferred size; restore prior geometry or tile slot on later transitions.
-- Preserve pointer offset across workspace moves. During drag, `tile-drag-key` (Shift default) toggles placement preview; Escape cancels preview; release places at the shown slot or stays floating. Manual drops can reserve columns.
+- Preserve pointer offset across workspace moves. During drag, `tile-drag-key` (Shift default) toggles placement preview; Escape cancels preview; the preview is a translucent rounded fill in the `tile-preview` theme color (default: the panel glass) with a 1 px `border`-colored rim (radius of the dragged window, else 10 px) that grows and fades in from the dragged window, morphs between zones with the retile motion, fades out on cancel or drop, jumps instantly with animations off, and wakes no frames once settled; release places at the shown slot or stays floating. Manual drops can reserve columns.
 - Honor size limits and keep 32 px visible. Directional focus uses geometry; directional move shifts floating windows 5% of output. Drag never waits for a new client buffer; throttle resize to one outstanding configure. Borders follow committed geometry.
 
 # Focus indicator

@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from apps import application
 from drag_cadence import held_drag
 from visuals import BLUE, config_edit, deadline, first_map, focused_bounds, outline, outline_bounds
+from zone_colors import on_rim
 
 
 FOOT = ["foot", "-w", "640x360"]
@@ -123,7 +124,7 @@ def preview_matches(frame, target, outside, before=None):
     def original(x, y):
         return before.pixel(x, y) if before else BLUE
 
-    return all(frame.pixel(x, y) == (160, 176, 208) for x, y in inside) and all(
+    return all(on_rim(frame.pixel(x, y), original(x, y)) for x, y in inside) and all(
         frame.pixel(x, y) == original(x, y) for x, y in outside
     )
 
@@ -259,9 +260,7 @@ def repeat_zone_drop(desktop, origin, target):
         send(f"move {target[2] - 32} {y + 8}")
 
         with deadline("second Shift-drag did not highlight the left zone"):
-            desktop.until_frame(
-                lambda frame: frame.pixel(target[0], target[1] + 32) == (160, 176, 208)
-            )
+            desktop.until_frame(lambda frame: on_rim(frame.pixel(target[0], target[1] + 32), BLUE))
 
     outline(desktop, "second drop did not tile into the left zone", lambda box: box == target)
 

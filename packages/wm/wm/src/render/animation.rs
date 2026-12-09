@@ -11,6 +11,7 @@ pub(crate) mod indicator;
 mod path;
 mod preview;
 mod workspace_swipe;
+pub(crate) use preview::Zone;
 pub(crate) use workspace_swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
@@ -111,6 +112,7 @@ impl Animations {
         !self.tracks.is_empty()
             || !self.ghosts.is_empty()
             || !self.fades.is_empty()
+            || self.preview.active()
             || self.overview.animating()
     }
 
@@ -127,7 +129,7 @@ impl Animations {
     pub fn moving(&self) -> bool {
         !self.tracks.is_empty()
             || !self.ghosts.is_empty()
-            || self.preview.drawn.is_some()
+            || self.preview.shown.is_some()
             || self.swipe.active()
             || self.overview.visible()
     }

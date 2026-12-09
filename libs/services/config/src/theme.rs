@@ -63,6 +63,8 @@ palette! {
     text2 = "text-2", 0xb6bcc8ff;
     text3 = "text-3", 0x8e95a3ff;
     glass = "glass", 0x14161cc7;
+    /// Fill of the Shift-drag tile drop zone; follows `glass` unless set.
+    tile_preview = "tile-preview", 0x14161cc7;
     popover = "popover", 0x14161ceb;
     card = "card", 0xffffff0e;
     hover = "hover", 0xffffff17;
@@ -148,6 +150,17 @@ impl Theme {
     /// ```
     /// let theme = stilra_config::Theme::parse("theme {\n accent = #3584e4\n}\n", "example");
     /// assert_eq!(theme.accent, theme.active);
+    ///
+    /// // The tile drop zone defaults to the panel glass, follows a glass override,
+    /// // and takes its own override.
+    /// let theme = stilra_config::Theme::default();
+    /// assert_eq!(theme.tile_preview, theme.glass);
+    /// let theme = stilra_config::Theme::parse("theme {\n glass = #102030c0\n}\n", "example");
+    /// assert_eq!(theme.tile_preview, theme.glass);
+    /// let source = "theme {\n tile-preview = #11223344\n}\n";
+    /// let theme = stilra_config::Theme::parse(source, "example");
+    /// assert_eq!(theme.tile_preview.alpha, 0x44);
+    /// assert_ne!(theme.tile_preview, theme.glass);
     /// ```
     pub fn parse(source: &str, component: &str) -> Self {
         let mut theme = Self::default();
@@ -170,6 +183,7 @@ impl Theme {
         let mut active = None;
         let mut accent = None;
         let mut outline = None;
+        let mut preview = None;
 
         for (key, value) in settings {
             if key == "frost" {
@@ -203,9 +217,13 @@ impl Theme {
                 "ws-active" => active = Some(rgba),
                 "accent" => accent = Some(rgba),
                 "outline-active" => outline = Some(rgba),
+                "tile-preview" => preview = Some(rgba),
                 _ => {}
             }
         }
+
+        // The tile drop zone matches the panel glass unless set explicitly.
+        self.tile_preview = preview.unwrap_or(self.glass);
 
         if let Some(color) = active.or(accent) {
             self.active = color;

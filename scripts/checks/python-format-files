@@ -247,6 +247,7 @@ scripts/journey/window_retile.py
 scripts/journey/window_reservations.py
 scripts/journey/window_tiling.py
 scripts/journey/x11_activate.py
+scripts/journey/zone_colors.py
 scripts/journey/desktop.py
 scripts/journey/lock_policy.py
 scripts/journey/log_guard.py

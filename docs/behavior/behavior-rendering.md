@@ -14,6 +14,7 @@ animations {
 theme {
     outline-active   = #f5a524     # #rrggbb or #rrggbbaa; defaults to accent
     outline-inactive = #363e44
+    tile-preview     = #14161cc7   # drop zone fill; defaults to glass (the panel background)
 }
 ```
 

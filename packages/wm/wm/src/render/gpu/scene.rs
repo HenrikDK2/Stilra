@@ -1,5 +1,6 @@
 use super::effects::{self, Backdrops};
 use super::ghost;
+use crate::render::tile_preview::paint_zone;
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
@@ -90,7 +91,8 @@ fn paint_rects(
 ) -> Result<()> {
     let scene = effects::scene(state);
     let background = background(scene.background);
-    let preview = state.tile_preview_bounds();
+    let preview = state.tile_preview_zone();
+    let colors = state.tile_preview_colors();
     let split = preview.is_some();
     let layers = *LAYERS.start()..=*LAYERS.end() + i8::from(split);
     let mut stack: Vec<(i8, &Surface)> = Vec::new();
@@ -127,18 +129,13 @@ fn paint_rects(
                 && !covered
                 && let Some(rect) = preview
             {
-                use crate::render::{
-                    fill::strips,
-                    tile_preview::{COLOR, width},
-                };
-
-                for strip in strips(rect, width(rect)) {
-                    let clip = strip.clip(damage);
-
-                    if visible(clip) {
-                        frame.fill(area(clip), COLOR.map(|value| f32::from(value) / 255.))?;
+                paint_zone::<std::io::Error>(rect, colors, damage, |piece, color| {
+                    if visible(piece) {
+                        frame.fill(area(piece), premultiplied(color))?;
                     }
-                }
+
+                    Ok(())
+                })?;
             }
 
             while let Some(&(at, surface)) = stack.get(next)

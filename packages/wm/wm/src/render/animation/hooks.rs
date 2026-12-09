@@ -212,6 +212,7 @@ impl State {
         self.anim.tracks.clear();
         self.anim.ghosts.clear();
         self.anim.fades.clear();
+        self.anim.preview = Default::default();
 
         for surface in &mut self.surfaces {
             surface.visual = None;

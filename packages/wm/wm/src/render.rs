@@ -71,7 +71,8 @@ impl State {
         }
 
         let mut changed = imported.is_some();
-        let tile_preview = self.tile_preview_bounds();
+        let colors = self.tile_preview_colors();
+        let tile_preview = self.tile_preview_zone().map(|zone| (zone, colors));
         let split = tile_preview.is_some();
 
         let floats = if !EFFECTS && self.model.stack().next().is_some() {
