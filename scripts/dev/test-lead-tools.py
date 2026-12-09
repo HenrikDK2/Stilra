@@ -53,11 +53,13 @@ class Sandbox(unittest.TestCase):
         git(self.lead, "commit", "-q", "-m", "base")
         git(self.lead, "push", "-q", "origin", "main")
 
-    def worker(self, name, path, text, message):
+    def worker(self, name, path, text, message, date=None):
         git(self.lead, "checkout", "-q", "-b", name, "main")
         (self.lead / path).write_text(text)
         git(self.lead, "add", "-A")
-        git(self.lead, "commit", "-q", "-m", message)
+        args = ["commit", "-q", "-m", message] + ([f"--date={date}"] if date else [])
+        env = {**os.environ, "GIT_COMMITTER_DATE": date} if date else None
+        subprocess.run(["git", *args], cwd=self.lead, check=True, env=env)
         git(self.lead, "push", "-q", "origin", name)
         git(self.lead, "checkout", "-q", "main")
         git(self.lead, "branch", "-q", "-D", name)
@@ -92,6 +94,30 @@ class WatchTest(Sandbox):
         git(self.lead, "push", "-q", "origin", "main")
 
         self.assertIn("no live worker branches", self.run_tool("watch.py").stdout)
+
+    def test_stale_unnamed_branches_hidden_unless_all(self):
+        old = "2026-12-01T00:00:00"
+        self.worker("claude/old", "a.txt", "x\n", "old", date=old)
+        self.worker("worker/new", "b.txt", "y\n", "new")
+        out = self.run_tool("watch.py").stdout
+
+        self.assertNotIn("claude/old", out)
+        self.assertIn("worker/new", out)
+        self.assertIn("claude/old", self.run_tool("watch.py", "--all").stdout)
+
+    def test_handoff_named_branch_listed_even_when_old(self):
+        self.worker("worker/slow", "a.txt", "x\n", "old", date="2026-12-01T00:00:00")
+        path = self.lead / ".agents/lead-handoff.md"
+        path.write_text(path.read_text() + "")
+        line = "- SL `worker/slow`"
+        path.write_text(path.read_text().replace("- old line", f"- old line\n{line}"))
+
+        self.assertIn("worker/slow", self.run_tool("watch.py").stdout)
+
+    def test_line_is_capped(self):
+        self.worker("worker/a", "a.txt", "x\n", "s" * 400)
+
+        self.assertLessEqual(max(map(len, self.run_tool("watch.py").stdout.splitlines())), 160)
 
     def test_blocked_state(self):
         self.worker("worker/a", "a.txt", "x\n", "wip\n\nblocked: need decision")
@@ -137,13 +163,32 @@ class MergeTest(Sandbox):
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
         self.assertFalse((self.lead / ".target/lead/gating").exists())
 
-    def test_gate_failure_does_not_push(self):
+    def test_gate_failure_does_not_commit_or_push(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
         before = git(self.origin, "rev-parse", "main")
+        head = git(self.lead, "rev-parse", "HEAD")
         done = self.run_tool("merge", "worker/a", gate="false")
 
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual(git(self.origin, "rev-parse", "main"), before)
+        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), head)
+        self.assertIn("a.txt", git(self.lead, "diff", "--cached", "--name-only"))
+
+    def test_gate_runs_on_the_staged_squash(self):
+        self.worker("worker/a", "a.txt", "x\n", "fix a")
+        gate = "sh -c '! git diff --cached --quiet'"
+        done = self.run_tool("merge", "worker/a", gate=gate)
+
+        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
+
+    def test_message_file_replaces_tip_message(self):
+        self.worker("worker/a", "a.txt", "x\n", "fix a")
+        note = self.tmp / "message.txt"
+        note.write_text("combined report\n\nfirst body\nsecond body\n")
+        done = self.run_tool("merge", "worker/a", "--message-file", str(note))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("second body", git(self.lead, "log", "--format=%B", "-2"))
 
     def test_conflict_restores_tree(self):
         self.worker("worker/a", "a.txt", "theirs\n", "theirs")

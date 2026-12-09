@@ -1,13 +1,14 @@
 """Squash-merge a worker branch, gate it, push and record it: one background call.
 
-    scripts/dev/merge BRANCH [--tag TAG] [--note TEXT] [--skip lint|tests|journey]...
+    scripts/dev/merge BRANCH [--tag TAG] [--note TEXT] [--message-file F] [--skip STAGE]...
 
-Fetches, squash-merges `origin/BRANCH` onto the current (lead) branch with the worker's tip
-commit message (report body kept, attribution trailers dropped), runs
-`just gate --changed` with this process as the lead gating PID (the Stop hook lets the turn
-end while it lives), then on success pushes and appends `TAG MERGED <sha> ...` to the
-handoff Workers section in a second pushed commit. On a conflict the tree is restored; on a
-gate failure nothing is pushed and the merge commit stays local for the lead to fix or drop.
+Fetches, squash-merges `origin/BRANCH` into the index of the current (lead) branch and runs
+`just gate --changed` on that staged squash (after a commit the gate would diff main against
+itself), with this process as the lead gating PID (the Stop hook lets the turn end while it
+lives). On success it commits with the worker's tip commit message (or `--message-file`;
+attribution trailers dropped), pushes and appends `TAG MERGED <sha> ...` to the handoff
+Workers section. On a conflict the tree is restored; on a gate failure nothing is committed or
+pushed and the staged squash stays in the tree for the lead to fix and commit or reset.
 Run it with run_in_background: true and read the one summary it prints.
 """
 
@@ -72,6 +73,7 @@ def main(argv=None):
     parser.add_argument("branch")
     parser.add_argument("--tag")
     parser.add_argument("--note", default="")
+    parser.add_argument("--message-file", help="commit message instead of the tip commit's")
     parser.add_argument("--skip", action="append", default=[], choices=["lint", "tests", "journey"])
     args = parser.parse_args(argv)
     branch = args.branch.removeprefix("origin/")
@@ -92,7 +94,24 @@ def main(argv=None):
     if not git("diff", "--cached", "--name-only"):
         sys.exit(f"{branch}: nothing to merge (already in {current})")
 
-    text = message(branch)
+    if args.message_file:
+        text = Path(args.message_file).read_text(encoding="utf-8")
+    else:
+        text = message(branch)
+        commits = git("rev-list", "--count", f"origin/{current}..origin/{branch}")
+
+        if commits != "1":
+            print(
+                f"note: {commits} worker commits, message = tip only (--message-file to override)"
+            )
+
+    # Gate the staged squash: after the commit `gate --changed` would diff main against itself.
+    code, tail = gate(args.skip)
+    print(tail)
+
+    if code:
+        sys.exit(f"{branch}: gate FAILED on the staged squash; nothing committed or pushed")
+
     commit = subprocess.run(
         ["git", "commit", "-q", "-F", "-"], cwd=ROOT, input=text, capture_output=True, text=True
     )
@@ -101,11 +120,6 @@ def main(argv=None):
         sys.exit(f"commit failed: {(commit.stderr or commit.stdout).strip()[-300:]}")
 
     sha = git("rev-parse", "--short", "HEAD")
-    code, tail = gate(args.skip)
-    print(tail)
-
-    if code:
-        sys.exit(f"merge {sha} of {branch}: gate FAILED; not pushed (local commit, fix or reset)")
 
     tag = args.tag or branch.split("/")[-1]
     subject = text.splitlines()[0][:70]

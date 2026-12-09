@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """One-call watchdog sweep: one line per live worker branch.
 
-    scripts/dev/watch.py [BRANCH...]
+    scripts/dev/watch.py [--all] [BRANCH...]
 
-Fetches origin once. Without arguments every `origin/*` branch other than `main` that is ahead
-of `origin/main` and not yet merged (patch-equivalent) is listed. Per branch: tip sha, commits
-ahead, tip age, state, diffstat summary and tip subject. State: `blocked` when the tip body
-carries `blocked:`, `done` when it carries a handoff `done` marker or a `gates` line (the
-worker report), else `working` (age > 30 min: `idle?`). The lead needs `get_session` only for
-branches that read `idle?` or have no commits yet.
+Fetches origin once. Without arguments the `origin/*` branches that are ahead of `origin/main`
+and not yet merged (patch-equivalent) are listed when the handoff Workers section names them
+(`worker/<name>`) or the tip is under 3 h old; `--all` lists every unmerged branch.
+One line of at most 160 B per branch: tip sha, commits ahead, tip age, state, diffstat summary
+and tip subject. State: `blocked` when the tip body carries `blocked:`, `done` when it carries
+a handoff `done` marker or a `gates` line (the worker report), else `working` (age > 30 min:
+`idle?`). The lead needs `get_session` only for branches that read `idle?` or have no commits.
 """
 
 import re
@@ -17,6 +18,8 @@ import sys
 import time
 
 IDLE_SECONDS = 30 * 60
+RECENT_SECONDS = 3 * 3600
+LINE_BYTES = 160
 DONE = re.compile(r"(?im)^(?:done\b|gates?\b)")
 BLOCKED = re.compile(r"(?im)^blocked:")
 
@@ -75,22 +78,57 @@ def line(name):
     sha, stamp, subject, body = tip
     seconds = max(0, int(time.time()) - int(stamp))
     stat = git("diff", "--shortstat", f"origin/main...{ref}") or "no diff"
-
-    return (
-        f"{name} {sha} +{ahead} {age(seconds)} {state(body, seconds)} | "
-        f"{stat.strip()} | {subject[:70]}"
+    stat = re.sub(r" files? changed", "f", stat.strip()).replace(" insertions(+)", "+")
+    stat = (
+        stat.replace(" insertion(+)", "+")
+        .replace(" deletions(-)", "-")
+        .replace(" deletion(-)", "-")
     )
+    head = f"{name} {sha} +{ahead} {age(seconds)} {state(body, seconds)} | {stat} | "
+
+    return (head + subject)[:LINE_BYTES]
+
+
+def named():
+    """`worker/<name>` branches mentioned in the handoff Workers section."""
+    top = git("rev-parse", "--show-toplevel")
+
+    try:
+        text = open(f"{top}/.agents/lead-handoff.md", encoding="utf-8").read()
+    except OSError:
+        return set()
+
+    section = text.split("## Workers", 1)[-1].split("\n## ", 1)[0]
+
+    return set(re.findall(r"worker/[\w.-]+", section))
+
+
+def tip_seconds(name):
+    stamp = git("log", "-1", "--format=%ct", f"origin/{name}")
+
+    return time.time() - int(stamp or 0)
+
+
+def selected(live, everything):
+    if everything:
+        return live
+
+    listed = named()
+
+    return [n for n in live if n in listed or tip_seconds(n) < RECENT_SECONDS]
 
 
 def main(argv):
+    everything = "--all" in argv
+    argv = [name for name in argv if name != "--all"]
     git("fetch", "--quiet", "--prune", "origin")
-    names = argv or live_branches()
+    names = argv or selected(live_branches(), everything)
 
     for name in names:
         print(line(name.removeprefix("origin/")))
 
     if not names:
-        print("no live worker branches")
+        print("no live worker branches (--all lists stale ones)")
 
 
 if __name__ == "__main__":

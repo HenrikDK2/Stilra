@@ -436,3 +436,4 @@ scripts/dev/lead_merge.py
 scripts/dev/merge
 scripts/dev/test-lead-tools.py
 scripts/dev/watch.py
+scripts/dev/transcript-stats.py
