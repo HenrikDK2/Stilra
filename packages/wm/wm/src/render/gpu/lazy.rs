@@ -25,6 +25,16 @@ impl Renderer {
         self.canvas.commit_reserve(id, scene::area(rect))
     }
 
+    /// Number of commits of texture `id` waiting for upload and the area they cover.
+    pub(crate) fn commit_extent(&self, id: u32) -> (usize, Option<Rect>) {
+        let (count, area) = self.canvas.commit_extent(id);
+
+        (
+            count,
+            area.map(|a| Rect::new(a.x, a.y, a.width as i32, a.height as i32)),
+        )
+    }
+
     /// Reads texture `id` and its pending commits into `out`.
     pub(crate) fn read_pixels(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
         self.canvas.read_texture(id, out)
@@ -59,6 +69,28 @@ pub(super) fn upload_commits(
     Ok(())
 }
 
+/// Whether a `width`x`height` image is beyond the largest texture. Such a surface
+/// is neither uploaded nor drawn: failing its texture would read as a lost device
+/// and force software rendering for the session (WM-16).
+pub(super) fn oversized(width: i32, height: i32) -> bool {
+    let limit = stilra_sys::vk::MAX_TEXTURE_EDGE as i32;
+
+    width > limit || height > limit
+}
+
+/// Whether `surface` has no texture: its image is empty or oversized. Imported
+/// dma-bufs bring their own image.
+pub(super) fn without_texture(surface: &Surface) -> bool {
+    let (width, height) = surface
+        .native_scaled_image()
+        .map_or((surface.image_w, surface.image_h), |image| {
+            (image.width, image.height)
+        });
+
+    (surface.image_w <= 0 || surface.image_h <= 0)
+        || (surface.dma.current.is_none() && oversized(width, height))
+}
+
 /// Makes texture `id`; true when its pixels must all be uploaded.
 pub(super) fn texture(
     uploads: &mut Uploads<'_>,
@@ -71,5 +103,19 @@ pub(super) fn texture(
         uploads.linear_texture(id, width, height, alpha)
     } else {
         uploads.texture(id, width, height, alpha)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::oversized;
+
+    #[test]
+    fn only_images_past_the_texture_limit_are_skipped() {
+        let limit = stilra_sys::vk::MAX_TEXTURE_EDGE as i32;
+
+        assert!(!oversized(limit, limit));
+        assert!(oversized(limit + 1, 1));
+        assert!(oversized(1, limit + 1));
     }
 }

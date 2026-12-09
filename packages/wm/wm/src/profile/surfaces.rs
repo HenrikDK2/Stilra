@@ -128,6 +128,11 @@ pub(crate) fn attachment(surface: &Surface) {
     );
 }
 
+/// Traced when the reasons a surface is not textured-only change.
+pub(crate) fn lazy_gate(surface: u32, mask: u32) {
+    stilra_trace::profile::instant!("surface-lazy-gate", [surface.into(), mask.into(), 0, 0]);
+}
+
 pub(crate) fn resample(surface: u32) -> Option<stilra_trace::profile::Span> {
     stilra_trace::profile::span!("surface-resample", [surface.into(), 0, 0, 0])
 }

@@ -19,6 +19,7 @@ mod output_stage;
 pub use output_stage::Light;
 mod staging;
 mod texture;
+pub use texture::MAX_TEXTURE_EDGE;
 mod upload;
 mod upload_region;
 pub use upload::Uploads;

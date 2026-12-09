@@ -114,6 +114,7 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
+| `surface-lazy-gate` | marker | evidence | `profile/surfaces.rs::lazy_gate` |
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-owner` | marker | evidence | `trace.rs::trace_frame` |

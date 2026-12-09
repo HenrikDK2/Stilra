@@ -161,7 +161,7 @@ impl Renderer {
                 || surf.visual.is_some()
                 || (state.anim.overview.visible() && surf.mapped);
 
-            if !shown || state.overlay_shows(surf.id) || surf.image_w <= 0 || surf.image_h <= 0 {
+            if !shown || state.overlay_shows(surf.id) || super::lazy::without_texture(surf) {
                 continue;
             }
 

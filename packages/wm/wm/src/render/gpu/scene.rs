@@ -295,6 +295,8 @@ fn draw(
         }
 
         solid(frame, &place, clip, color, opacity)
+    } else if super::lazy::without_texture(surface) {
+        Ok(())
     } else {
         blit(frame, surface.id, &place, clip, opacity)
     }?;

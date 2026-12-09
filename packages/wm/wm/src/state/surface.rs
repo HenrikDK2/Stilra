@@ -93,6 +93,8 @@ pub struct Surface {
     pub mapped: bool,
     pub commit_generation: u64,
     pub profile_received_ns: u64,
+    /// Last `lazy::gate` mask traced for this surface.
+    pub profile_lazy_gate: u32,
     pub(super) traced_map: bool,
     pub rect: Option<Rect>,
     /// Animated geometry and opacity this frame; `None` draws at `rect`.

@@ -7,41 +7,101 @@ use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use wayland_server::Resource;
 
+/// Commits of one surface that may wait in staging before they merge into one copy.
+const COMMIT_LIMIT: usize = 32;
+
+/// Why a surface is not textured-only: bits of the `surface-lazy-gate` profile event.
+pub(crate) mod gate {
+    pub const NO_GPU: u32 = 1 << 0;
+    pub const SIZE: u32 = 1 << 1;
+    pub const ALPHA: u32 = 1 << 2;
+    pub const BUFFER_TEN_BIT: u32 = 1 << 3;
+    pub const HIDDEN: u32 = 1 << 4;
+    pub const TEN_BIT: u32 = 1 << 5;
+    pub const PIXELS_LOST: u32 = 1 << 6;
+    pub const CAPTURED: u32 = 1 << 7;
+    pub const RESAMPLE: u32 = 1 << 8;
+    pub const SOLID: u32 = 1 << 9;
+    pub const COLOR: u32 = 1 << 10;
+    pub const HDR: u32 = 1 << 11;
+    pub const HELD: u32 = 1 << 12;
+    pub const DMABUF: u32 = 1 << 13;
+    pub const NATIVE_SCALED: u32 = 1 << 14;
+    pub const EFFECTS: u32 = 1 << 15;
+    pub const BANNER: u32 = 1 << 16;
+    pub const CAPTURE_BLOCKS: u32 = 1 << 17;
+    pub const TEXTURE: u32 = 1 << 18;
+}
+
 impl State {
     /// Whether this commit of `buffer` can bypass `Surface::pixels`.
-    pub(super) fn lazy_commit_ok(&self, index: usize, buffer: &Buffer) -> bool {
+    pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer) -> bool {
+        let mask = self.lazy_commit_gate(index, buffer);
+        let surface = &mut self.surfaces[index];
+
+        if surface.profile_lazy_gate != mask {
+            surface.profile_lazy_gate = mask;
+            crate::profile::surfaces::lazy_gate(surface.id, mask);
+        }
+
+        mask == 0
+    }
+
+    /// `gate` bits that block this commit of `buffer`; 0 when it can bypass pixels.
+    fn lazy_commit_gate(&self, index: usize, buffer: &Buffer) -> u32 {
         let surface = &self.surfaces[index];
         let Some(gpu) = &self.gpu else {
-            return false;
+            return gate::NO_GPU;
         };
+        let checks = [
+            (
+                (buffer.w, buffer.h) != (surface.image_w, surface.image_h),
+                gate::SIZE,
+            ),
+            (buffer.alpha != surface.alpha, gate::ALPHA),
+            (buffer.ten_bit, gate::BUFFER_TEN_BIT),
+        ];
 
-        (buffer.w, buffer.h) == (surface.image_w, surface.image_h)
-            && buffer.alpha == surface.alpha
-            && !buffer.ten_bit
-            && self.texture_only_ok(surface, gpu)
+        checks
+            .iter()
+            .fold(self.texture_gate(surface, gpu), |mask, (blocked, bit)| {
+                mask | if *blocked { *bit } else { 0 }
+            })
     }
 
     /// Whether the surface's texture can be its only copy: no reader of its pixels is
     /// active and the texture shows everything committed so far.
     fn texture_only_ok(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> bool {
-        let shown = surface.rect.is_some() || surface.visual.is_some();
+        self.texture_gate(surface, gpu) == 0
+    }
 
-        surface.mapped
-            && shown
-            && !surface.ten_bit
-            && !surface.pixels_lost
-            && !surface.captured
-            && !surface.scaling.resample
-            && surface.solid_pixel.is_none()
-            && surface.color.is_none()
-            && surface.hdr.is_none()
-            && surface.held.is_none()
-            && surface.dma.current.is_none()
-            && surface.native_scaled_image().is_none()
-            && !self.effects_enabled
-            && self.banner.is_none()
-            && !self.capture.blocks_direct()
-            && gpu.takes_commits(surface)
+    /// `gate` bits for every reason the texture cannot be the surface's only copy.
+    fn texture_gate(&self, surface: &Surface, gpu: &crate::gpu::Renderer) -> u32 {
+        let shown = surface.rect.is_some() || surface.visual.is_some();
+        // Firefox and GTK set the default sRGB description; it is what every
+        // surface without one has, so only another description blocks.
+        let color = *surface.current_color() != stilra_color::ColorDescription::default();
+        let checks = [
+            (!surface.mapped || !shown, gate::HIDDEN),
+            (surface.ten_bit, gate::TEN_BIT),
+            (surface.pixels_lost, gate::PIXELS_LOST),
+            (surface.captured, gate::CAPTURED),
+            (surface.scaling.resample, gate::RESAMPLE),
+            (surface.solid_pixel.is_some(), gate::SOLID),
+            (color, gate::COLOR),
+            (surface.hdr.is_some(), gate::HDR),
+            (surface.held.is_some(), gate::HELD),
+            (surface.dma.current.is_some(), gate::DMABUF),
+            (surface.native_scaled_image().is_some(), gate::NATIVE_SCALED),
+            (self.effects_enabled, gate::EFFECTS),
+            (self.banner.is_some(), gate::BANNER),
+            (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
+            (!gpu.takes_commits(surface), gate::TEXTURE),
+        ];
+
+        checks.iter().fold(0, |mask, (blocked, bit)| {
+            mask | if *blocked { *bit } else { 0 }
+        })
     }
 
     /// After a frame uploaded every surface's damage, frees the CPU pixels of textured
@@ -82,13 +142,26 @@ impl State {
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
         let _copy = surface.commit_copy_span(bounds, 0);
 
-        for damage in surface.damage.iter() {
-            let damage = damage.clip(bounds);
+        let mut damages: Vec<Rect> = surface
+            .damage
+            .iter()
+            .map(|damage| damage.clip(bounds))
+            .filter(|damage| damage.w != 0 && damage.h != 0)
+            .collect();
 
-            if damage.w == 0 || damage.h == 0 {
-                continue;
-            }
+        // Past the limit, one copy of the bounding area from this buffer replaces
+        // every waiting commit: the buffer holds the newest pixels everywhere, and
+        // sliding damage cannot grow the list without bound (SYS-03).
+        let (waiting, extent) = gpu.commit_extent(surface.id);
 
+        if waiting + damages.len() > COMMIT_LIMIT
+            && let Some(merged) = damages.iter().copied().chain(extent).reduce(Rect::union)
+        {
+            gpu.discard_commits(surface.id);
+            damages = vec![merged.clip(bounds)];
+        }
+
+        for damage in damages {
             let Ok(rows) = gpu.commit_rows(surface.id, damage) else {
                 return false;
             };

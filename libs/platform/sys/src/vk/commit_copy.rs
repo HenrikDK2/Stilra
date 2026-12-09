@@ -20,10 +20,24 @@ const BYTES_PER_PIXEL: usize = 4;
 const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 const BUFFER_USAGE_TRANSFER_DST: u32 = 0x2;
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
-/// Staging sizes round up so buffers serve damage of slightly different sizes.
+/// Smallest staging buffer; sizes round up to a power of two up to `LARGE`.
 const GRANULE: usize = 64 * 1024;
-/// Idle buffers kept for the next commit; the rest are freed.
-const FREE_BUFFERS: usize = 1;
+/// Above this, sizes round up to a multiple of it instead of a power of two.
+const LARGE: usize = 1 << 20;
+/// Idle buffers kept for the next commits: at most this many, holding at most
+/// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
+const FREE_BUFFERS: usize = 8;
+const FREE_BYTES: usize = 16 << 20;
+
+/// Capacity of the buffer that serves `size` bytes, so buffers serve damage of
+/// slightly different sizes.
+fn bucket(size: usize) -> usize {
+    if size > LARGE {
+        size.next_multiple_of(LARGE)
+    } else {
+        size.next_power_of_two().max(GRANULE)
+    }
+}
 
 struct Pending {
     area: Area,
@@ -40,11 +54,34 @@ pub(super) struct CommitCopies {
 }
 
 impl CommitCopies {
+    /// Keeps `staging` for reuse; the oldest idle buffers go first over budget.
     fn recycle(&mut self, staging: Staging) {
         self.free.push(staging);
-        self.free
-            .sort_by_key(|staging| std::cmp::Reverse(staging.len()));
-        self.free.truncate(FREE_BUFFERS);
+
+        let mut bytes: usize = self.free.iter().map(Staging::len).sum();
+        let mut excess = self.free.len().saturating_sub(FREE_BUFFERS);
+
+        while excess > 0 || bytes > FREE_BYTES {
+            let Some(oldest) = (!self.free.is_empty()).then(|| self.free.remove(0)) else {
+                break;
+            };
+
+            bytes -= oldest.len();
+            excess = excess.saturating_sub(1);
+        }
+    }
+
+    /// Idle buffer that fits `size` with the least waste.
+    fn take_free(&mut self, size: usize) -> Option<Staging> {
+        let index = self
+            .free
+            .iter()
+            .enumerate()
+            .filter(|(_, staging)| staging.len() >= size)
+            .min_by_key(|(_, staging)| staging.len())
+            .map(|(index, _)| index)?;
+
+        Some(self.free.remove(index))
     }
 
     /// Drops the commits of textures `keep` rejects.
@@ -113,6 +150,26 @@ impl Canvas {
         self.commits.pending.get(&id).is_some_and(|v| !v.is_empty())
     }
 
+    /// Commits of texture `id` waiting for the next frame, and the area they cover.
+    /// Callers merge many into one before reserving more (SYS-03).
+    pub fn commit_extent(&self, id: u32) -> (usize, Option<Area>) {
+        let list = self.commits.pending.get(&id).map_or(&[][..], Vec::as_slice);
+        let extent = list.iter().map(|pending| pending.area).reduce(|a, b| {
+            let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+            let right = (a.x + a.width as i32).max(b.x + b.width as i32);
+            let bottom = (a.y + a.height as i32).max(b.y + b.height as i32);
+
+            Area {
+                x,
+                y,
+                width: (right - x) as u32,
+                height: (bottom - y) as u32,
+            }
+        });
+
+        (list.len(), extent)
+    }
+
     /// Reserves packed BGRA rows for `rect` of texture `id`; the next frame uploads
     /// them in order. Earlier copies that `rect` overwrites are dropped.
     pub fn commit_reserve(&mut self, id: u32, rect: Area) -> Result<&mut [u8]> {
@@ -127,14 +184,10 @@ impl Canvas {
             commits.recycle(old.staging);
         }
 
-        let fit = commits
-            .free
-            .iter()
-            .position(|staging| staging.len() >= size);
-        let staging = match fit {
-            Some(index) => commits.free.remove(index),
+        let staging = match commits.take_free(size) {
+            Some(staging) => staging,
             None => {
-                let capacity = size.next_multiple_of(GRANULE);
+                let capacity = bucket(size);
                 let graphics = self.target.graphics.clone();
                 let staging = Staging::new(graphics, capacity, BUFFER_USAGE_TRANSFER_SRC)?;
 

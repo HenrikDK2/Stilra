@@ -106,7 +106,7 @@ requests!(wl_surface::WlSurface, (), |s, obj, req, _ud, init| {
 
             let damage = Rect::new(x, y, width, height);
 
-            if surf.scaling.pending.destination.is_some() {
+            if surf.scaling.pending.defers_damage() {
                 let damage = damage.clip(Rect::new(0, 0, i32::MAX, i32::MAX));
                 surf.scaling.viewport_damage = Some(
                     surf.scaling

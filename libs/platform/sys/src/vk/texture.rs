@@ -45,7 +45,7 @@ const VK_COMPONENT_SWIZZLE_IDENTITY: u32 = 0;
 const VK_COMPONENT_SWIZZLE_ONE: u32 = 2;
 
 /// Largest surface texture edge accepted, in pixels.
-const MAX_TEXTURE_EDGE: u32 = 8192;
+pub const MAX_TEXTURE_EDGE: u32 = 8192;
 
 /// Sampled BGRA8 copy of one client surface, bound to its own descriptor set.
 ///

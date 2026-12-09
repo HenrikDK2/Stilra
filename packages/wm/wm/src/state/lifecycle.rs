@@ -91,6 +91,7 @@ impl State {
             mapped: false,
             commit_generation: 0,
             profile_received_ns: 0,
+            profile_lazy_gate: 0,
             traced_map: false,
             rect: None,
             visual: None,

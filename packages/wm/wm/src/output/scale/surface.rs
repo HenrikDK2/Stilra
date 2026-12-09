@@ -25,6 +25,32 @@ impl Transform {
     pub fn swaps_axes(self) -> bool {
         self.0 % 2 == 1
     }
+
+    /// Buffer pixels behind `rect` of the oriented image of size `oriented`.
+    /// Matches the pixel mapping the resampler reads through.
+    pub fn to_buffer(self, rect: Rect, oriented: (i32, i32)) -> Rect {
+        let (right, bottom) = (oriented.0 - 1, oriented.1 - 1);
+        let map = |x: i32, y: i32| match self.0 {
+            1 => (bottom - y, x),
+            2 => (right - x, bottom - y),
+            3 => (y, right - x),
+            4 => (right - x, y),
+            5 => (bottom - y, right - x),
+            6 => (x, bottom - y),
+            7 => (y, x),
+            _ => (x, y),
+        };
+        let first = map(rect.x, rect.y);
+        let last = map(rect.x + rect.w - 1, rect.y + rect.h - 1);
+        let (left, top) = (first.0.min(last.0), first.1.min(last.1));
+
+        Rect::new(
+            left,
+            top,
+            first.0.max(last.0) - left + 1,
+            first.1.max(last.1) - top + 1,
+        )
+    }
 }
 
 /// Double-buffered surface geometry requests, applied on commit.
@@ -68,9 +94,77 @@ pub(crate) const MAX_DESTINATION: i32 = 1 << 14;
 /// Largest physical side a placed surface may cover.
 const MAX_PHYSICAL: i32 = 1 << 15;
 
+/// Absorbs f64 rounding of damage edges that fall exactly on a buffer pixel boundary.
+const EPSILON: f64 = 1e-6;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn covers(outer: Rect, x: i32, y: i32) -> bool {
+        x >= outer.x && x < outer.x + outer.w && y >= outer.y && y < outer.y + outer.h
+    }
+
+    #[test]
+    fn fractional_destination_damage_never_misses_a_touched_pixel() {
+        // 7x5 buffer shown at 4x3 logical: edges fall inside buffer pixels.
+        let geometry = Geometry {
+            destination: Some((4, 3)),
+            ..Geometry::default()
+        };
+
+        for (x, y, w, h) in [(0, 0, 1, 1), (1, 1, 2, 1), (3, 2, 1, 1), (0, 0, 4, 3)] {
+            let mapped = geometry
+                .viewport_damage(Rect::new(x, y, w, h), (7, 5))
+                .unwrap();
+
+            for bx in 0..7 {
+                for by in 0..5 {
+                    // Buffer pixel (bx, by) spans these logical ranges.
+                    let touches = bx * 4 < (x + w) * 7
+                        && (bx + 1) * 4 > x * 7
+                        && by * 3 < (y + h) * 5
+                        && (by + 1) * 3 > y * 5;
+
+                    assert!(!touches || covers(mapped, bx, by), "({bx},{by}) missed");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rotated_and_cropped_damage_covers_the_pixels_it_shows() {
+        // 6x4 buffer (4x6 once a 90/270 transform turns it) cropped at 1,1 size 2x3.
+        for transform in 0..8 {
+            let geometry = Geometry {
+                transform: Transform(transform),
+                source: Some([1., 1., 2., 3.]),
+                ..Geometry::default()
+            };
+            let swapped = Transform(transform).swaps_axes();
+            let (oriented_w, oriented_h) = if swapped { (4, 6) } else { (6, 4) };
+            let (right, bottom) = (oriented_w - 1, oriented_h - 1);
+            let mapped = geometry
+                .viewport_damage(Rect::new(0, 1, 2, 1), (6, 4))
+                .unwrap();
+
+            // Oriented pixels (1..3, 2) are the damage; check where they sit.
+            for x in 1..3 {
+                let (bx, by) = match transform {
+                    1 => (bottom - 2, x),
+                    2 => (right - x, bottom - 2),
+                    3 => (2, right - x),
+                    4 => (right - x, 2),
+                    5 => (bottom - 2, right - x),
+                    6 => (x, bottom - 2),
+                    7 => (2, x),
+                    _ => (x, 2),
+                };
+
+                assert!(covers(mapped, bx, by), "transform {transform}: ({bx},{by})");
+            }
+        }
+    }
 
     #[test]
     fn huge_destination_is_rejected() {
@@ -143,12 +237,44 @@ impl Placement {
 }
 
 impl Geometry {
-    /// Maps damage through a destination-only viewport. Outward rounding
-    /// includes every buffer pixel touched by fractional destination edges.
-    pub fn viewport_damage(&self, damage: Rect, buffer: (i32, i32)) -> Option<Rect> {
-        let (width, height) = self.destination?;
+    /// Whether surface damage must wait for the commit's buffer to become buffer
+    /// pixels: a viewport or transform is involved.
+    pub fn defers_damage(&self) -> bool {
+        self.source.is_some() || self.destination.is_some() || !self.transform.is_normal()
+    }
 
-        if self.source.is_some() || !self.transform.is_normal() || buffer.0 <= 0 || buffer.1 <= 0 {
+    /// Maps surface-coordinate damage to the buffer pixels it can change, through
+    /// buffer scale, viewport crop and scale, and buffer transform. Edges round
+    /// outward, so a fractional edge never leaves a changed pixel undamaged.
+    /// `None` when the geometry does not fit `buffer`.
+    pub fn viewport_damage(&self, damage: Rect, buffer: (i32, i32)) -> Option<Rect> {
+        let factor = self.buffer_scale.max(1);
+
+        if buffer.0 <= 0 || buffer.1 <= 0 || buffer.0 % factor != 0 || buffer.1 % factor != 0 {
+            return None;
+        }
+
+        let (oriented_w, oriented_h) = if self.transform.swaps_axes() {
+            (buffer.1, buffer.0)
+        } else {
+            buffer
+        };
+        let whole = [
+            0.,
+            0.,
+            f64::from(oriented_w / factor),
+            f64::from(oriented_h / factor),
+        ];
+        let [source_x, source_y, source_w, source_h] = self.source.unwrap_or(whole);
+        let (width, height) = match self.destination {
+            Some(size) => size,
+            None if source_w.fract() == 0. && source_h.fract() == 0. => {
+                (source_w as i32, source_h as i32)
+            }
+            None => return None,
+        };
+
+        if width <= 0 || height <= 0 || source_w <= 0. || source_h <= 0. {
             return None;
         }
 
@@ -158,28 +284,52 @@ impl Geometry {
             return Some(damage);
         }
 
-        let edge = |value, pixels, logical, ceil| {
-            let numerator = i64::from(value) * i64::from(pixels);
-            let divisor = i64::from(logical);
-            let bias = if ceil { divisor - 1 } else { 0 };
-            ((numerator + bias) / divisor) as i32
+        // Pixels of the oriented buffer.
+        let edge = |value: i32, start: f64, length: f64, logical: i32, limit: i32, up: bool| {
+            let at = (start + f64::from(value) * length / f64::from(logical)) * f64::from(factor);
+            let nearest = at.round();
+            let pixel = if (at - nearest).abs() < EPSILON {
+                nearest
+            } else if up {
+                at.ceil()
+            } else {
+                at.floor()
+            };
+
+            (pixel as i32).clamp(0, limit)
         };
+        let left = edge(damage.x, source_x, source_w, width, oriented_w, false);
+        let top = edge(damage.y, source_y, source_h, height, oriented_h, false);
+        let right = edge(
+            damage.x + damage.w,
+            source_x,
+            source_w,
+            width,
+            oriented_w,
+            true,
+        );
+        let bottom = edge(
+            damage.y + damage.h,
+            source_y,
+            source_h,
+            height,
+            oriented_h,
+            true,
+        );
 
-        let left = edge(damage.x, buffer.0, width, false);
-        let top = edge(damage.y, buffer.1, height, false);
-        let right = edge(damage.x + damage.w, buffer.0, width, true);
-        let bottom = edge(damage.y + damage.h, buffer.1, height, true);
-
-        Some(Rect::new(left, top, right - left, bottom - top))
-    }
-
-    /// Surface-coordinate damage in buffer pixels. Exact for plain buffer
-    /// scales; viewports and transforms damage the whole buffer.
-    pub fn surface_damage_to_buffer(&self, damage: Rect) -> Rect {
-        if self.source.is_some() || self.destination.is_some() || !self.transform.is_normal() {
-            return WHOLE_BUFFER;
+        if right <= left || bottom <= top {
+            return Some(Rect::new(0, 0, 0, 0));
         }
 
+        Some(self.transform.to_buffer(
+            Rect::new(left, top, right - left, bottom - top),
+            (oriented_w, oriented_h),
+        ))
+    }
+
+    /// Surface-coordinate damage in buffer pixels for a plain buffer scale; see
+    /// `defers_damage` for the other geometries.
+    pub fn surface_damage_to_buffer(&self, damage: Rect) -> Rect {
         let factor = self.buffer_scale.max(1);
         let grow = |value: i32| value.saturating_mul(factor);
 
