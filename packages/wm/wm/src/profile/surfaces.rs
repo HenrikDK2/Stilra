@@ -282,3 +282,41 @@ pub(crate) fn upload(surface: u32, full: bool) -> Option<stilra_trace::profile::
     };
     stilra_trace::profile::span!(path, [surface.into(), 0, 0, 0])
 }
+
+impl crate::state::State {
+    /// Sets the window drag; its `window-grab` span (arg0 window, arg1 0 move/1 resize,
+    /// arg2 surface) stays open until `take_drag`.
+    pub(crate) fn set_drag(&mut self, drag: crate::drag::Drag) {
+        let id = u64::from(drag.id);
+        self.profile_capture.grab =
+            stilra_trace::profile::span!("window-grab", [id, u64::from(drag.resize), id, 0]);
+        self.drag = Some(drag);
+    }
+
+    /// Ends the window drag and its `window-grab` span.
+    pub(crate) fn take_drag(&mut self) -> Option<crate::drag::Drag> {
+        self.profile_capture.grab = None;
+        self.drag.take()
+    }
+
+    /// `focus-change` instant: arg0 previous surface, arg1 new surface, arg2 cause
+    /// (0 keyboard held, 1 pointer button held, 2 other). Ids are 0 for no surface.
+    pub(crate) fn profile_focus_change(&self, next: Option<u32>) {
+        stilra_trace::profile::instant!("focus-change", {
+            let previous = self
+                .focused
+                .as_ref()
+                .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj))
+                .map_or(0, |s| u64::from(s.id));
+            let cause = if self.pressed_button.is_some() {
+                1
+            } else if self.pressed.iter().any(|down| *down) {
+                0
+            } else {
+                2
+            };
+
+            [previous, u64::from(next.unwrap_or(0)), cause, 0]
+        });
+    }
+}

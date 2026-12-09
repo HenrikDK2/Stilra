@@ -130,6 +130,7 @@ impl State {
             return;
         }
 
+        self.profile_focus_change(id);
         self.foreign.changed();
         self.panel.dirty = true;
         self.xfocus.change(target.and_then(|s| s.xwindow));

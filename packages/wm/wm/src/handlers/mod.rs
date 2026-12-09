@@ -160,6 +160,7 @@ pub fn register(d: &DisplayHandle, headless: bool, fake_kms: bool) -> std::io::R
 }
 
 pub use surface::shm::Buffer;
+pub(crate) use surface::shm::DIFF_MIN_ROWS;
 pub(crate) use surface::shm::ShmRetirement;
 
 pub use surface::subcompositor::Subsurface;

@@ -67,6 +67,8 @@ pub(crate) struct Capture {
     misses: [Option<u64>; 2],
     pub(super) revision: u64,
     cursor_plane: CursorPlane,
+    /// `window-grab` span covering the active window drag.
+    pub(super) grab: Option<stilra_trace::profile::Span>,
 }
 
 impl Capture {

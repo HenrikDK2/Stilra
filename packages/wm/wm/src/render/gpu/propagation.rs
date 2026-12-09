@@ -69,10 +69,29 @@ impl Propagation {
         while let Some(&(source, area)) = changes.get(next) {
             next += 1;
 
+            // Part of the change not yet hidden by an opaque surface between the source
+            // and the filtered surface: backdrops show that surface, not what lies below.
+            let mut open = vec![area];
+
             for above in scene.ordered().skip_while(|s| s.id != source).skip(1) {
                 let Some(tile) = above.rect.filter(|_| filtered(enabled, above)) else {
+                    if let Some(cover) =
+                        crate::render::visibility::occluder(state, above, area, enabled)
+                    {
+                        open = open
+                            .iter()
+                            .flat_map(|piece| piece.subtract(cover))
+                            .collect();
+                    }
+
+                    if open.is_empty() {
+                        break;
+                    }
+
                     continue;
                 };
+
+                let area = open.iter().copied().reduce(Rect::union).unwrap_or(area);
 
                 // Samples clamp into the blur region: changes beside it never reach it.
                 let sampled = above.blur_bounds().map_or(area, |region| area.clip(region));

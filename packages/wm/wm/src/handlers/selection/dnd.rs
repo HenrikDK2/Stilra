@@ -216,7 +216,7 @@ impl State {
         let Some(attached) = attached else { return };
         let Some(surface) = attached.surface(self).filter(|surface| surface.mapped) else {
             if drag.moving.take().is_some() {
-                self.drag = None;
+                self.take_drag();
             }
 
             return;
@@ -263,7 +263,7 @@ impl State {
         }
 
         if let Some(id) = drag.moving {
-            self.drag = None;
+            self.take_drag();
 
             if drop {
                 self.drop_on_output(id);

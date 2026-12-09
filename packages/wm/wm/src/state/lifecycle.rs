@@ -121,6 +121,7 @@ impl State {
             pixels: PixelStorage::default(),
             lazy: false,
             pixels_lost: false,
+            diff_score: 0,
             ten_bit: false,
             hdr: None,
             solid_rows: vec![],

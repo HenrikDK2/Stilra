@@ -1,3 +1,4 @@
+use super::lazy::DIFF_OFF;
 use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
@@ -107,7 +108,7 @@ impl State {
             surface.pixels = PixelStorage::new(image_bytes);
         }
 
-        if buffer.alpha {
+        if buffer.alpha || !new_image {
             let scratch_bytes = width as usize * height.min(16) as usize * 4;
 
             if self.row_scratch.len() < scratch_bytes {
@@ -147,12 +148,46 @@ impl State {
         let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
         let _copy = surface.commit_copy_span(bounds, 0);
 
+        // Damage rects that diffed to fewer changed rows replace the client's claim.
+        let mut narrowed: Option<Vec<Rect>> = None;
+        let mut diffed = false;
+        let mut diffed_area = 0_i64;
+
         for damage in surface.damage.iter() {
             let damage = damage.clip(bounds);
 
             if damage.w == 0 || damage.h == 0 {
                 continue;
             }
+
+            let (y, rows) = (damage.y as usize, damage.h as usize);
+            let diff = direct.is_none()
+                && !new_image
+                && surface.diff_score > DIFF_OFF
+                && damage.h >= crate::handlers::DIFF_MIN_ROWS
+                && surface.pixels.len() == bounds.w as usize * bounds.h as usize * 4
+                && self.row_scratch.len() >= damage.w as usize * 4
+                && (!buffer.alpha || surface.solid_rows[y..y + rows].iter().all(Option::is_none));
+
+            if diff {
+                diffed = true;
+                diffed_area += i64::from(damage.w) * i64::from(damage.h);
+                let Some(bands) = buffer.copy_changed(
+                    damage,
+                    bounds.w as usize,
+                    &mut surface.pixels,
+                    &mut surface.solid_rows,
+                    &mut self.row_scratch,
+                ) else {
+                    surface.obj.post_error(0u32, "unreadable shm buffer");
+                    return false;
+                };
+
+                narrowed.get_or_insert_with(Vec::new).extend(bands);
+                continue;
+            }
+
+            narrowed.get_or_insert_with(Vec::new).push(damage);
 
             let readable = if let Some(image) = direct {
                 buffer.import(image, damage, &mut self.frame, self.w, &mut surface.pixels)
@@ -175,6 +210,27 @@ impl State {
                 surface.obj.post_error(0u32, "unreadable shm buffer");
                 return false;
             }
+        }
+
+        if diffed && let Some(rects) = narrowed {
+            let area = |r: &Rect| i64::from(r.w) * i64::from(r.h);
+            let kept: i64 = rects.iter().map(area).sum();
+            surface.damage.clear();
+
+            for rect in rects {
+                surface.damage.add(rect);
+            }
+
+            // At least half the diffed pixels unchanged pays for the pass; an unproven
+            // surface that fails it stays off, a proven one decays.
+            let score = surface.diff_score;
+            surface.diff_score = if kept * 2 <= diffed_area {
+                (score + 1).min(4)
+            } else if score > 1 {
+                score - 1
+            } else {
+                DIFF_OFF
+            };
         }
 
         true

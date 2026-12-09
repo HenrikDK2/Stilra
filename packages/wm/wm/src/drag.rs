@@ -11,7 +11,7 @@ pub struct Drag {
     pub id: u32,
     button: u32,
     consumed: bool,
-    resize: bool,
+    pub(crate) resize: bool,
     pub geometry: Grab,
     pub edge: crate::xwayland::interactive::FixedAxis,
     placement: tile::Placement,
@@ -31,7 +31,7 @@ impl State {
 
     pub(crate) fn cancel_window_drag(&mut self, id: u32) {
         if self.drag.is_some_and(|drag| drag.id == id) {
-            let drag = self.drag.take().expect("active window drag");
+            let drag = self.take_drag().expect("active window drag");
             self.show_tile_preview(None);
 
             if drag.consumed {
@@ -157,16 +157,16 @@ impl State {
 
         self.dirty.add(old);
         self.arrange();
-        let rect = self.model.rect(id).unwrap();
-        let geometry = Grab::new((x, y), old, rect);
-        self.drag = Some(Drag {
+        let geometry = Grab::new((x, y), old, self.model.rect(id).unwrap());
+        let placement = tile::Placement::new(self.tile_key_held());
+        self.set_drag(Drag {
             id,
             button,
             consumed,
             resize,
             edge: Default::default(),
             geometry,
-            placement: tile::Placement::new(self.tile_key_held()),
+            placement,
         });
 
         if consumed {
@@ -228,7 +228,7 @@ impl State {
 
             if self.drag.is_some_and(|d| d.button == button) {
                 self.refresh_tile_preview();
-                let d = self.drag.take().unwrap();
+                let d = self.take_drag().unwrap();
                 self.show_tile_preview(None);
 
                 if !d.resize && !self.finish_tile_drop(d) {

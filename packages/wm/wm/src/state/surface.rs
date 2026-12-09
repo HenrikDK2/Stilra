@@ -135,6 +135,9 @@ pub struct Surface {
     pub(crate) lazy: bool,
     /// The texture was lost with its device: the next commit copies the whole image.
     pub(crate) pixels_lost: bool,
+    /// Row-diff payoff of large client damage: above 0 keeps the pixels so the diff runs,
+    /// at `DIFF_OFF` or below the diff is skipped for good (content changes everywhere).
+    pub(crate) diff_score: i8,
     pub ten_bit: bool,
     pub hdr: Option<Box<crate::render::hdr_surface::Image>>,
     pub(crate) solid_pixel: Option<[u8; 4]>,

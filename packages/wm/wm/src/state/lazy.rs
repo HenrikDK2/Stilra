@@ -7,6 +7,9 @@ use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use wayland_server::Resource;
 
+/// `Surface::diff_score` at or below which the row diff stays off for the surface.
+pub(crate) const DIFF_OFF: i8 = -3;
+
 /// Commits of one surface that may wait in staging before they merge into one copy.
 const COMMIT_LIMIT: usize = 32;
 
@@ -31,6 +34,7 @@ pub(crate) mod gate {
     pub const BANNER: u32 = 1 << 16;
     pub const CAPTURE_BLOCKS: u32 = 1 << 17;
     pub const TEXTURE: u32 = 1 << 18;
+    pub const DIFF: u32 = 1 << 19;
 }
 
 impl State {
@@ -94,7 +98,9 @@ impl State {
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
             (surface.native_scaled_image().is_some(), gate::NATIVE_SCALED),
-            (self.effects_enabled, gate::EFFECTS),
+            // Background layers (wallpaper) keep their pixels until the WB wallpaper fix merges.
+            (self.effects_enabled && surface.stack < 0, gate::EFFECTS),
+            (surface.diff_score > 0, gate::DIFF),
             (self.banner.is_some(), gate::BANNER),
             (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
             (!gpu.takes_commits(surface), gate::TEXTURE),
@@ -149,6 +155,18 @@ impl State {
             .map(|damage| damage.clip(bounds))
             .filter(|damage| damage.w != 0 && damage.h != 0)
             .collect();
+
+        // Mostly-damaged commits may be mostly unchanged: keep pixels so the next one diffs.
+        let covered_px: i64 = damages
+            .iter()
+            .map(|d| i64::from(d.w) * i64::from(d.h))
+            .sum();
+
+        if surface.diff_score > DIFF_OFF
+            && covered_px * 2 >= i64::from(bounds.w) * i64::from(bounds.h)
+        {
+            surface.diff_score = 1;
+        }
 
         // Past the limit, one copy of the bounding area from this buffer replaces
         // every waiting commit: the buffer holds the newest pixels everywhere, and

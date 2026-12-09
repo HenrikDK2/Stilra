@@ -126,6 +126,78 @@ impl Buffer {
     }
 }
 
+/// Damage rects at least this tall are diffed against the retained pixels.
+pub(crate) const DIFF_MIN_ROWS: i32 = 32;
+/// Unchanged rows between changed ones that still merge into one damage band.
+const DIFF_GAP: usize = 4;
+
+impl Buffer {
+    /// Copies the rows of `rect` that differ from `pixels` and returns the changed row
+    /// bands. Clients often damage a whole surface for a few changed rows; the bands
+    /// carry the damage that actually changed. `pixels` must hold the previous image in
+    /// full (`!new_image`, no solid rows in range). None when unreadable.
+    pub(crate) fn copy_changed(
+        &self,
+        rect: Rect,
+        image_width: usize,
+        pixels: &mut [u8],
+        solid_rows: &mut [Option<[u8; 4]>],
+        scratch: &mut [u8],
+    ) -> Option<Vec<Rect>> {
+        let mut bands = Vec::new();
+        let (x, y) = (rect.x as usize * 4, rect.y as usize);
+        let width = rect.w as usize * 4;
+        let stride = image_width * 4;
+        let batch = (scratch.len() / width).min(16);
+        let rows = rect.h as usize;
+        let mut open: Option<(usize, usize)> = None;
+
+        for first in (0..rows).step_by(batch.max(1)) {
+            let count = batch.min(rows - first);
+            let block = &mut scratch[..count * width];
+            let source = self.offset + (y + first) * self.stride + x;
+
+            if !self
+                .map
+                .copy_rows(source, self.stride, block, width, width, count)
+            {
+                return None;
+            }
+
+            for (i, row) in block.chunks_exact(width).enumerate() {
+                let index = y + first + i;
+                let dest = &mut pixels[index * stride + x..index * stride + x + width];
+
+                if dest == row {
+                    continue;
+                }
+
+                dest.copy_from_slice(row);
+
+                if self.alpha && width == stride {
+                    solid_rows[index] = solid_color(row);
+                }
+
+                open = match open {
+                    Some((start, end)) if index <= end + DIFF_GAP => Some((start, index)),
+                    Some((start, end)) => {
+                        bands.push(band(rect, start, end));
+                        Some((index, index))
+                    }
+                    None => Some((index, index)),
+                };
+            }
+        }
+
+        bands.extend(open.map(|(start, end)| band(rect, start, end)));
+        Some(bands)
+    }
+}
+
+fn band(rect: Rect, start: usize, end: usize) -> Rect {
+    Rect::new(rect.x, start as i32, rect.w, (end - start + 1) as i32)
+}
+
 impl Buffer {
     pub(crate) fn image_span(&self, image: Rect) -> usize {
         (image.h as usize - 1) * self.stride + image.w as usize * 4
