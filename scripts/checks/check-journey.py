@@ -67,6 +67,19 @@ def surfaces():
         yield "config/" + block
 
 
+def spread(desktop, name):
+    """Case names of a `**NAME` registry that desktop.py imports from a sibling module."""
+    for item in desktop.body:
+        if isinstance(item, ast.ImportFrom) and name in {alias.name for alias in item.names}:
+            source = ast.parse(Path(f"scripts/journey/{item.module}.py").read_text())
+
+            for entry in source.body:
+                if isinstance(entry, ast.Assign) and entry.targets[0].id == name:
+                    return [key.value for key in entry.value.keys]
+
+    raise ValueError(f"{name}: registry not found")
+
+
 def steps(include_guest=True):
     module = ast.parse(Path("scripts/journey/desktop.py").read_text())
     functions = {item.name for item in module.body if isinstance(item, ast.FunctionDef)}
@@ -75,6 +88,10 @@ def steps(include_guest=True):
         if isinstance(item, ast.Assign) and isinstance(item.targets[0], ast.Name):
             if item.targets[0].id == "CASES":
                 for key, handler in zip(item.value.keys, item.value.values, strict=True):
+                    if key is None:
+                        yield from spread(module, handler.id)
+                        continue
+
                     if handler.id not in functions:
                         raise ValueError(f"{key.value}: missing handler {handler.id}")
 
