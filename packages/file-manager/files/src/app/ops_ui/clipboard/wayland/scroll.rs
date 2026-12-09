@@ -1,0 +1,43 @@
+use super::*;
+
+const EDGE: i32 = 24;
+
+impl App {
+    /// Rows the list scrolls by while a drag rests near its top or bottom edge.
+    pub(super) fn edge_scroll(&self, at: (i32, i32)) -> i32 {
+        let list = self.layout.list.area();
+
+        if !list.contains(at.0, at.1) || self.navigation.pending.is_some() {
+            return 0;
+        }
+
+        let max = self
+            .layout
+            .list
+            .max_scroll(self.list.entries.visible().len());
+
+        let step = if at.1 < list.y + EDGE {
+            -12
+        } else if at.1 >= list.bottom() - EDGE {
+            12
+        } else {
+            0
+        };
+
+        (self.list.scroll + step).clamp(0, max) - self.list.scroll
+    }
+
+    /// A folder dragged out of this window over a Bookmarks edge: dropping pins it.
+    pub(super) fn pin_target(&self, at: (i32, i32)) -> Option<target::Target> {
+        let folder = self
+            .wayland_clipboard
+            .as_ref()?
+            .drag
+            .as_ref()?
+            .folder
+            .clone()?;
+        let (index, line) = self.bookmark_pin_at(at)?;
+
+        Some(target::Target::pin(line, folder, index))
+    }
+}

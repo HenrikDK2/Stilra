@@ -7,13 +7,26 @@ use crate::app::navigation::Direction;
 
 const SPRING_NS: u64 = 1_000_000_000;
 const SCROLL_NS: u64 = 32_000_000;
-const EDGE: i32 = 24;
 
 pub(super) struct Target {
     pub area: Rect,
     pub folder: PathBuf,
     spring_due: Option<u64>,
     drive: bool,
+    /// Bookmarks insertion index: the drop pins `folder` instead of copying.
+    pub pin: Option<usize>,
+}
+
+impl Target {
+    pub(super) fn pin(area: Rect, folder: PathBuf, index: usize) -> Self {
+        Self {
+            area,
+            folder,
+            spring_due: None,
+            drive: false,
+            pin: Some(index),
+        }
+    }
 }
 
 struct Hit<'a> {
@@ -105,36 +118,7 @@ impl App {
         };
 
         let at = hover.at;
-        let hit = self
-            .drop_hit(at)
-            .filter(|_| events::has(&hover.offer, URI_LIST));
-        let target_changed =
-            hit.as_ref().map(|hit| hit.area) != hover.target.as_ref().map(|target| target.area);
-
-        let target = if target_changed {
-            hit.and_then(|hit| {
-                let folder = hit
-                    .child
-                    .map_or_else(|| hit.parent.to_owned(), |name| hit.parent.join(name));
-
-                if clipboard
-                    .drag
-                    .as_ref()
-                    .is_some_and(|drag| drag.paths.iter().any(|path| folder.starts_with(path)))
-                {
-                    return None;
-                }
-
-                Some(Target {
-                    area: hit.area,
-                    folder,
-                    spring_due: hit.spring.then(|| monotonic_ns() + scaled(SPRING_NS)),
-                    drive: hit.drive,
-                })
-            })
-        } else {
-            None
-        };
+        let (target_changed, target) = self.next_target(hover);
 
         let active = if target_changed {
             target.as_ref()
@@ -147,7 +131,7 @@ impl App {
         let preferred = active.map_or(DndAction::empty(), |target| {
             if ctrl && shift && origin.is_some() {
                 DndAction::Ask
-            } else if target.drive || ctrl {
+            } else if target.drive || target.pin.is_some() || ctrl {
                 DndAction::Copy
             } else if shift
                 || self
@@ -163,7 +147,9 @@ impl App {
         });
         let accepted = active.is_some();
 
-        let actions = if active.is_some_and(|target| !target.drive) && preferred != DndAction::Ask {
+        let actions = if active.is_some_and(|target| !target.drive && target.pin.is_none())
+            && preferred != DndAction::Ask
+        {
             ACTIONS
         } else {
             preferred
@@ -207,6 +193,52 @@ impl App {
         } else {
             hover.scroll_due = None;
         }
+    }
+
+    /// Whether the drop target under the pointer changed, and the new one.
+    fn next_target(&self, hover: &Hover) -> (bool, Option<Target>) {
+        let at = hover.at;
+        let pin = self.pin_target(at);
+        let hit = self
+            .drop_hit(at)
+            .filter(|_| pin.is_none() && events::has(&hover.offer, URI_LIST));
+        let area = pin
+            .as_ref()
+            .map(|pin| pin.area)
+            .or(hit.as_ref().map(|hit| hit.area));
+        let target_changed = area != hover.target.as_ref().map(|target| target.area);
+
+        let target = if target_changed && pin.is_some() {
+            pin
+        } else if target_changed {
+            hit.and_then(|hit| {
+                let folder = hit
+                    .child
+                    .map_or_else(|| hit.parent.to_owned(), |name| hit.parent.join(name));
+
+                if self
+                    .wayland_clipboard
+                    .as_ref()
+                    .and_then(|clipboard| clipboard.drag.as_ref())
+                    .as_ref()
+                    .is_some_and(|drag| drag.paths.iter().any(|path| folder.starts_with(path)))
+                {
+                    return None;
+                }
+
+                Some(Target {
+                    area: hit.area,
+                    folder,
+                    spring_due: hit.spring.then(|| monotonic_ns() + scaled(SPRING_NS)),
+                    drive: hit.drive,
+                    pin: None,
+                })
+            })
+        } else {
+            None
+        };
+
+        (target_changed, target)
     }
 
     pub(in crate::app) fn leave_drop(&mut self) {
@@ -270,29 +302,6 @@ impl App {
         let spring = events::action(&hover.offer).and_then(|_| hover.target.as_ref()?.spring_due);
 
         [spring, hover.scroll_due].into_iter().flatten().min()
-    }
-
-    fn edge_scroll(&self, at: (i32, i32)) -> i32 {
-        let list = self.layout.list.area();
-
-        if !list.contains(at.0, at.1) || self.navigation.pending.is_some() {
-            return 0;
-        }
-
-        let max = self
-            .layout
-            .list
-            .max_scroll(self.list.entries.visible().len());
-
-        let step = if at.1 < list.y + EDGE {
-            -12
-        } else if at.1 >= list.bottom() - EDGE {
-            12
-        } else {
-            0
-        };
-
-        (self.list.scroll + step).clamp(0, max) - self.list.scroll
     }
 }
 

@@ -1,4 +1,5 @@
 mod input;
+mod pin;
 mod store;
 
 use std::{collections::VecDeque, path::PathBuf};

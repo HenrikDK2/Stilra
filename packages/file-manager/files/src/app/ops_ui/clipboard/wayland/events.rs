@@ -242,6 +242,16 @@ impl App {
         if let Some(target) = hover.target {
             self.damage.add(target.area);
 
+            if let Some(index) = target.pin {
+                if action == Some(DndAction::Copy) {
+                    hover.offer.finish();
+                }
+
+                hover.offer.destroy();
+                self.pin_bookmark(target.folder, index);
+                return;
+            }
+
             let kind = match action {
                 Some(DndAction::Copy) => Some(Kind::Copy),
                 Some(DndAction::Move) => Some(Kind::Move),

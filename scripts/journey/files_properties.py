@@ -38,6 +38,11 @@ def properties_origin(frame):
     return None
 
 
+def height(line):
+    """The window height a files-properties-frame trace reports."""
+    return int(line.split(b"height=")[1].split()[0])
+
+
 def open_properties(desktop, *selection):
     started = time.monotonic_ns()
     desktop.key(*selection, "Alt+Return")
@@ -221,7 +226,7 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     desktop.step("apply the executable permission from Properties")
     feedback(185, 143)
     at(185, 143)
-    trace(b"files-properties-frame tab=Permissions")
+    tall = height(trace(b"files-properties-frame tab=Permissions"))
     desktop.step("select an owner inside the Permissions dropdown")
     owner = renamed.owner()
     permissions = capture("permissions", 1)
@@ -327,7 +332,8 @@ def inspect_properties(desktop, root, image, listed, trace, open_row):
     show("Home", "Down")
     usage(note.stat().st_size, 1, 0)
     desktop.key("Ctrl+Tab", "Ctrl+Tab")
-    trace(b"files-properties-frame tab=Details")
+    plain = height(trace(b"files-properties-frame tab=Details"))
+    assert plain == tall, f"Details resized the window from {tall} to {plain} px"
     frame = capture("details-plain", 2)
     left, top = properties_origin(frame)
     assert bytes.fromhex("212328") * 200 in frame.row(top + round(210 * 1.15))

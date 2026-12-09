@@ -267,9 +267,11 @@ impl App {
 
         let focused =
             self.seat.keyboard_focus() == Some(super::window::Role::Properties(dialog.id));
+        // Every tab keeps the window's height; Details grows it only when its rows need more.
         dialog.size.height = if dialog.state.tab == 2 {
             let error_height = if dialog.state.error.is_some() { 24 } else { 0 };
-            (205 + dialog.state.details_height() + error_height) as u32
+            let details = (205 + dialog.state.details_height() + error_height) as u32;
+            details.max(dialog.normal_height)
         } else {
             dialog.normal_height
         };
@@ -318,8 +320,8 @@ impl App {
 
         if result.is_some() {
             self.trace.emit(format_args!(
-                "files-properties-frame tab={}",
-                TABS[state.tab]
+                "files-properties-frame tab={} height={}",
+                TABS[state.tab], dialog.size.height
             ));
         }
 

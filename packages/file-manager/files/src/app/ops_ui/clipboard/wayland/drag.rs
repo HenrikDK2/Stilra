@@ -8,6 +8,8 @@ use super::*;
 pub(super) struct ActiveDrag {
     pub source: WlDataSource,
     pub paths: Vec<PathBuf>,
+    /// The one folder dragged, which a drop on a Bookmarks edge pins.
+    pub folder: Option<PathBuf>,
     pub device: Option<files_ops::lanes::Device>,
     pub icon: DragIcon,
     pub action: DndAction,
@@ -96,6 +98,7 @@ impl App {
             paths = vec![path];
         }
 
+        let folder = (kind.is_directory() && paths.len() == 1).then(|| paths[0].clone());
         let device = self.mounts.device(self.current());
 
         let icon = DragIcon::from_preview(&self.window.shell, preview, paths.len());
@@ -112,6 +115,7 @@ impl App {
         if let Some(previous) = clipboard.drag.replace(ActiveDrag {
             source,
             paths,
+            folder,
             device,
             icon,
             action: DndAction::empty(),
