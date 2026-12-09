@@ -44,7 +44,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
-- H4 core MERGED 12c615f (native gamut, sdr-gamut/hdr-metadata, sw cursor, status --verbose, hdr match); lead gates at 12c615f+76dfc78 ok: lint, tests wm/wm-core/color/display, journeys hdr-sdr-match hdr-switch dmabuf-rgba calibrate profile-gpu wallpaper(-default). H4 continues as claude/fix-h4b-hdr-parity (g toggle, tagged==untagged/HDR passthrough/cursor asserts, rgba expectation, MaxFALL, real verbose, night/brightness/ICC parity). Owner A/B: stilra hdr status --verbose, stilra hdr match.
+- H4b MERGED 565d601 (gamut ctl, MaxFALL recommit, verbose committed state, hdr-parity journey); gates running; archived. H4 core MERGED 12c615f (native gamut, sdr-gamut/hdr-metadata, sw cursor, status --verbose, hdr match); lead gates at 12c615f+76dfc78 ok: lint, tests wm/wm-core/color/display, journeys hdr-sdr-match hdr-switch dmabuf-rgba calibrate profile-gpu wallpaper(-default). H4 continues as claude/fix-h4b-hdr-parity (g toggle, tagged==untagged/HDR passthrough/cursor asserts, rgba expectation, MaxFALL, real verbose, night/brightness/ICC parity). Owner A/B: stilra hdr status --verbose, stilra hdr match.
 - WP5 MERGED 56a726d (adaptive row diff, textured-only under blur, blur occlusion, focus/grab events; firefox #74 = client-side). Archived. Lead gates running (w-gates.txt). Follow-up after owner reprofile: SHM ingest off main thread, blur p99 cause (needs GPU).
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (base 42bb837; outline after workspace switch). Fix 8327045: panel click + swipe used Cause::Other; Super+N fine at base. Finishing journeys/shots; owner asked which switch method.
 
@@ -56,7 +56,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - HC session_018eWcZ93uUfYw1JTsSLM5Tt → claude/fix-hc-hdr-cursor-gpu (base d965ba0; HDR cursor in GPU pass, themed CPU fallback).
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (OWNER 05:4x: wm idle 1% CPU / 381 MB vs kwin 0.1%/100 MB; target <80 MB, ~0.1%; measure + bench-idle + profiler/idle/allocator/Vulkan fixes; off HC/WP5F paths).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only vs CPU effect readers).
-- DONE awaiting lead review: PU 986999d (lead must run lint/panel journeys/shots), H4b 7a86864 (merge before HC), WT perf-wt-tooling.
+- DONE awaiting lead review: PU 986999d (lead must run lint/panel journeys/shots), WT perf-wt-tooling.
 - FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
 
 ## Recently merged (04:xx)
