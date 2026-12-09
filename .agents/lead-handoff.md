@@ -37,6 +37,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - TK final: 300K window no measured saving (N=1), T1 -13K ctx/call. worker/ab-* branches experiment-only (delete when convenient).
 - 23:27 handoff rewritten (LK merge failed only on handoff 12079 B budget lint)
 - LK MERGED 38fbd3b (wm: GPU device loss re-asks texture-only clients for their image); gate ok
+- AR MERGED f3e5a99 (Merge remote-tracking branch 'origin/main' into worker/ar-agent-rules); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
