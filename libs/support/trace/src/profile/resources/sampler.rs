@@ -2,7 +2,7 @@
 use super::{
     CLIENTS, COMPONENTS, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS, LIGHT_CPU_NS, RING, ROWS, RUNNING, Row,
     Source, TICKS,
-    procfs::{self, Stat, Tag},
+    procfs::{self, Stat, Tag, thread_cpu_ns},
 };
 
 use std::fs;
@@ -17,7 +17,10 @@ const SECOND: u64 = 1_000_000_000;
 const BUSY_FRACTION: f64 = 0.05;
 /// Quiet ticks before backing off to 1 Hz light ticks.
 const IDLE_TICKS: u32 = 8;
-const IDLE_HEAVY_EVERY: u64 = 10;
+/// Idle heavy cadence in 1 s ticks: smaps_rollup walks every VMA and DRM fdinfo walks every
+/// buffer object, both scale with the Vulkan driver's mappings, so run them rarely.
+const IDLE_HEAVY_EVERY: u64 = 30;
+const ROLLUP_EVERY: u64 = 5;
 
 struct Track {
     pid: u32,
@@ -36,21 +39,6 @@ struct Pids {
     clients: Vec<u32>,
 }
 
-fn thread_cpu_ns() -> u64 {
-    let mut buffer = [0; 128];
-    let text = procfs::read(
-        std::path::Path::new("/proc/thread-self/schedstat"),
-        &mut buffer,
-    );
-
-    text.split(|byte| *byte == b' ').next().map_or(0, |digits| {
-        std::str::from_utf8(digits)
-            .ok()
-            .and_then(|text| text.parse().ok())
-            .unwrap_or(0)
-    })
-}
-
 pub(super) fn run(hz: u64) {
     let mut tracks: Vec<Track> = Vec::with_capacity(64);
     let mut pids = Pids::default();
@@ -60,12 +48,15 @@ pub(super) fn run(hz: u64) {
     let mut tick = 0;
     // Heavy ticks (thread table, smaps_rollup, DRM fdinfo) cost far more than light ones.
     // Busy: heavy once a second at `hz`. Quiet for `IDLE_TICKS`: one light read a second and
-    // a heavy tick every 10 s, so an idle process is not kept awake by its own profiler.
+    // a heavy tick every 30 s, so an idle process is not kept awake by its own profiler.
     let (mut heavy_every, mut since_heavy, mut heavy_n, mut quiet) = (hz, hz, 0u64, 0u32);
+    // Busy until the first full window says otherwise.
+    let (mut window, mut used) = ((0u64, 0u64), f64::MAX);
+    // One schedstat read per tick: the previous tick's end is this tick's start (we sleep between).
+    let mut before = thread_cpu_ns();
 
     while RUNNING.load(Relaxed) {
         let now = monotonic_ns();
-        let before = thread_cpu_ns();
         let heavy = since_heavy >= heavy_every;
         since_heavy = if heavy { 1 } else { since_heavy + 1 };
         heavy_n += u64::from(heavy);
@@ -73,8 +64,15 @@ pub(super) fn run(hz: u64) {
         let after = thread_cpu_ns();
         let cost = after.saturating_sub(before);
         RING.lock().unwrap().stamp_newest(rows, cost);
-        // `spent` is in 1/100 s ticks of our own processes; busy above 5% of one core.
-        let used = spent as f64 / 100.0 / (period as f64 / SECOND as f64);
+        // `spent` is in 1/100 s ticks of our own processes; busy above 5% of one core. One CPU
+        // tick in a 100 ms period reads as 10%, so judge over windows of at least a second.
+        window = (window.0 + spent, window.1 + period);
+
+        if window.1 >= SECOND {
+            used = window.0 as f64 / 100.0 / (window.1 as f64 / SECOND as f64);
+            window = (0, 0);
+        }
+
         quiet = if used > BUSY_FRACTION { 0 } else { quiet + 1 };
         let idle = quiet >= IDLE_TICKS;
         period = if idle { SECOND } else { fast };
@@ -89,6 +87,7 @@ pub(super) fn run(hz: u64) {
 
         TICKS.fetch_add(1, Relaxed);
         CPU_NS.store(after, Relaxed);
+        before = after;
         tick += 1;
         next = (next + period).max(now);
         let left = next.saturating_sub(monotonic_ns());
@@ -312,7 +311,12 @@ fn heavy_fields(track: &mut Track, row: &mut Row, heavy_n: u64) {
     let mut buffer = [0; 2048];
     let mut storage = [0; 96];
 
-    if matches!(track.source, Source::Client) {
+    // smaps_rollup walks every VMA: ~2.2 ms for the vulkan wm (25 threads, driver mappings) vs
+    // 0.05-0.4 ms elsewhere, and 80% of a heavy tick. Take it every `ROLLUP_EVERY` heavy ticks and
+    // keep the last PSS split in between; RSS stays fresh from `statm`.
+    let rollup_due = heavy_n % ROLLUP_EVERY == 1 || row.pss == 0;
+
+    if matches!(track.source, Source::Client) || !rollup_due {
         // Clients: RSS from `statm` (cheap); the PSS breakdown stays with our own processes.
         let statm = procfs::read(
             procfs::path(&mut storage, format_args!("/proc/{}/statm", track.pid)),

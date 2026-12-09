@@ -90,7 +90,7 @@ def verify(desktop):
     own = wakeups["profiler"]["sampler"]
     cost = 100 * own["cpu_ns"] / own["elapsed_ns"]
     # Budget: the profiler adds < 0.05% CPU at idle (resource sampler; CPU drain is separate).
-    assert cost < 0.05 + 0.2, f"resource sampler used {cost:.3f}% of a core"
+    assert cost < 0.05, f"resource sampler used {cost:.3f}% of a core"
     metrics.record(
         resource_sampler_cpu_percent=cost,
         drain_cpu_ms=cpu["drain_cpu_ns"] / 1e6,

@@ -65,6 +65,19 @@ pub(super) fn read<'a>(path: &Path, buffer: &'a mut [u8]) -> &'a [u8] {
     &buffer[..used]
 }
 
+/// CPU nanoseconds this thread has run, from `/proc/thread-self/schedstat`.
+pub(super) fn thread_cpu_ns() -> u64 {
+    let mut buffer = [0; 128];
+    let text = read(Path::new("/proc/thread-self/schedstat"), &mut buffer);
+
+    text.split(|byte| *byte == b' ').next().map_or(0, |digits| {
+        std::str::from_utf8(digits)
+            .ok()
+            .and_then(|text| text.parse().ok())
+            .unwrap_or(0)
+    })
+}
+
 /// Build `/proc/{pid}/{tail}` in caller storage.
 pub(super) fn path<'a>(storage: &'a mut [u8; 96], args: std::fmt::Arguments) -> &'a Path {
     use std::os::unix::ffi::OsStrExt;
