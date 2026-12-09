@@ -44,12 +44,11 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (lead decided: bar tick only while popups visible, "+N more" local expand (history IPC follow-up), shots + idle wakes, rebase on main)
-- D1 session_018eWcZ9UBygRAkgEDhqEAb2 merged; pushing shots → claude/shots-d1, then archive
-- M1 session_018eWcZ9gvCYy8Qfc6zNPDYL merged; pushing shots → claude/shots-m1, then archive (refused rail-clock add-on as untrusted lead msg)
+- D1/M1 merged, shots (9b1774c shots/d1, 7c7ab5e shots/m1) sent to owner, archived.
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
 - S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
-- C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (auto zip crash bundle via session, debounce bursts)
+- C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (a5669da reviewed; asked: launch via systemd-run --user to escape session teardown, fallback process_group; then merge)
 - P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
 - RC1 session_018eWcZ9nsskQnqNx9uKhpHS → claude/fix-rc1-rail-clock (rail clock centring + owner 00:3x: dashboard rail icon arrow should point sideways toward where dashboard opens; if RC1 refuses, dispatch separately; shots as extra commit on own branch — workers refuse other branches)
 - T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
