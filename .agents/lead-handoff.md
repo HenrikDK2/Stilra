@@ -42,7 +42,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Wave 1 (concurrent): I0a bench + owner-idle script, I0b profiler evidence, C5 hotplug, C7 notify spin.
 - Chain A: C6 -> C2a -> C2b -> C4a -> M1. Chain B: C3 -> C1a -> C1b -> M3 -> M2. Chain C: C4b. Chains start after I0a scenarios exist.
 - Final: owner `owner-idle` S1-S4 + `record --perf 30`; then C8 frame floor, M6 baseline.
-HDR wave + BD dispatched 09:3x at the plan commit: H0a hdr report, H0b test card + compare, H2 identity lock (Opus), BD bookmarks DnD; session IDs via list_sessions children (titles H0a/H0b/H2/BD). H1 waits for a slot.
+HDR wave + BD dispatched 09:21Z at base ec3a594: H0b `session_018eWcZ9dfjjMKKioVHYhQmh` `worker/h0b-hdr-test-card` (Sonnet); H2 `session_018eWcZAmhirUFHDwy6kHkxR` `worker/h2-hdr-identity` (Opus); BD `session_018eWcZATPPLwu9yjzKVgnjz` `worker/bd-bookmarks-dnd` (Sonnet). H0a (`stilra hdr report`) NOT dispatched: create_session refused twice by the permission classifier; retry when workers finish or lead does it. H1 waits for a slot.
 
 ## Workers
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
