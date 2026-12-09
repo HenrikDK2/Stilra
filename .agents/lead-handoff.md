@@ -35,13 +35,16 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - SC2 session_018eWcZ7PKzAHx38yGRP64sg → claude/feat-sc2-scroll-migrate (panel/menus/dropdown/pickers/portal/image_view onto Scroller); told to rebase onto main (519de2b/604639e).
-- K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates at 57aad78 ok: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. Owner Q open: K3 narrowed prompter callers to gnome-keyring-daemon only; gcr-ssh-agent (SSH key passphrase prompts) now denied — allow it?
+- K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates at 57aad78 ok: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. OWNER 05:0x: allow gcr-ssh-agent → lead commit (trusted by root-owned program file, no bus-name requirement; gcr-prompter stays denied; lint/stilra-polkit/polkit ok).
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
 - H4 session_018eWcZ9tqJitfSUR5BNL55D → claude/fix-h4-hdr-native-gamut (base 42bb837; HDR native gamut, white match, cursor, metadata knob; owner A/B after).
 - WP5 session_018eWcZ9frTp99wdk7JsvJM5 → claude/perf-wp5-profile-uploads (base 42bb837; uploads, SHM ingest, blur cache, CPU copy drop, callbacks, trace events).
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (base 42bb837; outline after workspace switch).
+
+- WB session_018eWcZ9gDXkEFwWxLrMDmYe → claude/fix-wb-wallpaper-render (base 7a91ade; OWNER 05:0x "Wallpaper currently not rendering"; WP5 defers wallpaper copy drop until WB merges).
+- CF session_018eWcZ7HnMnwoTYKRDpXcbw → claude/chore-cf-default-config (base 7a91ade; OWNER 05:0x "clean up the default config, too many comments, hard to read"; new generated file pasted for owner review; rebase vs H4 output keys).
 
 ## Recently merged (04:xx)
 - F5 604639e (compress dialog suffix dropdown, owner approved), SC1 519de2b. Lead gates at 519de2b ok: lint, test-crates files/files-ops/stilra-ui/stilra-app/stilra-wlclient/wm, journeys files-compress/files-scroll/files-restart/panel-dock. Archived.

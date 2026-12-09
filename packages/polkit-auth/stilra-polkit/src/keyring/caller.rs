@@ -1,12 +1,15 @@
 //! Who may talk to the prompter: the user's own `gnome-keyring-daemon`, which
-//! owns `org.freedesktop.secrets`, running a root-owned program file.
+//! owns `org.freedesktop.secrets`, or `gcr-ssh-agent` (SSH key passphrases), each
+//! running a root-owned program file.
 
 use std::{collections::VecDeque, fs, os::fd::AsRawFd, os::unix::fs::MetadataExt, path::PathBuf};
 use stilra_dbus::{Connection, Message, Value};
 
 const BUS: &str = "org.freedesktop.DBus";
 const SECRETS: &str = "org.freedesktop.secrets";
-const PROGRAMS: [&str; 1] = ["gnome-keyring-daemon"];
+const KEYRING: &str = "gnome-keyring-daemon";
+/// Owns no bus name; trusted by its program file alone.
+const SSH_AGENT: &str = "gcr-ssh-agent";
 
 struct Credentials {
     uid: u32,
@@ -89,13 +92,20 @@ pub fn allowed(bus: &mut Connection, sender: &str, pending: &mut VecDeque<Messag
         return true;
     }
 
-    let owner =
-        ask(bus, "GetNameOwner", SECRETS, pending).and_then(|reply| match reply.body.first() {
-            Some(Value::String(owner)) => Some(owner.clone()),
-            _ => None,
-        });
+    match trusted_program(credentials.pid) {
+        Some(SSH_AGENT) => true,
+        Some(KEYRING) => {
+            let owner = ask(bus, "GetNameOwner", SECRETS, pending).and_then(|reply| {
+                match reply.body.first() {
+                    Some(Value::String(owner)) => Some(owner.clone()),
+                    _ => None,
+                }
+            });
 
-    owner.as_deref() == Some(sender) && trusted_program(credentials.pid)
+            owner.as_deref() == Some(sender)
+        }
+        _ => false,
+    }
 }
 
 /// The bus reports the peer's uid; it must match this process and the peer's own `/proc` owner.
@@ -108,10 +118,8 @@ fn same_user(credentials: &Credentials) -> bool {
 
 /// A known program, as a root-owned file nobody else can write. Nix wraps programs as
 /// `.name-wrapped`, and a replaced executable reads ` (deleted)`.
-fn trusted_program(pid: u32) -> bool {
-    let Ok(link) = fs::read_link(format!("/proc/{pid}/exe")) else {
-        return false;
-    };
+fn trusted_program(pid: u32) -> Option<&'static str> {
+    let link = fs::read_link(format!("/proc/{pid}/exe")).ok()?;
 
     let text = link.to_string_lossy();
     let path = PathBuf::from(text.strip_suffix(" (deleted)").unwrap_or(&text));
@@ -121,7 +129,11 @@ fn trusted_program(pid: u32) -> bool {
         .unwrap_or_default();
     let name = name.trim_start_matches('.').trim_end_matches("-wrapped");
 
-    PROGRAMS.contains(&name) && root_owned(&path)
+    let program = [KEYRING, SSH_AGENT]
+        .into_iter()
+        .find(|program| *program == name)?;
+
+    root_owned(&path).then_some(program)
 }
 
 fn root_owned(path: &std::path::Path) -> bool {
