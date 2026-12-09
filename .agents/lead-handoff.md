@@ -15,6 +15,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - OWNER 04:2x rule: dropdown list matches its trigger size; fix such inconsistencies (applied in F5; audit found no others).
 - Unified smooth scroll, all apps (owner 02:55): SC1 merged 519de2b; SC2 migrates remaining surfaces.
 - K3 (owner): login keyring unlocks via PAM + Stilra-styled prompter; last VPN remembered/autoconnected. Owner approved keyring card design (shots/k3/polkit) 04:3x. RustCrypto exception allowed (aes cbc crypto-bigint hkdf sha2 zeroize, pinned).
+- OWNER 05:3x bugs (shots in chat): hover outline asymmetric (panel clock/VPN/dock hover pills); compress dialog no keyboard nav + no button state transitions; Files size column pops in (needs fade); tooltips don't match dashboard design; clock says "Right-click for tray" then shows empty "No tray items" (no tray → no hint, no empty popup); no tooltip for idle items (Files "Not running"). Rule added to design-language: interaction states always transition; tooltips dashboard-styled and only when informative. → PU (panel) + FK (files/toolkit).
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 - Provenance tags banned in docs; check-docs enforces.
 
