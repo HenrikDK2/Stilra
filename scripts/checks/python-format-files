@@ -134,6 +134,9 @@ scripts/dev/agent_cleanup_cache.py
 scripts/dev/check-gate.py
 scripts/dev/check_gate_cache.py
 scripts/dev/known_red.py
+scripts/dev/lead_stack.py
+scripts/dev/lead_test_support.py
+scripts/dev/test_merge_gate.py
 scripts/fixtures/panel_fixture.py
 scripts/fixtures/private_bus.py
 scripts/fixtures/lock_flow.py

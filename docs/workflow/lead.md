@@ -46,7 +46,7 @@ Optional: `known` (`path:line` facts read; hypotheses ranked, unproven), `plan`/
 - Every call re-reads the whole lead context: compact window 300K, tool output ≤2 KB, one call per event (`lead-event`, `merge`, `watch.py`), search/read bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call.
 
 ## Merge
-- Review the handoff commit body (the worker report), diff and evidence. Then `scripts/dev/merge BRANCH --tag TAG` with `run_in_background: true`: squash with the report, `gate --changed` under the gating PID, push and handoff line only after it passes (failure keeps a local merge commit: fix or return it). Hold failures, pending approvals.
+- Review the handoff commit body (the worker report), diff and evidence. Then `scripts/dev/merge BRANCH... --tag TAG...` with `run_in_background: true`: squash per branch in a scratch worktree, one `gate --changed` (gating PID), bisect by branch on failure, push gated commits only; `known-red.toml` journeys pass. Hold failures, pending approvals.
 - Acceptance and security review: [independent acceptance](verification.md#independent-acceptance).
 - `python-format-files` conflicts: keep both sides. One journey run at a time on the lead checkout.
 - Verify the deployed SHA before reporting shipped. Owner controls settings.
