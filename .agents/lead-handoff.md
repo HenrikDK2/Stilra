@@ -8,6 +8,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (open)
 - OWNER 03:2x: focus on merging profiler improvements (PF2 gating int8 → merge, then PF3 rebase/merge). S3b 89ffc05 stacked int7, gates deferred.
+- PF2 session_018eWcZ8A81xtbyUgJKwPdPM → claude/perf-pf2-profiler ef4f6e7 (gating). Report 03:25 → PF4 after PF3: dump-block backfill, samples.jsonl every dump, per-surface GPU upload bytes/time, lazy dwell ns, viewport fallback reason, wm ring/sampler overhead, auto-diagnosis/critical path/schema versioning.
 - Unified smooth scroll module w/ acceleration, all apps (owner 02:55): SC1 session_018eWcZ72NeVdJweh9gXiNMh → claude/feat-sc1-smooth-scroll (base 4dbba14).
 - Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. E done. Plan text: first commit of this file.
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
