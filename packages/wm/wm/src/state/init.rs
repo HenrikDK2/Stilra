@@ -32,6 +32,7 @@ impl State {
             dma_release: Default::default(),
             panel: Default::default(),
             xkeys: Default::default(),
+            xbuttons: 0,
             xnative: true,
             xclose: Vec::new(),
             xwindows_changed: false,

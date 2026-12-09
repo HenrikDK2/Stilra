@@ -1,0 +1,90 @@
+//! Mouse buttons for X11 input hooks. Xwayland turns `wl_pointer.button` into X events,
+//! XInput2 raw ones included, but only gets them while its own surface is under the pointer.
+//! Hooks such as Discord's keybind recorder listen on the root for raw buttons whichever window
+//! has focus, so a non-primary button pressed over a Wayland-native window is also sent to
+//! Xwayland's pointer (`--xwayland-keys none` never forwards). Buttons only: no motion, no
+//! position, no left or right button, which would click whatever X window Xwayland last saw.
+
+use super::{Keys, Peer};
+use wayland_server::{Resource, protocol::wl_pointer::ButtonState};
+
+const BTN_MIDDLE: u32 = 274;
+const BTN_TASK: u32 = 279;
+
+/// Whether a button press over a native window also goes to Xwayland.
+fn forwards(keys: Keys, button: u32, locked: bool) -> bool {
+    keys != Keys::None && !locked && (BTN_MIDDLE..=BTN_TASK).contains(&button)
+}
+
+impl crate::State {
+    fn xpointers(&self) -> impl Iterator<Item = &wayland_server::protocol::wl_pointer::WlPointer> {
+        self.pointers
+            .iter()
+            .filter(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
+    }
+
+    fn xwayland_under_pointer(&self) -> bool {
+        self.pointer_targets()
+            .any(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
+    }
+
+    /// A button we sent to Xwayland is released with it, wherever the pointer is by then.
+    pub(crate) fn release_xbutton(&mut self, time: u32, button: u32) {
+        let bit = 1u8 << (button.wrapping_sub(BTN_MIDDLE) & 7);
+
+        if !(BTN_MIDDLE..=BTN_TASK).contains(&button) || self.xbuttons & bit == 0 {
+            return;
+        }
+
+        self.xbuttons &= !bit;
+
+        // Over an X11 window the regular delivery sends the release.
+        if !self.xwayland_under_pointer() {
+            self.send_xbutton(time, button, ButtonState::Released);
+        }
+    }
+
+    /// Sends a freshly pressed non-primary button to Xwayland while another client is under
+    /// the pointer.
+    pub(crate) fn pass_xbutton(&mut self, time: u32, button: u32) {
+        if !forwards(
+            self.xkeys,
+            button,
+            self.greeter || self.session_lock.locked(),
+        ) || self.xwayland_under_pointer()
+        {
+            return;
+        }
+
+        self.xbuttons |= 1u8 << (button - BTN_MIDDLE);
+        self.send_xbutton(time, button, ButtonState::Pressed);
+    }
+
+    fn send_xbutton(&mut self, time: u32, button: u32, state: ButtonState) {
+        self.serial = self.serial.wrapping_add(1);
+
+        for p in self.xpointers() {
+            p.button(self.serial, time, button, state);
+
+            if p.version() >= 5 {
+                p.frame();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forwards_only_non_primary_buttons_unless_none_or_locked() {
+        for keys in [Keys::Rules, Keys::All] {
+            assert!(!forwards(keys, 272, false) && !forwards(keys, 273, false));
+            assert!((274..=279).all(|button| forwards(keys, button, false)));
+            assert!(!forwards(keys, 275, true) && !forwards(keys, 280, false));
+        }
+
+        assert!((272..=279).all(|button| !forwards(Keys::None, button, false)));
+    }
+}

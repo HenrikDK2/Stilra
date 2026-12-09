@@ -24,7 +24,7 @@
 - `--xwayland lazy|on|off` (default lazy) controls rootless server. Reserve display, restart on next connection after exit and clean up session sockets/authority. Nix package supplies server independently of PATH.
 - Native and X11 windows share layout, focus, state and workspace semantics. Respect transient geometry, override-redirect placement and frame extents (`_GTK_FRAME_EXTENTS`, then `_NET_FRAME_EXTENTS`).
 - Bridge UTF-8 text clipboard up to 240 KiB; native clipboard supports advertised MIME types. Keep primary selection separate. Respect focus, owner lifetime and drag serial/action negotiation.
-- Data-control protocols expose selections according to their contract, independent of screen-sharing policy. `--xwayland-keys rules|none|all` controls unfocused key forwarding (default rules).
+- Data-control protocols expose selections according to their contract, independent of screen-sharing policy. `--xwayland-keys rules|none|all` controls unfocused key forwarding (default rules). Unless `none`, middle and extra mouse buttons (BTN_MIDDLE..BTN_TASK; never left/right) pressed over a Wayland-native window are also sent to Xwayland, so X11 input hooks (Discord keybind recorder) see XInput2 raw button events; X clients learn which button was pressed, never pointer position or motion, and no core click reaches an X window. Not forwarded while locked or at the greeter.
 
 # Small protocols
 - Core: `wl_compositor` v6, `wl_subcompositor` v1, `wl_shm` v1, `wl_seat` v5, `wl_data_device_manager` v3, `xdg_wm_base` v3, `wl_output` v4, `zxdg_output_manager_v1` v3, `zwlr_layer_shell_v1` v4.

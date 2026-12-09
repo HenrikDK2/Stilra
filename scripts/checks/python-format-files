@@ -277,8 +277,10 @@ scripts/journey/window_retile.py
 scripts/journey/window_reservations.py
 scripts/journey/window_tiling.py
 scripts/journey/x11_activate.py
+scripts/journey/x11_buttons.py
 scripts/journey/x11_cursor.py
 scripts/journey/x11_dri3.py
+scripts/journey/xwayland_buttons.py
 scripts/journey/xwayland_cursor.py
 scripts/journey/xwayland_dri3.py
 scripts/journey/zone_colors.py

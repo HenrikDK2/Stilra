@@ -82,6 +82,8 @@ pub struct State {
     pub xfocus: crate::xwayland::FocusDelivery,
     pub xevents: Vec<crate::xwayland::RoutedKey>,
     pub xkeys: crate::xwayland::Keys,
+    /// Non-primary buttons (bit = code - 274) pressed over a native window and sent to Xwayland.
+    pub xbuttons: u8,
     /// X11 clients draw at output pixels (`output { xwayland-scale native }`).
     pub xnative: bool,
     pub clipboard: crate::handlers::Clipboard,

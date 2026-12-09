@@ -32,6 +32,10 @@ impl State {
         );
         self.note_input();
 
+        if !down {
+            self.release_xbutton(time, button);
+        }
+
         // A button owned by a portal GlobalShortcuts trigger is swallowed on press and
         // release, as a bound key is; it never counts as a held pointer button.
         if !down && self.portal_shortcut_release(time, button) {
@@ -80,6 +84,10 @@ impl State {
 
         if down && let Some(surface) = self.host.over.clone() {
             self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
+        }
+
+        if down {
+            self.pass_xbutton(time, button);
         }
 
         for p in self.pointer_targets() {

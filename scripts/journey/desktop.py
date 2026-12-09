@@ -19,6 +19,7 @@ import captures
 import config_reload
 from hdr_registry import HDR_CASES
 from window_registry import WINDOW_CASES
+import xwayland_buttons
 import xwayland_cursor
 import xwayland_dri3
 import visuals
@@ -347,6 +348,10 @@ def xwayland_cursor_case(desktop):
     xwayland_cursor.xwayland_cursor(desktop)
 
 
+def xwayland_buttons_case(desktop):
+    xwayland_buttons.xwayland_buttons(desktop)
+
+
 def xwayland_dri3_case(desktop):
     xwayland_dri3.xwayland_dri3(desktop)
 
@@ -376,6 +381,7 @@ CASES = {
     "files-picker": native_picker,
     "file-chooser": public_file_chooser,
     "windows": windows,
+    "xwayland-buttons": xwayland_buttons_case,
     "xwayland-cursor": xwayland_cursor_case,
     "xwayland-dri3": xwayland_dri3_case,
     "xwayland-glamor-fallback": xwayland_glamor_fallback_case,

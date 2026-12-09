@@ -351,5 +351,6 @@ impl Server {
     }
 }
 
+mod buttons;
 mod keys;
 pub use keys::{FocusDelivery, Keys, Mode, RoutedKey};
