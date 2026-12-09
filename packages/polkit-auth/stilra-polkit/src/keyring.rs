@@ -4,6 +4,7 @@
 
 mod caller;
 mod exchange;
+mod lifetime;
 mod service;
 
 use crate::network::{Choice, Dialog};
@@ -242,8 +243,9 @@ pub fn run() -> io::Result<()> {
 }
 
 /// Child that serves the prompter beside the network secret agent. It ends when
-/// its stdin pipe closes, which also happens if the parent dies.
-pub fn spawn() -> Option<std::process::Child> {
+/// its stdin pipe closes, which also happens if the parent dies. Dropping the guard
+/// closes the pipe and waits, so the prompter never outlives the agent that owns it.
+pub fn spawn() -> Option<lifetime::Lifetime> {
     let exe = std::env::current_exe().ok()?;
 
     std::process::Command::new(exe)
@@ -252,4 +254,5 @@ pub fn spawn() -> Option<std::process::Child> {
         .spawn()
         .inspect_err(|error| stilra_log::warn!("keyring", "prompter not started: {error}"))
         .ok()
+        .map(lifetime::Lifetime::new)
 }
