@@ -6,11 +6,16 @@
 //! it. Pointer motion only moves the plane. An image larger than the buffers
 //! leaves the plane; the software cursor draws it until a smaller one shows.
 
+mod color;
+
 use super::buffer::OwnedFramebuffer;
 use super::{CursorPlane, Plan, Session, plan::Result};
 use crate::backend::sprite::sprite_rect;
 use crate::cursor_theme::Image;
 use crate::handlers::cursor_shape::Cursor;
+use crate::render::output_color::OutputColor;
+pub(super) use color::ColorFacts;
+use color::{PROBES, encode_sprite, probes};
 use stilra_sys::drm;
 use wm_core::layout::Rect;
 
@@ -24,6 +29,8 @@ pub(super) struct CursorImages {
     pitch: usize,
     shown: usize,
     generation: u64,
+    /// Output codes of [`PROBES`] the shown sprite was encoded for; `None` is raw SDR.
+    encoded: Option<[u32; PROBES.len()]>,
 }
 
 impl CursorImages {
@@ -39,9 +46,10 @@ impl CursorImages {
             pitch,
             shown: 0,
             generation: 0,
+            encoded: None,
         };
 
-        images.write(0, image)?;
+        images.write(0, image, None)?;
 
         Ok(images)
     }
@@ -61,21 +69,40 @@ impl CursorImages {
         image.width <= self.size.0 && image.height <= self.size.1
     }
 
-    /// Write `image` to the hidden buffer when `generation` is new.
-    pub(super) fn update(&mut self, image: &Image, generation: u64) -> Result<()> {
-        if generation == self.generation {
+    /// Write `image` to the hidden buffer when `generation` is new or the HDR transform
+    /// it was encoded for moved (`color` is `Some` when the sprite is pre-encoded).
+    pub(super) fn update(
+        &mut self,
+        image: &Image,
+        generation: u64,
+        color: Option<&OutputColor>,
+    ) -> Result<()> {
+        let key = color.map(probes);
+
+        if generation == self.generation && key == self.encoded {
             return Ok(());
         }
 
         let hidden = self.shown ^ 1;
-        self.write(hidden, image)?;
+        self.write(hidden, image, color)?;
         self.shown = hidden;
         self.generation = generation;
+        self.encoded = key;
 
         Ok(())
     }
 
-    fn write(&mut self, index: usize, image: &Image) -> Result<()> {
+    fn write(&mut self, index: usize, image: &Image, color: Option<&OutputColor>) -> Result<()> {
+        let encoded;
+
+        let pixels = match color {
+            Some(color) => {
+                encoded = encode_sprite(&image.pixels, &|from, to| color.encode(from, to));
+                &encoded
+            }
+            None => &image.pixels,
+        };
+
         let map = &mut self.maps[index];
         let (width, height) = self.size;
         let shown = image.width.min(width) as usize;
@@ -91,7 +118,7 @@ impl CursorImages {
                     .as_chunks_mut::<4>()
                     .0
                     .iter_mut()
-                    .zip(&image.pixels[start..start + shown])
+                    .zip(&pixels[start..start + shown])
                 {
                     *bytes = pixel.to_le_bytes();
                 }
@@ -145,6 +172,32 @@ pub(super) fn plane(plan: &Plan) -> Result<Option<CursorPlane>> {
     }))
 }
 
+/// Where and how one frame shows the pointer.
+pub(super) struct Target<'a> {
+    pub pointer: Rect,
+    pub crtc: u32,
+    /// The frame draws the pointer itself; the plane detaches.
+    pub software: bool,
+    /// HDR output colour the sprite is pre-encoded for.
+    pub color: Option<&'a OutputColor>,
+}
+
+impl<'a> Target<'a> {
+    pub(super) fn of(
+        pointer: Rect,
+        crtc: u32,
+        software: bool,
+        state: &'a crate::state::State,
+    ) -> Self {
+        Self {
+            pointer,
+            crtc,
+            software,
+            color: state.output_color.as_deref(),
+        }
+    }
+}
+
 impl CursorPlane {
     /// Whether the plane can show the pointer's current image.
     pub(super) fn fits(&self, cursor: &Cursor) -> bool {
@@ -157,11 +210,16 @@ impl CursorPlane {
     pub(super) fn place(
         &mut self,
         req: &mut drm::AtomicRequest,
-        pointer: Rect,
+        target: Target<'_>,
         cursor: &Cursor,
-        crtc: u32,
-        software: bool,
     ) -> Result<()> {
+        let Target {
+            pointer,
+            crtc,
+            software,
+            color,
+        } = target;
+
         if software {
             if self.visible {
                 req.set(self.id, &self.fb, 0)?;
@@ -174,7 +232,7 @@ impl CursorPlane {
 
         let image = cursor.image();
         let sprite = sprite_rect(pointer, image);
-        self.images.update(image, cursor.generation())?;
+        self.images.update(image, cursor.generation(), color)?;
         // Scanout planning may have detached this plane in the same request.
         req.set(self.id, &self.fb, self.images.fb().into())?;
         req.set(self.id, &self.crtc, crtc.into())?;
@@ -208,13 +266,14 @@ impl Session<'_> {
             return true;
         };
 
-        // The plane's ARGB8888 sprite bypasses the SDR-to-PQ transform and would scan
-        // out as raw PQ codes: on an HDR output the frame draws the pointer, in the
-        // GPU light pass (`render/gpu/cursor.rs`) or, composing on the CPU, as PQ codes.
-        // This only says the pointer is not on the plane; it never forces a CPU compose.
+        // On an HDR output the plane shows a sprite pre-encoded with the frame
+        // transform (`CursorImages::update`). Where that cannot match (switch off, mixed
+        // SDR output, ICC grid) the frame draws the pointer, in the GPU light pass
+        // (`render/gpu/cursor.rs`) or, composing on the CPU, as PQ codes. This only
+        // says the pointer is not on the plane; it never forces a CPU compose.
         let software = state.profile_capture.software_cursor()
             || !plane.fits(&state.cursor)
-            || state.output_color.is_some();
+            || !ColorFacts::allowed(state);
 
         if software == plane.visible {
             for buffer in &mut self.buffers {

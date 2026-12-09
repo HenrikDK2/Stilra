@@ -1,6 +1,6 @@
 mod cursor;
 
-use super::{Session, frame_trace, plan::Result};
+use super::{Session, cursor::Target, frame_trace, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys::drm;
 
@@ -38,14 +38,6 @@ impl super::FlipMode {
 }
 
 impl Session<'_> {
-    /// The initial request attaches the cursor plane with the built-in arrow: `place`
-    /// must detach it again when the frame draws the pointer itself.
-    fn reattached_cursor_plane(plane: &mut Option<super::CursorPlane>) {
-        if let Some(plane) = plane {
-            plane.visible = true;
-        }
-    }
-
     fn paint_dumb(&mut self, state: &mut State, software_cursor: bool) -> Result<()> {
         if state.presented.is_some() || state.output_color.is_none() {
             for r in state.dirty.iter() {
@@ -245,7 +237,11 @@ impl Session<'_> {
         }
 
         if let Some(p) = &mut self.cursor_plane {
-            p.place(req, self.cursor, &s.cursor, self.plan.crtc, software)?;
+            p.place(
+                req,
+                Target::of(self.cursor, self.plan.crtc, software, s),
+                &s.cursor,
+            )?;
         }
 
         // Ask the driver about the HDR modeset first: a refusal picks SDR before

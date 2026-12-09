@@ -1,12 +1,21 @@
+use crate::backend::kms::cursor::{ColorFacts, Target};
 use crate::backend::kms::{FlipMode, Session, frame_trace, pacing, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
 use stilra_sys::drm;
 
 impl Session<'_> {
+    /// The initial request attaches the cursor plane with the built-in arrow: `place`
+    /// must detach it again when the frame draws the pointer itself.
+    pub(super) fn reattached_cursor_plane(plane: &mut Option<crate::backend::kms::CursorPlane>) {
+        if let Some(plane) = plane {
+            plane.visible = true;
+        }
+    }
+
     /// Whether moving the cursor plane alone shows this frame: the scene is unchanged,
     /// every swapchain image is current and the shown frame is a GPU frame that needs
-    /// neither the cursor, HDR output stage, banner nor a capture composed into it.
+    /// neither the cursor, HDR output stage nor a capture composed into it.
     pub(super) fn cursor_only(&self, s: &State, variable: bool) -> bool {
         self.cursor_refusal(s, variable).is_none()
     }
@@ -33,9 +42,8 @@ impl Session<'_> {
                 Refusal::SoftwareCursor,
             ),
             (state.capture.blocks_direct(), Refusal::Capture),
-            (state.output_color.is_some(), Refusal::OutputColor),
+            (!ColorFacts::allowed(state), Refusal::OutputColor),
             (state.sdr_output.is_some(), Refusal::SdrOutput),
-            (state.banner.is_some(), Refusal::Banner),
             (state.presented.is_some(), Refusal::Presented),
             (state.dma_release.pending(), Refusal::DmaRelease),
             (!state.gpu_images_clean(), Refusal::ImagesDirty),
@@ -52,7 +60,11 @@ impl Session<'_> {
         };
 
         let mut request = self.plan.card.atomic_request();
-        plane.place(&mut request, self.cursor, &s.cursor, self.plan.crtc, false)?;
+        plane.place(
+            &mut request,
+            Target::of(self.cursor, self.plan.crtc, false, s),
+            &s.cursor,
+        )?;
         let seq = s.seq + 1;
         self.watchdog.restart();
         let result = frame_trace::atomic(seq, false, || {

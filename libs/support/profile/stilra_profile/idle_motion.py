@@ -26,7 +26,6 @@ REFUSALS = (
     "capture-blocks",
     "output-color",
     "sdr-output",
-    "banner",
     "presented-direct",
     "dma-release-pending",
     "gpu-images-dirty",

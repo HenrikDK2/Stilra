@@ -28,7 +28,6 @@ pub(crate) enum Refusal {
     Capture,
     OutputColor,
     SdrOutput,
-    Banner,
     Presented,
     DmaRelease,
     ImagesDirty,
