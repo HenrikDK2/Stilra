@@ -121,7 +121,7 @@ def dialog_origin(frame):
 def properties_ease(desktop, trace, row):
     """Toggle the Permissions checkbox of the folder in `row` and see it ease; then close."""
     from files_compress import ROW
-    from files_properties import open_properties
+    from files_properties_window import open_properties
 
     desktop.pointer(f"move {ROW[0]} {row}", "button left down", "button left up")
     open_properties(desktop)

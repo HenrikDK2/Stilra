@@ -7,7 +7,8 @@ from files_cases import ROW
 from files_drag_trash import click, seed_trash
 from files_fixture import fixture_png
 from files_launch import file_window
-from files_properties import ACCENT, open_properties
+from files_properties import ACCENT
+from files_properties_window import open_properties
 from files_views import context_menu
 from microphone_case import shot_mic_muted
 from panel_cases import open_dock_menu, open_drawer

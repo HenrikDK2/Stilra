@@ -1,7 +1,7 @@
 """Check AppImage artwork through the grid and the real Properties window."""
 
 from files_fixture import APPIMAGE_RGB, EXECUTABLE_RGB
-from files_properties import open_properties
+from files_properties_window import open_properties
 from visuals import deadline
 
 

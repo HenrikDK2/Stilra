@@ -3,7 +3,6 @@
 import configparser
 import hashlib
 import shutil
-import time
 from pathlib import Path
 
 import captures
@@ -18,37 +17,12 @@ from files_feedback import (
     hover_and_cancel,
     sublabel_matches,
 )
-from visuals import FIELD_FOCUS as FOCUS, deadline, field_caret, first_map
+from files_properties_window import BACKGROUND, height, open_properties, properties_origin
+from visuals import FIELD_FOCUS as FOCUS, deadline, field_caret
 
 
 SELECTION = bytes.fromhex("382d1d")
 ACCENT = bytes.fromhex("f5a524")
-BACKGROUND = bytes.fromhex("14161c")
-
-
-def properties_origin(frame):
-    line = BACKGROUND * 540
-
-    for y in range(frame.height):
-        x = frame.row(y).find(line)
-
-        if x >= 0:
-            return x // 3, y
-
-    return None
-
-
-def height(line):
-    """The window height a files-properties-frame trace reports."""
-    return int(line.split(b"height=")[1].split()[0])
-
-
-def open_properties(desktop, *selection):
-    started = time.monotonic_ns()
-    desktop.key(*selection, "Alt+Return")
-
-    with deadline("Properties did not open a new window"):
-        first_map(desktop, rb'app_id=Some\("files"\)', started)
 
 
 def inspect_properties(desktop, root, image, listed, trace, open_row):

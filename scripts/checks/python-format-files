@@ -177,6 +177,7 @@ scripts/journey/files_details.py
 scripts/journey/files_drag_trash.py
 scripts/journey/files_feedback.py
 scripts/journey/files_properties.py
+scripts/journey/files_properties_window.py
 scripts/journey/files_fixture.py
 scripts/journey/files_folder_sizes.py
 scripts/journey/files_grid_caption.py
