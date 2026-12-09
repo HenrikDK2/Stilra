@@ -79,6 +79,8 @@ impl Latency {
 
         if let Some(demotion) = scheduling::take_demotion() {
             self.demoted_at = Some(now);
+            // Profiles report the grant per frame; a demoted thread no longer holds it.
+            crate::backend::kms::frame_trace::latency_grant(LatencyPriority::Unchanged);
             stilra_log::warn!(
                 "scheduling",
                 "Realtime thread ran past the RLIMIT_RTTIME soft limit ({}) {} time(s) and was \
@@ -97,6 +99,7 @@ impl Latency {
                 "scheduling",
                 "Realtime requested again after cooldown: {priority:?}"
             );
+            crate::backend::kms::frame_trace::latency_grant(priority);
             self.demoted_at = (!regained).then_some(now);
         }
     }

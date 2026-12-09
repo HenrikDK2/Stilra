@@ -270,6 +270,14 @@ impl State {
         self.scan_out(device, cursor).is_some()
     }
 
+    /// Every swapchain image already shows the current scene.
+    pub(crate) fn gpu_images_clean(&self) -> bool {
+        self.scanout
+            .as_ref()
+            .and_then(|scanout| scanout.gpu.targets.as_ref())
+            .is_some_and(GpuTargets::clean)
+    }
+
     /// Run after scene damage is complete and before coalescing for paint.
     pub(crate) fn gpu_repair_damage(&mut self) {
         let Some(scanout) = &mut self.scanout else {

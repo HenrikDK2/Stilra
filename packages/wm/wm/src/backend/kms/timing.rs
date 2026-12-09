@@ -8,7 +8,16 @@ const MISS_BUMP_NS: u64 = 1_000_000;
 const DECAY_NS: u64 = 50_000;
 const WINDOW: usize = 64;
 
-/// Recent frame demand (wake delay + compose + GPU) as an adaptive repaint lead.
+/// Largest lead: 70 % of the period. The p99 of wake delay + compose + GPU completion
+/// exceeds half a period on busy frames; the lead only exceeds the demand it measured,
+/// so a quiet scene decays back (`DECAY_NS`).
+fn cap(period: u64) -> u64 {
+    (period / 10 * 7).max(MIN_LEAD_NS)
+}
+
+/// Recent frame demand as an adaptive repaint lead. A sample is the time from the
+/// repaint deadline to the frame being ready: timer wake delay, CPU compose and, for a
+/// GPU frame, completion of the render fence. Software frames have no fence term.
 struct Lead {
     samples: [u64; WINDOW],
     next: usize,
@@ -41,11 +50,11 @@ impl Lead {
         let p99 = sorted.get((self.len * 99).div_ceil(100).saturating_sub(1));
 
         p99.map_or(INITIAL_LEAD_NS, |p99| p99 + MARGIN_NS)
-            .clamp(MIN_LEAD_NS, (period / 2).max(MIN_LEAD_NS))
+            .clamp(MIN_LEAD_NS, cap(period))
     }
 
     fn get(&self, period: u64) -> u64 {
-        self.held.clamp(MIN_LEAD_NS, (period / 2).max(MIN_LEAD_NS))
+        self.held.clamp(MIN_LEAD_NS, cap(period))
     }
 }
 
@@ -57,6 +66,18 @@ pub(super) struct Timing {
     lead: Option<Lead>,
     armed: Option<u64>,
     expected: Option<u64>,
+    /// When the repaint timer was serviced for `armed`.
+    woke: u64,
+    /// A GPU frame whose render fence has not been reported yet.
+    gpu: Option<Composed>,
+}
+
+/// CPU side of a submitted GPU frame.
+#[derive(Clone, Copy)]
+struct Composed {
+    deadline: u64,
+    woke: u64,
+    done: u64,
 }
 
 impl Timing {
@@ -67,6 +88,8 @@ impl Timing {
             lead: None,
             armed: None,
             expected: None,
+            woke: 0,
+            gpu: None,
         }
     }
 
@@ -82,15 +105,63 @@ impl Timing {
         self.expected = Some(self.next_vblank(deadline));
     }
 
-    /// The frame was submitted; its demand is how far past the deadline it ran.
+    /// The timer was serviced at `now`, after the deadline it was set for.
+    pub fn woke(&mut self, now: u64) {
+        self.woke = now;
+    }
+
+    /// A frame without a render fence was submitted; its demand is how far past the
+    /// deadline it ran.
     pub fn frame_done(&mut self, now: u64) {
         if let Some(deadline) = self.armed.take() {
-            self.sample(now.saturating_sub(deadline));
+            self.demand(deadline, self.woke, now, now);
         }
+    }
+
+    /// A GPU frame was submitted; its demand is known once the render fence signals.
+    pub fn compose_done(&mut self, now: u64) {
+        if let Some(deadline) = self.armed.take() {
+            self.gpu = Some(Composed {
+                deadline,
+                woke: self.woke,
+                done: now,
+            });
+        }
+    }
+
+    /// The render fence of the submitted GPU frame signalled at `now`.
+    pub fn gpu_done(&mut self, now: u64) {
+        if let Some(frame) = self.gpu.take() {
+            self.demand(frame.deadline, frame.woke, frame.done, now);
+        }
+    }
+
+    /// The repaint was a cursor-plane commit: nothing was composed to measure.
+    pub fn cursor_only(&mut self) {
+        self.armed = None;
+        self.gpu = None;
+        self.expected = None;
+    }
+
+    /// Records one frame's demand, split into wake delay, compose and GPU time.
+    fn demand(&mut self, deadline: u64, woke: u64, composed: u64, ready: u64) {
+        let composed = composed.max(deadline);
+        let woke = woke.clamp(deadline, composed);
+        let ready = ready.max(composed);
+        stilra_trace::profile::instant!(
+            "frame-demand",
+            [deadline, woke - deadline, composed - woke, ready - composed]
+        );
+        self.sample(ready - deadline);
     }
 
     /// A flip landing a refresh late means the lead was too short, whatever we measured.
     pub fn flip_landed(&mut self, timestamp: u64) {
+        // The fence report never arrived (it signals before the flip); keep the CPU part.
+        if let Some(frame) = self.gpu.take() {
+            self.demand(frame.deadline, frame.woke, frame.done, frame.done);
+        }
+
         if let Some(expected) = self.expected.take()
             && timestamp > expected + self.period / 2
         {
@@ -132,7 +203,7 @@ impl Timing {
         let anchor = self.anchor?;
         let elapsed = now.saturating_sub(anchor);
         let vblank = now + self.period - elapsed % self.period;
-        let deadline = vblank - lead_ns.min(self.period / 2);
+        let deadline = vblank - lead_ns.min(cap(self.period));
 
         (deadline > now).then_some(deadline)
     }
@@ -175,9 +246,11 @@ pub(super) fn submit(state: &mut State) {
     state.dma_release.submit();
     state.submit_feedback();
     let overview = state.anim.overview.visible();
+    let hidden = state.occluded_ids();
 
     for surface in &mut state.surfaces {
-        surface.submitted_callbacks = if surface.rect.is_some() || overview && surface.mapped {
+        let visible = surface.rect.is_some() && !hidden.contains(&surface.id);
+        surface.submitted_callbacks = if visible || overview && surface.mapped {
             surface.committed_callbacks
         } else {
             surface.vblank_callbacks
@@ -194,9 +267,10 @@ pub(super) fn callbacks_only(state: &State) -> bool {
 
 pub(super) fn submit_callback_vblank(state: &mut State) {
     let overview = state.anim.overview.visible();
+    let hidden = state.occluded_ids();
 
     for surface in &mut state.surfaces {
-        if surface.rect.is_some() || overview && surface.mapped {
+        if surface.rect.is_some() && !hidden.contains(&surface.id) || overview && surface.mapped {
             surface.vblank_callbacks = surface.committed_callbacks;
             surface.submitted_callbacks = surface.vblank_callbacks;
         }

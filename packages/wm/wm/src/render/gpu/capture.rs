@@ -15,6 +15,8 @@ pub(crate) const CAPTURE: u64 = COMPLETE + 2;
 pub(super) struct Readback {
     fence: Option<OwnedFd>,
     damage: Option<Rect>,
+    /// When the loop saw the render fence of the frame in flight signalled.
+    signalled_ns: Option<u64>,
 }
 
 impl Readback {
@@ -47,6 +49,8 @@ impl Readback {
 
     /// KMS and nested presentation own a separate completion event.
     pub fn watch(&mut self, fence: OwnedFd, poll: &Poll, profile: bool) -> Result<()> {
+        self.signalled_ns = None;
+
         if self.damage.is_some() || profile {
             poll.watch(fence.as_fd(), CAPTURE)?;
             self.fence = Some(fence);
@@ -67,8 +71,14 @@ impl State {
         self.gpu.as_ref().is_some_and(|gpu| !gpu.software) && self.output_color.is_some()
     }
 
+    /// When the render fence of the last KMS frame signalled, once; for pacing.
+    pub(crate) fn gpu_signalled(&mut self) -> Option<u64> {
+        self.gpu.as_mut()?.capture.signalled_ns.take()
+    }
+
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
         if let Some(gpu) = &mut self.gpu {
+            gpu.capture.signalled_ns = Some(stilra_sys::time::monotonic_ns());
             drop(gpu.profile_fence.take());
 
             if let Some(fence) = gpu.capture.fence.take() {

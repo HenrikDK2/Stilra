@@ -136,6 +136,11 @@ impl GpuTargets {
         self.targets[index].stale.iter()
     }
 
+    /// No image misses any change: a frame would repaint nothing.
+    pub(crate) fn clean(&self) -> bool {
+        self.targets.iter().all(|target| target.stale.is_empty())
+    }
+
     /// Other images miss the changes in this scene, independent of buffer age.
     pub(crate) fn damage_others(&mut self, index: usize, dirty: &Damage) {
         for (other, target) in self.targets.iter_mut().enumerate() {

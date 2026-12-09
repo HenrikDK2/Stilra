@@ -96,6 +96,10 @@ pub struct Session<'a> {
     scanout_device: Option<scanout::CardDevice>,
     /// A client buffer was on the primary plane last frame.
     scanned_out: bool,
+    /// The last committed frame was a GPU frame (not software, not a client buffer).
+    shown_gpu: bool,
+    /// The flip in flight moves only the cursor plane; its scanout queue is untouched.
+    cursor_flip: Option<u64>,
     cursor_generation: u64,
 }
 
@@ -206,6 +210,8 @@ impl<'a> Session<'a> {
             cursor_moved: false,
             scanout_device: None,
             scanned_out: false,
+            shown_gpu: false,
+            cursor_flip: None,
             cursor_generation: 0,
             plan,
             cursor: Rect::new(0, 0, 12, 20),

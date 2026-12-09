@@ -64,6 +64,67 @@ impl Session<'_> {
         Ok(())
     }
 
+    /// Whether moving the cursor plane alone shows this frame: the scene is unchanged,
+    /// every swapchain image is current and the shown frame is a GPU frame that needs
+    /// neither the cursor, HDR output stage, banner nor a capture composed into it.
+    fn cursor_only(&self, s: &State, variable: bool) -> bool {
+        let Some(plane) = &self.cursor_plane else {
+            return false;
+        };
+
+        self.cursor_moved
+            && s.dirty.is_empty()
+            && self.shown_gpu
+            && !self.scanned_out
+            && !self.modeset
+            && !variable
+            && self.flip_mode == super::FlipMode::Vsync
+            && !super::pacing::may_tear(s)
+            && plane.visible
+            && plane.fits(&s.cursor)
+            && !s.profile_capture.software_cursor()
+            && !s.capture.blocks_direct()
+            && s.output_color.is_none()
+            && s.sdr_output.is_none()
+            && s.banner.is_none()
+            && s.presented.is_none()
+            && !s.dma_release.pending()
+            && s.gpu_images_clean()
+    }
+
+    /// Re-commit the shown framebuffer with only the cursor plane changed: no GPU draw,
+    /// swapchain acquire or render fence. `false` leaves the frame to the full path.
+    fn commit_cursor(&mut self, s: &mut State) -> Result<bool> {
+        let Some(plane) = &mut self.cursor_plane else {
+            return Ok(false);
+        };
+
+        let mut request = self.plan.card.atomic_request();
+        plane.place(&mut request, self.cursor, &s.cursor, self.plan.crtc, false)?;
+        let seq = s.seq + 1;
+        self.watchdog.restart();
+        let result = frame_trace::atomic(seq, false, || {
+            request.commit(drm::PAGE_FLIP_EVENT | drm::NONBLOCK, seq)
+        });
+        self.watchdog.restart();
+
+        if result.is_err() {
+            return Ok(false);
+        }
+
+        s.seq = seq;
+        stilra_trace::profile::instant!("frame-cursor-only", [seq, 0, 0, 0]);
+        frame_trace::planes(seq, false, true);
+        self.timing.cursor_only();
+        self.cursor_moved = false;
+        s.trace_frame(Some(s.outputs[0].id), seq, true);
+        super::timing::submit(s);
+        self.pending = Some(seq);
+        self.cursor_flip = Some(seq);
+
+        Ok(true)
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
@@ -107,6 +168,11 @@ impl Session<'_> {
         }
 
         self.cancel_repaint()?;
+
+        if !changed && self.cursor_only(s, enabled) && self.commit_cursor(s)? {
+            return Ok(());
+        }
+
         let compose = frame_trace::begin(s, enabled, || self.timing.predicted());
         let software = self.cursor_in_software(s);
         let allow =
@@ -128,7 +194,13 @@ impl Session<'_> {
         }
 
         drop(compose);
-        self.timing.frame_done(stilra_sys::time::monotonic_ns());
+
+        // A GPU frame is ready once its fence signals; the flip event reports that time.
+        if gpu {
+            self.timing.compose_done(stilra_sys::time::monotonic_ns());
+        } else {
+            self.timing.frame_done(stilra_sys::time::monotonic_ns());
+        }
 
         let b = &mut self.buffers[self.next];
 
@@ -288,6 +360,7 @@ impl Session<'_> {
         s.trace_frame(Some(s.outputs[0].id), s.seq, true);
         super::timing::submit(s);
         self.pending = Some(s.seq);
+        self.shown_gpu = gpu;
 
         if let Some(scanout) = &mut s.scanout {
             scanout.committed();

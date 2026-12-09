@@ -139,6 +139,17 @@ impl Capture {
         !self.streams.is_empty() || self.sessions.iter().any(Session::reads_frame)
     }
 
+    /// A window capture shows `surface` whatever covers it on screen.
+    pub(crate) fn watches_surface(&self, surface: u32) -> bool {
+        self.sessions.iter().any(|session| {
+            !session.detached
+                && session
+                    .window
+                    .as_ref()
+                    .is_some_and(|window| window.surface == surface)
+        })
+    }
+
     /// Output capture needs the scene and a visible indicator needs display composition.
     pub(crate) fn blocks_direct(&self) -> bool {
         self.reads_frame() || !self.indicator.strips.is_empty()

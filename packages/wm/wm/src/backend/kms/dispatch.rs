@@ -52,10 +52,21 @@ impl Session<'_> {
                     self.pending = None;
                     s.finish_dma_release();
 
+                    // The fence signals before the flip it gates, so its time is known here.
+                    if let Some(signalled) = s.gpu_signalled() {
+                        self.timing.gpu_done(signalled);
+                    }
+
+                    let cursor_only = self.cursor_flip.take() == Some(e.user_data);
+
                     if e.page_flip {
                         self.first_presented = true;
                         self.displayed = s.presented.clone();
-                        self.scanout_flipped(s);
+
+                        // A cursor-plane commit queued nothing for the scanout to retire.
+                        if !cursor_only {
+                            self.scanout_flipped(s);
+                        }
                     }
 
                     let asynchronous = e.page_flip && self.flip_mode == super::FlipMode::Async;
@@ -85,6 +96,7 @@ impl Session<'_> {
             if let Some(deadline) = self.deadline.take() {
                 self.due = true;
                 self.timing.wake(deadline);
+                self.timing.woke(stilra_sys::time::monotonic_ns());
                 super::frame_trace::wake(s.seq.wrapping_add(1), deadline, || {
                     self.timing.next_vblank(deadline)
                 });
