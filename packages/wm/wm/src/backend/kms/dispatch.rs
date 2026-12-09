@@ -8,6 +8,7 @@ use wayland_server::{
 
 use stilra_sys::evdev;
 
+mod chord;
 mod noop;
 use noop::is_noop;
 
@@ -243,9 +244,9 @@ impl Session<'_> {
                             held(125, 126)
                         };
 
-                        if down
-                            && ((ctrl_alt && code == 14) || (code == 18 && binding && held(42, 54)))
-                        {
+                        let shift = binding && held(42, 54);
+
+                        if chord::exit_chord(s.session_lock.locked(), down, code, ctrl_alt, shift) {
                             s.trace.push(Event::Key(code.into(), true));
                             s.trace.push(Event::Action("exit"));
                             s.exit = true;

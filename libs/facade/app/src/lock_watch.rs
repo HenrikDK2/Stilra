@@ -10,6 +10,7 @@ use std::{
     os::{fd::AsFd, unix::net::UnixStream},
     process::{Command, Stdio},
     sync::{Arc, Mutex},
+    time::Duration,
 };
 
 use stilra_dbus::{Connection, Message};
@@ -36,6 +37,33 @@ pub struct Options {
 struct Screen {
     running: bool,
     drawn: bool,
+    /// A lock was requested and no screen has exited cleanly (unlocked) since.
+    wanted: bool,
+    /// Crashes and failed spawns since the request.
+    failures: u32,
+}
+
+/// Failures after which the watcher stops respawning (about ten minutes).
+const MAX_FAILURES: u32 = 20;
+
+/// What follows a lock screen that exited or failed to start.
+#[derive(Debug, PartialEq)]
+enum Retry {
+    /// Unlocked normally, or too many failures.
+    Stop,
+    After(Duration),
+}
+
+/// Fail closed: only a clean exit (successful unlock) ends the request; anything else is
+/// retried with exponential backoff (0.5 s doubling to 30 s).
+fn after_exit(clean: bool, failures: u32) -> Retry {
+    if clean || failures >= MAX_FAILURES {
+        return Retry::Stop;
+    }
+
+    let millis = 500u64 << failures.saturating_sub(1).min(6);
+
+    Retry::After(Duration::from_millis(millis.min(30_000)))
 }
 
 struct Watcher {
@@ -48,10 +76,16 @@ struct Watcher {
 
 impl Watcher {
     /// Starts the lock screen unless one runs.
-    fn lock(&mut self) -> Result<()> {
+    fn lock(&mut self, fresh: bool) -> Result<()> {
         let Ok(mut state) = self.screen.lock() else {
             return Ok(());
         };
+
+        if fresh {
+            state.failures = 0;
+        }
+
+        state.wanted = true;
 
         if state.running {
             return Ok(());
@@ -80,8 +114,25 @@ impl Watcher {
                 }
             }
 
-            let _ = child.wait();
-            set(&screen, |state| *state = Screen::default());
+            let clean = child.wait().is_ok_and(|status| status.success());
+            let mut retry = Retry::Stop;
+
+            set(&screen, |state| {
+                state.running = false;
+                state.drawn = false;
+                state.failures += u32::from(!clean);
+                retry = after_exit(clean, state.failures);
+
+                if retry == Retry::Stop {
+                    state.wanted = false;
+                }
+            });
+
+            if let Retry::After(delay) = retry {
+                stilra_log::warn!("app", "lock: screen exited abnormally; restarting");
+                std::thread::sleep(delay);
+            }
+
             let _ = wake.write_all(&[1]);
         });
 
@@ -107,8 +158,41 @@ impl Watcher {
     }
 
     fn try_lock(&mut self) {
-        if let Err(error) = self.lock() {
-            stilra_log::warn!("app", "lock: could not start lock screen: {error}");
+        self.start(true);
+    }
+
+    /// A previous screen died or failed to start while a lock is still wanted.
+    fn retry_lock(&mut self) {
+        let wanted = self.screen.lock().is_ok_and(|s| s.wanted && !s.running);
+
+        if wanted {
+            self.start(false);
+        }
+    }
+
+    fn start(&mut self, fresh: bool) {
+        let Err(error) = self.lock(fresh) else {
+            return;
+        };
+
+        stilra_log::warn!("app", "lock: could not start lock screen: {error}");
+        let mut failures = 0;
+        set(&self.screen, |state| {
+            state.failures += 1;
+            failures = state.failures;
+        });
+
+        // Fail closed: keep trying while the lock is wanted.
+        let Retry::After(delay) = after_exit(false, failures) else {
+            set(&self.screen, |state| state.wanted = false);
+            return;
+        };
+
+        if let Ok(mut wake) = self.wake.try_clone() {
+            std::thread::spawn(move || {
+                std::thread::sleep(delay);
+                let _ = wake.write_all(&[1]);
+            });
         }
     }
 
@@ -164,9 +248,31 @@ impl Options {
                 _ => {
                     let mut byte = [0];
                     wake_reader.read_exact(&mut byte)?;
+                    watcher.retry_lock();
                     watcher.release_sleep();
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Retry, after_exit};
+    use std::time::Duration;
+
+    #[test]
+    fn crashed_lock_screen_is_respawned_with_backoff() {
+        assert_eq!(after_exit(true, 0), Retry::Stop);
+        assert_eq!(
+            after_exit(false, 1),
+            Retry::After(Duration::from_millis(500))
+        );
+        assert_eq!(
+            after_exit(false, 2),
+            Retry::After(Duration::from_millis(1000))
+        );
+        assert_eq!(after_exit(false, 19), Retry::After(Duration::from_secs(30)));
+        assert_eq!(after_exit(false, 20), Retry::Stop);
     }
 }

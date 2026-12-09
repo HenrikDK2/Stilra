@@ -3,9 +3,11 @@ mod companion;
 mod polkit;
 mod portal;
 mod screenshot;
+mod sibling;
 use activation::pass_token;
 use companion::Companion;
 pub(crate) use portal::{PortalPeer, TOKEN as PORTAL_TOKEN};
+use sibling::sibling_path;
 use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
@@ -230,6 +232,19 @@ impl Programs {
         let socket = self.socket.clone();
 
         self.start(&words, &socket, None)
+    }
+
+    /// Starts a program shipped beside the compositor binary, falling back to `PATH`.
+    pub fn run_sibling(&mut self, name: &str) -> std::io::Result<u32> {
+        let program = std::env::current_exe()
+            .ok()
+            .and_then(|exe| sibling_path(&exe, name, is_executable))
+            .map_or_else(
+                || name.to_owned(),
+                |path| path.to_string_lossy().into_owned(),
+            );
+
+        self.run_session(&[&program])
     }
 
     pub fn launch(&mut self, terminal: bool, motion_speed: f32) -> std::io::Result<StartedProgram> {

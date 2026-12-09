@@ -33,7 +33,7 @@ Persistent capture grants bind source/options to app identity. Restore data `("w
 ```
 idle {
     dim = 4m                   # duration (ms s m h) or off
-    lock = 5m                  # runs the `lock` program; a missing program is silent
+    lock = 5m                  # runs the `lock` beside the wm binary, else via PATH; a failure shows a notice
     screen-off = 10m           # output power off
     suspend = off              # calls logind Suspend(false)
     on-battery = 100%          # 10% to 100%: multiplies every timeout on battery

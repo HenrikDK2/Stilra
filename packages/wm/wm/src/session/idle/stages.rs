@@ -53,7 +53,7 @@ impl State {
 
         match stage {
             Stage::Dim => self.dim_screen(now),
-            Stage::Lock => self.run_idle_program(&["lock"]),
+            Stage::Lock => self.run_idle_lock(),
             Stage::ScreenOff => self.set_all_output_power(false),
             Stage::Suspend => self.request_suspend(),
         }
@@ -66,12 +66,15 @@ impl State {
         self.dirty.add(self.bounds());
     }
 
-    /// Starts a helper program; a missing one switches its stage off without a message.
-    fn run_idle_program(&mut self, words: &[&str]) {
-        match self.programs.run_session(words) {
+    /// Starts the lock screen, preferring the binary beside the compositor. A failure is
+    /// reported: the user must not believe an idle session is protected.
+    fn run_idle_lock(&mut self) {
+        match self.programs.run_sibling("lock") {
             Ok(pid) => self.trace.push(Event::Number("idle-spawn", pid.into())),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => stilra_log::warn!("app", "idle {}: {error}", words[0]),
+            Err(error) => {
+                stilra_log::warn!("app", "idle lock: {error}");
+                self.companion_error("Lock", error);
+            }
         }
     }
 

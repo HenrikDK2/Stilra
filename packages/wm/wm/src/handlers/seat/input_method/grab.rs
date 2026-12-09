@@ -23,7 +23,17 @@ impl Grab {
     }
 }
 
+/// Whether the grab may see new key presses and modifier state: never while the session is
+/// locked (the lock client alone sees keys), and only for an enabled text input.
+fn live(locked: bool, text_input_active: bool) -> bool {
+    !locked && text_input_active
+}
+
 impl State {
+    fn ime_grab_live(&self) -> bool {
+        live(self.session_lock.locked(), self.ime.active.is_some())
+    }
+
     pub(super) fn ime_grab(
         &mut self,
         init: &mut DataInit<'_, Self>,
@@ -53,10 +63,16 @@ impl State {
     /// Sends a key to the grab. Returns whether it consumed the event.
     pub(crate) fn ime_grab_key(&mut self, time: u32, key: u32, down: bool) -> bool {
         let slot = (key as usize / 64, 1u64 << (key % 64));
+        let live = self.ime_grab_live();
         let grab = &mut self.ime.grab;
         let Some(object) = grab.active().cloned() else {
             return false;
         };
+
+        // A press needs a live grab; the release of a key the grab already saw still goes to it.
+        if down && !live {
+            return false;
+        }
 
         // A release of a key the focused client saw pressed goes to the client.
         if !down && grab.pressed[slot.0] & slot.1 == 0 {
@@ -71,6 +87,11 @@ impl State {
 
         self.serial = self.serial.wrapping_add(1);
 
+        if down {
+            // Modifier changes are withheld while the grab is not live: catch up first.
+            self.ime_grab_modifiers_now();
+        }
+
         let state = if down {
             KeyState::Pressed
         } else {
@@ -83,6 +104,12 @@ impl State {
 
     /// Modifier state changed: the grab needs it to interpret keys.
     pub(crate) fn ime_grab_modifiers(&mut self) {
+        if self.ime_grab_live() {
+            self.ime_grab_modifiers_now();
+        }
+    }
+
+    fn ime_grab_modifiers_now(&mut self) {
         let Some(object) = self.ime.grab.active() else {
             return;
         };
@@ -102,3 +129,19 @@ impl State {
 }
 
 requests!(grab_object::ZwpInputMethodKeyboardGrabV2);
+
+#[cfg(test)]
+mod tests {
+    use super::live;
+
+    #[test]
+    fn grab_is_dead_while_locked_or_without_text_input() {
+        assert!(live(false, true));
+        assert!(
+            !live(true, true),
+            "locked session must not feed the IME grab"
+        );
+        assert!(!live(false, false), "no enabled text input");
+        assert!(!live(true, false));
+    }
+}

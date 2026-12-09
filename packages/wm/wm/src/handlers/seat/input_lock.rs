@@ -20,6 +20,16 @@ pub(crate) struct InputLock {
     relative: Vec<relative::RelativePointer>,
 }
 
+/// Picks the surface constraints apply to: `over` when it also has keyboard focus and the
+/// session is not locked.
+fn constraint_surface<'a, T: PartialEq>(
+    locked: bool,
+    over: Option<&'a T>,
+    focused: Option<&T>,
+) -> Option<&'a T> {
+    over.filter(|over| !locked && Some(*over) == focused)
+}
+
 /// Where real pointer motion takes the pointer once constraints apply.
 pub(crate) enum Motion {
     /// The pointer moves to this position (confined surfaces clamp it).
@@ -49,6 +59,18 @@ impl State {
         self.greeter || self.session_lock.locked() || self.input_lock.inhibited()
     }
 
+    /// The surface whose pointer constraints and relative pointers may act: the one under the
+    /// pointer, only with keyboard focus (a hovered window cannot trap the pointer) and never
+    /// while the session is locked (the lock client alone owns input).
+    fn constraint_target(&self) -> Option<wl_surface::WlSurface> {
+        constraint_surface(
+            self.session_lock.locked(),
+            self.host.over.as_ref(),
+            self.focused.as_ref(),
+        )
+        .cloned()
+    }
+
     /// The pointer left its surface: deactivate that surface's lock or confinement.
     pub(crate) fn input_lock_pointer_left(&mut self) {
         self.input_lock.sync_constraints(None);
@@ -63,7 +85,7 @@ impl State {
         delta: (f64, f64),
         unaccelerated: (f64, f64),
     ) -> Motion {
-        let over = self.host.over.clone();
+        let over = self.constraint_target();
         self.input_lock
             .relative_motion(over.as_ref(), time, delta, unaccelerated);
         self.input_lock.sync_constraints(over.as_ref());
@@ -98,5 +120,18 @@ impl State {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::constraint_surface;
+
+    #[test]
+    fn constraints_need_keyboard_focus_and_no_lock() {
+        assert_eq!(constraint_surface(false, Some(&1), Some(&1)), Some(&1));
+        assert_eq!(constraint_surface(false, Some(&1), Some(&2)), None);
+        assert_eq!(constraint_surface(false, Some(&1), None), None);
+        assert_eq!(constraint_surface(true, Some(&1), Some(&1)), None);
     }
 }
