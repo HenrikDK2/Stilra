@@ -154,6 +154,7 @@ impl Control {
                 }
 
                 let directory = dump::start_dump(command, state, replier)?;
+
                 let forwarded = if command == "dump" {
                     format!("dump {}", directory.display())
                 } else {

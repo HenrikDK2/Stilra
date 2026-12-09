@@ -28,6 +28,7 @@ impl Lane {
             if self.samples.len() == self.samples.capacity() {
                 let chunk = CHUNK_BYTES / size_of::<Sample>();
                 let current = self.samples.capacity();
+
                 let grown = if current < chunk {
                     current * 2
                 } else {

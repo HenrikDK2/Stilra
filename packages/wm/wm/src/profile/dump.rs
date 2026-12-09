@@ -7,6 +7,7 @@ use std::{
     sync::{Arc, Mutex, OnceLock},
     time::{SystemTime, UNIX_EPOCH},
 };
+
 use stilra_trace::profile;
 
 /// The snapshot is copied from the control thread's lanes at dump time; the remaining copy,
@@ -69,11 +70,13 @@ fn dump(
 
     memory::sample(state);
     remember_live_app_ids(state);
+
     // Loop thread: copy only what lives here (private lanes, `State` fields, app ids).
     let pending = match cutoff {
         Some(cutoff) => profile::snapshot_since_deferred(cutoff),
         None => profile::snapshot_deferred(),
     };
+
     let rings = profile::ring_bytes();
     let overwritten = pending.overwritten();
     let outputs = frames::output_names(state);

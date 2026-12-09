@@ -2,6 +2,7 @@
 use super::{
     CONTROL, RINGS, Sample, Snapshot, UNREGISTERED_DROPS, enabled, visit_lanes, with_local,
 };
+
 use std::sync::atomic::Ordering::Relaxed;
 use stilra_sys::time::monotonic_ns;
 

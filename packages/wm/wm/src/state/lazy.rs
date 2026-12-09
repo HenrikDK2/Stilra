@@ -53,6 +53,7 @@ impl State {
         let Some(gpu) = &self.gpu else {
             return gate::NO_GPU;
         };
+
         let checks = [
             (
                 (buffer.w, buffer.h) != (surface.image_w, surface.image_h),

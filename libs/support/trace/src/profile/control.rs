@@ -84,6 +84,7 @@ impl Endpoint {
             socket: self.socket.try_clone().ok().map(std::sync::Arc::new),
             target: sender.as_pathname().map(Path::to_owned),
         };
+
         let result = if size == request.len() {
             Err(io::Error::other("profile command too long"))
         } else {

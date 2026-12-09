@@ -40,6 +40,7 @@ impl Transform {
             7 => (y, x),
             _ => (x, y),
         };
+
         let first = map(rect.x, rect.y);
         let last = map(rect.x + rect.w - 1, rect.y + rect.h - 1);
         let (left, top) = (first.0.min(last.0), first.1.min(last.1));
@@ -141,6 +142,7 @@ mod tests {
                 source: Some([1., 1., 2., 3.]),
                 ..Geometry::default()
             };
+
             let swapped = Transform(transform).swaps_axes();
             let (oriented_w, oriented_h) = if swapped { (4, 6) } else { (6, 4) };
             let (right, bottom) = (oriented_w - 1, oriented_h - 1);
@@ -266,6 +268,7 @@ impl Geometry {
             f64::from(oriented_h / factor),
         ];
         let [source_x, source_y, source_w, source_h] = self.source.unwrap_or(whole);
+
         let (width, height) = match self.destination {
             Some(size) => size,
             None if source_w.fract() == 0. && source_h.fract() == 0. => {
@@ -288,6 +291,7 @@ impl Geometry {
         let edge = |value: i32, start: f64, length: f64, logical: i32, limit: i32, up: bool| {
             let at = (start + f64::from(value) * length / f64::from(logical)) * f64::from(factor);
             let nearest = at.round();
+
             let pixel = if (at - nearest).abs() < EPSILON {
                 nearest
             } else if up {
@@ -298,6 +302,7 @@ impl Geometry {
 
             (pixel as i32).clamp(0, limit)
         };
+
         let left = edge(damage.x, source_x, source_w, width, oriented_w, false);
         let top = edge(damage.y, source_y, source_h, height, oriented_h, false);
         let right = edge(
