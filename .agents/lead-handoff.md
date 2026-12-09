@@ -49,10 +49,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
 - S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
 - S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
-- T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (Shift+drag filled translucent zone, animated morph; theme token default panel bg; shots → owner)
 - C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (auto zip crash bundle via session, debounce bursts)
 - P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
-- RC1 session_018eWcZ9nsskQnqNx9uKhpHS → claude/fix-rc1-rail-clock (rail clock centring; shots → claude/shots-rc1)
+- RC1 session_018eWcZ9nsskQnqNx9uKhpHS → claude/fix-rc1-rail-clock (rail clock centring + owner 00:3x: dashboard rail icon arrow should point sideways toward where dashboard opens; if RC1 refuses, dispatch separately; shots as extra commit on own branch — workers refuse other branches)
+- T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
 - H2 session_018eWcZ95mreCJcAoEVj8AiP → claude/feat-h2-hdr-toggle-cli (runtime HDR/SDR CLI; merge after S4, kms overlap)
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
