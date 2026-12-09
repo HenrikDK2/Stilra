@@ -34,21 +34,43 @@ impl Drop for OwnedFramebuffer {
 /// Bytes of mapped KMS dumb buffers alive in this process (profiler memory gauge).
 pub(crate) static DUMB_BYTES: AtomicUsize = AtomicUsize::new(0);
 
-/// Counts one dumb buffer's size in `DUMB_BYTES` while it lives.
-struct DumbGauge(usize);
+/// Bytes of the dumb buffers painted at least once. A driver backs a dumb buffer with
+/// pages when it is first written or scanned out, so buffers that only stand by for a
+/// lost or refused GPU frame count in `DUMB_BYTES` but not here.
+pub(crate) static DUMB_PAINTED_BYTES: AtomicUsize = AtomicUsize::new(0);
+
+/// Counts one dumb buffer's size in `DUMB_BYTES` while it lives, and in
+/// `DUMB_PAINTED_BYTES` from its first paint.
+struct DumbGauge {
+    bytes: usize,
+    painted: bool,
+}
 
 impl DumbGauge {
     fn new(bytes: u64) -> Self {
         let bytes = bytes as usize;
         DUMB_BYTES.fetch_add(bytes, Relaxed);
 
-        Self(bytes)
+        Self {
+            bytes,
+            painted: false,
+        }
+    }
+
+    fn painted(&mut self) {
+        if !std::mem::replace(&mut self.painted, true) {
+            DUMB_PAINTED_BYTES.fetch_add(self.bytes, Relaxed);
+        }
     }
 }
 
 impl Drop for DumbGauge {
     fn drop(&mut self) {
-        DUMB_BYTES.fetch_sub(self.0, Relaxed);
+        DUMB_BYTES.fetch_sub(self.bytes, Relaxed);
+
+        if self.painted {
+            DUMB_PAINTED_BYTES.fetch_sub(self.bytes, Relaxed);
+        }
     }
 }
 
@@ -58,7 +80,7 @@ pub(super) struct Buffer {
     format: u32,
     target: Pixels,
     pub(super) damage: Damage,
-    _gauge: DumbGauge,
+    gauge: DumbGauge,
 }
 
 impl Buffer {
@@ -86,7 +108,7 @@ impl Buffer {
         damage.add(Rect::new(0, 0, w as i32, h as i32));
 
         Ok(Self {
-            _gauge: DumbGauge::new(dumb.size()),
+            gauge: DumbGauge::new(dumb.size()),
             fb,
             format,
             pitch: pitch as usize,
@@ -146,6 +168,8 @@ impl Buffer {
         reason = "quality backlog: flatten nested branches"
     )]
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
+        self.gauge.painted();
+
         if let Some(frame) = s.presented.as_ref().filter(|frame| !frame.is_shm()) {
             self.copy_dmabuf(frame);
         } else if let Some(frame) = &s.presented {

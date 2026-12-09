@@ -221,7 +221,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             handlers::commit_timing::TOKEN => s.timing_wake()?,
             diagnostics::MAP_TIMEOUT => s.map_timeout()?,
             capture::TOKEN => s.capture_fence_ready(),
-            capture::IDLE_PAGES => s.capture_idle_pages_ready()?,
+            token @ capture::IDLE_PAGES..=handlers::shm_warm::TOKEN => s.idle_pages(token)?,
             effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
             token @ gpu::COMPLETE..=gpu::STAGING_IDLE => s.gpu_wake(token, &poll, refresh)?,
             render::animation::indicator::TOKEN => s.expire_indicator(),
@@ -328,7 +328,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(feature = "input-trace")]
         s.trace.before_client_flush();
         State::flush_wayland(&mut d)?;
-        s.shm_retirement.submit();
+        s.settle_shm();
     }
 
     drop(greeter);

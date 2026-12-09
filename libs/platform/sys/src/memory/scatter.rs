@@ -6,6 +6,7 @@ use crate::syscall::IoVec;
 use std::io;
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, AsRawFd};
+use std::sync::atomic::Ordering::Relaxed;
 
 unsafe extern "C" {
     fn preadv2(fd: i32, vecs: *const IoVec, count: i32, offset: i64, flags: i32) -> isize;
@@ -30,7 +31,10 @@ unsafe extern "C" {
 /// Copy between this process's mappings. Both vector lists must cover
 /// `total` bytes and the destinations must stay exclusively borrowed.
 pub(super) unsafe fn copy_vectors(source: &[IoVec], target: &[IoVec], total: usize) -> bool {
-    let pid = std::process::id() as i32;
+    // getpid is a syscall on every call; nothing here forks without exec, so the id
+    // read once stays this process's.
+    static PID: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+    let pid = *PID.get_or_init(|| std::process::id() as i32);
     // SAFETY: the caller checked both lists and keeps their mappings alive.
     let written = unsafe {
         process_vm_writev(
@@ -78,6 +82,21 @@ pub(super) unsafe fn copy_vectors(source: &[IoVec], target: &[IoVec], total: usi
 /// `RWF_NOWAIT` from `<linux/fs.h>`: fail instead of waiting for uncached data.
 const RWF_NOWAIT: i32 = 0x0000_0008;
 
+/// Whether this kernel refuses `RWF_NOWAIT` reads of `file`.
+#[cfg(test)]
+pub(super) fn refuses_nowait(file: &std::fs::File) -> bool {
+    let mut byte = [0u8; 1];
+    let vec = IoVec {
+        ptr: byte.as_mut_ptr().cast(),
+        len: 1,
+    };
+
+    // SAFETY: one live vector of one writable byte.
+    let read = unsafe { preadv2(file.as_raw_fd(), &vec, 1, 0, RWF_NOWAIT) };
+
+    read < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Unsupported
+}
+
 /// Keep all three destination slices per row below Linux's 1024-vector limit.
 const ROWS_PER_BATCH: usize = 256;
 
@@ -117,6 +136,7 @@ impl Mapping {
             return false;
         }
 
+        self.note_read();
         let mut source = [MaybeUninit::<IoVec>::uninit(); PACKED_ROWS_PER_BATCH];
         let batch_rows = rows.min(PACKED_ROWS_PER_BATCH);
 
@@ -167,6 +187,7 @@ impl Mapping {
             return true;
         }
 
+        self.note_read();
         let target = bands.map(|band| IoVec {
             ptr: band.as_mut_ptr().cast(),
             len: band.len(),
@@ -179,15 +200,38 @@ impl Mapping {
         // SAFETY: the source is checked against the mapping. The vectors write only to
         // live, disjoint slices exclusively borrowed through this synchronous copy.
         unsafe {
-            preadv2(
-                fd.as_fd().as_raw_fd(),
-                target.as_ptr(),
-                target.len() as i32,
-                offset as i64,
-                RWF_NOWAIT,
-            ) == total as isize
+            self.read_cached(fd.as_fd().as_raw_fd(), &target, offset, total)
                 || copy_vectors(&[source], &target, total)
         }
+    }
+
+    /// Read cached file data into `targets` without waiting for storage. False when the
+    /// read is short or fails; a file that does not support `RWF_NOWAIT` (memfd and
+    /// tmpfs on current kernels) is asked once and never again.
+    ///
+    /// # Safety
+    /// `targets` must be live, disjoint, exclusively borrowed and hold `total` bytes.
+    unsafe fn read_cached(&self, fd: i32, targets: &[IoVec], offset: usize, total: usize) -> bool {
+        if self.uncached.load(Relaxed) {
+            return false;
+        }
+
+        // SAFETY: the caller's contract covers every vector the kernel writes.
+        let copied = unsafe {
+            preadv2(
+                fd,
+                targets.as_ptr(),
+                targets.len() as i32,
+                offset as i64,
+                RWF_NOWAIT,
+            )
+        };
+
+        if copied < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Unsupported {
+            self.uncached.store(true, Relaxed);
+        }
+
+        copied == total as isize
     }
 
     /// Scatter packed rows into the output and the shadow, preserving clipped margins.
@@ -207,7 +251,7 @@ impl Mapping {
         let mut targets = [IoVec::default(); ROWS_PER_BATCH * SLICES_PER_ROW];
         let mut sources = [IoVec::default(); ROWS_PER_BATCH];
         let packed = stride == width;
-        let mut try_cached = packed;
+        self.note_read();
 
         loop {
             // Gather up to one batch of rows into source and target vectors.
@@ -257,26 +301,12 @@ impl Mapping {
 
             let total = width * source_count;
 
-            if try_cached {
-                // SAFETY: the kernel writes only to the live, exclusively borrowed
-                // slices. RWF_NOWAIT reads cached file data without waiting for storage.
-                let copied = unsafe {
-                    preadv2(
-                        fd.as_fd().as_raw_fd(),
-                        targets.as_ptr(),
-                        target_count as i32,
-                        start as i64,
-                        RWF_NOWAIT,
-                    )
-                };
+            let cached = &targets[..target_count];
+            let fd = fd.as_fd().as_raw_fd();
 
-                if copied == total as isize {
-                    continue;
-                }
-
-                if copied < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Unsupported {
-                    try_cached = false;
-                }
+            // SAFETY: the kernel writes only to the live, exclusively borrowed slices.
+            if packed && unsafe { self.read_cached(fd, cached, start, total) } {
+                continue;
             }
 
             if packed {

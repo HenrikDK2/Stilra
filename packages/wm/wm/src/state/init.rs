@@ -23,6 +23,7 @@ impl State {
             presentation_clock: false,
             diagnostic_time_scale: 1,
             shm_retirement: Default::default(),
+            shm_warm: Default::default(),
             capture: Default::default(),
             share: Default::default(),
             policy: crate::capture::policy::Policy::load(),

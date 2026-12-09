@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Attach one diagnosis tool to the wm under a bench-idle scenario (never gated).
+
+Usage: bench-pw-probe BIN_DIR SCENARIO [--mode sdr|hdr] [--tool none|perf|strace|smaps]
+                      [--seconds N] [--kms] [--renderer vulkan|software] [--out DIR]
+SCENARIO is a bench-idle desktop scenario or `empty` (no client). `--kms` forces the
+fake-clock KMS draw path. Prints turns/s, wakes/s, CPU %, PSS classes; the tool output
+(perf.data, strace -c table, per-mapping PSS) lands in DIR (.target/pw by default).
+"""
+
+import os
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import bench_paths  # noqa: F401
+import idle_desktop
+import idle_probe
+import idle_scenarios
+from flow_session import BIN, session
+
+
+def option(args, name, default):
+    return args[args.index(name) + 1] if name in args else default
+
+
+def mappings(pid, floor_kib=256):
+    """(PSS KiB, name) per mapping name, largest first."""
+    totals, name = {}, None
+
+    for text in Path(f"/proc/{pid}/smaps").read_text().splitlines():
+        head, _, rest = text.partition(" ")
+
+        if "-" in head and ":" not in head:
+            parts = rest.split(None, 4)
+            name = parts[4] if len(parts) == 5 else "[anon]"
+        elif head == "Pss:" and name is not None:
+            totals[name] = totals.get(name, 0) + int(rest.split()[0])
+
+    return sorted(((kib, name) for name, kib in totals.items() if kib >= floor_kib), reverse=True)
+
+
+def attach(tool, pid, seconds, out):
+    if tool == "perf":
+        command = ["perf", "record", "-e", "cpu-clock", "-F", "2000", "-g", "-p", str(pid)]
+        return sp.Popen(command + ["-o", str(out / "perf.data"), "--", "sleep", str(seconds)])
+
+    if tool == "strace":
+        command = ["strace", "-c", "-f", "-p", str(pid), "-o", str(out / "strace.txt")]
+        return sp.Popen(["timeout", "-s", "INT", str(seconds)] + command)
+
+    return None
+
+
+def main():
+    name, args = sys.argv[2], sys.argv[3:]
+    mode, tool = option(args, "--mode", "sdr"), option(args, "--tool", "none")
+    seconds = float(option(args, "--seconds", "8"))
+    renderer = option(args, "--renderer", "vulkan")
+    out = Path(option(args, "--out", ".target/pw")) / f"{name}-{mode}-{renderer}-{tool}"
+    out.mkdir(parents=True, exist_ok=True)
+    flags = idle_desktop.session_args(name, mode)
+    flags[flags.index("--renderer") + 1] = renderer
+
+    if "--kms" in args and "--kms-fake" not in flags:
+        flags += ["--planes", "default", "--kms-fake", "clock"]
+
+    env = {"WM_VK_RENDER_NODE": "0", "STILRA_PROFILE": None, "WM_PROFILE": None}
+
+    if tool == "profile":
+        # Full capture: report.md with heap sites, memory holders, wakes by source, spans.
+        env.update(WM_PROFILE=str(out.resolve()), STILRA_PROFILE="1")
+        env["STILRA_HEAP_SAMPLE_KIB"] = option(args, "--heap-kib", "32")
+
+    wm = BIN / "wm"
+
+    if tool == "heap":
+        # Raw heaptrack record of the wm alone: `heaptrack -i heap.raw` interprets it.
+        import shutil
+
+        library = Path(shutil.which("heaptrack")).resolve().parents[1] / "lib/heaptrack"
+        wm = out / "wm-heaptrack"
+        wm.write_text(
+            f"#!/bin/sh\nexport DUMP_HEAPTRACK_OUTPUT={(out / 'heap.raw').resolve()}\n"
+            f'LD_PRELOAD={library}/libheaptrack_preload.so exec {BIN / "wm"} "$@"\n'
+        )
+        wm.chmod(0o755)
+
+    with session(*flags, env=env, config=idle_scenarios.CONFIG, wm=wm.resolve()) as current:
+        load = idle_scenarios.Load(current)
+
+        if name != "empty":
+            idle_scenarios.SCENARIOS[name](load)
+
+        time.sleep(idle_desktop.SETTLE_SECONDS)
+        pid = current.wm.pid
+        probe = attach(tool, pid, seconds, out)
+        before = idle_probe.counters(pid)
+        load.run(seconds)
+        after = idle_probe.counters(pid)
+
+        if probe is not None:
+            probe.wait()
+
+        memory = idle_probe.classes(pid)
+        rows = mappings(pid)
+        (out / "smaps.txt").write_text(Path(f"/proc/{pid}/smaps").read_text())
+
+        if tool == "heap":
+            # Killed, so every steady-state allocation reads as a "leak" in heaptrack_print.
+            current.wm.kill()
+            current.wm.wait()
+        else:
+            current.finish()
+
+    row = idle_probe.rates(before, after)
+    print(
+        f"{name}/{mode}/{renderer}: cpu {row['cpu']:.2f}% (user {row['utime']:.2f} sys"
+        f" {row['stime']:.2f}) turns/s {row['turns_s']:.1f} wakes/s {row['wakes_s']:.1f}"
+        f" faults/s {row['faults_s']:.0f} load {load.counts}"
+    )
+    print("  PSS MiB:", {k: round(v, 1) for k, v in memory.items() if v})
+
+    for kib, mapping in rows[:14]:
+        print(f"  {kib / 1024:7.1f} MiB {mapping}")
+
+    if tool == "strace":
+        print((out / "strace.txt").read_text())
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("PYTHONDONTWRITEBYTECODE", "1")
+    main()

@@ -67,6 +67,7 @@ pub struct State {
     pub(crate) presentation_clock: bool,
     pub(crate) diagnostic_time_scale: u32,
     pub(crate) shm_retirement: crate::handlers::ShmRetirement,
+    pub(crate) shm_warm: crate::handlers::shm_warm::WarmPools,
     pub(crate) capture: crate::capture::Capture,
     pub(crate) share: crate::handlers::share::Share,
     pub(crate) policy: crate::capture::policy::Policy,

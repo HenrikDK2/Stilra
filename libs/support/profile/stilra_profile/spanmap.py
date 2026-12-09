@@ -140,6 +140,7 @@ TOKENS = {
     17: ("map timeout", WM + "diagnostics/mapping.rs", "MAP_TIMEOUT"),
     18: ("config reload", WM + "config/source.rs", "RELOAD_TOKEN"),
     19: ("capture idle pages", WM + "capture/mod.rs", "IDLE_PAGES"),
+    20: ("shm pool release", WM + "handlers/surface/shm/warm.rs", "TOKEN"),
     1 << 55: ("input hotplug", WM + "backend/kms/hotplug.rs", "TOKEN"),
     (1 << 55) + 1: ("fake KMS nodes", WM + "backend/kms/fake_clock/controls.rs", "NODES"),
     (1 << 55) + 3: ("KMS devices (logind)", WM + "backend/kms/devices.rs", "TOKEN"),

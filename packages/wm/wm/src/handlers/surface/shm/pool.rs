@@ -19,7 +19,7 @@ global!(wl_shm::WlShm, |_s, obj| {
     obj.format(wl_shm::Format::Xrgb2101010);
     obj.format(wl_shm::Format::Argb2101010);
 });
-requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
+requests!(wl_shm::WlShm, (), |s, obj, req, _ud, init| {
     if let wl_shm::Request::CreatePool { id, fd, size } = req {
         let fd = Arc::new(File::from(fd));
 
@@ -67,11 +67,13 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
                     stilra_sys::vma::pool_owner(meta.ino(), pid);
                 }
 
+                let map = Arc::new(map);
+                s.shm_warm.track(&map);
                 init.init(
                     id,
                     Mutex::new(Pool {
                         fd,
-                        map: Arc::new(map),
+                        map,
                         len: size as usize,
                         fd_lease,
                         map_lease: Some(map_lease),
@@ -88,7 +90,7 @@ requests!(wl_shm::WlShm, (), |_s, obj, req, _ud, init| {
 requests!(
     wl_shm_pool::WlShmPool,
     Mutex<Pool>,
-    |_s, obj, req, ud, init| {
+    |s, obj, req, ud, init| {
         let mut p = ud.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
         match req {
@@ -111,6 +113,7 @@ requests!(
                 match Mapping::new(&p.fd, size as usize) {
                     Ok(map) => {
                         p.map = Arc::new(map);
+                        s.shm_warm.track(&p.map);
                         p.map_lease = Some(map_lease);
                         p.len = size as usize;
                     }

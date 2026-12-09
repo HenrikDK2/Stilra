@@ -86,10 +86,13 @@ pub(super) fn sample(state: &State) {
 /// Whole-output buffers outside the renderer: KMS dumb buffers (DRM mappings), the HDR output
 /// target (heap `Vec`), and the SHM row-diff scratch (`stilra:pixels`).
 fn output_buffers(state: &State, size: (i32, i32)) {
-    use crate::backend::kms::{DUMB_BYTES, Pixels};
+    use crate::backend::kms::{DUMB_BYTES, DUMB_PAINTED_BYTES, Pixels};
+    use std::sync::atomic::Ordering::Relaxed;
 
-    let dumb = DUMB_BYTES.load(std::sync::atomic::Ordering::Relaxed);
-    profile::memory("memory:KMS dumb buffers", dumb, 0, size);
+    profile::memory("memory:KMS dumb buffers", DUMB_BYTES.load(Relaxed), 0, size);
+    // The part of the line above that was ever written; the rest only stands by.
+    let painted = DUMB_PAINTED_BYTES.load(Relaxed);
+    profile::memory("memory:KMS dumb buffers painted", painted, 0, size);
 
     let hdr = match state.output_color.as_ref().map(|color| &color.pixels) {
         Some(Pixels::Memory(words)) => words.len() * 4,

@@ -92,6 +92,8 @@ impl PixelMemory {
                 base: address as usize,
                 len,
                 sealed: false,
+                read: Default::default(),
+                uncached: Default::default(),
             })),
             leases: Arc::default(),
         }

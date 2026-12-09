@@ -22,6 +22,7 @@
 ### Resources
 
 - Define owners, complete cache keys, invalidation, bounds and eviction before adding caches/pools; release obsolete resources after final use. Balance reuse/recreation cost against memory pressure.
+- Pages of another process's memory read through a mapping count in the reader's RSS: keep them mapped while reads continue, unmap them after a quiet period timed from the last read, never per read.
 - If allocation/copying is hot, reuse bounded buffers and improve data locality. Avoid oversized preallocation or repeated shrink/regrow; distinguish retained capacity from leaks.
 - Event-loop turns and callback-only client cycles allocate nothing and make no syscalls beyond the wake, the client read/write and the vblank request; gate syscalls and allocations per cycle, counting only what the protocol library itself adds as the floor.
 

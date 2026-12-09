@@ -7,6 +7,7 @@ use wm_core::layout::Rect;
 pub(crate) mod budget;
 mod pool;
 mod retirement;
+pub(crate) mod warm;
 pub(crate) use retirement::ShmRetirement;
 pub struct Buffer {
     /// Keeps the pool fd and mapping charged to the client while this buffer lives.

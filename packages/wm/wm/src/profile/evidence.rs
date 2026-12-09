@@ -55,6 +55,7 @@ pub(super) fn name_wakeups() {
         (crate::handlers::linux_dmabuf::fence::TOKEN, "dma-buf fence"),
         (crate::handlers::commit_timing::TOKEN, "commit timing"),
         (crate::diagnostics::MAP_TIMEOUT, "map timeout"),
+        (crate::handlers::shm_warm::TOKEN, "shm pool release"),
         (crate::capture::TOKEN, "capture fence"),
         (crate::session::idle::TOKEN, "idle timer"),
         (crate::config::RELOAD_TOKEN, "config reload"),

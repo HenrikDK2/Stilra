@@ -10,7 +10,32 @@ use std::{
     fs::File,
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, RawFd},
+    sync::atomic::{AtomicBool, Ordering::Relaxed},
 };
+
+/// A client mapping was read since the last [`take_pool_read`].
+static ANY_READ: AtomicBool = AtomicBool::new(false);
+
+/// Whether any [`Mapping`] was read since the last call. Readers leave the file's pages
+/// in this process's page tables; the owner of the mappings uses this to time a release
+/// ([`Mapping::take_read`], [`Mapping::discard_resident_pages`]).
+///
+/// ```
+/// use stilra_sys::memory::{Mapping, anonymous_file, take_pool_read};
+/// let file = anonymous_file().unwrap();
+/// file.set_len(4096).unwrap();
+/// let map = Mapping::new(&file, 4096).unwrap();
+/// assert!(!map.take_read());
+/// assert!(map.copy_rows(0, 4, &mut [0; 4], 4, 4, 1));
+/// assert!(take_pool_read() && map.take_read() && !map.take_read());
+/// assert!(map.copy_rows(0, 4, &mut [0; 4], 4, 4, 1));
+/// map.discard_resident_pages();
+/// assert!(!map.take_read());
+/// ```
+pub fn take_pool_read() -> bool {
+    // A plain load keeps the idle loop from dirtying the cache line every turn.
+    ANY_READ.load(Relaxed) && ANY_READ.swap(false, Relaxed)
+}
 
 /// A read-only mapping of a file another process may write or truncate.
 ///
@@ -24,6 +49,10 @@ pub struct Mapping {
     pub(super) len: usize,
     /// The file is sealed against shrinking and covers the whole mapping.
     pub(super) sealed: bool,
+    /// Read since the last `take_read` or full discard: pages may be resident here.
+    pub(super) read: AtomicBool,
+    /// The file refused `RWF_NOWAIT` reads; see `read_cached`.
+    pub(super) uncached: AtomicBool,
 }
 
 #[repr(C)]
@@ -116,6 +145,7 @@ impl Mapping {
 
         let span = rectangle_span(rows, stride, row_bytes)?;
         offset.checked_add(span).filter(|end| *end <= self.len)?;
+        self.note_read();
 
         // SAFETY: the range lies inside this live read-only mapping and the
         // shrink seal keeps every page backed, so reads cannot fault. Another
@@ -134,9 +164,27 @@ impl Mapping {
         self.len
     }
 
+    /// Record a read through this mapping; every reader calls it before touching pages.
+    pub(super) fn note_read(&self) {
+        self.read.store(true, Relaxed);
+        ANY_READ.store(true, Relaxed);
+    }
+
+    /// Whether the file refused an `RWF_NOWAIT` read, so copies no longer ask for one.
+    pub fn cached_reads_refused(&self) -> bool {
+        self.uncached.load(Relaxed)
+    }
+
+    /// Whether the mapping was read since the last call or full discard.
+    pub fn take_read(&self) -> bool {
+        self.read.swap(false, Relaxed)
+    }
+
     /// Drop local page-table entries after importing a complete client image.
     /// The shared file retains its contents for subsequent commits and other readers.
     pub fn discard_resident_pages(&self) {
+        self.read.store(false, Relaxed);
+
         // SAFETY: this live mapping owns the page-aligned address and length.
         unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
     }
@@ -208,6 +256,8 @@ impl Mapping {
             return false;
         }
 
+        self.note_read();
+
         // A packed rectangle is one vector. Pin our writable destination pages;
         // the kernel's ordinary user copy reads the potentially truncated source.
         let (width, rows) = if src_stride == width && dst_stride == width {
@@ -264,6 +314,8 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
         base: ptr as usize,
         len,
         sealed: false,
+        read: AtomicBool::new(false),
+        uncached: AtomicBool::new(false),
     })
 }
 
