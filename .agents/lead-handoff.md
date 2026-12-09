@@ -43,9 +43,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
 - PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk: scope cut to disk session segments only (owner: split large tasks).
 - PF9 MERGED (per-dispatch CPU + no-work; wm loop only), archived; gates pending. FK final gates ok.
-- PF10 session_018eWcZ6zoex2HcEyfcPAsGP → claude/perf-pf10-motion-counters. PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback. PF12 session_018eWcZ6cRFXiPJsLySoxEs8 → claude/perf-pf12-component-heap. PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost (≤0.05% + on/off table).
+- PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback. PF12 session_018eWcZ6cRFXiPJsLySoxEs8 → claude/perf-pf12-component-heap. PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost (≤0.05% + on/off table).
 - Queued after PF8 (profile.rs key paths): `stilra profile trim`; env-off key journey + stilra-notify start/saved.
-- WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan: cc576d8 reviewed ok (4 pixel readers fixed); merging origin/main to replace hotfix bd45a42. Then queue separate worker: drop sw canvas/blur backdrops on Vulkan + RSS before/after.
+- WP5F MERGED ee4ee31 (replaces hotfix bd45a42), archived. PF10 MERGED 5c7657f (motion counters; headless software shows redraws without damage), archived. Gates pending.
+- WP6 session_018eWcZ7WjiX92Lb4kr3gJcs → claude/perf-wp6-vulkan-cpu-buffers (drop CPU canvas/blur backdrops on Vulkan; RSS table).
 
 ## Merged 05:00-06:15 (gates by lead)
 - 06:40: XC (Xwayland cursor has_role), O4 (outline after panel/swipe switch), PF7 (memory attribution; lead gated heap sampler to profiling only); gates ok.
