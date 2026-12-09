@@ -67,7 +67,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - SY1 session_018eWcZ7zYJHQ3ewYm6DXAAd → claude/sec-sy1-sys-fixes (SYS-02/04/05/07, DBS-02 check)
 - LG1 session_018eWcZ9s1fnidZvja4nXaoJ → claude/fix-lg1-login-sync (LGN-01, WM-04)
 - NU1 session_018eWcZAmWJRnfG4a5SHxTDJ → claude/sec-nu1-notify-font-ui (NTF-01 FNT-01 UI-01..03; after N1)
-- LW1 session_018eWcZ9WGjsgWW76gbdcvtE → claude/sec-lw1-low-sweep
+- LW1 session_018eWcZ9WGjsgWW76gbdcvtE → claude/sec-lw1-low-sweep SR1 session_018eWcZAU7HrrAAndLFXumfK reviews S1b+S3b+LW1 before merge (owner security-review rule); later: NU1, SY1, W1 trust, K3.
 - WP4 also owns: profiler control-thread dump regression test; WM-05.
 - Not startable: R1 follow-ups (need owner trace); P1 merge pending its journey run.
 
