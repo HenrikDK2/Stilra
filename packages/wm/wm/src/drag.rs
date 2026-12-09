@@ -327,11 +327,7 @@ impl State {
             let old = s.rect.unwrap();
             let rect = new.unwrap();
 
-            if self.effects_enabled {
-                self.dirty.add(old);
-            } else {
-                self.dirty.outside(old, rect);
-            }
+            self.dirty.moved(s, old, rect, self.effects_enabled);
 
             s.rect = new;
 

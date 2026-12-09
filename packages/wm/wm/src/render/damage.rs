@@ -92,6 +92,21 @@ impl Damage {
         }
     }
 
+    /// Damages what a move of `surface` from tile `old` to `new` uncovers: the old tile
+    /// (only its part outside `new` without effects) and the focus handle of both, which
+    /// grows above the tile and would otherwise leave stale strips behind.
+    pub fn moved(&mut self, surface: &super::Surface, old: Rect, new: Rect, effects: bool) {
+        if effects {
+            self.add(old);
+        } else {
+            self.outside(old, new);
+        }
+
+        for tile in [old, new] {
+            super::outline::Outline::for_surface(surface, tile).damage_mark(self, true);
+        }
+    }
+
     /// Damages the border strips of tile `r`, `border_width` pixels wide.
     pub fn borders(&mut self, r: Rect, border_width: i32) {
         for edge in edges(r, border_width) {

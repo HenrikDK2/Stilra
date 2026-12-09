@@ -13,6 +13,8 @@ fn damage_arrangement(
     if rect != surface.rect || surface.border != border || surface.tiled_outline != tiled_outline {
         for area in [surface.rect, rect].into_iter().flatten() {
             dirty.add(area);
+            // The focus handle grows above the tile.
+            crate::render::outline::Outline::for_surface(surface, area).damage_mark(dirty, true);
         }
     } else if active != surface.active
         && border

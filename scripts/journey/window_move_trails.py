@@ -17,7 +17,7 @@ from hdr_parity import hdr_config
 from visuals import config_edit, focus_outline, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
-LONG = 120
+LONG = 24
 # (dx, dy) per move; down, up, diagonal, each slow then fast.
 STEPS = (
     [(0, 6)] * 8 + [(0, -6)] * 8 + [(5, 5)] * 8 + [(0, 40)] * 4 + [(0, -40)] * 4 + [(60, 40)] * 3
@@ -26,12 +26,16 @@ STEPS = (
 
 def bands(frame, color):
     """Row ranges whose pixels hold a long run of the border `color` bytes."""
+    # HDR codes carry dither in the low bits: compare them quantized.
+    table = bytes(value & 0xF8 for value in range(256)) if frame.sample_size == 2 else None
+    color = color.translate(table) if table else color
     run = re.compile(b"(?:" + re.escape(color) + b"){%d,}" % LONG)
     pixel = CHANNELS * frame.sample_size
     found = []
 
     for y in range(frame.height):
-        row = frame.data[y * frame.stride : (y + 1) * frame.stride]
+        row = bytes(frame.data[y * frame.stride : (y + 1) * frame.stride])
+        row = row.translate(table) if table else row
 
         if any(match.start() % pixel == 0 for match in run.finditer(row)):
             if found and found[-1][1] == y - 1:
@@ -49,14 +53,16 @@ def newest(desktop):
 
 
 def drag(desktop, start, color):
-    """Bands beyond the window's own top and bottom stroke in each frame after a move."""
+    """Bands beyond the settled window's own in each frame after a move."""
     x, y = start
     bad = []
+    expected = len(bands(newest(desktop), color()))
+    assert expected, "the focus mark is not visible before the drag"
 
     def seen(frame):
         found = bands(frame, color())
 
-        if len(found) > 2:
+        if len(found) > expected:
             bad.append(found)
 
         return True
@@ -80,8 +86,25 @@ app journey-glass {
 """
 
 
-def scene(desktop, glass):
-    """Drag foot in SDR then HDR; with `glass`, across a translucent blurred Alacritty."""
+def style_edit(style, extra=""):
+    def edit(config):
+        config = re.sub(
+            r"(?m)^focus-indicator-style\s*=.*$", f"focus-indicator-style = {style}", config
+        )
+
+        return focus_outline(config) + extra
+
+    return edit
+
+
+def scene(desktop, glass, style):
+    """Drag foot in SDR then HDR; with `glass`, across a translucent blurred Alacritty.
+
+    The `outline` style marks focus with the border, `handle` with a bar that grows above
+    the window's top edge (the default style, shown while the modifier is held).
+    """
+    mark = 150 if style == "handle" else 1300
+
     with ExitStack() as stack:
         if glass:
             args = ["alacritty", "--class", "journey-glass", "-e", "cat"]
@@ -89,21 +112,28 @@ def scene(desktop, glass):
 
         client(stack, desktop, FOOT, FOOT_MAP)
         desktop.key("Super+t")
-        box = outline(desktop, "foot did not float", lambda box: box[2] - box[0] < 1300)
+        box = outline(desktop, "foot did not float", lambda box: box[2] - box[0] < mark)
         sdr = bytes((253, 19, 183))
-        bad = drag(desktop, ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2), lambda: sdr)
-        assert not bad, f"SDR frames kept stale border bands (glass={glass}): {bad[:3]}"
+        # The handle sits on the top edge: grab the window below it.
+        y = box[1] + 40 if style == "handle" else (box[1] + box[3]) // 2
+        start = ((box[0] + box[2]) // 2, y)
+        bad = drag(desktop, start, lambda: sdr)
+        assert not bad, f"SDR {style} kept stale bands (glass={glass}): {bad[:3]}"
 
-        box = outline(desktop, "foot lost its border after the drag")
+        box = outline(desktop, "foot lost its focus mark after the drag")
         hdr = {}
 
         with config_edit(desktop, hdr_config(hdr=True)):
             frame = newest(desktop)
             assert frame.maxval == 1023, "HDR output did not produce 10-bit frames"
-            x, y = (box[0] + box[2]) // 2, (box[1] + box[3]) // 2
-            hdr["color"] = frame.data[frame._offset(x, box[1]) :][: CHANNELS * 2]
+            x, y = (
+                (box[0] + box[2]) // 2,
+                box[1] + 40 if style == "handle" else (box[1] + box[3]) // 2,
+            )
+            row = (box[1] + box[3]) // 2 if style == "handle" else box[1]
+            hdr["color"] = frame.data[frame._offset(x, row) :][: CHANNELS * 2]
             bad = drag(desktop, (x, y), lambda: hdr["color"])
-            assert not bad, f"HDR frames kept stale border bands (glass={glass}): {bad[:3]}"
+            assert not bad, f"HDR {style} kept stale bands (glass={glass}): {bad[:3]}"
 
 
 def audited(desktop):
@@ -122,12 +152,13 @@ def audited(desktop):
 def move_trails(desktop):
     desktop.step("drag a focused floating window and look for stale border edges")
 
-    with config_edit(desktop, focus_outline):
-        scene(desktop, False)
+    for style in ("handle", "outline"):
+        with config_edit(desktop, style_edit(style)):
+            scene(desktop, False, style)
 
     desktop.step("drag it across a translucent blurred window")
 
-    with config_edit(desktop, lambda config: focus_outline(config) + GLASS):
-        scene(desktop, True)
+    with config_edit(desktop, style_edit("handle", GLASS)):
+        scene(desktop, True, "handle")
 
     audited(desktop)
