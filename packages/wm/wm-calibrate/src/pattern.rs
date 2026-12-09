@@ -188,8 +188,7 @@ fn black_level_patch(index: usize, width: usize, values: [i32; 3]) -> Patch {
 /// Paints one calibration screen into `pixels` (`width` x `height`, XRGB8888).
 pub fn paint(
     pixels: &mut stilra_app::OutputMemory,
-    width: usize,
-    height: usize,
+    (width, height): (usize, usize),
     step: Step,
     values: [i32; 3],
     pq: bool,

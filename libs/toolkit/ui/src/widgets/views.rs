@@ -7,9 +7,9 @@ mod columns;
 mod item;
 mod selection;
 
+pub(crate) use caption::paint_line as paint_caption_line;
 pub use caption::{COLLAPSED_LINES, INSET as CAPTION_INSET, LINE as CAPTION_LINE};
 pub use caption::{STYLE as CAPTION_STYLE, overhang as caption_overhang, wrap_lines};
-pub(crate) use caption::{fade as caption_fade, paint_line as paint_caption_line};
 
 pub use columns::{
     ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,

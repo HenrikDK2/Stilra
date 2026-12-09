@@ -61,6 +61,25 @@ pub(crate) fn reserve_x11(
     crate::xwayland::Server::reserve(tmp, runtime, headless).map(Some)
 }
 
+/// Listens on the reserved X display and, when `mode` is on, starts Xwayland.
+pub(crate) fn start_x11(
+    xserver: &mut Option<crate::xwayland::Server>,
+    mode: crate::xwayland::Mode,
+    poll: &Poll,
+    state: &State,
+    handle: &mut DisplayHandle,
+) -> io::Result<()> {
+    if let Some(server) = xserver {
+        server.listen(poll)?;
+
+        if mode == crate::xwayland::Mode::On {
+            server.start(poll, &state.programs.signals, handle)?;
+        }
+    }
+
+    Ok(())
+}
+
 /// Suspend on idle: never for the greeter; on headless only with a test logind.
 pub(crate) fn suspend_enabled(restricted: bool, backend: &str) -> bool {
     !restricted

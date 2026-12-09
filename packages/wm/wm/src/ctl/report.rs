@@ -29,7 +29,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 /// Raw bytes of the CTA-861.3 HDR static metadata block: extended tag 6 and its payload.
 fn hdr_block(edid: &[u8]) -> Option<&[u8]> {
-    for block in edid.chunks_exact(128).skip(1) {
+    for block in edid.as_chunks::<128>().0.iter().skip(1) {
         let end = usize::from(block[2]).clamp(4, 127);
 
         if block[0] != 0x02 {

@@ -164,13 +164,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
 
     session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
-    if let Some(x) = &mut xserver {
-        x.listen(&poll)?;
-
-        if xmode == xwayland::Mode::On {
-            x.start(&poll, &s.programs.signals, &mut handle)?;
-        }
-    }
+    session::start_x11(&mut xserver, xmode, &poll, &s, &mut handle)?;
 
     let independent_clocks =
         backend == "headless" && (outputs > 1 || s.outputs[0].refresh_mhz != refresh_mhz);
@@ -245,18 +239,10 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
                 &commands,
                 &mut starts,
                 xserver.as_mut(),
-                |config, state| {
-                    if let Some(mut parts) =
-                        Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref())
-                    {
-                        backend::kms::hdr_switch::reload(
-                            &mut parts,
-                            &mut kms_options,
-                            state,
-                            config,
-                        );
-                    }
-                },
+                (
+                    Parts::new(devices.as_ref(), &mut kms, &poll, watchdog.as_ref()),
+                    &mut kms_options,
+                ),
             )?,
 
             handlers::security_context::BASE..xwayland::LISTENER => {

@@ -1,4 +1,4 @@
-use super::{FORMAT, Options, Plan, Result, connector_name, hz, select};
+use super::{FORMAT, Options, Plan, Result, connector_name, select};
 use std::io;
 use stilra_sys::{
     device,
@@ -173,21 +173,7 @@ impl Plan {
 
                 // Only `--dry-run` reports on stdout; a live re-plan (`stilra hdr`) is silent.
                 if opts.dry {
-                    println!(
-                        "{} {name} {}x{}@{:.2}",
-                        node.node.display(),
-                        mode.hdisplay,
-                        mode.vdisplay,
-                        hz(&mode)
-                    );
-                    vrr.print();
-
-                    if let Some(range) = caps.as_ref().and_then(|caps| caps.vrr.as_ref()) {
-                        println!(
-                            "EDID VRR range {}–{} Hz",
-                            range.value.min_hz, range.value.max_hz
-                        );
-                    }
+                    super::report::print_mode(&node.node, &name, &mode, &vrr, caps.as_ref());
                 }
 
                 let mut props: Vec<(u32, String, u32, u64)> = Vec::new();

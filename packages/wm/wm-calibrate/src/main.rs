@@ -58,12 +58,9 @@ impl Model for Calibration {
     }
 
     fn paint(&mut self, size: Size, memory: &mut OutputMemory) {
-        let (width, height) = (size.width as usize, size.height as usize);
-
         pattern::paint(
             memory,
-            width,
-            height,
+            (size.width as usize, size.height as usize),
             self.step,
             self.values,
             self.color.pq,

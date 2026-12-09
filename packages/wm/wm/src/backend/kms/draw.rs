@@ -74,14 +74,10 @@ impl Session<'_> {
         Ok(())
     }
 
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
-    fn fall_back_to_sdr(&mut self, s: &mut State, reason: &str) -> Result<()> {
-        s.output_color.take();
+    fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
+        state.output_color.take();
         stilra_log::warn!(
             "kms",
             "HDR {reason}; retrying SDR with {}",
@@ -89,12 +85,12 @@ impl Session<'_> {
         );
         self.plan.fall_back_to_sdr(reason.to_owned());
 
-        self.redraw_sdr(s)
+        self.redraw_sdr(state)
     }
 
-    fn redraw_sdr(&mut self, s: &mut State) -> Result<()> {
-        s.set_output_color(Default::default());
-        s.dirty.add(s.bounds());
+    fn redraw_sdr(&mut self, state: &mut State) -> Result<()> {
+        state.set_output_color(Default::default());
+        state.dirty.add(state.bounds());
 
         for p in &self.plan.color.settings {
             self.initial.set(
@@ -105,7 +101,7 @@ impl Session<'_> {
         }
 
         if self.plan.color.sdr_format == drm::XR30 {
-            return self.draw(s);
+            return self.draw(state);
         }
 
         let sdr = [
@@ -113,13 +109,17 @@ impl Session<'_> {
             super::Buffer::new(&self.plan, super::plan::FORMAT)?,
         ];
         let old_buffers = std::mem::replace(&mut self.buffers, sdr);
-        self.draw(s)?;
+        self.draw(state)?;
 
         drop(old_buffers);
 
         Ok(())
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
         if self.phase != super::Phase::Active || self.pending.is_some() || s.exit {
             return Ok(());

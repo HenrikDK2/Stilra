@@ -112,6 +112,7 @@ impl ConnectorPlan {
     }
 
     /// Restore writes of the non-blob settings: property id and value.
+    #[cfg(test)]
     pub fn restore_values(&self) -> Vec<(u32, u64)> {
         self.settings.iter().map(|p| (p.id, p.previous)).collect()
     }
@@ -128,6 +129,7 @@ impl ConnectorPlan {
     }
 
     /// What `hdr = yes` forced past the EDID.
+    #[cfg(test)]
     pub fn warnings(&self) -> &[String] {
         &self.warnings
     }
