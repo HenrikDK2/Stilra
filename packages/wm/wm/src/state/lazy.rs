@@ -39,7 +39,6 @@ impl State {
             && surface.dma.current.is_none()
             && surface.native_scaled_image().is_none()
             && !self.effects_enabled
-            && !self.hdr_active
             && self.banner.is_none()
             && !self.capture.blocks_direct()
             && gpu.takes_commits(surface)
@@ -81,6 +80,7 @@ impl State {
 
         // Rows go to the texture as copied; no row is known solid.
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
+        let _copy = surface.commit_copy_span(bounds, 0);
 
         for damage in surface.damage.iter() {
             let damage = damage.clip(bounds);

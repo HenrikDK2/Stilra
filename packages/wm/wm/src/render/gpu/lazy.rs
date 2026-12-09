@@ -30,9 +30,10 @@ impl Renderer {
         self.canvas.read_texture(id, out)
     }
 
-    /// Effects, HDR and banners read the surfaces' own pixels.
+    /// Effects and banners read the surfaces' own pixels. HDR frames read textures and
+    /// native images; surfaces that carry those never go lazy (`texture_only_ok`).
     pub(super) fn materialize_for_readers(&mut self, state: &mut State) {
-        if state.effects_enabled || state.hdr_active || state.banner.is_some() {
+        if state.effects_enabled || state.banner.is_some() {
             for index in 0..state.surfaces.len() {
                 state.materialize_from(index, self);
             }

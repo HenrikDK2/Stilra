@@ -36,6 +36,12 @@ impl State {
     ) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
+        let deferrable = crate::gpu::lost::absent(&self.gpu, &self.gpu_recovery)
+            && !buffer.alpha
+            && !buffer.ten_bit
+            && !self.effects_enabled
+            && !self.hdr_active
+            && self.banner.is_none();
 
         if let Some(done) = self.import_without_pixels(index, buffer, direct.is_none(), retain) {
             return done;
@@ -90,15 +96,10 @@ impl State {
 
         // Initial layout decides which pixels can go straight into the output frame.
         let defer = new_image
+            && deferrable
             && !surface.scaling.resample
-            && crate::gpu::lost::absent(&self.gpu, &self.gpu_recovery)
-            && !buffer.alpha
-            && !buffer.ten_bit
             && surface.color.is_none()
-            && surface.hdr.is_none()
-            && !self.effects_enabled
-            && !self.hdr_active
-            && self.banner.is_none();
+            && surface.hdr.is_none();
         let image_bytes = width as usize * height as usize * 4;
         surface.pixels_lost = false;
 
@@ -121,6 +122,31 @@ impl State {
             return true;
         }
 
+        if !self.copy_shm_damage(index, buffer, direct, new_image) {
+            return false;
+        }
+
+        if self.gpu.is_none() && new_image && image_bytes >= 1024 * 1024 {
+            buffer.discard_imported_image(bounds);
+        }
+
+        true
+    }
+}
+
+impl State {
+    /// Copies the surface's damage from `buffer` into its pixels (or the output frame).
+    fn copy_shm_damage(
+        &mut self,
+        index: usize,
+        buffer: &Buffer,
+        direct: Option<FrameImage>,
+        new_image: bool,
+    ) -> bool {
+        let surface = &mut self.surfaces[index];
+        let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
+        let _copy = surface.commit_copy_span(bounds, 0);
+
         for damage in surface.damage.iter() {
             let damage = damage.clip(bounds);
 
@@ -133,7 +159,7 @@ impl State {
             } else {
                 buffer.copy_damage(
                     damage,
-                    width as usize,
+                    bounds.w as usize,
                     new_image,
                     &mut surface.pixels,
                     &mut surface.solid_rows,
@@ -151,15 +177,29 @@ impl State {
             }
         }
 
-        if self.gpu.is_none() && new_image && image_bytes >= 1024 * 1024 {
-            buffer.discard_imported_image(bounds);
-        }
-
         true
     }
 }
 
 impl Surface {
+    /// `commit-copy` span of one commit's damage copy: bytes and pixels inside `bounds`.
+    pub(super) fn commit_copy_span(
+        &self,
+        bounds: Rect,
+        path: u64,
+    ) -> Option<stilra_trace::profile::Span> {
+        stilra_trace::profile::span!("commit-copy", {
+            let pixels: u64 = self
+                .damage
+                .iter()
+                .map(|damage| damage.clip(bounds))
+                .map(|damage| damage.w.max(0) as u64 * damage.h.max(0) as u64)
+                .sum();
+
+            [self.id.into(), pixels * 4, pixels, path]
+        })
+    }
+
     pub(super) fn set_shm_image(&mut self, bounds: Rect, buffer: &Buffer) {
         self.solid_rows
             .resize(if buffer.alpha { bounds.h as usize } else { 0 }, None);

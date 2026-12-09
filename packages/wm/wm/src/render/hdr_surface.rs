@@ -77,6 +77,13 @@ pub(crate) fn import(s: &mut State, index: usize) {
         return;
     }
 
+    // The conversion below reads `Surface::pixels`; a textured-only surface has none.
+    if w.lazy {
+        s.materialize_pixels(index);
+    }
+
+    let w = &s.surfaces[index];
+
     let src = if w.xclient.is_some() {
         ColorDescription::default()
     } else {
