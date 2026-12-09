@@ -255,7 +255,7 @@ def panel_interactions(desktop, audio):
         connection.send_and_get_reply(message_bus.AddMatch(rule))
 
         with frost_backdrop(desktop) as backdrop:
-            area = (1818, 31, 72, 12)
+            area = (1790, 31, 64, 12)
             notification = notify(connection)
             assert notification > 0
             desktop.mapped(rb'namespace="notifications"')
