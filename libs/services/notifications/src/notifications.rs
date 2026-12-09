@@ -45,6 +45,8 @@ pub struct Notification {
     pub sound: Option<crate::Sound>,
     /// When the popup expires; none for sticky or closed entries.
     pub deadline: Option<Instant>,
+    /// Popup lifetime from arrival; zero when sticky.
+    pub lifetime: std::time::Duration,
     pub open: bool,
     /// The user acted on or dismissed it. Handled entries stay in history but are not unread.
     seen: Seen,
@@ -164,6 +166,20 @@ impl Notifications {
         self.history
             .iter()
             .filter(|item| item.open && item.popup && !self.dnd)
+    }
+
+    /// Fraction of a timed popup's lifetime left at `now`; frozen while held.
+    pub fn time_left(&self, item: &Notification, now: Instant) -> Option<f32> {
+        let deadline = item.deadline?;
+        let at = self.held_since.filter(|_| item.popup).unwrap_or(now);
+        let left = deadline.saturating_duration_since(at).as_secs_f32();
+
+        Some((left / item.lifetime.as_secs_f32().max(f32::EPSILON)).clamp(0.0, 1.0))
+    }
+
+    /// A timer is counting down: popups are visible, timed and not held.
+    pub fn counting(&self) -> bool {
+        self.held_since.is_none() && self.toasts().any(|item| item.deadline.is_some())
     }
 
     pub(crate) fn running_deadline(&self, item: &Notification) -> Option<Instant> {

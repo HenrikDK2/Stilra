@@ -25,6 +25,10 @@ impl State {
                     self.changed = true;
                 }
             }
+            Command::More => {
+                self.revealed += crate::toast::REVEAL_STEP;
+                self.changed = true;
+            }
             command => self.command = Some(command),
         }
     }

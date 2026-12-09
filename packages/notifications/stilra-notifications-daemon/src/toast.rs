@@ -1,60 +1,83 @@
-use crate::{
-    body::{BODY, paint_body},
-    config::Config,
-};
+use crate::{body::BODY, config::Config, motion::Pose};
 
 use stilra_notifications::{Notification, Notifications};
-use stilra_ui::{
-    Rect, Text, TextEdit,
-    interact::{Focus, Interact},
-    text::Style,
-    widgets::{Brush, Button, Kind, TextField, progress_bar},
-};
+use stilra_ui::{Rect, Text, text::Style};
 
-const PAD: i32 = 12;
-const GAP: i32 = 8;
-const ART: i32 = 48;
-const TITLE: Style = Style::new(15, 550);
-const APP: Style = Style::new(12, 400);
+pub const PAD: i32 = 12;
+pub const GAP: i32 = 8;
+pub const ART: i32 = 48;
+pub const MORE_HEIGHT: i32 = 32;
+/// Card id of the collapsed "+N more" card.
+pub const MORE_ID: u32 = u32::MAX;
+pub const TITLE: Style = Style::new(15, 550);
+pub const APP: Style = Style::new(12, 400);
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum Command {
     Invoke(u32, String),
     Dismiss(u32),
     Reply(u32, String),
+    /// Reveal the next popups hidden behind the "+N more" card.
+    More,
 }
 
+/// Popups one click on "+N more" reveals.
+pub const REVEAL_STEP: usize = 3;
+
+#[derive(Clone)]
 pub struct Target {
+    pub card: u32,
     pub area: Rect,
     pub command: Command,
     pub label: Option<String>,
 }
 
-struct Card {
-    id: u32,
-    area: Rect,
-    content: Rect,
-    title: Vec<String>,
-    body: Vec<String>,
-    reply: Option<Rect>,
-    progress: Option<Rect>,
+#[derive(Clone)]
+pub struct Card {
+    pub id: u32,
+    pub area: Rect,
+    pub content: Rect,
+    pub title: Vec<String>,
+    pub body: Vec<String>,
+    pub reply: Option<Rect>,
+    pub progress: Option<Rect>,
+    /// Hidden notifications this collapsed card stands for.
+    pub more: Option<usize>,
+    pub alpha: u8,
+    pub timer: Option<Rect>,
 }
 
-#[derive(Default)]
+impl Card {
+    fn shifted(&self, dx: i32, dy: i32, alpha: u8) -> Self {
+        let mut card = self.clone();
+        let by = |rect: Rect| Rect::new(rect.x + dx, rect.y + dy, rect.width, rect.height);
+        card.area = by(card.area);
+        card.content = by(card.content);
+        card.reply = card.reply.map(by);
+        card.progress = card.progress.map(by);
+        card.timer = card.timer.map(by);
+        card.alpha = alpha;
+
+        card
+    }
+}
+
+#[derive(Default, Clone)]
 pub struct Stack {
-    cards: Vec<Card>,
+    pub cards: Vec<Card>,
     pub targets: Vec<Target>,
     pub width: i32,
     pub height: i32,
 }
 
 impl Stack {
+    /// Lay the cards out downward from the anchor edge, newest first.
     pub fn layout(
         config: &Config,
         history: &Notifications,
         text: &mut Text,
         output: (i32, i32),
-        reply: Option<u32>,
+        (reply, limit): (Option<u32>, usize),
     ) -> Self {
         let width = config.width.min(output.0 - 2 * config.margin).max(0);
         let room = output.1 - 2 * config.margin;
@@ -68,11 +91,19 @@ impl Stack {
             ..Self::default()
         };
 
-        for item in history.toasts().take(config.count) {
+        let total = history.toasts().count();
+
+        for item in history.toasts().take(limit) {
             let top = if stack.height == 0 {
                 0
             } else {
                 stack.height + GAP
+            };
+
+            let reserved = if total > stack.cards.len() + 1 {
+                MORE_HEIGHT + GAP
+            } else {
+                0
             };
 
             let inset = if item.image.is_some() && width >= 176 {
@@ -95,7 +126,8 @@ impl Stack {
                 + if is_reply { 36 } else { 0 }
                 + if item.progress.is_some() { 22 } else { 0 };
             let available =
-                (room - top - 2 * PAD - extra - app_height - title_height - 4).max(0) / BODY.line();
+                (room - top - reserved - 2 * PAD - extra - app_height - title_height - 4).max(0)
+                    / BODY.line();
             let body = if available > 0 && !item.body.is_empty() {
                 let style = if item.body_spans.iter().any(|span| span.bold) {
                     BODY.with_weight(600)
@@ -135,6 +167,8 @@ impl Stack {
                     5,
                 )
             });
+            let timer = (config.progress_bar && item.deadline.is_some())
+                .then(|| Rect::new(PAD, area.y + 1, width - 2 * PAD, 2));
             stack.actions(item, area, row, is_reply);
 
             stack.height = area.bottom();
@@ -146,7 +180,92 @@ impl Stack {
                 body,
                 reply,
                 progress,
+                more: None,
+                alpha: 255,
+                timer,
             });
+        }
+
+        stack.collapse(total);
+        stack
+    }
+
+    /// Add the "+N more" card when `total` popups exceed the shown cards.
+    fn collapse(&mut self, total: usize) {
+        if total <= self.cards.len() || self.cards.is_empty() {
+            return;
+        }
+
+        let area = Rect::new(0, self.height + GAP, self.width, MORE_HEIGHT);
+        self.height = area.bottom();
+        self.targets.push(Target {
+            card: MORE_ID,
+            area,
+            command: Command::More,
+            label: None,
+        });
+        self.cards.push(Card {
+            id: MORE_ID,
+            area,
+            content: area,
+            title: vec![],
+            body: vec![],
+            reply: None,
+            progress: None,
+            more: Some(total - self.cards.len()),
+            alpha: 255,
+            timer: None,
+        });
+    }
+
+    /// Cards with their layout rectangles, for the motion timelines.
+    pub fn live(&self) -> Vec<(u32, Rect, Card)> {
+        self.cards
+            .iter()
+            .map(|card| (card.id, card.area, card.clone()))
+            .collect()
+    }
+
+    /// Apply animated poses; `bottom` mirrors distance-from-anchor to screen rows.
+    pub fn placed(&self, poses: &[Pose<'_, Card>], height: i32, bottom: bool) -> Self {
+        let mut stack = Self {
+            width: self.width,
+            height,
+            ..Self::default()
+        };
+
+        let row = |pose: &Pose<'_, Card>| {
+            if bottom {
+                height - pose.area.y - pose.area.height
+            } else {
+                pose.area.y
+            }
+        };
+
+        // Layout order first, so target indices stay stable; leaving cards last.
+        let live = self
+            .cards
+            .iter()
+            .filter_map(|card| poses.iter().find(|pose| pose.id == card.id));
+        let leaving = poses.iter().filter(|pose| pose.leaving);
+
+        for pose in live.chain(leaving) {
+            let card = pose
+                .payload
+                .shifted(pose.dx, row(pose) - pose.payload.area.y, pose.alpha);
+
+            for target in self.targets.iter().filter(|t| t.card == pose.id) {
+                let mut target = target.clone();
+                target.area = Rect::new(
+                    target.area.x + pose.dx,
+                    target.area.y + row(pose) - pose.payload.area.y,
+                    target.area.width,
+                    target.area.height,
+                );
+                stack.targets.push(target);
+            }
+
+            stack.cards.push(card);
         }
 
         stack
@@ -184,6 +303,7 @@ impl Stack {
                 row.height,
             );
             self.targets.push(Target {
+                card: item.id,
                 area,
                 command,
                 label: Some(label),
@@ -193,6 +313,7 @@ impl Stack {
         if item.actions.iter().any(|action| action.key == "default") {
             let area = Rect::new(area.x, area.y, area.width, row.y - area.y);
             self.targets.push(Target {
+                card: item.id,
                 area,
                 command: Command::Invoke(item.id, "default".into()),
                 label: None,
@@ -208,90 +329,5 @@ impl Stack {
                 && y >= f64::from(area.y)
                 && y < f64::from(area.bottom())
         })
-    }
-
-    pub fn paint(
-        &self,
-        brush: &mut Brush,
-        history: &Notifications,
-        pointer: &Interact,
-        focus: &Focus,
-        edit: &TextEdit,
-    ) {
-        for card in &self.cards {
-            let Some(item) = history.history().iter().find(|item| item.id == card.id) else {
-                continue;
-            };
-
-            brush.popover(card.area, 8, false);
-            let mut top = card.content.y;
-
-            if !item.app.is_empty() {
-                brush.label_left(
-                    &item.app,
-                    APP,
-                    Rect::new(card.content.x, top, card.content.width, APP.line()),
-                    brush.theme.text2,
-                );
-                top += APP.line() + 2;
-            }
-
-            for line in &card.title {
-                brush.label_left(
-                    line,
-                    TITLE,
-                    Rect::new(card.content.x, top, card.content.width, TITLE.line()),
-                    brush.theme.text1,
-                );
-                top += TITLE.line();
-            }
-
-            top += 4;
-            let mut offset = 0;
-
-            for line in &card.body {
-                let area = Rect::new(card.content.x, top, card.content.width, BODY.line());
-                paint_body(brush, item, line, area, &mut offset);
-                top += BODY.line();
-            }
-
-            if let Some(image) = item.image.as_ref().filter(|_| card.content.x > PAD) {
-                let area = Rect::new(PAD, card.content.y, ART, ART);
-                image.paint(|size, pixels| brush.painter.image_fit(area, 6, size, pixels));
-            }
-
-            if let Some((area, value)) = card.progress.zip(item.progress) {
-                progress_bar(brush, area, f64::from(value) / 100.);
-                let label = Rect::new(area.right() + 4, area.y - 6, 40, APP.line());
-                brush.label_right(&format!("{value}%"), APP, label, brush.theme.text2);
-            }
-
-            if let Some(area) = card.reply {
-                TextField::new(area)
-                    .placeholder("Reply")
-                    .paint(brush, edit, true);
-            }
-        }
-
-        for (index, target) in self.targets.iter().enumerate() {
-            if let Some(label) = &target.label {
-                let mut state = pointer.state(index);
-                state.focus = focus.current() == Some(index);
-
-                let tint = match (state.hover, state.pressed) {
-                    (true, true) => 1.,
-                    (true, false) => 0.65,
-                    (false, _) => 0.,
-                };
-
-                let fill = brush.theme.card;
-                Button::new(target.area, label)
-                    .kind(Kind::Plain)
-                    .fill(fill)
-                    .radius(8)
-                    .pointer_tint(tint)
-                    .paint(brush, state);
-            }
-        }
     }
 }

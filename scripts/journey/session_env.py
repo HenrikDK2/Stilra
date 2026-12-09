@@ -15,6 +15,15 @@ from private_bus import private_bus
 
 PANEL_CASES = {"panel-dashboard", "panel-dock"}
 
+# Notification settings per case. The older cases hold popups open with timeout 0.
+_STICKY = " sticky = always\n client-timeout = honor-exact\n"
+NOTIFICATION_SETTINGS = {
+    "notification-expiry": " timeout-low = 1500\n timeout-normal = 3000\n",
+    "notifications": _STICKY,
+    "notification-actions": _STICKY,
+    "notification-duplicate": _STICKY,
+}
+
 EXACT_WALLPAPER_CASES = {
     "calibrate",
     "files-compress",
@@ -29,6 +38,7 @@ EXACT_WALLPAPER_CASES = {
     "panel-dashboard",
     "panel-dock",
     "notification-actions",
+    "notification-expiry",
     "notifications",
     "notifications-mako",
     "polkit",
@@ -296,6 +306,11 @@ def environment(
             notification_config.write("\nnotifications {\n backend = mako\n}\n")
 
         env["JOURNEY_NOTIFICATION_RENDERER"] = "mako"
+
+    for case, settings in NOTIFICATION_SETTINGS.items():
+        if case in cases:
+            config.write_text(config.read_text() + f"\nnotifications {{\n{settings}}}\n")
+            break
 
     if {"notifications", "notifications-mako"}.intersection(cases):
         env["PULSE_SERVER"] = f"unix:{root}/pulse-notifications"

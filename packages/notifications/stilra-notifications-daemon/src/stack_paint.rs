@@ -1,0 +1,137 @@
+use crate::{
+    body::{BODY, paint_body},
+    motion::fade_rect,
+    toast::{APP, ART, PAD, Stack, TITLE},
+};
+
+use std::time::Instant;
+use stilra_notifications::Notifications;
+use stilra_ui::{
+    Rect, Scale, TextEdit,
+    interact::{Focus, Interact},
+    widgets::{Brush, Button, Kind, TextField, progress_bar},
+};
+
+impl Stack {
+    /// Fade each translucent card over the physical pixels it covers.
+    pub fn fade(&self, pixels: &mut [u32], stride: usize, scale: Scale) {
+        for card in self.cards.iter().filter(|card| card.alpha < 255) {
+            let area = card.area.scaled(scale);
+            fade_rect(
+                pixels,
+                stride,
+                (area.x, area.y, area.width, area.height),
+                card.alpha,
+            );
+        }
+    }
+
+    pub fn paint(
+        &self,
+        brush: &mut Brush,
+        history: &Notifications,
+        pointer: &Interact,
+        focus: &Focus,
+        edit: &TextEdit,
+    ) {
+        let now = Instant::now();
+
+        for card in &self.cards {
+            if let Some(count) = card.more {
+                brush.popover(card.area, 8, false);
+                brush.caption(&format!("+{count} more"), APP, card.area, brush.theme.text2);
+                continue;
+            }
+
+            let Some(item) = history.history().iter().find(|item| item.id == card.id) else {
+                continue;
+            };
+
+            brush.popover(card.area, 8, false);
+            let mut top = card.content.y;
+
+            if !item.app.is_empty() {
+                brush.label_left(
+                    &item.app,
+                    APP,
+                    Rect::new(card.content.x, top, card.content.width, APP.line()),
+                    brush.theme.text2,
+                );
+                top += APP.line() + 2;
+            }
+
+            for line in &card.title {
+                brush.label_left(
+                    line,
+                    TITLE,
+                    Rect::new(card.content.x, top, card.content.width, TITLE.line()),
+                    brush.theme.text1,
+                );
+                top += TITLE.line();
+            }
+
+            top += 4;
+            let mut offset = 0;
+
+            for line in &card.body {
+                let area = Rect::new(card.content.x, top, card.content.width, BODY.line());
+                paint_body(brush, item, line, area, &mut offset);
+                top += BODY.line();
+            }
+
+            if let Some(image) = item
+                .image
+                .as_ref()
+                .filter(|_| card.content.x - card.area.x > PAD)
+            {
+                let area = Rect::new(card.area.x + PAD, card.content.y, ART, ART);
+                image.paint(|size, pixels| brush.painter.image_fit(area, 6, size, pixels));
+            }
+
+            if let Some((area, value)) = card.progress.zip(item.progress) {
+                progress_bar(brush, area, f64::from(value) / 100.);
+                let label = Rect::new(area.right() + 4, area.y - 6, 40, APP.line());
+                brush.label_right(&format!("{value}%"), APP, label, brush.theme.text2);
+            }
+
+            if let Some((area, left)) = card
+                .timer
+                .zip(history.time_left(item, now).filter(|_| card.alpha == 255))
+            {
+                let width = (area.width as f32 * left).round() as i32;
+                brush.painter.fill(
+                    Rect::new(area.x, area.y, width, area.height),
+                    1,
+                    brush.theme.accent,
+                );
+            }
+
+            if let Some(area) = card.reply {
+                TextField::new(area)
+                    .placeholder("Reply")
+                    .paint(brush, edit, true);
+            }
+        }
+
+        for (index, target) in self.targets.iter().enumerate() {
+            if let Some(label) = &target.label {
+                let mut state = pointer.state(index);
+                state.focus = focus.current() == Some(index);
+
+                let tint = match (state.hover, state.pressed) {
+                    (true, true) => 1.,
+                    (true, false) => 0.65,
+                    (false, _) => 0.,
+                };
+
+                let fill = brush.theme.card;
+                Button::new(target.area, label)
+                    .kind(Kind::Plain)
+                    .fill(fill)
+                    .radius(8)
+                    .pointer_tint(tint)
+                    .paint(brush, state);
+            }
+        }
+    }
+}

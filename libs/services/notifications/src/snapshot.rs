@@ -118,6 +118,7 @@ fn read_row(row: &Value) -> Option<Notification> {
         progress: None,
         sound: None,
         deadline: None,
+        lifetime: std::time::Duration::ZERO,
         popup: false,
         resident: false,
         retention: Retention::History,

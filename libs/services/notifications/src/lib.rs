@@ -2,12 +2,14 @@
 #![forbid(unsafe_code)]
 
 mod client;
+mod expiry;
 mod image;
 mod notifications;
 mod server;
 mod sound;
 
 pub use client::Client;
+pub use expiry::Sticky;
 pub use image::Image;
 pub use notifications::{Action, NAME, Notification, Notifications};
 pub use server::{Claim, Server};
@@ -28,7 +30,12 @@ pub enum Change {
 /// Desktop policy. App lists use exact, case-sensitive desktop entries or app names.
 #[derive(Clone)]
 pub struct Policy {
+    /// Normal-urgency timeout; the `timeout-ms` setting is an alias.
     pub timeout_ms: i32,
+    pub timeout_low: i32,
+    pub timeout_critical: i32,
+    pub sticky: Sticky,
+    pub honor_exact: bool,
     pub sound: bool,
     pub inline_reply: bool,
     pub exclude: Vec<String>,
@@ -38,7 +45,11 @@ pub struct Policy {
 impl Default for Policy {
     fn default() -> Self {
         Self {
-            timeout_ms: 5000,
+            timeout_ms: 6000,
+            timeout_low: 3000,
+            timeout_critical: 0,
+            sticky: Sticky::Critical,
+            honor_exact: false,
             sound: false,
             inline_reply: true,
             exclude: vec![],

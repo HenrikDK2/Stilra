@@ -4,7 +4,9 @@ mod backend;
 mod body;
 mod config;
 mod input;
+mod motion;
 mod service;
+mod stack_paint;
 mod toast;
 mod view;
 
@@ -67,6 +69,7 @@ fn run() -> Result<()> {
         let next = handle.command(|service| {
             if let Some(config) = state.config.take() {
                 service.configure(config)?;
+                state.refresh_motion();
                 state.changed = true;
             }
 
@@ -84,6 +87,7 @@ fn run() -> Result<()> {
                     Command::Invoke(id, key) => {
                         service.server.action(&mut service.bus, id, &key, None)?
                     }
+                    Command::More => {}
                     Command::Reply(id, body) => {
                         service
                             .server
@@ -101,8 +105,11 @@ fn run() -> Result<()> {
                     .saturating_add(deadline.saturating_duration_since(now).as_nanos() as u64)
             }))
         })?;
-        handle.state(|service| state.update(service, &queue))?;
-        Ok(next)
+        let wake = handle.state(|service| state.update(service, &queue))?;
+        Ok(match (next, wake) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        })
     })?;
 
     Ok(())

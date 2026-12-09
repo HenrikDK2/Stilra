@@ -332,3 +332,6 @@ scripts/bench/bench-subsurface-callbacks
 scripts/journey/seek_filter.py
 libs/support/profile/stilra_profile/pacing.py
 libs/support/profile/stilra_profile/bundle.py
+scripts/journey/notification_expiry.py
+scripts/journey/notification_stack.py
+scripts/journey/x11_login_cases.py

@@ -1,9 +1,35 @@
 use crate::{
     Result,
     config::Config,
+    motion::{Edge, Motion},
     service::Service,
-    toast::{Command, Stack},
+    toast::{Card, Command, Stack},
 };
+
+use stilra_wlclient::{FrameClock, monotonic_ns};
+
+#[path = "view_handlers.rs"]
+mod handlers;
+#[path = "view_layout.rs"]
+mod layout_impl;
+
+/// Whether card transitions are running and frames are being paced.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pace {
+    Idle,
+    Running,
+}
+
+impl Pace {
+    fn of(running: bool) -> Self {
+        if running { Self::Running } else { Self::Idle }
+    }
+}
+
+/// Repaint cadence of the remaining-time bar; the only wakeups once cards settle.
+pub const TICK_NS: u64 = 250_000_000;
+/// A frame callback that has not fired by now is presumed lost.
+const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 
 use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};
 use stilra_panel_protocol::panel::wm_panel_v1::{self, WmPanelV1};
@@ -33,10 +59,20 @@ pub struct State {
     pub privacy: bool,
     pub command: Option<Command>,
     pub seat: Seat<u32>,
+    /// Painted and hit-tested cards at their animated positions.
     pub stack: Stack,
+    base: Stack,
+    motion: Motion<Card>,
+    clock: FrameClock,
+    animating: Pace,
+    surface_height: i32,
+    last_frame: u64,
+    last_tick: u64,
     pub pointer: Interact,
     pub focus: Focus,
     pub reply: Option<u32>,
+    /// Extra popups revealed by clicking "+N more", beyond `visible-count`.
+    pub revealed: usize,
     pub edit: TextEdit,
     pub pointer_inside: bool,
     pub view: Option<NamedView<u32>>,
@@ -76,9 +112,17 @@ impl State {
                 .bind(globals, queue)
                 .unwrap_or_default(),
             stack: Stack::default(),
+            base: Stack::default(),
+            motion: Motion::new(Edge::Right),
+            clock: FrameClock::new(),
+            animating: Pace::Idle,
+            surface_height: 0,
+            last_frame: 0,
+            last_tick: 0,
             pointer: Interact::default(),
             focus: Focus::default(),
             reply: None,
+            revealed: 0,
             edit: TextEdit::default(),
             pointer_inside: false,
             view: None,
@@ -101,7 +145,19 @@ impl State {
     }
 
     pub fn interacting(&self) -> bool {
-        self.pointer_inside || self.seat.keyboard_focus().is_some()
+        // Pointer over a card, a Tab-focused control, or typing a reply. Keyboard
+        // focus alone (left behind by a click) must not pin the popups.
+        self.pointer_inside || self.reply.is_some() || self.focus.current().is_some()
+    }
+
+    /// Next monotonic wakeup this view needs: frame fallback while animating or
+    /// the remaining-time tick while a timer counts down; none once settled.
+    pub fn wake(&self, counting: bool) -> Option<u64> {
+        if self.animating == Pace::Running {
+            Some(self.last_frame + FRAME_TIMEOUT_NS)
+        } else {
+            counting.then_some(self.last_tick + TICK_NS)
+        }
     }
 
     /// Show the pointer cursor over toast buttons and the default cursor elsewhere.
@@ -116,6 +172,11 @@ impl State {
         };
         self.seat
             .set_pointer_cursor(self.cursor_shapes.as_ref(), &self.queue, shape);
+    }
+
+    /// Pick up reduced-motion and speed changes after a config reload.
+    pub fn refresh_motion(&mut self) {
+        self.motion.refresh();
     }
 
     pub fn repaint(&mut self) {
@@ -138,34 +199,74 @@ impl State {
         // layout and shape masks, then return the freed heap to the kernel.
         self.canvas = PixelCanvas::default();
         self.stack = Stack::default();
+        self.base = Stack::default();
+        self.animating = Pace::Idle;
+        self.surface_height = 0;
+        self.clock.reset();
         self.shapes = Shapes::default();
         stilra_sys::memory::release_unused_heap();
     }
 
-    pub fn update(&mut self, service: &Service, queue: &QueueHandle<Self>) -> Result<()> {
+    pub fn update(&mut self, service: &Service, queue: &QueueHandle<Self>) -> Result<Option<u64>> {
         let history = service.server.history();
+        let now = monotonic_ns();
+        let ticking = service.config.progress_bar && history.counting();
 
-        if service.config.backend.is_some() || history.toasts().next().is_none() {
+        if service.config.backend.is_some()
+            || (history.toasts().next().is_none() && !self.motion.active(now))
+        {
             if self.view.is_some() {
                 self.hide();
+                self.motion = Motion::new(self.motion.edge);
             }
 
-            return Ok(());
+            return Ok(None);
         }
 
-        if std::mem::take(&mut self.changed) {
-            self.layout(service, queue);
+        let mut relayout = std::mem::take(&mut self.changed);
+
+        if self.animating == Pace::Running && !self.motion.active(now) {
+            // Settled: shrink the surface to the final stack once.
+            self.animating = Pace::Idle;
+            relayout = true;
+        }
+
+        if relayout {
+            self.layout(service, queue, now);
+        }
+
+        self.animating = Pace::of(self.motion.active(now));
+
+        if self.animating == Pace::Running && now.saturating_sub(self.last_frame) > FRAME_TIMEOUT_NS
+        {
+            self.clock.reset();
+        }
+
+        if relayout || (self.animating == Pace::Running && self.clock.ready()) {
+            self.compose(now);
+            self.repaint();
+        } else if ticking && now.saturating_sub(self.last_tick) >= TICK_NS {
+            self.last_tick = now;
             self.repaint();
         }
 
+        let animating = self.animating == Pace::Running;
         let Some(view) = &mut self.view else {
-            return Ok(());
+            return Ok(None);
         };
 
         let surface = view.surface().clone();
         let scale = view.scale();
         let size = view.size();
+        let clock = &mut self.clock;
+        let drawn = &mut self.last_frame;
         view.paint(&self.shm, queue, |physical, buffer| {
+            if animating {
+                clock.request(&surface, queue);
+            }
+
+            *drawn = now;
+            let stride = physical.width as usize;
             self.canvas.paint(physical, buffer, |pixels| {
                 self.frost.paint(
                     (&mut self.frost_region, &surface, queue),
@@ -188,78 +289,26 @@ impl State {
                                 );
                             },
                         );
+                        self.stack.fade(pixels, stride, scale);
                     },
                 );
             });
         })?;
 
-        Ok(())
+        Ok(self.wake(ticking))
     }
 
-    fn layout(&mut self, service: &Service, queue: &QueueHandle<Self>) {
-        let Some(output) = self.outputs.iter().next() else {
-            return;
-        };
+    /// The stack grows downward from a bottom edge: cards mirror vertically.
+    fn bottom(&self) -> bool {
+        self.placement.is_some_and(|(_, anchor, ..)| {
+            anchor.contains(Anchor::Bottom) && !anchor.contains(Anchor::Top)
+        })
+    }
 
-        let physical = output.mode_size().unwrap_or((800, 600));
-        let scale = output.scale().max(1);
-        let bounds = (physical.0 / scale, physical.1 / scale);
-        let config = &service.config;
-        let stack = Stack::layout(
-            config,
-            service.server.history(),
-            &mut self.text,
-            bounds,
-            self.reply,
-        );
-
-        if stack.height == 0 {
-            self.hide();
-            return;
-        }
-
-        for index in 0..self.stack.targets.len() {
-            if self.stack.targets.get(index).map(|target| &target.command)
-                != stack.targets.get(index).map(|target| &target.command)
-            {
-                self.pointer.forget(index);
-                self.focus.forget(index);
-            }
-        }
-
-        let size = Size::new(stack.width as u32, stack.height as u32);
-        self.stack = stack;
-        let request = (output.id(), config.anchor, config.margin, size);
-
-        if self.placement == Some(request) {
-            return;
-        }
-
-        let margin = config.margin;
-
-        if let Some(role) = &self.role
-            && self.placement.is_some_and(|(id, ..)| id == output.id())
-        {
-            role.set_anchor(config.anchor);
-            role.set_margin(margin, margin, margin, margin);
-            role.set_size(size.width, size.height);
-            self.view.as_ref().unwrap().surface().commit();
-        } else {
-            let layer = LayerSurface::builder(Layer::Overlay)
-                .namespace("notifications")
-                .anchor(config.anchor)
-                .output(output.wl_output())
-                .size(size)
-                .margin(margin, margin, margin, margin)
-                .keyboard(KeyboardInteractivity::OnDemand)
-                .build(&self.compositor, &self.shell, queue, output.id());
-            self.role = Some(layer.role().clone());
-            let mut view = NamedView::new(output.id(), layer, &self.scaling, queue);
-            view.set_fallback(Scale::from_integer(scale));
-            self.view = Some(view);
-        }
-
-        self.placement = Some(request);
+    /// Place every card at its animated position for `now`.
+    fn compose(&mut self, now: u64) {
+        let poses = self.motion.poses(now);
+        self.stack = self.base.placed(&poses, self.surface_height, self.bottom());
     }
 }
 
@@ -268,57 +317,3 @@ stilra_wlclient::delegate_outputs!(State);
 stilra_wlclient::delegate_layer!(State);
 stilra_wlclient::delegate_scaling!(State);
 stilra_app::delegate_frost!(State);
-
-impl OutputHandler for State {
-    fn outputs(&mut self) -> &mut Outputs {
-        &mut self.outputs
-    }
-
-    fn output_changed(&mut self, _: u32) {
-        self.changed = true;
-    }
-
-    fn output_removed(&mut self, id: u32) {
-        if self.placement.is_some_and(|(output, ..)| output == id) {
-            self.hide();
-        }
-
-        self.changed = true;
-    }
-}
-
-impl LayerHandler for State {
-    type Key = u32;
-    fn layer_configure(&mut self, _: u32, size: Size) {
-        if let Some(view) = &mut self.view {
-            view.configure(size);
-        }
-    }
-
-    fn layer_closed(&mut self, _: u32) {
-        self.hide();
-    }
-}
-
-impl ScaleHandler for State {
-    type Key = u32;
-    fn scale_changed(&mut self, _: u32, _: Scale) {
-        self.repaint();
-    }
-}
-
-impl Dispatch<WmPanelV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &WmPanelV1,
-        event: wm_panel_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let wm_panel_v1::Event::NotificationHold { held } = event {
-            state.privacy = held != 0;
-            state.changed = true;
-        }
-    }
-}

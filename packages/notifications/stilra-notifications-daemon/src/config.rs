@@ -4,7 +4,7 @@ use std::{
 };
 
 use stilra_config::{block_settings, read_to_string};
-use stilra_notifications::Policy;
+use stilra_notifications::{Policy, Sticky};
 use stilra_ui::Theme;
 use stilra_wlclient::layer::Anchor;
 
@@ -17,6 +17,7 @@ pub struct Config {
     pub count: usize,
     pub dnd: bool,
     pub sound: bool,
+    pub progress_bar: bool,
     pub backend: Option<PathBuf>,
 }
 
@@ -48,6 +49,7 @@ impl Config {
             dnd: block_settings(&source, "panel")
                 .any(|(key, value)| key == "do-not-disturb" && value == "yes"),
             sound: true,
+            progress_bar: true,
             backend: None,
         };
 
@@ -60,9 +62,32 @@ impl Config {
                 "margin" => config.margin = number(value, 0, 96).ok_or_else(invalid)?,
                 "width" => config.width = number(value, 160, 640).ok_or_else(invalid)?,
                 "visible-count" => config.count = number(value, 1, 6).ok_or_else(invalid)? as usize,
-                "timeout-ms" => {
+                "timeout-ms" | "timeout-normal" => {
                     config.policy.timeout_ms = number(value, 0, 3_600_000).ok_or_else(invalid)?
                 }
+                "timeout-low" => {
+                    config.policy.timeout_low = number(value, 0, 3_600_000).ok_or_else(invalid)?
+                }
+                "timeout-critical" => {
+                    config.policy.timeout_critical =
+                        number(value, 0, 3_600_000).ok_or_else(invalid)?
+                }
+                "client-timeout" => {
+                    config.policy.honor_exact = match value {
+                        "clamp" => false,
+                        "honor-exact" => true,
+                        _ => return Err(invalid()),
+                    }
+                }
+                "sticky" => {
+                    config.policy.sticky = match value {
+                        "critical" => Sticky::Critical,
+                        "always" => Sticky::Always,
+                        "never" => Sticky::Never,
+                        _ => return Err(invalid()),
+                    }
+                }
+                "progress-bar" => config.progress_bar = flag(value).ok_or_else(invalid)?,
                 "sound" => config.sound = flag(value).ok_or_else(invalid)?,
                 "do-not-disturb" => config.dnd = flag(value).ok_or_else(invalid)?,
                 "exclude" => config.policy.exclude = identities(value),

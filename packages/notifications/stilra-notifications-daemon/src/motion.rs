@@ -1,0 +1,196 @@
+//! Enter, exit and reflow timelines for toast cards, in distance-from-anchor space.
+
+use stilra_app::motion::{MotionPreference, Transition};
+use stilra_ui::Rect;
+
+const ENTER_MS: u64 = 220;
+const EXIT_MS: u64 = 180;
+const REFLOW_MS: u64 = 200;
+/// Logical distance a card travels while it fades in or out.
+pub const SLIDE: i32 = 40;
+
+/// Side of the surface the stack is anchored to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Edge {
+    Left,
+    Right,
+    Vertical,
+}
+
+/// A card's current position: `y` is the distance from the anchor edge.
+#[derive(Debug, PartialEq)]
+pub struct Pose<'a, P> {
+    pub id: u32,
+    pub area: Rect,
+    pub dx: i32,
+    pub alpha: u8,
+    pub leaving: bool,
+    pub payload: &'a P,
+}
+
+struct Track<P> {
+    id: u32,
+    area: Rect,
+    from_y: i32,
+    moved: Transition,
+    born: Transition,
+    gone: Option<Transition>,
+    payload: P,
+}
+
+pub struct Motion<P> {
+    tracks: Vec<Track<P>>,
+    /// Nanoseconds per second of animation; zero under reduced motion.
+    unit: u64,
+    pub edge: Edge,
+}
+
+impl<P: Clone> Motion<P> {
+    pub fn new(edge: Edge) -> Self {
+        Self::with(edge, MotionPreference::session().duration_ns(1000))
+    }
+
+    /// Re-read the session's reduced-motion and speed settings.
+    pub fn refresh(&mut self) {
+        self.unit = MotionPreference::session().duration_ns(1000);
+    }
+
+    pub fn with(edge: Edge, unit: u64) -> Self {
+        Self {
+            tracks: Vec::new(),
+            unit,
+            edge,
+        }
+    }
+
+    fn transition(&self, now: u64, millis: u64) -> Transition {
+        Transition::new(now, millis * self.unit / 1000)
+    }
+
+    fn y(track: &Track<P>, now: u64) -> i32 {
+        let t = track.moved.ease_out(now);
+        track.from_y + ((track.area.y - track.from_y) as f32 * t).round() as i32
+    }
+
+    /// Reconcile the tracks with the cards of the new layout, newest first.
+    pub fn sync(&mut self, now: u64, live: &[(u32, Rect, P)]) {
+        let enter = self.transition(now, ENTER_MS);
+        let exit = self.transition(now, EXIT_MS);
+        let reflow = self.transition(now, REFLOW_MS);
+
+        for track in &mut self.tracks {
+            if !live.iter().any(|(id, ..)| *id == track.id) && track.gone.is_none() {
+                track.gone = Some(exit);
+            }
+        }
+
+        for (id, area, payload) in live {
+            let known = self.tracks.iter().position(|t| t.id == *id);
+
+            if let Some(track) = known.map(|i| &mut self.tracks[i]) {
+                track.gone = None;
+                track.payload = payload.clone();
+
+                if track.area != *area {
+                    track.from_y = Self::y(track, now);
+                    track.moved = reflow;
+                    track.area = *area;
+                }
+            } else {
+                self.tracks.push(Track {
+                    id: *id,
+                    area: *area,
+                    from_y: area.y,
+                    moved: Transition::new(now, 0),
+                    born: enter,
+                    gone: None,
+                    payload: payload.clone(),
+                });
+            }
+        }
+
+        self.tracks
+            .retain(|track| track.gone.is_none_or(|gone| gone.active(now)));
+    }
+
+    pub fn active(&self, now: u64) -> bool {
+        self.tracks.iter().any(|track| {
+            track.moved.active(now)
+                || track.born.active(now)
+                || track.gone.is_some_and(|gone| gone.active(now))
+        })
+    }
+
+    /// Distance from the anchor that covers every position of the running transitions.
+    pub fn extent(&self, now: u64) -> i32 {
+        self.tracks
+            .iter()
+            .map(|track| {
+                let moving = track.moved.active(now);
+                let top = if moving { track.from_y } else { 0 };
+                (track.area.bottom()).max(top + track.area.height)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    pub fn poses(&self, now: u64) -> Vec<Pose<'_, P>> {
+        self.tracks
+            .iter()
+            .map(|track| {
+                let (progress, leaving) = match track.gone {
+                    Some(gone) => (1.0 - gone.ease_in(now), true),
+                    None => (track.born.ease_out(now), false),
+                };
+
+                let travel = ((1.0 - progress) * SLIDE as f32).round() as i32;
+                let y = Self::y(track, now);
+
+                let (dx, dy) = match self.edge {
+                    Edge::Right => (travel, 0),
+                    Edge::Left => (-travel, 0),
+                    Edge::Vertical => (0, -travel),
+                };
+
+                Pose {
+                    id: track.id,
+                    area: Rect::new(track.area.x, y + dy, track.area.width, track.area.height),
+                    dx,
+                    alpha: (progress.clamp(0.0, 1.0) * 255.0).round() as u8,
+                    leaving,
+                    payload: &track.payload,
+                }
+            })
+            .collect()
+    }
+}
+
+/// Multiply a premultiplied ARGB pixel by `alpha`/255; 255 leaves it unchanged.
+pub fn fade_pixel(pixel: u32, alpha: u8) -> u32 {
+    if alpha == 255 {
+        return pixel;
+    }
+
+    let a = u32::from(alpha);
+
+    [0, 8, 16, 24].iter().fold(0, |out, shift| {
+        out | ((((pixel >> shift) & 255) * a + 127) / 255) << shift
+    })
+}
+
+/// Fade the physical rectangle `(x, y, w, h)` of a buffer `stride` pixels wide.
+pub fn fade_rect(pixels: &mut [u32], stride: usize, (x, y, w, h): (i32, i32, i32, i32), alpha: u8) {
+    if alpha == 255 {
+        return;
+    }
+
+    let rows = pixels.len() / stride.max(1);
+    let (x0, x1) = (x.max(0) as usize, ((x + w).max(0) as usize).min(stride));
+    let (y0, y1) = (y.max(0) as usize, ((y + h).max(0) as usize).min(rows));
+
+    for row in y0..y1 {
+        for pixel in &mut pixels[row * stride + x0..row * stride + x1.max(x0)] {
+            *pixel = fade_pixel(*pixel, alpha);
+        }
+    }
+}

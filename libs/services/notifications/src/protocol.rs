@@ -8,9 +8,6 @@ const ERROR_UNKNOWN_METHOD: &str = "org.freedesktop.DBus.Error.UnknownMethod";
 const URGENCY_NORMAL: u8 = 1;
 const URGENCY_CRITICAL: u8 = 2;
 
-/// Timeout value that asks the server to choose.
-const TIMEOUT_SERVER_DEFAULT: i32 = -1;
-
 const CAPABILITIES: [&str; 4] = ["actions", "body", "body-markup", "icon-static"];
 const SERVER_NAME: &str = "Stilra Notifications";
 const SERVER_VENDOR: &str = "Stilra";
@@ -47,7 +44,10 @@ impl Notifications {
 
         let has_odd_actions = actions.len() % 2 != 0;
 
-        if actions_type.signature() != "s" || has_odd_actions || *timeout < TIMEOUT_SERVER_DEFAULT {
+        if actions_type.signature() != "s"
+            || has_odd_actions
+            || *timeout < crate::expiry::SERVER_DEFAULT
+        {
             return invalid(call);
         }
 
@@ -82,7 +82,9 @@ impl Notifications {
         };
 
         let popup = !self.dnd && !self.privacy_held;
-        let deadline = self.expiration(*timeout, urgency, popup);
+        let resident = matches!(hints.get("resident"), Some(Value::Bool(true)));
+        let keeps = resident || matches!(hints.get("value"), Some(Value::I32(0..=100)));
+        let deadline = self.expiration(*timeout, urgency, popup, keeps);
 
         let sound = if self.policy.sound
             && popup
@@ -110,7 +112,7 @@ impl Notifications {
                 _ => None,
             },
             sound,
-            resident: matches!(hints.get("resident"), Some(Value::Bool(true))),
+            resident,
             retention: if matches!(hints.get("transient"), Some(Value::Bool(true))) {
                 Retention::Transient
             } else {
@@ -121,6 +123,7 @@ impl Notifications {
             seen: Seen::Unread,
             popup,
             deadline,
+            lifetime: crate::expiry::lifetime(deadline),
         };
 
         self.history.insert(previous.unwrap_or(0), item);
@@ -134,12 +137,8 @@ impl Notifications {
         call.reply(vec![Value::U32(id)])
     }
 
-    fn expiration(&self, timeout: i32, urgency: u8, popup: bool) -> Option<Instant> {
-        let delay_ms = match timeout {
-            TIMEOUT_SERVER_DEFAULT if urgency == URGENCY_CRITICAL => 0,
-            TIMEOUT_SERVER_DEFAULT => self.policy.timeout_ms,
-            explicit => explicit,
-        };
+    fn expiration(&self, timeout: i32, urgency: u8, popup: bool, keeps: bool) -> Option<Instant> {
+        let delay_ms = self.policy.delay_ms(timeout, urgency, keeps);
 
         (delay_ms > 0).then(|| {
             let start = if popup { self.held_since } else { None }.unwrap_or_else(Instant::now);
