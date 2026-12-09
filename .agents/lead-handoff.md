@@ -42,7 +42,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Wave 1 (concurrent): I0a bench + owner-idle script, I0b profiler evidence, C5 hotplug, C7 notify spin.
 - Chain A: C6 -> C2a -> C2b -> C4a -> M1. Chain B: C3 -> C1a -> C1b -> M3 -> M2. Chain C: C4b. Chains start after I0a scenarios exist.
 - Final: owner `owner-idle` S1-S4 + `record --perf 30`; then C8 frame floor, M6 baseline.
-HDR wave + BD dispatched 09:21Z at base ec3a594: H0b `session_018eWcZ9dfjjMKKioVHYhQmh` `worker/h0b-hdr-test-card` (Sonnet); H2 `session_018eWcZAmhirUFHDwy6kHkxR` `worker/h2-hdr-identity` (Opus); BD `session_018eWcZATPPLwu9yjzKVgnjz` `worker/bd-bookmarks-dnd` (Sonnet). H0a `session_018eWcZ9u9Apk2iTEGuZMCKs` `worker/h0a-hdr-report` (Sonnet, 09:23Z). H1 waits for a slot.
+HDR wave + BD dispatched 09:21Z at base ec3a594: H0b `session_018eWcZ9dfjjMKKioVHYhQmh` `worker/h0b-hdr-test-card` (Sonnet); H2 `session_018eWcZAmhirUFHDwy6kHkxR` `worker/h2-hdr-identity` (Opus); BD `session_018eWcZATPPLwu9yjzKVgnjz` `worker/bd-bookmarks-dnd` (Sonnet). H0a `session_018eWcZ9u9Apk2iTEGuZMCKs` `worker/h0a-hdr-report` (Sonnet, 09:23Z). H1 `session_018eWcZ8FGa6favV2riYoJ1u` `worker/h1-hdr-signalling` (Sonnet, 10:12Z, base 7422524).
 
 ## Workers
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
