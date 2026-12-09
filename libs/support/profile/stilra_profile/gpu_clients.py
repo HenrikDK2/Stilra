@@ -3,6 +3,7 @@
 from bisect import bisect_right
 from collections import Counter, defaultdict
 
+from . import surface_report
 from .analysis import distribution, frame_time
 from .gpu_jobs import KINDS, slow_stages, write_evidence as write_evidence
 from .gpu_state import INTERVAL_NS
@@ -27,7 +28,11 @@ SETUP = {
     "surface-applied",
     "surface-scene",
     "surface-client",
+    "surface-lazy-gate",
+    "surface-buffer-viewport",
+    "surface-oversized",
 }
+UPLOADS = {"surface-full-upload", "surface-damage-upload"}
 WARN = ("readback", "full-upload", "cpu-conversion")
 
 
@@ -130,7 +135,13 @@ def steady(row, path):
 def client_summary(events, surfaces, duration):
     apps = {row["surface_id"]: row["app_id"] for row in surfaces}
     rows = defaultdict(
-        lambda: {"counts": Counter(), "seconds": defaultdict(list), "cpu": [], "gpu_ns": 0}
+        lambda: {
+            "counts": Counter(),
+            "seconds": defaultdict(list),
+            "cpu": [],
+            "gpu_ns": 0,
+            **surface_report.blank(),
+        }
     )
 
     for event in sorted(events, key=lambda event: event["ts"]):
@@ -155,12 +166,17 @@ def client_summary(events, surfaces, duration):
                 row["counts"][f"buffer-{kind}"] += 1
         elif name == "surface-buffer-geometry":
             buffer_geometry(row, args)
+        elif name in surface_report.EVENTS:
+            surface_report.observe(row, name, args)
         elif name != "surface-scene":
             path = "commit" if name == "surface-applied" else name.removeprefix("surface-")
             row["counts"][path] += 1
 
             if path in WARN:
                 row["seconds"][path].append(event["ts"] / 1e6)
+
+            if name in UPLOADS:
+                surface_report.upload(row["upload"], args)
 
         if event["ph"] == "X":
             start = round(event["ts"] * 1000)
@@ -183,6 +199,7 @@ def client_summary(events, surfaces, duration):
                     else {}
                 ),
                 "buffer": row.get("buffer"),
+                **surface_report.evidence(row),
                 "warnings": [path for path in WARN if steady(row, path)],
             }
         )
@@ -345,4 +362,4 @@ def markdown(data):
                 f"{warnings} |"
             )
 
-    return lines
+    return lines + surface_report.markdown(data)

@@ -61,6 +61,15 @@ pub(super) fn upload_commits(
     damage: &mut std::collections::HashMap<u32, ((i32, i32), crate::render::Damage)>,
     id: u32,
 ) -> Result<()> {
+    let stats = uploads.commit_stats_take(id);
+    let mut upload = crate::profile::surfaces::upload(id, false);
+    crate::profile::surfaces::upload_stats(
+        upload.as_mut(),
+        stats.bytes,
+        stats.rects,
+        stats.pool_hits,
+        stats.pool_misses,
+    );
     uploads.gpu_upload_boundary(0);
     uploads.apply_commits(id)?;
     uploads.gpu_upload_boundary(id);
@@ -87,8 +96,16 @@ pub(super) fn without_texture(surface: &Surface) -> bool {
             (image.width, image.height)
         });
 
-    (surface.image_w <= 0 || surface.image_h <= 0)
-        || (surface.dma.current.is_none() && oversized(width, height))
+    let skipped = surface.dma.current.is_none() && oversized(width, height);
+
+    if skipped && surface.profile_oversized.get() != (width, height) {
+        surface.profile_oversized.set((width, height));
+        crate::profile::surfaces::oversized(surface.id, width, height);
+    } else if !skipped {
+        surface.profile_oversized.set((0, 0));
+    }
+
+    (surface.image_w <= 0 || surface.image_h <= 0) || skipped
 }
 
 /// Makes texture `id`; true when its pixels must all be uploaded.

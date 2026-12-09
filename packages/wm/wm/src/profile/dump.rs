@@ -68,6 +68,7 @@ fn dump(
         }
     };
 
+    let started_ns = stilra_sys::time::monotonic_ns();
     memory::sample(state);
     remember_live_app_ids(state);
 
@@ -105,8 +106,8 @@ fn dump(
     writer.file(directory.join("memory.snapshot.json"), move |out| {
         evidence::memory_snapshot(out, snapshot.get())
     });
-    writer.file(directory.join("wm.wakeups.json"), |out| {
-        profile::write_wakeups(out, "wm")
+    writer.file(directory.join("wm.wakeups.json"), move |out| {
+        profile::write_wakeups(out, "wm", rings)
     });
 
     // A timed record keeps its collector samples; the rolling dump has none to keep.
@@ -116,8 +117,11 @@ fn dump(
         });
     }
 
+    // The dump's own loop block, up to queueing the worker; the `control-handler` span lands
+    // in the next capture, so this is the figure for this one.
+    let block_ns = stilra_sys::time::monotonic_ns().saturating_sub(started_ns);
     writer.file(directory.join("profiler.json"), move |out| {
-        evidence::overhead(out, rings, overwritten)
+        evidence::overhead(out, rings, overwritten, block_ns)
     });
     let snapshot = Arc::clone(&shared);
     writer.file(directory.join("frames.jsonl"), move |out| {

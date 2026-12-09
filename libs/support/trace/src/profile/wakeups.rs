@@ -5,11 +5,38 @@ use std::io::{self, Write};
 /// Seconds of per-second buckets the counters keep.
 const WINDOW_S: u64 = 32;
 
-/// Write `{"pid","component","window_s","sources":[…]}` for this process.
-pub fn write_wakeups(out: &mut impl Write, component: &str) -> io::Result<()> {
+/// Write `{"pid","component","window_s","profiler":{…},"sources":[…]}` for this process.
+///
+/// `rings` is [`super::ring_bytes`] (reserved, resident, occupied), read on the control thread
+/// that owns the private lanes; `profiler` is this process's own ring and sampler cost.
+pub fn write_wakeups(
+    out: &mut impl Write,
+    component: &str,
+    rings: (usize, usize, usize),
+) -> io::Result<()> {
     write!(out, r#"{{"pid":{},"component":"#, std::process::id())?;
     json_string(out, component)?;
-    write!(out, r#","window_s":{WINDOW_S},"sources":["#)?;
+    let cost = super::resources::overhead();
+    write!(
+        out,
+        concat!(
+            r#","window_s":{},"profiler":{{"ring_bytes_reserved":{},"ring_bytes_resident":{},"#,
+            r#""ring_bytes_occupied":{},"sampler":{{"hz":{},"ticks":{},"cpu_ns":{},"#,
+            r#""heavy_ticks":{},"heavy_cpu_ns":{},"light_cpu_ns":{},"elapsed_ns":{}}}}},"#,
+            r#""sources":["#
+        ),
+        WINDOW_S,
+        rings.0,
+        rings.1,
+        rings.2,
+        cost.hz,
+        cost.ticks,
+        cost.cpu_ns,
+        cost.heavy_ticks,
+        cost.heavy_cpu_ns,
+        cost.light_cpu_ns,
+        cost.elapsed_ns
+    )?;
 
     for (index, source) in stilra_sys::event::wakeup_sources().iter().enumerate() {
         if index != 0 {

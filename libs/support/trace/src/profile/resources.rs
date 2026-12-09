@@ -32,6 +32,9 @@ static HZ: AtomicU64 = AtomicU64::new(DEFAULT_HZ);
 static TICKS: AtomicU64 = AtomicU64::new(0);
 static ROWS: AtomicU64 = AtomicU64::new(0);
 static CPU_NS: AtomicU64 = AtomicU64::new(0);
+static HEAVY_TICKS: AtomicU64 = AtomicU64::new(0);
+static HEAVY_CPU_NS: AtomicU64 = AtomicU64::new(0);
+static LIGHT_CPU_NS: AtomicU64 = AtomicU64::new(0);
 static STARTED_NS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
@@ -48,6 +51,8 @@ pub(super) struct Row {
     pid: u32,
     source: Source,
     heavy: bool,
+    /// Sampler-thread CPU the whole tick that produced this row cost.
+    tick_cpu_ns: u64,
     stat: Stat,
     voluntary: u64,
     involuntary: u64,
@@ -89,6 +94,16 @@ impl Ring {
             self.next = (self.next + 1) % self.cap;
         }
     }
+
+    /// Stamp the tick cost on the `count` newest rows, which the tick just pushed.
+    fn stamp_newest(&mut self, count: usize, cost_ns: u64) {
+        let len = self.rows.len();
+
+        for back in 1..=count.min(len) {
+            let index = (self.next + len - back) % len;
+            self.rows[index].tick_cpu_ns = cost_ns;
+        }
+    }
 }
 
 /// Sampling rate in hertz, from `STILRA_PROFILE_RESOURCE_HZ` (4–10).
@@ -108,9 +123,16 @@ pub fn start() {
     RING.lock()
         .unwrap()
         .reset((hz * WINDOW_S) as usize * MAX_ROWS_PER_TICK);
-    [&TICKS, &ROWS, &CPU_NS]
-        .iter()
-        .for_each(|counter| counter.store(0, Relaxed));
+    [
+        &TICKS,
+        &ROWS,
+        &CPU_NS,
+        &HEAVY_TICKS,
+        &HEAVY_CPU_NS,
+        &LIGHT_CPU_NS,
+    ]
+    .iter()
+    .for_each(|counter| counter.store(0, Relaxed));
     STARTED_NS.store(stilra_sys::time::monotonic_ns(), Relaxed);
     RUNNING.store(true, Relaxed);
     let handle = std::thread::Builder::new()
@@ -149,6 +171,9 @@ pub struct Overhead {
     pub ticks: u64,
     pub rows: u64,
     pub cpu_ns: u64,
+    pub heavy_ticks: u64,
+    pub heavy_cpu_ns: u64,
+    pub light_cpu_ns: u64,
     pub elapsed_ns: u64,
     pub ring_reserved: usize,
     pub ring_resident: usize,
@@ -163,6 +188,9 @@ pub fn overhead() -> Overhead {
         ticks: TICKS.load(Relaxed),
         rows: ROWS.load(Relaxed),
         cpu_ns: CPU_NS.load(Relaxed),
+        heavy_ticks: HEAVY_TICKS.load(Relaxed),
+        heavy_cpu_ns: HEAVY_CPU_NS.load(Relaxed),
+        light_cpu_ns: LIGHT_CPU_NS.load(Relaxed),
         elapsed_ns: stilra_sys::time::monotonic_ns().saturating_sub(STARTED_NS.load(Relaxed)),
         ring_reserved: ring.cap * size,
         ring_resident: ring.rows.len() * size,

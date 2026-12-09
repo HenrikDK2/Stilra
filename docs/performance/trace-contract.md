@@ -68,11 +68,11 @@ Each producer/analyzer writes `<source>.evidence.json`: `schema_version: 1`, `ca
 # Rolling resource history
 Profiling on starts one wm-owned sampler thread (4 Hz default, `STILRA_PROFILE_RESOURCE_HZ` 4–10; no thread while off). It keeps the last 30 s in a fixed ring; a rolling dump writes `[cutoff, now)` to `samples.jsonl` in the schema `stilra-profile record` writes (`proc.Sampler`), so `resources.summarize_resources` and `memory.summarize` read it unchanged. Timed `record` keeps its collector samples.
 - Coverage: wm, each component with a `<display>.profile.<pid>` socket, and the top 4 Wayland client pids by CPU delta known to the wm.
-- Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (one aggregate row: `tid`=pid, `name`, summed `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: PSS, rollups, GPU carried from an earlier tick; they refresh at 1 Hz, CPU and switches every tick). `memory_mappings` is empty.
-- `profiler.json`: `resource_sampler {hz, window_s, ticks, rows, cpu_ns, elapsed_ns, cpu_percent, ring_bytes_reserved, ring_bytes_resident}`; `trace_rings {reserved_bytes, occupied_bytes, resident_bytes, cap_bytes, overwritten}` for wm (components report `memory:Profiler rings *` counters). Unknown is null.
+- Tick: `{"mono_ns","system":{},"processes":[…]}`. Process row: collector fields (`pid`, `started`, `name`, `utime`, `stime`, `minor_faults`, `major_faults`, `pss_kib`, `rss_kib`, `memory_rollup_kib {Pss_Anon,Pss_File,Pss_Shmem}`, `gpu_engine_ns`, `gpu_memory_bytes`), `threads` (one aggregate row: `tid`=pid, `name`, summed `voluntary`/`involuntary`), plus `thread_count`, `source` (`stilra`, `component`, `client`) and `heavy` (false: PSS, rollups, GPU carried from an earlier tick; they refresh at 1 Hz, CPU and switches every tick) and `tick_cpu_ns` (sampler-thread CPU the whole tick cost; compare `heavy` and light rows). `memory_mappings` is empty.
+- `profiler.json`: `resource_sampler {hz, window_s, ticks, rows, cpu_ns, heavy_ticks, heavy_cpu_ns, light_cpu_ns, elapsed_ns, cpu_percent, ring_bytes_reserved, ring_bytes_resident}`; `loop_block_ns` (the dump's loop-thread time until the worker took over); `trace_rings {reserved_bytes, occupied_bytes, resident_bytes, cap_bytes, overwritten}` for wm (components report `memory:Profiler rings *` counters). Unknown is null.
 
 # Wakeup sources
-Each profiled process writes `<component>-<pid>.wakeups.json` (wm: `wm.wakeups.json`): `{"pid","component","window_s","sources":[{"name","token","total","per_second":[[mono_ns_of_second,count],…]}]}` for its event loop. `name` is a registered source name or the Rust type of the registered source (null: unnamed, use `token`); tokens equal to a named token in their high 32 bits count under it; epoll timeout is `idle-timeout`. Each ready token returned by `Poll` counts once. Counting runs only while profiling is on (one relaxed load otherwise). Idle attribution intersects the buckets with idle periods.
+Each profiled process writes `<component>-<pid>.wakeups.json` (wm: `wm.wakeups.json`): `{"pid","component","window_s","profiler":{"ring_bytes_reserved","ring_bytes_resident","ring_bytes_occupied","sampler":{"hz","ticks","cpu_ns","heavy_ticks","heavy_cpu_ns","light_cpu_ns","elapsed_ns"}},"sources":[{"name","token","total","per_second":[[mono_ns_of_second,count],…]}]}` for its event loop; `profiler` is that process's own ring and sampler cost, so the report shows overhead per process. `name` is a registered source name or the Rust type of the registered source (null: unnamed, use `token`); tokens equal to a named token in their high 32 bits count under it; epoll timeout is `idle-timeout`. Each ready token returned by `Poll` counts once. Counting runs only while profiling is on (one relaxed load otherwise). Idle attribution intersects the buckets with idle periods.
 
 # Memory snapshot
 `memory.snapshot.json`: `{"mono_ns","categories":[{"name","bytes","surface_id","width","height"}],"heap":{"rss_kib","pss_kib","pss_anon_kib","pss_file_kib","pss_shmem_kib"},"surfaces":[{"id","holders":[category,…],"duplicated","bytes"}]}`. `duplicated` marks a surface held in several categories, so the sum of `categories` double counts it. Existing `memory:*` counters stay.
@@ -108,6 +108,7 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `surface-readback` | cpu | surface-import | `handlers/surface/linux_dmabuf_import.rs::profile_readback` |
 | `surface-full-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
 | `surface-damage-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
+| `control-handler` | cpu | evidence | `libs/support/trace/src/profile/control.rs::dispatch_deferred` |
 | `capture-readback` | cpu | capture | `render/gpu/capture.rs::finish_gpu_capture` |
 | `syncobj-wait` | wait | client-commit | `handlers/surface/linux_dmabuf_fence.rs::defer_dma` |
 | `repaint-wait` | wait | pacing | `backend/kms/pacing.rs::profile_wait` |
@@ -115,11 +116,15 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-lazy-gate` | marker | evidence | `profile/surfaces.rs::lazy_gate` |
+| `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
+| `surface-oversized` | marker | evidence | `profile/surfaces.rs::oversized` |
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-owner` | marker | evidence | `trace.rs::trace_frame` |
 
 Emitted each composed frame: `frame-paint-area` instant: arg0 frame id, arg1 painted pixels (background plus surface draws after occlusion), arg2 damaged pixels, arg3 output id (0 for the single composed output).
+
+Arguments: `control-handler` arg0 request bytes (loop-thread block per control command; a dump's own span lands in the next capture, its figure is `profiler.json` `loop_block_ns`). `surface-*-upload` arg0 surface, arg1 bytes, arg2 rect count, arg3 staging pool hits (high 32 bits) and misses (low 32; 0/0 off the commit pool). `surface-lazy-gate` arg1 mask (bits in `state/lazy.rs::gate`); the report aggregates bits per app. `surface-buffer-viewport` arg1 surface-coordinate damage pixels before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` of the buffer rect after viewport, scale and transform. `surface-oversized` (WM-16, once per size) arg1 width, arg2 height, arg3 texture edge limit.
 
 Optional events used when a wm build emits them, otherwise listed as missing evidence:
 

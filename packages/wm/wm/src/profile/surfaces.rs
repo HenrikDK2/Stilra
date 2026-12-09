@@ -117,6 +117,17 @@ pub(crate) fn attachment(surface: &Surface) {
             (u64::from(width as u32) << 32) | u64::from(height as u32),
         ]
     );
+
+    if let Some((before, rect)) = surface.profile_viewport_damage {
+        // Next to the ratio in `surface-buffer-geometry`: the same damage after the viewport,
+        // scale and transform mapping, as the buffer rect that will be uploaded.
+        let pack = |high: i32, low: i32| (u64::from(high as u32) << 32) | u64::from(low as u32);
+        stilra_trace::profile::instant!(
+            "surface-buffer-viewport",
+            [id, before, pack(rect.x, rect.y), pack(rect.w, rect.h)]
+        );
+    }
+
     stilra_trace::profile::instant!(
         "surface-buffer-geometry",
         [
@@ -128,6 +139,20 @@ pub(crate) fn attachment(surface: &Surface) {
     );
 }
 
+/// WM-16: an image beyond the largest texture is neither uploaded nor drawn. Traced once per
+/// size: arg1 width, arg2 height, arg3 the texture edge limit.
+pub(crate) fn oversized(surface: u32, width: i32, height: i32) {
+    stilra_trace::profile::instant!(
+        "surface-oversized",
+        [
+            surface.into(),
+            width.max(0) as u64,
+            height.max(0) as u64,
+            stilra_sys::vk::MAX_TEXTURE_EDGE as u64,
+        ]
+    );
+}
+
 /// Traced when the reasons a surface is not textured-only change.
 pub(crate) fn lazy_gate(surface: u32, mask: u32) {
     stilra_trace::profile::instant!("surface-lazy-gate", [surface.into(), mask.into(), 0, 0]);
@@ -135,6 +160,41 @@ pub(crate) fn lazy_gate(surface: u32, mask: u32) {
 
 pub(crate) fn resample(surface: u32) -> Option<stilra_trace::profile::Span> {
     stilra_trace::profile::span!("surface-resample", [surface.into(), 0, 0, 0])
+}
+
+/// Per-surface upload evidence on an upload span: arg1 bytes, arg2 rect count, arg3 staging
+/// pool hits (high 32 bits) and misses (low 32 bits); both stay 0 off the staging pool.
+pub(crate) fn upload_stats(
+    span: Option<&mut stilra_trace::profile::Span>,
+    bytes: u64,
+    rects: u64,
+    pool_hits: u64,
+    pool_misses: u64,
+) {
+    if let Some(span) = span {
+        span.set_arg(1, bytes);
+        span.set_arg(2, rects);
+        span.set_arg(
+            3,
+            (pool_hits.min(u32::MAX.into()) << 32) | pool_misses.min(u32::MAX.into()),
+        );
+    }
+}
+
+/// Upload span for CPU-written `rects` of a surface whose whole image is `bounds`.
+pub(crate) fn upload_rects(
+    surface: u32,
+    rects: &[Rect],
+    bounds: Rect,
+) -> Option<stilra_trace::profile::Span> {
+    let mut span = upload(surface, rects == [bounds]);
+    let bytes = rects
+        .iter()
+        .map(|rect| u64::from(rect.w.max(0) as u32) * u64::from(rect.h.max(0) as u32) * 4)
+        .sum();
+    upload_stats(span.as_mut(), bytes, rects.len() as u64, 0, 0);
+
+    span
 }
 
 pub(crate) fn upload(surface: u32, full: bool) -> Option<stilra_trace::profile::Span> {

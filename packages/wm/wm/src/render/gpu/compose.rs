@@ -197,7 +197,7 @@ impl Renderer {
             }
 
             if fresh || repaint {
-                let _upload = surfaces::upload(surf.id, true);
+                let _upload = surfaces::upload_rects(surf.id, &[bounds], bounds);
                 uploads.gpu_upload_boundary(0);
                 pinned::write(&mut uploads, surf, bounds, pixels)?;
                 uploads.gpu_upload_boundary(surf.id);
@@ -209,7 +209,7 @@ impl Renderer {
                 );
 
                 if !self.merged.is_empty() {
-                    let _upload = surfaces::upload(surf.id, self.merged.as_slice() == [bounds]);
+                    let _upload = surfaces::upload_rects(surf.id, &self.merged, bounds);
                     uploads.gpu_upload_boundary(0);
 
                     for &r in &self.merged {

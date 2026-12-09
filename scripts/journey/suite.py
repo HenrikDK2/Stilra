@@ -12,6 +12,7 @@ from itertools import count as counter
 from pathlib import Path
 
 import captures
+import metrics
 from desktop import CASES
 from failure_report import report
 from log_guard import assert_sandbox_log_isolation
@@ -102,6 +103,7 @@ def suite(binaries, cases):
     from concurrent.futures import ThreadPoolExecutor
 
     cases, request = captures.request(cases, binaries)
+    cases, measured = metrics.request(cases, binaries)
     cases = cases or list(CASES)
 
     if missing := set(cases) - CASES.keys():
@@ -117,8 +119,10 @@ def suite(binaries, cases):
         assert_sandbox_log_isolation()
 
     slots = counter()
+    runs_started = counter()
 
     def isolate(case, renderer, *options):
+        run = next(runs_started)
         sandbox_options = []
 
         if case in PANEL_CASES:
@@ -135,6 +139,7 @@ def suite(binaries, cases):
             case,
             *options,
             *request.options,
+            *measured.options(run),
         ]
 
         variant = "".join(f" {option[2:]}" for option in options)
@@ -179,6 +184,8 @@ def suite(binaries, cases):
                     label = name.decode().strip()
                     print(f"  {renderer} {case}{variant} {float(seconds):6.2f} s {label}")
 
+            measured.finish(f"{renderer} {case}{variant}", run, result.returncode)
+
             return result.returncode, renderer, case, elapsed
 
     started = time.monotonic()
@@ -186,6 +193,7 @@ def suite(binaries, cases):
     plan = [(case, renderer) for case in cases for renderer in renderers]
     plan.extend(output_variants.parallel(cases, renderers))
     plan.extend(request.variants(cases, renderers))
+    plan *= measured.repeat
     durations = Durations(target / "journey-durations.json")
 
     with ThreadPoolExecutor(max_workers=workers()) as pool:
@@ -201,6 +209,7 @@ def suite(binaries, cases):
 
     failed = any(status for status, *_ in runs)
     request.collect()
+    measured.report()
 
     if not failed:
         _, renderer, case, slowest = max(runs, key=lambda run: run[3])

@@ -276,6 +276,7 @@ pub(super) fn overhead(
     out: &mut impl Write,
     rings: (usize, usize, usize),
     overwritten: usize,
+    loop_block_ns: u64,
 ) -> io::Result<()> {
     let cost = resources::overhead();
     let (reserved, resident, occupied) = rings;
@@ -291,10 +292,11 @@ pub(super) fn overhead(
         concat!(
             r#"{{"resource_sampler":{{"hz":{},"window_s":{},"ticks":{},"rows":{},"#,
             r#""cpu_ns":{},"elapsed_ns":{},"cpu_percent":{:.4},"#,
+            r#""heavy_ticks":{},"heavy_cpu_ns":{},"light_cpu_ns":{},"#,
             r#""ring_bytes_reserved":{},"ring_bytes_resident":{}}},"#,
             r#""trace_rings":{{"reserved_bytes":{},"#,
             r#""resident_bytes":{},"occupied_bytes":{},"#,
-            r#""overwritten":{}}}}}"#,
+            r#""overwritten":{}}},"loop_block_ns":{}}}"#,
         ),
         cost.hz,
         resources::WINDOW_S,
@@ -303,11 +305,15 @@ pub(super) fn overhead(
         cost.cpu_ns,
         cost.elapsed_ns,
         percent,
+        cost.heavy_ticks,
+        cost.heavy_cpu_ns,
+        cost.light_cpu_ns,
         cost.ring_reserved,
         cost.ring_resident,
         reserved,
         resident,
         occupied,
-        overwritten
+        overwritten,
+        loop_block_ns
     )
 }

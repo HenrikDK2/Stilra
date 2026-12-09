@@ -1,6 +1,7 @@
 //! The sampler thread: one wake per tick, no per-tick heap growth after warm-up.
 use super::{
-    CLIENTS, COMPONENTS, CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS,
+    CLIENTS, COMPONENTS, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS, LIGHT_CPU_NS, RING, ROWS, RUNNING, Row,
+    Source, TICKS,
     procfs::{self, Stat, Tag},
 };
 
@@ -54,9 +55,21 @@ pub(super) fn run(hz: u64) {
 
     while RUNNING.load(Relaxed) {
         let now = monotonic_ns();
-        step(&mut tracks, &mut pids, now, tick, hz);
+        let before = thread_cpu_ns();
+        let rows = step(&mut tracks, &mut pids, now, tick, hz);
+        let after = thread_cpu_ns();
+        let cost = after.saturating_sub(before);
+        RING.lock().unwrap().stamp_newest(rows, cost);
+
+        if tick.is_multiple_of(hz) {
+            HEAVY_TICKS.fetch_add(1, Relaxed);
+            HEAVY_CPU_NS.fetch_add(cost, Relaxed);
+        } else {
+            LIGHT_CPU_NS.fetch_add(cost, Relaxed);
+        }
+
         TICKS.fetch_add(1, Relaxed);
-        CPU_NS.store(thread_cpu_ns(), Relaxed);
+        CPU_NS.store(after, Relaxed);
         tick += 1;
         next = (next + period).max(now);
         let left = next.saturating_sub(monotonic_ns());
@@ -117,7 +130,7 @@ fn track_for(tracks: &mut Vec<Track>, pid: u32, source: Source) -> &mut Track {
     tracks.last_mut().unwrap()
 }
 
-fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) {
+fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) -> usize {
     let heavy = tick.is_multiple_of(hz);
 
     if heavy {
@@ -192,6 +205,8 @@ fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) 
 
     ROWS.fetch_add(rows, Relaxed);
     tracks.retain(|track| track.seen + 2 * hz > tick);
+
+    rows as usize
 }
 
 fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row {
@@ -200,6 +215,7 @@ fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row 
         pid: track.pid,
         source: track.source,
         heavy: false,
+        tick_cpu_ns: 0,
         stat: track.stat,
         voluntary: 0,
         involuntary: 0,

@@ -12,6 +12,7 @@ use super::texture::{
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
 
+use super::commit_stats::{CommitStats, Ledger};
 use super::{Format, Uploads};
 use std::collections::HashMap;
 use std::io::{Error, Result};
@@ -48,6 +49,7 @@ struct Pending {
 #[derive(Default)]
 pub(super) struct CommitCopies {
     pending: HashMap<u32, Vec<Pending>>,
+    stats: Ledger,
     /// Recorded into the frame in flight.
     inflight: Vec<Staging>,
     free: Vec<Staging>,
@@ -184,7 +186,10 @@ impl Canvas {
             commits.recycle(old.staging);
         }
 
-        let staging = match commits.take_free(size) {
+        let free = commits.take_free(size);
+        commits.stats.reserved(id, size, free.is_some());
+
+        let staging = match free {
             Some(staging) => staging,
             None => {
                 let capacity = bucket(size);
@@ -206,8 +211,16 @@ impl Canvas {
         Ok(list.last_mut().unwrap().staging.bytes_mut(size))
     }
 
+    /// Bytes, rect count and staging pool hit/miss of the commits reserved for texture `id`
+    /// since the last call.
+    pub fn commit_stats_take(&mut self, id: u32) -> CommitStats {
+        self.commits.stats.take(id)
+    }
+
     /// Forgets commits that texture `id` will never upload.
     pub fn commit_discard(&mut self, id: u32) {
+        self.commits.stats.take(id);
+
         if let Some(list) = self.commits.pending.remove(&id) {
             for pending in list {
                 self.commits.recycle(pending.staging);
@@ -311,6 +324,11 @@ impl Canvas {
 }
 
 impl Uploads<'_> {
+    /// See [`Canvas::commit_stats_take`].
+    pub fn commit_stats_take(&mut self, id: u32) -> CommitStats {
+        self.canvas.commit_stats_take(id)
+    }
+
     /// Records the copies of commits waiting for texture `id`. Returns whether any.
     pub fn apply_commits(&mut self, id: u32) -> Result<bool> {
         let canvas = &mut self.canvas;

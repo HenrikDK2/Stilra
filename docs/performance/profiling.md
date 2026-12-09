@@ -15,6 +15,11 @@
 - Voluntary context-switch deltas proxy wakeups; actual waker attribution requires scheduler events. Run-queue wait uses schedstat. Idle intervals exclude presentation activity. Sum nonnegative DRM engine deltas; engines may overlap and shared GPU memory may be counted multiple times.
 - `stacks.md` and `stacks.evidence.json` report sampled CPU/off-CPU stacks. Use matching `NIX_DEBUG_INFO_DIRS` debug outputs (`lib/debug`); unsupported perf sources retain diagnostics.
 
+## Profiler cost and surface evidence
+- `report.md` shows ring and sampler overhead per process (`*.wakeups.json` `profiler`), sampler µs per heavy and light tick, and the dump's loop block (`profiler.json` `loop_block_ns`; each control command also records a `control-handler` span).
+- Per surface: **Surface uploads** (bytes, rects, staging pool hit/miss; pool 0/0 means CPU-written, not commit-staged), **Why not lazy** (gate bits per app, `state/lazy.rs::gate`), **Viewport damage** (surface damage vs mapped buffer rect) and **Oversized surfaces** (WM-16, not drawn).
+- Journeys: a case calls `metrics.record(name=value)`; the host prints and keeps `.target/journey-metrics/latest.json`. `just journey --repeat N [--seed S] CASE` runs each job N times and reports pass counts and metric spread; workers seed `random` (default 1).
+
 ## Memory
 - Rank host memory by total/process/mapping PSS (apportions shared pages). Growth: first vs last sample. Raw samples include RSS, mappings, SHM, swap; unnamed mappings limit attribution.
 - Keep owner/cache bytes, PSS and DRM totals separate to avoid double counting. Vulkan memory-budget values are estimates. Profiler ring capacity, occupied bytes and residency differ; compare matched PSS.

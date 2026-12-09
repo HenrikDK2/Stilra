@@ -68,9 +68,10 @@ fn process(out: &mut impl Write, row: &Row) -> io::Result<()> {
 
     write!(
         out,
-        r#","source":"{}","heavy":{}}}"#,
+        r#","source":"{}","heavy":{},"tick_cpu_ns":{}}}"#,
         source(row.source),
-        row.heavy
+        row.heavy,
+        row.tick_cpu_ns
     )
 }
 

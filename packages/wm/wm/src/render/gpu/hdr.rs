@@ -80,7 +80,7 @@ impl NativeImages {
         let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
 
         if fresh || changed {
-            let _upload = surfaces::upload(surface.id, true);
+            let _upload = surfaces::upload_rects(surface.id, &[bounds], bounds);
             uploads.gpu_upload_boundary(0);
             uploads.write(id, area(bounds), raw, rows)?;
             uploads.gpu_upload_boundary(surface.id);
@@ -92,7 +92,7 @@ impl NativeImages {
             );
 
             if !merged.is_empty() {
-                let _upload = surfaces::upload(surface.id, merged.as_slice() == [bounds]);
+                let _upload = surfaces::upload_rects(surface.id, merged, bounds);
                 uploads.gpu_upload_boundary(0);
 
                 for &rect in merged.iter().filter(|rect| visible(**rect)) {

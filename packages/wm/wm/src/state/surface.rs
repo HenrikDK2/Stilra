@@ -95,6 +95,11 @@ pub struct Surface {
     pub profile_received_ns: u64,
     /// Last `lazy::gate` mask traced for this surface.
     pub profile_lazy_gate: u32,
+    /// Surface-coordinate damage pixels and the buffer rect `viewport_damage` mapped them to,
+    /// for the next `surface-buffer-viewport` instant.
+    pub profile_viewport_damage: Option<(u64, Rect)>,
+    /// Whether the WM-16 `surface-oversized` marker was traced for this image size.
+    pub profile_oversized: std::cell::Cell<(i32, i32)>,
     pub(super) traced_map: bool,
     pub rect: Option<Rect>,
     /// Animated geometry and opacity this frame; `None` draws at `rect`.

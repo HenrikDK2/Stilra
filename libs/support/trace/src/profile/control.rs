@@ -85,6 +85,9 @@ impl Endpoint {
             target: sender.as_pathname().map(Path::to_owned),
         };
 
+        // Loop-thread block time of one control handler: arg0 request bytes.
+        let block = super::span("control-handler", || [size as u64, 0, 0, 0]);
+
         let result = if size == request.len() {
             Err(io::Error::other("profile command too long"))
         } else {
@@ -92,6 +95,7 @@ impl Endpoint {
                 .map_err(io::Error::other)
                 .and_then(|text| command(text, replier.clone()))
         };
+        drop(block);
 
         match result {
             Ok(Some(reply)) => replier.send(&reply),
@@ -239,12 +243,13 @@ fn dump_component(directory: &Path, cutoff: Option<u64>) -> io::Result<()> {
         })
         .map_err(|error| io::Error::other(format!("{}: {error}", path.display())))?;
 
+    let rings = super::ring_bytes();
     let wakeups = directory.join(format!("{component}-{}.wakeups.json", std::process::id()));
 
     AtomicWrite::private(&wakeups)
         .write_with(|file| {
             let mut out = BufWriter::new(file);
-            super::write_wakeups(&mut out, component)?;
+            super::write_wakeups(&mut out, component, rings)?;
             out.flush()
         })
         .map_err(|error| io::Error::other(format!("{}: {error}", wakeups.display())))

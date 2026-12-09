@@ -40,12 +40,57 @@ def wakeups(directory):
     return sorted(rows, key=lambda row: -row["per_s"])
 
 
+def overhead(directory):
+    """Per-process ring and sampler cost from each `*.wakeups.json` `profiler` object."""
+    rows = []
+
+    for path in sorted(directory.glob("*.wakeups.json")):
+        document = read(path)
+        profiler = document.get("profiler") if isinstance(document, dict) else None
+
+        if isinstance(profiler, dict):
+            rows.append(
+                {"pid": document.get("pid"), "component": document.get("component"), **profiler}
+            )
+
+    return rows
+
+
+def overhead_line(row):
+    sampler = row.get("sampler") or {}
+    elapsed = sampler.get("elapsed_ns") or 0
+    cpu = sampler.get("cpu_ns") or 0
+    percent = f"{100 * cpu / elapsed:.3f}%" if elapsed else "n/a"
+    heavy_ticks = sampler.get("heavy_ticks") or 0
+    ticks = sampler.get("ticks") or 0
+    heavy = sampler.get("heavy_cpu_ns", 0) / heavy_ticks / 1e3 if heavy_ticks else None
+    light = (
+        sampler.get("light_cpu_ns", 0) / (ticks - heavy_ticks) / 1e3
+        if ticks > heavy_ticks
+        else None
+    )
+    ticks_text = ", ".join(
+        f"{name} {value:.0f} µs/tick"
+        for name, value in (("heavy", heavy), ("light", light))
+        if value is not None
+    )
+
+    return (
+        f"- {row['component']} ({row['pid']}) · rings "
+        f"{row.get('ring_bytes_reserved')} B reserved / "
+        f"{row.get('ring_bytes_resident')} B resident / "
+        f"{row.get('ring_bytes_occupied')} B occupied · sampler {sampler.get('hz')} Hz "
+        f"{percent} of one core" + (f" ({ticks_text})" if ticks_text else "")
+    )
+
+
 def load(directory):
     snapshot = read(directory / "memory.snapshot.json")
     identity = read(directory / "surfaces.identity.json")
 
     return {
         "wakeups": wakeups(directory),
+        "process_overhead": overhead(directory),
         "surfaces": (identity or {}).get("surfaces", []) if identity else None,
         "memory_snapshot": snapshot,
         "profiler": read(directory / "profiler.json"),
@@ -109,5 +154,15 @@ def markdown(data):
                 f"{rings.get('overwritten')} overwritten",
             ]
         )
+
+        if (block := profiler.get("loop_block_ns")) is not None:
+            lines.append(f"- Dump blocked the compositor loop {block / 1e6:.3f} ms")
+
+    if rows := data.get("process_overhead"):
+        if not profiler:
+            lines.extend(["", "## Profiler overhead"])
+
+        lines.append("Per process:")
+        lines.extend(overhead_line(row) for row in rows)
 
     return lines

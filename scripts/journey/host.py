@@ -13,6 +13,7 @@ from desktop import CASES, Desktop, logout
 import captures
 import chromium_rgba
 import config_reload
+import metrics
 import panel_resources
 from frame_prune import pruning
 from drag_cadence import check_drag_cadence
@@ -301,6 +302,7 @@ def worker(binaries, renderer, case, *options):
     # dump every thread's stack to stderr, which the suite reports, then exit.
     faulthandler.dump_traceback_later(90 * TIMEOUT_SCALE + 30, exit=True)
     scale = captures.configure(binaries, renderer, case, options)
+    metrics.configure(binaries, case, options)
 
     with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():
         signal.alarm(90 * TIMEOUT_SCALE)

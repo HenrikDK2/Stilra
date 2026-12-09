@@ -92,6 +92,8 @@ impl State {
             commit_generation: 0,
             profile_received_ns: 0,
             profile_lazy_gate: 0,
+            profile_viewport_damage: None,
+            profile_oversized: std::cell::Cell::new((0, 0)),
             traced_map: false,
             rect: None,
             visual: None,

@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import profile_overhead
 from visuals import deadline
 
 
@@ -46,6 +47,7 @@ def verify(desktop):
 
     data = json.loads((directory / "report.json").read_text())
     trace = json.loads((directory / "wm.trace.json").read_text())["traceEvents"]
+    profile_overhead.verify(directory, trace)
     jobs = data["gpu_job_outliers"]
     renderer = desktop.env["STILRA_HEADLESS_RENDERER"]
     assert data["session"]["outputs"][0]["scale"] == 1.15, data["session"]
