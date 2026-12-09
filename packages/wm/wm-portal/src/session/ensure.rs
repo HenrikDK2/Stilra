@@ -138,11 +138,53 @@ pub(crate) fn time_scale() -> u64 {
     u64::from(stilra_os::time::scale())
 }
 
-fn spawn_failed(error: &dyn Error) {
-    stilra_log::warn!(
-        "app",
-        "wm-portal --ensure: cannot ask wm to start the portal: {error}"
-    );
+fn spawn_failed(error: &(dyn Error + 'static)) {
+    let message = format!("wm-portal --ensure: cannot ask wm to start the portal: {error}");
+
+    // The compositor closing its socket is session shutdown, not a fault.
+    if compositor_gone(error) {
+        stilra_log::info!("app", "{message}");
+    } else {
+        stilra_log::warn!("app", "{message}");
+    }
+}
+
+/// An I/O error in the chain says the peer reset or closed the connection.
+fn compositor_gone(error: &(dyn Error + 'static)) -> bool {
+    let mut next = Some(error);
+
+    while let Some(error) = next {
+        if let Some(error) = error.downcast_ref::<io::Error>()
+            && matches!(
+                error.kind(),
+                io::ErrorKind::ConnectionReset
+                    | io::ErrorKind::BrokenPipe
+                    | io::ErrorKind::ConnectionAborted
+            )
+        {
+            return true;
+        }
+
+        next = error.source();
+    }
+
+    false
+}
+
+#[cfg(test)]
+mod shutdown_tests {
+    use super::*;
+
+    #[test]
+    fn reset_and_closed_sockets_are_shutdown_not_faults() {
+        for kind in [io::ErrorKind::ConnectionReset, io::ErrorKind::BrokenPipe] {
+            assert!(compositor_gone(&io::Error::from(kind)), "{kind:?}");
+        }
+
+        assert!(!compositor_gone(&io::Error::from(
+            io::ErrorKind::PermissionDenied
+        )));
+    }
 }
 
 #[derive(Default)]

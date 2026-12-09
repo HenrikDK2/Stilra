@@ -112,7 +112,7 @@ impl Renderer {
         }
 
         if result.is_ok() && self.canvas.has_transient_uploads() {
-            self.staging.submitted(&state.dma_poll)?;
+            self.staging.submitted();
         }
 
         result

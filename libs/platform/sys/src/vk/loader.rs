@@ -1,9 +1,9 @@
-use super::{DevT, ffi::*};
+use super::{DevT, ffi::*, loader_select};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::fs;
 use std::io::{Error, Result};
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 type Ptr = *mut c_void;
 
@@ -40,20 +40,6 @@ impl Library {
             return Err("loader layers not disabled".into());
         }
 
-        let overrides = [
-            "VK_DRIVER_FILES",
-            "VK_ICD_FILENAMES",
-            "VK_ADD_DRIVER_FILES",
-            "VK_LOADER_DRIVERS_SELECT",
-            "VK_LOADER_DRIVERS_DISABLE",
-            "VK_LOADER_DRIVER_ID_FILTER",
-            "VK_LOADER_SETTINGS_PATH",
-        ];
-
-        if let Some(key) = overrides.iter().find(|key| std::env::var_os(key).is_some()) {
-            return Err(format!("{key} is set"));
-        }
-
         let driver = if render_node == 0 {
             "lvp"
         } else {
@@ -74,8 +60,13 @@ impl Library {
             }
         };
 
-        let path =
-            driver_library(driver).ok_or_else(|| format!("no usable {driver} ICD manifest"))?;
+        let (manifest, path) = loader_select::find(&DIRECTORIES.map(Path::new), driver)
+            .ok_or_else(|| format!("no usable {driver} ICD manifest"))?;
+
+        if let Some(reason) = loader_select::blocked(|key| std::env::var(key).ok(), &manifest) {
+            return Err(reason);
+        }
+
         let path = CString::new(path.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
 
         Self::load(&path, c"vk_icdGetInstanceProcAddr").map_err(|error| error.to_string())
@@ -107,41 +98,13 @@ impl Library {
     }
 }
 
-/// Recognizes the plain library paths used by system ICD manifests. Leave
-/// unusual manifests (including escaped paths) to the system Vulkan loader.
-fn driver_library(driver: &str) -> Option<PathBuf> {
-    let directories = [
-        "/run/opengl-driver/share/vulkan/icd.d",
-        "/usr/share/vulkan/icd.d",
-        "/usr/local/share/vulkan/icd.d",
-        "/etc/vulkan/icd.d",
-    ];
-
-    for directory in directories.map(Path::new) {
-        for suffix in [".x86_64.json", ".json"] {
-            let manifest = directory.join(format!("{driver}_icd{suffix}"));
-            let Ok(json) = fs::read_to_string(manifest) else {
-                continue;
-            };
-
-            let library = json.split_once(r#""library_path""#)?.1.trim_start();
-            let library = library.strip_prefix(':')?.trim_start().strip_prefix('"')?;
-            let (path, _) = library.split_once('"')?;
-
-            if path.is_empty() || path.contains('\\') || path.chars().any(char::is_control) {
-                return None;
-            }
-
-            return Some(if path.contains('/') {
-                directory.join(path)
-            } else {
-                PathBuf::from(path)
-            });
-        }
-    }
-
-    None
-}
+/// System ICD manifest directories, searched in order.
+const DIRECTORIES: [&str; 4] = [
+    "/run/opengl-driver/share/vulkan/icd.d",
+    "/usr/share/vulkan/icd.d",
+    "/usr/local/share/vulkan/icd.d",
+    "/etc/vulkan/icd.d",
+];
 
 impl Drop for Library {
     fn drop(&mut self) {

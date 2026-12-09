@@ -172,6 +172,14 @@ impl State {
 
             self.seq += 1;
             self.trace_frame(None, self.seq, self.fake_kms_clock);
+
+            let follows = !self.dirty.is_empty();
+            let gpu = self.gpu.as_mut().unwrap();
+
+            if let Err(cause) = gpu.staging.completed(poll, follows) {
+                let gpu = self.gpu.take().unwrap();
+                self.gpu_lost(gpu, cause, poll);
+            }
         }
 
         Ok(())

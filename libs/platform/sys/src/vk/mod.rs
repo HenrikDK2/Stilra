@@ -39,6 +39,7 @@ use fence_budget::FenceBudget;
 mod format;
 mod instance;
 mod loader;
+mod loader_select;
 mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
 mod pipeline_build;
