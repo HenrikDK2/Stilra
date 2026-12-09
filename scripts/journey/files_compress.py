@@ -216,7 +216,9 @@ def exercise(desktop):
             ("format-tar", ("Down",), ""),
             ("format-zip", ("Down",), ""),
             ("format-tar-gz", ("Down",), ""),
-            ("name-long", ("Escape", "shift+Tab"), long_name),
+            ("focus-cancel", ("Escape", "Tab"), ""),
+            ("focus-create", ("Tab",), ""),
+            ("name-long", ("shift+Tab", "shift+Tab", "shift+Tab"), long_name),
             ("name-empty", ("ctrl+a", "BackSpace"), ""),
         )
         compress(desktop, trace, folder, 0, [], bsdtar, "", states, cancel=True)

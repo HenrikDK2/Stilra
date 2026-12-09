@@ -69,6 +69,7 @@ impl App {
 
         self.navigation.inflight_metadata = false;
         let change = self.metadata_for_change;
+        let fade_from = self.animation_time();
         let entries = &mut self.list.entries;
         let count = rows.len();
         let visible = self
@@ -101,7 +102,15 @@ impl App {
 
                         reorder |= entries.kind(id) != Some(data.kind);
                         entries.set_kind(id, data.kind);
+                        let blank = entries.size(id).is_none();
                         entries.set_metadata(id, data.size, data.modified);
+
+                        if blank
+                            && entries.size(id).is_some()
+                            && let Some(now) = fade_from
+                        {
+                            self.list.size_fades.push((id, now));
+                        }
 
                         if let Some(index) = visible
                             .clone()

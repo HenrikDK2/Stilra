@@ -7,7 +7,12 @@ use files_ops::{
     fileops::Kind,
 };
 
-use stilra_app::{ui::TextEdit, wl::KeyEvent};
+use stilra_app::{
+    ui::{TextEdit, interact::Ease},
+    wl::KeyEvent,
+};
+
+use stilra_sys::time::monotonic_ns;
 
 use super::{
     super::{bindings, list::bytes},
@@ -36,6 +41,8 @@ pub(super) fn archive_pill(active: &Active) -> String {
 enum Focus {
     Name,
     Format,
+    Cancel,
+    Create,
 }
 
 pub(super) struct CompressEdit {
@@ -52,9 +59,24 @@ pub(super) struct CompressEdit {
     summary: String,
     /// The free name when the wanted one is taken.
     renamed: Option<String>,
+    /// Eased focus ring per stop, in tab order.
+    ring: [Ease; 4],
 }
 
 impl CompressEdit {
+    /// Retarget the focus rings after focus or input mode changed.
+    fn sync_rings(&mut self) {
+        let now = monotonic_ns();
+
+        for (index, ease) in self.ring.iter_mut().enumerate() {
+            ease.set(self.keyboard && self.focus as usize == index, now);
+        }
+    }
+
+    pub(super) fn easing(&self, now: u64) -> bool {
+        self.ring.iter().any(|ease| ease.moving(now))
+    }
+
     pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
         (self.focus == Focus::Name).then_some(&mut self.name)
     }
@@ -72,11 +94,16 @@ impl CompressEdit {
     }
 
     fn tab(&mut self, backward: bool) {
-        const ORDER: [Focus; 2] = [Focus::Name, Focus::Format];
-        let index = ORDER.iter().position(|&focus| focus == self.focus);
+        const ORDER: [Focus; 4] = [Focus::Name, Focus::Format, Focus::Cancel, Focus::Create];
+        let valid = self.valid();
+        let stops: Vec<Focus> = ORDER
+            .into_iter()
+            .filter(|&focus| valid || focus != Focus::Create)
+            .collect();
+        let index = stops.iter().position(|&focus| focus == self.focus);
         let delta = if backward { -1 } else { 1 };
-        let next = (index.unwrap_or(0) + ORDER.len()).wrapping_add_signed(delta);
-        self.focus = ORDER[next % ORDER.len()];
+        let next = (index.unwrap_or(0) + stops.len()).wrapping_add_signed(delta);
+        self.focus = stops[next % stops.len()];
         self.menu = false;
     }
 
@@ -143,6 +170,11 @@ impl Operations {
     pub(super) fn compress_overlay(&self) -> bool {
         self.compress.as_ref().is_some()
     }
+
+    /// A focus ring is still fading; the dialog needs another frame.
+    pub(in crate::app) fn compress_easing(&self, now: u64) -> bool {
+        self.compress.as_ref().is_some_and(|edit| edit.easing(now))
+    }
 }
 
 impl App {
@@ -187,6 +219,7 @@ impl App {
             menu: false,
             keyboard: false,
             renamed: None,
+            ring: [Ease::default(); 4],
         };
 
         edit.refresh();
@@ -232,14 +265,18 @@ impl App {
         let typing = edit.focus == Focus::Name;
 
         let format = edit.focus == Focus::Format;
+        let button = matches!(edit.focus, Focus::Cancel | Focus::Create);
 
         match event.sym {
             bindings::ESC if edit.menu => edit.menu = false,
             bindings::ESC => self.ops.compress = None,
             bindings::ENTER if edit.menu => edit.menu = false,
+            bindings::ENTER | 0x20 if edit.focus == Focus::Cancel => self.ops.compress = None,
             bindings::ENTER => self.create_archive(),
-            bindings::TAB => edit.tab(false),
+            0x20 if edit.focus == Focus::Create => self.create_archive(),
+            bindings::TAB => edit.tab(event.mods.shift()),
             0xfe20 => edit.tab(true),
+            _ if button => {}
             0x20 if format => edit.menu = !edit.menu,
             bindings::DOWN | bindings::UP if format && !edit.menu => edit.menu = true,
             bindings::LEFT | bindings::UP if format => edit.step(-1),
@@ -249,6 +286,10 @@ impl App {
                 stilra_app::text_field::key(&mut edit.name, event);
                 edit.refresh();
             }
+        }
+
+        if let Some(edit) = self.ops.compress.as_mut() {
+            edit.sync_rings();
         }
 
         self.trace_menu();
@@ -296,6 +337,10 @@ impl App {
             edit.menu = true;
         } else if geometry.name.contains(x, y) {
             edit.focus = Focus::Name;
+        }
+
+        if let Some(edit) = self.ops.compress.as_mut() {
+            edit.sync_rings();
         }
 
         self.trace_menu();

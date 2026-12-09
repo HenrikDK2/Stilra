@@ -52,6 +52,7 @@ pub struct Button<'a> {
     face: Face,
     toolbar_feedback: Option<[f32; 2]>,
     danger_ink: bool,
+    focus_amount: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -94,7 +95,15 @@ impl<'a> Button<'a> {
             face: Face::Caption,
             toolbar_feedback: None,
             danger_ink: false,
+            focus_amount: None,
         }
+    }
+
+    /// Eased visibility (0..=1) of the focus ring, from [`Ease`](crate::interact::Ease).
+    /// The ring then fades in and out instead of snapping; `state.focus` is ignored.
+    pub fn focus_amount(mut self, amount: f32) -> Self {
+        self.focus_amount = Some(amount.clamp(0.0, 1.0));
+        self
     }
 
     /// Captionless tile of `fill`; the caller paints the content.
@@ -310,6 +319,10 @@ impl<'a> Button<'a> {
 
         if let Some([amount, _]) = self.toolbar_feedback {
             brush.tint(self.rect, self.radius, brush.theme.hover, amount);
+
+            // Past the hover plateau (0.65) the press deepens the tint: a visible, eased dip.
+            let press = ((amount - 0.65) / 0.35).clamp(0.0, 1.0);
+            brush.tint(self.rect, self.radius, Rgba::new(0, 0, 0, 48), press);
         } else if state.hover || state.pressed {
             brush.painter.hover(self.rect, self.radius, brush.theme);
         }
@@ -339,10 +352,19 @@ impl<'a> Button<'a> {
 
     /// Ring while focused.
     pub fn focus(&self, brush: &mut Brush, state: State) {
-        if state.focus {
-            brush
-                .painter
-                .focus_ring_gap(self.rect, self.radius, self.gap, brush.theme);
+        let amount = self
+            .focus_amount
+            .unwrap_or(if state.focus { 1.0 } else { 0.0 });
+
+        if amount > 0.0 {
+            let mut color = brush.theme.focus;
+            color.alpha = (f32::from(color.alpha) * amount) as u8;
+            brush.painter.ring(
+                self.rect.inset(-self.gap),
+                self.radius + self.gap,
+                2,
+                color,
+            );
         }
     }
 }

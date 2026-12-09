@@ -1,4 +1,5 @@
 use files_ops::compress::ArchiveFormat;
+use stilra_sys::time::monotonic_ns;
 
 use stilra_app::ui::{
     Brush, IconKind, Rect,
@@ -146,15 +147,18 @@ impl Operations {
             ..State::default()
         };
 
-        for (index, (text, kind, state)) in [
-            ("Cancel", Kind::Secondary, State::default()),
-            ("Compress", Kind::Primary, enabled),
+        let now = monotonic_ns();
+
+        for (index, (text, kind, state, focus)) in [
+            ("Cancel", Kind::Secondary, State::default(), Focus::Cancel),
+            ("Compress", Kind::Primary, enabled, Focus::Create),
         ]
         .into_iter()
         .enumerate()
         {
             Button::new(geometry.actions.button(index), text)
                 .kind(kind)
+                .focus_amount(edit.ring[focus as usize].amount(now))
                 .pointer_tint(tint(Target::CompressAction(index)))
                 .paint(brush, state);
         }
