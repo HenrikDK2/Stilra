@@ -128,6 +128,48 @@ fn infoframe_and_renderer_share_peak_and_min_defaults() {
 }
 
 #[test]
+fn known_white_beats_the_edid_estimate_in_max_fall() {
+    let mut plan = ConnectorPlan::new(
+        Request::Auto,
+        Some(&mut caps(Some(5))),
+        &props(),
+        &FORMATS,
+        &Overrides::default(),
+        50,
+    );
+    let hdr = plan.hdr.as_mut().unwrap();
+
+    hdr.known_white(None, Some(176.));
+    assert_eq!((hdr.white, hdr.white_source.as_str()), (176, "ddc"));
+    assert_eq!(word(&hdr.metadata, 28), 88, "MaxFALL = 176 x 50 %");
+
+    hdr.known_white(Some(200.), Some(176.));
+    assert_eq!(
+        (hdr.white, hdr.white_source.as_str()),
+        (176, "ddc"),
+        "applies once"
+    );
+
+    let config = Overrides {
+        reference_white_nits: Some(250.),
+        ..Overrides::default()
+    };
+
+    let mut plan = ConnectorPlan::new(
+        Request::Auto,
+        Some(&mut caps(Some(5))),
+        &props(),
+        &FORMATS,
+        &config,
+        100,
+    );
+    let hdr = plan.hdr.as_mut().unwrap();
+
+    hdr.known_white(Some(200.), Some(176.));
+    assert_eq!((hdr.white, hdr.white_source.as_str()), (250, "config"));
+}
+
+#[test]
 fn max_fall_is_white_times_brightness() {
     let plan = ConnectorPlan::new(
         Request::Auto,

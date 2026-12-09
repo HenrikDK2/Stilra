@@ -148,6 +148,10 @@ impl Target for Live<'_, '_> {
             details.push(format!("cursor path={}", self.state.cursor.path));
         }
 
+        if let Some(note) = settings.as_ref().and_then(|s| s.monitor.ddc_note.as_ref()) {
+            details.push(format!("white chain {note}"));
+        }
+
         self.state
             .outputs
             .iter()

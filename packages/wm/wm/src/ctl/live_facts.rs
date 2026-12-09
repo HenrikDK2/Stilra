@@ -67,7 +67,13 @@ impl Live<'_, '_> {
             ));
         }
 
-        facts.ddc = Some(if self.kms.is_none() {
+        let note = self
+            .settings()
+            .and_then(|settings| settings.monitor.ddc_note);
+
+        facts.ddc = Some(if let Some(note) = note {
+            note
+        } else if self.kms.is_none() {
             "unavailable (no KMS output)".to_owned()
         } else {
             match stilra_sys::ddc::request(&facts.output) {

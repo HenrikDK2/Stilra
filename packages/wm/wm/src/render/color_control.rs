@@ -33,10 +33,11 @@ pub(crate) struct ColorControl {
     base: Option<Settings>,
     brightness: Option<u8>,
     /// `stilra hdr white NITS`: SDR reference white over the config and the EDID.
-    white: Option<u16>,
+    pub(super) white: Option<u16>,
     /// `stilra hdr gamut`: SDR gamut over the config until the next reload.
     gamut: Option<wm_core::config::SdrGamut>,
     night: NightOverride,
+    pub(super) ddc: super::ddc_white::DdcWhite,
 }
 
 pub(crate) struct ColorReport {
@@ -67,6 +68,11 @@ impl ColorControl {
     /// The config settings the output started from or last reloaded.
     pub(crate) fn base(&self) -> Option<&Settings> {
         self.base.as_ref()
+    }
+
+    /// The base settings, to fold in a monitor reading that arrived late.
+    pub(super) fn base_mut(&mut self) -> Option<&mut Settings> {
+        self.base.as_mut()
     }
 
     /// The tuning the output runs: config with overrides on top.
@@ -114,7 +120,7 @@ impl ColorControl {
 }
 
 impl State {
-    fn retune(&mut self) {
+    pub(super) fn retune(&mut self) {
         let Some(tuning) = self.color_control.tuning() else {
             return;
         };

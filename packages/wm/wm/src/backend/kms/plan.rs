@@ -1,6 +1,6 @@
 mod discover;
 mod gamma;
-mod hdr;
+pub(crate) mod hdr;
 pub use hdr::MetadataMode;
 #[cfg(test)]
 mod hdr_tests;
@@ -75,12 +75,16 @@ impl Options {
                 tuning,
                 monitor: Default::default(),
             }
-            .with_monitor(output_color::Monitor::load(
-                Some(&h.identity),
-                plan.map_or("", |p| p.name.as_str()),
-            ));
+            .with_monitor(
+                output_color::Monitor::load(
+                    Some(&h.identity),
+                    plan.map_or("", |p| p.name.as_str()),
+                )
+                .with_range(h.range),
+            );
 
             output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
+            s.watch_ddc_white(plan.map_or("", |p| p.name.as_str()), false);
         } else if backend == "nested"
             && outputs == 1
             && s.gpu.is_some()

@@ -8,6 +8,7 @@ use wm_core::layout::Rect;
 pub(crate) mod animated;
 pub(crate) mod color_control;
 mod damage;
+pub(crate) mod ddc_white;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
 mod entry;

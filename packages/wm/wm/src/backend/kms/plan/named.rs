@@ -25,6 +25,11 @@ impl Options {
 
         state.per_output_hdr = Some(self.hdr);
         state.set_named_hdr(&self.named, &settings);
+        let output = state.outputs.first().map(|output| output.name.clone());
+
+        if let Some(output) = output.filter(|_| state.output_color.is_some()) {
+            state.watch_ddc_white(&output, true);
+        }
 
         if state.output_color.is_none() {
             output_color::start_sdr(state, settings);

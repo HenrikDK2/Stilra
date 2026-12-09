@@ -39,6 +39,7 @@ impl State {
             // Running animations advance on the frame clock.
             || self.anim.active()
             || self.night.fading()
+            || self.ddc_white_active()
             || self.idle.veil.fading()
             || self
                 .surfaces

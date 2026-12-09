@@ -60,6 +60,7 @@ impl State {
             && (self.dma_release.pending()
                 || self.anim.active()
                 || self.night.fading()
+                || self.ddc_white_active()
                 || self.idle.veil.fading())
         {
             let fastest = self

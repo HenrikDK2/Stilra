@@ -125,6 +125,13 @@ impl Session<'_> {
             return Ok(());
         }
 
+        // The DDC white settled: signalling follows the renderer, once.
+        if let Some(white) = s.take_max_fall_signal()
+            && let Err(reason) = self.recommit_max_fall(white)
+        {
+            stilra_log::warn!("hdr", "MaxFALL for the DDC white deferred ({reason})");
+        }
+
         let enabled = self.plan.vrr.enabled(s);
         let changed = enabled != self.enabled;
 

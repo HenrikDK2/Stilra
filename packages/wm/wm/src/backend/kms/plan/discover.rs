@@ -147,7 +147,7 @@ impl Plan {
                         && (p.crtc == 0 || p.crtc == crtc)
                         && p.properties.get("type").is_some_and(|v| v.value == 1)
                     {
-                        let color = super::hdr::ConnectorPlan::new(
+                        let mut color = super::hdr::ConnectorPlan::new(
                             opts.hdr_request(&name),
                             caps.as_mut(),
                             &c.properties,
@@ -155,6 +155,10 @@ impl Plan {
                             &opts.overrides,
                             opts.tuning.brightness,
                         );
+
+                        if let Some(hdr) = color.hdr.as_mut() {
+                            crate::render::ddc_white::plan_white(hdr, &name);
+                        }
 
                         if color.hdr.is_some()
                             || p.formats.contains(&FORMAT)

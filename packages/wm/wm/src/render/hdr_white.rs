@@ -23,8 +23,13 @@ pub(crate) struct Settings {
 pub(crate) struct Monitor {
     pub id: Option<MonitorId>,
     pub state: MonitorState,
-    /// White estimated from the monitor's own brightness setting: the hook H5 fills.
+    /// White estimated from the monitor's own brightness setting once the DDC reply
+    /// arrived (`ddc_white` module); `None` before and when DDC is unavailable.
     pub ddc_white: Option<f64>,
+    /// SDR white range of the monitor: table, DisplayID, EDID, default.
+    pub range: Option<stilra_display::Range>,
+    /// `ddc 40/100, table G9 60..350 -> 176 nits`, or why DDC gave nothing.
+    pub ddc_note: Option<String>,
     /// `state.gamut` is what put the SDR gamut on sRGB.
     gamut_from_state: bool,
 }
@@ -44,10 +49,18 @@ impl Monitor {
 
     /// The headless/nested fixture monitor on `connector`.
     pub(crate) fn fixture(connector: &str) -> Self {
-        Self::load(
-            fixture_caps().as_ref().map(EdidIdentity::of).as_ref(),
-            connector,
-        )
+        let caps = fixture_caps();
+        let mut monitor = Self::load(caps.as_ref().map(EdidIdentity::of).as_ref(), connector);
+        monitor.range = caps.as_ref().map(stilra_display::Range::of);
+
+        monitor
+    }
+
+    /// The same monitor with the SDR white range its plan found.
+    pub(crate) fn with_range(mut self, range: stilra_display::Range) -> Self {
+        self.range = Some(range);
+
+        self
     }
 
     /// The monitor after a config reload: the fixture on `fixture_output`, else the one

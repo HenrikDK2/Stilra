@@ -26,6 +26,7 @@ mod identity;
 #[cfg(test)]
 mod identity_tests;
 mod metadata;
+mod model;
 #[cfg(test)]
 mod parse_tests;
 mod timings;
@@ -38,6 +39,8 @@ pub use metadata::{
     DEFAULT_WHITE_NITS, Eotf, Mastering, Overrides, VrrPolicy, WhiteSource, hdr_output_metadata,
     resolve_reference_white, resolve_white,
 };
+
+pub use model::{Range, RangeSource, Row, TABLE, lookup};
 
 /// Block that reported a capability, or a user override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -45,6 +45,8 @@ pub struct HdrPlan {
     /// Resolved SDR white and where it came from.
     pub white: u16,
     pub white_source: WhiteSource,
+    /// SDR white range of the monitor (table, DisplayID, EDID, default), for the DDC model.
+    pub range: stilra_display::Range,
     pub(super) colorspace: u64,
     pub(super) bpc: u64,
     pub format: u32,
@@ -109,6 +111,31 @@ impl HdrPlan {
             self.brightness,
             self.unknown_light_levels,
         )
+    }
+
+    /// Remembered or DDC-derived white beats the EDID estimate (never the config), so the
+    /// InfoFrame MaxFALL and the renderer agree: MaxFALL = white x brightness.
+    pub fn known_white(&mut self, state: Option<f64>, ddc: Option<f64>) {
+        if !matches!(self.white_source, WhiteSource::Edid | WhiteSource::Default) {
+            return;
+        }
+
+        let known = [(state, WhiteSource::State), (ddc, WhiteSource::Ddc)]
+            .into_iter()
+            .find_map(|(nits, source)| {
+                nits.filter(|n| n.is_finite() && *n > 0.)
+                    .map(|nits| (nits, source))
+            });
+
+        if let Some((nits, source)) = known {
+            let white = nits.round().clamp(1., f64::from(u16::MAX)) as u16;
+
+            if let Ok(metadata) = self.metadata_with_white(white) {
+                self.white = white;
+                self.white_source = source;
+                self.metadata = metadata;
+            }
+        }
     }
 
     /// The blob of runtime `mode` at SDR white `white` nits (times the brightness).
@@ -215,6 +242,7 @@ impl HdrPlan {
             identity: stilra_display::EdidIdentity::of(caps),
             white,
             white_source,
+            range: stilra_display::Range::of(caps),
             peak: Some(peak),
             min: Some(min),
             metadata,

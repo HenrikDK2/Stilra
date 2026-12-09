@@ -185,6 +185,7 @@ impl Events {
         if self.requested
             && !state.anim.active()
             && !state.night.fading()
+            && !state.ddc_white_active()
             && !state.idle.veil.fading()
             && !state.gpu_busy()
             && !state.lease_import_pending()
