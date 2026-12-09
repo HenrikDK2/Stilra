@@ -2,6 +2,7 @@
 
 import hdr_card
 import hdr_cases
+import hdr_content
 import hdr_cursor
 import hdr_dither
 import hdr_identity
@@ -12,6 +13,7 @@ import hdr_report
 HDR_CASES = {
     "hdr-switch": hdr_cases.switch,
     "hdr-sdr-match": hdr_report.sdr_match_case,
+    "hdr-content": hdr_content.hdr_content,
     "hdr-card": hdr_card.card,
     "hdr-parity": hdr_parity.parity,
     "hdr-cursor": hdr_cursor.hdr_cursor,

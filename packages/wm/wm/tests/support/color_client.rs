@@ -23,6 +23,7 @@ struct Probe {
     representations: Vec<repr_manager::Event>,
     info: Vec<info::Event>,
     ids: Vec<u32>,
+    changed: u32,
 }
 delegate_noop!(Probe: ignore repr::WpColorRepresentationSurfaceV1);
 delegate_noop!(Probe: ignore wl_subcompositor::WlSubcompositor);
@@ -43,7 +44,18 @@ delegate_noop!(Probe: ignore wl_output::WlOutput);
 delegate_noop!(Probe: ignore wl_surface::WlSurface);
 delegate_noop!(Probe: ignore wl_compositor::WlCompositor);
 delegate_noop!(Probe: ignore manager::WpColorManagerV1);
-delegate_noop!(Probe: ignore output::WpColorManagementOutputV1);
+impl Dispatch<output::WpColorManagementOutputV1, ()> for Probe {
+    fn event(
+        probe: &mut Self,
+        _: &output::WpColorManagementOutputV1,
+        _: output::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        probe.changed += 1;
+    }
+}
 delegate_noop!(Probe: ignore surface::WpColorManagementSurfaceV1);
 delegate_noop!(Probe: ignore feedback::WpColorManagementSurfaceFeedbackV1);
 delegate_noop!(Probe: ignore params::WpImageDescriptionCreatorParamsV1);
@@ -158,12 +170,8 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mut probe = Probe::default();
     let manager = globals.bind::<manager::WpColorManagerV1, _, _>(q, 1..=1, ())?;
 
-    if mode.starts_with("color-swatch-") {
-        return swatch::run(mode, globals, queue, manager);
-    }
-
-    if mode.starts_with("color-patch-") {
-        return patch::run(mode, globals, queue, manager);
+    if let Some(client) = sibling(mode) {
+        return client(mode, globals, queue, manager);
     }
 
     let creator = manager.create_parametric_creator(q, ());
@@ -260,6 +268,26 @@ pub(super) fn run(mode: &str) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+type Client = fn(
+    &str,
+    wayland_client::globals::GlobalList,
+    wayland_client::EventQueue<Probe>,
+    manager::WpColorManagerV1,
+) -> Result<(), Box<dyn std::error::Error>>;
+
+/// The client that owns `mode`, for modes with their own file.
+fn sibling(mode: &str) -> Option<Client> {
+    Some(match mode {
+        "color-levels" => levels::levels,
+        "color-preferred" => levels::preferred,
+        _ if mode.starts_with("color-swatch-") => swatch::run,
+        _ if mode.starts_with("color-patch-") => patch::run,
+        _ => return None,
+    })
+}
+
+#[path = "color_levels.rs"]
+mod levels;
 #[path = "color_patch.rs"]
 mod patch;
 #[path = "color_representation_client.rs"]
