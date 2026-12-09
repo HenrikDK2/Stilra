@@ -75,6 +75,6 @@ Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame
 - Attribution: never add attribution trailers; hook installed.
 
 ## Next actions
-0. Gate 2351b78 FAILED under load (1369 s): vulkan windows, panel-dashboard, files-compress, files-scroll, polkit timeout; files-viewer both (dropdown_edges_match, since 5c5d392; field colour sampled mid-ease?); terminal both (base). Lead reruns the non-known ones alone, fixes files-viewer directly; pin_by_drag replaced by BD.
+0. Gate 2351b78 failed under load; rerun alone: windows, panel-dashboard, files-compress, files-scroll, webrtc-share pass (load flakes); files-viewer fixed 04a81cf (journey expected idle field colour, open dropdown is tinted since FK2); files-ops + files-picker drag-off/pin failures (5c5d392) -> BD; terminal, lock fail at base; polkit timeout not rerun.
 1. Watchdog every 10 min; review/squash-merge wave 1; then dispatch chains A/B/C.
 2. Owner pending: confirm HDR double pointer + HDR-match crash fixes (2351b78, 3f14022); HM `programs.stilra` config.managed link; later one `stilra hdr compare` run.
