@@ -7,11 +7,11 @@ nested sprite paths need a real or nested display.
 import re
 import shutil
 import struct
-import time
 from contextlib import contextmanager
 from pathlib import Path
 
 from apps import application
+from frame_settle import quiet_frame
 from hdr_sdr_match import TOLERANCE, WHITE, edid, expected, solid
 from visuals import config_edit, deadline
 
@@ -162,7 +162,8 @@ def tuning(desktop, extra, label):
 
             with config_edit(desktop, edit):
                 shot(desktop, previous, color)
-                time.sleep(2)  # fades and crossfades finish
+                # Fades and crossfades finish: no frame for a second.
+                quiet_frame(desktop, "", 0, 1.0)
                 codes[on][color] = desktop.until_frame(lambda _: True).pixel(120, 120)
 
     for color in colors:

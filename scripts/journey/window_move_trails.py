@@ -8,16 +8,18 @@ in SDR and again on an HDR output, where the border color is sampled from the fr
 
 import re
 from pathlib import Path
-import time
 from contextlib import ExitStack
 
 from drag_cadence import held_drag
-from frame_pixels import CHANNELS, Frame
+from frame_pixels import CHANNELS
+from frame_settle import quiet_frame
 from hdr_parity import hdr_config
-from visuals import config_edit, focus_outline, outline
+from visuals import config_edit, deadline, focus_outline, outline
 from window_tiling import FOOT, FOOT_MAP, client
 
 LONG = 24
+# No frame for this long: the latest move or mode switch has finished drawing.
+QUIET = 0.5
 # (dx, dy) per move; down, up, diagonal, each slow then fast.
 STEPS = (
     [(0, 6)] * 8 + [(0, -6)] * 8 + [(5, 5)] * 8 + [(0, 40)] * 4 + [(0, -40)] * 4 + [(60, 40)] * 3
@@ -32,10 +34,11 @@ def bands(frame, color):
     run = re.compile(b"(?:" + re.escape(color) + b"){%d,}" % LONG)
     pixel = CHANNELS * frame.sample_size
     found = []
+    data = bytes(frame.data)
+    data = data.translate(table) if table else data
 
-    for y in range(frame.height):
-        row = bytes(frame.data[y * frame.stride : (y + 1) * frame.stride])
-        row = row.translate(table) if table else row
+    for y in candidate_rows(data, frame.stride, color * LONG):
+        row = data[y * frame.stride : (y + 1) * frame.stride]
 
         if any(match.start() % pixel == 0 for match in run.finditer(row)):
             if found and found[-1][1] == y - 1:
@@ -46,10 +49,28 @@ def bands(frame, color):
     return found
 
 
-def newest(desktop):
-    time.sleep(1)
+def candidate_rows(data, stride, needle):
+    """Rows, in order, holding `needle` within the row: the only rows a run can match in.
 
-    return Frame.parse(max(desktop.frames.glob("*.ppm")).read_bytes())
+    One C-level scan of the whole frame replaces a regex pass over every row; most rows
+    hold no border color at all.
+    """
+    at = data.find(needle)
+
+    while at >= 0:
+        y = at // stride
+        end = (y + 1) * stride
+
+        if at + len(needle) <= end:
+            yield y
+            at = data.find(needle, end)
+        else:
+            at = data.find(needle, at + 1)
+
+
+def newest(desktop):
+    """The newest frame once frames stopped arriving: a move or mode switch has drawn."""
+    return quiet_frame(desktop, "", 0, QUIET)
 
 
 def drag(desktop, start, color):
@@ -124,8 +145,11 @@ def scene(desktop, glass, style):
         hdr = {}
 
         with config_edit(desktop, hdr_config(hdr=True)):
+            with deadline("HDR output did not produce 10-bit frames"):
+                desktop.until_frame(lambda frame: frame.maxval == 1023)
+
             frame = newest(desktop)
-            assert frame.maxval == 1023, "HDR output did not produce 10-bit frames"
+            assert frame.maxval == 1023, "HDR output went back to 8-bit frames"
             x, y = (
                 (box[0] + box[2]) // 2,
                 box[1] + 40 if style == "handle" else (box[1] + box[3]) // 2,

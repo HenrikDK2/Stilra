@@ -66,6 +66,10 @@ def compare(hdr, sdr, native):
     assert hdr.maxval == 1023 and sdr.maxval == 255, (hdr.maxval, sdr.maxval)
     assert (hdr.width, hdr.height) == (sdr.width, sdr.height)
     decode, encode = decoder(native), encoder(native)
+
+    if (histogram := passing_histogram(hdr, sdr, decode, encode)) is not None:
+        return histogram, [], None
+
     cache = {}
     histogram = Counter()
     worst = []
@@ -103,6 +107,38 @@ def compare(hdr, sdr, native):
                 del worst[6:]
 
     return histogram, worst, box
+
+
+def classify(codes, want, decode, encode):
+    got = decode(codes)
+    difference = max(abs(g - w) for g, w in zip(got, want))
+
+    if difference > TOLERANCE and all(abs(c - e) <= 1 for c, e in zip(codes, encode(want))):
+        return "quantized", got
+
+    return difference, got
+
+
+def passing_histogram(hdr, sdr, decode, encode):
+    """The histogram when every pixel passes, counted per distinct pixel pair; else None.
+
+    Pairing the frames' pixels with C-level zips counts a desktop's few thousand distinct
+    pairs without a Python step per pixel. A failing pair needs positions for the box and
+    worst list, so the caller then walks every pixel.
+    """
+    pixels = zip(zip(*[iter(bytes(hdr.data))] * 6), zip(*[iter(bytes(sdr.data))] * 3))
+    histogram = Counter()
+
+    for (wide, want), count in Counter(pixels).items():
+        codes = struct.unpack(">3H", bytes(wide))
+        difference, _ = classify(codes, want, decode, encode)
+
+        if difference != "quantized" and difference > TOLERANCE:
+            return None
+
+        histogram[difference] += count
+
+    return histogram
 
 
 def largest(histogram):

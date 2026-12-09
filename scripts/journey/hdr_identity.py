@@ -19,6 +19,7 @@ from pathlib import Path
 import captures
 from apps import application
 from frame_pixels import Frame
+from frame_settle import quiet_frame
 from hdr_decode import TOLERANCE, compare, decoder, encoder, largest, summary
 from hdr_parity import fixture, flow_client, hdr_config, wait_for
 from hdr_sdr_match import PRIMARIES, edid, pq_code, solid
@@ -42,16 +43,7 @@ PARKED = itertools.cycle((1900, 1901))
 
 def settled(desktop):
     """The latest frame once no new frame arrived for `QUIET` seconds."""
-    with deadline("frames never settled", 20):
-        while True:
-            latest = max(desktop.frames.glob("*.ppm"))
-            time.sleep(QUIET)
-
-            if max(desktop.frames.glob("*.ppm")) == latest:
-                try:
-                    return Frame.parse(latest.read_bytes())
-                except FileNotFoundError:
-                    continue
+    return quiet_frame(desktop, "", 0, QUIET)
 
 
 def wake(desktop):

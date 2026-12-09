@@ -125,7 +125,10 @@ shot *args:
 # Drive the greeter and desktop on both headless renderers.
 [positional-arguments]
 journey *cases:
-    @build_start=$(date +%s); \
+    @args=$(python3 scripts/journey/changed_cases.py "$@") || exit; set -- $args; \
+    if [ "$*" = "--none" ]; then echo "journey: no cases affected by the changes"; exit 0; fi; \
+    if [ "$*" = "--done" ]; then exit 0; fi; \
+    build_start=$(date +%s); \
     cargo flow-build --quiet --locked --workspace --bins || exit; \
     cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client || exit; \
     consumer="${CARGO_TARGET_DIR:-.target}/flow/share-consumer"; \

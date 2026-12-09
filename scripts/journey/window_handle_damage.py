@@ -7,16 +7,22 @@ holds exactly the focused window's own bands of the focus color: one for the han
 two for the outline.
 """
 
-import time
 from contextlib import ExitStack
 
 from drag_cadence import held_drag
+from frame_settle import latest_name, quiet_frame
 from visuals import TEST_TIME_SCALE, config_edit, outline
-from window_move_trails import GLASS, audited, bands, newest, style_edit
+from window_move_trails import GLASS, audited, bands, style_edit
 from window_tiling import FOOT, FOOT_MAP, client
 
 SDR = bytes((253, 19, 183))
-SETTLE = 0.48 * TEST_TIME_SCALE + 0.6
+# Twice the 240 ms animations; frames must then stop arriving before a frame is judged.
+SETTLE = 0.48 * TEST_TIME_SCALE
+# Slack for the client's last commit after a resize, also under load.
+QUIET = 0.5
+# A change that draws no frame (a resize the window ignores) is judged after the old fixed
+# delay, as before.
+PATIENCE = SETTLE + 1.6
 ANIMATED = """
 animations {
  enabled = yes
@@ -37,11 +43,10 @@ layout uneven {
 RESIZE = [(8, 8)] * 5 + [(-4, -4)] * 5 + [(20, 0)] * 3 + [(-20, 10)] * 3 + [(0, -10)] * 3
 
 
-def settled(desktop, color, style, what):
-    """The newest frame holds only the focused window's own bands."""
-    time.sleep(SETTLE)
+def settled(desktop, color, style, what, since):
+    """Once the change after frame `since` settles, the frame holds only the window's bands."""
     expected = 1 if style == "handle" else 2
-    found = bands(newest(desktop), color)
+    found = bands(quiet_frame(desktop, since, SETTLE, QUIET, PATIENCE), color)
     assert len(found) == expected, f"{what}: {style} bands {found}, expected {expected}"
 
 
@@ -50,8 +55,9 @@ def float_toggle(desktop, style, color):
         client(stack, desktop, FOOT, FOOT_MAP)
 
         for step in ("float", "tile", "float", "tile"):
+            since = latest_name(desktop)
             desktop.key("Super+t")
-            settled(desktop, color, style, f"animated {step}")
+            settled(desktop, color, style, f"animated {step}", since)
 
 
 def retile(desktop, style, color):
@@ -60,8 +66,9 @@ def retile(desktop, style, color):
             client(stack, desktop, [*FOOT, "-a", name], name.encode())
 
         for step in ("uneven", "equal", "uneven"):
+            since = latest_name(desktop)
             desktop.key("Super+Tab")
-            settled(desktop, color, style, f"retile {step}")
+            settled(desktop, color, style, f"retile {step}", since)
 
 
 def workspaces(desktop, style, color):
@@ -69,10 +76,11 @@ def workspaces(desktop, style, color):
         client(stack, desktop, FOOT, FOOT_MAP)
 
         for digit in "2121":
+            since = latest_name(desktop)
             desktop.key(f"Super+{digit}")
-            time.sleep(SETTLE)
+            quiet_frame(desktop, since, SETTLE, QUIET, PATIENCE)
 
-        settled(desktop, color, style, "workspace round trip")
+        settled(desktop, color, style, "workspace round trip", "")
 
 
 def resize(desktop, style, color):
@@ -85,13 +93,14 @@ def resize(desktop, style, color):
 
         for corner in ((left + 24, top + 24), (right - 24, top + 24)):
             x, y = corner
+            since = latest_name(desktop)
 
             with held_drag(desktop, "right", corner) as send:
                 for dx, dy in RESIZE:
                     x, y = x + dx, y + dy
                     send(f"move {x} {y}")
 
-            settled(desktop, color, style, f"resize from {corner}")
+            settled(desktop, color, style, f"resize from {corner}", since)
 
 
 SCENARIOS = {

@@ -342,7 +342,10 @@ scripts/journey/files_drive_layout.py
 scripts/journey/files_subtype_default.py
 scripts/journey/files_submenu.py
 scripts/journey/files_open.py
+scripts/journey/changed_cases.py
 scripts/journey/suite.py
+scripts/journey/run_usage.py
+scripts/journey/timing_table.py
 scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep
 scripts/bench/idle-desktop
