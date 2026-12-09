@@ -39,7 +39,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - FK2 session_018eWcZ6H9dfP5a85vdjamBt → claude/fix-fk2-ui-checkbox-dropdown-ease. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
 - VK2 session_018eWcZ9Mi4CK3GnCb1fqdUr → claude/perf-vk2-shared-device (dmabuf copier reuses renderer VkDevice; RSS before/after).
 - WP6 session_018eWcZ7WjiX92Lb4kr3gJcs → claude/perf-wp6-vulkan-cpu-buffers (drop CPU canvas/blur backdrops on Vulkan; RSS table).
-- PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback: sent back (SIGPROF is in signal.rs TERMINATION_SIGNALS: blocked + sigwaited).
+- PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates pending.
 - PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost: sent back (vulkan 0.049%; per-read timing, target ≤0.04).
 - PF14 session_018eWcZAiaCVsarpHViPDow2 → claude/perf-pf14-profile-key (default Mod+Shift+F12 is profile-dump = old rolling dump; make it whole session / next 30 s + notifications).
 - PF15 session_018eWcZ8kLojwb8U45ZyvjoF → claude/perf-pf15-session-report (report reads all segments, not newest 1.3M samples).
