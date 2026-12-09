@@ -96,6 +96,10 @@ files {
 - Launch executable/AppImage from its folder, granting owner execute permission to non-executable AppImages. Pass activation token when available; apps survive Files exit. Report launch errors.
 - Shared menus support delayed submenu hover, pointer-aim tolerance, keyboard navigation and Escape/Left dismissal. Pointer-opened menus start without selected row.
 
+## Program icons
+- `.exe`/`.dll` show the icon embedded in the PE resources (lowest RT_GROUP_ICON; smallest image ≥ the tile, else the largest; PNG or DIB with AND mask), read in-process from the file without loading it, so `thumbnail-max` does not apply. Parsing is bounds-checked, fixed-depth (no recursion), capped (256 directory entries, 96 sections, 64 images, 1 MiB per image, 4 MiB read in total) and never panics; any failure keeps the type icon. Same scope rules and cache as image tiles.
+- Type icons: Windows programs try `application-x-ms-dos-executable`, `application-x-msdownload`, `application-x-executable` (`.msi`: `application-x-msi` first) before the category Executable glyph, never a blank document. `.msi` has no embedded program icon and shows the type icon.
+
 ## Video thumbnails
 - Files whose MIME type (shared MIME database) is `video/*` get a frame thumbnail only when a decoder is installed; nothing is bundled and no in-process decoder exists. Lookup order: valid freedesktop shared cache entry (`~/.cache/thumbnails`, read-only; `Thumb::URI` and `Thumb::MTime` must match; never written) → Stilra cache → installed `*.thumbnailer` for the MIME type → `ffmpegthumbnailer` → `ffmpeg` (seek ~10%, via `ffprobe` duration when present).
 - Size rule: `thumbnail-max` does not apply. Zero-length files and files modified in the last 2 s are skipped, each decoder gets 10 s (SIGTERM, then SIGKILL after 1 s), and its PNG is read only up to 32 MiB and `thumbnail-pixels`. A file that changes while decoding is discarded.

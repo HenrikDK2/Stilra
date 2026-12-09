@@ -29,6 +29,7 @@ from screenshot import exercise_editor
 from sharing import share_window
 import files_cases
 import files_compress as files_compress_cases
+import files_pe_icon as files_pe_icon_cases
 import files_scroll as files_scroll_steps
 import files_scroll_feel
 import files_shards
@@ -178,6 +179,10 @@ def files_operations(desktop):
 
 def files_compress(desktop):
     files_compress_cases.exercise(desktop)
+
+
+def files_pe_icon(desktop):
+    files_pe_icon_cases.exercise(desktop)
 
 
 def files_restart(desktop):
@@ -352,6 +357,7 @@ CASES = {
     "files-viewer": files_viewer,
     "files-ops": files_operations,
     "files-compress": files_compress,
+    "files-pe-icon": files_pe_icon,
     "files-restart": files_restart,
     "files-scroll": files_scroll,
     "files-picker": native_picker,

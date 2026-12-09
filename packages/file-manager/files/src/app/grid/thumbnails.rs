@@ -330,7 +330,7 @@ impl App {
 fn preview_name(name: &OsStr) -> bool {
     let path = Path::new(name);
 
-    if stilra_desktop::is_app_image(path) {
+    if stilra_desktop::is_app_image(path) || files_ops::thumb::is_pe_name(path) {
         return true;
     }
 

@@ -138,6 +138,8 @@ fn category_of_mime(mime: &str) -> FileCategory {
         _ if subtype.contains("executable")
             || subtype.contains("msdownload")
             || subtype.contains("msdos-program")
+            || subtype == "x-msi"
+            || subtype == "x-dosexec"
             || subtype.contains("appimage") =>
         {
             FileCategory::Executable
@@ -194,10 +196,15 @@ impl MimeGlobs {
     pub fn icon_names(mime: &str, generic: Option<&str>) -> Vec<String> {
         let mut names = vec![mime.replace('/', "-")];
 
-        for name in generic.map(str::to_owned).into_iter().chain(
-            mime.split_once('/')
-                .map(|(top, _)| format!("{top}-x-generic")),
-        ) {
+        for name in executable_names(mime)
+            .iter()
+            .map(|name| (*name).to_owned())
+            .chain(generic.map(str::to_owned))
+            .chain(
+                mime.split_once('/')
+                    .map(|(top, _)| format!("{top}-x-generic")),
+            )
+        {
             if !names.contains(&name) {
                 names.push(name);
             }
@@ -239,6 +246,30 @@ impl MimeGlobs {
             mime: Some(mime),
             category,
         }
+    }
+}
+
+/// Theme names for Windows programs and installers. Current shared-mime-info
+/// types `.exe` as `vnd.microsoft.portable-executable`, which themes have no
+/// art for, so the legacy names themes still ship come before the generic one.
+fn executable_names(mime: &str) -> &'static [&'static str] {
+    match mime {
+        "application/x-msi" => &[
+            "application-x-msi",
+            "application-x-ms-dos-executable",
+            "application-x-msdownload",
+            "application-x-executable",
+        ],
+        "application/vnd.microsoft.portable-executable"
+        | "application/x-msdownload"
+        | "application/x-dosexec"
+        | "application/x-ms-dos-executable"
+        | "application/x-msdos-program" => &[
+            "application-x-ms-dos-executable",
+            "application-x-msdownload",
+            "application-x-executable",
+        ],
+        _ => &[],
     }
 }
 

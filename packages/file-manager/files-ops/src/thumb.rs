@@ -18,11 +18,16 @@ pub use stilra_image::thumbnail::{Tile, TileCache};
 
 mod decoder;
 mod md5;
+mod pe_icon;
 mod shared;
 mod video;
 
+pub use pe_icon::is_pe_name;
 pub(crate) use video::Worker as VideoWorker;
 pub use video::video_mime;
+
+/// Partitions the disk cache for icons extracted from PE resources.
+const PE_VARIANT: u64 = u64::from_le_bytes(*b"peicon\0\0");
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Scope {
@@ -205,8 +210,9 @@ fn read(
     let file = open_regular(path).ok()?;
     let metadata = file.metadata().ok()?;
     let app_image = is_app_image(path);
+    let pe = pe_icon::is_pe_name(path);
 
-    if limits.bytes == 0 || (!app_image && metadata.len() > limits.bytes) || cancelled() {
+    if limits.bytes == 0 || (!app_image && !pe && metadata.len() > limits.bytes) || cancelled() {
         return None;
     }
 
@@ -214,6 +220,8 @@ fn read(
 
     let key = if app_image {
         source_key.with_variant(limits.bytes)
+    } else if pe {
+        source_key.with_variant(PE_VARIANT)
     } else {
         source_key
     };
@@ -231,6 +239,8 @@ fn read(
 
     let bytes = if app_image {
         read_app_image_icon(&file, limits.bytes)?
+    } else if pe {
+        pe_icon::read_icon(&file, size.0.max(size.1))?
     } else {
         let mut bytes = Vec::new();
         (&file)
