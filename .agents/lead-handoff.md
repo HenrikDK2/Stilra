@@ -42,7 +42,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
 - PF13 MERGED 295a328 (sampler ≤0.05%: smaps_rollup every 5th heavy tick). PF14 MERGED ba9f0d8 (Mod+Shift+F12 = profile toggle; notify-send start/saved). Both archived; gates pending.
 - PF15 session_018eWcZ8kLojwb8U45ZyvjoF → claude/perf-pf15-session-report (report reads all segments, not newest 1.3M samples).
-- PF16 session (see list_sessions "PF16") → claude/perf-pf16-profile-trim.
+- PF16 session_018eWcZ9QdfudiH5Cu5tGQe8 → claude/perf-pf16-profile-trim.
 - MI finding: ICD cause needs owner wm log `loader=`; headless idle 0% CPU → owner 1% is KMS/HW-only.
 
 ## Merged 06:30-07:10 (gates by lead)
