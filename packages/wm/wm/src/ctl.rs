@@ -5,6 +5,7 @@ mod command;
 mod hdr;
 mod live;
 mod persist;
+pub(crate) mod report;
 
 pub(crate) use live::Live;
 

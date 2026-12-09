@@ -270,3 +270,50 @@ fn snapshot_without_flag_commits_hdr_values() {
         "{text}"
     );
 }
+
+/// A snapshot yields the same report keys as the live compositor, EDID fields included.
+#[test]
+fn snapshot_report_has_every_field() {
+    let dir = std::env::temp_dir().join(format!("wm-hdr-report-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("edid"), edid(Some(5))).unwrap();
+    std::fs::write(
+        dir.join("properties"),
+        concat!(
+            "formats XR24 XR30\nHDR_OUTPUT_METADATA 10 0\n",
+            "Colorspace 11 0 BT2020_RGB 9\nmax_bpc 12 8 6 12\n",
+        ),
+    )
+    .unwrap();
+    let (mut caps, props, formats) = snapshot::load(&dir).unwrap();
+    let color = plan(Request::Auto, Some(&mut caps), &props, &formats);
+    let text = snapshot::report_text(&dir, "snapshot", &props, &color, &Options::default());
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    for key in [
+        "pnp-id: ",
+        "product-code: ",
+        "serial: ",
+        "name: ",
+        "edid-hex: ",
+        "hdr-block-raw: 06",
+        "frame-average-raw: ",
+        "colorimetry-bits: ",
+        "displayid-luminance: ",
+        "edid-primaries: ",
+        "gamut-validation: ",
+        "Colorspace=",
+        "max bpc=",
+        "infoframe-bytes: ",
+        "infoframe: eotf=2",
+        "framebuffer-format: XR30",
+        "white: ",
+        "gamut: ",
+        "metadata-mode: Content",
+        "decision: HDR",
+        "fallback-reason: -",
+        "ddc: not implemented",
+    ] {
+        assert!(text.contains(key), "{key}\n{text}");
+    }
+}

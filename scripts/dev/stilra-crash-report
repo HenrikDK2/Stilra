@@ -77,6 +77,17 @@ mkdir -p "$staging/logs/apps"
 cp -- "$logs"/*.log "$logs"/*.log.[12] "$logs"/crash-*.log "$staging/logs/" 2>/dev/null || true
 cp -- "$logs"/apps/*.log "$staging/logs/apps/" 2>/dev/null || true
 
+# HDR diagnostics: the running compositor, else the last report it saved.
+if command -v stilra >/dev/null 2>&1 \
+    && timeout 20 stilra hdr report > "$staging/hdr-report.txt" 2>/dev/null \
+    && [[ -s $staging/hdr-report.txt ]]; then :
+elif [[ -s $logs/hdr-report.txt ]]; then
+    { echo "# compositor unreachable; last saved report follows"; cat -- "$logs/hdr-report.txt"; } \
+        > "$staging/hdr-report.txt"
+else
+    echo "hdr report unavailable: compositor unreachable and no saved report" > "$staging/hdr-report.txt"
+fi
+
 # Machine state that bears on OOM and GPU resets.
 {
     echo "== crash time: $at (window ±${around} min)"

@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! stilra hdr on|off|toggle|status [OUTPUT] [--persist]
+//! stilra hdr report [OUTPUT]           complete HDR diagnostics text (EDID, KMS, signalling)
 //! stilra hdr white NITS [OUTPUT] [--persist]    runtime SDR reference white (80-1000)
 //! stilra hdr ab [SECONDS] [OUTPUT]     toggle every SECONDS (default 3) until interrupted
 //! stilra hdr match [OUTPUT]            guided A/B: 2 s flips, +/- white, Enter keeps
@@ -19,6 +20,7 @@ use std::{
 
 const USAGE: &str = concat!(
     "usage: stilra hdr on|off|toggle|status [OUTPUT] [--persist]\n",
+    "       stilra hdr report [OUTPUT]\n",
     "       stilra hdr white NITS [OUTPUT] [--persist]\n",
     "       stilra hdr ab [SECONDS] [OUTPUT]\n",
     "       stilra hdr match [OUTPUT]"

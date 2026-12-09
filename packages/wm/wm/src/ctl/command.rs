@@ -12,6 +12,8 @@ pub(crate) enum Action {
     Off,
     Toggle,
     Status,
+    /// Complete HDR diagnostics text.
+    Report,
     /// Runtime SDR reference white in nits.
     White(u16),
     /// Runtime SDR gamut on HDR outputs.
@@ -32,7 +34,7 @@ pub(crate) struct HdrCommand {
 }
 
 pub(crate) const USAGE: &str = "usage: hdr on|off|toggle|status [OUTPUT] [--verbose] [--persist] \
-    | hdr white NITS [OUTPUT] [--persist]";
+    | hdr report [OUTPUT] | hdr white NITS [OUTPUT] [--persist]";
 
 pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     let mut words = line.split_whitespace();
@@ -46,6 +48,7 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
         Some("off") => Action::Off,
         Some("toggle") => Action::Toggle,
         Some("status") => Action::Status,
+        Some("report") => Action::Report,
         Some("white") => match words.next().map(str::parse::<u16>) {
             Some(Ok(nits)) if WHITE_NITS.contains(&nits) => Action::White(nits),
             _ => {
@@ -78,7 +81,7 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
         }
     }
 
-    if persist && action == Action::Status {
+    if persist && matches!(action, Action::Status | Action::Report) {
         return Err("--persist needs on, off, toggle or white".into());
     }
 

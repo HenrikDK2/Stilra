@@ -1,6 +1,7 @@
 mod buffer;
 mod cursor;
 pub(crate) mod devices;
+mod diagnostics;
 mod dispatch;
 mod draw;
 pub(crate) mod fake_clock;

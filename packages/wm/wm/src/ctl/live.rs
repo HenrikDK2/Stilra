@@ -1,6 +1,10 @@
 //! The running compositor as a control target.
 
-use super::hdr::{OutputStatus, Target};
+use super::{
+    hdr::{OutputStatus, Target},
+    report::{self, Facts},
+};
+
 use crate::{
     backend::kms::{Options, Session, hdr_switch},
     render::output_color::{OutputColor, Settings, gamut_text},
@@ -209,6 +213,51 @@ impl Target for Live<'_, '_> {
                 details: details.clone(),
             })
             .collect()
+    }
+
+    fn report(&mut self) -> String {
+        let mut facts = Facts {
+            output: self.connector(self.state.outputs.first().map_or("-", |o| o.name.as_str())),
+            ..Facts::default()
+        };
+
+        if let Some(session) = self.kms.as_ref().and_then(|parts| parts.session.as_ref()) {
+            session.report_facts(&mut facts);
+        } else {
+            facts.hdr = Some(self.state.output_color.is_some());
+            let path = std::env::var_os("XDG_CONFIG_HOME")
+                .map(|home| PathBuf::from(home).join("stilra/fixture.edid"));
+            facts.edid = path.and_then(|path| std::fs::read(path).ok());
+            facts.edid_source = if facts.edid.is_some() {
+                "fixture.edid"
+            } else {
+                "none"
+            };
+        }
+
+        if let Some(color) = self.state.output_color.as_deref() {
+            let source = self
+                .state
+                .color_control
+                .white()
+                .map_or(color.white_source.as_str(), |_| "runtime");
+            facts.white = Some((
+                color.description.luminance.reference_white as u16,
+                source.to_owned(),
+            ));
+            facts.gamut = Some(gamut_text(&color.native));
+            facts.metadata = Some(format!("{:?}", color.tuning.metadata));
+        }
+
+        let text = report::render(&facts);
+
+        // The crash reporter runs after the compositor is gone: keep the last report.
+        if let Some(dir) = stilra_log::directory() {
+            let _ = std::fs::create_dir_all(&dir)
+                .and_then(|()| std::fs::write(dir.join("hdr-report.txt"), &text));
+        }
+
+        text
     }
 
     fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String> {

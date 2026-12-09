@@ -25,6 +25,8 @@ pub(crate) struct OutputStatus {
 /// What the commands act on: the compositor, or a fake in tests.
 pub(crate) trait Target {
     fn outputs(&mut self) -> Vec<OutputStatus>;
+    /// The complete diagnostics text of the active output.
+    fn report(&mut self) -> String;
     /// Runtime override only; nothing is written to disk.
     fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String>;
     fn clear_override(&mut self, name: &str);
@@ -116,6 +118,10 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
 
     if command.action == Action::Status {
         return Ok(report(target, &names, command.verbose));
+    }
+
+    if command.action == Action::Report {
+        return Ok(target.report());
     }
 
     if let Action::White(nits) = command.action {

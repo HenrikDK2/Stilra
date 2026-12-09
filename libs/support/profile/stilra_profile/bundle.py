@@ -115,9 +115,40 @@ def journal(start, end):
     yield "journal-kernel.txt", run(["journalctl", "-k", *window], 30)
 
 
+def hdr_report(env):
+    """`stilra hdr report` from the running compositor, else the last one it saved."""
+    reason = "stilra not found"
+
+    if shutil.which("stilra", path=env.get("PATH")):
+        try:
+            result = subprocess.run(
+                ["stilra", "hdr", "report"],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                stdin=subprocess.DEVNULL,
+                env=dict(env),
+            )
+
+            if result.returncode == 0 and result.stdout.strip():
+                return result.stdout
+
+            reason = (result.stderr or result.stdout).strip() or "empty reply"
+        except (OSError, subprocess.SubprocessError) as error:
+            reason = str(error)
+
+    try:
+        saved = (log_dir(env) / "hdr-report.txt").read_text(errors="replace")
+    except OSError:
+        return f"hdr report unavailable: {reason}\n"
+
+    return f"# live report failed ({reason}); last saved report follows\n{saved}"
+
+
 def entries(directory, env, start, end):
     """Yield (archive name, bytes) for everything worth uploading."""
     root = directory.name
+    yield "hdr-report.txt", hdr_report(env).encode()
 
     for path in sorted(directory.rglob("*")):
         if path.is_file() and not path.is_symlink():

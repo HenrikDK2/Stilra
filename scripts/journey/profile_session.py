@@ -44,6 +44,7 @@ def verify(desktop):
         )
         data = json.loads(archive.read(next(n for n in names if n.endswith("/report.json"))))
 
+    assert "hdr-report.txt" in names, names[:20]
     assert rows and any(name.endswith(".seg") for name in names), names[:20]
     assert status["enabled"] and status["segments"] >= len(rows) > 0, status
     # The session began before this journey step: the oldest segment predates it, so the zip
