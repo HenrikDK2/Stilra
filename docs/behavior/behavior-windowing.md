@@ -10,7 +10,7 @@
 
 # Focus indicator
 - `focus-indicator = context|always|off` (default `context`) and `focus-indicator-style = outline|handle` (default `outline`) mark the focused window. `outline`: the window outline takes the active theme color while the indicator is shown, otherwise the inactive color. `handle`: a short bar centered in the top border strip, in the active color; the outline stays inactive. `always` shows it whenever a window is focused; `off` never.
-- `context`: a keyboard-driven focus change (focus direction, workspace and window-cycling bindings) shows it for about 0.9 s, then it fades out. Holding the WM modifier (`Mod`) shows it until release, then it fades. Click, touch and focus-follows-mouse changes never show it. It stays hidden while the focused workspace holds one window.
+- `context`: a focus change to a different window by keyboard (focus direction, workspace and window-cycling bindings), click, touch or focus-follows-mouse shows it for about 0.9 s, then it fades out. Holding the WM modifier (`Mod`) shows it until release, then it fades. Re-focusing the focused window shows nothing; a further change while shown restarts the 0.9 s without flicker. It stays hidden while the focused workspace holds one window.
 - Purely visual: it changes no geometry, layout, input region or hit testing. Fade uses the `focus` animation motion; with animations off it switches instantly. With nothing animating and no pending deadline there is no timer, wakeup or frame.
 
 # Window states

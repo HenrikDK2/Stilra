@@ -1,8 +1,8 @@
 //! Focus indicator visibility: a pure state machine plus its wm wiring.
 //!
-//! The indicator is shown briefly after a keyboard-driven focus change and
-//! while the WM modifier is held. Pointer-driven focus never shows it, and it
-//! hides while only one focusable area exists. The machine owns a single
+//! The indicator is shown briefly after a keyboard- or pointer-driven focus
+//! change to a different window and while the WM modifier is held. It hides
+//! while only one focusable area exists. The machine owns a single
 //! deadline, so an idle desktop has no timer.
 
 use crate::state::State;
@@ -30,7 +30,7 @@ pub(crate) enum Cause {
 impl Cause {
     /// Whether a focus change from this cause shows the indicator.
     fn shows(self) -> bool {
-        self == Self::Keyboard
+        matches!(self, Self::Keyboard | Self::Pointer)
     }
 }
 
@@ -222,7 +222,7 @@ impl State {
         self.anim.indicator.applied
     }
 
-    /// Focuses `id` as a pointer-driven change, which never shows the indicator.
+    /// Focuses `id` as a pointer-driven change; it shows the indicator like a key.
     pub(crate) fn pointer_focus(&mut self, id: u32) {
         self.anim.indicator.machine.cause = Cause::Pointer;
         self.model.focus(id);
@@ -271,11 +271,13 @@ mod tests {
     }
 
     #[test]
-    fn pointer_focus_never_shows() {
+    fn pointer_focus_shows_then_fades() {
         let mut m = machine(IndicatorMode::ContextAware);
         m.arranged(SECOND, Some(2), 3, Cause::Pointer);
-        assert!(!m.visible());
-        assert_eq!(m.deadline(), None);
+        assert!(m.visible());
+        m.arranged(2 * SECOND, Some(3), 3, Cause::Pointer);
+        assert!(m.visible());
+        assert_eq!(m.deadline(), Some(2 * SECOND + HOLD_NS));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-"""Verify the focus indicator: keyboard focus shows it briefly, pointer focus never does."""
+"""Verify the focus indicator: keyboard and pointer focus changes show it briefly."""
 
 from contextlib import ExitStack
 import re
@@ -49,7 +49,7 @@ def stays_hidden(desktop, message, trigger):
 
 
 def focus_indicator(desktop):
-    desktop.step("show the focus indicator after keyboard focus, never after pointer focus")
+    desktop.step("show the focus indicator after keyboard and pointer focus changes")
 
     with ExitStack() as stack:
         for name in ("journey-indicator-a", "journey-indicator-b"):
@@ -69,14 +69,24 @@ def focus_indicator(desktop):
         assert left != right, (left, right)
 
         center = ((right[0] + right[2]) // 2, (right[1] + right[3]) // 2)
+        desktop.step("show the indicator for pointer focus to another window, not the same one")
+        moved = appears(
+            desktop,
+            "pointer focus to the right tile did not show the indicator",
+            lambda: desktop.pointer(f"move {center[0]} {center[1]}"),
+        )
+        assert moved == right, (moved, right)
+        fades(desktop, "pointer focus indicator did not fade")
         stays_hidden(
             desktop,
-            "pointer focus showed the indicator",
-            lambda: desktop.pointer(f"move {center[0]} {center[1]}"),
+            "re-clicking the focused window showed the indicator",
+            lambda: desktop.pointer(
+                f"move {center[0]} {center[1]}", "button left down", "button left up"
+            ),
         )
         moved = appears(
             desktop,
-            "pointer did not move focus to the right tile",
+            "Super+Left did not show the indicator",
             lambda: desktop.key("Super+Left"),
         )
         assert moved == left, (moved, left)
@@ -95,6 +105,17 @@ def focus_indicator(desktop):
         stays_hidden(desktop, "disabled indicator showed", lambda: desktop.key("Super+Right"))
         stays_hidden(desktop, "disabled indicator showed with Super held", press("down:code125"))
         desktop.key("up:code125")
+
+    desktop.step("show nothing for pointer focus in a single-window workspace")
+
+    with config_edit(desktop, indicator_mode("context")), ExitStack() as stack:
+        client(stack, desktop, [*FOOT, "-a", "journey-indicator-d"], b"journey-indicator-d")
+        fades(desktop, "opening a window left the indicator showing")
+        stays_hidden(
+            desktop,
+            "single window showed the indicator on click",
+            lambda: desktop.pointer("move 400 400", "button left down", "button left up"),
+        )
 
 
 def stays_hidden_inverse(desktop):
