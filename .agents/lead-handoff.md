@@ -7,11 +7,11 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script: Nix prep only; workers compile only what their gates need).
 
 ## Owner requests (open)
+- OWNER 04:0x: SC1 polled with sleep (stop guard refused idle; ~575k ctx/poll). Fixed 746f4d9: .target/worker/waiting PID lets worker idle. SC1 interrupted + told to pull hook.
 - Provenance tags banned in docs; check-docs enforces (bb3dfb2).
 - OWNER 03:27: start no more workers (PF4 was last); finish existing sessions. Security reviews (K3 keyring) → lead reviews itself unless owner allows a reviewer.
 - OWNER 03:49: degraded worker (misreads directives, repeats defects, long context) → archive + fresh session with compact brief (lead.md#watchdog).
-- OWNER 03:2x: focus on merging profiler improvements (PF2 merged; PF3+PF4 rebase on 52d183d, merge on handoff). Security batch S1b+S3b+NU1 gating int9 (logs9).  04:0x: PF3 e89f37c (-v2) + PF4 1aeed54 squashed as int10 in v3 (profiling.md conflict merged), gates10 running (logs10). CI1 f086a72 reviewed ok → merge after int10. X2 54c16fa pushed, clean loops running.
-- PF2 session_018eWcZ8A81xtbyUgJKwPdPM → claude/perf-pf2-profiler ef4f6e7 MERGED 52d183d 03:3x (panel-dock sw fails 2/3 on main too; windows x11 flake; files-ops hover flake). Archived. PF4 session_018eWcZ6HNXC9WXmis2HY41b → claude/perf-pf4-profiler (owner 03:27, parallel w/ PF3, base ef4f6e7): dump-block backfill, samples.jsonl every dump, per-surface GPU upload bytes/time, lazy dwell ns, viewport fallback reason, wm ring/sampler overhead, auto-diagnosis/critical path/schema versioning.
+- OWNER 03:2x profiler focus: PF3 (6a5d246) + PF4 (7cc6126) + CI1 (4f6bcd4) MERGED 04:1x (gates10 lint/docs/tests/profile-gpu/hdr-switch/windows/panel-dock ok; lint ok on main). Archived. PF4 report never sent (no send tool). X2 54c16fa clean loops running.
 - Unified smooth scroll module w/ acceleration, all apps (owner 02:55): SC1 session_018eWcZ72NeVdJweh9gXiNMh → claude/feat-sc1-smooth-scroll (base 4dbba14).
 - Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. E done. Plan text: first commit of this file.
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
