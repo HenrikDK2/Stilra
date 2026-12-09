@@ -46,7 +46,7 @@ H0b MERGED (test card + `stilra hdr compare`; HDR journey cases now in scripts/j
 
 ## Workers
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
-- I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
+- I0a MERGED e431313 (`just bench-idle`, limits idle_limits.json per build profile, scripts/bench/owner-idle smoke-tested only; dmabuf scenario skipped: no udmabuf; E1,E3,E6,E9 reproduce, E4,E10 partly, E2,E5,E7,E8 not; lint + bench smoke running 11:1xZ). Chains dispatched 11:14Z base e431313: A C6 `session_018eWcZ6HtnF2h4YFjwUnPNg` `worker/c6-banner-gpu` (Sonnet); B C3 `session_018eWcZ77NXqWUAgCGkCCfuy` `worker/c3-callback-commit` (Opus); C C4b `session_018eWcZAhbQU731FAF8sf2UV` `worker/c4b-loop-batch` (Sonnet).
 - I0b MERGED 9f (squash of ec4aef1): profiler banners removed, notifications only; lint + profile-gpu/idle/key pass at merge; archived.
 - C5 MERGED 94cb62a, archived (gate: lint+tests ok; journey failures load/base only: osd-power, terminal, hdr-sdr-match, wallpaper-default).
 - C7 MERGED (timer wakes/toast 21->1, bar per frame, damage = bar; ~1 % core while counting accepted by lead; checks lint + notifications, notification-timer, notification-expiry, profile-idle running 11:0xZ; archived). Profiler follow-ups: no surface->client tag in commit-copy trace; `stilra-profile stop` toast lands in next capture; set(0) disarm counted as zero-delay arm. H2 checks: lint + hdr-identity/parity/sdr-match/switch/cursor pass; lock base failure; polkit-teardown flake hit hdr-cursor once.
