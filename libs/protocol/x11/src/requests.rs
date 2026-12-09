@@ -1,6 +1,9 @@
 use super::*;
 
+mod cursor;
 mod properties;
+
+pub use cursor::argb32_format;
 
 pub type Sequence = io::Result<u16>;
 
@@ -34,6 +37,7 @@ const OPCODE_KILL_CLIENT: u8 = 113;
 /// ChangeWindowAttributes value-mask bits.
 const CW_BACK_PIXEL: u32 = 1 << 1;
 const CW_OVERRIDE_REDIRECT: u32 = 1 << 9;
+const CW_CURSOR: u32 = 1 << 14;
 const CW_EVENT_MASK: u32 = 1 << 11;
 
 /// ConfigureWindow value-mask bits: x, y, width, height, border, sibling, stack mode.

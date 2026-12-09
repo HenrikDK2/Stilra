@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from frame_pixels import Frame
-from pointer_feedback import allow_cursor_capture
+from pointer_feedback import allow_cursor_capture, assert_cursor
 from visuals import config_edit, deadline
 
 RED = (255, 0, 0)
@@ -124,6 +124,62 @@ app journey-x11-cursor {{
 
         desktop.pointer("move %d %d" % outside)
         settled(desktop, outside, WHITE, lambda sprite: alike(sprite, arrow))
+
+        with open(fifo, "wb") as trigger:
+            trigger.write(b"x")
+
+    bare_window_cursor(desktop)
+
+
+GREEN = (0, 255, 0)
+
+
+def theme_arrow(desktop, point):
+    """The pointer at `point` is the theme's default arrow, pixel for pixel."""
+    limit = time.monotonic() + 8
+
+    while True:
+        try:
+            return assert_cursor(desktop, *point, "default", "left_ptr")
+        except AssertionError:
+            if time.monotonic() > limit:
+                raise
+
+            time.sleep(0.2)
+
+
+def bare_window_cursor(desktop):
+    """A window that sets no cursor shows the themed arrow, not the X server's "X"."""
+    desktop.step("an X11 window with no cursor of its own shows the themed arrow")
+    script = Path(__file__).with_name("x11_cursor.py")
+    fifo = desktop.home / "x11-bare.fifo"
+    os.mkfifo(fifo)
+    rules = f"""
+app journey-x11-bare {{
+ workspace = 3
+ start = {sys.executable} {script} journey-x11-bare {fifo} bare
+}}
+"""
+
+    def edit(config):
+        return allow_cursor_capture(config + rules)
+
+    with config_edit(desktop, edit):
+        green = None
+
+        def mapped(frame):
+            nonlocal green
+            green = bounds_of(frame, GREEN)
+
+            return green is not None
+
+        with deadline("the bare X11 window did not map on workspace 3"):
+            desktop.until_frame(mapped, trigger=lambda: desktop.key("Super+3"))
+
+        left, top, right, bottom = green
+        inside = ((left + right) // 2, (top + bottom) // 2)
+        desktop.pointer("move %d %d" % inside)
+        theme_arrow(desktop, inside)
 
         with open(fifo, "wb") as trigger:
             trigger.write(b"x")

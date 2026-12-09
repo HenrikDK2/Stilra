@@ -1,6 +1,7 @@
 """Minimal X11 client for the journey: a white window whose left part sets a hand cursor.
 
-Usage: x11_cursor.py CLASS FIFO. The window is white (default cursor, inherited from
+Usage: x11_cursor.py CLASS FIFO [bare]. With `bare` it maps a green window that defines
+no cursor at all. Otherwise the window is white (default cursor, inherited from
 the root); a red 150x200 child in its top-left corner carries the core glyph cursor
 `hand2` (XDefineCursor). Closes after FIFO delivers a byte. Raw protocol, as in
 x11_activate.py, because the journey needs no toolkit.
@@ -14,6 +15,19 @@ from x11_activate import Connection
 LEFT_PTR = 68
 HAND2 = 60
 RED = 0xFF0000
+GREEN = 0x00FF00
+
+
+def bare(label, fifo):
+    """A green window that never defines a cursor: it shows the root window's."""
+    x = Connection()
+    window = x.new_id()
+    x.request(1, 0, struct.pack("<IIhhHHHHIII", window, x.root, 0, 0, 300, 200, 0, 1, 0, 2, GREEN))
+    x.property(window, 67, 31, 8, f"{label}\0{label}\0".encode())
+    x.request(8, 0, struct.pack("<I", window))
+
+    with open(fifo, "rb") as trigger:
+        trigger.read(1)
 
 
 def main(label, fifo):
@@ -53,4 +67,4 @@ def main(label, fifo):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    (bare if sys.argv[3:] == ["bare"] else main)(*sys.argv[1:3])

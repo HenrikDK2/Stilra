@@ -98,14 +98,11 @@ impl Manager {
     }
 
     pub(super) fn publish_settings(&mut self, state: &mut State) -> io::Result<()> {
+        let units = super::root_cursor::cursor_units(state);
+        self.apply_root_cursor(units)?;
+
         let Some(atoms) = &self.atoms else {
             return Ok(());
-        };
-
-        let units = if state.xnative {
-            state.scale.units_120()
-        } else {
-            SCALE_ONE
         };
 
         let settings = &mut self.settings;

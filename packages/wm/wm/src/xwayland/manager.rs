@@ -21,6 +21,8 @@ const URGENCY_HINT: u32 = 1 << 8;
 enum Reply {
     Atom(usize),
     Composite,
+    Render,
+    Formats(stilra_x11::Extension),
     Fixes,
     Text(u32, u32),
     Owner,
@@ -86,6 +88,7 @@ pub struct Manager {
     early_events: Vec<Event>,
     scratch: Vec<u8>,
     settings: dpi::Settings,
+    root_cursor: root_cursor::RootCursor,
 }
 
 impl Manager {
@@ -113,6 +116,7 @@ impl Manager {
             early_events: Vec::new(),
             scratch: Vec::new(),
             settings: dpi::Settings::new(),
+            root_cursor: Default::default(),
         };
 
         m.flush(poll)?;
@@ -155,6 +159,7 @@ impl Manager {
                     self.open_settings()?;
                     self.replies
                         .insert(self.conn.query_extension(b"Composite")?, Reply::Composite);
+                    self.query_root_render()?;
 
                     for request in Atoms::intern(&mut self.conn) {
                         let (sequence, index) = request?;
@@ -162,6 +167,10 @@ impl Manager {
                     }
                 }
                 Packet::Error { sequence, code, .. } => {
+                    if self.root_cursor_error(sequence, code)? {
+                        continue;
+                    }
+
                     let tracked = matches!(
                         self.replies.remove(&sequence),
                         Some(
@@ -215,6 +224,14 @@ impl Manager {
                                 self.event(e, s, poll)?;
                             }
                         }
+                    }
+                    Some(Reply::Render) => {
+                        let extension = r.extension();
+                        self.render_found(extension)?;
+                    }
+                    Some(Reply::Formats(extension)) => {
+                        let format = stilra_x11::argb32_format(r.bytes());
+                        self.formats_found(extension, format, root_cursor::cursor_units(s))?;
                     }
                     Some(Reply::Fixes) => {
                         let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
@@ -323,4 +340,5 @@ mod configure;
 mod dpi;
 mod events;
 mod properties;
+mod root_cursor;
 mod window_state;
