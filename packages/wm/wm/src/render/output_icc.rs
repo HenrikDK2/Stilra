@@ -32,7 +32,7 @@ pub(super) fn load_profile(tuning: &ColorTuning) -> Option<IccProfile> {
     let profile = read_profile(tuning)?;
     let display = Some(profile.primaries());
 
-    if try_kernel(PROBE_WHITE, options(tuning, None, display)).is_some() {
+    if try_kernel(PROBE_WHITE, options(tuning, None, display, None)).is_some() {
         return Some(profile);
     }
 

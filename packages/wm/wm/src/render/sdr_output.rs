@@ -64,6 +64,7 @@ pub(crate) fn transform(
         vividness: f32::from(tuning.vividness) / 100.,
         temperature,
         display: None,
+        native: None,
     };
 
     Transform::new(&content, &display, options)

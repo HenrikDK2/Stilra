@@ -21,6 +21,7 @@
 mod cta;
 mod displayid;
 mod edid;
+mod gamut;
 mod metadata;
 #[cfg(test)]
 mod parse_tests;
@@ -28,6 +29,7 @@ mod timings;
 
 pub use cta::{Colorimetry, Hdr, VideoCapability, Vrr, VrrKind};
 pub use displayid::{DynamicRange, Luminance};
+pub use gamut::native_gamut;
 pub use metadata::{
     Eotf, Mastering, Overrides, VrrPolicy, WhiteSource, hdr_output_metadata,
     resolve_reference_white,

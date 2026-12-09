@@ -38,7 +38,7 @@ pub use rows::{
 };
 
 use curve::{Curve, PQ_PEAK};
-use matrix::{ID, Matrix, apply, conversion, dot, mul};
+use matrix::{ID, Matrix, apply, basis, conversion, dot, inverse, mul};
 use tone::Eetf;
 
 /// Red, green and blue components; signal or light depending on context.
@@ -76,8 +76,16 @@ impl Transform {
 
     /// Requires finite physical luminances and nonsingular RGB primaries.
     pub fn new(src: &ColorDescription, dst: &ColorDescription, options: Options) -> Self {
-        let mut matrix = conversion(src.primaries, dst.primaries);
-        stretch_toward_identity(&mut matrix, vividness_stretch(src, options));
+        let native = native_gamut(src, options);
+
+        let mut matrix = match native {
+            Some(panel) => native_conversion(panel, dst.primaries),
+            None => conversion(src.primaries, dst.primaries),
+        };
+
+        if native.is_none() {
+            stretch_toward_identity(&mut matrix, vividness_stretch(src, options));
+        }
 
         if let Some(display) = options.display {
             matrix = mul(conversion(dst.primaries, display), matrix);
@@ -93,11 +101,20 @@ impl Transform {
             *row = row.map(|value| value * gain);
         }
 
-        let source = Curve::new(src);
+        // The panel's SDR mode shows sRGB-tagged codes through its own gamma 2.2.
+        let source = if native.is_some() {
+            Curve::new(&ColorDescription {
+                transfer: Transfer::Gamma22,
+                ..*src
+            })
+        } else {
+            Curve::new(src)
+        };
         let destination = Curve::new(dst);
         let tone = tone_curve(src, dst, &source, &destination);
 
-        let identity = src.primaries == dst.primaries
+        let identity = native.is_none()
+            && src.primaries == dst.primaries
             && src.transfer == dst.transfer
             && tone.is_none()
             && gains == [1.; 3]
@@ -230,6 +247,36 @@ fn stretch_toward_identity(matrix: &mut Matrix, stretch: f32) {
             *value += (target - *value) * stretch;
         }
     }
+}
+
+/// The panel gamut that sRGB-primaries SDR content takes, when `options` ask for it.
+fn native_gamut(src: &ColorDescription, options: Options) -> Option<[[f32; 2]; 4]> {
+    options.native.filter(|_| {
+        options.display.is_none()
+            && src.primaries == Primaries::Srgb
+            && matches!(src.transfer, Transfer::Gamma22 | Transfer::Srgb)
+    })
+}
+
+/// Panel RGB to `destination` RGB at equal XYZ: white is not adapted.
+fn native_conversion(panel: [[f32; 2]; 4], destination: Primaries) -> Matrix {
+    let (panel_to_xyz, _) = basis(Primaries::Custom(panel));
+    let (destination_to_xyz, _) = basis(destination);
+
+    let mut matrix = mul(inverse(destination_to_xyz), panel_to_xyz);
+
+    // A quantized EDID white is never exactly the destination white: scale each row
+    // to sum to one (white stays neutral, shift below 2%) and drop gamut noise.
+    for row in &mut matrix {
+        *row = row.map(|value| value.max(0.));
+        let sum: f32 = row.iter().sum();
+
+        if (sum - 1.).abs() < 0.02 {
+            *row = row.map(|value| value / sum);
+        }
+    }
+
+    matrix
 }
 
 /// Builds the highlight roll-off when the source content peak exceeds the destination peak.

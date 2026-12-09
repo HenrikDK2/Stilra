@@ -22,7 +22,7 @@ mod screenshare;
 pub use animations::{Animations, Curve, Motion};
 pub(crate) use app::MAX_TILE_SLOTS;
 pub use app::{App, Effects, Window, command_words};
-pub use color::{ColorTuning, Moment, NightLight, Phase, TimeOfYear};
+pub use color::{ColorTuning, HdrMetadata, Moment, NightLight, Phase, SdrGamut, TimeOfYear};
 pub use combo::{Combo, HostKey};
 pub use input::{
     DEFAULT_REPEAT, InputRule, SwipeAction, output as input_output, repeat as key_repeat,

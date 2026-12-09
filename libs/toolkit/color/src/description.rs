@@ -124,4 +124,9 @@ pub struct Options {
     /// Measured primaries of the physical display (ICC profile). Output light in the
     /// destination primaries is re-expressed in them; white stays white.
     pub display: Option<Primaries>,
+    /// Red, green, blue and white xy of the panel. SDR content in sRGB primaries
+    /// (untagged or sRGB-tagged) is then expressed as the panel shows it in its own
+    /// SDR mode: signal primaries and white are the panel's, with no chromatic
+    /// adaptation and no vividness stretch. Ignored when `display` is set.
+    pub native: Option<[[f32; 2]; 4]>,
 }

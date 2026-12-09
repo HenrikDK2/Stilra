@@ -3,11 +3,12 @@
 use super::hdr::{OutputStatus, Target};
 use crate::{
     backend::kms::{Options, hdr_switch},
-    render::output_color::Settings,
+    render::output_color::{OutputColor, Settings, gamut_text},
     state::State,
 };
 
 use std::path::{Path, PathBuf};
+use wm_core::config::HdrMetadata;
 
 pub(crate) struct Live<'a, 'k> {
     pub state: &'a mut State,
@@ -88,6 +89,57 @@ impl Live<'_, '_> {
     }
 }
 
+/// `status --verbose` facts of a running HDR output, one per line.
+fn diagnostics(color: &OutputColor, kms: bool) -> Vec<String> {
+    let xy = |[x, y]: [f64; 2]| format!("({x:.4},{y:.4})");
+    let luminance = &color.description.luminance;
+
+    let (cll, fall) = match color.tuning.metadata {
+        HdrMetadata::Content => (
+            format!("{}", luminance.max.round()),
+            format!("{}", luminance.reference_white.round()),
+        ),
+        HdrMetadata::None => ("0".into(), "0".into()),
+    };
+
+    let mut lines = vec![match &color.edid_primaries {
+        Some([red, green, blue, white]) => format!(
+            "edid primaries R{} G{} B{} W{}",
+            xy(*red),
+            xy(*green),
+            xy(*blue),
+            xy(*white)
+        ),
+        None => "edid primaries none".to_owned(),
+    }];
+
+    lines.push(format!("gamut {}", gamut_text(&color.native)));
+    lines.push(format!(
+        "frame-average raw {} nits",
+        color
+            .frame_average
+            .map_or("-".to_owned(), |nits| format!("{nits:.1}"))
+    ));
+    lines.push(format!(
+        "peak {} nits min {} nits",
+        luminance.max, luminance.min
+    ));
+    lines.push(format!(
+        "metadata {:?} MaxCLL={cll} MaxFALL={fall}",
+        color.tuning.metadata
+    ));
+    lines.push(format!("vividness {}%", color.tuning.vividness));
+
+    if kms {
+        lines.push("Colorspace BT2020_RGB, max bpc 10, framebuffer XR30".to_owned());
+        lines.push("cursor software (plane bypasses PQ)".to_owned());
+    } else {
+        lines.push("cursor software".to_owned());
+    }
+
+    lines
+}
+
 impl Target for Live<'_, '_> {
     fn outputs(&mut self) -> Vec<OutputStatus> {
         let incapable = self.incapable();
@@ -114,6 +166,12 @@ impl Target for Live<'_, '_> {
             .as_ref()
             .map(|color| color.description.luminance.max);
         let kms = self.kms_hdr();
+        let color = self.state.output_color.as_deref();
+        let gamut = color.map(|color| gamut_text(&color.native));
+        let frame_average = color
+            .and_then(|color| color.frame_average)
+            .or_else(|| settings.as_ref().and_then(|s| s.frame_average));
+        let details = color.map_or_else(Vec::new, |color| diagnostics(color, self.kms.is_some()));
 
         self.state
             .outputs
@@ -141,6 +199,9 @@ impl Target for Live<'_, '_> {
                     .hdr_override
                     .iter()
                     .any(|(n, _)| *n == output.name),
+                gamut: gamut.clone(),
+                frame_average,
+                details: details.clone(),
             })
             .collect()
     }

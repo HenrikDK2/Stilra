@@ -14,6 +14,12 @@ pub(crate) struct OutputStatus {
     pub peak: Option<f32>,
     /// A runtime switch is in force over config and EDID.
     pub overridden: bool,
+    /// SDR gamut in force on an HDR output: `native` or `srgb (reason)`.
+    pub gamut: Option<String>,
+    /// Raw EDID desired maximum frame-average luminance behind an `edid` white.
+    pub frame_average: Option<f64>,
+    /// `status --verbose` lines, one fact each.
+    pub details: Vec<String>,
 }
 
 /// What the commands act on: the compositor, or a fake in tests.
@@ -28,19 +34,33 @@ pub(crate) trait Target {
 }
 
 fn line(status: &OutputStatus) -> String {
-    let mut text = format!(
-        "{}: mode={} white={} nits (source {})",
-        status.name,
-        if status.hdr { "HDR" } else { "SDR" },
-        status.white,
-        status.white_source
-    );
+    let mut text = if status.hdr {
+        let raw = status
+            .frame_average
+            .filter(|raw| status.white_source == "edid" && raw.round() as u16 != status.white)
+            .map_or(String::new(), |raw| format!(", raw {raw:.0} clamped"));
+
+        format!(
+            "{}: mode=HDR white={} nits (source {}{raw})",
+            status.name, status.white, status.white_source
+        )
+    } else {
+        // The panel's own OSD sets SDR brightness; `white` is what HDR would use.
+        format!(
+            "{}: mode=SDR white=panel (OSD) hdr-white={} nits (source {})",
+            status.name, status.white, status.white_source
+        )
+    };
 
     match status.peak {
         Some(peak) if status.hdr => {
             let _ = write!(text, " peak={peak} nits");
         }
         _ => text.push_str(" peak=-"),
+    }
+
+    if let Some(gamut) = status.gamut.as_ref().filter(|_| status.hdr) {
+        let _ = write!(text, " gamut={gamut}");
     }
 
     if let Some(reason) = &status.incapable {
@@ -54,12 +74,22 @@ fn line(status: &OutputStatus) -> String {
     text
 }
 
-fn report(target: &mut impl Target, names: &[String]) -> String {
+fn report(target: &mut impl Target, names: &[String], verbose: bool) -> String {
     target
         .outputs()
         .iter()
         .filter(|status| names.contains(&status.name))
-        .map(line)
+        .map(|status| {
+            let mut text = line(status);
+
+            if verbose {
+                for detail in &status.details {
+                    let _ = write!(text, "\n  {detail}");
+                }
+            }
+
+            text
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -82,7 +112,7 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
     let names: Vec<String> = chosen.iter().map(|status| status.name.clone()).collect();
 
     if command.action == Action::Status {
-        return Ok(report(target, &names));
+        return Ok(report(target, &names, command.verbose));
     }
 
     if let Action::White(nits) = command.action {
@@ -94,7 +124,14 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
             })?;
         }
 
-        return Ok(report(target, &names));
+        let mut text = report(target, &names, command.verbose);
+
+        // The InfoFrame blob is built at modeset: MaxFALL follows the white then.
+        if target.outputs().iter().any(|status| status.hdr) {
+            text.push_str("\nMaxFALL metadata: deferred to next modeset");
+        }
+
+        return Ok(text);
     }
 
     let wants: Vec<(String, bool, bool)> = chosen
@@ -137,7 +174,7 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
         }
     }
 
-    Ok(report(target, &names))
+    Ok(report(target, &names, command.verbose))
 }
 
 fn persist(

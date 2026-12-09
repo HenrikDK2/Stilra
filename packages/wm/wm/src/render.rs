@@ -16,6 +16,7 @@ mod hdr_white;
 pub(crate) mod night_light;
 pub(crate) mod output_color;
 pub(crate) mod output_icc;
+mod output_kernel;
 mod parallel;
 mod plane_lease;
 pub(crate) mod planes;

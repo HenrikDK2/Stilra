@@ -25,10 +25,12 @@ pub(crate) struct HdrCommand {
     pub output: Option<String>,
     /// Also write `hdr = yes|no` (or `reference-white = NITS`) into the user config.
     pub persist: bool,
+    /// `status --verbose`: EDID, gamut, metadata and signalling details.
+    pub verbose: bool,
 }
 
-pub(crate) const USAGE: &str =
-    "usage: hdr on|off|toggle|status [OUTPUT] [--persist] | hdr white NITS [OUTPUT] [--persist]";
+pub(crate) const USAGE: &str = "usage: hdr on|off|toggle|status [OUTPUT] [--verbose] [--persist] \
+    | hdr white NITS [OUTPUT] [--persist]";
 
 pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     let mut words = line.split_whitespace();
@@ -57,10 +59,13 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
 
     let mut output = None;
     let mut persist = false;
+    let mut verbose = false;
 
     for word in words {
         if word == "--persist" {
             persist = true;
+        } else if word == "--verbose" && action == Action::Status {
+            verbose = true;
         } else if word.starts_with('-') || output.replace(word.to_owned()).is_some() {
             return Err(USAGE.into());
         }
@@ -74,5 +79,6 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
         action,
         output,
         persist,
+        verbose,
     })
 }

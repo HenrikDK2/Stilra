@@ -19,6 +19,7 @@ import apps
 import captures
 import config_reload
 import hdr_cases
+import hdr_sdr_match
 import visuals
 import wallpaper_default as wallpaper_default_cases
 import windows as window_cases
@@ -328,6 +329,10 @@ def hdr_switch(desktop):
     hdr_cases.switch(desktop)
 
 
+def hdr_sdr_match_case(desktop):
+    hdr_sdr_match.sdr_match(desktop)
+
+
 def windows(desktop):
     window_cases.windows(desktop)
 
@@ -348,6 +353,7 @@ CASES = {
     "file-chooser": public_file_chooser,
     "windows": windows,
     "hdr-switch": hdr_switch,
+    "hdr-sdr-match": hdr_sdr_match_case,
     "firefox": browser,
     "dmabuf-rgba": dmabuf_rgba,
     "screenshot-region": screenshot_region,

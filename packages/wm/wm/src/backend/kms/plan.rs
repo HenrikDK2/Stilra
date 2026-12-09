@@ -63,6 +63,7 @@ impl Options {
             let settings = Settings {
                 white,
                 frame_average: h.frame_average,
+                edid_primaries: h.primaries,
                 peak: h.peak,
                 min: h.min,
                 tuning,
@@ -79,9 +80,11 @@ impl Options {
                 .and_then(|output| output.hdr)
                 .unwrap_or(self.hdr)
         {
+            let fixture = output_color::fixture_edid();
             let settings = Settings {
                 white,
-                frame_average: None,
+                frame_average: fixture.1,
+                edid_primaries: fixture.0,
                 peak: self.overrides.peak_nits,
                 min: self.overrides.min_nits,
                 tuning,
@@ -96,6 +99,7 @@ impl Options {
             let settings = Settings {
                 white,
                 frame_average: None,
+                edid_primaries: None,
                 peak: None,
                 min: None,
                 tuning,
@@ -108,9 +112,11 @@ impl Options {
     pub(crate) fn start_named_color(&self, state: &mut crate::state::State) {
         use crate::render::output_color::{self, Settings};
 
+        let fixture = output_color::fixture_edid();
         let settings = Settings {
             white: self.tuning.reference_white,
-            frame_average: None,
+            frame_average: fixture.1,
+            edid_primaries: fixture.0,
             peak: self.overrides.peak_nits,
             min: self.overrides.min_nits,
             tuning: self.tuning.clone(),
@@ -148,6 +154,8 @@ impl Options {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
         self.overrides.reference_white_nits = config.color.reference_white.map(f64::from);
+        self.overrides.unknown_light_levels =
+            config.color.metadata == wm_core::config::HdrMetadata::None;
 
         if self.snapshot.is_some() && !self.dry {
             return Err("--kms-snapshot requires --dry-run".into());

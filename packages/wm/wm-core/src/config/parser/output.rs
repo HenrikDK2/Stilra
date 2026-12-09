@@ -1,6 +1,7 @@
 //! Output block: HDR luminance settings and the output scale.
 
 use super::*;
+use crate::config::{HdrMetadata, SdrGamut};
 
 /// Reference white accepted by the output color pipeline, in nits.
 const REFERENCE_WHITE_NITS: std::ops::RangeInclusive<u16> = 80..=1000;
@@ -24,6 +25,8 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "latitude",
     "longitude",
     "icc",
+    "sdr-gamut",
+    "hdr-metadata",
 ];
 
 pub(super) fn is_unset(key: &str, value: &str) -> bool {
@@ -106,6 +109,26 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
                 "Invalid percentage.",
                 format!("{}% through {}%", range.start(), range.end()),
             )),
+        }
+
+        return;
+    }
+
+    if key.text == "sdr-gamut" {
+        match value.text {
+            "native" => config.color.gamut = SdrGamut::Native,
+            "srgb" => config.color.gamut = SdrGamut::Srgb,
+            _ => errors.push(value.error("Invalid SDR gamut.", "native or srgb")),
+        }
+
+        return;
+    }
+
+    if key.text == "hdr-metadata" {
+        match value.text {
+            "content" => config.color.metadata = HdrMetadata::Content,
+            "none" => config.color.metadata = HdrMetadata::None,
+            _ => errors.push(value.error("Invalid HDR metadata.", "content or none")),
         }
 
         return;

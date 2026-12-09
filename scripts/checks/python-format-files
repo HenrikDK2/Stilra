@@ -196,6 +196,7 @@ scripts/journey/files_viewer_restart.py
 scripts/journey/files_views.py
 scripts/journey/files_zoom.py
 scripts/journey/hdr_cases.py
+scripts/journey/hdr_sdr_match.py
 scripts/journey/focus_geometry.py
 scripts/journey/files_udisks_peer.py
 scripts/journey/greeter_cases.py

@@ -15,6 +15,8 @@ pub struct Overrides {
     pub min_nits: Option<f64>,
     pub reference_white_nits: Option<f64>,
     pub vrr_policy: Option<VrrPolicy>,
+    /// Send MaxCLL and MaxFALL as 0 (unknown) instead of the peak and SDR white.
+    pub unknown_light_levels: bool,
 }
 
 impl Capabilities {

@@ -133,9 +133,15 @@ impl State {
             }
         }
 
+        let fixture = if self.per_output_hdr.is_some() {
+            crate::render::output_color::fixture_edid()
+        } else {
+            (None, None)
+        };
         let color = crate::render::output_color::Settings {
             white: config.color.reference_white,
-            frame_average: None,
+            frame_average: fixture.1,
+            edid_primaries: fixture.0,
             peak: config.peak_nits,
             min: config.min_nits,
             tuning: config.color.clone(),

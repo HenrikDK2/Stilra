@@ -208,7 +208,11 @@ impl Session<'_> {
             return true;
         };
 
-        let software = state.profile_capture.software_cursor() || !plane.fits(&state.cursor);
+        // The plane's ARGB8888 sprite bypasses the SDR-to-PQ transform and would scan
+        // out as raw PQ codes: on an HDR output the pointer draws with the frame.
+        let software = state.profile_capture.software_cursor()
+            || !plane.fits(&state.cursor)
+            || state.output_color.is_some();
 
         if software == plane.visible {
             for buffer in &mut self.buffers {

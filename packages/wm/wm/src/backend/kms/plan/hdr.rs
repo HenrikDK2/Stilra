@@ -7,6 +7,8 @@ pub struct HdrPlan {
     pub metadata: [u8; 32],
     /// EDID desired maximum frame-average luminance, for the SDR white.
     pub frame_average: Option<f64>,
+    /// EDID panel chromaticity, for the native SDR gamut.
+    pub primaries: Option<stilra_display::Primaries>,
     /// Resolved SDR white and where it came from.
     pub white: u16,
     pub white_source: WhiteSource,
@@ -65,14 +67,21 @@ impl HdrPlan {
         let (white, white_source) = caps.reference_white();
         let white = white.round().clamp(1., f64::from(u16::MAX)) as u16;
         let peak = caps.peak_nits().map_or(0., |v| v.value);
+
+        let (max_cll, max_fall) = if overrides.unknown_light_levels {
+            (0, 0)
+        } else {
+            (peak.round() as u16, white)
+        };
         let metadata = drm::pq_metadata(
             peak,
             caps.min_nits().map_or(0., |v| v.value),
-            peak.round() as u16,
-            white,
+            max_cll,
+            max_fall,
         )?;
         Ok(Self {
             frame_average: caps.hdr.frame_average_nits.as_ref().map(|n| n.value),
+            primaries: caps.primaries.as_ref().map(|p| p.value),
             white,
             white_source,
             peak: caps.peak_nits().map(|n| n.value),
