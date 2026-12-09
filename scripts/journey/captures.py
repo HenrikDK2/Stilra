@@ -9,6 +9,7 @@ logical pixels, scaled by the worker's output scale.
 import os
 import re
 import shutil
+import signal
 import sys
 import time
 from contextlib import contextmanager
@@ -127,6 +128,9 @@ def on_failure():
 
 def failure():
     """Save what the failed assertion last checked and print its path for the host."""
+    # A deadline() re-arm near the budget end would kill the downscale mid-way and mask the crop.
+    signal.alarm(0)
+
     if (crop := checked_crop()) is None:
         return
 

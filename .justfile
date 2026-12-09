@@ -125,14 +125,18 @@ shot *args:
 # Drive the greeter and desktop on both headless renderers.
 [positional-arguments]
 journey *cases:
-    @cargo flow-build --quiet --locked --workspace --bins
-    @cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client
-    @cc scripts/bench/share_real_consumer.c -o "${CARGO_TARGET_DIR:-.target}/flow/share-consumer" $(pkg-config --cflags --libs libpipewire-0.3)
-    @case " $* " in "  "|*" launcher "*) \
+    @build_start=$(date +%s); \
+    cargo flow-build --quiet --locked --workspace --bins || exit; \
+    cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client || exit; \
+    consumer="${CARGO_TARGET_DIR:-.target}/flow/share-consumer"; \
+    if [ ! -e "$consumer" ] || [ scripts/bench/share_real_consumer.c -nt "$consumer" ]; then \
+      cc scripts/bench/share_real_consumer.c -o "$consumer" $(pkg-config --cflags --libs libpipewire-0.3) || exit; \
+    fi; \
+    case " $* " in "  "|*" launcher "*) \
       JOURNEY_LOOK="$(nix build --no-link --print-out-paths .#look 2>/dev/null)" && export JOURNEY_LOOK || \
         echo "look placement will skip: nix build .#look unavailable" >&2;; \
-    esac
-    @case " $* " in "  "|*" files-compress "*) \
+    esac; \
+    case " $* " in "  "|*" files-compress "*) \
       JOURNEY_FILES_RUNTIME="${JOURNEY_FILES_RUNTIME:-$(nix build --no-link --print-out-paths .#files-runtime)}" || exit; \
       export JOURNEY_FILES_RUNTIME;; \
     esac; \
@@ -140,6 +144,8 @@ journey *cases:
       JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(nix build --no-link --print-out-paths .#compositor)}" || exit; \
       export JOURNEY_COMPOSITOR;; \
     esac; \
+    JOURNEY_BUILD_SECONDS=$(( $(date +%s) - build_start )); export JOURNEY_BUILD_SECONDS; \
+    echo "journey build phase: $JOURNEY_BUILD_SECONDS s"; \
     python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
 
 # Crop a PPM or PNG frame and locate a color without throwaway probe scripts.

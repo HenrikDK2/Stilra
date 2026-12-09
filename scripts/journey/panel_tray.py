@@ -69,7 +69,11 @@ def clock_layout(frame):
             for x in range(20, 63)
         )
 
-    return ink(-62, -52), ink(-44, -40), ink(-28, -18)
+    top, middle, bottom = ink(-62, -52), ink(-44, -40), ink(-28, -18)
+
+    # Round digit bottoms (0, 6, 8, 9) reach into the stacked gap, so the gap window only
+    # identifies the single-line clock; the layout then depended on the wall-clock hour.
+    return top, middle and not (top or bottom), bottom
 
 
 def assert_rail_rhythm(frame):
@@ -119,9 +123,11 @@ def tray_layouts(desktop):
     with closing(open_dbus_connection(address)) as app:
         desktop.step("see one column and a stacked clock after the fixture services leave")
         register(app)
-        sparse = desktop.until_frame(
-            lambda frame: icon_position(frame) is not None and clock_layout(frame) == stacked
-        )
+        # Own deadline: without one a stall here inherits the whole remaining case budget.
+        with deadline("one tray icon column with a stacked clock did not appear", 10):
+            sparse = desktop.until_frame(
+                lambda frame: icon_position(frame) is not None and clock_layout(frame) == stacked
+            )
 
         with closing(open_dbus_connection(address)) as extra:
             desktop.step("keep the stacked clock at five items and hide a passive item")

@@ -199,7 +199,8 @@ def run(
         selection = f'category=renderer renderer="{renderer}" backend="headless"'
         selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)
         print(selected.split("category=renderer ", 1)[1], flush=True)
-        print(f"{renderer} {' '.join(cases)} setup {time.monotonic() - setup:.2f}s", flush=True)
+        PHASES["setup"] = time.monotonic() - setup
+        print(f"{renderer} {' '.join(cases)} setup {PHASES['setup']:.2f}s", flush=True)
 
         if shot:
             return shot.capture(desktop)
@@ -222,6 +223,7 @@ def run(
 
                 raise
             finally:
+                PHASES["case"] += time.monotonic() - started
                 print(f"{renderer} {case} {time.monotonic() - started:.2f}s", flush=True)
 
         files = None
@@ -295,6 +297,10 @@ def run(
         inspect_diagnostics(root, env)
 
 
+# Wall seconds per run phase; the suite stores them in journey-durations.json.
+PHASES = {"setup": 0.0, "case": 0.0}
+
+
 def timeout(*_):
     raise TimeoutError("journey event deadline expired")
 
@@ -307,19 +313,28 @@ def worker(binaries, renderer, case, *options):
     scale = captures.configure(binaries, renderer, case, options)
     metrics.configure(binaries, case, options)
 
-    with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():
-        signal.alarm(90 * TIMEOUT_SCALE)
-        run(
-            Path(home),
-            binaries,
-            renderer,
-            [case],
-            output_variants.size(options),
-            lavapipe="--lavapipe" in options,
-            hdr="--hdr" in options,
-            scale=scale,
-        )
-        signal.alarm(0)
+    started = time.monotonic()
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():
+            signal.alarm(90 * TIMEOUT_SCALE)
+            run(
+                Path(home),
+                binaries,
+                renderer,
+                [case],
+                output_variants.size(options),
+                lavapipe="--lavapipe" in options,
+                hdr="--hdr" in options,
+                scale=scale,
+            )
+            signal.alarm(0)
+    finally:
+        # Teardown is everything after the cases: logout, greeter return, diagnostics, cleanup.
+        total = time.monotonic() - started
+        teardown = max(0.0, total - PHASES["setup"] - PHASES["case"])
+        print(f"journey-phases setup={PHASES['setup']:.2f} case={PHASES['case']:.2f} "
+              f"teardown={teardown:.2f}", flush=True)
 
 
 if __name__ == "__main__":

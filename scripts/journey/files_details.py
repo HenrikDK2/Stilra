@@ -318,8 +318,11 @@ def resize_details(desktop, env, config, file_window):
         desktop.pointer(
             f"move {expected[2] + 8} 77", "button left down", "move 550 44", "button left up"
         )
+        # Grid labels (A/B/C.txt) also form three ink spans in the Details metadata band, so
+        # `not signature` never held; the grid view has no heading dividers at all.
         desktop.until_frame(
-            lambda frame: not signature(frame), trigger=lambda: desktop.key("Ctrl+2")
+            lambda frame: not stroke_groups(frame, RULE, left, heading_y),
+            trigger=lambda: desktop.key("Ctrl+2"),
         )
         desktop.until_frame(
             lambda frame: signature(frame) == expected, trigger=lambda: desktop.key("Ctrl+1")

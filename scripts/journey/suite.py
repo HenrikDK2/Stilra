@@ -91,10 +91,20 @@ class Durations:
         # Unmeasured runs go first: they may be the longest.
         return self.seconds.get(self.key(job), float("inf"))
 
-    def save(self, plan, runs):
+    def save(self, plan, runs, phases, wall):
         for job, (status, *_, elapsed) in zip(plan, runs, strict=True):
             if not status:
                 self.seconds[self.key(job)] = round(elapsed, 1)
+
+        # `_meta` is not a run key: per-run setup/case/teardown seconds plus the machine and scale.
+        self.seconds["_meta"] = {
+            "build_seconds": float(os.environ.get("JOURNEY_BUILD_SECONDS") or 0),
+            "cpus": len(os.sched_getaffinity(0)),
+            "timeout_scale": TIMEOUT_SCALE,
+            "workers": workers(),
+            "wall_seconds": round(wall, 1),
+            "phases": phases,
+        }
 
         self.path.write_text(json.dumps(self.seconds, indent=0, sort_keys=True))
 
@@ -166,6 +176,14 @@ def suite(binaries, cases):
                 result = subprocess.CompletedProcess(argv, 124)
 
             elapsed = time.monotonic() - started
+            progress.seek(0)
+
+            for row in progress.read().decode(errors="replace").splitlines():
+                if row.startswith("journey-phases "):
+                    phases[f"{renderer} {case}{variant}"] = {
+                        name: float(value)
+                        for name, value in (field.split("=") for field in row.split()[1:])
+                    }
 
             if result.returncode:
                 progress.seek(0)
@@ -189,6 +207,7 @@ def suite(binaries, cases):
             return result.returncode, renderer, case, elapsed
 
     started = time.monotonic()
+    phases = {}
 
     plan = [(case, renderer) for case in cases for renderer in renderers]
     plan.extend(output_variants.parallel(cases, renderers))
@@ -201,7 +220,7 @@ def suite(binaries, cases):
         plan.sort(key=durations.estimate, reverse=True)
         runs = list(pool.map(lambda job: isolate(*job), plan))
 
-    durations.save(plan, runs)
+    durations.save(plan, runs, phases, time.monotonic() - started)
 
     # Keep other journeys off this worker's CPUs and GPU during the cadence gate.
     if "windows" in cases and "vulkan" in renderers:

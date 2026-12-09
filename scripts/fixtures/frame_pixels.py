@@ -2,6 +2,7 @@
 
 import struct
 import zlib
+from operator import sub
 
 CHANNELS = 3
 
@@ -143,6 +144,10 @@ class Frame:
     def halve(self):
         """Half-size frame: each pixel is the rounded mean of a 2x2 block; odd edges drop."""
         width, height = self.width // 2, self.height // 2
+
+        if self.sample_size == 1:
+            return self._halve_bytes(width, height)
+
         out = Frame.solid(width, height, 0, self.maxval)
 
         for y in range(height):
@@ -153,6 +158,31 @@ class Frame:
 
         return out
 
+    def _halve_bytes(self, width, height):
+        """`halve` for 8-bit frames: strided channel slices summed per 2x2 block, stdlib only."""
+        stride = self.stride
+        data = memoryview(self.data)
+        out = bytearray(width * height * CHANNELS)
+        step = 2 * CHANNELS
+
+        for y in range(height):
+            top = data[2 * y * stride : (2 * y + 1) * stride]
+            bottom = data[(2 * y + 1) * stride : (2 * y + 2) * stride]
+            line = bytearray(width * CHANNELS)
+
+            for channel in range(CHANNELS):
+                samples = zip(
+                    top[channel : width * step : step],
+                    top[channel + CHANNELS : width * step : step],
+                    bottom[channel : width * step : step],
+                    bottom[channel + CHANNELS : width * step : step],
+                )
+                line[channel::CHANNELS] = bytes((a + b + c + d + 2) >> 2 for a, b, c, d in samples)
+
+            out[y * width * CHANNELS : (y + 1) * width * CHANNELS] = line
+
+        return Frame(width, height, out, self.maxval)
+
     def max_difference(self, other):
         """Largest per-channel difference to a frame of the same size and depth."""
         assert (self.width, self.height, self.maxval) == (other.width, other.height, other.maxval)
@@ -160,14 +190,24 @@ class Frame:
         if self.data == other.data:
             return 0
 
-        return max((abs(a - b) for a, b in zip(self._values(), other._values())), default=0)
+        # Identical rows (most of a mostly-static frame) are skipped with one memcmp each.
+        stride = self.stride
+        mine, theirs = memoryview(self.data), memoryview(other.data)
+        worst = 0
 
-    def _values(self):
-        """Every channel value in raster order."""
-        if self.sample_size == 1:
-            return self.data
+        for y in range(self.height):
+            a, b = mine[y * stride : (y + 1) * stride], theirs[y * stride : (y + 1) * stride]
 
-        return struct.unpack(f">{len(self.data) // 2}H", self.data)
+            if a == b:
+                continue
+
+            if self.sample_size == 2:
+                count = len(a) // 2
+                a, b = struct.unpack(f">{count}H", a), struct.unpack(f">{count}H", b)
+
+            worst = max(worst, max(map(abs, map(sub, a, b))))
+
+        return worst
 
     def ppm(self):
         """The frame as PPM bytes, as the compositor dumps it."""

@@ -37,8 +37,12 @@ def field_caret(frame, focus=FIELD_FOCUS, *, selection=None):
     """Find a focus-colored caret inside a focus-colored horizontal border."""
     border = focus * 32
 
+    data, stride = frame.data, frame.stride
+
     for y in range(frame.height - 14):
-        x = frame.row(y).find(border)
+        # Search the bytearray in place; copying every row dominated the scan.
+        at = data.find(border, y * stride, (y + 1) * stride)
+        x = at - y * stride if at >= 0 else -1
 
         if x < 0 or x % 3:
             continue
@@ -56,16 +60,16 @@ def field_caret(frame, focus=FIELD_FOCUS, *, selection=None):
         inside = edge // 3 + 3 if edge >= 0 and edge % 3 == 0 else left + 3
         end = min(y + 30, frame.height)
 
-        if selection and not any(
-            selection * 24 in frame.row(scan)[inside * 3 : right * 3] for scan in range(y + 4, end)
-        ):
+        rows = [frame.row(scan) for scan in range(y + 4, end)]
+
+        if selection and not any(selection * 24 in row[inside * 3 : right * 3] for row in rows):
             continue
 
         for column in range(inside, right - 3):
             streak = 0
 
-            for scan in range(y + 4, end):
-                pixel = frame.row(scan)[column * 3 : column * 3 + 3]
+            for scan_row in rows:
+                pixel = scan_row[column * 3 : column * 3 + 3]
                 streak = streak + 1 if pixel == focus else 0
 
                 if streak >= 6:
