@@ -6,13 +6,15 @@
 //! HLG's OOTF, tone mapping and chroma compression couple RGB components.
 //! Baking those operations into a single lookup requires a 3D LUT.
 mod argb;
+mod dither;
 mod sdr_pq;
 mod table;
 
 use crate::curve::PQ_PEAK;
 use crate::spans::convert_spans;
 use crate::{Rgb, Transfer, Transform, apply};
-pub use sdr_pq::{SdrKernel, SdrPqRows};
+pub use dither::{BLUE_NOISE, Depth, TILE, Window, threshold};
+pub use sdr_pq::{SdrKernel, SdrPqRows, SdrTables};
 use std::sync::OnceLock;
 use table::Table;
 

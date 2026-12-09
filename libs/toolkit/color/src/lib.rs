@@ -33,8 +33,8 @@ pub use matrix::{YCbCrCoefficients, YCbCrRange, ycbcr_to_rgb};
 pub use yuv::{ChromaOffset, ChromaSiting, YuvDecoder, YuvFormat, YuvImage};
 
 pub use rows::{
-    HdrKernel, HdrLookupTables, HdrOverKernel, HdrTables, Input, Rows, SdrKernel, SdrPqRows,
-    dither8,
+    BLUE_NOISE, Depth, HdrKernel, HdrLookupTables, HdrOverKernel, HdrTables, Input, Rows,
+    SdrKernel, SdrPqRows, SdrTables, TILE, Window, dither8, threshold,
 };
 
 use curve::{Curve, PQ_PEAK};

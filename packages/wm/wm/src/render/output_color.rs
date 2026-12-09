@@ -235,7 +235,8 @@ impl OutputColor {
         self.rows.xrgb2101010(input, output);
     }
 
-    fn span(&mut self, frame: &[u8], start: usize, len: usize) {
+    /// Converts `len` frame pixels starting at output column `x` of row `y`.
+    fn span(&mut self, frame: &[u8], start: usize, len: usize, (x, y): (usize, usize)) {
         let input = &mut self.scratch[..len];
 
         for (word, bytes) in input
@@ -246,7 +247,7 @@ impl OutputColor {
         }
 
         self.rows
-            .xrgb2101010(input, &mut self.pixels[start..start + len]);
+            .xrgb2101010_at(input, &mut self.pixels[start..start + len], x, y);
     }
 }
 
@@ -328,6 +329,7 @@ pub(crate) fn convert(s: &mut State) {
                 &s.frame,
                 y as usize * s.w as usize + r.x as usize,
                 r.w as usize,
+                (r.x as usize, y as usize),
             );
             pixels += r.w as u64;
         }

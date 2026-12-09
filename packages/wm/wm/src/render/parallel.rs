@@ -44,7 +44,8 @@ pub(super) fn convert(
 
         for (dy, row) in band.chunks_exact_mut(stride).enumerate() {
             let at = (top + first + dy) * stride + x;
-            rows.xrgb2101010(&frame[at..at + width], &mut row[x..x + width]);
+            let y = top + first + dy;
+            rows.xrgb2101010_at(&frame[at..at + width], &mut row[x..x + width], x, y);
         }
     });
     true

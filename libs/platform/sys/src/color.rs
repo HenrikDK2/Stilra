@@ -25,49 +25,65 @@ pub(crate) const CODE_MAX_10: f32 = 1023.;
 /// the seven mantissa bits each bin keeps.
 const CODE_BIN_SHIFT: i32 = 16;
 
+/// Mantissa bits below a bin edge.
+const CODE_BIN_MASK: i32 = (1 << CODE_BIN_SHIFT) - 1;
+
 /// Bin of the first code-table entry, 2^-32: exponent bias 127 minus 32,
 /// times the 2^7 bins per octave.
 const CODE_FIRST_BIN: i32 = (127 - 32) << 7;
+
+/// Dither tile edge; `stilra_color::TILE`.
+const DITHER_TILE: usize = 16;
+
+/// Eight-bit code step in ten-bit codes and back.
+const STEP_8: f32 = 255. / 1023.;
+const STEP_10: f32 = 1023. / 255.;
 
 /// Source-to-destination linear RGB matrix, one row per output channel.
 type Matrix = [[f32; 3]; 3];
 
 /// Convert opaque XRGB8888 words to XRGB2101010: decode each channel to
-/// linear light, apply `matrix`, and look up output codes in the binned
-/// `codes` table. Signature matches `stilra_color::SdrKernel`.
+/// linear light, apply `matrix`, interpolate the unrounded output code in the binned
+/// `codes` table and quantize with the dither thresholds in `window` (those of the first
+/// pixel on, 32 entries repeating every 16). `eight` dithers at the eight-bit step.
+/// Signature matches `stilra_color::SdrKernel`.
 pub fn sdr(
     src: &[u32],
     dst: &mut [u32],
-    decode: &[f32; 256],
-    matrix: &Matrix,
-    codes: &[i32],
+    (decode, matrix, codes): (&[f32; 256], &Matrix, &[f32]),
+    window: &[f32; 2 * DITHER_TILE],
+    eight: bool,
 ) -> usize {
-    if !std::is_x86_feature_detected!("avx2") || codes.is_empty() {
+    if !std::is_x86_feature_detected!("avx2") || codes.len() < 2 {
         return 0;
     }
 
     assert_eq!(src.len(), dst.len());
 
     // SAFETY: runtime detection establishes AVX2 support.
-    unsafe { sdr_avx(src, dst, decode, matrix, codes) }
+    unsafe { sdr_avx(src, dst, (decode, matrix, codes), window, eight) }
 }
 
 #[target_feature(enable = "avx2")]
 fn sdr_avx(
     src: &[u32],
     dst: &mut [u32],
-    decode: &[f32; 256],
-    matrix: &Matrix,
-    codes: &[i32],
+    (decode, matrix, codes): (&[f32; 256], &Matrix, &[f32]),
+    window: &[f32; 2 * DITHER_TILE],
+    eight: bool,
 ) -> usize {
-    let codes = CodeTable::new(codes);
+    let codes = CodeTable::new(codes, eight);
 
     let source_blocks = src.as_chunks::<8>().0.iter();
     let destination_blocks = dst.as_chunks_mut::<8>().0;
 
-    for (source, destination) in source_blocks.zip(destination_blocks) {
+    for (block, (source, destination)) in source_blocks.zip(destination_blocks).enumerate() {
+        let start = block * 8 % DITHER_TILE;
+
+        // SAFETY: `start` is 0 or 8, so the eight floats lie inside `window`.
+        let threshold = unsafe { _mm256_loadu_ps(window.as_ptr().add(start)) };
         let light = CHANNEL_SHIFTS_8.map(|shift| decode_channel(source, shift, decode));
-        let [red, green, blue] = matrix.map(|row| codes.lookup(mix(light, row)));
+        let [red, green, blue] = matrix.map(|row| codes.lookup(mix(light, row), threshold));
 
         // SAFETY: the unaligned store writes the eight words of `destination`.
         unsafe {
@@ -103,39 +119,65 @@ fn mix(light: [__m256; 3], [red_weight, green_weight, blue_weight]: [f32; 3]) ->
     )
 }
 
-/// Binned linear-light to output-code table.
+/// Binned linear-light to unrounded output-code table, interpolated inside each bin.
 struct CodeTable<'a> {
-    codes: &'a [i32],
-    /// Broadcast `codes.len() - 1`; `codes` is nonempty.
+    codes: &'a [f32],
+    /// Broadcast `codes.len() - 2`: the last bin that has an upper neighbour.
     last: __m256i,
+    eight: bool,
 }
 
 impl<'a> CodeTable<'a> {
+    /// `codes` has at least two entries.
     #[target_feature(enable = "avx2")]
-    fn new(codes: &'a [i32]) -> Self {
-        let last = _mm256_set1_epi32(i32::try_from(codes.len() - 1).unwrap());
-        Self { codes, last }
+    fn new(codes: &'a [f32], eight: bool) -> Self {
+        let last = _mm256_set1_epi32(i32::try_from(codes.len() - 2).unwrap());
+        Self { codes, last, eight }
     }
 
-    /// Codes for eight linear values; bins clamp to the table.
+    /// Dithered codes for eight linear values; bins clamp to the table and
+    /// light below the first bin is black. Same arithmetic as the scalar path.
     #[target_feature(enable = "avx2")]
-    fn lookup(&self, light: __m256) -> __m256i {
+    fn lookup(&self, light: __m256, threshold: __m256) -> __m256i {
+        let bits = _mm256_castps_si256(light);
         let bin = _mm256_sub_epi32(
-            _mm256_srli_epi32::<CODE_BIN_SHIFT>(_mm256_castps_si256(light)),
+            _mm256_srli_epi32::<CODE_BIN_SHIFT>(bits),
             _mm256_set1_epi32(CODE_FIRST_BIN),
         );
+        let below = _mm256_castsi256_ps(_mm256_cmpgt_epi32(_mm256_setzero_si256(), bin));
         let index = _mm256_min_epi32(self.last, _mm256_max_epi32(bin, _mm256_setzero_si256()));
+        let fraction = _mm256_mul_ps(
+            _mm256_cvtepi32_ps(_mm256_and_si256(bits, _mm256_set1_epi32(CODE_BIN_MASK))),
+            _mm256_set1_ps(1. / (1 << CODE_BIN_SHIFT) as f32),
+        );
 
-        let mut indices = [0i32; 8];
+        // SAFETY: indices are clamped to 0..=codes.len() - 2, so the entry and its
+        // successor exist.
+        let (low, high) = unsafe {
+            (
+                _mm256_i32gather_ps::<4>(self.codes.as_ptr(), index),
+                _mm256_i32gather_ps::<4>(self.codes.as_ptr().add(1), index),
+            )
+        };
 
-        // SAFETY: the unaligned store writes the eight lanes of `indices`.
-        unsafe { _mm256_storeu_si256(indices.as_mut_ptr().cast(), index) };
+        let signal = _mm256_add_ps(low, _mm256_mul_ps(_mm256_sub_ps(high, low), fraction));
+        let signal = _mm256_min_ps(signal, _mm256_set1_ps(CODE_MAX_10));
+        let signal = _mm256_andnot_ps(below, signal);
 
-        // SAFETY: indices are clamped to 0..=codes.len() - 1.
-        let lanes = indices.map(|index| unsafe { *self.codes.get_unchecked(index as usize) });
+        if self.eight {
+            let scaled = _mm256_mul_ps(signal, _mm256_set1_ps(STEP_8));
+            let code = _mm256_cvttps_epi32(_mm256_add_ps(scaled, threshold));
+            let code = _mm256_min_epi32(code, _mm256_set1_epi32(255));
 
-        // SAFETY: the unaligned load reads the eight lanes of `lanes`.
-        unsafe { _mm256_loadu_si256(lanes.as_ptr().cast()) }
+            _mm256_cvtps_epi32(_mm256_mul_ps(
+                _mm256_cvtepi32_ps(code),
+                _mm256_set1_ps(STEP_10),
+            ))
+        } else {
+            let code = _mm256_cvttps_epi32(_mm256_add_ps(signal, threshold));
+
+            _mm256_min_epi32(code, _mm256_set1_epi32(CODE_MASK_10))
+        }
     }
 }
 

@@ -3,6 +3,7 @@
 import hdr_card
 import hdr_cases
 import hdr_cursor
+import hdr_dither
 import hdr_identity
 import hdr_monitor
 import hdr_parity
@@ -16,4 +17,5 @@ HDR_CASES = {
     "hdr-cursor": hdr_cursor.hdr_cursor,
     "hdr-identity": hdr_identity.hdr_identity,
     "hdr-monitor": hdr_monitor.hdr_monitor,
+    "hdr-dither": hdr_dither.hdr_dither,
 }

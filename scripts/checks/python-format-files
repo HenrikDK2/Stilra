@@ -203,6 +203,7 @@ scripts/journey/hdr_cases.py
 scripts/journey/hdr_parity.py
 scripts/journey/hdr_card.py
 scripts/journey/hdr_cursor.py
+scripts/journey/hdr_dither.py
 scripts/journey/hdr_decode.py
 scripts/journey/hdr_identity.py
 scripts/journey/hdr_registry.py

@@ -131,10 +131,8 @@ def shown(desktop, color, previous, native):
         ]
         seen.append(samples[0])
 
-        return (
-            samples[0] == samples[1] == samples[2]
-            and samples[0] != previous
-            and all(abs(g - w) <= TOLERANCE for g, w in zip(samples[0], want))
+        return samples[0] != previous and all(
+            abs(g - w) <= TOLERANCE for sample in samples for g, w in zip(sample, want)
         )
 
     seen = []

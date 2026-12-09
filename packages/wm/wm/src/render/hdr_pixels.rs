@@ -189,11 +189,22 @@ fn backdrop(
     let bytes = &frame[at..at + scratch.len() * 4];
 
     if let Some(words) = stilra_sys::pool::pixel_words(bytes) {
-        out.rows.xrgb2101010(words, scratch);
+        out.rows
+            .xrgb2101010_at(words, scratch, row.x as usize, row.y as usize);
     } else {
-        for (src, dst) in bytes.as_chunks::<4>().0.iter().zip(scratch.iter_mut()) {
-            out.rows
-                .xrgb2101010(&[u32::from_le_bytes(*src)], std::slice::from_mut(dst));
+        for (index, (src, dst)) in bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(scratch.iter_mut())
+            .enumerate()
+        {
+            out.rows.xrgb2101010_at(
+                &[u32::from_le_bytes(*src)],
+                std::slice::from_mut(dst),
+                row.x as usize + index,
+                row.y as usize,
+            );
         }
     }
 
