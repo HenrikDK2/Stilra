@@ -208,6 +208,23 @@ class LeadGuard(unittest.TestCase):
         git(self.repo, "commit", "-q", "-am", "update handoff")
         self.assertEqual(lead_guard(self.repo), "")
 
+    def test_live_gating_pid_allows_stop_until_it_exits(self):
+        (self.repo / "work.txt").write_text("merged\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "merge worker")
+        gating = self.repo / ".target/lead/gating"
+        gating.parent.mkdir(parents=True)
+        job = subprocess.Popen(["sleep", "30"])
+
+        try:
+            gating.write_text(f"{job.pid}\n")
+            self.assertEqual(lead_guard(self.repo), "")
+        finally:
+            job.kill()
+            job.wait()
+
+        self.assertIn("landed after", lead_guard(self.repo))
+
     def test_other_branches_and_workers_are_ignored(self):
         git(self.repo, "checkout", "-q", "-b", "worker")
         (self.repo / "work.txt").write_text("worker\n")

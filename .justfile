@@ -32,10 +32,10 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 workspace-tests:
     @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run workspace-tests -- scripts/dev/sandbox env {{workspace_test}}
 
-# Quiet flow-test for named crates: `just test-crates -p wm -p files`.
+# Quiet nextest for named crates (package, short name or directory), plus doctests: `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates.
 [positional-arguments]
 test-crates +args:
-    @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run test-crates -- scripts/dev/sandbox env RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked "$@"
+    @python3 scripts/dev/test-crates.py "$@"
 
 [private]
 workspace-test-artifacts:
@@ -59,11 +59,16 @@ lint-format:
 
 [private]
 lint-clippy:
-    @cargo clippy --quiet --locked --profile flow --workspace --all-targets -- -D warnings
+    @python3 scripts/checks/clippy-scoped.py
 
-# Check each workspace binary and library crate with its own default features.
+# Check each affected workspace binary and library crate with its own default features (all on main).
 check-packages:
-    @python3 scripts/checks/check-packages.py
+    @python3 scripts/checks/check-packages.py --scoped
+
+# One gate: lint + tests + journeys in parallel with one summary. `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
+[positional-arguments]
+gate *args:
+    @python3 scripts/dev/gate.py "$@"
 
 # Verify formatting, lints, tests and release compilation.
 check:

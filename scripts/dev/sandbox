@@ -53,12 +53,28 @@ def prefetch_registry(repo):
     if not shutil.which("cargo"):
         return
 
+    # A stamp newer than the lock file means every locked crate is already fetched.
+    stamp = repo / ".target/dev-env/cargo-fetch.stamp"
+    lock = repo / "Cargo.lock"
+
+    try:
+        if stamp.stat().st_mtime_ns > lock.stat().st_mtime_ns:
+            return
+    except OSError:
+        pass
+
     probe = subprocess.run(
         ["cargo", "fetch", "--locked", "--offline", "--quiet"], cwd=repo, capture_output=True
     )
 
     if probe.returncode != 0:
         subprocess.run(["cargo", "fetch", "--locked", "--quiet"], cwd=repo, check=True)
+
+    try:
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.touch()
+    except OSError:
+        pass
 
 
 def run():

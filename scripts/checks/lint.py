@@ -1,4 +1,4 @@
-"""Run repository preflight in one process, stopping at the first failed rule."""
+"""Run repository preflight in one process and report every failing rule together."""
 
 import argparse
 from importlib import import_module
@@ -10,62 +10,106 @@ from lint_cache import LintCache
 from lint_rust import changed_files, crate_directories, run_clippy, run_format
 from quality_sources import source_files, working_files
 
+MANIFESTS = {"Cargo.toml", "Cargo.lock"}
 
-def preflight(cache, mode):
+
+class Rules:
+    """Run each rule to completion; a failure is recorded, never raised past the rule."""
+
+    def __init__(self):
+        self.failed = []
+
+    def run(self, name, rule, *arguments):
+        """Return (ok, value). Truthy int results and SystemExit/CalledProcessError fail."""
+        try:
+            value = rule(*arguments)
+        except SystemExit as error:
+            self.fail(name, error.code if isinstance(error.code, str) else f"exit {error.code}")
+            return False, None
+        except subprocess.CalledProcessError as error:
+            self.fail(name, f"{' '.join(map(str, error.cmd[:3]))} exit {error.returncode}")
+            return False, None
+
+        if isinstance(value, int) and not isinstance(value, bool) and value:
+            self.fail(name, "")
+            return False, value
+
+        return True, value
+
+    def fail(self, name, message):
+        self.failed.append(name)
+
+        if message:
+            print(message, file=sys.stderr, flush=True)
+
+        print(f"lint: FAILED {name}", file=sys.stderr, flush=True)
+
+
+def run_shaders():
+    subprocess.run(["./scripts/checks/shaders"], check=True)
+
+
+def manifests_changed(changes):
+    return changes is None or any(path.name in MANIFESTS for path in changes)
+
+
+def preflight(cache, mode, rules):
     names = working_files()
     code = [name for name in names if Path(name).parts[0] in {"scripts", "packages", "libs"}]
     paths = list(source_files(code))
-
-    attribution = import_module("check-attribution")
-    perf_doc = import_module("check-perf-doc")
+    changes = changed_files()
+    metadata_needed = mode != "docs" or manifests_changed(changes)
     quality = import_module("check-quality")
+    directories = metadata = None
 
-    if import_module("check-journey").main() or import_module("check-context-budget").main():
-        return 1
+    if metadata_needed:
+        deps = import_module("check-deps")
+        ok, metadata = rules.run("cargo metadata", deps.metadata)
+        directories = crate_directories(metadata) if ok else None
 
-    if attribution.main(cache) or perf_doc.main(cache):
-        return 1
+    if mode == "lint" and directories is not None:
+        # Rustfmt rewrites first so later rules see the final text.
+        ok, formatted = rules.run("rustfmt", run_format, changes, directories)
 
-    import_module("check-lines").check(cache, code)
-    deps = import_module("check-deps")
-    metadata = deps.metadata()
-    deps.check(metadata, cache)
-    changes = changed_files() if mode == "lint" else None
+        if ok and formatted:
+            listed = ", ".join(map(str, sorted(formatted)))
+            print(f"rustfmt rewrote {len(formatted)} files: {listed}")
 
-    for path in sorted(set(paths).intersection(changes or ())):
-        if not path.is_symlink():
-            quality.inspect(path, True)
-            cache.digests.pop(path, None)
-
-    import_module("check-python").check(cache, paths)
-
-    if mode != "docs" and quality.check(cache, paths):
-        return 1
-
-    if mode == "lint":
-        directories = crate_directories(metadata)
-        formatted = run_format(changes, directories)
-
-        if formatted:
             for path in formatted:
                 cache.digests.pop(path, None)
 
-            # Rustfmt can add lines and change the layout around statements.
-            import_module("check-lines").check(cache, code)
+    rules.run("journey surface map", import_module("check-journey").main)
+    rules.run("context budget", import_module("check-context-budget").main)
+    rules.run("attribution", import_module("check-attribution").main, cache)
+    rules.run("perf doc", import_module("check-perf-doc").main, cache)
+    rules.run("line limit", import_module("check-lines").check, cache, code)
 
-            if quality.check(cache, paths):
-                return 1
-
-    import_module("check-docs").check(cache, names)
-    references = import_module("check-crates").check(cache, metadata)
-
-    if mode != "docs":
-        subprocess.run(["./scripts/checks/shaders"], check=True)
+    if metadata is not None:
+        rules.run("dependency policy", import_module("check-deps").check, metadata, cache)
 
     if mode == "lint":
-        run_clippy(changes, directories, references)
+        for path in sorted(set(paths).intersection(changes)):
+            if not path.is_symlink():
+                quality.inspect(path, True)
+                cache.digests.pop(path, None)
 
-    return 0
+    rules.run("python format list", import_module("check-python").check, cache, paths)
+
+    if mode != "docs":
+        rules.run("code quality", quality.check, cache, paths)
+
+    rules.run("docs", import_module("check-docs").check, cache, names)
+    references = None
+
+    if metadata is not None:
+        crates = import_module("check-crates")
+        _, references = rules.run("crate graph", crates.check, cache, metadata)
+
+    if mode != "docs":
+        rules.run("shaders", run_shaders)
+
+    if mode == "lint" and directories is not None and references is not None:
+        rules.run("clippy", run_clippy, changes, directories, references)
 
 
 def main():
@@ -73,13 +117,18 @@ def main():
     parser.add_argument("mode", choices=["lint", "preflight", "docs"])
     args = parser.parse_args()
     cache = LintCache()
+    rules = Rules()
 
     try:
-        return preflight(cache, args.mode)
-    except subprocess.CalledProcessError as error:
-        return error.returncode or 1
+        preflight(cache, args.mode, rules)
     finally:
         cache.flush()
+
+    if rules.failed:
+        print(f"lint: {len(rules.failed)} rules failed: {', '.join(rules.failed)}", file=sys.stderr)
+        return 1
+
+    return 0
 
 
 if __name__ == "__main__":

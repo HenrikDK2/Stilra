@@ -5,16 +5,24 @@ from itertools import islice
 from pathlib import Path
 import sys
 
+USAGE = "usage: read.py [--all] FILE [START [END]]"
 HINT = "Use just outline or just show, or run just read --all <file>."
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        usage="read.py [--all] FILE [START [END]]",
+        epilog="Argument order: FILE first, then line numbers (read.py src/lib.rs 10 80).",
+    )
     parser.add_argument("--all", action="store_true")
     parser.add_argument("file", type=Path)
     parser.add_argument("start", nargs="?", type=int)
     parser.add_argument("end", nargs="?", type=int)
     args = parser.parse_args()
+
+    if args.file.name.isdigit() and not args.file.exists():
+        sys.exit(f"{USAGE}; got a line number where FILE belongs: put FILE first.")
+
     start = args.start if args.start is not None else 1
 
     if start < 1 or (args.end is not None and args.end < start):

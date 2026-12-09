@@ -34,7 +34,7 @@ Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead tr
 - Degraded worker (ignores or misreads a directive, repeats a rejected defect, long-running context): archive it and hand off to a fresh session with a compact brief (goal, owner directives verbatim, current branch/SHA, open defects).
 
 ## Merge
-- Review the handoff commit body (the worker report), diff and evidence. Merge onto the lead branch, then run full `scripts/dev/dev just lint` (exit 0: line limits, attribution, docs), the touched crates' flow tests and touched journeys; fix integration breakage or return it. Hold failures and pending approvals.
+- Review the handoff commit body (the worker report), diff and evidence. Merge onto the lead branch, then `echo $$ > .target/lead/gating; scripts/dev/dev just gate --changed` (lint, touched tests and journeys; the live PID lets the turn end while it runs; push only after it passes); fix integration breakage or return it. Hold failures and pending approvals.
 - Require [independent acceptance](verification.md#independent-acceptance): the lead re-runs the gates at the merged SHA; worker claims are not proof.
 - Verify the deployed SHA before reporting shipped. Owner controls settings.
 

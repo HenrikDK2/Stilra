@@ -3,7 +3,9 @@
 
 Active only on the branch named in `.agents/lead-handoff.md` (`## Base`) and never
 for a briefed worker. Ending the turn is refused while the handoff has uncommitted
-edits, commits landed after the last handoff update, or the branch is unpushed.
+edits, commits landed after the last handoff update, or the branch is unpushed. A live PID in
+`.target/lead/gating` (`echo $$ > .target/lead/gating; just gate`) lets the turn end while
+gates run, so a merge is pushed only after they pass; its exit wakes the lead.
 """
 
 import json
@@ -29,6 +31,17 @@ def lead_branch(text):
     return found.group(1) if found else None
 
 
+def gating(root):
+    """True while the PID in `.target/lead/gating` lives: gates run, push only after they pass."""
+    try:
+        pid = int((root / ".target/lead/gating").read_text().split()[0])
+        Path(f"/proc/{pid}").stat()
+    except (OSError, ValueError, IndexError):
+        return False
+
+    return True
+
+
 def refusal():
     """Return why the lead may not stop yet, or None."""
     root = Path(git("rev-parse", "--show-toplevel") or ".")
@@ -38,6 +51,9 @@ def refusal():
         return None
 
     if git("branch", "--show-current") != lead_branch(handoff.read_text(encoding="utf-8")):
+        return None
+
+    if gating(root):
         return None
 
     if git("status", "--porcelain", "--", HANDOFF):

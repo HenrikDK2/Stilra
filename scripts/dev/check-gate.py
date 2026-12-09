@@ -13,12 +13,18 @@ import sys
 from time import monotonic
 
 from check_gate_cache import PassedSuites, test_artifacts
+from gate_cache import lint_passed
+from run_timing import record
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 from bench_slot import format_cpu_list, physical_cores
 
 # One "name seconds" entry per finished stage, printed in the closing summary line.
 STAGE_SUMMARIES = []
+
+
+def record_timing(name, seconds, code):
+    record(os.environ.get("CARGO_TARGET_DIR") or ".target", name, seconds, code)
 
 
 def allowed_cores():
@@ -77,6 +83,7 @@ def finish_stage(name, start, process):
     elapsed = monotonic() - start
     failure = f" exit {process.returncode}" if process.returncode else ""
     STAGE_SUMMARIES.append(f"{name} {elapsed:.1f} s{failure}")
+    record_timing(f"check-{name.replace(' ', '-')}", elapsed, process.returncode)
 
     return subprocess.CompletedProcess(process.args, process.returncode, stdout)
 
@@ -132,9 +139,10 @@ def run_gate(target, cores, cache):
 
     with ThreadPoolExecutor(max_workers=3 if count else 1) as pool:
         release = pool.submit(finish_stage, "release", *start_stage(build_cpus, ("build",)))
-        preflight = pool.submit(
-            stage, "preflight", build_cpus, "check-preflight", dependencies=True
-        )
+        # `just gate` already ran lint-preflight on this exact clean tree: do not repeat it.
+        done = cache.enabled and lint_passed(target / "gate-cache")
+        recipes = ("lint-format", "check-packages") if done else ("check-preflight",)
+        preflight = pool.submit(stage, "preflight", build_cpus, *recipes, dependencies=not done)
         lint = pool.submit(stage, "Clippy", build_cpus, "lint-clippy")
         builds = (release, preflight, lint)
 

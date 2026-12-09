@@ -346,4 +346,11 @@ libs/support/profile/stilra_profile/ab.py
 libs/support/profile/stilra_profile/commit_report.py
 libs/support/profile/stilra_profile/flows.py
 libs/support/profile/stilra_profile/report_lines.py
+scripts/checks/clippy-scoped.py
+scripts/checks/scope.py
+scripts/dev/gate.py
+scripts/dev/gate_cache.py
+scripts/dev/gate_journeys.py
+scripts/dev/run_timing.py
+scripts/dev/test-crates.py
 scripts/journey/wallpaper_default.py

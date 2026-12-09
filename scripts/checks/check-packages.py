@@ -40,6 +40,16 @@ def check_package(name, jobs):
 def main():
     start = monotonic()
     packages = package_names()
+
+    if "--scoped" in sys.argv[1:]:
+        from scope import affected_set
+
+        affected = affected_set()
+
+        if affected is not None:
+            packages = [name for name in packages if name in affected]
+            print(f"Package checks scoped to {len(packages)} affected crates")
+
     jobs = len(os.sched_getaffinity(0))
     failures = 0
 
