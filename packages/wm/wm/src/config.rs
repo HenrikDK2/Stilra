@@ -165,7 +165,7 @@ impl State {
             false,
         );
         self.apply_output_states(&config.named_outputs);
-        self.set_named_hdr(&config.named_outputs, &color);
+        self.set_named_hdr(&config.named_outputs, config.hdr, &color);
         crate::render::output_color::reload(self, color);
         let inactive_changed = self.theme.outline_inactive != config.theme.outline_inactive;
 

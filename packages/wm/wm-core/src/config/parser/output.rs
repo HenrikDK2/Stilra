@@ -28,6 +28,7 @@ const OUTPUT_SETTINGS: &[&str] = &[
     "icc",
     "sdr-gamut",
     "hdr-metadata",
+    "hdr",
 ];
 
 pub(super) fn is_unset(key: &str, value: &str) -> bool {
@@ -125,11 +126,8 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         return;
     }
 
-    if key.text == "hdr-metadata" {
-        match HdrMetadata::parse(value.text) {
-            Some(mode) => config.color.metadata = mode,
-            None => errors.push(value.error("Invalid HDR metadata.", "average, content or none")),
-        }
+    if matches!(key.text, "hdr" | "hdr-metadata") {
+        hdr_setting(key, value, config, errors);
 
         return;
     }
@@ -187,6 +185,27 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         }
         _ => errors.push(value.error("Invalid luminance.", "nits")),
     }
+}
+
+/// `hdr` and `hdr-metadata` of the `output` block.
+fn hdr_setting(key: Word, value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {
+    if key.text == "hdr" {
+        match hdr_mode(value) {
+            Ok(mode) => config.hdr = Some(mode),
+            Err(problem) => errors.push(problem),
+        }
+    } else {
+        match HdrMetadata::parse(value.text) {
+            Some(mode) => config.color.metadata = mode,
+            None => errors.push(value.error("Invalid HDR metadata.", "average, content or none")),
+        }
+    }
+}
+
+/// `on`, `auto` or `off`; `yes` and `no` stay valid.
+pub(super) fn hdr_mode(value: Word) -> Result<crate::config::HdrMode, Diagnostic> {
+    crate::config::HdrMode::parse(value.text)
+        .ok_or_else(|| value.error("Invalid HDR setting.", crate::config::HdrMode::WORDS))
 }
 
 fn acceleration(value: Word, config: &mut Config, errors: &mut Vec<Diagnostic>) {

@@ -110,7 +110,7 @@ fn request_precedence_is_output_then_flag_then_auto() {
     opts.hdr_flag = Some(false);
     assert_eq!(opts.hdr_request("DP-1"), Request::Off);
 
-    named.hdr = Some(true);
+    named.hdr = Some(wm_core::config::HdrMode::On);
     opts.named = vec![named.clone()];
     assert_eq!(
         opts.hdr_request("DP-1"),
@@ -123,7 +123,7 @@ fn request_precedence_is_output_then_flag_then_auto() {
         "other outputs follow the flag"
     );
 
-    named.hdr = Some(false);
+    named.hdr = Some(wm_core::config::HdrMode::Off);
     opts.named = vec![named];
     opts.hdr_flag = Some(true);
     assert_eq!(

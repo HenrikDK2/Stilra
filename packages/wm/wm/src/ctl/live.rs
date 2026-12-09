@@ -12,6 +12,8 @@ use crate::{
     state::State,
 };
 
+use wm_core::config::HdrMode;
+
 use crate::backend::kms::plan::MetadataMode;
 use std::path::{Path, PathBuf};
 
@@ -78,14 +80,14 @@ impl Live<'_, '_> {
     }
 
     /// Key of the runtime override: KMS drives output 1 whatever the connector is called.
-    fn key(&self, name: &str) -> String {
+    pub(super) fn key(&self, name: &str) -> String {
         match (&self.kms, self.state.outputs.first()) {
             (Some(_), Some(first)) => first.name.clone(),
             _ => name.to_owned(),
         }
     }
 
-    fn refuse_blind(&self) -> Result<(), String> {
+    pub(super) fn refuse_blind(&self) -> Result<(), String> {
         if self.options.backend == "kms" && self.kms.is_none() {
             return Err("KMS display control unavailable; nothing changed".into());
         }
@@ -156,19 +158,30 @@ impl Target for Live<'_, '_> {
             .outputs
             .iter()
             .enumerate()
-            .map(|(index, output)| OutputStatus {
-                name: if index == 0 {
+            .map(|(index, output)| {
+                let name = if index == 0 {
                     self.connector(&output.name)
                 } else {
                     output.name.clone()
-                },
-                hdr: if self.kms.is_some() {
+                };
+
+                let hdr = if self.kms.is_some() {
                     kms
                 } else if shared {
                     self.state.output_color.is_some()
                 } else {
                     output.hdr
-                },
+                };
+
+                let (mode, reason) = self.mode_status(&name, hdr, incapable.is_some());
+
+                (name, hdr, mode, reason, output)
+            })
+            .map(|(name, hdr, mode, reason, output)| OutputStatus {
+                name,
+                hdr,
+                mode,
+                reason,
                 incapable: incapable.clone(),
                 white,
                 white_source: source,
@@ -248,31 +261,8 @@ impl Target for Live<'_, '_> {
         text
     }
 
-    fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String> {
-        self.refuse_blind()?;
-        let key = self.key(name);
-        let white = self.state.color_control.white();
-
-        if let Some(mut parts) = self.kms.take() {
-            let result = hdr_switch::switch(&mut parts, self.options, self.state, on);
-            self.kms = Some(parts);
-            result?;
-
-            if let Some(nits) = white {
-                self.state.set_reference_white(nits);
-            }
-        } else {
-            let settings = self.settings().ok_or("color settings not ready")?;
-            self.state.hdr_override.retain(|(held, _)| *held != key);
-            self.state.hdr_override.push((key, on));
-            self.state.reapply_hdr(&settings);
-            return Ok(());
-        }
-
-        self.state.hdr_override.retain(|(held, _)| *held != key);
-        self.state.hdr_override.push((key, on));
-
-        Ok(())
+    fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {
+        self.apply_mode(name, mode)
     }
 
     fn set_white(&mut self, nits: u16) -> Result<String, String> {

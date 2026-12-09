@@ -1,6 +1,6 @@
 //! The line protocol: one request line, one reply, then the peer closes.
 //!
-//! Request: `hdr on|off|toggle|status [OUTPUT] [--persist]`, `hdr gamut native|srgb`,
+//! Request: `hdr on|auto|off|toggle|status [OUTPUT] [--persist]`, `hdr gamut native|srgb`,
 //! or `hdr white NITS [OUTPUT] [--persist]`.
 //! Reply: `ok <text>` or `err <text>`; the text may span lines.
 
@@ -10,6 +10,8 @@ use std::ops::RangeInclusive;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     On,
+    /// HDR signalling only while HDR content is visible.
+    Auto,
     Off,
     Toggle,
     Status,
@@ -30,15 +32,16 @@ const WHITE_NITS: RangeInclusive<u16> = 80..=1000;
 pub(crate) struct HdrCommand {
     pub action: Action,
     pub output: Option<String>,
-    /// Also write `hdr = yes|no` (or `reference-white = NITS`) into the user config.
+    /// Also write `hdr = on|auto|off` (or `reference-white = NITS`) into the user config.
     pub persist: bool,
     /// `status --verbose`: EDID, gamut, metadata and signalling details.
     pub verbose: bool,
 }
 
-pub(crate) const USAGE: &str = "usage: hdr on|off|toggle|status [OUTPUT] [--verbose] [--persist] \
-    | hdr report [OUTPUT] | hdr white NITS [OUTPUT] [--persist] \
-    | hdr gamut native|srgb [OUTPUT] [--persist] | hdr metadata content|none|capped [OUTPUT]";
+pub(crate) const USAGE: &str = "usage: hdr on|auto|off|toggle|status [OUTPUT] [--verbose] \
+    [--persist] | hdr report [OUTPUT] | hdr white NITS [OUTPUT] [--persist] \
+    | hdr gamut native|srgb [OUTPUT] [--persist] \
+    | hdr metadata content|none|capped [OUTPUT]";
 
 pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     let mut words = line.split_whitespace();
@@ -49,6 +52,7 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
 
     let action = match words.next() {
         Some("on") => Action::On,
+        Some("auto") => Action::Auto,
         Some("off") => Action::Off,
         Some("toggle") => Action::Toggle,
         Some("status") => Action::Status,
@@ -97,7 +101,7 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
             Action::Status | Action::Report | Action::Metadata(_)
         )
     {
-        return Err("--persist needs on, off, toggle, white or gamut".into());
+        return Err("--persist needs on, auto, off, toggle, white or gamut".into());
     }
 
     Ok(HdrCommand {
@@ -111,6 +115,24 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn modes_take_an_output_and_persist() {
+        for (word, action) in [
+            ("on", Action::On),
+            ("auto", Action::Auto),
+            ("off", Action::Off),
+        ] {
+            let command = parse(&format!("hdr {word} DP-1 --persist")).unwrap();
+
+            assert_eq!(command.action, action);
+            assert_eq!(command.output.as_deref(), Some("DP-1"));
+            assert!(command.persist);
+        }
+
+        assert!(parse("hdr automatic").is_err());
+        assert!(parse("hdr auto A B").is_err());
+    }
 
     #[test]
     fn metadata_takes_a_variant_and_an_output() {

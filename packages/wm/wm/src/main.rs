@@ -161,6 +161,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
     let mut reload = config::Reload::for_watch(watch, &poll)?;
     let control = ctl::Endpoint::open(&runtime, name, restricted, &poll);
+    let mut hdr = backend::kms::hdr_auto::Wake::new(&poll)?;
 
     session::boot_portal(&mut s, &poll, &mut handle, config_path.as_deref())?;
 
@@ -216,6 +217,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
                     ctl::Live::new(&mut s, &mut kms_options, kms, config_path.as_deref());
                 ctl::run(&mut target, line)
             })?,
+            backend::kms::hdr_auto::TOKEN => hdr.fired()?,
             profile::BISECT_TIMER => profile.as_mut().unwrap().expire_bisect(&mut s)?,
             handlers::linux_dmabuf::fence::TOKEN => s.ready_dma(),
             handlers::commit_timing::TOKEN => s.timing_wake()?,
@@ -302,26 +304,23 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             x.update(&mut s, &poll, token)?;
         }
 
+        hdr.step(
+            (&devices, &mut kms, &poll, &watchdog),
+            (&mut kms_options, &mut s),
+        );
         s.schedule_commits()?;
         s.before_draw(&handle);
 
         profile::Control::stall_next_frame(profile.as_mut(), &mut s);
         session::latency::phase(session::latency::DRAW, token);
 
-        if let Some(k) = &mut kms {
-            k.draw(&mut s)?
-        } else if let Some(n) = &mut nested {
-            n.draw(&mut s)?;
-        } else if devices.is_none() {
-            headless.draw(&mut s, &poll, measure_compose)?;
-        }
+        let drawn = (&mut kms, &mut nested, &mut headless);
+        backend::draw(drawn, (&mut s, &poll), (devices.is_some(), measure_compose))?;
 
         profile::Control::flush_captures(profile.as_ref(), &mut s);
         s.schedule_diagnostics();
 
-        if kms.as_ref().is_some_and(|active| active.presented()) {
-            startup.take();
-        }
+        startup.take_if(|_| kms.as_ref().is_some_and(|active| active.presented()));
 
         s.flush_capture();
         headless.finish_dump(&mut s)?;

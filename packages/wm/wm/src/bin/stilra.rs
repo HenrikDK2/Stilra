@@ -1,7 +1,7 @@
 //! `stilra`: control a running compositor.
 //!
 //! ```text
-//! stilra hdr on|off|toggle [OUTPUT] [--persist]
+//! stilra hdr on|auto|off|toggle [OUTPUT] [--persist]
 //! stilra hdr status [OUTPUT] [--verbose]
 //! stilra hdr report [OUTPUT]           complete HDR diagnostics text (EDID, KMS, signalling)
 //! stilra hdr white NITS [OUTPUT] [--persist]    runtime SDR reference white (80-1000)
@@ -28,7 +28,7 @@ mod compare;
 mod shortcuts;
 
 const USAGE: &str = concat!(
-    "usage: stilra hdr on|off|toggle [OUTPUT] [--persist]\n",
+    "usage: stilra hdr on|auto|off|toggle [OUTPUT] [--persist]\n",
     "       stilra hdr status [OUTPUT] [--verbose]\n",
     "       stilra hdr report [OUTPUT]\n",
     "       stilra hdr white NITS [OUTPUT] [--persist]\n",

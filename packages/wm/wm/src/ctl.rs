@@ -6,6 +6,7 @@ mod diagnostics;
 mod hdr;
 mod live;
 mod live_facts;
+mod live_hdr;
 pub(crate) mod persist;
 pub(crate) mod report;
 

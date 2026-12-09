@@ -238,7 +238,7 @@ fn reload_replans_hdr_peak_min_and_metadata() {
     assert_eq!(options.hdr_request("DP-1"), Request::Auto);
 
     config.named_outputs.push(wm_core::config::NamedOutput {
-        hdr: Some(false),
+        hdr: Some(wm_core::config::HdrMode::Off),
         ..wm_core::config::NamedOutput::new("DP-1")
     });
     config.peak_nits = Some(600.);

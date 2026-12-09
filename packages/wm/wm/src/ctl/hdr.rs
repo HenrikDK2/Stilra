@@ -3,6 +3,7 @@
 use super::command::{Action, HdrCommand};
 use crate::backend::kms::plan::MetadataMode;
 use std::{fmt::Write, path::PathBuf};
+use wm_core::config::HdrMode;
 
 #[derive(Clone)]
 pub(crate) struct OutputStatus {
@@ -15,6 +16,10 @@ pub(crate) struct OutputStatus {
     pub peak: Option<f32>,
     /// A runtime switch is in force over config and EDID.
     pub overridden: bool,
+    /// `hdr` mode in force; `None` follows the display's EDID.
+    pub mode: Option<HdrMode>,
+    /// Under `auto`: why the output signals what it does.
+    pub reason: Option<String>,
     /// SDR gamut in force on an HDR output: `native` or `srgb (reason)`.
     pub gamut: Option<String>,
     /// Raw EDID desired maximum frame-average luminance behind an `edid` white.
@@ -28,8 +33,8 @@ pub(crate) trait Target {
     fn outputs(&mut self) -> Vec<OutputStatus>;
     /// The complete diagnostics text of the active output.
     fn report(&mut self) -> String;
-    /// Runtime override only; nothing is written to disk.
-    fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String>;
+    /// Runtime mode only; nothing is written to disk.
+    fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String>;
     fn clear_override(&mut self, name: &str);
     /// Runtime SDR reference white; nothing is written to disk.
     /// Returns a note on the MaxFALL metadata.
@@ -96,6 +101,20 @@ fn line(status: &OutputStatus) -> String {
 
     if status.overridden {
         text.push_str(" override=runtime");
+    }
+
+    match (status.mode, &status.reason) {
+        (Some(HdrMode::Auto), Some(reason)) => {
+            let _ = write!(
+                text,
+                " hdr-mode=auto: {} ({reason})",
+                if status.hdr { "hdr" } else { "sdr" }
+            );
+        }
+        (Some(mode), _) => {
+            let _ = write!(text, " hdr-mode={}", mode.name());
+        }
+        (None, _) => text.push_str(" hdr-mode=default (display capabilities)"),
     }
 
     text
@@ -205,47 +224,60 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
         return Ok(text);
     }
 
-    let wants: Vec<(String, bool, bool)> = chosen
+    switch(target, command, &chosen, &names)
+}
+
+/// `on|auto|off|toggle`: validates every output, then sets the modes.
+fn switch(
+    target: &mut impl Target,
+    command: &HdrCommand,
+    chosen: &[&OutputStatus],
+    names: &[String],
+) -> Result<String, String> {
+    let wants: Vec<(String, HdrMode)> = chosen
         .iter()
         .map(|status| {
-            let on = match command.action {
-                Action::On => true,
-                Action::Off => false,
-                _ => !status.hdr,
+            let mode = match command.action {
+                Action::On => HdrMode::On,
+                Action::Auto => HdrMode::Auto,
+                Action::Off => HdrMode::Off,
+                _ if status.hdr => HdrMode::Off,
+                _ => HdrMode::On,
             };
 
-            (status.name.clone(), on, on != status.hdr)
+            (status.name.clone(), mode)
         })
         .collect();
 
-    for status in &chosen {
+    for status in chosen {
         let on = wants
             .iter()
-            .any(|(name, on, _)| *name == status.name && *on);
+            .any(|(name, mode)| *name == status.name && *mode == HdrMode::On);
 
         if let Some(reason) = status.incapable.as_ref().filter(|_| on) {
             return Err(format!("{} is not HDR-capable: {reason}", status.name));
         }
     }
 
-    for (name, on, change) in &wants {
-        if *change {
-            target.set_hdr(name, *on)?;
-        }
+    for (name, mode) in &wants {
+        target.set_mode(name, *mode)?;
     }
 
     if command.persist {
-        persist(target, &names, |text, name| {
-            let on = wants.iter().any(|(held, on, _)| held == name && *on);
-            super::persist::set_hdr(text, name, on)
+        persist(target, names, |text, name| {
+            let mode = wants
+                .iter()
+                .find(|(held, _)| held == name)
+                .map_or(HdrMode::Off, |(_, mode)| *mode);
+            super::persist::set_hdr(text, name, mode)
         })?;
 
-        for name in &names {
+        for name in names {
             target.clear_override(name);
         }
     }
 
-    Ok(report(target, &names, command.verbose))
+    Ok(report(target, names, command.verbose))
 }
 
 fn persist(

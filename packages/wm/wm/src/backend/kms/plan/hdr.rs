@@ -1,5 +1,7 @@
+mod auto;
 mod select;
 
+pub use auto::{Auto, Engaged};
 pub use select::{HdrPlan, MetadataMode};
 
 use stilra_display::{Capabilities, Overrides};
@@ -23,6 +25,16 @@ pub enum Request {
     Auto,
     /// `hdr = yes` or `--hdr on`: a refusal is a warning.
     On,
+    /// `hdr = auto`: HDR as `Auto` selects it while `engaged` (HDR content is
+    /// visible), SDR otherwise; a refusal is no warning.
+    Content { engaged: bool },
+}
+
+impl Request {
+    /// Whether the request asks for HDR signalling.
+    fn wants_hdr(self) -> bool {
+        !matches!(self, Self::Off | Self::Content { engaged: false })
+    }
 }
 
 impl From<bool> for Request {
@@ -57,7 +69,8 @@ impl ConnectorPlan {
         brightness: u8,
     ) -> Self {
         let force = request == Request::On;
-        let (hdr, fallback, warnings) = match (request != Request::Off)
+        let (hdr, fallback, warnings) = match request
+            .wants_hdr()
             .then(|| HdrPlan::select(caps, props, formats, overrides, brightness, force))
         {
             Some(Ok((plan, warnings))) => (Some(plan), None, warnings),
@@ -233,6 +246,9 @@ impl ConnectorPlan {
                 format!("HDR requested but SDR fallback: {reason}")
             }
             (None, Some(reason), _) => format!("HDR not used (auto): {reason}"),
+            (None, None, Request::Content { .. }) => {
+                format!("HDR off (auto, no HDR content): {}", self.values(false))
+            }
             (None, None, _) => format!("HDR off: {}", self.values(false)),
         }
     }

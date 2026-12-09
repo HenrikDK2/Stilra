@@ -49,6 +49,8 @@ in {
           min = optional (types.either types.number types.str) "HDR minimum luminance in nits; unset uses the EDID, else 0.005.";
           sdr-gamut = optional (enum [ "native" "srgb" ])
             "Gamut of SDR content on an HDR output: colorimetric sRGB (default) or the panel's EDID primaries.";
+          hdr = optional (types.either types.bool (enum [ "on" "auto" "off" ]))
+            "Default HDR signalling of outputs without their own hdr: on (yes), off (no) or auto (HDR only while a visible surface has HDR content); unset enables HDR when the display reports it.";
           hdr-metadata = optional (enum [ "average" "content" "none" ])
             "HDR InfoFrame: average (default) sends EDID primaries and the EDID frame average as every level, content sends peak and SDR white, none sends 0.";
           vividness = optional (types.either (types.ints.between 0 100) (types.strMatching "[0-9]+%"))
@@ -75,7 +77,8 @@ in {
             scale = optional (types.either types.number types.str) "Output scale.";
             position = optional (types.either types.str (types.listOf types.int)) "Logical X,Y position.";
             mode = text "Mode in WxH[@Hz] format.";
-            hdr = optional types.bool "Force HDR on or off for this output; unset enables HDR automatically when the display reports it.";
+            hdr = optional (types.either types.bool (enum [ "on" "auto" "off" ]))
+              "HDR signalling of this output: on (yes), off (no) or auto (HDR only while a visible surface has HDR content); unset takes the output block's hdr, else enables HDR when the display reports it.";
             vrr = optional (enum [ "off" "on" "auto" ]) "Variable refresh rate policy.";
             transform = optional (enum [
               "normal" "90" "180" "270" "flipped" "flipped-90" "flipped-180" "flipped-270"

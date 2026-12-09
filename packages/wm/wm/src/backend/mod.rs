@@ -28,6 +28,27 @@ pub(crate) fn initial_frame(
     Ok(())
 }
 
+/// Draws the next frame on the backend that runs.
+pub(crate) fn draw(
+    (kms, nested, headless): (
+        &mut Option<kms::Session<'_>>,
+        &mut Option<nested::Host>,
+        &mut headless::Events,
+    ),
+    (state, poll): (&mut State, &Poll),
+    (kms_device, measure): (bool, bool),
+) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(kms) = kms {
+        kms.draw(state)?
+    } else if let Some(nested) = nested {
+        nested.draw(state)?;
+    } else if !kms_device {
+        headless.draw(state, poll, measure)?;
+    }
+
+    Ok(())
+}
+
 pub(crate) fn wait(
     headless: &headless::Events,
     devices: Option<&RefCell<kms::devices::Devices>>,

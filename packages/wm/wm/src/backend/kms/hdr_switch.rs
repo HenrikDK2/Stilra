@@ -3,8 +3,13 @@
 use super::{
     Session,
     devices::Devices,
-    plan::{Options, Plan},
+    plan::{
+        Options, Plan,
+        hdr::{Engaged, Request},
+    },
 };
+
+use wm_core::config::HdrMode;
 
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
@@ -44,7 +49,7 @@ fn candidate(
     devices: &RefCell<Devices>,
     active: &Session<'_>,
     options: &mut Options,
-    on: Option<bool>,
+    request: Option<Request>,
 ) -> Result<Plan, String> {
     let fd = active
         .plan
@@ -52,9 +57,13 @@ fn candidate(
         .as_fd()
         .try_clone_to_owned()
         .map_err(|error| error.to_string())?;
-    let previous = on.map_or(options.runtime_hdr, |on| options.runtime_hdr.replace(on));
-    let plan = devices.borrow().resume(options, fd);
-    options.runtime_hdr = previous;
+    let plan = match request {
+        Some(request) => {
+            options.with_request(request, |options| devices.borrow().resume(options, fd))
+        }
+        None => devices.borrow().resume(options, fd),
+    };
+
     let mut plan = plan.map_err(|error| error.to_string())?;
     plan.inherit_restore(&active.plan);
 
@@ -80,7 +89,10 @@ pub(crate) fn probe(
     options: &mut Options,
 ) -> Result<(), String> {
     let active = session.ok_or("display not active")?;
-    check(&candidate(devices, active, options, Some(true))?, true)
+    check(
+        &candidate(devices, active, options, Some(Request::On))?,
+        true,
+    )
 }
 
 impl Session<'_> {
@@ -136,27 +148,76 @@ fn start(
     Ok(())
 }
 
-/// Switch the active output to HDR (`on`) or SDR. Any refusal happens before
-/// the modeset and leaves the display untouched.
-pub(crate) fn switch(
+/// Runs the active output as `request` says, then `set` records it in the options.
+/// The modeset happens only when the signalling changes; any refusal happens
+/// before it and leaves the display and the options untouched.
+fn apply(
+    parts: &mut Parts<'_, '_>,
+    options: &mut Options,
+    state: &mut State,
+    request: Request,
+    set: impl Fn(&mut Options),
+) -> Result<(), String> {
+    let active = parts.session.as_ref().ok_or("display not active")?;
+    let plan = candidate(parts.devices, active, options, Some(request))?;
+
+    if request == Request::On {
+        check(&plan, true)?;
+    }
+
+    same_size(&plan, state)?;
+
+    if plan.color.same_signalling(&active.plan.color) {
+        set(options);
+        return Ok(());
+    }
+
+    let rollback = Request::from(active.plan.color.hdr.is_some());
+    let rollback = candidate(parts.devices, active, options, Some(rollback))?;
+    let held = (options.runtime_hdr, options.hdr_engaged);
+    set(options);
+
+    swap(parts, options, state, plan, rollback)
+        .inspect_err(|_| (options.runtime_hdr, options.hdr_engaged) = held)
+}
+
+/// `stilra hdr on|auto|off`: the runtime mode of the active output. `content` is
+/// whether HDR content is visible now; `auto` starts from it.
+pub(crate) fn set_mode(
+    parts: &mut Parts<'_, '_>,
+    options: &mut Options,
+    state: &mut State,
+    mode: HdrMode,
+    content: bool,
+) -> Result<(), String> {
+    let engaged = mode == HdrMode::Auto && content;
+
+    let request = match mode {
+        HdrMode::On => Request::On,
+        HdrMode::Off => Request::Off,
+        HdrMode::Auto => Request::Content { engaged },
+    };
+
+    apply(parts, options, state, request, |options| {
+        options.runtime_hdr = Some(mode);
+        options.hdr_engaged = Engaged(engaged);
+    })
+}
+
+/// `hdr = auto`: the active output enters (`on`) or leaves HDR signalling for content.
+pub(crate) fn engage(
     parts: &mut Parts<'_, '_>,
     options: &mut Options,
     state: &mut State,
     on: bool,
 ) -> Result<(), String> {
-    let active = parts.session.as_ref().ok_or("display not active")?;
-
-    if active.plan.color.hdr.is_some() == on {
-        return Ok(());
-    }
-
-    let plan = candidate(parts.devices, active, options, Some(on))?;
-    check(&plan, on)?;
-    same_size(&plan, state)?;
-    let rollback = candidate(parts.devices, active, options, Some(!on))?;
-    options.runtime_hdr = Some(on);
-
-    swap(parts, options, state, plan, rollback).inspect_err(|_| options.runtime_hdr = Some(!on))
+    apply(
+        parts,
+        options,
+        state,
+        Request::Content { engaged: on },
+        |options| options.hdr_engaged = Engaged(on),
+    )
 }
 
 /// Config reload: re-plans the active connector with the reloaded `hdr`, peak, min
@@ -178,7 +239,7 @@ pub(crate) fn reload(
         parts.devices,
         active,
         options,
-        Some(active.plan.color.hdr.is_some()),
+        Some(Request::from(active.plan.color.hdr.is_some())),
     );
     options.reload_hdr(config);
     let planned = rollback.and_then(|rollback| {

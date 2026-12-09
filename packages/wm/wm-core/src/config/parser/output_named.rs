@@ -54,9 +54,7 @@ pub(super) fn named_setting(
                 )
             })
             .map(|transform| output.transform = transform),
-        "hdr" => value
-            .flag("an HDR setting", "yes", "no")
-            .map(|hdr| output.hdr = Some(hdr)),
+        "hdr" => super::output::hdr_mode(value).map(|hdr| output.hdr = Some(hdr)),
         "scale" => match scale_120(value.text) {
             Some(scale) => {
                 output.scale_120 = Some(scale);

@@ -17,7 +17,7 @@
 
 ## KMS
 - `--backend kms` leases logind DRM/input devices and presents on one connected output. Pause releases device use; resume accepts replacements. First completed flip disarms startup timeout; fatal display failure ends session.
-- `--dry-run` and `--kms-snapshot DIR` inspect plans without live presentation. HDR scanout remains hardware-unverified. Per KMS connector: `output NAME { hdr = yes|no }`, else `--hdr on|off`, else automatic (HDR when the EDID reports PQ type 1 and the connector offers `HDR_OUTPUT_METADATA`, `Colorspace` BT2020_RGB, `max bpc` 10 and XR30). Startup logs `HDR on: <committed properties>` or the fallback reason (warn if explicit, info if automatic). Retry rejected HDR modes in SDR and restore connector properties on VT release/exit.
+- `--dry-run` and `--kms-snapshot DIR` inspect plans without live presentation. HDR scanout remains hardware-unverified. Per KMS connector: `output NAME { hdr = on|auto|off }` (`yes`, `no` alias `on`, `off`), else `output { hdr }`, else `--hdr on|off`, else automatic (HDR when the EDID reports PQ type 1 and the connector offers `HDR_OUTPUT_METADATA`, `Colorspace` BT2020_RGB, `max bpc` 10 and XR30). Startup logs `HDR on: <committed properties>` or the fallback reason (warn if explicit, info if automatic). Retry rejected HDR modes in SDR and restore connector properties on VT release/exit.
 
 ## Nested
 - `--backend nested` opens resizable host windows; use host configure and scale, relayout and update output state on size changes. `--size` sets initial size, minimum 320×200. Stop affected captures when geometry changes.

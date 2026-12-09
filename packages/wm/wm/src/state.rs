@@ -167,9 +167,13 @@ pub struct State {
     pub(crate) configured_scale: Option<u32>,
     pub(crate) per_output_hdr: Option<bool>,
     /// `output NAME { hdr }` of the loaded config, kept for runtime re-evaluation.
-    pub(crate) named_hdr: Vec<(String, bool)>,
-    /// `stilra hdr` runtime switches; they win over config until persisted or restart.
-    pub(crate) hdr_override: Vec<(String, bool)>,
+    pub(crate) named_hdr: Vec<(String, wm_core::config::HdrMode)>,
+    /// `output { hdr }` of the loaded config: the mode of outputs without their own.
+    pub(crate) global_hdr: Option<wm_core::config::HdrMode>,
+    /// `stilra hdr` runtime modes; they win over config until persisted or restart.
+    pub(crate) hdr_override: Vec<(String, wm_core::config::HdrMode)>,
+    /// `hdr = auto` state of each output that has run it.
+    pub(crate) hdr_auto: Vec<(String, crate::backend::kms::plan::hdr::Auto)>,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
     pub keymap: File,

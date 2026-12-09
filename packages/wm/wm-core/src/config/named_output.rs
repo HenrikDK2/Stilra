@@ -51,8 +51,9 @@ pub struct NamedOutput {
     /// Top-left corner in the global logical space.
     pub position: Option<(i32, i32)>,
     pub mode: Option<Mode>,
-    /// `hdr = yes|no`; `None` follows the output's capabilities.
-    pub hdr: Option<bool>,
+    /// `hdr = on|auto|off`; `None` takes `output { hdr }`, else follows the
+    /// output's capabilities.
+    pub hdr: Option<super::HdrMode>,
     pub vrr: Option<Vrr>,
     pub transform: stilra_scale::Transform,
 }

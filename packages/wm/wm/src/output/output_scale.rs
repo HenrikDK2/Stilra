@@ -117,32 +117,64 @@ impl State {
     pub(crate) fn set_named_hdr(
         &mut self,
         named: &[NamedOutput],
+        global: Option<wm_core::config::HdrMode>,
         settings: &crate::render::output_color::Settings,
     ) {
         self.named_hdr = named
             .iter()
             .filter_map(|output| Some((output.name.clone(), output.hdr?)))
             .collect();
+        self.global_hdr = global;
         self.reapply_hdr(settings);
     }
 
-    /// Re-evaluates every output's HDR switch: runtime override, then config, then default.
+    /// The `hdr` mode of output `name`: runtime choice, config, `output { hdr }`.
+    pub(crate) fn hdr_mode(&self, name: &str) -> Option<wm_core::config::HdrMode> {
+        let lookup = |list: &[(String, wm_core::config::HdrMode)]| {
+            list.iter()
+                .find(|(held, _)| held == name)
+                .map(|(_, mode)| *mode)
+        };
+
+        lookup(&self.hdr_override)
+            .or_else(|| lookup(&self.named_hdr))
+            .or(self.global_hdr)
+    }
+
+    /// Re-evaluates every output's HDR switch: runtime mode, then config, then default.
     pub(crate) fn reapply_hdr(&mut self, settings: &crate::render::output_color::Settings) {
+        use wm_core::config::HdrMode;
+
         let Some(default) = self.per_output_hdr else {
             return;
         };
 
         let mut changed = false;
-        let lookup = |list: &[(String, bool)], name: &str| {
-            list.iter()
-                .find(|(held, _)| held == name)
-                .map(|(_, hdr)| *hdr)
-        };
 
-        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
-            let hdr = lookup(&self.hdr_override, &output.name)
-                .or_else(|| lookup(&self.named_hdr, &output.name))
-                .unwrap_or(default);
+        let plugged = self.outputs.len();
+
+        for index in 0..plugged + self.unplugged.len() {
+            let output = if index < plugged {
+                &self.outputs[index]
+            } else {
+                &self.unplugged[index - plugged]
+            };
+
+            let hdr = match self.hdr_mode(&output.name) {
+                Some(HdrMode::On) => true,
+                Some(HdrMode::Off) => false,
+                Some(HdrMode::Auto) => self
+                    .hdr_auto
+                    .iter()
+                    .any(|(held, auto)| *held == output.name && auto.engaged()),
+                None => default,
+            };
+
+            let output = if index < plugged {
+                &mut self.outputs[index]
+            } else {
+                &mut self.unplugged[index - plugged]
+            };
 
             if output.hdr != hdr {
                 output.hdr = hdr;

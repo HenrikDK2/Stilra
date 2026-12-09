@@ -7,6 +7,7 @@ mod draw;
 pub(crate) mod fake_clock;
 pub(crate) mod frame_trace;
 mod gpu_target;
+pub(crate) mod hdr_auto;
 mod hdr_metadata;
 pub(crate) mod hdr_switch;
 mod hotplug;

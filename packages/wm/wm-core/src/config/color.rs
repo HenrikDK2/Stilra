@@ -14,6 +14,40 @@ pub enum SdrGamut {
     Srgb,
 }
 
+/// HDR signalling policy of an output (`hdr`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HdrMode {
+    /// HDR signalling always (`on`, alias `yes`).
+    On,
+    /// SDR signalling until a visible surface carries HDR content; HDR while one
+    /// does and for a hold time after it is gone.
+    Auto,
+    /// SDR signalling always (`off`, alias `no`).
+    Off,
+}
+
+impl HdrMode {
+    pub const WORDS: &'static str = "on, auto or off";
+
+    /// The mode `hdr` names; `yes` and `no` are aliases of `on` and `off`.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "on" | "yes" => Some(Self::On),
+            "auto" => Some(Self::Auto),
+            "off" | "no" => Some(Self::Off),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::On => "on",
+            Self::Auto => "auto",
+            Self::Off => "off",
+        }
+    }
+}
+
 /// Static metadata the HDR InfoFrame carries (`hdr-metadata`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HdrMetadata {

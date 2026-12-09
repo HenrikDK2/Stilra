@@ -2,6 +2,7 @@ mod discover;
 mod gamma;
 pub(crate) mod hdr;
 pub use hdr::MetadataMode;
+mod hdr_request;
 #[cfg(test)]
 mod hdr_tests;
 mod inputs;
@@ -29,8 +30,14 @@ pub struct Options {
     pub hdr: bool,
     /// `--hdr on|off` as given; `None` leaves KMS to config and the EDID.
     pub hdr_flag: Option<bool>,
-    /// `stilra hdr on|off`: wins over config and `--hdr`; never written to disk.
-    pub runtime_hdr: Option<bool>,
+    /// `stilra hdr on|auto|off`: wins over config and `--hdr`; never written to disk.
+    pub runtime_hdr: Option<wm_core::config::HdrMode>,
+    /// `output { hdr }` of the loaded config: the default of outputs without their own.
+    hdr_global: Option<wm_core::config::HdrMode>,
+    /// `hdr = auto`: the connector signals HDR because HDR content is visible.
+    pub hdr_engaged: hdr::Engaged,
+    /// A plan under test asks for this instead of what the settings resolve to.
+    hdr_candidate: Option<hdr::Request>,
     /// `stilra hdr metadata` on a backend without a KMS session: the mode asked for.
     pub runtime_metadata: MetadataMode,
     pub dry: bool,
@@ -89,11 +96,8 @@ impl Options {
             && outputs == 1
             && s.gpu.is_some()
             && self
-                .named
-                .iter()
-                .find(|output| output.name == s.outputs[0].name)
-                .and_then(|output| output.hdr)
-                .unwrap_or(self.hdr)
+                .hdr_mode(&s.outputs[0].name)
+                .map_or(self.hdr, |mode| mode == wm_core::config::HdrMode::On)
         {
             let fixture = output_color::fixture_edid();
             let settings = Settings {
@@ -127,39 +131,6 @@ impl Options {
         }
     }
 
-    /// HDR request for connector `name`: its `output NAME { hdr }`, then `--hdr`,
-    /// else automatic for displays whose EDID reports PQ.
-    pub fn hdr_request(&self, name: &str) -> hdr::Request {
-        self.runtime_hdr
-            .or_else(|| {
-                self.named
-                    .iter()
-                    .find(|output| output.name == name)
-                    .and_then(|output| output.hdr)
-            })
-            .or(self.hdr_flag)
-            .map_or(hdr::Request::Auto, hdr::Request::from)
-    }
-
-    /// Config reload: takes the settings that decide HDR signalling. A runtime
-    /// `stilra hdr on|off` holds until the config changes an output's `hdr`.
-    pub fn reload_hdr(&mut self, config: &wm_core::config::Config) {
-        let requested = |named: &[wm_core::config::NamedOutput]| {
-            named
-                .iter()
-                .map(|output| (output.name.clone(), output.hdr))
-                .collect::<std::collections::BTreeMap<_, _>>()
-        };
-
-        if requested(&self.named) != requested(&config.named_outputs) {
-            self.runtime_hdr = None;
-        }
-
-        self.named.clone_from(&config.named_outputs);
-        self.tuning = config.color.clone();
-        self.hdr_overrides(config);
-    }
-
     fn hdr_overrides(&mut self, config: &wm_core::config::Config) {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
@@ -172,6 +143,7 @@ impl Options {
 
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
         self.named.clone_from(&config.named_outputs);
+        self.hdr_global = config.hdr;
         self.backend = backend.to_owned();
         self.scale_120 = config.scale_120.unwrap_or(120);
         self.tuning = config.color.clone();

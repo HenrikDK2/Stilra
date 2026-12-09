@@ -79,8 +79,8 @@ pub(crate) fn update(
     Ok(path)
 }
 
-pub(super) fn set_hdr(text: &str, output: &str, on: bool) -> String {
-    set(text, output, "hdr", if on { "yes" } else { "no" })
+pub(super) fn set_hdr(text: &str, output: &str, mode: wm_core::config::HdrMode) -> String {
+    set(text, output, "hdr", mode.name())
 }
 
 fn set(text: &str, output: &str, name: &str, value: &str) -> String {

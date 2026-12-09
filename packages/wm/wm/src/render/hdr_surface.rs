@@ -70,6 +70,25 @@ fn hdr_content(source: &ColorDescription) -> bool {
     !(gamma && sdr.is_sdr_passthrough())
 }
 
+/// Whether a visible surface whose image description is HDR content (`hdr_content`:
+/// PQ, HLG, wider gamut or extended range, set through the colour-management
+/// protocol) overlaps `area`, the canvas of one output. Read from the description,
+/// not the converted image, so it holds in SDR signalling and for dmabuf clients.
+/// A locked session shows none: the lock covers it.
+pub(crate) fn content_on(s: &State, area: Rect) -> bool {
+    !s.session_lock.locked()
+        && s.surfaces.iter().any(|w| {
+            let overlap = image_rect(w).clip(area);
+
+            w.rect.is_some()
+                && w.mapped
+                && overlap.w > 0
+                && overlap.h > 0
+                && w.xclient.is_none()
+                && hdr_content(s.surface_color(w))
+        })
+}
+
 pub(crate) fn visibility(s: &mut State) {
     s.hdr_active = s
         .surfaces

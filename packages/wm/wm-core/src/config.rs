@@ -22,7 +22,10 @@ mod screenshare;
 pub use animations::{Animations, Curve, Motion};
 pub(crate) use app::MAX_TILE_SLOTS;
 pub use app::{App, Effects, Window, command_words};
-pub use color::{ColorTuning, HdrMetadata, Moment, NightLight, Phase, SdrGamut, TimeOfYear};
+pub use color::{
+    ColorTuning, HdrMetadata, HdrMode, Moment, NightLight, Phase, SdrGamut, TimeOfYear,
+};
+
 pub use combo::{Combo, HostKey};
 pub use input::{
     DEFAULT_REPEAT, InputRule, SwipeAction, output as input_output, repeat as key_repeat,
@@ -151,6 +154,9 @@ pub enum XwaylandAcceleration {
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Config {
     pub vrr: Vrr,
+    /// `output { hdr }`: default for outputs without their own `hdr`; `None`
+    /// follows the output's capabilities.
+    pub hdr: Option<HdrMode>,
     pub peak_nits: Option<f64>,
     pub min_nits: Option<f64>,
     pub color: ColorTuning,
