@@ -40,13 +40,18 @@ impl Renderer {
         self.canvas.read_texture(id, out)
     }
 
-    /// Effects and banners read the surfaces' own pixels. HDR frames read textures
+    /// Banners read the surfaces' own pixels. Blur effects and HDR frames read textures
     /// and native images; surfaces that carry those never go lazy (`texture_only_ok`).
     pub(super) fn materialize_for_readers(&mut self, state: &mut State) {
-        if state.effects_enabled || state.banner.is_some() {
-            for index in 0..state.surfaces.len() {
-                state.materialize_from(index, self);
-            }
+        if state.banner.is_some() {
+            self.materialize_all(state);
+        }
+    }
+
+    /// Software frames paint from every surface's pixels, including blurred ones.
+    pub(super) fn materialize_all(&mut self, state: &mut State) {
+        for index in 0..state.surfaces.len() {
+            state.materialize_from(index, self);
         }
     }
 

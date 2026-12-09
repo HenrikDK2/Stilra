@@ -35,6 +35,7 @@ pub(crate) mod gate {
     pub const CAPTURE_BLOCKS: u32 = 1 << 17;
     pub const TEXTURE: u32 = 1 << 18;
     pub const DIFF: u32 = 1 << 19;
+    pub const CORNERS: u32 = 1 << 20;
 }
 
 impl State {
@@ -91,15 +92,22 @@ impl State {
             (surface.ten_bit, gate::TEN_BIT),
             (surface.pixels_lost, gate::PIXELS_LOST),
             (surface.captured, gate::CAPTURED),
-            (surface.scaling.resample, gate::RESAMPLE),
+            // Crop-only commits of a placed image resample its CPU pixels again.
+            (
+                surface.scaling.resample || surface.scaling.placement.is_some(),
+                gate::RESAMPLE,
+            ),
             (surface.solid_pixel.is_some(), gate::SOLID),
             (color, gate::COLOR),
             (surface.hdr.is_some(), gate::HDR),
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
             (surface.native_scaled_image().is_some(), gate::NATIVE_SCALED),
-            (self.effects_enabled, gate::EFFECTS),
+            // Background layers (wallpaper) keep their pixels until the WB wallpaper fix merges.
+            (self.effects_enabled && surface.stack < 0, gate::EFFECTS),
             (surface.diff_score > 0, gate::DIFF),
+            // Rounded-corner detection reads alpha pixels of windows and popups.
+            (surface.alpha && surface.has_pixel_corners(), gate::CORNERS),
             (self.banner.is_some(), gate::BANNER),
             (self.capture.blocks_direct(), gate::CAPTURE_BLOCKS),
             (!gpu.takes_commits(surface), gate::TEXTURE),
@@ -267,7 +275,8 @@ impl State {
         let s = &self.surfaces[index];
 
         if s.lazy && !shm && !s.pending.is_preserved() {
-            if s.pending.as_set().is_some() {
+            // A closing window keeps its last pixels for the close animation.
+            if s.pending.as_set().is_some() || s.mapped {
                 self.materialize_pixels(index);
             } else {
                 self.drop_lazy(index);

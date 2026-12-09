@@ -271,6 +271,7 @@ impl State {
 
                 // Direct present skips composition; nothing reads surface pixels.
                 if self.presented.is_none() {
+                    gpu.materialize_all(self);
                     gpu.imports.restore_pixels(self, true);
                 }
 

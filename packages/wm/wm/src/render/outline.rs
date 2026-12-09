@@ -32,6 +32,13 @@ impl State {
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Corners([i32; 4]);
 
+impl Surface {
+    /// Whether corner radii come from the surface's alpha pixels (`Corners::from_surface`).
+    pub(crate) fn has_pixel_corners(&self) -> bool {
+        !self.force_opaque && (self.top.is_some() || self.xwindow.is_some() || self.popup.is_some())
+    }
+}
+
 impl Corners {
     fn from_surface(surface: &Surface) -> Self {
         if !surface.alpha
