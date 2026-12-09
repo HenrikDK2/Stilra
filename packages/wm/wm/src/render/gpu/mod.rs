@@ -109,6 +109,11 @@ impl Renderer {
         }
     }
 
+    /// The renderer's Vulkan device, shared with the dma-buf copier.
+    pub(crate) fn device(&self) -> &std::rc::Rc<stilra_sys::vk::Device> {
+        self.canvas.device()
+    }
+
     fn new(canvas: Canvas) -> Self {
         Self {
             canvas,
@@ -356,7 +361,7 @@ impl State {
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
     if state.gpu.is_some() {
-        state.copier.prepare();
+        state.copier.prepare(state.gpu.as_ref());
         state.headless_compose(poll, false)?;
     } else {
         state.prepare_present();

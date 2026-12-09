@@ -52,16 +52,22 @@ impl Copier {
     /// Opens the device now so clients see its modifiers from the first bind.
     /// The Vulkan renderer samples those dma-bufs without a copy, so no first
     /// copy would open it; the copier stays their fallback.
-    pub(crate) fn prepare(&mut self) {
+    pub(crate) fn prepare(&mut self, gpu: Option<&crate::gpu::Renderer>) {
         if !self.tried {
-            let _ = self.open();
+            let _ = self.open(gpu.map(|g| g.device().clone()));
         }
     }
 
-    fn open(&mut self) -> io::Result<()> {
+    /// `shared` is the renderer's device; without one (software renderer) the
+    /// copier opens its own.
+    fn open(&mut self, shared: Option<Rc<Device>>) -> io::Result<()> {
         self.tried = true;
-        let node = super::device_number()?;
-        let device = Rc::new(Device::open(node)?);
+
+        let device = match shared {
+            Some(device) => device,
+            None => Rc::new(Device::open(super::device_number()?)?),
+        };
+
         let mut formats = FORMATS.to_vec();
 
         // Tiled modifiers only where the copier imports them: it is the
@@ -96,15 +102,21 @@ impl Copier {
         image: &Image,
         previous: Option<HostBuffer>,
         poll: &stilra_sys::event::Poll,
+        gpu: Option<&crate::gpu::Renderer>,
     ) -> Option<Copy> {
-        let copy = self.copy(image, previous).ok()?;
+        let copy = self.copy(image, previous, gpu).ok()?;
         poll.watch(copy.completion(), super::fence::TOKEN).ok()?;
         Some(copy)
     }
 
-    fn copy(&mut self, image: &Image, previous: Option<HostBuffer>) -> io::Result<Copy> {
+    fn copy(
+        &mut self,
+        image: &Image,
+        previous: Option<HostBuffer>,
+        gpu: Option<&crate::gpu::Renderer>,
+    ) -> io::Result<Copy> {
         if !self.tried {
-            self.open()?;
+            self.open(gpu.map(|g| g.device().clone()))?;
         }
 
         let device = self

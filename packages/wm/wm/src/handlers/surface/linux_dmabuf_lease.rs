@@ -39,7 +39,9 @@ impl State {
         };
 
         let spare = surface.dma.spare.take();
-        surface.dma.active_copy = self.copier.start(image, spare, &self.dma_poll);
+        surface.dma.active_copy =
+            self.copier
+                .start(image, spare, &self.dma_poll, self.gpu.as_ref());
         surface.dma.restoring = surface.dma.active_copy.is_some();
 
         let id = surface.id.into();
@@ -56,7 +58,7 @@ impl State {
     pub(crate) fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
         let image = buffer.data::<Image>()?;
         let poll = stilra_sys::event::Poll::new().ok()?;
-        let copy = self.copier.start(image, None, &poll)?;
+        let copy = self.copier.start(image, None, &poll, self.gpu.as_ref())?;
         poll.wait().ok()?;
 
         Some(copy.pixels().ok()??.to_vec())

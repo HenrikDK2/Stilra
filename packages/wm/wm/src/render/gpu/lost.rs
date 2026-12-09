@@ -291,7 +291,7 @@ impl State {
                 self.trace.push(Event::Number("gpu-restored", self.seq));
                 self.gpu = Some(renderer);
                 self.copier.reset();
-                self.copier.prepare();
+                self.copier.prepare(self.gpu.as_ref());
                 self.dirty.add(self.bounds());
                 let _ = notify_fixture(b"gpu-restored");
             }

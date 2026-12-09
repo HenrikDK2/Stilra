@@ -84,6 +84,11 @@ pub struct Canvas {
 }
 
 impl Canvas {
+    /// The device this canvas renders on, for sharing with other users of the GPU.
+    pub fn device(&self) -> &Rc<super::Device> {
+        &self.target.graphics.device
+    }
+
     pub fn new(graphics: Rc<QuadPipelines>, width: u32, height: u32) -> Result<Self> {
         Ok(Self {
             slot: Submission::new(graphics.clone())?,

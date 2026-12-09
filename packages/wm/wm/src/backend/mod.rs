@@ -19,7 +19,7 @@ pub(crate) fn initial_frame(
     } else if state.fake_kms_clock
         && (state.gpu.is_some() || std::env::var_os("WM_TEST_KMS_SEAT").is_some())
     {
-        state.copier.prepare();
+        state.copier.prepare(state.gpu.as_ref());
         headless.draw(state, poll, false)?;
     } else {
         crate::render::gpu::initial_frame(state, poll)?;

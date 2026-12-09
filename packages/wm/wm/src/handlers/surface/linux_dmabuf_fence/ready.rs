@@ -141,9 +141,12 @@ impl State {
                 .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
                 .expect("queued GPU image");
-            surface.dma.active_copy =
-                self.copier
-                    .start(image, surface.dma.spare.take(), &self.dma_poll);
+            surface.dma.active_copy = self.copier.start(
+                image,
+                surface.dma.spare.take(),
+                &self.dma_poll,
+                self.gpu.as_ref(),
+            );
         }
 
         if let Some(copy) = &surface.dma.active_copy {

@@ -138,9 +138,12 @@ impl State {
                 }
 
                 if !explicit_wait {
-                    surface.dma.active_copy =
-                        self.copier
-                            .start(image, surface.dma.spare.take(), &self.dma_poll);
+                    surface.dma.active_copy = self.copier.start(
+                        image,
+                        surface.dma.spare.take(),
+                        &self.dma_poll,
+                        self.gpu.as_ref(),
+                    );
                 }
             }
 
