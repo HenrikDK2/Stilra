@@ -54,6 +54,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - PU session_018eWcZ89zpdgBYJ7aExUhKP → claude/fix-pu-panel-hover-tooltips (base a6e0bff; hover outline symmetry, dashboard-styled tooltips, clock empty-tray, drop idle tooltips).
 - FK session_018eWcZ77bRadjaVD9gkSQ4A → claude/fix-fk-files-keyboard-transitions (base a6e0bff; compress keyboard nav, toolkit state transitions, size fade-in).
 - HC session_018eWcZ93uUfYw1JTsSLM5Tt → claude/fix-hc-hdr-cursor-gpu (base d965ba0; HDR cursor in GPU pass, themed CPU fallback).
+- MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (OWNER 05:4x: wm idle 1% CPU / 381 MB vs kwin 0.1%/100 MB; target <80 MB, ~0.1%; measure + bench-idle + profiler/idle/allocator/Vulkan fixes; off HC/WP5F paths).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only vs CPU effect readers).
 - DONE awaiting lead review: PU 986999d (lead must run lint/panel journeys/shots), H4b 7a86864 (merge before HC), WT perf-wt-tooling.
 - FI session_018eWcZ9o3YeWADUKoS4QXKW → claude/feat-fi-exe-icons (base b358e1f; OWNER 05:0x ".exe has no image, but does in plasma": MIME icon chain + embedded PE icon thumbnail; lead security review of PE parser before merge).
