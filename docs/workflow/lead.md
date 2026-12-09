@@ -31,6 +31,7 @@ Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead tr
 - While any worker runs, check every 10 minutes with a one-line `send_later` ("Watchdog: follow lead.md#watchdog with .agents/lead-handoff.md"); session IDs live in the handoff.
 - Per worker: `get_session` summary, then `git fetch origin <branch>` and `git log -3 --format='%h %s%n%b' HEAD..FETCH_HEAD`, `git diff --stat HEAD...FETCH_HEAD`. Use `list_events` only with `kinds:["result"]`; never page raw transcripts.
 - Idle without `done`/`blocked:` handoff: send unfinished items back at once. Finished: review and merge, archive, dispatch the next queued task.
+- Degraded worker (ignores or misreads a directive, repeats a rejected defect, long-running context): archive it and hand off to a fresh session with a compact brief (goal, owner directives verbatim, current branch/SHA, open defects) (owner rule).
 
 ## Merge
 - Review the handoff commit body (the worker report), diff and evidence. Merge onto the lead branch, then run full `scripts/dev/dev just lint` (exit 0: line limits, attribution, docs), the touched crates' flow tests and touched journeys; fix integration breakage or return it. Hold failures and pending approvals.
