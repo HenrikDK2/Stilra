@@ -52,6 +52,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:18 AR done b27fdec (stage B R1-R7 + T) + plan2 a7f3c39: hook-enforced rules hold, text-only output rules fail (silent 0/9, <=600 B 3/9, commit -- paths 4/19, 80/130 gates piped to tail). 'AR C go' sent: H1 msg-size hook, H3 commit form, H4/H8 refusal fixes, H5 deny Monitor, H7 brief stub, B1 brief lint, B2 start.py nix retry, D1 briefs.md into lead.md, R8 ruling -> 'AR C done'. H6 (gate summary output) queue to JS. Merge b27fdec (replaces AR T 16f81c9 in queue), then send 'AR merged'.
 - 23:19 handoff cap becomes 9000 B after AR merge: prune hard then
 - 23:20 TK AB final: N=1 C6, cost +20 %, wall 72 vs 144 min, quality equal; no measured saving from 300K window (model-only); T1 -13K ctx/call deterministic. TK closed (archive on 'TK closed'). Its lint-red claim not on main (caption_fade absent; ab-c6 only). W1 (workers idle on own background job) forwarded to AR C.
+- MG1 MERGED ea056ab (MG1: known-red list for the merge gate); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
