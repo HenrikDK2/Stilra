@@ -8,7 +8,6 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (open)
 - Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. E done. Plan text: first commit of this file.
-- Report after owner testing of `443f6ae` (sent; follow up with K2 cause).
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 
 ## Decisions
