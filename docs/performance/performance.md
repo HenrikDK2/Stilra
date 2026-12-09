@@ -36,4 +36,5 @@
 ### Workflow
 
 - Follow the [investigation procedure](investigation.md). Identify the dominant measured cost and state a testable hypothesis before editing. Remove redundant work and improve algorithms/data layout before specialization or parallelism; reuse existing mechanisms.
+- Before designing an optimization, research techniques for the area and read how comparable projects implement it (wm: wlroots, sway, KWin, Hyprland) at a pinned commit. Pick the best fit for the measured cost; report sources and why candidates were rejected.
 - Make attributable changes; test correctness, transitions and fallbacks. Claim gains only with repeatable evidence and acceptable latency/memory tradeoffs; report uncertainty, commands, revisions and conditions.

@@ -7,10 +7,11 @@ Procedure for wm CPU, wake and memory work. Rules: [performance](performance.md)
 1. Pin: `git fetch origin main`, record the base SHA; every number carries SHA, renderer, build profile and scenario.
 2. Measure before reading code: `scripts/bench/bench-pw-probe BIN_DIR SCENARIO --tool smaps|strace|perf` on a `bench-idle` scenario (`empty`, `scale2-shm-30hz`, `callback-loop`, `desktop`); interactions with `scripts/bench/bench-pw-interactions` (frames, damage % of output, full-output frames, PSS delta per action).
 3. Attribute each cost to an owner before proposing a fix; see the table.
-4. Freeze it: a gate script that fails on the base (`scripts/bench/bench-shm-pool-rss` is the model: one number, both renderers, base and candidate in the same run).
-5. Fix; rerun the gate; report what the fix costs (wakes, faults, latency) next to what it saves.
-6. Regression checks: `just lint`, crate tests, journeys `windows profile-gpu hdr-identity hdr-cursor` on both renderers, `scripts/bench/bench-idle`.
-7. Report per finding: fixed, not done and why, settled as not a wm cost, listed below threshold, unverified on hardware.
+4. Research: techniques for this cost and how comparable projects solve it (pinned commit, file); choose the best fit for the measured cost and record rejected candidates with the reason.
+5. Freeze it: a gate script that fails on the base (`scripts/bench/bench-shm-pool-rss` is the model: one number, both renderers, base and candidate in the same run).
+6. Fix; rerun the gate; report what the fix costs (wakes, faults, latency) next to what it saves.
+7. Regression checks: `just lint`, crate tests, journeys `windows profile-gpu hdr-identity hdr-cursor` on both renderers, `scripts/bench/bench-idle`.
+8. Report per finding: sources consulted, fixed, not done and why, settled as not a wm cost, listed below threshold, unverified on hardware.
 
 ## Attribution
 
