@@ -14,6 +14,8 @@ pub(super) struct ActiveDrag {
     pub icon: DragIcon,
     pub action: DndAction,
     pub accepted: bool,
+    /// Escape pressed: no target accepts the rest of this drag, so releasing drops nowhere.
+    pub escaped: bool,
 }
 
 impl App {
@@ -120,11 +122,37 @@ impl App {
             icon,
             action: DndAction::empty(),
             accepted: false,
+            escaped: false,
         }) {
             previous.source.destroy();
         }
 
         true
+    }
+
+    /// Escape during a drag out of the list: every target stops accepting, so the
+    /// gap closes and releasing drops nowhere; the compositor then cancels the drag.
+    pub(in crate::app) fn cancel_file_drag(&mut self) -> bool {
+        let Some(drag) = self
+            .wayland_clipboard
+            .as_mut()
+            .and_then(|clipboard| clipboard.drag.as_mut())
+            .filter(|drag| !drag.escaped)
+        else {
+            return false;
+        };
+
+        drag.escaped = true;
+        self.update_drop_action();
+
+        true
+    }
+
+    pub(super) fn drag_escaped(&self) -> bool {
+        self.wayland_clipboard
+            .as_ref()
+            .and_then(|clipboard| clipboard.drag.as_ref())
+            .is_some_and(|drag| drag.escaped)
     }
 
     pub(in crate::app) fn paint_drag(&mut self) -> Result<(), Error> {

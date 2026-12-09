@@ -193,20 +193,48 @@ impl App {
         } else {
             hover.scroll_due = None;
         }
+
+        self.show_pin_gap();
+    }
+
+    /// Opens the Bookmarks gap while a pin target is hovered, closes it otherwise.
+    fn show_pin_gap(&mut self) {
+        let pin = self
+            .wayland_clipboard
+            .as_ref()
+            .and_then(|clipboard| clipboard.hover.as_ref()?.target.as_ref())
+            .and_then(|target| {
+                let name = target.folder.file_name()?.to_string_lossy().into_owned();
+
+                Some((target.pin?, name))
+            });
+
+        self.set_bookmark_gap(
+            pin.as_ref()
+                .map(|(slot, name)| ((*slot, None), name.as_str())),
+        );
     }
 
     /// Whether the drop target under the pointer changed, and the new one.
     fn next_target(&self, hover: &Hover) -> (bool, Option<Target>) {
+        if self.drag_escaped() {
+            return (hover.target.is_some(), None);
+        }
+
         let at = hover.at;
         let pin = self.pin_target(at);
         let hit = self
             .drop_hit(at)
             .filter(|_| pin.is_none() && events::has(&hover.offer, URI_LIST));
-        let area = pin
+        let key = pin
             .as_ref()
-            .map(|pin| pin.area)
-            .or(hit.as_ref().map(|hit| hit.area));
-        let target_changed = area != hover.target.as_ref().map(|target| target.area);
+            .map(|pin| (pin.area, pin.pin))
+            .or(hit.as_ref().map(|hit| (hit.area, None)));
+        let target_changed = key
+            != hover
+                .target
+                .as_ref()
+                .map(|target| (target.area, target.pin));
 
         let target = if target_changed && pin.is_some() {
             pin
@@ -253,6 +281,8 @@ impl App {
 
             hover.offer.destroy();
         }
+
+        self.set_bookmark_gap(None);
     }
 
     pub(in crate::app) fn drop_layout_changed(&mut self) {
@@ -270,6 +300,12 @@ impl App {
     }
 
     pub(in crate::app) fn drag_deadline(&mut self, now: u64) -> Option<u64> {
+        let gap = self.sidebar.edits.gap.deadline(now);
+
+        [self.hover_deadline(now), gap].into_iter().flatten().min()
+    }
+
+    fn hover_deadline(&mut self, now: u64) -> Option<u64> {
         let hover = self.wayland_clipboard.as_ref()?.hover.as_ref()?;
 
         if hover.scroll_due.is_some_and(|due| now >= due) {

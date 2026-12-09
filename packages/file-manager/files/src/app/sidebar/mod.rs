@@ -97,7 +97,7 @@ impl super::App {
             self.refresh_main_feedback();
         }
 
-        if easing {
+        if easing | self.sidebar.edits.gap.advance(now) {
             self.damage.add(self.layout.sidebar);
         }
     }
@@ -170,7 +170,27 @@ impl Sidebar {
             },
         );
 
-        places.chain(bookmarks).chain(devices)
+        // A dragged folder's gap pushes the rows after its slot down, easing open and closed.
+        let len = self.bookmarks.len();
+        let mut bookmark = 0;
+
+        places
+            .chain(bookmarks)
+            .chain(devices)
+            .map(move |(rect, clip, row)| {
+                let shift = match &row {
+                    Row::Bookmark(_) => {
+                        bookmark += 1;
+                        self.edits.gap.shift(bookmark - 1)
+                    }
+                    Row::Section(2, _) | Row::Drive(_) => self.edits.gap.shift(len),
+                    _ => 0,
+                };
+
+                let moved = |rect: Rect| Rect::new(rect.x, rect.y + shift, rect.width, rect.height);
+
+                (moved(rect), moved(clip), row)
+            })
     }
 
     pub fn paint(
@@ -187,6 +207,7 @@ impl Sidebar {
 
         let clip = brush.painter.clip();
         let mut index = 0;
+        let mut bookmark = 0;
 
         for (rect, visible, row) in self.paint_rows(area) {
             let full = rect == visible;
@@ -195,6 +216,11 @@ impl Sidebar {
                 && input.sidebar_focused
                 && input.sidebar_cursor == index;
             index += usize::from(full);
+            // Counted before the clip test: skipped rows must not shift the numbering.
+            let hidden = matches!(row, Row::Bookmark(_)) && {
+                bookmark += 1;
+                self.edits.gap.hidden(bookmark - 1)
+            };
 
             if !visible.intersects(clip) {
                 continue;
@@ -223,9 +249,11 @@ impl Sidebar {
                     (strength, tint(places::empty_button(rect))),
                 ),
                 Row::Bookmark(place) => {
-                    let selection = self.selection.amount(&place.path, current);
-                    self.edits
-                        .paint_row(brush, rect, place, selection, strength);
+                    if !hidden {
+                        let selection = self.selection.amount(&place.path, current);
+                        self.edits
+                            .paint_row(brush, rect, place, selection, strength);
+                    }
                 }
                 Row::Drive(drive) => devices::paint(
                     &self.devices,
@@ -241,7 +269,7 @@ impl Sidebar {
                 ),
             }
 
-            if focused && !input.sidebar_action {
+            if focused && !hidden && !input.sidebar_action {
                 brush.painter.fill(
                     Rect::new(rect.x, rect.y + 5, 2, rect.height - 10),
                     1,
@@ -254,7 +282,7 @@ impl Sidebar {
             }
         }
 
-        self.edits.paint_drop(brush);
+        self.paint_ghost(brush, area);
 
         // The outline runs from the heading row to the footer rule.
         brush.painter.line(

@@ -100,7 +100,14 @@ def operations_shard(desktop, s):
     shutil.rmtree(target / "entries")
     install_mime_apps(desktop)
     discard_old_frames(desktop)
-    browse(desktop, folder, image, listed, open_row)
+
+    def animations(enabled):
+        # Journey configs disable animations; the sidebar gap needs them.
+        value = "on" if enabled else "off"
+        config.write_text(s.options + f"animations = {value}\n" + s.theme)
+        trace(b"files-config-reloaded")
+
+    browse(desktop, folder, image, listed, open_row, animations)
     discard_old_frames(desktop)
     inspect_menu(desktop, ROW, trace)
     inspect_submenu_hover(desktop, ROW, trace)

@@ -1,3 +1,5 @@
+mod drag;
+mod gap;
 mod input;
 mod pin;
 mod store;
@@ -26,8 +28,8 @@ const EDIT_TOKEN: u64 = u64::MAX - 4;
 #[derive(Default)]
 pub(in crate::app) struct Editor {
     pub reload: bool,
-    drag: Option<input::Drag>,
-    drop: Option<(usize, Rect)>,
+    drag: Option<drag::Drag>,
+    pub(in crate::app) gap: gap::Gap,
     pub(in crate::app) rename: Option<(PathBuf, TextEdit)>,
     undo: Option<(PathBuf, usize, Bookmark)>,
     pending: VecDeque<(PathBuf, Edit)>,
@@ -75,12 +77,6 @@ impl Editor {
             );
         }
     }
-
-    pub(super) fn paint_drop(&self, brush: &mut Brush) {
-        if let Some((_, line)) = self.drop {
-            brush.painter.fill(line, 1, brush.theme.focus);
-        }
-    }
 }
 
 impl Sidebar {
@@ -91,32 +87,53 @@ impl Sidebar {
         }
     }
 
-    fn insertion(&self, area: Rect, (x, y): (i32, i32), reorder: bool) -> Option<(usize, Rect)> {
+    /// The insertion index (without the row being reordered) under the pointer.
+    /// A dragged-in folder inserts only within 8 px of a row edge, so the row
+    /// centre still means "drop into this folder"; a reorder uses both halves.
+    /// Rows are the shifted ones, and the opened gap keeps its own slot.
+    pub(super) fn insertion(&self, area: Rect, (x, y): (i32, i32), reorder: bool) -> Option<usize> {
         if !area.contains(x, y) {
             return None;
         }
 
-        let mut index = 0;
+        if let Some(slot) = self.in_gap(area, (x, y)) {
+            return Some(slot);
+        }
+
+        let (mut index, mut slot) = (0, 0);
 
         for (rect, row) in self.rows(area) {
-            let line = |y| Rect::new(rect.x, y - 1, rect.width, 2);
-
             match row {
-                Row::Section(1, _) if rect.contains(x, y) => return Some((0, line(rect.bottom()))),
-                Row::Bookmark(_) if rect.contains(x, y) => {
-                    let after = y >= rect.center().1;
-                    let edge = if after { rect.bottom() } else { rect.y };
-                    return (reorder || y.abs_diff(edge) <= 8)
-                        .then(|| (index + usize::from(after), line(edge)));
+                Row::Section(1, _) if rect.contains(x, y) => return Some(0),
+                Row::Bookmark(_) => {
+                    let hidden = self.edits.gap.hidden(index);
+                    index += 1;
+
+                    if hidden {
+                        continue;
+                    }
+
+                    if rect.contains(x, y) {
+                        let after = y >= rect.center().1;
+                        let edge = if after { rect.bottom() } else { rect.y };
+                        return (reorder || y.abs_diff(edge) <= 8)
+                            .then_some(slot + usize::from(after));
+                    }
+
+                    slot += 1;
                 }
-                Row::Bookmark(_) => index += 1,
                 // The Devices heading right below the list appends, like the dock's end.
-                Row::Section(2, _) if rect.contains(x, y) => return Some((index, line(rect.y))),
+                Row::Section(2, _) if rect.contains(x, y) => return Some(slot),
                 _ => {}
             }
         }
 
         None
+    }
+
+    /// Where an insertion slot lands in the saved list when `source` is moved.
+    fn anchor_for(&self, slot: usize, source: Option<usize>) -> Option<Anchor> {
+        self.anchor(slot + usize::from(source.is_some_and(|source| source <= slot)))
     }
 
     fn anchor(&self, index: usize) -> Option<Anchor> {
@@ -144,6 +161,7 @@ impl App {
             .map(|place| place.path.clone());
         self.sidebar.places = places;
         self.sidebar.bookmarks = bookmarks;
+        self.bookmarks_replaced();
         self.drop_layout_changed();
 
         if let Some(trash) = self
@@ -185,11 +203,13 @@ impl App {
     fn queue_bookmark(&mut self, edit: Edit) {
         let Some(file) = self.settings.bookmarks.clone() else {
             self.report("Bookmarks file unavailable".into());
+            self.close_bookmark_gap();
             return;
         };
 
         if self.sidebar.edits.pending.len() >= 16 {
             self.report("Bookmark edit queue is full".into());
+            self.close_bookmark_gap();
             return;
         }
 
@@ -229,7 +249,10 @@ impl App {
 
                     self.trace.emit(format_args!("files-bookmark-saved"));
                 }
-                Err(error) => self.report(format!("Could not edit bookmarks: {error}")),
+                Err(error) => {
+                    self.report(format!("Could not edit bookmarks: {error}"));
+                    self.close_bookmark_gap();
+                }
             }
         }
 

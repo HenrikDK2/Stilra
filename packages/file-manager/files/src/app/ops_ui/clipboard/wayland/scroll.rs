@@ -36,8 +36,8 @@ impl App {
             .as_ref()?
             .folder
             .clone()?;
-        let (index, line) = self.bookmark_pin_at(at)?;
+        let index = self.bookmark_pin_at(&folder, at)?;
 
-        Some(target::Target::pin(line, folder, index))
+        Some(target::Target::pin(self.layout.sidebar, folder, index))
     }
 }

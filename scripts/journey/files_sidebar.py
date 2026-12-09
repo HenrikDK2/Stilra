@@ -11,6 +11,7 @@ from files_drag_trash import (
     trash_button,
 )
 from files_feedback import assert_cursor, check_places_feedback
+import files_pin_drag
 from files_fixture import save_preview
 from visuals import deadline
 
@@ -220,7 +221,7 @@ def inspect_shipped_sidebar(desktop, trash, listed):
     desktop.key("F6")
 
 
-def inspect_sidebar(desktop, folder, bookmarks, listed):
+def inspect_sidebar(desktop, folder, bookmarks, listed, animations):
     desktop.step("collapse Places and Bookmarks, reopen them, and visit their destinations")
     compact_bookmarks = (SIDEBAR_LEFT + 108, 108, 26, 23)
     compact_devices = (SIDEBAR_LEFT + 51, 253, 68, 16)
@@ -259,27 +260,21 @@ def inspect_sidebar(desktop, folder, bookmarks, listed):
     assert bookmarks.read_bytes() == contents
     click(desktop, SIDEBAR_LEFT + 82, 120)
     listed(desktop.home)
-    pin_by_drag(desktop, bookmarks, contents, expanded)
+    pin_by_drag(desktop, bookmarks, contents, expanded, animations)
     click(desktop, SIDEBAR_LEFT + 83, 262)
     listed(folder)
     desktop.key("F6")
 
 
-def pin_by_drag(desktop, bookmarks, contents, expanded):
-    """Drag the first Home folder onto the Devices heading: it pins after the bookmarks."""
-    desktop.step("pin a folder by dragging it onto the end of Bookmarks")
-    x, y = 600, 113
-    target = (SIDEBAR_LEFT + 72, 299)
+def pin_by_drag(desktop, bookmarks, contents, expanded, animations):
+    """Pin cases and reorder; the list is restored so Devices stays where later steps look."""
+    animations(True)
 
-    with DirectoryEvents(bookmarks.parent, CREATE | MODIFY | MOVED_TO) as events:
-        desktop.pointer(f"move {x} {y}", "button left down", f"move {x - 20} {y + 4}")
-        desktop.pointer(f"move {target[0]} {target[1]}", "button left up")
-        assert b"bookmarks" in events.names(timeout=5), "the dragged folder was not pinned"
+    try:
+        files_pin_drag.pin_by_drag(desktop, bookmarks, contents, SIDEBAR_LEFT)
+    finally:
+        animations(False)
 
-    added = bookmarks.read_text().splitlines()[-1]
-    assert added.startswith(desktop.home.as_uri() + "/"), added
-    # Restore the list so the Devices heading stays where later steps look for it.
-    bookmarks.write_bytes(contents)
     sidebar_frame(desktop, "bookmarks-restored", expanded)
 
 
@@ -329,7 +324,7 @@ def inspect_devices(desktop):
     return eject_target(frame)
 
 
-def browse(desktop, folder, thumbnail, listed, open_row):
+def browse(desktop, folder, thumbnail, listed, open_row, animations):
     desktop.step("browse Pictures and bookmark Screenshots")
     desktop.region((110, 75, 235, 440), lambda shot: bytes((236, 21, 161)) * 6 in shot.data)
     check_places_feedback(desktop, lambda: listed(folder.parent))
@@ -344,7 +339,7 @@ def browse(desktop, folder, thumbnail, listed, open_row):
         assert b"bookmarks" in events.names(timeout=5)
 
     assert folder.as_uri() in (bookmarks / "bookmarks").read_text()
-    inspect_sidebar(desktop, folder, bookmarks / "bookmarks", listed)
+    inspect_sidebar(desktop, folder, bookmarks / "bookmarks", listed, animations)
 
     desktop.step("switch file views and see image pixels in the grid thumbnail")
     desktop.key("Ctrl+2")
