@@ -36,7 +36,7 @@ let
       ../../packages/wm/stilra-profile ../../libs/support/profile
     ];
   };
-  python = pkgs.python3.withPackages (p: [ p.jeepney ]);
+  python = pkgs.python3.withPackages (p: [ p.jeepney p.cryptography ]);
   fonts = [ pkgs.inter pkgs.noto-fonts pkgs.dejavu_fonts.minimal ];
   fontConfig = pkgs.writeText "journey-fonts.conf" ''
     <?xml version="1.0"?>
@@ -73,7 +73,7 @@ in pkgs.writeShellScript "guest-journey" ''
   chmod -R u+w scripts packages libs
   export PATH=${path}
   export JOURNEY_FILES_RUNTIME=${filesRuntime}
-  export PYTHONPATH=${pkgs.python3Packages.jeepney}/${pkgs.python3.sitePackages}
+  export PYTHONPATH=${python}/${pkgs.python3.sitePackages}
   export JOURNEY_FONTS=${pkgs.symlinkJoin { name = "stilra-journey-fonts"; paths = fonts; }}/share/fonts
   export XCURSOR_PATH=${cursors}/share/icons
   # Workers have private caches. Reuse the read-only cache for guest store fonts.

@@ -1,5 +1,8 @@
+mod plain;
 mod view;
 
+use plain::Action;
+pub(crate) use plain::Choice;
 use std::{cell::RefCell, io, ops::ControlFlow, os::fd::AsFd};
 use stilra_app::{
     overlay::{Input, Overlay},
@@ -13,21 +16,16 @@ use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 
 const FIELD_HEIGHT: i32 = 62;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Action {
-    Edit,
-    Submit,
-    Cancel,
-}
-
 struct SecretField {
     label: String,
     echo: bool,
     value: TextEdit<Credential>,
 }
 
-struct Dialog {
+pub(crate) struct Dialog {
     title: &'static str,
+    submit: String,
+    reserve_error: bool,
     connection: String,
     challenge: Option<String>,
     icon: IconKind,
@@ -69,6 +67,8 @@ impl Dialog {
 
         Self {
             title,
+            submit: "Connect".into(),
+            reserve_error: false,
             connection: prompt.connection.into(),
             challenge: prompt.challenge.map(str::to_owned),
             icon,
@@ -322,6 +322,8 @@ pub fn run() -> io::Result<()> {
     };
 
     agent.watch_stop(signals.as_fd())?;
+    // Keyring unlock prompts share this session's lifetime; dropping the child closes its pipe.
+    let _keyring = crate::keyring::spawn();
 
     if std::env::args().nth(1).as_deref() == Some("--watch-parent") {
         agent.watch_stop(io::stdin().as_fd())?;

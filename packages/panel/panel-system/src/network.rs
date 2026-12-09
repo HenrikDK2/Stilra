@@ -25,15 +25,11 @@ impl System {
         self.with_network(|network, bus| network.connect_secured(bus, access_point, password))
     }
 
-    pub fn toggle_vpn(&mut self, path: &str) -> io::Result<()> {
-        self.with_network(|network, bus| network.toggle_vpn(bus, path))
-    }
-
     pub fn toggle_ethernet(&mut self) -> io::Result<()> {
         self.with_network(stilra_network::Network::toggle_ethernet)
     }
 
-    fn with_network(
+    pub(crate) fn with_network(
         &mut self,
         action: impl FnOnce(&mut stilra_network::Network, &mut Connection) -> io::Result<()>,
     ) -> io::Result<()> {

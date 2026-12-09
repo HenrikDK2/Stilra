@@ -1,4 +1,5 @@
 mod dialog;
+mod keyring;
 mod network;
 mod view;
 
@@ -267,8 +268,15 @@ fn run() -> io::Result<()> {
 fn main() -> std::process::ExitCode {
     let _logs = stilra_log::init("stilra-polkit");
     let network = std::env::args().any(|arg| arg == "--network");
+    let keyring = std::env::args().any(|arg| arg == "--keyring");
 
-    let result = if network { network::run() } else { run() };
+    let result = if keyring {
+        keyring::run()
+    } else if network {
+        network::run()
+    } else {
+        run()
+    };
 
     if let Err(error) = result {
         stilra_log::fatal(format_args!("stilra-polkit: {error}"));

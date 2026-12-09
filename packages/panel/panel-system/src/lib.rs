@@ -5,6 +5,7 @@ pub mod bluetooth;
 pub mod brightness;
 mod events;
 pub mod network;
+mod vpn;
 
 use std::{
     io,
@@ -58,6 +59,7 @@ pub struct System {
     /// Sysfs directory scanned for backlight devices.
     backlights: std::path::PathBuf,
     network: Option<stilra_network::Network>,
+    vpn: vpn::VpnMemory,
     bluetooth: Option<stilra_bluetooth::Bluetooth>,
     battery: Option<stilra_upower::BatteryMonitor>,
     pub clock: TimeZone,
@@ -92,6 +94,7 @@ impl System {
             backlights: backlights.into(),
             session: None,
             network: None,
+            vpn: vpn::VpnMemory::load(),
             bluetooth: None,
             battery: None,
             clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
@@ -113,6 +116,7 @@ impl System {
         let battery = Service::connect(&mut bus)?;
         let session = Service::connect(&mut bus)?;
         self.network = Some(network);
+        self.vpn.rearm();
         self.bluetooth = Some(bluetooth);
         self.battery = Some(battery);
         self.session = Some(session);

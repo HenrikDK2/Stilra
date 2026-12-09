@@ -65,6 +65,8 @@ impl AccessPoint<'_> {
 pub struct Vpn<'a> {
     pub path: &'a str,
     pub name: &'a str,
+    /// Stable profile identity; survives renames and restarts.
+    pub uuid: Option<&'a str>,
     /// Path of the active connection using this profile.
     pub active: Option<&'a str>,
 }
@@ -105,6 +107,14 @@ impl<'a> Snapshot<'a> {
             .map(|(path, _)| path)
     }
 
+    /// True once NetworkManager reports global connectivity (`NM_STATE_CONNECTED_GLOBAL`).
+    pub fn online(&self) -> bool {
+        self.objects
+            .get(ROOT, NM)
+            .and_then(|props| props.get("State"))
+            .is_some_and(|state| matches!(state, Value::U32(70..)))
+    }
+
     pub fn vpns(&self) -> impl Iterator<Item = Vpn<'a>> + '_ {
         self.profiles
             .all("connection")
@@ -119,6 +129,7 @@ impl<'a> Snapshot<'a> {
                 Some(Vpn {
                     path,
                     name: profile.string("id")?,
+                    uuid: profile.string("uuid"),
                     active,
                 })
             })

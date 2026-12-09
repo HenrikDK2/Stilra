@@ -19,6 +19,27 @@ def metadata():
     )
 
 
+# owner 2026-12-09: K3 gcr secret-exchange only. Exact-pinned RustCrypto crates, used
+# solely by the keyring prompter in stilra-polkit; no other crate may depend on them.
+EXCEPTIONS = {
+    "stilra-polkit": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2", "zeroize"},
+}
+
+
+def allowed(package, dependency, members):
+    name = dependency["name"]
+
+    return (
+        name in members
+        or name.startswith("wayland-")
+        or (
+            name in EXCEPTIONS.get(package["name"], ())
+            and dependency["req"].startswith("=")
+            and not dependency["uses_default_features"]
+        )
+    )
+
+
 def violations(meta):
     members = {package["name"] for package in meta["packages"]}
 
@@ -26,7 +47,7 @@ def violations(meta):
         f"{package['name']} -> {dependency['name']}"
         for package in meta["packages"]
         for dependency in package["dependencies"]
-        if dependency["name"] not in members and not dependency["name"].startswith("wayland-")
+        if not allowed(package, dependency, members)
     ]
 
 

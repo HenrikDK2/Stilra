@@ -87,6 +87,20 @@ impl Network {
         self.pending.call(bus, msg, Pending::Command)
     }
 
+    /// Bring a VPN profile up unless it is already active.
+    pub fn connect_vpn(&mut self, bus: &mut Connection, path: &str) -> io::Result<()> {
+        let network = self.current().ok_or_else(unavailable)?;
+
+        if network
+            .vpns()
+            .any(|vpn| vpn.path == path && vpn.active.is_some())
+        {
+            return Ok(());
+        }
+
+        self.toggle_vpn(bus, path)
+    }
+
     pub fn toggle_vpn(&mut self, bus: &mut Connection, path: &str) -> io::Result<()> {
         let network = self.current().ok_or_else(unavailable)?;
         let vpn = network

@@ -70,6 +70,7 @@
 | `bug/nm-prompt-fields` | polkit |
 | VPN prompt takes focus on map, yields it across Foot redraws, regains it on click and moves by its heading | polkit |
 | Rounded VPN outline meets the real dialog edges and clears its corners at 1.15 scale, the dialog stays out of the dock, and Foot remains listed | polkit |
+| Keyring unlock prompt shows the Stilra card, returns the typed password over the DH+AES secret exchange, answers no on Escape and rejects a malformed exchange | polkit |
 | PolicyKit authentication has a rounded outline at 1.15 scale and stays out of the dock | polkit |
 | VPN Cancel replies with `UserCanceled`, deactivates the connection and rejects a repeat request during teardown | polkit |
 | VPN username edits use runtime storage without Remember, and approved remembered edits update a saved profile and store its agent-owned password | polkit |

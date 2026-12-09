@@ -40,6 +40,7 @@ panel {
 ## Dashboard and system popovers
 - Chevron/Super+S opens Dashboard; individual indicators open anchored service popovers. Same source/Escape dismisses, nested dropdown closes first. Reverse in-progress motion and respect reduced motion.
 - Show Wi-Fi, Ethernet, VPN, Bluetooth, sound, brightness, notifications, battery and media from their service owners. Distinguish active choices, unavailable readings, security, trust and connection status. Keep controls synchronized as devices change.
+- VPN: after login, once NetworkManager reports global connectivity, bring up the VPN the user last switched on unless a VPN is already active (NetworkManager autoconnect or secondaries). A user disconnect forgets it; failures use the secret agent prompt. Re-arm when NetworkManager restarts.
 - Sound exposes device and application controls; Media exposes transport and focuses identifiable player window on card activation. Long names reveal full text on hover/focus.
 - Dashboard column is 388 logical px wide (glass 416; popovers 384) so typical device names fit beside slider and percent. Output and microphone (default source) sliders sit together at the top, always visible; the microphone icon mutes, hidden without an input.
 - Devices list puts the default output and default input first in their sections; a change slides rows (200 ms, instant under reduced motion, frame-paced, idle once settled). Overflowing lists show a thin scrollbar and edge fades.

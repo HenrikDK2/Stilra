@@ -40,7 +40,8 @@ impl Dialog {
         let height = 152
             + FIELD_HEIGHT * self.edit_count() as i32
             + 48 * i32::from(self.challenge.is_some())
-            + 32 * i32::from(self.remember.is_some());
+            + 32 * i32::from(self.remember.is_some())
+            + 32 * i32::from(self.reserve_error);
 
         Size::new(crate::view::WIDTH, height as u32)
     }
@@ -120,7 +121,7 @@ impl Dialog {
             FormNotice::Error(error).paint(brush, row(top, 24));
         }
 
-        let mut actions = DialogActions::new("Connect")
+        let mut actions = DialogActions::new(&self.submit)
             .enabled(self.complete())
             .focus(self.focus.checked_sub(self.cancel_index()))
             .pointer_tint([
@@ -132,7 +133,8 @@ impl Dialog {
             actions = actions.busy("Connecting…");
         }
 
-        let [cancel, submit] = actions.paint(brush, row(top + 24, 36));
+        let gap = if self.reserve_error { 32 } else { 24 };
+        let [cancel, submit] = actions.paint(brush, row(top + gap, 36));
         controls[self.cancel_index()] = cancel;
         controls[self.cancel_index() + 1] = submit;
     }

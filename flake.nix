@@ -84,7 +84,7 @@
           shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-          python3Packages.jeepney journeyGtk
+          python3Packages.jeepney python3Packages.cryptography journeyGtk
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";

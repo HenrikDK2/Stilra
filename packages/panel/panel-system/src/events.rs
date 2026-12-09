@@ -13,6 +13,8 @@ impl System {
                 self.last_error = network.take_error();
             }
 
+            self.resume_vpn();
+
             return Ok(Some(Change::Network));
         }
 

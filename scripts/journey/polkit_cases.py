@@ -318,3 +318,8 @@ def polkit(desktop):
                 assert agent.wait(timeout=10) == 0
 
         network_secrets(desktop, address, env, baseline)
+
+        if not desktop.shot:
+            from keyring_prompt import run as keyring_prompt
+
+            keyring_prompt(desktop, address, env, baseline)
