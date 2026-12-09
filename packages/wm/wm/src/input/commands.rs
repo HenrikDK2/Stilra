@@ -69,7 +69,8 @@ impl State {
             Action::SharePrivate | Action::ShareStop => self.share_action(action),
             Action::Exit => self.exit = true,
             Action::ProfileToggle => self.profile_capture.request_toggle(),
-            Action::ProfileDump => self.profile_capture.request_manual(),
+            // Kept so existing configs work: same behavior as `profile toggle`.
+            Action::ProfileDump => self.profile_capture.request_toggle(),
             Action::Close => self.close_toplevel(),
             Action::NextWindow => {
                 if let Some(id) = self.model.next_window_id() {

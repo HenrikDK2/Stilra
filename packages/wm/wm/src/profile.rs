@@ -166,6 +166,11 @@ impl Control {
 
             if let Some(message) = command.strip_prefix("notice ") {
                 state.show_banner(message);
+
+                if message.starts_with("Profile saved") {
+                    notify(state, message);
+                }
+
                 return Ok(Some("ok".into()));
             }
 
@@ -248,6 +253,7 @@ impl Control {
             }
 
             state.show_banner("Profiling for 30 s… press the profile key again to stop and save");
+            notify(state, "Profiling for 30 s…");
         }
     }
 
@@ -271,6 +277,17 @@ impl Control {
                 .map_or(0, |head| head.refresh_period_ns());
             state.profile_capture.frame(now, ns, period, ns > period);
         }
+    }
+}
+
+/// Desktop notification through the session's notification daemon; best effort.
+fn notify(state: &mut State, message: &str) {
+    if let Err(error) =
+        state
+            .programs
+            .run_session(&["notify-send", "-t", "5000", "Stilra profile", message])
+    {
+        stilra_log::warn!("profile", "notify-send: {error}");
     }
 }
 

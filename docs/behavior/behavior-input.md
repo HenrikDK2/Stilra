@@ -28,10 +28,10 @@
 | Mod+D, Alt+F4 | close focused window; only toplevels (xdg, X11) close: with a layer surface focused it closes the current workspace window, or nothing |
 | Mod+Shift+E | exit wm |
 | Mod+Shift+P | share private: toggle private mode |
-| Mod+Shift+F12 | `profile-dump` saves up to ten seconds of rolling traces and shows the report directory |
+| Mod+Shift+F12 | `profile toggle` (`profile-dump` is an alias): with `STILRA_PROFILE=1` saves the whole session; otherwise records 30 s (second press saves early). Banner plus desktop notifications at start and save |
 | Mod+Shift+X | share stop: stop every capture session |
 
-- Keep press/release routing consistent across focus and modifier changes. Respect binding precedence; emergency exit remains available outside lock. `profile toggle` starts/stops recording (no default binding); `STILRA_PROFILE=1` enables startup recording. Dump shortcut explains disabled or missing profiler.
+- Keep press/release routing consistent across focus and modifier changes. Respect binding precedence; emergency exit remains available outside lock. `STILRA_PROFILE=1` enables startup recording. Dump shortcut explains disabled or missing profiler.
 
 # Cursor shape
 - Use `XCURSOR_THEME` (default `Sunity-cursors`), `XCURSOR_SIZE` (24) and optional `XCURSOR_PATH` at output scale. Honor client cursor shape/surface requests only for eligible pointer focus and serials; restore default when appropriate. Keep drag/resize and no-drop feedback consistent; respect hidden cursor.

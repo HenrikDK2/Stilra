@@ -86,7 +86,7 @@ def flight_recorder(session, reason, cutoff):
 
     if manual:
         archive = None if os.environ.get("STILRA_PROFILE_NO_ZIP") else publish(directory)
-        session.request(f"notice Profile saved to {archive or directory}")
+        session.request(f"notice Profile saved: {archive or directory}")
 
 
 @contextmanager

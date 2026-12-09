@@ -48,6 +48,7 @@ from profile_case import terminal_profile
 import profile_gpu
 import profile_idle
 import profile_motion
+import profile_key
 import profile_session
 import shell_cases
 import x11_login_cases
@@ -313,6 +314,10 @@ def motion_profile(desktop):
     profile_motion.verify(desktop)
 
 
+def key_profile(desktop):
+    profile_key.verify(desktop)
+
+
 def session_profile(desktop):
     profile_session.verify(desktop)
 
@@ -380,6 +385,7 @@ CASES = {
     "profile-gpu": gpu_profile,
     "profile-idle": idle_profile,
     "profile-motion": motion_profile,
+    "profile-key": key_profile,
     "profile-session": session_profile,
     "files-trash": files_trash,
     "files-viewer": files_viewer,

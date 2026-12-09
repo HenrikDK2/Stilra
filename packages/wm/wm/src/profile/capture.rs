@@ -34,7 +34,6 @@ pub(super) fn test_lanes(headless: bool, marker: u64) {
 
 #[derive(Clone, Copy)]
 enum Trigger {
-    Manual,
     Severe,
     Repeated,
 }
@@ -50,7 +49,6 @@ enum CursorPlane {
 impl Trigger {
     fn name(self) -> &'static str {
         match self {
-            Self::Manual => "manual",
             Self::Severe => "severe",
             Self::Repeated => "repeated",
         }
@@ -60,7 +58,6 @@ impl Trigger {
 #[derive(Default)]
 pub(crate) struct Capture {
     toggle: bool,
-    manual: bool,
     /// Save everything recorded since `.0` (monotonic ns); stop recording afterwards when `.1`.
     save: Option<(u64, bool)>,
     automatic: bool,
@@ -96,10 +93,6 @@ impl Capture {
     pub(crate) fn config_saved(&mut self) {
         self.revision = self.revision.wrapping_add(1);
         self.force_software_cursor(false);
-    }
-
-    pub(crate) fn request_manual(&mut self) {
-        self.manual = true;
     }
 
     /// Package everything recorded since `since_ns`; `stop` ends the recording once saved.
@@ -170,7 +163,6 @@ impl Capture {
     }
 
     pub(super) fn flush(state: &mut State) {
-        let manual = std::mem::take(&mut state.profile_capture.manual);
         let automatic = state.profile_capture.pending.take();
         let save = state.profile_capture.save.take();
 
@@ -186,39 +178,16 @@ impl Capture {
             }
         }
 
-        if !manual && automatic.is_none() {
+        let Some(trigger) = automatic.filter(|_| profile::enabled()) else {
             return;
-        }
+        };
 
-        if !profile::enabled() {
-            if manual {
-                state.show_banner("Enable profiling with STILRA_PROFILE=1 or bind profile toggle.");
-            }
-
-            return;
-        }
-
-        for trigger in manual
-            .then_some(Trigger::Manual)
-            .into_iter()
-            .chain(automatic)
-        {
-            let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
-
-            if let Err(error) = state.programs.run_session(&[
-                "stilra-profile",
-                "_rolling",
-                trigger.name(),
-                &cutoff.to_string(),
-            ]) && matches!(trigger, Trigger::Manual)
-            {
-                let message = if error.kind() == std::io::ErrorKind::NotFound {
-                    "Profile dump needs stilra-profile on the session PATH.".to_owned()
-                } else {
-                    format!("Could not start stilra-profile: {error}")
-                };
-                state.show_banner(&message);
-            }
-        }
+        let cutoff = stilra_sys::time::monotonic_ns().saturating_sub(10 * SECOND);
+        let _ = state.programs.run_session(&[
+            "stilra-profile",
+            "_rolling",
+            trigger.name(),
+            &cutoff.to_string(),
+        ]);
     }
 }
