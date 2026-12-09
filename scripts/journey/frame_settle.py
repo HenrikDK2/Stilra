@@ -1,9 +1,8 @@
 """Idle baselines from frames that stopped changing, not from mid-ease frames."""
 
-import time
-
 from directory_events import MOVED_TO, DirectoryEvents
 from frame_pixels import Frame
+import vclock
 from visuals import deadline
 
 # Longer than the slowest Files idle ease (250 ms header enable) plus a frame.
@@ -24,7 +23,7 @@ def quiet_frame(desktop, since, minimum, quiet=SETTLE_SECONDS, patience=None):
     unless `patience` seconds pass without any: then the change drew nothing and the newest
     frame is the one to judge.
     """
-    started = time.monotonic()
+    started = vclock.monotonic()
     seen = []
 
     try:
@@ -35,7 +34,10 @@ def quiet_frame(desktop, since, minimum, quiet=SETTLE_SECONDS, patience=None):
             limits = started + minimum, started + patience if patience else float("inf")
             return _quiet(desktop, events, since, limits, quiet, seen)
     except AssertionError as error:
-        error.add_note(f"since {since!r}, {len(seen)} frames arrived, last {seen[-3:]}")
+        names = sorted(path.name for path in desktop.frames.glob("*"))
+        error.add_note(
+            f"since {since!r}, {len(seen)} frames arrived, last {seen[-3:]}; on disk {names[-4:]}"
+        )
         raise
 
 
@@ -44,16 +46,14 @@ def _quiet(desktop, events, since, limits, quiet, seen):
 
     while True:
         latest = latest_name(desktop)
-        wait = max(quiet, earliest - time.monotonic())
-        arrived = next(
-            (name for name in events.names(timeout=wait) if name.endswith(b".ppm")), None
-        )
+        wait = max(quiet, earliest - vclock.monotonic())
+        arrived = vclock.next_event(events, wait, lambda name: name.endswith(b".ppm"))
 
         if arrived is not None:
             seen.append(arrived.decode())
             continue
 
-        if not latest or (latest <= since and time.monotonic() < unchanged):
+        if not latest or (latest <= since and vclock.monotonic() < unchanged):
             continue
 
         try:

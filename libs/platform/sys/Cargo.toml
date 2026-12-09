@@ -8,3 +8,5 @@ workspace = true
 
 [features]
 flow-client = []
+# Journey-only virtual clock (scripts/journey/vclock.py); enabled by `cargo flow-build`.
+virtual-time = []

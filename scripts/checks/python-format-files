@@ -160,6 +160,7 @@ scripts/bench/bench_startup_desktop.py
 scripts/fixtures/icc_fixture.py
 scripts/journey/keyring_mock.py
 scripts/journey/host.py
+scripts/journey/vclock.py
 scripts/journey/apps.py
 scripts/journey/break_check.py
 scripts/journey/captures.py
@@ -346,7 +347,6 @@ scripts/journey/files_submenu.py
 scripts/journey/files_open.py
 scripts/journey/changed_cases.py
 scripts/journey/suite.py
-scripts/journey/run_usage.py
 scripts/journey/timing_table.py
 scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep

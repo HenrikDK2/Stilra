@@ -11,6 +11,8 @@ mod dispatch_cpu;
 mod interest;
 mod signal;
 mod timer;
+#[cfg(feature = "virtual-time")]
+mod vclock_park;
 mod wakeups;
 mod watchdog;
 
@@ -103,6 +105,10 @@ impl Poll {
     /// Returns `None` when the timeout expires first.
     fn next(&self, timeout_ms: i32) -> io::Result<Option<u64>> {
         let mut event = EpollEvent::default();
+
+        // Journey builds: a blocking wait parks this loop for the harness virtual clock.
+        #[cfg(feature = "virtual-time")]
+        let _park = (timeout_ms != 0).then(vclock_park::Park::new);
 
         loop {
             // SAFETY: the epoll descriptor is live and `event` is writable

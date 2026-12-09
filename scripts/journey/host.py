@@ -2,6 +2,7 @@
 
 import faulthandler
 import os
+import resource
 import signal
 import sys
 import tempfile
@@ -20,6 +21,7 @@ from drag_cadence import check_drag_cadence
 from callback_probe import verify_pacing
 from greeter_cases import child, greeter, login
 import profile_services
+import vclock
 from log_guard import LogGuard, inspect_diagnostics
 from lock_policy import write_helper
 import output_variants
@@ -48,7 +50,7 @@ def run(
     shot=None,
     scale=None,
 ):
-    setup = time.monotonic()
+    setup = vclock.REAL_S()
     file_chooser = "file-chooser" in cases
     uses_portal = bool({"file-chooser", "portal", "webrtc-share", *PANEL_CASES}.intersection(cases))
 
@@ -97,6 +99,9 @@ def run(
 
             if {"window-move-trails", "window-handle-damage"} & set(cases):
                 env["WM_TEST_IMAGE_AUDIT"] = str(root / "image-audit")
+
+        if vclock.enabled(cases, env) and shot is None:
+            vclock.start(stack, root, env, child)
 
         logs = stack.enter_context(
             LogGuard(Path(env["XDG_STATE_HOME"]) / "stilra/logs", daemon_warnings=DAEMON_WARNINGS)
@@ -207,14 +212,14 @@ def run(
         selection = f'category=renderer renderer="{renderer}" backend="headless"'
         selected = next(row for row in desktop.log.read_text().splitlines() if selection in row)
         print(selected.split("category=renderer ", 1)[1], flush=True)
-        PHASES["setup"] = time.monotonic() - setup
+        PHASES["setup"] = vclock.REAL_S() - setup
         print(f"{renderer} {' '.join(cases)} setup {PHASES['setup']:.2f}s", flush=True)
 
         if shot:
             return shot.capture(desktop)
 
         for case in cases:
-            started = time.monotonic()
+            started = vclock.REAL_S()
             logs.begin(case)
 
             try:
@@ -231,8 +236,8 @@ def run(
 
                 raise
             finally:
-                PHASES["case"] += time.monotonic() - started
-                print(f"{renderer} {case} {time.monotonic() - started:.2f}s", flush=True)
+                PHASES["case"] += vclock.REAL_S() - started
+                print(f"{renderer} {case} {vclock.REAL_S() - started:.2f}s", flush=True)
 
         files = None
 
@@ -320,8 +325,9 @@ def worker(binaries, renderer, case, *options):
     faulthandler.dump_traceback_later(90 * TIMEOUT_SCALE + 30, exit=True)
     scale = captures.configure(binaries, renderer, case, options)
     metrics.configure(binaries, case, options)
+    vclock.configure(options)
 
-    started = time.monotonic()
+    started = vclock.REAL_S()
 
     try:
         with tempfile.TemporaryDirectory(prefix="stilra-journey-") as home, captures.on_failure():
@@ -339,11 +345,17 @@ def worker(binaries, renderer, case, *options):
             signal.alarm(0)
     finally:
         # Teardown is everything after the cases: logout, greeter return, diagnostics, cleanup.
-        total = time.monotonic() - started
+        total = vclock.REAL_S() - started
         teardown = max(0.0, total - PHASES["setup"] - PHASES["case"])
+        # The driver plus every process it waited for; daemons reaped by the sandbox's
+        # pid 1 are not counted, so this is a floor of the desktop's CPU time.
+        cpu = sum(
+            usage.ru_utime + usage.ru_stime
+            for usage in map(resource.getrusage, (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN))
+        )
         print(
             f"journey-phases setup={PHASES['setup']:.2f} case={PHASES['case']:.2f} "
-            f"teardown={teardown:.2f}",
+            f"teardown={teardown:.2f} cpu={cpu:.1f}",
             flush=True,
         )
 

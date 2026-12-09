@@ -1,0 +1,241 @@
+//! Virtual monotonic clock for journey runs: feature `virtual-time`, never in release builds.
+//!
+//! The harness maps one shared page (path in `STILRA_VCLOCK`) into every Stilra process of a
+//! session. Virtual time is CLOCK_MONOTONIC plus `offset`, which only grows: time runs at real
+//! speed and the harness controller skips idle stretches by raising `offset` once the whole
+//! sandbox is quiescent. Each process publishes its earliest armed timer deadline, so a skip
+//! lands exactly on the next deadline; a helper thread, parked on a futex in the page, re-arms
+//! this process's timerfds against the new offset so the timers due fire at once.
+//!
+//! Page layout (native endian): 0 magic u32, 4 generation u32 (futex word), 8 offset u64,
+//! 16 harness deadline u64, 24 harness epoch u64 (controller only), then from 64 one
+//! 16-byte slot per process: pid u32, event loops
+//! inside a dispatch u32,
+//! earliest deadline u64 (0 = none).
+use std::{
+    collections::HashMap,
+    ffi::{c_long, c_void},
+    fs::OpenOptions,
+    os::fd::AsRawFd,
+    ptr,
+    sync::{
+        Mutex, Once, OnceLock,
+        atomic::{AtomicU32, AtomicU64, Ordering},
+    },
+};
+
+use crate::syscall::{mmap, munmap};
+
+pub(crate) const MAGIC: u32 = u32::from_be_bytes(*b"VCLK");
+pub(crate) const PAGE_SIZE: usize = 8192;
+const GENERATION: usize = 4;
+const OFFSET: usize = 8;
+const SLOTS: usize = 64;
+const SLOT_SIZE: usize = 16;
+const SLOT_COUNT: usize = (PAGE_SIZE - SLOTS) / SLOT_SIZE;
+const SYS_FUTEX: c_long = 202;
+const FUTEX_WAIT: c_long = 0;
+const PROT_READ_WRITE: i32 = 0x1 | 0x2;
+const MAP_SHARED: i32 = 0x01;
+
+unsafe extern "C" {
+    fn syscall(number: c_long, ...) -> c_long;
+    fn getpid() -> i32;
+}
+
+pub(crate) struct Clock {
+    base: *mut u8,
+    slot: Option<usize>,
+    pid: i32,
+    /// Armed timerfds of this process: descriptor -> virtual deadline.
+    timers: Mutex<HashMap<i32, u64>>,
+    helper: Once,
+}
+
+// SAFETY: the page is only touched through atomics at fixed, aligned offsets.
+unsafe impl Send for Clock {}
+
+// SAFETY: as above.
+unsafe impl Sync for Clock {}
+
+static CLOCK: OnceLock<Option<Clock>> = OnceLock::new();
+
+/// The session's virtual clock, or `None` when the harness runs in real time.
+pub(crate) fn get() -> Option<&'static Clock> {
+    CLOCK.get_or_init(Clock::open).as_ref()
+}
+
+impl Clock {
+    fn open() -> Option<Self> {
+        let path = std::env::var_os("STILRA_VCLOCK")?;
+        let file = OpenOptions::new().read(true).write(true).open(path).ok()?;
+        // SAFETY: the kernel picks the address; the harness sized the file to PAGE_SIZE.
+        let base = unsafe {
+            mmap(
+                ptr::null_mut(),
+                PAGE_SIZE,
+                PROT_READ_WRITE,
+                MAP_SHARED,
+                file.as_raw_fd(),
+                0,
+            )
+        };
+
+        if base as isize == -1 {
+            return None;
+        }
+
+        let mut clock = Self {
+            base: base.cast(),
+            slot: None,
+            // SAFETY: getpid has no preconditions.
+            pid: unsafe { getpid() },
+            timers: Mutex::new(HashMap::new()),
+            helper: Once::new(),
+        };
+
+        if clock.word(0).load(Ordering::Acquire) != MAGIC {
+            // SAFETY: `base` is the live mapping created above.
+            unsafe { munmap(base, PAGE_SIZE) };
+            return None;
+        }
+
+        clock.slot = (0..SLOT_COUNT).find(|&index| {
+            let pid = clock.word(SLOTS + index * SLOT_SIZE);
+            pid.compare_exchange(0, clock.pid as u32, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        });
+
+        Some(clock)
+    }
+
+    fn word(&self, offset: usize) -> &AtomicU32 {
+        // SAFETY: offsets are 4-aligned and inside the PAGE_SIZE mapping, which lives as
+        // long as `self` (never unmapped once opened).
+        unsafe { &*self.base.add(offset).cast::<AtomicU32>() }
+    }
+
+    fn double(&self, offset: usize) -> &AtomicU64 {
+        // SAFETY: as `word`, with 8-aligned offsets.
+        unsafe { &*self.base.add(offset).cast::<AtomicU64>() }
+    }
+
+    fn offset(&self) -> u64 {
+        self.double(OFFSET).load(Ordering::Acquire)
+    }
+
+    /// Virtual monotonic nanoseconds for a real CLOCK_MONOTONIC reading.
+    pub(crate) fn virtual_ns(&self, real_ns: u64) -> u64 {
+        real_ns + self.offset()
+    }
+
+    /// Real CLOCK_MONOTONIC deadline for virtual `deadline`, at least 1 ns.
+    pub(crate) fn real_deadline(&self, deadline: u64) -> u64 {
+        deadline.saturating_sub(self.offset()).max(1)
+    }
+
+    /// Remember timer `fd` armed for virtual `deadline` (0 forgets it) and publish the
+    /// process's earliest deadline for the controller.
+    pub(crate) fn note(&'static self, fd: i32, deadline: u64, rearm: fn(i32, u64)) {
+        if self.pid != current_pid() {
+            return;
+        }
+
+        let mut timers = self
+            .timers
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+
+        if deadline == 0 {
+            timers.remove(&fd);
+        } else {
+            timers.insert(fd, deadline);
+        }
+
+        self.publish(&timers);
+        drop(timers);
+        self.helper.call_once(|| {
+            std::thread::Builder::new()
+                .name("vclock".into())
+                .spawn(move || self.follow(rearm))
+                .expect("spawn the virtual clock helper");
+        });
+    }
+
+    /// Forget timer `fd` after an expiry, unless it was re-armed for a later deadline.
+    pub(crate) fn expired(&self, fd: i32) {
+        let mut timers = self
+            .timers
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let now = crate::time::monotonic_ns();
+
+        if timers.get(&fd).is_some_and(|&deadline| deadline <= now) {
+            timers.remove(&fd);
+            self.publish(&timers);
+        }
+    }
+
+    /// An event loop of this process left (`busy`) or re-entered its blocking wait. The
+    /// controller skips only while every process's count is zero: a thread blocked inside
+    /// a dispatch (a synchronous round trip) is not idle, however quiet it looks.
+    pub(crate) fn dispatching(&self, busy: bool) {
+        if let Some(slot) = self.slot.filter(|_| self.pid == current_pid()) {
+            let count = self.word(SLOTS + slot * SLOT_SIZE + 4);
+
+            if busy {
+                count.fetch_add(1, Ordering::AcqRel);
+            } else {
+                count.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+    }
+
+    fn publish(&self, timers: &HashMap<i32, u64>) {
+        if let Some(slot) = self.slot {
+            let earliest = timers.values().copied().min().unwrap_or(0);
+            self.double(SLOTS + slot * SLOT_SIZE + 8)
+                .store(earliest, Ordering::Release);
+        }
+    }
+
+    /// Helper thread: after each skip, re-arm every timer against the new offset.
+    fn follow(&self, rearm: fn(i32, u64)) {
+        let generation = self.word(GENERATION);
+        let mut seen = generation.load(Ordering::Acquire);
+
+        loop {
+            // SAFETY: the futex word lives in the shared mapping for the process lifetime;
+            // FUTEX_WAIT only reads it. Errors (EAGAIN, EINTR) just re-check the word.
+            unsafe {
+                syscall(
+                    SYS_FUTEX,
+                    ptr::from_ref(generation).cast::<c_void>(),
+                    FUTEX_WAIT,
+                    seen,
+                    ptr::null::<c_void>(),
+                )
+            };
+            let now = generation.load(Ordering::Acquire);
+
+            if now == seen {
+                continue;
+            }
+
+            seen = now;
+            let timers = self
+                .timers
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+
+            for (&fd, &deadline) in timers.iter() {
+                rearm(fd, self.real_deadline(deadline));
+            }
+        }
+    }
+}
+
+fn current_pid() -> i32 {
+    // SAFETY: getpid has no preconditions.
+    unsafe { getpid() }
+}

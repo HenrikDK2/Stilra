@@ -81,6 +81,17 @@ impl Timer {
     #[track_caller]
     pub fn set(&self, ns: u64) -> io::Result<()> {
         arming::record(Location::caller(), ns, self.1.load(Relaxed));
+
+        #[cfg(feature = "virtual-time")]
+        if let Some(clock) = crate::vclock::get() {
+            let deadline = if ns == 0 {
+                0
+            } else {
+                crate::time::monotonic_ns() + ns
+            };
+            clock.note(self.0.as_raw_fd(), deadline, rearm);
+        }
+
         self.set_time(ns, TFD_RELATIVE)
     }
 
@@ -92,6 +103,17 @@ impl Timer {
             ns.saturating_sub(crate::time::monotonic_ns()),
             self.1.load(Relaxed),
         );
+
+        // The timerfd runs on the real clock: arm it where the virtual deadline falls now.
+        #[cfg(feature = "virtual-time")]
+        if let Some(clock) = crate::vclock::get() {
+            clock.note(self.0.as_raw_fd(), ns, rearm);
+
+            if ns != 0 {
+                return self.set_time(clock.real_deadline(ns), TFD_TIMER_ABSTIME);
+            }
+        }
+
         self.set_time(ns, TFD_TIMER_ABSTIME)
     }
 
@@ -118,8 +140,41 @@ impl Timer {
 
     /// Drain an expiration when the timer is shared with a reset handle.
     pub fn consume_shared(&self) -> io::Result<()> {
-        (&self.0).read_exact(&mut [0; EXPIRATION_COUNT_SIZE])
+        (&self.0).read_exact(&mut [0; EXPIRATION_COUNT_SIZE])?;
+
+        // An expired one-shot timer has no deadline left for the virtual clock to skip to.
+        #[cfg(feature = "virtual-time")]
+        if let Some(clock) = crate::vclock::get() {
+            clock.expired(self.0.as_raw_fd());
+        }
+
+        Ok(())
     }
+}
+
+#[cfg(feature = "virtual-time")]
+impl Drop for Timer {
+    fn drop(&mut self) {
+        if let Some(clock) = crate::vclock::get() {
+            clock.note(self.0.as_raw_fd(), 0, rearm);
+        }
+    }
+}
+
+/// Re-arm timerfd `fd` at the real CLOCK_MONOTONIC deadline `real_ns` after a virtual skip.
+#[cfg(feature = "virtual-time")]
+fn rearm(fd: i32, real_ns: u64) {
+    let spec = TimerSpec {
+        interval: Timespec::default(),
+        value: Timespec {
+            seconds: (real_ns / NANOSECONDS_PER_SECOND) as i64,
+            nanoseconds: (real_ns % NANOSECONDS_PER_SECOND) as i64,
+        },
+    };
+
+    // SAFETY: `fd` is a live timerfd registered by its Timer, which forgets it before
+    // closing; `spec` is initialized and only read.
+    unsafe { timerfd_settime(fd, TFD_TIMER_ABSTIME, &spec, std::ptr::null_mut()) };
 }
 
 impl AsFd for Timer {

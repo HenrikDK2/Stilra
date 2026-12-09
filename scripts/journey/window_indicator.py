@@ -5,6 +5,7 @@ import re
 import time
 
 from input_devices import Pad
+import vclock
 from visuals import config_edit, deadline, focused_bounds, outline
 from window_tiling import FOOT, client
 
@@ -204,6 +205,6 @@ def swipe_left(desktop):
 
 def stays_hidden_inverse(desktop):
     """The indicator is still visible well after the brief display would have ended."""
-    time.sleep(1.5)
+    vclock.sleep(1.5)
     frame = desktop.until_frame(lambda frame: True)
     assert shown(frame), "held modifier let the indicator fade"

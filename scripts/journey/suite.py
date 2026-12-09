@@ -17,8 +17,8 @@ from desktop import CASES
 from failure_report import report
 from log_guard import assert_sandbox_log_isolation
 import output_variants
-import run_usage
 import timing_table
+import vclock
 from session_env import PANEL_CASES, worker_env
 from visuals import TIMEOUT_SCALE
 
@@ -151,6 +151,7 @@ def suite(binaries, cases):
             case,
             *options,
             *request.options,
+            *vclock.options(),
             *measured.options(run),
         ]
 
@@ -164,22 +165,22 @@ def suite(binaries, cases):
         ):
             started = time.monotonic()
 
-            returncode, cpu, expired = run_usage.run(
-                argv,
-                env=worker_env(case),
-                stdout=progress,
-                stderr=logs,
-                timeout=(90 * TIMEOUT_SCALE + 30) * 2,
-            )
-
-            if expired:
+            try:
+                result = subprocess.run(
+                    argv,
+                    env=worker_env(case),
+                    stdout=progress,
+                    stderr=logs,
+                    timeout=(90 * TIMEOUT_SCALE + 30) * 2,
+                )
+            except subprocess.TimeoutExpired:
                 # The worker's own faulthandler backstop failed: report instead of hanging.
                 logs.write(b"journey worker exceeded its hard timeout and was killed\n")
+                result = subprocess.CompletedProcess(argv, 124)
 
-            result = subprocess.CompletedProcess(argv, returncode)
             elapsed = time.monotonic() - started
             label = f"{renderer} {case}{variant}"
-            phases[label] = {"wall": round(elapsed, 2), "status": returncode, "cpu": round(cpu, 1)}
+            phases[label] = {"wall": round(elapsed, 2), "status": result.returncode}
             progress.seek(0)
 
             for row in progress.read().decode(errors="replace").splitlines():

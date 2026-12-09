@@ -42,6 +42,8 @@ pub mod shaders;
 pub mod shared_mapping;
 mod syscall;
 pub mod time;
+#[cfg(feature = "virtual-time")]
+mod vclock;
 pub mod vk;
 pub mod vma;
 pub mod zstd;

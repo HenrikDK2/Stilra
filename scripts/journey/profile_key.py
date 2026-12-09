@@ -10,13 +10,13 @@ import os
 from pathlib import Path
 
 import captures
-import time
 import zipfile
 
 from jeepney.io.blocking import open_dbus_connection
 
 from notification_cases import HISTORY, NAME, call
 from sharing import Bus
+import vclock
 from visuals import deadline
 
 KEY = "Super+Shift+F12"
@@ -30,7 +30,7 @@ def bodies(bus):
 def wait_body(bus, prefix, seconds):
     with deadline(f"no notification starting {prefix!r}", seconds=seconds):
         while not any(body.startswith(prefix) for body in bodies(bus)):
-            time.sleep(0.5)
+            vclock.sleep(0.5)
 
 
 def archives(desktop):
@@ -80,7 +80,7 @@ def verify(desktop):
 
         with deadline("no profile zip written", seconds=30):
             while not (fresh := archives(desktop) - known):
-                time.sleep(0.5)
+                vclock.sleep(0.5)
 
         expected = f"Profile saved: {sorted(fresh)[-1]}"
         assert expected in bodies(bus), bodies(bus)
@@ -90,9 +90,9 @@ def verify(desktop):
             desktop.step("press again within the window: early save, then recording stops")
             known = archives(desktop)
             desktop.key(KEY)
-            time.sleep(2)
+            vclock.sleep(2)
             desktop.key(KEY)
 
             with deadline("early save wrote no zip", seconds=60):
                 while not archives(desktop) - known:
-                    time.sleep(0.5)
+                    vclock.sleep(0.5)

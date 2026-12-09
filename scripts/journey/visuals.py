@@ -20,6 +20,7 @@ from focus_geometry import (
 )
 from frame_pixels import Frame
 from session_io import log_lines
+import vclock
 
 
 BLUE = (34, 96, 142)
@@ -83,14 +84,16 @@ def deadline(message, seconds=4):
     remaining = signal.alarm(0)
     limit = seconds * TIMEOUT_SCALE
     signal.alarm(min(limit, remaining) if remaining else limit)
-    started = time.monotonic()
+    started = vclock.REAL_S()
 
+    # On the virtual clock the same limit also expires in virtual time, which skips ahead.
     try:
-        yield
+        with vclock.window(limit):
+            yield
     except TimeoutError as error:
         raise AssertionError(message) from error
     finally:
-        signal.alarm(max(1, remaining - int(time.monotonic() - started)) if remaining else 0)
+        signal.alarm(max(1, remaining - int(vclock.REAL_S() - started)) if remaining else 0)
 
 
 def wm_event(desktop, pattern, after, *, log=None):

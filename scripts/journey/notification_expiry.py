@@ -10,6 +10,7 @@ from jeepney.io.blocking import open_dbus_connection
 from notification_cases import HISTORY, LAYER, NAME, call, notify, signal
 from notification_stack import stack
 from sharing import Bus
+import vclock
 from visuals import config_edit, deadline, first_map
 
 LOW, NORMAL, CRITICAL = 0, 1, 2
@@ -24,7 +25,10 @@ def urgent(level):
 
 def closed_after(bus, identifier):
     started = time.monotonic()
-    assert signal(bus, "NotificationClosed", identifier) == (identifier, 1)
+
+    # Every close checked here is due within the normal timeout plus slack.
+    with deadline(f"notification {identifier} did not close", NORMAL_MS // 1000 + 2):
+        assert signal(bus, "NotificationClosed", identifier) == (identifier, 1)
 
     return time.monotonic() - started
 
@@ -51,7 +55,7 @@ def expiry(desktop):
         assert normal_s < NORMAL_MS / 1000 + 2, normal_s
 
         desktop.step("keep a critical popup until it is dismissed")
-        time.sleep(NORMAL_MS / 1000 + 1)
+        vclock.sleep(NORMAL_MS / 1000 + 1)
         _, rows = call(bus, HISTORY, "Snapshot")
         assert any(row[0] == critical for row in rows)
         call(bus, HISTORY, "Dismiss", "u", (critical,))
@@ -66,7 +70,8 @@ def expiry(desktop):
         desktop.pointer("move 1700 60")
 
         try:
-            bus.receive(timeout=NORMAL_MS / 1000 + 2)
+            with vclock.window(NORMAL_MS / 1000 + 2):
+                bus.receive(timeout=NORMAL_MS / 1000 + 2)
         except TimeoutError:
             pass
         else:

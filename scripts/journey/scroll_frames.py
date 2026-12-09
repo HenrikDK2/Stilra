@@ -8,31 +8,67 @@ no further frames once settled.
 import time
 
 import captures
+from directory_events import MOVED_TO, DirectoryEvents
 from frame_pixels import Frame
+import vclock
+from visuals import deadline
 
 QUIET = 0.8
+# Rest: no frame for this long after the landmark showed. Several frame gaps of a glide even
+# under load; the compositor draws only on damage, so a settled surface sends no frames.
+REST = 0.4
 
 
-def trace(desktop, measure, trigger, *, still=3, limit=15.0):
-    """Landmark positions of every frame after `trigger`, until `still` frames agree."""
+def trace(desktop, measure, trigger, *, still=3, limit=15, rest=REST):
+    """Landmark positions of every frame after `trigger`, until the glide came to rest.
+
+    Rest is `rest` seconds without a frame once the landmark moved, or `still` agreeing
+    frames after it moved when something else keeps drawing. `check_glide` then judges the
+    positions. On the virtual clock the rest wait is virtual, so the glide's own frame timer
+    paces it, not the host's load.
+    """
     positions = []
-    deadline = time.monotonic() + limit
 
-    def settled(frame):
-        value = measure(frame)
+    try:
+        with (
+            deadline("scroll never settled", limit),
+            DirectoryEvents(desktop.frames, MOVED_TO) as events,
+        ):
+            trigger()
+            idle = 0
 
-        if value is not None:
-            positions.append(value)
+            while not _still(positions, still):
+                name = vclock.next_event(events, rest, lambda name: name.endswith(b".ppm"))
 
-        assert time.monotonic() < deadline, ("scroll never settled", positions)
+                # A load stall can hold the glide's second frame back; one unmoved position
+                # rests only after a longer wait, so a jump still reaches `check_glide`.
+                if name is None:
+                    idle += 1
 
-        moved = len(set(positions)) > 1
+                    if positions and (len(set(positions)) > 1 or idle >= 4):
+                        break
 
-        return moved and len(positions) > still and len(set(positions[-still:])) == 1
+                    continue
 
-    desktop.until_frame(settled, trigger=trigger)
+                idle = 0
+
+                try:
+                    value = measure(Frame.parse((desktop.frames / name.decode()).read_bytes()))
+                except FileNotFoundError:
+                    continue
+
+                if value is not None:
+                    positions.append(value)
+    except AssertionError as error:
+        error.add_note(f"positions {positions}")
+        raise
 
     return positions
+
+
+def _still(positions, still):
+    moved = len(set(positions)) > 1
+    return moved and len(positions) > still and len(set(positions[-still:])) == 1
 
 
 def shift(reference, frame, rect, *, search=240):

@@ -11,6 +11,7 @@ from jeepney.io.blocking import open_dbus_connection
 
 from notification_cases import HISTORY, LAYER, NAME, call, notify
 from sharing import Bus
+import vclock
 from visuals import first_map
 
 WINDOW = 4
@@ -22,9 +23,11 @@ def wakes(pid):
     return sum(int(line.split(":")[1]) for line in lines if "ctxt_switches" in line)
 
 
-def wakes_in_window(pid):
+def wakes_in_window(pid, wait=time.sleep):
+    """Daemon wakeups over WINDOW seconds. Idle windows pass `vclock.sleep`; the timer-bar
+    window stays real time, where 60 Hz frames cost less than paced virtual ones."""
     before = wakes(pid)
-    time.sleep(WINDOW)
+    wait(WINDOW)
 
     return wakes(pid) - before
 
@@ -42,7 +45,7 @@ def stack(desktop):
         call(bus, message_bus, "AddMatch", "s", (MatchRule(interface=NAME).serialise(),))
 
         desktop.step("count daemon wakeups with no popups")
-        quiet = wakes_in_window(pid)
+        quiet = wakes_in_window(pid, vclock.sleep)
         print(f"wakeups, no popups: {quiet} in {WINDOW} s")
         assert quiet <= 2, quiet
 
@@ -50,7 +53,7 @@ def stack(desktop):
         started = time.monotonic_ns()
         items = [notify(bus, f"Message {n}", "body text", timeout=-1) for n in range(5)]
         first_map(desktop, LAYER, started)
-        time.sleep(1)
+        vclock.sleep(1)
         capture(desktop, "stack-three-and-more", crop=(1300, 0, 369, 460))
 
         desktop.step("count wakeups while timer bars run")
@@ -61,13 +64,13 @@ def stack(desktop):
 
         desktop.step("dismiss the newest card and let the overflow promote")
         call(bus, HISTORY, "Dismiss", "u", (items[-1],))
-        time.sleep(1)
+        vclock.sleep(1)
         capture(desktop, "stack-after-dismiss", crop=(1300, 0, 369, 460))
 
         desktop.step("count wakeups while the stack is hover-paused")
         desktop.pointer("move 1700 60")
-        time.sleep(1)
-        paused = wakes_in_window(pid)
+        vclock.sleep(1)
+        paused = wakes_in_window(pid, vclock.sleep)
         print(f"wakeups while hover-paused: {paused} in {WINDOW} s")
         assert paused <= 2, paused
         desktop.pointer("move 200 600")
@@ -75,7 +78,7 @@ def stack(desktop):
         for item in items[:-1]:
             call(bus, HISTORY, "Dismiss", "u", (item,))
 
-        time.sleep(1)
-        gone = wakes_in_window(pid)
+        vclock.sleep(1)
+        gone = wakes_in_window(pid, vclock.sleep)
         print(f"wakeups after the last popup closed: {gone} in {WINDOW} s")
         assert gone <= 2, gone

@@ -26,5 +26,13 @@ pub fn monotonic_ns() -> u64 {
     // aligned storage for one `struct timespec`.
     assert_eq!(unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) }, 0);
 
-    time.seconds as u64 * NANOSECONDS_PER_SECOND + time.nanoseconds as u64
+    let real = time.seconds as u64 * NANOSECONDS_PER_SECOND + time.nanoseconds as u64;
+
+    // Journey builds only: a session under the harness's virtual clock reads skipped time too.
+    #[cfg(feature = "virtual-time")]
+    if let Some(clock) = crate::vclock::get() {
+        return clock.virtual_ns(real);
+    }
+
+    real
 }
