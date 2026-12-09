@@ -115,7 +115,8 @@ files {
 - The device label is right-aligned 14 px from the right edge (mirroring the status text's left inset), capped at 216 px with an ellipsis; the usage gauge sits a fixed gap before it and the status text yields, never negative width. Pickers draw their own footer without the device label.
 
 ## AppImage artwork
-- Read embedded type 2 SquashFS artwork without executing the app (needs `unsquashfs` on PATH; the Nix package provides it). Respect thumbnail limits/cache; use the theme's generic executable icon when unavailable.
+- Read embedded type 2 artwork without executing the app, from SquashFS (`unsquashfs`) or DwarFS (uruntime/sharun, `dwarfsextract`) payloads; both tools are on the Nix package PATH. Icon order: `.DirIcon` (archive symlinks followed up to 8 hops, absolute targets mean the archive root, never outside it), then the root `.desktop` `Icon=` name as a root, `usr/share/pixmaps` or `usr/share/icons/*/*/apps` PNG/SVG, then any such image (themed art nearest 128 px). Works for non-executable files, gzip/xz/zstd/lz4 SquashFS and runtimes with padding. Type 1 (ISO 9660) is unsupported. Respect thumbnail limits/cache; use the theme's generic executable icon when unavailable.
+- Untrusted input: the archive is read through the open descriptor by a child with stdout bounded by the byte limit (listing 4 MiB, DwarFS tar stream 96 MiB, icon at most the thumbnail byte limit; oversize candidates are skipped unread) and a 20 s wall-clock kill; nothing from the archive is written to disk. A failure logs once per file at Info (`category=appimage`, path, reason: missing image magic, tool exit status and stderr line, no icon entry, over size limit, timeout).
 
 ## Trace events
 `WM_FILES_TRACE=1` emits one event per stderr line.

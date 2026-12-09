@@ -78,6 +78,7 @@
           libarchive  # bsdtar: files archive extract and compress flows
           glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation
+          dwarfs # DwarFS AppImages: Files icons and journey fixtures
           mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
           libnotify mako pulseaudio sound-theme-freedesktop
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored

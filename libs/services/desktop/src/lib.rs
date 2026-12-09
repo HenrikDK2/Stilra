@@ -22,6 +22,10 @@
 
 mod app_child;
 mod appimage;
+mod appimage_dwarfs;
+mod appimage_icon;
+mod appimage_run;
+mod appimage_squashfs;
 mod applications;
 mod associations;
 mod dirs;

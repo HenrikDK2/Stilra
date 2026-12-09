@@ -31,6 +31,7 @@ EXACT_WALLPAPER_CASES = {
     "files-ops",
     "files-restart",
     "files-trash",
+    "files-appimage-icons",
     "files-viewer",
     "greeter-login",
     "launcher",

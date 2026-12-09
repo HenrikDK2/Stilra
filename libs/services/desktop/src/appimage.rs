@@ -1,17 +1,23 @@
-//! Type 2 AppImage icon extraction for artwork workers.
+//! Type 2 AppImage icon extraction for artwork workers (SquashFS and DwarFS payloads).
 
 use std::{
     fs::File,
-    io::Read,
-    os::unix::fs::FileExt,
-    process::{Command, Stdio},
+    os::unix::{
+        fs::{FileExt, MetadataExt},
+        io::AsRawFd,
+    },
+    sync::Mutex,
 };
+
+use crate::{appimage_dwarfs::Dwarfs, appimage_icon::find_icon, appimage_squashfs::Squashfs};
 
 /// Read `.DirIcon` or an installed application icon from an open regular AppImage,
 /// up to `max_bytes`.
 ///
-/// Run on a worker. Requires `unsquashfs` on PATH. It reads the archive through
-/// the open descriptor and resolves relative symlinks inside the archive.
+/// Run on a worker. Needs `unsquashfs` (SquashFS) and `dwarfsextract` (DwarFS) on PATH. The
+/// archive is read through the open descriptor by a child bounded in output bytes and time;
+/// nothing from the archive is written to disk and symlinks resolve only inside the
+/// archive. A failure is logged once per file at Info with the precise reason.
 ///
 /// ```no_run
 /// use std::fs::File;
@@ -21,76 +27,83 @@ use std::{
 /// # Ok::<(), std::io::Error>(())
 /// ```
 pub fn read_app_image_icon(file: &File, max_bytes: u64) -> Option<Vec<u8>> {
-    let offset = squashfs_offset(file)?;
-
-    if let Some(bytes) = squashfs(file, offset, "-cat", ".DirIcon", max_bytes) {
-        return Some(bytes);
+    match icon(file, max_bytes) {
+        Ok(bytes) => Some(bytes),
+        Err(reason) => {
+            log_once(file, &reason);
+            None
+        }
     }
-
-    let listing = squashfs(file, offset, "-ls", "usr/share/icons", 1 << 20)?;
-    let path = std::str::from_utf8(&listing)
-        .ok()?
-        .lines()
-        .filter_map(|line| line.strip_prefix("squashfs-root/usr/share/icons/"))
-        .filter(|path| path.ends_with(".png") || path.ends_with(".svg"))
-        .min_by_key(|path| (!path.contains("/apps/"), !path.contains("/64x64/"), *path))?;
-
-    squashfs(
-        file,
-        offset,
-        "-cat",
-        &format!("usr/share/icons/{path}"),
-        max_bytes,
-    )
 }
 
-fn squashfs(file: &File, offset: u64, mode: &str, path: &str, max_bytes: u64) -> Option<Vec<u8>> {
-    let mut child = Command::new("unsquashfs")
-        .args([
-            "-processors",
-            "1",
-            "-mem",
-            "16M",
-            "-no-wildcards",
-            "-offset",
-        ])
-        .arg(offset.to_string())
-        .args([mode, "/proc/self/fd/0", path])
-        .stdin(file.try_clone().ok()?)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let mut bytes = Vec::new();
-    let result = child
-        .stdout
-        .take()
-        .unwrap()
-        .take(max_bytes.saturating_add(1))
-        .read_to_end(&mut bytes);
-    let complete = result.is_ok() && bytes.len() as u64 <= max_bytes;
-
-    if !complete {
-        let _ = child.kill();
+fn icon(file: &File, max_bytes: u64) -> Result<Vec<u8>, String> {
+    match locate(file)? {
+        Image::Squashfs(offset) => find_icon(&mut Squashfs { file, offset }, max_bytes),
+        Image::Dwarfs => find_icon(&mut Dwarfs::new(file, max_bytes), max_bytes),
     }
-
-    (child.wait().ok()?.success() && complete && !bytes.is_empty()).then_some(bytes)
 }
 
-fn squashfs_offset(file: &File) -> Option<u64> {
+/// Files already reported, by device, inode, mtime and size.
+static LOGGED: Mutex<Vec<(u64, u64, i64, u64)>> = Mutex::new(Vec::new());
+
+fn log_once(file: &File, reason: &str) {
+    let Ok(meta) = file.metadata() else { return };
+    let key = (meta.dev(), meta.ino(), meta.mtime_nsec(), meta.size());
+    let Ok(mut logged) = LOGGED.lock() else {
+        return;
+    };
+
+    if logged.contains(&key) {
+        return;
+    }
+
+    if logged.len() >= 4096 {
+        logged.clear();
+    }
+
+    logged.push(key);
+    let path = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).ok();
+    stilra_log::info!("appimage", path = path, "no icon: {reason}");
+}
+
+enum Image {
+    Squashfs(u64),
+    Dwarfs,
+}
+
+fn locate(file: &File) -> Result<Image, String> {
     let mut header = [0; 64];
-    file.read_exact_at(&mut header, 0).ok()?;
+    file.read_exact_at(&mut header, 0)
+        .map_err(|error| format!("header unreadable: {error}"))?;
 
     if &header[..4] != b"\x7fELF" {
-        return None;
+        return Err("not an ELF file, no AppImage runtime".into());
+    }
+
+    if &header[8..11] == b"AI\x01" {
+        return Err("type 1 AppImage (ISO 9660), not supported".into());
     }
 
     // Runtimes without the type 2 marker, or with data between the ELF and the image
-    // (signatures, update information), still carry a squashfs after the runtime.
-    if &header[8..11] != b"AI\x02" {
-        return scan_superblock(file);
-    }
+    // (signatures, update information), still carry an image after the runtime.
+    let found = if &header[8..11] == b"AI\x02" {
+        section_end(file, &mut header)
+            .and_then(|offset| squashfs_at(file, offset))
+            .map(Image::Squashfs)
+    } else {
+        None
+    };
 
+    found.or_else(|| scan(file)).ok_or_else(|| {
+        format!(
+            "no SquashFS or DwarFS image in the first {} MiB",
+            SCAN_LIMIT >> 20
+        )
+    })
+}
+
+/// End of the ELF section table, where a plain runtime ends.
+fn section_end(file: &File, header: &mut [u8; 64]) -> Option<u64> {
     let little_endian = match header[5] {
         1 => true,
         2 => false,
@@ -119,22 +132,26 @@ fn squashfs_offset(file: &File) -> Option<u64> {
     } else {
         count
     };
-    let offset = section_start.checked_add(section_size.checked_mul(count)?)?;
+
+    if count == 0 {
+        return None;
+    }
+
+    section_start.checked_add(section_size.checked_mul(count)?)
+}
+
+fn squashfs_at(file: &File, offset: u64) -> Option<u64> {
     let mut magic = [0; 4];
     file.read_exact_at(&mut magic, offset).ok()?;
 
-    if count != 0 && &magic == b"hsqs" {
-        Some(offset)
-    } else {
-        scan_superblock(file)
-    }
+    (&magic == b"hsqs").then_some(offset)
 }
 
-/// Bytes searched for a squashfs superblock after the start of the runtime.
+/// Bytes searched for an image after the start of the runtime.
 const SCAN_LIMIT: u64 = 32 << 20;
 
-/// First squashfs 4.0 superblock in the runtime part of the file.
-fn scan_superblock(file: &File) -> Option<u64> {
+/// Earliest SquashFS 4.0 superblock or DwarFS header in the runtime part of the file.
+fn scan(file: &File) -> Option<Image> {
     let mut chunk = vec![0; 1 << 16];
     let mut start = 0;
 
@@ -145,25 +162,21 @@ fn scan_superblock(file: &File) -> Option<u64> {
             return None;
         }
 
-        for at in memchr_all(&chunk[..read - 32]) {
-            if superblock(&chunk[at..at + 32]) {
-                return Some(start + at as u64);
+        for at in 0..read - 32 {
+            if chunk[at..].starts_with(b"hsqs") && superblock(&chunk[at..at + 32]) {
+                return Some(Image::Squashfs(start + at as u64));
+            }
+
+            if chunk[at..].starts_with(b"DWARFS\x02") {
+                return Some(Image::Dwarfs);
             }
         }
 
-        // Overlap so a superblock across the chunk boundary is still seen.
+        // Overlap so a header across the chunk boundary is still seen.
         start += (read - 32) as u64;
     }
 
     None
-}
-
-fn memchr_all(bytes: &[u8]) -> impl Iterator<Item = usize> + '_ {
-    bytes
-        .windows(4)
-        .enumerate()
-        .filter(|(_, window)| *window == b"hsqs")
-        .map(|(at, _)| at)
 }
 
 /// A plausible squashfs 4.0 superblock head: version, and a block size that matches its log.

@@ -18,9 +18,7 @@ from directory_events import DELETE, MOVED_TO, DirectoryEvents
 import apps
 import captures
 import config_reload
-import hdr_cases
-import hdr_parity
-import hdr_cursor
+import hdr_cases, hdr_parity, hdr_cursor
 import xwayland_cursor
 import hdr_sdr_match
 import visuals
@@ -177,6 +175,10 @@ def files_trash(desktop):
 
 def files_viewer(desktop):
     files_cases.files(desktop, files_shards.viewer_shard)
+
+
+def files_appimage_icons(desktop):
+    files_cases.files(desktop, files_shards.appimage_icons_shard)
 
 
 def files_operations(desktop):
@@ -389,6 +391,7 @@ CASES = {
     "profile-session": session_profile,
     "files-trash": files_trash,
     "files-viewer": files_viewer,
+    "files-appimage-icons": files_appimage_icons,
     "files-ops": files_operations,
     "files-compress": files_compress,
     "files-pe-icon": files_pe_icon,

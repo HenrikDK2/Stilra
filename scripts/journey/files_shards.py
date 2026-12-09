@@ -2,6 +2,7 @@
 
 import shutil
 
+from files_appimage_icons import inspect_appimage_icons
 from files_artwork import inspect_appimage_properties
 from files_breadcrumb import check_mouse_history, edit_path, expand_path_field, inspect_breadcrumb
 from files_cases import ROW, archives, operate
@@ -81,6 +82,13 @@ def viewer_shard(desktop, s):
         retain_thumbnails(desktop, s.process.pid, folder, listed, trace)
 
     keep_run_app(desktop, open_home_folder, listed, s.process)
+
+
+def appimage_icons_shard(desktop, s):
+    """Embedded icons of every AppImage layout in Grid and List."""
+    s.config.write_text(s.stable_options)
+    s.trace(b"files-config-reloaded")
+    inspect_appimage_icons(desktop, s.listed)
 
 
 def operations_shard(desktop, s):

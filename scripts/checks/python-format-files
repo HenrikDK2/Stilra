@@ -167,6 +167,7 @@ scripts/journey/dock_drag_fixture.py
 scripts/journey/dock_launch.py
 scripts/journey/dock_menu_pin.py
 scripts/journey/dock_preview_grid.py
+scripts/journey/files_appimage_icons.py
 scripts/journey/files_artwork.py
 scripts/journey/files_breadcrumb.py
 scripts/journey/files_capture_tour.py

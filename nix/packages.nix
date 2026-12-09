@@ -124,7 +124,7 @@ let
     postInstall = ''
       wrapProgram $out/bin/panel \
         --suffix XDG_DATA_DIRS : ${pkgs.papirus-icon-theme}/share \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools ]}
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.squashfs-tools pkgs.dwarfs ]}
     '';
   };
 
@@ -151,7 +151,7 @@ let
 
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
   # video thumbnails run `ffmpegthumbnailer` the same way.
-  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.libarchive pkgs.ffmpegthumbnailer ];
+  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive pkgs.ffmpegthumbnailer ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 
