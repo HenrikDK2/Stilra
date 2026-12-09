@@ -270,7 +270,11 @@ impl Dispatch<WmPanelV1, ()> for State {
         // The global is bound by any unsandboxed client; only the launched panel may act.
         let trusted = client
             .get_data::<crate::capture::policy::Origin>()
-            .is_some_and(|origin| origin.is_panel(state.programs.panel_pid()));
+            .is_some_and(|origin| {
+                state
+                    .policy
+                    .panel_allowed(origin, state.programs.panel_pid())
+            });
 
         if !trusted {
             return;

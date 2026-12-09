@@ -34,6 +34,7 @@
 - `tile-slot = 1..32` requires explicit workspace. First matching tiled window claims a free reservation; never wait for earlier slots. Minimize/float retain claim; unmap, move drag or send release it. Preserve slot order, support swaps/manual drops and release removed reservations on reload.
 - `start = <command> [flags...]`, `delay = <duration>` (ms/s/m): quoted argv, no shell. Equal deadlines follow config order. Reload starts new pairs once, cancels removed pending work and preserves running apps.
 - `global-keys` forwards to unfocused apps unless wm binding wins; `exclusive-keys` wins over wm and focused client. Releases follow press recipients and unmap clears held keys.
+- `panel-control = allow|deny` (default deny) lets an unsandboxed client whose connect-time executable basename is the block pattern send `wm_panel_v1` requests (e.g. `set_mode`); otherwise only the wm-launched panel may.
 - `share-direct = ask|allow|deny` matches executable basename; precedes saved approval and global direct policy. Reject non-UTF-8 paths; newline-bearing approvals are not persisted. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
 
 ## Validation and reload

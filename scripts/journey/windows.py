@@ -293,13 +293,18 @@ gestures {
             fixture = (
                 Path(shutil.which("wm", path=desktop.env["PATH"])).parent / "examples/flow-client"
             )
-            desktop.run(fixture, "panel-float")
-            outline(
-                desktop,
-                "workspace float did not restore the dragged window",
-                lambda box: box[2] - box[0] < 1300,
-            )
-            desktop.run(fixture, "panel-tile")
+            # Only the launched panel may send panel requests unless the app rule allows it.
+            control = "\napp flow-client {\n panel-control = allow\n}\n"
+
+            with config_edit(desktop, lambda config: config + control):
+                desktop.run(fixture, "panel-float")
+                outline(
+                    desktop,
+                    "workspace float did not restore the dragged window",
+                    lambda box: box[2] - box[0] < 1300,
+                )
+                desktop.run(fixture, "panel-tile")
+
             outline(desktop, "workspace tiling did not restore foot", lambda box: box == tiled)
             keyboard_focus(desktop)
             outline(desktop, "foot did not retile", lambda box: box == tiled)

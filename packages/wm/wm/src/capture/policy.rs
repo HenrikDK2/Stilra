@@ -165,6 +165,8 @@ pub(crate) struct Policy {
     fallback: Direct,
     /// `share-direct` app rules: executable basename and mode. Set by config reload.
     pub(crate) rules: Vec<(String, Direct)>,
+    /// `panel-control = allow` app rules: executable basenames that may send panel requests.
+    panel_control: Vec<String>,
     /// Executables answered `always`, from `$XDG_STATE_HOME/stilra/share-direct`.
     saved: Vec<String>,
     file: Option<PathBuf>,
@@ -192,6 +194,7 @@ impl Policy {
             default: fallback,
             fallback,
             rules: Vec::new(),
+            panel_control: Vec::new(),
             saved,
             file,
             pending: Vec::new(),
@@ -207,6 +210,26 @@ impl Policy {
             .iter()
             .filter_map(|app| Some((app.pattern.clone(), app.share_direct?)))
             .collect();
+
+        self.panel_control = apps
+            .iter()
+            .filter(|app| app.panel_control)
+            .map(|app| app.pattern.clone())
+            .collect();
+    }
+
+    /// Whether `origin` may send panel requests: the launched panel, else an unsandboxed client
+    /// whose connect-time executable basename has a `panel-control = allow` rule.
+    pub(crate) fn panel_allowed(&self, origin: &Origin, panel_pid: Option<u32>) -> bool {
+        if origin.is_panel(panel_pid) {
+            return true;
+        }
+
+        let basename = origin.exe.rsplit('/').next().unwrap_or_default();
+
+        origin.sandbox.is_none()
+            && !basename.is_empty()
+            && self.panel_control.iter().any(|name| name == basename)
     }
 
     /// Precedence: exe-basename rule, saved `always`, then `screenshare.direct`.
@@ -359,19 +382,4 @@ impl State {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{recordable, saved_records};
-
-    #[test]
-    fn only_complete_representable_grants_round_trip() {
-        let exe = "/opt/é ditor";
-        assert!(recordable(exe));
-
-        for invalid in ["", "relative", "/a\rb", "/a\nb", "/a\0b"] {
-            assert!(!recordable(invalid));
-        }
-
-        let text = format!("{exe}\n/old\r\n\n/unfinished");
-        assert_eq!(saved_records(&text).collect::<Vec<_>>(), [exe]);
-    }
-}
+mod tests;
