@@ -35,6 +35,7 @@ impl FrameTimes {
         });
         let wake = frame.wake.or(frame.repaint).map(|event| event.timestamp_ns);
         let compose_end = frame.compose.map(end);
+
         // One source per frame: the loop-observed fence signal wins, never mixed with others.
         let (gpu_done, gpu_done_source, gpu_uncertainty) = if let Some(time) = frame.test_gpu_done {
             (Some(time), Some("test-timer"), 0)
@@ -48,11 +49,7 @@ impl FrameTimes {
             };
             (Some(event.args[1]), Some(source), event.args[2])
         } else {
-            (
-                frame.gpu_fence,
-                frame.gpu_fence.map(|_| "fence-wake"),
-                0,
-            )
+            (frame.gpu_fence, frame.gpu_fence.map(|_| "fence-wake"), 0)
         };
         let wake_delay = frame.armed.zip(frame.wake).map_or(0, |(armed, wake)| {
             wake.args[3]

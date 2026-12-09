@@ -1,8 +1,10 @@
 mod evidence;
+mod flags;
 mod presentation;
 
 use super::{optional, surfaces::Commits};
 use evidence::FrameTimes;
+use flags::write_atomic;
 use std::{
     collections::HashMap,
     io::{self, Write},
@@ -133,6 +135,10 @@ impl<'a> Timeline<'a> {
         Self { frames }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "quality backlog: extract named steps"
+    )]
     pub(super) fn write(
         &self,
         out: &mut impl Write,
@@ -266,85 +272,6 @@ impl<'a> Timeline<'a> {
         frame.write_present_mode(out, flip)?;
         write_atomic(out, &frame.commits)
     }
-}
-
-impl Frame<'_> {
-    fn write_flags(
-        &self,
-        out: &mut impl Write,
-        variable: bool,
-        missed: bool,
-        stale: bool,
-        causes: &[&str],
-        source: Option<&str>,
-    ) -> io::Result<()> {
-        let cursor = match self.planes.map(|event| (event.args[2], event.args[3])) {
-            Some((1, _)) => "\"composited\"",
-            Some((_, 1)) => "\"plane\"",
-            _ => "null",
-        };
-
-        write!(
-            out,
-            ",\"vrr\":{variable},\"direct_scanout\":{},\"cursor\":{cursor}",
-            self.direct.is_some()
-        )?;
-        write!(
-            out,
-            ",\"missed_vblank\":{missed},\"stale_content\":{stale},\"primary_cause\":"
-        )?;
-
-        if let Some((primary, contributing)) = causes.split_first() {
-            write!(
-                out,
-                "\"{primary}\",\"contributing_causes\":{contributing:?}"
-            )?;
-        } else {
-            out.write_all(br#"null,"contributing_causes":[]"#)?;
-        }
-
-        let grant = match self.planes.map(|event| event.args[1]) {
-            Some(1) => "\"rtkit-round-robin\"",
-            Some(2) => "\"rtkit-high\"",
-            Some(3) => "\"nice\"",
-            Some(4) => "\"unchanged\"",
-            _ => "null",
-        };
-
-        let gpu_done_source = source.map_or_else(|| "null".to_owned(), |name| format!("\"{name}\""));
-
-        write!(
-            out,
-            ",\"wm_latency_grant\":{grant},\"gpu_done_source\":{gpu_done_source},\"cursor_only\":{}",
-            self.cursor_only
-        )
-    }
-}
-
-fn write_atomic(out: &mut impl Write, attempts: &[&Sample]) -> io::Result<()> {
-    out.write_all(br#","kms_atomic":["#)?;
-
-    for (index, event) in attempts.iter().enumerate() {
-        if index != 0 {
-            out.write_all(b",")?;
-        }
-
-        let status = match event.args[1] {
-            0 => "ok",
-            1 => "EBUSY",
-            _ => "rejected",
-        };
-
-        write!(
-            out,
-            r#"{{"start_ns":{},"end_ns":{},"result":"{status}","test_only":{}}}"#,
-            event.timestamp_ns,
-            end(event),
-            event.args[2] != 0
-        )?;
-    }
-
-    out.write_all(b"]")
 }
 
 fn end(event: &Sample) -> u64 {

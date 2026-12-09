@@ -114,6 +114,7 @@ impl Clock {
         }
 
         stilra_trace::profile::instant!("frame-test-gpu-done", [sequence, 0, 0, 0]);
+
         frame_trace::atomic(sequence, false, || {
             self.arm_flip(timer, true, monotonic_ns())
         })

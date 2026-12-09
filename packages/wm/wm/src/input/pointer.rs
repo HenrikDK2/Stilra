@@ -138,7 +138,10 @@ impl State {
     ) {
         // Every pointer source (evdev, virtual pointer, fixtures) lands here; the report keys
         // pointer-motion intervals off it.
-        stilra_trace::profile::instant!("pointer-motion", [stilra_sys::time::monotonic_ns(), 0, 0, 0]);
+        stilra_trace::profile::instant!(
+            "pointer-motion",
+            [stilra_sys::time::monotonic_ns(), 0, 0, 0]
+        );
         self.note_input();
 
         let Motion::To(x, y) = self.constrain_motion(time, position, delta, unaccelerated) else {

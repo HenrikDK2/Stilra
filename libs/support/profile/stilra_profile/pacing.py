@@ -9,6 +9,7 @@ def percentile(values, share):
         return None
 
     ordered = sorted(values)
+
     return ordered[min(len(ordered) - 1, int(share * len(ordered)))]
 
 
@@ -24,9 +25,7 @@ def quantiles(values):
 def motion_intervals(events):
     """Merge `pointer-motion` instants (every pointer source) into [begin, end) intervals."""
     stamps = sorted(
-        round(event["ts"] * 1000)
-        for event in events
-        if event["name"] == "pointer-motion"
+        round(event["ts"] * 1000) for event in events if event["name"] == "pointer-motion"
     )
     intervals = []
 
@@ -142,4 +141,5 @@ def markdown(data):
         f"cursor-only {fps_text(fps['during_motion_cursor_only'])}) "
         f"over {fps['pointer_motion_s']:.2f} s of motion"
     )
+
     return lines

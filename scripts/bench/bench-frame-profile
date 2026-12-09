@@ -196,14 +196,18 @@ def pacing_journey(count, renderer, latency_ms):
     frames = [json.loads(line) for line in (directory / "frames.jsonl").read_text().splitlines()]
     print((directory / "report.md").read_text().split("## Pacing")[1].split("\n## ")[0])
     assert pacing["lead"]["frames"], pacing["lead"]
+
     if renderer == "software":
         assert pacing["demand"]["gpu_ns"]["p50"] >= latency_ms * 1e6 * 0.9, pacing["demand"]
+
     assert pacing["gpu_slack_ns"] is not None, pacing
     assert pacing["gpu_fps"]["cursor_only_frames"] > 0, pacing["gpu_fps"]
     assert pacing["gpu_fps"]["during_pointer_motion"], pacing["gpu_fps"]
     assert any(row["gpu_done_source"] == "fence-signalled" for row in frames), directory
     assert not any(
-        row["gpu_done_source"] not in (None, "fence-signalled") for row in frames if row["cursor_only"] is False and row["gpu_done_ns"]
+        row["gpu_done_source"] not in (None, "fence-signalled")
+        for row in frames
+        if row["cursor_only"] is False and row["gpu_done_ns"]
     ), "gpu_done sources mixed"
     print(directory)
 

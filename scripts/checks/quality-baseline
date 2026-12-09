@@ -1,8 +1,10 @@
 2 single-letter-api packages/wm/wm/src/backend/headless.rs
 1 single-letter-api packages/wm/wm/src/backend/kms.rs
 1 single-letter-api packages/wm/wm/src/backend/kms/buffer.rs
-2 single-letter-api packages/wm/wm/src/backend/kms/dispatch.rs
-2 single-letter-api packages/wm/wm/src/backend/kms/draw.rs
+1 single-letter-api packages/wm/wm/src/backend/kms/dispatch.rs
+1 single-letter-api packages/wm/wm/src/backend/kms/dispatch/release.rs
+1 single-letter-api packages/wm/wm/src/backend/kms/draw.rs
+2 single-letter-api packages/wm/wm/src/backend/kms/draw/cursor.rs
 3 single-letter-api packages/wm/wm/src/backend/kms/plan.rs
 1 long-line packages/wm/wm/src/backend/kms/plan/inputs.rs
 1 long-line packages/wm/wm/src/backend/nested.rs
