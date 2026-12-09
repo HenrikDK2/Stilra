@@ -27,7 +27,8 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - JS2: virtual clock (stilra-sys feature virtual-time); stage A = infra + windows, window-handle-damage, window-move-trails, notification-expiry, profile-key ("JS2A done"); stage B = rest + lint + real-time smoke.
 - Empty commit 2765ba9 "x" on main is a lead mistake; leave.
 
-## Workers (live; branch worker/<name>; verify with `scripts/dev/watch.py`)
+## Workers
+- Live only; branch worker/<name>; verify with `scripts/dev/watch.py`.
 - HT `session_018eWcZ6Dqwjd7M3q2WgFRNa` ht-hdr-tools (Sonnet; sends "HT list" keep/remove/unsure first).
 - LK `session_018eWcZA2j5Ce92fjP2BPjKY` lk-lock-idle (Sonnet; lock journey red sw+vk at shell_cases.py:155, idle lock never redraws; bisect + fix; security-relevant).
 - TK `session_018eWcZA5UXNvpxQ7QuSvjqH` tk-token-usage (Sonnet; tooling a2589b7 merged by lead; plan2 owed).
@@ -38,6 +39,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - FC2 `session_018eWcZAAvCDwcQhzi1LfgTz` fc2-files-caption (c9a63b4; pill done, bottom-row clip reproduced via files-grid-clip, fixing).
 - H7 `worker/h7-adaptive-metadata` (6f46da5 reviewed, on hold until owner sees HK; HK merged, decide with HA). BD `session_018eWcZATPPLwu9yjzKVgnjz` bd-bookmarks-dnd: NOT merged; vk files-ops ok, sw fails 'reorder: sidebar did not reach 408' (stale frame), instrumenting; after merge drop stash@{0}.
 - HA, P0 idle gates, PW wm sweep, WD/WD2 trails, DB, PS, P1-P10, HK, VP, JS part1 etc.: merged and archived (git log).
+- HT list approved 21:48: remove hdr report/white/gamut/metadata/ab/compare CLI, status --verbose, wm-calibrate, DDC read + udev rule; KEEP automatic hdr-report.txt in zips, hdr status, journey assertions. TK tooling MERGED 5283269; TK fixes asked (watch.py filter, merge lint-before-commit, --message-file) + plan2 owed; lead transcript aggregates via subagent -> forward to TK.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
