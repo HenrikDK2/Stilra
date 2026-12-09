@@ -48,6 +48,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 22:03 TK probe: threshold = 0.8*(N-20000); lead settings.local WINDOW=270000 (trigger ~200K), pending TK 2nd probe.
 - 22:05 OWNER: compact window 300K globally -> .claude/settings.json env (committed); settings.local removed. W1 A/B moot (TK: only T1/X1 remain).
 - 22:07 b066bc0 lead.md budget fix after a800214 (lint was red on push; chain with pipefail from now). TK told: W1 moot, A/B only T1+X1.
+- 22:09 HT done a299aa1 (+268 -5264) NOT merged: sent back (HT2) — restore automatic hdr-report.txt in zips/crash bundles (was KEEP), keep dither coverage, drop dead white_ease branch -> 'HT2 done'. BD: sw files-ops stall = 12 s presentation stall (window.target.ready false), final runs pending.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
