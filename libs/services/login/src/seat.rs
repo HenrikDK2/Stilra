@@ -124,8 +124,11 @@ impl Seat {
     }
 
     fn request(&mut self, message: Message) -> io::Result<Message> {
-        let reply =
-            stilra_dbus::wait_reply(&mut self.bus, message, self.timeout_ns, |serial, messages| {
+        let reply = stilra_dbus::wait_reply(
+            &mut self.bus,
+            message,
+            self.timeout_ns,
+            |serial, messages| {
                 let mut answer = None;
 
                 for message in messages {
@@ -141,7 +144,8 @@ impl Seat {
                 }
 
                 answer
-            })?;
+            },
+        )?;
 
         if reply.kind == Kind::Error {
             let name = reply.error_name.unwrap_or_default();

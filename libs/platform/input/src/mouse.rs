@@ -185,7 +185,13 @@ mod tests {
 
         for code in [REL_X, REL_Y, REL_WHEEL, REL_WHEEL_HI_RES] {
             for _ in 0..2 {
-                let raw = Raw { kind: EV_REL, code, value: i32::MAX, ..Raw::default() };
+                let raw = Raw {
+                    kind: EV_REL,
+                    code,
+                    value: i32::MAX,
+                    ..Raw::default()
+                };
+
                 mouse.event(raw, &mut sink);
             }
         }

@@ -207,8 +207,16 @@ fn ultrawide(output: OutputMode, part: UltrawidePart) -> (u32, Rect) {
 fn stream_size(option: Option<&str>, logical: Rect, scale: u32) -> (u32, u32) {
     let scale = scale.max(1);
     let native = (
-        logical.width.saturating_mul(scale).div_ceil(SCALE_UNIT).max(1),
-        logical.height.saturating_mul(scale).div_ceil(SCALE_UNIT).max(1),
+        logical
+            .width
+            .saturating_mul(scale)
+            .div_ceil(SCALE_UNIT)
+            .max(1),
+        logical
+            .height
+            .saturating_mul(scale)
+            .div_ceil(SCALE_UNIT)
+            .max(1),
     );
 
     match option {

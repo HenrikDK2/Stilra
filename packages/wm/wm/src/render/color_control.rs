@@ -129,8 +129,10 @@ impl State {
     /// Runtime request (`stilra hdr white`): SDR reference white in nits.
     pub(crate) fn set_reference_white(&mut self, nits: u16) {
         self.color_control.white = Some(nits);
-        self.trace
-            .push(crate::trace::Event::Number("runtime-white", u64::from(nits)));
+        self.trace.push(crate::trace::Event::Number(
+            "runtime-white",
+            u64::from(nits),
+        ));
         self.retune();
     }
 

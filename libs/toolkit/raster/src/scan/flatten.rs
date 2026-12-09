@@ -131,12 +131,9 @@ pub(crate) fn contours(
 
                 let control1 = cubic_control(pen);
                 let control2 = cubic_control(end);
-                flatten_cubic(
-                    [pen, control1, control2, end],
-                    0,
-                    budget,
-                    &mut |point| points.push(point),
-                );
+                flatten_cubic([pen, control1, control2, end], 0, budget, &mut |point| {
+                    points.push(point)
+                });
             }
             Command::Cubic(control1_x, control1_y, control2_x, control2_y, end_x, end_y) => {
                 flatten_cubic(

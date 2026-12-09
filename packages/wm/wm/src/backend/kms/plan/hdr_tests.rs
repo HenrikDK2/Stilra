@@ -201,11 +201,7 @@ fn malformed_base_edids_do_not_parse() {
     let mut bad_header = good.clone();
     bad_header[0] = 1;
 
-    for bytes in [
-        vec![],
-        good[..100].to_vec(),
-        bad_header,
-    ] {
+    for bytes in [vec![], good[..100].to_vec(), bad_header] {
         assert!(stilra_display::parse(&bytes).is_err());
     }
 }

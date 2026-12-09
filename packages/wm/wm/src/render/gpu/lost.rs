@@ -35,7 +35,9 @@ struct Simulation {
 
 impl Simulation {
     fn from_env() -> Option<Self> {
-        let value = stilra_os::fixture_var("WM_TEST_DEVICE_LOST")?.into_string().ok()?;
+        let value = stilra_os::fixture_var("WM_TEST_DEVICE_LOST")?
+            .into_string()
+            .ok()?;
         let (name, trigger) = value.split_once(':')?;
 
         let point = match name {
@@ -334,7 +336,9 @@ mod tests {
     #[test]
     fn only_device_loss_is_retried() {
         assert!(retryable(&import_error()));
-        assert!(!retryable(&Error::other("invalid surface texture dimensions")));
+        assert!(!retryable(&Error::other(
+            "invalid surface texture dimensions"
+        )));
     }
 
     #[test]
@@ -346,6 +350,13 @@ mod tests {
         };
 
         assert!(!recovery.consume_due().unwrap());
-        assert!(Recovery { timer: None, ..recovery }.consume_due().unwrap());
+        assert!(
+            Recovery {
+                timer: None,
+                ..recovery
+            }
+            .consume_due()
+            .unwrap()
+        );
     }
 }

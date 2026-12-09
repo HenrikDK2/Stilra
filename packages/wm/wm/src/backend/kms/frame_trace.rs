@@ -89,7 +89,10 @@ pub(super) fn wake(sequence: u64, deadline: u64, vblank: impl FnOnce() -> u64) {
 /// `frame-repaint-armed` args: `[sequence, deadline, run_delay, lead]`; `lead` is the pacing
 /// lead in ns the deadline was planned with.
 pub(super) fn scheduled(sequence: u64, deadline: u64, lead: u64) {
-    profile::instant!("frame-repaint-armed", [sequence, deadline, run_delay(), lead]);
+    profile::instant!(
+        "frame-repaint-armed",
+        [sequence, deadline, run_delay(), lead]
+    );
 }
 
 pub(super) fn begin(

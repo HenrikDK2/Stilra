@@ -161,10 +161,14 @@ fn read_image(buffer: &wl_buffer::WlBuffer, scale: i32) -> Option<IconImage> {
 
     // The pool fd is a local file (checked at CreatePool); the kernel-mediated copy
     // cannot SIGBUS if the client truncates it.
-    if !shm
-        .map
-        .copy_rows(shm.offset, shm.stride, &mut bytes, row_bytes, row_bytes, size as usize)
-    {
+    if !shm.map.copy_rows(
+        shm.offset,
+        shm.stride,
+        &mut bytes,
+        row_bytes,
+        row_bytes,
+        size as usize,
+    ) {
         return None;
     }
 
