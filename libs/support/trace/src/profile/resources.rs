@@ -2,6 +2,7 @@
 //!
 //! One thread samples procfs while profiling is on. Rows go into a fixed ring, so a dump can
 //! include the last [`WINDOW_S`] seconds without a collector process.
+mod drm;
 mod export;
 mod procfs;
 mod sampler;

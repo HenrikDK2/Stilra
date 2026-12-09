@@ -62,6 +62,16 @@ impl Endpoint {
 
     /// Handle one request, replying to a named peer.
     pub fn dispatch(&self, command: impl FnOnce(&str) -> io::Result<String>) -> io::Result<()> {
+        self.dispatch_deferred(|text, _| command(text).map(Some))
+    }
+
+    /// Like [`Endpoint::dispatch`], but the handler may take the [`Replier`] and answer later
+    /// from another thread by returning `Ok(None)`. Errors returned after taking it are lost,
+    /// so move it last.
+    pub fn dispatch_deferred(
+        &self,
+        command: impl FnOnce(&str, Replier) -> io::Result<Option<String>>,
+    ) -> io::Result<()> {
         let mut request = [0; 4096];
 
         let (size, sender) = match self.socket.recv_from(&mut request) {
@@ -70,17 +80,22 @@ impl Endpoint {
             Err(error) => return Err(error),
         };
 
+        let replier = Replier {
+            socket: self.socket.try_clone().ok().map(std::sync::Arc::new),
+            target: sender.as_pathname().map(Path::to_owned),
+        };
         let result = if size == request.len() {
             Err(io::Error::other("profile command too long"))
         } else {
             std::str::from_utf8(&request[..size])
                 .map_err(io::Error::other)
-                .and_then(command)
+                .and_then(|text| command(text, replier.clone()))
         };
 
-        if let Some(sender) = sender.as_pathname() {
-            let reply = result.unwrap_or_else(|error| format!("error {error}"));
-            let _ = self.socket.send_to(reply.as_bytes(), sender);
+        match result {
+            Ok(Some(reply)) => replier.send(&reply),
+            Ok(None) => {}
+            Err(error) => replier.send(&format!("error {error}")),
         }
 
         Ok(())
@@ -143,6 +158,22 @@ impl Endpoint {
 
             Ok(String::from("ok"))
         })
+    }
+}
+
+/// Answers one request, possibly from another thread.
+#[derive(Clone)]
+pub struct Replier {
+    socket: Option<std::sync::Arc<UnixDatagram>>,
+    target: Option<PathBuf>,
+}
+
+impl Replier {
+    /// Send the reply text to the requesting peer, if it named one.
+    pub fn send(&self, reply: &str) {
+        if let (Some(socket), Some(target)) = (&self.socket, &self.target) {
+            let _ = socket.send_to(reply.as_bytes(), target);
+        }
     }
 }
 

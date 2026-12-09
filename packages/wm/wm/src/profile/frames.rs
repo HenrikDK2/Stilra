@@ -1,9 +1,8 @@
 mod surfaces;
 mod timeline;
 
-use crate::State;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     io::{self, Write},
 };
 
@@ -69,7 +68,12 @@ impl Stages {
     }
 }
 
-pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) -> io::Result<()> {
+pub(super) fn write(
+    out: &mut impl Write,
+    snapshot: &Snapshot,
+    outputs: &[(u64, String)],
+    app_ids: &BTreeMap<u64, String>,
+) -> io::Result<()> {
     let mut gpu = HashMap::<_, u64>::new();
 
     for sample in snapshot.samples().iter().filter(|sample| {
@@ -100,8 +104,8 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     let mut previous = None;
     let mut current = Stages::default();
     let mut rows = Rows {
-        state,
-        surfaces: Surfaces::new(snapshot),
+        outputs,
+        surfaces: Surfaces::new(snapshot, app_ids),
         timeline: Timeline::new(snapshot),
     };
 
@@ -161,8 +165,17 @@ pub(super) fn write(out: &mut impl Write, snapshot: &Snapshot, state: &State) ->
     Ok(())
 }
 
+/// Output ids and names, copied on the loop thread so the render needs no `State`.
+pub(super) fn output_names(state: &crate::State) -> Vec<(u64, String)> {
+    state
+        .outputs
+        .iter()
+        .map(|head| (u64::from(head.id), head.name.clone()))
+        .collect()
+}
+
 struct Rows<'a> {
-    state: &'a State,
+    outputs: &'a [(u64, String)],
     surfaces: Surfaces<'a>,
     timeline: Timeline<'a>,
 }
@@ -178,13 +191,8 @@ impl Rows<'_> {
         let [frame, output, refresh_ns, _] = sample.args;
         write!(out, r#"{{"frame":{frame},"output":"#)?;
 
-        if let Some(head) = self
-            .state
-            .outputs
-            .iter()
-            .find(|head| u64::from(head.id) == output)
-        {
-            json_string(out, &head.name)?;
+        if let Some((_, name)) = self.outputs.iter().find(|(id, _)| *id == output) {
+            json_string(out, name)?;
         } else {
             write!(out, "\"output-{output}\"")?;
         }

@@ -4,7 +4,7 @@
 //! burns more than RLIMIT_RTTIME without blocking. The dump copies and serializes a ring that
 //! can hold millions of samples, so its CPU work goes to a worker thread; the main thread only
 //! renders state it owns, yields (a blocking sleep resets the realtime budget) between steps and
-//! blocks until the files exist.
+//! hands the reply to the worker, which answers once the files exist.
 use std::{
     io::{self, BufWriter},
     path::PathBuf,
@@ -16,28 +16,43 @@ use std::{
 use stilra_os::AtomicWrite;
 
 type Job = Box<dyn FnOnce() -> io::Result<()> + Send>;
+type Done = Box<dyn FnOnce(io::Result<()>) + Send>;
+
+enum Message {
+    Job(Job),
+    /// Last message: report the first error (or success) to the callback, on the worker.
+    Done(Done),
+}
 
 /// Blocking yield between main-thread steps; resets the kernel's continuous-realtime counter.
 const YIELD: Duration = Duration::from_micros(100);
 
 /// Files written by a worker thread in submission order.
 pub(super) struct Writer {
-    jobs: mpsc::Sender<Job>,
+    jobs: mpsc::Sender<Message>,
     worker: JoinHandle<io::Result<()>>,
 }
 
 impl Writer {
     pub(super) fn start() -> io::Result<Self> {
-        let (jobs, queue) = mpsc::channel::<Job>();
+        let (jobs, queue) = mpsc::channel::<Message>();
         let builder = std::thread::Builder::new().name("profile-dump".into());
         let worker = stilra_sys::event::spawn_signal_blocked(builder, move || {
             let mut result = Ok(());
 
-            for job in queue {
-                if let Err(error) = job()
-                    && result.is_ok()
-                {
-                    result = Err(error);
+            for message in queue {
+                match message {
+                    Message::Job(job) => {
+                        if let Err(error) = job()
+                            && result.is_ok()
+                        {
+                            result = Err(error);
+                        }
+                    }
+                    Message::Done(done) => {
+                        done(std::mem::replace(&mut result, Ok(())));
+                        break;
+                    }
                 }
             }
 
@@ -60,7 +75,7 @@ impl Writer {
                 io::Write::flush(&mut out)
             })
         });
-        let _ = self.jobs.send(job);
+        let _ = self.jobs.send(Message::Job(job));
     }
 
     /// Render on the calling thread, then queue the bytes. Yields first and last.
@@ -78,7 +93,15 @@ impl Writer {
         Ok(())
     }
 
+    /// Return at once; `done` runs on the worker after every queued file is on disk.
+    pub(super) fn finish_async(self, done: impl FnOnce(io::Result<()>) + Send + 'static) {
+        let _ = self.jobs.send(Message::Done(Box::new(done)));
+        // The worker ends itself after `done`; nothing joins it.
+        drop(self.worker);
+    }
+
     /// Block until every queued file is on disk.
+    #[cfg(test)]
     pub(super) fn finish(self) -> io::Result<()> {
         drop(self.jobs);
         self.worker

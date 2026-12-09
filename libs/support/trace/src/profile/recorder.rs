@@ -10,11 +10,16 @@ use std::thread::{self, ThreadId};
 use stilra_sys::time::monotonic_ns;
 
 mod lane;
+mod pending;
+
+pub use pending::{Pending, snapshot_deferred, snapshot_since_deferred};
 
 const LANES: usize = 16;
 /// Storage is acquired as events arrive, so an idle ring costs nothing; 128 MiB holds a 10 s
 /// capture at ~130k events/s (about 96 B per `Sample`).
 const DEFAULT_RING_MIB: usize = 128;
+/// Processes without a registered control thread (everything but the wm) record far less.
+const OTHER_RING_MIB: usize = 16;
 const MAX_RING_MIB: usize = 256;
 const MIB: usize = 1024 * 1024;
 static RING_BYTES: OnceLock<usize> = OnceLock::new();
@@ -32,9 +37,17 @@ fn ring_budget() -> usize {
             .ok()
             .and_then(|value| value.parse::<usize>().ok())
             .filter(|value| (1..=MAX_RING_MIB).contains(value))
-            .unwrap_or(DEFAULT_RING_MIB)
+            .unwrap_or_else(|| default_ring_mib(CONTROL_THREAD.get().is_some()))
             * MIB
     })
+}
+
+fn default_ring_mib(control_thread: bool) -> usize {
+    if control_thread {
+        DEFAULT_RING_MIB
+    } else {
+        OTHER_RING_MIB
+    }
 }
 
 fn slots() -> usize {
@@ -266,32 +279,7 @@ pub(super) fn ring_bytes() -> (usize, usize, usize) {
 }
 
 fn collect(started_ns: u64) -> Snapshot {
-    let ended_ns = monotonic_ns();
-    let mut samples = Vec::new();
-    let mut overwritten = 0usize;
-
-    visit_lanes(|lane| {
-        samples.extend(
-            lane.samples
-                .iter()
-                .filter(|sample| (started_ns..ended_ns).contains(&sample.timestamp_ns))
-                .copied(),
-        );
-        overwritten = overwritten.saturating_add(lane.overwritten);
-    });
-
-    samples.sort_by_key(|sample| sample.timestamp_ns);
-
-    let samples = samples.into();
-
-    Snapshot {
-        samples,
-        dropped: UNREGISTERED_DROPS.load(Relaxed),
-        overwritten,
-        started_ns,
-        ended_ns,
-        copy_ns: monotonic_ns().saturating_sub(ended_ns),
-    }
+    pending::collect_local(started_ns).finish()
 }
 
 fn claim() -> Option<Producer> {
@@ -358,6 +346,8 @@ mod tests {
     #[test]
     fn default_ring_holds_a_ten_second_busy_capture() {
         // 5120x1440@120 with ~500 commits/s: ~130k events/s over 10 s.
-        assert!(super::slots() >= 1_300_000, "{} slots", super::slots());
+        let slots =
+            super::default_ring_mib(true) * super::MIB / 16 * 15 / size_of::<super::Sample>();
+        assert!(slots >= 1_300_000, "{slots} slots");
     }
 }

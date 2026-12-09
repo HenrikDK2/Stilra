@@ -129,6 +129,11 @@ pub(super) fn switches(bytes: &[u8]) -> (u64, u64) {
     (voluntary, involuntary)
 }
 
+/// Resident KiB from `/proc/PID/statm` (second field, in pages).
+pub(super) fn statm_rss_kib(bytes: &[u8]) -> u64 {
+    bytes.split(|byte| *byte == b' ').nth(1).map_or(0, number) * 4
+}
+
 pub(super) fn rollup(bytes: &[u8]) -> Rollup {
     let mut rollup = Rollup::default();
 

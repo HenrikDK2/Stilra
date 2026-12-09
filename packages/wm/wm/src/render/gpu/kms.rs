@@ -47,6 +47,12 @@ impl State {
                             return (false, true);
                         }
 
+                        if gpu.software {
+                            // GPU compose is back: drop the CPU blur tiles and stop warming more.
+                            self.backdrop.reset();
+                            self.backdrop.set_prewarm(false);
+                        }
+
                         gpu.software = false;
                         self.dirty.clear();
                         self.gpu = Some(gpu);
@@ -83,6 +89,7 @@ impl State {
             }
 
             gpu.software = true;
+            self.backdrop.set_prewarm(self.gpu_recovery.is_none());
 
             if !client {
                 gpu.imports.restore_pixels(self, true);

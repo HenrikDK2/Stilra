@@ -6,7 +6,7 @@ use stilra_trace::profile;
 pub(super) fn metadata(
     out: &mut impl Write,
     state: &State,
-    recording: &profile::Snapshot,
+    recording: &profile::Pending,
 ) -> io::Result<()> {
     let renderer = if state.gpu.is_some() {
         "vulkan"

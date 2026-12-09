@@ -1,6 +1,6 @@
 use super::{json_string, optional};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     io::{self, Write},
 };
 
@@ -31,6 +31,7 @@ pub(super) struct Surfaces<'a> {
     first_presents: HashMap<u64, (u64, u64, u64)>,
     owners: HashMap<u64, (u64, u64)>,
     xwayland: HashMap<u64, [u64; 4]>,
+    app_ids: &'a BTreeMap<u64, String>,
 }
 
 struct Input {
@@ -40,7 +41,7 @@ struct Input {
 }
 
 impl<'a> Surfaces<'a> {
-    pub(super) fn new(snapshot: &'a Snapshot) -> Self {
+    pub(super) fn new(snapshot: &'a Snapshot, app_ids: &'a BTreeMap<u64, String>) -> Self {
         let mut frames = HashMap::<_, Vec<_>>::new();
         let mut commits = HashSet::new();
         let mut applied = HashMap::new();
@@ -142,6 +143,7 @@ impl<'a> Surfaces<'a> {
             first_presents,
             owners,
             xwayland,
+            app_ids,
         }
     }
 
@@ -174,10 +176,10 @@ impl<'a> Surfaces<'a> {
                 r#"{{"surface_id":{id},"commit_sequence":{generation},"app_id":"#
             )?;
 
-            super::super::APP_IDS.with_borrow(|ids| match ids.get(&id) {
-                Some(app_id) => json_string(out, app_id),
-                None => out.write_all(b"null"),
-            })?;
+            match self.app_ids.get(&id) {
+                Some(app_id) => json_string(out, app_id)?,
+                None => out.write_all(b"null")?,
+            }
 
             let first_visible = presented_ns
                 .filter(|_| self.first_receipts.contains_key(&id))

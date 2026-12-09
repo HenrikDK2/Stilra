@@ -195,7 +195,6 @@ fn step(tracks: &mut Vec<Track>, pids: &mut Pids, now: u64, tick: u64, hz: u64) 
 }
 
 fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row {
-    let detailed = heavy || !matches!(track.source, Source::Client);
     let mut row = track.last.unwrap_or(Row {
         mono_ns: now,
         pid: track.pid,
@@ -217,8 +216,9 @@ fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row 
     row.stat = track.stat;
     row.heavy = heavy;
 
-    if detailed {
-        if heavy {
+    // Per-thread status reads dominate a tick's cost: 1 Hz only; light ticks reuse the last row.
+    if heavy {
+        {
             track.tids.clear();
 
             if let Ok(entries) = fs::read_dir(format!("/proc/{}/task", track.pid)) {
@@ -261,20 +261,30 @@ fn measure(track: &mut Track, now: u64, tick: u64, hz: u64, heavy: bool) -> Row 
 fn heavy_fields(track: &mut Track, row: &mut Row, tick: u64, hz: u64) {
     let mut buffer = [0; 2048];
     let mut storage = [0; 96];
-    let rollup = procfs::rollup(procfs::read(
-        procfs::path(
-            &mut storage,
-            format_args!("/proc/{}/smaps_rollup", track.pid),
-        ),
-        &mut buffer,
-    ));
-    row.rss = rollup.rss;
-    row.pss = rollup.pss;
-    row.pss_anon = rollup.anon;
-    row.pss_file = rollup.file;
-    row.pss_shmem = rollup.shmem;
 
-    if tick.is_multiple_of(hz * 5) || track.drm_fds.is_empty() && tick < hz {
+    if matches!(track.source, Source::Client) {
+        // Clients: RSS from `statm` (cheap); the PSS breakdown stays with our own processes.
+        let statm = procfs::read(
+            procfs::path(&mut storage, format_args!("/proc/{}/statm", track.pid)),
+            &mut buffer,
+        );
+        row.rss = procfs::statm_rss_kib(statm);
+    } else {
+        let rollup = procfs::rollup(procfs::read(
+            procfs::path(
+                &mut storage,
+                format_args!("/proc/{}/smaps_rollup", track.pid),
+            ),
+            &mut buffer,
+        ));
+        row.rss = rollup.rss;
+        row.pss = rollup.pss;
+        row.pss_anon = rollup.anon;
+        row.pss_file = rollup.file;
+        row.pss_shmem = rollup.shmem;
+    }
+
+    if tick.is_multiple_of(hz * 30) || track.drm_fds.is_empty() && tick < hz {
         track.drm_fds.clear();
 
         if let Ok(entries) = fs::read_dir(format!("/proc/{}/fd", track.pid)) {
@@ -288,58 +298,5 @@ fn heavy_fields(track: &mut Track, row: &mut Row, tick: u64, hz: u64) {
         }
     }
 
-    drm(track, row);
-}
-
-fn add(slots: &mut [(Tag, u64); 2], key: &[u8], value: u64) {
-    let tag = Tag::new(key);
-
-    if let Some(slot) = slots.iter_mut().find(|slot| slot.0.as_bytes() == key) {
-        slot.1 += value;
-    } else if let Some(slot) = slots.iter_mut().find(|slot| slot.0.as_bytes().is_empty()) {
-        *slot = (tag, value);
-    }
-}
-
-fn drm(track: &Track, row: &mut Row) {
-    row.engines = [(Tag::default(), 0); 2];
-    row.memory = [(Tag::default(), 0); 2];
-    let mut clients = [0u64; 8];
-    let mut seen = 0;
-    let mut buffer = [0; 4096];
-    let mut storage = [0; 96];
-
-    for fd in &track.drm_fds {
-        let path = procfs::path(
-            &mut storage,
-            format_args!("/proc/{}/fdinfo/{fd}", track.pid),
-        );
-        let bytes = procfs::read(path, &mut buffer);
-        let client = bytes
-            .split(|byte| *byte == b'\n')
-            .filter_map(procfs::drm_line)
-            .find(|line| line.0 == b"drm-client-id")
-            .map(|line| line.1);
-
-        // A duplicated descriptor reports the same client counters.
-        let Some(client) = client.filter(|client| !clients[..seen].contains(client)) else {
-            continue;
-        };
-
-        if seen < clients.len() {
-            clients[seen] = client;
-            seen += 1;
-        }
-
-        for (key, value, unit) in bytes
-            .split(|byte| *byte == b'\n')
-            .filter_map(procfs::drm_line)
-        {
-            if key.starts_with(b"drm-engine-") && unit == b"ns" {
-                add(&mut row.engines, key, value);
-            } else if key.starts_with(b"drm-memory-") || key.starts_with(b"drm-resident-") {
-                add(&mut row.memory, key, procfs::drm_bytes(value, unit));
-            }
-        }
-    }
+    super::drm::read(track.pid, &track.drm_fds, row);
 }

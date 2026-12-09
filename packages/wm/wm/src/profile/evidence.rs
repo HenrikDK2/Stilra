@@ -271,9 +271,14 @@ pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io:
 }
 
 /// `profiler.json`: what the profiler itself costs.
-pub(super) fn overhead(out: &mut impl Write, recording: &Snapshot) -> io::Result<()> {
+/// `rings` is `profile::ring_bytes()`, read on the control thread that owns private lanes.
+pub(super) fn overhead(
+    out: &mut impl Write,
+    rings: (usize, usize, usize),
+    overwritten: usize,
+) -> io::Result<()> {
     let cost = resources::overhead();
-    let (reserved, resident, occupied) = profile::ring_bytes();
+    let (reserved, resident, occupied) = rings;
 
     let percent = if cost.elapsed_ns == 0 {
         0.0
@@ -303,6 +308,6 @@ pub(super) fn overhead(out: &mut impl Write, recording: &Snapshot) -> io::Result
         reserved,
         resident,
         occupied,
-        recording.overwritten()
+        overwritten
     )
 }

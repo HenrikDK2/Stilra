@@ -1,5 +1,6 @@
 mod bisect;
 mod capture;
+mod dump;
 mod evidence;
 mod frames;
 mod memory;
@@ -17,7 +18,6 @@ use std::{
     fs, io,
     os::fd::AsFd,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use stilra_sys::event::Poll;
@@ -129,39 +129,48 @@ impl Control {
             test_stall_ns,
             bisect,
         } = self;
-        socket.dispatch(|command| {
+        socket.dispatch_deferred(|command, replier| {
             if let Some(case) = command.strip_prefix("bisect ") {
-                return bisect.apply(case, config, state).map(str::to_owned);
+                return bisect
+                    .apply(case, config, state)
+                    .map(|reply| Some(reply.to_owned()));
             }
 
             if command == "restore" {
                 bisect.restore(state)?;
-                return Ok("ok".into());
+                return Ok(Some("ok".into()));
             }
 
             if let Some(message) = command.strip_prefix("notice ") {
                 state.show_banner(message);
-                return Ok("ok".into());
+                return Ok(Some("ok".into()));
+            }
+
+            if command == "dump" || command.starts_with("dump ") || command.starts_with("rolling ")
+            {
+                // The files are written by a worker, which sends the reply when they exist.
+                if !command.starts_with("rolling ") {
+                    *test_stall_ns = None;
+                }
+
+                let directory = dump::start_dump(command, state, replier)?;
+                let forwarded = if command == "dump" {
+                    format!("dump {}", directory.display())
+                } else {
+                    command.to_owned()
+                };
+                let _ = profile::forward_components(path, &forwarded);
+
+                return Ok(None);
             }
 
             let reply = run_command(command, state, *headless, test_stall_ns)?;
 
-            let forwarded = if command == "dump"
-                && let Some(directory) = reply.strip_prefix("ok ")
-            {
-                format!("dump {directory}")
-            } else {
-                command.to_owned()
-            };
-
-            if matches!(command, "start" | "stop" | "dump" | "memory")
-                || command.starts_with("dump ")
-                || command.starts_with("rolling ")
-            {
-                let _ = profile::forward_components(path, &forwarded);
+            if matches!(command, "start" | "stop" | "memory") {
+                let _ = profile::forward_components(path, command);
             }
 
-            Ok(reply)
+            Ok(Some(reply))
         })
     }
 
@@ -243,25 +252,6 @@ fn run_command(
             stop_recording();
             *test_stall_ns = None;
         }
-        "dump" => {
-            *test_stall_ns = None;
-            return dump(None, state, None);
-        }
-        command if command.starts_with("dump ") => {
-            *test_stall_ns = None;
-            return dump(Some(Path::new(&command[5..])), state, None);
-        }
-        command if command.starts_with("rolling ") => {
-            if !profile::enabled() {
-                return Err(io::Error::other("profiling is off"));
-            }
-
-            let (cutoff, directory) = command[8..]
-                .split_once(' ')
-                .ok_or_else(|| io::Error::other("expected rolling cutoff directory"))?;
-            let cutoff = cutoff.parse().map_err(io::Error::other)?;
-            return dump(Some(Path::new(directory)), state, Some(cutoff));
-        }
         command if command.starts_with("marker ") && profile::enabled() => {
             let phase: u64 = command[7..].parse().map_err(io::Error::other)?;
             capture::test_lanes(headless, phase);
@@ -271,72 +261,4 @@ fn run_command(
     }
 
     Ok(String::from("ok"))
-}
-
-fn dump(directory: Option<&Path>, state: &State, cutoff: Option<u64>) -> io::Result<String> {
-    let directory = match directory {
-        Some(path) if path.is_absolute() => path.to_owned(),
-        Some(_) => return Err(io::Error::other("profile directory must be absolute")),
-        None => {
-            let root =
-                stilra_os::xdg::state_home().ok_or_else(|| io::Error::other("no state home"))?;
-            let timestamp = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_err(io::Error::other)?;
-            root.join("stilra/profiles")
-                .join(timestamp.as_nanos().to_string())
-        }
-    };
-
-    memory::sample(state);
-    remember_live_app_ids(state);
-    let snapshot = cutoff.map_or_else(profile::snapshot, profile::snapshot_since);
-    fs::create_dir_all(&directory)?;
-
-    // The serialization of the ring runs on a worker; the loop thread only renders what
-    // needs `State`, with blocking yields so a realtime budget is never exhausted.
-    let writer = offload::Writer::start()?;
-    let trace = snapshot.clone();
-    writer.file(directory.join("wm.trace.json"), move |out| {
-        trace.write_chrome(out)
-    });
-    let memory = snapshot.clone();
-    writer.file(directory.join("memory.snapshot.json"), move |out| {
-        evidence::memory_snapshot(out, &memory)
-    });
-    writer.file(directory.join("wm.wakeups.json"), |out| {
-        profile::write_wakeups(out, "wm")
-    });
-
-    // A timed record keeps its collector samples; the rolling dump has none to keep.
-    if let Some(cutoff) = cutoff {
-        writer.file(directory.join("samples.jsonl"), move |out| {
-            profile::resources::export(out, cutoff)
-        });
-    }
-
-    // profiler.json reads the loop thread's private ring lanes, so it renders here.
-    let rendered = writer
-        .rendered(directory.join("profiler.json"), |out| {
-            evidence::overhead(out, &snapshot)
-        })
-        .and_then(|()| {
-            writer.rendered(directory.join("frames.jsonl"), |out| {
-                frames::write(out, &snapshot, state)
-            })
-        })
-        .and_then(|()| {
-            writer.rendered(directory.join("session.json"), |out| {
-                session::metadata(out, state, &snapshot)
-            })
-        })
-        .and_then(|()| {
-            writer.rendered(directory.join("surfaces.identity.json"), |out| {
-                evidence::identities(out, state)
-            })
-        });
-    let written = writer.finish();
-    rendered.and(written)?;
-
-    Ok(format!("ok {}", directory.display()))
 }

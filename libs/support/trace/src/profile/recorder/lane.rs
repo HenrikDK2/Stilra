@@ -1,6 +1,10 @@
 //! One bounded rolling lane of samples.
 use super::Sample;
 
+/// Above this many bytes a lane grows by this much at a time instead of doubling, so the
+/// resident size tracks use rather than jumping to twice what was needed.
+const CHUNK_BYTES: usize = 16 * 1024 * 1024;
+
 pub(super) struct Lane {
     pub(super) samples: Vec<Sample>,
     /// Slots the lane may grow to; storage is acquired as events arrive.
@@ -22,8 +26,15 @@ impl Lane {
     pub(super) fn push(&mut self, sample: Sample) {
         if self.samples.len() < self.cap {
             if self.samples.len() == self.samples.capacity() {
-                // Grow geometrically (an `mremap` for large lanes) but never past the cap.
-                let target = (self.samples.capacity() * 2).clamp(256, self.cap);
+                let chunk = CHUNK_BYTES / size_of::<Sample>();
+                let current = self.samples.capacity();
+                let grown = if current < chunk {
+                    current * 2
+                } else {
+                    current + chunk
+                };
+                // `clamp(256, cap)` panics for a lane smaller than 256 slots.
+                let target = grown.max(256).min(self.cap);
                 self.samples.reserve_exact(target - self.samples.len());
             }
 
@@ -40,5 +51,29 @@ impl Lane {
         self.samples = Vec::new();
         self.next = 0;
         self.overwritten = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lane_smaller_than_the_first_growth_step_wraps_without_panic() {
+        let mut lane = Lane::new(40);
+        let sample = Sample {
+            name: "x",
+            timestamp_ns: 0,
+            duration_ns: None,
+            args: [0; 4],
+            thread: 0,
+            counter: false,
+        };
+
+        for _ in 0..100 {
+            lane.push(sample);
+        }
+
+        assert_eq!((lane.samples.len(), lane.overwritten), (40, 60));
     }
 }

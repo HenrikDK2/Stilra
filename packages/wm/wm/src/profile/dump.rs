@@ -1,0 +1,133 @@
+//! `dump` and `rolling` commands: the loop thread copies, a worker renders and replies.
+use super::{APP_IDS, evidence, frames, memory, offload, remember_live_app_ids, session};
+use crate::State;
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use stilra_trace::profile;
+
+/// The snapshot is copied from the control thread's lanes at dump time; the remaining copy,
+/// sort and render run on the worker, which also answers the request.
+struct Deferred {
+    pending: Mutex<Option<profile::Pending>>,
+    done: OnceLock<profile::Snapshot>,
+}
+
+impl Deferred {
+    fn get(&self) -> &profile::Snapshot {
+        self.done.get_or_init(|| {
+            let pending = self.pending.lock().unwrap().take();
+            pending.map(profile::Pending::finish).unwrap_or_default()
+        })
+    }
+}
+
+pub(super) fn start_dump(
+    command: &str,
+    state: &State,
+    replier: profile::Replier,
+) -> io::Result<PathBuf> {
+    if command == "dump" {
+        dump(None, state, None, replier)
+    } else if let Some(directory) = command.strip_prefix("dump ") {
+        dump(Some(Path::new(directory)), state, None, replier)
+    } else {
+        if !profile::enabled() {
+            return Err(io::Error::other("profiling is off"));
+        }
+
+        let (cutoff, directory) = command["rolling ".len()..]
+            .split_once(' ')
+            .ok_or_else(|| io::Error::other("expected rolling cutoff directory"))?;
+        let cutoff = cutoff.parse().map_err(io::Error::other)?;
+        dump(Some(Path::new(directory)), state, Some(cutoff), replier)
+    }
+}
+
+fn dump(
+    directory: Option<&Path>,
+    state: &State,
+    cutoff: Option<u64>,
+    replier: profile::Replier,
+) -> io::Result<PathBuf> {
+    let directory = match directory {
+        Some(path) if path.is_absolute() => path.to_owned(),
+        Some(_) => return Err(io::Error::other("profile directory must be absolute")),
+        None => {
+            let root =
+                stilra_os::xdg::state_home().ok_or_else(|| io::Error::other("no state home"))?;
+            let timestamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_err(io::Error::other)?;
+            root.join("stilra/profiles")
+                .join(timestamp.as_nanos().to_string())
+        }
+    };
+
+    memory::sample(state);
+    remember_live_app_ids(state);
+    // Loop thread: copy only what lives here (private lanes, `State` fields, app ids).
+    let pending = match cutoff {
+        Some(cutoff) => profile::snapshot_since_deferred(cutoff),
+        None => profile::snapshot_deferred(),
+    };
+    let rings = profile::ring_bytes();
+    let overwritten = pending.overwritten();
+    let outputs = frames::output_names(state);
+    let app_ids = APP_IDS.with_borrow(Clone::clone);
+    fs::create_dir_all(&directory)?;
+
+    // Small renders that need `State` stay on the loop thread, with blocking yields so a
+    // realtime budget is never exhausted; everything proportional to the ring runs on the worker.
+    let writer = offload::Writer::start()?;
+    writer.rendered(directory.join("session.json"), |out| {
+        session::metadata(out, state, &pending)
+    })?;
+    writer.rendered(directory.join("surfaces.identity.json"), |out| {
+        evidence::identities(out, state)
+    })?;
+
+    let shared = Arc::new(Deferred {
+        pending: Mutex::new(Some(pending)),
+        done: OnceLock::new(),
+    });
+    let snapshot = Arc::clone(&shared);
+    writer.file(directory.join("wm.trace.json"), move |out| {
+        snapshot.get().write_chrome(out)
+    });
+    let snapshot = Arc::clone(&shared);
+    writer.file(directory.join("memory.snapshot.json"), move |out| {
+        evidence::memory_snapshot(out, snapshot.get())
+    });
+    writer.file(directory.join("wm.wakeups.json"), |out| {
+        profile::write_wakeups(out, "wm")
+    });
+
+    // A timed record keeps its collector samples; the rolling dump has none to keep.
+    if let Some(cutoff) = cutoff {
+        writer.file(directory.join("samples.jsonl"), move |out| {
+            profile::resources::export(out, cutoff)
+        });
+    }
+
+    writer.file(directory.join("profiler.json"), move |out| {
+        evidence::overhead(out, rings, overwritten)
+    });
+    let snapshot = Arc::clone(&shared);
+    writer.file(directory.join("frames.jsonl"), move |out| {
+        frames::write(out, snapshot.get(), &outputs, &app_ids)
+    });
+
+    let reply = format!("ok {}", directory.display());
+    writer.finish_async(move |result| {
+        replier.send(&match result {
+            Ok(()) => reply,
+            Err(error) => format!("error {error}"),
+        });
+    });
+
+    Ok(directory)
+}

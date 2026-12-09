@@ -9,7 +9,7 @@
 
 ## What the recording measures
 - Spans/counters use Linux monotonic time; stage durations can overlap. Observed presentation excludes hardware input and panel scanout. Missing evidence is unknown, not zero. Separate CPU preparation, GPU completion, deadline causes, presentation slip and stale content.
-- `STILRA_PROFILE=1` enables continuous startup recording; `STILRA_PROFILE_RING_MIB` sets 1–256 MiB/process (default 128, filled only as events arrive). Dumps snapshot retained events without stopping; new captures clear history. Lost/overwritten events, exhausted lanes or mismatched clocks/windows invalidate dependent comparisons. F12 can save partial evidence.
+- `STILRA_PROFILE=1` enables continuous startup recording; `STILRA_PROFILE_RING_MIB` sets 1–256 MiB/process (default 128 for the wm, 16 for other processes; lanes grow in 16 MiB chunks as events arrive). Dumps snapshot retained events without stopping; new captures clear history. Lost/overwritten events, exhausted lanes or mismatched clocks/windows invalidate dependent comparisons. F12 can save partial evidence.
 - Count actual presentations, applied surface generations and observed commit-to-present latencies. Nested uses host monotonic feedback where available.
 - Resource samples every 2 s and at boundaries cover wm, registered components and same-user session clients. CPU percent is relative to one core; deltas require both endpoints; peak is highest observed sample.
 - Voluntary context-switch deltas proxy wakeups; actual waker attribution requires scheduler events. Run-queue wait uses schedstat. Idle intervals exclude presentation activity. Sum nonnegative DRM engine deltas; engines may overlap and shared GPU memory may be counted multiple times.
