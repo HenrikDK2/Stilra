@@ -48,13 +48,13 @@ HDR wave + BD dispatched 09:21Z at base ec3a594: H0b `session_018eWcZ9dfjjMKKioV
 Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
 - I0a `session_018eWcZ7jfrEuCB9aRSY25Fg` branch `worker/i0a-idle-bench`.
 - I0b `session_018eWcZ6HTyKV8BwWjrRbY43` branch `worker/i0b-profiler-evidence`.
-- C5 MERGED (squash of fa10b3db, gate running at merge, pushed before result: check .target/lead/gate.log); archive session_018eWcZ71fVNAGgGKqF3rb5G after gate.
+- C5 MERGED 94cb62a, archived (gate: lint+tests ok; journey failures load/base only: osd-power, terminal, hdr-sdr-match, wallpaper-default).
 - C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`. Added (owner 09:4x): smooth per-frame timeout indicator.
 - I0b also got (owner 09:4x): remove every profiler banner; notifications only.
 Sonnet, base 3f14022 (owner 09:4x bugs):
 - XR `session_018eWcZ77fQ6oVZLccrE1Pis` branch `worker/xr-xwayland-root-cursor` (X11 windows show "X": XWM sets no root cursor since 00bd640).
-- GS `session_018eWcZ7S1DC7y3fWXXegW4y` branch `worker/gs-mouse-button-shortcuts` (Discord mouse-button keybinds: portal triggers parse keys only).
-- FA `session_018eWcZ8chRB6nLnnjrrnnBF` branch `worker/fa-appimage-icons`, FG `session_018eWcZArVwPZUCnuULRKyvi` branch `worker/fg-grid-full-names` (owner 09:5x, base de68e38: Bloodborne AppImage still gear icon; grid shows full name when focused, rename = wrapped in-place text; lead reviews FG shots, owner approves design). FV `session_018eWcZ8tb9u5PGzrR88bJYq` branch `worker/fv-video-thumbnail-frame` (base 24a579f: film-strip frame on video thumbnails; owns grid/thumbnails).
+- GS MERGED 02a8aa8 (lead security review ok; unverified real Discord; recorder takes no modifiers, no Mouse4/5 aliases). FG MERGED 72f83e9 (owner approved white text; follow-up: multi-selected unfocused tiles keep dark 2-line label; no long/wide/RTL name tests). Targeted checks (lint, journeys portal files-trash files-viewer) running at merge; archive GS/FG sessions after.
+- FA `session_018eWcZ8chRB6nLnnjrrnnBF` branch `worker/fa-appimage-icons` (base de68e38: Bloodborne AppImage still gear icon). FV `session_018eWcZ8tb9u5PGzrR88bJYq` branch `worker/fv-video-thumbnail-frame` done 3954498, shots shown to owner 10:0x, AWAITING OWNER APPROVAL (lead suggests clearer list-size badge).
 Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame without materialize (3f14022); HDR double pointer = scanout planning attached the cursor plane in software-cursor frames, tray name-only tooltips removed (2351b78, pushed before its gate finished: check .target/lead/gate.log).
 
 ## Merged before 10:00
