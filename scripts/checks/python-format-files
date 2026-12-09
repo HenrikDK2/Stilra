@@ -305,6 +305,7 @@ scripts/bench/idle-desktop
 scripts/hooks/worker-stop-guard.py
 scripts/hooks/lead-stop-guard.py
 scripts/hooks/lead-merge-check.py
+scripts/hooks/session-revision-guard.py
 libs/support/profile/stilra_profile/extras.py
 scripts/checks/context-lookup.py
 scripts/checks/docs-context.py
