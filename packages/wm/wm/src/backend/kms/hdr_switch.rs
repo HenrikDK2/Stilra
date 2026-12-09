@@ -80,6 +80,11 @@ pub(crate) fn active(session: Option<&Session<'_>>) -> bool {
     session.is_some_and(|session| session.plan.color.hdr.is_some())
 }
 
+/// DRM connector name (`DP-1`) of the active session.
+pub(crate) fn connector(session: Option<&Session<'_>>) -> Option<String> {
+    session.map(|session| session.plan.name.clone())
+}
+
 fn start(
     parts: &mut Parts<'_, '_>,
     options: &mut Options,
@@ -108,7 +113,7 @@ fn start(
 /// Switch the active output to HDR (`on`) or SDR. Any refusal happens before
 /// the modeset and leaves the display untouched.
 pub(crate) fn switch(
-    mut parts: Parts<'_, '_>,
+    parts: &mut Parts<'_, '_>,
     options: &mut Options,
     state: &mut State,
     on: bool,
@@ -134,9 +139,9 @@ pub(crate) fn switch(
     drop(old);
     options.runtime_hdr = Some(on);
 
-    if let Err(error) = start(&mut parts, options, state, plan) {
+    if let Err(error) = start(parts, options, state, plan) {
         options.runtime_hdr = Some(!on);
-        start(&mut parts, options, state, rollback)
+        start(parts, options, state, rollback)
             .map_err(|lost| format!("{error}; restoring the previous mode failed: {lost}"))?;
         return Err(error);
     }

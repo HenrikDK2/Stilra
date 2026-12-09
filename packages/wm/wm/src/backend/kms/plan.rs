@@ -28,6 +28,8 @@ pub struct Options {
     /// `stilra hdr on|off`: wins over config and `--hdr`; never written to disk.
     pub runtime_hdr: Option<bool>,
     pub dry: bool,
+    /// Running backend name (set by `configure`).
+    pub backend: String,
     pub snapshot: Option<PathBuf>,
     pub fake: Option<super::scanout::FakeDevice>,
     pub scanout: bool,
@@ -138,6 +140,7 @@ impl Options {
 
     pub fn configure(&mut self, backend: &str, config: &wm_core::config::Config) -> Result<()> {
         self.named.clone_from(&config.named_outputs);
+        self.backend = backend.to_owned();
         self.scale_120 = config.scale_120.unwrap_or(120);
         self.tuning = config.color.clone();
         self.vrr_policy = self.vrr.as_deref().map(vrr::Policy::cli).transpose()?;
@@ -163,6 +166,8 @@ pub struct Plan {
     pub crtc: u32,
     pub pipe: u32,
     pub connector: u32,
+    /// DRM connector name, e.g. `DP-1`.
+    pub name: String,
     pub color: hdr::ConnectorPlan,
     pub previous_metadata: Option<Vec<u8>>,
     pub plane: u32,

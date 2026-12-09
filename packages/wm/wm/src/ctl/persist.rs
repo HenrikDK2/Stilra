@@ -1,7 +1,14 @@
-//! `--persist`: write `hdr = yes|no` into the `output NAME { }` block of the config text.
+//! `--persist`: write `hdr = yes|no` or `reference-white = NITS` into the `output NAME { }` block.
 
 pub(super) fn set_hdr(text: &str, output: &str, on: bool) -> String {
-    let value = if on { "yes" } else { "no" };
+    set(text, output, "hdr", if on { "yes" } else { "no" })
+}
+
+pub(super) fn set_white(text: &str, output: &str, nits: u16) -> String {
+    set(text, output, "reference-white", &nits.to_string())
+}
+
+fn set(text: &str, output: &str, name: &str, value: &str) -> String {
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
 
     let Some(open) = lines.iter().position(|line| opens_block(line, output)) else {
@@ -11,7 +18,7 @@ pub(super) fn set_hdr(text: &str, output: &str, on: bool) -> String {
             out.push('\n');
         }
 
-        out.push_str(&format!("output {output} {{\n    hdr = {value}\n}}\n"));
+        out.push_str(&format!("output {output} {{\n    {name} = {value}\n}}\n"));
         return out;
     };
 
@@ -20,14 +27,14 @@ pub(super) fn set_hdr(text: &str, output: &str, on: bool) -> String {
         .position(|line| line.trim() == "}")
         .map_or(lines.len(), |at| open + at);
 
-    if let Some(at) = (open + 1..close).find(|&at| key(&lines[at]) == Some("hdr")) {
+    if let Some(at) = (open + 1..close).find(|&at| key(&lines[at]) == Some(name)) {
         let indent: String = lines[at]
             .chars()
             .take_while(|c| c.is_whitespace())
             .collect();
-        lines[at] = format!("{indent}hdr = {value}");
+        lines[at] = format!("{indent}{name} = {value}");
     } else {
-        lines.insert(open + 1, format!("    hdr = {value}"));
+        lines.insert(open + 1, format!("    {name} = {value}"));
     }
 
     let mut out = lines.join("\n");

@@ -109,6 +109,7 @@ pub(crate) fn reload(state: &mut State, mut settings: Settings) {
         settings.frame_average = output.frame_average;
     }
 
+    state.color_control.clear_white();
     state.color_control.set_base(&settings);
     apply(state, settings);
     state.send_color_state();

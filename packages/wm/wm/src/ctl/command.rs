@@ -1,7 +1,10 @@
 //! The line protocol: one request line, one reply, then the peer closes.
 //!
-//! Request: `hdr on|off|toggle|status [OUTPUT] [--persist]`.
+//! Request: `hdr on|off|toggle|status [OUTPUT] [--persist]`,
+//! or `hdr white NITS [OUTPUT] [--persist]`.
 //! Reply: `ok <text>` or `err <text>`; the text may span lines.
+
+use std::ops::RangeInclusive;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -9,17 +12,23 @@ pub(crate) enum Action {
     Off,
     Toggle,
     Status,
+    /// Runtime SDR reference white in nits.
+    White(u16),
 }
+
+/// Same range as the `reference-white` config key.
+const WHITE_NITS: RangeInclusive<u16> = 80..=1000;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HdrCommand {
     pub action: Action,
     pub output: Option<String>,
-    /// Also write `hdr = yes|no` into the user config.
+    /// Also write `hdr = yes|no` (or `reference-white = NITS`) into the user config.
     pub persist: bool,
 }
 
-pub(crate) const USAGE: &str = "usage: hdr on|off|toggle|status [OUTPUT] [--persist]";
+pub(crate) const USAGE: &str =
+    "usage: hdr on|off|toggle|status [OUTPUT] [--persist] | hdr white NITS [OUTPUT] [--persist]";
 
 pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     let mut words = line.split_whitespace();
@@ -33,6 +42,16 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
         Some("off") => Action::Off,
         Some("toggle") => Action::Toggle,
         Some("status") => Action::Status,
+        Some("white") => match words.next().map(str::parse::<u16>) {
+            Some(Ok(nits)) if WHITE_NITS.contains(&nits) => Action::White(nits),
+            _ => {
+                return Err(format!(
+                    "white needs NITS from {} to {}",
+                    WHITE_NITS.start(),
+                    WHITE_NITS.end()
+                ));
+            }
+        },
         _ => return Err(USAGE.into()),
     };
 
@@ -48,7 +67,7 @@ pub(crate) fn parse(line: &str) -> Result<HdrCommand, String> {
     }
 
     if persist && action == Action::Status {
-        return Err("--persist needs on, off or toggle".into());
+        return Err("--persist needs on, off, toggle or white".into());
     }
 
     Ok(HdrCommand {

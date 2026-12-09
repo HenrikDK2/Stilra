@@ -328,6 +328,7 @@ impl Plan {
                     card,
                     pipe,
                     connector: id,
+                    name: name.clone(),
                     color,
                     previous_metadata,
                     crtc,

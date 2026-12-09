@@ -37,4 +37,20 @@ def switch(desktop):
         assert "not HDR-capable" in toggled.stderr, toggled
         assert hdr("status").stdout == status.stdout
 
+    steady = hdr("status").stdout
+    refused = hdr("white", "5")
+    assert refused.returncode != 0 and "white needs NITS" in refused.stderr, refused
+    unknown_white = hdr("white", "350", "NO-SUCH-OUTPUT")
+    assert unknown_white.returncode != 0 and "unknown output" in unknown_white.stderr, unknown_white
+    assert hdr("status").stdout == steady, "a refused white changed state"
+    tuned = hdr("white", "350")
+    assert tuned.returncode == 0, tuned
+    assert "white=350 nits (source runtime)" in tuned.stdout, tuned
+    assert "white=350 nits (source runtime)" in hdr("status").stdout
+    toggled_again = hdr("toggle")
+
+    if toggled_again.returncode == 0:
+        assert "white=350 nits (source runtime)" in toggled_again.stdout, toggled_again
+        assert hdr("toggle").returncode == 0
+
     assert digest() == before, "runtime switching rewrote the config"

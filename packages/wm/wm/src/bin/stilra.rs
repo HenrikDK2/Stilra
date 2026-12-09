@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! stilra hdr on|off|toggle|status [OUTPUT] [--persist]
+//! stilra hdr white NITS [OUTPUT] [--persist]    runtime SDR reference white (80-1000)
 //! stilra hdr ab [SECONDS] [OUTPUT]     toggle every SECONDS (default 3) until interrupted
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
@@ -17,6 +18,7 @@ use std::{
 
 const USAGE: &str = concat!(
     "usage: stilra hdr on|off|toggle|status [OUTPUT] [--persist]\n",
+    "       stilra hdr white NITS [OUTPUT] [--persist]\n",
     "       stilra hdr ab [SECONDS] [OUTPUT]"
 );
 

@@ -45,12 +45,46 @@ impl Live<'_, '_> {
             return hdr_switch::probe(parts.devices, parts.session.as_ref(), self.options).err();
         }
 
+        if self.options.backend == "kms" {
+            return Some("KMS display control unavailable".to_owned());
+        }
+
         (self.state.per_output_hdr.is_none())
             .then(|| "this backend has no runtime HDR switch".to_owned())
     }
 
     fn settings(&self) -> Option<Settings> {
-        self.state.color_control.base().cloned()
+        let mut settings = self.state.color_control.base().cloned()?;
+
+        if let Some(nits) = self.state.color_control.white() {
+            settings.white = Some(nits);
+        }
+
+        Some(settings)
+    }
+
+    /// The DRM connector (`DP-1`) on KMS; the compositor output name elsewhere.
+    fn connector(&self, fallback: &str) -> String {
+        self.kms
+            .as_ref()
+            .and_then(|parts| hdr_switch::connector(parts.session.as_ref()))
+            .unwrap_or_else(|| fallback.to_owned())
+    }
+
+    /// Key of the runtime override: KMS drives output 1 whatever the connector is called.
+    fn key(&self, name: &str) -> String {
+        match (&self.kms, self.state.outputs.first()) {
+            (Some(_), Some(first)) => first.name.clone(),
+            _ => name.to_owned(),
+        }
+    }
+
+    fn refuse_blind(&self) -> Result<(), String> {
+        if self.options.backend == "kms" && self.kms.is_none() {
+            return Err("KMS display control unavailable; nothing changed".into());
+        }
+
+        Ok(())
     }
 }
 
@@ -59,17 +93,19 @@ impl Target for Live<'_, '_> {
         let incapable = self.incapable();
         let shared = self.state.per_output_hdr.is_none();
         let settings = self.settings();
+        let runtime = self.state.color_control.white();
 
-        let (white, source) = match (&self.state.output_color, &settings) {
-            (Some(color), _) => (
+        let (white, source) = match (&self.state.output_color, &settings, runtime) {
+            (Some(color), _, held) => (
                 color.description.luminance.reference_white as u16,
-                color.white_source.as_str(),
+                held.map_or(color.white_source.as_str(), |_| "runtime"),
             ),
-            (None, Some(settings)) => {
+            (None, _, Some(nits)) => (nits, "runtime"),
+            (None, Some(settings), None) => {
                 let (white, source) = settings.resolved_white();
                 (white, source.as_str())
             }
-            (None, None) => (0, "unknown"),
+            (None, None, None) => (0, "unknown"),
         };
 
         let peak = self
@@ -82,8 +118,13 @@ impl Target for Live<'_, '_> {
         self.state
             .outputs
             .iter()
-            .map(|output| OutputStatus {
-                name: output.name.clone(),
+            .enumerate()
+            .map(|(index, output)| OutputStatus {
+                name: if index == 0 {
+                    self.connector(&output.name)
+                } else {
+                    output.name.clone()
+                },
                 hdr: if self.kms.is_some() {
                     kms
                 } else if shared {
@@ -105,24 +146,42 @@ impl Target for Live<'_, '_> {
     }
 
     fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String> {
-        if let Some(parts) = self.kms.take() {
-            hdr_switch::switch(parts, self.options, self.state, on)?;
+        self.refuse_blind()?;
+        let key = self.key(name);
+        let white = self.state.color_control.white();
+
+        if let Some(mut parts) = self.kms.take() {
+            let result = hdr_switch::switch(&mut parts, self.options, self.state, on);
+            self.kms = Some(parts);
+            result?;
+
+            if let Some(nits) = white {
+                self.state.set_reference_white(nits);
+            }
         } else {
             let settings = self.settings().ok_or("color settings not ready")?;
-            self.state.hdr_override.retain(|(held, _)| held != name);
-            self.state.hdr_override.push((name.to_owned(), on));
+            self.state.hdr_override.retain(|(held, _)| *held != key);
+            self.state.hdr_override.push((key, on));
             self.state.reapply_hdr(&settings);
             return Ok(());
         }
 
-        self.state.hdr_override.retain(|(held, _)| held != name);
-        self.state.hdr_override.push((name.to_owned(), on));
+        self.state.hdr_override.retain(|(held, _)| *held != key);
+        self.state.hdr_override.push((key, on));
+
+        Ok(())
+    }
+
+    fn set_white(&mut self, nits: u16) -> Result<(), String> {
+        self.refuse_blind()?;
+        self.state.set_reference_white(nits);
 
         Ok(())
     }
 
     fn clear_override(&mut self, name: &str) {
-        self.state.hdr_override.retain(|(held, _)| held != name);
+        let key = self.key(name);
+        self.state.hdr_override.retain(|(held, _)| *held != key);
         self.options.runtime_hdr = None;
     }
 

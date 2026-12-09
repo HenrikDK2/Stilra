@@ -22,6 +22,8 @@ pub(crate) trait Target {
     /// Runtime override only; nothing is written to disk.
     fn set_hdr(&mut self, name: &str, on: bool) -> Result<(), String>;
     fn clear_override(&mut self, name: &str);
+    /// Runtime SDR reference white; nothing is written to disk.
+    fn set_white(&mut self, nits: u16) -> Result<(), String>;
     fn config_path(&self) -> Option<PathBuf>;
 }
 
@@ -83,6 +85,18 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
         return Ok(report(target, &names));
     }
 
+    if let Action::White(nits) = command.action {
+        target.set_white(nits)?;
+
+        if command.persist {
+            persist(target, &names, |text, name| {
+                super::persist::set_white(text, name, nits)
+            })?;
+        }
+
+        return Ok(report(target, &names));
+    }
+
     let wants: Vec<(String, bool, bool)> = chosen
         .iter()
         .map(|status| {
@@ -113,28 +127,35 @@ pub(crate) fn handle(target: &mut impl Target, command: &HdrCommand) -> Result<S
     }
 
     if command.persist {
-        persist(target, &wants)?;
+        persist(target, &names, |text, name| {
+            let on = wants.iter().any(|(held, on, _)| held == name && *on);
+            super::persist::set_hdr(text, name, on)
+        })?;
+
+        for name in &names {
+            target.clear_override(name);
+        }
     }
 
     Ok(report(target, &names))
 }
 
-fn persist(target: &mut impl Target, wants: &[(String, bool, bool)]) -> Result<(), String> {
+fn persist(
+    target: &mut impl Target,
+    names: &[String],
+    write: impl Fn(&str, &str) -> String,
+) -> Result<(), String> {
     let path = target.config_path().ok_or("no config file to persist to")?;
     let mut text = std::fs::read_to_string(&path).unwrap_or_default();
 
-    for (name, on, _) in wants {
-        text = super::persist::set_hdr(&text, name, *on);
+    for name in names {
+        text = write(&text, name);
     }
 
     let temporary = path.with_extension("stilra-tmp");
     std::fs::write(&temporary, text)
         .and_then(|()| std::fs::rename(&temporary, &path))
         .map_err(|error| format!("{}: {error}", path.display()))?;
-
-    for (name, ..) in wants {
-        target.clear_override(name);
-    }
 
     Ok(())
 }

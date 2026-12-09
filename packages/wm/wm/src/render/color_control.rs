@@ -32,6 +32,8 @@ enum NightOverride {
 pub(crate) struct ColorControl {
     base: Option<Settings>,
     brightness: Option<u8>,
+    /// `stilra hdr white NITS`: SDR reference white over the config and the EDID.
+    white: Option<u16>,
     night: NightOverride,
 }
 
@@ -47,6 +49,16 @@ impl ColorControl {
         self.base = Some(settings.clone());
         self.brightness = None;
         self.night = NightOverride::Configured;
+    }
+
+    /// A config reload makes the file the source of truth again.
+    pub(super) fn clear_white(&mut self) {
+        self.white = None;
+    }
+
+    /// The runtime reference white, if one is in force.
+    pub(crate) fn white(&self) -> Option<u16> {
+        self.white
     }
 
     /// The config settings the output started from or last reloaded.
@@ -105,8 +117,21 @@ impl State {
         };
 
         settings.tuning = tuning;
+
+        if self.color_control.white.is_some() {
+            settings.white = self.color_control.white;
+        }
+
         apply(self, settings);
         self.send_color_state();
+    }
+
+    /// Runtime request (`stilra hdr white`): SDR reference white in nits.
+    pub(crate) fn set_reference_white(&mut self, nits: u16) {
+        self.color_control.white = Some(nits);
+        self.trace
+            .push(crate::trace::Event::Number("runtime-white", u64::from(nits)));
+        self.retune();
     }
 
     /// Panel request: SDR white scale in percent; out of range is ignored.
