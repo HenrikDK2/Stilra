@@ -7,6 +7,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script: Nix prep only; workers compile only what their gates need — owner rule).
 
 ## Owner requests (open)
+- Unified smooth scroll module w/ acceleration, all apps (owner 02:55): SC1 session_018eWcZ72NeVdJweh9gXiNMh → claude/feat-sc1-smooth-scroll (base 4dbba14).
 - Docs/context plan (approved 2026-12-08). Done: A, B (quiet `scripts/dev/run`, cargo guard), C, D. E done. Plan text: first commit of this file.
 - Phase 1 perf before/after numbers in final report; final validation and reprofile.
 
