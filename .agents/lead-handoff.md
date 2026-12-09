@@ -37,7 +37,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - FK2 MERGED 9d18c4f. FK3 MERGED 73327e1 (journey conflicts with FK2 resolved by lead, both kept); gates ok. Both archived.
-- WR session_018eWcZ71yLknUVCm4ZVKuNF → claude/fix-wr-webrtc-share-stop (webrtc-share fails on main both renderers at panel_sections.py:245 stop row; bisect + fix).
+- WR session_018eWcZ71yLknUVCm4ZVKuNF → claude/fix-wr-webrtc-share-stop. Part 1 9db40d7: journey Stop/Revoke x consts for LIVE popover 384/18. Now: portal picker scroll "moved backwards" [560,412,488] in many_windows (real glide bug vs detector); scope extended to picker scroll.
 - VK2 MERGED (copier shares renderer VkDevice; RSS -8..9 MiB; real-GPU dmabuf copy untested), archived; gates ok (m9, after line-limit split 4ef4055).
 - WP6 MERGED 1ae54c9 (headless GPU path resets CPU blur tiles; 28 MiB premise not reproduced on lavapipe = GPU canvas memfd; owner-HW unconfirmed). PF16 MERGED c0d7ea9 (`stilra-profile trim`). Both archived; gates ok except webrtc-share (fails on main → WR).
 - PF11 MERGED (timer fallback on SIGURG, SI_TIMER only), archived; gates ok.
