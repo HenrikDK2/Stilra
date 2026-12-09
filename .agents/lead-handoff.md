@@ -53,6 +53,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:19 handoff cap becomes 9000 B after AR merge: prune hard then
 - 23:20 TK AB final: N=1 C6, cost +20 %, wall 72 vs 144 min, quality equal; no measured saving from 300K window (model-only); T1 -13K ctx/call deterministic. TK closed (archive on 'TK closed'). Its lint-red claim not on main (caption_fade absent; ab-c6 only). W1 (workers idle on own background job) forwarded to AR C.
 - MG1 MERGED ea056ab (MG1: known-red list for the merge gate); gate ok
+- NT MERGED aaca101 (notifications: hide default/generic actions, simplify toast design); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
