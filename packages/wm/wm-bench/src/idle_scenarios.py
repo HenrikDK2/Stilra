@@ -15,6 +15,11 @@ import time
 from flow_session import BIN, line
 
 SHM_SIZE = "4372x2498"
+# A ~4 MB scale-2 commit, the C1b copy-thread latency A/B: the tiled window fills a small
+# output, so its buffer is about 1280x800.
+SHM_SMALL = "1280x800"
+# Output size of scenarios that do not use the owner's 5120x1440.
+SIZES = {"scale2-shm-4mb-30hz": "760x480"}
 MOTION_HZ = 1000
 MOTION_BATCH = 50
 BANNER_KEY = "Super+F8"
@@ -28,6 +33,8 @@ CONFIG = (
 
 # Scenarios whose cost is loop pacing, not composition: run on the fake-clock KMS path.
 PACED = ("callback-loop", "motion-1000hz")
+# Run only when `--scenarios` names them; they have no stored limits.
+OPT_IN = ("scale2-shm-4mb-30hz",)
 
 
 def udmabuf_available():
@@ -80,12 +87,12 @@ class Load:
         self.counts["cycles"] = self.cycles() - cycles
 
 
-def shm_toplevel(load, rate):
+def shm_toplevel(load, rate, size=SHM_SIZE):
     """Firefox-like scale-2 SHM toplevel committing full damage `rate` times a second."""
     client = load.session.process(
         [BIN / "wm-bench", "surface", "step"],
         env={
-            "WM_BENCH_SIZE": SHM_SIZE,
+            "WM_BENCH_SIZE": size,
             "WM_BENCH_BUFFER_SCALE": "2",
             "WM_BENCH_DAMAGE": "full",
             "WM_BENCH_CONTENT": "video",
@@ -182,6 +189,7 @@ def desktop(load):
 SCENARIOS = {
     "scale2-shm-2hz": lambda load: shm_toplevel(load, 2),
     "scale2-shm-30hz": lambda load: shm_toplevel(load, 30),
+    "scale2-shm-4mb-30hz": lambda load: shm_toplevel(load, 30, SHM_SMALL),
     "callback-loop": callback_loop,
     "dmabuf-sampled": dmabuf_sub,
     "motion-1000hz": motion,

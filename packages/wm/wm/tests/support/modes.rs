@@ -2,6 +2,9 @@
 //! default solid-color window.
 use super::*;
 
+#[path = "shm_race_client.rs"]
+mod shm_race_client;
+
 /// Runs the self-contained client for `mode`; `None` for the default window modes.
 pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> {
     if mode.is_empty() || mode.ends_with(".AppImage") {
@@ -10,6 +13,10 @@ pub(super) fn run(mode: &str) -> Option<Result<(), Box<dyn std::error::Error>>> 
 
     if mode.starts_with("drm-lease-") {
         return Some(drm_lease_client::run(mode));
+    }
+
+    if mode.starts_with("shm-race-") {
+        return Some(shm_race_client::run(mode));
     }
 
     if mode.starts_with("capture-") {

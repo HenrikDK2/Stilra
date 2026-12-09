@@ -240,6 +240,16 @@ impl Staging {
         unsafe { std::slice::from_raw_parts_mut(self.address, len) }
     }
 
+    /// Start of the mapping, for a writer that zeroes it before viewing it as bytes.
+    pub fn address(&mut self) -> *mut u8 {
+        self.address
+    }
+
+    /// Whether this buffer belongs to `graphics`' device.
+    pub fn same_device(&self, graphics: &Rc<QuadPipelines>) -> bool {
+        Rc::ptr_eq(&self.graphics, graphics)
+    }
+
     /// Whole mapped buffer, read after a completed readback.
     pub fn dump_bytes(&self) -> &[u8] {
         // SAFETY: callers wait for the initial full download and each subsequent

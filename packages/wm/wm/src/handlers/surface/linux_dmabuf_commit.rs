@@ -62,6 +62,7 @@ impl State {
 
 fn head_deadline(surface: &Surface, head: &Commit) -> Option<u64> {
     if head.fence.is_some()
+        || head.shm_copy.as_ref().is_some_and(|copy| !copy.ready())
         || surface.dma.restoring
         || (surface.dma.active_copy.is_some() && head.copy != CopyState::Ready)
     {
@@ -104,6 +105,8 @@ pub(super) struct Commit {
     pub(super) content: Option<crate::handlers::content_type::Kind>,
     pub(super) color: Color,
     pub(super) fence: Option<OwnedFd>,
+    /// The shm damage copy running off the event loop (`state/shm_copy.rs`).
+    pub(super) shm_copy: Option<crate::state::shm_copy::Ticket>,
     /// The buffer came with an explicit acquire point (`fence` waits on it).
     pub(super) explicit: bool,
     pub(super) buffer: Update<WlBuffer>,
@@ -153,6 +156,7 @@ impl Commit {
             content: None,
             color: Color::default(),
             fence,
+            shm_copy: None,
             explicit,
             buffer: Update::Preserve,
             damage: Vec::new(),

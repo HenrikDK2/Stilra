@@ -7,7 +7,8 @@ Usage: bench-idle BIN_DIR [--only cases|desktop] [--seconds N] [--cases NAME,...
 Cases: renderer vulkan x {sdr,hdr} x {0,5 windows} x {profile on/off} and pointer motion.
 Desktop scenarios (owner capture 20261209T082421, 5120x1440@120, scale 1.15; backends in
 idle_desktop.py): scale2-shm-2hz, scale2-shm-30hz, callback-loop, dmabuf-sampled,
-motion-1000hz, animate (control for banner), banner, desktop. Each runs `--runs` plain
+motion-1000hz, animate (control for banner), banner, desktop; scale2-shm-4mb-30hz (fake clock,
+C1b latency A/B) only when named. Each runs `--runs` plain
 windows (gated against idle_limits.json) and one profiled window (wakes by source, copies,
 CPU/GPU frames; never gated). `--write-limits` writes new limits to
 .target/bench-idle/idle_limits.json for copying over the source file; take them with
@@ -247,7 +248,8 @@ def desktop(args):
     import idle_report
     import idle_scenarios
 
-    names = option(args, "--scenarios", ",".join(idle_scenarios.SCENARIOS)).split(",")
+    gated = [name for name in idle_scenarios.SCENARIOS if name not in idle_scenarios.OPT_IN]
+    names = option(args, "--scenarios", ",".join(gated)).split(",")
     modes = option(args, "--modes", "sdr,hdr").split(",")
     runs, window = int(option(args, "--runs", "5")), float(option(args, "--window", "6"))
     # The cargo profile is the BIN_DIR name (`.target/<profile>`); limits are per profile.

@@ -71,6 +71,7 @@ impl State {
             || timing
                 .deadline(&surface.timing, surface.rect.is_some())
                 .is_some();
+        let plain = tree.is_none() && !timing.wait && timing.at.is_none();
 
         let acquire = if timing_blocked {
             acquire
@@ -82,6 +83,8 @@ impl State {
             acquire
         };
 
+        // A large shm commit copies off the event loop and waits here like a fence.
+        let shm_copy = self.start_shm_copy(index, plain);
         let surface = &mut self.surfaces[index];
         let image = surface
             .pending
@@ -159,7 +162,7 @@ impl State {
                 }
             }
 
-            if fence.is_none() && surface.dma.active_copy.is_none() {
+            if fence.is_none() && surface.dma.active_copy.is_none() && shm_copy.is_none() {
                 surface.show_acquire(shown);
                 return false;
             }
@@ -173,6 +176,7 @@ impl State {
 
         let mut commit = Commit::snapshot(surface, callbacks, fence, needs_copy, explicit);
         commit.tree = tree.cloned();
+        commit.shm_copy = shm_copy;
         commit.timing_blocked |= tree.is_some();
         commit.enqueue(surface, &mut self.commit_scheduler);
 
@@ -304,6 +308,18 @@ impl Pending {
 
     pub(super) fn queue_empty(&self) -> bool {
         self.queue.is_empty()
+    }
+
+    /// The off-loop copy of the newest deferred commit, if it has one.
+    pub(crate) fn tail_copy(&self) -> Option<&crate::state::shm_copy::Ticket> {
+        self.queue
+            .back()
+            .and_then(|commit| commit.shm_copy.as_ref())
+    }
+
+    /// Deferred commits waiting here (commit-path verify digest).
+    pub(crate) fn queue_len(&self) -> usize {
+        self.queue.len()
     }
 
     pub(crate) fn holds(&self, buffer: &WlBuffer) -> bool {

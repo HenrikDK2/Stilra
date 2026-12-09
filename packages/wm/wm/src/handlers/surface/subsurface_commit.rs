@@ -63,6 +63,10 @@ impl State {
             crate::profile::surfaces::received(s, span.timestamp_ns(), cached);
         }
 
+        // Main-thread CPU of the commit, apart from preemption (`commit-cpu`, arg1 ns).
+        let cpu = commit
+            .as_ref()
+            .map(|_| stilra_sys::scheduling::thread_cpu_ns());
         let callbacks_only = self.callbacks_only(index);
         self.surfaces[index].pending_dirty = false;
 
@@ -72,6 +76,11 @@ impl State {
             self.verify_callbacks_only(obj, |state| state.commit_staged(obj));
         } else {
             self.commit_callbacks(index);
+        }
+
+        if let Some(start) = cpu {
+            let spent = stilra_sys::scheduling::thread_cpu_ns().saturating_sub(start);
+            stilra_trace::profile::instant!("commit-cpu", [0, spent, 0, 0]);
         }
     }
 

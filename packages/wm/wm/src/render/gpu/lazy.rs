@@ -2,7 +2,7 @@
 use super::{Renderer, scene};
 use crate::state::{State, Surface};
 use std::io::Result;
-use stilra_sys::vk::Uploads;
+use stilra_sys::vk::{DetachedRows, Uploads};
 use wm_core::layout::Rect;
 
 impl Renderer {
@@ -37,6 +37,32 @@ impl Renderer {
     /// Packed BGRA rows of `rect` that the next frame uploads to texture `id`.
     pub(crate) fn commit_rows(&mut self, id: u32, rect: Rect) -> Result<&mut [u8]> {
         self.canvas.commit_reserve(id, scene::area(rect))
+    }
+
+    /// Staging for a copy of `bytes` into texture `id` that a worker fills.
+    pub(crate) fn commit_detach(&mut self, id: u32, bytes: usize) -> Result<DetachedRows> {
+        self.canvas.commit_detach(id, bytes)
+    }
+
+    /// Queues a filled detached copy of `rect`, or hands it back when it belongs to
+    /// a renderer that was replaced.
+    pub(crate) fn commit_attach(
+        &mut self,
+        id: u32,
+        rect: Rect,
+        rows: DetachedRows,
+    ) -> std::result::Result<(), DetachedRows> {
+        self.canvas.commit_attach(id, scene::area(rect), rows)
+    }
+
+    /// Whether `rows` came from this renderer and no worker writes it.
+    pub(crate) fn commit_owns(&self, rows: &mut DetachedRows) -> bool {
+        self.canvas.commit_owns(rows)
+    }
+
+    /// Takes back a detached copy that will not be uploaded.
+    pub(crate) fn commit_return(&mut self, id: u32, rows: DetachedRows) {
+        self.canvas.commit_return(id, rows);
     }
 
     /// Number of commits of texture `id` waiting for upload and the area they cover.

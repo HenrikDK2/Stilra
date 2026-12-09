@@ -27,7 +27,8 @@ PROFILES = Path(os.environ.get("BENCH_IDLE_PROFILES", ".target/bench-idle"))
 
 
 def session_args(name, mode):
-    args = ["--size", SIZE, "--renderer", "vulkan", "--refresh", REFRESH]
+    args = ["--size", idle_scenarios.SIZES.get(name, SIZE), "--renderer", "vulkan"]
+    args += ["--refresh", REFRESH]
 
     if name in idle_scenarios.PACED:
         args += ["--planes", "default", "--kms-fake", "clock"]

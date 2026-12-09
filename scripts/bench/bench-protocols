@@ -2,6 +2,7 @@
 """Measure headless drag composition, FIFO frame spacing and timestamp lateness.
 
 Usage: bench-protocols BIN_DIR [--smoke]
+--smoke also runs the SHM copy race flows (shm_copy_flows.py).
 BIN_DIR contains wm, wm-bench and examples/flow-client.
 """
 
@@ -16,6 +17,7 @@ from bench_slot import claim
 from client_protocol_flows import drag_window
 from flow_session import BIN, line, session
 from protocol_batch_flows import commit_timing, fifo, timed_tree
+from shm_copy_flows import races
 
 
 def mixed_output_map(size):
@@ -64,3 +66,8 @@ smoke = "--smoke" in sys.argv
 
 for size in ("640x480",) if smoke else ("1920x1080", "5120x1440"):
     measure(size, 1 if smoke else 10)
+
+if smoke:
+    # Correctness only: large SHM copies raced by the client (shm_copy_flows.py).
+    races()
+    print(json.dumps({"row": "shm_copy_races", "pass": True}))

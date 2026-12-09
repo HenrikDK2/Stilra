@@ -17,6 +17,8 @@ const LARGE: usize = 1 << 20;
 /// `FREE_BYTES`. Older ones are freed first; `trim` frees the rest when idle.
 const FREE_BUFFERS: usize = 8;
 const FREE_BYTES: usize = 16 << 20;
+/// `VK_BUFFER_USAGE_TRANSFER_SRC_BIT`.
+pub(super) const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 
 /// Capacity of the buffer that serves `size` bytes, so buffers serve damage of
 /// slightly different sizes.

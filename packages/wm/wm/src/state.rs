@@ -16,6 +16,7 @@ pub use crate::output::outputs::Output;
 mod pass;
 mod scaled;
 mod shm;
+pub(crate) mod shm_copy;
 mod size_sync;
 mod surface;
 mod surface_outputs;
@@ -125,6 +126,10 @@ pub struct State {
     pub frame: PixelStorage,
     pub(crate) frame_image: Option<crate::render::visibility::FrameImage>,
     pub(crate) first_buffer: Option<(u32, crate::render::direct::DirectPresent)>,
+    /// Large shm commit copies running off the event loop (`state/shm_copy.rs`).
+    pub(crate) shm_copies: shm_copy::ShmCopies,
+    /// The deferred commit being applied and its copy: surface id and ticket.
+    pub(crate) applying_copy: Option<(u32, shm_copy::Ticket)>,
     /// Occluded surfaces, kept while nothing they depend on changes (`frame_callbacks.rs`).
     pub(crate) occlusion: frame_callbacks::Occlusion,
     row_scratch: PixelStorage,

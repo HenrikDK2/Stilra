@@ -12,13 +12,12 @@ use super::texture::{
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
 
-use super::commit_pool::{Pending, bucket};
+use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
 use super::commit_stats::CommitStats;
 use super::{Format, Uploads};
 use std::io::{Error, Result};
 
 const BYTES_PER_PIXEL: usize = 4;
-const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 const BUFFER_USAGE_TRANSFER_DST: u32 = 0x2;
 const IMAGE_ASPECT_COLOR: u32 = 0x1;
 
@@ -77,18 +76,8 @@ impl Canvas {
     /// them in order. Earlier copies that `rect` overwrites are dropped.
     pub fn commit_reserve(&mut self, id: u32, rect: Area) -> Result<&mut [u8]> {
         let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
-        let commits = &mut self.commits;
-        let list = commits.pending.entry(id).or_default();
-        let dropped = list
-            .extract_if(.., |old| covers(rect, old.area))
-            .collect::<Vec<_>>();
-
-        for old in dropped {
-            commits.recycle_for(id, old.staging);
-        }
-
-        let free = commits.take(id, size);
-        commits.stats.reserved(id, size, free.is_some());
+        let free = self.commits.take(id, size);
+        let hit = free.is_some();
 
         let staging = match free {
             Some(staging) => staging,
@@ -103,13 +92,39 @@ impl Canvas {
             }
         };
 
+        let list = self.commit_insert(id, rect, staging, hit);
+
+        Ok(list.last_mut().unwrap().staging.bytes_mut(size))
+    }
+
+    /// Queues `staging` as the copy of `rect` into texture `id`; earlier copies that
+    /// `rect` overwrites are dropped.
+    pub(super) fn commit_insert(
+        &mut self,
+        id: u32,
+        rect: Area,
+        staging: Staging,
+        hit: bool,
+    ) -> &mut Vec<Pending> {
+        let size = rect.width as usize * rect.height as usize * BYTES_PER_PIXEL;
+        let commits = &mut self.commits;
+        let list = commits.pending.entry(id).or_default();
+        let dropped = list
+            .extract_if(.., |old| covers(rect, old.area))
+            .collect::<Vec<_>>();
+
+        for old in dropped {
+            commits.recycle_for(id, old.staging);
+        }
+
+        commits.stats.reserved(id, size, hit);
         let list = commits.pending.entry(id).or_default();
         list.push(Pending {
             area: rect,
             staging,
         });
 
-        Ok(list.last_mut().unwrap().staging.bytes_mut(size))
+        list
     }
 
     /// Bytes, rect count and staging pool hit/miss of the commits reserved for texture `id`

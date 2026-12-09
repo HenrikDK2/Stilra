@@ -41,6 +41,7 @@ scripts/checks/check-python.py
 scripts/checks/check-quality.py
 scripts/fixtures/callback_probe.py
 scripts/fixtures/dmabuf_flow.py
+scripts/fixtures/shm_copy_flows.py
 scripts/fixtures/files_app_flow.py
 scripts/fixtures/files_thumbnail_flow.py
 scripts/bench/bench_files_thumbnails.py

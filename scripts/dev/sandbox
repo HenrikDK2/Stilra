@@ -272,6 +272,7 @@ def run():
         "STILRA_ROBUSTNESS_ITERATIONS",
         "STILRA_BENCH_PROFILE",
         "STILRA_PROFILE_SAMPLER",
+        "STILRA_SHM_COPY_THREAD",
         "XDG_DATA_DIRS",
         "PYTHONPATH",
         "LANG",

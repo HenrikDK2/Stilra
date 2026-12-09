@@ -30,6 +30,7 @@ impl State {
         !surface.pending_dirty
             && self.first_buffer.is_none()
             && quiet(surface)
+            && self.shm_copies.in_flight(surface.id) == 0
             && self.scale_settled(index)
             && self.tile_settled(surface)
             && self.subsurfaces_settled(&surface.obj, surface.sub.as_deref())
@@ -72,7 +73,7 @@ impl State {
             digest.push(format!(
                 "{} rect {:?} stack {} mapped {} image {}x{} alpha {} geometry {:?} window {:?} \
                  configured {:?} scale {:?} limits {:?}/{:?} buffer {} lazy {} solid {:?} \
-                 callbacks {}/{} model {:?}",
+                 callbacks {}/{} model {:?} queued {} copies {}",
                 surface.id,
                 surface.rect,
                 surface.stack,
@@ -92,6 +93,8 @@ impl State {
                 callbacks,
                 surface.callbacks.len(),
                 self.model.rect(surface.id),
+                surface.dma.queue_len(),
+                self.shm_copies.in_flight(surface.id),
             ));
         }
 

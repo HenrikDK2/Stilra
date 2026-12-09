@@ -104,6 +104,8 @@ impl State {
             alive
         });
 
+        self.sweep_shm_copies();
+
         if !has_alpha && !self.row_scratch.is_empty() {
             self.row_scratch = PixelStorage::default();
         }

@@ -3,6 +3,7 @@
 //! A commit into an existing texture copies the client's damage straight into upload
 //! staging and the surface keeps no `Surface::pixels`. Readers that need the pixels
 //! call `materialize_pixels`, which reads the texture back.
+use super::shm_copy::Prepared;
 use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use wayland_server::Resource;
@@ -51,6 +52,27 @@ impl State {
         }
 
         mask == 0
+    }
+
+    /// Whether a commit of `buffer` would apply to the texture if it applied now.
+    /// Until then a native-scaled surface's image is the scaled one; its import
+    /// (`begin_scaled_import`) compares the buffer with the buffer-size texture.
+    pub(super) fn shm_copy_gate(&self, index: usize, buffer: &Buffer) -> bool {
+        let surface = &self.surfaces[index];
+        let image = surface
+            .native_scaled_image()
+            .map_or((surface.image_w, surface.image_h), |image| {
+                (image.width, image.height)
+            });
+        let mask = self.lazy_commit_gate(index, buffer);
+
+        let size = if (buffer.w, buffer.h) == image {
+            gate::SIZE
+        } else {
+            0
+        };
+
+        mask & !size == 0
     }
 
     /// `gate` bits that block this commit of `buffer`; 0 when it can bypass pixels.
@@ -148,20 +170,55 @@ impl State {
 
         // Rows go to the texture as copied; no row is known solid.
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
-        let mut copy = surface.commit_copy_span(bounds, 0);
+
+        // A deferred commit may bring its rows, copied off the event loop.
+        let prepared = self.applying_copy.take_if(|(id, _)| *id == surface.id);
+        let prepared = prepared.map(|(_, ticket)| self.shm_copies.take(&ticket));
+
+        if matches!(prepared, Some(Prepared::Superseded)) {
+            // The newer commit applying next in this dispatch copies this damage.
+            return true;
+        }
 
         // No row diff: it would need the previous pixels, which only the texture holds.
-        let mut damages: Vec<Rect> = surface
-            .damage
-            .iter()
-            .map(|damage| damage.clip(bounds))
-            .filter(|damage| damage.w != 0 && damage.h != 0)
-            .collect();
+        let mut damages = super::shm_copy::clipped(surface.damage.iter(), bounds);
 
         // Past the limit, one copy of the bounding area from this buffer replaces
         // every waiting commit: the buffer holds the newest pixels everywhere, and
         // sliding damage cannot grow the list without bound (SYS-03).
         let (waiting, extent) = gpu.commit_extent(surface.id);
+
+        let unused = match prepared {
+            Some(Prepared::Copied {
+                damage,
+                mut regions,
+            }) if waiting + damages.len() <= COMMIT_LIMIT && damage == damages => {
+                if regions.iter_mut().all(|(_, rows)| gpu.commit_owns(rows)) {
+                    let mut copy = surface.commit_copy_span(bounds, 2);
+                    super::shm::set_copied(
+                        &mut copy,
+                        damages.iter().map(super::shm::area_px).sum(),
+                    );
+
+                    for (rect, rows) in regions {
+                        let _ = gpu.commit_attach(surface.id, rect, rows);
+                    }
+
+                    return true;
+                }
+
+                regions
+            }
+            // Damage or the waiting commits changed since the copy started.
+            Some(Prepared::Copied { regions, .. } | Prepared::Inline(regions)) => regions,
+            _ => Vec::new(),
+        };
+
+        for (_, rows) in unused {
+            gpu.commit_return(surface.id, rows);
+        }
+
+        let mut copy = surface.commit_copy_span(bounds, 0);
 
         if waiting + damages.len() > COMMIT_LIMIT
             && let Some(merged) = damages.iter().copied().chain(extent).reduce(Rect::union)

@@ -174,6 +174,20 @@ def describe(label, plain, profiled):
             f" {profile['copy_ms_max']:.2f}), CPU-scale frames {profile['cpu_frames']},"
             f" GPU frames {profile['gpu_frames']}, readbacks {profile['readbacks']}"
         )
+        misses = ", ".join(f"{cause} {n}" for cause, n in profile["misses"].items()) or "none"
+        lines.append(
+            f"  {label} main-thread commit: wall p50 {profile['commit_ms_p50']:.3f} ms, p99"
+            f" {profile['commit_ms_p99']:.3f} ms, CPU p50 {profile['commit_cpu_ms_p50']:.3f} ms,"
+            f" p99 {profile['commit_cpu_ms_p99']:.3f} ms, queued apply p99"
+            f" {profile['apply_ms_p99']:.3f} ms; off-thread copies"
+            f" {profile['offthread_copies']} at p50 {profile['offthread_copy_ms_p50']:.2f} ms;"
+            f" frame misses: {misses}"
+        )
+        lines.append(
+            f"  {label} commit to frame: p50 {profile['commit_flip_ms_p50']:.2f} ms"
+            f" ({profile['commit_flip_periods_p50']:.2f} refreshes), p99"
+            f" {profile['commit_flip_ms_p99']:.2f} ms ({profile['commit_flip_periods_p99']:.2f})"
+        )
         lines.append(
             f"  {label} E9 pixels: PSS {profile['pixels']:.1f} MiB (surface copies"
             f" {profile['pixel_copies']:.1f}, software canvas {profile['software_canvas']:.1f}),"

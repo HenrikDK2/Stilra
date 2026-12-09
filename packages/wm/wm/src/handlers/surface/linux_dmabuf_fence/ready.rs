@@ -6,6 +6,7 @@ use super::*;
 impl State {
     pub(crate) fn ready_dma(&mut self) {
         self.dma_release.reap_copies();
+        self.shm_copies.collect(self.gpu.as_mut());
 
         for surface in &mut self.surfaces {
             // A later fence may wake epoll before the head of the queue.
@@ -41,6 +42,8 @@ impl State {
                 break;
             }
         }
+
+        self.trace_shm_copies();
     }
 
     fn drain_commits(&mut self, index: usize) -> bool {
@@ -121,6 +124,7 @@ impl State {
         };
 
         if head.fence.is_some()
+            || head.shm_copy.as_ref().is_some_and(|copy| !copy.ready())
             || head
                 .timing
                 .deadline(&surface.timing, surface.rect.is_some())
@@ -187,7 +191,23 @@ impl State {
         });
         let mut pending_callbacks = surface.callbacks.split_off(surface.committed_callbacks);
         surface.callbacks.append(&mut commit.callbacks);
+        let id = surface.id;
+        let _apply = stilra_trace::profile::span!("queued-apply", [id.into(), 0, 0, 0]);
+
+        if let Some(copy) = commit.shm_copy.take() {
+            stilra_trace::profile::instant!(
+                "buffer-ready",
+                [u64::from(id), surface.profile_received_ns, 0, 0]
+            );
+            self.applying_copy = Some((id, copy));
+        }
+
         self.apply_commit(index);
+
+        if let Some((_, copy)) = self.applying_copy.take() {
+            self.shm_copies.forget(&copy, self.gpu.as_mut());
+        }
+
         let surface = &mut self.surfaces[index];
 
         if surface.dma.active_copy.is_some() {

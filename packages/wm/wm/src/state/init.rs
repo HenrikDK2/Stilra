@@ -47,6 +47,8 @@ impl State {
             w,
             h,
             first_buffer: None,
+            shm_copies: Default::default(),
+            applying_copy: None,
             occlusion: Default::default(),
             row_scratch: PixelStorage::default(),
             pixel_pool: None,
