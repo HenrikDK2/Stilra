@@ -184,9 +184,11 @@ impl Recovery {
 }
 
 impl State {
-    /// Switches to software after `cause` on `gpu`, which this consumes. Every
-    /// surface keeps its pixels: sampled dma-bufs are copied back through the
-    /// copier (until that lands a surface shows its previous pixels). A copier
+    /// Switches to software after `cause` on `gpu`, which this consumes. Surfaces keep
+    /// their pixels except texture-only ones (`forget_lazy_pixels`: their clients are
+    /// asked to repaint and they show nothing until they do). Sampled dma-bufs are
+    /// copied back through the copier (until that lands a surface shows its previous
+    /// pixels). A copier
     /// on the lost device fails the same way and re-advertises linear-only
     /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
     /// compose.
@@ -309,7 +311,7 @@ impl State {
 /// Whether composition is software for good: no renderer, and none coming back.
 /// While Vulkan may return, surfaces keep their own pixels so the returning
 /// renderer can upload them (software defers a first buffer into the output
-/// frame instead).
+/// frame instead). Texture-only surfaces lost theirs with the device.
 pub(crate) fn absent(gpu: &Option<Renderer>, recovery: &Option<Recovery>) -> bool {
     gpu.is_none() && recovery.as_ref().is_none_or(|r| r.retries_left == 0)
 }

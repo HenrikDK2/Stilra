@@ -21,6 +21,7 @@ from callback_probe import verify_pacing
 from greeter_cases import child, greeter, login
 import profile_services
 from log_guard import LogGuard, inspect_diagnostics
+from lock_policy import write_helper
 import output_variants
 from pulse_case import dashboard_audio
 from session_env import (
@@ -106,6 +107,10 @@ def run(
                 "wall=1.000000000 mono_ns=1 pid=1 level=Warn component=wm "
                 "category=config msg=old session config warning\n"
             )
+
+            # The idle lock is the lock beside the compositor, never a PATH shim, so it
+            # reaches the PAM fixture through the session environment.
+            env["LOCK_HELPER"] = str(write_helper(Path(env["HOME"])))
 
             if renderer == "vulkan":
                 env["WM_TEST_DEVICE_LOST"] = f"submit:{root / 'lose-vulkan'}"

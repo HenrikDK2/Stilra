@@ -233,9 +233,8 @@ impl<V: OutputModel> LayerViews<V> {
 
     #[doc(hidden)]
     pub fn configure(&mut self, id: OutputId, size: Size) {
-        if let Some(entry) = self.screens.get_mut(&id)
-            && entry.logical != size
-        {
+        // The compositor repeats a size only to ask for a new image after it lost its copy.
+        if let Some(entry) = self.screens.get_mut(&id) {
             entry.logical = size;
             entry.reset();
         }

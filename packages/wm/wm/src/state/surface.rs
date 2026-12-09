@@ -138,6 +138,9 @@ pub struct Surface {
     pub(crate) lazy: bool,
     /// The texture was lost with its device: the next commit copies the whole image.
     pub(crate) pixels_lost: bool,
+    /// Send the toplevel's current configure again (new serial, same state): its client
+    /// repaints when its texture was lost and it has no other reason to commit.
+    pub(crate) resend_configure: bool,
     /// Row-diff payoff of large client damage: above 0 keeps the pixels so the diff runs,
     /// at `DIFF_OFF` or below the diff is skipped for good (content changes everywhere).
     pub(crate) diff_score: i8,

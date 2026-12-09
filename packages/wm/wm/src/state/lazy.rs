@@ -371,8 +371,13 @@ impl State {
         false
     }
 
-    /// The renderer lost its textures: lazy surfaces repaint from their next commit.
+    /// The renderer lost its textures: lazy surfaces repaint from their next commit. The
+    /// compositor holds no other copy, so each client is sent its current configure again
+    /// (same size, new serial): the Stilra clients repaint on any configure, other clients
+    /// only if their toolkit does, else when they next commit.
     pub(crate) fn forget_lazy_pixels(&mut self) {
+        let mut asked = false;
+
         for surface in &mut self.surfaces {
             if surface.lazy {
                 let bytes = surface.image_w.max(0) as usize * surface.image_h.max(0) as usize * 4;
@@ -380,7 +385,12 @@ impl State {
                 surface.pixels_lost = true;
                 surface.pixels = PixelStorage::new(bytes);
                 surface.forget_native_texture();
+                asked |= surface.request_repaint(&mut self.serial);
             }
+        }
+
+        if asked {
+            self.flush_configures();
         }
     }
 }

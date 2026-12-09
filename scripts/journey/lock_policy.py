@@ -47,8 +47,12 @@ def check_password_cursor(desktop, protocol):
 
 
 def helper_for(desktop):
+    return write_helper(desktop.home)
+
+
+def write_helper(home):
     # Model both PAM operations in one transaction on a private account.
-    helper = desktop.home / "check-journey-password"
+    helper = home / "check-journey-password"
     helper.write_text(
         "#!/usr/bin/env python3\nfrom pathlib import Path\nimport sys\n"
         "home = Path(__file__).parent\n"

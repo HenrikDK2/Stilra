@@ -210,7 +210,7 @@ impl State {
             }
 
             let suspended = s.should_suspend(overview);
-            let toggled = suspended != s.suspended;
+            let toggled = suspended != s.suspended || std::mem::take(&mut s.resend_configure);
 
             let Some(cfg) = s
                 .take_toplevel_configure(&self.model)
@@ -284,6 +284,23 @@ impl Surface {
             wanted
         };
         self.next_configure = Some((content.w.max(1), content.h.max(1), self.active, full));
+    }
+
+    /// Asks the client for a new image without changing anything it was told: a layer
+    /// surface gets its size again now, a toplevel gets `flush_configures` to resend.
+    /// Whether the surface has a role that can be asked.
+    pub(crate) fn request_repaint(&mut self, serial: &mut u32) -> bool {
+        match (&self.layer, self.configured) {
+            (Some(role), Some((w, h, _, _))) => {
+                *serial = serial.wrapping_add(1);
+                let (width, height) = self.scale.size_to_logical((w, h));
+                role.configure(*serial, width as u32, height as u32);
+            }
+            (None, Some(_)) if self.top.is_some() => self.resend_configure = true,
+            _ => return false,
+        }
+
+        true
     }
 
     fn configure_arranged_layer(&mut self, rect: Option<Rect>, serial: &mut u32) {

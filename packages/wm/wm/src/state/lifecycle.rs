@@ -126,6 +126,7 @@ impl State {
             pixels: PixelStorage::default(),
             lazy: false,
             pixels_lost: false,
+            resend_configure: false,
             diff_score: 0,
             ten_bit: false,
             hdr: None,

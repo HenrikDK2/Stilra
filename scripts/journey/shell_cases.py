@@ -1,7 +1,10 @@
 """Exercise session shell surfaces from the private desktop."""
 
+import os
+import re
 import shlex
 import shutil
+import signal
 import subprocess
 import time
 from contextlib import ExitStack, closing, contextmanager
@@ -20,6 +23,21 @@ LOCK_ANSWER = (780, 560, 360, 48)
 INDICATOR = (780, 850, 360, 170)
 SIMULATED_DEVICE_LOSS = "Vulkan device lost: simulated VK_ERROR_DEVICE_LOST"
 KEY_CAPS_LOCK, KEY_ENTER = 58, 28
+
+
+def idle_lock_pid(desktop, offset):
+    """Pid of the lock the compositor itself starts (never a PATH shim), from its own log.
+
+    Its stdout is not a journey pipe, so the lock screen is judged by what it paints.
+    """
+    consumed = 0
+
+    with ExitStack() as stack, deadline("idle lock did not start", 10):
+        for row in log_lines(desktop.log.with_name("lock.log"), stack):
+            consumed += len(row)
+
+            if consumed > offset and (match := re.search(rb"pid=(\d+) .*msg=starting", row)):
+                return int(match[1])
 
 
 def wallpaper_pixel(desktop):
@@ -150,15 +168,25 @@ def lock(desktop):
 
         desktop.step("idle lock and unlock")
 
+        lock_log = desktop.log.with_name("lock.log")
+        offset = lock_log.stat().st_size if lock_log.exists() else 0
+
         try:
             with configuration(desktop, "\nidle {\n dim = off\n lock = 1s\n screen-off = off\n}\n"):
-                next(drawn)
+                idle_client = idle_lock_pid(desktop, offset)
                 changed(desktop, CENTER, baseline, 55)
 
-            device_loss = (
-                desktop.home / "lose-vulkan" if "WM_TEST_DEVICE_LOST" in desktop.env else None
-            )
-            unlock(baseline, device_loss)
+            # Only the PATH shim records the protocol; a lock client that dies leaves the
+            # session locked, so the shim client takes it over for the password flow.
+            os.kill(idle_client, signal.SIGKILL)
+
+            with subprocess.Popen([lock_path], env=desktop.env) as taker:
+                next(drawn)
+                device_loss = (
+                    desktop.home / "lose-vulkan" if "WM_TEST_DEVICE_LOST" in desktop.env else None
+                )
+                unlock(baseline, device_loss)
+                assert taker.wait(timeout=10 * TIMEOUT_SCALE) == 0
         finally:
             helper.unlink()
 
