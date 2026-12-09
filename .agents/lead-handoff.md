@@ -52,9 +52,9 @@ Wave 1 dispatched 08:46Z at base 2d4b703 (latest Opus, medium, auto):
 - C7 `session_018eWcZ9dzLeK879fVrRThxU` branch `worker/c7-notify-timer-spin`. Added (owner 09:4x): smooth per-frame timeout indicator.
 - I0b also got (owner 09:4x): remove every profiler banner; notifications only.
 Sonnet, base 3f14022 (owner 09:4x bugs):
-- XR `session_018eWcZ77fQ6oVZLccrE1Pis` branch `worker/xr-xwayland-root-cursor` (X11 windows show "X": XWM sets no root cursor since 00bd640).
+- XR MERGED 5bfe438 (themed X root cursor). FA MERGED 3582f20 (lead reviewed archive-tool runner: read-only fd, capped output, 20 s kill; real Bloodborne AppImage unverified; type 1 ISO unsupported). Checks: lint + xwayland-cursor, files-appimage-icons, files-viewer running 10:25Z (.target/logs/lead-*.log). Sessions archived.
 - GS MERGED 02a8aa8 (lead security review ok; unverified real Discord; recorder takes no modifiers, no Mouse4/5 aliases). FG MERGED 72f83e9 (owner approved white text; follow-up: multi-selected unfocused tiles keep dark 2-line label; no long/wide/RTL name tests). Checks at merge: lint ok; files-trash, files-viewer pass; portal vulkan pass, software failed once at the known portal_button cancellation flake then passed 3/3. Sessions archived.
-- FA `session_018eWcZ8chRB6nLnnjrrnnBF` branch `worker/fa-appimage-icons` (base de68e38: Bloodborne AppImage still gear icon). FV `session_018eWcZ8tb9u5PGzrR88bJYq` branch `worker/fv-video-thumbnail-frame` done 3954498, shots shown to owner 10:0x, AWAITING OWNER APPROVAL (lead suggests clearer list-size badge).
+- FV `session_018eWcZ8tb9u5PGzrR88bJYq` branch `worker/fv-video-thumbnail-frame`: OWNER APPROVED grid film frame 10:1x; lead asked for film bands + holes at list size instead of the badge (WIP 5e83ec2); lead reviews new list shot, removes `.agents/shots/fv`, merges.
 Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame without materialize (3f14022); HDR double pointer = scanout planning attached the cursor plane in software-cursor frames, tray name-only tooltips removed (2351b78, pushed before its gate finished: check .target/lead/gate.log).
 
 ## Merged before 10:00
