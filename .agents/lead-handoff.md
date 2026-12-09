@@ -42,6 +42,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - HT list approved 21:48: remove hdr report/white/gamut/metadata/ab/compare CLI, status --verbose, wm-calibrate, DDC read + udev rule; KEEP automatic hdr-report.txt in zips, hdr status, journey assertions. TK tooling MERGED 5283269; TK fixes asked (watch.py filter, merge lint-before-commit, --message-file) + plan2 owed; lead transcript aggregates via subagent -> forward to TK.
 - OC2 21:55: lead bisect — should_suspend=false makes vk panel-dashboard pass 2/2, unmodified fails 2/2; OC told to fix (previews count as shown / debounce), 'OC2 done'. Main red on vk panel-dashboard + lock until OC2/LK.
 - TK fix merged (watch.py filter, merge gates staged squash, --message-file); scripts/dev/merge still unused on a real merge. TK plan2 in progress (59 sessions, $369 fleet data); Bash-family aggregate via subagent -> forward to TK.
+- TK plan2 3f0ee697 agreed 21:58 (TK go2): L1 lead window 200K + compact instructions, X1 explore helper, H1 hook-block text, lead.md subagent + idle-resume rules -> 'TK2a done'; W1 worker window 200K and T1 tool denies only after A/B (TK runs 3 pairs, tag stilra-ab, <=$30) -> 'TK AB'. Fleet 12-09: workers $369 (59 sessions), lead ~$200; est saving ~25 %.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
