@@ -53,12 +53,13 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - W1 session_018eWcZAg7sDqKiffDH3DNNU → claude/fix-w1-float-restore (journey windows fails on main both renderers "workspace float did not restore the dragged window"; bisect + fix; x11_activation flake check)
 - C1 merged 9f72024→98ae480 + lead fix e168fd9 (script aborted under set -e on journal/free/vram; test /tmp+TMPDIR). Unverified: nix build, real systemd-run, notify-send. Archive C1.
 - Owner 00:3x asked `files <dir>`: already supported (main.rs arg, forwards to running instance via ShowFolders). No work.
-- P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
+- P1 session_018eWcZ8o9E8LFaXkvjUvLZG → claude/feat-p1-profile-zip (owner 01:08: Super+Shift+F12 binding must also zip → bundle subcommand + tiny wm call; owner 00:27: manual stilra-profile capture → one zip in $HOME with all profiling evidence; crash zips also $HOME, told C1)
 - RC1 merged ba61864 (clock ink-centred separator..bottom, chevron). Archived.
 - T1 merged 39421a4 (lint, wm+config tests ok; shots generated locally, sent to owner; low contrast over dark content noted). Archived.
 - H2 merged afe7087 (journey hdr-switch passes sw+vk on merged tree; KMS modeset path untested on HW). Archived.
 - H3 session_018eWcZ8sJWXytVB53LD6Nea → claude/fix-h3-hdr-kms-switch (owner: monitor OSD does switch → modeset works, status text wrong; SDR-in-HDR genuinely darker → transfer/metadata audit + `stilra hdr white N`)
 - K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn (owner: GTK "Unlock Login Keyring" after greeter login, should unlock via PAM + Stilra-styled prompter; last VPN not remembered/autoconnected)
+- O3 session_018eWcZ8N3NL1HQZLPkRApEC → claude/fix-o3-indicator-mouse-focus (owner 01:08: context mode shows indicator on mouse/touch focus change to another window; not same window, not single window)
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
