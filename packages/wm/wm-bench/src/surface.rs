@@ -273,7 +273,7 @@ pub(super) fn run(args: &[String]) -> Result<()> {
     let queue_handle = &queue.handle();
     let (compositor, buffer_scale) = crate::surface_mode::bind_compositor(&globals, queue_handle)?;
     let shm = globals.bind::<wl_shm::WlShm, _, _>(queue_handle, 1..=1, ())?;
-    let wm_base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(queue_handle, 1..=1, ())?;
+    let wm_base = globals.bind::<xdg_wm_base::XdgWmBase, _, _>(queue_handle, 1..=6, ())?;
     let seat = globals.bind::<wl_seat::WlSeat, _, _>(queue_handle, 1..=1, ())?;
     let size = requested_size()?;
     let mode = Mode::parse(args.first().map(String::as_str));

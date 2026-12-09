@@ -161,5 +161,7 @@ pub struct Surface {
     pub(crate) captured: bool,
     pub(crate) next_configure: Option<(i32, i32, bool, bool)>,
     pub(crate) configured: Option<(i32, i32, bool, bool)>,
+    /// `xdg_toplevel` `suspended` as last sent (xdg-shell v6): hidden and shown by nothing.
+    pub(crate) suspended: bool,
     pub(crate) size: SizeSync,
 }

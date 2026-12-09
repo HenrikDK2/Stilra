@@ -148,6 +148,10 @@ impl State {
         key.add(u64::from(self.effects_enabled));
         key.rect(Some(bounds));
 
+        for id in &self.idle.outputs_off {
+            key.add(u64::from(*id) | 1 << 40);
+        }
+
         for surface in &self.surfaces {
             key.add(u64::from(surface.id));
             key.rect(surface.rect);
@@ -196,6 +200,25 @@ impl State {
 
         let mut open: Vec<Rect> = vec![image];
         let mut next = Vec::new();
+
+        // A blanked output shows nothing: its part of the image is covered like an opaque window.
+        for output in self
+            .outputs
+            .iter()
+            .filter(|output| self.idle.outputs_off.contains(&output.id))
+        {
+            next.clear();
+
+            for piece in &open {
+                next.extend(piece.subtract(output.canvas));
+            }
+
+            std::mem::swap(&mut open, &mut next);
+        }
+
+        if open.is_empty() {
+            return true;
+        }
 
         for above in scene
             .ordered()

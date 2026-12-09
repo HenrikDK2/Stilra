@@ -200,15 +200,28 @@ impl State {
     /// The generated xdg API consumes an owned state array. Serialize it once
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
+        let overview = self.anim.overview.visible();
+
         for s in &mut self.surfaces {
             s.hide_feedback(&mut self.trace);
-            let Some(cfg) = s.take_toplevel_configure(&self.model) else {
+
+            if s.configured.is_none() {
+                s.suspended = false;
+            }
+
+            let suspended = s.should_suspend(overview);
+            let toggled = suspended != s.suspended;
+
+            let Some(cfg) = s
+                .take_toplevel_configure(&self.model)
+                .or_else(|| s.configured.filter(|_| toggled))
+            else {
                 continue;
             };
 
             let (w, h, active, full) = cfg;
 
-            if Some(cfg) == s.configured {
+            if Some(cfg) == s.configured && !toggled {
                 continue;
             }
 
@@ -217,6 +230,10 @@ impl State {
             };
 
             let mut states = Vec::with_capacity(8);
+
+            if suspended && top.version() >= SUSPENDED_SINCE {
+                states.extend((xdg_toplevel::State::Suspended as u32).to_ne_bytes());
+            }
 
             let mode = if full {
                 xdg_toplevel::State::Fullscreen
@@ -239,16 +256,27 @@ impl State {
             let size_changed = s.configured.is_none_or(|old| (old.0, old.1) != (w, h));
             s.size.configured(size_changed, self.serial);
 
-            if self.model.floating(s.id) {
+            if self.model.floating(s.id) && !(toggled && Some(cfg) == s.configured) {
                 s.resize_serial = Some(self.serial);
             }
 
             s.configured = Some(cfg);
+            s.suspended = suspended;
         }
     }
 }
 
+/// `xdg_toplevel` version that has the `suspended` state.
+const SUSPENDED_SINCE: u32 = 6;
+
 impl Surface {
+    /// A mapped toplevel nothing shows: off every workspace or minimized, and not in an
+    /// overview, a capture or a preview. Callbacks wait for it (`State::callbacks`), and
+    /// `suspended` tells the client to stop drawing.
+    fn should_suspend(&self, overview: bool) -> bool {
+        self.top.is_some() && self.mapped && self.rect.is_none() && !self.captured && !overview
+    }
+
     pub(crate) fn queue_arranged_toplevel(&mut self, wanted: Rect, border: bool, full: bool) {
         let content = if border {
             wanted.inset_by(self.border_width())

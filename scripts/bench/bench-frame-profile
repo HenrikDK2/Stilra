@@ -256,6 +256,57 @@ def commit_burst(seconds, renderer, burst):
     )
 
 
+def hidden_states(seconds, renderer, mode):
+    """Rate of a `surface` client (`mode`: `animate` commits per frame callback, `burst`
+    commits faster than refresh) while it is shown and while its workspace is hidden: the
+    hidden client must stop costing commits, wakes and uploads."""
+    common = {
+        "WM_BENCH_KMS_FAKE": "clock",
+        "WM_BENCH_BUFFER": os.environ.get("WM_BENCH_BUFFER", "shm"),
+        "WM_BENCH_CONTENT": "video",
+        "WM_BENCH_DAMAGE": "full",
+        "WM_BENCH_RENDERER": renderer,
+    }
+
+    for state in ("visible", "other-workspace"):
+        with (
+            capture_mode(True, True),
+            patch.dict(os.environ, common),
+            session(trace=1, wallpaper=False) as display,
+        ):
+            client = display.process([display.bench, "surface", mode], stdout=subprocess.PIPE)
+            time.sleep(1)
+
+            if state == "other-workspace":
+                display.send("super+2")
+
+            time.sleep(seconds)
+            directory = display.capture.directory
+
+            if state == "other-workspace":
+                display.send("super+1")
+                time.sleep(1)
+
+            client.terminate()
+            states = [
+                word
+                for line in client.stdout.read().decode().splitlines()
+                if line.startswith("suspended")
+                for word in line.split()
+            ]
+
+        expected = ["suspended", "1", "suspended", "0"] if state == "other-workspace" else []
+        assert states == expected, (state, states)
+        report = json.loads((directory / "report.json").read_text())
+        rate = report.get("commit_rate") or {}
+        applied = sum(row.get("applied", 0) for row in rate.get("surfaces", []))
+        print(
+            f"{renderer} {mode} {state} | commits/s {rate.get('commits_per_s', 0):.0f} | "
+            f"wakes/s {rate.get('wakes_per_s', 0):.0f} | applied {applied} | {directory}",
+            flush=True,
+        )
+
+
 def overhead(count, renderer, sizes):
     for size in sizes:
         bench_session.SIZE = size
@@ -343,6 +394,10 @@ def main():
     parser.add_argument(
         "--commit-burst", type=int, metavar="SECONDS", help="fast-commit client + desync subsurface"
     )
+    parser.add_argument(
+        "--hidden-states", type=int, metavar="SECONDS", help="client shown vs on another workspace"
+    )
+    parser.add_argument("--mode", choices=("animate", "burst"), default="animate")
     parser.add_argument("--burst", type=int, default=8, help="commits per frame callback")
     parser.add_argument("--size", choices=("1920x1080", "5120x1440"))
     parser.add_argument("--renderer", choices=("software", "vulkan"), required=True)
@@ -370,6 +425,8 @@ def main():
                     "WM_PROFILE" in os.environ,
                 )
                 print(json.dumps(result))
+            elif args.hidden_states:
+                hidden_states(args.hidden_states, args.renderer, args.mode)
             elif args.commit_burst:
                 commit_burst(args.commit_burst, args.renderer, args.burst)
             elif args.pacing:

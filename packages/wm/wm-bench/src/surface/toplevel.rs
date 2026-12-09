@@ -9,6 +9,8 @@ use wayland_protocols::xdg::shell::client::xdg_toplevel;
 pub(super) struct Activation {
     /// `activated` flag of the latest toplevel configure.
     pub(super) active: bool,
+    /// `suspended` flag of the latest toplevel configure; changes print `suspended 0|1`.
+    pub(super) suspended: bool,
     /// The activated state changed; the next surface configure redraws.
     pub(super) redraw_pending: bool,
     /// Redraw commits whose frame callback has not arrived yet.
@@ -51,5 +53,16 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Surface {
         }
 
         state.activation.active = activated;
+
+        let suspended = states
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|word| u32::from_ne_bytes(*word) == xdg_toplevel::State::Suspended as u32);
+
+        if suspended != state.activation.suspended {
+            state.activation.suspended = suspended;
+            println!("suspended {}", u8::from(suspended));
+        }
     }
 }

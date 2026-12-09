@@ -139,6 +139,7 @@ impl State {
             geometry: None,
             alpha: false,
             configured: None,
+            suspended: false,
             next_configure: None,
             size: SizeSync::default(),
         });
