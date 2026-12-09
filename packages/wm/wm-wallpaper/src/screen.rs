@@ -3,7 +3,7 @@
 use crate::{Result, State, options::Settings};
 use stilra_app::{OutputModel, ViewFrame};
 use stilra_image::{
-    PackedPixels, Playlist,
+    Playlist,
     transition::{Effect, Slide, Transition},
 };
 
@@ -21,7 +21,8 @@ pub struct Screen {
     /// Owned by the image worker while `working`.
     pub playlist: Option<Playlist>,
     pub current: Option<Vec<u32>>,
-    pub packed: Option<PackedPixels>,
+    /// The next image job decodes `shown` again as the transition's old image.
+    pub reload: bool,
     /// Prepared pixels waiting for the next paint.
     pub next: Option<Vec<u32>>,
     /// The image worker holds a job for this screen.
@@ -43,7 +44,7 @@ impl OutputModel for Screen {
         self.settings = None;
         self.playlist = None;
         self.current = None;
-        self.packed = None;
+        self.reload = false;
         self.next = None;
         self.transition = Transition::default();
         self.working = false;
@@ -117,11 +118,8 @@ impl Screen {
         if effect == Effect::None || duration == 0 || interval == 0 || !rotates {
             self.current = Some(Vec::new());
         } else if interval > crate::MIN_PREFETCH_LEAD_NS {
-            self.packed = Some(stilra_app::profiling::stage(
-                "service:wallpaper-pack",
-                [self.generation, 0, 0],
-                || PackedPixels::from_opaque(next),
-            ));
+            // No copy stays: the next job decodes the shown file again.
+            self.reload = true;
             self.current = Some(Vec::new());
         } else {
             self.current = Some(next);

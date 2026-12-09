@@ -33,7 +33,8 @@ pub(crate) mod gate {
     pub const HELD: u32 = 1 << 12;
     pub const DMABUF: u32 = 1 << 13;
     // 1 << 14 was NATIVE_SCALED: native-scaled images now take commits (`RESAMPLE`).
-    pub const EFFECTS: u32 = 1 << 15;
+    // 1 << 15 was EFFECTS: the GPU blur samples the wallpaper texture, and the software
+    // renderer's backdrop readers have no `gpu`, so no gate applies to background layers.
     pub const CAPTURE_BLOCKS: u32 = 1 << 17;
     pub const TEXTURE: u32 = 1 << 18;
     pub const DIFF: u32 = 1 << 19;
@@ -122,8 +123,6 @@ impl State {
             (surface.hdr.is_some(), gate::HDR),
             (surface.held.is_some(), gate::HELD),
             (surface.dma.current.is_some(), gate::DMABUF),
-            // Background layers (wallpaper) keep their pixels until the WB wallpaper fix merges.
-            (self.effects_enabled && surface.stack < 0, gate::EFFECTS),
             (surface.diff_score > 0, gate::DIFF),
             // Rounded-corner detection reads alpha pixels of windows and popups.
             (surface.alpha && surface.has_pixel_corners(), gate::CORNERS),

@@ -149,7 +149,9 @@ def measure(binaries, jpeg, cut):
         unpacks = [
             round(event["dur"] * 1000)
             for event in trace["traceEvents"]
-            if event["ph"] == "X" and event["name"] == "service:wallpaper-unpack"
+            # Base builds unpack kept pixels; later ones decode the shown file again.
+            if event["ph"] == "X"
+            and event["name"] in ("service:wallpaper-unpack", "service:wallpaper-reload")
         ]
         client.send_signal(signal.SIGTERM)
         assert client.wait(timeout=bench.TIMEOUT) == 0

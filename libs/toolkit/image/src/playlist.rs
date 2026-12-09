@@ -126,6 +126,15 @@ impl Playlist {
         self.rng ^= self.rng << 17;
     }
 
+    /// Decode and render the file returned by the last `next` again, so a screen can
+    /// keep no copy of the image it shows. `None` when nothing was shown or it is unreadable.
+    pub fn reload_last(&self, width: usize, height: usize) -> Option<Vec<u32>> {
+        let bytes = std::fs::read(self.last.as_ref()?).ok()?;
+        let image = crate::decode(&bytes).ok()?;
+
+        crate::scale::render_owned(image, width, height, self.mode, self.color).ok()
+    }
+
     /// Render the next image at `width` x `height`.
     ///
     /// Unreadable files are dropped. With no files left, renders the solid color.

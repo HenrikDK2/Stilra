@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Measure wallpaper pixel copies after a slideshow rotation with a blurred panel above it.
+
+Usage: bench-wallpaper-copy BINDIR [--renderer software|vulkan] [--size WxH] [--check]
+
+Starts a private headless wm, a two-image slideshow wallpaper (fade) and the panel (rail blur,
+so effects are on), waits for the rotation to settle and prints one JSON row: wm
+`stilra:pixels` KiB (anonymous mapping name; null where the kernel drops VMA names), wm RSS,
+wallpaper RSS/PSS KiB. `--check` fails on vulkan when wm holds a wallpaper-sized pixel copy
+(plan E9/M2: with GPU blur the wallpaper surface is texture-only) and on any renderer when
+the wallpaper process still holds `packed` pixels after the transition (RSS above the decoded
+image budget).
+"""
+
+import argparse
+import json
+import re
+import subprocess as sp
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import bench_paths  # noqa: F401
+from bench_deadline import scenario_deadline
+from flow_session import BIN, line, session
+from stilra_profile.session import Session
+from wallpaper_flow import launch
+
+SAMPLES = 60
+SAMPLE_INTERVAL = 0.25
+SLIDE_OPTIONS = ["--order", "sorted", "--interval", "4s", "--duration", "200ms"]
+SLIDE_OPTIONS += ["--transition", "fade"]
+
+
+def smaps(pid):
+    """KiB totals: rss, pss and the `[anon:stilra:pixels]` mappings' pss (None when unnamed)."""
+    total = {"rss": 0, "pss": 0}
+    pixels = None
+    named = False
+
+    for entry in Path(f"/proc/{pid}/smaps").read_text(errors="replace").splitlines():
+        parts = entry.split()
+
+        if re.match(r"[0-9a-f]+-[0-9a-f]+ ", entry):
+            named = entry.endswith("[anon:stilra:pixels]")
+
+            if named:
+                pixels = pixels or 0
+        elif parts[0] in ("Rss:", "Pss:"):
+            total[parts[0][:-1].lower()] += int(parts[1])
+
+            if named and parts[0] == "Pss:":
+                pixels += int(parts[1])
+
+    return total["rss"], total["pss"], pixels
+
+
+def measure(size, renderer):
+    env = {"WM_BENCH_SIZE": size, "STILRA_PROFILE": "1", "STILRA_PROFILE_RING_MIB": "4"}
+
+    with session("--size", size, "--renderer", renderer, env=env) as current:
+        folder = current.path / "slides"
+        folder.mkdir()
+
+        for name, seed in (("a.ppm", 29), ("b.ppm", 30)):
+            sp.run([BIN / "wm-bench", "wallpaper", size, str(seed), folder / name], check=True)
+
+        paper = launch(
+            current, BIN / "wallpaper", line, "-i", str(folder), "-m", "stretch", *SLIDE_OPTIONS
+        )
+        current.env["XDG_CACHE_HOME"] = str(current.path / "cache")
+        current.env["WM_PANEL_MEASURE"] = "1"
+        panel = current.process([BIN / "panel"], stderr=sp.PIPE)
+        line(panel.stderr, b"panel-frame-ready")
+        samples = []
+
+        # Several rotations; the minimum is the between-transition state (decoded and prepared
+        # images are transient, `packed` is not).
+        for _ in range(SAMPLES):
+            time.sleep(SAMPLE_INTERVAL)
+            samples.append((smaps(current.wm.pid), smaps(paper.pid)))
+
+        def median(rows):
+            return sorted(rows, key=lambda row: row[1])[len(rows) // 2]
+
+        profile = Session(current.env)
+        # The compositor answers on the display's own endpoint.
+        profile.request(f"dump {current.path}")
+        events = json.loads((current.path / "wm.trace.json").read_text())["traceEvents"]
+        width, height = map(int, size.split("x"))
+        gauges = [
+            event["args"]
+            for event in events
+            if event.get("name") == "memory:Surface pixel copy"
+            and (event["args"]["width"], event["args"]["height"]) == (width, height)
+        ]
+        # The last sample of the output-sized surface (the wallpaper) is what wm still holds.
+        wm_pixels = gauges[-1]["value"] // 1024 if gauges else None
+        wm_rss, wm_pss, _ = median([wm for wm, _ in samples])
+        wp_rss, wp_pss, _ = median([wp for _, wp in samples])
+        current.finish()
+
+    return dict(
+        size=size,
+        renderer=renderer,
+        wm_pixels_kib=wm_pixels,
+        wm_rss_kib=wm_rss,
+        wm_pss_kib=wm_pss,
+        wallpaper_rss_kib=wp_rss,
+        wallpaper_pss_kib=wp_pss,
+    )
+
+
+arguments = argparse.ArgumentParser(description=__doc__)
+arguments.add_argument("binaries", type=Path)
+arguments.add_argument("--renderer", choices=("software", "vulkan"), default="vulkan")
+arguments.add_argument("--size", default="1920x1080")
+arguments.add_argument("--check", action="store_true")
+options = arguments.parse_args()
+
+with scenario_deadline(120, label="wallpaper copy benchmark"):
+    row = measure(options.size, options.renderer)
+
+print(json.dumps(row), flush=True)
+
+if options.check:
+    width, height = map(int, options.size.split("x"))
+    image_kib = width * height * 4 // 1024
+    failures = []
+
+    if options.renderer == "vulkan" and (row["wm_pixels_kib"] or 0) >= image_kib // 2:
+        failures.append(f"wm holds {row['wm_pixels_kib']} KiB pixels (image {image_kib} KiB)")
+
+    # Decoded `current` is dropped between transitions; `packed` would add a compressed copy.
+    if row["wallpaper_pss_kib"] > 3 * image_kib // 2:
+        failures.append(f"wallpaper PSS {row['wallpaper_pss_kib']} KiB above 1.5 images")
+
+    if failures:
+        sys.exit("FAIL " + "; ".join(failures))

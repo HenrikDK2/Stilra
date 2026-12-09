@@ -114,6 +114,7 @@ scripts/bench/bench-screenshot
 scripts/bench/bench-app-frames
 scripts/bench/bench-planes
 packages/wm/wm-bench/src/desktop_zero_copy.py
+scripts/bench/bench-wallpaper-copy
 scripts/bench/bench-zero-copy
 scripts/bench/bench-animations
 scripts/bench/bench-compose-stages
