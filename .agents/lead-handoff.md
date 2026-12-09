@@ -42,6 +42,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - BD MERGED 28a5b3b (Merge remote-tracking branch 'origin/worker/fs-frame-stall' into worke); gate ok
 - P3R MERGED 4cacb5db (Merge branch 'main' of https://github.com/HenrikDK2/Stilra into worker); gate ok
 - ARC MERGED 59df66f0 (Stop guard refuses idle stop while own background job runs); gate ok
+- JS2A MERGED b461950a (wip: scroll trace rests on a quiet period, not three equal frames); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
