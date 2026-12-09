@@ -47,7 +47,10 @@ impl Session<'_> {
         }
 
         let device = self.scanout_device.as_mut().expect("device created above");
-        let cursor = self.cursor_plane.as_ref().map(|plane| CursorImage {
+        // A frame that draws the pointer itself (HDR, oversized sprite) must not also
+        // plan the plane: its buffer still holds the last plane image, the white arrow.
+        let plane = self.cursor_plane.as_ref().filter(|_| !software_cursor);
+        let cursor = plane.map(|plane| CursorImage {
             fb: plane.images.fb(),
             rect: state
                 .kms_cursor_rect((plane.images.size().0 as i32, plane.images.size().1 as i32)),

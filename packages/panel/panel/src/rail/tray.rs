@@ -282,7 +282,13 @@ impl Screen {
     }
 }
 
+/// A tray tooltip only when the item says more than its name: "Steam" over the
+/// Steam icon tells nothing.
 fn tooltip(item: &Item) -> (&str, &str) {
+    if item.tooltip.1.trim().is_empty() {
+        return ("", "");
+    }
+
     let title = if !item.tooltip.0.is_empty() {
         &item.tooltip.0
     } else if !item.title.is_empty() {
