@@ -208,6 +208,16 @@ class LeadGuard(unittest.TestCase):
         git(self.repo, "commit", "-q", "-am", "update handoff")
         self.assertEqual(lead_guard(self.repo), "")
 
+    def test_agents_only_commits_need_no_handoff_update(self):
+        (self.repo / ".agents/plan.md").write_text("plan\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "plan")
+        self.assertEqual(lead_guard(self.repo), "")
+        (self.repo / "work.txt").write_text("merged\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "merge worker")
+        self.assertIn("2 commit(s) landed after", lead_guard(self.repo))
+
     def test_live_gating_pid_allows_stop_until_it_exits(self):
         (self.repo / "work.txt").write_text("merged\n")
         git(self.repo, "add", ".")
@@ -263,6 +273,13 @@ class WorkerGuard(unittest.TestCase):
 
     def test_unfinished_brief_blocks(self):
         self.assertIn("brief is not finished", self.guard())
+
+    def test_refusal_lists_only_open_items(self):
+        (self.repo / ".target/worker/brief").write_text("- [x] shipped\n- [ ] item\n")
+        reason = self.guard()
+
+        self.assertIn("- [ ] item", reason)
+        self.assertNotIn("shipped", reason)
 
     def test_live_background_job_allows_idle_wait(self):
         waiting = self.repo / ".target/worker/waiting"

@@ -70,7 +70,7 @@ def main() -> None:
 
     if target:
         print(
-            f"Blocked: heredoc writes {target}. {REPLACEMENT} (AGENTS.md Tokens).",
+            f"Blocked: heredoc writes {target}. {REPLACEMENT}",
             file=sys.stderr,
         )
         sys.exit(2)

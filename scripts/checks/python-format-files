@@ -430,3 +430,9 @@ scripts/bench/bench-startup
 scripts/bench/bench-loop-turn
 scripts/bench/bench-components-idle
 packages/wm/wm-bench/src/idle_components.py
+scripts/dev/lead-event
+scripts/dev/lead_handoff.py
+scripts/dev/lead_merge.py
+scripts/dev/merge
+scripts/dev/test-lead-tools.py
+scripts/dev/watch.py

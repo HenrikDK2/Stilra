@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Squash-merge a worker branch, gate, push and record it (see lead_merge.py)."""
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from lead_merge import main
+
+main()

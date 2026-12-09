@@ -62,6 +62,12 @@ def refusal():
     last = git("log", "-1", "--format=%H", "--", HANDOFF)
     later = git("rev-list", "--count", f"{last}..HEAD") if last else "1"
 
+    # Commits that only touch .agents/ (plans, handoff itself) carry no state to record.
+    outside = git("diff", "--name-only", last, "HEAD", "--", ".", ":!.agents") if last else "x"
+
+    if later != "0" and not outside:
+        later = "0"
+
     if later != "0":
         return (
             f"{later} commit(s) landed after the last {HANDOFF} update. Update Base, "

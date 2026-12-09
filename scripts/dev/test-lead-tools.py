@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Test watch.py, lead-event and merge against throwaway git repositories.
+
+python3 scripts/dev/test-lead-tools.py
+"""
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+DEV = Path(__file__).resolve().parent
+REPO = DEV.parents[1]
+HANDOFF = (
+    "# Lead handoff\n\n## Base\n- Branch `main`\n\n## Workers\n- old line\n\n"
+    "## Next actions\n0. go\n"
+)
+
+
+def git(cwd, *args):
+    done = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+
+    return done.stdout.strip()
+
+
+class Sandbox(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.origin = self.tmp / "origin.git"
+        self.lead = self.tmp / "lead"
+        git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        git(self.tmp, "clone", "-q", str(self.origin), str(self.lead))
+
+        for key, value in (("user.email", "t@t"), ("user.name", "t")):
+            git(self.lead, "config", key, value)
+
+        (self.lead / ".agents").mkdir()
+        (self.lead / ".agents/lead-handoff.md").write_text(HANDOFF)
+        (self.lead / "a.txt").write_text("base\n")
+        (self.lead / "scripts/checks").mkdir(parents=True)
+        shutil.copy(REPO / "scripts/checks/check-context-budget.py", self.lead / "scripts/checks")
+        (self.lead / "docs/workflow").mkdir(parents=True)
+
+        for name in ("AGENTS.md", "docs/workflow/worker.md", "docs/workflow/lead.md"):
+            (self.lead / name).write_text("x\n")
+
+        git(self.lead, "add", "-A")
+        git(self.lead, "commit", "-q", "-m", "base")
+        git(self.lead, "push", "-q", "origin", "main")
+
+    def worker(self, name, path, text, message):
+        git(self.lead, "checkout", "-q", "-b", name, "main")
+        (self.lead / path).write_text(text)
+        git(self.lead, "add", "-A")
+        git(self.lead, "commit", "-q", "-m", message)
+        git(self.lead, "push", "-q", "origin", name)
+        git(self.lead, "checkout", "-q", "main")
+        git(self.lead, "branch", "-q", "-D", name)
+
+    def run_tool(self, script, *args, gate="true"):
+        env = {**os.environ, "STILRA_MERGE_GATE": gate}
+
+        return subprocess.run(
+            [sys.executable, str(DEV / script), *args],
+            cwd=self.lead,
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+
+
+class WatchTest(Sandbox):
+    def test_lists_live_branches_with_state(self):
+        self.worker("worker/a", "a.txt", "x\n", "fix a\n\ngates: lint ok")
+        self.worker("worker/b", "b.txt", "y\n", "wip b")
+        out = self.run_tool("watch.py").stdout.splitlines()
+
+        self.assertEqual(len(out), 2, out)
+        self.assertIn("worker/a", out[0])
+        self.assertIn(" done ", out[0])
+        self.assertIn(" working ", out[1])
+
+    def test_merged_branch_is_hidden(self):
+        self.worker("worker/a", "a.txt", "x\n", "fix a")
+        git(self.lead, "fetch", "-q", "origin")
+        git(self.lead, "merge", "-q", "--ff-only", "origin/worker/a")
+        git(self.lead, "push", "-q", "origin", "main")
+
+        self.assertIn("no live worker branches", self.run_tool("watch.py").stdout)
+
+    def test_blocked_state(self):
+        self.worker("worker/a", "a.txt", "x\n", "wip\n\nblocked: need decision")
+
+        self.assertIn(" blocked ", self.run_tool("watch.py").stdout)
+
+
+class EventTest(Sandbox):
+    def test_appends_to_section_commits_and_pushes(self):
+        done = self.run_tool("lead-event", "FG dispatched", "--section", "Workers")
+        text = (self.lead / ".agents/lead-handoff.md").read_text()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("- old line\n- FG dispatched\n\n## Next actions", text)
+        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
+        self.assertEqual(git(self.lead, "status", "--porcelain"), "")
+
+    def test_unknown_section_fails_without_commit(self):
+        before = git(self.lead, "rev-parse", "HEAD")
+        done = self.run_tool("lead-event", "x", "--section", "Nope")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), before)
+
+    def test_warns_when_over_budget(self):
+        done = self.run_tool("lead-event", "x" * 700)
+
+        self.assertIn("WARN", done.stdout)
+
+
+class MergeTest(Sandbox):
+    def test_merge_pushes_squash_with_report_and_handoff(self):
+        trailer = "Co-Authored" + "-By"
+        report = f"fix a\n\nroot cause x\n{trailer}: Bot <b@b>\nClaude-Session: s"
+        self.worker("worker/a", "a.txt", "x\n", report)
+        done = self.run_tool("merge", "worker/a", "--tag", "FA")
+        log = git(self.lead, "log", "--format=%B", "-2")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("root cause x", log)
+        self.assertNotIn(trailer, log)
+        self.assertIn("FA MERGED", (self.lead / ".agents/lead-handoff.md").read_text())
+        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
+        self.assertFalse((self.lead / ".target/lead/gating").exists())
+
+    def test_gate_failure_does_not_push(self):
+        self.worker("worker/a", "a.txt", "x\n", "fix a")
+        before = git(self.origin, "rev-parse", "main")
+        done = self.run_tool("merge", "worker/a", gate="false")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(git(self.origin, "rev-parse", "main"), before)
+
+    def test_conflict_restores_tree(self):
+        self.worker("worker/a", "a.txt", "theirs\n", "theirs")
+        (self.lead / "a.txt").write_text("ours\n")
+        git(self.lead, "commit", "-q", "-am", "ours")
+        git(self.lead, "push", "-q", "origin", "main")
+        done = self.run_tool("merge", "worker/a")
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("conflict", done.stderr)
+        self.assertEqual(git(self.lead, "status", "--porcelain", "--untracked-files=no"), "")
+        self.assertEqual((self.lead / "a.txt").read_text(), "ours\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

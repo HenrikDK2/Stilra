@@ -6,10 +6,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 BUDGETS = {
     "worker": (5000, ["AGENTS.md", "docs/workflow/worker.md"]),
-    "lead": (7000, ["AGENTS.md", "docs/workflow/lead.md"]),
+    "lead": (7500, ["AGENTS.md", "docs/workflow/lead.md"]),
 }
 HANDOFF = ".agents/lead-handoff.md"
 HANDOFF_LINES = 80
+HANDOFF_BYTES = 12000
+HANDOFF_LINE_BYTES = 600
 
 
 def problems(root=ROOT):
@@ -22,10 +24,19 @@ def problems(root=ROOT):
     handoff = root / HANDOFF
 
     if handoff.exists():
-        lines = len(handoff.read_text(encoding="utf-8").splitlines())
+        text = handoff.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        size = len(text.encode("utf-8"))
+        longest = max((len(line.encode("utf-8")) for line in lines), default=0)
 
-        if lines > HANDOFF_LINES:
-            yield f"{HANDOFF}: {lines} lines > {HANDOFF_LINES}"
+        if len(lines) > HANDOFF_LINES:
+            yield f"{HANDOFF}: {len(lines)} lines > {HANDOFF_LINES}"
+
+        if size > HANDOFF_BYTES:
+            yield f"{HANDOFF}: {size} B > {HANDOFF_BYTES} B (history belongs in git log)"
+
+        if longest > HANDOFF_LINE_BYTES:
+            yield f"{HANDOFF}: line of {longest} B > {HANDOFF_LINE_BYTES} B; split or cut"
 
 
 def main():

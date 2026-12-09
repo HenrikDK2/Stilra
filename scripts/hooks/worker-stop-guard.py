@@ -57,9 +57,11 @@ def refusal():
     checklist = brief.read_text(encoding="utf-8").strip()
 
     if not handoff.is_file():
+        open_items = "\n".join(line for line in checklist.splitlines() if "- [ ]" in line)
+
         return (
             "Your brief is not finished. Continue with the next unchecked item of "
-            f".target/worker/brief:\n{checklist}\n"
+            f".target/worker/brief:\n{open_items or '(all items marked)'}\n"
             "Stop only after writing .target/worker/handoff as `done <pushed sha>` "
             "or `blocked: <external blocker and decision needed>`. Waiting on a "
             "background job? Write its PID to .target/worker/waiting and end the turn; "

@@ -16,7 +16,7 @@ OUTPUT_SINK = re.compile(rf"\s*(?:\|\s*{FILTERS}|(?:[12]?>)?>(?!&))")
 
 
 def block(reason: str) -> None:
-    print(f"Blocked: {reason} (AGENTS.md Tokens).", file=sys.stderr)
+    print(f"Blocked: {reason}.", file=sys.stderr)
     sys.exit(2)
 
 

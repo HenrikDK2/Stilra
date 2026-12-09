@@ -1,9 +1,9 @@
 # Lead
 
 ## Startup
-- The lead branch is `main`: work, merge and push on `main` directly; no separate lead branch. Workers still use their own outcome branches based on a `main` SHA; the lead squash-merges them into `main`.
+- The lead branch is `main`: work, merge and push there. Workers use outcome branches based on a `main` SHA; the lead squash-merges them.
 - Resume from [`.agents/lead-handoff.md`](../../.agents/lead-handoff.md) (SessionStart prints it on the lead branch). Reconcile it with session states, branches and owner priorities before acting.
-- Update, commit and push the handoff after every dispatch, merge, owner request or worker state change; the lead Stop hook refuses to end a turn while it is stale or unpushed. Cap 80 lines: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions.
+- Record every dispatch, owner request and worker state change with `scripts/dev/lead-event "<line>" [--section S]` (append, commit, push in one call); the Stop hook refuses to end a turn while non-`.agents/` commits postdate the handoff or it is unpushed. Sections: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions. Caps: 80 lines, 12000 B, 600 B per line; merge history stays in git log (`TAG MERGED sha`, details in the commit body).
 
 ## Owner
 - Define scope, behavior and acceptance; get approval for destructive actions and new designs. Group defects by root cause. Owner rulings go to handoff Decisions.
@@ -29,13 +29,16 @@ coordination: <running workers whose paths are off-limits>
 Optional keys and brief rules: [briefs](briefs.md). No lead transcript copies. Acceptance asks for journey flows and shots, never synthetic unit tests ([test rule](verification.md#interactions-and-regressions)).
 
 ## Watchdog
-- While any worker runs, check every 10 minutes with a one-line `send_later` ("Watchdog: follow lead.md#watchdog with .agents/lead-handoff.md"); session IDs live in the handoff.
-- Per worker: `get_session` summary, then `git fetch origin <branch>` and `git log -3 --format='%h %s%n%b' HEAD..FETCH_HEAD`, `git diff --stat HEAD...FETCH_HEAD`. Use `list_events` only with `kinds:["result"]`; never page raw transcripts.
+- While any worker runs, wake every 20 minutes with a one-line `send_later` ("Watchdog: lead.md#watchdog"); re-arm only while a worker runs; no timestamp commits. Workers' done/blocked messages are the event path; session IDs live in the handoff.
+- One call per wake: `scripts/dev/watch.py` (a line per live branch: tip, age, done/blocked/working/idle?, diffstat). `get_session` only for `idle?` or commit-less workers; `list_events` only with `kinds:["result"]`; never page raw transcripts.
 - Idle without `done`/`blocked:` handoff: send unfinished items back at once. Finished: review and merge, archive, dispatch the next queued task.
 - Degraded worker (ignores or misreads a directive, repeats a rejected defect, long-running context): archive it and hand off to a fresh session with a compact brief (goal, owner directives verbatim, current branch/SHA, open defects).
 
+## Context
+- Every call re-reads the whole lead context: compact near 150K tokens, keep tool output ≤2 KB (`--quiet`, `| tail`, logs in files), one call per event (`lead-event`, `merge`, `watch.py`). Worker messages ≤600 B; details go in the commit body.
+
 ## Merge
-- Review the handoff commit body (the worker report), diff and evidence. Merge onto the lead branch, then `echo $$ > .target/lead/gating; scripts/dev/dev just gate --changed` (lint, touched tests and journeys; the live PID lets the turn end while it runs; push only after it passes); fix integration breakage or return it. Hold failures and pending approvals.
+- Review the handoff commit body (the worker report), diff and evidence. Then `scripts/dev/merge BRANCH --tag TAG` with `run_in_background: true`: squash with the report, `gate --changed` under the gating PID, push and handoff line only after it passes (failure keeps a local merge commit: fix or return it). Hold failures and pending approvals.
 - Require [independent acceptance](verification.md#independent-acceptance): the lead re-runs the gates at the merged SHA; worker claims are not proof.
 - Verify the deployed SHA before reporting shipped. Owner controls settings.
 

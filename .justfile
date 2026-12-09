@@ -314,6 +314,10 @@ last-report file *args:
 test-hooks:
     @python3 scripts/hooks/test-hooks.py
 
+# Test the lead tools (watch.py, lead-event, merge) against throwaway repositories.
+test-lead-tools:
+    @python3 scripts/dev/test-lead-tools.py
+
 # Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
 section file heading:

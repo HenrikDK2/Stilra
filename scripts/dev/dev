@@ -30,9 +30,16 @@ if [ ! -s "$file" ] || [ "${STILRA_DEV_REFRESH:-}" = 1 ]; then
   tmp=$(mktemp "$dir/.new.XXXXXX")
   log=$(mktemp "$dir/.log.XXXXXX")
   if ! nix print-dev-env --profile "$dir/profile-$key" "$root" >"$tmp" 2>"$log"; then
-    cat "$log" >&2
+    # Nix prints a long evaluation trace; the cause is its last lines. Keep the full log aside.
+    mkdir -p .target/logs
+    cp "$log" .target/logs/dev-env.log
+    tail -n 4 "$log" | cut -c1-300 >&2
     rm -f "$tmp" "$log"
-    echo "scripts/dev/dev: nix print-dev-env failed; falling back to nix develop" >&2
+    if grep -qE 'HTTP error 40[0-9]|unable to download|Could not resolve' .target/logs/dev-env.log; then
+      echo "scripts/dev/dev: nix cannot download inputs (full log .target/logs/dev-env.log); run scripts/dev/cloud-nix-prep once and retry" >&2
+      exit 1
+    fi
+    echo "scripts/dev/dev: nix print-dev-env failed (log .target/logs/dev-env.log); falling back to nix develop" >&2
     [ "$#" -gt 0 ] || exit 1
     exec nix develop -c "$@"
   fi
