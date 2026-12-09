@@ -51,6 +51,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:08 handoff pruned (TK history lines folded)
 - 23:12 OWNER delegated R8 to lead. Ruling (sent to AR, replaces 'Security reviews by lead unless owner allows'): every merge = lead re-runs gates on staged squash + reads diff; security-relevant diff (privilege/auth/sandbox/lock, new IPC/protocol, secrets, agent-gating hooks/settings) = fresh read-only reviewer session before merge, lead self-review only <= ~100 changed lines; non-security no reviewer. Applies to LK, DP, UD merges.
 - 23:15 AR T 16f81c9 reviewed by lead (settings.json only, +62: 29 denies, skillOverrides off x31; narrowing only) — merge queued behind NT gate (cherry-pick 16f81c9, --skip journey ok: no code). Then probe ctx on next create_session vs 65.5K.
+- 23:17 FS session_018eWcZ7tTgL4GYgAYGUHzh8 done 220b37c6: sw files-ops stall = harness (files_launch.py stderr pipe full under WM_FILES_TRACE), fix stderr pump thread; sw 5/5, vk 2/2. Merge queue after NT gate: FS, AR T 16f81c9, HT 957abb6. BD commits fail attribution lint (tell BD).
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
