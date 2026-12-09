@@ -233,8 +233,9 @@ def main() -> None:
         name = show(max(targets, key=lambda target: target[2])[0], cwd)
         block(
             f"output over 8 KiB ({total // 1024} KiB from {len(targets)} file read(s)). Allowed "
-            f"instead: `python3 scripts/dev/read.py {name} 1 120`, `just outline {name}`, "
-            f"`rg -m 5 PATTERN {name}` or `tail -c 8192 {name}`; "
+            f"instead: `python3 scripts/dev/read.py {name}:1-120 OTHER:10-80` (several ranges, one "
+            f"call), `scripts/dev/explore.py PATTERN PATHS` (hits with context), "
+            f"`just outline {name}` or `tail -c 8192 {name}`; "
             "add `# allow-read` for full output"
         )
 
@@ -242,7 +243,8 @@ def main() -> None:
         name = show(long_files[0], cwd)
         block(
             f"whole read of {name} (over {LONG_FILE_LINES} lines). Allowed instead: "
-            f"`python3 scripts/dev/read.py {name} 1 120` (any range), `just outline {name}`, "
+            f"`python3 scripts/dev/read.py {name}:1-120` (several FILE:START-END per call), "
+            f"`scripts/dev/explore.py PATTERN {name}`, `just outline {name}`, "
             f"`just show {name} NAME` or `just section {name} HEADING` for Markdown; "
             "add `# allow-read` when the whole file is needed"
         )
@@ -250,8 +252,9 @@ def main() -> None:
     if len(whole_sources) >= 2:
         names = " ".join(show(path, cwd) for path in whole_sources[:2])
         block(
-            f"cat of several source files at once ({names}). Allowed instead: one call per "
-            "file with `python3 scripts/dev/read.py FILE 1 120` or `just show FILE NAME`; "
+            f"cat of several source files at once ({names}). Allowed instead: one "
+            "call with `python3 scripts/dev/read.py FILE:1-120 FILE2:1-120` (8 KiB total), "
+            "`scripts/dev/explore.py PATTERN PATHS` or `just show FILE NAME`; "
             "add `# allow-read` for full output"
         )
 

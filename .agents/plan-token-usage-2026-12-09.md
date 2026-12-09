@@ -84,6 +84,7 @@ Report: before/after sizes (handoff B, SessionStart additionalContext B, wake to
 
 ## Open questions (answered by lead go: #2 option A, #3 lead prunes, transcript numbers below)
 
+## SUPERSEDED by Phase 1b below (first lead aggregate double-counted rows: 6946 rows vs 3843 calls, 1534M vs ~845M reads; the 150K compaction claim is wrong, see 1b.3)
 ## Re-rank on lead transcript (2 days: 6946 calls, cache_read 1534M, cache_creation 12.7M, mean ctx 221K, max 367K)
 Cache writes are minor (TTL holds). Cost = calls x resident context. Per day: ~3.5K calls, ~767M cache-read tok.
 - #1 watch.py: a wake with N live workers = 3N+1 calls today; N=6 => 19 calls x 221K = 4.2M/wake, now 1-2 calls. At 36 wakes/day (20 min) ~150M/day saved vs the old 72 x 19 calls. Dominant item.
@@ -100,3 +101,139 @@ Cache writes are minor (TTL holds). Cost = calls x resident context. Per day: ~3
 - 0aec0f8 lead.md (watchdog 20 min, watch.py, merge, lead-event, Context), worker.md (<= 600 B), lead cap 7000 -> 7500 B.
 - .agents/handoff-draft.md: pruned handoff (6791 B, 57 lines, max line 441 B) for the lead to apply; `just lint` stays red on context-budget until applied.
 - Not done: #6, #8 (unmeasured); compaction threshold is guidance only.
+- 3f250782..365eb4b4 lead-requested fixes: watch.py named/<3 h/160 B/--all, merge gates the staged squash + --message-file, 14 tests.
+- a4f988b transcript-stats.py (usage-based token flow of any session jsonl; `~/.claude/projects/<slug>/<id>.jsonl`).
+
+# PHASE 1b (deep research, plan2)
+
+## 1b.1 Data (all numbers exact unless marked est/derived)
+Sources: get_session usage of 59 worker sessions (12-09, all medium effort, no model fallback); event-level analysis of
+C3, P10, H5 (+PW, FA, JS totals); lead transcript aggregates from the lead (deduped by message.id); own session jsonl.
+Per-event `usage.output_tokens` is a streaming partial; totals come from get_session.
+Worker fleet (59 sessions, one day, 13 h): $369.11; cache_read 1508M tok, cache_write 14.3M, output 3.78M, input 0.17M.
+- Cost split (fitted prices; sonnet exact $2.5/10/0.10/4 in/out/read/write per M): cache_read 61.8 %, cache_write 23.4 %,
+  output 14.5 %, input 0.3 %. Cache_read/output ratio ~400:1. Tool output, prose and briefs are not where the money is.
+- By model: opus 11 sessions $170 ($15.5 each, 46 % of spend), sonnet 45 $140 ($3.1 each), fable 3 $59 ($19.6 each).
+  Cost per call: sonnet ~$0.018 (175K ctx), opus ~$0.044 (220K ctx).
+- No worker ever compacted (auto threshold 784K); contexts end at 200-470K, 35 of 59 above 250K. Mean ctx 150-260K.
+- Cache write ~= final context per session (one write per token added). Resumed-after-idle sessions rewrote more
+  (BD 765K write for 444K ctx after 740 min, WD 572K/337K, FD 508K/263K): 1 h TTL expired, resume costs ~$1.3-1.8.
+- Per session (C3 opus, 262 calls, $20.1; P10 opus 161 calls, $10.8; H5 sonnet 91 calls, $3.1): ctx mean 262/202/175K,
+  first call 46K (all). Tool results 317/301/208 KB total (~86/81/56K tok: 22-30 % of final ctx), tool_use inputs
+  111/84/63 KB (code written), visible text 9/4/3 KB, thinking ~75 % of output (derived: output minus visible).
+  Hook blocks 3-4 per session real (heredoc write 3-4x even after the first refusal; output>8 KiB 1-2): H5 6 of 91 calls (6.6 %).
+  No Stop-hook refusals. Calls before first edit 10/7/28 of 282/191/119 (exploration). Largest result 15 KB.
+- Bash families: C3 220 Bash = rg 63, cat/sed/head 60, journey 37, cargo/just 19, git 10, read.py/outline 1.
+  P10 152 = cat/sed 36, rg 31, scratch perf 30. H5 68 = journey 21, cat/sed 20, read.py 8, rg 5.
+  Read/search = 45-55 % of Bash; the repo's helpers (read.py/outline/section/show) = 1/220, 0/152, 8/68.
+Lead (2 days, opus-5-5 + fable-5-2): 3843 calls (12-08: 793, 12-09: 3050), ~845M read, 6.1M write, ~1.7M output (logged),
+~$250 est (12-09 ~$200 = 35 % of that day's fleet+lead ~$570). Mean ctx 220K; 17 compactions all at ~366K, summary 13-23K,
+first call after 81-98K. Gaps: median 4.8 s, p90 42 s, 61 >5 min, 2 >60 min (cache is the 1 h TTL: `ephemeral_1h` in usage).
+Tools [calls/result B]: Bash 2415/2.87M; Read 104/2.05M (top 14 = PNG shots 59-156 KB); ReadNotifications 312/1.17M (3.8 KB
+envelope each); list_events 49/624K; archive_session 173/609K (3.5 KB echo); list_sessions 39/413K; create_session 206/186K.
+Output chars: Bash 818K, create_session 595K (206 briefs x 2.9 KB), Write 278K, ExitPlanMode 182K, send_message 179K (307), Edit 174K.
+Reminders [count/B]: skills listing 26/435K; "task tools" 488/267K; plan-file 15/209K; MCP instructions 25/138K; agent types 25/119K;
+handoff 46/172K; merge hint 78/58K. Hook refusals: Stop 69 (uncommitted 40, commit-after-handoff 19, unpushed 10), PreToolUse Bash 46.
+Cross-session messages received 233 / 1.70 MB (avg 7.3 KB incl. envelope).
+
+## 1b.2 Token flow model (where each token class goes)
+Cost per call = ctx x read price (+ new tokens x write price + output). So cost ~ sum over calls of resident context.
+Lead (derived from growth per 226-call cycle 85K -> 366K): fixed prefix 46K = 21 % of reads; post-compaction floor content
+(summary ~18K + re-injected skills/MCP/plan/handoff ~20K) 18 %; tool results ~28 %; own output (thinking, briefs, code, messages) ~22 %;
+reminders/attachments ~5 %; other ~6 %. Workers (derived): prefix 46K = 26 % for a 175K sonnet session; tool results 22-30 %;
+tool inputs 8-10 %; thinking if retained across tool turns ~25-30 % (not verifiable here: thinking text is redacted in transcripts);
+reminders ~3 %. Dollars: read 62 %, write 23 % (inherent: each new token written once), output 14.5 % (thinking ~75 % of it).
+Consequences: (a) levers are calls x context, not bytes printed; (b) a 1 KB tool result costs ~260 tok x remaining calls in the
+cycle (~110 lead, ~60 worker) x read price; (c) removing one call saves ctx x read price (~$0.02-0.044) plus its result.
+Published cross-check: arXiv 2607.12161 measured Claude Code on 2,908 runs: cost = cache creation 44 %, read 35 %, output 10 %;
+tool-output compression changed billed cost by -2.7 % to +48 % (tool output ~3 % of cost), success unchanged ~96-98 %.
+
+## 1b.3 Compaction model (corrects 1.x: lead.md "compact near 150K" is NOT a win)
+Model (scratchpad model.py, calibrated: reproduces lead 17 compactions at 366K and 867M reads vs 845M measured):
+cost of one compaction = summary output (18K x $22/M = $0.40) + cache rewrite of floor content ($0.31) + cached summary read.
+Lead, 2 days, read+compaction cost: window 366K $183 | 300K $162 | 250K $148 | 200K $139 | 150K $143 (74 compactions).
+With compact instructions that shrink the summary to ~8K tok: 200K $129, 150K $127. Optimum ~200K: -$44 (-24 %) per 2 days,
+-$54 (-30 %) with a short summary. 150K is break-even with today's 18K summary and has 4x more compactions (more summary risk).
+Worker fleet (54 modelled sessions, read cost $229/day): window 300K saves $18, 250K $32, 200K $44, 150K $50 (119 compactions).
+Chosen: 200K for both. Workers keep state outside the context: `.target/worker/brief` checklist (re-shown by the Stop hook),
+pushed commits, handoff body; the lead keeps the handoff. Published: Claude Code `/autocompact`, `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
+(default 400K window on 1M models, min 100K), compaction reuses the warm cache ("a fraction" of cost), ~20K summary, pays back
+in ~10 turns at 150K (docs example, same shape as the model).
+
+## 1b.4 Primary sources (fetched in full unless marked)
+- Prompt caching, Claude Code: https://code.claude.com/docs/en/prompt-caching.md (main conversation 1 h TTL within plan
+  usage, subagents/compaction 5 m by default, cache scope, effort change keeps cache on Opus/Sonnet 5.5, compaction cache behavior).
+- API prompt caching: https://platform.claude.com/docs/en/build-with-claude/prompt-caching (5 m/1 h, writes 1.25x/2x, reads
+  0.1x, 0.05x on Opus/Sonnet 5.5, invalidation order tools -> system -> messages; first 100K chars read).
+- Model config / effort / compaction window: https://code.claude.com/docs/en/model-config.md ;
+  https://platform.claude.com/docs/en/build-with-claude/effort (medium default; low = "significant savings, some capability reduction").
+- Costs and context: https://code.claude.com/docs/en/costs.md ; https://code.claude.com/docs/en/context-window.md (subagent isolates
+  reads: 9.9K tokens used inside, ~500 returned) ; sub-agents https://code.claude.com/docs/en/sub-agents.md ; MCP/tool search
+  https://code.claude.com/docs/en/mcp.md , https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool (deferral keeps list fixed, ~85 % less).
+- Context editing / compaction (API, not Claude Code settings): https://platform.claude.com/docs/en/build-with-claude/context-editing ,
+  https://platform.claude.com/docs/en/build-with-claude/compaction-threshold ; cookbook: peak ctx 335K -> 173K (-48 %, single run), clearing invalidates cache.
+- Anthropic engineering: https://www.anthropic.com/engineering/multi-agent-research-system (multi-agent ~15x chat tokens: use subagents only for
+  high-value reads), https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents (handoff artifacts; compaction not sufficient),
+  https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents , .../writing-tools-for-agents (concise responses ~1/3 tokens).
+- Measured third party: arXiv 2607.12161 (via alphaxiv) 2,908 Claude Code runs; rtk-ai/rtk claims 60-90 % bash-output cut (snippet only, not fetched).
+- Not verified: hooks page read to 100K of 301K chars (PreToolUse `updatedInput`); `DISABLE_NON_ESSENTIAL_MODEL_CALLS` not found; whether
+  `permissions.deny` of a tool removes its schema from the prompt (A/B item below measures it); thinking-block residency in context.
+
+## 1b.5 Candidates, ranked by measured/modelled saving ($/day, total spend ~$570/day on 12-09)
+| # | Item | Mechanism / evidence | Saving | Quality/speed risk and check | Proof plan |
+| --- | --- | --- | --- | --- | --- |
+| W1 | Worker auto-compact window 200K: `env.CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` in `.claude/settings.json` | 35/59 sessions end >250K; model 1b.3 | -$44 (7.7 %) | Summary may drop detail mid-task. Brief checklist + Stop hook + commits survive. Check: A/B 3 task pairs | A/B below |
+| L1 | Lead: window 200K via lead's untracked `.claude/settings.local.json` + CLAUDE.md "Compact instructions" (summary <=8K: decisions, worker table, open owner asks; handoff is re-injected) and change lead.md 150K -> 200K | model 1b.3 | -$22..27 | Lead summary loss; handoff + git log are the recovery; check: next 5 compactions, count re-reads of handoff/lead.md after each | transcript-stats on lead before/after |
+| E1 | Lead event tooling (approved, merged): watch.py 1 call/wake, lead-event, merge, 20 min cadence | ~95 wakes, est ~10 calls each = ~950 calls = 25 % of 3843 | -$19..25 | none (same data) | count lead calls/wake and /merge from jsonl before/after (query pending: Bash families) |
+| X1 | One-call exploration helper `scripts/dev/explore.py PATTERN PATHS [--ctx N]`: rg hits + N lines around each + file outline, <=8 KiB, plus multi-range `read.py A:10-80 B:1-40` | 45-55 % of Bash = rg/cat/sed chains; helpers used 1/220; 3 chained reads -> 1 call | -$20..35 (if 15 % fewer calls) | Agents may not adopt; bounded output keeps guard; A/B decides | Bash calls and cost per task, same 3 tasks |
+| T1 | Trim tool surface: add to settings `deny`: Artifact (very long schema), ArtifactComments/Data, ShowOnboardingRolePicker, SearchPlugins, SuggestPluginInstall, SuggestSkills, ListAgents, mcp docs server, TaskCreate/Update/List/Get (also stops the 488 "task tools" reminders), EnterWorktree/ExitWorktree, DesignSync | prefix 46K = 26 % of worker cost, ~8K tok est unneeded; reminders 267 KB lead | -$12 | Lead needs EnterPlanMode/Skill: keep. Check: first-call ctx (transcript-stats `first`) before/after + all gates | 1 trivial session each, compare first call ctx (exact) |
+| H1 | Hook-block waste: heredoc-write guard repeats because the model retries the pattern; put the refusal's replacement first and shorten; worker.md already says Write/Edit | 3-6 blocks/session (1-6.6 % of calls), lead 46 blocks | -$10..13 | none | blocks per session from jsonl |
+| P1 | Stale plan-mode file re-injected 15x14 KB: lead removes finished plan file in ~/.claude/plans | 209 KB | -$1 | none | reminder count |
+| D1 | handoff prune (done, 7.4 KB) | floor -8K tok | -$3 | none | done |
+Sum of mid values ~$145/day = 25 %. Largest uncertainty: X1 (behaviour), W1 (quality).
+
+## 1b.6 Other candidates evaluated
+- Subagents for read-heavy lead work: a 10-call investigation costs the lead 10 x 220K reads; a sonnet subagent 10 x ~60K and returns ~1-2K
+  (docs example 9.9K -> 0.5K). Good for log/journey-failure digests, perf-trace summaries, list_events paging. Keep diff review and gate
+  re-runs on the lead (independent acceptance). Saving needs the pending Bash-family query; est $10-25/day. Not adopted yet.
+- Thin lead + per-area sub-leads: fewer lead messages (233) but each sub-lead pays prefix + floor (85K) and adds coordination round trips; no
+  measured saving; adds a state system the docs rules forbid without demonstrated need. Rejected.
+- Lead restart from handoff instead of compaction: floor 55K vs 85K and no 18K summary, but the owner chats with this session; restart is
+  an owner-visible context break. Rejected for lead; workers already restart via fresh brief.
+- Effort/thinking: all sessions medium; thinking ~75 % of output = ~10 % of spend. Published: Sonnet/Opus 5.5 medium default; low "some capability
+  reduction". No local A/B -> no change. Experiment E2 (optional): same task pair at low vs medium on docs-only/fixture tasks (H9, H11 class), gates equal?
+  Only then consider low for those classes; never for perf/HDR code.
+- Model routing: opus 5x sonnet cost per session ($15.5 vs $3.1), 46 % of worker spend on 19 % of sessions. Dispatch policy already says
+  Sonnet default; no further proposal without quality evidence (owner decision).
+- Resume-after-idle: 3 sessions rewrote 1.7-1.9x their context; follow-ups to workers idle >1 h are costly: lead.md "degraded worker" rule
+  could say: after >1 h idle prefer fresh session with compact brief when the open work is small (est $1-2 each, rare). Not adopted.
+- Brief templates with cacheable prefix: briefs start after the shared 29K prefix; stable header saves ~1K tok/session. Rejected (negligible).
+- Worker startup: first call 46K (29K cache hit from sibling sessions, 17K written) ~$0.1-0.2; nix prep is wall time, not tokens. Warm-session reuse: no.
+- Output compression/trimming tools (RTK etc.): arXiv 2607.12161 shows no reliable cost gain. Rejected.
+- Batching worker reports: ReadNotifications envelope 3.8 KB fixed text is harness-generated; worker cap 600 B already merged.
+- Image reads (14 PNG shots 59-156 KB in lead): ~40K tokens x ~110 calls ~ $1/2d. Ignore.
+
+## 1b.7 Proof plan (A/B, quality first)
+Pairs: 3 completed tasks of different class re-dispatched at their pinned base SHA with the original brief (from lead create_session inputs):
+journey/harness fix (FD2 class), perf investigation (P10 class, sonnet), feature (H5 class). Control = default window, treatment = 200K.
+Per run record from get_session/jsonl: cost_usd, calls, wall, compactions, gates (`gate --changed` results), brief checklist [x] count, diff
+overlap with the merged original (files, hunks), re-reads of files read before compaction. Accept W1 if all gates and checklist equal in 3/3 pairs and
+cost <= -15 %; reject on any gate/acceptance regression. Cost of the experiment ~$25. Note n=3 cannot prove equality, only catch gross loss; roll back
+by deleting one env line. T1: one session each, compare first-call context. X1: Bash calls per task on the same pairs.
+
+## 1b.8 Rejected (adds to earlier list)
+Cheaper/lower-effort models for code; lead sub-leads; lead restarts; output-compression proxies; dropping the lead's diff review or gate re-run;
+shorter briefs/commit bodies; 150K lead window (break-even); disabling reminders by hooks (not possible, harness-owned).
+
+## 1b.8b Lead Bash families (lead query, 2421 Bash calls, loose regexes)
+read 1823, search 1200, git_commit 472, git_push 427, git_fetch 285, gate_lint 281, python_scratch 217, git_merge 146, combined(>=2 git) 476.
+Bursts of >=3 same-family calls within 60 s: search 99 runs / 443 calls, read 24/89, git_commit 8/27, git_fetch 4/13, python 3/12.
+Batching each burst into 1 call removes ~344 search + 65 read + ~40 git calls = ~450 of 3843 lead calls (11.7 %) = ~$20/2 days = ~$10/day
+(lead only; so X1 lead share ~$10, workers carry the rest of the $20-35). git_commit/push/fetch (1184 mentions) is what lead-event and
+merge replace: with ~12 events/day x ~3 calls the E1 estimate of $19-25 stands. Subagent item (digesting logs) not supported by this data
+(reads are small, bursty greps, not large digestible outputs): dropped from the candidate list.
+
+## 1b.9 Asked of the lead before implementation
+1. Approve W1 (settings env 200K for workers), L1 (lead local window + compact instructions + lead.md 150K -> 200K), T1 deny list, X1 helper.
+2. Bash-family query result (sent 21:50) decides subagent item and E1 estimate.
+3. Run the A/B pairs (needs create_session by lead) or authorise TK to run them (~$25).

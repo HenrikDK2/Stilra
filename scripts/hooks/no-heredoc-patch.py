@@ -31,6 +31,16 @@ REPLACEMENT = (
 )
 
 
+def untracked_scratch(path: str) -> bool:
+    """Agent state and scratch files (`.target/...`, the scratchpad) are not code patches.
+
+    Every worker writes `.target/worker/brief` first; refusing that wasted a call per session.
+    """
+    return ".." not in path.split("/") and (
+        path.startswith((".target/", "./.target/")) or "/scratchpad/" in path
+    )
+
+
 def heredoc_body(command: str, start: int, tag: str) -> str:
     """Return the text of the heredoc that begins after command[start] up to its tag."""
     newline = command.find("\n", start)
@@ -53,7 +63,7 @@ def violation(command: str) -> str | None:
         for pattern in (CAT_REDIRECT, REDIRECT_AFTER, TEE):
             found = pattern.search(line)
 
-            if found:
+            if found and not untracked_scratch(found.group(1)):
                 return f"`{found.group(1)}`"
 
         if PYTHON_FEED.search(line) and PYTHON_WRITE.search(

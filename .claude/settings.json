@@ -107,6 +107,16 @@
         ]
       }
     ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/compact-focus.py\""
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

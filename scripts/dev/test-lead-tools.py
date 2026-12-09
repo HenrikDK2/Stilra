@@ -76,6 +76,44 @@ class Sandbox(unittest.TestCase):
         )
 
 
+class ReadToolsTest(unittest.TestCase):
+    def run_tool(self, script, *args):
+        return subprocess.run(
+            [sys.executable, str(DEV / script), *args], cwd=REPO, capture_output=True, text=True
+        )
+
+    def test_read_multi_range_one_call(self):
+        done = self.run_tool("read.py", "scripts/dev/watch.py:1-2", "scripts/dev/merge:1-1")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("== scripts/dev/watch.py:1-2", done.stdout)
+        self.assertIn("== scripts/dev/merge:1-1", done.stdout)
+
+    def test_read_multi_range_is_bounded(self):
+        done = self.run_tool("read.py", *["scripts/dev/watch.py:1-200"] * 4)
+
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("8 KiB", done.stderr)
+
+    def test_read_single_form_unchanged(self):
+        done = self.run_tool("read.py", "scripts/dev/watch.py", "1", "2")
+
+        self.assertEqual(done.stdout.count("\n"), 2)
+
+    def test_explore_hits_with_context_and_cap(self):
+        done = self.run_tool("explore.py", "def main", "scripts/dev", "--glob", "*.py")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("hits in", done.stdout.splitlines()[0])
+        self.assertLessEqual(len(done.stdout), 8400)
+        self.assertIn("*", done.stdout)
+
+    def test_explore_no_hits_fails(self):
+        missing = "zzz_no" + "_such_token_zzz"
+
+        self.assertNotEqual(self.run_tool("explore.py", missing, "scripts").returncode, 0)
+
+
 class WatchTest(Sandbox):
     def test_lists_live_branches_with_state(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a\n\ngates: lint ok")

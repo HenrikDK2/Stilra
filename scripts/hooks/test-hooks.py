@@ -139,6 +139,7 @@ class Hooks(unittest.TestCase):
 
     def test_whole_long_file_is_refused_with_command(self):
         self.refused("cat packages/wm/wm/src/main.rs", "scripts/dev/read.py", ROOT)
+        self.refused("cat packages/wm/wm/src/main.rs", "scripts/dev/explore.py", ROOT)
         self.allowed("cat packages/wm/wm/src/main.rs | head -20")
         self.allowed("cat packages/wm/wm/src/main.rs # allow-read")
 
@@ -151,6 +152,12 @@ class Hooks(unittest.TestCase):
         self.allowed("cat <<'EOF' | jq .\n{\"a\": 1}\nEOF")
         self.allowed("cat > /dev/null <<'EOF'\nignored\nEOF")
         self.allowed("python3 -I - <<'EOF'\nprint(open('writes.txt', 'r').read())\nEOF")
+
+    def test_heredoc_into_agent_state_or_scratchpad_is_allowed(self):
+        self.allowed("cat > .target/worker/brief <<'EOF'\n- [ ] item\nEOF")
+        self.allowed("cat > /tmp/claude-0/s/1/scratchpad/note.txt <<'EOF'\nx\nEOF")
+        self.refused("cat > .target/../src/lib.rs <<'EOF'\nx\nEOF", "lib.rs", ROOT)
+        self.refused("cat > src/target/x.rs <<'EOF'\nx\nEOF", "x.rs", ROOT)
 
     def test_heredoc_that_writes_a_file_is_refused_with_replacement(self):
         self.refused("cat > notes.txt <<'EOF'\nhello\nEOF", "Write(file_path", ROOT)
@@ -246,6 +253,42 @@ class LeadGuard(unittest.TestCase):
         (self.repo / ".target/worker/brief").write_text("- [ ] item\n")
         self.handoff.write_text("edited\n## Base\n`lead`\n")
         self.assertEqual(lead_guard(self.repo), "")
+
+
+class CompactFocus(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.repo = pathlib.Path(self.temp.name)
+        git(self.repo, "init", "-q", "-b", "lead")
+        (self.repo / ".agents").mkdir()
+        (self.repo / ".agents/lead-handoff.md").write_text("## Base\n- Branch `lead`.\n\n## X\n")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def focus(self) -> str:
+        done = subprocess.run(
+            [sys.executable, str(HOOKS / "compact-focus.py")],
+            input="{}",
+            text=True,
+            capture_output=True,
+            cwd=self.repo,
+            check=True,
+        )
+
+        return done.stdout
+
+    def test_lead_branch_gets_lead_rules(self):
+        self.assertIn("worker table", self.focus())
+
+    def test_worker_gets_worker_rules(self):
+        (self.repo / ".target/worker").mkdir(parents=True)
+        (self.repo / ".target/worker/brief").write_text("- [ ] item\n")
+        self.assertIn("acceptance items", self.focus())
+
+    def test_other_sessions_get_nothing(self):
+        git(self.repo, "checkout", "-q", "-b", "other")
+        self.assertEqual(self.focus(), "")
 
 
 class WorkerGuard(unittest.TestCase):
