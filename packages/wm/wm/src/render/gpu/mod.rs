@@ -229,6 +229,8 @@ impl State {
             if gpu.software != software {
                 self.dirty.add(self.bounds());
                 gpu.software = software;
+
+                self.software_backdrops(software);
             }
 
             if software {

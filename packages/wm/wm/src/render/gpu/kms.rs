@@ -5,6 +5,17 @@ use crate::state::State;
 use std::os::fd::AsFd;
 
 impl State {
+    /// CPU blur tiles exist only for software frames: drop them and stop warming
+    /// more once Vulkan composes again, resume warming when software returns.
+    pub(super) fn software_backdrops(&mut self, software: bool) {
+        if !software {
+            self.backdrop.reset();
+        }
+
+        self.backdrop
+            .set_prewarm(software && self.gpu_recovery.is_none());
+    }
+
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
     pub(crate) fn kms_compose(
         &mut self,
@@ -52,9 +63,7 @@ impl State {
                         }
 
                         if gpu.software {
-                            // GPU compose is back: drop the CPU blur tiles and stop warming more.
-                            self.backdrop.reset();
-                            self.backdrop.set_prewarm(false);
+                            self.software_backdrops(false);
                         }
 
                         gpu.software = false;
@@ -93,7 +102,7 @@ impl State {
             }
 
             gpu.software = true;
-            self.backdrop.set_prewarm(self.gpu_recovery.is_none());
+            self.software_backdrops(true);
 
             if !client {
                 gpu.imports.restore_pixels(self, true);
