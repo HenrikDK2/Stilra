@@ -8,6 +8,7 @@
 - Profile dumps serialize and write files on a worker thread; the main loop only renders `State`-bound files, yielding between steps.
 - wm tries to lower its own `oom_score_adj` (needs CAP_SYS_RESOURCE); spawned children are raised to 200 so clients die before the compositor.
 - `stilra-session`: SIGKILL of wm without a shutdown request logs a cause hint (cgroup `memory.events` `oom_kill` growth => OOM, else possible RLIMIT_RTTIME or external kill) and writes a crash log.
+- `stilra-session`: an abnormal wm exit (non-zero or non-stop signal, no shutdown requested) spawns `stilra-crash-report --auto` detached (via `systemd-run --user --collect` unit `stilra-crash-report-<stamp>` when a user manager is reachable, so session teardown cannot kill it; else own process group; nice 19, idle I/O, never root, never awaited). It waits 30 s so a crash loop lands in one window, debounces 60 s across sessions (lock + stamp in the log dir), writes `~/stilra-crash-<stamp>.zip` (≤64 MiB; `.tar.gz` only without zip and python3), keeps the newest 5, logs `crash bundle saved: <path>` to `stilra-session.log` and sends a best-effort `notify-send` "Crash report saved: <path>". `scripts/dev/stilra-crash-report` run by hand makes the same zip.
 - `wm-portal --ensure`: portal or compositor absent is a warning and exit status 1, with no crash log.
 
 # State across restarts

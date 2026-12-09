@@ -215,7 +215,9 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
   Start the affected process with `STILRA_LOG=debug` or `STILRA_LOG=input=debug`
   for more detail.
 - **Crash reports:** Look for the report path on stderr or a `crash-*.log` file
-  in the log directory. Run `stilra-logs --bundle stilra-report.tar.gz`
+  in the log directory. After a compositor crash, `stilra-session` saves
+  `~/stilra-crash-<time>.zip` automatically (newest 5 kept); upload that file.
+  Run `stilra-crash-report` to make one by hand. Run `stilra-logs --bundle stilra-report.tar.gz`
   to collect logs, crash reports, and OS and kernel details. Review the bundle
   before sharing it because it may contain command arguments, paths and device names.
 - **Config errors:** Check the line and column with `wm --check-config`. If a

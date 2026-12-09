@@ -9,6 +9,8 @@ use std::{
     process::{Child, Command, ExitCode, ExitStatus, Stdio},
 };
 
+#[path = "stilra-session/crash_bundle.rs"]
+mod crash_bundle;
 #[path = "stilra-session/exit_cause.rs"]
 mod exit_cause;
 #[path = "stilra-session/teardown.rs"]
@@ -37,7 +39,12 @@ fn main() -> ExitCode {
     let _logs = stilra_log::init_session("stilra-session");
 
     match signals.and_then(launch) {
-        Ok((status, killed)) => {
+        Ok((status, killed, crashed)) => {
+            if crashed {
+                // Detached, low priority, after the exit is known: never delays a restart.
+                crash_bundle::spawn();
+            }
+
             if let Some(cause) = killed {
                 // SIGKILL leaves no log in the compositor: record the cause here.
                 stilra_log::fatal(format_args!(
@@ -74,13 +81,14 @@ fn main() -> ExitCode {
 }
 
 /// The compositor's exit status, and the cause when it was killed without being asked to stop.
-fn launch(mut signals: SignalWatch) -> io::Result<(ExitStatus, Option<exit_cause::Cause>)> {
+fn launch(mut signals: SignalWatch) -> io::Result<(ExitStatus, Option<exit_cause::Cause>, bool)> {
     let watch = exit_cause::Watch::start();
     let status = launch_session(&mut signals)?;
-    let killed = exit_cause::unexpected_kill(status.signal(), signals.stop_requested())
-        .then(|| watch.cause());
+    let stopped = signals.stop_requested();
+    let killed = exit_cause::unexpected_kill(status.signal(), stopped).then(|| watch.cause());
+    let crashed = crash_bundle::is_crash(status, stopped, SignalWatch::is_stop_signal);
 
-    Ok((status, killed))
+    Ok((status, killed, crashed))
 }
 
 fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {

@@ -76,7 +76,13 @@ let
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ]}
       wrapProgram "$out/bin/stilra-session" \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \
+        --set-default STILRA_CRASH_REPORT "$out/bin/stilra-crash-report" \
         --run ${cursorEnvironment} --run ${profileEnvironment}
+      install -Dm755 ${../scripts/dev/stilra-crash-report} "$out/bin/stilra-crash-report"
+      substituteInPlace "$out/bin/stilra-crash-report" \
+        --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'
+      wrapProgram "$out/bin/stilra-crash-report" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.gawk pkgs.zip pkgs.util-linux pkgs.systemd pkgs.procps pkgs.libnotify ]}
       install -Dm755 ${../scripts/dev/stilra-logs} "$out/bin/stilra-logs"
       substituteInPlace "$out/bin/stilra-logs" \
         --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'
