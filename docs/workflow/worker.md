@@ -17,4 +17,4 @@ The assignment is the plan; small fixes need a few lines. Inspect existing mecha
 - Push `git push -u origin HEAD` at milestones and at the end. Keep tool output small: redirect long runs to `.target/logs/` and print summaries.
 
 ## Handoff
-The body of the last commit is the report: root cause with file:line, fix, failing-first and break-check evidence, numbers asked for, gates run with results, files touched outside owned paths, leftovers. Reader is the lead agent, not the owner: terse fragments, paths and numbers, no prose. Restart confused sessions from the last pushed checkpoint, never by destructive reset.
+The body of the last commit is the report: root cause with file:line, fix, failing-first and break-check evidence (journey flows; unit tests only per [verification](verification.md#interactions-and-regressions)), numbers asked for, gates run with results, files touched outside owned paths, leftovers. Reader is the lead agent, not the owner: terse fragments, paths and numbers, no prose. Restart confused sessions from the last pushed checkpoint, never by destructive reset.

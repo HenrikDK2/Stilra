@@ -13,7 +13,7 @@
 # Issue review
 - Reproduce defects, trace broken invariants and inspect equivalent callers.
 - Verify ownership, permissions and sensitive data across lifecycle and failure paths.
-- Distinguish evidence from hypotheses; add failing-first regression coverage.
+- Distinguish evidence from hypotheses; add failing-first regression coverage as a journey flow, or an edge-case unit test only where no interaction reaches the path ([tests](../workflow/verification.md#interactions-and-regressions)).
 - Fix shared causes in shared APIs; keep local policy local. Report unresolved findings.
 
 # Commands — lookup only
