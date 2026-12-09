@@ -143,6 +143,7 @@ pub struct Device {
     wedged: FenceBudget,
     name: String,
     driver: String,
+    loader: String,
 }
 
 impl Device {
@@ -159,14 +160,26 @@ impl Device {
     /// # Ok(()) }
     /// ```
     pub fn open_with_profile_wait(render_node: DevT, profile_wait: bool) -> Result<Self> {
-        if let Some(driver) = loader::Library::driver(render_node)
-            && let Ok(device) = Instance::open(Some(driver))
+        let reason = match loader::Library::driver(render_node) {
+            Ok(driver) => match Instance::open(Some(driver))
                 .and_then(|instance| Self::open_on(instance, render_node, profile_wait))
-        {
-            return Ok(device);
-        }
+            {
+                Ok(device) => return Ok(device),
+                Err(error) => error.to_string(),
+            },
+            Err(reason) => reason,
+        };
 
-        Self::open_on(Instance::open(None)?, render_node, profile_wait)
+        // Enumeration maps every installed ICD (lavapipe pulls in LLVM, ~80 MiB resident).
+        let mut device = Self::open_on(Instance::open(None)?, render_node, profile_wait)?;
+        device.loader = format!("enumerated: {reason}");
+
+        Ok(device)
+    }
+
+    /// `direct` when only the matching driver was loaded, else `enumerated: <reason>`.
+    pub fn loader(&self) -> &str {
+        &self.loader
     }
 
     fn open_on(instance: Instance, render_node: DevT, profile_wait: bool) -> Result<Self> {
@@ -280,6 +293,7 @@ impl Device {
             wedged: FenceBudget::default(),
             name: selected.name,
             driver: selected.driver,
+            loader: "direct".into(),
         };
 
         if selected.modifiers {

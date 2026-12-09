@@ -365,3 +365,4 @@ scripts/dev/gate_journeys.py
 scripts/dev/run_timing.py
 scripts/dev/test-crates.py
 scripts/journey/wallpaper_default.py
+scripts/bench/bench-idle

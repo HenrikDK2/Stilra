@@ -35,9 +35,9 @@ impl Library {
 
     /// Loads a driver for exclusive, per-instance discovery. Explicit loader
     /// overrides always take the regular enumeration path.
-    pub fn driver(render_node: DevT) -> Option<(Self, GetProc)> {
+    pub fn driver(render_node: DevT) -> std::result::Result<(Self, GetProc), String> {
         if std::env::var_os("VK_LOADER_LAYERS_DISABLE").as_deref() != Some("*".as_ref()) {
-            return None;
+            return Err("loader layers not disabled".into());
         }
 
         let overrides = [
@@ -50,8 +50,8 @@ impl Library {
             "VK_LOADER_SETTINGS_PATH",
         ];
 
-        if overrides.iter().any(|key| std::env::var_os(key).is_some()) {
-            return None;
+        if let Some(key) = overrides.iter().find(|key| std::env::var_os(key).is_some()) {
+            return Err(format!("{key} is set"));
         }
 
         let driver = if render_node == 0 {
@@ -59,21 +59,23 @@ impl Library {
         } else {
             let (major, minor) = super::instance::device_numbers(render_node);
             let link = format!("/sys/dev/char/{major}:{minor}/device/driver");
-            let driver = fs::read_link(link).ok()?;
+            let kernel = fs::read_link(&link).map_err(|error| format!("{link}: {error}"))?;
+            let kernel = kernel.file_name().and_then(|name| name.to_str()).unwrap_or("");
 
-            match driver.file_name()?.to_str()? {
+            match kernel {
                 "amdgpu" => "radeon",
                 "i915" | "xe" => "intel",
                 "nouveau" => "nouveau",
                 "nvidia" => "nvidia",
-                _ => return None,
+                other => return Err(format!("no ICD mapping for kernel driver {other:?}")),
             }
         };
 
-        let path = driver_library(driver)?;
-        let path = CString::new(path.as_os_str().as_bytes()).ok()?;
+        let path =
+            driver_library(driver).ok_or_else(|| format!("no usable {driver} ICD manifest"))?;
+        let path = CString::new(path.as_os_str().as_bytes()).map_err(|error| error.to_string())?;
 
-        Self::load(&path, c"vk_icdGetInstanceProcAddr").ok()
+        Self::load(&path, c"vk_icdGetInstanceProcAddr").map_err(|error| error.to_string())
     }
 
     fn load(path: &CStr, symbol: &CStr) -> Result<(Self, GetProc)> {

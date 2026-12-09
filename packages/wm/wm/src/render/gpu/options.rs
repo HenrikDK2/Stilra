@@ -91,6 +91,7 @@ impl Selection {
             backend = backend,
             device = device.name(),
             driver = device.driver(),
+            loader = device.loader(),
             "Vulkan device selected"
         );
         let graphics = if std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1")
