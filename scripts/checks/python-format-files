@@ -344,3 +344,4 @@ libs/support/profile/stilra_profile/ab.py
 libs/support/profile/stilra_profile/commit_report.py
 libs/support/profile/stilra_profile/flows.py
 libs/support/profile/stilra_profile/report_lines.py
+scripts/journey/wallpaper_default.py

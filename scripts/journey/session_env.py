@@ -47,6 +47,7 @@ EXACT_WALLPAPER_CASES = {
     "screenshot-region",
     "terminal",
     "wallpaper",
+    "wallpaper-default",
     "windows",
 }
 

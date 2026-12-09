@@ -20,6 +20,7 @@ import captures
 import config_reload
 import hdr_cases
 import visuals
+import wallpaper_default as wallpaper_default_cases
 import windows as window_cases
 import portal_cases
 from screenshot import exercise_editor
@@ -312,6 +313,10 @@ def wallpaper(desktop):
     visuals.wallpaper(desktop)
 
 
+def wallpaper_default(desktop):
+    wallpaper_default_cases.default_wallpaper(desktop)
+
+
 def reload_config(desktop):
     visuals.reload_config(desktop)
 
@@ -330,6 +335,7 @@ def windows(desktop):
 CASES = {
     "greeter-login": greeter_login,
     "wallpaper": wallpaper,
+    "wallpaper-default": wallpaper_default,
     "terminal": terminal,
     "profile-gpu": gpu_profile,
     "files-trash": files_trash,

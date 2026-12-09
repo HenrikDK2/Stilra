@@ -46,6 +46,19 @@ impl Surface {
 
         if self.map_generation == 1 && (self.top.is_some() || self.layer.is_some()) {
             self.log_role("first map");
+
+            if self.layer_namespace == "wallpaper" {
+                stilra_log::info!(
+                    "surface",
+                    surface = self.id,
+                    output = self.output,
+                    lazy = self.lazy,
+                    ten_bit = self.ten_bit,
+                    solid = self.solid_pixel.is_some(),
+                    committed_buffer = self.has_committed_buffer,
+                    "wallpaper surface state"
+                );
+            }
         }
     }
 
