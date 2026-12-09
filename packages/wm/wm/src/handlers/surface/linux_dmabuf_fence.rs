@@ -300,6 +300,11 @@ impl Pending {
             .map(|commit| commit.color.description)
     }
 
+    /// Frees the kept readback host buffer; the next readback allocates it again.
+    pub(crate) fn drop_spare(&mut self) {
+        self.spare = None;
+    }
+
     pub(crate) fn leave_copy_path(&mut self) {
         self.spare = None;
         self.placeholder = false;

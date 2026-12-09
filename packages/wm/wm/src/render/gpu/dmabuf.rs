@@ -6,7 +6,7 @@ mod color;
 use super::{Renderer, lost};
 use crate::handlers::linux_dmabuf::{Image, copier, yuv::conversion::Key};
 use crate::handlers::linux_drm_syncobj::ShownAcquire;
-use crate::state::{State, Surface};
+use crate::state::{PixelStorage, State, Surface};
 use crate::trace::{Event, Trace};
 use color::signal_gain;
 pub(crate) use color::{refresh_color, restore_color_pixels};
@@ -327,6 +327,11 @@ impl Imports {
     fn stale_pixels(&mut self, surface: &mut Surface, gain: f32) {
         if self.stale.insert(surface.id, gain).is_none() {
             surface.solid_rows.clear();
+            // GPU frames resumed after a readback (capture, lease import, software
+            // frame): the pages it filled and the host buffer are dead weight until the
+            // next readback maps them again.
+            surface.pixels = PixelStorage::default();
+            surface.dma.drop_spare();
         }
 
         surface.hdr = None;
