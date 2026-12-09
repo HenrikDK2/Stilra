@@ -38,28 +38,26 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - F2 bd2f2b1→12bd62c, F3 762e429→688d747, F1 53aa1cc→78155f2 (behavior-files conflict: kept both), H1 3487c49→3ef78c7, K1 2e0e940→690db56, R2 7b3d6b1→ef36f4b, R3 c16fa53→5253a33 (R3 may push a final update; told to skip ring replay unless cheap).
 - Review notes: F2 remove_elevated has a parent-component swap race (low; needs attacker-owned ancestor); verified_tool accepts root-owned sticky dirs. F3 decoders get absolute paths (confirm in A1). Unverified on real HW: H1 A/B, K1 RTKit/SIGXCPU, R1-R3 numbers.
 
+## Merged 00:3x (combined test-crates 13 crates + lint pending): S3a 3800d23→bc56576, S2b ccbddc8→21a57ac, S2a bf7ecb7→7444f57, S1a 8a8ec33→99dc725, D1 0623386, M1 bf1a675 (shot.py/python-format-files conflict: kept both). S1a S2a S2b S3a O2 archived.
+- Open: LGN-01 unfixed (with WM-04 reply tracking); WMH-08 inhibitor escape key = owner choice; PRT-02 List/Manage left ungated (lead: keep, settings tools use them); WMH-01/WM-08/CAP-01/02/WMH-04 no regression tests (no in-process Wayland harness); DBS-01 rejects ay >2 MiB; S1a windows-journey "dump" failure = profiler panic, fixed f978d6a.
+- O2: no regression; context mode hides active outline on mouse focus / single window by design. Owner asked: try focus-indicator=always, focus method, config.
+
 ## Workers (Sonnet, medium, auto)
-- N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (36cfa2c stack/anim pushed; lead decided: bar tick only while popups visible, "+N more" local expand (history IPC = follow-up), shots + idle wakes required, rebase on 47134d1)
-- D1 session_018eWcZ9UBygRAkgEDhqEAb2 → claude/feat-d1-dashboard-audio (owner 23:57: wider dashboard, mic slider beside output, default device first animated, scroll indicator + wheel-not-captured-by-slider; shots → owner approval)
-- M1 session_018eWcZ9gvCYy8Qfc6zNPDYL → claude/fix-m1-mic-mute-feedback (owner 23:58: bigger mic OSD + label, mute/unmute sound cue (theme→pw-play/paplay→generated tone, only if installed), tray muted-mic indicator; + rail clock spacing fix (owner 00:03); shots → owner)
-- Audit fix workers (base 2323e00, from .agents/audit-2026-12-09.md; A1 archived; lead verified WMH-05, WM-01, SVG-01):
-  S1a session_018eWcZ8oRqbmxdk45kHK9WG → claude/sec-s1a-surface-dos (WM-01 WMH-01 SCL-01 WMH-06 WM-08 WM-10 WM-11)
-  S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
-  S2a session_018eWcZAqiouT2pfobu5MJHU → claude/sec-s2a-lock-gating (WMH-05 WM-03 WM-07 WMH-08 APP-01 WM-06)
-  S2b session_018eWcZ8jo4aHMH1Cw3Q6asV → claude/sec-s2b-capture-portal (CAP-01..03 WMH-04 PRT-01..04 PRT-07)
-  S3a session_018eWcZ8MJi7exEsPDeZzpXT → claude/sec-s3a-wire-decoders (DBS-01 PW-01/02 SHP-01 WLC-01/02 LGN-01)
-  S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
-  S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
-- T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (owner 00:00: Shift+drag tile preview filled translucent rounded zone, animated morph like Plasma; color = new theme token defaulting to panel bg, not accent (owner 00:02); shots → owner)
-- O2 session_018eWcZ6ki59MGU9fgUUGneP → claude/fix-o2-outline-missing (owner 00:05: no window outline or focus indicator/"flap" on latest build; repro main ca61169 vs lead 431c9ce; suspects R2 occlusion, context mode, HDR color; don't change defaults, report per-mode behavior)
+- N1 session_018eWcZ6ow3h8Lc6rGZQaD5c → claude/feat-n1-notify-expiry (lead decided: bar tick only while popups visible, "+N more" local expand (history IPC follow-up), shots + idle wakes, rebase on main)
+- D1 session_018eWcZ9UBygRAkgEDhqEAb2 merged; pushing shots → claude/shots-d1, then archive
+- M1 session_018eWcZ9gvCYy8Qfc6zNPDYL merged; pushing shots → claude/shots-m1, then archive (refused rail-clock add-on as untrusted lead msg)
+- S1b session_018eWcZ9fSeQeUPhm25c28aP → claude/sec-s1b-fd-shm-caps (WMH-02 WMH-03 SYS-01 WMH-07 WM-14 WM-17 SYS-09 SYS-10)
+- S3b session_018eWcZ7mXTuXK6b7PW1mkbW → claude/sec-s3b-image-svg-icons (SVG-01/02 ICN-01/02 IMG-01 DIM-01 FOP-01..03)
+- S4 session_018eWcZAebaSHS6fSgUZ2JHm → claude/sec-s4-display-xwayland (WM-02 DSP-01 WM-04 WM-09 WM-15 WM-16 XWL-01..03 INP-01)
+- T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (Shift+drag filled translucent zone, animated morph; theme token default panel bg; shots → owner)
 - C1 session_018eWcZ6ZvgC2PW2pKKtq9Hu → claude/feat-c1-auto-crash-bundle (auto zip crash bundle via session, debounce bursts)
-- H2 session_018eWcZ95mreCJcAoEVj8AiP → claude/feat-h2-hdr-toggle-cli (runtime HDR/SDR CLI; merge after S2a/S4, kms overlap)
-First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
+- H2 session_018eWcZ95mreCJcAoEVj8AiP → claude/feat-h2-hdr-toggle-cli (runtime HDR/SDR CLI; merge after S4, kms overlap)
+Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
-- Audit leftovers (owner pre-approved dispatch): NTF-01 after N1 merges; FNT-01 UI-01..03 after N1 (toolkit/ui); SYS-02..05 SYS-07 after S1b (sys overlap); R1 follow-ups need owner trace (native-scaled wallpaper CPU copy, wallpaper full re-upload cause, staging spread); DBS-02/WM-05 check K1 covered; remaining lows (TRC-01 DSK-01 LOG-01 UDK-01 SCR-01 PRT-03 etc.) → one low-sweep worker after the S wave.
-- Merge order for S wave: S2a before S4 (both touch kms/dispatch.rs); S3a may need N1 first (ay consumer).
-- Damage-scissor overdraw and P3 instrumentation folded into R2/R1.
+- Rail clock vertical centring (owner 00:03; panel rail/widgets.rs, widgets/status.rs; ink-height centring, no shift with mic indicator; shots 1.0/1.15) → new worker on main after tests pass.
+- Audit leftovers (owner pre-approved): NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
+- Regression test: profiler dump with registered control thread (separate test binary).
 
 ## Known failures
 - panel-dock "dock did not show all three gap frames" failed once, passed on rerun (load flake).
