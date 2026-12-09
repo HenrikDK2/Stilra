@@ -62,13 +62,13 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WP1 merged a99a563 (worker had cloud nix 403; lead ran gates in a shared clone, nix can't read worktrees: lint/test-crates wm/hdr-switch/panel-dock ok, windows = W1). Real KMS timing unverified. Archive WP1. L1 session_018eWcZA7vs3rgL6FAcSrtQs → claude/chore-l1-split-files (main fails check-docs line limit: dispatch/draw from WP1, fake_clock/timeline from PF1; lead missed it behind the attribution lint error). PF1 merged 19fc9cb (bench-frame-profile --pacing 3 sw+vk, test-crates wm, panel-dock, hdr-switch ok). Cloud workers lacked nix: briefs must say run `scripts/dev/cloud-nix-prep` on 403. WP4 session_018eWcZ7j9LvT6CUnbVY3ZW4 → claude/perf-wp4-profiler-overhead (base 6ba8adb; item 2 dropped, WP1 needs fence; P1 is python-only, no overlap). WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
 
 ## Dispatched 02:01 (owner: start all remaining; base 5a23b41; each told to avoid open-branch hunks and rebase after S1b/N1)
-- WP2 session_018eWcZ7H1igk4RRigET2usE → claude/perf-wp2-uploads (+WM-16, SYS-03) DONE 63aa964 (native-scaled lazy [~] not done; no numbers). Profiler report: lazy-gate per app, upload bytes/pool hit, post-viewport damage, journey repeat-N variance, WM-16 marker → PF2 with WP4 report.
+- WP2 session_018eWcZ7H1igk4RRigET2usE → claude/perf-wp2-uploads (+WM-16, SYS-03) DONE 63aa964 (native-scaled lazy [~] not done; no numbers). Profiler report: lazy-gate per app, upload bytes/pool hit, post-viewport damage, journey repeat-N variance, WM-16 marker → PF2 session_018eWcZ8A81xtbyUgJKwPdPM claude/perf-pf2-profiler (builds on WP4+WP2 branches; 8 items).
 - WP3 session_018eWcZ6cFap7tB9N7ThZuqj → claude/perf-wp3-commit-coalescing
 - SY1 session_018eWcZ7zYJHQ3ewYm6DXAAd → claude/sec-sy1-sys-fixes (SYS-02/04/05/07, DBS-02 check)
 - LG1 session_018eWcZ9s1fnidZvja4nXaoJ → claude/fix-lg1-login-sync (LGN-01, WM-04)
 - NU1 session_018eWcZAmWJRnfG4a5SHxTDJ → claude/sec-nu1-notify-font-ui (NTF-01 FNT-01 UI-01..03; after N1)
 - LW1 session_018eWcZ9WGjsgWW76gbdcvtE → claude/sec-lw1-low-sweep SR1 session_018eWcZ8LxNfQ4bJd3SRdHbC (first try died: hand-expanded SHA; now blocked by hooks/session-revision-guard.py) reviews S1b+S3b+LW1 before merge (owner security-review rule); later: NU1, SY1, W1 trust, K3.
-- WP4 also owns: profiler control-thread dump regression test; WM-05.
+- WP4 also owns: profiler control-thread dump regression test; WM-05. WP4 DONE c01523e (sampler −24%, dump loop 4.95→1.97 ms; client rows lose PSS breakdown; backdrop reset untested).
 - Not startable: R1 follow-ups (need owner trace); P1 merge pending its journey run.
 
 ## Known failures
