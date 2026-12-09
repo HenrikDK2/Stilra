@@ -68,10 +68,15 @@ impl Scale {
     pub fn rect_to_physical(self, (x, y, w, h): (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
         let left = self.to_physical(x);
         let top = self.to_physical(y);
-        let right = self.to_physical(x + w);
-        let bottom = self.to_physical(y + h);
+        let right = self.to_physical(x.saturating_add(w));
+        let bottom = self.to_physical(y.saturating_add(h));
 
-        (left, top, right - left, bottom - top)
+        (
+            left,
+            top,
+            right.saturating_sub(left),
+            bottom.saturating_sub(top),
+        )
     }
 
     /// Physical rect to logical units, each value rounded on its own.
@@ -111,5 +116,19 @@ fn round_div(numerator: i64, denominator: i64) -> i32 {
         (numerator - half) / denominator
     };
 
-    rounded as i32
+    rounded.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extreme_rects_do_not_overflow() {
+        let scale = Scale::from_120(180);
+        let _ = scale.rect_to_physical((i32::MAX, i32::MAX, i32::MAX, i32::MAX));
+        let _ = scale.rect_to_physical((i32::MIN, i32::MIN, i32::MIN, i32::MIN));
+        assert_eq!(scale.to_physical(i32::MAX), i32::MAX);
+        assert_eq!(Scale::from_120(1).to_logical(i32::MAX), i32::MAX);
+    }
 }

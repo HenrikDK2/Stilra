@@ -203,6 +203,14 @@ requests!(
             xdg_surface::Request::GetToplevel { id } => {
                 let top = init.init(id, super::toplevel::Toplevel::new(surface.clone()));
 
+                if s.role_taken(surface) {
+                    obj.post_error(
+                        xdg_surface::Error::AlreadyConstructed,
+                        "surface already has a role object",
+                    );
+                    return;
+                }
+
                 if top.version() >= 5 {
                     use xdg_toplevel::WmCapabilities::{Fullscreen, Maximize, Minimize};
                     top.wm_capabilities(
@@ -237,6 +245,14 @@ requests!(
 
                 if placement.w <= 0 || placement.h <= 0 {
                     role.post_error(0u32, "incomplete positioner");
+                    return;
+                }
+
+                if s.role_taken(surface) {
+                    obj.post_error(
+                        xdg_surface::Error::AlreadyConstructed,
+                        "surface already has a role object",
+                    );
                     return;
                 }
 

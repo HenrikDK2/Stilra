@@ -39,22 +39,15 @@ impl State {
     ) {
         let role = init.init(id, ());
 
+        if self.role_taken(&surface) {
+            role.post_error(0u32, "surface already has a role");
+            return;
+        }
+
         let Some(target) = self.prepare(&surface) else {
             role.post_error(0u32, "missing surface");
             return;
         };
-
-        let has_role = target.top.is_some()
-            || target.layer.is_some()
-            || target.popup.is_some()
-            || target.sub.is_some()
-            || target.ime_popup.is_some()
-            || target.xwindow.is_some();
-
-        if has_role {
-            role.post_error(0u32, "surface already has a role");
-            return;
-        }
 
         // Popups draw above windows and layer surfaces.
         target.stack = 2;

@@ -170,6 +170,8 @@ requests!(
                     surface.scaling.pending.destination = None;
                 } else if width <= 0 || height <= 0 {
                     viewport.post_error(wp_viewport::Error::BadValue, "invalid destination");
+                } else if width.max(height) > crate::scale::surface::MAX_DESTINATION {
+                    viewport.post_error(wp_viewport::Error::BadValue, "destination too large");
                 } else {
                     surface.scaling.pending.destination = Some((width, height));
                 }

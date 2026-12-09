@@ -351,6 +351,12 @@ fn post_placement_error(
     problem: Invalid,
 ) {
     match (problem, viewport) {
+        (Invalid::TooLarge, Some(viewport)) => {
+            viewport.post_error(wp_viewport::Error::BadSize, "destination too large")
+        }
+        (Invalid::TooLarge, None) => {
+            surface.post_error(wl_surface::Error::InvalidSize, "surface too large")
+        }
         (Invalid::BufferSize, _) => surface.post_error(
             wl_surface::Error::InvalidSize,
             "buffer size is not a multiple of the buffer scale",

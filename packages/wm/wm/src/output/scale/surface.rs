@@ -58,6 +58,39 @@ pub enum Invalid {
     SourceSize,
     /// Viewport source reaches outside the buffer.
     OutOfBuffer,
+    /// The surface would cover more physical pixels per side than we keep.
+    TooLarge,
+}
+
+/// Largest viewport destination side in logical units.
+pub(crate) const MAX_DESTINATION: i32 = 1 << 14;
+
+/// Largest physical side a placed surface may cover.
+const MAX_PHYSICAL: i32 = 1 << 15;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn huge_destination_is_rejected() {
+        let geometry = Geometry {
+            destination: Some((i32::MAX, i32::MAX)),
+            ..Geometry::default()
+        };
+
+        assert_eq!(
+            geometry.place((1, 1), Scale::ONE).err(),
+            Some(Invalid::TooLarge)
+        );
+
+        let geometry = Geometry {
+            destination: Some((MAX_DESTINATION, 1)),
+            ..Geometry::default()
+        };
+
+        assert!(geometry.place((1, 1), Scale::ONE).is_ok());
+    }
 }
 
 /// How a buffer reaches the frame: its crop in buffer pixels and the
@@ -200,9 +233,15 @@ impl Geometry {
             to_buffer(source_h),
         );
 
+        let physical = scale.size_to_physical(logical);
+
+        if logical.0.max(logical.1) > MAX_DESTINATION || physical.0.max(physical.1) > MAX_PHYSICAL {
+            return Err(Invalid::TooLarge);
+        }
+
         Ok(Placement {
             logical,
-            physical: scale.size_to_physical(logical),
+            physical,
             crop,
             transform: self.transform,
         })

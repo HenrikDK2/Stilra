@@ -6,7 +6,7 @@ impl State {
     #[expect(clippy::too_many_lines, reason = "one line per Surface field")]
     pub fn new_surface(&mut self, obj: WlSurface) {
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = self.next_id.wrapping_add(1).max(1);
         self.child_queue.reserve(self.surfaces.len() + 1);
         let xclient = self.track_xclient(&obj);
         let decoration_scale = self.focused_output_scale();
@@ -147,6 +147,15 @@ impl State {
         self.xwindows_changed = true;
 
         Some(client.id())
+    }
+
+    /// Whether `obj` already holds a live role; `prepare` must not run then,
+    /// since it resets the pixels of a mapped surface.
+    pub fn role_taken(&mut self, obj: &WlSurface) -> bool {
+        self.cleanup();
+
+        self.surface_mut(obj)
+            .is_some_and(|surface| surface.has_role() || surface.xwindow.is_some())
     }
 
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {

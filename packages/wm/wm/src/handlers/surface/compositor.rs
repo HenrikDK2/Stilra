@@ -3,13 +3,34 @@ use crate::{handlers::staged::Update, state::InputRegionUpdate};
 use crate::handlers::*;
 use wm_core::layout::Rect;
 global!(wl_compositor::WlCompositor);
+
+/// Most live surfaces one client may hold; more is a protocol error.
+pub(crate) const MAX_CLIENT_SURFACES: usize = 4096;
+
+impl State {
+    /// Live surfaces owned by the client of `obj`, `obj` included once tracked.
+    pub(crate) fn client_surface_count(&self, obj: &wl_surface::WlSurface) -> usize {
+        let client = obj.client().map(|client| client.id());
+
+        self.surfaces
+            .iter()
+            .filter(|surface| surface.obj.client().map(|client| client.id()) == client)
+            .count()
+    }
+}
 requests!(
     wl_compositor::WlCompositor,
     (),
-    |s, _obj, req, _ud, init| {
+    |s, compositor, req, _ud, init| {
         match req {
             wl_compositor::Request::CreateSurface { id } => {
                 let obj = init.init(id, ());
+
+                if s.client_surface_count(&obj) >= MAX_CLIENT_SURFACES {
+                    compositor.post_error(0u32, "too many surfaces");
+                    return;
+                }
+
                 s.new_surface(obj);
             }
             wl_compositor::Request::CreateRegion { id } => {

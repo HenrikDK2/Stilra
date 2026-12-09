@@ -228,7 +228,8 @@ fn read_image(file: &File, size: u32) -> Option<Image> {
     let mut best: Option<(u32, u32)> = None;
 
     for index in 0..count {
-        let [kind, nominal, position] = read_u32s::<3>(file, u64::from(header + index * 12))?;
+        let [kind, nominal, position] =
+            read_u32s::<3>(file, u64::from(header) + u64::from(index) * 12)?;
 
         if kind != IMAGE_CHUNK {
             continue;
@@ -281,4 +282,27 @@ fn read_image(file: &File, size: u32) -> Option<Image> {
         hotspot: (x, y),
         pixels,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_offset_overflow_is_not_a_panic() {
+        let words = [MAGIC, u32::MAX - 40, 1, 12];
+        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        let path = std::env::temp_dir().join(format!("stilra-xcursor-{}", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len((1 << 32) + 64)
+            .unwrap();
+        let file = File::open(&path).unwrap();
+        std::fs::remove_file(&path).unwrap();
+
+        assert!(read_image(&file, 24).is_none());
+    }
 }

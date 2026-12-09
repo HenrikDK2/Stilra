@@ -73,6 +73,21 @@ requests!(manager::WpColorManagerV1, (), |s, obj, req, _ud, init| {
     }
 });
 
+#[cfg(test)]
+mod tests {
+    use super::OutputColor;
+
+    #[test]
+    fn identity_serial_wraps_without_panic() {
+        let mut color = OutputColor {
+            serial: u32::MAX,
+            ..OutputColor::default()
+        };
+
+        assert_ne!(color.next_id(), 0);
+    }
+}
+
 #[derive(Default)]
 pub struct OutputColor {
     description: ColorDescription,
@@ -86,10 +101,8 @@ pub struct OutputColor {
 
 impl OutputColor {
     fn next_id(&mut self) -> u32 {
-        self.serial = self
-            .serial
-            .checked_add(1)
-            .expect("color identity exhausted");
+        // Zero means unassigned; a wrapped serial only repeats after 2^32 images.
+        self.serial = self.serial.wrapping_add(1).max(1);
         self.serial
     }
 

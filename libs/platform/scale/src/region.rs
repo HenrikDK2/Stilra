@@ -13,9 +13,13 @@ use crate::Rect;
 #[derive(Default, Clone, PartialEq, Eq)]
 pub struct Region(Vec<Rect>);
 
+/// Most rectangles one region keeps. Client regions beyond this lose the
+/// excess, which only shrinks them, and it bounds `cache_coverage`.
+pub const MAX_RECTS: usize = 256;
+
 impl Region {
     pub fn add(&mut self, rect: Rect) {
-        if rect.w > 0 && rect.h > 0 {
+        if rect.w > 0 && rect.h > 0 && self.0.len() < MAX_RECTS {
             self.0.push(rect);
         }
     }
@@ -56,7 +60,7 @@ impl Region {
 
         for rect in old {
             for piece in rect.subtract(cut) {
-                self.0.push(piece);
+                self.add(piece);
             }
         }
     }
@@ -98,10 +102,47 @@ impl Region {
             y = next_y;
         }
 
-        self.add(bounds);
+        self.0.push(bounds);
     }
 
     pub fn covers(&self, bounds: Rect) -> bool {
         self.0.iter().any(|rect| rect.clip(bounds) == bounds)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rect_count_is_capped() {
+        let mut region = Region::default();
+
+        for x in 0..100_000 {
+            region.add(Rect::new(x, 0, 1, 1));
+        }
+
+        assert!(region.len() <= MAX_RECTS);
+
+        for x in 0..1000 {
+            region.subtract(Rect::new(x, 0, 1, 1));
+        }
+
+        assert!(region.len() <= MAX_RECTS);
+    }
+
+    #[test]
+    fn many_tile_coverage_is_bounded() {
+        let mut region = Region::default();
+
+        for x in 0..2000 {
+            for y in 0..50 {
+                region.add(Rect::new(x, y, 1, 1));
+            }
+        }
+
+        let start = std::time::Instant::now();
+        region.cache_coverage(Rect::new(0, 0, 2000, 50));
+        assert!(start.elapsed() < std::time::Duration::from_millis(100));
     }
 }

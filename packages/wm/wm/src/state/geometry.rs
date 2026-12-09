@@ -49,8 +49,8 @@ impl Surface {
             (
                 left,
                 top,
-                self.image_w - left - right,
-                self.image_h - top - bottom,
+                self.image_w.saturating_sub(left).saturating_sub(right),
+                self.image_h.saturating_sub(top).saturating_sub(bottom),
             )
         });
 
