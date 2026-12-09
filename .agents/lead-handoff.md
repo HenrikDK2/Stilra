@@ -37,7 +37,8 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - WJ stopped by owner 06:4x ("done"); merged 208800e; archived.
-- FK session_018eWcZ77bRadjaVD9gkSQ4A: parts 1+2 MERGED (compress/extract/confirm/conflict keyboard, FocusRing, eased checkbox, press frames; gates ok); now leftovers (size-fade frames, toolbar/sidebar/dropdown easing, extract/conflict journeys).
+- FK MERGED a3ef801 (size fade, settle frame, ring reset), archived. FK2 session_018eWcZ6H9dfP5a85vdjamBt → claude/fix-fk2-ui-checkbox-dropdown-ease. FK3 session_018eWcZ8Xojxf4Ly42u4DWmY → claude/fix-fk3-files-toolbar-sidebar-ease.
+- VK2 session_018eWcZ9Mi4CK3GnCb1fqdUr → claude/perf-vk2-shared-device (dmabuf copier reuses renderer VkDevice; RSS before/after).
 - MI merged 2cab69d (bench-idle, loader=direct/enumerated log), archived. No RSS fix: ICD cause needs owner wm log `loader=`; dmabuf_copier.rs:64 opens a 2nd VkInstance+Device (share renderer device); headless idle 0% CPU → owner 1% is KMS/HW-only.
 - PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
 - PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk: scope cut to disk session segments only (owner: split large tasks).
