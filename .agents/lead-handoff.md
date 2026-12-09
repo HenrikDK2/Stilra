@@ -40,7 +40,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - D1 session_018eWcZ9UBygRAkgEDhqEAb2 → claude/feat-d1-dashboard-audio (owner 23:57: wider dashboard, mic slider beside output, default device first animated, scroll indicator + wheel-not-captured-by-slider; shots → owner approval)
 - M1 session_018eWcZ9gvCYy8Qfc6zNPDYL → claude/fix-m1-mic-mute-feedback (owner 23:58: bigger mic OSD + label, mute/unmute sound cue (theme→pw-play/paplay→generated tone, only if installed), tray muted-mic indicator; shots → owner)
 - A1 session_018eWcZ93tFQLj9zYNPAqpor → claude/audit-bugs-security (Opus by explicit owner request 23:45; read-only whole-codebase bug/security audit → .agents/audit-2026-12-09.md; findings feed new worker briefs)
-- K1 session_018eWcZ8D4sHoWbN8uikbEod → claude/fix-k1-rttime-crash (base c8122f8; crash = RLIMIT_RTTIME SIGKILL of RT main thread, soft==hard 200 ms, trigger likely sync profile dump; plan § K1)
+- T1 session_018eWcZ79wp1EA6hyww1s62V → claude/feat-t1-tile-preview-fill (owner 00:00: Shift+drag tile preview filled translucent rounded zone, animated morph like Plasma; shots → owner)
 First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Queued
@@ -53,5 +53,5 @@ First dispatch (99ab73a, default mode) archived unused. Earlier: A2 cef82cd, I3 
 
 ## Next actions
 1. Watchdog every 10 min; review/merge workers as they finish (R1 before R2). main = ca61169.
-2. Owner workaround until K1 merges: avoid manual profile captures (dump can exceed the RT limit).
+2. K1 merged; owner test build can include it.
 3. After merges: owner test build, HDR A/B, reprofile, before/after table (covers A2 gaps).
