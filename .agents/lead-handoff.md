@@ -22,7 +22,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Decisions
 - Workers are cloud sessions (create_session, full SHA, outcome branch), never subagents.
-- Worker model = exact latest ID: Sonnet (`claude-sonnet-5-5`); effort medium; `permission_mode: auto`; tag stilra-perf.
+- Worker model = exact latest ID: Sonnet (`claude-sonnet-5-5`); performance tasks: Opus (`claude-opus-5-5`) (owner 2026-12-09, next perf tasks); effort medium; `permission_mode: auto`; tag stilra-perf.
 - Non-overlapping phases may run concurrently; wait when paths overlap.
 - Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner).
