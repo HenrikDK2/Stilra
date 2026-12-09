@@ -32,6 +32,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Tests: journey flows for behavior; unit tests only for what interactions cannot reach; visuals via shots.
 - Security reviews: lead reviews itself unless owner allows a reviewer. Degraded worker → archive + fresh brief.
 - Dropdown list matches its trigger size (owner rule).
+- One worker, one deliverable (owner 06:5x; lead.md#dispatch).
 - Lead gating: `echo $BASHPID > .target/lead/gating` lets the turn end while gates run.
 
 ## Workers (Sonnet, medium, auto)
@@ -39,8 +40,10 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - FK session_018eWcZ77bRadjaVD9gkSQ4A: parts 1+2 MERGED (compress/extract/confirm/conflict keyboard, FocusRing, eased checkbox, press frames; gates ok); now leftovers (size-fade frames, toolbar/sidebar/dropdown easing, extract/conflict journeys).
 - MI merged 2cab69d (bench-idle, loader=direct/enumerated log), archived. No RSS fix: ICD cause needs owner wm log `loader=`; dmabuf_copier.rs:64 opens a 2nd VkInstance+Device (share renderer device); headless idle 0% CPU → owner 1% is KMS/HW-only.
 - PF6 archived (degraded; part 1 merged be09791; c58e9de not merged: fails vulkan bound).
-- PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk (disk session segments, sampler ≤0.05% both renderers, profile trim, env-off journey + notify, self-cost table).
-- PF9 session_018eWcZATMQd4WxFAz5RWLG8 → claude/perf-pf9-profiler-dispatch-motion (dispatch CPU/no-work, motion chain counters, paranoid fallback, non-wm heap sampler).
+- PF8 session_018eWcZADMnPKNCe7sG3XGyE → claude/perf-pf8-profiler-session-disk: scope cut to disk session segments only (owner: split large tasks).
+- PF9 session_018eWcZATMQd4WxFAz5RWLG8 → claude/perf-pf9-profiler-dispatch-motion: scope cut to per-dispatch CPU/no-work only.
+- PF10 session_018eWcZ6zoex2HcEyfcPAsGP → claude/perf-pf10-motion-counters. PF11 session_018eWcZ79X22L3rPDeoyUktr → claude/perf-pf11-sampler-fallback. PF12 session_018eWcZ6cRFXiPJsLySoxEs8 → claude/perf-pf12-component-heap. PF13 session_018eWcZAckhcCqmdXxRiCgY8 → claude/perf-pf13-sampler-cost (≤0.05% + on/off table).
+- Queued after PF8 (profile.rs key paths): `stilra profile trim`; env-off key journey + stilra-notify start/saved.
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only safe under blur; drop sw canvas/backdrops on Vulkan).
 
 ## Merged 05:00-06:15 (gates by lead)
