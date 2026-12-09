@@ -32,10 +32,11 @@ def parallel(cases, renderers):
             if renderer != "vulkan":
                 yield "windows", renderer, "--wide"
 
-    if "window-move-trails" in cases:
-        for renderer in renderers:
-            yield "window-move-trails", renderer, "--wide"
-            yield "window-move-trails", renderer, "--fractional-resize"
+    for case in ("window-move-trails", "window-handle-damage"):
+        if case in cases:
+            for renderer in renderers:
+                yield case, renderer, "--wide"
+                yield case, renderer, "--fractional-resize"
 
     if "dmabuf-rgba" in cases:
         for variant in chromium_rgba.chromium_variants(renderers):

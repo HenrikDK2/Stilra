@@ -107,6 +107,13 @@ impl Damage {
         }
     }
 
+    /// Damages `area`, where `surface` is drawn with tile `tile`, and the focus handle
+    /// that grows above that tile: every change of where a window is drawn goes here.
+    pub fn window(&mut self, surface: &super::Surface, tile: Rect, area: Rect) {
+        self.add(area);
+        super::outline::Outline::for_surface(surface, tile).damage_mark(self, true);
+    }
+
     /// Damages the border strips of tile `r`, `border_width` pixels wide.
     pub fn borders(&mut self, r: Rect, border_width: i32) {
         for edge in edges(r, border_width) {

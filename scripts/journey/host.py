@@ -94,7 +94,7 @@ def run(
                 WM_TEST_KMS_TRACE=str(root / "trace"),
             )
 
-            if "window-move-trails" in cases:
+            if {"window-move-trails", "window-handle-damage"} & set(cases):
                 env["WM_TEST_IMAGE_AUDIT"] = str(root / "image-audit")
 
         logs = stack.enter_context(

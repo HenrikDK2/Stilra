@@ -270,6 +270,7 @@ scripts/journey/window_indicator.py
 scripts/journey/window_overview.py
 scripts/journey/window_overview_escape.py
 scripts/journey/windows.py
+scripts/journey/window_handle_damage.py
 scripts/journey/window_move_trails.py
 scripts/journey/window_registry.py
 scripts/journey/window_retile.py

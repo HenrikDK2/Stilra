@@ -9,8 +9,11 @@ use crate::{
 use wm_core::layout::Rect;
 
 /// Rectangle a window covers on screen: its animated tile, else its tile.
-fn drawn(surface: &Surface) -> Option<Rect> {
-    surface.visual.map(super::Visual::visible).or(surface.rect)
+fn drawn(surface: &Surface) -> Option<(Rect, Rect)> {
+    surface
+        .visual
+        .map(|visual| (visual.tile, visual.visible()))
+        .or(surface.rect.map(|rect| (rect, rect)))
 }
 
 impl State {
@@ -58,8 +61,8 @@ impl State {
                 surface.visual = visual;
                 let after = drawn(surface);
 
-                for r in [before, after].into_iter().flatten() {
-                    self.dirty.add(r);
+                for (tile, area) in [before, after].into_iter().flatten() {
+                    self.dirty.window(surface, tile, area);
                 }
             }
 
@@ -133,7 +136,7 @@ impl State {
                 }
 
                 if surface.border
-                    && let Some(r) = drawn(surface)
+                    && let Some((r, _)) = drawn(surface)
                 {
                     crate::render::outline::Outline::for_surface(surface, r)
                         .damage_mark(&mut self.dirty, handle);

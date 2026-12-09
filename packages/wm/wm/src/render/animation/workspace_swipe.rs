@@ -155,11 +155,11 @@ impl State {
                 });
             } else {
                 if let Some(old) = surface.visual.take() {
-                    self.dirty.add(old.visible());
+                    self.dirty.window(surface, old.tile, old.visible());
                 }
 
                 if let Some(rect) = surface.rect {
-                    self.dirty.add(rect);
+                    self.dirty.window(surface, rect, rect);
                 }
             }
         }

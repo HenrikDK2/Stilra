@@ -79,7 +79,7 @@ impl Animations {
             self.tracks.retain(|track| track.id != surface.id);
 
             if let Some(visual) = surface.visual.take() {
-                dirty.add(visual.visible());
+                dirty.window(surface, visual.tile, visual.visible());
             }
 
             return None;
@@ -266,7 +266,7 @@ impl State {
         // The closing snapshot owns the pixels. Stop drawing the live surface
         // at its last animated position, even when it closes without a snapshot.
         if let Some(visual) = surface.visual.take() {
-            self.dirty.add(visual.visible());
+            self.dirty.window(surface, visual.tile, visual.visible());
         }
 
         let eligible = window(surface)
