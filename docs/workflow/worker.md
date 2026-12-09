@@ -4,17 +4,17 @@
 - Work privately at the assigned base and owned paths; coordinate only via the lead. No merge, delegation or owner contact; design approval goes through the lead. UI design: first read [design language](../architecture/design-language.md); bar is modern, polished, matching shipped surfaces.
 - Reproduce defects; inspect callers (`just review`); reuse native mechanisms and themed widgets. [Coding constraints](../architecture/coding-guidance.md) apply, including the 300-code-line limit.
 - [Verification](verification.md): freeze a failing regression check against the base before product edits; report failed or unverified gates.
-- Commit scoped paths (`git commit -- <paths>`); preserve lockfiles; rewrite only your own unpushed commits.
+- Commit scoped paths (`git commit -- <paths>`) with verification and a `roadmap:` line; preserve lockfiles; rewrite only your own unpushed commits.
 
 ## Plan before editing
 The assignment is the plan; small fixes need a few lines. Inspect mechanisms, callers, failure paths in one call: `scripts/dev/explore.py PATTERN PATHS`, `read.py FILE:A-B FILE2:C-D`. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk, approval conflicts.
 
 ## Cloud worker
-- Prefix commands with `scripts/dev/dev`; if Nix fails on a GitHub download run `scripts/dev/cloud-nix-prep` once and retry. Compile only what your gates need: docs-only runs no cargo; tests via `just test-crates -p <crate>`; build baseline release binaries into `.target/base` (`STILRA_BENCH_PROFILE=release just bench-ram-snapshot .target/base` at base, pre-edit) only when the brief asks for before/after numbers. Iterate on the `bench-fast` profile; report numbers from release.
+- Compile only what your gates need: docs-only runs no cargo; tests via `just test-crates -p <crate>`; numbers per [build profile](verification.md#build-profile).
 - `just session start/launch` dies in the sandbox: use `just session run <cmd>`. No real display, input or GPU node: Vulkan is lavapipe.
-- Gate: `scripts/dev/dev just gate --changed` (lint+tests+journeys; exit code, never `tail`). Install `cp scripts/hooks/commit-msg $(git rev-parse --git-common-dir)/hooks/`; commits carry verification and a `roadmap:` line, never Co-Authored-By or tool attribution.
-- First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`. The Stop hook blocks until `.target/worker/handoff` reads `done <pushed HEAD sha>` (clean tree, every item `- [x]` or `- [~] <reason>`) or `blocked: <external blocker, decision needed>`. Long gates/journeys: run in background as `echo $$ > .target/worker/waiting; <cmd>` and end the turn; the Stop hook allows idling while that PID lives and its exit wakes you. Never poll with `sleep`.
-- Silent: no chat text; a waiting turn ends with only `waiting`. Findings go in the handoff body; message the lead only for done/blocked, ≤600 B.
+- Gates: the brief's `gates:`; default `just gate --changed`. Judge by exit code.
+- First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`; the Stop hook enforces the handoff file. Long gates/journeys: `echo $$ > .target/worker/waiting; <cmd>` in background, end the turn; its exit wakes you. Awaiting a lead reply: handoff `waiting: <question sent>`.
+- Silent: no chat text, including after harness reminders; a waiting turn ends with only `waiting`. Findings go in the handoff body; message the lead only for done/blocked/waiting, ≤600 B.
 - Push `git push -u origin HEAD` at milestones and at the end. Redirect long output to `.target/logs/`; print summaries.
 
 ## Handoff

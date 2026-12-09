@@ -3,8 +3,14 @@
 
 import json
 import pathlib
+import re
 import subprocess
 import sys
+
+# Claude Code's hook context cap is 10,000 characters; keep slack for the JSON wrapper.
+LIMIT = 9800
+# Sections dropped last when the handoff exceeds the cap, most important at the end.
+DROP_LAST = ["Workers", "Decisions", "Owner requests (open)", "Next actions", "Base"]
 
 
 def repo_root() -> pathlib.Path:
@@ -20,6 +26,41 @@ def repo_root() -> pathlib.Path:
 def current_branch() -> str:
     output = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True)
     return output.stdout.strip()
+
+
+def fit(text: str, budget: int) -> str:
+    """Return whole handoff sections that fit budget, naming any left out.
+
+    Claude Code caps hook context at 10,000 characters and otherwise shows only a
+    2,000-character preview, so an oversized handoff must never be passed through whole.
+    """
+    if len(text) <= budget:
+        return text
+
+    sections = re.split(r"(?m)^(?=## )", text)
+    title = [part.splitlines()[0].lstrip("# ") if part.strip() else "" for part in sections]
+    # Least needed to resume first; anything unlisted goes before these.
+    order = [*(t for t in title if t not in DROP_LAST), *(t for t in DROP_LAST if t in title)]
+    omitted = []
+
+    def size():
+        return sum(len(part) for part, name in zip(sections, title) if name not in omitted)
+
+    # Reserve room for the closing note that names the omitted sections.
+    while size() > budget - 300:
+        dropped = next((name for name in order if name and name not in omitted), None)
+
+        if dropped is None:
+            break
+
+        omitted.append(dropped)
+
+    kept = "".join(part for part, name in zip(sections, title) if name not in omitted)
+
+    return (
+        kept.rstrip() + "\n\nOmitted, over the 10,000-character hook cap (read "
+        f"`.agents/lead-handoff.md`): {', '.join(omitted)}\n"
+    )[:budget]
 
 
 def main() -> None:
@@ -40,11 +81,12 @@ def main() -> None:
     lead = (root / "docs/workflow/lead.md").read_text(encoding="utf-8")
     headings = [line.lstrip("# ") for line in lead.splitlines() if line.startswith("## ")]
 
-    context = (
+    header = (
         f"Session {event.get('source', 'start')}: you are the lead. Resume from the handoff "
         "below; reread docs/workflow/lead.md sections as needed "
-        "(`just section docs/workflow/lead.md <heading>`): " + ", ".join(headings) + ".\n\n" + text
+        "(`just section docs/workflow/lead.md <heading>`): " + ", ".join(headings) + ".\n\n"
     )
+    context = header + fit(text, LIMIT - len(header))
 
     output = {"hookEventName": "SessionStart", "additionalContext": context}
     print(json.dumps({"hookSpecificOutput": output}))

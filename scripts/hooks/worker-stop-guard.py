@@ -4,8 +4,9 @@
 A worker writes its brief checklist (`- [ ]` items) to `.target/worker/brief` when
 it starts. While that file exists, ending the turn is refused until
 `.target/worker/handoff` holds either `done <sha>` for a pushed, clean HEAD once
-every item is `- [x]` or `- [~] <reason>`, or `blocked: <reason>` naming an
-external blocker the lead must resolve.
+every item is `- [x]` or `- [~] <reason>`, `waiting: <question sent to lead>`
+(the reply wakes it), or `blocked: <reason>` naming an external blocker the lead
+must resolve.
 While `.target/worker/waiting` names a live PID (a background gate or journey),
 stopping is allowed: the harness wakes the worker when that job exits, so it
 idles instead of re-polling on every refusal.
@@ -42,6 +43,27 @@ def waiting_on_job(root):
     return True
 
 
+def gate_passed(root, checklist):
+    """True when lint passed on HEAD's clean tree, or the brief waives gates.
+
+    `scripts/checks/lint.py` (run by `just lint` and every `just gate`) writes
+    `.target/gate-cache/lint-pass-<tree>` only after a full pass on a clean tree.
+    """
+    if any(line.lstrip().startswith("- [~] gates:") for line in checklist.splitlines()):
+        return True
+
+    tree = git("rev-parse", "HEAD^{tree}")
+
+    for entry in (root / ".target/gate-cache").glob("lint-pass-*"):
+        try:
+            if json.loads(entry.read_text(encoding="utf-8")).get("tree") == tree:
+                return True
+        except (OSError, ValueError):
+            continue
+
+    return False
+
+
 def refusal():
     """Return why the worker may not stop yet, or None."""
     root = Path(git("rev-parse", "--show-toplevel") or ".")
@@ -60,18 +82,17 @@ def refusal():
         open_items = "\n".join(line for line in checklist.splitlines() if "- [ ]" in line)
 
         return (
-            "Your brief is not finished. Continue with the next unchecked item of "
-            f".target/worker/brief:\n{open_items or '(all items marked)'}\n"
-            "Stop only after writing .target/worker/handoff as `done <pushed sha>` "
-            "or `blocked: <external blocker and decision needed>`. Waiting on a "
-            "background job? Write its PID to .target/worker/waiting and end the turn; "
-            "its exit wakes you. Never poll with sleep."
+            f"Brief open:\n{open_items or '(all marked)'}\n"
+            "Stop needs .target/worker/handoff: `done <pushed sha>`, `blocked: <decision "
+            "needed>` or `waiting: <question sent to lead>`; background job: its PID in "
+            ".target/worker/waiting."
         )
 
     state = handoff.read_text(encoding="utf-8").strip()
 
-    if state.startswith("blocked:") and len(state) > len("blocked:") + 10:
-        return None
+    for prefix in ("blocked:", "waiting:"):
+        if state.startswith(prefix) and len(state) > len(prefix) + 10:
+            return None
 
     if state.startswith("done "):
         if open_items := [line for line in checklist.splitlines() if "- [ ]" in line]:
@@ -92,9 +113,19 @@ def refusal():
         if git("status", "--porcelain", "--untracked-files=no"):
             return "Tracked changes are uncommitted; commit or revert them before handing off."
 
+        if not gate_passed(root, checklist):
+            return (
+                "No lint pass recorded for HEAD's clean tree. Run the brief's gates at HEAD "
+                "(`scripts/dev/dev just gate --changed` or `just lint` both record it), or "
+                "mark `- [~] gates: <why they cannot run here>` in the brief."
+            )
+
         return None
 
-    return "`.target/worker/handoff` must start with `done <sha>` or `blocked: <reason>`."
+    return (
+        "`.target/worker/handoff` must start with `done <sha>`, `blocked: <reason>` "
+        "or `waiting: <question sent>`."
+    )
 
 
 def main():

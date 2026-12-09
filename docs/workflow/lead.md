@@ -6,12 +6,13 @@
 - Record every dispatch, owner request and worker state change with `scripts/dev/lead-event "<line>" [--section S]` (append, commit, push in one call); the Stop hook refuses to end a turn while non-`.agents/` commits postdate the handoff or it is unpushed. Sections: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions. Caps: 80 lines, 12000 B, 600 B per line; merge history lives in git log.
 
 ## Owner
+- The owner reads only you; write for a human, terse, no agent shorthand.
 - Define scope, behavior and acceptance; get approval for destructive actions and new designs. Group defects by root cause. Owner rulings go to handoff Decisions.
 - Plan requests: enter plan mode automatically and wait for owner confirmation before dispatching, committing or editing. Draft, then run a second pass unprompted (more depth, edge cases, failure modes); show the owner only the two-pass plan.
 - Owner test builds: merge requested branches into `main`, run lint, workspace flow tests, release build and touched journeys, push, then report the SHA and every failure.
 
 ## Dispatch
-- Do small cohesive tasks directly. Delegate independent work to cloud sessions, never subagents: `create_session` with the full base SHA as `source_revision` (pushed first; check `get_session` `last_init_error` a minute later), an `outcome_branch`, the worker model as its exact latest ID (confirm `configured_model`): latest Sonnet under an Anthropic lead, latest Sol under OpenAI Codex; only a task too hard for it goes to latest Opus or Astra, sparingly; effort medium, `permission_mode: auto` (never inherit; confirm in `get_session`), tag `stilra-perf`. Read-only research subagents (plan-mode Explore/Plan) run on the worker model (`model: sonnet`), never the lead model. The environment setup script only prepares Nix; briefs name the crates and gates so workers compile only those (docs-only: `just check-docs`, no cargo).
+- Do small cohesive tasks directly. Delegate independent work to cloud sessions, never subagents: `create_session` (its hook refuses unpushed SHAs, aliases, missing outcome branch, auto mode or tag; check `get_session` `last_init_error` a minute later) with the worker model's exact latest ID: latest Sonnet under an Anthropic lead, latest Sol under OpenAI Codex; only a task too hard for it goes to latest Opus or Astra, sparingly; effort medium. Read-only research subagents (plan-mode Explore/Plan) run on the worker model (`model: sonnet`), never the lead model. The environment setup script only prepares Nix; briefs name the crates and gates so workers compile only those (docs-only: `just check-docs`, no cargo).
 - Phases run concurrently when owned paths, shared files (behavior sections, config schema, journey case tables) and rules do not overlap; otherwise queue behind the running worker's merge.
 - One worker, one deliverable: a single mechanism or behavior with one acceptance set, small enough to finish and gate in one session (rough bound: one new mechanism, a few hundred changed lines). Split multi-item plans into one worker per item; items that share paths queue behind each other instead of joining one brief.
 - Brief = assignment YAML plus task facts only. Shared rules live in [worker](worker.md); never paste them.
@@ -39,12 +40,11 @@ Optional keys and brief rules: [briefs](briefs.md). No lead transcript copies. A
 
 ## Merge
 - Review the handoff commit body (the worker report), diff and evidence. Then `scripts/dev/merge BRANCH --tag TAG` with `run_in_background: true`: squash with the report, `gate --changed` under the gating PID, push and handoff line only after it passes (failure keeps a local merge commit: fix or return it). Hold failures, pending approvals.
-- Require [independent acceptance](verification.md#independent-acceptance): the lead re-runs the gates at the merged SHA; worker claims are not proof.
+- Acceptance and security review: [independent acceptance](verification.md#independent-acceptance).
 - Verify the deployed SHA before reporting shipped. Owner controls settings.
 
 ## Review
 - Inspect visual artifacts personally at native scale and edge cases; return defects and recheck replacements. Owner approves new designs.
-- Security-sensitive changes (auth, secrets, crypto, privileges, IPC trust, untrusted input) get an independent security/bug review worker before merge.
 - Triage profiler [improvement reports](../performance/profiling.md#improvement-report) into a profiler worker.
 
 ## Session cleanup

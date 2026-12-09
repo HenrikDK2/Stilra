@@ -2,6 +2,8 @@
 
 import argparse
 from importlib import import_module
+import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -128,7 +130,26 @@ def main():
         print(f"lint: {len(rules.failed)} rules failed: {', '.join(rules.failed)}", file=sys.stderr)
         return 1
 
+    record_pass(args.mode)
+
     return 0
+
+
+def record_pass(mode):
+    """Note that this clean tree passed, for the worker Stop hook (`worker-stop-guard.py`)."""
+    if mode == "preflight":
+        return
+
+    def git(*args):
+        return subprocess.run(["git", *args], capture_output=True, text=True).stdout.strip()
+
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        return
+
+    tree = git("rev-parse", "HEAD^{tree}")
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or ".target") / "gate-cache"
+    target.mkdir(parents=True, exist_ok=True)
+    (target / f"lint-pass-{tree[:32]}").write_text(json.dumps({"tree": tree, "mode": mode}))
 
 
 if __name__ == "__main__":

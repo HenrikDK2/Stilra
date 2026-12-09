@@ -41,8 +41,62 @@ def divergence():
     return f"{ahead} ahead of main, {behind} behind"
 
 
+def sync_main():
+    """Fast-forward local `main` to origin in a fresh clone, which has no `origin/main` ref.
+
+    Never moves `main` backwards or off unpushed commits, and leaves a checked-out `main` alone.
+    """
+    if git("branch", "--show-current") == "main":
+        return None
+
+    # A shallow cloud clone stays shallow: full history would cost a long download.
+    depth = ["--depth", "100"] if git("rev-parse", "--is-shallow-repository") == "true" else []
+    fetched = subprocess.run(["git", "fetch", "-q", *depth, "origin", "main"], capture_output=True)
+
+    if fetched.returncode:
+        return "main fetch failed (offline?); main may be stale"
+
+    local = git("rev-parse", "--verify", "-q", "main")
+    tip = git("rev-parse", "FETCH_HEAD")
+
+    if local == tip:
+        return None
+
+    behind = ["git", "merge-base", "--is-ancestor", "main", "FETCH_HEAD"]
+
+    if local and subprocess.run(behind, capture_output=True).returncode:
+        return "main has commits origin lacks; not moved"
+
+    git("branch", "-f", "main", "FETCH_HEAD")
+
+    if git("rev-parse", "main") == tip:
+        return f"main set to origin {tip[:9]}"
+
+    return "main not moved (checked out elsewhere?)"
+
+
+def install_commit_msg(root):
+    """Install the repository commit-msg hook (strips attribution lines) when missing or stale."""
+    source = Path(root) / "scripts/hooks/commit-msg"
+    target = Path(git("rev-parse", "--git-common-dir") or ".git").resolve() / "hooks/commit-msg"
+
+    if not source.is_file() or (target.is_file() and target.read_bytes() == source.read_bytes()):
+        return None
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source, target)
+    target.chmod(0o755)
+
+    return "commit-msg hook installed"
+
+
 def main():
     root = git("rev-parse", "--show-toplevel")
+
+    for note in (sync_main(), install_commit_msg(root)):
+        if note:
+            print(note)
+
     branch = git("branch", "--show-current") or "detached"
     dirty = [line for line in git("status", "--short").splitlines() if line]
     worktrees = git("worktree", "list", "--porcelain").count("worktree ")

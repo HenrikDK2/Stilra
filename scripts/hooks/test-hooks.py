@@ -7,6 +7,7 @@ Allowed cases are commands the guard once refused wrongly (a short `sleep; cat`,
 git listings, heredocs that only feed Python); refused cases keep the guard's intent.
 """
 
+import importlib.util
 import json
 import pathlib
 import subprocess
@@ -315,7 +316,7 @@ class WorkerGuard(unittest.TestCase):
         return json.loads(done.stdout)["reason"] if done.stdout.strip() else ""
 
     def test_unfinished_brief_blocks(self):
-        self.assertIn("brief is not finished", self.guard())
+        self.assertIn("Brief open:", self.guard())
 
     def test_refusal_lists_only_open_items(self):
         (self.repo / ".target/worker/brief").write_text("- [x] shipped\n- [ ] item\n")
@@ -335,7 +336,18 @@ class WorkerGuard(unittest.TestCase):
             job.kill()
             job.wait()
 
-        self.assertIn("brief is not finished", self.guard())
+        self.assertIn("Brief open:", self.guard())
+
+
+def load_tests(loader, tests, pattern):
+    """Also run the session-hook cases kept in test-workflow-hooks.py."""
+    path = HOOKS / "test-workflow-hooks.py"
+    spec = importlib.util.spec_from_file_location("test_workflow_hooks", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    tests.addTests(loader.loadTestsFromModule(module))
+
+    return tests
 
 
 if __name__ == "__main__":

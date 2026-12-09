@@ -15,10 +15,12 @@
 ## Build profile
 - Iteration recipes (`just session`, `desktop`, `bench*`, `bench-tearing/planes/files`, `dmabuf-gpu-profile`, `share-real`, `scripts/bench/*` builds, the `WM_BENCH_EXE` helpers they build) use cargo profile `bench-fast` (inherits release; no LTO, 16 codegen units, incremental, line-table debug), set once by `STILRA_BENCH_PROFILE` (default `bench-fast`; exported by `.justfile`, read by `scripts/bench/bench_paths.py`, `scripts/dev/session` and passed through the sandbox). Artifacts land in `.target/<profile>/`.
 - Use `bench-fast` to iterate and for A/B within one profile. Use `STILRA_BENCH_PROFILE=release` (`just build`, Nix and shipping are always release) for numbers you report, gates (`bench-gate`, `bench-round`), anything under about 5% and anything not measured in CPU-bound frame work (LTO-sensitive startup, RAM). Flow journeys keep the `flow` profile; lint, `cargo flow-test` and flow builds share artifacts per feature set (workspace vs `-p` builds are separate variants compiled once; clippy is separate check metadata).
+- Before/after numbers: at the base, before edits, build release baselines into `.target/base` (`STILRA_BENCH_PROFILE=release just bench-ram-snapshot .target/base`); skip unless the brief asks for numbers.
 
 ## Gate selection
 Use assignment gates first; [route](task-routing.md) additional applicable checks. Gate selection does not authorize actions or replace assigned gates.
 
 ## Independent acceptance
-- Implementer runs local gates, never certifies acceptance. Lead arranges fresh reviewer and trusted isolated runner at candidate SHA, including lead-authored work. Require passing evidence and review of acceptance, omissions, test integrity, reuse and invariants. Never weaken/rewrite tests/gates to pass; approved baseline changes require rerun.
-- Lead acceptance: fetch the worker branch at the reported SHA, read the handoff commit body, rerun `just gate --changed --no-cache` on the merged tree, review the diff. Missing evidence, review or approval blocks integration; agent-authored claims are not proof.
+- Every merge, lead-authored work included: the lead re-runs the gates on the staged squash (`scripts/dev/merge`) and reads the diff against the handoff report (acceptance, omissions, test integrity, reuse, invariants). The author's own gate results never count as acceptance.
+- Security-relevant diff (privilege, auth, sandbox, lock, session, crypto, untrusted input, new IPC or protocol surface, secrets, hooks/settings that gate agents): additionally a fresh read-only reviewer session (not the author, worker model) before merge. The lead may review it alone only when the diff is at most ~100 changed lines. Other diffs need no separate reviewer.
+- Never weaken or rewrite tests/gates to pass; approved baseline changes require a rerun. Missing evidence, review or approval blocks integration.

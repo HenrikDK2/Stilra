@@ -14,6 +14,7 @@ import subprocess
 import sys
 
 FULL = re.compile(r"[0-9a-f]{40}")
+ALIASES = {"", "sonnet", "opus", "haiku", "fable", "inherit", "default"}
 
 
 def git(*args):
@@ -48,26 +49,49 @@ def refusal(revision):
     return None
 
 
+def dispatch_problems(tool_input):
+    """Return the worker-dispatch fields (lead.md Dispatch) a repository session lacks."""
+    model = str(tool_input.get("model") or "")
+    problems = []
+
+    if not tool_input.get("outcome_branch"):
+        problems.append("set outcome_branch (worker/<name>)")
+
+    # Aliases resolve at creation time and hide which version runs; exact IDs do not.
+    if model.split("[")[0] in ALIASES:
+        problems.append(
+            f"model {model or '(inherited)'} is not an exact ID such as claude-sonnet-…"
+        )
+
+    if tool_input.get("permission_mode") != "auto":
+        problems.append('set permission_mode "auto" (never inherit)')
+
+    if "stilra-perf" not in (tool_input.get("tags") or []):
+        problems.append('add tag "stilra-perf"')
+
+    return problems
+
+
+def deny(reason):
+    output = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
+    }
+    print(json.dumps({"hookSpecificOutput": output}))
+
+
 def main():
-    event = json.load(sys.stdin)
-    revision = (event.get("tool_input") or {}).get("source_revision")
+    tool_input = json.load(sys.stdin).get("tool_input") or {}
+    revision = tool_input.get("source_revision")
 
     if not revision:
         return
 
     if reason := refusal(revision.strip()):
-        print(
-            json.dumps(
-                {
-                    "hookSpecificOutput": {
-                        "hookEventName": "PreToolUse",
-                        "permissionDecision": "deny",
-                        "permissionDecisionReason": reason
-                        + ". Use `git rev-parse origin/<branch>` output verbatim.",
-                    }
-                }
-            )
-        )
+        deny(reason + ". Use `git rev-parse origin/<branch>` output verbatim.")
+    elif problems := dispatch_problems(tool_input):
+        deny("Worker dispatch: " + "; ".join(problems) + ".")
 
 
 if __name__ == "__main__":
