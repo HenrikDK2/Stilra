@@ -26,7 +26,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner).
 - Plan requests: plan mode, two passes, wait for owner confirmation (lead.md#owner).
-- Owner reads only the lead; workers/subagents write token-minimal for agents.
+- Owner reads only the lead; workers/subagents write token-minimal for agents. OWNER 05:2x: workers work silently (worker.md: waiting turns end with `waiting`, findings only in handoff body); broadcast to all 9.
 - Subagents never run on the lead model: `model: sonnet`.
 - B-HDR (OWNER 05:0x, supersedes): SDR content in HDR looks exactly as in SDR mode; only HDR-tagged content differs. All SDR (untagged + sRGB-tagged) uses gamma 2.2 + panel-native primaries; srgb gamut opt-in only. White auto + per-panel match. Video thumbnails use ffmpegthumbnailer only if installed.
 - Tests: journey flows for behavior; unit tests only for what interactions cannot reach; visuals via shots (verification.md).
