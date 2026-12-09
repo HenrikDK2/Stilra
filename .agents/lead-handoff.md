@@ -65,7 +65,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## WM perf plan (owner approved 2026-12-09, `.agents/plan-wm-perf-2026-12-09.md`)
-- WP1 pacing dispatched: session_018eWcZ644KwVBiZ8s3Rs8Nr → claude/perf-wp1-pacing (base cb0d64b; always full SHA). Owner: final report section on profiler improvements that would ease the task (report only); WP1 reported 8d0defd (cloud nix 403 → worker ran no gates; lead running lint, test-crates wm, journeys windows/panel-dock/hdr-switch in scratchpad/wp1 shared clone — nix can't read git worktrees). PF1 session_018eWcZAGUK8W6HNXCjyf9fZ → claude/perf-pf1-profiler (base 8d0defd; merges after WP1; avoids WP4 files). WP4 profiler after P1 merges. WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
+- WP1 merged a99a563 (worker had cloud nix 403; lead ran gates in a shared clone, nix can't read worktrees: lint/test-crates wm/hdr-switch/panel-dock ok, windows = W1). Real KMS timing unverified. Archive WP1. PF1 session_018eWcZAGUK8W6HNXCjyf9fZ → claude/perf-pf1-profiler (base 8d0defd; merges after WP1; avoids WP4 files). WP4 profiler after P1 merges. WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
 
 ## Queued
 - Audit leftovers (owner pre-approved): WM-16 after S1b: oversized client buffer (>8192 edge) forces software rendering for the session → skip-upload for that surface (upload.rs configure_texture + output_stage.rs:177, host_pixels.rs:244 tolerate missing texture); NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.
@@ -77,5 +77,4 @@ Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## Next actions
 1. Watchdog every 10 min; review/squash-merge workers into main as they finish. A1 audit done (a615fcc): dispatch fix workers next.
-2. K1 merged; owner test build can include it.
 3. After merges: owner test build, HDR A/B, reprofile, before/after table (covers A2 gaps).
