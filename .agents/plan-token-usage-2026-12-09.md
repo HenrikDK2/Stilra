@@ -237,3 +237,6 @@ merge replace: with ~12 events/day x ~3 calls the E1 estimate of $19-25 stands. 
 1. Approve W1 (settings env 200K for workers), L1 (lead local window + compact instructions + lead.md 150K -> 200K), T1 deny list, X1 helper.
 2. Bash-family query result (sent 21:50) decides subagent item and E1 estimate.
 3. Run the A/B pairs (needs create_session by lead) or authorise TK to run them (~$25).
+
+## T1 measured (2026-12-09)
+First-call ctx, same base, trivial prompt (get_session context_usage): control 45051; deny Artifact+SearchMcpRegistry+SuggestConnectors+ListConnectors 32044 (-13.0K, -29%); plus trigger/repo remote tools 32046 (no extra). Landed: 4 denies in .claude/settings.json; a deny removed the tools from a live session's list. No flow uses them (grep). Window probes: N=200000 -> threshold 144000; 270000 -> 200000; 300000 -> 224000 (0.8*(N-20000)).

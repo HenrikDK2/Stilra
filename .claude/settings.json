@@ -18,6 +18,10 @@
     ],
     "deny": [
       "Workflow",
+      "Artifact",
+      "SearchMcpRegistry",
+      "SuggestConnectors",
+      "ListConnectors",
       "ScheduleWakeup",
       "ReportFindings",
       "NotebookEdit",
