@@ -55,6 +55,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - MG1 MERGED ea056ab (MG1: known-red list for the merge gate); gate ok
 - NT MERGED aaca101 (notifications: hide default/generic actions, simplify toast design); gate ok
 - FS MERGED dcc2f79 (journey: drain Files stderr on a thread so frame traces never freeze F); gate ok
+- HT MERGED f01d046 (journey: hdr-banner compares against the default sRGB SDR look); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
