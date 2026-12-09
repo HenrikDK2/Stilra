@@ -25,6 +25,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - B-HDR: SDR content in HDR must match SDR mode 1:1 (owner: "not broken like Windows"); reference-white auto (config > EDID FALL 203-400 > 300); fix MaxCLL/MaxFALL; browsers keep protocol sRGB tag. Gamma 2.2 is already the default. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
 
 - Tests: journey flows for behavior; unit tests only for what interactions cannot reach, edge cases only; synthetic tests removed repo-wide (X1); visuals via shots (owner 2026-12-09; verification.md).
+- Profiler-based perf work ends with a post-handoff profiler improvement report; lead triages into a profiler worker (owner 2026-12-09; profiling.md#improvement-report).
 
 ## Owner requests (2026-12-08)
 - Approved plan `.agents/plan-2026-12-08.md` (99ab73a): HDR SDR 1:1, Files MIME icons + footer, elevated delete via polkit, video thumbnails, wm crash, profile perf (uploads, damage, pacing, idle, ring).
@@ -62,10 +63,9 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - O3 session_018eWcZ8N3NL1HQZLPkRApEC → claude/fix-o3-indicator-mouse-focus (owner 01:08: context mode shows indicator on mouse/touch focus change to another window; not same window, not single window)
 - F4 session_018eWcZ8z2pKRRkHXT71f4V8 → claude/feat-f4-compress-dialog (owner 01:09: compress dialog redesign + progress + more; phase 1 design shots → owner approval, then phase 2 progress/cancel/result)
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
-Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
 ## WM perf plan (owner approved 2026-12-09, `.agents/plan-wm-perf-2026-12-09.md`)
-- WP1 merged a99a563 (worker had cloud nix 403; lead ran gates in a shared clone, nix can't read worktrees: lint/test-crates wm/hdr-switch/panel-dock ok, windows = W1). Real KMS timing unverified. Archive WP1. PF1 session_018eWcZAGUK8W6HNXCjyf9fZ → claude/perf-pf1-profiler 26798ca (cloud has no cargo/nix; lead gates in scratchpad/wp1: tests ok; bench-frame-profile --pacing fails sw pointer-motion stat + vk hang; sent back). WP4 profiler after P1 merges. WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
+- WP1 merged a99a563 (worker had cloud nix 403; lead ran gates in a shared clone, nix can't read worktrees: lint/test-crates wm/hdr-switch/panel-dock ok, windows = W1). Real KMS timing unverified. Archive WP1. PF1 merged 19fc9cb (bench-frame-profile --pacing 3 sw+vk, test-crates wm, panel-dock, hdr-switch ok). Cloud workers lacked nix: briefs must say run `scripts/dev/cloud-nix-prep` on 403. WP4 profiler after P1 merges. WP2 uploads (+WM-16) and WP3 commit coalescing after S1b. Merge order WP4, WP1, WP2, WP3; then owner reprofile + before/after table.
 
 ## Queued
 - Audit leftovers (owner pre-approved): WM-16 after S1b: oversized client buffer (>8192 edge) forces software rendering for the session → skip-upload for that surface (upload.rs configure_texture + output_stage.rs:177, host_pixels.rs:244 tolerate missing texture); NTF-01, FNT-01 UI-01..03 after N1; SYS-02..05 SYS-07 after S1b; LGN-01 after S4; R1 follow-ups need owner trace; DBS-02/WM-05 check K1 covered; lows → one low-sweep worker after S wave.

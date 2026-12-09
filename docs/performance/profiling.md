@@ -19,3 +19,14 @@
 - Keep owner/cache bytes, PSS and DRM totals separate to avoid double counting. Vulkan memory-budget values are estimates. Profiler ring capacity, occupied bytes and residency differ; compare matched PSS.
 - Allocation lifetime evidence joins stack allocations/frees by process generation. Optional `heaptrack.<component>.<pid>.zst` snapshots are analyzed with `heaptrack_print` when available.
 
+
+## Improvement report
+After handoff of profiler-based perf work, send lead `profiler:` (report only). Rank gaps you hit; per item: problem hit, design, value, effort S/M/L, file:line, journey/bench proof. Push for best-in-class:
+- Coverage: kernel/GPU (DRM flip arm, fence timeline, sched wake/preempt, faults), per-pass GPU time, per-surface upload bytes.
+- Causality: flow IDs commit→upload→compose→fence→flip→feedback, per client/surface.
+- Auto diagnosis: critical path per slow frame, slip classifier, "why frame N late", anomaly flags.
+- A/B diff with noise; clock domains and uncertainty; ring loss.
+- Repro: owner capture → headless replay; fake-clock latency/jitter knobs; injected ground truth.
+- Overhead/observer effect; smarter triggers; query CLI, Perfetto flows; documented versioned schema.
+
+End: top 3, hardware-only items.

@@ -39,6 +39,7 @@ Add `plan`, `unknowns` or `constraints` only for necessary decisions. No lead tr
 
 ## Review
 - Inspect visual artifacts personally at native scale and edge cases; return defects and recheck replacements. Owner approves new designs.
+- Triage profiler [improvement reports](../performance/profiling.md#improvement-report) into a profiler worker (owner rule).
 
 ## Session cleanup
 - Archive merged or superseded sessions. Before archiving, record open work and any evidenced recurring failure in the handoff; turn recurring failures into one canonical rule or check.
