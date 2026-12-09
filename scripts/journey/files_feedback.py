@@ -7,6 +7,7 @@ import time
 from functools import wraps
 from pathlib import Path
 
+from frame_settle import settled
 from pointer_feedback import allow_cursor_capture, cursor_image, cursor_pixels, cursor_theme
 from shell_cases import changed
 from visuals import config_edit, deadline
@@ -73,7 +74,7 @@ def hover_and_cancel(desktop, point, away, bounds=None, *, idle=None, leave=Fals
     x, y = point
     bounds = bounds or (x - 6, y - 6, 12, 12)
     ax, ay = away
-    baseline = (idle or desktop.until_frame(lambda _: True)).crop(*bounds)
+    baseline = settled(desktop, bounds) if idle is None else idle.crop(*bounds)
     last = baseline
 
     def watch(predicate, *commands):
@@ -116,7 +117,7 @@ def hover_and_cancel(desktop, point, away, bounds=None, *, idle=None, leave=Fals
 def hover_action(desktop, point):
     x, y = point
     bounds = (x - 6, y - 6, 12, 12)
-    idle = desktop.until_frame(lambda _: True).crop(*bounds)
+    idle = settled(desktop, bounds)
 
     with deadline(f"Files hover at {point}"):
         desktop.until_frame(

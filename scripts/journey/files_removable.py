@@ -129,6 +129,8 @@ def capture_removable(desktop, row, images, listed, trace):
             with deadline("Mounted drive did not show its unmount button"):
                 desktop.until_frame(lambda shot: shot.crop(*slot).max_difference(bare) > 3)
 
+            # Leave the drive row first: its hover tint matches the eject pill at the eject centre.
+            desktop.pointer("move 1110 410")
             hover_action(desktop, (eject_x, controls_y))
             hover_action(desktop, unmount)
             click(desktop, *unmount)
