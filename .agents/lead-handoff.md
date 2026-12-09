@@ -54,7 +54,7 @@ Wave 1 dispatched 08:46Z at base 2d4b703 (Opus 5.5, medium, auto):
 Sonnet, base 3f14022 (owner 09:4x bugs):
 - XR `session_018eWcZ77fQ6oVZLccrE1Pis` branch `worker/xr-xwayland-root-cursor` (X11 windows show "X": XWM sets no root cursor since 00bd640).
 - GS `session_018eWcZ7S1DC7y3fWXXegW4y` branch `worker/gs-mouse-button-shortcuts` (Discord mouse-button keybinds: portal triggers parse keys only).
-- FA `session_018eWcZ8chRB6nLnnjrrnnBF` branch `worker/fa-appimage-icons`, FG `session_018eWcZArVwPZUCnuULRKyvi` branch `worker/fg-grid-full-names` (owner 09:5x, base de68e38: Bloodborne AppImage still gear icon; grid shows full name when focused, rename = wrapped in-place text; lead reviews FG shots, owner approves design).
+- FA `session_018eWcZ8chRB6nLnnjrrnnBF` branch `worker/fa-appimage-icons`, FG `session_018eWcZArVwPZUCnuULRKyvi` branch `worker/fg-grid-full-names` (owner 09:5x, base de68e38: Bloodborne AppImage still gear icon; grid shows full name when focused, rename = wrapped in-place text; lead reviews FG shots, owner approves design). FV `session_018eWcZ8tb9u5PGzrR88bJYq` branch `worker/fv-video-thumbnail-frame` (base 24a579f: film-strip frame on video thumbnails; owns grid/thumbnails).
 Lead direct (owner 09:4x, crash zip 093739): HDR-match crash = modeset CPU frame without materialize (3f14022); HDR double pointer = scanout planning attached the cursor plane in software-cursor frames, tray name-only tooltips removed (2351b78, pushed before its gate finished: check .target/lead/gate.log).
 
 ## Merged before 10:00
