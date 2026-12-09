@@ -26,6 +26,7 @@ mod profile_jobs;
 mod profile_probe;
 mod propagation;
 mod scene;
+mod shm_import;
 mod staging;
 use crate::{render::Damage, state::State, trace::Event};
 pub(crate) use staging::STAGING_IDLE;
@@ -53,6 +54,8 @@ pub struct Renderer {
     /// Scratch list of merged damage rects, reused across frames.
     merged: Vec<Rect>,
     imports: dmabuf::Imports,
+    /// How shm commits reach textures, decided once for this device.
+    shm_import: shm_import::ShmImport,
     native: hdr::NativeImages,
     cursor: cursor::Sprite,
     banner: banner::Texture,
@@ -75,6 +78,8 @@ impl Renderer {
     }
 
     fn new(canvas: Canvas) -> Self {
+        let shm_import = shm_import::ShmImport::probe(&canvas);
+
         Self {
             canvas,
             damage: HashMap::new(),
@@ -88,6 +93,7 @@ impl Renderer {
             overview: overview::Chrome::default(),
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
+            shm_import,
             native: hdr::NativeImages::default(),
             cursor: cursor::Sprite::default(),
             banner: banner::Texture::default(),
@@ -102,6 +108,11 @@ impl Renderer {
             profile_probe: None,
             trace_stages: std::env::var_os("WM_BENCH_COMPOSE_STAGES").is_some(),
         }
+    }
+
+    /// `udmabuf-buffer`, or `copy (<reason>)` when shm commits copy on the CPU.
+    pub(crate) fn shm_import_report(&self) -> String {
+        self.shm_import.report()
     }
 
     pub fn forget(&mut self, id: u32) {

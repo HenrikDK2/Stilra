@@ -62,6 +62,8 @@ pub struct Canvas {
     pub(super) retired_pixels: Vec<HostPixels>,
     /// An import failed; uploads use staging.
     pub(super) host_pixels_failed: bool,
+    /// Client shm sources this frame copied from, kept until its command completes.
+    pub(super) retired_sources: Vec<super::shm_source::ShmSource>,
     /// Client dma-bufs the frame samples in place, kept until it completes.
     pub(super) dmabufs: DmabufFrame,
     pub(super) uploads: UploadRing,
@@ -104,6 +106,7 @@ impl Canvas {
             pixels: HashMap::new(),
             retired_pixels: Vec::new(),
             host_pixels_failed: false,
+            retired_sources: Vec::new(),
             dmabufs: DmabufFrame::default(),
             created: Vec::new(),
             ycbcr: Default::default(),
@@ -153,6 +156,7 @@ impl Canvas {
         self.slot.confirm_completion()?;
         self.retired.clear();
         self.retired_pixels.clear();
+        self.retired_sources.clear();
         self.commits.complete();
         self.effects.reap_completed();
 
@@ -176,6 +180,7 @@ impl Canvas {
 
         self.retired.clear();
         self.retired_pixels.clear();
+        self.retired_sources.clear();
         self.dmabufs.rewind();
         self.uploads.rewind();
         self.commits.stats.end_frame();

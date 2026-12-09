@@ -249,3 +249,7 @@ dispatch!(HostPixelFns {
         Handle, u32, Handle, *mut MemoryHostPointerPropertiesEXT
     ) -> i32,
 });
+
+dispatch!(FdImportFns {
+    fd_props: "vkGetMemoryFdPropertiesKHR"(Handle, u32, i32, *mut MemoryFdPropertiesKHR) -> i32,
+});

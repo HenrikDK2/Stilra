@@ -40,6 +40,7 @@ pub mod secret;
 #[path = "../shaders/mod.rs"]
 pub mod shaders;
 pub mod shared_mapping;
+pub mod shm_dmabuf;
 mod syscall;
 pub mod time;
 #[cfg(feature = "virtual-time")]

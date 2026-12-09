@@ -19,6 +19,13 @@ pub(super) fn metadata(
         recording.dropped(),
         recording.overwritten()
     )?;
+    let shm_import = state.gpu.as_ref().map_or_else(
+        || "copy (software renderer)".into(),
+        crate::gpu::Renderer::shm_import_report,
+    );
+    out.write_all(br#""shm_import":"#)?;
+    profile::json_string(out, &shm_import)?;
+    out.write_all(b",")?;
     out.write_all(br#""outputs":["#)?;
 
     for (index, output) in state.outputs.iter().enumerate() {

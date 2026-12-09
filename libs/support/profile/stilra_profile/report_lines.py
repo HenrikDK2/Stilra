@@ -83,7 +83,9 @@ def process_line(row):
 def session_lines(session):
     lines = ["", "## Session"]
 
-    for key in ("renderer", "gpu", "config", "version", "git_rev", "wayland_display", "os_release"):
+    keys = ("renderer", "gpu", "shm_import", "config", "version", "git_rev")
+
+    for key in (*keys, "wayland_display", "os_release"):
         lines.append(f"- {key} · {session.get(key) or '—'}")
 
     if "overwritten_events" in session:
