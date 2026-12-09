@@ -42,6 +42,25 @@ def host_state_paths(home):
     return sorted({path.resolve() for path in paths})
 
 
+def prefetch_registry(repo):
+    """Fill the host cargo registry before the offline sandbox starts.
+
+    The sandbox binds the host registry read-only and cannot reach the network,
+    so a fresh container (cloud) with an empty registry fails on the first
+    crate. An offline probe is a no-op when everything is cached; otherwise
+    fetch online here, outside the sandbox.
+    """
+    if not shutil.which("cargo"):
+        return
+
+    probe = subprocess.run(
+        ["cargo", "fetch", "--locked", "--offline", "--quiet"], cwd=repo, capture_output=True
+    )
+
+    if probe.returncode != 0:
+        subprocess.run(["cargo", "fetch", "--locked", "--quiet"], cwd=repo, check=True)
+
+
 def run():
     bench = sys.argv[1:2] == ["--bench"]
 
@@ -178,6 +197,7 @@ def run():
         args.extend(("--ro-bind", source, shell))
 
     cargo = Path(os.environ.get("CARGO_HOME", home / ".cargo"))
+    prefetch_registry(repo)
 
     for component in ("src", "cache", "index"):
         cache = cargo / "registry" / component
