@@ -21,7 +21,7 @@ if __name__ != "__main__":
     from panel_sections import check_button_feedback
     from session_io import recorded_frames
     from shell_cases import changed
-    from visuals import config_edit, deadline, first_map
+    from visuals import TIMEOUT_SCALE, config_edit, deadline, first_map
 
 
 FOOT = (22, 119)
@@ -41,6 +41,15 @@ def hovered(desktop, point, region):
     )
 
     return frame.crop(*region)
+
+
+def no_idle_tooltip(desktop):
+    """An app that is not running has nothing to say: hovering it opens no tooltip."""
+    desktop.step("hover an app that is not running past the tooltip delay and see no tooltip")
+    beside = (80, NO_WINDOW[1] - 30, 220, 60)
+    before = appearance(desktop, beside)
+    time.sleep(1.5 * TIMEOUT_SCALE)
+    assert appearance(desktop, beside).max_difference(before) <= 4, "idle dock app showed a tooltip"
 
 
 def pulse(desktop, point, region, baseline):
@@ -164,6 +173,7 @@ def dock_launch(desktop):
 
             with deadline("no-window launch did not pulse and fade"):
                 idle = hovered(desktop, NO_WINDOW, NO_WINDOW_FILL)
+                no_idle_tooltip(desktop)
                 pulse(desktop, NO_WINDOW, NO_WINDOW_FILL, idle)
                 desktop.golden(NO_WINDOW_FILL, idle, tolerance=5)
 

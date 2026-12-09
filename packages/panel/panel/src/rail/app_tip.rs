@@ -26,9 +26,7 @@ pub struct Tip {
 
 impl Tip {
     pub fn widget(&self) -> Tooltip<'_> {
-        Tooltip::new(&self.name)
-            .detail(&self.description)
-            .style(crate::text::Style::Workspace)
+        Tooltip::new(&self.name).detail(&self.description)
     }
 }
 
@@ -104,7 +102,7 @@ impl Screen {
             self.detail = None;
         }
 
-        self.tip = None;
+        // The tip text stays for the closing fade; the next tooltip replaces it.
         self.previews = None;
     }
 
@@ -143,13 +141,14 @@ impl Screen {
             }
         }
 
+        // An idle dock app has nothing to say; only a running app shows its title.
+        if !running {
+            return;
+        }
+
         self.tip = Some(Tip {
             name: app.name.clone(),
-            description: if running {
-                String::new()
-            } else {
-                "Not running".into()
-            },
+            description: String::new(),
         });
         self.detail = Some(Detail::AppTip(index));
     }
@@ -233,7 +232,7 @@ impl State {
 
 fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
     let (name, description) = match kind {
-        Kind::Clock if content.config.tray => {
+        Kind::Clock if content.config.tray && crate::tray::has_entries(content) => {
             return Some((
                 "Calendar · Right-click for tray".into(),
                 content.clock.full_date.clone(),

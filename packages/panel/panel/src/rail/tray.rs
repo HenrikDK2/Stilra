@@ -22,6 +22,7 @@ pub(crate) use pointer::Press;
 pub(crate) mod preferences;
 #[path = "tray_settings.rs"]
 mod settings;
+pub(crate) use settings::has_entries;
 
 #[derive(Clone, Copy)]
 pub enum MenuAction {

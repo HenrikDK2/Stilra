@@ -36,7 +36,7 @@ pub enum Detail {
 
 impl Detail {
     fn reveals(self) -> bool {
-        matches!(self, Self::Calendar | Self::Live)
+        matches!(self, Self::Calendar | Self::Live | Self::AppTip(_))
     }
 }
 
@@ -245,8 +245,7 @@ impl Popup {
                 {
                     painter.app_menu(body, menu, content, sample);
                 } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
-                    let mut brush = painter.brush(&mut content.text, &content.config.theme);
-                    tip.widget().paint(&mut brush, body);
+                    painter.app_tip(content, tip, visible);
                 } else if let (Detail::Previews(_), Some(previews)) = (self.detail, data.previews) {
                     let mut brush = painter.brush(&mut content.text, &content.config.theme);
                     previews.paint(&mut brush, &mut content.icons, sample);
@@ -261,7 +260,8 @@ impl Popup {
         self.surface.damage(0, 0, width, height);
         // The last Calendar frame requests one callback so teardown and clock tint
         // advance even when the compositor still owns the final buffer.
-        let schedule = moving || self.closing && self.detail == Detail::Calendar;
+        let schedule =
+            moving || self.closing && matches!(self.detail, Detail::Calendar | Detail::AppTip(_));
         slot.present_with(SurfaceDamage::None, schedule, |surface| {
             match self.detail {
                 Detail::Live => {

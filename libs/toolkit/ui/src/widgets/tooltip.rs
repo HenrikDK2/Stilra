@@ -59,6 +59,30 @@ impl<'a> Tooltip<'a> {
         }
     }
 
+    /// Paint only the text of a tooltip whose caller draws the dashboard popover surface:
+    /// 12 px insets, tile-title type over a caption-type detail, centred in `rect`.
+    pub fn dashboard_text(self, brush: &mut Brush, rect: Rect) {
+        let theme = brush.theme;
+        let two = !self.detail.is_empty();
+        let top = rect.y + (rect.height - if two { 34 } else { 18 }) / 2;
+
+        brush.label_left(
+            self.title,
+            Style::new(13, 600),
+            Rect::new(rect.x + 12, top, rect.width - 24, 18),
+            theme.text1,
+        );
+
+        if two {
+            brush.label_left(
+                self.detail,
+                Style::new(11, 500),
+                Rect::new(rect.x + 12, top + 18, rect.width - 24, 16),
+                theme.text2,
+            );
+        }
+    }
+
     /// Fit a one-line shortcut hint above its anchor, with equal label insets.
     pub fn above(self, brush: &mut Brush, anchor: Rect, bounds: Rect) {
         let width = (brush.text.measure(self.title, self.style) + 28).min(bounds.width);

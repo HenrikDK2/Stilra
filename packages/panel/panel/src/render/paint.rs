@@ -42,6 +42,50 @@ pub const RAIL_WIDTH: i32 = 72;
 
 pub use stilra_ui::Shapes;
 
+fn rail_tile(
+    rect: Rect,
+    fill: Rgba,
+    (radius, flat): (i32, bool),
+    scale: stilra_ui::Scale,
+) -> Button<'static> {
+    let tile = Button::tile(symmetric_tile(rect, scale), fill);
+
+    if flat {
+        tile.radius(8).focus_gap(0)
+    } else {
+        tile.radius(radius)
+    }
+}
+
+/// Nudges a tile centred in the rail by at most one logical pixel so its physical side
+/// gaps match between the screen edge and the inner border line.
+///
+/// The rail is [`RAIL_WIDTH`] wide but its last column is the border line, so an item
+/// centred in 72 sits one pixel off-centre in the visible 71; at 1.15 rounding adds
+/// more. Items that are not centred are returned unchanged.
+pub(crate) fn symmetric_tile(rect: Rect, scale: stilra_ui::Scale) -> Rect {
+    if (rect.x - (RAIL_WIDTH - rect.right())).abs() > 1 {
+        return rect;
+    }
+
+    let line = scale.physical_span(RAIL_WIDTH - 1, 1).0;
+    let mut best = (i32::MAX, i32::MAX, rect);
+
+    for dx in -1..=1 {
+        for dw in -1..=1 {
+            let candidate = Rect::new(rect.x + dx, rect.y, rect.width + dw, rect.height);
+            let (x, width) = scale.physical_span(candidate.x, candidate.width);
+            let key = ((x - (line - (x + width))).abs(), dx.abs() + dw.abs());
+
+            if key < (best.0, best.1) {
+                best = (key.0, key.1, candidate);
+            }
+        }
+    }
+
+    best.2
+}
+
 pub(crate) fn dock_tile_rect(
     preview: &crate::dock_drop::Preview,
     index: usize,
@@ -202,11 +246,7 @@ impl<'a> Painter<'a> {
                 Kind::Status(_) | Kind::Layout(_) | Kind::Tray(_) | Kind::Clock
             );
 
-            let tile = if indicator {
-                Button::flat_tile(rect).fill(colors.fill)
-            } else {
-                Button::tile(rect, colors.fill).radius(radius)
-            };
+            let tile = rail_tile(rect, colors.fill, (radius, indicator), self.scale);
             let tile = tile.pointer_tint(rail.pointer.amount(i, rail.pointer_sample));
             let state = State {
                 focus: rail.focus.current() == Some(i),

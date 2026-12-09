@@ -15,6 +15,10 @@ impl State {
         keyboard: bool,
         content: &Content,
     ) {
+        if !has_entries(content) {
+            return;
+        }
+
         let Some(screen) = self
             .screens
             .get_mut(output)
@@ -56,6 +60,13 @@ impl Screen {
             popup.dirty = true;
         }
     }
+}
+
+/// Whether the tray menu has anything to list: a shown item or a hidden preference.
+pub(crate) fn has_entries(content: &Content) -> bool {
+    !content.config.tray_hidden.is_empty()
+        || preferences::visible_items(content.services.tray.as_ref(), &content.config)
+            .any(|item| preferences::preference_id(item).is_some())
 }
 
 fn rows(content: &Content, page: usize) -> Vec<MenuRow> {

@@ -153,7 +153,14 @@ impl Screen {
                 .app_menu
                 .as_mut()
                 .map_or((0, 0), |menu| menu.size(text, self.scale)),
-            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| tip.widget().size()),
+            Some(Detail::AppTip(_)) => self.tip.as_ref().map_or((0, 0), |tip| {
+                let (width, height) = tip.widget().size();
+
+                (
+                    width + POPOVER_GAP + POPOVER_SHADOW,
+                    height + 2 * POPOVER_SHADOW,
+                )
+            }),
             Some(Detail::Previews(_)) => self
                 .previews
                 .as_ref()

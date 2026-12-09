@@ -3,6 +3,21 @@ use crate::Content;
 use stilra_ui::widgets::WorkspacePreview;
 
 impl Painter<'_> {
+    /// Rail tooltip on the dashboard popover surface, inside the revealed `visible` rectangle.
+    pub fn app_tip(&mut self, content: &mut Content, tip: &crate::app_tip::Tip, visible: Rect) {
+        let theme = &content.config.theme;
+
+        self.brush(&mut content.text, theme).shadowed_panel_glass(
+            visible,
+            crate::drawer::POPOVER_RADIUS,
+            crate::drawer::POPOVER_SHADOW,
+            theme.glass,
+        );
+        self.clip_to(visible.inset(crate::drawer::POPOVER_RADIUS / 3));
+        tip.widget()
+            .dashboard_text(&mut self.brush(&mut content.text, theme), visible);
+    }
+
     pub fn detail(
         &mut self,
         rect: Rect,

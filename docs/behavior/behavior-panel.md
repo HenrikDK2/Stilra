@@ -23,8 +23,11 @@ panel {
 
 ## Tray and status layout
 - Show active/attention StatusNotifier items, not passive or hidden IDs. Preserve symbolic/full-color artwork, priority order and offline preferences. Support activation, secondary activation, scroll and menus; existing watcher wins. No XEmbed.
-- Drag to reorder; clock context menu manages hidden/overflow IDs even when all hidden. Save preferences. Single column until more than five items/indicators, then two; keep clock and dashboard anchored.
+- Drag to reorder; clock context menu manages hidden/overflow IDs even when all hidden. With no tray items and no hidden IDs, right-click on the clock does nothing (no empty popup) and its tooltip omits "Right-click for tray". Save preferences. Single column until more than five items/indicators, then two; keep clock and dashboard anchored.
 - While the default microphone is muted, a persistent crossed-microphone status indicator (danger color, tooltip "Microphone muted · Click to unmute") sits beside the layout label; clicking it unmutes, and it disappears when unmuted. It counts toward the two-column rule.
+
+## Tooltips
+- Rail tooltips use the dashboard popover surface (glass, 12 px radius, border, shadow, 12 px insets, tile-title/caption type), and ease in and out. Only informative ones show: running app title, VPN name, date, readings; a dock app that is not running, or any item with nothing to say, shows none.
 
 ## Configuration and dock
 - Reload shared panel/theme settings in place; invalid values warn. Launch desktop entries independently with activation tokens. Pins and order persist across restarts.
