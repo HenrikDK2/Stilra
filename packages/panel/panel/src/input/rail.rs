@@ -197,6 +197,16 @@ pub(super) fn activate_rail(screen: &mut crate::Screen, index: Option<usize>) {
             screen.detail = (screen.detail != Some(detail)).then_some(detail);
             return;
         }
+        Kind::Status(indicator) if indicator.icon == stilra_raster::IconKind::MicrophoneOff => {
+            if let Some(index) = screen.rail.as_ref().and_then(|rail| rail.mic_source) {
+                screen.commands.push(crate::drawer::Command::CardMute(
+                    crate::details::LevelTarget::Input(index),
+                    false,
+                ));
+            }
+
+            return;
+        }
         Kind::Status(indicator) if indicator.icon != stilra_raster::IconKind::ChevronRight => {
             if let Some(control) = Control::from_icon(indicator.icon) {
                 screen.open_from_rail(control);

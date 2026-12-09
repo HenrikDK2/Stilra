@@ -243,6 +243,9 @@ fn indicator_tip(kind: Kind, content: &Content) -> Option<(String, String)> {
         Kind::Layout(layout) => {
             return Some(("Keyboard layout".into(), layout.as_str().into()));
         }
+        Kind::Status(indicator) if indicator.icon == IconKind::MicrophoneOff => {
+            ("Microphone muted", "Click to unmute")
+        }
         Kind::Status(indicator) if indicator.icon == IconKind::ChevronRight => {
             ("Quick Settings", "Open system controls")
         }

@@ -75,6 +75,7 @@ impl Widget {
                     }
                     IconKind::BatteryExternal { charging: true, .. } => theme.accent_text,
                     IconKind::VolumeMute | IconKind::DoNotDisturb => theme.accent_text,
+                    IconKind::MicrophoneOff => theme.danger,
                     IconKind::Vpn if indicator.available => theme.accent_text,
                     _ if indicator.available => theme.text1,
                     _ => theme.text3,

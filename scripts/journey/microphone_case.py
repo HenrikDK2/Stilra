@@ -5,6 +5,61 @@ import time
 from visuals import deadline, first_map, wm_event
 
 
+CARD = (800, 420, 320, 240)
+
+
+def count(frame, area, colour):
+    data = frame.crop(*area).data
+    return sum(colour(r, g, b) for r, g, b in zip(data[::3], data[1::3], data[2::3]))
+
+
+def danger(r, g, b):
+    return r > 190 and g < 140 and b < 130
+
+
+def accent(r, g, b):
+    return r > 200 and 120 < g < 190 and b < 90
+
+
+def shot_mic_muted(desktop):
+    """The rail status group with the muted-microphone indicator, once it has appeared."""
+    shot = desktop.shot
+    area = shot.rect((0, 640, 84, 440))
+    frame = desktop.until_frame(lambda f: count(f, area, danger) > 12)
+
+    return shot.save(frame, (0, 640, 84, 440))
+
+
+def microphone_shot(desktop):
+    """Capture the centred microphone card muted, or live after a second toggle."""
+    from pulse_case import pulse
+
+    shot = desktop.shot
+    area = shot.rect(CARD)
+    desktop.until_frame(lambda _: True)
+
+    gone = rb'exe="[^"]*/osd" msg=client disconnected'
+
+    with pulse(desktop.env, microphone=True) as events:
+        started = time.monotonic_ns()
+        desktop.key("Super+m")
+        assert events.readline() == b"source mic muted=1\n"
+        frame = desktop.until_frame(lambda f: count(f, area, danger) > 150)
+
+        if shot.state == "microphone-muted":
+            shot.save(frame, CARD)
+            return wm_event(desktop, gone, started)
+
+        wm_event(desktop, gone, started)
+        desktop.wait_for_socket_removal("osd-microphone.sock")
+        started = time.monotonic_ns()
+        desktop.key("Super+m")
+        assert events.readline() == b"source mic muted=0\n"
+        frame = desktop.until_frame(lambda f: count(f, area, accent) > 150)
+        shot.save(frame, CARD)
+        wm_event(desktop, gone, started)
+
+
 def microphone(desktop):
     from shell_cases import configuration
 
@@ -44,8 +99,8 @@ while os.read(0, 64):
     ]
 
     def tile(frame):
-        # The 48-pixel tile is centred on the output; crop it with a margin.
-        return frame.crop(frame.width // 2 - 30, frame.height // 2 - 30, 61, 61)
+        # The card is centred on the output; crop its glyph and caption with a margin.
+        return frame.crop(frame.width // 2 - 100, frame.height // 2 - 80, 201, 161)
 
     def corner(frame):
         return frame.crop(frame.width - 76, frame.height - 132, 61, 61)

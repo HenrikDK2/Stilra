@@ -76,6 +76,8 @@ pub struct Rail {
     pub(crate) pointer_sample: u64,
     pub focus: Focus,
     pub live_open: bool,
+    /// Pulse index of the default microphone while it is muted.
+    pub mic_source: Option<u32>,
 }
 
 impl Rail {
@@ -149,9 +151,14 @@ impl Rail {
             pointer_sample: 0,
             focus: Focus::default(),
             live_open: false,
+            mic_source: None,
         };
 
-        rail.update_status(status.indicators(), desktop.layout, |_| {});
+        rail.update_status(
+            status.indicators(),
+            (desktop.layout, status.muted_source()),
+            |_| {},
+        );
 
         rail
     }
@@ -160,16 +167,26 @@ impl Rail {
     pub fn update_status(
         &mut self,
         values: [Option<Indicator>; 10],
-        layout: Option<status::LayoutLabel>,
+        (layout, muted_source): (Option<status::LayoutLabel>, Option<u32>),
         mut dirty: impl FnMut(usize),
     ) -> Option<Rect> {
         let end = self.widgets.len() - 1;
         let start = end - status::SLOTS;
         let (chevron, icons) = values.split_last().expect("status includes a chevron");
+        self.mic_source = muted_source;
+        let mic = muted_source.map(|_| {
+            Kind::Status(Indicator {
+                icon: stilra_raster::IconKind::MicrophoneOff,
+                available: true,
+                badge: None,
+                percent: None,
+            })
+        });
         let mut visible = chevron
             .map(Kind::Status)
             .into_iter()
             .chain(layout.map(Kind::Layout))
+            .chain(mic)
             .chain(icons.iter().rev().flatten().copied().map(Kind::Status));
         let mut visibility_changed = false;
 

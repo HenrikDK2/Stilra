@@ -13,6 +13,7 @@ const PANEL: &[&str] = &[
     "tray",
     "tray-hidden",
     "tray-order",
+    "mic-mute-sound",
     "enabled",
     "do-not-disturb",
 ];

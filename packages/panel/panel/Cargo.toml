@@ -25,6 +25,7 @@ stilra-wlclient = { workspace = true }
 stilra-app = { workspace = true, features = ["clock", "ui"] }
 panel-system = { workspace = true }
 panel-media = { workspace = true }
+stilra-pulse = { workspace = true }
 stilra-panel-protocol = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["thumbnail-client"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

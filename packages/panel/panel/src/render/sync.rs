@@ -13,7 +13,7 @@ impl State {
     /// Updates rails and dashboards after system or media service events.
     pub fn update_status(&mut self, services: &Services) {
         let indicators = services.indicators();
-        self.update_rails(indicators);
+        self.update_rails(indicators, services.muted_source());
 
         for (_, screen) in self.screens.iter_mut() {
             screen.refresh_details(services, true);
@@ -21,12 +21,12 @@ impl State {
         }
     }
 
-    fn update_rails(&mut self, indicators: [Option<Indicator>; 10]) {
+    fn update_rails(&mut self, indicators: [Option<Indicator>; 10], muted_source: Option<u32>) {
         for (_, screen) in self.screens.iter_mut() {
             if let Some(rail) = &mut screen.rail {
-                let damage = rail.update_status(indicators, self.desktop.layout, |index| {
-                    screen.dirty[index] = true
-                });
+                let status = (self.desktop.layout, muted_source);
+                let damage =
+                    rail.update_status(indicators, status, |index| screen.dirty[index] = true);
 
                 if let Some(damage) = damage {
                     screen.damage_indicators(damage);
@@ -48,7 +48,7 @@ impl State {
         let indicators = services.indicators();
 
         if layout_changed {
-            self.update_rails(indicators);
+            self.update_rails(indicators, services.muted_source());
         }
 
         if color_changed {

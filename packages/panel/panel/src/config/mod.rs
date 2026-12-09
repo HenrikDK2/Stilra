@@ -29,6 +29,10 @@ impl crate::State {
 
         self.desktop.changed |= next.dock != content.config.dock;
 
+        content
+            .services
+            .set_mic_cue(next.mic_mute_sound == MicSound::On);
+
         if next.tray != content.config.tray {
             content.services.set_tray(next.tray);
         }
@@ -82,12 +86,21 @@ pub struct Config {
     pub dock_motion: DockMotion,
     pub icon_theme: String,
     pub tray: bool,
+    /// Play a sound when the microphone is muted or unmuted from the panel.
+    pub mic_mute_sound: MicSound,
     pub tray_hidden: Vec<String>,
     pub tray_order: Vec<String>,
     pub font: String,
     pub mono: String,
     pub clock12: bool,
     pub iso: bool,
+}
+
+/// Whether a microphone toggle plays a sound.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum MicSound {
+    On,
+    Off,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -139,6 +152,7 @@ fn parse(source: &str) -> Config {
         },
         icon_theme: stilra_icons::DEFAULT_THEME.into(),
         tray: true,
+        mic_mute_sound: MicSound::On,
         tray_hidden: Vec::new(),
         tray_order: Vec::new(),
         font: DEFAULT_FONT.into(),
@@ -207,6 +221,13 @@ fn parse(source: &str) -> Config {
             ("enabled", "yes" | "no" | "@default") => {}
             ("icon-theme", v) if !v.is_empty() => config.icon_theme = v.into(),
             ("tray", "yes" | "no") => config.tray = v == "yes",
+            ("mic-mute-sound", "yes" | "no" | "true" | "false") => {
+                config.mic_mute_sound = if matches!(v, "yes" | "true") {
+                    MicSound::On
+                } else {
+                    MicSound::Off
+                };
+            }
             ("tray-hidden", v) => config.tray_hidden = tray_ids(v),
             ("tray-order", v) => config.tray_order = tray_ids(v),
             ("dock", "@default") => config.dock = None,

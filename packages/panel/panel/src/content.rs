@@ -56,6 +56,7 @@ impl Content {
     pub(crate) fn new(config: config::Config, timer: &MinuteClock) -> Result<Self> {
         let mut services = services::Services::new()?;
         services.set_tray(config.tray);
+        services.set_mic_cue(config.mic_mute_sound == config::MicSound::On);
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),

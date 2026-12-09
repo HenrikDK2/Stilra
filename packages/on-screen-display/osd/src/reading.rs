@@ -57,7 +57,7 @@ impl stilra_app::timed_overlay::Card for Reading {
         match self {
             Self::Volume { muted: true, .. } => "Muted".into(),
             Self::Volume { percent, .. } | Self::Brightness { percent } => format!("{percent}%"),
-            Self::Microphone { muted: true } => "Microphone off".into(),
+            Self::Microphone { muted: true } => "Microphone muted".into(),
             Self::Microphone { muted: false } => "Microphone on".into(),
             Self::Caps { on: true } => "Caps Lock on".into(),
             Self::Caps { on: false } => "Caps Lock off".into(),
@@ -83,4 +83,23 @@ pub fn caps_led() -> bool {
 
         named && lit.is_ok_and(|value| value.trim() != "0")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Reading;
+    use stilra_app::timed_overlay::Card;
+
+    #[test]
+    fn microphone_card_is_labelled_and_red_only_when_muted() {
+        let (muted, live) = (
+            Reading::Microphone { muted: true },
+            Reading::Microphone { muted: false },
+        );
+
+        assert_eq!(muted.caption(), "Microphone muted");
+        assert_eq!(live.caption(), "Microphone on");
+        assert!(muted.warning() && !live.warning());
+        assert_ne!(muted.icon(), live.icon());
+    }
 }

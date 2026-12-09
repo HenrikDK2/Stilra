@@ -288,7 +288,7 @@ if __name__ == "__main__":
             )
         server.stream_volume = 32768
         server.stream_muted = False
-        server.muted = False
+        server.muted = os.environ.get("WM_TEST_PANEL_MIC_MUTED") == "yes"
         server.source_writes = 0
         print("ready", flush=True)
         server.serve_forever()

@@ -29,7 +29,8 @@ notifications {
 
 # OSD
 - `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down` controls default devices; levels step 5%, volume-up unmutes. `osd layout <name>` shows layout. `osd caps [on|off]` reads or shows state. Indicators update in place and dismiss after 1.5 s.
-- Super+M/XF86AudioMicMute toggles default source; show confirmed state in a noninteractive centered tile. Rebind Super+M with `none` and `spawn osd mic-mute`.
+- Super+M/XF86AudioMicMute toggles default source; show confirmed state in a noninteractive centered card: 64 px crossed (danger color, "Microphone muted") or plain (accent color, "Microphone on") glyph over its label on popover glass, fading out. Rebind Super+M with `none` and `spawn osd mic-mute`.
+- Microphone cue: after a confirmed user toggle (`osd mic-mute`, or the panel indicator or dashboard microphone mute) play a short sound unless `panel { mic-mute-sound = no }`. Sound theme `freedesktop` (`$XDG_DATA_HOME`, then `$XDG_DATA_DIRS`, `sounds/freedesktop/stereo/NAME.{oga,ogg,wav}`): mute `microphone-sensitivity-muted`, else `device-removed`; unmute `microphone-sensitivity-high`, else `device-added`. Without a theme file, generate a 0.16 s tone WAV (880 to 440 Hz mute, 440 to 880 Hz unmute) in `$XDG_RUNTIME_DIR` and delete it after playing. Player is the first installed of `pw-play`, `paplay`, run argv-only and detached; none installed means silence. No startup or hotplug cue.
 - `osd power`: Lock, Log out, Suspend, Restart, Power off. Confirm logout/restart/power off; Escape backs out. Delegate power/authentication to system services.
 
 # Image Viewer

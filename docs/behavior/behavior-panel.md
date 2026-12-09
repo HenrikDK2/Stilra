@@ -15,6 +15,7 @@ panel {
     tray      = yes             # enable the StatusNotifier tray in a Stilra session
     tray-hidden = ""           # space-separated StatusNotifier item IDs to hide
     tray-order = ""            # space-separated StatusNotifier item IDs in priority order
+    mic-mute-sound = yes       # yes | no: play a sound when the microphone is muted or unmuted (key or panel)
     do-not-disturb = no        # yes | no
     enabled   = yes             # no: wm does not start the panel; `panel = off` at top level does the same
 }
@@ -23,6 +24,7 @@ panel {
 ## Tray and status layout
 - Show active/attention StatusNotifier items, not passive or hidden IDs. Preserve symbolic/full-color artwork, priority order and offline preferences. Support activation, secondary activation, scroll and menus; existing watcher wins. No XEmbed.
 - Drag to reorder; clock context menu manages hidden/overflow IDs even when all hidden. Save preferences. Single column until more than five items/indicators, then two; keep clock and dashboard anchored.
+- While the default microphone is muted, a persistent crossed-microphone status indicator (danger color, tooltip "Microphone muted · Click to unmute") sits beside the layout label; clicking it unmutes, and it disappears when unmuted. It counts toward the two-column rule.
 
 ## Configuration and dock
 - Reload shared panel/theme settings in place; invalid values warn. Launch desktop entries independently with activation tokens. Pins and order persist across restarts.

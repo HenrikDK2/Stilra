@@ -10,7 +10,10 @@ use crate::{
 
 use std::{cell::RefCell, ops::ControlFlow, time::Duration};
 use stilra_sys::time::monotonic_ns;
-use stilra_ui::{IconKind, Look, Rect, Text, widgets::Indicator as IndicatorCard};
+use stilra_ui::{
+    IconKind, Look, Rect, Text,
+    widgets::{FeedbackCard, Indicator as IndicatorCard},
+};
 
 /// Content of an indicator card.
 ///
@@ -74,7 +77,7 @@ impl<'a> TimedOverlay<'a> {
         self
     }
 
-    /// Use a 48-pixel frosted glyph tile centred on the output.
+    /// Show a large feedback card (glyph over caption) centred on the output, fading out.
     pub fn centered_glyph(mut self) -> Self {
         self.centered_glyph = true;
         self
@@ -106,7 +109,7 @@ impl<'a> TimedOverlay<'a> {
 
     fn open<'s>(&self) -> Result<OverlaySession<'s>> {
         let ((width, height), anchor, bottom) = if self.centered_glyph {
-            ((48, 48), Anchor::empty(), 0)
+            (FeedbackCard::SIZE, Anchor::empty(), 0)
         } else {
             (IndicatorCard::SIZE, Anchor::Bottom, self.margin)
         };
@@ -212,12 +215,10 @@ impl<R: Card> Popup<R> {
                 if let Some(icon) = reading.icon() {
                     let progress = (remaining as f32 / self.fade_ns as f32).min(1.0);
                     let opacity = progress * progress * (3.0 - 2.0 * progress);
-                    painter.widgets(text, theme).frosted_glyph(
-                        rect,
-                        icon,
-                        reading.warning(),
-                        opacity,
-                    );
+                    let caption = reading.caption();
+                    FeedbackCard::new(&caption, icon)
+                        .warning(reading.warning())
+                        .paint(&mut painter.widgets(text, theme), rect, opacity);
                 }
 
                 return;

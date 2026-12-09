@@ -32,6 +32,11 @@ pub struct Indicator {
 
 pub trait Status {
     fn indicators(&self) -> [Option<Indicator>; 10];
+
+    /// Pulse index of the default microphone while it is muted.
+    fn muted_source(&self) -> Option<u32> {
+        None
+    }
 }
 
 #[cfg(test)]

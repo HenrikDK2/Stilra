@@ -13,7 +13,19 @@ fn indicator(icon: stilra_raster::IconKind, available: bool) -> Indicator {
     }
 }
 
+/// The default source's Pulse index while it is muted and the server is ready.
+pub(super) fn muted_source(audio: &panel_media::Audio) -> Option<u32> {
+    audio
+        .default_source()
+        .filter(|source| audio.available && source.muted)
+        .map(|source| source.index)
+}
+
 impl Status for Services {
+    fn muted_source(&self) -> Option<u32> {
+        muted_source(self.media.audio())
+    }
+
     fn indicators(&self) -> [Option<Indicator>; 10] {
         let network = self.system.network();
         let notifications = self.media.notifications();
@@ -112,3 +124,7 @@ fn battery_indicator(services: &crate::services::Services) -> Option<Indicator> 
         .battery()
         .map(|battery| indicator(crate::popup::battery_glyph(battery), true))
 }
+
+#[cfg(test)]
+#[path = "status_tests.rs"]
+mod tests;

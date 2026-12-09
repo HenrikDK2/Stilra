@@ -37,6 +37,7 @@ mod disclosure;
 mod dock_mark;
 mod drag_feedback;
 mod dropdown;
+mod feedback;
 mod form;
 mod indicator;
 mod insert_gap;
@@ -92,6 +93,7 @@ pub use form::{
     option_row_feedback,
 };
 
+pub use feedback::FeedbackCard;
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use picker::PickerList;

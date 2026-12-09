@@ -9,9 +9,10 @@ import sys
 import tempfile
 import time
 from contextlib import ExitStack, closing
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from pathlib import Path
 
+from shot_scale import output_scale
 from shot_sections import TRAY_SECTIONS
 
 
@@ -54,6 +55,7 @@ SURFACES = {
         "battery-estimate-unavailable",
         "battery-charging-closed",
         "battery-plugged-closed",
+        "mic-muted",
         *TRAY_SECTIONS,
     ),
     "files": (
@@ -72,23 +74,8 @@ SURFACES = {
     "nm-secret": ("prompt",),
     "greeter": ("sign-in",),
     "lock": ("prompt",),
-    "osd": ("volume",),
+    "osd": ("volume", "microphone-muted", "microphone-on"),
 }
-
-
-def output_scale(value):
-    try:
-        scale = Decimal(value)
-
-        if scale.is_finite() and Decimal("0.5") <= scale <= 4:
-            units = scale * 120
-
-            if abs(units - round(units)) < Decimal("0.000001"):
-                return format(scale.normalize(), "f")
-    except InvalidOperation:
-        pass
-
-    raise argparse.ArgumentTypeError("scale must be a multiple of 1/120 from 0.5 to 4")
 
 
 class Shot:

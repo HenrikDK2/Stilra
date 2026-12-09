@@ -9,6 +9,7 @@ from files_fixture import fixture_png
 from files_launch import file_window
 from files_properties import ACCENT, open_properties
 from files_views import context_menu
+from microphone_case import shot_mic_muted
 from panel_cases import open_dock_menu, open_drawer
 from panel_resources import update_battery
 from panel_sections import status_point
@@ -37,6 +38,9 @@ def panel_environment(env, state):
     if state.startswith("brightness"):
         levels = {"brightness-half": "050", "brightness-full": "100", "brightness-min": "000"}
         env["WM_TEST_PANEL_DEFAULT_BRIGHTNESS"] = levels.get(state, "056")
+
+    if state == "mic-muted":
+        env.update(WM_TEST_PANEL_AUDIO_INPUTS="yes", WM_TEST_PANEL_MIC_MUTED="yes")
 
     if state in (
         "sound-details",
@@ -79,6 +83,9 @@ def panel(desktop):
 
     if shot.state == "rail":
         return shot.save(before, (0, 0, 84, 1080))
+
+    if shot.state == "mic-muted":
+        return shot_mic_muted(desktop)
 
     if shot.state.startswith("drawer"):
         return shot_drawer(desktop, before)

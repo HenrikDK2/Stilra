@@ -7,6 +7,7 @@ mod brightness;
 mod command;
 mod power;
 mod reading;
+mod sound;
 
 use command::{Command, USAGE};
 use stilra_app::timed_overlay::TimedOverlay;
@@ -27,7 +28,9 @@ fn main() {
                         command,
                         |command| match command {
                             Command::MicMute => {
+                                // Called once with the confirmed state of this key toggle.
                                 stilra_app::timed_overlay::Request::SourceMute(|muted| {
+                                    sound::play(muted);
                                     reading::Reading::Microphone { muted }
                                 })
                             }

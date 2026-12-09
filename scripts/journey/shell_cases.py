@@ -181,6 +181,11 @@ def caps_typing(desktop):
 def osd(desktop):
     from pulse_case import pulse
 
+    if desktop.shot and desktop.shot.state.startswith("microphone"):
+        from microphone_case import microphone_shot
+
+        return microphone_shot(desktop)
+
     if not desktop.shot:
         wallpaper_pixel(desktop)
         log_offset = desktop.log.stat().st_size

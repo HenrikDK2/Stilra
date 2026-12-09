@@ -6,7 +6,30 @@ use panel_media::{AudioCommand, VolumeRounding, volume_percent, volume_raw};
 use panel_system::brightness::Brightness;
 use std::io;
 use stilra_panel_protocol::panel::wm_panel_v1::WmPanelV1;
+use stilra_pulse::cue;
 use wayland_client::Proxy;
+
+/// The cue for a card mute, only for the default microphone and only when enabled.
+/// Called for user toggles; hotplug and server changes never reach it.
+pub(super) fn mic_cue(
+    enabled: bool,
+    default: Option<u32>,
+    target: crate::details::LevelTarget,
+    mute: bool,
+) -> Option<cue::Cue> {
+    use crate::details::LevelTarget;
+
+    match target {
+        LevelTarget::Input(index) if enabled && default == Some(index) => {
+            Some(cue::Cue::microphone(mute))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "actions_tests.rs"]
+mod tests;
 
 /// Level change of one scroll notch, in percent.
 const STEP: i32 = 5;
@@ -126,6 +149,21 @@ impl Services {
                 }
             }
             _ => Ok(()),
+        }
+    }
+
+    /// Plays the mute or unmute cue after a user toggle of the default microphone.
+    pub(super) fn play_mic_cue(&self, target: crate::details::LevelTarget, mute: bool) {
+        let default = self
+            .media
+            .audio()
+            .default_source()
+            .map(|source| source.index);
+
+        if let Some(cue) = mic_cue(self.mic_cue, default, target, mute)
+            && let Err(error) = cue::play(cue, &cue::Environment::current())
+        {
+            stilra_log::warn!("action", "microphone cue: {error}");
         }
     }
 

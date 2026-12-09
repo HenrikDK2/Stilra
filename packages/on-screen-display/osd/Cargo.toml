@@ -10,6 +10,7 @@ workspace = true
 stilra-log.workspace = true
 stilra-app = { workspace = true, features = ["audio", "ui"] }
 stilra-backlight = { workspace = true }
+stilra-config = { workspace = true }
 stilra-login = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }

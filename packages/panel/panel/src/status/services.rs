@@ -75,10 +75,16 @@ pub struct Services {
     pub(crate) media: Media,
     pub(crate) tray: Option<stilra_tray::Tray>,
     pub(crate) color: Color,
+    /// Play a cue when the default microphone is toggled from the panel.
+    mic_cue: bool,
     system_changes: Vec<panel_system::Change>,
 }
 
 impl Services {
+    pub(crate) fn set_mic_cue(&mut self, enabled: bool) {
+        self.mic_cue = enabled;
+    }
+
     pub(crate) fn set_tray(&mut self, enabled: bool) {
         self.tray = enabled
             .then(stilra_tray::Tray::connect)
@@ -182,11 +188,14 @@ impl Services {
                     LevelTarget::Output => AudioCommand::Volume(volume),
                 })?
             }
-            Command::CardMute(target, mute) => self.media.audio_command(match target {
-                LevelTarget::Stream(index) => AudioCommand::StreamMute { index, mute },
-                LevelTarget::Input(index) => AudioCommand::SourceMute { index, mute },
-                LevelTarget::Output => AudioCommand::Mute(mute),
-            })?,
+            Command::CardMute(target, mute) => {
+                self.media.audio_command(match target {
+                    LevelTarget::Stream(index) => AudioCommand::StreamMute { index, mute },
+                    LevelTarget::Input(index) => AudioCommand::SourceMute { index, mute },
+                    LevelTarget::Output => AudioCommand::Mute(mute),
+                })?;
+                self.play_mic_cue(target, mute);
+            }
             _ => {}
         }
 
@@ -201,6 +210,7 @@ impl Services {
             media: Media::new(),
             tray: None,
             color: Color::default(),
+            mic_cue: true,
             system_changes: Vec::with_capacity(4),
         })
     }

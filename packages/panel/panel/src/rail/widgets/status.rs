@@ -13,8 +13,8 @@ const COMPACT_THRESHOLD: usize = 5;
 pub const CLOCK_HEIGHT: i32 = 48;
 pub const CLOCK_BOTTOM: i32 = 12;
 
-/// Ten icon slots (including the chevron), plus the keyboard layout label.
-pub const SLOTS: usize = 11;
+/// Ten icon slots (including the chevron), the keyboard layout label and the muted microphone.
+pub const SLOTS: usize = 12;
 
 /// Up to three characters of a configured keyboard layout name.
 #[derive(Clone, Copy, PartialEq, Eq)]

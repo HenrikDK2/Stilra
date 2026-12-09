@@ -230,6 +230,7 @@ scripts/journey/seek_focus.py
 scripts/journey/seek_folders.py
 scripts/journey/seek_shot.py
 scripts/journey/shot.py
+scripts/journey/shot_scale.py
 scripts/journey/shot_sections.py
 scripts/journey/shot_surfaces.py
 scripts/journey/session_env.py

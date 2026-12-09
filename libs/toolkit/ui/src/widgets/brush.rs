@@ -192,39 +192,6 @@ impl<'a, 'p> Brush<'a, 'p> {
         self.glass_surface(area, radius, self.theme.popover, border, false);
     }
 
-    /// Paint one centered feedback glyph over a lightly frosted tile.
-    pub fn frosted_glyph(
-        &mut self,
-        area: Rect,
-        icon: crate::IconKind,
-        warning: bool,
-        opacity: f32,
-    ) {
-        let fade = |mut color: Rgba, alpha: u8| {
-            color.alpha = (f32::from(alpha) * opacity).round() as u8;
-            color
-        };
-
-        let tint = self.theme.glass.lerp(self.theme.text1, 0.5);
-        self.painter
-            .glass(area, 10, fade(tint, 24), self.theme.frost, false);
-        self.painter.ring(area, 10, 1, fade(self.theme.border, 30));
-
-        let ink = if warning {
-            self.theme.danger
-        } else {
-            self.theme.text1
-        };
-
-        for (x, y) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-            let offset = Rect::new(area.x + x, area.y + y, area.width, area.height);
-            self.painter
-                .glyph(0, icon, offset, 28, fade(self.theme.glass, 255));
-        }
-
-        self.painter.glyph(0, icon, area, 28, fade(ink, 255));
-    }
-
     /// Paint a notification with its summary and body on themed glass.
     pub fn notification(&mut self, area: Rect, summary: &str, body: &str) {
         self.popover(area, 8, false);

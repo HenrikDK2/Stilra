@@ -131,6 +131,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-app",
  "stilra-backlight",
+ "stilra-config",
  "stilra-log",
  "stilra-login",
  "stilra-os",
@@ -156,6 +157,7 @@ dependencies = [
  "stilra-log",
  "stilra-os",
  "stilra-panel-protocol",
+ "stilra-pulse",
  "stilra-raster",
  "stilra-share-protocol",
  "stilra-sys",

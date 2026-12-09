@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 
 mod command;
+pub mod cue;
 mod link;
 mod snapshot;
 mod source_mute;
