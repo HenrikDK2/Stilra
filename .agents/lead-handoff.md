@@ -60,6 +60,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - H3 session_018eWcZ8sJWXytVB53LD6Nea → claude/fix-h3-hdr-kms-switch (owner: monitor OSD does switch → modeset works, status text wrong; SDR-in-HDR genuinely darker → transfer/metadata audit + `stilra hdr white N`)
 - K3 session_018eWcZ9KBFGFfQEDkja2rMa → claude/fix-k3-keyring-vpn (owner: GTK "Unlock Login Keyring" after greeter login, should unlock via PAM + Stilra-styled prompter; last VPN not remembered/autoconnected)
 - O3 session_018eWcZ8N3NL1HQZLPkRApEC → claude/fix-o3-indicator-mouse-focus (owner 01:08: context mode shows indicator on mouse/touch focus change to another window; not same window, not single window)
+- F4 session_018eWcZ8z2pKRRkHXT71f4V8 → claude/feat-f4-compress-dialog (owner 01:09: compress dialog redesign + progress + more; phase 1 design shots → owner approval, then phase 2 progress/cancel/result)
 - X1 session_018eWcZ8k3TBevDyGqyPSmF3 → claude/chore-x1-test-cleanup (owner 00:39: delete synthetic tests repo-wide; keep only unreachable-path edge cases; skips files of open branches → follow-up pass after they merge). All running workers told the rule (S4: strip non-edge tests, rebase for profiler fix).
 Earlier: A2 cef82cd, I3 9b62ee1, E e359565 merged; K2 closed (load flake).
 
