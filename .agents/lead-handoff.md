@@ -38,9 +38,9 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (journey speed + flakes).
 - O4 session_018eWcZAXQjw7s9vfp4psowV → claude/fix-o4-outline-workspace (fix 8327045 panel click + swipe Cause::Other; finishing journeys/shots).
 - CF MERGED, archived.
-- FK session_018eWcZ77bRadjaVD9gkSQ4A: parts 1+2 MERGED (compress/extract/confirm/conflict keyboard, FocusRing, eased checkbox, press frames; part 2 gates pending); now leftovers (size-fade frames, toolbar/sidebar/dropdown easing, extract/conflict journeys).
+- FK session_018eWcZ77bRadjaVD9gkSQ4A: parts 1+2 MERGED (compress/extract/confirm/conflict keyboard, FocusRing, eased checkbox, press frames; gates ok); now leftovers (size-fade frames, toolbar/sidebar/dropdown easing, extract/conflict journeys).
 - MI session_018eWcZ84B5ESzh8Tt3tMPqL → claude/perf-mi-idle-memory (bench-idle + RAM/CPU fixes; no profiler files).
-- PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session (session recording, 30 s on-demand, perf TASK_CLOCK sampler, wakeups, report skeleton).
+- PF6 session_018eWcZ7krHDiRq4zm7BgHFd → claude/perf-pf6-profiler-cpu-session: part 1 MERGED be09791 (CPU sampler, arming sites, Idle budget, key modes; gates pending); now disk session segments, sampler ≤0.05%, env-off journey+notify, dispatch CPU, motion chain, paranoid fallback, overhead table.
 - PF7 session_018eWcZAn4JVbiy8Qm89fVmd → claude/perf-pf7-profiler-memory: partial 3609b66 unverified (dev shell 403: told to run scripts/dev/cloud-nix-prep); continuing item 3; profile trim + non-wm allocator → PF6 later.
 - XC session_018eWcZAUwQBxoFxH9XiwZQA → claude/fix-xc-xwayland-cursor (X11 apps keep arrow over buttons).
 - WP5F session_018eWcZ7SrK7VwZuT32Giwqq → claude/fix-wp5f-files-scroll-vulkan (textured-only safe under blur; drop sw canvas/backdrops on Vulkan).
