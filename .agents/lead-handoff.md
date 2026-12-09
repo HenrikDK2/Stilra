@@ -9,6 +9,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Owner requests (open)
 - OWNER 04:4x: iteration-speed plan APPROVED (`.agents/plan-iteration-2026-12-09.md`): faster journeys, checks, internal tools. Owner allowed 2 workers for it (overrides 03:27 "no more workers" for this plan only): W-J journeys, W-T tooling.
+- OWNER 05:0x: "step it up" HDR still washed out / not matching SDR (DP-1 white=400 edid, peak 1015). Plan APPROVED `.agents/plan-hdr-perf-2026-12-09.md`: root cause = sRGB→BT.2020 colorimetric vs panel-native gamut in SDR mode → H4 native-gamut SDR mapping + white match tooling + cursor + metadata knob. Same plan: WP5 perf fixes from owner profile `.agents/profiles/owner-20261209T044654/` and O4 outline-on-workspace-switch bug.
 - OWNER 04:5x: workers allowed again (lifts 03:27 "no more workers"). Security reviews → lead reviews itself unless owner allows a reviewer.
 - OWNER 03:49: degraded worker (misreads directives, repeats defects, long context) → archive + fresh session with compact brief (lead.md#watchdog).
 - OWNER 04:2x rule: dropdown list matches its trigger size; fix such inconsistencies (applied in F5; audit found no others).
@@ -34,7 +35,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 
 ## Workers (Sonnet, medium, auto)
 - SC2 session_018eWcZ7PKzAHx38yGRP64sg → claude/feat-sc2-scroll-migrate (panel/menus/dropdown/pickers/portal/image_view onto Scroller); told to rebase onto main (519de2b/604639e).
-- K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates running 04:5x: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. Owner Q open: K3 narrowed prompter callers to gnome-keyring-daemon only; gcr-ssh-agent (SSH key passphrase prompts) now denied — allow it?
+- K3 MERGED 57aad78 (lead reviewed caller.rs: ok; fixture bypass gated by root-owned marker). Archived. Lead gates at 57aad78 ok: lint, test-crates stilra-polkit/panel-system/stilra-network, journey polkit. Owner Q open: K3 narrowed prompter callers to gnome-keyring-daemon only; gcr-ssh-agent (SSH key passphrase prompts) now denied — allow it?
 - WJ session_018eWcZ9U8W8D2q5HVDndqHz → claude/perf-wj-journey-speed (base 6a2298f; plan P0 journey, P1, P4; scripts/journey, scripts/fixtures, journey recipes).
 - WT session_018eWcZ6FbcWzNKeZjDMKu6B → claude/perf-wt-tooling (base 6a2298f; plan P0 run/check, P2, P3; scripts/checks|dev|hooks, rest of .justfile, workflow docs).
 
