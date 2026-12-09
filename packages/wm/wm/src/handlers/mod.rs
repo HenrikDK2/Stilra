@@ -23,12 +23,20 @@ macro_rules! restricted {
     };
 }
 
+/// Request dispatch; every request first marks the surface it leaves with pending state
+/// (`pending::note`).
 macro_rules! requests {
-    ($interface:ty $(, $data:ty,
-        |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block)?
+    ($interface:ty) => {
+        requests!($interface, (), |_state, _object, _request, _data, _init| {});
+    };
+    ($interface:ty, $data:ty,
+        |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block
     ) => {
         stilra_wlserver::requests!(
-            crate::state::State, $interface $(, $data, |$state, $object, $request, $user_data, $init| $body)?
+            crate::state::State, $interface, $data, |$state, $object, $request, $user_data, $init| {
+                crate::handlers::pending::note($state, $object, $request.opcode());
+                $body
+            }
         );
     };
 }
@@ -62,6 +70,7 @@ macro_rules! surface_extension {
 mod capture;
 mod desktop;
 pub(crate) mod output;
+pub(crate) mod pending;
 pub(crate) mod protocol_trace;
 mod seat;
 mod selection;

@@ -1,0 +1,223 @@
+//! Completeness of the pending-state marking (`handlers/pending.rs`): every request
+//! path reaches `note`, every object's user data is classified as bound to a surface
+//! or not, and every wl_surface request except `frame` and `commit` marks.
+
+use super::*;
+use std::path::Path;
+
+/// User data that binds an object to a surface; `bound_surface` resolves each.
+const SURFACE_DATA: &[&str] = &[
+    "WlSurface",
+    "(WlSurface,Positioner)",
+    "Toplevel",
+    "XdgToplevel",
+];
+
+/// User data of objects whose requests stage nothing for a surface commit (buffers,
+/// pools, selections, capture, seat, output and manager objects). A request that does
+/// stage surface state through an argument marks it in its handler (`pending::mark`).
+const OTHER_DATA: &[&str] = &[
+    "()",
+    "(Manager,usize)",
+    "(Shared,Account)",
+    "Bind",
+    "Buffer",
+    "CursorData",
+    "FrameData",
+    "Image",
+    "Key",
+    "LeaseRequest",
+    "Mutex<DragOffer>",
+    "Mutex<IconDraft>",
+    "Mutex<Params>",
+    "Mutex<Pending>",
+    "Mutex<Pool>",
+    "Mutex<Positioner>",
+    "Mutex<Source>",
+    "Mutex<TokenRequest>",
+    "Mutex<Vec<String>>",
+    "Offer",
+    "Option<Arc<Timeline>>",
+    "Option<Owner>",
+    "Option<WlPointer>",
+    "Planes",
+    "PoolData",
+    "RegionData",
+    "SessionData",
+    "Sessions",
+    "ShareSource",
+    "Snapshot",
+    "SolidPixel",
+    "Source",
+    "SourceMimes",
+    "String",
+    "SyncDevice",
+    "WlDataSource",
+    "WlOutput",
+    "WpDrmLeaseDeviceV1",
+    "u32",
+];
+
+/// A request handler in the source: interface, user data, and the text up to the next
+/// handler (the hand-written `Dispatch` body).
+struct Handler {
+    file: String,
+    interface: String,
+    data: String,
+    body: String,
+    manual: bool,
+}
+
+#[test]
+fn wl_surface_requests_mark_except_frame_and_commit() {
+    let interface = <WlSurface as Resource>::interface();
+
+    for (opcode, request) in interface.requests.iter().enumerate() {
+        let clean = matches!(request.name, "frame" | "commit");
+
+        assert_eq!(
+            buffers(opcode as u16),
+            !clean,
+            "wl_surface.{} must {}mark pending state",
+            request.name,
+            if clean { "not " } else { "" }
+        );
+    }
+}
+
+#[test]
+fn every_request_path_classifies_its_surface() {
+    let handlers = handlers();
+    assert!(
+        handlers.len() > 100,
+        "found only {} handlers",
+        handlers.len()
+    );
+
+    let mut errors = Vec::new();
+
+    for handler in &handlers {
+        let bound = SURFACE_DATA.contains(&handler.data.as_str());
+
+        if !bound && !OTHER_DATA.contains(&handler.data.as_str()) {
+            errors.push(format!(
+                "{}: {} has user data `{}`: add it to SURFACE_DATA (and resolve it in \
+                 `bound_surface`) when the object is bound to a surface, else to OTHER_DATA",
+                handler.file, handler.interface, handler.data
+            ));
+        }
+
+        if handler.manual && bound && !handler.body.contains("pending::note(") {
+            errors.push(format!(
+                "{}: Dispatch<{}> must call `crate::handlers::pending::note` first",
+                handler.file, handler.interface
+            ));
+        }
+    }
+
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
+}
+
+fn handlers() -> Vec<Handler> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/handlers");
+    let mut found = Vec::new();
+    let mut dirs = vec![root];
+
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "rs")
+                && !path.ends_with("pending_tests.rs")
+            {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let file = path.display().to_string();
+                scan(&file, &text, &mut found);
+            }
+        }
+    }
+
+    found
+}
+
+fn scan(file: &str, text: &str, found: &mut Vec<Handler>) {
+    for (at, _) in text.match_indices("requests!(") {
+        // `manager_requests!` and similar wrap a hand-written `Dispatch`, scanned below.
+        if text[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            continue;
+        }
+
+        let args = &text[at + "requests!(".len()..];
+        let (interface, rest) = split_top(args);
+
+        // The wrapper's own definition and `surface_extension!` pass `$data` through.
+        if interface.starts_with('$') && interface.contains("interface") {
+            continue;
+        }
+
+        let data = if rest.trim_start().starts_with(')') {
+            "()".to_owned()
+        } else {
+            split_top(rest.trim_start().trim_start_matches(',')).0
+        };
+
+        if data.starts_with('$') {
+            continue;
+        }
+
+        found.push(handler(file, interface, data, "", false));
+    }
+
+    for (at, _) in text.match_indices("impl Dispatch<") {
+        let args = &text[at + "impl Dispatch<".len()..];
+        let (interface, rest) = split_top(args);
+        let (data, _) = split_top(rest.trim_start().trim_start_matches(','));
+        let end = text[at + 1..]
+            .find("\nimpl ")
+            .map_or(text.len(), |n| at + 1 + n);
+        found.push(handler(file, interface, data, &text[at..end], true));
+    }
+}
+
+fn handler(file: &str, interface: String, data: String, body: &str, manual: bool) -> Handler {
+    Handler {
+        file: file.to_owned(),
+        interface,
+        data: normalize(&data),
+        body: body.to_owned(),
+        manual,
+    }
+}
+
+/// The argument up to the first top-level `,`, `>` or `)`, and the rest from there.
+fn split_top(text: &str) -> (String, &str) {
+    let mut depth = 0_i32;
+
+    for (i, c) in text.char_indices() {
+        match c {
+            '(' | '<' | '[' => depth += 1,
+            ')' | '>' | ']' if depth > 0 => depth -= 1,
+            ',' | '>' | ')' if depth == 0 => return (text[..i].trim().to_owned(), &text[i..]),
+            _ => {}
+        }
+    }
+
+    (text.trim().to_owned(), "")
+}
+
+/// Drops whitespace and lowercase module paths: `wl_surface::WlSurface` → `WlSurface`.
+fn normalize(data: &str) -> String {
+    let compact: String = data.chars().filter(|c| !c.is_whitespace()).collect();
+    let separator = |c: char| !(c.is_alphanumeric() || c == '_' || c == ':');
+    let mut out = String::new();
+
+    for segment in compact.split_inclusive(separator) {
+        let (word, tail) = segment.split_at(segment.find(separator).unwrap_or(segment.len()));
+        out.push_str(word.rsplit("::").next().unwrap_or(word));
+        out.push_str(tail);
+    }
+
+    out
+}

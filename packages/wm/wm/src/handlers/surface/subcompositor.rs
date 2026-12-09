@@ -144,7 +144,7 @@ requests!(
     }
 );
 impl State {
-    fn synchronized(&self, obj: &WlSurface) -> bool {
+    pub(super) fn synchronized(&self, obj: &WlSurface) -> bool {
         let mut current = obj;
 
         while let Some(sub) = self
@@ -163,32 +163,11 @@ impl State {
         false
     }
 
-    pub fn commit(&mut self, obj: &WlSurface) {
+    /// Caches or applies the pending state of `obj`.
+    pub(super) fn commit_staged(&mut self, obj: &WlSurface) {
         let Some(s) = self.surfaces.iter_mut().find(|s| s.obj == *obj) else {
             return;
         };
-
-        let commit = stilra_trace::profile::span!(
-            "client-commit",
-            [
-                u64::from(s.id),
-                s.obj
-                    .client()
-                    .and_then(|client| {
-                        client
-                            .get_data::<crate::capture::policy::Origin>()
-                            .and_then(|origin| origin.pid)
-                    })
-                    .map_or(0, u64::from),
-                s.commit_generation,
-                u64::from(s.output.unwrap_or(0)),
-            ]
-        );
-
-        if let Some(span) = &commit {
-            let cached = s.sub.as_ref().is_some_and(|sub| sub.cached);
-            crate::profile::surfaces::received(s, span.timestamp_ns(), cached);
-        }
 
         if !s.commit_sync(&mut self.dma_release.syncobj) {
             return;

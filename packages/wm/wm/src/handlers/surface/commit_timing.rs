@@ -40,6 +40,13 @@ impl Constraint {
 }
 
 impl SurfaceTiming {
+    /// No timing constraint staged or cached for a commit.
+    pub(crate) fn idle(&self) -> bool {
+        [&self.pending, &self.cached]
+            .iter()
+            .all(|slot| !slot.set && !slot.wait && slot.at.is_none())
+    }
+
     pub(crate) fn constraint(&self, cached: bool) -> &Constraint {
         if cached { &self.cached } else { &self.pending }
     }

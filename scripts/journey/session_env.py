@@ -267,6 +267,8 @@ def environment(
         STILRA_SESSION_BACKEND="headless",
         STILRA_HEADLESS_RENDERER=renderer,
         WM_TEST_ANIMATIONS="off",
+        # Callback-only commits also run the full path and must agree (state/commit_fast.rs).
+        WM_TEST_VERIFY_COMMIT="1",
         MOZ_ENABLE_WAYLAND="1",
         GDK_BACKEND="wayland",
         WM_BENCH_SIZE="1920x1080",

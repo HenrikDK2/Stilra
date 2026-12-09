@@ -29,6 +29,13 @@ impl Toplevel {
     }
 }
 
+/// The surface of an object whose user data is an xdg_toplevel role.
+pub(in crate::handlers) fn toplevel_surface<I: Resource>(
+    object: &I,
+) -> Option<wl_surface::WlSurface> {
+    object.data::<Toplevel>().map(|role| role.surface.clone())
+}
+
 impl Surface {
     pub(crate) fn take_toplevel_configure(
         &mut self,

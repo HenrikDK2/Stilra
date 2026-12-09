@@ -41,6 +41,11 @@ impl Pending {
         self.restoring
     }
 
+    /// No commit waits here: the next one applies at once.
+    pub(crate) fn idle(&self) -> bool {
+        self.queue.is_empty() && !self.restoring
+    }
+
     /// Bytes of the kept readback host buffer (profiler memory gauge).
     pub(crate) fn spare_bytes(&self) -> usize {
         self.spare

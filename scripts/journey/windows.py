@@ -6,7 +6,7 @@ import time
 from contextlib import ExitStack, closing
 from pathlib import Path
 
-from callback_probe import pacing_journey, verify as verify_callbacks
+from callback_probe import pacing_journey, verify as verify_callbacks, verify_callback_loop
 from drag_cadence import drag_cadence, held_drag, pause_recording, pointer_drag
 from frame_pixels import Frame
 from pointer_feedback import assert_cursor
@@ -178,6 +178,9 @@ def windows(desktop):
 
     desktop.step("destroy plain surfaces and subsurfaces with pending frame callbacks")
     verify_callbacks("wm-bench", desktop.env, 4 * TIMEOUT_SCALE)
+
+    desktop.step("keep a bufferless subsurface frame-callback loop cycling")
+    verify_callback_loop(desktop.env, 4 * TIMEOUT_SCALE)
 
     def settings(config):
         config = focus_outline(config)

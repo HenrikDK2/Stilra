@@ -86,7 +86,7 @@ impl State {
 
     /// Scale surface `index` belongs at: its output's, or its root's for
     /// subsurfaces and popups.
-    fn target_scale(&self, index: usize) -> Scale {
+    pub(super) fn target_scale(&self, index: usize) -> Scale {
         if self.outputs.len() == 1 {
             return self.outputs[0].scale;
         }

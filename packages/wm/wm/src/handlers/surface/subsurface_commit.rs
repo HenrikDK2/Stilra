@@ -1,6 +1,6 @@
 //! A parent and its synchronized descendants share one commit boundary.
 
-use crate::handlers::{State, wl_surface::WlSurface};
+use crate::handlers::{Resource, State, wl_surface::WlSurface};
 use std::rc::Rc;
 use wm_core::layout::Rect;
 
@@ -33,6 +33,48 @@ pub(crate) struct Tree {
 }
 
 impl State {
+    /// wl_surface.commit: a commit carrying only frame callbacks skips the apply path
+    /// (`state/commit_fast.rs`); any other caches or applies the pending state.
+    pub fn commit(&mut self, obj: &WlSurface) {
+        let Some(index) = self.surfaces.iter().position(|s| s.obj == *obj) else {
+            return;
+        };
+
+        let s = &mut self.surfaces[index];
+        let commit = stilra_trace::profile::span!(
+            "client-commit",
+            [
+                u64::from(s.id),
+                s.obj
+                    .client()
+                    .and_then(|client| {
+                        client
+                            .get_data::<crate::capture::policy::Origin>()
+                            .and_then(|origin| origin.pid)
+                    })
+                    .map_or(0, u64::from),
+                s.commit_generation,
+                u64::from(s.output.unwrap_or(0)),
+            ]
+        );
+
+        if let Some(span) = &commit {
+            let cached = s.sub.as_ref().is_some_and(|sub| sub.cached);
+            crate::profile::surfaces::received(s, span.timestamp_ns(), cached);
+        }
+
+        let callbacks_only = self.callbacks_only(index);
+        self.surfaces[index].pending_dirty = false;
+
+        if !callbacks_only {
+            self.commit_staged(obj);
+        } else if crate::state::commit_fast::verify() {
+            self.verify_callbacks_only(obj, |state| state.commit_staged(obj));
+        } else {
+            self.commit_callbacks(index);
+        }
+    }
+
     pub(crate) fn commit_now(
         &mut self,
         obj: &WlSurface,
@@ -122,6 +164,44 @@ impl State {
                 self.apply_cache(member, Some(&tree));
             }
         }
+    }
+
+    /// Whether a commit of `obj` (subsurface role `own`) applies no subsurface state:
+    /// `obj` is neither synchronized to its parent nor holding a cached commit, and no
+    /// descendant `commit_tree` would visit has a cached commit or a new position or
+    /// stacking order waiting for this commit.
+    pub(crate) fn subsurfaces_settled(
+        &self,
+        obj: &WlSurface,
+        own: Option<&super::subcompositor::Subsurface>,
+    ) -> bool {
+        if own.is_some_and(|sub| sub.cached) || own.is_some() && self.synchronized(obj) {
+            return false;
+        }
+
+        let mut pending = vec![(obj, false)];
+
+        while let Some((parent, inherited)) = pending.pop() {
+            for surface in &self.surfaces {
+                let Some(sub) = surface.sub.as_ref().filter(|sub| sub.parent == *parent) else {
+                    continue;
+                };
+
+                if sub.next_offset.is_some() || sub.place.is_some() {
+                    return false;
+                }
+
+                if inherited || sub.sync {
+                    if sub.cached {
+                        return false;
+                    }
+
+                    pending.push((&surface.obj, true));
+                }
+            }
+        }
+
+        true
     }
 
     pub(super) fn apply_tree_layout(&mut self, tree: &Tree) {

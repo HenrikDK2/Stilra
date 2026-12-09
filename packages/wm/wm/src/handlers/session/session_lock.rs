@@ -166,14 +166,15 @@ impl Dispatch<lock::ExtSessionLockV1, ()> for State {
 
 impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for State {
     fn request(
-        _: &mut Self,
+        state: &mut Self,
         _: &Client,
-        _: &lock_surface::ExtSessionLockSurfaceV1,
-        _: lock_surface::Request,
+        object: &lock_surface::ExtSessionLockSurfaceV1,
+        request: lock_surface::Request,
         _: &wl_surface::WlSurface,
         _: &DisplayHandle,
         _: &mut DataInit<'_, Self>,
     ) {
+        crate::handlers::pending::note(state, object, request.opcode());
     }
 
     fn destroyed(

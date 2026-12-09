@@ -1,5 +1,35 @@
 use super::{State, Surface};
+use std::cell::RefCell;
 use wm_core::layout::Rect;
+
+/// The occluded surfaces of the last frame, keyed by what they depend on.
+#[derive(Default)]
+pub(crate) struct Occlusion {
+    cached: RefCell<Option<(u64, Vec<u32>)>>,
+    /// Full commits applied so far: any of them may change a surface's cover.
+    pub(crate) commits: u64,
+}
+
+/// A 64-bit multiplicative hash of the occlusion inputs.
+#[derive(Default)]
+struct Mix(u64);
+
+impl Mix {
+    fn add(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+    }
+
+    fn rect(&mut self, rect: Option<Rect>) {
+        match rect {
+            Some(r) => {
+                self.add(1);
+                self.add(r.x as u64 ^ (r.y as u64) << 32);
+                self.add(r.w as u64 ^ (r.h as u64) << 32);
+            }
+            None => self.add(0),
+        }
+    }
+}
 
 impl State {
     pub fn pending_callbacks(&self) -> bool {
@@ -30,17 +60,91 @@ impl State {
     /// surfaces above cover their whole image. A throttled surface gets its callbacks on
     /// the frame that uncovers it, because uncovering is damage. Partially visible,
     /// captured, animated and translucent-covered surfaces keep their callbacks.
+    ///
+    /// The occluded set of all placed surfaces is cached between frames while nothing it
+    /// depends on changes (`Occlusion`), so a callback loop does not rebuild it per draw.
     pub(crate) fn occluded_ids(&self) -> Vec<u32> {
         if self.anim.moving() || self.anim.active() {
             return Vec::new();
         }
 
+        let waiting =
+            |surface: &&Surface| surface.rect.is_some() && surface.committed_callbacks > 0;
+
+        let Some(key) = self.occlusion_key() else {
+            return self.occluded_where(waiting);
+        };
+
+        let mut cache = self.occlusion.cached.borrow_mut();
+
+        if cache.as_ref().is_none_or(|(cached, _)| *cached != key) {
+            let all = self.occluded_where(|surface| surface.rect.is_some());
+            *cache = Some((key, all));
+        }
+
+        let all = &cache.as_ref().unwrap().1;
+        let hidden: Vec<u32> = self
+            .surfaces
+            .iter()
+            .filter(waiting)
+            .filter(|surface| all.contains(&surface.id))
+            .map(|surface| surface.id)
+            .collect();
+
+        if super::commit_fast::verify() {
+            assert_eq!(
+                hidden,
+                self.occluded_where(waiting),
+                "cached occlusion is stale"
+            );
+        }
+
+        hidden
+    }
+
+    fn occluded_where(&self, filter: impl Fn(&&Surface) -> bool) -> Vec<u32> {
         self.surfaces
             .iter()
-            .filter(|surface| surface.rect.is_some() && surface.committed_callbacks > 0)
+            .filter(filter)
             .filter(|surface| self.occluded(surface))
             .map(|surface| surface.id)
             .collect()
+    }
+
+    /// What the occluded set depends on, or `None` while damage is pending: every visible
+    /// change is damage, so a frame with none changed nothing a surface's cover depends
+    /// on except what is hashed here (placement, commits, capture and plane state).
+    fn occlusion_key(&self) -> Option<u64> {
+        if !self.dirty.is_empty() {
+            return None;
+        }
+
+        let bounds = self.bounds();
+        let mut key = Mix::default();
+        key.add(self.occlusion.commits);
+        key.add(u64::from(self.effects_enabled));
+        key.rect(Some(bounds));
+
+        for surface in &self.surfaces {
+            key.add(u64::from(surface.id));
+            key.rect(surface.rect);
+            key.rect(surface.geometry);
+            key.add(surface.stack as u64);
+            key.add(surface.image_w as u64 ^ (surface.image_h as u64) << 32);
+            key.add(
+                u64::from(surface.mapped)
+                    | u64::from(surface.alpha) << 1
+                    | u64::from(surface.visual.is_some()) << 2
+                    | u64::from(surface.border) << 3
+                    | u64::from(surface.stack_root.is_some()) << 4
+                    | u64::from(self.capture.watches_surface(surface.id)) << 5
+                    | u64::from(self.capture.exclude.hides(surface.id)) << 6
+                    | u64::from(self.overlay_shows(surface.id)) << 7
+                    | u64::from(surface.border_color[3]) << 8,
+            );
+        }
+
+        Some(key.0)
     }
 
     fn occluded(&self, target: &Surface) -> bool {

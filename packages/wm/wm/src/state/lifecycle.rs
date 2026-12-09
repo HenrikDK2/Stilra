@@ -110,6 +110,7 @@ impl State {
             handle_style: false,
             handle_color: [0; 4],
             pending: Default::default(),
+            pending_dirty: true,
             presentation: Default::default(),
             timing: Default::default(),
             callbacks: Vec::with_capacity(4),

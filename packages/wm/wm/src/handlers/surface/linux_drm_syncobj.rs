@@ -6,7 +6,6 @@
 //! buffer is no longer used (`State::signal_release_points`).
 use crate::handlers::*;
 use crate::state::Surface;
-use wayland_server::protocol::wl_surface::WlSurface;
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::Arc;
@@ -22,6 +21,9 @@ use wayland_protocols::wp::linux_drm_syncobj::v1::server::{
 #[path = "linux_drm_syncobj_release.rs"]
 mod release;
 pub(crate) use release::Releases;
+
+#[path = "linux_drm_syncobj_surface.rs"]
+mod surface_requests;
 
 /// One timeline point named by a client.
 #[derive(Clone)]
@@ -183,62 +185,6 @@ requests!(
     Option<Arc<Timeline>>,
     |_s, _obj, _req, _data, _init| {}
 );
-
-impl Dispatch<surface::WpLinuxDrmSyncobjSurfaceV1, WlSurface> for State {
-    fn request(
-        wm: &mut Self,
-        _: &Client,
-        obj: &surface::WpLinuxDrmSyncobjSurfaceV1,
-        req: surface::Request,
-        wl: &WlSurface,
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        let state = wm
-            .surface_mut(wl)
-            .filter(|target| target.obj.is_alive())
-            .and_then(|target| target.sync.as_mut())
-            .filter(|state| state.object.as_ref() == Some(obj));
-
-        let Some(state) = state else {
-            if !matches!(req, surface::Request::Destroy) {
-                obj.post_error(surface::Error::NoSurface, "the surface was destroyed");
-            }
-
-            return;
-        };
-
-        match req {
-            surface::Request::SetAcquirePoint {
-                timeline,
-                point_hi,
-                point_lo,
-            } => state.pending.acquire = Point::new(&timeline, point_hi, point_lo),
-            surface::Request::SetReleasePoint {
-                timeline,
-                point_hi,
-                point_lo,
-            } => state.pending.release = Point::new(&timeline, point_hi, point_lo),
-            surface::Request::Destroy => state.forget(),
-            _ => {}
-        }
-    }
-
-    fn destroyed(
-        wm: &mut Self,
-        _: wayland_server::backend::ClientId,
-        obj: &surface::WpLinuxDrmSyncobjSurfaceV1,
-        wl: &WlSurface,
-    ) {
-        if let Some(state) = wm
-            .surface_mut(wl)
-            .and_then(|target| target.sync.as_mut())
-            .filter(|state| state.object.as_ref() == Some(obj))
-        {
-            state.forget();
-        }
-    }
-}
 
 impl SurfaceSync {
     /// The object went away: points set since the last commit are discarded.

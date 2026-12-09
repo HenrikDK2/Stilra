@@ -25,6 +25,31 @@ def verify(binary, env, timeout):
         raise RuntimeError(f"destroyed surfaces retained {len(retained)} pending wl_callbacks")
 
 
+def verify_callback_loop(env, timeout, cycles=64):
+    """A desynchronized subsurface committing only frame callbacks keeps getting them.
+
+    These commits take the callback-only fast path; with WM_TEST_VERIFY_COMMIT the wm also
+    runs the full path for each and aborts if the two disagree.
+    """
+    command = ["wm-bench", "surface", "callback-loop"]
+
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE) as process:
+        try:
+            done = 0
+
+            while done < cycles:
+                line = process.stdout.readline()
+
+                if not line:
+                    raise RuntimeError(f"callback loop exited after {done} cycles")
+
+                if match := re.match(rb"cycles (\d+)", line):
+                    done = int(match.group(1))
+        finally:
+            process.terminate()
+            process.wait(timeout)
+
+
 def pacing_trials(client, send, receive, count, requested=True):
     """Redraw via input after syncing an optional callback-only commit."""
     receive(client, "shown")

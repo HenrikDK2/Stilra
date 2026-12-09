@@ -9,6 +9,8 @@ impl State {
         reason = "quality backlog: surface commit"
     )]
     pub(crate) fn apply_commit(&mut self, index: usize) {
+        self.occlusion.commits = self.occlusion.commits.wrapping_add(1);
+
         if self.first_buffer.is_some() {
             self.import_first_buffer(false);
         }

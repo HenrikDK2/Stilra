@@ -104,6 +104,8 @@ requests!(
                 }
             }
             kde_manager::Request::Unset { surface } => {
+                crate::handlers::pending::mark(state, &surface);
+
                 if let Some(surface) = state.surface_mut(&surface) {
                     surface.blur.unset_kde();
                 }

@@ -119,6 +119,9 @@ pub struct Surface {
     /// Handle bar color drawn now (straight RGBA, alpha 0 when hidden).
     pub handle_color: [u8; 4],
     pub(crate) pending: crate::handlers::staged::Update<WlBuffer>,
+    /// A request since the last commit may have changed double-buffered state
+    /// (`handlers::pending`); clean means the next commit carries only frame callbacks.
+    pub(crate) pending_dirty: bool,
     pub presentation: crate::handlers::presentation::Feedback,
     pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,
     pub callbacks: Vec<WlCallback>,

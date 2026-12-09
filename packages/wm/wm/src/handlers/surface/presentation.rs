@@ -23,6 +23,7 @@ requests!(
     |s, _obj, req, _ud, init| {
         if let wp_presentation::Request::Feedback { surface, callback } = req {
             let feedback = init.init(callback, ());
+            crate::handlers::pending::mark(s, &surface);
 
             if let Some(surface) = s.surface_mut(&surface) {
                 surface.presentation.pending.push(feedback);
@@ -40,6 +41,13 @@ pub struct Feedback {
     ready: Vec<WpPresentationFeedback>,
     submitted: Vec<WpPresentationFeedback>,
     submitted_zero_copy: bool,
+}
+
+impl Feedback {
+    /// No feedback a commit would move or discard: only `submitted` may be waiting.
+    pub(crate) fn idle(&self) -> bool {
+        self.pending.is_empty() && self.cached.is_empty() && self.ready.is_empty()
+    }
 }
 
 impl Surface {
