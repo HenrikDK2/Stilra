@@ -14,7 +14,6 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - Workers are cloud sessions (create_session, full SHA, outcome branch), never subagents. Cloud only; Paseo dropped.
 - Worker model = exact latest ID: Sonnet (`claude-sonnet-5-5`) when the lead runs on Anthropic, latest Sol when it runs on OpenAI Codex; effort medium.
 - Non-overlapping phases may run concurrently; wait when paths overlap. Workers never idle.
-- Owner AGENTS rule: terse replies (794e4f7) is owner-authored.
 - No perf judgement or revert of A2 until more data (owner, 22:45).
 - Agents compile only what their session needs; no environment prebuild (owner, 22:50).
 - Tray: two columns when tray items + status indicators exceed five (owner, 96f80b4).
@@ -24,6 +23,7 @@ Read first after any context loss. Update, commit and push after every dispatch,
 - B-HDR: SDR content in HDR must match SDR mode 1:1 (owner: "not broken like Windows"); reference-white auto (config > EDID FALL 203-400 > 300); fix MaxCLL/MaxFALL; browsers keep protocol sRGB tag. Gamma 2.2 is already the default. Video thumbnails use ffmpegthumbnailer only if installed (owner, 2026-12-08).
 
 - Tests: journey flows for behavior; unit tests only for what interactions cannot reach, edge cases only; synthetic tests removed repo-wide (X1); visuals via shots (owner 2026-12-09; verification.md).
+- Lead merge → PostToolUse hook `scripts/hooks/lead-merge-check.py` lists unstarted work; dispatch what is unblocked (owner, hook not instruction).
 - Profiler-based perf work ends with a post-handoff profiler improvement report; lead triages into a profiler worker (owner 2026-12-09; profiling.md#improvement-report).
 
 ## Owner requests (2026-12-08)
