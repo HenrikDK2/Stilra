@@ -1,7 +1,7 @@
 //! D-Bus messages: header fields, body, and their wire framing.
 
 use crate::{
-    MAX_ARRAY_SIZE, MAX_MESSAGE_SIZE, Type, Value,
+    MAX_ARRAY_SIZE, MAX_DECODED_ITEMS, MAX_MESSAGE_SIZE, Type, Value,
     decode::Reader,
     encode::{pad, put},
     invalid,
@@ -223,6 +223,7 @@ impl Message {
             bytes,
             pos: SERIAL_OFFSET,
             little: bytes[0] == LITTLE_ENDIAN,
+            items: MAX_DECODED_ITEMS,
         };
 
         message.serial = reader.word(4)? as u32;
@@ -295,6 +296,7 @@ pub(crate) fn frame(bytes: &[u8]) -> Result<Frame> {
         bytes,
         pos: BODY_LENGTH_OFFSET,
         little: bytes[0] == LITTLE_ENDIAN,
+        items: MAX_DECODED_ITEMS,
     };
 
     let body_size = reader.word(4)? as usize;

@@ -17,6 +17,8 @@ pub(crate) struct Reader<'bytes> {
     pub pos: usize,
     /// Message byte order: `true` for little endian (`l`), `false` for big (`B`).
     pub little: bool,
+    /// Array elements still allowed in this message; see `MAX_DECODED_ITEMS`.
+    pub items: usize,
 }
 
 impl Reader<'_> {
@@ -162,6 +164,7 @@ impl Reader<'_> {
         let mut items = Vec::new();
 
         while self.pos < end {
+            self.items = self.items.checked_sub(1).ok_or_else(invalid)?;
             items.push(self.value(element_type, depth)?)
         }
 

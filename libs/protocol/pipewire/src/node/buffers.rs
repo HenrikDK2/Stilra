@@ -73,6 +73,20 @@ pub(super) struct BufferSet {
     sent: bool,
 }
 
+/// Pongs kept while PortBuffers is pending; a daemon pinging past this fails the node.
+pub(super) const MAX_HELD_PONGS: usize = 64;
+
+#[cfg(test)]
+impl BufferSet {
+    pub(super) fn pending_for_test() -> Self {
+        Self {
+            mix_id: 0,
+            layouts: Vec::new(),
+            sent: false,
+        }
+    }
+}
+
 /// A PortUseBuffers message for the node's port.
 pub(super) struct UseBuffers<'a> {
     pub mix_id: u32,
@@ -225,6 +239,10 @@ impl ClientNode {
     /// arrives (`do_allocation` in `src/pipewire/impl-link.c`), so the
     /// Pong must follow PortBuffers; it waits while the caller allocates.
     pub(super) fn pong(&mut self, id: u32, seq: i32, outbox: &mut Outbox) -> Result<()> {
+        if self.held_pongs.len() >= MAX_HELD_PONGS {
+            return Err(Error::Malformed("ping flood while buffers are pending"));
+        }
+
         self.held_pongs.push((id, seq));
 
         self.release_pongs(outbox)

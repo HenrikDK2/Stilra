@@ -50,6 +50,8 @@ mod handshake;
 mod io;
 mod mix;
 mod params;
+#[cfg(test)]
+mod pong_tests;
 mod send;
 mod serials;
 

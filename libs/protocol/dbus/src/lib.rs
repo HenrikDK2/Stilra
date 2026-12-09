@@ -52,6 +52,11 @@ const MAX_VALUE_DEPTH: usize = 64;
 /// Largest array payload in bytes the D-Bus specification allows (64 MiB).
 const MAX_ARRAY_SIZE: usize = 1 << 26;
 
+/// Array elements one message may decode. Each element is a 32-byte `Value`, so
+/// this bounds decoded memory (about 64 MiB) whatever the wire size; it admits
+/// a 2 MiB `ay` such as an icon or notification image.
+const MAX_DECODED_ITEMS: usize = 1 << 21;
+
 /// Largest whole message in bytes the D-Bus specification allows (128 MiB).
 const MAX_MESSAGE_SIZE: usize = 1 << 27;
 

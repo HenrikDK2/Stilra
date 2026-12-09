@@ -63,13 +63,20 @@ impl NodeLink {
 
         let image = cursor.bitmap.filter(|_| cursor.visible);
 
+        let sprite_size = match image {
+            Some((width, _, pixels)) if cursor.visible => {
+                Some(sprite(width, pixels.len(), area.size)?)
+            }
+            _ => None,
+        };
+
         let bitmap = match (cursor.visible, image) {
             (false, _) => CursorBitmap::Hidden { format },
             (true, Some((width, height, _))) => CursorBitmap::Image {
                 format,
                 width,
                 height,
-                stride: width * BYTES_PER_PIXEL as u32,
+                stride: sprite_size.map_or(0, |(stride, _)| stride),
             },
             (true, None) => CursorBitmap::Unchanged,
         };
@@ -79,8 +86,8 @@ impl NodeLink {
         let mut with_pixels;
 
         let bytes: &mut [u8] = match image {
-            Some((_, _, pixels)) if cursor.visible => {
-                with_pixels = vec![0u8; headers.len() + pixels.len()];
+            Some(_) if cursor.visible => {
+                with_pixels = vec![0u8; sprite_size.map_or(0, |(_, total)| total)];
                 &mut with_pixels
             }
             _ if cursor.visible => &mut headers[..meta::CURSOR_SIZE],
@@ -100,5 +107,35 @@ impl NodeLink {
         }
 
         block.write_bytes(area.offset, bytes)
+    }
+}
+
+/// Row stride and total meta size of a sprite, checked against the meta area
+/// before anything is allocated.
+fn sprite(width: u32, pixels: usize, area: usize) -> Result<(u32, usize)> {
+    let stride = width
+        .checked_mul(BYTES_PER_PIXEL as u32)
+        .ok_or(Error::TooLarge)?;
+    let total = (meta::CURSOR_SIZE + meta::BITMAP_SIZE)
+        .checked_add(pixels)
+        .ok_or(Error::TooLarge)?;
+
+    if total > area {
+        return Err(Error::TooLarge);
+    }
+
+    Ok((stride, total))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oversized_sprite_is_rejected_before_allocation() {
+        assert!(sprite(u32::MAX, 0, 1 << 20).is_err());
+        assert!(sprite(64, usize::MAX, 1 << 20).is_err());
+        assert!(sprite(64, 1 << 30, 1 << 20).is_err());
+        assert_eq!(sprite(2, 8, 1 << 20).unwrap().0, 8);
     }
 }

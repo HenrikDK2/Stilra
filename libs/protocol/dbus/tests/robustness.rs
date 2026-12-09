@@ -47,6 +47,30 @@ fn decoder_survives_damaged_messages() {
     });
 }
 
+/// An `ay` of `count` bytes on the wire: a one-byte array message, patched.
+fn byte_array_frame(count: usize) -> Vec<u8> {
+    let body = vec![Value::Array(Type::Basic('y'), vec![Value::Byte(7)])];
+    let mut message = Message::call("org.example.S", "/a", "org.example.I", "M", body);
+    message.serial = 1;
+    let mut frame = message.encode().unwrap();
+    let length_at = frame.len() - 5;
+
+    frame[length_at..length_at + 4].copy_from_slice(&(count as u32).to_le_bytes());
+    frame.resize(length_at + 4 + count, 7);
+
+    frame[4..8].copy_from_slice(&((4 + count) as u32).to_le_bytes());
+
+    frame
+}
+
+#[test]
+fn huge_byte_array_is_rejected_but_icon_sized_one_decodes() {
+    // Each decoded byte costs a 32-byte `Value`: 64 MiB of wire must not become 2 GiB.
+    assert!(Message::decode(&byte_array_frame(64 << 20)).is_err());
+    assert!(Message::decode(&byte_array_frame((2 << 20) + 1)).is_err());
+    assert!(Message::decode(&byte_array_frame(2 << 20)).is_ok());
+}
+
 #[test]
 fn signature_parser_survives_damaged_text() {
     let signature: &[u8] = b"a{sv}(ii)aaya(sa{ss})v";

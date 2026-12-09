@@ -187,11 +187,7 @@ impl Thumbnail {
             return false;
         };
 
-        if width == 0
-            || height == 0
-            || x.saturating_add(width) > self.maximum.0
-            || y.saturating_add(height) > self.maximum.1
-        {
+        if !crop_fits(self.maximum, (x, y), (width, height)) {
             return false;
         }
 
@@ -230,5 +226,28 @@ impl Drop for Thumbnail {
         }
 
         self.session.stop(Reason::Client);
+    }
+}
+
+/// A crop inside the announced maximum that also fits the fixed row buffer;
+/// a later Constraints event may announce a larger maximum than `MAX_WIDTH`.
+fn crop_fits(maximum: (u32, u32), (x, y): (u32, u32), (width, height): (u32, u32)) -> bool {
+    width != 0
+        && height != 0
+        && width <= MAX_WIDTH
+        && x.saturating_add(width) <= maximum.0
+        && y.saturating_add(height) <= maximum.1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crop_wider_than_row_buffer_is_rejected_even_inside_a_large_maximum() {
+        assert!(!crop_fits((4096, 4096), (0, 0), (MAX_WIDTH + 1, 1)));
+        assert!(crop_fits((4096, 4096), (0, 0), (MAX_WIDTH, 1)));
+        assert!(!crop_fits((320, 200), (1, 0), (320, 1)));
+        assert!(!crop_fits((320, 200), (0, 0), (0, 1)));
     }
 }
