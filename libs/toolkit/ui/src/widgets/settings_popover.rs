@@ -2,7 +2,7 @@ use super::{Brush, Dropdown, Toggle};
 use crate::{IconKind, Rect, interact::State, text::Style};
 
 /// Compact settings rows anchored to a toolbar control.
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::SettingsPopover};
 /// let popup = SettingsPopover::new(Rect::new(200, 300, 70, 34), Rect::new(0, 0, 600, 400), 3);
 /// assert_eq!(popup.area().bottom(), 286);

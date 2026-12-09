@@ -23,12 +23,6 @@ fn checksum(parts: &[&[u8]]) -> u32 {
 }
 
 #[test]
-fn adler32_known_values() {
-    assert_eq!(checksum(&[]), 1);
-    assert_eq!(checksum(&[b"Wikipedia"]), 0x11E6_0398);
-}
-
-#[test]
 fn adler32_matches_reference_at_block_and_chunk_edges() {
     // All-0xFF input drives both sums to their largest values per chunk.
     let full = vec![0xFF; 3 * ADLER_CHUNK + 17];

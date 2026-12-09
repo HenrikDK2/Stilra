@@ -3,7 +3,7 @@ use crate::{Rect, text::Style};
 use super::{Brush, Button};
 
 /// Raised rows with an optional heading and inset dividers.
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::SettingsGroup};
 /// let group = SettingsGroup::new(Rect::new(0, 0, 400, 200), 2);
 /// assert_eq!(group.row(1).y, 68);

@@ -14,7 +14,7 @@ const DELAY_NS: u64 = 250_000_000;
 
 /// What a submenu hover decided to do once its delay passed.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::SubmenuIntent;
 /// assert_ne!(SubmenuIntent::Open(1), SubmenuIntent::Close);
 /// ```
@@ -28,14 +28,14 @@ pub enum SubmenuIntent {
 
 /// The submenu currently open beside a menu.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::OpenSubmenu};
 /// let open = OpenSubmenu { row: 2, area: Rect::new(200, 40, 160, 120) };
 /// assert_eq!(open.row, 2);
 /// ```
 /// When a submenu hover event happened, and the test time scale dividing the delay.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::HoverClock;
 /// let clock = HoverClock { now: 1_000, time_scale: 1 };
 /// assert_eq!(clock.time_scale, 1);
@@ -135,7 +135,7 @@ impl Menu {
     /// any. `None` for `at` means
     /// the pointer left the menu.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::{Rect, widgets::{HoverClock, Menu, PopupItem, SubmenuIntent}};
     /// let items = [PopupItem::new("Open With").submenu(), PopupItem::new("Copy")];
     /// let area = Rect::new(0, 0, 200, 100);
@@ -189,7 +189,7 @@ impl Menu {
 
     /// Show the focus on the first enabled row, as after the keyboard opened this menu.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::widgets::{Menu, PopupItem};
     /// let items = [PopupItem::separator(), PopupItem::new("Copy")];
     /// let mut menu = Menu::popup().quiet_focus();

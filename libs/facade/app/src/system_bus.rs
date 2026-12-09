@@ -21,7 +21,7 @@ pub(crate) const SESSION_TOKEN: u64 = (u32::MAX as u64 - 1) << u32::BITS;
 
 /// One model event or a change in the underlying connection.
 ///
-/// ```
+/// ```text
 /// use stilra_app::system_bus::ServiceEvent;
 /// assert!(matches!(ServiceEvent::<bool>::Disconnected, ServiceEvent::Disconnected));
 /// ```

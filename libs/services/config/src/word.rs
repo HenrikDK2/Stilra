@@ -12,7 +12,7 @@ pub struct Line<'a> {
 /// A slice of a source line; diagnostics built from it point at `text`.
 /// Invariant: `text` lies inside `line.source`.
 ///
-/// ```
+/// ```text
 /// use stilra_config::{Line, Word};
 ///
 /// let line = Line { number: 1, source: "gap = four" };

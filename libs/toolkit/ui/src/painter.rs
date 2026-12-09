@@ -369,7 +369,7 @@ impl<'a> Painter<'a> {
 /// Blends straight RGBA `rgba` over every pixel of a premultiplied buffer:
 /// a full-surface scrim behind dialogs and overlays.
 ///
-/// ```
+/// ```text
 /// let mut pixels = vec![0xffff_ffff; 4];
 /// stilra_ui::wash(&mut pixels, stilra_ui::Rgba::new(0, 0, 0, 0x80));
 /// assert_eq!(pixels[0], 0xff7f_7f7f);

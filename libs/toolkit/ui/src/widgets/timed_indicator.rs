@@ -4,12 +4,11 @@ use stilra_wlclient::{Deadline, Error, Poll, monotonic_ns};
 
 /// Visible indicator data with a one-shot timeout that restarts on every update.
 ///
-/// ```no_run
+/// ```text
 /// use std::time::Duration;
 /// use stilra_ui::widgets::TimedIndicator;
 /// use stilra_wlclient::Poll;
 ///
-/// # fn main() -> Result<(), stilra_wlclient::Error> {
 /// let poll = Poll::new()?;
 /// let mut indicator = TimedIndicator::new(Duration::from_millis(1500))?;
 /// indicator.watch(&poll, 1)?;
@@ -18,8 +17,6 @@ use stilra_wlclient::{Deadline, Error, Poll, monotonic_ns};
 /// if poll.wait()? == 1 {
 ///     indicator.expire()?;
 /// }
-/// # Ok(())
-/// # }
 /// ```
 pub struct TimedIndicator<T> {
     deadline: Deadline,

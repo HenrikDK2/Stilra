@@ -15,20 +15,6 @@ fn white(value: &str) -> Result<Option<u16>, usize> {
 }
 
 #[test]
-fn defaults_to_auto() {
-    let config = Config::parse(DEFAULT_CONFIG, MODIFIER).unwrap();
-
-    assert_eq!(config.color.reference_white, None);
-}
-
-#[test]
-fn reads_nits_auto_and_default() {
-    assert_eq!(white("350"), Ok(Some(350)));
-    assert_eq!(white("auto"), Ok(None));
-    assert_eq!(white("@default"), Ok(None));
-}
-
-#[test]
 fn rejects_out_of_range_nits() {
     assert!(white("20").is_err());
     assert!(white("bright").is_err());

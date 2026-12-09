@@ -175,7 +175,7 @@ struct Sample {
 
 /// Decodes pen reports without allocating as the tool moves.
 ///
-/// ```
+/// ```text
 /// use stilra_input::{tablet::{Tablet, TabletAxes}, touchscreen::Range};
 /// let range = Range { minimum: 0, maximum: 1000 };
 /// let mut pen = Tablet::new(TabletAxes { x: range, y: range, pressure: None });

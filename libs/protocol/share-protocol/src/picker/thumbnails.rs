@@ -4,7 +4,7 @@ use stilra_image::Image;
 
 /// Latest thumbnail for each picker subject.
 ///
-/// ```
+/// ```text
 /// use stilra_share_protocol::picker::{ThumbnailSubject, Thumbnails};
 ///
 /// let thumbnails = Thumbnails::default();

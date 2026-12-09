@@ -11,7 +11,7 @@ impl Entries {
     /// Shows the last measured folder sizes of a previous listing of this folder while
     /// they are measured again, so a refresh keeps sizes and order in place. Call before `view`.
     ///
-    /// ```
+    /// ```text
     /// use files_core::{Entries, Kind};
     ///
     /// let mut old = Entries::default();
@@ -70,7 +70,7 @@ impl Entries {
     /// Records a completed scan like `set_directory_size`, but never moves the row, so a
     /// view that already shows its final order keeps it. A later sort orders by the new size.
     ///
-    /// ```
+    /// ```text
     /// use files_core::{Entries, Kind};
     ///
     /// let mut entries = Entries::default();

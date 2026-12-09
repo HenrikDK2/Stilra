@@ -22,7 +22,7 @@ pub(super) fn entries(value: Value) -> impl Iterator<Item = (String, Value)> {
 }
 
 /// Owned property tree, also usable for standalone property reads.
-/// ```
+/// ```text
 /// use stilra_dbus::{Value, object_manager::Objects};
 /// let mut objects = Objects::default();
 /// objects.replace("/adapter".into(), "org.example.Adapter".into(),
@@ -33,7 +33,7 @@ pub(super) fn entries(value: Value) -> impl Iterator<Item = (String, Value)> {
 pub struct Objects(BTreeMap<String, BTreeMap<String, Properties>>);
 
 /// Property names and unwrapped values for one interface.
-/// ```
+/// ```text
 /// use stilra_dbus::{Value, object_manager::Properties};
 /// let mut properties = Properties::default();
 /// properties.update(Value::dict_sv([("Powered".into(), Value::Bool(true))]));

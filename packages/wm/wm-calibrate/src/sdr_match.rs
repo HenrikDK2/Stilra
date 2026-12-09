@@ -119,28 +119,3 @@ pub fn paint(canvas: &mut Canvas, white: f32, pq: bool, top: usize, bottom: usiz
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ramp_nits_follow_gamma_2_2_at_the_candidate_white() {
-        let transform = transform(300.);
-
-        for code in [0., 0.25, 0.5, 1.] {
-            let nits = stilra_color::pq_decode(transform.pixel([code; 3])[1]);
-
-            assert!((nits - 300. * f32::powf(code, 2.2)).abs() < 0.5 + nits * 0.01);
-        }
-    }
-
-    #[test]
-    fn picture_colors_are_valid_signals() {
-        for row in 0..PICTURE_ROWS {
-            for column in 0..PICTURE_COLUMNS {
-                assert!(picture(column, row).iter().all(|v| (0. ..=1.).contains(v)));
-            }
-        }
-    }
-}

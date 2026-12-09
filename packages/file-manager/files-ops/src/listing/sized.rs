@@ -4,7 +4,7 @@ use files_core::Entries;
 
 /// Folder sizes already known for a listing.
 ///
-/// ```
+/// ```text
 /// let sizing = files_ops::listing::Sizing::default();
 /// assert!(sizing.known.is_empty());
 /// ```

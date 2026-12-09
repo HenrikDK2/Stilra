@@ -2,7 +2,7 @@ use super::Brush;
 use crate::{Rect, interact::State, text::Style};
 
 /// A selectable thumbnail with a centered aspect-fit image and one caption.
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::PreviewTile};
 /// let tile = PreviewTile::new(Rect::new(0, 0, 280, 205), "Document");
 /// assert_eq!(tile.preview().width, 264);

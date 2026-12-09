@@ -6,7 +6,7 @@ use std::ops::Range;
 /// A widget's stable identity, appearance and complete painted bounds. Include
 /// focus rings and other decoration in the bounds. Use empty bounds when hidden.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, retained::Widget};
 /// let label = Widget::new("clock", "12:00", Rect::new(0, 0, 72, 32));
 /// assert!(label.same_pixels(&label));
@@ -40,7 +40,7 @@ impl<Id: PartialEq, Appearance: PartialEq> Widget<Id, Appearance> {
 /// returned clips using the current layout, then submit those clips and the
 /// moved damage. Use the same instance across updates queued before a paint.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, Scale, retained::{Repaint, Widget}};
 /// let mut pixels = vec![0; 320 * 240];
 /// let mut repaint = Repaint::default();

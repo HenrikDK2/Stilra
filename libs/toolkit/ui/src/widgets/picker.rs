@@ -4,7 +4,7 @@ use super::{Brush, Button, Row};
 
 /// A full-page choice list with shared hit bounds, selection and keyboard movement.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::PickerList};
 /// let mut picker = PickerList::new(40).visible_rows(5);
 /// picker.step(7);

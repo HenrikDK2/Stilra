@@ -41,7 +41,7 @@ impl Mapping {
     /// not fit; callers then copy through [`Mapping::copy_rows`]. The owner may
     /// still write the bytes, so readers must tolerate torn pixels.
     ///
-    /// ```
+    /// ```text
     /// use stilra_sys::memory::{Mapping, anonymous_file, seal_size};
     /// let file = anonymous_file().unwrap();
     /// file.set_len(64).unwrap();

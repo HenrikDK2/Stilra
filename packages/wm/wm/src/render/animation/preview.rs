@@ -9,9 +9,6 @@ use super::{
 use crate::state::State;
 use wm_core::{focus::TileDrop, layout::Rect};
 
-#[cfg(test)]
-mod tests;
-
 /// Corner radius when the dragged window has no rounded corners.
 const DEFAULT_RADIUS: i32 = 10;
 

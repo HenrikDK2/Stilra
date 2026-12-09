@@ -72,7 +72,7 @@ stilra_dbus::proxy_properties! {
 
 /// MPRIS `PlaybackStatus`; unknown values count as stopped.
 ///
-/// ```
+/// ```text
 /// use stilra_mpris::Playback;
 ///
 /// assert_eq!(Playback::default(), Playback::Stopped);

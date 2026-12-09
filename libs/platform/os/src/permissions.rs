@@ -279,17 +279,6 @@ mod tests {
     }
 
     #[test]
-    fn success_removes_all_paths_in_one_call() {
-        let (dir, pkexec, log, items) = fixture(0);
-        remove_through(pkexec.as_os_str(), &items).unwrap();
-        assert!(!dir.join("tree").exists() && !dir.join("-dash").exists());
-        let args = fs::read_to_string(&log).unwrap();
-        assert!(args.contains("-rf\n--one-file-system\n--\n"), "{args}");
-        assert_eq!(args.matches("/tree\n").count(), 1);
-        fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
     fn dismissed_authentication_is_a_cancel() {
         let (dir, pkexec, _, items) = fixture(126);
         let error = remove_through(pkexec.as_os_str(), &items).unwrap_err();

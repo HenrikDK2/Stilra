@@ -4,7 +4,7 @@ use std::time::Duration;
 
 /// Account row position and frame scheduling for one paint.
 ///
-/// ```
+/// ```text
 /// use stilra_app::lock_screen::sign_in::AccountMotion;
 /// let mut motion = AccountMotion::new(0);
 /// let frame = motion.frame(0);

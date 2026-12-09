@@ -14,7 +14,7 @@ pub fn erase(bytes: &mut [u8]) {
 /// Editable UTF-8 credential with fixed storage. Erases removed bytes and
 /// never relocates its allocation while it contains a credential.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::secret::SecretInput;
 /// let mut input = SecretInput::new(1024);
 /// assert!(input.push('x'));

@@ -36,7 +36,7 @@ pub enum EditSelection {
 
 /// UTF-8 backing storage for a text field. Credentials use erasable storage.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::TextStorage;
 /// let mut value = String::new();
 /// value.replace_text(0..0, "Text");
@@ -66,7 +66,7 @@ impl TextStorage for String {
 
 /// Single-line UTF-8 editing state with a byte-range selection.
 ///
-/// ```
+/// ```text
 /// let mut edit = stilra_ui::TextEdit::new("old.txt".into(), 3);
 /// edit.insert('a');
 /// assert_eq!(edit.value(), "a.txt");
@@ -247,7 +247,7 @@ impl<B: TextStorage> TextEdit<B> {
     }
 
     /// Move by one character or word, optionally retaining the anchor.
-    /// ```
+    /// ```text
     /// use stilra_ui::{EditDirection, EditSelection, EditUnit, TextEdit};
     /// let mut edit = TextEdit::new("one café".into(), 0);
     /// edit.move_to_edge(EditDirection::Forward, EditSelection::Collapse);

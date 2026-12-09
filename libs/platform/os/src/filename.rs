@@ -53,7 +53,7 @@ fn number(digits: &[u8]) -> &[u8] {
 
 /// Compiled case- and accent-insensitive substring query.
 ///
-/// ```
+/// ```text
 /// use stilra_os::filename::Filter;
 /// assert!(Filter::new("CAFE").matches("Café receipts".as_ref()));
 /// ```

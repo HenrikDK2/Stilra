@@ -40,7 +40,7 @@ pub fn wait_readable(fd: BorrowedFd) {
 /// Pass a connection's own `wants_write()` so a full send buffer wakes the
 /// wait and the caller can flush.
 ///
-/// ```
+/// ```text
 /// use stilra_test::{Ready, wait_ready};
 /// use std::os::fd::AsFd;
 /// use std::os::unix::net::UnixStream;
@@ -60,7 +60,7 @@ pub fn wait_ready(fd: BorrowedFd, want_write: bool) -> Ready {
 /// It runs once before any blocking, so data buffered earlier satisfies it
 /// without a wait.
 ///
-/// ```
+/// ```text
 /// use stilra_test::wait_until;
 /// use std::io::{Read, Write};
 /// use std::os::fd::AsFd;

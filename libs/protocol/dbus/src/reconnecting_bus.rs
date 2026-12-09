@@ -4,7 +4,7 @@ use stilra_sys::event::Poll;
 
 /// Readiness from a bus connection or its socket replacement watch.
 ///
-/// ```
+/// ```text
 /// use stilra_dbus::BusReady;
 /// assert!(matches!(BusReady::Idle, BusReady::Idle));
 /// ```

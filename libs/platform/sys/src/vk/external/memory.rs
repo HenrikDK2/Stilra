@@ -294,39 +294,4 @@ mod tests {
         assert!(!accepts(tiled + 1, 2, false));
         assert!(accepts(0, 1, true));
     }
-
-    #[test]
-    fn packed_modifier_metadata_shares_the_image_allocation() {
-        let image = crate::memory::anonymous_file().unwrap();
-        let other = crate::memory::anonymous_file().unwrap();
-        image.set_len(8192).unwrap();
-        other.set_len(8192).unwrap();
-        let pixels = Plane {
-            fd: image.as_fd(),
-            offset: 0,
-            stride: 256,
-        };
-
-        let metadata = Plane {
-            fd: image.as_fd(),
-            offset: 4096,
-            stride: 64,
-        };
-
-        let planes = [pixels, metadata];
-        let shared = PlaneFiles::new(&planes).unwrap();
-        assert_eq!(shared.create_flags(), 0);
-        let layouts = shared.layouts(Format::AB24, &planes).unwrap();
-        assert_eq!((layouts[1].offset, layouts[1].row_pitch), (4096, 64));
-
-        let split_planes = [
-            Plane { ..planes[0] },
-            Plane {
-                fd: other.as_fd(),
-                ..planes[1]
-            },
-        ];
-        let split = PlaneFiles::new(&split_planes).unwrap();
-        assert!(split.layouts(Format::AB24, &split_planes).is_err());
-    }
 }

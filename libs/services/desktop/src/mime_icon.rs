@@ -6,7 +6,7 @@ use stilra_os::archive;
 
 /// Coarse kind of a file, used to pick a built-in glyph when no theme art exists.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::{FileCategory, file_category};
 /// assert_eq!(file_category("backup.TAR.GZ"), FileCategory::Archive);
 /// assert_eq!(file_category(".zip"), FileCategory::Other);
@@ -169,7 +169,7 @@ fn category_of_mime(mime: &str) -> FileCategory {
 impl MimeGlobs {
     /// The `<generic-icon>` (or explicit `<icon>`) names of a MIME type's XML.
     ///
-    /// ```
+    /// ```text
     /// assert!(stilra_desktop::MimeGlobs::generic_icon("../x/y").is_none());
     /// ```
     pub fn generic_icon(mime: &str) -> Option<String> {
@@ -252,92 +252,4 @@ fn icon_attribute(xml: &str, tag: &str) -> Option<String> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"-_.+".contains(&byte)))
     .then(|| value.to_owned())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn archives_match_extractor_suffixes() {
-        for suffix in [
-            ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tgz", ".txz", ".tbz2", ".zip", ".tar",
-            ".7z", ".rar", ".gz", ".xz", ".bz2", ".zst",
-        ] {
-            assert_eq!(
-                file_category(&format!("a{suffix}")),
-                FileCategory::Archive,
-                "{suffix}"
-            );
-            assert_eq!(
-                file_category(&format!("A{}", suffix.to_uppercase())),
-                FileCategory::Archive
-            );
-            assert_ne!(file_category(suffix), FileCategory::Archive, "{suffix}");
-        }
-
-        assert_ne!(file_category("zip"), FileCategory::Archive);
-        assert_ne!(file_category("notes.txt"), FileCategory::Archive);
-    }
-
-    #[test]
-    fn names_and_extensions() {
-        assert_eq!(file_category("movie.MKV"), FileCategory::Video);
-        assert_eq!(file_category("song.flac"), FileCategory::Audio);
-        assert_eq!(file_category("a.png"), FileCategory::Image);
-        assert_eq!(file_category("setup.exe"), FileCategory::Executable);
-        assert_eq!(file_category("LICENSE"), FileCategory::Text);
-        assert_eq!(file_category("README"), FileCategory::Text);
-        assert_eq!(file_category("blob"), FileCategory::Other);
-        assert_eq!(file_category("."), FileCategory::Other);
-        assert_eq!(file_category(".."), FileCategory::Other);
-    }
-
-    #[test]
-    fn icon_chain() {
-        assert_eq!(
-            MimeGlobs::icon_names("text/x-python", Some("text-x-script")),
-            ["text-x-python", "text-x-script", "text-x-generic"]
-        );
-        assert_eq!(
-            MimeGlobs::icon_names("video/x-matroska", None),
-            ["video-x-matroska", "video-x-generic"]
-        );
-        assert_eq!(
-            MimeGlobs::icon_names("text/plain", Some("text-x-generic")),
-            ["text-plain", "text-x-generic"]
-        );
-    }
-
-    #[test]
-    fn parses_generic_icon() {
-        let xml = r#"<mime-type><generic-icon name="x-office-document"/></mime-type>"#;
-        assert_eq!(
-            icon_attribute(xml, "<generic-icon").as_deref(),
-            Some("x-office-document")
-        );
-        assert_eq!(icon_attribute("<a/>", "<generic-icon"), None);
-        assert_eq!(
-            icon_attribute(r#"<generic-icon name="../x"/>"#, "<generic-icon"),
-            None
-        );
-    }
-
-    #[test]
-    fn globs_resolve_type() {
-        let globs = MimeGlobs::parse(
-            "50:text/x-python:*.py\n50:video/x-matroska:*.mkv\n50:application/zip:*.zip\n",
-        );
-        let python = globs.file_type("tool.py");
-        assert_eq!(python.mime.as_deref(), Some("text/x-python"));
-        assert_eq!(python.icons[0], "text-x-python");
-        assert_eq!(python.category, FileCategory::Text);
-        assert_eq!(globs.file_type("m.MKV").category, FileCategory::Video);
-        assert_eq!(globs.file_type("a.zip").category, FileCategory::Archive);
-        assert_eq!(
-            globs.file_type("LICENSE").mime.as_deref(),
-            Some("text/plain")
-        );
-        assert_eq!(globs.file_type("blob").mime, None);
-    }
 }

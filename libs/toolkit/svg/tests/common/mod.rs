@@ -45,6 +45,3 @@ pub fn assert_pixel(pixmap: &Pixmap, x: u32, y: u32, expected: [u32; 4]) {
 }
 
 pub const RED: [u32; 4] = [255, 0, 0, 255];
-pub const GREEN: [u32; 4] = [0, 255, 0, 255];
-pub const BLUE: [u32; 4] = [0, 0, 255, 255];
-pub const CLEAR: [u32; 4] = [0, 0, 0, 0];

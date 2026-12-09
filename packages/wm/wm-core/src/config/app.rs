@@ -86,7 +86,7 @@ pub(crate) const MAX_TILE_SLOTS: u8 = 32;
 /// What `app` rules match a window by: its app id, and its toplevel tag
 /// (`xdg_toplevel_tag_v1`) for rules labeled `tag:<name>`.
 ///
-/// ```
+/// ```text
 /// use wm_core::config::Window;
 ///
 /// let window = Window { app_id: Some("org.example.Settings"), tag: Some("prefs") };

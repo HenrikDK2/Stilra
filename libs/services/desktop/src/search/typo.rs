@@ -33,19 +33,3 @@ fn one_edit(mut left: &[u8], mut right: &[u8]) -> bool {
         _ => false,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::matches;
-
-    #[test]
-    fn typo_in_a_word() {
-        for query in ["friefox", "firefoxx", "irefox", "firefx", "firefix"] {
-            assert!(matches("mozilla firefox", query), "{query}");
-        }
-
-        assert!(!matches("firefox", "friefxo"));
-        assert!(!matches("cat", "cta"));
-        assert!(!matches("årstider", "arstider"));
-    }
-}

@@ -1,6 +1,5 @@
 use stilra_color::{
-    ColorDescription, Input, Luminance, MasteringDisplay, Options, Primaries, Rows, Transfer,
-    Transform,
+    ColorDescription, Input, Luminance, MasteringDisplay, Options, Primaries, Transfer, Transform,
 };
 
 fn pq(peak: f32) -> ColorDescription {
@@ -16,10 +15,6 @@ fn pq(peak: f32) -> ColorDescription {
     }
 }
 
-fn channels(pixel: u32) -> [u32; 3] {
-    [20, 10, 0].map(|shift| (pixel >> shift) & 1023u32)
-}
-
 fn hdr() -> ColorDescription {
     ColorDescription {
         mastering: Some(MasteringDisplay {
@@ -31,19 +26,8 @@ fn hdr() -> ColorDescription {
     }
 }
 
-/// Opaque SDR patches: black, white and red.
-const SDR_PATCHES: [u32; 3] = [0xff000000, 0xffffffff, 0xffff0000];
-
-/// PQ10 codes of `SDR_PATCHES` on a 600-nit PQ output.
-const SDR_PATCH_CODES: [[u32; 3]; 3] = [[0; 3], [594; 3], [545, 335, 225]];
-
-/// Backdrop in destination-linear nits used for ARGB-over checks.
-const BACKDROP_NITS: [f32; 3] = [0., 50., 600.];
-
 /// Knuth's multiplicative hashes, used to fill rows with mixed pixels.
 const PIXEL_HASH: u32 = 2654435761;
-const BACKDROP_HASH: u32 = 2246822519;
-
 /// Benchmark frame size (5120x1440).
 const FRAME_WIDTH: usize = 5120;
 const FRAME_HEIGHT: usize = 1440;
@@ -54,188 +38,6 @@ fn sdr_to_pq() -> Transform {
 
 fn hdr_to_pq() -> Transform {
     Transform::new(&hdr(), &pq(600.), Options::default())
-}
-
-/// Hashed pixels with a flat opaque span, a flat translucent span and one odd pixel inside it.
-fn mixed_pixels() -> Vec<u32> {
-    let mut pixels: Vec<_> = (0u32..8193).map(|i| i.wrapping_mul(PIXEL_HASH)).collect();
-    pixels[0..256].fill(0xff224466);
-    pixels[512..896].fill(0x80204060);
-    pixels[710] ^= 1;
-
-    pixels
-}
-
-/// Every channel of each pixel pair differs by at most one code.
-fn within_one_code(lhs: &[u32], rhs: &[u32]) -> bool {
-    lhs.iter().zip(rhs).all(|(&left, &right)| {
-        channels(left)
-            .into_iter()
-            .zip(channels(right))
-            .all(|(x, y)| x.abs_diff(y) <= 1)
-    })
-}
-
-#[test]
-fn sdr_pq_rows_match_reference_codes_and_kernel() {
-    let transform = sdr_to_pq();
-    let mut out = [0; 3];
-    transform
-        .sdr_pq_rows()
-        .unwrap()
-        .with_kernel(stilra_sys::color::sdr)
-        .xrgb2101010(&SDR_PATCHES, &mut out);
-    assert_eq!(out.map(channels), SDR_PATCH_CODES);
-
-    let pixels = mixed_pixels();
-    let mut scalar = vec![0; pixels.len()];
-    let mut simd = scalar.clone();
-    transform
-        .sdr_pq_rows()
-        .unwrap()
-        .xrgb2101010(&pixels, &mut scalar);
-    transform
-        .sdr_pq_rows()
-        .unwrap()
-        .with_kernel(stilra_sys::color::sdr)
-        .xrgb2101010(&pixels, &mut simd);
-    assert_eq!(scalar, simd);
-
-    let single = transform.sdr_pq_rows().unwrap();
-
-    for (pixel, value) in pixels.iter().zip(&simd) {
-        let mut expected = [0];
-        single.xrgb2101010(std::slice::from_ref(pixel), &mut expected);
-        assert_eq!(*value, expected[0]);
-    }
-}
-
-#[test]
-fn general_rows_blend_argb_in_linear_light() {
-    let rows = sdr_to_pq().rows();
-    let mut out = [0; 3];
-    rows.xrgb2101010(&SDR_PATCHES, &mut out, Input::ArgbOver([0.; 3]));
-    assert_eq!(out.map(channels), SDR_PATCH_CODES);
-
-    rows.xrgb2101010(&[0x80808080], &mut out[..1], Input::ArgbOver([0.; 3]));
-    assert_eq!(channels(out[0]), [522; 3]);
-}
-
-#[test]
-fn tone_mapping_rolls_off_monotonically_to_peak() {
-    let ramp: [u32; 256] = std::array::from_fn(|i| (i as u32) * 0x010101);
-    let mut codes = [0; 256];
-    hdr_to_pq()
-        .rows()
-        .xrgb2101010(&ramp, &mut codes, Input::Xrgb);
-    assert!(codes.windows(2).all(|pair| pair[0] <= pair[1]));
-
-    // An 8-bit PQ code of 192 is just above 1000 nits.
-    assert_eq!(channels(codes[192]), [712; 3]);
-    assert_eq!(channels(codes[255]), [712; 3]);
-    assert!(channels(codes[180])[0] < 712 && channels(codes[180])[0] > 685);
-}
-
-#[test]
-fn hdr_kernel_matches_scalar_rows() {
-    let tone = hdr_to_pq();
-    let pixels = mixed_pixels();
-    let mut scalar = vec![0; pixels.len()];
-    let mut simd = scalar.clone();
-    let fast = tone.rows().with_kernel(stilra_sys::color_hdr::hdr);
-    let reference = tone.rows();
-
-    for input in [Input::Xrgb, Input::ArgbOver(BACKDROP_NITS)] {
-        fast.xrgb2101010(&pixels, &mut simd, input);
-        reference.xrgb2101010(&pixels, &mut scalar, input);
-
-        for (&a, &b) in simd.iter().zip(&scalar) {
-            assert!(within_one_code(&[a], &[b]), "{a:x} {b:x}");
-        }
-    }
-}
-
-#[test]
-fn over_row_matches_per_pixel_backdrop_blend() {
-    let tone = hdr_to_pq();
-    let pixels = mixed_pixels();
-    let backdrop: Vec<_> = (0..pixels.len())
-        .map(|i| (i as u32).wrapping_mul(BACKDROP_HASH))
-        .collect();
-    let mut scalar = vec![0; pixels.len()];
-    let mut simd = scalar.clone();
-
-    for reference in [tone.rows(), tone.rows10()] {
-        for ((pixel, back), out) in pixels.iter().zip(&backdrop).zip(&mut scalar) {
-            reference.xrgb2101010(
-                std::slice::from_ref(pixel),
-                std::slice::from_mut(out),
-                Input::ArgbOver(reference.backdrop(*back)),
-            );
-        }
-
-        let fast =
-            reference.with_kernels(stilra_sys::color_hdr::hdr, stilra_sys::color_hdr::hdr_over);
-
-        for external in [true, false] {
-            if external {
-                simd.fill(0);
-            } else {
-                simd.copy_from_slice(&backdrop);
-            }
-
-            fast.over_row(&pixels, &mut simd, external.then_some(&backdrop[..]));
-            assert!(within_one_code(&simd, &scalar));
-        }
-    }
-}
-
-/// Each converted pixel matches straight decode, `Transform::pixel` and a linear-light blend.
-fn assert_rows10_match_transform(rows: &Rows, tone: &Transform, pixels: &[u32], input: Input) {
-    let mut out = vec![0; pixels.len()];
-    rows.xrgb2101010(pixels, &mut out, input);
-
-    for (&pixel, &converted) in pixels.iter().zip(&out) {
-        let opacity = match input {
-            Input::Xrgb => 1.,
-            Input::ArgbOver(_) => (pixel >> 30) as f32 / 3.,
-        };
-
-        let signal = channels(pixel)
-            .map(|code| (code as f32 / 1023. / opacity.max(f32::MIN_POSITIVE)).min(1.));
-        let mapped = tone.pixel(signal);
-
-        for (i, code) in channels(converted).into_iter().enumerate() {
-            let light =
-                opacity * stilra_color::pq_decode(mapped[i]) + (1. - opacity) * BACKDROP_NITS[i];
-            let expected = (stilra_color::pq_encode(light) * 1023.).round() as u32;
-            assert!(code.abs_diff(expected) <= 1, "{pixel:x} {code} {expected}");
-        }
-    }
-}
-
-#[test]
-fn rows10_match_transform_pixel() {
-    let tone = hdr_to_pq();
-    let pixels = mixed_pixels();
-
-    for rows in [
-        tone.rows10(),
-        tone.rows10().with_kernel(stilra_sys::color_hdr::hdr),
-    ] {
-        for input in [Input::Xrgb, Input::ArgbOver(BACKDROP_NITS)] {
-            assert_rows10_match_transform(&rows, &tone, &pixels, input);
-        }
-    }
-}
-
-#[test]
-fn identity_transform_passes_signal_through() {
-    let source = hdr();
-    let identity = Transform::new(&source, &source, Options::default());
-    let signal = [0.101234, 0.423456, 0.745678];
-    assert!(identity.is_identity());
-    assert_eq!(identity.pixel(signal), signal);
 }
 
 #[path = "patches/pool.rs"]

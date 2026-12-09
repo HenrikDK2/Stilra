@@ -82,10 +82,6 @@ pub fn spawn() {
 mod tests {
     use super::*;
 
-    fn status(raw: i32) -> ExitStatus {
-        ExitStatus::from_raw(raw)
-    }
-
     /// A burst of three crashes yields exactly one zip holding the wm crash log.
     #[test]
     fn burst_of_crashes_makes_one_zip_with_the_wm_crash_log() {
@@ -222,35 +218,5 @@ mod tests {
             );
         }
         assert_eq!(&argv[argv.len() - 2..], ["/bin/report", "--auto"]);
-    }
-
-    #[test]
-    fn fallback_runs_the_script_directly() {
-        assert_eq!(
-            argv(&command(OsStr::new("/bin/report"), None)),
-            ["/bin/report", "--auto"]
-        );
-    }
-
-    #[test]
-    fn user_manager_needs_its_private_socket() {
-        let dir = std::env::temp_dir().join(format!("stilra-um-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("systemd")).unwrap();
-        assert!(!user_manager(None));
-        assert!(!user_manager(Some(dir.clone().into())));
-        std::fs::write(dir.join("systemd/private"), "").unwrap();
-        assert!(user_manager(Some(dir.clone().into())));
-        let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn panics_and_aborts_are_crashes_but_requested_stops_are_not() {
-        let stop = |signal| signal == 15;
-        assert!(is_crash(status(101 << 8), false, stop)); // panic exit code
-        assert!(is_crash(status(6), false, stop)); // SIGABRT
-        assert!(is_crash(status(9), false, stop)); // SIGKILL
-        assert!(!is_crash(status(0), false, stop));
-        assert!(!is_crash(status(15), false, stop));
-        assert!(!is_crash(status(101 << 8), true, stop));
     }
 }

@@ -35,14 +35,12 @@ pub enum Crumb<'a> {
 
 /// Retains the visible suffix of a hierarchy and resolves pointer hits to items.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, text::Text, widgets::{Breadcrumb, Crumb}};
-/// # fn example(text: &mut Text) {
 /// let mut crumbs = Breadcrumb::<String>::default();
 /// let area = Rect::new(0, 0, 300, 32);
 /// crumbs.layout(area, 1.into(), text, ["Recent", "Home"], |label| Crumb::Text(label.into()));
 /// assert_eq!(crumbs.hit(8, 16).map(String::as_str), Some("Home"));
-/// # }
 /// ```
 pub struct Breadcrumb<T> {
     items: Vec<Item<T>>,

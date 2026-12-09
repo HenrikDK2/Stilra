@@ -15,7 +15,7 @@ pub struct Change {
 impl Change {
     /// Both widgets that need repainting.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::interact::Interact;
     ///
     /// let mut pointer = Interact::default();
@@ -43,7 +43,7 @@ pub struct State {
 
 /// Hover, press and drag over widget indices.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::interact::Interact;
 ///
 /// let mut pointer = Interact::default();
@@ -111,7 +111,7 @@ impl Interact {
 /// `SeatHandler::keyboard_leave`, or with `Seat::keyboard_focus().is_some()`
 /// when the focused surface may have changed.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::interact::Focus;
 ///
 /// let mut focus = Focus::default();

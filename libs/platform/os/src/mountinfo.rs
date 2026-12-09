@@ -4,7 +4,7 @@ use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
 
 /// One mounted filesystem, including its device identity and mount point.
 ///
-/// ```
+/// ```text
 /// use stilra_os::mountinfo::parse;
 /// let mut mounts = parse(b"21 1 8:1 / / rw - ext4 /dev/sda1 rw\n");
 /// assert_eq!(mounts.next().unwrap().device, [8, 1]);

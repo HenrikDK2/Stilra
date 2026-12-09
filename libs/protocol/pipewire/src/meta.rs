@@ -36,7 +36,7 @@ impl Region {
 
     /// Bounding region with extents saturated to the SPA range.
     ///
-    /// ```
+    /// ```text
     /// use stilra_pipewire::meta::Region;
     ///
     /// let first = Region { x: -1, y: 0, width: 2, height: 2 };

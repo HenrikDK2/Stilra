@@ -32,7 +32,7 @@ struct Entry {
 
 /// Each entry retains its font identity. Lookups hash; only an eviction
 /// scans for the least recently used entry.
-/// ```
+/// ```text
 /// let cache = stilra_font::GlyphCache::new(256);
 /// assert_eq!(cache.retained_bytes(), 0);
 /// ```

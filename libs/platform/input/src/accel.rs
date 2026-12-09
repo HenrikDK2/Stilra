@@ -17,7 +17,7 @@ const FAST_GAIN: f64 = 2.5;
 
 /// Turns raw motion into pointer motion.
 ///
-/// ```
+/// ```text
 /// use stilra_input::{Accel, Profile};
 ///
 /// let flat = Accel::new(Profile::Flat, 0.0);

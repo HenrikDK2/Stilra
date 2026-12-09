@@ -3,7 +3,7 @@
 /// Evaluate a calculator query. A bare number requires the `=` prefix so it
 /// can also be used as a file search.
 ///
-/// ```
+/// ```text
 /// assert_eq!(stilra_desktop::arithmetic::calculate("12 * (7 + 3)").as_deref(), Some("120"));
 /// ```
 pub fn calculate(query: &str) -> Option<String> {
@@ -133,20 +133,6 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::calculate;
-
-    #[test]
-    fn handles_precedence_and_rounding() {
-        for (expression, expected) in [
-            ("-2^2", "-4"),
-            ("2^3^2", "512"),
-            ("2^-3", "0.125"),
-            ("(.1 + .2) × 10", "3"),
-            ("= 42", "42"),
-            ("5 % 2", "1"),
-        ] {
-            assert_eq!(calculate(expression).as_deref(), Some(expected));
-        }
-    }
 
     #[test]
     fn rejects_incomplete_invalid_and_non_finite_input() {

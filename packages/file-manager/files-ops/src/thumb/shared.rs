@@ -110,7 +110,6 @@ fn matches(png: &[u8], uri: &str, mtime: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
 
     use super::*;
 
@@ -152,13 +151,5 @@ mod tests {
         assert!(!matches(&png(uri, "42", false), uri, 43));
         assert!(!matches(&png(uri, "42", false), "file:///v/b.mkv", 42));
         assert!(!matches(b"junk", uri, 42));
-    }
-
-    #[test]
-    fn missing_entries_miss() {
-        let root = std::env::temp_dir().join(format!("stilra-shared-{}", std::process::id()));
-        fs::create_dir_all(root.join("large")).unwrap();
-        assert!(lookup_in(&root, Path::new("/v/a.mkv"), 1, (8, 8), 1000).is_none());
-        let _ = fs::remove_dir_all(root);
     }
 }

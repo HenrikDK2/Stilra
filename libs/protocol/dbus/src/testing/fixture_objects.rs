@@ -9,13 +9,12 @@ type Interfaces = BTreeMap<String, Properties>;
 
 /// A scripted peer's objects, with snapshots and signals built from the same state.
 ///
-/// ```
+/// ```text
 /// use stilra_dbus::{Value, testing::FixtureObjects};
 /// let mut objects = FixtureObjects::new("/");
 /// objects.insert("/adapter", "org.example.Adapter", [("Powered", Value::Bool(true))]);
 /// let changed = objects.set("/adapter", "org.example.Adapter", "Powered", Value::Bool(false))?;
 /// assert_eq!(changed.member.as_deref(), Some("PropertiesChanged"));
-/// # Ok::<(), std::io::Error>(())
 /// ```
 pub struct FixtureObjects {
     root: String,

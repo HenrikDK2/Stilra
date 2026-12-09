@@ -1,7 +1,7 @@
 //! Small OS helpers every app needs: XDG base directories, atomic file
 //! writes, random bytes and the test time scale. Standard library only.
 //!
-//! ```no_run
+//! ```text
 //! use stilra_os::{random, xdg, AtomicWrite};
 //!
 //! let path = xdg::config_home().unwrap().join("app/config");

@@ -1,6 +1,6 @@
 //! Private bus and scripted peers for tests (feature `test-support`).
 //!
-//! ```
+//! ```text
 //! use stilra_dbus::testing::TestBus;
 //!
 //! // `start` returns `None` where dbus-daemon is not installed.

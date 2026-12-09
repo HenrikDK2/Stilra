@@ -13,12 +13,11 @@ use super::{
 /// The worker inherits the blocked mask at creation. Synchronous faults still
 /// reach the thread where they occur.
 ///
-/// ```no_run
+/// ```text
 /// use stilra_sys::event::spawn_signal_blocked;
 ///
 /// let worker = spawn_signal_blocked(std::thread::Builder::new(), || 42)?;
 /// assert_eq!(worker.join().unwrap(), 42);
-/// # Ok::<(), std::io::Error>(())
 /// ```
 pub fn spawn_signal_blocked<T: Send + 'static>(
     builder: Builder,

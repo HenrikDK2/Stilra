@@ -25,13 +25,10 @@ enum Pending {
 
 /// BlueZ client. Dispatch messages in receive order on the attached bus.
 ///
-/// ```no_run
-/// # fn main() -> std::io::Result<()> {
+/// ```text
 /// let mut bus = stilra_dbus::Connection::system()?;
 /// let bluetooth = stilra_bluetooth::Bluetooth::attach(&mut bus)?;
 /// assert!(bluetooth.current().is_none());
-/// # Ok(())
-/// # }
 /// ```
 pub struct Bluetooth {
     mirror: ObjectMirror,

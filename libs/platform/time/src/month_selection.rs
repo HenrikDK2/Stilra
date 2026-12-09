@@ -3,7 +3,7 @@ use crate::Date;
 /// Calendar month navigation with an optional selected day.
 /// The shown month stays relative to today as the clock advances.
 ///
-/// ```
+/// ```text
 /// use stilra_time::{MonthSelection, TimeZone};
 /// let today = TimeZone::utc().local_time(1_609_459_200).date;
 /// let mut month = MonthSelection::new(today);

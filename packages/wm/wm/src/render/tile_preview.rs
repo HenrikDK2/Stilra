@@ -2,9 +2,6 @@ use super::outline::extents;
 use crate::animation::Zone;
 use wm_core::layout::Rect;
 
-#[cfg(test)]
-mod shots;
-
 /// Straight RGBA fill and 1 px rim of the drop zone.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Colors {

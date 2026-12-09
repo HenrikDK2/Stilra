@@ -14,7 +14,7 @@ use crate::{Error, Result};
 /// [`MAX_DEPTH`], frames closed out of order) is kept and reported by
 /// [`Builder::finish`].
 ///
-/// ```
+/// ```text
 /// use stilra_pipewire::pod::{Builder, Pod};
 ///
 /// let mut buffer = Vec::new();

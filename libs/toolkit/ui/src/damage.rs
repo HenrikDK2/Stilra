@@ -11,7 +11,7 @@ const CAPACITY: usize = 8;
 /// adding never allocates. Overlapping or touching rectangles merge; when the
 /// list is full, the new rectangle merges with the entry it grows least.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Damage, Rect};
 ///
 /// let mut damage = Damage::default();
@@ -114,7 +114,7 @@ fn area(rect: Rect) -> i64 {
 /// Index ranges of `rect`'s pixel rows in a buffer of `stride` pixels per row,
 /// for a surface drawn at `scale`. `rect` must lie inside the surface.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, damage::pixel_rows};
 ///
 /// let rows: Vec<_> = pixel_rows(Rect::new(1, 1, 2, 1), 2, 8).collect();

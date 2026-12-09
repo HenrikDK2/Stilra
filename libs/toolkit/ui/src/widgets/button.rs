@@ -8,7 +8,7 @@ pub const BUTTON: Style = Style::new(13, 400);
 
 /// Which role a button plays.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::{Button, Kind}};
 /// let remove = Button::new(Rect::default(), "Remove").kind(Kind::Destructive);
 /// assert_eq!(remove.role(), Kind::Destructive);
@@ -32,7 +32,7 @@ pub enum Kind {
 /// then [`hover`](Button::hover) and [`focus`](Button::focus) before or after
 /// the content.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::{Button, Kind};
 ///

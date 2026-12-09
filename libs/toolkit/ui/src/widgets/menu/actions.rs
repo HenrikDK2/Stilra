@@ -20,7 +20,7 @@ impl Default for ActionRows {
 impl Menu {
     /// Set up a menu with custom row painting and the first enabled action focused.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::widgets::{Menu, MenuAction};
     /// let mut menu = Menu::actions(3, |index| index != 0).row_height(28).padding(6);
     /// assert_eq!(menu.key_action(28, 3, |index| index != 0), MenuAction::Activate(1));

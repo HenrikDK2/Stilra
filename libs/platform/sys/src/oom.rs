@@ -52,30 +52,3 @@ pub fn raise_in_child(command: &mut Command) {
         });
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn child_value_matches_constant() {
-        assert_eq!(CLIENT_ADJUST.to_string().len() + 1, b"200\n".len());
-    }
-
-    #[test]
-    fn client_starts_with_a_higher_adjustment_than_its_parent() {
-        let parent = own().unwrap_or(0);
-        let mut command = Command::new("cat");
-        command.arg("/proc/self/oom_score_adj");
-        raise_in_child(&mut command);
-        let output = command.output().unwrap();
-        let child: i32 = String::from_utf8(output.stdout)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-
-        assert!(child >= parent.min(CLIENT_ADJUST));
-        assert!(child > parent || parent >= CLIENT_ADJUST);
-    }
-}

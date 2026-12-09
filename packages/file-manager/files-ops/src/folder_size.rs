@@ -36,7 +36,7 @@ struct Walk<'a> {
 /// another filesystem than `path` are skipped. Up to four `SCHED_IDLE` threads share
 /// one work queue, so wide and deep trees both use spare cores.
 ///
-/// ```
+/// ```text
 /// use std::sync::atomic::AtomicBool;
 ///
 /// let root = std::env::temp_dir().join(format!("folder-size-doc-{}", std::process::id()));

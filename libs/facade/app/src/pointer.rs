@@ -28,7 +28,7 @@ pub fn shape<K>(hit: PointerHit<K>) -> Shape {
 
 /// Frame pacing for an independently painted pointer surface. Invalidate when
 /// `frame_due` is true and call `present` inside the next successful draw.
-/// ```
+/// ```text
 /// let clock = stilra_app::pointer::Motion::new();
 /// assert!(!clock.frame_due());
 /// ```

@@ -32,7 +32,7 @@ impl Vrr {
 /// One `output NAME { ... }` block. Unset fields fall back to the
 /// unnamed `output { ... }` block or the backend default.
 ///
-/// ```
+/// ```text
 /// use wm_core::config::Config;
 ///
 /// let source = "output WM-2 {\n scale = 2\n position = 1920,0\n}\n";

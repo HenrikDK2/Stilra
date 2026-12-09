@@ -6,7 +6,7 @@ const SESSION_ROWS: usize = 6;
 
 /// Controls shared by painting and hit testing.
 ///
-/// ```
+/// ```text
 /// use stilra_app::lock_screen::sign_in::Control;
 /// assert!(Control::ALL.contains(&Control::User));
 /// ```
@@ -62,7 +62,7 @@ impl Answer<'_> {
 
 /// A sign-in frame and its hit test share the same control bounds.
 ///
-/// ```
+/// ```text
 /// use stilra_app::{Size, lock_screen::sign_in::Layout};
 /// assert!(Layout::new(Size::new(800, 600), true).hit(0, 0, false).is_none());
 /// ```

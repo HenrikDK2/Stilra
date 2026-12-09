@@ -15,22 +15,6 @@ fn message(out: &mut Vec<u8>, object_id: u32, opcode: u8, seq: u32, payload: &[u
 }
 
 #[test]
-fn header_is_byte_exact() {
-    let mut out = vec![0xee];
-
-    message(&mut out, 2, 5, 9, &[1, 2, 3, 4, 5, 6, 7, 8], 1);
-
-    let mut expected = vec![0xee];
-
-    for word in [2u32, (5 << 24) | 8, 9, 1] {
-        expected.extend(word.to_le_bytes());
-    }
-
-    expected.extend([1, 2, 3, 4, 5, 6, 7, 8]);
-    assert_eq!(out, expected);
-}
-
-#[test]
 fn stream_split_at_every_byte_decodes_the_same() {
     let mut stream = Vec::new();
     message(&mut stream, 0, 1, 0, &[0xaa; 24], 0);

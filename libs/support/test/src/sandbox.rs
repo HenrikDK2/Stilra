@@ -12,7 +12,7 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 /// The name carries the process id and a counter, so parallel tests and
 /// parallel test binaries never share a directory.
 ///
-/// ```
+/// ```text
 /// use stilra_test::Sandbox;
 ///
 /// let sandbox = Sandbox::new("example");

@@ -6,7 +6,7 @@ impl Painter<'_> {
     /// Circular gauge in the square `rect`: a `track` ring with `percent`
     /// (0..=100) of it drawn over in `fill`, clockwise from the top.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::{Painter, Rect, Rgba, Shapes};
     ///
     /// let mut shapes = Shapes::default();

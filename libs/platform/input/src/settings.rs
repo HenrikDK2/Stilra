@@ -34,7 +34,7 @@ impl Default for Scroll {
 
 /// What `input` blocks configure.
 ///
-/// ```
+/// ```text
 /// use stilra_input::{Profile, Settings};
 ///
 /// let settings = Settings { tap: false, ..Settings::default() };

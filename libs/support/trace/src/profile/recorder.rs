@@ -76,7 +76,7 @@ thread_local! {
 /// Call once before recording. This thread must own subsequent capture controls.
 /// Events selected by `priority` have their own lane.
 /// Other threads continue to record in shared lanes.
-/// ```
+/// ```text
 /// stilra_trace::profile::register_control_thread(|name| name == "ready");
 /// stilra_trace::profile::start();
 /// stilra_trace::instant!("ready");
@@ -115,7 +115,7 @@ struct Control {
 
 /// A stopped recording. Repeated stops return the same recording until start.
 ///
-/// ```
+/// ```text
 /// stilra_trace::profile::start();
 /// stilra_trace::instant!("ready");
 /// assert_eq!(stilra_trace::profile::stop().samples()[0].name, "ready");
@@ -217,7 +217,7 @@ pub fn snapshot() -> Snapshot {
 
 /// Copy observations since a monotonic cutoff while leaving profiling active.
 ///
-/// ```
+/// ```text
 /// stilra_trace::profile::start();
 /// let recording = stilra_trace::profile::snapshot_since(0);
 /// assert_eq!(recording.dropped(), 0);

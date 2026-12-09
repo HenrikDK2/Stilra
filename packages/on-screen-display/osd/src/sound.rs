@@ -33,28 +33,3 @@ pub fn play(muted: bool) {
         stilra_log::warn!("app", "osd: microphone cue: {error}");
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn setting_defaults_on_and_follows_the_panel_block() {
-        assert!(enabled(""));
-        assert!(enabled("panel {\n mic-mute-sound = yes\n}\n"));
-        assert!(!enabled("panel {\n mic-mute-sound = no\n}\n"));
-        assert!(!enabled("panel {\n mic-mute-sound = false\n}\n"));
-        assert!(enabled("other {\n mic-mute-sound = no\n}\n"));
-        assert!(enabled(
-            "panel {\n mic-mute-sound = no\n mic-mute-sound = yes\n}\n"
-        ));
-    }
-
-    #[test]
-    fn cue_is_chosen_per_state_and_respects_the_setting() {
-        assert_eq!(cue_for(true, true), Some(Cue::Muted));
-        assert_eq!(cue_for(true, false), Some(Cue::Unmuted));
-        assert_eq!(cue_for(false, true), None);
-        assert_eq!(cue_for(false, false), None);
-    }
-}

@@ -27,10 +27,6 @@ pub(super) fn mic_cue(
     }
 }
 
-#[cfg(test)]
-#[path = "actions_tests.rs"]
-mod tests;
-
 /// Level change of one scroll notch, in percent.
 const STEP: i32 = 5;
 

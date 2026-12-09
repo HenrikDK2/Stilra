@@ -75,7 +75,7 @@ impl ColorDescription {
     /// primary volume's black and peak ratios. HDR transfers and explicit
     /// mastering and content light levels retain their declared luminances.
     ///
-    /// ```
+    /// ```text
     /// use stilra_color::ColorDescription;
     /// let output = ColorDescription::default().with_reference_white(100.);
     /// assert_eq!(output.luminance.reference_white, 100.);
@@ -96,7 +96,7 @@ impl ColorDescription {
 
     /// Whether relative RGB can enter the standard SDR scene unchanged.
     ///
-    /// ```
+    /// ```text
     /// use stilra_color::ColorDescription;
     /// assert!(ColorDescription::default().is_sdr_passthrough());
     /// ```

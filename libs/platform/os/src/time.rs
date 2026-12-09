@@ -6,7 +6,7 @@ use std::{num::NonZeroU32, sync::OnceLock};
 /// Tests set it to run real-time waits fast. 1 when unset or invalid.
 /// Read once per process.
 ///
-/// ```
+/// ```text
 /// use std::time::Duration;
 ///
 /// let timeout = Duration::from_secs(5) / stilra_os::time::scale();

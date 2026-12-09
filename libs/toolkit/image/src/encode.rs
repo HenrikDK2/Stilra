@@ -66,7 +66,7 @@ impl Level {
 
 /// PNG encoder settings.
 ///
-/// ```
+/// ```text
 /// use stilra_image::{Image, Png};
 ///
 /// let image = Image {

@@ -15,7 +15,7 @@ fn label_cells(area: Rect, count: usize, max_width: i32) -> impl Iterator<Item =
 
 /// Tab with a soft pill highlight while selected.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::Tab;
 ///
@@ -115,7 +115,7 @@ impl<'a> Tab<'a> {
 
 /// Equal-width cells of a segmented control with `count` segments.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::segments;
 ///
@@ -127,7 +127,7 @@ pub fn segments(rect: Rect, count: usize) -> Vec<Rect> {
 
 /// Row of mutually exclusive labels or icons.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::Segmented;
 ///
@@ -206,7 +206,7 @@ impl<'a> Segmented<(Rect, &'a [&'a str])> {
 
 /// Underline tabs with shared paint and hit bounds.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::Tabs};
 /// let tabs = Tabs::new(Rect::new(0, 0, 400, 40), &["General", "Details"], 0);
 /// assert_eq!(tabs.hit(115, 10), Some(1));

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 /// One application and the window app IDs that resolve to it.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::AppGroups;
 /// let groups = AppGroups::default().plan(&["foot"], &["example-editor"]);
 /// assert_eq!(groups.last().unwrap().ids, ["example-editor"]);
@@ -24,7 +24,7 @@ pub struct AppGroup {
 
 /// Resolves installed entries, groups running apps and owns detached launches.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::AppGroups;
 /// let mut apps = AppGroups::default();
 /// let groups = apps.plan(&["foot"], &["foot", "firefox"]);

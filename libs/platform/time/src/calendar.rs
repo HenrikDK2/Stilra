@@ -7,7 +7,7 @@ const DAYS_PER_WEEK: i64 = 7;
 
 /// Proleptic Gregorian calendar date.
 ///
-/// ```
+/// ```text
 /// use stilra_time::TimeZone;
 ///
 /// let date = TimeZone::utc().local_time(1_609_459_200).date;
@@ -105,7 +105,7 @@ impl Date {
 
     /// `December 2026`.
     ///
-    /// ```
+    /// ```text
     /// use stilra_time::TimeZone;
     ///
     /// let date = TimeZone::utc().local_time(1_609_459_200).date;
@@ -117,7 +117,7 @@ impl Date {
 
     /// `Friday, 1 January`.
     ///
-    /// ```
+    /// ```text
     /// use stilra_time::TimeZone;
     ///
     /// let date = TimeZone::utc().local_time(1_609_459_200).date;
@@ -134,7 +134,7 @@ impl Date {
 
     /// `FRI 01`: upper-case weekday abbreviation and zero-padded day.
     ///
-    /// ```
+    /// ```text
     /// use stilra_time::TimeZone;
     ///
     /// let date = TimeZone::utc().local_time(1_609_459_200).date;

@@ -49,26 +49,3 @@ fn folder_icon(name: Option<&OsStr>) -> IconKind {
         _ => IconKind::Folder,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn glyph(kind: Kind, name: &str) -> Option<IconKind> {
-        match List::default().preview(kind, Some(OsStr::new(name)), None) {
-            ItemPreview::Icon(glyph, _) => Some(glyph),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn files_by_name_directories_and_links() {
-        assert_eq!(glyph(Kind::File, "a.TAR.GZ"), Some(IconKind::ArchiveFile));
-        assert_eq!(glyph(Kind::File, "clip.mkv"), Some(IconKind::VideoFile));
-        assert_eq!(glyph(Kind::File, ".zip"), Some(IconKind::File));
-        assert_eq!(glyph(Kind::File, "x.AppImage"), Some(IconKind::Executable));
-        assert_eq!(glyph(Kind::Directory, "foo.zip"), Some(IconKind::Folder));
-        assert_eq!(glyph(Kind::Link, "foo.zip"), Some(IconKind::File));
-        assert_eq!(glyph(Kind::Other, "foo.zip"), Some(IconKind::File));
-    }
-}

@@ -4,7 +4,7 @@ const LIMIT: usize = 64;
 
 /// Bounded undo and redo history. Move a command only after it succeeds.
 ///
-/// ```
+/// ```text
 /// let mut log = files_core::UndoLog::default();
 /// log.record("rename");
 /// assert_eq!(log.undo(), Some(&"rename"));

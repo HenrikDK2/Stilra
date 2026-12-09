@@ -4,7 +4,7 @@ use crate::{IconKind, Rect, interact::State};
 /// Horizontal level bar, filled from the left. A drag maps pointer positions
 /// to a percentage with [`Slider::percent_at`].
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::Slider;
 ///

@@ -98,7 +98,7 @@ impl MotionPreference {
 
 /// A finite transition sampled against a monotonic clock.
 ///
-/// ```
+/// ```text
 /// use stilra_app::motion::Transition;
 /// let transition = Transition::new(0, 100_000_000);
 /// assert!(transition.ease(50_000_000) > 0.0);

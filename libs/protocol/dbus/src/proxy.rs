@@ -3,7 +3,7 @@ use std::io;
 
 /// An interface at a fixed path or at a path supplied by discovery.
 ///
-/// ```
+/// ```text
 /// use stilra_dbus::Proxy;
 /// let device = Proxy::new("/device", "org.example.Device");
 /// let request = device.get_all(":1.2");
@@ -142,7 +142,7 @@ impl<'a> Proxy<'a> {
 
 /// Declare typed fields read from an interface's cached properties.
 ///
-/// ```
+/// ```text
 /// use stilra_dbus::{proxy_properties, object_manager::Properties};
 /// proxy_properties! {
 ///     struct BatteryFields {

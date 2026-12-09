@@ -4,7 +4,7 @@ use super::{Brush, Dropdown, Row};
 use crate::widgets::TextField;
 
 /// Search and scroll state for an anchored dropdown with optional section headings.
-/// ```
+/// ```text
 /// use stilra_ui::widgets::Dropdown;
 /// let mut popup = Dropdown::scrolling(true);
 /// popup.search().insert('a');

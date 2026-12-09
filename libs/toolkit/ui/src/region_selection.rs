@@ -31,7 +31,7 @@ enum Drag {
 
 /// Bounded drag, resize and keyboard nudge selection.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, RegionSelection};
 /// let mut selection = RegionSelection::new(Rect::new(0, 0, 320, 200));
 /// selection.press(10, 20);

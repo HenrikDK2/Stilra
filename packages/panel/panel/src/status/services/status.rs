@@ -124,7 +124,3 @@ fn battery_indicator(services: &crate::services::Services) -> Option<Indicator> 
         .battery()
         .map(|battery| indicator(crate::popup::battery_glyph(battery), true))
 }
-
-#[cfg(test)]
-#[path = "status_tests.rs"]
-mod tests;

@@ -29,7 +29,7 @@ pub struct Properties {
 }
 
 /// General-tab raster with either a fitted photo or the listing's AppImage artwork.
-/// ```
+/// ```text
 /// let preview = files_ops::properties::Artwork::Photo(stilra_image::Image {
 ///     width: 1, height: 1, pixels: vec![0xff000000],
 /// });

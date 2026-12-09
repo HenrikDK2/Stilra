@@ -15,7 +15,7 @@ const GRID_GAP: i32 = 16;
 const SCROLL_GUTTER: i32 = 12;
 
 /// Action hit in the current preview layout, carrying its card index.
-/// ```
+/// ```text
 /// use stilra_ui::widgets::{PreviewAction, WindowPreviews};
 /// let previews = WindowPreviews::new(1);
 /// assert_eq!(previews.hit_action(16, 50), Some(PreviewAction::Activate(0)));
@@ -28,7 +28,7 @@ pub enum PreviewAction {
 
 /// A preview row for one or two windows, or a compact scrollable grid for larger groups.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::WindowPreviews;
 /// let mut previews = WindowPreviews::new(6);
 /// previews.resize((800, 600));

@@ -2,7 +2,7 @@ use crate::Rect;
 
 /// A rectangle list that preserves insertion order and supports coverage operations.
 ///
-/// ```
+/// ```text
 /// use stilra_scale::{Rect, Region};
 ///
 /// let mut region = Region::default();

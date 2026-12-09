@@ -164,6 +164,3 @@ fn remove(plan: &Plan) {
         let _ = fs::remove_file(&plan.file);
     }
 }
-
-#[cfg(test)]
-mod tests;

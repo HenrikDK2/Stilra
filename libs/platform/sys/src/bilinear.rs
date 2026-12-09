@@ -7,7 +7,7 @@ type Pixel = [u8; 4];
 /// Horizontal taps prepared once for repeated rows. Each pair of output
 /// pixels must read from four adjacent source pixels.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::bilinear::HorizontalFilter;
 ///
 /// let source = [[20; 4], [40; 4], [60; 4], [80; 4]];

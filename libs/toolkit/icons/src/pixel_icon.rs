@@ -4,7 +4,7 @@ use stilra_image::Image;
 
 /// Source pixels with a bounded cache of output-sized rasters.
 ///
-/// ```
+/// ```text
 /// let icon = stilra_icons::PixelIcon::argb(1, 1, vec![0xffff0000]).unwrap();
 /// icon.with_raster(24, |pixels| assert_eq!(pixels.len(), 24 * 24));
 /// ```

@@ -52,7 +52,7 @@ pub enum ChromaSite {
 
 /// How the renderer converts a Y'CbCr image to R'G'B' when sampling it.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::vk::{ChromaSite, Ycbcr, YcbcrModel};
 ///
 /// let video = Ycbcr {

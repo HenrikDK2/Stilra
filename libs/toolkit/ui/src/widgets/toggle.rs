@@ -3,7 +3,7 @@ use crate::{Rect, interact::State};
 
 /// On/off switch with a knob, 36x20 at the right edge of its rectangle.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::Toggle;
 ///

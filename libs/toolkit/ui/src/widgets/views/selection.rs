@@ -4,7 +4,7 @@ use super::Brush;
 
 /// Frame-sampled press and release for a selectable item.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::ItemClick;
 /// let mut click = ItemClick::press(false);
 /// click.release(10_000_000);

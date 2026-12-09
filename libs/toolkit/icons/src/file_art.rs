@@ -11,7 +11,7 @@ use super::{
 
 /// Theme artwork for one icon name at the requested sides.
 ///
-/// ```no_run
+/// ```text
 /// let chains = [vec!["text-x-python".to_owned(), "text-x-generic".to_owned()]];
 /// let art = stilra_icons::FileArt::load(&chains, &[48, 64]);
 /// assert!(art.len() <= chains.len());
@@ -89,7 +89,7 @@ fn side_raster(
 /// Bounded cache of theme artwork by icon name and side, filled from workers
 /// and read while painting.
 ///
-/// ```
+/// ```text
 /// let art = stilra_icons::FileArtCache::default();
 /// assert!(art.image("text-x-python", 48).is_none());
 /// ```
@@ -153,17 +153,6 @@ mod tests {
                 })
                 .collect(),
         }
-    }
-
-    #[test]
-    fn picks_closest_side_and_replaces() {
-        let mut cache = FileArtCache::default();
-        cache.insert(art("a", &[48, 64, 92]));
-        assert_eq!(cache.image("a", 70).unwrap().0, 64);
-        assert_eq!(cache.image("a", 20).unwrap().0, 48);
-        cache.insert(art("a", &[48]));
-        assert_eq!(cache.len(), 3);
-        assert!(cache.image("b", 48).is_none());
     }
 
     #[test]

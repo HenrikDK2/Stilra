@@ -12,7 +12,7 @@ const TEXT: Style = Style::new(15, 600);
 
 /// Popup card with a caption and optional icon and progress bar.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{IconKind, widgets::Indicator};
 ///
 /// let popup = Indicator::new("20%").icon(IconKind::Brightness).level(20);

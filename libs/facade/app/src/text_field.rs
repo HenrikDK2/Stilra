@@ -13,7 +13,7 @@ use crate::{
 
 /// Preference order for plain text offers, with explicit UTF-8 first.
 ///
-/// ```
+/// ```text
 /// use stilra_app::text_field::TextMime;
 /// assert!(TextMime::parse("text/plain") == Some(TextMime::Plain));
 /// ```
@@ -45,7 +45,7 @@ impl TextMime {
 
 /// A plain-text clipboard shortcut, independent of the Wayland data device.
 ///
-/// ```
+/// ```text
 /// use stilra_app::{text_field::ClipboardCommand, wl::KeyMods};
 /// let command = ClipboardCommand::for_key(u32::from(b'v'), KeyMods::CTRL);
 /// assert!(command == Some(ClipboardCommand::Paste));
@@ -104,7 +104,7 @@ pub fn pointer(
 
 /// Fixed credential storage for a single-line text edit.
 ///
-/// ```
+/// ```text
 /// use stilra_app::text_field::Credential;
 /// let mut answer = Credential::field(2048);
 /// answer.insert('a');

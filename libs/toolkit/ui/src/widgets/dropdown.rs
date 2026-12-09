@@ -5,7 +5,7 @@ mod search;
 pub use search::DropdownSearch;
 
 /// A choice button and its anchored list. The caller supplies the value and focused item.
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::Dropdown};
 /// let menu = Dropdown::new(Rect::new(0, 0, 200, 36), 2);
 /// assert_eq!(menu.options(0).count(), 2);

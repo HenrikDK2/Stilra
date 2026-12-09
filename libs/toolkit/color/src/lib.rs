@@ -60,7 +60,7 @@ pub struct Transform {
 impl Transform {
     /// Convert surface content with relative RGB white anchored to output white.
     ///
-    /// ```
+    /// ```text
     /// use stilra_color::{ColorDescription, Options, Transform};
     /// let output = ColorDescription::default();
     /// let source = output.with_reference_white(80.);

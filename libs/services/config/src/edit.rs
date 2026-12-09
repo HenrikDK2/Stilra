@@ -42,7 +42,7 @@ impl From<io::Error> for EditError {
 /// Missing settings are appended before the block's `}`, and a missing block is
 /// appended to the file. Line endings follow the file (`\r\n` if it uses them).
 ///
-/// ```
+/// ```text
 /// use stilra_config::set_block_settings;
 ///
 /// let source = "output {\n    peak = 800 # nits\n}\n";

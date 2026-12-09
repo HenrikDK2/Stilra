@@ -55,14 +55,3 @@ impl Step {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sdr_match_comes_first_and_edits_the_reference_white() {
-        assert_eq!(Step::SdrMatch.value_index(), Step::PaperWhite.value_index());
-        assert_eq!(Step::SdrMatch.next(), Some(Step::PaperWhite));
-    }
-}

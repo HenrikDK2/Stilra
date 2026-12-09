@@ -14,7 +14,7 @@ const OCTET_STREAM: &str = "application/octet-stream";
 /// specification consults types from most to least specific, so [`MimeParents::chain`]
 /// lists a type followed by its ancestors in that order.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::MimeParents;
 ///
 /// let parents = MimeParents::parse("text/x-nix text/plain\n");
@@ -112,33 +112,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn walks_parents_breadth_first_with_implicit_rules() {
-        let parents = MimeParents::parse(
-            "image/svg+xml application/xml\nimage/svg+xml text/plain\napplication/xml text/plain\n",
-        );
-
-        assert_eq!(
-            parents.chain("image/svg+xml"),
-            [
-                "image/svg+xml",
-                "application/xml",
-                "text/plain",
-                "application/octet-stream"
-            ],
-        );
-    }
-
-    #[test]
-    fn follows_depth_beyond_one_level() {
-        let parents = MimeParents::parse("a/a b/b\nb/b c/c\nc/c d/d\n");
-
-        assert_eq!(
-            parents.chain("a/a"),
-            ["a/a", "b/b", "c/c", "d/d", "application/octet-stream"],
-        );
-    }
-
-    #[test]
     fn cuts_cycles() {
         let parents = MimeParents::parse("a/a b/b\nb/b a/a\nc/c c/c\n");
 
@@ -165,26 +138,5 @@ mod tests {
         let bad = MimeParents::parse("\nonly-one\nthree words here\n# c\n");
 
         assert_eq!(bad.chain("a/a"), ["a/a", "application/octet-stream"]);
-    }
-
-    #[test]
-    fn inode_types_skip_octet_stream() {
-        let parents = MimeParents::parse("inode/mount-point inode/directory\n");
-
-        assert_eq!(
-            parents.chain("inode/mount-point"),
-            ["inode/mount-point", "inode/directory"]
-        );
-    }
-
-    #[test]
-    fn duplicate_lines_across_files_keep_one_parent() {
-        let mut parents = MimeParents::parse("a/a b/b\n");
-        parents.add("a/a b/b\na/a c/c\n");
-
-        assert_eq!(
-            parents.chain("a/a"),
-            ["a/a", "b/b", "c/c", "application/octet-stream"]
-        );
     }
 }

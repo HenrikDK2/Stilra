@@ -9,7 +9,7 @@ use std::ops::Deref;
 
 /// Geometry and display mode from `wm_share_picker_v1.output`.
 ///
-/// ```
+/// ```text
 /// use stilra_share_protocol::picker::OutputMode;
 ///
 /// let mode = OutputMode { width: 1920, height: 1080, ..OutputMode::default() };
@@ -38,7 +38,7 @@ impl OutputMode {
 
 /// A named display in the picker.
 ///
-/// ```
+/// ```text
 /// use stilra_share_protocol::picker::{Output, OutputMode};
 ///
 /// let output = Output::new("desk", OutputMode::default());
@@ -64,7 +64,7 @@ impl Output {
 
 /// Output catalog in feed order. Updating a display keeps its position.
 ///
-/// ```
+/// ```text
 /// use stilra_share_protocol::picker::{Output, OutputMode, Outputs};
 ///
 /// let mut outputs = Outputs::default();
@@ -111,7 +111,7 @@ impl Deref for Outputs {
 
 /// The source of a thumbnail.
 ///
-/// ```
+/// ```text
 /// use stilra_share_protocol::picker::ThumbnailSubject;
 ///
 /// let subject = ThumbnailSubject::Output("desk".into());

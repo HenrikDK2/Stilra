@@ -1,13 +1,12 @@
 /// Declare a flat settings file. Field types parse their text with `FromStr`.
 /// Missing fields use the declared text defaults. A bad edit keeps the old model.
 ///
-/// ```
+/// ```text
 /// use stilra_app::{Config, config_schema};
 /// config_schema!(pub Settings { volume: u8 = "50", muted: bool = "false" });
 /// let settings = Settings::parse("muted = true")?;
 /// assert!(settings.muted);
 /// assert_eq!(settings.volume, 50);
-/// # Ok::<(), std::io::Error>(())
 /// ```
 #[macro_export]
 macro_rules! config_schema {

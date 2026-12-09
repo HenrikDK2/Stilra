@@ -15,11 +15,10 @@ pub use disk::{DiskCache, Key};
 
 /// Packed premultiplied ARGB pixels and their dimensions.
 ///
-/// ```
+/// ```text
 /// use stilra_image::thumbnail::Tile;
 /// let tile = Tile::decode(b"P3 1 1 255 255 0 0", (1, 1), 32)?;
 /// assert_eq!(&*tile.pixels, &[0xffff0000]);
-/// # Ok::<(), stilra_image::Error>(())
 /// ```
 pub struct Tile {
     pub size: (usize, usize),
@@ -40,11 +39,10 @@ impl Tile {
 
     /// Decode a raster image without cropping, within the given bounds.
     ///
-    /// ```
+    /// ```text
     /// use stilra_image::thumbnail::Tile;
     /// let tile = Tile::decode_fit(b"P3 2 1 255 255 0 0 0 0 255", (8, 8), 32)?;
     /// assert_eq!(tile.size, (8, 4));
-    /// # Ok::<(), stilra_image::Error>(())
     /// ```
     pub fn decode_fit(bytes: &[u8], bounds: (usize, usize), limit: usize) -> Result<Self, Error> {
         Self::decode_raster(bytes, bounds, limit, true)

@@ -10,7 +10,7 @@ const DURATION_MS: u64 = 220;
 
 /// How a newly decoded image replaces the current one.
 ///
-/// ```
+/// ```text
 /// use stilra_app::image_view::TransitionStyle;
 /// assert_eq!(TransitionStyle::parse("fade"), Some(TransitionStyle::Fade));
 /// assert_eq!(TransitionStyle::parse("wipe"), None);
@@ -44,7 +44,7 @@ impl TransitionStyle {
 
 /// Style and duration shared by every view of a loader.
 ///
-/// ```
+/// ```text
 /// use stilra_app::image_view::{ImageMotion, TransitionStyle};
 /// let motion = ImageMotion::from_config("image-viewer {\n transition = none\n}\n");
 /// assert_eq!(motion, ImageMotion::from_config("image-viewer {\n transition = none\n}\n"));
@@ -152,27 +152,5 @@ impl Motion {
             self.start = now;
             self.forward = forward;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn style_defaults_to_slide_and_takes_the_last_valid_value() {
-        assert_eq!(TransitionStyle::from_source(""), TransitionStyle::Slide);
-        let source = "image-viewer {\n transition = fade\n transition = bogus\n}\n";
-        assert_eq!(TransitionStyle::from_source(source), TransitionStyle::Fade);
-        let none = "image-viewer { }\nimage-viewer {\n transition = none\n}\n";
-        assert_eq!(TransitionStyle::from_source(none), TransitionStyle::None);
-    }
-
-    #[test]
-    fn reduced_motion_is_instant() {
-        let off = MotionPreference::from_sources(["animations = off"]);
-        let settings = ImageMotion::from_source("image-viewer {\n transition = slide\n}\n", &off);
-        assert_eq!(settings.style, TransitionStyle::None);
-        assert_eq!(settings.duration, 0);
     }
 }

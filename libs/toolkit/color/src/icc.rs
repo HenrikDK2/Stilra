@@ -2,7 +2,7 @@
 //!
 //! Matrix/TRC or multidimensional device/PCS tables for relative display correction.
 //!
-//! ```
+//! ```text
 //! use stilra_color::IccProfile;
 //!
 //! assert!(IccProfile::parse(b"not a profile").is_err());

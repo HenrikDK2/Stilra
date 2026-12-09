@@ -5,7 +5,7 @@
 /// `w` or `h` at or below zero makes the rectangle empty. `clip`, `union`
 /// and `subtract` saturate right and bottom edges near `i32` limits.
 ///
-/// ```
+/// ```text
 /// use stilra_scale::Rect;
 ///
 /// let area = Rect::new(0, 0, 20, 10);

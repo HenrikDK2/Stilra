@@ -10,7 +10,7 @@ const ROOMY_LINE: i32 = 20;
 
 /// Outcome of activating one of a confirmation dialog's two controls.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::{ConfirmDialog, Decision};
 ///
 /// let mut dialog = ConfirmDialog::new().initial_focus(Decision::Accept);
@@ -28,7 +28,7 @@ pub enum Decision {
 /// Two-button confirmation controls. The app supplies the footer rectangle,
 /// paints the surrounding content, and translates input into focus and actions.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::{ConfirmDialog, Decision}};
 ///
 /// let dialog = ConfirmDialog::new().gap(8).accept_enabled(false);

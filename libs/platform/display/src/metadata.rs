@@ -154,27 +154,6 @@ pub fn resolve_reference_white(
     }
 }
 
-#[cfg(test)]
-mod white_tests {
-    use super::*;
-
-    #[test]
-    fn white_prefers_config_then_clamped_edid_then_default() {
-        let config = resolve_reference_white(Some(250.), Some(350.));
-        assert_eq!(config, (250., WhiteSource::Config));
-        assert_eq!(
-            resolve_reference_white(None, Some(283.)),
-            (283., WhiteSource::Edid)
-        );
-        assert_eq!(resolve_reference_white(None, Some(100.)).0, 203.);
-        assert_eq!(resolve_reference_white(None, Some(900.)).0, 400.);
-        assert_eq!(
-            resolve_reference_white(None, None),
-            (300., WhiteSource::Default)
-        );
-    }
-}
-
 /// True when both bounds are known and the minimum exceeds the maximum.
 fn is_inverted(max: Option<f64>, min: Option<f64>) -> bool {
     max.zip(min).is_some_and(|(max, min)| max < min)

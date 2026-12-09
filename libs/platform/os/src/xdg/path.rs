@@ -9,7 +9,7 @@ use std::{
 /// Expands a leading tilde and dollar variables with caller-supplied lookups.
 /// Unknown or malformed tokens stay literal. Replacement values are used once.
 ///
-/// ```
+/// ```text
 /// use stilra_os::xdg::expand_path;
 /// let path = expand_path("${HOME}/My Files", |name| {
 ///     (name == "HOME").then(|| "/home/alex".into())

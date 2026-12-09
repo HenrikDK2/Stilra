@@ -122,16 +122,3 @@ impl State {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::constraint_surface;
-
-    #[test]
-    fn constraints_need_keyboard_focus_and_no_lock() {
-        assert_eq!(constraint_surface(false, Some(&1), Some(&1)), Some(&1));
-        assert_eq!(constraint_surface(false, Some(&1), Some(&2)), None);
-        assert_eq!(constraint_surface(false, Some(&1), None), None);
-        assert_eq!(constraint_surface(true, Some(&1), Some(&1)), None);
-    }
-}

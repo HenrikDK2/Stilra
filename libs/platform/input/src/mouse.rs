@@ -11,7 +11,7 @@ const LONGEST_FRAME_US: u64 = 100_000;
 
 /// Decodes one mouse.
 ///
-/// ```
+/// ```text
 /// use stilra_input::{Event, Mouse, Raw, Settings, codes::*};
 ///
 /// let mut mouse = Mouse::new(Settings::mouse());

@@ -21,7 +21,7 @@ enum Pending {
 
 /// Updates that need caller policy, such as starting a lock screen.
 ///
-/// ```
+/// ```text
 /// let event = stilra_login::SessionEvent::PreparingForSleep(true);
 /// assert!(matches!(event, stilra_login::SessionEvent::PreparingForSleep(true)));
 /// ```

@@ -1,10 +1,9 @@
 /// Splits a command line into words. Double quotes group words; `\"` and `\\`
 /// escape a quote or backslash.
 ///
-/// ```
+/// ```text
 /// let words = stilra_config::command_words(r#"foot --title "Work files""#)?;
 /// assert_eq!(words, ["foot", "--title", "Work files"]);
-/// # Ok::<(), &'static str>(())
 /// ```
 pub fn command_words(line: &str) -> Result<Vec<String>, &'static str> {
     let mut words = Vec::new();

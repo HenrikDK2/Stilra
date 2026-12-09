@@ -7,7 +7,7 @@ use std::{
 
 /// A parsed time zone: UTC offset history plus a rule for later years.
 ///
-/// ```
+/// ```text
 /// use stilra_time::TimeZone;
 ///
 /// let utc = TimeZone::utc();

@@ -30,7 +30,7 @@ impl Folder {
 
 /// One snapshot of selected items and their descendants.
 ///
-/// ```
+/// ```text
 /// let count = stilra_os::file_usage::Usage::default();
 /// assert_eq!(count.bytes, 0);
 /// ```

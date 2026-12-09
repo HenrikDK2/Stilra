@@ -9,7 +9,7 @@ macro_rules! palette {
         /// Theme colors, straight (not premultiplied) alpha as in the config
         /// file. Painting premultiplies.
         ///
-        /// ```
+        /// ```text
         /// use stilra_color::Rgba;
         /// use stilra_config::Theme;
         ///
@@ -147,7 +147,7 @@ impl Theme {
 
     /// Reads the tokens in the shared config, reporting unknown keys and invalid colors.
     ///
-    /// ```
+    /// ```text
     /// let theme = stilra_config::Theme::parse("theme {\n accent = #3584e4\n}\n", "example");
     /// assert_eq!(theme.accent, theme.active);
     ///

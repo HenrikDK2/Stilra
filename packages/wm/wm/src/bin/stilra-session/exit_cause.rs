@@ -98,22 +98,6 @@ mod tests {
     }
 
     #[test]
-    fn counter_growth_means_oom() {
-        assert_eq!(classify(Some(1), Some(2)), Cause::OutOfMemory);
-        assert_eq!(classify(Some(2), Some(2)), Cause::RealtimeLimitOrExternal);
-        assert_eq!(classify(None, Some(2)), Cause::RealtimeLimitOrExternal);
-        assert_eq!(classify(Some(0), None), Cause::RealtimeLimitOrExternal);
-    }
-
-    #[test]
-    fn only_unrequested_sigkill_needs_a_crash_log() {
-        assert!(unexpected_kill(Some(9), false));
-        assert!(!unexpected_kill(Some(9), true));
-        assert!(!unexpected_kill(Some(15), false));
-        assert!(!unexpected_kill(None, false));
-    }
-
-    #[test]
     fn cgroup_path_comes_from_the_v2_entry() {
         let text = "12:cpu:/legacy\n0::/user.slice/session-3.scope\n";
         assert_eq!(

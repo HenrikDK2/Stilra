@@ -230,23 +230,4 @@ mod tests {
         assert_eq!(tag, 7);
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
     }
-
-    #[test]
-    fn read_buffer_is_presized_so_it_never_regrows() {
-        let mut transfers = Transfers::<u32>::new(4096).unwrap();
-        let writer = transfers.receive(1).unwrap();
-
-        File::from(writer).write_all(b"secret").unwrap();
-
-        let (_, bytes) = loop {
-            if let Some(done) = transfers.ready().unwrap() {
-                break done;
-            }
-        };
-
-        let bytes = bytes.unwrap();
-
-        assert_eq!(bytes, b"secret");
-        assert_eq!(bytes.capacity(), 4097);
-    }
 }

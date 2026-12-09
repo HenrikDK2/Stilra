@@ -2,7 +2,7 @@
 
 /// A configuration problem at a span of one source line.
 ///
-/// ```
+/// ```text
 /// use stilra_config::{Line, Word};
 ///
 /// let line = Line { number: 2, source: "mode = fil" };
@@ -68,7 +68,7 @@ impl Diagnostic {
 /// Parse UTF-8 bytes and merge encoding problems with parser diagnostics.
 /// On invalid UTF-8, parse a lossy view for diagnostics and reject the value.
 ///
-/// ```
+/// ```text
 /// use stilra_config::parse_utf8;
 ///
 /// let errors = parse_utf8(b"name = \xff", |_| Ok(())).unwrap_err();

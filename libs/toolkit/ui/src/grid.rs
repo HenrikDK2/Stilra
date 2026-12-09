@@ -3,7 +3,7 @@ use std::ops::Range;
 
 /// Uniform logical cells in a clipped, vertically scrollable viewport.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, ViewportGrid};
 ///
 /// let grid = ViewportGrid::in_rect(Rect::new(0, 0, 84, 30))
@@ -23,7 +23,7 @@ pub struct ViewportGrid {
 
 /// Direction of keyboard movement between cells.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, ViewportGrid, grid::Step};
 ///
 /// let grid = ViewportGrid::in_rect(Rect::new(0, 0, 80, 60)).columns(2);

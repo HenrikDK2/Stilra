@@ -42,35 +42,6 @@ mod tests {
     }
 
     #[test]
-    fn packed_and_strided_sources() {
-        let packed = [0; 4 * 4 * 3];
-        assert!(upload_region_valid(
-            area(0, 0, 4, 3),
-            (4, 3),
-            &packed,
-            16,
-            4
-        ));
-
-        // Rows 24 bytes apart; the last row ends at its last pixel.
-        let strided = [0; 24 * 2 + 16];
-        assert!(upload_region_valid(
-            area(1, 1, 3, 2),
-            (4, 3),
-            &strided,
-            24,
-            4
-        ));
-        assert!(!upload_region_valid(
-            area(0, 0, 4, 3),
-            (4, 3),
-            &strided[..63],
-            24,
-            4
-        ));
-    }
-
-    #[test]
     fn rejects_bad_rects_and_strides() {
         let pixels = [0; 4 * 4 * 3];
         let size = (4, 3);

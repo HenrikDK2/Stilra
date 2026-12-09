@@ -2,7 +2,7 @@
 
 /// Opaque ARGB pixels stored at three bytes per pixel in complete groups.
 ///
-/// ```
+/// ```text
 /// use stilra_image::PackedPixels;
 /// let pixels = [
 ///     0xff00_0000, 0xffff_ffff, 0xffff_0000, 0xff00_ff00,

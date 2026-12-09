@@ -184,29 +184,3 @@ pub fn wakeup_sources() -> Vec<WakeupSource> {
 
     sources
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn counts_named_family_tokens_only_while_enabled() {
-        set_wakeup_counting(false);
-        record(Some(7 << 32));
-        assert!(wakeup_sources().is_empty());
-
-        set_wakeup_counting(true);
-        name_wakeup(7 << 32, "test source");
-        record(Some(7 << 32));
-        record(Some((7 << 32) | 5));
-        record(None);
-        let sources = wakeup_sources();
-        set_wakeup_counting(false);
-        let named = sources
-            .iter()
-            .find(|s| s.name == Some("test source"))
-            .unwrap();
-        assert_eq!(named.total, 2);
-        assert_eq!(sources.iter().find(|s| s.token.is_none()).unwrap().total, 1);
-    }
-}

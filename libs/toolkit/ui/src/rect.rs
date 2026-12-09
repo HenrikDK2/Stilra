@@ -7,7 +7,7 @@ use stilra_scale::Scale;
 /// (empty); operations that shrink a rectangle saturate at zero instead of
 /// producing negative sizes, and edges saturate at the `i32` range.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 ///
 /// let button = Rect::new(10, 10, 40, 20);

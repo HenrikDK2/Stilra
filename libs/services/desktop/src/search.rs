@@ -34,7 +34,7 @@ pub struct Matches {
 
 /// A visible path as identified by the search worker.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::search::PathMatch;
 /// let found = PathMatch { path: "/home/sam/Documents".into(), directory: true };
 /// assert!(found.directory);
@@ -47,12 +47,11 @@ pub struct PathMatch {
 
 /// An on-demand search with one worker, one latest request and one latest reply.
 ///
-/// ```no_run
+/// ```text
 /// let search = stilra_desktop::search::Search::start(8)?;
 /// let generation = search.query("notes");
 /// // Wait for search.as_fd() to read ready before taking the snapshot.
 /// assert!(generation > 0);
-/// # Ok::<(), std::io::Error>(())
 /// ```
 pub struct Search {
     shared: Arc<Shared>,

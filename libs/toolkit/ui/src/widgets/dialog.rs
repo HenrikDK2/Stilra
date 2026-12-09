@@ -3,7 +3,7 @@ use crate::{Rect, text::Style};
 use super::Brush;
 
 /// A centered modal with common title, row, footer and progress geometry.
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::DialogCard};
 /// let dialog = DialogCard::centered(Rect::new(0, 0, 800, 600), 500, 300);
 /// assert_eq!(dialog.footer().height, 34);
@@ -107,7 +107,7 @@ pub fn progress_bar(brush: &mut Brush, track: Rect, fraction: f64) {
 
 /// Chrome and content bounds for a dialog in its own window.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::DialogFrame};
 /// let frame = DialogFrame::new(Rect::new(0, 0, 620, 680));
 /// assert_eq!(frame.content().x, 22);

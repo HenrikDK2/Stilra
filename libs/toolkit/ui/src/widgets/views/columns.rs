@@ -9,7 +9,7 @@ const DIVIDER_STROKE_INSET: i32 = 8;
 
 /// Details columns with a flexible leading column and fixed content widths.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::ListColumns};
 /// let columns = ListColumns::new([96, 80], 28);
 /// let (_, [size, date]) = columns.fields(Rect::new(0, 0, 320, 32), 160);
@@ -57,7 +57,7 @@ impl<const N: usize> ListColumns<N> {
 
 /// Fitted column widths shared by the heading, rows, and divider input.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::ColumnLayout};
 /// let columns = ColumnLayout::fit(320, 24, [140, 80], [72, 48]);
 /// let header = Rect::new(0, 0, 320, 32);
@@ -172,7 +172,7 @@ impl<const N: usize> ColumnLayout<N> {
 
 /// A grabbed divider in logical coordinates, returned by [`ColumnLayout::grab`].
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::ColumnLayout};
 /// let columns = ColumnLayout::fit(220, 24, [100, 60], [72, 48]);
 /// let drag = columns.grab(Rect::new(0, 0, 220, 32), 104.0, 16).unwrap();

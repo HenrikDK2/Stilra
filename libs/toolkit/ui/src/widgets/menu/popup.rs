@@ -242,7 +242,7 @@ impl Menu {
 
     /// Paint a scrollable context surface that also contains fields or toggles.
     /// Use a default menu and pass its inset bounds to input methods.
-    /// ```
+    /// ```text
     /// use stilra_ui::widgets::{Menu, MenuItem, PopupItem};
     /// let items = [MenuItem::Action(PopupItem::new("Open"))];
     /// assert_eq!(Menu::default().content_height(items.len()), 32);

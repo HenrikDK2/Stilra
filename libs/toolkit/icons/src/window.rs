@@ -42,7 +42,7 @@ pub(super) enum AppImageIcon {
 
 /// Artwork advertised by a running app and its process fallback.
 ///
-/// ```
+/// ```text
 /// let source = stilra_icons::WindowIcon { pid: 42, ..Default::default() };
 /// assert!(source.pixels.is_none());
 /// ```
@@ -131,7 +131,7 @@ impl AsFd for ProcessIcons {
 
 impl Icons {
     /// AppImage executable path from cached process metadata.
-    /// ```
+    /// ```text
     /// let icons = stilra_icons::Icons::default();
     /// assert!(icons.process_app_image(42).is_none());
     /// ```

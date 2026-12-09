@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 /// Navigation history. Apply changes only after the loader opens the requested directory.
 ///
-/// ```
+/// ```text
 /// use files_core::History;
 /// let mut history = History::new("/home".into());
 /// history.visit("/tmp".into());

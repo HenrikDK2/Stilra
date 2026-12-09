@@ -13,7 +13,7 @@ pub const BUTTON_MIDDLE: u32 = 0x112;
 ///
 /// Positions are surface-local logical pixels.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
 ///
 /// fn is_left_click(event: PointerEvent) -> bool {
@@ -66,7 +66,7 @@ impl PointerEvent {
 /// Without a usable keymap `sym` is 0 and `text` is `None`; `key` still
 /// identifies the physical key.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::{KeyEvent, KeyMods};
 ///
 /// fn is_ctrl_shortcut(event: &KeyEvent, letter: char) -> bool {
@@ -103,7 +103,7 @@ pub struct KeyEvent {
 
 /// The modifiers held during a key press.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::KeyMods;
 ///
 /// let mods = KeyMods::CTRL.with(KeyMods::SHIFT);

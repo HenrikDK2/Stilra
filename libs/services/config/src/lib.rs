@@ -2,7 +2,7 @@
 //! `name {` blocks, with `#` comments. Positions survive every step, so a problem
 //! is reported at the exact text that caused it.
 //!
-//! ```
+//! ```text
 //! use stilra_config::{Line, Word, uncomment};
 //!
 //! let line = Line { number: 3, source: "font = \"Noto #1\"  # main font" };

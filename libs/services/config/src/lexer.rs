@@ -2,7 +2,7 @@
 
 /// Returns `line` without its trailing `#` comment; `#` inside double quotes is kept.
 ///
-/// ```
+/// ```text
 /// use stilra_config::uncomment;
 ///
 /// assert_eq!(uncomment("gap = 4 # tight"), "gap = 4 ");
@@ -29,7 +29,7 @@ pub fn uncomment(line: &str) -> &str {
 /// Like [`uncomment`] for a `key = value` line whose value is a color: a `#` that
 /// starts the value belongs to the value, so only a later `#` begins a comment.
 ///
-/// ```
+/// ```text
 /// use stilra_config::uncomment_color_value;
 ///
 /// assert_eq!(uncomment_color_value("accent = #3584e4 # blue"), "accent = #3584e4 ");
@@ -52,7 +52,7 @@ pub fn uncomment_color_value(line: &str) -> &str {
 
 /// Returns the leading word of a line, ending at whitespace, `=` or `{`.
 ///
-/// ```
+/// ```text
 /// use stilra_config::first_word;
 ///
 /// assert_eq!(first_word("gap=4"), "gap");
@@ -67,7 +67,7 @@ pub fn first_word(text: &str) -> &str {
 /// Returns the header text before `{` when the (comment-free, trimmed) line opens a block.
 /// A line ending in `}` opens and closes the block.
 ///
-/// ```
+/// ```text
 /// use stilra_config::block_header;
 ///
 /// assert_eq!(block_header("layout main {"), Some("layout main "));
@@ -88,7 +88,7 @@ pub fn block_header(text: &str) -> Option<&str> {
 
 /// Iterates the direct settings in a top-level block.
 ///
-/// ```
+/// ```text
 /// let source = "wallpaper {\n color = #112233 # backdrop\n}\n";
 /// assert_eq!(
 ///     stilra_config::block_settings(source, "wallpaper").next(),

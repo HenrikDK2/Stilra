@@ -12,7 +12,7 @@ const LIMIT: usize = 64 * 1024;
 
 /// What PAM needs before it can continue.
 ///
-/// ```
+/// ```text
 /// use stilra_greetd::Prompt;
 /// assert_ne!(Prompt::Secret, Prompt::Visible);
 /// ```
@@ -26,8 +26,7 @@ pub enum Prompt {
 
 /// Reply to a single greetd request.
 ///
-/// ```
-/// # use stilra_greetd::Reply;
+/// ```text
 /// assert!(matches!(Reply::Success, Reply::Success));
 /// ```
 pub enum Reply {

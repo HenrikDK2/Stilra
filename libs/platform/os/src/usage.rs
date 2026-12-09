@@ -3,7 +3,7 @@
 use std::{fs::File, io::Read, os::unix::fs::FileExt, path::Path};
 
 /// One observation of the kernel counters. CPU use needs two observations.
-/// ```no_run
+/// ```text
 /// use std::path::Path;
 /// use stilra_os::usage::Sample;
 /// let sample = Sample::read(Path::new("/proc"));
@@ -17,7 +17,7 @@ pub struct Sample {
 }
 
 /// Available whole percentages (0–100), independent for each resource.
-/// ```
+/// ```text
 /// use stilra_os::usage::Usage;
 /// assert_eq!(Usage::default().ram, None);
 /// ```

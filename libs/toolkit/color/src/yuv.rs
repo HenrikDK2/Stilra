@@ -5,7 +5,7 @@
 //! per decoder, rounded to Q16; rows then run as plain i32 multiply-adds the
 //! compiler vectorizes.
 //!
-//! ```
+//! ```text
 //! use stilra_color::{ChromaSiting, YCbCrCoefficients, YCbCrRange};
 //! use stilra_color::{YuvDecoder, YuvFormat, YuvImage};
 //!

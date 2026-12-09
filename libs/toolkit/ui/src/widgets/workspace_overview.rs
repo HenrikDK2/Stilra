@@ -2,7 +2,7 @@ use crate::{Brush, Rect, text::Style};
 
 /// A centered grid of selectable, aspect-fit desktop previews.
 /// The caller paints each desktop scene inside its `preview` rectangle.
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::WorkspaceGrid};
 /// let grid = WorkspaceGrid::new(Rect::new(0, 0, 1920, 1080), 10, 1.0);
 /// assert_eq!(grid.preview(0).width, 288);

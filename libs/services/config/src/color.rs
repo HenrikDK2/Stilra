@@ -14,7 +14,7 @@ pub enum Alpha {
 
 /// A parsed color: straight alpha, stored as `0xRRGGBBAA`.
 ///
-/// ```
+/// ```text
 /// use stilra_config::{Alpha, Color};
 ///
 /// let accent = Color::parse("#3584e4", Alpha::Never).unwrap();
@@ -63,7 +63,7 @@ impl Word<'_> {
     /// Parses the word as a color. `label` names the setting in the message
     /// ("Invalid {label} color."); a missing `#` or a `#rgb` shorthand gets a suggested fix.
     ///
-    /// ```
+    /// ```text
     /// use stilra_config::{Alpha, Line, Word};
     ///
     /// let line = Line { number: 1, source: "color = abc" };

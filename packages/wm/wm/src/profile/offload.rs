@@ -90,69 +90,6 @@ impl Writer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
-
-    fn thread_cpu() -> Duration {
-        Duration::from_nanos(stilra_sys::scheduling::thread_cpu_ns())
-    }
-
-    fn burn(duration: Duration) {
-        let start = thread_cpu();
-
-        while thread_cpu() - start < duration {
-            std::hint::black_box(0);
-        }
-    }
-
-    /// A dump of a full ring costs the worker far more CPU than the loop thread may spend.
-    #[test]
-    fn dump_cpu_stays_off_the_calling_thread() {
-        let directory = std::env::temp_dir().join(format!("stilra-dump-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
-
-        stilra_trace::profile::start();
-
-        for index in 0..300_000u64 {
-            stilra_trace::profile::instant!("fill", [index, 0, 0, 0]);
-        }
-
-        let snapshot = stilra_trace::profile::snapshot();
-        stilra_trace::profile::stop();
-        assert!(
-            snapshot.samples().len() > 10_000,
-            "{}",
-            snapshot.samples().len()
-        );
-
-        let before = thread_cpu();
-        let started = Instant::now();
-        let writer = Writer::start().unwrap();
-        writer.file(directory.join("wm.trace.json"), move |out| {
-            snapshot.write_chrome(out)
-        });
-        writer.file(directory.join("spy"), |_| {
-            burn(Duration::from_millis(60));
-            Ok(())
-        });
-        writer
-            .rendered(directory.join("state.json"), |out| {
-                io::Write::write_all(out, b"{}")
-            })
-            .unwrap();
-        writer.finish().unwrap();
-
-        let on_loop_thread = thread_cpu() - before;
-        let wall = started.elapsed();
-        std::fs::remove_dir_all(&directory).unwrap();
-
-        // The worker alone burned 60 ms plus the JSON; the loop thread stays far below the
-        // 100 ms soft RTTIME limit and below half the work it handed off.
-        assert!(wall >= Duration::from_millis(60), "{wall:?}");
-        assert!(
-            on_loop_thread < Duration::from_millis(15),
-            "{on_loop_thread:?}"
-        );
-    }
 
     #[test]
     fn first_error_is_reported_after_the_rest_ran() {

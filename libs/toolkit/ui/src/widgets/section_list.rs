@@ -4,7 +4,7 @@ use super::Brush;
 
 /// A stack of collapsible sections whose rows are borrowed from the caller.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::SectionList};
 /// let mut sections = SectionList::<1>::default();
 /// sections.toggle(0, None);

@@ -13,7 +13,7 @@ thread_local! {
 
 /// Keep the recorder tail when a component returns to its command entry point.
 ///
-/// ```
+/// ```text
 /// let status = stilra_app::profiling::on_exit("files", || 0);
 /// assert_eq!(status, 0);
 /// ```
@@ -54,7 +54,7 @@ pub(crate) fn attach<'a, M: 'static>(
 
 /// A process-scoped request key carried between submission and a worker.
 ///
-/// ```
+/// ```text
 /// let request = stilra_app::profiling::Request::new();
 /// request.mark("service:queued", 0);
 /// let result = request.measure("service:run", || 42);
@@ -117,7 +117,7 @@ pub fn watch(
 
 /// Time one stage with numeric correlation keys and no payload data.
 ///
-/// ```
+/// ```text
 /// let bytes = stilra_app::profiling::stage("service:read", [1, 0, 0], || vec![1u8]);
 /// assert_eq!(bytes, [1]);
 /// ```

@@ -4,7 +4,7 @@ use crate::wl::KeyEvent;
 
 /// A normalized keysym and its active shortcut modifiers.
 ///
-/// ```
+/// ```text
 /// use stilra_app::keymap::{Binding, CTRL};
 /// assert_eq!(Binding::parse("Ctrl+A").map(Binding::parts), Some((CTRL, 97)));
 /// ```
@@ -127,8 +127,7 @@ fn symbol(name: &str) -> Option<u32> {
 
 /// Declare action names and default chords in one table. Defaults compile to a match.
 ///
-/// ```
-/// # use stilra_app::keymap::{Binding, CTRL};
+/// ```text
 /// #[derive(PartialEq)]
 /// enum Action { Copy, Retry }
 /// stilra_app::app_keymap! {

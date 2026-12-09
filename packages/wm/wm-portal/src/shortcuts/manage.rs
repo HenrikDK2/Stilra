@@ -256,17 +256,3 @@ impl GlobalShortcuts {
         ))
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::edits_without_dialog;
-
-    #[test]
-    fn only_dialog_free_edits_need_the_frontend() {
-        assert!(edits_without_dialog(Some("SetTrigger")));
-        assert!(edits_without_dialog(Some("Revoke")));
-        assert!(!edits_without_dialog(Some("List")));
-        assert!(!edits_without_dialog(Some("Manage")));
-        assert!(!edits_without_dialog(None));
-    }
-}

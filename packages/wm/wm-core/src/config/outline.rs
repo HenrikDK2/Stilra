@@ -4,7 +4,7 @@ use stilra_config::Theme;
 
 /// Straight (non-premultiplied) RGBA border colors of focused and unfocused windows.
 ///
-/// ```
+/// ```text
 /// use wm_core::config::Outline;
 ///
 /// let outline = Outline::default();

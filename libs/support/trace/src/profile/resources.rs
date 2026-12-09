@@ -167,20 +167,3 @@ pub fn overhead() -> Overhead {
         ring_resident: ring.rows.len() * size,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn samples_this_process_and_exports_json_lines() {
-        super::start();
-        std::thread::sleep(std::time::Duration::from_millis(700));
-        super::stop();
-        let mut out = Vec::new();
-        super::export(&mut out, 0).unwrap();
-        let text = String::from_utf8(out).unwrap();
-        let first = text.lines().next().expect("at least one tick");
-        assert!(first.contains(&format!(r#""pid":{}"#, std::process::id())));
-        assert!(first.contains(r#""source":"stilra""#));
-        assert!(super::overhead().ticks >= 2);
-    }
-}

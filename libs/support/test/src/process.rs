@@ -30,7 +30,7 @@ impl KillOnDrop {
     /// until that event instead of sleeping. The pipe closes afterwards, so
     /// use it only for processes that print the line once.
     ///
-    /// ```
+    /// ```text
     /// use stilra_test::KillOnDrop;
     /// use std::process::Command;
     ///

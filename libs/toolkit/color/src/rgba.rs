@@ -2,7 +2,7 @@ use std::fmt;
 
 /// Straight-alpha 8-bit RGBA color.
 ///
-/// ```
+/// ```text
 /// use stilra_color::Rgba;
 ///
 /// let accent = Rgba::parse_hex("#3584e4").unwrap();

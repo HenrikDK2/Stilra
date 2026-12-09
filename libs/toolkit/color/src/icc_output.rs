@@ -11,12 +11,9 @@ const BIN_SIZE: u32 = 1 << CODE_SHIFT;
 
 /// Shared RGB correction grid with blue varying fastest.
 ///
-/// ```
-/// # use stilra_color::IccSdr;
-/// # fn texture(icc: &IccSdr) {
+/// ```text
 /// let (edge, texels) = icc.grid().texels();
 /// assert_eq!((edge as usize).pow(3), texels.len());
-/// # }
 /// ```
 pub struct IccGrid(Grid);
 

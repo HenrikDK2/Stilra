@@ -59,7 +59,7 @@ impl<'a> Widgets<'a> {
 /// What a widget paints with: the surface painter, the shared text cache and
 /// the theme tokens. Borrows only; build one per frame or per widget group.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Look, Painter, Shapes, Text};
 ///
 /// let look = Look::parse("");

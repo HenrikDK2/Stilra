@@ -2,7 +2,7 @@ use crate::{Exif, PNG_SIGNATURE, jpeg, jpeg_metadata};
 
 /// Header dimensions and optional borrowed EXIF metadata.
 ///
-/// ```
+/// ```text
 /// use stilra_image::ImageMetadata;
 /// assert!(ImageMetadata::read(b"not an image").is_none());
 /// ```

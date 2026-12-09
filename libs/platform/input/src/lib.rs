@@ -3,7 +3,7 @@
 //! A [`Touchpad`] turns multitouch frames into motion, buttons, scrolling and
 //! gestures. Settings come from [`Settings`]; [`Accel`] shapes motion.
 //!
-//! ```
+//! ```text
 //! use stilra_input::{Event, Raw, Settings, Touchpad, codes::*};
 //!
 //! let mut pad = Touchpad::new(Settings::default(), 1000, 10, 10);

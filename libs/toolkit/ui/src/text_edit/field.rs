@@ -10,7 +10,7 @@ const BLINK_IDLE_NS: u64 = 10_000_000_000;
 
 /// Shared blink schedule and last painted caret bounds.
 ///
-/// ```
+/// ```text
 /// let mut caret = stilra_ui::Caret::default();
 /// let (deadline, _) = caret.advance(0, 1);
 /// assert!(deadline.is_some());

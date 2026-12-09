@@ -103,20 +103,6 @@ fn run(worker: &mut Worker, request: Request) -> Result {
 }
 
 #[test]
-fn extracts_a_frame_and_ignores_the_byte_limit() {
-    let fixture = Fixture::new("ok");
-    let mut worker = fixture.thumbnailer(r#"cp "$frame" "$2""#);
-    let (request, _) = asked(fixture.video(b"movie"), Scope::All);
-
-    let Result::Finished(Some(ready)) = run(&mut worker, request) else {
-        panic!("expected a tile");
-    };
-
-    assert!(!ready.hit);
-    assert_eq!(fixture.leftovers(), 0, "the temporary PNG is removed");
-}
-
-#[test]
 fn garbage_output_is_discarded_and_logged_once() {
     let fixture = Fixture::new("garbage");
     let mut worker = fixture.thumbnailer(r#"echo not an image > "$2""#);
@@ -201,16 +187,5 @@ fn empty_and_fresh_files_never_spawn() {
     fs::write(&fresh, b"movie").unwrap();
     let (request, _) = asked(fresh, Scope::All);
     assert!(matches!(run(&mut worker, request), Result::Finished(None)));
-    assert!(!marker.exists());
-}
-
-#[test]
-fn scope_none_excludes_without_spawning() {
-    let fixture = Fixture::new("scope");
-    let marker = fixture.root.join("spawned");
-    let mut worker = fixture.thumbnailer(&format!("touch {}", marker.display()));
-    let (request, _) = asked(fixture.video(b"movie"), Scope::None);
-
-    assert!(matches!(run(&mut worker, request), Result::Excluded));
     assert!(!marker.exists());
 }

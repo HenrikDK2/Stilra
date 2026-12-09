@@ -7,7 +7,7 @@ use crate::{Transfer, Transform};
 ///
 /// # Example
 ///
-/// ```
+/// ```text
 /// use stilra_color::{ColorDescription, Options, Primaries, Transfer, Transform};
 ///
 /// let output = ColorDescription {

@@ -4,7 +4,7 @@ use std::{ffi::OsStr, os::unix::ffi::OsStrExt, path::Path};
 
 /// Format distinction needed when selecting an external extractor.
 ///
-/// ```
+/// ```text
 /// use stilra_os::archive::Format;
 /// assert_eq!(Format::sniff(b"Rar!\x1a\x07\0"), Some(Format::Rar));
 /// ```

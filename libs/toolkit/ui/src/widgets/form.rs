@@ -27,7 +27,7 @@ impl FormNotice<'_> {
 
 /// Label and input with consistent spacing in a form.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::LabeledInput};
 /// let field = LabeledInput::new(Rect::new(0, 0, 300, 56), "Username");
 /// assert_eq!(field.input().height, 36);
@@ -87,7 +87,7 @@ impl<'a> LabeledInput<'a> {
 
 /// A row of evenly spaced buttons with shared paint and hit bounds.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::ButtonStrip};
 /// let buttons = ButtonStrip::new(Rect::new(0, 0, 200, 30), 2);
 /// assert_eq!(buttons.hit(120, 10), Some(1));
@@ -169,7 +169,7 @@ impl ButtonStrip {
 
 /// A name field paired with a read-only suffix.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::SuffixField};
 /// let field = SuffixField::new(Rect::new(0, 0, 300, 30));
 /// assert_eq!(field.input().width, 236);

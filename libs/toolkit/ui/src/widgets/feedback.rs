@@ -12,7 +12,7 @@ const CAPTION_HEIGHT: i32 = 28;
 /// Large feedback card: a big glyph over a caption on popover glass, drawn in the
 /// accent color or, for a warning, the danger color.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{IconKind, widgets::FeedbackCard};
 ///
 /// let card = FeedbackCard::new("Microphone muted", IconKind::MicrophoneOff).warning(true);

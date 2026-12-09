@@ -13,7 +13,7 @@ thread_local! {
 /// Forwards to the system allocator and remembers the biggest request made on
 /// each thread since the last [`AllocationProbe::reset`].
 ///
-/// ```
+/// ```text
 /// use stilra_sys::allocation_probe::AllocationProbe;
 ///
 /// #[global_allocator]

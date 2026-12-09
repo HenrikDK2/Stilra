@@ -24,7 +24,7 @@ struct ShapeKey {
 /// repainting a widget reuses its masks. Keep one per surface and pass it to
 /// [`crate::Painter::new`] each frame.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Painter, Rect, Rgba, Shapes};
 ///
 /// let mut shapes = Shapes::default();

@@ -2,7 +2,7 @@ const TINT_DURATION_NS: u64 = 80_000_000;
 
 /// Hit result for one interactive surface. Enabled actions carry the same ID
 /// through activation and paint. Other hits keep their purpose-specific cursor.
-/// ```
+/// ```text
 /// use stilra_ui::interact::PointerHit;
 /// let save = PointerHit::Action(0);
 /// assert_eq!(save.action(), Some(0));
@@ -20,7 +20,7 @@ pub enum PointerHit<K> {
 }
 
 /// Cursor axes for a resize target or an active resize.
-/// ```
+/// ```text
 /// use stilra_ui::interact::{PointerHit, ResizeCursor};
 /// let hit = PointerHit::<()>::Resize(ResizeCursor::Horizontal);
 /// assert_eq!(hit.action(), None);
@@ -69,7 +69,7 @@ impl<K> Tint<K> {
 
 /// Hover and press tint for the current button and the last button the pointer left.
 /// Pass monotonic nanoseconds and schedule another frame only while a tint is moving.
-/// ```
+/// ```text
 /// let mut feedback = stilra_ui::interact::PointerFeedback::default();
 /// feedback.update(Some(4), false, 1);
 /// assert!(feedback.moving(1, |key| key == 4));

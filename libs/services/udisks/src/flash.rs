@@ -17,7 +17,7 @@ pub use stilra_disk_image::{Progress, discover_decoder, supported};
 pub use targets::Target;
 
 /// Updates delivered on the supplied wake descriptor.
-/// ```
+/// ```text
 /// let size = stilra_udisks::flash::Update::ImageReady(1024);
 /// assert!(matches!(size, stilra_udisks::flash::Update::ImageReady(_)));
 /// ```

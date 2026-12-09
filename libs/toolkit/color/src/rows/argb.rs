@@ -7,7 +7,7 @@ impl Rows {
     /// Builds a packed BGRA lookup for opaque gamma 2.2 output when channels
     /// remain independent. Each entry maps the same input code in all channels.
     ///
-    /// ```
+    /// ```text
     /// fn neutral(rows: &stilra_color::Rows) {
     ///     if let Some(lut) = rows.opaque_sdr_lut() {
     ///         assert_eq!(lut[0], [0, 0, 0, 255]);
@@ -45,7 +45,7 @@ impl Rows {
 
     /// Applies independent BGRA code tables to one opaque packed span.
     ///
-    /// ```
+    /// ```text
     /// use stilra_color::Rows;
     /// let mut target = [0; 4];
     /// Rows::apply_opaque_sdr_lut(&[[0, 0, 0, 255]; 256], &[1, 2, 3, 0], &mut target);

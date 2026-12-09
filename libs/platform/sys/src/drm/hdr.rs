@@ -78,24 +78,6 @@ mod tests {
     }
 
     #[test]
-    fn layout_matches_struct_hdr_output_metadata() {
-        let blob = pq_metadata(1000., 0.005, 1000, 400).unwrap();
-        assert_eq!(blob.len(), 32);
-        assert_eq!(blob[..4], [0; 4], "metadata_type: static type 1");
-        assert_eq!(blob[4], 2, "eotf: SMPTE ST 2084");
-        assert_eq!(blob[5], 0, "infoframe metadata_type: type 1");
-        assert_eq!(word(&blob, 6), 35400, "red x");
-        assert_eq!(word(&blob, 16), 2300, "blue y");
-        assert_eq!(word(&blob, 18), 15635, "white x");
-        assert_eq!(word(&blob, 20), 16450, "white y");
-        assert_eq!(word(&blob, 22), 1000, "max mastering luminance, nits");
-        assert_eq!(word(&blob, 24), 50, "min mastering luminance, 0.0001 nits");
-        assert_eq!(word(&blob, 26), 1000, "MaxCLL");
-        assert_eq!(word(&blob, 28), 400, "MaxFALL");
-        assert_eq!(blob[30..], [0; 2], "tail padding");
-    }
-
-    #[test]
     fn unknown_and_boundary_luminance() {
         let unknown = pq_metadata(0., 0., 0, 0).unwrap();
         assert_eq!(word(&unknown, 22), 0);

@@ -31,7 +31,7 @@ pub fn is_executable(path: &Path) -> bool {
 
 /// Tests the filename suffix used to recognize AppImages for launching and previews.
 ///
-/// ```
+/// ```text
 /// use std::path::Path;
 /// assert!(stilra_desktop::is_app_image(Path::new("Editor.AppImage")));
 /// ```

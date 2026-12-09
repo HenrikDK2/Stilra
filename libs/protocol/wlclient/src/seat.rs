@@ -142,7 +142,7 @@ pub trait SeatHandler: Sized + 'static {
 
 /// Which devices a [`Seat`] opens.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::Seat;
 ///
 /// let seat: Seat<u32> = Seat::<u32>::builder().pointer().keyboard().repeat().build();
@@ -250,7 +250,7 @@ impl SeatBuilder {
 /// `K` is the app's window key, see [`SeatHandler`]. `Seat::default()` opens
 /// the pointer and the keyboard without repeat.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::Seat;
 ///
 /// let seat = Seat::<u32>::default();

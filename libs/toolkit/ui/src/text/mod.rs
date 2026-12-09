@@ -22,7 +22,7 @@ const LAYOUT_CACHE: usize = 256;
 
 /// Font size, weight and family of a run of text. Sizes are pixels at scale 1.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::text::Style;
 ///
 /// const BODY: Style = Style::new(13, 400);

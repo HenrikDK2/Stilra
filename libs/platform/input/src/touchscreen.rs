@@ -46,7 +46,7 @@ struct Contact {
 /// Feed every record through [`Touchscreen::event`]; touch events come out at
 /// frame ends (`SYN_REPORT`), positions normalized to the screen.
 ///
-/// ```
+/// ```text
 /// use stilra_input::{Event, Raw, Touchscreen, codes::*, touchscreen::Range};
 ///
 /// let range = Range { minimum: 0, maximum: 1000 };

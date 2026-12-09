@@ -12,7 +12,7 @@ const SECONDS_PER_DAY: i64 = 86400;
 
 /// Wall-clock date and time of day in one time zone.
 ///
-/// ```no_run
+/// ```text
 /// use stilra_time::LocalTime;
 ///
 /// let now = LocalTime::now();
@@ -67,7 +67,7 @@ impl LocalTime {
 
     /// `YYYY-MM-DD HH-MM-SS`, safe in file names.
     ///
-    /// ```
+    /// ```text
     /// use stilra_time::TimeZone;
     ///
     /// let time = TimeZone::utc().local_time(1_609_459_200);
@@ -82,7 +82,7 @@ impl LocalTime {
 
     /// Hour on a 12-hour clock, `01` to `12`.
     ///
-    /// ```
+    /// ```text
     /// use stilra_time::TimeZone;
     ///
     /// let afternoon = TimeZone::utc().local_time(1_609_459_200 + 15 * 3600);

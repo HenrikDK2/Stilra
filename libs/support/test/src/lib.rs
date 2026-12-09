@@ -5,7 +5,7 @@
 //! Add as a dev-dependency only. Waits block on events and never sleep or poll;
 //! their timeouts only turn a hung test into a failure.
 //!
-//! ```
+//! ```text
 //! use stilra_test::{KillOnDrop, Sandbox};
 //! use std::process::Command;
 //!

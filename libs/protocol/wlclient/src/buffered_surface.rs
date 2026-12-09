@@ -19,7 +19,7 @@ const BUFFER_SCALE_VERSION: u32 = 3;
 
 /// Damage submitted with a frame. Buffer rectangles must lie within the lease.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::SurfaceDamage;
 ///
 /// let damage = SurfaceDamage::Buffer { x: 0, y: 0, width: 10, height: 20 };
@@ -42,7 +42,7 @@ pub enum SurfaceDamage {
 
 /// Defaults to two XRGB8888 slots at scale one.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::BufferedSurface;
 ///
 /// let target = BufferedSurface::<()>::builder().slots(1).build();

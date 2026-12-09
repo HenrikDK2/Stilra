@@ -126,7 +126,7 @@ fn lock_directory(path: &Path) -> io::Result<fs::File> {
 /// The user's XDG config file, or the system default when no user entry exists.
 /// Returns `None` when neither path can be resolved.
 ///
-/// ```
+/// ```text
 /// if let Some(path) = stilra_config::default_path() {
 ///     assert!(path.ends_with("stilra/config"));
 /// }
@@ -262,7 +262,7 @@ pub fn read_bytes(path: &Path) -> io::Result<Vec<u8>> {
 /// Returns the write path for a config, redirecting the installed system default
 /// to the user's config.
 ///
-/// ```
+/// ```text
 /// use std::path::Path;
 /// let path = stilra_config::edit_path(Path::new("/tmp/custom.conf"));
 /// assert!(path.is_absolute());

@@ -5,7 +5,7 @@ const DURATION_NS: u64 = 150_000_000;
 const SETTLE_NS: u64 = 66_666_664;
 
 /// Frame-sampled offsets for insertion into a vertical list with a fixed tile pitch.
-/// ```
+/// ```text
 /// use stilra_ui::widgets::InsertGap;
 /// let mut gap = InsertGap::default();
 /// gap.target(3, 52, Some((1, None)), 0, true);

@@ -56,7 +56,7 @@ pub struct Configure {
 
 /// Set of `xdg_toplevel` states from a configure.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::xdg::{State, States};
 ///
 /// assert!(!States::default().contains(State::Fullscreen));

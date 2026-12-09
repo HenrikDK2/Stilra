@@ -6,7 +6,7 @@ const TIMER: u64 = u64::MAX - 1;
 
 /// What the app should handle after a wait.
 ///
-/// ```
+/// ```text
 /// use stilra_wlclient::Wake;
 ///
 /// assert!(matches!(Wake::Dispatch, Wake::Dispatch | Wake::Deadline));

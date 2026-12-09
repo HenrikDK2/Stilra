@@ -32,7 +32,7 @@ pub enum WriteFence<'a> {
 
 /// Draw parameters for a sampled dma-buf.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::vk::{DmabufDraw, WriteFence};
 /// let draw = DmabufDraw {
 ///     alpha: true,

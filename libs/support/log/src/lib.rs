@@ -35,7 +35,7 @@ const MAX_LINE: usize = 8192;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 /// Severity used by the logging macros.
 ///
-/// ```
+/// ```text
 /// let severity = stilra_log::Level::Warn;
 /// assert!(severity > stilra_log::Level::Info);
 /// ```

@@ -1,7 +1,7 @@
 /// An orthogonal transform from native buffer coordinates to display coordinates.
 /// Values match the Wayland output transform enum.
 ///
-/// ```
+/// ```text
 /// use stilra_scale::Transform;
 ///
 /// assert_eq!(Transform::Rotate90.size((1920, 1080)), (1080, 1920));

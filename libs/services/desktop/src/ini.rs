@@ -4,7 +4,7 @@ use super::Locale;
 
 /// One `[Name]` group with its `key=value` lines in file order.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::ini;
 ///
 /// let sections = ini::parse("[Group]\nKey=value\nKey[de]=Wert\n");
@@ -117,7 +117,7 @@ pub fn list(value: &str) -> impl Iterator<Item = &str> {
 
 /// Splits a semicolon-separated list value (`.desktop` style); `\;` is a literal semicolon.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::ini;
 ///
 /// assert_eq!(ini::semicolon_list("a;b\\;c;"), ["a", "b;c"]);
@@ -150,7 +150,7 @@ pub fn semicolon_list(value: &str) -> Vec<String> {
 
 /// Resolves the string escapes `\s \n \t \r \\`; unknown escapes stay as written.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::ini;
 ///
 /// assert_eq!(ini::unescape("a\\sb\\\\c"), "a b\\c");

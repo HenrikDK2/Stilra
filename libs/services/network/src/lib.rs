@@ -34,13 +34,10 @@ enum Pending {
 
 /// NetworkManager client. Dispatch messages in receive order on the attached bus.
 ///
-/// ```no_run
-/// # fn main() -> std::io::Result<()> {
+/// ```text
 /// let mut bus = stilra_dbus::Connection::system()?;
 /// let network = stilra_network::Network::attach(&mut bus)?;
 /// assert!(network.current().is_none());
-/// # Ok(())
-/// # }
 /// ```
 pub struct Network {
     mirror: ObjectMirror,

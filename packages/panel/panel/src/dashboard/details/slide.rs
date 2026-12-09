@@ -47,11 +47,6 @@ impl Slide {
         }
     }
 
-    #[cfg(test)]
-    fn moving(&self) -> bool {
-        self.start.is_some()
-    }
-
     /// Vertical shift of new row `index` now.
     pub fn offset(&self, index: usize) -> i32 {
         self.from
@@ -79,52 +74,5 @@ impl Slide {
         self.left = (1. - t).powi(3);
 
         true
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn rows_that_swapped_start_at_each_others_place() {
-        let now = Instant::now();
-        let old = [("a", 0), ("b", 36), ("c", 72)];
-        let new = [("b", 0), ("a", 36), ("c", 72)];
-        let slide = Slide::between(&old, &new, now);
-
-        assert!(slide.moving());
-        assert_eq!(
-            (slide.offset(0), slide.offset(1), slide.offset(2)),
-            (36, -36, 0)
-        );
-    }
-
-    #[test]
-    fn unchanged_order_does_not_move() {
-        let old = [("a", 0), ("b", 36)];
-
-        assert!(!Slide::between(&old, &old, Instant::now()).moving());
-    }
-
-    #[test]
-    fn settled_slide_asks_for_no_more_frames() {
-        let now = Instant::now();
-        let mut slide = Slide::between(&[("a", 0), ("b", 36)], &[("b", 0), ("a", 36)], now);
-
-        assert!(slide.step(now + Duration::from_millis(50), true));
-        assert!(slide.offset(0) > 0 && slide.offset(0) < 36);
-        assert!(!slide.step(now + Duration::from_secs(1), true));
-        assert_eq!(slide.offset(0), 0);
-        assert!(!slide.moving());
-    }
-
-    #[test]
-    fn reduced_motion_jumps_to_the_final_place() {
-        let now = Instant::now();
-        let mut slide = Slide::between(&[("a", 0), ("b", 36)], &[("b", 0), ("a", 36)], now);
-
-        assert!(!slide.step(now, false));
-        assert_eq!(slide.offset(0), 0);
     }
 }

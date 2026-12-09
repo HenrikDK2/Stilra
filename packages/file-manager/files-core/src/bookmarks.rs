@@ -4,7 +4,7 @@ use stilra_os::file_uri::{decode, encode};
 
 /// One local GTK bookmark and its optional custom label.
 ///
-/// ```
+/// ```text
 /// let bookmarks = files_core::bookmarks::parse("file:///tmp/Work My work\n");
 /// assert_eq!(bookmarks[0].label.as_deref(), Some("My work"));
 /// ```

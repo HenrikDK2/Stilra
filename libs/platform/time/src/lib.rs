@@ -2,7 +2,7 @@
 //! Gregorian calendar and the text formats desktop apps show. Standard
 //! library only.
 //!
-//! ```
+//! ```text
 //! use stilra_time::{LocalTime, TimeZone};
 //!
 //! // Now, in the system zone.

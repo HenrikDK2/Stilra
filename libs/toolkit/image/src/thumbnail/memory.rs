@@ -9,7 +9,7 @@ struct Entry {
 
 /// Byte- and entry-bounded thumbnail LRU. An absent tile records a failed decode.
 ///
-/// ```
+/// ```text
 /// use stilra_image::thumbnail::TileCache;
 /// let mut cache = TileCache::default();
 /// cache.resize(10, 1024);

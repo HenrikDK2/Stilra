@@ -7,7 +7,7 @@ impl Word<'_> {
     /// Reads a two-word flag such as `yes`/`no` or `on`/`off`. `kind` completes
     /// "'x' is not {kind}." for anything else, with a nearest-word suggestion.
     ///
-    /// ```
+    /// ```text
     /// use stilra_config::{Line, Word};
     ///
     /// let line = Line { number: 1, source: "floating = yes" };
@@ -21,7 +21,7 @@ impl Word<'_> {
     /// Picks the value paired with the word's text. Unknown text is reported with
     /// the names listed and the closest one suggested.
     ///
-    /// ```
+    /// ```text
     /// use stilra_config::{Line, Word};
     ///
     /// let line = Line { number: 1, source: "week = isp" };
@@ -42,7 +42,7 @@ impl Word<'_> {
 
     /// Parses a whole number inside `range`. `label` completes "Enter {label}."
     ///
-    /// ```
+    /// ```text
     /// use stilra_config::{Line, Word};
     ///
     /// let line = Line { number: 1, source: "peak = 5000" };

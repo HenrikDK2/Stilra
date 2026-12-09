@@ -8,7 +8,7 @@ const REJECTED: &str = "org.bluez.Error.Rejected";
 
 /// User interaction requested by BlueZ for the outgoing pairing.
 ///
-/// ```
+/// ```text
 /// use stilra_bluetooth::PairingPrompt;
 /// let request = PairingPrompt::Confirm(123456);
 /// assert!(matches!(request, PairingPrompt::Confirm(_)));

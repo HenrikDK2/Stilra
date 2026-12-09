@@ -96,7 +96,7 @@ fn user_dirs_entry(variable: &str) -> Option<PathBuf> {
 
 /// Reads one absolute or home-relative assignment from an XDG user-dirs file.
 ///
-/// ```
+/// ```text
 /// use std::path::Path;
 /// let source = r#"XDG_DOWNLOAD_DIR="$HOME/My Downloads""#;
 /// let dir = stilra_os::xdg::parse_user_dir(source, Path::new("/home/sam"), "XDG_DOWNLOAD_DIR");

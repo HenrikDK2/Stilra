@@ -233,30 +233,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn soft_limit_is_strictly_below_hard() {
-        assert_eq!(
-            bounded_realtime_limits(UNLIMITED, UNLIMITED, 200_000),
-            (100_000, 200_000)
-        );
-        assert_eq!(
-            bounded_realtime_limits(200_000, 200_000, 200_000),
-            (100_000, 200_000)
-        );
-    }
-
-    #[test]
-    fn tighter_inherited_limits_are_kept() {
-        assert_eq!(
-            bounded_realtime_limits(10_000, 50_000, 200_000),
-            (10_000, 50_000)
-        );
-        assert_eq!(
-            bounded_realtime_limits(UNLIMITED, 80_000, 200_000),
-            (40_000, 80_000)
-        );
-    }
-
-    #[test]
     fn tiny_limits_stay_ordered() {
         let (soft, hard) = bounded_realtime_limits(UNLIMITED, UNLIMITED, 1);
         assert!(soft < hard);

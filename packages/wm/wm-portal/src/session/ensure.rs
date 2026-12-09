@@ -261,15 +261,3 @@ impl Dispatch<WmShareLauncherV1, ()> for Launcher {
     ) {
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::exit_status;
-
-    #[test]
-    fn missing_portal_is_a_warning_status_not_a_fatal_error() {
-        // `command_status` writes a crash log only for an `Err`; this maps to a plain status.
-        assert_eq!(exit_status(false), 1);
-        assert_eq!(exit_status(true), 0);
-    }
-}

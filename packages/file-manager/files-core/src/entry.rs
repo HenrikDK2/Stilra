@@ -11,7 +11,7 @@ const UNKNOWN_TIME: i64 = i64::MIN;
 
 /// File type reported by the listing in directory order.
 ///
-/// ```
+/// ```text
 /// use files_core::Kind;
 /// assert!(Kind::Directory.is_directory());
 /// ```
@@ -31,7 +31,7 @@ impl Kind {
 
 /// Column used for the sort order.
 ///
-/// ```
+/// ```text
 /// let order = files_core::Sort { column: files_core::Column::Size, ..Default::default() };
 /// assert!(!order.descending);
 /// ```
@@ -46,7 +46,7 @@ pub enum Column {
 
 /// Listing order. Folder grouping is independent of the column direction.
 ///
-/// ```
+/// ```text
 /// assert!(files_core::Sort::default().folders_first);
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,7 +68,7 @@ impl Default for Sort {
 
 /// Identity of one entry in a listing. Removed IDs are invalid.
 ///
-/// ```
+/// ```text
 /// use files_core::{Entries, Kind};
 /// let mut entries = Entries::default();
 /// let id = entries.push("Notes".as_ref(), Kind::Directory).unwrap();
@@ -92,7 +92,7 @@ const _: () = assert!(size_of::<Entry>() <= 40);
 /// One directory listing. Names retain their original bytes for filesystem calls.
 /// Build with `push`, then configure the visible view before drawing.
 ///
-/// ```
+/// ```text
 /// use files_core::{Entries, Kind, Sort};
 /// let mut entries = Entries::default();
 /// entries.push(".hidden".as_ref(), Kind::File);

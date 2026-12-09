@@ -46,7 +46,7 @@ struct Leases {
 /// Long readers check [`PixelLease::revoked`] between chunks and stop early
 /// when the owner wants to write.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::memory::PixelMemory;
 ///
 /// let mut pixels = PixelMemory::new(4096);
@@ -99,14 +99,13 @@ impl PixelMemory {
     /// Outstanding leases are reclaimed before the mapping can move. A failed resize
     /// leaves the original mapping intact.
     ///
-    /// ```
+    /// ```text
     /// use stilra_sys::memory::PixelMemory;
     /// let mut pixels = PixelMemory::new(4096);
     /// pixels[0] = 123;
     /// pixels.resize(8192)?;
     /// assert_eq!(pixels[0], 123);
     /// assert_eq!(pixels[4096], 0);
-    /// # Ok::<(), std::io::Error>(())
     /// ```
     pub fn resize(&mut self, len: usize) -> io::Result<()> {
         let layout = Layout::array::<u8>(len).map_err(io::Error::other)?;
@@ -259,7 +258,7 @@ impl Drop for PixelLease {
 
 /// Pages that stay mapped while this pin lives, whatever happens to their owner.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::memory::PixelMemory;
 /// let pixels = PixelMemory::new(8192);
 /// let pin = pixels.pin().unwrap();
@@ -272,7 +271,7 @@ impl Drop for PixelLease {
 /// A pinned storage keeps its pages for the device: writes still land, but a resize
 /// is refused instead of moving them, and the pages outlive a replaced owner.
 ///
-/// ```
+/// ```text
 /// use stilra_sys::memory::PixelMemory;
 /// let mut pixels = PixelMemory::new(4096);
 /// let pin = pixels.pin().unwrap();

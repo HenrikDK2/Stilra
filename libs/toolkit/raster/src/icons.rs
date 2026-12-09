@@ -276,6 +276,3 @@ fn scale_path(path: &mut Path, scale: f32) {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

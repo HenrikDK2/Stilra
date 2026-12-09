@@ -23,7 +23,7 @@ unsafe extern "C" {
 
 /// A process lifecycle event delivered through [`SignalWatch`].
 ///
-/// ```
+/// ```text
 /// assert_ne!(stilra_sys::event::SignalEvent::Child, stilra_sys::event::SignalEvent::Stop);
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -4,7 +4,7 @@ use super::{Brush, Button};
 
 /// A label and value with room for an aligned trailing action.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::FormRow};
 /// let row = FormRow::new(Rect::new(0, 0, 500, 48));
 /// assert_eq!(row.action().right(), 500);

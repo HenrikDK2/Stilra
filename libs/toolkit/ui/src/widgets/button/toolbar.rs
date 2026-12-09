@@ -37,7 +37,7 @@ impl<'a> Button<'a> {
 
     /// Toolbar action with a trailing chevron and a single hit target.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::{IconKind, Rect, widgets::Button};
     /// let area = Rect::new(0, 0, 110, 30);
     /// let options = Button::toolbar_trigger(area, "Options", IconKind::ChevronUp, 3);

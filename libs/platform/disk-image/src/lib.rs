@@ -22,11 +22,10 @@ const CHUNK: usize = 1024 * 1024;
 const UPDATE: Duration = Duration::from_millis(100);
 
 /// A cancellation flag with a readable descriptor for interruptible preparation.
-/// ```
+/// ```text
 /// let stop = stilra_disk_image::Cancel::new()?;
 /// stop.request();
 /// assert!(stop.check().is_err());
-/// # Ok::<(), std::io::Error>(())
 /// ```
 #[derive(Clone)]
 pub struct Cancel(Arc<(AtomicBool, EventFd)>);

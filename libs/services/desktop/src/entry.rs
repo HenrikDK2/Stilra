@@ -12,7 +12,7 @@ use std::{
 
 /// An application described by a `.desktop` file.
 ///
-/// ```
+/// ```text
 /// use stilra_desktop::{DesktopEntry, Locale};
 ///
 /// let text = "[Desktop Entry]\nType=Application\nName=Editor\nName[de]=Bearbeiter\n\

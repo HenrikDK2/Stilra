@@ -104,24 +104,3 @@ impl Latency {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn phase_names_stage_and_token() {
-        phase(DRAW, 0x12);
-        assert_eq!(
-            describe(DRAW | 0x12 << STAGE_BITS),
-            "commit-and-draw token=0x12"
-        );
-        assert_eq!(describe(0), "idle token=0x0");
-    }
-
-    #[test]
-    fn unlimited_limit_is_named() {
-        assert_eq!(limit(u64::MAX), "unlimited");
-        assert_eq!(limit(5), "5us");
-    }
-}

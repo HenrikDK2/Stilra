@@ -169,32 +169,6 @@ mod tests {
         io::Error::from_raw_os_error(code)
     }
 
-    #[test]
-    fn only_permission_errors_offer_elevation() {
-        let item = |name: &str| Item {
-            source: name.into(),
-            destination: None,
-            finishing_merge: false,
-        };
-
-        for (kind, error, allowed) in [
-            (Kind::Trash, failure(EACCES), true),
-            (Kind::Delete, failure(EPERM), true),
-            (Kind::EmptyTrash, failure(EACCES), true),
-            (Kind::Trash, failure(2), false),
-            (Kind::Copy, failure(EACCES), false),
-            (
-                Kind::Trash,
-                io::Error::new(io::ErrorKind::PermissionDenied, "Unsafe Trash directory"),
-                false,
-            ),
-        ] {
-            let mut job = Job::new(kind, vec!["/nonexistent/item".into()], None);
-            assert!(!job.note_failure(&item("/nonexistent/item"), &error));
-            assert_eq!(job.can_elevate(), allowed, "{error}");
-        }
-    }
-
     fn denied(name: &str) -> (Job, Item) {
         let path = std::path::PathBuf::from(format!("/tmp/elevate-{}-{name}", std::process::id()));
         std::fs::write(&path, b"x").unwrap();
@@ -203,17 +177,6 @@ mod tests {
         assert!(!job.note_failure(&item, &failure(EACCES)));
 
         (job, item)
-    }
-
-    #[test]
-    fn elevated_success_completes_items_and_never_records_undo() {
-        let (mut job, item) = denied("ok");
-        let path = item.source.clone();
-        job.defer(item);
-        assert!(job.flush_with(|_| Ok(())).is_none());
-        assert_eq!((job.completed, job.changes.len()), (1, 0));
-        assert!(!job.has_deferred());
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

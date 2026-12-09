@@ -10,7 +10,7 @@ use stilra_time::{Date, TimeZone};
 
 /// Text and date for a view that repaints once a minute.
 ///
-/// ```
+/// ```text
 /// use std::time::UNIX_EPOCH;
 /// use stilra_app::ClockReading;
 /// use stilra_time::TimeZone;

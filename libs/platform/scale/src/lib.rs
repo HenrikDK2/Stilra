@@ -4,7 +4,7 @@
 //! [`Scale`] keeps that integer, so 1.25 and 1.5 are exact and every component rounds
 //! the same way: a buffer is `round(logical * scale)` pixels on each axis.
 //!
-//! ```
+//! ```text
 //! use stilra_scale::Scale;
 //!
 //! let scale = Scale::from_units(180);
@@ -116,7 +116,7 @@ impl Scale {
     /// Clip a logical span to an output and map it to physical pixels.
     /// The logical far edge always maps to the actual physical far edge.
     ///
-    /// ```
+    /// ```text
     /// use stilra_scale::Scale;
     ///
     /// let scale = Scale::from_units(180);

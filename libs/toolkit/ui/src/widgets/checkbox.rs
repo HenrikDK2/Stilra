@@ -4,7 +4,7 @@ use super::Brush;
 
 /// A theme-aware checkbox with an optional label and mixed state.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::{Rect, widgets::Checkbox};
 /// let control = Checkbox::new(Rect::new(0, 0, 220, 32), false)
 ///     .label("Include subfolders").mixed();

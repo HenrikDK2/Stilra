@@ -14,7 +14,7 @@ pub const DEFAULT_MONO: &str = "Noto Sans Mono";
 
 /// Shared appearance from `theme { }` and the font families in `panel { }`.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Look;
 ///
 /// let look = Look::parse("theme {\n  accent = #3584e4\n}\n");

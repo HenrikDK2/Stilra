@@ -58,7 +58,7 @@ pub enum MenuAction {
 
 /// Focus, scroll, input and layout for a borrowed list of menu items.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::{Menu, MenuAction, MenuItem};
 /// let mut menu = Menu::default();
 /// let items = [MenuItem::Toggle("Microphone", false)];
@@ -92,7 +92,7 @@ const KEY_DOWN: u32 = 108;
 impl Menu {
     /// Use compact, left-aligned popup rows with pointer highlighting.
     ///
-    /// ```
+    /// ```text
     /// use stilra_ui::widgets::Menu;
     /// assert_eq!(Menu::popup().content_height(2), 60);
     /// ```

@@ -4,7 +4,7 @@ use crate::{IconKind, Rect, interact::State, text::Style};
 /// One entry of a list: ellipsized text, a soft fill when `active` (the
 /// current choice) and an outline when selected or focused.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::Rect;
 /// use stilra_ui::widgets::Row;
 ///

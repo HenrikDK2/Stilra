@@ -27,11 +27,9 @@ pub enum Source {
 
 /// Pixels ready for direct painting. Both variants use premultiplied ARGB.
 ///
-/// ```
-/// # fn size(artwork: &stilra_app::result_artwork::Artwork) {
+/// ```text
 /// let ((width, height), pixels) = artwork.pixels();
 /// assert_eq!(width * height, pixels.len());
-/// # }
 /// ```
 pub enum Artwork {
     Icon(Raster),

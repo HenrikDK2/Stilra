@@ -14,7 +14,7 @@ const BROKER: &str = "org.freedesktop.DBus";
 
 /// One path touched by a snapshot or signal.
 ///
-/// ```
+/// ```text
 /// use stilra_dbus::object_manager::ObjectChange;
 /// let change = ObjectChange::Removed("/adapter");
 /// assert!(matches!(change, ObjectChange::Removed("/adapter")));

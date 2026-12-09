@@ -3,7 +3,7 @@ use crate::{Rect, text::Style};
 
 /// A tooltip with a title and optional detail. The caller owns its popup and hover policy.
 ///
-/// ```
+/// ```text
 /// use stilra_ui::widgets::Tooltip;
 /// let tooltip = Tooltip::new("Calendar").detail("Sunday, December 6");
 /// assert_eq!(tooltip.size().1, 52);
