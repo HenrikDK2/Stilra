@@ -2,7 +2,7 @@
 
 import time
 
-from files_compress import card_point
+from files_compress import SCALE, card_point
 from visuals import deadline
 
 
@@ -68,3 +68,82 @@ def size_fade(desktop, folder):
     except AssertionError as error:
         error.add_note(f"size cell differences per frame: {seen}")
         raise
+
+
+def zone_level(frame, zone):
+    """Summed brightness of a zone; fine enough to tell faint tints apart."""
+    return sum(frame.crop(*zone).data)
+
+
+def watch_level(desktop, zone, trigger, what):
+    """Run `trigger`; require four renderings: both ends and two between (lavapipe: ~3 frames)."""
+    desktop.until_frame(lambda _: True)
+    seen = []
+
+    def eased(frame):
+        seen.append(zone_level(frame, zone))
+
+        return len(set(seen)) >= 4
+
+    try:
+        with deadline(f"{what} snapped without intermediate frames"):
+            desktop.until_frame(eased, trigger=trigger)
+    except AssertionError as error:
+        error.add_note(f"zone levels per frame: {seen}")
+        raise
+
+    time.sleep(0.5)
+
+
+def checkbox_ease(desktop, left, top, x, y):
+    """Click the checkbox at dialog point (x, y): its fill passes through at least three
+    in-between renderings."""
+    x, y = left + round(x * SCALE), top + round(y * SCALE)
+    desktop.pointer(f"move {x} {y}")
+    time.sleep(0.6)
+    watch_level(
+        desktop,
+        (x - 12, y - 12, 12, 12),
+        lambda: desktop.pointer("button left down", "button left up"),
+        "checkbox fill",
+    )
+
+
+def dialog_origin(frame):
+    """Top-left of the centered Properties window, found by its border in the empty list area."""
+    background = frame.pixel(1000, 860)
+    left = next(x for x in range(1000, 400, -1) if frame.pixel(x, 860) != background)
+    top = next(y for y in range(860, 0, -1) if frame.pixel(left + 5, y) != background)
+
+    return left + 1, top + 1
+
+
+def properties_ease(desktop, trace, row):
+    """Toggle the Permissions checkbox of the folder in `row` and see it ease; then close."""
+    from files_compress import ROW
+    from files_properties import open_properties
+
+    desktop.pointer(f"move {ROW[0]} {row}", "button left down", "button left up")
+    open_properties(desktop)
+    desktop.key("Ctrl+Tab")
+    trace(b"files-properties-frame tab=Permissions")
+
+    time.sleep(0.8)
+
+    with deadline("Properties did not render the Permissions tab"):
+        frame = desktop.until_frame(lambda _: True)
+
+    checkbox_ease(desktop, *dialog_origin(frame), 42, 534)
+    desktop.key("Escape")
+    trace(b"files-keyboard-main")
+
+
+def dropdown_ease(desktop):
+    """Open and close the compress suffix list: the trigger's fill eases both ways."""
+    x, y = (round(v) for v in card_point(420 - 16 - 48, 88))
+    left, top = (round(v) for v in card_point(310, 76))
+    zone = (left, top, round(36 * SCALE), round(24 * SCALE))
+    pointer = lambda: desktop.pointer(f"move {x} {y}", "button left down", "button left up")
+    watch_level(desktop, zone, pointer, "dropdown open fill")
+    leave = lambda: (desktop.pointer(f"move {x} {y - 200}"), desktop.key("Escape"))
+    watch_level(desktop, zone, leave, "dropdown close fill")

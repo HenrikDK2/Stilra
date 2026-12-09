@@ -223,7 +223,7 @@ def exercise(desktop):
         )
         compress(desktop, trace, folder, 0, [], bsdtar, "", states, cancel=True)
 
-    from files_transitions import press_ease, size_fade
+    from files_transitions import dropdown_ease, press_ease, properties_ease, size_fade
 
     eased = desktop.home / "Ease"
     (eased / "d").mkdir(parents=True)
@@ -236,7 +236,18 @@ def exercise(desktop):
     ):
         desktop.step("press the Compress button and see in-between frames")
         trace(b"files-idle")
-        compress(desktop, trace, eased, 0, ["d"], bsdtar, "d.zip", pick=press_ease)
+        compress(
+            desktop,
+            trace,
+            eased,
+            0,
+            ["d"],
+            bsdtar,
+            "d.zip",
+            pick=lambda desktop: (press_ease(desktop), dropdown_ease(desktop)),
+        )
+        desktop.step("toggle a Properties checkbox and see it ease")
+        properties_ease(desktop, trace, ROW[1])
         desktop.step("see a new file's size fade in")
         size_fade(desktop, eased)
 

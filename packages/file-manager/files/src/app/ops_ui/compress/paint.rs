@@ -131,16 +131,19 @@ impl Operations {
         paint_note(brush, geometry.note, edit);
 
         let keyboard = |focus| edit.keyboard && edit.focus == focus;
-        geometry.menu().paint_feedback(
-            brush,
-            &format!(".{}", edit.format.suffix()),
-            State {
-                selected: edit.menu,
-                focus: keyboard(Focus::Format),
-                ..State::default()
-            },
-            Some(tint(Target::CompressSuffix)),
-        );
+        geometry
+            .menu()
+            .selected_amount(edit.open.amount(monotonic_ns()))
+            .paint_feedback(
+                brush,
+                &format!(".{}", edit.format.suffix()),
+                State {
+                    selected: edit.menu,
+                    focus: keyboard(Focus::Format),
+                    ..State::default()
+                },
+                Some(tint(Target::CompressSuffix)),
+            );
 
         let enabled = State {
             disabled: !edit.valid(),

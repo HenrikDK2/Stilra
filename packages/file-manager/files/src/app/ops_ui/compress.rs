@@ -61,12 +61,15 @@ pub(super) struct CompressEdit {
     renamed: Option<String>,
     /// Eased focus ring per stop, in tab order.
     ring: [Ease; 4],
+    /// Eased selected fill of the suffix trigger while its list is open.
+    open: Ease,
 }
 
 impl CompressEdit {
-    /// Retarget the focus rings after focus or input mode changed.
+    /// Retarget the focus rings and the trigger fill after focus, input mode or list changed.
     fn sync_rings(&mut self) {
         let now = monotonic_ns();
+        self.open.set(self.menu, now);
 
         for (index, ease) in self.ring.iter_mut().enumerate() {
             ease.set(self.keyboard && self.focus as usize == index, now);
@@ -74,7 +77,7 @@ impl CompressEdit {
     }
 
     pub(super) fn easing(&self, now: u64) -> bool {
-        self.ring.iter().any(|ease| ease.moving(now))
+        self.open.moving(now) || self.ring.iter().any(|ease| ease.moving(now))
     }
 
     pub(super) fn text_edit(&mut self) -> Option<&mut TextEdit> {
@@ -220,6 +223,7 @@ impl App {
             keyboard: false,
             renamed: None,
             ring: [Ease::default(); 4],
+            open: Ease::default(),
         };
 
         edit.refresh();

@@ -16,6 +16,7 @@ pub struct Checkbox<'a> {
     label: Option<&'a str>,
     tint: f32,
     amount: Option<f32>,
+    off: Option<f32>,
 }
 
 impl<'a> Checkbox<'a> {
@@ -26,6 +27,7 @@ impl<'a> Checkbox<'a> {
             label: None,
             tint: 0.0,
             amount: None,
+            off: None,
         }
     }
 
@@ -51,6 +53,13 @@ impl<'a> Checkbox<'a> {
         self
     }
 
+    /// Eased disabled amount (0..=1): fill, mark, label and hover cross-fade to the
+    /// disabled look instead of snapping; `state.disabled` is then ignored.
+    pub fn disabled_amount(mut self, amount: f32) -> Self {
+        self.off = Some(amount.clamp(0.0, 1.0));
+        self
+    }
+
     pub fn hit(&self, x: i32, y: i32) -> bool {
         self.area.contains(x, y)
     }
@@ -61,35 +70,21 @@ impl<'a> Checkbox<'a> {
             .place(19, 19, if self.label.is_some() { 0. } else { 0.5 }, 0.5);
         let theme = brush.theme;
 
-        if !state.disabled {
-            brush.tint(self.area, 7, theme.hover, self.tint);
-        }
+        let off = self.off.unwrap_or(if state.disabled { 1.0 } else { 0.0 });
 
-        let fill = if self.checked == Some(false) || state.disabled {
-            theme.card
-        } else {
-            theme.accent
-        };
+        brush.tint(self.area, 7, theme.hover, self.tint * (1.0 - off));
+
         let amount = self.amount.unwrap_or(if self.checked == Some(false) {
             0.0
         } else {
             1.0
         });
-
-        let fill = if state.disabled {
-            fill
-        } else {
-            theme.card.lerp(theme.accent, amount)
-        };
+        let fill = theme.card.lerp(theme.accent, amount * (1.0 - off));
         brush.painter.fill(box_area, 5, fill);
         brush.painter.ring(box_area, 5, 1, theme.text3);
 
         if self.checked != Some(false) || amount > 0.0 {
-            let mut ink = if state.disabled {
-                theme.text3
-            } else {
-                theme.ink
-            };
+            let mut ink = theme.ink.lerp(theme.text3, off);
             ink.alpha = (f32::from(ink.alpha) * amount) as u8;
 
             if self.checked.is_none() {
@@ -110,11 +105,7 @@ impl<'a> Checkbox<'a> {
                 label,
                 Style::new(14, 450),
                 area,
-                if state.disabled {
-                    theme.text3
-                } else {
-                    theme.text1
-                },
+                theme.text1.lerp(theme.text3, off),
             );
         }
 

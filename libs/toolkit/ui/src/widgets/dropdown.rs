@@ -15,6 +15,8 @@ pub struct Dropdown {
     anchor: Rect,
     count: usize,
     menu_limit: Option<Rect>,
+    open: Option<f32>,
+    off: Option<f32>,
 }
 
 impl Dropdown {
@@ -27,7 +29,22 @@ impl Dropdown {
             anchor,
             count,
             menu_limit: None,
+            open: None,
+            off: None,
         }
+    }
+
+    /// Eased selected (open) amount from [`Ease`](crate::interact::Ease): the trigger's
+    /// selected fill fades in and out instead of snapping.
+    pub fn selected_amount(mut self, amount: f32) -> Self {
+        self.open = Some(amount.clamp(0.0, 1.0));
+        self
+    }
+
+    /// Eased disabled amount: pointer tint and ink cross-fade; `state.disabled` is ignored.
+    pub fn disabled_amount(mut self, amount: f32) -> Self {
+        self.off = Some(amount.clamp(0.0, 1.0));
+        self
     }
 
     /// Keep a scrolling menu between frames, with an optional search field.
@@ -92,15 +109,14 @@ impl Dropdown {
     /// Draw the trigger with optional interpolated pointer feedback.
     pub fn paint_feedback(&self, brush: &mut Brush, label: &str, state: State, tint: Option<f32>) {
         let theme = brush.theme;
+        let off = self.off.unwrap_or(if state.disabled { 1.0 } else { 0.0 });
+        let open = self.open.unwrap_or(if state.selected { 1.0 } else { 0.0 });
+        let ink = theme.text2.lerp(theme.text3, off);
 
         if self.menu_limit.is_some() {
-            if state.selected {
-                brush.painter.fill(self.anchor, 7, theme.hover);
-            } else if let Some(tint) = tint {
-                brush.tint(self.anchor, 7, theme.hover, tint);
-            } else if state.hover {
-                brush.painter.fill(self.anchor, 7, theme.hover);
-            }
+            let pointer = tint.unwrap_or(if state.hover { 1.0 } else { 0.0 });
+
+            brush.tint(self.anchor, 7, theme.hover, open.max(pointer * (1.0 - off)));
 
             if state.focus {
                 brush.painter.focus_ring_gap(self.anchor, 7, 0, theme);
@@ -122,8 +138,8 @@ impl Dropdown {
             } else {
                 IconKind::ChevronDown
             };
-            brush.painter.glyph(1, icon, arrow, 14, theme.text2);
-            brush.label_right(label, Style::new(13, 400), text, theme.text2);
+            brush.painter.glyph(1, icon, arrow, 14, ink);
+            brush.label_right(label, Style::new(13, 400), text, ink);
             return;
         }
 
@@ -131,8 +147,19 @@ impl Dropdown {
 
         if self.count > 1 {
             let button = Button::tile(self.anchor, theme.card).radius(8).focus_gap(0);
-            tint.map_or(button, |tint| button.pointer_tint(tint))
+            let state = State {
+                disabled: false,
+                hover: state.hover && off < 1.0,
+                ..state
+            };
+
+            tint.map_or(button, |tint| button.pointer_tint(tint * (1.0 - off)))
                 .paint(brush, state);
+
+            if self.open.is_some() {
+                brush.tint(self.anchor, 8, theme.hover, open);
+            }
+
             let arrow = Rect::new(
                 self.anchor.right() - 28,
                 self.anchor.y,
@@ -141,11 +168,11 @@ impl Dropdown {
             );
             brush
                 .painter
-                .glyph(1, IconKind::ChevronDown, arrow, 13, theme.text2);
+                .glyph(1, IconKind::ChevronDown, arrow, 13, ink);
             text.width = (text.width - 24).max(0);
         }
 
-        brush.label_left(label, Style::new(14, 400), text, theme.text2);
+        brush.label_left(label, Style::new(14, 400), text, ink);
     }
 
     pub fn paint_menu<'a>(

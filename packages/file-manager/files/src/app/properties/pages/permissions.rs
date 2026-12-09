@@ -4,7 +4,7 @@ use stilra_app::ui::{
 };
 
 use super::{BODY, CAPTION, Page, Target};
-use crate::app::properties::{State, picker};
+use crate::app::properties::{State, eases::Slot, picker};
 
 impl State {
     pub(super) fn permissions(&self, brush: &mut Brush, page: Page) {
@@ -24,19 +24,15 @@ impl State {
             let area = page.owner(group);
             let text = kind.identity(data);
             ownership.label(brush, usize::from(group), label);
-            Dropdown::new(area, kind.len(data)).paint_feedback(
-                brush,
-                &text,
-                stilra_app::ui::interact::State {
-                    disabled: self.work.editing,
-                    selected: self
-                        .account_picker
-                        .as_ref()
-                        .is_some_and(|picker| picker.group() == group),
-                    ..Default::default()
-                },
-                Some(self.tint(Target::Owner(group))),
-            );
+            Dropdown::new(area, kind.len(data))
+                .selected_amount(self.ease(Slot::Open(group)))
+                .disabled_amount(self.ease(Slot::Busy))
+                .paint_feedback(
+                    brush,
+                    &text,
+                    Default::default(),
+                    Some(self.tint(Target::Owner(group))),
+                );
         }
 
         let access = page.group(128, 4);
@@ -73,9 +69,12 @@ impl State {
                 let mask = permission_bit(class, right);
 
                 if !symlinks {
-                    checkbox(page.permission(class, right), self.bit(mask))
-                        .pointer_tint(self.tint(Target::Permission(class, right)))
-                        .paint(brush, Default::default());
+                    let target = Target::Permission(class, right);
+                    self.eased(
+                        checkbox(page.permission(class, right), self.bit(mask)),
+                        target,
+                    )
+                    .paint(brush, Default::default());
                 }
             }
         }
@@ -100,8 +99,8 @@ impl State {
                 brush.theme.text2,
             );
         } else if data.entries.iter().any(|entry| entry.directory) {
-            Checkbox::new(page.row(336, 34), self.recursive)
-                .pointer_tint(self.tint(Target::Scope))
+            let control = Checkbox::new(page.row(336, 34), self.recursive);
+            self.eased(control, Target::Scope)
                 .label("Apply to enclosed items")
                 .paint(brush, Default::default());
             let inset = Rect {
@@ -117,8 +116,7 @@ impl State {
                 brush.theme.text2,
             );
         } else if data.entries.iter().all(|entry| entry.regular) {
-            checkbox(page.row(336, 48), self.bit(0o100))
-                .pointer_tint(self.tint(Target::Scope))
+            self.eased(checkbox(page.row(336, 48), self.bit(0o100)), Target::Scope)
                 .label("Allow executing as program")
                 .paint(brush, Default::default());
         }

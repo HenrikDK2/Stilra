@@ -1,5 +1,6 @@
 mod actions;
 mod dialog;
+mod eases;
 mod pages;
 mod picker;
 mod tabs;
@@ -55,6 +56,7 @@ struct State {
     name_hover: bool,
     pointer: stilra_app::ui::interact::PointerFeedback<actions::Target>,
     pointer_sample: u64,
+    eases: eases::Eases,
     changed_mask: u32,
     mode: u32,
     recursive: bool,
@@ -111,6 +113,7 @@ impl State {
             name_hover: false,
             pointer: Default::default(),
             pointer_sample: 0,
+            eases: Default::default(),
             changed_mask: 0,
             mode: 0,
             recursive: false,
@@ -284,6 +287,7 @@ impl App {
             u64::MAX
         };
         let (scrolled, scrolling) = dialog.state.tick_pickers(animate, now);
+        let easing = dialog.state.sync_eases(now) && animate;
 
         if scrolled {
             dialog.invalidate();
@@ -320,9 +324,11 @@ impl App {
         }
 
         // Frames keep coming only while a picker glides; a resting list costs none.
-        dialog
-            .motion
-            .keep(scrolling, dialog.role.surface(), &window.shell.queue);
+        dialog.motion.keep(
+            scrolling || easing,
+            dialog.role.surface(),
+            &window.shell.queue,
+        );
 
         Ok(())
     }
