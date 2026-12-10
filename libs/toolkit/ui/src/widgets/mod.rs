@@ -20,6 +20,7 @@
 //! ```
 
 mod badge;
+mod banner;
 mod breadcrumb;
 mod brush;
 mod button;
@@ -74,6 +75,7 @@ mod workspace_overview;
 mod workspace_preview;
 
 pub use badge::Badge;
+pub use banner::{Banner, BannerColors, BannerLayout, BannerLine, Tone};
 pub use breadcrumb::{Breadcrumb, Crumb};
 pub use brush::{Brush, Widgets};
 pub use button::{BUTTON, Button, Kind};

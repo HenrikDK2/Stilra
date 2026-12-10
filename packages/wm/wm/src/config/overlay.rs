@@ -1,7 +1,8 @@
-mod font;
-use stilra_config::Theme;
 use stilra_sys::opacity::{Backdrop, blend};
+use stilra_ui::widgets::{Banner as Card, BannerColors, BannerLine, Tone};
+use stilra_ui::{Painter, Scale, Shapes, Text, Theme};
 use wm_core::layout::Rect;
+
 pub struct Banner {
     pub rect: Rect,
     pixels: Vec<[u8; 4]>,
@@ -35,105 +36,56 @@ impl Banner {
     }
 
     fn build(w: i32, h: i32, errors: &[String], message: Option<&str>, theme: &Theme) -> Self {
-        let scale = if w > 2560 { 3 } else { 2 };
-        let pad = 8 * scale;
-        let cols = ((w * 7 / 10 - 2 * pad) / (6 * scale)).max(1) as usize;
-        let capacity = ((h - 3 * pad) / (10 * scale)).max(1) as usize;
-        let background = theme.banner_background.premultiplied_argb().to_le_bytes();
-        let ink = |color: stilra_color::Rgba| {
-            let foreground = color.premultiplied_argb().to_le_bytes();
-            let keep = 255 - u16::from(color.alpha);
+        // Fonts load on the first shaped label: nothing here runs without a banner to show.
+        Self::build_with(
+            Text::new("Inter", "Noto Sans Mono"),
+            w,
+            h,
+            errors,
+            message,
+            theme,
+        )
+    }
 
-            std::array::from_fn(|index| {
-                foreground[index].saturating_add((u16::from(background[index]) * keep / 255) as u8)
-            })
+    fn build_with(
+        mut text: Text,
+        w: i32,
+        h: i32,
+        errors: &[String],
+        message: Option<&str>,
+        theme: &Theme,
+    ) -> Self {
+        let scale = if w > 2560 { 2 } else { 1 };
+        let margin = (8 * scale).min(h / 4);
+        let max = ((w * 7 / 10).max(1), (h - 2 * margin).max(1));
+        let colors = BannerColors {
+            background: theme.banner_background,
+            text: theme.banner_text,
+            muted: theme.banner_muted,
+            accent: theme.banner_accent,
         };
 
-        let bright = ink(theme.banner_text);
-        let dim = ink(theme.banner_muted);
-        let highlight = ink(theme.banner_accent);
-        let mut rows = Vec::new();
-        let wrap = |rows: &mut Vec<Vec<_>>, text: &str, color, accent: std::ops::Range<usize>| {
-            let mut row = Vec::new();
+        // A missing font leaves a plain card with placeholder bars; the error stays visible.
+        let layout = Card::new(lines(errors, message)).layout(&mut text, Scale::from(scale), max);
+        let (bw, bh) = (layout.size().0.max(1), layout.size().1.max(1));
 
-            for (i, ch) in text.chars().enumerate() {
-                if row.len() == cols {
-                    rows.push(std::mem::take(&mut row));
-                }
-
-                row.push((
-                    ch,
-                    if accent.contains(&i) {
-                        highlight
-                    } else {
-                        color
-                    },
-                ));
-            }
-
-            rows.push(row);
-        };
-
-        let n = errors.len();
-        let plural = if n == 1 { "" } else { "s" };
-        wrap(
-            &mut rows,
-            message.unwrap_or(&format!(
-                "Config has {n} problem{plural}. wm keeps the last working config. Fix and save."
-            )),
-            bright,
-            0..0,
-        );
-
-        for (i, error) in errors.iter().enumerate() {
-            let mut group = vec![Vec::new()];
-            let mut lines = error.lines();
-            let header = lines.next().unwrap_or_default();
-            let header = header.split_once(": ").map_or(header, |(loc, _)| {
-                &header[loc.rfind('/').map_or(0, |pos| pos + 1)..]
-            });
-            wrap(&mut group, header, bright, 0..0);
-
-            if let Some(source) = lines.next() {
-                let underline = lines.next().unwrap_or_default();
-                wrap(
-                    &mut group,
-                    source,
-                    dim,
-                    underline.find('^').unwrap_or(0)..underline.len(),
-                );
-            }
-
-            for line in lines {
-                wrap(&mut group, line, bright, 0..0);
-            }
-
-            if i == 8 || rows.len() + group.len() + usize::from(i + 1 < n) > capacity {
-                if i == 0 {
-                    rows.extend(group);
-                    rows.truncate(capacity.saturating_sub(1));
-                }
-
-                wrap(&mut rows, &format!("+{} more", n - i), bright, 0..0);
-                break;
-            }
-
-            rows.extend(group);
+        if layout.glyphless() {
+            stilra_log::warn!(
+                "config",
+                "banner: no font could shape its text; showing a plain card"
+            );
         }
 
-        let width =
-            (rows.iter().map(Vec::len).max().unwrap_or(0) as i32 * 6 * scale + 2 * pad).min(w);
-        let rect = Rect::new(
-            (w - width) / 2,
-            pad.min(h / 4),
-            width,
-            (rows.len() as i32 * 10 * scale + 2 * pad).min(h - pad.min(h / 4)),
-        );
+        let mut argb = vec![0u32; (bw * bh) as usize];
+        let mut shapes = Shapes::default();
+        let region = stilra_ui::Rect::new(0, 0, bw, bh);
+        let mut painter = Painter::in_region(&mut argb, region, 1, &mut shapes);
+        layout.paint(&mut painter, &mut text, colors);
 
         Self {
-            rect,
-            pixels: rasterize(rows, rect, scale, background),
-            opaque: background[3] == 255,
+            rect: Rect::new((w - bw) / 2, margin, bw, bh),
+            pixels: argb.into_iter().map(u32::to_le_bytes).collect(),
+            opaque: colors.background.alpha == 255,
             generation: GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         }
     }
@@ -167,46 +119,114 @@ impl Banner {
     }
 }
 
-#[expect(
-    clippy::excessive_nesting,
-    reason = "quality backlog: flatten nested branches"
-)]
-fn rasterize(
-    rows: Vec<Vec<(char, [u8; 4])>>,
-    rect: Rect,
-    scale: i32,
-    background: [u8; 4],
-) -> Vec<[u8; 4]> {
-    let mut pixels = vec![background; (rect.w * rect.h) as usize];
+/// The banner's lines: a summary (or `message`), then each error trimmed to its file
+/// name, source line (problem span marked) and notes. At most eight errors.
+fn lines(errors: &[String], message: Option<&str>) -> Vec<BannerLine> {
+    const SHOWN: usize = 8;
+    let n = errors.len();
+    let plural = if n == 1 { "" } else { "s" };
+    let summary = message.map_or_else(
+        || {
+            format!(
+                "Config has {n} problem{plural}. wm keeps the last working config. Fix and save."
+            )
+        },
+        str::to_owned,
+    );
+    let mut lines = vec![BannerLine::new(summary, Tone::Text)];
 
-    for (row, cells) in rows.into_iter().enumerate() {
-        for (col, (ch, color)) in cells.into_iter().enumerate() {
-            let ch = if ch.is_ascii_graphic() || ch == ' ' {
-                ch
-            } else {
-                '?'
-            };
+    for error in errors.iter().take(SHOWN) {
+        let mut parts = error.lines();
+        let header = parts.next().unwrap_or_default();
+        let header = header.split_once(": ").map_or(header, |(loc, _)| {
+            &header[loc.rfind('/').map_or(0, |pos| pos + 1)..]
+        });
+        lines.push(BannerLine::new(header, Tone::Text));
 
-            for (y, bits) in font::GLYPHS[ch as usize - 32].iter().enumerate() {
-                for x in 0..5 {
-                    if bits & (16 >> x) == 0 {
-                        continue;
-                    }
-
-                    let left = (8 + (col * 6 + x) as i32) * scale;
-                    let top = (8 + (row * 10 + y) as i32) * scale;
-
-                    for py in top..(top + scale).min(rect.h) {
-                        if left < rect.w {
-                            let row = (py * rect.w) as usize;
-                            pixels[row + left as usize..row + (left + scale).min(rect.w) as usize]
-                                .fill(color);
-                        }
-                    }
-                }
-            }
+        if let Some(source) = parts.next() {
+            let underline = parts.next().unwrap_or_default();
+            let mark = underline.find('^').unwrap_or(0)..underline.len();
+            lines.push(BannerLine::source(source, mark));
         }
+
+        lines.extend(parts.map(|line| BannerLine::new(line, Tone::Text)));
     }
 
-    pixels
+    if n > SHOWN {
+        lines.push(BannerLine::new(format!("+{} more", n - SHOWN), Tone::Text));
+    }
+
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ERROR: &str = "/home/u/.config/stilra/config:3:1: This line needs a key\n\
+        \x20 this is not a config line @@@\n  ^^^";
+
+    fn stats(banner: &Banner, theme: &Theme) -> (usize, usize) {
+        let bg = theme.banner_background.premultiplied_argb().to_le_bytes();
+        let texels = banner.bytes().as_chunks::<4>().0;
+        let background = texels.iter().filter(|p| **p == bg).count();
+
+        (
+            background,
+            texels.iter().filter(|p| p[3] != 0 && **p != bg).count(),
+        )
+    }
+
+    #[test]
+    fn config_error_banner_draws_text_in_the_banner_colors() {
+        let theme = Theme::default();
+        let banner = Banner::new(1920, 1080, &[ERROR.to_owned()], &theme);
+        let (background, ink) = stats(&banner, &theme);
+
+        assert!(banner.is_opaque());
+        assert!(
+            (300..1400).contains(&banner.rect.w) && banner.rect.h > 40,
+            "{:?}",
+            banner.rect
+        );
+        assert!(
+            background > 2000 && ink > 400,
+            "background {background} ink {ink}"
+        );
+        println!(
+            "BANNER rect={:?} bg={background} ink={ink}",
+            (banner.rect.x, banner.rect.y, banner.rect.w, banner.rect.h)
+        );
+    }
+
+    #[test]
+    fn config_error_banner_stays_visible_without_fonts() {
+        let theme = Theme::default();
+        let text =
+            Text::new("/nonexistent/a.ttf", "/nonexistent/b.ttf").without_fallback_discovery();
+        let banner = Banner::build_with(text, 1920, 1080, &[ERROR.to_owned()], None, &theme);
+        let (background, _) = stats(&banner, &theme);
+
+        assert!(
+            banner.rect.w > 100 && banner.rect.h > 40,
+            "{:?}",
+            banner.rect
+        );
+        assert!(background > 2000, "background {background}");
+    }
+
+    #[test]
+    fn config_error_banner_survives_tiny_and_many_errors() {
+        let theme = Theme::default();
+        let many = vec![ERROR.to_owned(); 20];
+
+        for (w, h) in [(1, 1), (40, 30), (800, 100), (3840, 2160)] {
+            let banner = Banner::new(w, h, &many, &theme);
+            assert!(banner.rect.w >= 1 && banner.rect.h >= 1 && banner.rect.h <= h.max(1));
+            assert_eq!(
+                banner.bytes().len(),
+                (banner.rect.w * banner.rect.h * 4) as usize
+            );
+        }
+    }
 }
