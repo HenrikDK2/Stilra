@@ -54,21 +54,15 @@ fn device_loss_foreign() {
             let commits = painter.commits();
 
             journey.key("Super+1");
-            journey.frames(2);
-            painter.settle(journey);
-            journey.frames(2);
-            assert_eq!(painter.commits(), commits, "the painter drew nothing new");
-            let frame = journey.frame();
-            let shown = shows(&frame, content, 1, TOLERANCE);
-
-            if shown < SHOWN {
-                journey.shot("after-loss");
-            }
-
-            assert!(
-                shown >= SHOWN,
-                "the idle window lost its content with the device: {shown:.3} of it shows"
+            // The re-import of the lost pixels may finish on a worker thread: wait on
+            // its wakeup rather than reading the next frame.
+            painter.until(
+                journey,
+                "the idle window to show its content after the device loss",
+                |journey, _| shows(&journey.frame(), content, 1, TOLERANCE) >= SHOWN,
             );
+            painter.settle(journey);
+            assert_eq!(painter.commits(), commits, "the painter drew nothing new");
         },
     );
 }
