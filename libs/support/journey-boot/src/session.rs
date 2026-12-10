@@ -53,6 +53,8 @@ const BUS_CONFIG: &str = "<busconfig><type>TYPE</type><listen>unix:path=PATH</li
 
 /// `systemctl` and `dbus-update-activation-environment` record their calls instead of reaching
 /// a user manager the sandbox does not have (as the Python harness's shims do).
+/// Size of the virtual clock page (stilra-sys vclock PAGE_SIZE).
+const CLOCK_PAGE_SIZE: usize = 8192;
 const SHIM: &str = "#!/bin/sh\nprintf '%s %s\\n' \"${0##*/}\" \"$*\" >> \"$HOME/activation\"\n";
 
 fn session_env(host: &Host, runtime: &str) -> Vec<(&'static str, String)> {
@@ -167,10 +169,14 @@ impl Desktop {
         fs::write(&secret_file, &secret)?;
         fs::set_permissions(&secret_file, fs::Permissions::from_mode(0o600))?;
         let inside = format!("{}/control-secret", flags::runtime_dir(self.host.uid));
+        let clock = self.clock_page()?;
         let agent = self.agent();
         agent.spawn(
             &name,
-            &[("STILRA_TEST_CONTROL_SECRET", &inside)],
+            &[
+                ("STILRA_TEST_CONTROL_SECRET", &inside),
+                ("STILRA_VCLOCK", &clock),
+            ],
             &["stilra-session"],
         )?;
         let display = agent.first_line(&name, Duration::from_secs(20))?;
@@ -223,6 +229,32 @@ impl Desktop {
         }
 
         self.agent().exit(&name, Duration::from_secs(10))
+    }
+
+    /// The session's virtual clock page (layout in libs/platform/sys/src/vclock.rs), shared by
+    /// every process of the session and kept across a compositor restart: virtual time only
+    /// grows. Its path inside the sandbox.
+    fn clock_page(&self) -> io::Result<String> {
+        let page = self.dir.runtime.join("vclock");
+
+        if !page.exists() {
+            let mut bytes = vec![0u8; CLOCK_PAGE_SIZE];
+            bytes[..4].copy_from_slice(&u32::from_be_bytes(*b"VCLK").to_ne_bytes());
+            fs::write(&page, bytes)?;
+        }
+
+        Ok(format!("{}/vclock", flags::runtime_dir(self.host.uid)))
+    }
+
+    /// The virtual clock page's offset in ns: total virtual time skipped (byte 8, native u64).
+    pub fn clock_offset(&self) -> io::Result<u64> {
+        let page = fs::read(self.dir.runtime.join("vclock"))?;
+        let bytes = page
+            .get(8..16)
+            .and_then(|slice| <[u8; 8]>::try_from(slice).ok())
+            .ok_or_else(|| io::Error::other("short clock page"))?;
+
+        Ok(u64::from_ne_bytes(bytes))
     }
 
     /// The tail of a log under the case's log directory or the session's stilra logs.

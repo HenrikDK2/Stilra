@@ -2,7 +2,8 @@
 //!
 //! Gating, both required: the build has the feature, and the compositor starts with
 //! `STILRA_TEST_CONTROL_SECRET` naming a file that holds the run's secret (at least 32
-//! characters). The file is read once at startup and unlinked; without it no global exists.
+//! characters). `advance_clock` needs the session's virtual clock page
+//! (`STILRA_VCLOCK`). The file is read once at startup and unlinked; without it no global exists.
 //! The global is hidden from security-context (sandboxed) clients, and a bound object answers
 //! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
 //! disconnects the client.
@@ -47,6 +48,8 @@ struct Control {
     secret: Vec<u8>,
     clients: Vec<StilraTestControlV1>,
     windows: windows::Watch,
+    /// Clients owed `clock_advanced`: sent once no timer of this process is due.
+    clock_acks: Vec<StilraTestControlV1>,
 }
 
 static CONTROL: Mutex<Option<Control>> = Mutex::new(None);
@@ -86,6 +89,7 @@ pub fn register(display: &DisplayHandle) {
     *control() = Some(Control {
         secret,
         clients: Vec::new(),
+        clock_acks: Vec::new(),
         windows: windows::Watch::default(),
     });
     display.create_global::<State, StilraTestControlV1, _>(1, ());
@@ -104,6 +108,16 @@ pub fn flush(state: &State) {
     if let Some(generation) = control.windows.changed(state) {
         for client in &control.clients {
             client.windows_changed(generation);
+        }
+    }
+
+    // Timers made due by a skip fire on this loop's next passes; acknowledge after them.
+    if !control.clock_acks.is_empty() && !stilra_sys::vclock_control::timers_due().unwrap_or(false)
+    {
+        let settled = windows::settled(state);
+
+        for client in control.clock_acks.drain(..).filter(Resource::is_alive) {
+            client.clock_advanced(settled.into());
         }
     }
 }
@@ -214,12 +228,24 @@ fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
         Request::Key { keycode, pressed } => state.key(now_ms(), keycode, pressed != 0),
         Request::CaptureFrame => capture(state, object),
         Request::QueryIdle => object.idle(windows::settled(state).into()),
-        Request::AdvanceClock { .. } => object.unsupported(
-            "advance_clock".into(),
-            "the virtual clock page belongs to the tier-1 vclock owner; not wired in this build"
-                .into(),
-        ),
+        Request::AdvanceClock { ns_hi, ns_lo } => advance_clock(object, ns_hi, ns_lo),
         Request::Authenticate { .. } => {}
+    }
+}
+
+/// Skips session-wide virtual time (the shared page's offset, as the journey controller does;
+/// the clock is not frozen, so real time keeps running). This process's timers are re-armed
+/// before `advance` returns, other processes' by their page helpers; the ack follows in `flush`.
+fn advance_clock(object: &StilraTestControlV1, ns_hi: u32, ns_lo: u32) {
+    let dt = std::time::Duration::from_nanos((u64::from(ns_hi) << 32) | u64::from(ns_lo));
+
+    match stilra_sys::vclock_control::advance(dt) {
+        Ok(()) => {
+            if let Some(control) = control().as_mut() {
+                control.clock_acks.push(object.clone());
+            }
+        }
+        Err(error) => object.unsupported("advance_clock".into(), error.to_string()),
     }
 }
 

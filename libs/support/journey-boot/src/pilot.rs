@@ -77,9 +77,11 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
     run.boot = desktop.timings.session;
     run.app = files_window(desktop)?;
 
-    // SIGKILL: an OOM kill or external kill, the crash no handler can soften. (A SIGSEGV sent
-    // from inside the sandbox was consumed without effect in this container; a real fault and
-    // a host-side SIGSEGV both end wm, so the pilot keeps the deterministic signal.)
+    // SIGKILL: an OOM kill or external kill, the crash no handler can soften. Not SIGSEGV: Rust
+    // std's stack-overflow guard catches it, and for a kill()-sent SEGV (no faulting address)
+    // it resets the action to SIG_DFL and returns, so the first one is swallowed and only a
+    // second one ends wm (SigCgt bit 10 seen cleared after one; not namespace-related, wm is
+    // not pid 1 there).
     let crashed = Instant::now();
     let exit = desktop.crash_compositor("KILL")?;
 
@@ -118,6 +120,22 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
     if files != 1 {
         return Err(io::Error::other(format!(
             "{files} Files processes after restart, expected 1"
+        )));
+    }
+
+    // A session-wide virtual-clock skip lands in the shared page and is acknowledged once wm's
+    // due timers ran.
+    let skip = Duration::from_secs(60).as_nanos() as u64;
+    let before = desktop.clock_offset()?;
+    desktop
+        .control()
+        .advance_clock(skip)
+        .map_err(|error| io::Error::new(error.kind(), format!("clock skip: {error}")))?;
+    let moved = desktop.clock_offset()? - before;
+
+    if moved != skip {
+        return Err(io::Error::other(format!(
+            "clock skip moved the page offset by {moved} ns, expected {skip}"
         )));
     }
 
