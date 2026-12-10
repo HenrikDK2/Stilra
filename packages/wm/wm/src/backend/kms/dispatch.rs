@@ -173,7 +173,7 @@ impl Session<'_> {
 
                 if device.typing_keyboard && e.kind == 1 && down && e.code < 256 {
                     let at = e.seconds * 1_000_000 + e.microseconds;
-                    s.devices.typing(at as u64);
+                    s.seat.devices.typing(at as u64);
                 }
 
                 if device.dropped {
@@ -254,7 +254,7 @@ impl Session<'_> {
 
                         let ctrl_alt = held(29, 97) && held(56, 100);
 
-                        let binding = if s.binding_mod == wm_core::keymap::ALT {
+                        let binding = if s.seat.binding_mod == wm_core::keymap::ALT {
                             held(56, 100)
                         } else {
                             held(125, 126)
@@ -293,7 +293,7 @@ impl Session<'_> {
                             }
                         }
 
-                        if down || s.pressed[i] {
+                        if down || s.seat.pressed[i] {
                             let source = if stilra_trace::profile::enabled() {
                                 device.device.event_timestamp_ns(e)
                             } else {

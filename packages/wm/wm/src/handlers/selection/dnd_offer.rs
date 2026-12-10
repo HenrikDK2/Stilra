@@ -219,7 +219,7 @@ requests!(
             } if offer.phase == Phase::Hover
                 || offer.phase == Phase::Dropped && offer.action == DndAction::Ask =>
             {
-                offer.choose(object, dnd_actions, preferred_action, state.mods[0]);
+                offer.choose(object, dnd_actions, preferred_action, state.seat.mods[0]);
             }
 
             wl_data_offer::Request::Finish => {

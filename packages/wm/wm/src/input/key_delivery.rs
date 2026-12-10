@@ -25,11 +25,14 @@ impl State {
         let i = key as usize;
         self.serial = self.serial.wrapping_add(1);
 
-        let held = self.x.focus.hold(self.serial, time, key, down, self.mods);
+        let held = self
+            .x
+            .focus
+            .hold(self.serial, time, key, down, self.seat.mods);
 
         self.record_key_grab(key, down && !held);
 
-        for keyboard in &mut self.keyboards {
+        for keyboard in &mut self.seat.keyboards {
             let k = &keyboard.object;
             let mask = 1u64 << (i % 64);
             keyboard.focused_presses[i / 64] &= !mask;

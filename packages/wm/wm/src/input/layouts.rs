@@ -143,6 +143,7 @@ impl State {
         prepared: Option<PreparedLayouts>,
     ) -> io::Result<()> {
         if self
+            .seat
             .keyboard_layouts
             .as_ref()
             .map(|layouts| &layouts.prepared)
@@ -152,12 +153,14 @@ impl State {
         }
 
         let previous_alt_mask = self
+            .seat
             .keyboard_layouts
             .as_ref()
             .map_or(ALT, |layout| layout.alt_masks().0);
-        self.keyboard_layouts = if let Some(prepared) = prepared {
+        self.seat.keyboard_layouts = if let Some(prepared) = prepared {
             let keymap = prepared.keymap_file()?;
             let index = self
+                .seat
                 .keyboard_layouts
                 .as_ref()
                 .and_then(|layouts| {
@@ -176,12 +179,13 @@ impl State {
         } else {
             None
         };
-        self.mods[0] &= !previous_alt_mask;
-        self.mods[0] = self.configured_alt(self.mods[0]);
-        self.mods[3] = self
+        self.seat.mods[0] &= !previous_alt_mask;
+        self.seat.mods[0] = self.configured_alt(self.seat.mods[0]);
+        self.seat.mods[3] = self
+            .seat
             .keyboard_layouts
             .as_ref()
-            .map_or(self.source_keyboard_group, Layouts::group);
+            .map_or(self.seat.source_keyboard_group, Layouts::group);
         self.send_keymap();
         self.send_modifiers();
         self.trace_layout();
@@ -190,7 +194,7 @@ impl State {
     }
 
     pub(crate) fn next_keyboard_layout(&mut self) {
-        let Some(layouts) = &mut self.keyboard_layouts else {
+        let Some(layouts) = &mut self.seat.keyboard_layouts else {
             return;
         };
 
@@ -200,7 +204,7 @@ impl State {
 
         layouts.index = (layouts.index + 1) % layouts.prepared.choices.len();
         let index = layouts.index;
-        self.modifiers(self.mods);
+        self.modifiers(self.seat.mods);
         self.trace_layout();
         self.programs.show_layout(index);
     }
@@ -212,7 +216,7 @@ impl State {
             return;
         }
 
-        let text = if let Some(layouts) = &self.keyboard_layouts {
+        let text = if let Some(layouts) = &self.seat.keyboard_layouts {
             format!(
                 "keyboard-layout {} {}",
                 layouts.index,

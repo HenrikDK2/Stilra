@@ -84,7 +84,12 @@ impl State {
         match self.programs.spawn(index) {
             Ok(app) => self.scoped_program(app.pid, &app.app_id, app.token.as_deref()),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                let spec = self.keys.commands.get(index).map_or("", String::as_str);
+                let spec = self
+                    .seat
+                    .keys
+                    .commands
+                    .get(index)
+                    .map_or("", String::as_str);
                 let words = wm_core::config::command_words(spec).unwrap_or_default();
                 let program = words.first().map_or("", String::as_str);
                 let message = format!(

@@ -20,9 +20,9 @@ impl Placement {
 
 impl State {
     pub(super) fn tile_key_held(&self) -> bool {
-        self.keys.tile_drag_key.map_or_else(
-            || self.mods[0] & SHIFT != 0,
-            |key| self.pressed[key as usize],
+        self.seat.keys.tile_drag_key.map_or_else(
+            || self.seat.mods[0] & SHIFT != 0,
+            |key| self.seat.pressed[key as usize],
         )
     }
 

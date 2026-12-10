@@ -58,7 +58,7 @@ impl State {
             Event::TouchUp { slot } => self.touch_up(device, slot, time),
             Event::TouchCancel => self.cancel_touch_device(device),
             Event::TouchFrame => {
-                for touch in &mut self.touches {
+                for touch in &mut self.seat.touches {
                     if std::mem::take(&mut touch.pending) {
                         touch.object.frame();
                     }
@@ -99,6 +99,7 @@ impl State {
         self.serial = self.serial.wrapping_add(1);
 
         if self
+            .seat
             .touches
             .iter()
             .any(|touch| touch.object.id().same_client_as(&surface.id()))
@@ -113,7 +114,7 @@ impl State {
             );
         }
 
-        for touch in &mut self.touches {
+        for touch in &mut self.seat.touches {
             if !touch.object.id().same_client_as(&surface.id()) {
                 continue;
             }
@@ -136,7 +137,7 @@ impl State {
             return;
         }
 
-        for touch in &mut self.touches {
+        for touch in &mut self.seat.touches {
             let Some(contact) = touch
                 .contacts
                 .iter()
@@ -167,7 +168,7 @@ impl State {
 
         self.serial = self.serial.wrapping_add(1);
 
-        for touch in &mut self.touches {
+        for touch in &mut self.seat.touches {
             if let Some(index) = touch
                 .contacts
                 .iter()
@@ -183,7 +184,7 @@ impl State {
     pub(crate) fn cancel_touch_device(&mut self, device: usize) {
         self.dnd_touch_end(device, None);
 
-        for touch in &mut self.touches {
+        for touch in &mut self.seat.touches {
             if touch.contacts.iter().any(|c| c.device == device) {
                 touch.cancel();
             }
@@ -191,13 +192,13 @@ impl State {
     }
 
     pub(crate) fn cancel_touches(&mut self) {
-        for touch in &mut self.touches {
+        for touch in &mut self.seat.touches {
             touch.cancel();
         }
     }
 
     pub(crate) fn cleanup_touch(&mut self) {
-        self.touches.retain_mut(|touch| {
+        self.seat.touches.retain_mut(|touch| {
             if touch.contacts.iter().any(|c| !c.surface.is_alive()) {
                 touch.cancel();
             }

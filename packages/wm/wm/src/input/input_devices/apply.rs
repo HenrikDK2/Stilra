@@ -11,7 +11,7 @@ use wayland_server::{
 
 impl State {
     pub(crate) fn add_input_device(&mut self, name: &str, spec: Spec) -> usize {
-        let id = self.devices.add(name, spec);
+        let id = self.seat.devices.add(name, spec);
 
         let hardware = match spec {
             Spec::Tablet(axes) => Some(Hardware::Pen {
@@ -22,7 +22,7 @@ impl State {
         };
 
         if let Some(hardware) = hardware {
-            self.tablets.add(id, name, hardware);
+            self.seat.tablets.add(id, name, hardware);
         }
 
         id
@@ -32,7 +32,7 @@ impl State {
     pub(crate) fn device_records(&mut self, id: usize, records: &[Raw]) {
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         // The registry leaves the state while events apply, so applying cannot reach it.
-        let mut devices: Devices = std::mem::take(&mut self.devices);
+        let mut devices: Devices = std::mem::take(&mut self.seat.devices);
 
         let mut output_index = None;
 
@@ -61,17 +61,17 @@ impl State {
                 }
                 Event::TabletPadMotion(motion) => {
                     self.note_input();
-                    self.tablets.pad_motion(id, time, motion);
+                    self.seat.tablets.pad_motion(id, time, motion);
                 }
                 Event::TabletPadButton { button, down } => {
                     self.note_input();
-                    self.tablets.pad_button(id, time, button, down)
+                    self.seat.tablets.pad_button(id, time, button, down)
                 }
                 _ => self.apply_input(id, time, raw.time_us, event),
             });
         }
 
-        self.devices = devices;
+        self.seat.devices = devices;
     }
 
     /// Applies `input` blocks at startup and on reload, including key repeat.
@@ -83,12 +83,17 @@ impl State {
     ) {
         self.cancel_touches();
         self.cancel_workspace_swipe();
-        self.gestures.configure(swipe, actions);
-        self.devices.configure(rules);
+        self.seat.gestures.configure(swipe, actions);
+        self.seat.devices.configure(rules);
 
-        let (rate, delay) = self.devices.repeat();
+        let (rate, delay) = self.seat.devices.repeat();
 
-        for keyboard in self.keyboards.iter().filter(|k| k.object.version() >= 4) {
+        for keyboard in self
+            .seat
+            .keyboards
+            .iter()
+            .filter(|k| k.object.version() >= 4)
+        {
             keyboard.object.repeat_info(rate as i32, delay as i32);
         }
     }

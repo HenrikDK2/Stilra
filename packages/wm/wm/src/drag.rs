@@ -225,9 +225,7 @@ impl State {
             let consumed = self.consumed_buttons & mask != 0;
             self.consumed_buttons &= !mask;
 
-            if self.pressed_button.is_some_and(|(_, b, _)| b == button) {
-                self.pressed_button = None;
-            }
+            self.seat.pressed_button.take_if(|(_, b, _)| *b == button);
 
             if self.drag.is_some_and(|d| d.button == button) {
                 self.refresh_tile_preview();
@@ -257,7 +255,7 @@ impl State {
         };
         let id = s.id;
 
-        if self.mods[0] == self.binding_mod && matches!(button, 272 | 273) {
+        if self.seat.mods[0] == self.seat.binding_mod && matches!(button, 272 | 273) {
             self.consumed_buttons |= mask;
 
             if self.drag.is_none() {
@@ -277,7 +275,7 @@ impl State {
             self.arrange();
         }
 
-        self.pressed_button = Some((id, button, self.serial));
+        self.seat.pressed_button = Some((id, button, self.serial));
 
         false
     }

@@ -34,6 +34,7 @@ impl Dispatch<manager::ZwpTabletManagerV2, ()> for State {
     ) {
         if let manager::Request::GetTabletSeat { tablet_seat, .. } = request {
             state
+                .seat
                 .tablets
                 .subscribe(init.init(tablet_seat, ()), display.clone());
         }
@@ -218,12 +219,12 @@ impl State {
         let serial = self.serial;
 
         if frame.tool.is_some() {
-            self.tablets.active = Some(device);
-        } else if self.tablets.active == Some(device) {
-            self.tablets.active = None;
+            self.seat.tablets.active = Some(device);
+        } else if self.seat.tablets.active == Some(device) {
+            self.seat.tablets.active = None;
         }
 
-        for subscription in &mut self.tablets.subscriptions {
+        for subscription in &mut self.seat.tablets.subscriptions {
             let Some((_, tool)) = subscription.tools.iter_mut().find(|(id, _)| *id == device)
             else {
                 continue;
@@ -263,7 +264,7 @@ impl State {
                 .flatten();
             tool.update(serial, time, frame, place);
 
-            if self.tablets.active.is_none() || self.tablets.active == Some(device) {
+            if self.seat.tablets.active.is_none() || self.seat.tablets.active == Some(device) {
                 for (_, pad) in &mut subscription.pads {
                     pad.focus(serial, time, &tool.tablet, tool.focus.as_ref());
                 }

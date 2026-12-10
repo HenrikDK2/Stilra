@@ -134,7 +134,7 @@ impl State {
             .configure_spawns(&config.keys.commands, &config.keyboard_layouts);
         self.programs.configure_bell(config.bell.as_deref());
         self.configure_bell_flash(config.bell_flash.unwrap_or_default());
-        self.keys = config.keys;
+        self.seat.keys = config.keys;
         self.theme = config.theme;
         self.refresh_indicator_colors();
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);

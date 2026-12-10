@@ -31,7 +31,7 @@ impl State {
             }
         } else if down
             && key == KEY_TAB
-            && (self.mods[0] == SHIFT || self.mods[0] == SHIFT | SUPER)
+            && (self.seat.mods[0] == SHIFT || self.seat.mods[0] == SHIFT | SUPER)
             && self.holding_window_move()
             && !self.shortcuts_inhibited()
         {
@@ -84,7 +84,7 @@ impl State {
             // chord as a workspace switch, keep the carried window floating.
             self.cancel_tile_preview();
             let monitor = self.model.focused_monitor();
-            let enabled = self.drag.is_none() && self.pointer_focus.buttons_held == 0;
+            let enabled = self.drag.is_none() && self.seat.pointer_focus.buttons_held == 0;
 
             if self.outputs.get(monitor).is_none() {
                 return;
@@ -95,7 +95,7 @@ impl State {
             overview.session = Some(Session {
                 origin: current,
                 enabled,
-                hold: self.mods[0],
+                hold: self.seat.mods[0],
             });
             overview.enabled = enabled;
             overview.selection = [Fade::default(); WORKSPACES];
@@ -175,7 +175,7 @@ impl State {
         let overview = &mut self.anim.overview;
 
         if self.drag.is_none()
-            && self.pointer_focus.buttons_held == 0
+            && self.seat.pointer_focus.buttons_held == 0
             && let Some(session) = &mut overview.session
             && !session.enabled
         {

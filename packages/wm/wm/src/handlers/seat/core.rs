@@ -13,14 +13,16 @@ requests!(wl_seat::WlSeat, (), |s, _obj, req, _ud, init| {
         wl_seat::Request::GetKeyboard { id } => {
             let k = init.init(id, ());
             s.init_keyboard(&k);
-            s.keyboards
-                .push(crate::input::Keyboard::new(k, !s.keys.pass.is_empty()));
+            s.seat
+                .keyboards
+                .push(crate::input::Keyboard::new(k, !s.seat.keys.pass.is_empty()));
         }
         wl_seat::Request::GetPointer { id } => {
-            s.pointers.push(init.init(id, ()));
+            s.seat.pointers.push(init.init(id, ()));
         }
         wl_seat::Request::GetTouch { id } => {
-            s.touches
+            s.seat
+                .touches
                 .push(crate::input_devices::touch::Touch::new(init.init(id, ())));
         }
         _ => {}

@@ -21,7 +21,7 @@ pub(super) const KEY_RIGHT_ALT: u32 = 100;
 
 impl State {
     pub(crate) fn source_modifiers(&mut self, mods: [u32; 4]) {
-        self.source_keyboard_group = mods[3];
+        self.seat.source_keyboard_group = mods[3];
         self.modifiers(mods);
     }
 
@@ -34,17 +34,17 @@ impl State {
             }
         }
 
-        if let Some(layouts) = &self.keyboard_layouts {
+        if let Some(layouts) = &self.seat.keyboard_layouts {
             mods[3] = layouts.group();
             mods[0] = self.configured_alt(mods[0]);
         }
 
-        if self.mods == mods {
+        if self.seat.mods == mods {
             return;
         }
 
-        let before = self.mods[0];
-        self.mods = mods;
+        let before = self.seat.mods[0];
+        self.seat.mods = mods;
         self.update_dnd_modifiers();
         self.update_tile_preview_key();
         self.send_modifiers();
@@ -57,12 +57,17 @@ impl State {
 
     pub(super) fn configured_alt(&self, depressed: u32) -> u32 {
         let (clear_mask, right_alt) = self
+            .seat
             .keyboard_layouts
             .as_ref()
             .map_or((ALT, ALT), layouts::Layouts::alt_masks);
-        let left = if self.pressed[KEY_LEFT_ALT] { ALT } else { 0 };
+        let left = if self.seat.pressed[KEY_LEFT_ALT] {
+            ALT
+        } else {
+            0
+        };
 
-        let right = if self.pressed[KEY_RIGHT_ALT as usize] {
+        let right = if self.seat.pressed[KEY_RIGHT_ALT as usize] {
             right_alt
         } else {
             0
@@ -77,9 +82,9 @@ impl State {
     )]
     pub(super) fn send_modifiers(&mut self) {
         self.serial = self.serial.wrapping_add(1);
-        let [d, l, b, g] = self.mods;
+        let [d, l, b, g] = self.seat.mods;
 
-        for keyboard in &self.keyboards {
+        for keyboard in &self.seat.keyboards {
             let k = &keyboard.object;
 
             if self
@@ -103,7 +108,7 @@ impl State {
         k.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
 
         if k.version() >= 4 {
-            let (rate, delay) = self.devices.repeat();
+            let (rate, delay) = self.seat.devices.repeat();
             k.repeat_info(rate as i32, delay as i32)
         }
 
@@ -111,30 +116,31 @@ impl State {
             && k.id().same_client_as(&obj.id())
         {
             k.enter(self.serial, obj, vec![]);
-            let [d, l, b, g] = self.mods;
+            let [d, l, b, g] = self.seat.mods;
             k.modifiers(self.serial, d, l, b, g)
         }
     }
 
     pub fn set_keymap(&mut self, file: File, size: u32) {
-        self.keymap = file;
-        self.keymap_size = size;
+        self.seat.keymap = file;
+        self.seat.keymap_size = size;
 
-        if self.keyboard_layouts.is_none() {
+        if self.seat.keyboard_layouts.is_none() {
             self.send_keymap();
         }
     }
 
     pub(crate) fn active_keymap(&self) -> (&File, u32) {
-        self.keyboard_layouts
-            .as_ref()
-            .map_or((&self.keymap, self.keymap_size), layouts::Layouts::keymap)
+        self.seat.keyboard_layouts.as_ref().map_or(
+            (&self.seat.keymap, self.seat.keymap_size),
+            layouts::Layouts::keymap,
+        )
     }
 
     pub(super) fn send_keymap(&self) {
         let (file, size) = self.active_keymap();
 
-        for keyboard in &self.keyboards {
+        for keyboard in &self.seat.keyboards {
             let k = &keyboard.object;
             k.keymap(KeymapFormat::XkbV1, file.as_fd(), size)
         }

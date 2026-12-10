@@ -246,7 +246,7 @@ impl Manager {
                                 s.x.events.push(crate::xwayland::RoutedKey {
                                     window,
                                     key: (key + 8) as u8,
-                                    mods: s.mods[0] as u16,
+                                    mods: s.seat.mods[0] as u16,
                                     time: 0,
                                     down: false,
                                 });

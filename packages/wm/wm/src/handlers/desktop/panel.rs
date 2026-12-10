@@ -93,14 +93,19 @@ impl State {
             return;
         }
 
-        let (index, name) = self.keyboard_layouts.as_ref().map_or((0, None), |layout| {
-            let (index, name) = layout.indicator();
+        let (index, name) = self
+            .seat
+            .keyboard_layouts
+            .as_ref()
+            .map_or((0, None), |layout| {
+                let (index, name) = layout.indicator();
 
-            (index, Some(name.to_owned()))
-        });
+                (index, Some(name.to_owned()))
+            });
 
         if obj.version() >= 5 {
             let switchable = self
+                .seat
                 .keyboard_layouts
                 .as_ref()
                 .is_some_and(|layout| layout.switchable());

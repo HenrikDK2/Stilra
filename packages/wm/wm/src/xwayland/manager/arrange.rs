@@ -260,7 +260,8 @@ impl Manager {
                     && let Ok(class) = std::str::from_utf8(&w.class)
                 {
                     surf.pass_combos.extend(
-                        s.keys
+                        s.seat
+                            .keys
                             .pass
                             .iter()
                             .filter(|r| r.matches(class))

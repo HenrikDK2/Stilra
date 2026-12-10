@@ -30,7 +30,7 @@ pub(super) fn request(s: &mut State, id: u32, direction: u32, button: u32) {
         return;
     }
 
-    let pressed = s.pressed_button.filter(|&(owner, _, _)| owner == id);
+    let pressed = s.seat.pressed_button.filter(|&(owner, _, _)| owner == id);
 
     let button = match (button, pressed) {
         (_, None) if keyboard => 272,

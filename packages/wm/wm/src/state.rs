@@ -38,7 +38,7 @@ use crate::{
     trace::{Event, Trace},
 };
 
-use std::{fs::File, io};
+use std::io;
 
 use wayland_protocols::xdg::shell::server::{
     xdg_surface::XdgSurface,
@@ -49,8 +49,7 @@ use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::ZwlrL
 use wayland_server::{
     Resource,
     protocol::{
-        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_output::WlOutput, wl_pointer::WlPointer,
-        wl_surface::WlSurface,
+        wl_buffer::WlBuffer, wl_callback::WlCallback, wl_output::WlOutput, wl_surface::WlSurface,
     },
 };
 
@@ -98,9 +97,6 @@ pub struct State {
     pub(crate) color_control: crate::render::color_control::ColorControl,
     pub sdr_output: Option<Box<crate::render::sdr_output::SdrOutput>>,
     pub(crate) night: crate::render::night_light::Night,
-    pub(crate) devices: crate::input_devices::Devices,
-    pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
-    pub(crate) fake_input: Option<crate::input_devices::source::FakeDevices>,
     pub(crate) idle: crate::session::idle::Idle,
     pub gpu: Option<crate::gpu::Renderer>,
     pub fake_kms_clock: bool,
@@ -113,7 +109,6 @@ pub struct State {
     pub(crate) allow_tearing: bool,
     pub(crate) security: crate::handlers::security_context::Listeners,
     pub(crate) foreign_links: crate::handlers::xdg_foreign::Registry,
-    pub(crate) pointer_focus: crate::pointer::PointerFocus,
     pub(crate) async_flip: bool,
     pub(crate) present_path: Option<crate::render::direct::PresentPath>,
     pub(crate) planes: Option<Box<crate::render::planes::Planner>>,
@@ -141,15 +136,10 @@ pub struct State {
     pub programs: Programs,
     pub consumed_buttons: u8,
     pub drag: Option<crate::drag::Drag>,
-    pub pressed_button: Option<(u32, u32, u32)>,
     pub(crate) drag_drop: Option<crate::handlers::dnd::DragDrop>,
-    pub(crate) grab_press: Option<crate::handlers::dnd_grab::Press>,
     pub serial: u32,
     pub next_id: u32,
-    pub keyboards: Vec<crate::input::Keyboard>,
-    pub pointers: Vec<WlPointer>,
-    pub(crate) touches: Vec<crate::input_devices::touch::Touch>,
-    pub(crate) tablets: crate::handlers::tablet::Tablets,
+    pub seat: crate::input::Seat,
     /// Never empty; index 0 is the primary output.
     pub outputs: Vec<Output>,
     /// Outputs turned off or unplugged, kept to come back with their id.
@@ -173,15 +163,6 @@ pub struct State {
     pub(crate) hdr_auto: Vec<(String, crate::backend::kms::plan::hdr::Auto)>,
     pub demand_focus: Option<u32>,
     pub focused: Option<WlSurface>,
-    pub keymap: File,
-    pub keymap_size: u32,
-    pub(crate) keyboard_layouts: Option<crate::input::layouts::Layouts>,
-    /// Last group from the backend or a virtual keyboard.
-    pub(crate) source_keyboard_group: u32,
-    pub mods: [u32; 4],
-    pub(crate) caps_initialized: bool,
-    pub pressed: [bool; 768],
-    pub routes: [crate::input::KeyRoute; 768],
     pub window: wm_core::config::Effects,
     pub theme: stilra_config::Theme,
     pub outline: wm_core::config::Outline,
@@ -189,8 +170,6 @@ pub struct State {
     pub backdrop: crate::effects::Cache,
     pub effects_enabled: bool,
     pub apps: Vec<wm_core::config::App>,
-    pub keys: wm_core::config::Keys,
-    pub binding_mod: u32,
     pub exit: bool,
     pub greeter: bool,
     pub seq: u64,

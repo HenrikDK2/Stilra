@@ -47,7 +47,7 @@ impl crate::State {
             return;
         }
 
-        for k in &self.keyboards {
+        for k in &self.seat.keyboards {
             let keyboard = &k.object;
 
             if keyboard
@@ -212,7 +212,7 @@ impl crate::State {
             return;
         }
 
-        for keyboard in &self.keyboards {
+        for keyboard in &self.seat.keyboards {
             let k = &keyboard.object;
 
             if !self
@@ -238,7 +238,7 @@ impl crate::State {
                 );
             }
 
-            let [d, l, b, g] = self.mods;
+            let [d, l, b, g] = self.seat.mods;
             k.modifiers(self.serial, d, l, b, g);
         }
 

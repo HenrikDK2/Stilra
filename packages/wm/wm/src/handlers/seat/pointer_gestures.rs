@@ -83,13 +83,21 @@ requests!(
     |state, _o, req, _ud, init| {
         match req {
             gestures::Request::GetSwipeGesture { id, pointer } => {
-                state.gestures.swipes.push((pointer, init.init(id, ())));
+                state
+                    .seat
+                    .gestures
+                    .swipes
+                    .push((pointer, init.init(id, ())));
             }
             gestures::Request::GetPinchGesture { id, pointer } => {
-                state.gestures.pinches.push((pointer, init.init(id, ())));
+                state
+                    .seat
+                    .gestures
+                    .pinches
+                    .push((pointer, init.init(id, ())));
             }
             gestures::Request::GetHoldGesture { id, pointer } => {
-                state.gestures.holds.push((pointer, init.init(id, ())));
+                state.seat.gestures.holds.push((pointer, init.init(id, ())));
             }
             _ => {}
         }
@@ -116,20 +124,20 @@ fn focused(state: &State, pointer: &WlPointer) -> bool {
 impl State {
     pub(crate) fn gesture_event(&mut self, device: usize, time: u32, raw_time: u64, event: Input) {
         self.serial = self.serial.wrapping_add(1);
-        self.gestures.swipes.retain(|(_, g)| g.is_alive());
-        self.gestures.pinches.retain(|(_, g)| g.is_alive());
-        self.gestures.holds.retain(|(_, g)| g.is_alive());
+        self.seat.gestures.swipes.retain(|(_, g)| g.is_alive());
+        self.seat.gestures.pinches.retain(|(_, g)| g.is_alive());
+        self.seat.gestures.holds.retain(|(_, g)| g.is_alive());
 
         match event {
             Input::SwipeBegin { fingers } => {
                 self.swipe_end(time, raw_time, true);
-                self.gestures.device = Some(device);
-                self.gestures.route = Swipe::Pending(fingers, raw_time);
+                self.seat.gestures.device = Some(device);
+                self.seat.gestures.route = Swipe::Pending(fingers, raw_time);
             }
-            Input::SwipeUpdate { dx, dy } if self.gestures.device == Some(device) => {
+            Input::SwipeUpdate { dx, dy } if self.seat.gestures.device == Some(device) => {
                 self.swipe_update(time, raw_time, dx, dy);
             }
-            Input::SwipeEnd { cancelled } if self.gestures.device == Some(device) => {
+            Input::SwipeEnd { cancelled } if self.seat.gestures.device == Some(device) => {
                 self.swipe_end(time, raw_time, cancelled);
             }
             Input::PinchBegin { .. } | Input::PinchUpdate { .. } | Input::PinchEnd { .. } => {
@@ -141,21 +149,21 @@ impl State {
     }
 
     pub(crate) fn cancel_device_swipe(&mut self, device: usize, time: u32) {
-        if self.gestures.device == Some(device) {
+        if self.seat.gestures.device == Some(device) {
             self.swipe_end(time, 0, true);
         }
     }
 
     pub(crate) fn cancel_workspace_swipe(&mut self) {
-        if matches!(self.gestures.route, Swipe::Local(..)) {
-            self.gestures.route = Swipe::Idle;
-            self.gestures.device = None;
+        if matches!(self.seat.gestures.route, Swipe::Local(..)) {
+            self.seat.gestures.route = Swipe::Idle;
+            self.seat.gestures.device = None;
             self.end_workspace_preview(PreviewEnd::Restore);
         }
     }
 
     fn swipe_update(&mut self, time: u32, raw_time: u64, dx: f64, dy: f64) {
-        let route = std::mem::take(&mut self.gestures.route);
+        let route = std::mem::take(&mut self.seat.gestures.route);
 
         let route = match route {
             Swipe::Pending(fingers, start) => {
@@ -180,7 +188,7 @@ impl State {
             route => route,
         };
 
-        self.gestures.route = match route {
+        self.seat.gestures.route = match route {
             Swipe::Client => {
                 self.swipe_to_clients(|g, _, _| g.update(time, dx, dy));
                 Swipe::Client
@@ -207,7 +215,8 @@ impl State {
             return SwipeAction::Client;
         }
 
-        self.gestures
+        self.seat
+            .gestures
             .actions
             .get(fingers.wrapping_sub(3) as usize)
             .map_or(SwipeAction::Client, |pair| pair[usize::from(dx > 0.0)])
@@ -226,8 +235,8 @@ impl State {
     }
 
     fn swipe_end(&mut self, time: u32, raw_time: u64, cancelled: bool) {
-        self.gestures.device = None;
-        let route = std::mem::take(&mut self.gestures.route);
+        self.seat.gestures.device = None;
+        let route = std::mem::take(&mut self.seat.gestures.route);
 
         match route {
             Swipe::Client => {
@@ -271,6 +280,7 @@ impl State {
         };
 
         for (_, gesture) in self
+            .seat
             .gestures
             .swipes
             .iter()
@@ -286,6 +296,7 @@ impl State {
         };
 
         for (_, g) in self
+            .seat
             .gestures
             .pinches
             .iter()
@@ -310,7 +321,13 @@ impl State {
             return;
         };
 
-        for (_, g) in self.gestures.holds.iter().filter(|(p, _)| focused(self, p)) {
+        for (_, g) in self
+            .seat
+            .gestures
+            .holds
+            .iter()
+            .filter(|(p, _)| focused(self, p))
+        {
             match event {
                 Input::HoldBegin { fingers } => g.begin(self.serial, time, &over, fingers),
                 Input::HoldEnd { cancelled } => g.end(self.serial, time, i32::from(cancelled)),

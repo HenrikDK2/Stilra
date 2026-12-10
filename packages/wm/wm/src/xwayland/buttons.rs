@@ -18,7 +18,8 @@ fn forwards(keys: Keys, button: u32, locked: bool) -> bool {
 
 impl crate::State {
     fn xpointers(&self) -> impl Iterator<Item = &wayland_server::protocol::wl_pointer::WlPointer> {
-        self.pointers
+        self.seat
+            .pointers
             .iter()
             .filter(|p| p.client().is_some_and(|c| c.get_data::<Peer>().is_some()))
     }

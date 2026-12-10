@@ -308,9 +308,9 @@ impl crate::state::State {
                 .as_ref()
                 .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj))
                 .map_or(0, |s| u64::from(s.id));
-            let cause = if self.pressed_button.is_some() {
+            let cause = if self.seat.pressed_button.is_some() {
                 1
-            } else if self.pressed.iter().any(|down| *down) {
+            } else if self.seat.pressed.iter().any(|down| *down) {
                 0
             } else {
                 2

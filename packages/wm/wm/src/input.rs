@@ -9,7 +9,9 @@ pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
 mod pass;
 pub(crate) mod pointer;
+mod seat;
 use crate::{state::State, trace::Event};
+pub use seat::Seat;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{
     Resource,
@@ -137,7 +139,7 @@ impl State {
         self.x.focus.change(target.and_then(|s| s.x.window));
         self.serial = self.serial.wrapping_add(1);
 
-        for keyboard in &self.keyboards {
+        for keyboard in &self.seat.keyboards {
             let k = &keyboard.object;
 
             if let Some(old) = &self.focused
@@ -151,7 +153,7 @@ impl State {
                 && k.id().same_client_as(&obj.id())
             {
                 k.enter(self.serial, obj, vec![]);
-                let [d, l, b, g] = self.mods;
+                let [d, l, b, g] = self.seat.mods;
                 k.modifiers(self.serial, d, l, b, g)
             }
         }
@@ -169,20 +171,20 @@ impl State {
     pub fn reset_input(&mut self) {
         self.finish_overview(true);
 
-        if self.routes.contains(&KeyRoute::Pass) {
-            for i in 0..self.pressed.len() {
-                if self.routes[i] == KeyRoute::Pass {
+        if self.seat.routes.contains(&KeyRoute::Pass) {
+            for i in 0..self.seat.pressed.len() {
+                if self.seat.routes[i] == KeyRoute::Pass {
                     self.release_pass(0, i as u32);
                 }
             }
         }
 
         self.portal_shortcuts_release_all();
-        self.pressed.fill(false);
-        self.routes.fill(KeyRoute::Focus);
+        self.seat.pressed.fill(false);
+        self.seat.routes.fill(KeyRoute::Focus);
 
         // Caps Lock is a toggle, not a held key: it survives the reset.
-        self.modifiers([0, 0, self.mods[2], 0]);
+        self.modifiers([0, 0, self.seat.mods[2], 0]);
         self.update_tile_preview_key();
     }
 
@@ -197,22 +199,22 @@ impl State {
         };
 
         if let Some((mask, left, right)) = modifier {
-            let mut mods = self.mods;
+            let mut mods = self.seat.mods;
             mods[0] &= !mask;
 
-            if self.pressed[left] || self.pressed[right] {
+            if self.seat.pressed[left] || self.seat.pressed[right] {
                 mods[0] |= mask
             }
 
             self.modifiers(mods)
         }
 
-        if self.keys.tile_drag_key == Some(key) {
+        if self.seat.keys.tile_drag_key == Some(key) {
             self.update_tile_preview_key();
         }
 
-        if key == KEY_CAPS_LOCK && self.pressed[key as usize] {
-            let mut mods = self.mods;
+        if key == KEY_CAPS_LOCK && self.seat.pressed[key as usize] {
+            let mut mods = self.seat.mods;
             mods[2] ^= LOCK_MODIFIER;
             self.modifiers(mods);
         }
@@ -224,7 +226,7 @@ impl State {
         }
 
         self.share.shortcuts.num_lock_led = Some(enabled);
-        self.modifiers(self.mods);
+        self.modifiers(self.seat.mods);
     }
 
     pub fn key(&mut self, time: u32, key: u32, down: bool) {
@@ -250,7 +252,7 @@ impl State {
         self.trace.key(key, down);
         let i = key as usize;
 
-        if i >= self.pressed.len() {
+        if i >= self.seat.pressed.len() {
             return;
         }
 
@@ -258,21 +260,21 @@ impl State {
             self.pass_xkey(time, key, down);
         }
 
-        self.pressed[i] = down;
+        self.seat.pressed[i] = down;
         self.update_modifiers(key);
-        self.indicator_modifiers(self.mods[0]);
+        self.indicator_modifiers(self.seat.mods[0]);
 
         if self.dnd_key(key, down) {
             return;
         }
 
         if self.overview_key(key, down) {
-            self.routes[i] = KeyRoute::Binding;
+            self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
 
         if !down {
-            match std::mem::take(&mut self.routes[i]) {
+            match std::mem::take(&mut self.seat.routes[i]) {
                 KeyRoute::Binding => {
                     self.portal_shortcut_release(time, key);
                     return;
@@ -287,37 +289,37 @@ impl State {
         }
 
         if down && key == 1 && self.cancel_tile_preview() {
-            self.routes[i] = KeyRoute::Binding;
+            self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
 
         let combo = Combo {
-            modifiers: self.mods[0],
+            modifiers: self.seat.mods[0],
             key,
         };
 
         // A shortcut inhibitor on the focused surface takes every key, global keys included.
         let shortcuts = down && !self.shortcuts_inhibited();
         let action = shortcuts
-            .then(|| self.keys.action(self.binding_mod, combo))
+            .then(|| self.seat.keys.action(self.seat.binding_mod, combo))
             .flatten();
         if down
-            && (self.routes[i] == KeyRoute::Pass
+            && (self.seat.routes[i] == KeyRoute::Pass
                 || (shortcuts
-                    && !self.keys.pass.is_empty()
+                    && !self.seat.keys.pass.is_empty()
                     && self.pass_press(time, combo, action.is_some())))
         {
-            self.routes[i] = KeyRoute::Pass;
+            self.seat.routes[i] = KeyRoute::Pass;
             return;
         }
 
         if down && key == 1 && self.dismiss_innermost_popup() {
-            self.routes[i] = KeyRoute::Binding;
+            self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
 
         if let Some(action) = action {
-            self.routes[i] = KeyRoute::Binding;
+            self.seat.routes[i] = KeyRoute::Binding;
             self.focus_by_keyboard();
             self.execute(action);
             self.focus_by_other();
@@ -327,7 +329,7 @@ impl State {
 
         // No wm action: a portal GlobalShortcuts trigger may own the combo.
         if shortcuts && self.portal_shortcut_press(time, key, combo) {
-            self.routes[i] = KeyRoute::Binding;
+            self.seat.routes[i] = KeyRoute::Binding;
             return;
         }
 

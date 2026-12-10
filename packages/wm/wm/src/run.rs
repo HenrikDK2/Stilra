@@ -200,7 +200,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             }
             spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
             9 => break,
-            8 => reload.as_mut().unwrap().saved(s.binding_mod)?,
+            8 => reload.as_mut().unwrap().saved(s.seat.binding_mod)?,
             config::RELOAD_TOKEN => config::apply_saved(
                 reload.as_mut().unwrap(),
                 &mut s,

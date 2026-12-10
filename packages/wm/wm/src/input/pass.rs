@@ -9,14 +9,14 @@ impl State {
             time,
             Combo {
                 key,
-                modifiers: self.mods[0],
+                modifiers: self.seat.mods[0],
             },
             false,
             false,
         );
         self.serial = self.serial.wrapping_add(1);
 
-        for k in &mut self.keyboards {
+        for k in &mut self.seat.keyboards {
             let Some(recipients) = &mut k.recipients else {
                 continue;
             };
@@ -27,7 +27,7 @@ impl State {
                 k.deliver(
                     id,
                     self.focused.as_ref(),
-                    self.mods,
+                    self.seat.mods,
                     self.serial,
                     (time, key, KeyState::Released),
                     &mut self.trace,
@@ -37,7 +37,7 @@ impl State {
     }
 
     pub(super) fn pass_press(&mut self, time: u32, combo: Combo, bound: bool) -> bool {
-        let Some(exclusive) = self.keys.pass_mode(combo) else {
+        let Some(exclusive) = self.seat.keys.pass_mode(combo) else {
             return false;
         };
 
@@ -48,7 +48,7 @@ impl State {
         self.route_xrule(time, combo, true, exclusive);
         self.serial = self.serial.wrapping_add(1);
 
-        for k in &mut self.keyboards {
+        for k in &mut self.seat.keyboards {
             let focused = self
                 .focused
                 .as_ref()
@@ -70,7 +70,7 @@ impl State {
 
             if let Some(id) = id {
                 if let Some(surface) = focused.cloned() {
-                    self.grab_press = Some(crate::handlers::dnd_grab::Press::new(
+                    self.seat.grab_press = Some(crate::handlers::dnd_grab::Press::new(
                         surface,
                         self.serial,
                         crate::handlers::dnd_grab::Grab::Keyboard(combo.key),
@@ -81,7 +81,7 @@ impl State {
                 k.deliver(
                     id,
                     self.focused.as_ref(),
-                    self.mods,
+                    self.seat.mods,
                     self.serial,
                     (time, combo.key, KeyState::Pressed),
                     &mut self.trace,

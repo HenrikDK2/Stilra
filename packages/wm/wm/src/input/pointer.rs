@@ -16,8 +16,9 @@ impl State {
             self.cancel_window_drag(drag.id);
         }
 
-        let idle =
-            self.pointer_focus.buttons_held == 0 && self.drag.is_none() && self.drag_drop.is_none();
+        let idle = self.seat.pointer_focus.buttons_held == 0
+            && self.drag.is_none()
+            && self.drag_drop.is_none();
 
         if idle || exclusive && self.drag_drop.is_none() {
             self.route_pointer(0, false);
@@ -47,9 +48,10 @@ impl State {
         }
 
         if down {
-            self.pointer_focus.buttons_held += 1;
+            self.seat.pointer_focus.buttons_held += 1;
         } else {
-            self.pointer_focus.buttons_held = self.pointer_focus.buttons_held.saturating_sub(1);
+            self.seat.pointer_focus.buttons_held =
+                self.seat.pointer_focus.buttons_held.saturating_sub(1);
         }
 
         if self.dnd_button(button, down) {
@@ -115,7 +117,7 @@ impl State {
     }
 
     pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
-        self.pointers.iter().filter(|p| {
+        self.seat.pointers.iter().filter(|p| {
             self.hover
                 .over
                 .as_ref()

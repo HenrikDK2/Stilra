@@ -203,10 +203,10 @@ impl State {
         self.animate_close(index);
         let s = &mut self.surfaces[index];
         crate::input::release_window(
-            &mut self.keyboards,
+            &mut self.seat.keyboards,
             s.id,
             &mut self.serial,
-            self.mods,
+            self.seat.mods,
             self.focused.as_ref(),
             &mut self.trace,
         );

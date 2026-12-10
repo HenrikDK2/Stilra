@@ -178,14 +178,15 @@ impl State {
     /// Tracks the WM modifier from the depressed modifier mask.
     pub(crate) fn indicator_modifiers(&mut self, depressed: u32) {
         // Virtual keyboards report the mask; real ones only press the key.
-        let keys = match self.binding_mod {
+        let keys = match self.seat.binding_mod {
             1 => [42, 54],
             4 => [29, 97],
             8 => [56, 100],
             _ => [125, 126],
         };
 
-        let held = depressed & self.binding_mod != 0 || keys.iter().any(|&key| self.pressed[key]);
+        let held = depressed & self.seat.binding_mod != 0
+            || keys.iter().any(|&key| self.seat.pressed[key]);
 
         if held == self.anim.indicator.machine.modifier_held() {
             return;

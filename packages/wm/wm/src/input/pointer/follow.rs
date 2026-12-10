@@ -40,7 +40,7 @@ impl State {
             return;
         };
 
-        if !self.pointer_focus.follows_mouse || self.model.current() == Some(id) {
+        if !self.seat.pointer_focus.follows_mouse || self.model.current() == Some(id) {
             return;
         }
 
@@ -77,7 +77,7 @@ impl State {
     /// Focus must stay put during drags and held buttons, under a popup grab
     /// and while an exclusive-keyboard layer surface (launcher, lock) is up.
     pub(crate) fn focus_locked(&self) -> bool {
-        if self.pointer_focus.buttons_held > 0 || self.drag.is_some() {
+        if self.seat.pointer_focus.buttons_held > 0 || self.drag.is_some() {
             return true;
         }
 

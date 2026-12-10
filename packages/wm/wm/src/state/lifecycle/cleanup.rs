@@ -10,11 +10,11 @@ impl State {
         self.cursor_cleanup();
         self.activation_cleanup();
         self.foreign_links.prune();
-        self.keyboards.retain(|k| k.object.is_alive());
+        self.seat.keyboards.retain(|k| k.object.is_alive());
         self.wl_outputs.retain(Resource::is_alive);
-        self.pointers.retain(Resource::is_alive);
+        self.seat.pointers.retain(Resource::is_alive);
         self.cleanup_touch();
-        self.tablets.cleanup();
+        self.seat.tablets.cleanup();
         let mut changed = false;
         let mut has_alpha = false;
 
@@ -58,10 +58,10 @@ impl State {
 
                     changed = true;
                     crate::input::release_window(
-                        &mut self.keyboards,
+                        &mut self.seat.keyboards,
                         s.id,
                         &mut self.serial,
-                        self.mods,
+                        self.seat.mods,
                         self.focused.as_ref(),
                         &mut self.trace,
                     );

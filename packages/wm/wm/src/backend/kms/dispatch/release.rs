@@ -29,18 +29,18 @@ impl Session<'_> {
                 59..=68 => {
                     self.vt_keys &= !(1 << (code - 59));
 
-                    if s.pressed[code] {
+                    if s.seat.pressed[code] {
                         s.key(time, code as u32, false);
                     }
                 }
                 87..=88 => {
                     self.vt_keys &= !(1 << (code - 77));
 
-                    if s.pressed[code] {
+                    if s.seat.pressed[code] {
                         s.key(time, code as u32, false);
                     }
                 }
-                _ if s.pressed[code] => s.key(time, code as u32, false),
+                _ if s.seat.pressed[code] => s.key(time, code as u32, false),
                 _ => {}
             }
         }

@@ -43,7 +43,7 @@ impl State {
             .and_then(|drag| drag.target.as_ref())
             .and_then(|target| target.offer.as_ref())
         {
-            DragOffer::modifiers(offer, self.mods[0]);
+            DragOffer::modifiers(offer, self.seat.mods[0]);
         }
 
         self.update_dnd_cursor();
