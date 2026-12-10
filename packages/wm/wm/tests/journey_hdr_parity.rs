@@ -37,7 +37,18 @@ fn scaled(code: u16) -> u8 {
     (255.0 * (hdr::pq_nits(code) / hdr::WHITE).powf(1.0 / 2.2)).round() as u8
 }
 
-fn tuning(journey: &mut Journey, output: &str, label: &str) {
+/// `native`: night light tints the gray, so undo the panel-to-BT.2020 matrix of the
+/// native gamut (SDR mode shows its codes on the panel primaries), as hdr_parity.py.
+fn tuning(journey: &mut Journey, output: &str, label: &str, native: bool) {
+    let decoder = hdr::Decoder::new(true);
+    let decode = |codes: [u16; 3]| {
+        if native {
+            decoder.decode(codes)
+        } else {
+            codes.map(scaled)
+        }
+    };
+
     for gray in GRAYS {
         let color = [gray; 3];
         let mut shown = Vec::new();
@@ -47,7 +58,7 @@ fn tuning(journey: &mut Journey, output: &str, label: &str) {
             assert_eq!(journey.configure(&text), Vec::<String>::new(), "{label}");
             journey.until_quiet(QUIET);
             shown.push(if journey.signals_hdr() {
-                journey.codes().at(120, 120).map(scaled)
+                decode(journey.codes().at(120, 120))
             } else {
                 journey.frame().rgb(120, 120)
             });
@@ -178,6 +189,7 @@ fn hdr_parity() {
             journey,
             &format!("{TUNING} sdr-gamut = native\n"),
             "native gamut",
+            true,
         );
         let profile = journey.home().join("panel.icc");
         std::fs::write(&profile, icc_profile()).expect("write the profile");
@@ -185,6 +197,7 @@ fn hdr_parity() {
             journey,
             &format!("{TUNING} icc = {}\n", profile.display()),
             "icc profile",
+            false,
         );
         tagged(journey);
     });

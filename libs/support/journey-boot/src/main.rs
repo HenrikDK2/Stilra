@@ -212,7 +212,9 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
         ["pilot"] => pilot(1),
         ["pilot", "--runs", runs] => pilot(runs.parse().map_err(std::io::Error::other)?),
         ["case", name] => ported(name, 1),
-        ["case", name, "--runs", runs] => ported(name, runs.parse().map_err(std::io::Error::other)?),
+        ["case", name, "--runs", runs] => {
+            ported(name, runs.parse().map_err(std::io::Error::other)?)
+        }
         ["lock-idle"] => lock_idle(1),
         ["lock-idle", "--runs", runs] => lock_idle(runs.parse().map_err(std::io::Error::other)?),
         ["greeter-login"] => greeter_login(1),
