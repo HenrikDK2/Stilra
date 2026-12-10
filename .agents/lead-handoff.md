@@ -54,6 +54,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 23:55 archived: DP NT FS HT LK FC2 BD BC MG AR. HT and FC2 sessions showed unpushed_work=true at archive (merged tips 97ea370 / 672a183; content of the unpushed remainder unknown). Live: OC2 (no branch pushed yet), TR, JS, P3R, UD, SV.
 - OC2 MERGED 299b8eb9 (wm: never suspend toplevels shown by slide/swipe animation or a window); gate ok
 - 00:00 SV: partly warm (dev 0.03 s, wm build 0 Compiling; cloud-nix-prep 29 s, no stamp from setup; test-crates -p wm 36 s overhead). AR ctx probe: SV ~34.4K tok/call after 4 calls vs 65.5K. SV2 session_018eWcZ9ifd8f5eLPJBm7YNR decides snapshot vs boot -> 'SV2 ...'. JS: panel-dashboard calendar flake (Super+s after panel restart needs >=3 s after dock-preview steps), 5/11 with JS scroll fix -> route to a panel worker.
+- JS2B MERGED 695c9303 (journey: lint real-time reads in session crates; real-time smoke recip); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
