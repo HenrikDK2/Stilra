@@ -3,8 +3,10 @@
 //! `Corners::from_surface` reads alpha near the four geometry corners. A textured-only
 //! surface has no CPU pixels, so each commit hashes the alpha of those corner blocks
 //! straight from the client's buffer. While the hash and the geometry stay the same the
-//! detected radii stand; when either changes the texture is read into a temporary image
-//! once and detection runs on it as before (`State::detect_corners`).
+//! detected radii stand; when either changes, detection runs on the corner blocks copied
+//! from that buffer (`buffer_corners`). Only without a usable buffer (none attached, a
+//! placed or 10-bit image) is the texture read into a temporary image once
+//! (`State::detect_corners`).
 
 use super::Rect;
 use super::outline::Corners;
@@ -180,6 +182,14 @@ impl State {
 
         self.surfaces[index].corner_key = key;
 
+        // A texture readback allocates, faults and copies the whole image on the event
+        // loop: ~50 ms per commit for a 3 Mpx window whose corner alpha follows focus.
+        let surface = &self.surfaces[index];
+
+        if let Some(corners) = buffer.and_then(|buffer| buffer_corners(surface, buffer)) {
+            return corners;
+        }
+
         self.detect_textured_corners(index)
     }
 
@@ -218,3 +228,63 @@ impl State {
         corners
     }
 }
+
+/// Detection on the corner blocks of the commit's shm buffer, which holds the whole
+/// committed image; None when the buffer is not the surface's unplaced 8-bit image.
+fn buffer_corners(surface: &Surface, buffer: &Buffer) -> Option<Corners> {
+    if surface.scaling.placement.is_some()
+        || buffer.ten_bit
+        || (buffer.w, buffer.h) != (surface.image_w, surface.image_h)
+    {
+        return None;
+    }
+
+    let Some((geometry, limit)) = Corners::probe_area(surface) else {
+        return Some(Corners::default());
+    };
+
+    let image = Rect::new(0, 0, buffer.w, buffer.h);
+    let mut blocks = Vec::with_capacity(4);
+
+    for block in Corners::probe_blocks(geometry, limit) {
+        let block = block.clip(image);
+
+        if block.is_empty() {
+            continue;
+        }
+
+        let width = block.w as usize * 4;
+        let mut pixels = vec![0; width * block.h as usize];
+        let source = buffer.offset + block.y as usize * buffer.stride + block.x as usize * 4;
+
+        if !buffer.map.copy_rows(
+            source,
+            buffer.stride,
+            &mut pixels,
+            width,
+            width,
+            block.h as usize,
+        ) {
+            return None;
+        }
+
+        blocks.push((block, pixels));
+    }
+
+    Some(Corners::detect(geometry, limit, |column, row| {
+        blocks
+            .iter()
+            .find(|(block, _)| {
+                (block.x..block.x + block.w).contains(&column)
+                    && (block.y..block.y + block.h).contains(&row)
+            })
+            .map_or(0, |(block, pixels)| {
+                let offset = ((row - block.y) * block.w + (column - block.x)) as usize * 4;
+                pixels[offset + 3]
+            })
+    }))
+}
+
+#[cfg(test)]
+#[path = "corner_key_tests.rs"]
+mod tests;

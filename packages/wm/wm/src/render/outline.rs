@@ -34,22 +34,44 @@ impl State {
 pub(crate) struct Corners([i32; 4]);
 
 impl Corners {
-    pub(super) fn from_surface(surface: &Surface) -> Self {
+    /// The committed geometry and how far in from each corner detection probes, or
+    /// None when the surface shows no detected corners.
+    pub(super) fn probe_area(surface: &Surface) -> Option<(Rect, i32)> {
         if !surface.alpha
             || surface.force_opaque
             || surface.dma.current.is_some()
             || surface.held.is_some()
             || (surface.top.is_none() && surface.x.window.is_none() && surface.popup.is_none())
         {
-            return Self::default();
+            return None;
         }
 
         let geometry = surface.geometry_rect();
         let limit = (geometry.w.min(geometry.h) / 2 - 1).min(surface.scale.to_physical(36));
 
-        if limit < 4 {
+        (limit >= 4).then_some((geometry, limit))
+    }
+
+    /// The image pixels `(column, row)` each corner's detection reads: `limit + 1`
+    /// square from each geometry corner inward, clockwise from top left.
+    pub(super) fn probe_blocks(geometry: Rect, limit: i32) -> [Rect; 4] {
+        let (left, top) = (geometry.x, geometry.y);
+        let right = geometry.x + geometry.w - 1 - limit;
+        let bottom = geometry.y + geometry.h - 1 - limit;
+        let side = limit + 1;
+
+        [
+            Rect::new(left, top, side, side),
+            Rect::new(right, top, side, side),
+            Rect::new(right, bottom, side, side),
+            Rect::new(left, bottom, side, side),
+        ]
+    }
+
+    pub(super) fn from_surface(surface: &Surface) -> Self {
+        let Some((geometry, limit)) = Self::probe_area(surface) else {
             return Self::default();
-        }
+        };
 
         let pixels = surface.pixels.as_chunks::<4>().0;
         // Vulkan can keep the SHM image unscaled and sample it during composition.
@@ -66,6 +88,25 @@ impl Corners {
 
                 (source, placement)
             });
+
+        Self::detect(geometry, limit, |column, row| {
+            if let Some((source, placement)) = &native {
+                return source.sample(placement, (column, row))[3];
+            }
+
+            let (row, column) = (row as usize, column as usize);
+            surface
+                .solid_rows
+                .get(row)
+                .copied()
+                .flatten()
+                .or_else(|| pixels.get(row * surface.image_w as usize + column).copied())
+                .map_or(0, |pixel| pixel[3])
+        })
+    }
+
+    /// Radii from `alpha(column, row)` of image pixels inside `probe_blocks`.
+    pub(super) fn detect(geometry: Rect, limit: i32, alpha: impl Fn(i32, i32) -> u8) -> Self {
         let ends = [
             (geometry.x, geometry.y, 1, 1),
             (geometry.x + geometry.w - 1, geometry.y, -1, 1),
@@ -79,23 +120,7 @@ impl Corners {
         ];
 
         Self(ends.map(|(x, y, dx, dy)| {
-            let alpha = |i, j| {
-                let row = y + dy * j;
-                let column = x + dx * i;
-
-                if let Some((source, placement)) = &native {
-                    return source.sample(placement, (column, row))[3];
-                }
-
-                let (row, column) = (row as usize, column as usize);
-                surface
-                    .solid_rows
-                    .get(row)
-                    .copied()
-                    .flatten()
-                    .or_else(|| pixels.get(row * surface.image_w as usize + column).copied())
-                    .map_or(0, |pixel| pixel[3])
-            };
+            let alpha = |i, j| alpha(x + dx * i, y + dy * j);
 
             let edge = alpha(limit, 0).min(alpha(0, limit));
             let threshold = edge / 2;

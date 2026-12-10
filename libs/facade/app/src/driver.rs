@@ -144,6 +144,8 @@ macro_rules! shell_client {
             }
 
             fn configure(&mut self, size: $crate::Size) {
+                let previous = (self.size, self.configured);
+
                 if size.width > 0 {
                     self.size.width = size.width;
                 }
@@ -153,7 +155,12 @@ macro_rules! shell_client {
                 }
 
                 self.configured = true;
-                self.dirty = true;
+
+                // A focus change configures only the activated state, which the
+                // driver does not draw: repainting would resend the whole window.
+                if previous != (self.size, self.configured) {
+                    self.dirty = true;
+                }
             }
 
             fn apply(&mut self, action: $crate::Action) {

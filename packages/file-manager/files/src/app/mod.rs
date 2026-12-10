@@ -154,6 +154,39 @@ impl App {
         self.list.anchor = self.list.anchor.filter(|&row| row < count);
     }
 
+    fn configure_main(&mut self, configure: &stilra_app::wl::Configure) {
+        let previous = (
+            self.view_size,
+            self.window.maximized,
+            self.window.first_frame,
+        );
+
+        if configure.size.width > 0 {
+            self.view_size.width = configure.size.width;
+        }
+
+        if configure.size.height > 0 {
+            self.view_size.height = configure.size.height;
+        }
+
+        self.window.maximized = configure
+            .states
+            .contains(stilra_app::wl::xdg::State::Maximized);
+        self.window.first_frame = self.window.first_frame.max(window::FirstFrame::Configured);
+
+        // Focus changes configure only the activated state, which the window does not
+        // draw: a relayout would repaint the whole window for nothing.
+        if previous
+            != (
+                self.view_size,
+                self.window.maximized,
+                self.window.first_frame,
+            )
+        {
+            self.relayout();
+        }
+    }
+
     fn relayout(&mut self) {
         self.cancel_marquee();
         let previous = self.layout;

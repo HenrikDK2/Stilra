@@ -154,18 +154,7 @@ impl XdgHandler for App {
             return;
         }
 
-        if configure.size.width > 0 {
-            self.view_size.width = configure.size.width;
-        }
-
-        self.window.maximized = configure.states.contains(wl::xdg::State::Maximized);
-
-        if configure.size.height > 0 {
-            self.view_size.height = configure.size.height;
-        }
-
-        self.window.first_frame = self.window.first_frame.max(FirstFrame::Configured);
-        self.relayout();
+        self.configure_main(&configure);
     }
 
     fn xdg_close(&mut self, role: Role) {
