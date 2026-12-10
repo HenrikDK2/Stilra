@@ -23,6 +23,7 @@
 
 mod app;
 pub mod catalog;
+pub mod compositor;
 mod env;
 pub mod frame;
 mod input;

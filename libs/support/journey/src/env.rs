@@ -102,9 +102,7 @@ fn reexec(name: &str) -> io::Error {
             format!("unix:path={}", at("no-system-bus").display()),
         )
         .env("LC_ALL", "C.UTF-8")
-        .env("TZ", "UTC")
-        // Apps skip their own motion, as in the Python suite's sessions.
-        .env("WM_TEST_ANIMATIONS", "off");
+        .env("TZ", "UTC");
 
     if std::env::var_os("LP_NUM_THREADS").is_none() {
         command.env("LP_NUM_THREADS", LAVAPIPE_THREADS);

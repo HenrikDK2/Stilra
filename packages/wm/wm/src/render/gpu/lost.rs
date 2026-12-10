@@ -59,6 +59,13 @@ thread_local! {
     static SIMULATION: RefCell<Option<Simulation>> = RefCell::new(Simulation::from_env());
 }
 
+/// Test builds (`testing`): arms the hook on this thread without the environment;
+/// the in-process fixture's compositor runs on the test thread.
+#[cfg(feature = "testing")]
+pub(crate) fn simulate(point: Point, trigger: PathBuf) {
+    SIMULATION.set(Some(Simulation { point, trigger }));
+}
+
 /// Fails like `VK_ERROR_DEVICE_LOST` when the test hook is armed for `point`.
 pub(crate) fn check(point: Point) -> Result<()> {
     SIMULATION.with_borrow_mut(|armed| {
