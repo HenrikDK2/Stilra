@@ -39,6 +39,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - HID MERGED 1fe000a0 (checks: keep main's python format list entries after the merge (P3R fi); gate ok
 - 00:45 WRAP-UP state. Merged: BT 074fa04c (sandbox cargo home = host path, test feature set; A,B,A,B 0 Compiling), HID 1fe000a0 (P3R hidden surfaces get no frames; 4b/F10 not fixed; vclock panic not reproduced; sw panel-dock 3/5 red under load unproven). Open: UD 7d4d9a7 (review fixes done, udev rule removed) fails to compile on main (E0061) -> 'UD rebased'; UD fix commit NOT independently re-reviewed. FT debugging Escape branch in files keys.rs, no fix yet. PD, JS finals awaited. Live: JS, UD, FT, PD, P3R (archive).
 - UD MERGED fb8d4be7 (wm: hidden lazy surfaces pass the shm holds to their upload (UD, merge); gate ok
+- FT MERGED 0e7e78c9 (files: a finished file drag no longer swallows the next Escape); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
