@@ -23,11 +23,18 @@ def metadata():
 # solely by the keyring prompter in stilra-polkit; no other crate may depend on them.
 EXCEPTIONS = {
     "stilra-polkit": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2", "zeroize"},
+    # Test fake only, never in product: the sx-aes-1 caller half of the keyring-prompt journey.
+    "stilra-fakes": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2"},
 }
+# Crates that tests use and no product may link: a normal (non-dev) dependency on one is a violation.
+TEST_ONLY = {"stilra-fakes"}
 
 
 def allowed(package, dependency, members):
     name = dependency["name"]
+
+    if name in TEST_ONLY and dependency.get("kind") != "dev":
+        return False
 
     return (
         name in members

@@ -567,6 +567,11 @@ version = "0.1.0"
 name = "stilra-fakes"
 version = "0.1.0"
 dependencies = [
+ "aes",
+ "cbc",
+ "crypto-bigint",
+ "hkdf",
+ "sha2",
  "stilra-dbus",
  "stilra-sys",
  "stilra-test",

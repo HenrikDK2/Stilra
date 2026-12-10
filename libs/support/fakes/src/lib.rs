@@ -8,6 +8,8 @@
 //! | authority and logind in `polkit_cases.py` | [`polkit`] | polkit dialog |
 //! | `keyring_mock.py` | [`keyring`] | nm-secret VPN prompts |
 //! | `keyring_prompt.py` bus half | [`prompter`] | keyring-prompt |
+//! | `Exchange` in `keyring_prompt.py` | [`exchange`] | keyring-prompt |
+//! | `x11_*.py` raw X11 clients | [`x11_clients`] | xwayland-*, windows |
 //! | NetworkManager side of `network_secrets.py` | [`netsecrets`] | nm-secret VPN prompts |
 //!
 //! [`udisks`] runs on a [`runner::Service`] thread; [`runner::start`] returns once every name is
@@ -17,6 +19,7 @@
 //! [`pulse`] with the Python peers' command lines and output lines.
 
 pub mod bus;
+pub mod exchange;
 pub mod greetd;
 pub mod json;
 pub mod keyring;
@@ -30,3 +33,5 @@ pub mod pulse_wire;
 pub mod runner;
 pub mod udisks;
 pub mod value;
+pub mod x11;
+pub mod x11_clients;

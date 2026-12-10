@@ -62,14 +62,39 @@ fn pulse(arguments: &[String]) -> std::io::Result<()> {
     }
 }
 
+/// The raw X11 clients: `x11-activate CLASS FIFO`, `x11-buttons CLASS LOG [bare]`,
+/// `x11-cursor CLASS FIFO [bare]`, `x11-dri3 CLASS FIFO RESULT`.
+fn x11(client: &str, arguments: &[String]) -> std::io::Result<()> {
+    use stilra_fakes::x11_clients as clients;
+
+    let path = |at: usize| Path::new(arguments.get(at).map_or("", String::as_str));
+    let bare = arguments.get(2).is_some_and(|word| word == "bare");
+
+    let [label, _, ..] = arguments else {
+        return Err(std::io::Error::other("usage: x11-CLIENT CLASS FILE ..."));
+    };
+
+    let x = stilra_fakes::x11::X::from_env()?;
+
+    match client {
+        "x11-activate" => clients::activate(x, label, path(1)),
+        "x11-buttons" => clients::buttons(x, label, path(1), bare),
+        "x11-cursor" => clients::cursor(x, label, path(1), bare),
+        _ => clients::dri3(x, label, path(1), path(2)),
+    }
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 
     let result = match arguments.first().map(String::as_str) {
         Some("udisks") => udisks(&arguments[1..]),
         Some("pulse") => pulse(&arguments[1..]),
+        Some(client @ ("x11-activate" | "x11-buttons" | "x11-cursor" | "x11-dri3")) => {
+            x11(client, &arguments[1..])
+        }
         _ => Err(std::io::Error::other(
-            "usage: stilra-fakes udisks|pulse ...",
+            "usage: stilra-fakes udisks|pulse|x11-activate|x11-buttons|x11-cursor|x11-dri3 ...",
         )),
     };
 
