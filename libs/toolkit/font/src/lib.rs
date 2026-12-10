@@ -14,6 +14,12 @@ pub use discovery::FontIndex;
 pub use glyph_cache::GlyphCache;
 pub use layout::{Face, Glyph, Layout, Line};
 
+/// Body font family used when the config names none.
+pub const DEFAULT_FONT: &str = "Inter";
+
+/// Monospace font family used when the config names none.
+pub const DEFAULT_MONO: &str = "Noto Sans Mono";
+
 use read::{Read, table};
 use std::sync::Arc;
 

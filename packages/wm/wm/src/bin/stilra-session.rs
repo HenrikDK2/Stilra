@@ -141,7 +141,7 @@ fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {
         environment.push(("SHELL", shell.as_os_str()));
     }
 
-    let theme = stilra_config::Theme::load(None);
+    let theme = stilra_config::theme::load(None);
     let gtk_default = theme.prefers_dark().then_some("Adwaita:dark");
     let toolkit_overrides = [
         ("GTK_THEME", gtk_default),

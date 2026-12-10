@@ -12,6 +12,8 @@
 const _: &[u8] = include_bytes!("../protocols/wm-share-v1.xml");
 
 pub mod picker;
+#[cfg(feature = "thumbnails")]
+pub mod pixels;
 
 #[cfg(feature = "thumbnail-client")]
 pub mod thumbnail;

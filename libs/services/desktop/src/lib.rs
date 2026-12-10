@@ -58,6 +58,9 @@ pub use launch::{
     is_runnable_file,
 };
 
+mod icon_lookup;
+pub use icon_lookup::icon_lookup;
+
 pub use locale::Locale;
 pub use mime::MimeGlobs;
 pub use mime_icon::{FileCategory, FileType, file_category};

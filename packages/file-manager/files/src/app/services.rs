@@ -73,7 +73,7 @@ pub(super) fn window(
     let watch_clipboard = clipboard.watch(&watch).ok();
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
-    let text = Text::from_look(&settings.look);
+    let text = Text::new(&settings.look.font, &settings.look.mono);
     let layout = Layout::initial(
         window::DEFAULT_SIZE,
         settings.sidebar_edge(),

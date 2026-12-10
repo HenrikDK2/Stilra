@@ -60,7 +60,10 @@ impl Content {
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),
-            icons: stilra_icons::Icons::new(&config.icon_theme),
+            icons: stilra_icons::Icons::with_desktop(
+                &config.icon_theme,
+                stilra_desktop::icon_lookup(),
+            ),
             dock: AppGroups::default(),
             config,
             clock: timer.start(&services.system.clock)?,

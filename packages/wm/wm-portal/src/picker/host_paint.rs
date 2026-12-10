@@ -9,7 +9,8 @@ use super::{
 };
 
 use stilra_app::{Frost, FrostRegion, PixelCanvas, RegionBackdrop};
-use stilra_ui::{Look, Rect, Scale, Shapes, Text};
+use stilra_config::Look;
+use stilra_ui::{Rect, Scale, Shapes, Text};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
 fn dim(pixels: &mut [u32], _: Scale, look: &Look) {
@@ -261,7 +262,7 @@ impl OverlayPaint<'_> {
         // Opening the overlay must avoid a system font scan.
         let text = self
             .text
-            .get_or_insert_with(|| Text::from_look(look).without_fallback_discovery());
+            .get_or_insert_with(|| Text::new(&look.font, &look.mono).without_fallback_discovery());
         let queue = self.queue.handle();
         let root = surface.surface().clone();
 

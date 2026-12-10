@@ -22,8 +22,9 @@ use wayland_client::{
 };
 
 use stilra_app::PixelCanvas;
+use stilra_config::Look;
 use stilra_sys::event::{Poll, Timer};
-use stilra_ui::{Look, Shapes, Text};
+use stilra_ui::{Shapes, Text};
 
 /// A picker or region overlay on screen.
 pub(super) struct Active {

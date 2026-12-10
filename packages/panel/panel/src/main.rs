@@ -73,7 +73,7 @@ fn run() -> Result<()> {
     let content = RefCell::new(Content::new(config, &timer)?);
 
     let signals = Signals::new()?;
-    let icon_worker = stilra_icons::ProcessIcons::new()?;
+    let icon_worker = stilra_icons::ProcessIcons::new(stilra_desktop::icon_lookup())?;
     let sample_memory = |_: &State| content.borrow().sample_memory();
     let (mut runtime, globals) = Runtime::connect_profiled(sample_memory)?;
     let handle = runtime.queue();

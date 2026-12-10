@@ -2,10 +2,10 @@
 
 use super::prewarm::{Prewarm, Wake, Warm, default_ready};
 use super::{Label, Style, Text};
-use crate::look::{DEFAULT_FONT, DEFAULT_MONO};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use stilra_font::{DEFAULT_FONT, DEFAULT_MONO};
 use stilra_font::{Face, Font, FontIndex, GlyphCache, Layout};
 use stilra_raster::Mask;
 

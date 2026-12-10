@@ -7,19 +7,24 @@ use super::{
     theme::{self, Theme},
 };
 
+use crate::{AppIcons, Desktop};
+
 use std::path::{Path, PathBuf};
 
 /// Resolves installed application or theme icons on a background worker.
 ///
 /// ```no_run
-/// let mut icons = stilra_icons::IconLookup::new();
+/// let mut icons = stilra_icons::IconLookup::new(stilra_icons::Desktop::NONE);
 /// let icon = icons.app("firefox", Some("firefox"), 24, 2);
 /// ```
 pub struct IconLookup(Resolver);
 
 impl IconLookup {
-    pub fn new() -> Self {
-        Self(Resolver::build(&[crate::DEFAULT_THEME, "Papirus"]))
+    pub fn new(desktop: Desktop) -> Self {
+        Self(Resolver::build(
+            &[crate::DEFAULT_THEME, "Papirus"],
+            (desktop.applications)(),
+        ))
     }
 
     pub fn app(&mut self, id: &str, icon: Option<&str>, size: u32, scale: u32) -> Option<Raster> {
@@ -49,18 +54,10 @@ impl IconLookup {
     }
 }
 
-impl Default for IconLookup {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-use stilra_desktop::Applications;
-
 /// Everything read from disk once, when the first icon is wanted.
 pub struct Resolver {
     chain: Vec<Theme>,
-    applications: Applications,
+    applications: Box<dyn AppIcons>,
     pixmaps: Vec<PathBuf>,
 }
 
@@ -72,7 +69,7 @@ pub(super) enum LoadStep {
 
 impl Resolver {
     /// `requested` lists the configured theme and its fallbacks in priority order.
-    pub fn build(requested: &[&str]) -> Self {
+    pub fn build(requested: &[&str], applications: Box<dyn AppIcons>) -> Self {
         let icon_dirs = dirs::icon_dirs();
         let chain = theme::chain(requested, &icon_dirs);
 
@@ -89,7 +86,7 @@ impl Resolver {
 
         Self {
             chain,
-            applications: Applications::installed(),
+            applications,
             pixmaps: dirs::pixmap_dirs(),
         }
     }
@@ -105,11 +102,7 @@ impl Resolver {
                 .filter(|name| theme::is_plain_name(name))
                 .map(str::to_owned),
         );
-        names.extend(self.applications.icon_name(app_id).or_else(|| {
-            self.applications
-                .user_entry(app_id)
-                .and_then(|entry| entry.icon)
-        }));
+        names.extend(self.applications.icon_name(app_id));
         let appimage = names.len();
 
         for name in [app_id.to_owned(), app_id.to_lowercase()] {
@@ -190,10 +183,11 @@ fn strip_extension(name: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::Resolver;
+    use crate::Desktop;
 
     #[test]
     fn client_names_never_become_paths() {
-        let resolver = Resolver::build(&["hicolor"]);
+        let resolver = Resolver::build(&["hicolor"], (Desktop::NONE.applications)());
 
         for hostile in ["/etc/passwd", "../../etc/x", "a/b", "/home/u/x.svg"] {
             let load = resolver.start(hostile, Some(hostile), 24, 1);

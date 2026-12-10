@@ -162,7 +162,7 @@ fn portal_objects() -> ObjectServer {
     objects.export(OBJECT_PATH, shortcuts::INTERFACE, shortcuts::interface());
     objects.export(OBJECT_PATH, inhibit::NAME, inhibit::interface());
     let path = std::env::var_os("STILRA_CONFIG_FILE").map(std::path::PathBuf::from);
-    let theme = stilra_config::Theme::load(path.as_deref());
+    let theme = stilra_config::theme::load(path.as_deref());
     objects.export(OBJECT_PATH, settings::NAME, settings::interface(&theme));
 
     objects

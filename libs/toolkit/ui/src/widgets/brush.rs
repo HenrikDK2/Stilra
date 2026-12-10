@@ -7,13 +7,13 @@ const SHADOW_DEPTH: i32 = 14;
 /// Borrows the theme and retained caches for painting one or more regions.
 ///
 /// ```
-/// use stilra_ui::{Look, Rect, Scale, Shapes, Text, Widgets};
+/// use stilra_ui::{Theme, Rect, Scale, Shapes, Text, Widgets};
 ///
-/// let look = Look::default();
-/// let mut text = Text::from_look(&look);
+/// let theme = Theme::default();
+/// let mut text = Text::new("Inter", "Noto Sans Mono");
 /// let mut shapes = Shapes::default();
 /// let mut pixels = [0; 32 * 32];
-/// Widgets::new(&mut text, &look.theme, &mut shapes)
+/// Widgets::new(&mut text, &theme, &mut shapes)
 ///     .draw(&mut pixels, Rect::new(0, 0, 32, 32), Scale::default(), |brush| {
 ///         brush.popover(Rect::new(0, 0, 32, 32), 8, true);
 ///     });
@@ -60,15 +60,15 @@ impl<'a> Widgets<'a> {
 /// the theme tokens. Borrows only; build one per frame or per widget group.
 ///
 /// ```text
-/// use stilra_ui::{Look, Painter, Shapes, Text};
+/// use stilra_ui::{Theme, Painter, Shapes, Text};
 ///
-/// let look = Look::parse("");
-/// let mut text = Text::from_look(&look);
+/// let theme = Theme::default();
+/// let mut text = Text::new("Inter", "Noto Sans Mono");
 /// let mut shapes = Shapes::default();
 /// let mut pixels = vec![0; 16 * 16];
 /// let mut painter = Painter::new(&mut pixels, (16, 16), 1, &mut shapes);
-/// let brush = painter.widgets(&mut text, &look.theme);
-/// assert_eq!(brush.theme.accent, look.theme.accent);
+/// let brush = painter.widgets(&mut text, &theme);
+/// assert_eq!(brush.theme.accent, theme.accent);
 /// ```
 pub struct Brush<'a, 'p> {
     pub painter: &'a mut Painter<'p>,

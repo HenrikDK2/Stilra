@@ -13,6 +13,7 @@ mod rows;
 mod shader;
 mod spans;
 mod temperature;
+mod theme;
 mod tone;
 mod yuv;
 
@@ -25,6 +26,7 @@ pub use icc::IccProfile;
 pub use icc_output::{IccGrid, IccPq, IccSdr};
 pub use rgba::Rgba;
 pub use shader::ShaderTransform;
+pub use theme::Theme;
 
 pub use temperature::{MIN_KELVIN, NEUTRAL_KELVIN};
 

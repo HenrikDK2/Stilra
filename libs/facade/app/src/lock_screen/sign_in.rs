@@ -56,9 +56,9 @@ impl View<'_> {
 impl Painting {
     /// Use system colors and built-in fonts for the login screen.
     pub fn for_greeter() -> Self {
-        Self::from_look(stilra_ui::Look {
-            theme: stilra_ui::Theme::for_greeter(),
-            ..stilra_ui::Look::default()
+        Self::from_look(stilra_config::Look {
+            theme: stilra_config::theme::for_greeter(),
+            ..stilra_config::Look::default()
         })
     }
 

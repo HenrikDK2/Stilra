@@ -3,7 +3,7 @@
 use super::{Config, State, io, source};
 use crate::{args::Options, input::layouts::PreparedLayouts};
 use std::path::{Path, PathBuf};
-use stilra_config::{Theme, WatchedConfig};
+use stilra_config::WatchedConfig;
 
 const GREETER_CONFIG: &str = "workspace-swipe = no
 idle {
@@ -37,7 +37,7 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
     if options.greeter.is_some() {
         let mut config = Config::parse(GREETER_CONFIG, options.modifier)
             .expect("embedded greeter configuration");
-        config.theme = Theme::for_greeter();
+        config.theme = stilra_config::theme::for_greeter();
 
         if options.backend == "headless"
             && let Ok(scale) = std::env::var("WM_TEST_GREETER_SCALE_120")

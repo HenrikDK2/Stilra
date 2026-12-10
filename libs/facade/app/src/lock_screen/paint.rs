@@ -6,8 +6,9 @@ use super::{
 };
 
 use crate::text_field::Credential;
+use stilra_config::Look;
 use stilra_time::LocalTime;
-use stilra_ui::{Look, Rect, Shapes, Text, TextEdit};
+use stilra_ui::{Rect, Shapes, Text, TextEdit};
 
 /// One frame of lock-screen content.
 ///
@@ -95,7 +96,7 @@ impl Painting {
 
     /// Use the caller’s theme and fonts.
     pub fn from_look(look: Look) -> Self {
-        let text = Text::from_look(&look);
+        let text = Text::new(&look.font, &look.mono);
 
         Self {
             look,

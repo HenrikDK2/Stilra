@@ -8,7 +8,7 @@ mod prewarm;
 mod shaper;
 pub mod spans;
 
-use crate::{Look, Rect, Rgba};
+use crate::{Rect, Rgba};
 use cache::Lru;
 use fit::{fit_label, fit_middle, line_end};
 pub use label::Label;
@@ -93,9 +93,9 @@ impl Style {
 ///
 /// ```no_run
 /// use stilra_raster::Canvas;
-/// use stilra_ui::{Look, Rect, Rgba, Text, text::Style};
+/// use stilra_ui::{Rect, Rgba, Text, text::Style};
 ///
-/// let mut text = Text::from_look(&Look::default());
+/// let mut text = Text::new("Inter", "Noto Sans Mono");
 /// let mut pixels = vec![0; 200 * 40];
 /// let mut canvas = Canvas::new(&mut pixels, 200, 40, 200);
 /// let title = Style::new(13, 600);
@@ -129,18 +129,14 @@ impl Text {
         }
     }
 
-    pub fn from_look(look: &Look) -> Self {
-        Self::new(&look.font, &look.mono)
-    }
-
     /// Uses an explicit font file alone: glyphs it lacks draw as its missing
     /// glyph instead of triggering a scan of the system's fonts (tens of ms
     /// once). Family names still resolve through discovery.
     ///
     /// ```
-    /// use stilra_ui::{Look, Text};
+    /// use stilra_ui::Text;
     ///
-    /// let text = Text::from_look(&Look::default()).without_fallback_discovery();
+    /// let text = Text::new("Inter", "Noto Sans Mono").without_fallback_discovery();
     /// # drop(text);
     /// ```
     pub fn without_fallback_discovery(mut self) -> Self {

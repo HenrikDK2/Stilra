@@ -6,7 +6,8 @@ crates. All libraries share one owner.
 
 Rules (AGENTS.md "Modular"):
 - A component crate depends on crates of its own group and libs crates.
-- A libs crate depends on libs crates only.
+- A libs crate depends on libs crates of its own layer or a lower one. Layer order, lowest
+  first: platform < support < protocol < toolkit < services < facade (packages count as facade).
 - Dev-dependencies follow the same rules unless listed in TEST_ONLY.
 - File includes (`include_str!`, `#[path]`) must not reach into another component.
 - Only the low-level crates in UNSAFE_CRATES may opt out of the workspace `unsafe_code` lint;
@@ -21,6 +22,7 @@ import sys
 from pathlib import Path
 
 LIBS = "libs"
+LAYERS = ["platform", "support", "protocol", "toolkit", "services", "facade"]
 COMPONENTS = {
     "file-manager",
     "greeter",
@@ -35,12 +37,20 @@ COMPONENTS = {
     "wm",
 }
 
-# Dev-dependency edges allowed for tests only: (crate, dependency) -> reason.
-TEST_ONLY = {}
+# Dev-dependency edges allowed for tests only: (crate, dependency) -> reason. They may break
+# the layer order and the libs-only rule.
+TEST_ONLY = {
+    ("stilra-keymap", "stilra-test"): "robustness tests use the shared allocation probe",
+}
 # Normal edges of test-harness libs crates: (crate, dependency) -> reason. Allowed only while
 # every dependent takes the harness as a dev-dependency, so no product build links through it.
 HARNESS = {
+    ("stilra-fakes", "stilra-dbus"): "fake bus services speak the real D-Bus wire code",
+    ("stilra-fakes", "stilra-wlclient"): "fake compositor clients use the real client helpers",
+    ("stilra-journey", "stilra-dbus"): "journey harness inspects the fake session bus",
+    ("stilra-journey", "stilra-image"): "journey harness decodes captured frames",
     ("stilra-journey", "wm"): "tier-1 journey harness drives the in-process compositor fixture",
+    ("stilra-journey-boot", "stilra-dbus"): "boot harness starts the session bus",
 }
 
 # Low-level crates that own the safe wrappers over system interfaces (coding-guidance.md).
@@ -75,26 +85,48 @@ def group_of(path):
             sys.exit(f"invalid package path: {relative}")
 
 
-def allowed(groups, owner, dependency):
+def layer_of(path):
+    """Index in LAYERS of a libs crate; packages sit in the top layer."""
+    relative = Path(path).resolve().relative_to(root)
+
+    if relative.parts[0] != LIBS:
+        return len(LAYERS) - 1
+
+    if len(relative.parts) < 3 or relative.parts[1] not in LAYERS:
+        sys.exit(f"libs crate outside a known layer {LAYERS}: {relative}")
+
+    return LAYERS.index(relative.parts[1])
+
+
+def allowed(groups, layers, owner, dependency):
     if groups[dependency] == LIBS:
-        return True
+        return groups[owner] != LIBS or layers[dependency] <= layers[owner]
 
     return groups[owner] != LIBS and groups[owner] == groups[dependency]
 
 
 def dev_only(packages, harness):
-    """True when every workspace crate that depends on `harness` does so as a dev-dependency."""
-    kinds = [
-        dep["kind"]
-        for package in packages.values()
-        for dep in package["dependencies"]
-        if dep["name"] == harness
-    ]
+    """True when no product build links `harness`: every dependent takes it as a
+    dev-dependency, or is itself a harness crate that only dev-dependents link."""
+    for name, package in packages.items():
+        for dep in package["dependencies"]:
+            if dep["name"] != harness or dep["kind"] == "dev":
+                continue
 
-    return all(kind == "dev" for kind in kinds)
+            if not any(owner == name for owner, _ in HARNESS) or not dev_only(packages, name):
+                return False
+
+    return True
 
 
-def dependency_problems(packages, groups):
+def where(groups, layers, name):
+    if groups[name] == LIBS:
+        return f"libs/{LAYERS[layers[name]]}"
+
+    return f"package {groups[name]}"
+
+
+def dependency_problems(packages, groups, layers):
     problems = []
     used_exceptions = set()
 
@@ -102,7 +134,7 @@ def dependency_problems(packages, groups):
         for dep in package["dependencies"]:
             target = dep["name"]
 
-            if target not in packages or allowed(groups, name, target):
+            if target not in packages or allowed(groups, layers, name, target):
                 continue
 
             edge = (name, target)
@@ -118,11 +150,13 @@ def dependency_problems(packages, groups):
                 print(f"test-harness exception: {name} -> {target}: {HARNESS[edge]}")
                 continue
 
-            owner_kind = "libs crate" if groups[name] == LIBS else f"package {groups[name]}"
-            problems.append(f"{name} ({owner_kind}) -> {target} ({groups[target]}) [{kind}]")
+            problems.append(
+                f"{name} ({where(groups, layers, name)}) -> {target} "
+                f"({where(groups, layers, target)}) [{kind}]"
+            )
 
     for edge in sorted((set(TEST_ONLY) | set(HARNESS)) - used_exceptions):
-        problems.append(f"stale TEST_ONLY entry: {edge[0]} -> {edge[1]}")
+        problems.append(f"stale TEST_ONLY/HARNESS entry: {edge[0]} -> {edge[1]}")
 
     return problems
 
@@ -137,8 +171,8 @@ def reaches_other_package(groups, owner, target):
     return other != groups[owner] and other != LIBS
 
 
-def scan(packages, groups, sources, probes):
-    problems = dependency_problems(packages, groups)
+def scan(packages, groups, layers, sources, probes):
+    problems = dependency_problems(packages, groups, layers)
     references = {}
 
     for name, crate_dir, source in sources:
@@ -182,6 +216,7 @@ def scan(packages, groups, sources, probes):
 def check(cache, metadata):
     packages = {package["name"]: package for package in metadata["packages"]}
     groups = {name: group_of(package["manifest_path"]) for name, package in packages.items()}
+    layers = {name: layer_of(package["manifest_path"]) for name, package in packages.items()}
     sources = []
 
     for name, package in packages.items():
@@ -190,7 +225,7 @@ def check(cache, metadata):
 
     key = [cache.version("check-crates.py"), metadata, [str(source) for _, _, source in sources]]
     problems, references = cache.graph(
-        "crate-graph", key, lambda probes: scan(packages, groups, sources, probes)
+        "crate-graph", key, lambda probes: scan(packages, groups, layers, sources, probes)
     )
 
     if problems:

@@ -41,7 +41,7 @@ impl Config {
 
         let mut config = Self {
             policy: Policy::default(),
-            theme: Theme::parse(&source, "notifications"),
+            theme: stilra_config::theme::parse(&source, "notifications"),
             anchor: Anchor::Top | Anchor::Right,
             margin: 12,
             width: 320,

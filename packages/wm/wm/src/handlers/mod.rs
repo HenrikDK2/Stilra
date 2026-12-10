@@ -7,17 +7,54 @@ use wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
 };
 
+/// Bind a unit-data global for `State`, with an optional visibility function and a bind
+/// hook that runs after the resource is initialized.
+macro_rules! global_impl {
+    ($interface:ty, |$server:ident, $object:ident| $body:block $(, visible = $visible:path)? $(,)?) => {
+        impl ::wayland_server::GlobalDispatch<$interface, ()> for crate::state::State {
+            fn bind(
+                $server: &mut Self,
+                _: &::wayland_server::DisplayHandle,
+                _: &::wayland_server::Client,
+                new: ::wayland_server::New<$interface>,
+                _: &(),
+                init: &mut ::wayland_server::DataInit<'_, Self>,
+            ) {
+                let $object = init.init(new, ());
+                $body
+            }
+
+            $(
+                fn can_view(client: ::wayland_server::Client, _: &()) -> bool {
+                    $visible(&client)
+                }
+            )?
+        }
+    };
+}
+
 macro_rules! global {
-    ($interface:ty $(, |$state:ident, $object:ident| $body:block)?) => {
-        stilra_wlserver::global!(crate::state::State, $interface $(, |$state, $object| $body)?);
+    ($interface:ty, |$state:ident, $object:ident| $body:block) => {
+        global_impl!($interface, |$state, $object| $body);
+    };
+    ($interface:ty) => {
+        global_impl!($interface, |_state, _object| {});
     };
 }
 
 /// Hide session-wide globals from sandboxed clients.
 macro_rules! restricted {
-    ($interface:ty $(, |$state:ident, $object:ident| $body:block)?) => {
-        stilra_wlserver::global!(
-            crate::state::State, $interface $(, |$state, $object| $body)?,
+    ($interface:ty, |$state:ident, $object:ident| $body:block) => {
+        global_impl!(
+            $interface,
+            |$state, $object| $body,
+            visible = crate::handlers::security_context::unrestricted,
+        );
+    };
+    ($interface:ty) => {
+        global_impl!(
+            $interface,
+            |_state, _object| {},
             visible = crate::handlers::security_context::unrestricted,
         );
     };
@@ -32,15 +69,20 @@ macro_rules! requests {
     ($interface:ty, $data:ty,
         |$state:ident, $object:ident, $request:ident, $user_data:ident, $init:ident| $body:block
     ) => {
-        stilra_wlserver::requests!(
-            crate::state::State,
-            $interface,
-            $data,
-            |$state, $object, $request, $user_data, $init| {
+        impl ::wayland_server::Dispatch<$interface, $data> for crate::state::State {
+            fn request(
+                $state: &mut Self,
+                _: &::wayland_server::Client,
+                $object: &$interface,
+                $request: <$interface as ::wayland_server::Resource>::Request,
+                $user_data: &$data,
+                _: &::wayland_server::DisplayHandle,
+                $init: &mut ::wayland_server::DataInit<'_, Self>,
+            ) {
                 crate::handlers::pending::note($state, $object, $request.opcode());
                 $body
             }
-        );
+        }
     };
 }
 

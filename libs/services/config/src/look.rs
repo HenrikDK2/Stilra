@@ -1,25 +1,19 @@
 //! Appearance read from the user's config: theme tokens and font families.
 
-use crate::Theme;
+use crate::{Theme, block_settings, default_path, load_block, read_to_string, theme};
 use std::path::Path;
-use stilra_config::{block_settings, default_path, load_block, read_to_string};
+pub use stilra_font::{DEFAULT_FONT, DEFAULT_MONO};
 
 const DEFAULT_THEME: &str = include_str!("default-theme.conf");
-
-/// Body font family used when the config names none.
-pub const DEFAULT_FONT: &str = "Inter";
-
-/// Monospace font family used when the config names none.
-pub const DEFAULT_MONO: &str = "Noto Sans Mono";
 
 /// Shared appearance from `theme { }` and the font families in `panel { }`.
 ///
 /// ```text
-/// use stilra_ui::Look;
+/// use stilra_config::Look;
 ///
 /// let look = Look::parse("theme {\n  accent = #3584e4\n}\n");
-/// assert_eq!(look.theme.accent, stilra_ui::Rgba::opaque(0x35, 0x84, 0xe4));
-/// assert_eq!(look.font, stilra_ui::look::DEFAULT_FONT);
+/// assert_eq!(look.theme.accent, stilra_color::Rgba::opaque(0x35, 0x84, 0xe4));
+/// assert_eq!(look.font, stilra_config::look::DEFAULT_FONT);
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Look {
@@ -58,7 +52,7 @@ impl Look {
 
     pub fn parse(source: &str) -> Self {
         let mut look = Self {
-            theme: Theme::parse(source, "stilra"),
+            theme: theme::parse(source, "stilra"),
             ..Self::default()
         };
 

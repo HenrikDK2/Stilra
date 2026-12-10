@@ -12,10 +12,16 @@ use std::{
     path::PathBuf,
 };
 
-use stilra_desktop::ini;
-
 /// Theme every chain ends with.
 const FALLBACK_THEME: &str = "hicolor";
+/// Splits a comma-separated `index.theme` list value.
+fn list(value: &str) -> impl Iterator<Item = &str> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+}
+
 /// Whether `name` is a single path component: no separator, no NUL, not empty.
 pub(super) fn is_plain_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(['/', '\0'])
@@ -116,7 +122,7 @@ impl Theme {
         let index = index::parse(&text)?;
         let listed = [index.directories, index.scaled_directories]
             .into_iter()
-            .flat_map(ini::list)
+            .flat_map(list)
             .filter(|path| is_contained(path));
 
         let directories: Vec<Directory> = listed
@@ -127,7 +133,7 @@ impl Theme {
             .enumerate()
             .map(|(position, directory)| (directory.path.clone(), position))
             .collect();
-        let inherits = ini::list(index.inherits)
+        let inherits = list(index.inherits)
             .filter(|name| is_plain_name(name) && !matches!(*name, "." | ".."))
             .map(str::to_owned)
             .collect();

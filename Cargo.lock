@@ -532,6 +532,7 @@ name = "stilra-config"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
+ "stilra-font",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -560,6 +561,7 @@ name = "stilra-desktop"
 version = "0.1.0"
 dependencies = [
  "stilra-dbus",
+ "stilra-icons",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -630,7 +632,6 @@ dependencies = [
 name = "stilra-icons"
 version = "0.1.0"
 dependencies = [
- "stilra-desktop",
  "stilra-image",
  "stilra-log",
  "stilra-os",
@@ -843,7 +844,6 @@ dependencies = [
 name = "stilra-share-protocol"
 version = "0.1.0"
 dependencies = [
- "stilra-image",
  "stilra-sys",
  "wayland-backend",
  "wayland-client",
@@ -925,7 +925,6 @@ name = "stilra-ui"
 version = "0.1.0"
 dependencies = [
  "stilra-color",
- "stilra-config",
  "stilra-font",
  "stilra-icons",
  "stilra-log",
@@ -953,13 +952,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "stilra-wlserver"
-version = "0.1.0"
-dependencies = [
- "wayland-server",
 ]
 
 [[package]]
@@ -1146,7 +1138,6 @@ dependencies = [
  "stilra-trace",
  "stilra-ui",
  "stilra-wlclient",
- "stilra-wlserver",
  "stilra-x11",
  "wayland-backend",
  "wayland-client",

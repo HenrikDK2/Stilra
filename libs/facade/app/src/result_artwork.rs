@@ -73,7 +73,7 @@ impl Worker {
         let lane = complete.lane("result-artwork", 1, move |(source, scale)| {
             let artwork = match &source {
                 Source::App { id, icon } => icons
-                    .get_or_insert_with(IconLookup::new)
+                    .get_or_insert_with(|| IconLookup::new(stilra_desktop::icon_lookup()))
                     .app(id, icon.as_deref(), size, scale)
                     .map(Artwork::Icon),
                 Source::File(path) => {
@@ -88,7 +88,8 @@ impl Worker {
                             return Some(Artwork::Preview(tile));
                         }
 
-                        let icons = icons.get_or_insert_with(IconLookup::new);
+                        let icons = icons
+                            .get_or_insert_with(|| IconLookup::new(stilra_desktop::icon_lookup()));
                         let (kind, _) = mime.split_once('/')?;
                         icons
                             .named(&mime.replace('/', "-"), size, scale)

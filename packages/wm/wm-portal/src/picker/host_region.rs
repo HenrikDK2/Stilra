@@ -48,7 +48,7 @@ impl Host {
             return;
         };
 
-        let look = self.look.get_or_insert_with(stilra_ui::Look::load);
+        let look = self.look.get_or_insert_with(stilra_config::Look::load);
         active.surface = link.overlay(Kind::Picker, None, Some(look.theme.overlay_scrim));
 
         if active.surface.is_some() {

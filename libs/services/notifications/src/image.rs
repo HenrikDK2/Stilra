@@ -204,7 +204,7 @@ impl Image {
 
         thread_local! {
             static ICONS: std::cell::RefCell<stilra_icons::IconLookup> =
-                std::cell::RefCell::new(stilra_icons::IconLookup::new());
+                std::cell::RefCell::new(stilra_icons::IconLookup::new(stilra_icons::Desktop::NONE));
         }
         let image = ICONS.with(|icons| icons.borrow_mut().named(value, 96, 1))?;
         let pixels = image

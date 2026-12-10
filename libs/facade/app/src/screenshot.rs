@@ -8,8 +8,9 @@ use std::{
     thread::JoinHandle,
 };
 
+use stilra_config::Look;
 use stilra_image::{Image, Level, Png};
-use stilra_ui::{Look, Rect, Rgba, Shapes, Text, TextEdit};
+use stilra_ui::{Rect, Rgba, Shapes, Text, TextEdit};
 use stilra_wlclient::{
     OutputId, Seat, Source,
     cursor_shapes::{
@@ -88,7 +89,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
         .keyboard()
         .bind(&globals, &queue)?;
     let text_clipboard = Clipboard::for_seat(&globals, &queue, &seat)?;
-    let mut text = Text::from_look(&look);
+    let mut text = Text::new(&look.font, &look.mono);
     let mode_widths = toolbar::Toolbar::measure_modes(&mut text);
     let destinations = crate::Completions::new(1)?;
     let mut editor = Editor {

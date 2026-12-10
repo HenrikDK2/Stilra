@@ -201,7 +201,7 @@ impl<'a> Menu<'a> {
             Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_, B>>>,
         ),
     ) -> Result<(Option<stilra_sys::peercred::PeerProcess>, Option<String>)> {
-        let look = stilra_ui::Look::load();
+        let look = stilra_config::Look::load();
         let background = (self.background)(&look.theme).premultiplied_argb();
         let mut session = Overlay::open_with_wake(
             self.role(),
@@ -214,7 +214,7 @@ impl<'a> Menu<'a> {
         crate::profiling::milestone("service:overlay-menu-ready", [0; 3]);
         session.window.background = background;
         let compositor = session.compositor.take();
-        let mut text = stilra_ui::Text::from_look(&look);
+        let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;
         let mut feedback = PointerFeedback::default();
         let mut token_deadline = None;

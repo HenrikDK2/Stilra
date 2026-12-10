@@ -24,7 +24,7 @@
     polkit/          lib `stilra-polkit-agent`: authority messages, session registration, local identity expansion & helper conversation
     greetd/          lib `stilra-greetd`: framed greetd JSON requests & PAM conversation replies
     backlight/       lib `stilra-backlight`: sysfs discovery, cached brightness, level conversion & change FD
-    config/          lib `stilra-config`: lexer, UTF-8 & parser diagnostics, value parsers, shared `Theme` tokens & defaults, layout-preserving edits, atomic default file creation & component block insertion
+    config/          lib `stilra-config`: lexer, UTF-8 & parser diagnostics, value parsers, `Look` (theme tokens + font families) loading & defaults over the `stilra-color` `Theme`, layout-preserving edits, atomic default file creation & component block insertion
       src/managed.rs   Home Manager defaults & writable setting overlays
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources & playback streams; source_mute confirms default-source toggles after write acknowledgement
   facade/

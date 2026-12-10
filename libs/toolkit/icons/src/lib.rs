@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 mod cache;
+mod desktop;
 mod dirs;
 mod file_art;
 mod file_symbols;
@@ -26,6 +27,7 @@ use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use stilra_raster::Canvas;
 
+pub use desktop::{AppIcons, Desktop};
 pub use file_art::{FileArt, FileArtCache};
 pub use file_symbols::FileSymbols;
 pub use load::Raster;
@@ -52,6 +54,7 @@ const STEP_BUDGET: u32 = 100;
 /// ```
 pub struct Icons {
     theme: String,
+    desktop: Desktop,
     /// Built when the first icon is loaded, never during startup or paint.
     resolver: Option<Resolver>,
     cache: Cache,
@@ -72,7 +75,7 @@ impl Default for Icons {
 impl Icons {
     /// Discard theme lookups while retaining artwork from running windows and processes.
     pub fn set_theme(&mut self, theme: &str) {
-        let mut replacement = Self::new(theme);
+        let mut replacement = Self::with_desktop(theme, self.desktop);
         std::mem::swap(&mut self.windows, &mut replacement.windows);
         std::mem::swap(&mut self.processes, &mut replacement.processes);
         std::mem::swap(&mut self.app_images, &mut replacement.app_images);
@@ -80,8 +83,14 @@ impl Icons {
     }
 
     pub fn new(theme: &str) -> Self {
+        Self::with_desktop(theme, Desktop::NONE)
+    }
+
+    /// Icons that also resolve application entries and AppImage artwork through `desktop`.
+    pub fn with_desktop(theme: &str, desktop: Desktop) -> Self {
         Self {
             theme: theme.to_owned(),
+            desktop,
             resolver: None,
             cache: Cache::default(),
             requests: VecDeque::new(),
@@ -225,7 +234,7 @@ impl Icons {
             let requested: Vec<&str> = std::iter::once(self.theme.as_str())
                 .chain(FALLBACK_THEMES)
                 .collect();
-            self.resolver = Some(Resolver::build(&requested));
+            self.resolver = Some(Resolver::build(&requested, (self.desktop.applications)()));
 
             return None;
         };

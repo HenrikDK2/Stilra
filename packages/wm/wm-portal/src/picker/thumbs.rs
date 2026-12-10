@@ -12,6 +12,8 @@ use crate::protocol::share::{
     wm_share_v1::{CursorMode, Memory, SizeMode, WmShareV1},
 };
 
+use stilra_share_protocol::pixels::Pixels;
+
 use crate::slot::SlotPixels;
 use wayland_client::{Connection, Dispatch, QueueHandle};
 
@@ -239,7 +241,14 @@ impl Dispatch<WmSharePoolV1, Subject> for State {
                 if let Some(image) = image {
                     let subject = entry.subject.clone();
 
-                    thumbs.images.set(subject, image);
+                    thumbs.images.set(
+                        subject,
+                        Pixels {
+                            width: image.width,
+                            height: image.height,
+                            pixels: image.pixels,
+                        },
+                    );
                     thumbs.dirty = true;
                 }
             }

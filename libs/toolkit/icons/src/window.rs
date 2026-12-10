@@ -1,6 +1,6 @@
 //! Cached window icon sources and background AppImage extraction.
 
-use crate::{Icons, PixelIcon, load, pixel_icon::straight_argb};
+use crate::{Desktop, Icons, PixelIcon, load, pixel_icon::straight_argb};
 use std::{
     collections::HashMap,
     ffi::OsStr,
@@ -20,8 +20,8 @@ const APP_IMAGE_SIDE: u32 = 96;
 const LIMIT: u64 = 1 << 20;
 
 enum Job {
-    Process(u32),
-    AppImage(PathBuf),
+    Process(u32, Desktop),
+    AppImage(PathBuf, Desktop),
 }
 
 enum Artwork {
@@ -57,23 +57,23 @@ pub struct WindowIcon {
 /// and apply results to the icon cache when it becomes readable.
 ///
 /// ```no_run
-/// let worker = stilra_icons::ProcessIcons::new()?;
+/// let worker = stilra_icons::ProcessIcons::new(stilra_icons::Desktop::NONE)?;
 /// let mut icons = stilra_icons::Icons::default();
 /// icons.update_windows(Default::default(), &worker, |_| {});
 /// # Ok::<(), std::io::Error>(())
 /// ```
-pub struct ProcessIcons(Background<Artwork, Job>);
+pub struct ProcessIcons(Background<Artwork, Job>, Desktop);
 
 impl ProcessIcons {
-    pub fn new() -> io::Result<Self> {
+    pub fn new(desktop: Desktop) -> io::Result<Self> {
         Background::with_jobs("appimage-icons", |job| match job {
-            Job::Process(pid) => Artwork::Process(pid, extract(pid)),
-            Job::AppImage(path) => {
-                let pixels = app_image_pixels(&path);
+            Job::Process(pid, desktop) => Artwork::Process(pid, extract(pid, desktop)),
+            Job::AppImage(path, desktop) => {
+                let pixels = app_image_pixels(&path, desktop);
                 Artwork::AppImage(path, pixels)
             }
         })
-        .map(Self)
+        .map(|worker| Self(worker, desktop))
     }
 
     pub fn complete(&self, icons: &mut Icons, mut changed: impl FnMut(&str)) {
@@ -159,7 +159,7 @@ impl Icons {
 
         self.app_images
             .push_back((path.to_owned(), AppImageIcon::Pending));
-        worker.0.submit(Job::AppImage(path.to_owned()));
+        worker.0.submit(Job::AppImage(path.to_owned(), worker.1));
     }
 
     /// Return the embedded artwork once the worker has loaded it.
@@ -206,7 +206,7 @@ impl Icons {
                     self.processes.entry(source.pid)
             {
                 slot.insert(ProcessArtwork::default());
-                worker.0.submit(Job::Process(source.pid));
+                worker.0.submit(Job::Process(source.pid, worker.1));
             }
         }
 
@@ -214,9 +214,9 @@ impl Icons {
     }
 }
 
-fn app_image_pixels(path: &Path) -> Option<Vec<u32>> {
+fn app_image_pixels(path: &Path, desktop: Desktop) -> Option<Vec<u32>> {
     let file = open_regular(path).ok()?;
-    let bytes = stilra_desktop::read_app_image_icon(&file, LIMIT)?;
+    let bytes = (desktop.app_image_icon)(&file, LIMIT)?;
     let mut raster = load::decode(&bytes, APP_IMAGE_SIDE)?;
     raster
         .pixels
@@ -226,15 +226,15 @@ fn app_image_pixels(path: &Path) -> Option<Vec<u32>> {
     Some(raster.pixels)
 }
 
-fn extract(pid: u32) -> ProcessArtwork {
+fn extract(pid: u32, desktop: Desktop) -> ProcessArtwork {
     let process = format!("/proc/{pid}");
     let exe = format!("{process}/exe");
     let image = std::fs::read_link(&exe)
         .ok()
-        .filter(|path| path.is_absolute() && stilra_desktop::is_app_image(path));
+        .filter(|path| path.is_absolute() && (desktop.is_app_image)(path));
     if let Some(icon) = File::open(&exe)
         .ok()
-        .and_then(|file| stilra_desktop::read_app_image_icon(&file, LIMIT))
+        .and_then(|file| (desktop.app_image_icon)(&file, LIMIT))
     {
         return ProcessArtwork {
             icon: Some(icon),
@@ -242,13 +242,13 @@ fn extract(pid: u32) -> ProcessArtwork {
         };
     }
 
-    let mut artwork = image_from_env(&process).unwrap_or_default();
+    let mut artwork = image_from_env(&process, desktop).unwrap_or_default();
     artwork.image = artwork.image.or(image);
 
     artwork
 }
 
-fn image_from_env(process: &str) -> Option<ProcessArtwork> {
+fn image_from_env(process: &str, desktop: Desktop) -> Option<ProcessArtwork> {
     let mut env = Vec::new();
     File::open(format!("{process}/environ"))
         .ok()?
@@ -269,8 +269,8 @@ fn image_from_env(process: &str) -> Option<ProcessArtwork> {
         return None;
     }
 
-    let icon = stilra_desktop::read_app_image_icon(&open_regular(path).ok()?, LIMIT);
-    let image = stilra_desktop::is_app_image(path).then(|| path.to_owned());
+    let icon = (desktop.app_image_icon)(&open_regular(path).ok()?, LIMIT);
+    let image = (desktop.is_app_image)(path).then(|| path.to_owned());
 
     Some(ProcessArtwork { icon, image })
 }

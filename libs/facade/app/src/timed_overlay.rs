@@ -9,9 +9,10 @@ use crate::{
 };
 
 use std::{cell::RefCell, ops::ControlFlow, time::Duration};
+use stilra_config::Look;
 use stilra_sys::time::monotonic_ns;
 use stilra_ui::{
-    IconKind, Look, Rect, Text,
+    IconKind, Rect, Text,
     widgets::{FeedbackCard, Indicator as IndicatorCard},
 };
 
@@ -152,7 +153,7 @@ impl<R: Card> Popup<R> {
         Self {
             duration,
             visible: None,
-            text: Text::from_look(&look),
+            text: Text::new(&look.font, &look.mono),
             look,
             dirty: false,
             fade_ns: if centered_glyph {

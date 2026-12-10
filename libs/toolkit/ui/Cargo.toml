@@ -13,7 +13,6 @@ icons = ["dep:stilra-icons"]
 [dependencies]
 stilra-trace.workspace = true
 stilra-color = { workspace = true }
-stilra-config = { workspace = true }
 stilra-font = { workspace = true }
 stilra-log.workspace = true
 stilra-raster = { workspace = true }

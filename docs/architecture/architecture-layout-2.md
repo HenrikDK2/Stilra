@@ -22,7 +22,6 @@ libs/                shared libraries
     input/           lib `stilra-input`: pointing device logic without I/O
     keymap/          lib `stilra-keymap`: compile named layouts via xkbcli, then map evdev keys & modifiers to keysyms & text from XKB v1
   protocol/
-    wlserver/        lib `stilra-wlserver`: unit-data global binding, optional client visibility & request dispatch declarations
     x11/             lib `stilra-x11`: nonblocking X11 connection, wire packets, EWMH/ICCCM atoms & metadata
     panel-protocol/  lib `stilra-panel-protocol`: client bindings for wm_panel_v1 & activation launch metadata
     share-protocol/  lib `stilra-share-protocol`: wm_share_v1 bindings & opt-in damage-driven thumbnail client

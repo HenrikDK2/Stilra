@@ -3,11 +3,13 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_config::{block_header, default_path, uncomment};
-use stilra_ui::{
-    Text, Theme,
+use stilra_config::{
+    block_header, default_path,
     look::{DEFAULT_FONT, DEFAULT_MONO},
+    uncomment,
 };
+
+use stilra_ui::{Text, Theme};
 
 impl crate::State {
     /// Applies a reloaded config: icon theme, fonts, then per-screen damage.
@@ -64,7 +66,7 @@ pub fn explicit_path() -> Result<Option<PathBuf>, &'static str> {
 pub fn startup(explicit: Option<&Path>) -> (Option<PathBuf>, Config) {
     let path = explicit.map(Path::to_path_buf).or_else(default_path);
     let source = stilra_config::load_block(explicit, "panel", DEFAULT)
-        .and_then(|_| stilra_ui::Look::load_theme(path.as_deref()))
+        .and_then(|_| stilra_config::Look::load_theme(path.as_deref()))
         .unwrap_or_else(|error| {
             stilra_log::warn!("config", "panel: cannot load defaults: {error}");
 
@@ -138,7 +140,7 @@ pub fn load(path: Option<&Path>) -> Config {
 
 fn parse(source: &str) -> Config {
     let mut config = Config {
-        theme: Theme::parse(source, "panel"),
+        theme: stilra_config::theme::parse(source, "panel"),
         dock: None,
         dock_motion: if stilra_config::block_settings(DEFAULT, "animations")
             .chain(stilra_config::block_settings(source, "animations"))

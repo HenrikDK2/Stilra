@@ -1,5 +1,6 @@
+use stilra_config::Look;
 use stilra_ui::{
-    Look, Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit,
+    Painter, Rect, Rgba, Scale, Shapes, Text, TextEdit,
     text::Style,
     widgets::{Badge, CropFrame, Menu},
 };

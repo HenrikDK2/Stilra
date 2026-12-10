@@ -11,7 +11,8 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_app::{image_view::ImageMotion, ui::Look};
+use stilra_app::image_view::ImageMotion;
+use stilra_config::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
 

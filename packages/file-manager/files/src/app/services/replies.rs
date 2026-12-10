@@ -4,7 +4,8 @@ use files_ops::{
     loader::{Loaded, Task},
 };
 
-use stilra_app::ui::{Look, Text};
+use stilra_app::ui::Text;
+use stilra_config::Look;
 
 use super::{App, DEVICES_TOKEN, Direction, Settings};
 
@@ -72,7 +73,7 @@ impl App {
         );
 
         if !self.services.text_pending {
-            self.text = Text::from_look(&look);
+            self.text = Text::new(&look.font, &look.mono);
             self.details.widths = super::super::list::details_widths(&mut self.text);
             self.relayout();
         }
