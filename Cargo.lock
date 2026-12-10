@@ -628,6 +628,8 @@ dependencies = [
  "stilra-image",
  "stilra-sys",
  "stilra-test",
+ "wayland-client",
+ "wayland-protocols",
  "wm",
 ]
 
