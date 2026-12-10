@@ -202,6 +202,66 @@ pub fn expected(rgb: [u8; 3], native: bool) -> [u16; 3] {
     ideal(rgb, native, WHITE).map(|code| code.round() as u16)
 }
 
+/// One image of an Xcursor file: opaque pixels as `(dx, dy, [r, g, b])` from the hotspot.
+pub struct Sprite {
+    pub nominal: u32,
+    pub opaque: Vec<(i32, i32, [u8; 3])>,
+}
+
+/// The `cursors` directory of the Sunity theme on `XCURSOR_PATH` (the session default).
+pub fn cursor_theme() -> PathBuf {
+    let paths = std::env::var("XCURSOR_PATH").expect("XCURSOR_PATH names the cursor themes");
+    paths
+        .split(':')
+        .map(|root| PathBuf::from(root).join("Sunity-cursors/cursors"))
+        .find(|dir| dir.is_dir())
+        .unwrap_or_else(|| panic!("no Sunity-cursors theme on XCURSOR_PATH {paths}"))
+}
+
+/// Every image of the first of `names` the theme has (pointer_feedback.py cursor_image).
+pub fn sprites(names: &[&str]) -> Vec<Sprite> {
+    let root = cursor_theme();
+    let Some(path) = names
+        .iter()
+        .map(|name| root.join(name))
+        .find(|path| path.is_file())
+    else {
+        return Vec::new();
+    };
+    let data = std::fs::read(&path).expect("read the cursor file");
+    let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+    assert_eq!(&data[..4], b"Xcur", "{}", path.display());
+    let (header, count) = (word(4) as usize, word(12) as usize);
+    let mut sprites = Vec::new();
+
+    for index in 0..count {
+        let entry = header + 12 * index;
+
+        if word(entry) != 0xFFFD_0002 {
+            continue;
+        }
+
+        let at = word(entry + 8) as usize;
+        let (size, width, height) = (word(at) as usize, word(at + 16), word(at + 20));
+        let (hot_x, hot_y) = (word(at + 24) as i32, word(at + 28) as i32);
+        let opaque = (0..width * height)
+            .filter_map(|pixel| {
+                let argb = word(at + size + 4 * pixel as usize);
+                let [b, g, r, a] = argb.to_le_bytes();
+                let (x, y) = ((pixel % width) as i32, (pixel / width) as i32);
+
+                (a == 255).then_some((x - hot_x, y - hot_y, [r, g, b]))
+            })
+            .collect();
+        sprites.push(Sprite {
+            nominal: word(entry + 4),
+            opaque,
+        });
+    }
+
+    sprites
+}
+
 /// Every channel of `got` within `tolerance` codes of `want`.
 pub fn near(got: [u16; 3], want: [u16; 3], tolerance: u16) -> bool {
     got.iter()
