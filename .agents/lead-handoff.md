@@ -48,6 +48,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - CI inventory (.target/lead/ci-table.txt, worker/ci-case-inventory c5eb42c4): 62 cases; 8 duplicate pairs and 7 weak cases listed there; its tier column is wrong.
 - LANDED today: SEL 388599a0, CS e8cb9162, BS a75a2cdb, CPU 7ed9ffff, MP 702927b5 (gate: reach-based selection, failed case re-runs alone = FLAKY, `--tag A B`, moved-main rebase; open: gate time limit, justfile selects all), path-map entries 158b77a8 + 4e7c1258.
 - CLOSED: R0 research 46f153f (findings only); HT, FC2, BD, LK already on main (worker claims); H7 6f46da5 dropped (15 conflicts); BA audit 575afa64: only c7-notify-timer-spin 9ed6f4b0 maybe open; PD 5e1c6472 lands via FL.
+- NI MERGED 22eed831 (NI: initialise refused new_id objects instead of panicking the composi); gate ok; known-red: hdr-brightness/vk
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
