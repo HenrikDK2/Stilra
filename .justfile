@@ -166,6 +166,12 @@ break-check *args:
 journey-realtime:
     @JOURNEY_VCLOCK=0 just journey $(cd scripts/journey && python3 -c 'import vclock; print(*sorted(vclock.CASES))')
 
+# Journey cases changed paths need (default: the branch since origin/main), for merge and gate:
+# one case per line, `--all` for the full suite, `--none` for nothing. `--all` forces the suite.
+[positional-arguments]
+journey-select *args:
+    @python3 scripts/journey/journey_paths.py "$@"
+
 journey-list hint="":
     @python3 scripts/checks/check-journey.py --list "{{hint}}"
 

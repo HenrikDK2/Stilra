@@ -456,3 +456,5 @@ scripts/journey/notification_design.py
 scripts/hooks/message-size-guard.py
 scripts/hooks/test-worker-guards.py
 scripts/checks/check-vclock-time.py
+scripts/journey/journey_paths.py
+scripts/checks/check-journey-paths.py

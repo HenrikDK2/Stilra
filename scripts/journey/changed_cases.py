@@ -2,10 +2,9 @@
 
 A touched journey module selects every case whose implementation imports it, directly or
 through other journey modules; a touched module of the harness core (host, suite, session
-setup, the case table) selects every case. Any other touched path outside the inert set
-(docs, agent notes, Markdown) can reach the desktop, so it selects the full suite. Explicit
-case names on the same command line stay selected. Imports are read statically: journey
-modules have import-time side effects.
+setup, the case table) selects every case. Any other path goes through the path map in
+`journey_paths.py`. Explicit case names on the same command line stay selected. Imports are
+read statically: journey modules have import-time side effects.
 
 Prints the expanded argument list, one per line; `--none` when nothing is affected.
 """
@@ -184,10 +183,14 @@ def expand(argv):
 
     ref = flags[-1].partition("=")[2] or "origin/main"
     rest = [arg for arg in argv if arg not in flags]
-    chosen, reason = select(sorted(touched(ref)), case_names())
+    import journey_paths
+
+    chosen, reason = journey_paths.select(touched(ref), case_names())
+    full = chosen is None
+    chosen = case_names() if full else chosen
     # Option values stay beside their options: new cases only append.
     added = [case for case in chosen if case not in rest]
-    note = f"full suite: {reason}" if reason else f"{len(chosen)} cases from changes since {ref}"
+    note = f"full suite: {reason}" if full else f"{reason} since {ref}"
     print(f"journey --changed: {note}", file=sys.stderr)
 
     if not chosen and not any(arg in case_names() for arg in rest):

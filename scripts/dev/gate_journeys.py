@@ -1,25 +1,25 @@
 """Journey selection hook for `just gate --changed`.
 
 `journey_cases(changes)` returns the journey cases a change needs, `[]` for none, or None
-for the full suite. W-J replaces the body with the surface-map lookup (changed path ->
-case via `scripts/checks/check-journey.py`); until then only changes that cannot reach a
-running desktop skip journeys and everything else runs the full suite.
+for the full suite, from the path map `scripts/journey/journey-paths.toml` (see
+`scripts/journey/journey_paths.py`).
 """
 
-from pathlib import PurePath
+import sys
+from pathlib import Path
 
-# Paths that never affect a running desktop: documentation and agent notes.
-INERT_TOP = {"docs", ".agents", ".claude"}
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "journey"))
 
-
-def inert(path):
-    path = PurePath(path)
-
-    return path.parts[0] in INERT_TOP or path.suffix == ".md"
+import changed_cases  # noqa: E402
+import journey_paths  # noqa: E402
 
 
 def journey_cases(changes):
-    if changes is not None and all(inert(path) for path in changes):
-        return []
+    if changes is None:
+        return None
 
-    return None
+    chosen, reason = journey_paths.select(map(str, changes), changed_cases.case_names())
+    count = "all" if chosen is None else len(chosen)
+    print(f"gate --changed: journeys {count}; {reason}", file=sys.stderr)
+
+    return chosen

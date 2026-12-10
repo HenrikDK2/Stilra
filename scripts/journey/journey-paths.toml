@@ -1,0 +1,66 @@
+# Changed path -> journey cases, read by journey_paths.py (`just journey-select`, `gate
+# --changed`, scripts/dev/merge). Longest matching prefix wins ("dir/" covers the subtree);
+# "all" runs the full suite; a list holds case-name patterns (fnmatch). Python modules of the
+# harness (scripts/journey, scripts/fixtures, scripts/lib) are selected by their imports, not
+# here. Every tracked path must be inert or matched: check-journey-paths.py fails lint otherwise.
+#
+# Every session starts the compositor, greeter, panel, lock, notifications, polkit agent,
+# portal and wallpaper, and most cases drive wm-bench clients (instrumented run, 2026-12-10),
+# so those packages, shared libraries, build inputs and journey infrastructure run all.
+# Only apps a case launches itself map to cases; the lists err wide (the case code in shared
+# harness modules is not traced statically).
+
+# Never reach a running desktop.
+inert = ["docs/*", ".agents/*", ".claude/*", ".codex/*", "integration/*", "*.md", "shots/*"]
+
+[paths]
+# Build inputs and shared code.
+"Cargo.toml" = "all"
+"Cargo.lock" = "all"
+"flake.nix" = "all"
+"flake.lock" = "all"
+".cargo/" = "all"
+".envrc" = "all"
+".justfile" = "all"
+"nix/" = "all"
+"libs/" = "all"
+
+# Session-wide processes.
+"packages/wm/" = "all"
+"packages/greeter/" = "all"
+"packages/panel/" = "all"
+"packages/lock-screen/" = "all"
+"packages/notifications/" = "all"
+"packages/polkit-auth/" = "all"
+"packages/on-screen-display/" = "all"
+
+# Apps a case launches.
+"packages/file-manager/" = [
+    "files-*", "file-chooser", "portal", "lock", "panel-*", "dock-*", "polkit",
+    "screenshot-region", "terminal", "windows", "hdr-monitor", "hdr-switch", "profile-session",
+]
+"packages/image-viewer/" = ["files-*", "screenshot-region", "panel-*", "dock-*", "polkit"]
+"packages/launcher/" = ["launcher", "hdr-cursor", "panel-*", "dock-*"]
+"packages/screenshot/" = ["screenshot-region", "panel-*", "dock-*", "polkit", "files-*", "windows"]
+
+# Journey infrastructure outside the import graph.
+"scripts/journey/" = "all"
+"scripts/journey/journey-paths.toml" = []
+"scripts/fixtures/" = "all"
+"scripts/lib/" = "all"
+"scripts/dev/dev" = "all"
+"scripts/dev/sandbox" = "all"
+"scripts/dev/run" = "all"
+"scripts/dev/stilra-crash-report" = "all"
+"scripts/bench/share_real_portal.py" = ["portal", "webrtc-share", "file-chooser", "panel-*", "dock-peek"]
+"scripts/bench/share_real_consumer.c" = ["portal", "webrtc-share", "file-chooser", "panel-*", "dock-peek"]
+
+# Tooling that never runs inside a journey session.
+"scripts/dev/" = []
+"scripts/checks/" = []
+"scripts/hooks/" = []
+"scripts/bench/" = []
+"scripts/profile/" = []
+".gitignore" = []
+".ruff.toml" = []
+".clippy.toml" = []
