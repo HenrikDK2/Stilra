@@ -1396,6 +1396,7 @@ dependencies = [
  "wayland-server",
  "wm",
  "wm-core",
+ "wm-effects",
  "wm-input",
  "wm-output",
  "wm-profile-probe",
@@ -1429,6 +1430,16 @@ dependencies = [
  "stilra-sys-display",
  "stilra-test",
  "stilra-trace",
+]
+
+[[package]]
+name = "wm-effects"
+version = "0.1.0"
+dependencies = [
+ "stilra-scale",
+ "wayland-backend",
+ "wm-core",
+ "wm-output",
 ]
 
 [[package]]

@@ -21,8 +21,7 @@ use crate::{
 
 use wm_core::layout::Rect;
 
-/// Owners drawn lifted at once: the hovered window and those still fading out.
-pub(crate) const LIFT_MAX: u8 = 4;
+pub(crate) use wm_effects::LIFT_MAX;
 
 /// Opacity in percent of a window fully faded for a peek.
 const FADED: f32 = 8.0;

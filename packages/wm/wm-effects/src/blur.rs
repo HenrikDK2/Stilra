@@ -28,7 +28,7 @@ impl Grid {
     }
 
     /// Full-screen filtering uses a coarse grid at higher radii to bound work.
-    pub(crate) fn overview(amount: f32) -> Self {
+    pub fn overview(amount: f32) -> Self {
         let scale = 4;
         let cells = 8.0 * amount / scale as f32;
         let sigma = (cells * cells - 0.25).max(0.025).sqrt();

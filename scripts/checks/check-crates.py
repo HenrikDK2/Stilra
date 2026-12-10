@@ -42,7 +42,7 @@ COMPONENTS = {
 # crates of a lower tier in its component; unlisted crates of the component (the composition
 # root and tools) sit on top. Keeps extracted compositor crates from reaching back into `wm`.
 COMPONENT_TIERS = {
-    "wm": ["wm-core", "wm-output", "wm-profile-probe", "wm-input", "wm-xwayland"],
+    "wm": ["wm-core", "wm-output", "wm-effects", "wm-profile-probe", "wm-input", "wm-xwayland"],
 }
 
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason. They may break

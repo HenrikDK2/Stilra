@@ -1,49 +1,27 @@
-use super::{Scene, blur::Grid};
-use crate::{
-    render::{Damage, animated::Placement},
-    state::Surface,
-};
+use crate::blur::Grid;
 
-use wm_core::{config::Effects, layout::Rect};
+use wm_core::{config::Effects, damage::Damage, layout::Rect};
 
+/// What a surface contributes to the backdrops above it: its painted
+/// placement and the effect settings of what is drawn there. The root
+/// builds one per surface in paint order.
 #[derive(PartialEq, Eq, Clone, Copy)]
-struct Geometry {
-    id: u32,
-    tile: Rect,
-    buffer: Rect,
-    border: bool,
-    opaque: bool,
-    animation_opacity: u8,
-    effects: Effects,
+pub struct Geometry {
+    pub id: u32,
+    pub tile: Rect,
+    pub buffer: Rect,
+    pub border: bool,
+    pub opaque: bool,
+    pub animation_opacity: u8,
+    pub effects: Effects,
 }
 
-impl Geometry {
-    fn new(s: &Surface, mode: GeometryMode) -> Option<Self> {
-        // Vulkan samples animated placements. Software backdrop sampling uses
-        // layout geometry, even while the output paints animated windows.
-        let (tile, buffer, animation_opacity) = match (mode, s.visual) {
-            (GeometryMode::Animated, Some(visual)) => {
-                let placement = Placement::of(s)?;
-                (placement.tile, placement.image, visual.opacity)
-            }
-            _ => (s.rect?, s.buffer_rect(), 100),
-        };
-
-        Some(Self {
-            id: s.id,
-            tile,
-            buffer,
-            border: s.border,
-            opaque: s.force_opaque,
-            animation_opacity,
-            effects: s.effects,
-        })
-    }
-}
-
+/// Which placement a surface's [`Geometry`] samples.
 #[derive(Clone, Copy)]
-pub(crate) enum GeometryMode {
+pub enum GeometryMode {
+    /// Layout geometry.
     Layout,
+    /// Animated placements, as Vulkan paints them.
     Animated,
 }
 
@@ -54,16 +32,16 @@ pub struct History {
 }
 
 impl History {
+    /// Compares this frame's geometry (in paint order) with the last one and
+    /// damages what moved, plus the blur halo of every blurred surface above it.
     pub fn update(
         &mut self,
-        scene: Scene,
-        mode: GeometryMode,
+        geometry: impl Iterator<Item = Geometry>,
         dirty: &mut Damage,
         mut invalidate: impl FnMut(u32, Rect, &mut Damage),
     ) {
         self.next.clear();
-        self.next
-            .extend(scene.ordered().filter_map(|s| Geometry::new(s, mode)));
+        self.next.extend(geometry);
 
         if self.old == self.next {
             return;

@@ -58,10 +58,11 @@ impl Propagation {
             GeometryMode::Layout
         };
 
-        self.history
-            .update(scene, geometry, &mut state.dirty, |id, area, _| {
-                changes.push((id, area));
-            });
+        self.history.update(
+            scene.ordered().filter_map(|s| s.effect_geometry(geometry)),
+            &mut state.dirty,
+            |id, area, _| changes.push((id, area)),
+        );
 
         let mut next = 0;
 

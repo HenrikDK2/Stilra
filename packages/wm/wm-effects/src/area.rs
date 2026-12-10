@@ -1,9 +1,8 @@
 // Backdrop effects limited to a client-set region.
-use super::Region;
-use crate::scale::Scale;
-use crate::state::Surface;
-use wayland_server::backend::ObjectId;
+use crate::Region;
+use wayland_backend::server::ObjectId;
 use wm_core::layout::Rect;
+use wm_output::scale::Scale;
 
 /// Regions with more rectangles blur their bounding box: splitting them into
 /// non-overlapping pieces grows quadratically.
@@ -155,17 +154,14 @@ impl BackgroundBlur {
     pub fn set_limited(&mut self, limited: bool) {
         self.limited = limited;
     }
-}
 
-impl Surface {
-    /// Output-space rectangle around the blur region, clipped to the surface.
-    /// Blur samples clamp into it, so what lies beside the region never
-    /// changes what is blurred inside it.
-    pub fn blur_bounds(&self) -> Option<Rect> {
-        let origin = self.buffer_rect();
-        let bounds = self.blur.bounds;
+    /// Output-space rectangle around the blur region of a surface whose buffer
+    /// lies at `origin`, clipped to it. Blur samples clamp into it, so what
+    /// lies beside the region never changes what is blurred inside it.
+    pub fn bounds_at(&self, origin: Rect) -> Option<Rect> {
+        let bounds = self.bounds;
 
-        self.blur.limited.then(|| {
+        self.limited.then(|| {
             Rect::new(
                 origin.x.saturating_add(bounds.x),
                 origin.y.saturating_add(bounds.y),
@@ -176,15 +172,14 @@ impl Surface {
         })
     }
 
-    pub fn blur_limited(&self) -> bool {
-        self.blur.limited
+    pub fn limited(&self) -> bool {
+        self.limited
     }
 
-    /// Output-space parts of `area` behind which the backdrop is blurred.
-    pub fn blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
-        let origin = self.buffer_rect();
-        self.blur
-            .pieces()
+    /// Output-space parts of `area` behind which the backdrop is blurred, for
+    /// a surface whose buffer lies at `origin`.
+    pub fn pieces_at(&self, origin: Rect, area: Rect) -> impl Iterator<Item = Rect> + '_ {
+        self.pieces()
             .map(move |r| {
                 Rect::new(
                     origin.x.saturating_add(r.x),
@@ -198,7 +193,7 @@ impl Surface {
     }
 
     /// Whether one blurred piece supplies every pixel of `area`.
-    pub fn blur_covers(&self, area: Rect) -> bool {
-        !self.blur.limited || self.blur_pieces(area).any(|piece| piece == area)
+    pub fn covers_at(&self, origin: Rect, area: Rect) -> bool {
+        !self.limited || self.pieces_at(origin, area).any(|piece| piece == area)
     }
 }

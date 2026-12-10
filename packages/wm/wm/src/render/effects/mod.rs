@@ -1,16 +1,80 @@
-mod area;
-pub use area::{BackgroundBlur, REGION_RADIUS};
-mod geometry;
-pub(crate) use geometry::GeometryMode;
-pub use geometry::History;
-mod scene;
-pub use scene::Scene;
-mod region;
-pub use region::Region;
-mod blur;
-use crate::state::State;
-pub use blur::Grid;
-use wm_core::config::Effects;
+//! Effects data lives in `wm-effects`; this module re-exports it at the old
+//! paths and keeps the glue that reads `State` and `Surface`.
+use crate::{
+    render::animated::Placement,
+    state::{State, Surface},
+};
+
+use wm_core::{config::Effects, layout::Rect};
+pub use wm_effects::{
+    BackgroundBlur, Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region, Stacked,
+};
+
+/// The paint order of `State`'s surfaces.
+pub type Scene<'a> = wm_effects::Scene<'a, Surface>;
+
+impl Stacked for Surface {
+    #[inline]
+    fn stack(&self) -> i8 {
+        self.stack
+    }
+
+    #[inline]
+    fn stack_root(&self) -> Option<u32> {
+        self.stack_root
+    }
+
+    #[inline]
+    fn lift(&self) -> u8 {
+        self.lift
+    }
+}
+
+impl Surface {
+    /// Output-space rectangle around the blur region, clipped to the surface.
+    /// Blur samples clamp into it, so what lies beside the region never
+    /// changes what is blurred inside it.
+    pub fn blur_bounds(&self) -> Option<Rect> {
+        self.blur.bounds_at(self.buffer_rect())
+    }
+
+    pub fn blur_limited(&self) -> bool {
+        self.blur.limited()
+    }
+
+    /// Output-space parts of `area` behind which the backdrop is blurred.
+    pub fn blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
+        self.blur.pieces_at(self.buffer_rect(), area)
+    }
+
+    /// Whether one blurred piece supplies every pixel of `area`.
+    pub fn blur_covers(&self, area: Rect) -> bool {
+        self.blur.covers_at(self.buffer_rect(), area)
+    }
+
+    /// What this surface contributes to the backdrops above it.
+    pub fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry> {
+        // Vulkan samples animated placements. Software backdrop sampling uses
+        // layout geometry, even while the output paints animated windows.
+        let (tile, buffer, animation_opacity) = match (mode, self.visual) {
+            (GeometryMode::Animated, Some(visual)) => {
+                let placement = Placement::of(self)?;
+                (placement.tile, placement.image, visual.opacity)
+            }
+            _ => (self.rect?, self.buffer_rect(), 100),
+        };
+
+        Some(Geometry {
+            id: self.id,
+            tile,
+            buffer,
+            border: self.border,
+            opaque: self.force_opaque,
+            animation_opacity,
+            effects: self.effects,
+        })
+    }
+}
 
 impl State {
     pub fn resolve_effects(&mut self) {

@@ -31,6 +31,7 @@ packages/<component>/<crate>/
     wm-core/         lib `wm-core`: WM model, trace Event & sink, Damage, output pixel storage (no unsafe)
       src/focus/minimized.rs  hidden window placement & slot restoration
     wm-output/       lib `wm-output`: output list, scale, surface placement & resampling, scale apply
+    wm-effects/      lib `wm-effects`: blur grid, client blur regions, scene paint order, backdrop damage history
     wm-input/        lib `wm-input`: seat state, key routes & delivery, modifiers, layouts, touch, pointer space, cursor themes
     wm-profile-probe/  lib `wm-profile-probe`: profiler probe sink (motion, surface, app-id instants; no State)
     wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; `XwmHost` reaches the compositor

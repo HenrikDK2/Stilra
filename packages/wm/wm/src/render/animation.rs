@@ -12,7 +12,6 @@ mod path;
 mod peek;
 mod preview;
 mod workspace_swipe;
-pub(crate) use peek::LIFT_MAX;
 pub(crate) use preview::Zone;
 pub(crate) use workspace_swipe::PreviewEnd;
 
