@@ -160,6 +160,15 @@ impl Journey {
         }
     }
 
+    /// One round with the clock frozen: waits up to one frame of real time for a
+    /// wakeup, serves it, and returns whether there was one.
+    pub fn serve(&mut self) -> bool {
+        let busy = wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
+        self.fixture.advance(Duration::ZERO);
+
+        busy
+    }
+
     /// CPU ticks used by all running apps, to see whether any made progress.
     fn cpu_ticks(&self) -> u64 {
         self.apps.iter().map(App::cpu_ticks).sum()

@@ -130,8 +130,11 @@ fn mid_slide(
         return false;
     }
 
+    // Span centres, not left edges: offset in the slide direction for most of the
+    // eased slide, not only its first frames (apps read real time plus skips, so under
+    // load the first frames can pass between two samples).
     let sign = if rightward { 1 } else { -1 };
-    let found = |color| files_a::span(frame, viewer.mid, color).map(|(x, _)| x);
+    let found = |color| files_a::span(frame, viewer.mid, color).map(|(a, b)| (a + b) / 2);
     let incoming_x = found(incoming);
     let outgoing_x = found(outgoing);
 

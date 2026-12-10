@@ -90,7 +90,7 @@ fn scroll_burst() {
                 journey.input(Input::Wheel { notches: -1 });
 
                 for _ in 0..5 {
-                    files_a::tick(journey, app);
+                    let _ = files_a::tick(journey, app);
                 }
             }
 

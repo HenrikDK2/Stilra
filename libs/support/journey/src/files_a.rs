@@ -272,9 +272,20 @@ pub fn png([r, g, b]: [u8; 3]) -> Vec<u8> {
     crate::files_b::solid_png(u32::from_be_bytes([0, r, g, b]))
 }
 
-/// One vsync, then waits (clock frozen) until the app acknowledges it with a frame
-/// or an idle trace line; the clock never advances ahead of a starved app.
-pub fn tick(journey: &mut Journey, app: usize) {
+/// Frozen-clock rounds without a wakeup or app CPU time after which an app that did
+/// not acknowledge a vsync counts as idle (it had nothing to draw).
+const IDLE_ROUNDS: u32 = 3;
+
+/// Unacknowledged vsyncs in a row after which `until_motion` gives up: the app went
+/// idle without reaching the state.
+const IDLE_TICKS: u32 = 30;
+
+/// One vsync, then serves with the clock frozen until the app acknowledges it (a frame
+/// or idle trace line), or stays quiet without one (nothing to draw). A wait on a
+/// starved app (busy or using CPU) is never cut short. Returns whether it answered.
+/// Apps read real time plus skips, so real time spent here moves their motion too:
+/// return as soon as the answer is in.
+pub fn tick(journey: &mut Journey, app: usize) -> bool {
     let acks = |j: &mut Journey| {
         j.app(app)
             .log()
@@ -285,16 +296,33 @@ pub fn tick(journey: &mut Journey, app: usize) {
 
     let before = acks(journey);
     journey.frames(1);
-    journey.until_still(300, |j| acks(j) > before);
+    let mut cpu = journey.app(app).cpu_ticks();
+    let mut quiet = 0;
+
+    while acks(journey) == before {
+        if quiet >= IDLE_ROUNDS {
+            return false;
+        }
+
+        let busy = journey.serve();
+        let used = journey.app(app).cpu_ticks();
+        quiet = if busy || used != cpu { 0 } else { quiet + 1 };
+        cpu = used;
+    }
+
+    true
 }
 
 /// Like `until_frame`, one vsync at a time with the app answering each (for motion).
+/// Bounded by vsyncs, never by real time.
 pub fn until_motion(
     journey: &mut Journey,
     app: usize,
     what: &str,
     mut ready: impl FnMut(&Frame) -> bool,
 ) -> Frame {
+    let mut idle = 0;
+
     for _ in 0..600 {
         let frame = journey.frame();
 
@@ -302,7 +330,12 @@ pub fn until_motion(
             return frame;
         }
 
-        tick(journey, app);
+        idle = if tick(journey, app) { 0 } else { idle + 1 };
+
+        if idle >= IDLE_TICKS {
+            journey.shot("timeout");
+            panic!("waiting for {what}: the app went idle ({IDLE_TICKS} vsyncs unanswered)");
+        }
     }
 
     journey.shot("timeout");
