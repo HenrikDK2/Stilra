@@ -1,7 +1,6 @@
 //! gnome-keyring as a client of the Stilra system prompter (Python `keyring_prompt.py`): the
 //! test begins prompting, performs a password prompt and reads the prompter's `PromptReady`
-//! answers. The gcr `sx-aes-1` exchange text is the caller's: it needs RustCrypto crates that
-//! only `stilra-polkit` may depend on, so the keyring-prompt case keeps its Python `Exchange`.
+//! answers. The gcr `sx-aes-1` exchange text comes from [`crate::exchange::Exchange`].
 
 use crate::bus::Peer;
 use crate::value::{path, properties, string, text};
