@@ -5,7 +5,7 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek, SeekFrom};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -299,7 +299,10 @@ impl Control {
             unreachable!("filtered above")
         };
         let mut pixels = Vec::new();
-        File::from(fd).read_to_end(&mut pixels)?;
+        // The memfd shares the compositor's file offset, left at the end after its write.
+        let mut file = File::from(fd);
+        file.seek(SeekFrom::Start(0))?;
+        file.read_to_end(&mut pixels)?;
 
         Ok(Frame {
             width,

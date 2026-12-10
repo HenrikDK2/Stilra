@@ -31,6 +31,10 @@ pub struct Case {
 }
 
 pub const CASES: &[Case] = &[Case {
+    name: "reload",
+    risk: "a config change (override replace, managed symlink swap) is not applied live",
+    run: reload,
+}, Case {
     name: "logs",
     risk: "a handler Files opened loses its stderr once Files exits (log fd tied to the opener)",
     run: logs,
@@ -238,6 +242,113 @@ fn logs(host: &Host, index: usize) -> io::Result<()> {
             }
 
             Ok(())
+        },
+    )
+}
+
+pub const KEY_SUPER: u32 = 125;
+pub const KEY_SPACE: u32 = 57;
+pub const KEY_ALT: u32 = 56;
+pub const KEY_F4: u32 = 62;
+
+/// RGB at (120, 120) of the last composited frame (bare wallpaper, as the Python case samples); `None` before the first frame.
+pub fn pixel(control: &mut Control) -> io::Result<Option<[u8; 3]>> {
+    let frame = control.frame()?;
+    let at = 120 * frame.stride as usize + 120 * 4;
+
+    // XRGB8888, little endian: B, G, R, X.
+    Ok(frame.pixels.get(at..at + 4).map(|b| [b[2], b[1], b[0]]))
+}
+
+/// Wait until the desktop at (120, 120) is `rgb`. The compositor has no colour event: re-read the
+/// composited frame on a 10 ms tick, `STEP` at most.
+pub fn until_color(control: &mut Control, what: &str, rgb: [u8; 3]) -> io::Result<()> {
+    let deadline = Instant::now() + STEP;
+
+    loop {
+        let seen = pixel(control)?;
+
+        if seen == Some(rgb) {
+            return Ok(());
+        }
+
+        if Instant::now() > deadline {
+            return Err(io::Error::other(format!(
+                "{what}: desktop stayed {seen:?}, expected {rgb:?}"
+            )));
+        }
+
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn wallpaper(color: &str) -> String {
+    format!(
+        "wallpaper {{\n path = {HOME}/blue.ppm\n mode = fill\n color = {color}\n}}\n\
+         launcher = files\n"
+    )
+}
+
+fn has_window(control: &mut Control, app_id: &str, present: bool) -> io::Result<()> {
+    control
+        .wait_windows(STEP, |windows| {
+            windows.iter().any(|window| window.app_id == app_id) == present
+        })
+        .map(|_| ())
+}
+
+/// reload: the config watch applies atomic replacement of a writable override and a swap of the
+/// managed generation symlink; `config.managed` beats an old generated `config` (managed
+/// launcher, managed wallpaper) and the override keeps its key across a new generation.
+fn reload(host: &Host, index: usize) -> io::Result<()> {
+    let options = Options {
+        name: format!("reload-{index}"),
+        config: String::new(),
+        desktop_entries: Vec::new(),
+        env: Vec::new(),
+    };
+
+    with_desktop(
+        host,
+        &options,
+        |desktop| {
+            let home = &desktop.dir.home;
+            let mut ppm = b"P6\n2 1\n255\n".to_vec();
+            ppm.extend([34, 96, 142, 34, 96, 142]);
+            fs::write(home.join("blue.ppm"), ppm)?;
+            let baseline = Command::new(host.binaries.join("wm"))
+                .arg("--default-config")
+                .output()?;
+            let mut baseline = String::from_utf8_lossy(&baseline.stdout).into_owned();
+            baseline +=
+                &fs::read_to_string(host.repo.join("packages/wm/wm-wallpaper/src/default.conf"))?;
+            let config = home.join("config/stilra");
+            let managed = home.join("managed-generation");
+            fs::write(&managed, wallpaper("#be3024"))?;
+            fs::set_permissions(&managed, fs::Permissions::from_mode(0o444))?;
+            std::os::unix::fs::symlink(format!("{HOME}/managed-generation"), config.join("config.managed"))?;
+            fs::write(config.join("config.embedded"), &baseline)?;
+            fs::write(config.join("config"), baseline + "\nlauncher = lookapp\n")
+        },
+        |desktop, ()| {
+            let home = desktop.dir.home.clone();
+            let config = home.join("config/stilra");
+            let control = desktop.control();
+            until_color(control, "managed wallpaper", [34, 96, 142])?;
+            chord(control, &[KEY_SUPER, KEY_SPACE])?;
+            has_window(control, "files", true)?;
+            chord(control, &[KEY_ALT, KEY_F4])?;
+            has_window(control, "files", false)?;
+            fs::write(config.join("override.tmp"), "wallpaper {\n mode = solid\n}\n")?;
+            fs::rename(config.join("override.tmp"), config.join("config.local"))?;
+            until_color(control, "writable override", [190, 48, 36])?;
+            let next = home.join("managed-generation-next");
+            fs::write(&next, wallpaper("#246c36"))?;
+            fs::set_permissions(&next, fs::Permissions::from_mode(0o444))?;
+            std::os::unix::fs::symlink(format!("{HOME}/managed-generation-next"), config.join("managed.tmp"))?;
+            fs::rename(config.join("managed.tmp"), config.join("config.managed"))?;
+
+            until_color(control, "new managed generation under the override", [36, 108, 54])
         },
     )
 }
