@@ -252,13 +252,13 @@ outline *files:
 last-report file *args:
     @scripts/dev/last-report "$@"
 
-# Run the Bash PreToolUse hooks against allowed and refused commands.
+# Run the hook tests (guards, launcher, digest) in the dev tool.
 test-hooks:
-    @python3 scripts/hooks/test-hooks.py
+    @cargo test -q -p stilra-dev --test hooks_bash --test hooks_state --test hooks_worker_stop --test hooks_digest --test hooks_launcher
 
 # Test the result-digest hook fixtures (the dev tools: cargo test -p stilra-dev).
 test-lead-tools:
-    @python3 scripts/hooks/test-result-digest.py
+    @cargo test -q -p stilra-dev --test hooks_digest
 
 # Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
