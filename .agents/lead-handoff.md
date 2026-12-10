@@ -47,6 +47,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 
 ## Workers
 - PI running worker/pi-port-integrate f74c9241 owner=session_018eWcZAjsavJQSontj3WQrs
+- main lint green again at ruff-format commit (a8f9c6c1 was pushed with a format failure)
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
