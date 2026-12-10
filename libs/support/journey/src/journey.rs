@@ -73,7 +73,12 @@ impl Journey {
 
     /// Starts app binary `exe` (use `env!("CARGO_BIN_EXE_<name>")`) as a client.
     pub fn launch(&mut self, exe: &str, args: &[&str]) -> usize {
-        let app = App::spawn(&mut self.fixture, &self.root, exe, args);
+        self.launch_env(exe, args, &[])
+    }
+
+    /// [`launch`](Self::launch) with extra environment variables for the app.
+    pub fn launch_env(&mut self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> usize {
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env);
         self.apps.push(app);
 
         self.apps.len() - 1
