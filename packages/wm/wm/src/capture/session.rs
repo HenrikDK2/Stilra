@@ -191,7 +191,7 @@ impl Session {
 
         let slot = Slot {
             buffer: buffer.clone(),
-            target: Arc::new(Target::new(
+            target: Arc::new(super::target::target(
                 buffer,
                 crop,
                 self.content.fourcc(),
@@ -228,7 +228,7 @@ impl Session {
     /// Validate `buffer` against `crop` without touching the slots, for a request that
     /// arrives while a worker copy holds slot indices.
     pub(crate) fn check(&self, buffer: &WlBuffer, crop: Rect) -> Result<(), Refused> {
-        Target::new(
+        super::target::target(
             buffer,
             crop,
             self.content.fourcc(),

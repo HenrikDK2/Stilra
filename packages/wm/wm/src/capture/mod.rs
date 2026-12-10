@@ -3,12 +3,9 @@
 //! Behavior: `docs/behavior/behavior-capture.md` `# Screen sharing`. Protocol entry points live in
 //! `handlers/capture/image_capture_source.rs` and `handlers/capture/image_copy_capture.rs`.
 
-mod copy;
 mod cursor;
-mod damage;
 mod exclude;
 mod flush;
-mod frame;
 mod handoff;
 mod hdr;
 pub(crate) mod hdr_stream;
@@ -16,11 +13,8 @@ pub(crate) mod indicator;
 pub(crate) mod jobs;
 mod lifecycle;
 mod main_copy;
-mod overlay;
 mod pace;
 pub(crate) mod policy;
-pub(crate) mod ring;
-mod scale;
 mod session;
 mod slot_write;
 pub(crate) mod source;
@@ -30,6 +24,9 @@ mod target;
 mod trace;
 mod underlay;
 mod window;
+
+pub(crate) use wm_capture::ring;
+use wm_capture::{copy, damage, frame, overlay, scale};
 
 pub(crate) use cursor::CursorSession;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};

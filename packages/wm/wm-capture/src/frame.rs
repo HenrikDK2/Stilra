@@ -1,4 +1,4 @@
-use super::damage::FrameDamage;
+use crate::damage::FrameDamage;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use wayland_protocols::ext::image_copy_capture::v1::server::ext_image_copy_capture_frame_v1::{
@@ -20,29 +20,29 @@ const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 /// The protocol object a frame is delivered through.
 #[derive(Clone)]
-pub(crate) enum FrameObject {
+pub enum FrameObject {
     Ext(ExtImageCopyCaptureFrameV1),
     Wlr(ZwlrScreencopyFrameV1),
 }
 
 impl FrameObject {
-    pub(crate) fn is_alive(&self) -> bool {
+    pub fn is_alive(&self) -> bool {
         match self {
             Self::Ext(object) => object.is_alive(),
             Self::Wlr(object) => object.is_alive(),
         }
     }
 
-    pub(crate) fn is_ext(&self, object: &ExtImageCopyCaptureFrameV1) -> bool {
+    pub fn is_ext(&self, object: &ExtImageCopyCaptureFrameV1) -> bool {
         matches!(self, Self::Ext(held) if held == object)
     }
 
-    pub(crate) fn is_wlr(&self, object: &ZwlrScreencopyFrameV1) -> bool {
+    pub fn is_wlr(&self, object: &ZwlrScreencopyFrameV1) -> bool {
         matches!(self, Self::Wlr(held) if held == object)
     }
 
     /// Send `failed` once; a frame gets exactly one `ready` or `failed`.
-    pub(crate) fn fail(&self, reason: FailureReason) {
+    pub fn fail(&self, reason: FailureReason) {
         match self {
             Self::Ext(object) => fail_frame(object, reason),
             Self::Wlr(object) => {
@@ -58,13 +58,7 @@ impl FrameObject {
     ///
     /// A wlr frame gets damage only when `report_damage` is set, as for
     /// `copy_with_damage`.
-    pub(crate) fn ready(
-        &self,
-        damage: &FrameDamage,
-        origin: Rect,
-        report_damage: bool,
-        composed_ns: u64,
-    ) {
+    pub fn ready(&self, damage: &FrameDamage, origin: Rect, report_damage: bool, composed_ns: u64) {
         let seconds = composed_ns / NANOS_PER_SECOND;
         let (high, low) = ((seconds >> 32) as u32, seconds as u32);
         let nanos = (composed_ns % NANOS_PER_SECOND) as u32;
@@ -109,22 +103,22 @@ impl FrameObject {
 }
 
 /// A session's single live frame.
-pub(crate) struct Frame {
-    pub(crate) object: FrameObject,
-    pub(crate) buffer: Option<WlBuffer>,
+pub struct Frame {
+    pub object: FrameObject,
+    pub buffer: Option<WlBuffer>,
     /// Client `damage_buffer` regions, copied in addition to compositor damage.
-    pub(crate) damage: FrameDamage,
+    pub damage: FrameDamage,
     /// Part of the output the frame shows, in output pixels.
-    pub(crate) crop: Rect,
+    pub crop: Rect,
     /// Deliver only once the buffer has damage; otherwise the whole crop at once.
-    pub(crate) wait_for_damage: bool,
-    pub(crate) captured: bool,
+    pub wait_for_damage: bool,
+    pub captured: bool,
     /// `capture-idle` already traced for this frame.
-    pub(crate) idle_traced: bool,
+    pub idle_traced: bool,
 }
 
 impl Frame {
-    pub(crate) fn new(object: FrameObject, crop: Rect) -> Self {
+    pub fn new(object: FrameObject, crop: Rect) -> Self {
         Self {
             object,
             buffer: None,
@@ -138,14 +132,14 @@ impl Frame {
 }
 
 /// User data of a frame object: its session and whether `ready` or `failed` was sent.
-pub(crate) struct FrameData {
-    pub(crate) session: u32,
+pub struct FrameData {
+    pub session: u32,
     finished: AtomicBool,
     captured: AtomicBool,
 }
 
 impl FrameData {
-    pub(crate) fn new(session: u32) -> Self {
+    pub fn new(session: u32) -> Self {
         Self {
             session,
             finished: AtomicBool::new(false),
@@ -154,7 +148,7 @@ impl FrameData {
     }
 
     /// Record a `capture` request; `true` if one was already sent.
-    pub(crate) fn mark_captured(&self) -> bool {
+    pub fn mark_captured(&self) -> bool {
         self.captured.swap(true, Ordering::Relaxed)
     }
 }
@@ -167,7 +161,7 @@ fn mark_finished(frame: &impl Resource) -> bool {
 }
 
 /// Send `failed` once; a frame gets exactly one `ready` or `failed`.
-pub(crate) fn fail_frame(frame: &ExtImageCopyCaptureFrameV1, reason: FailureReason) {
+pub fn fail_frame(frame: &ExtImageCopyCaptureFrameV1, reason: FailureReason) {
     if mark_finished(frame) {
         frame.failed(reason);
     }

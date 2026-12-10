@@ -54,7 +54,8 @@ pub(crate) fn overlay<'a>(
     }
 
     Some(Overlay {
-        layout: &exclude.layout,
+        restored: &exclude.layout.restored,
+        covered: &exclude.layout.covered,
         mask,
         underlay: if gpu { frame } else { &underlay.pixels },
         frame,

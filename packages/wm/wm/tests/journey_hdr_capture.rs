@@ -15,6 +15,7 @@ const HDR_CAPTURE: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/capture",
+        "packages/wm/wm-capture/src",
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],

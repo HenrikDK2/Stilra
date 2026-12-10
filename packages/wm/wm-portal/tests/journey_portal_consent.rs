@@ -19,6 +19,7 @@ const CONSENT: Meta = Meta {
         "packages/wm/wm-portal/src/compositor",
         "packages/wm/wm/src/handlers/capture",
         "packages/wm/wm/src/capture",
+        "packages/wm/wm-capture/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

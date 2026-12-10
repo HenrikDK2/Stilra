@@ -34,6 +34,7 @@ packages/<component>/<crate>/
     wm-effects/      lib `wm-effects`: blur grid, client blur regions, scene paint order, backdrop damage history
     wm-gpu/          lib `wm-gpu`: Vulkan renderer core (canvas, upload damage, capture readback, staging, shm import, device-lost recovery, GPU profiling, dumb-buffer mirror)
     wm-kms/          lib `wm-kms`: KMS plan & options, plane planner, scanout requests/retry/caps, flip timing, color persistence
+    wm-capture/      lib `wm-capture`: capture targets (client-buffer views), damage, copies, downscale, exclusion overlays, share rings, frame objects, trace rows
     wm-input/        lib `wm-input`: seat state, key routes & delivery, modifiers, layouts, touch, pointer space, cursor themes
     wm-profile-probe/  lib `wm-profile-probe`: profiler probe sink (motion, surface, app-id instants; no State)
     wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; `XwmHost` reaches the compositor

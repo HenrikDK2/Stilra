@@ -1,39 +1,42 @@
 use wm_core::layout::Rect;
 
 /// Most damage rectangles reported per frame; more collapse into one bounding box.
-pub(crate) const MAX_RECTS: usize = 16;
+pub const MAX_RECTS: usize = 16;
 
 /// Damage accumulated for one capture buffer since its last write.
 ///
 /// Fixed capacity, so accumulating never allocates. Overflow collapses every
 /// rectangle into their bounding box.
 #[derive(Clone, Copy, Default)]
-pub(crate) struct FrameDamage {
+pub struct FrameDamage {
     rects: [Rect; MAX_RECTS],
     len: usize,
 }
 
 impl FrameDamage {
-    pub(crate) fn full(bounds: Rect) -> Self {
+    pub fn full(bounds: Rect) -> Self {
         let mut damage = Self::default();
         damage.add(bounds);
 
         damage
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
+    #[inline]
+    pub fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    pub(crate) fn clear(&mut self) {
+    #[inline]
+    pub fn clear(&mut self) {
         self.len = 0;
     }
 
-    pub(crate) fn rects(&self) -> &[Rect] {
+    #[inline]
+    pub fn rects(&self) -> &[Rect] {
         &self.rects[..self.len]
     }
 
-    pub(crate) fn add(&mut self, rect: Rect) {
+    pub fn add(&mut self, rect: Rect) {
         if rect.w <= 0 || rect.h <= 0 {
             return;
         }
@@ -68,7 +71,7 @@ impl FrameDamage {
     }
 
     /// The part of this damage inside `area`.
-    pub(crate) fn within(&self, area: Rect) -> Self {
+    pub fn within(&self, area: Rect) -> Self {
         let mut inside = Self::default();
 
         for rect in self.rects() {
@@ -79,7 +82,7 @@ impl FrameDamage {
     }
 
     /// Add `other`'s rectangles, clipped to `bounds`.
-    pub(crate) fn merge(&mut self, other: &Self, bounds: Rect) {
+    pub fn merge(&mut self, other: &Self, bounds: Rect) {
         for rect in other.rects() {
             self.add(rect.clip(bounds));
         }

@@ -16,22 +16,10 @@ use wm_core::{
 /// Id of the wm overlay banner (config errors, notices) among hidden content.
 pub(crate) const BANNER: u32 = u32::MAX;
 
+pub(crate) use wm_capture::overlay::{Covered, Piece};
+
 /// Surfaces walked up from a subsurface or popup to its toplevel or layer surface.
 const MAX_PARENT_DEPTH: usize = 16;
-
-/// A rectangle owned by one piece of hidden content.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) struct Piece {
-    pub(crate) id: u32,
-    pub(crate) rect: Rect,
-}
-
-/// A visible piece of covered excluded content.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) struct Covered {
-    pub(crate) rect: Rect,
-    pub(crate) mode: ExcludeMode,
-}
 
 /// Where excluded content is on the output, bottom to top.
 #[derive(Default, PartialEq)]

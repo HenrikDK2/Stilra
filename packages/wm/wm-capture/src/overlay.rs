@@ -1,8 +1,8 @@
 //! What a capture copy draws over the composed pixels for excluded content:
 //! the underlay restored under hidden content, then masks and frost over
-//! covered pieces (`exclude.rs` builds the layout).
+//! covered pieces (the compositor builds the layout).
 
-use super::{damage::FrameDamage, exclude::Layout, target::Target};
+use crate::{damage::FrameDamage, target::Target};
 
 use std::io;
 use wm_core::{config::ExcludeMode, layout::Rect};
@@ -11,7 +11,7 @@ use wm_core::{config::ExcludeMode, layout::Rect};
 const MASK_RUN: usize = 256;
 
 /// Side of the square blocks frost averages, on a grid fixed to the output.
-pub(super) const FROST_BLOCK: i32 = 16;
+pub const FROST_BLOCK: i32 = 16;
 
 fn mask_row(color: [u8; 4]) -> [u8; MASK_RUN * 4] {
     let mut row = [0; MASK_RUN * 4];
@@ -25,23 +25,39 @@ fn mask_row(color: [u8; 4]) -> [u8; MASK_RUN * 4] {
     row
 }
 
+/// A rectangle owned by one piece of hidden content.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Piece {
+    pub id: u32,
+    pub rect: Rect,
+}
+
+/// A visible piece of covered excluded content.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Covered {
+    pub rect: Rect,
+    pub mode: ExcludeMode,
+}
+
 /// What one capture copy draws over the composed pixels.
-pub(crate) struct Overlay<'a> {
-    pub(crate) mask: [u8; 4],
-    pub(crate) layout: &'a Layout,
+pub struct Overlay<'a> {
+    pub mask: [u8; 4],
+    /// Rectangles restored from the underlay, bottom to top.
+    pub restored: &'a [Piece],
+    /// Visible pieces of covered excluded content, bottom to top.
+    pub covered: &'a [Covered],
     /// Saved pixels under hidden content, laid out like `frame`.
-    pub(crate) underlay: &'a [u8],
-    pub(crate) frame: &'a [u8],
-    pub(crate) stride: usize,
+    pub underlay: &'a [u8],
+    pub frame: &'a [u8],
+    pub stride: usize,
 }
 
 impl Overlay<'_> {
     /// Damage whole frosted pieces the damage touches, so frost redoes their blocks.
     ///
     /// Masks are a fill, the same pixels under any damage split.
-    pub(crate) fn expand(&self, damage: &mut FrameDamage) {
+    pub fn expand(&self, damage: &mut FrameDamage) {
         let frosted = self
-            .layout
             .covered
             .iter()
             .filter(|covered| covered.mode == ExcludeMode::Blur);
@@ -59,8 +75,8 @@ impl Overlay<'_> {
     }
 
     /// Restore hidden content's underlay, then mask or frost covered pieces, within `damage`.
-    pub(crate) fn apply(&self, target: &Target, damage: &[Rect]) -> io::Result<()> {
-        for piece in &self.layout.restored {
+    pub fn apply(&self, target: &Target, damage: &[Rect]) -> io::Result<()> {
+        for piece in self.restored {
             for rect in damage {
                 let part = piece.rect.clip(*rect);
 
@@ -72,7 +88,7 @@ impl Overlay<'_> {
 
         let mut mask = None;
 
-        for covered in &self.layout.covered {
+        for covered in self.covered {
             for rect in damage {
                 let part = covered.rect.clip(*rect);
 
@@ -123,7 +139,7 @@ impl Overlay<'_> {
     }
 }
 
-pub(super) fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
+pub fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
     let mut sums = [0_u32; 3];
 
     for y in block.y..block.y + block.h {
@@ -147,7 +163,7 @@ pub(super) fn mean(frame: &[u8], stride: usize, block: Rect) -> [u8; 4] {
     ]
 }
 
-pub(super) fn black(target: &Target, damage: &[Rect]) -> io::Result<()> {
+pub fn black(target: &Target, damage: &[Rect]) -> io::Result<()> {
     static BLACK_ROW: [u8; MASK_RUN * 4] = [0; MASK_RUN * 4];
 
     damage

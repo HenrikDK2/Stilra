@@ -5,7 +5,7 @@
 //! source; excluded-content copies still run here on the main thread, in row
 //! bands on the pixel pool.
 
-use super::target::Target;
+use crate::target::Target;
 use std::{
     io,
     sync::atomic::{AtomicBool, Ordering},
@@ -19,17 +19,17 @@ use wm_core::layout::Rect;
 const MIN_PIXELS_PER_JOB: usize = 16384;
 
 /// The composed output image the copy reads.
-pub(crate) struct Source<'a> {
-    pub(crate) frame: &'a [u8],
-    pub(crate) stride: usize,
-    pub(crate) pool: Option<&'a Pool>,
+pub struct Source<'a> {
+    pub frame: &'a [u8],
+    pub stride: usize,
+    pub pool: Option<&'a Pool>,
     /// The frame lease of a worker copy: the copy stops between bands once
     /// the main thread wants the frame back.
-    pub(crate) lease: Option<&'a PixelLease>,
+    pub lease: Option<&'a PixelLease>,
 }
 
 /// The copy stopped because the main thread reclaimed the frame.
-pub(crate) fn revoked() -> io::Error {
+pub fn revoked() -> io::Error {
     io::Error::from(io::ErrorKind::Interrupted)
 }
 
@@ -37,12 +37,7 @@ pub(crate) fn revoked() -> io::Error {
 ///
 /// `shift` bytes are added to every target offset; it places the copy inside
 /// the buffer (a stream's content origin).
-pub(crate) fn run(
-    source: &Source<'_>,
-    damage: &[Rect],
-    target: &Target,
-    shift: usize,
-) -> io::Result<()> {
+pub fn run(source: &Source<'_>, damage: &[Rect], target: &Target, shift: usize) -> io::Result<()> {
     damage
         .iter()
         .try_for_each(|rect| copy_rect(source, *rect, target, shift))
@@ -50,7 +45,7 @@ pub(crate) fn run(
 
 /// [`run`] with CPU access open, then let `finish` draw over the copy
 /// (exclusions, cursor). A shrinkable shm target is written under a fault guard.
-pub(crate) fn run_then(
+pub fn run_then(
     source: &Source<'_>,
     damage: &[Rect],
     target: &Target,

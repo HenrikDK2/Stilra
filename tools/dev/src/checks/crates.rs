@@ -52,6 +52,7 @@ const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
         "wm-effects",
         "wm-gpu",
         "wm-kms",
+        "wm-capture",
         "wm-profile-probe",
         "wm-input",
         "wm-xwayland",

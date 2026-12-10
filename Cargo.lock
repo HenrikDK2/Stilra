@@ -1428,6 +1428,7 @@ dependencies = [
  "wayland-scanner",
  "wayland-server",
  "wm",
+ "wm-capture",
  "wm-core",
  "wm-effects",
  "wm-gpu",
@@ -1452,6 +1453,17 @@ dependencies = [
  "wayland-protocols",
  "wayland-protocols-misc",
  "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "wm-capture"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "wayland-server",
+ "wm-core",
 ]
 
 [[package]]

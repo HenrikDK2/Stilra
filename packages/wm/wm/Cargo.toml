@@ -10,7 +10,7 @@ workspace = true
 [features]
 # In-process compositor fixture for tests (`src/testing`) and the tier-2 control global
 # (`src/handlers/test_control.rs`); never in product builds.
-testing = ["stilra-sys/virtual-time-control", "wm-gpu/testing", "wm-kms/testing"]
+testing = ["stilra-sys/virtual-time-control", "wm-gpu/testing", "wm-kms/testing", "wm-capture/testing"]
 input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
 
 [dependencies]
@@ -35,6 +35,7 @@ wm-output = { workspace = true }
 wm-effects = { workspace = true }
 wm-gpu = { workspace = true }
 wm-kms = { workspace = true }
+wm-capture = { workspace = true }
 wm-input = { workspace = true }
 wm-xwayland = { workspace = true }
 stilra-display = { workspace = true }

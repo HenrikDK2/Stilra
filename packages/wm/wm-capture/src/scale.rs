@@ -5,7 +5,7 @@
 //! pixels its footprint covers. Spans are precomputed per size pair, so frames
 //! only sum and write; rows run in bands on the pixel pool like `copy.rs`.
 
-use super::target::Target;
+use crate::target::Target;
 use std::{
     io,
     ops::Range,
@@ -28,7 +28,7 @@ const RECIPROCAL_SHIFT: u32 = 16;
 
 /// Source footprint of each destination column and row for one size pair.
 #[derive(Clone, Default)]
-pub(crate) struct Scaler {
+pub struct Scaler {
     source: (i32, i32),
     destination: (i32, i32),
     columns: Vec<Range<u32>>,
@@ -37,7 +37,7 @@ pub(crate) struct Scaler {
 
 impl Scaler {
     /// Rebuild the spans when either size changed; unchanged sizes cost one compare.
-    pub(crate) fn prepare(&mut self, source: (i32, i32), destination: (i32, i32)) {
+    pub fn prepare(&mut self, source: (i32, i32), destination: (i32, i32)) {
         if self.source == source && self.destination == destination {
             return;
         }
@@ -82,14 +82,14 @@ fn fill_spans(spans: &mut Vec<Range<u32>>, source: i32, destination: i32) {
 }
 
 /// The composed image a scaled copy reads, already offset to the source origin.
-pub(crate) struct Source<'a> {
-    pub(crate) frame: &'a [u8],
-    pub(crate) stride: usize,
-    pub(crate) pool: Option<&'a Pool>,
+pub struct Source<'a> {
+    pub frame: &'a [u8],
+    pub stride: usize,
+    pub pool: Option<&'a Pool>,
 }
 
 /// Fill `rect` of the content (relative to the target offset) with box-filtered source pixels.
-pub(crate) fn run(
+pub fn run(
     source: &Source<'_>,
     scaler: &Scaler,
     rect: Rect,
@@ -201,7 +201,7 @@ fn average(frame: &[u8], stride: usize, columns: Range<u32>, rows: Range<u32>) -
 }
 
 /// Fill `rect` (absolute slot pixels) with one opaque BGRx `color`.
-pub(crate) fn fill(target: &Target, stride: usize, rect: Rect, color: [u8; 4]) -> io::Result<()> {
+pub fn fill(target: &Target, stride: usize, rect: Rect, color: [u8; 4]) -> io::Result<()> {
     let mut chunk = [0u8; CHUNK_PIXELS * BYTES_PER_PIXEL];
 
     for pixel in chunk.as_chunks_mut::<BYTES_PER_PIXEL>().0 {

@@ -212,7 +212,8 @@ impl State {
 
         let overlay = Overlay {
             mask,
-            layout: &exclusion,
+            restored: &exclusion.restored,
+            covered: &exclusion.covered,
             underlay: &[],
             frame,
             stride,

@@ -12,6 +12,7 @@ const CAPTURE_EXCLUDE: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/capture",
+        "packages/wm/wm-capture/src",
         "libs/platform/sys-vulkan/src/vk",
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
