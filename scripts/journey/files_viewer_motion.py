@@ -2,6 +2,7 @@
 
 from files_drag_trash import click, open_path
 from files_fixture import VIEWER_COLORS, fixture_png
+from captures import capture
 from visuals import deadline
 
 ABSENT = (1, 2, 3)
@@ -199,5 +200,27 @@ def verify_image_viewer_wrap(desktop, listed, trace, reconfigure=None):
     verify_slide(
         desktop, colors, (left, right), (next_image, previous_image), show, trace, reconfigure
     )
+    desktop.key("Escape")
+    trace(b"files-viewer-closed")
+
+
+def verify_broken_image(desktop, listed, trace):
+    """Open an undecodable image and wait for the viewer's error pill on the stage."""
+    folder = desktop.home / ".viewer-broken"
+    folder.mkdir()
+    (folder / "broken.png").write_bytes(b"not a png")
+    desktop.step("open an undecodable image and see the viewer's error pill")
+    open_path(desktop, folder, listed)
+
+    def pill(frame):
+        row = frame.row(frame.height // 2)
+        center = frame.pixel(frame.width // 2, frame.height // 2)
+
+        return row.find(bytes(STAGE) * 60) >= 0 and center != STAGE
+
+    with deadline("Files viewer did not show the error pill for an undecodable image"):
+        frame = desktop.until_frame(pill, trigger=lambda: desktop.key("Home", "Return"))
+
+    capture(frame, "viewer-error-pill")
     desktop.key("Escape")
     trace(b"files-viewer-closed")
