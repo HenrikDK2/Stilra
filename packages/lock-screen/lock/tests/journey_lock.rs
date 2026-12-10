@@ -1,10 +1,11 @@
 //! The lock screen against the in-process compositor: password and pointer handling,
 //! PAM account checks on the fingerprint path, and a crashed lock client failing closed.
 //!
-//! The lock is started directly (as `lock_policy.py` starts its takeover clients); the
-//! compositor-started paths (Super+L, idle lock) and device loss are the tier-2 case
-//! `lock_idle` in `libs/support/journey-boot`. A test client window stands for the
-//! private desktop the lock must hide.
+//! The lock is started directly (as `lock_policy.py` starts its takeover clients): the
+//! fixture has no listening socket, so a client the compositor starts cannot connect.
+//! `lock_keybind` proves Super+L starts the configured program; the idle lock the
+//! compositor starts itself is the tier-2 case `lock_idle`. A test client window stands
+//! for the private desktop the lock must hide.
 
 use stilra_journey::{
     BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, frame, lockgreet,
@@ -52,6 +53,37 @@ const LOCK_TAKEOVER: Meta = Meta {
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/lock_policy.py helper_lifetime (case lock)",
+};
+
+const LOCK_DEVICE_LOSS: Meta = Meta {
+    name: "lock_device_loss",
+    risk: "After a Vulkan device loss the compositor stops presenting the lock screen's \
+           updates (no mask for a typed character) or cannot unlock",
+    doc: "docs/behavior/behavior-backends.md#renderer-selection-and-recovery",
+    paths: &[
+        "packages/wm/wm/src/render/gpu",
+        "packages/wm/wm/src/handlers/session/session_lock.rs",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "scripts/journey/shell_cases.py lock (step 'show a masked character after \
+               Vulkan device loss'; WM_TEST_DEVICE_LOST by the fixture's device-loss hook)",
+};
+
+const LOCK_KEYBIND: Meta = Meta {
+    name: "lock_keybind",
+    risk: "Super+L does not start the configured lock command, or starts it without the \
+           session's Wayland display",
+    doc: "docs/behavior/behavior-session.md#session-lock",
+    paths: &[
+        "packages/wm/wm/src/session/spawn.rs",
+        "packages/wm/wm/src/input",
+        "packages/wm/wm-core/src/config",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "scripts/journey/shell_cases.py lock (step 'lock with Super+L', spawn part; \
+               the started lock's own connection needs a listening socket: tier 2)",
 };
 
 const LOCK: &str = env!("CARGO_BIN_EXE_lock");
@@ -213,4 +245,93 @@ fn lock_takeover() {
     });
 }
 
-stilra_journey::catalog!(LOCK_PASSWORD, LOCK_FINGERPRINT, LOCK_TAKEOVER);
+#[test]
+fn lock_device_loss() {
+    // Fractional scale, as in shell_cases.py: the lock surface is composed (scaled), so
+    // its updates go through the Vulkan submit the loss fails.
+    let options = Options {
+        config: "output {\n scale = 1.2\n}\n".into(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&LOCK_DEVICE_LOSS, options, |journey| {
+        let open = desktop(journey);
+        let helper = lockgreet::lock_helper(&journey.home());
+        let (lock, empty) = self::lock(journey, &helper, &open);
+        assert!(journey.vulkan(), "composition starts on Vulkan");
+
+        journey.lose_device_on_next_submit();
+        journey.text("j");
+        journey.until("the device loss to strike", |journey| {
+            !journey.device_loss_pending()
+        });
+        let first = journey.until_frame("a mask after the device loss", |frame| {
+            frame::max_difference(frame, &empty, WHOLE) > 35
+        });
+        assert!(!journey.vulkan(), "composition fell back to software");
+        journey.text("o");
+        journey.until_frame("a second mask in software", |frame| {
+            frame::max_difference(frame, &first, WHOLE) > 35
+        });
+
+        type_password(journey);
+        assert!(journey.until_exit(lock), "the lock exits 0 once PAM grants");
+        // Software draws the window border's anti-aliasing slightly differently: compare
+        // the window's inside.
+        let inside = [8, 8, 1264, 784];
+        journey.until_frame("the desktop to return after unlock", |frame| {
+            frame::max_difference(frame, &open, inside) <= 2
+        });
+    });
+}
+
+#[test]
+fn lock_keybind() {
+    // The keybind is resolved when the config loads, before the case's home exists.
+    let marker = std::env::temp_dir().join(format!("lock-keybind-{}", std::process::id()));
+    let program = marker.with_extension("sh");
+    std::fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\necho \"$WAYLAND_DISPLAY\" > '{}'\n",
+            marker.display()
+        ),
+    )
+    .expect("write the lock stand-in");
+    let mode = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(&program, mode).expect("make it executable");
+    let options = Options {
+        config: format!("keybinds {{\n Mod+L = spawn {}\n}}\n", program.display()),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&LOCK_KEYBIND, options, |journey| {
+        // `until` paces virtual time by real time only while an app runs; the command the
+        // compositor starts is not one, so an idle stand-in app keeps the pacing.
+        let pacer = journey.launch("sh", &["-c", "exec sleep 3600"]);
+        journey.frames(1);
+        assert!(!marker.exists(), "nothing starts the lock before Super+L");
+        journey.key("Super+l");
+        journey.until("Super+L to start the lock command", |_| {
+            std::fs::read_to_string(&marker).is_ok_and(|display| display.ends_with('\n'))
+        });
+        let display = std::fs::read_to_string(&marker).expect("marker");
+        assert_eq!(
+            display.trim(),
+            "wm-fixture",
+            "the lock gets the session display"
+        );
+        journey.app(pacer).kill();
+    });
+
+    let _ = std::fs::remove_file(&marker);
+    let _ = std::fs::remove_file(&program);
+}
+
+stilra_journey::catalog!(
+    LOCK_PASSWORD,
+    LOCK_FINGERPRINT,
+    LOCK_TAKEOVER,
+    LOCK_DEVICE_LOSS,
+    LOCK_KEYBIND
+);
