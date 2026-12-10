@@ -47,6 +47,7 @@ inert = ["docs/*", ".agents/*", ".claude/*", ".codex/*", "integration/*", "*.md"
 "libs/support/profile/stilra_profile/" = ["profile-*"]
 # Rust journey harness: proven by its own crate tests and the Rust cases built on it.
 "libs/support/journey/" = []
+"libs/support/journey-boot/" = []
 
 # Tooling that never runs inside a journey session.
 "scripts/dev/" = []
