@@ -31,6 +31,7 @@ impl Fixture {
             number,
             authority: server.authority().to_path_buf(),
         };
+
         self.xserver = Some(server);
 
         display
@@ -70,6 +71,9 @@ pub(crate) fn glamor_stub() -> Option<&'static Path> {
     GLAMOR_STUB.get().map(PathBuf::as_path)
 }
 
+/// A mapped X11 window: app id (the X class), rect and workspace.
+pub type XWindow = (Option<String>, Option<[i32; 4]>, Option<usize>);
+
 impl Fixture {
     pub fn sprite(&self) -> Sprite {
         let cursor = &self.state.cursor;
@@ -90,7 +94,7 @@ impl Fixture {
 
     /// Mapped X11 windows (not in `windows()`, which lists Wayland toplevels): app id
     /// (the X class), rect and workspace.
-    pub fn x_windows(&self) -> Vec<(Option<String>, Option<[i32; 4]>, Option<usize>)> {
+    pub fn x_windows(&self) -> Vec<XWindow> {
         let state = &self.state;
 
         state

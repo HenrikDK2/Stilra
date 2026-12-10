@@ -188,11 +188,7 @@ impl Server {
         let (client, wayland) = UnixStream::pair()?;
         let (wm, xwm) = UnixStream::pair()?;
         let (ready, notify) = UnixStream::pair()?;
-        let program = std::path::Path::new("Xwayland");
-        // In-process cases may replace Xwayland with a glamor that fails to start.
-        #[cfg(feature = "testing")]
-        let program = crate::testing::glamor_stub().unwrap_or(program);
-        let mut cmd = Command::new(program);
+        let mut cmd = Command::new(acceleration::program());
         cmd.args([&self.display, "-rootless", "-terminate"]);
         let glamor = acceleration::configure(&mut cmd);
         cmd.args(["-nolisten", "tcp"]);

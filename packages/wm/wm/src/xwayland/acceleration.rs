@@ -15,6 +15,16 @@ pub fn set(mode: XwaylandAcceleration) {
     OFF.store(mode == XwaylandAcceleration::Off, Ordering::Relaxed);
 }
 
+/// The Xwayland binary; in-process cases may replace it with a glamor that fails to start.
+pub(super) fn program() -> &'static std::path::Path {
+    #[cfg(feature = "testing")]
+    if let Some(stub) = crate::testing::glamor_stub() {
+        return stub;
+    }
+
+    std::path::Path::new("Xwayland")
+}
+
 /// Xwayland needs the render node Wayland clients already get from linux-dmabuf feedback.
 fn available() -> bool {
     #[cfg(feature = "testing")]

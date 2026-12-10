@@ -3,7 +3,7 @@
 //! `stilra-fakes`, run on threads of the case. Waits are on real time: Xwayland is a
 //! process the virtual clock does not pace.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each case binary uses a subset of the helpers")]
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

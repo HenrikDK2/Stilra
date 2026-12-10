@@ -52,7 +52,7 @@ pub use frame::Frame;
 pub use hdr::Codes;
 pub(crate) use hdr::frames_cursor;
 pub(crate) use xwayland::glamor_stub;
-pub use xwayland::{Sprite, XDisplay};
+pub use xwayland::{Sprite, XDisplay, XWindow};
 
 use std::time::Duration;
 
