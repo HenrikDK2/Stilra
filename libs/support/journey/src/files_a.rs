@@ -272,15 +272,20 @@ pub fn png([r, g, b]: [u8; 3]) -> Vec<u8> {
     crate::files_b::solid_png(u32::from_be_bytes([0, r, g, b]))
 }
 
-/// One vsync, waiting for the app's frame when it draws one (`files-frame` trace).
+/// One vsync, then waits (clock frozen) until the app acknowledges it with a frame
+/// or an idle trace line; the clock never advances ahead of a starved app.
 pub fn tick(journey: &mut Journey, app: usize) {
-    let frames = |j: &mut Journey| scrolls(&j.app(app).log()).len();
-    let before = frames(journey);
-    let mut calls = 0;
-    journey.until("a Files frame", |j| {
-        calls += 1;
-        frames(j) > before || calls > 3
-    });
+    let acks = |j: &mut Journey| {
+        j.app(app)
+            .log()
+            .lines()
+            .filter(|l| l.starts_with("files-frame ") || l.starts_with("files-idle"))
+            .count()
+    };
+
+    let before = acks(journey);
+    journey.frames(1);
+    journey.until_still(300, |j| acks(j) > before);
 }
 
 /// Like `until_frame`, one vsync at a time with the app answering each (for motion).

@@ -32,16 +32,6 @@ fn items(journey: &Journey, folder: &str, prefix: &str, count: usize) -> std::pa
     files_a::folder(journey, folder, &names)
 }
 
-/// One vsync, waiting for the app's frame when it draws one.
-fn tick(journey: &mut Journey, app: usize) {
-    let before = files_a::scrolls(&journey.app(app).log()).len();
-    let mut calls = 0;
-    journey.until("a Files frame", |j| {
-        calls += 1;
-        files_a::scrolls(&j.app(app).log()).len() > before || calls > 3
-    });
-}
-
 #[test]
 fn scroll_retained() {
     stilra_journey::run(
@@ -100,7 +90,7 @@ fn scroll_burst() {
                 journey.input(Input::Wheel { notches: -1 });
 
                 for _ in 0..5 {
-                    tick(journey, app);
+                    files_a::tick(journey, app);
                 }
             }
 
