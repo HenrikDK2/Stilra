@@ -47,6 +47,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 05:50 BISECT files-viewer alone (2 rounds): main 2/2, IP 1df39e3 2/2, HC1 17aac00 (IP+HC, no TC) 2/2, TC 1df6b8f 1/2, stack ef71e92 0/2 -> TC is the culprit; sent to TC -> 'TC2 done <sha>' (cause + 10/10). HC2 and all port branches carry TC: they need TC2 merged in before landing. RUNNING .target/lead/land-wave4.sh (log land-wave4.log): IP, FK, SI with --skip journey, then FL normal gate.
 - FK MERGED 486f2cd3 (Merge branch 'main' of https://github.com/HenrikDK2/Stilra into worker); gate ok
 - 05:53 NI done bb49cc7 (worker/ni-newid-panics, base main; merge after land-wave4): 2 client-reachable compositor panics confirmed and fixed (untrusted wm_panel_v1.preview; refused 2nd zwp_input_method_v2 get_input_popup_surface/grab_keyboard); 3 tests red at base (wm panic), green after; other 72 new_id sites audited safe; lint, wm 115/115, panel-dock + dock-peek ok (worker-run).
+- IP MERGED bd42ea58 (wm: lib target + in-process fixture; Super-drag case passes 20/20 at ~); gate ok
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
