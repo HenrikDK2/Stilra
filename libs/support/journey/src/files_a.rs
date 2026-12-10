@@ -50,6 +50,98 @@ pub fn folder(journey: &Journey, name: &str, names: &[String]) -> PathBuf {
     folder
 }
 
+/// Starts the native picker (`files --picker-v1 MODE FOLDER NAME 0 [PNG/JPEG filters]`)
+/// with tracing on and waits for its window.
+pub fn launch_picker(journey: &mut Journey, exe: &str, mode: &str, folder: &Path, name: &str) -> usize {
+    let folder = folder.to_str().expect("utf-8");
+    let mut args = vec!["--picker-v1", mode, folder, name, "0"];
+
+    if matches!(mode, "single" | "multiple") {
+        args.extend(["PNG", "1", "png", "0", "0", "JPEG", "1", "jpeg", "0", "0"]);
+    }
+
+    let app = journey.launch_env(exe, &args, &[("WM_FILES_TRACE", "1")]);
+    journey.until("the picker to map its window", |j| {
+        j.windows().iter().any(|w| w.app_id.as_deref() == Some("files"))
+    });
+
+    app
+}
+
+/// Whether the app log holds `needle`.
+fn has(log: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && log.windows(needle.len()).any(|window| window == needle)
+}
+
+thread_local! {
+    /// Bytes of the (single) app's log already consumed by [`listed`].
+    static CONSUMED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Waits until the app listed `path` with `count` items and presented it, in the log
+/// after what an earlier call consumed (one app per case).
+pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
+    let entry = format!("files-listed n={count} ");
+    let path = format!("path={:?}", path.to_str().expect("utf-8"));
+    journey.until(&format!("Files to list {path} with {count} items"), |j| {
+        let log = j.app(app).log_bytes();
+        let from = CONSUMED.get().min(log.len());
+        let text = String::from_utf8_lossy(&log[from..]).into_owned();
+        let mut offset = 0;
+        let mut found = false;
+
+        for line in text.split_inclusive('\n') {
+            offset += line.len();
+
+            if !found {
+                found = line.starts_with(&entry) && line.contains(&path);
+            } else if line.starts_with("files-presented") {
+                CONSUMED.set(from + offset);
+
+                return true;
+            }
+        }
+
+        false
+    });
+}
+
+/// Waits until the shown frame stops changing for three consecutive vsyncs (the app
+/// finished reacting to earlier input).
+pub fn settle(journey: &mut Journey) {
+    let mut last: Option<Frame> = None;
+    let mut still = 0;
+    journey.until("the window to stop changing", |j| {
+        let frame = j.frame();
+        still = match &last {
+            Some(before) if before.bgra == frame.bgra => still + 1,
+            _ => 0,
+        };
+        last = Some(frame);
+        still >= 3
+    });
+}
+
+/// Waits for the picker to exit and checks what it wrote to stdout: the NUL-terminated
+/// `paths`, nothing else on a cancel.
+pub fn picked(journey: &mut Journey, app: usize, paths: &[Vec<u8>]) {
+    assert!(journey.until_exit(app), "the picker exits cleanly");
+    let log = journey.app(app).log_bytes();
+    let nuls = log.iter().filter(|&&byte| byte == 0).count();
+    assert_eq!(nuls, paths.len(), "picker result paths");
+    let expected: Vec<u8> = paths.iter().flat_map(|p| p.iter().chain([&0u8])).copied().collect();
+    assert!(paths.is_empty() || has(&log, &expected), "picker result {expected:?} not in output");
+}
+
+/// A left click at `(x, y)`: move, press, release (the app sees them in order).
+pub fn click(journey: &mut Journey, x: i32, y: i32) {
+    use crate::{BUTTON_LEFT, Input};
+    journey.input(Input::PointerTo { x: f64::from(x), y: f64::from(y) });
+    journey.frames(1);
+    journey.input(Input::Button { code: BUTTON_LEFT, down: true });
+    journey.input(Input::Button { code: BUTTON_LEFT, down: false });
+}
+
 /// Scroll offsets of the `files-frame` trace lines in an app log (`WM_FILES_TRACE`).
 pub fn scrolls(log: &str) -> Vec<i64> {
     log.lines()

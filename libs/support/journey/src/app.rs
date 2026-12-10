@@ -60,6 +60,11 @@ impl App {
         std::fs::read_to_string(&self.log).unwrap_or_default()
     }
 
+    /// [`log`](Self::log) as raw bytes (output need not be UTF-8).
+    pub fn log_bytes(&self) -> Vec<u8> {
+        std::fs::read(&self.log).unwrap_or_default()
+    }
+
     /// A failure message naming the app, its status and its output.
     pub(crate) fn report(&mut self) -> String {
         let status = self
