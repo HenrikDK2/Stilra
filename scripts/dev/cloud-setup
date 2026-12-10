@@ -15,6 +15,8 @@
 #   build    flow-build of the workspace (journey binaries) and flow-test --no-run (all test
 #            binaries), inside the sandbox because the build path is part of the fingerprints
 #   verdict  just test-crates -p wm: warms nextest, metadata cache and the wm test binary
+#   nixout   after nixconf (Nix needs the CA): prebuild the journey look and files-runtime outputs into
+#            scripts/dev/nix-out links so `just journey` skips nix evaluation (compositor is a release build: not prebuilt)
 #   nixconf  last: trust the proxy CA for later Nix calls (written after the steps, because
 #            a CA path that does not exist yet breaks Nix at boot)
 # Safe to rerun: every step is idempotent and a warm rerun takes a few seconds.
@@ -52,12 +54,16 @@ mtimes() {
   git ls-files -z | xargs -0 touch -h -d "@$(git log -1 --format=%ct)" -- && git rev-parse HEAD >"$stamp"
 }
 
+nixout() {
+  scripts/dev/dev scripts/dev/nix-out look && scripts/dev/dev scripts/dev/nix-out files-runtime
+}
+
 fetch() {
   scripts/dev/dev cargo fetch --locked --quiet && touch .target/dev-env/cargo-fetch.stamp
 }
 
 build() {
-  scripts/dev/dev scripts/dev/sandbox env cargo flow-build --quiet --locked --workspace &&
+  scripts/dev/dev scripts/dev/sandbox env cargo flow-build --quiet --locked --workspace --bins --example panel-fixtures --example flow-client &&
     scripts/dev/dev scripts/dev/sandbox env cargo flow-test --quiet --locked --workspace --no-run
 }
 
@@ -68,5 +74,6 @@ step fetch 600 fetch
 step build 1500 build
 step verdict 600 scripts/dev/dev just test-crates -p wm
 step nixconf 60 scripts/dev/cloud-nix-prep --configure-only
+step nixout 1500 nixout
 printf 'cloud-setup total    %ss (log .target/logs/cloud-setup.log)\n' "$(secs "$total_start")"
 exit 0
