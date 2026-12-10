@@ -17,7 +17,7 @@ const REMOVABLE: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_removable.py capture_removable (case files-ops): device \
+    replaces: "python journey files_removable.py capture_removable (case files-ops): device \
                rows, mount, Flash write and eject; hover tints and focus rings are not ported",
 };
 

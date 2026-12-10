@@ -22,7 +22,7 @@ const HDR_CURSOR: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
+    replaces: "python journey hdr_cursor.py hdr_cursor (case hdr-cursor; Seek's text field \
                replaced by an in-process client asking for the text shape)",
 };
 
@@ -39,7 +39,7 @@ const HDR_DITHER: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_dither.py hdr_dither (case hdr-dither, Vulkan renderer; \
+    replaces: "python journey hdr_dither.py hdr_dither (case hdr-dither, Vulkan renderer; \
                the software renderer pass stays in Python)",
 };
 

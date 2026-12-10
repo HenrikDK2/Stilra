@@ -17,7 +17,7 @@ const PICK: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/portal_cases.py portal_requests (case portal, step 'pick a \
+    replaces: "python journey portal_cases.py portal_requests (case portal, step 'pick a \
                color from the wallpaper')",
 };
 stilra_journey::catalog!(PICK);

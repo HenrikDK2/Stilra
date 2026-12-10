@@ -26,7 +26,7 @@ const POLKIT_DIALOG: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/polkit_cases.py polkit (agent steps: register, cancel, \
+    replaces: "python journey polkit_cases.py polkit (agent steps: register, cancel, \
                authenticate; ssh-askpass, network secrets and keyring prompt not ported)",
 };
 

@@ -1,7 +1,7 @@
 # Documentation maintenance — lookup only
 
 ## Authority and lifecycle
-Shared instructions govern safety; roles govern workflow; approved assignments govern scope; behavior governs outcomes; architecture governs ownership; coverage maps govern tests. Source/tests show implementation; report conflicts. Evidence belongs in commits/reports.
+Shared instructions govern safety; roles govern workflow; approved assignments govern scope; behavior governs outcomes; architecture governs ownership; journey case `Meta` entries govern tests. Source/tests show implementation; report conflicts. Evidence belongs in commits/reports.
 
 ## Read and write budgets
 

@@ -1,7 +1,7 @@
 """Pre-flight for a worker branch before the gate, and the squash message built from its commits.
 
 `problems()` finds in seconds what would otherwise fail a merge minutes in: a conflict with the
-lead branch, a path with no `journey-paths.toml` entry, a measurement without Perf-doc.
+lead branch, a measurement without Perf-doc.
 `squash_message()` joins all worker commits: attribution trailers stripped, merge commits skipped.
 """
 
@@ -15,7 +15,6 @@ from lead_handoff import ROOT, git
 TRAILER = re.compile(
     r"(?im)^(?:co-authored-by|claude-session|generated with)\b.*\n?|^https://claude\.ai/code/\S*\n?"
 )
-UNMAPPED = "has no entry in"
 PERF = "docs/performance/performance.md"
 
 
@@ -54,23 +53,6 @@ def conflicts(branch, current):
     return names or ["(unknown file)"]
 
 
-def unmapped(work):
-    """The `journey_paths.py` reason when a path of the staged squash in `work` is unmapped."""
-    script = Path(work) / "scripts/journey/journey_paths.py"
-    paths = subprocess.run(
-        ["git", "diff", "--cached", "--name-only"], cwd=work, capture_output=True, text=True
-    ).stdout.split()
-
-    if not script.is_file() or not paths:
-        return ""
-
-    done = subprocess.run(
-        ["python3", str(script), *paths], cwd=work, capture_output=True, text=True
-    )
-
-    return next((x for x in done.stderr.splitlines() if UNMAPPED in x), "")
-
-
 def perf_missing(text, touched):
     """The measured-change rule of `check-perf-doc.py` applied to the squash message."""
     module = SourceFileLoader("perf", str(ROOT / "scripts/checks/check-perf-doc.py"))
@@ -102,9 +84,6 @@ def problems(branch, current, text, work):
 
         if not touched:
             return ["nothing to merge (already in the lead branch)"]
-
-        if reason := unmapped(work):
-            out.append(f"journey path map: {reason}")
 
         if perf_missing(text, touched):
             out.append("measured change without Perf-doc trailer or performance.md update")

@@ -13,7 +13,7 @@ const SEEK_PLACEMENT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/seek.py placement (case launcher, step 'open Seek with the \
+    replaces: "python journey seek.py placement (case launcher, step 'open Seek with the \
                default Super+Space shortcut')",
 };
 

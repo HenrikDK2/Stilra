@@ -46,7 +46,7 @@ fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 /// `stilra-profile` as the Python CLI from the repository, copied into the case home.
-fn install_profiler(host: &Host, desktop: &Desktop) -> io::Result<()> {
+pub(crate) fn install_profiler(host: &Host, desktop: &Desktop) -> io::Result<()> {
     let home = &desktop.dir.home;
     copy_tree(
         &host.repo.join("libs/support/profile"),

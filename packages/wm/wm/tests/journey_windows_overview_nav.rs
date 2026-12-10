@@ -16,7 +16,7 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_overview.py steps 'wrap from workspace 7 to 1, then \
+    replaces: "python journey window_overview.py steps 'wrap from workspace 7 to 1, then \
                cancel to workspace 2' and the release that picks the selection (case \
                windows; foot and GTK replaced by in-process test clients)",
 };
@@ -33,7 +33,7 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_overview.py changing_workspaces (case windows; the \
+    replaces: "python journey window_overview.py changing_workspaces (case windows; the \
                card pixels replaced by the selection, the GTK window by a test client)",
 };
 

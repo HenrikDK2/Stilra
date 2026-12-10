@@ -16,7 +16,7 @@ const PANEL_SOUND: Meta = Meta {
     paths: &["packages/panel/panel", "libs/services/pulse"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/panel_sound.py (device and application controls against the \
+    replaces: "python journey panel_sound.py (device and application controls against the \
                 Pulse fake; scrolling, tooltips and the media card not ported)",
 };
 

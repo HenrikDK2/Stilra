@@ -19,7 +19,7 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_handle_damage.py handle style and glass resize (case \
+    replaces: "python journey window_handle_damage.py handle style and glass resize (case \
                window-handle-damage; foot and alacritty replaced by in-process test clients)",
 };
 
@@ -31,7 +31,7 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_handle_damage.py outline style (case \
+    replaces: "python journey window_handle_damage.py outline style (case \
                window-handle-damage; foot replaced by in-process test clients)",
 };
 

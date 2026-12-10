@@ -153,7 +153,7 @@ class DevShellNixPrep(Repo):
             "flake.lock",
             "scripts/dev/mold-linker",
             "nix/a.nix",
-            "scripts/journey/minimize_client.c",
+            "nix/b.nix",
         ):
             (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
             (self.repo / name).write_text(name, encoding="utf-8")

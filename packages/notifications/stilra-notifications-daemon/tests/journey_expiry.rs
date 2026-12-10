@@ -19,7 +19,7 @@ const NOTIFICATION_EXPIRY: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_expiry.py expiry (case notification-expiry)",
+    replaces: "python journey notification_expiry.py expiry (case notification-expiry)",
 };
 
 const CONFIG: &str = "notifications {\n timeout-low = 1500\n timeout-normal = 3000\n}\n";

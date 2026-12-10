@@ -21,7 +21,7 @@ const EXTRACT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_cases.py archives (case files-ops): extract and invalid \
+    replaces: "python journey files_cases.py archives (case files-ops): extract and invalid \
                archive error",
 };
 
@@ -36,7 +36,7 @@ const PROGRESS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_cases.py archives (case files-ops): the archive progress \
+    replaces: "python journey files_cases.py archives (case files-ops): the archive progress \
                pill held by a gated archiver",
 };
 

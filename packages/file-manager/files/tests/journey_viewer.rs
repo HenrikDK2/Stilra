@@ -12,7 +12,7 @@ macro_rules! meta {
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
             clock: Clock::Virtual,
             full_suite_only: false,
-            replaces: "scripts/journey/files_viewer_motion.py (cases files-viewer, files-restart)",
+            replaces: "python journey files_viewer_motion.py (cases files-viewer, files-restart)",
         };
     };
 }

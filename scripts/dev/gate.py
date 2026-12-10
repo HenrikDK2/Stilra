@@ -3,9 +3,10 @@
 
     scripts/dev/gate.py [--changed] [--no-cache] [--skip STAGE]...
 
-`--changed` limits tests to crates the branch affects and journeys to the cases
-`gate_journeys.journey_cases` selects; without it the whole workspace and the full journey
-suite run. A clean tree that already passed a stage with the same inputs skips it (see
+`--changed` limits tests (tier-1 Rust journey cases included) to crates the branch affects and
+their reverse dependencies, and runs the tier-2 `journey-boot gate` only when
+`gate_journeys.journey_needed` sees session code change; without it the whole workspace and the
+tier-2 cases run. A clean tree that already passed a stage with the same inputs skips it (see
 `gate_cache.py`); `--no-cache` forces every stage. Output is at most five lines
 (`gate_summary.py`); failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
 `.target/logs/gate-*.log`, seconds to `.target/logs/timings.tsv`. Exit 0 only when every
@@ -27,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gate_cache import LINT_COMMAND, GateCache
 from gate_flaky import recover
-from gate_journeys import journey_cases
+from gate_journeys import journey_needed
 from gate_summary import render
 from run_timing import record
 
@@ -80,10 +81,9 @@ def stages(args, changes):
         "scripts/dev/test-crates.py",
         *(["--changed"] if args.changed else []),
     ]
-    cases = journey_cases(changes) if args.changed else None
 
-    if cases != []:
-        plan["journey"] = ["just", "journey", *(cases or [])]
+    if journey_needed(changes):
+        plan["journey"] = ["just", "journey"]
 
     return {name: command for name, command in plan.items() if name not in args.skip}
 

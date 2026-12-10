@@ -15,7 +15,7 @@ macro_rules! meta {
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
             clock: Clock::Virtual,
             full_suite_only: false,
-            replaces: "scripts/journey/files_drag_trash.py trash_cases (case files-trash)",
+            replaces: "python journey files_drag_trash.py trash_cases (case files-trash)",
         };
     };
 }

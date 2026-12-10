@@ -17,7 +17,7 @@ const KEY: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/portal_cases.py bind_shortcut (case portal, steps 'bind and \
+    replaces: "python journey portal_cases.py bind_shortcut (case portal, steps 'bind and \
                trigger a global shortcut', 'remove the trigger and keep the empty Remove \
                button inert')",
 };
@@ -35,7 +35,7 @@ const BUTTON: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/portal_buttons.py bind_button_shortcut (case portal, step \
+    replaces: "python journey portal_buttons.py bind_button_shortcut (case portal, step \
                'bind a global shortcut to the extra mouse button')",
 };
 stilra_journey::catalog!(KEY, BUTTON);

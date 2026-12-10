@@ -1,6 +1,6 @@
 # Journey helper inventory (WP 1.9)
 
-Every non-Stilra program or service a case in `scripts/journey` starts, what the case needs from
+Every non-Stilra program or service a case in the retired Python journey suite starts, what the case needs from
 it, and where the Rust stand-in lives. Test fakes only: `check-deps.py` fails any normal
 dependency on `stilra-fakes`, so none links into a product binary.
 
@@ -30,7 +30,7 @@ a stand-in, so no stand-in exists (listed, not ported).
 
 ## Parity
 
-- X11 clients: `scripts/journey/x11_*.py` exec the Rust client when `fake_x11.flag` sits beside
+- X11 clients: `python journey x11_*.py` exec the Rust client when `fake_x11.flag` sits beside
   them (local switch, not committed; the exact three lines are in the handoff). Counts in the
   handoff.
 - greetd, polkit, keyring, NM secrets, prompter: the Python cases run these fakes in the case

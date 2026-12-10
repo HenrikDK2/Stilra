@@ -18,7 +18,7 @@ const DOCK_PEEK: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/dock_peek.py (real foot windows replaced by test clients; \
+    replaces: "python journey dock_peek.py (real foot windows replaced by test clients; \
                 window geometry overlap replaced by per-window opacity and stacking state)",
 };
 

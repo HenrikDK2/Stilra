@@ -18,7 +18,7 @@ const DIALOG_EASE: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_transitions.py press_ease/dropdown_ease (case files-compress)",
+    replaces: "python journey files_transitions.py press_ease/dropdown_ease (case files-compress)",
 };
 
 const BUTTON_RIGHT: u32 = 273;

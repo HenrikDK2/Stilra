@@ -19,8 +19,8 @@ const HDR_CONTENT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_content.py (case hdr-content) and the pq_unstated_peak and \
-               white_above_peak steps of scripts/journey/hdr_identity.py (case hdr-identity); \
+    replaces: "python journey hdr_content.py (case hdr-content) and the pq_unstated_peak and \
+               white_above_peak steps of python journey hdr_identity.py (case hdr-identity); \
                `color-levels` carries no metadata, so it stands in for `color-patch-direct`",
 };
 

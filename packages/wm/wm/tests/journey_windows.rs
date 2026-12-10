@@ -19,7 +19,7 @@ const WINDOWS_SEND: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/windows.py step 'send the focused foot window through every \
+    replaces: "python journey windows.py step 'send the focused foot window through every \
                workspace' (case windows; foot replaced by an in-process test client)",
 };
 
@@ -32,7 +32,7 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
     paths: &["packages/wm/wm/src/state", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/windows.py step 'float, move, resize, tile and fullscreen foot' \
+    replaces: "python journey windows.py step 'float, move, resize, tile and fullscreen foot' \
                (case windows; foot replaced by an in-process test client; cursor shapes and \
                drag latency stay with tier 2)",
 };

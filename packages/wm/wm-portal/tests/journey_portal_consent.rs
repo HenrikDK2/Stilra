@@ -22,7 +22,7 @@ const CONSENT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/portal_cases.py direct_consent (case portal, step 'deny direct \
+    replaces: "python journey portal_cases.py direct_consent (case portal, step 'deny direct \
                capture after exercising consent buttons and remember choices')",
 };
 stilra_journey::catalog!(CONSENT);

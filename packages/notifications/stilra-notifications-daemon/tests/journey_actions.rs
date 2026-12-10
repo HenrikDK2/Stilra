@@ -19,7 +19,7 @@ const NOTIFICATION_ACTIONS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_cases.py actions_at_integer_scales (case \
+    replaces: "python journey notification_cases.py actions_at_integer_scales (case \
                notification-actions) and notification_toast.py native_action",
 };
 

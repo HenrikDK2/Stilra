@@ -5,7 +5,7 @@ Start with assigned contracts/gates; pass pointers, not copies. Never load the w
 - `python3 scripts/checks/task-context.py show ID...`: canonical sections plus required dependencies, once each; `related` IDs are optional pointers, not evidence.
 - `... search 'query' --kind KIND` (`spec`, `policy`, `layout`, `journey`, `trace`, `reference`): pointers only.
 - `... gates defect rendering`: extra policy per change type; assigned gates still apply.
-- `... list [--kind KIND]`; also `just section PATH|NAME HEADING`, `just layout`, `just journey-list`, `just read`. Verify source paths; hook refusals name the allowed command.
+- `... list [--kind KIND]`; also `just section PATH|NAME HEADING`, `just layout`, `just read`. Verify source paths; hook refusals name the allowed command.
 
 | Task | Start with | Expand if affected |
 | --- | --- | --- |

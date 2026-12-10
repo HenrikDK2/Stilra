@@ -1,4 +1,4 @@
-"""Merge gate tests: squash, gate, known-red list, scratch worktree landing."""
+"""Merge gate tests: squash, gate, journey failures, scratch worktree landing."""
 
 import os
 import unittest
@@ -8,7 +8,6 @@ import sys
 from lead_test_support import DEV, Sandbox, git
 
 sys.path.insert(0, str(DEV))
-import known_red  # noqa: E402
 
 
 class MergeTest(Sandbox):
@@ -118,117 +117,35 @@ class MergeTest(Sandbox):
         self.assertEqual((self.lead / "a.txt").read_text(), "ours\n")
 
 
-class KnownRedTest(Sandbox):
-    """Merge gate with a stub gate printing the real gate's summary rows and journey log."""
+class JourneyFailureTest(Sandbox):
+    """Any failed gate stage blocks the merge; there is no tolerated-red list."""
 
-    def stub(self, failures):
-        """Gate stub: journey fails with `failures` [(renderer, case)]; none = green journey."""
-        log = self.tmp / "gate-journey.log"
-        lines = []
-
-        for renderer, case in failures:
-            lines += [
-                "AssertionError: " + f"{case} wrong",
-                f"{renderer} {case} FAILED (exit 1), full output j-{case}.log",
-            ]
-
-        log.write_text("\n".join(lines) + "\n")
-        state = "FAILED exit 1" if failures else "ok"
+    def gate(self, journey, code):
         script = self.tmp / "gate.sh"
         script.write_text(
-            f"#!/bin/sh\necho 'gate {'FAILED' if failures else 'ok'} (changed): 1.0 s'\n"
+            f"#!/bin/sh\necho 'gate {'FAILED' if code else 'ok'} (changed): 1.0 s'\n"
             "echo '  lint     ok                1.0 s  l.log'\n"
-            f"echo '  journey  {state:14} 5.0 s  {log}'\n"
-            f"exit {1 if failures else 0}\n"
+            f"echo '  journey  {journey:14} 5.0 s  j.log'\n"
+            f"exit {code}\n"
         )
         script.chmod(0o755)
 
         return str(script)
 
-    def red(self, *entries, expires="2999-01-01"):
-        text = "".join(
-            f'[[red]]\njourney = "{c}"\nrenderer = "{r}"\nsha = "abc"\nreason = "t"\n'
-            f'owner = "T"\nexpires = "{expires}"\n'
-            for c, r in entries
-        )
-        path = self.tmp / "known-red.toml"
-        path.write_text(text)
-
-        return {"STILRA_KNOWN_RED": str(path)}
-
-    def merge(self, failures, *entries, **kw):
+    def test_failed_journey_blocks_and_nothing_lands(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
-
-        return self.run_tool(
-            "merge", "worker/a", gate=self.stub(failures), **self.red(*entries, **kw)
-        )
-
-    def test_listed_failures_commit_and_are_noted(self):
-        done = self.merge(
-            [("software", "lock"), ("vulkan", "lock")], ("lock", "sw"), ("lock", "vk")
-        )
-
-        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
-        self.assertIn("known-red failed (2): lock/sw, lock/vk", done.stdout)
-        self.assertIn(
-            "known-red: lock/sw, lock/vk", (self.lead / ".target/lead/journal.md").read_text()
-        )
-        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
-
-    def test_unlisted_failure_blocks_with_short_report(self):
-        done = self.merge([("software", "lock"), ("vulkan", "files")], ("lock", "sw"))
-        lines = done.stdout.splitlines()
+        done = self.run_tool("merge", "worker/a", gate=self.gate("FAILED exit 1", 1))
 
         self.assertNotEqual(done.returncode, 0)
-        self.assertLessEqual(len(lines), 30)
-        self.assertTrue(
-            any(
-                l.strip().startswith("UNLISTED files vulkan: AssertionError: files wrong")
-                for l in lines
-            ),
-            lines,
-        )
-        self.assertIn("j-files.log", done.stdout)
-        self.assertNotIn("UNLISTED lock", done.stdout)
+        self.assertIn("journey  FAILED", done.stdout)
         self.assertEqual(git(self.lead, "log", "--format=%s", "-1"), "base")
 
-    def test_stale_entry_reported_on_pass(self):
-        done = self.merge([("software", "lock")], ("lock", "sw"), ("terminal", "sw"))
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("STALE (passed; remove from known-red.toml): terminal/sw", done.stdout)
-
-    def test_stale_reported_on_green_gate(self):
-        done = self.merge([], ("lock", "sw"))
-
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("STALE", done.stdout)
-
-    def test_expired_entry_blocks_before_gate(self):
-        head = git(self.origin, "rev-parse", "main")
-        done = self.merge([], ("lock", "sw"), expires="2000-01-01")
-
-        self.assertNotEqual(done.returncode, 0)
-        self.assertIn("expired", done.stderr)
-        self.assertNotIn("gate", done.stdout)
-        self.assertEqual(git(self.origin, "rev-parse", "main"), head)
-
-    def test_expired_entry_does_not_excuse_failure(self):
-        done = self.merge([("software", "lock")], ("lock", "sw"), expires="2000-01-01")
-
-        self.assertNotEqual(done.returncode, 0)
-
-    def test_non_journey_failure_blocks_even_with_listed_journey(self):
-        script = self.tmp / "g.sh"
-        script.write_text(
-            "#!/bin/sh\necho 'gate FAILED (changed): 1 s'\n"
-            "echo '  lint     FAILED exit 1  1.0 s  l.log'\nexit 1\n"
-        )
-        script.chmod(0o755)
+    def test_green_gate_lands(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
-        done = self.run_tool("merge", "worker/a", gate=str(script), **self.red(("lock", "sw")))
+        done = self.run_tool("merge", "worker/a", gate=self.gate("ok", 0))
 
-        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
+        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
 
 
 class BatchTest(Sandbox):

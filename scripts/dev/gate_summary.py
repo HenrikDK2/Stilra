@@ -4,18 +4,18 @@
       lint     ok               250.0 s  .target/logs/gate-lint.log
       tests    ok               367.5 s  .target/logs/gate-tests.log
       journey  FAILED exit 1   1609.6 s  .target/logs/gate-journey.log
-      failed: journey 2: vulkan windows, +1 more; excerpts .target/logs/gate-summary.log
+      failed: journey 2: lock-idle, +1 more; excerpts .target/logs/gate-summary.log
 
-The header and the stage rows keep the format `known_red.stages` parses for scripts/dev/merge
+The header and the stage rows keep the format `lead_merge` reads for scripts/dev/merge
 (the last token of a row is its log). One trailing line names what failed in every failed
-stage (journey runs, test names or lint rules) and points at the excerpts. Exit status stays
+stage (journey cases, test names or lint rules) and points at the excerpts. Exit status stays
 the only verdict to act on.
 """
 
 import re
 
 FAILURE = re.compile(r"(?i)\b(?:FAIL|FAILED|error|panicked|SIGABRT|TIMEOUT)\b")
-JOURNEY_RUN = re.compile(r"^(software|vulkan) (\S+(?: \S+)?) FAILED\b")
+JOURNEY_RUN = re.compile(r"^journey-boot: (\S+) FAILED\b")
 TEST = re.compile(r"^test (\S+) \.\.\. FAILED")
 LINT = re.compile(r"^lint: \d+ rules? failed: (.*)")
 WIDTH = 120

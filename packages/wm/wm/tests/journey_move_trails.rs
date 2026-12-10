@@ -12,7 +12,7 @@ const MOVE_TRAILS: Meta = Meta {
     paths: &["packages/wm/wm/src", "packages/wm/wm-core/src"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_move_trails.py scene (case window-move-trails, SDR \
+    replaces: "python journey window_move_trails.py scene (case window-move-trails, SDR \
                outline drag; foot replaced by an in-process test client)",
 };
 

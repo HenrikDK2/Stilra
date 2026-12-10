@@ -18,7 +18,7 @@ const INSPECT_MENU: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_views.py inspect_menu (case files-views menu geometry)",
+    replaces: "python journey files_views.py inspect_menu (case files-views menu geometry)",
 };
 
 const BUTTON_RIGHT: u32 = 273;

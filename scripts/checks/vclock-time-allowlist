@@ -1,5 +1,5 @@
 # Session-crate sources allowed to read real time (Instant::now) or block (thread::sleep).
-# Journeys on the virtual clock (scripts/journey/vclock.py) skip only time read through
+# Journeys on the virtual clock (the Rust journey harness) skip only time read through
 # stilra-sys monotonic_ns/Timer; a new caller must use those or be listed with review.
 # May shrink, never grow without a reason in the commit.
 libs/facade/app/src/lock_watch.rs
@@ -18,13 +18,18 @@ libs/services/mpris/src/player.rs
 libs/services/network/src/secret_agent/restart.rs
 libs/support/journey-boot/src/agent_client.rs
 libs/support/journey-boot/src/appsmisc.rs
+libs/support/journey-boot/src/browser.rs
 libs/support/journey-boot/src/control.rs
+libs/support/journey-boot/src/dmabuf.rs
+libs/support/journey-boot/src/gate.rs
 libs/support/journey-boot/src/greeter_login.rs
 libs/support/journey-boot/src/lock_idle.rs
 libs/support/journey-boot/src/mako.rs
 libs/support/journey-boot/src/pilot.rs
+libs/support/journey-boot/src/profgpu.rs
 libs/support/journey-boot/src/profkey.rs
 libs/support/journey-boot/src/proflogs.rs
+libs/support/journey-boot/src/profperf.rs
 libs/support/journey-boot/src/sandbox.rs
 libs/support/journey-boot/src/session.rs
 packages/file-manager/files-ops/src/archiver.rs

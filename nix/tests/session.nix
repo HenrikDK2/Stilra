@@ -1,4 +1,4 @@
-{ pkgs, packages, module, suite }:
+{ pkgs, packages, module }:
 let
   # Read past records and then follow new ones without a polling race.
   journalEvent = pkgs.writeScript "wait-journal-event" ''
@@ -66,7 +66,7 @@ in pkgs.testers.nixosTest {
   name = "stilra-session";
   extraPythonPackages = python: [
     (python.toPythonModule (pkgs.runCommand "journey-log-guard" { } ''
-      install -Dm644 ${../../scripts/journey/log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
+      install -Dm644 ${./log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
       install -Dm644 ${../../scripts/lib/directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
     ''))
   ];
@@ -314,11 +314,6 @@ in pkgs.testers.nixosTest {
                     machine.fail("test -e /run/journey-authorized")
                 else:
                     machine.succeed("test -e /run/journey-authorized")
-        with subtest("present without surface damage"):
-            guard.begin("present without surface damage", kms_rules)
-            # The protocol fixture requests presentation feedback without painting new pixels.
-            feedback = machine.succeed(run + "${suite} presentation 2>&1", timeout=timedelta(minutes=2))
-            assert re.search(r"^presented 5 ", feedback, re.MULTILINE), feedback
         with subtest("lock and unlock session"):
             guard.begin("lock and unlock session", kms_rules)
             after = after_now()
@@ -373,13 +368,5 @@ in pkgs.testers.nixosTest {
             machine.send_chars("test\n")
             weston_ready()
             vpn_keyring("lookup")
-    # Each headless worker guards its own logs and reports failures through the suite status.
-    with subtest("shared desktop cases"):
-        cases = shlex.join(os.environ.get("STILRA_VM_JOURNEY_CASES", "").split())
-        status, _ = machine.execute(
-            "${pkgs.systemd}/bin/systemd-cat --identifier=stilra-shared-journey "
-            f"runuser -u alice -- env PYTHONUNBUFFERED=1 ${suite} {cases}", timeout=timedelta(hours=1)
-        )
-        assert status == 0, "shared desktop cases failed"
   '';
 }

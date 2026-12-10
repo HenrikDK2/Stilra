@@ -18,9 +18,7 @@ skipped; or `--message-file`). On a
 conflict nothing changes; on a gate failure nothing is landed or pushed and the squash commit
 stays in the worktree. `--in-place` gates the staged squash in the lead tree instead (it stays
 staged on failure).
-Journey failures all listed in `known-red.toml` (unexpired) do not block; unlisted ones block
-(journey, renderer, assertion, log path), passed entries are reported stale, expired ones block
-before the gate runs.
+Any gate failure blocks; a Rust case that failed in the parallel run and passed alone is FLAKY.
 Run it with run_in_background: true and read the one summary it prints.
 """
 
@@ -33,15 +31,12 @@ import shutil
 import subprocess
 import sys
 
-import known_red
 from lead_handoff import ROOT, git
 import lead_journal
 from lead_preflight import squash_message
 
 SCRATCH = ".target/lead/gate-wt"
-DEV_ENV_INPUTS = (
-    r"(?m)^(flake\.nix|flake\.lock|nix/|scripts/dev/mold-linker|scripts/journey/minimize_client\.c)"
-)
+DEV_ENV_INPUTS = r"(?m)^(flake\.nix|flake\.lock|nix/|scripts/dev/mold-linker)"
 
 
 def run(work, *args):
@@ -111,7 +106,7 @@ def commit(work, text):
     return wgit(work, "rev-parse", "HEAD")
 
 
-def land(sha, base, work=None, entries=()):
+def land(sha, base, work=None):
     """Bring the gated squash stack `base..sha` onto the lead branch."""
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit(f"lead tree has tracked changes; gated squash kept as {sha[:9]} (cherry-pick it)")
@@ -134,7 +129,7 @@ def land(sha, base, work=None, entries=()):
                 f"lead branch moved beyond handoff commits ({other[0]}); re-run, gated {sha[:9]}"
             )
 
-        land(rebased(work, base, head, sha, entries), head)
+        land(rebased(work, base, head, sha), head)
 
         return
 
@@ -143,7 +138,7 @@ def land(sha, base, work=None, entries=()):
         sys.exit(f"cherry-pick of gated {sha[:9]} onto moved lead branch failed; aborted")
 
 
-def rebased(work, base, head, sha, entries):
+def rebased(work, base, head, sha):
     """Main moved by commits that leave the squash's files alone: replay it, re-run lint only."""
     wgit(work, "checkout", "-q", "-f", "--detach", head)
 
@@ -153,7 +148,7 @@ def rebased(work, base, head, sha, entries):
 
     new = wgit(work, "rev-parse", "HEAD")
     code, output = gate(work, ["tests", "journey"])
-    passes, report, _ = verdict(code, output, entries, work)
+    passes, report, _ = verdict(code, output)
 
     if not passes:
         print("\n".join(report))
@@ -201,50 +196,22 @@ def tail(text, count=30):
     return text.splitlines()[-count:]
 
 
-def verdict(code, text, entries, work=ROOT, today=None):
-    """Judge a gate run against the known-red list: (passes, report lines, handoff note)."""
-    rows = known_red.stages(text)
-    state, path = rows.get("journey", (None, None))
-    header = text.splitlines()[0] if text else "gate: no output"
-    failed = [stage for stage, (value, _) in rows.items() if value == "FAILED"]
-
-    if code and failed != ["journey"]:
+def verdict(code, text):
+    """Judge a gate run: (passes, report lines, handoff note). Any failed stage blocks."""
+    if code:
         return False, tail(text) or ["gate FAILED, no output"], ""
 
-    if not code:
-        stale = known_red.judge([], entries, today)[2] if state in ("ok", "cached") else []
-        report = [header] + ([stale_line(stale)] if stale else [])
-        flaky = flaky_note(text)
+    header = text.splitlines()[0] if text else "gate: no output"
+    flaky = flaky_note(text)
 
-        return True, report + ([flaky] if flaky else []), flaky
-
-    log = work / path if path and (work / path).exists() else None
-    found = known_red.failures(log.read_text(errors="replace") if log else text)
-
-    if not found:
-        return False, [header, "journey FAILED, no failure lines parsed", *tail(text, 20)], ""
-
-    unlisted, listed, stale = known_red.judge(found, entries, today)
-    report = [header]
-    report += [
-        f"UNLISTED {i['case']} {i['renderer']}: {i['cause']} | {i['log']}" for i in unlisted[:20]
-    ]
-    names = ", ".join(sorted(f"{i['case']}/{known_red.short(i['renderer'])}" for i in listed))
-    report += [f"known-red failed ({len(listed)}): {names}"] if listed else []
-    report += [stale_line(stale)] if stale else []
-
-    return not unlisted, report[:30], f"known-red: {names}" if listed else ""
+    return True, [header] + ([flaky] if flaky else []), flaky
 
 
 def flaky_note(text):
     """`flaky (passed alone): a, b` when the gate recovered cases by re-running them alone."""
-    found = re.search(r"(?m)^\s*flaky \(.*?passed alone\): journey (.*)$", text)
+    found = re.search(r"(?m)^\s*flaky \(.*?passed alone\): (?:journey )?(.*)$", text)
 
     return f"flaky (passed alone): {found[1]}" if found else ""
-
-
-def stale_line(stale):
-    return "STALE (passed; remove from known-red.toml): " + ", ".join(map(known_red.name, stale))
 
 
 def main(argv=None):
@@ -294,14 +261,6 @@ def main(argv=None):
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit("tracked changes present; commit or stash first")
 
-    entries = known_red.load()
-
-    if gone := known_red.expired(entries):
-        sys.exit(
-            "known-red entries expired (fix, renew or remove): "
-            + ", ".join(map(known_red.name, gone))
-        )
-
     current = git("branch", "--show-current")
 
     for name in [*branches, current]:
@@ -325,7 +284,7 @@ def main(argv=None):
         from lead_stack import stack
 
         tags = dict(zip(branches, args.tag))
-        stack(branches, texts, base, args.skip, entries, tags, args.note)
+        stack(branches, texts, base, args.skip, tags, args.note)
 
         return
 
@@ -341,7 +300,7 @@ def main(argv=None):
     # In place the gate sees the staged squash (a commit on the lead branch would diff main
     # against itself).
     code, output = gate(ROOT, args.skip)
-    passes, report, red = verdict(code, output, entries)
+    passes, report, red = verdict(code, output)
     print("\n".join(report))
 
     if not passes:

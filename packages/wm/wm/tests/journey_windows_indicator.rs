@@ -16,7 +16,7 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_indicator.py focus_indicator and workspace_switch \
+    replaces: "python journey window_indicator.py focus_indicator and workspace_switch \
                keyboard and pointer steps (case windows; foot replaced by in-process test \
                clients; swipe and panel-click steps listed as follow-up)",
 };
@@ -29,7 +29,7 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
     paths: &["packages/wm/wm/src/render"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_indicator.py step 'show nothing when the focus \
+    replaces: "python journey window_indicator.py step 'show nothing when the focus \
                indicator is disabled' (case windows)",
 };
 
@@ -41,7 +41,7 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_indicator.py step 'keep the active outline on the \
+    replaces: "python journey window_indicator.py step 'keep the active outline on the \
                focused window after a switch in always mode' (case windows)",
 };
 

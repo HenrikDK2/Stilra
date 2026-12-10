@@ -16,8 +16,8 @@ const HDR_SWITCH: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_cases.py switch (case hdr-switch) and \
-               scripts/journey/hdr_metadata.py (case hdr-metadata); the `stilra` CLI \
+    replaces: "python journey hdr_cases.py switch (case hdr-switch) and \
+               python journey hdr_metadata.py (case hdr-metadata); the `stilra` CLI \
                transport is replaced by the control line protocol in process",
 };
 

@@ -57,7 +57,7 @@ impl Event {
         })
     }
 
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             Self::Spawned { name, .. }
             | Self::Line { name, .. }

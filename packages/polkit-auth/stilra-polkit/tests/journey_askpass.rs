@@ -12,7 +12,7 @@ const SSH_ASKPASS: Meta = Meta {
     paths: &["packages/polkit-auth/stilra-polkit/src/bin/stilra-ssh-askpass.rs"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/polkit_cases.py ssh_askpass (case polkit)",
+    replaces: "python journey polkit_cases.py ssh_askpass (case polkit)",
 };
 
 const WHOLE: [i32; 4] = [0, 0, 1280, 800];

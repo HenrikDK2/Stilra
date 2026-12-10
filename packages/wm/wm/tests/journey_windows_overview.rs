@@ -13,7 +13,7 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_overview.py step 'release Super during the opening fade \
+    replaces: "python journey window_overview.py step 'release Super during the opening fade \
                and clear the whole desktop' (case windows; the flaky 'Super+W showed no \
                intermediate opening frame' race is stepped on the frozen clock)",
 };

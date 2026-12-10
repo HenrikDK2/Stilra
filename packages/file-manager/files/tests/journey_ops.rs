@@ -19,7 +19,7 @@ const FILE_OPS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_cases.py operate (case files-ops): trash, undo, rename, \
+    replaces: "python journey files_cases.py operate (case files-ops): trash, undo, rename, \
                copy, conflict, move; the archive, removable-drive and menu-geometry parts are \
                not ported, see the commit body",
 };

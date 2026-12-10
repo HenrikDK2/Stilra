@@ -21,7 +21,7 @@ const COMPRESS_MENU: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_compress.py exercise up to the archive checks (case \
+    replaces: "python journey files_compress.py exercise up to the archive checks (case \
                files-compress; the easing half is not ported, see the commit body)",
 };
 

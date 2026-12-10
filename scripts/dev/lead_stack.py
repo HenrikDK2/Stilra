@@ -30,11 +30,11 @@ def build(work, base, branches, texts):
     return stacked, skipped
 
 
-def probe(work, base, branches, texts, skips, entries):
-    """Build and gate a stack: (passes, report lines, known-red note, tree, skipped)."""
+def probe(work, base, branches, texts, skips):
+    """Build and gate a stack: (passes, report lines, flaky note, tree, skipped)."""
     stacked, skipped = build(work, base, branches, texts)
     code, output = gate(work, skips)
-    passes, report, red = verdict(code, output, entries, work)
+    passes, report, red = verdict(code, output)
     tree = wgit(work, "rev-parse", "HEAD^{tree}")
     names = ",".join(branch.split("/")[-1] for branch, _ in stacked)
     print(f"gate [{names}]: {'ok' if passes else 'FAILED'}", flush=True)
@@ -42,7 +42,7 @@ def probe(work, base, branches, texts, skips, entries):
     return passes, report, red, tree, skipped
 
 
-def stack(branches, texts, base, skips, entries, tags, note):
+def stack(branches, texts, base, skips, tags, note):
     """Gate, bisect, land and record `branches`; exit non-zero when any branch did not land."""
     work = open_work(base, False)
     good, failed, pending = [], {}, list(branches)
@@ -57,7 +57,7 @@ def stack(branches, texts, base, skips, entries, tags, note):
         if not pending:
             break
 
-        ok, report, red, tree, _ = probe(work, base, good + pending, texts, skips, entries)
+        ok, report, red, tree, _ = probe(work, base, good + pending, texts, skips)
 
         if ok:
             good, pending, passed = good + pending, [], (tree, red, report)
@@ -67,7 +67,7 @@ def stack(branches, texts, base, skips, entries, tags, note):
 
         while high - low > 1:
             mid = (low + high) // 2
-            ok, found, red, tree, _ = probe(work, base, good + pending[:mid], texts, skips, entries)
+            ok, found, red, tree, _ = probe(work, base, good + pending[:mid], texts, skips)
 
             if ok:
                 low, passed = mid, (tree, red, found)
@@ -89,7 +89,7 @@ def stack(branches, texts, base, skips, entries, tags, note):
         if wgit(work, "rev-parse", "HEAD^{tree}") != passed[0]:
             sys.exit("internal: rebuilt stack differs from the gated tree; nothing landed")
 
-        land(stacked[-1][1], base, work, entries)
+        land(stacked[-1][1], base, work)
         shas = git("rev-list", "--reverse", "-n", str(len(good)), "HEAD").split()
         landed = [(branch, git("rev-parse", "--short", sha)) for branch, sha in zip(good, shas)]
 

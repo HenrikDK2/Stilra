@@ -16,7 +16,7 @@ const WINDOWS_TILING_SPLIT: Meta = Meta {
     paths: &["packages/wm/wm/src/state", "packages/wm/wm-core/src/layout"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_tiling.py normal_default and center_drop (case windows; \
+    replaces: "python journey window_tiling.py normal_default and center_drop (case windows; \
                foot replaced by in-process test clients)",
 };
 
@@ -28,7 +28,7 @@ const WINDOWS_TILING_GAPS: Meta = Meta {
     paths: &["packages/wm/wm-core/src/layout"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_tiling.py tile_gaps (case windows; gaps at start \
+    replaces: "python journey window_tiling.py tile_gaps (case windows; gaps at start \
                instead of a live reload)",
 };
 
@@ -41,7 +41,7 @@ const WINDOWS_TILING_ZONES: Meta = Meta {
     paths: &["packages/wm/wm/src/state", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_tiling.py check_zones, repeat_zone_drop and \
+    replaces: "python journey window_tiling.py check_zones, repeat_zone_drop and \
                move_after_drop (case windows; foot replaced by an in-process test client)",
 };
 

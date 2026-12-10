@@ -11,13 +11,6 @@ sys.path.insert(0, str(DEV))
 import lead_journal  # noqa: E402
 import lead_queue  # noqa: E402
 
-FAKE_PATHS = """import sys
-print("journey selection: x", file=sys.stderr)
-for p in sys.argv[1:]:
-    if p.startswith("newcrate/"):
-        print(f"{p} has no entry in journey-paths.toml", file=sys.stderr)
-"""
-
 
 class JournalTest(Sandbox):
     def test_default_event_goes_to_journal_without_commit(self):
@@ -125,18 +118,10 @@ class MessageTest(Sandbox):
 
 
 class QueueTest(MessageTest):
-    def setUp(self):
-        super().setUp()
-        (self.lead / "scripts/journey").mkdir(parents=True)
-        (self.lead / "scripts/journey/journey_paths.py").write_text(FAKE_PATHS)
-        git(self.lead, "add", "-A")
-        git(self.lead, "commit", "-q", "-m", "paths")
-        git(self.lead, "push", "-q", "origin", "main")
-
     def queue(self, *args):
         return self.run_tool("merge", *args)
 
-    def test_dry_run_clean_conflicting_and_unmapped(self):
+    def test_dry_run_clean_and_conflicting(self):
         self.branch("worker/clean", ["clean work"])
         git(self.lead, "checkout", "-q", "-b", "worker/clash", "main")
         (self.lead / "a.txt").write_text("theirs\n")
@@ -146,25 +131,17 @@ class QueueTest(MessageTest):
         (self.lead / "a.txt").write_text("ours\n")
         git(self.lead, "commit", "-qam", "main edit")
         git(self.lead, "push", "-q", "origin", "main")
-        git(self.lead, "checkout", "-q", "-b", "worker/new", "main")
-        (self.lead / "newcrate").mkdir()
-        (self.lead / "newcrate/x.rs").write_text("x\n")
-        git(self.lead, "add", "-A")
-        git(self.lead, "commit", "-qm", "new crate")
-        git(self.lead, "push", "-q", "origin", "worker/new")
-        git(self.lead, "checkout", "-q", "main")
 
-        branches = ["worker/clean", "worker/clash", "worker/new"]
-        done = self.queue("--queue", *branches, "--tag", "C", "X", "N")
+        branches = ["worker/clean", "worker/clash"]
+        done = self.queue("--queue", *branches, "--tag", "C", "X")
         status = self.queue("--status").stdout.splitlines()
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("C merged", done.stdout)
         self.assertIn("X failed", done.stdout)
         self.assertIn("conflicts with main: a.txt", done.stdout)
-        self.assertIn("journey path map", done.stdout)
         self.assertEqual(status[0], "queue: 0 pending, no runner")
-        self.assertEqual([row.split()[1] for row in status[1:]], ["merged", "failed", "failed"])
+        self.assertEqual([row.split()[1] for row in status[1:]], ["merged", "failed"])
         self.assertTrue((self.lead / "f0.txt").exists())
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
 

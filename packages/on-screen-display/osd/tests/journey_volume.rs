@@ -19,7 +19,7 @@ const OSD_VOLUME: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/shell_cases.py osd 'volume key changes volume and shows the \
+    replaces: "python journey shell_cases.py osd 'volume key changes volume and shows the \
                 indicator' (Pulse fake; the golden pixels, Caps Lock and brightness keys not \
                 ported)",
 };

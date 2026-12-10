@@ -14,7 +14,7 @@ macro_rules! meta {
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
             clock: Clock::Virtual,
             full_suite_only: false,
-            replaces: "scripts/journey/files_details.py resize_sidebar and files_views.py \
+            replaces: "python journey files_details.py resize_sidebar and files_views.py \
                        verify_view_restart (case files-restart)",
         };
     };
