@@ -51,6 +51,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
   2. Wine: (a) tray items of Wine applications natively supported and rendered in the panel tray; (b) fix input bugs such as the BSG launcher for Escape from Tarkov: window is interactive but typing into its input field does not work. Goal: Wine applications behave seamlessly.
   3. Notifications: owner does not like the icon shown in each notification (bell tile left of every entry in the notification list); remove or redesign it.
   4. Panel tray: fix the tray layout (owner screenshot 12-10, vertical panel): icons sit in an uneven grid - Discord alone on the first row, then rows of two (network + shield, volume + bell with dot), muted mic alone, then the expand chevron; sizes and alignment look inconsistent. Owner said only "fix tray": confirm the exact fault with the owner before designing.
+  5. Files image viewer (owner 12-10 19:50): (a) feels laggy, must be smoother; (b) no closing animation/transition; (c) cannot exit by clicking outside the viewer; (d) weird warp effect when switching between images.
 - OWNER 12-10 19:00: handoff is not limited by size (line, byte and line-length limits removed from the budget check on main and refactor). Hook injection still shows only the first 10,000 characters; read the file for the rest.
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
 - After the programme (owner perf round): C2b, M1 lazy dumb buffers, P7 C1b default on, wm startup 289/378 ms.
