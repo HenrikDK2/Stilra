@@ -61,6 +61,18 @@ class PackTest(unittest.TestCase):
         self.assertIn("classify_command:", text)
         self.assertLessEqual(len(text), 6144 + 100)
 
+    def test_task_appends_ranked_pack_within_limit(self):
+        buffer = io.StringIO()
+
+        with contextlib.redirect_stdout(buffer):
+            code = pack.main(["--task", "classify command token model", "--limit", "3000"])
+
+        text = buffer.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("## Ranked context (ctx pack)", text)
+        self.assertIn("scripts/dev/token_model.py", text)
+        self.assertLessEqual(len(text), 3000 + 100)
+
     def test_missing_path_is_an_error(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(pack.main(["no/such/dir"]), 2)

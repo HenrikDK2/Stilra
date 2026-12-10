@@ -2,12 +2,12 @@
 
 ## Rules
 - Work privately at the assigned base and owned paths; coordinate only via the lead. No merge, delegation or owner contact; design approval goes through the lead. UI design: first read [design language](../architecture/design-language.md); bar is modern, polished, matching shipped surfaces.
-- Reproduce defects; inspect callers with `explore.py`; reuse native mechanisms and themed widgets. [Coding constraints](../architecture/coding-guidance.md) apply, including the 300-code-line limit.
+- Reproduce defects; inspect callers with `ctx impact`; reuse native mechanisms and themed widgets. [Coding constraints](../architecture/coding-guidance.md) apply, including the 300-code-line limit.
 - [Verification](verification.md): freeze a failing regression check against the base before product edits; report failed or unverified gates.
 - Commit scoped paths (`git commit -- <paths>`) with verification and a `roadmap:` line; preserve lockfiles; rewrite only your own unpushed commits.
 
 ## Plan before editing
-The assignment is the plan; small fixes need a few lines. Inspect mechanisms, callers, failure paths in one call: `scripts/dev/explore.py PATTERN PATHS`, `read.py FILE:A-B FILE2:C-D`. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk, approval conflicts.
+The assignment is the plan; small fixes need a few lines. First `scripts/dev/ctx find|pack TEXT`, `ctx show|impact NAME`; then `read.py FILE:A-B ...`, `explore.py PATTERN PATHS`. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk, approval conflicts.
 
 ## Cloud worker
 - Loop command `just verdict`: build + affected tests (Rust journeys included), five lines, exit = verdict, log `.target/logs/verdict.log`; docs-only runs no cargo; numbers per [build profile](verification.md#build-profile).
