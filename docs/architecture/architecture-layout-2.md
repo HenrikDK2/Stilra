@@ -6,9 +6,13 @@ libs/                shared libraries
   platform/
     display/         lib `stilra-display`: EDID, CTA & DisplayID capabilities, luminance overrides & DRM HDR metadata encoding
     disk-image/      lib `stilra-disk-image`: optional xz expansion, cancellable streaming writes & byte-for-byte verification on open descriptors
-    sys/             lib `stilra-sys`: syscall wrappers, Linux thread scheduling controls & native pixel kernels
-      src/device/monitor.rs  DRM readiness via kobject uevent netlink
+    sys/             lib `stilra-sys`: syscall wrappers, event loop, clocks, memory & shared mappings, dmabuf/udmabuf, Linux thread scheduling controls
       src/inherit/detach.rs  orphan process startup with a pre-exec scope gate
+    sys-display/     lib `stilra-sys-display`: DRM/KMS, device discovery & VT, evdev
+      src/device/monitor.rs  DRM readiness via kobject uevent netlink
+    sys-pixels/      lib `stilra-sys-pixels`: SIMD colour row kernels (SDR, HDR/PQ, 3D LUT), bilinear resampling & capture ARGB blend
+    sys-profiling/   lib `stilra-sys-profiling`: perf CPU sampler, sampling heap allocator, allocation probe
+    sys-vulkan/      lib `stilra-sys-vulkan`: Vulkan device, allocator, textures, imports, pipelines & embedded SPIR-V shaders
       src/vk/memory.rs  Vulkan allocation tags & device heap budget
       src/vk/host_pixels.rs  Pinned CPU pixel pages imported as transfer-source buffers
       src/vk/commit_copy.rs  Commit-time staging copies and texture readback

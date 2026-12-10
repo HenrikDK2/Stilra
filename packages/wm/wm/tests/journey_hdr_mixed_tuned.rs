@@ -14,7 +14,7 @@ const HDR_MIXED_TUNED: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/output",
-        "libs/platform/sys/src/vk",
+        "libs/platform/sys-vulkan/src/vk",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

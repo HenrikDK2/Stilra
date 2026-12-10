@@ -9,7 +9,7 @@ use std::{
     sync::OnceLock,
 };
 
-use stilra_sys::vk::{
+use stilra_sys_vulkan::vk::{
     Device, Format, Modifier,
     external::producer::{ClearImage, Content, export_image},
 };

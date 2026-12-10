@@ -18,7 +18,7 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
 use stilra_sys::event::{Poll, Timer};
-use stilra_sys::vk::external::Copy;
+use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
 #[derive(Default)]
@@ -30,7 +30,7 @@ pub(crate) struct Pending {
     /// `active_copy` imports the current buffer after it left a plane
     /// (`State::import_lease`); later commits queue behind it.
     pub(super) restoring: bool,
-    pub(super) spare: Option<stilra_sys::vk::external::HostBuffer>,
+    pub(super) spare: Option<stilra_sys_vulkan::vk::external::HostBuffer>,
     /// Scratch of the Y'CbCr decode; allocated on the first YCbCr commit.
     pub(super) yuv: Option<super::yuv::Decoding>,
     pub current: Option<WlBuffer>,
@@ -50,7 +50,7 @@ impl Pending {
     pub(crate) fn spare_bytes(&self) -> usize {
         self.spare
             .as_ref()
-            .map_or(0, stilra_sys::vk::external::HostBuffer::bytes)
+            .map_or(0, stilra_sys_vulkan::vk::external::HostBuffer::bytes)
     }
 }
 

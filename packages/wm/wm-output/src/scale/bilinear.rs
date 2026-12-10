@@ -4,7 +4,7 @@
 
 use super::resample::{Area, Source};
 use super::surface::Placement;
-use stilra_sys::bilinear::{HorizontalFilter, blend_rows};
+use stilra_sys_pixels::bilinear::{HorizontalFilter, blend_rows};
 
 /// Weight bits; weights run 0..=256.
 const WEIGHT_BITS: u32 = 8;

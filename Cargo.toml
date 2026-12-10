@@ -51,7 +51,9 @@ stilra-share-protocol ={ path = "libs/protocol/share-protocol" }
 stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }
 stilra-sys-display = { path = "libs/platform/sys-display" }
+stilra-sys-pixels = { path = "libs/platform/sys-pixels" }
 stilra-sys-profiling = { path = "libs/platform/sys-profiling" }
+stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }

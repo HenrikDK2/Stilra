@@ -8,7 +8,7 @@ use super::effects::{self, Backdrops};
 use super::scene::{area, background, draw, visible};
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::Uploads;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 /// Patches the capture readback `readback` with the underlay of every restored piece in it.

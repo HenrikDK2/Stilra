@@ -4,7 +4,7 @@ use std::os::unix::{fs::MetadataExt, process::CommandExt};
 use std::process::Command;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU8, Ordering};
-use stilra_sys::vk::{Canvas, Device, QuadPipelines};
+use stilra_sys_vulkan::vk::{Canvas, Device, QuadPipelines};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
@@ -156,7 +156,7 @@ impl Selection {
         let graphics = if std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1")
             && stilra_trace::profile::enabled()
         {
-            stilra_sys::vk::profile_pipelines(0, super::profile_jobs::pipeline, || {
+            stilra_sys_vulkan::vk::profile_pipelines(0, super::profile_jobs::pipeline, || {
                 QuadPipelines::new(device)
             })?
         } else {

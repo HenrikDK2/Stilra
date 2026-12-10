@@ -5,7 +5,7 @@ use crate::animation::Ghost;
 use crate::render::animated::Placement;
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::{Paint, Uploads};
+use stilra_sys_vulkan::vk::{Paint, Uploads};
 use wm_core::layout::Rect;
 
 /// High bit of a closing snapshot texture id; surface ids count up from 1.

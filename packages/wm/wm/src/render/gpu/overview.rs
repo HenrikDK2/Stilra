@@ -13,7 +13,7 @@ use crate::{
 };
 
 use std::io::Result;
-use stilra_sys::vk::{BlurSpec, Blurred, LayerImage, Paint, Uploads};
+use stilra_sys_vulkan::vk::{BlurSpec, Blurred, LayerImage, Paint, Uploads};
 use wm_core::layout::Rect;
 
 pub(super) const CHROME_TEXTURE: u32 = u32::MAX - 4;

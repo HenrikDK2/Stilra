@@ -3,7 +3,7 @@ use crate::curve::Curve;
 use crate::{Transfer, Transform};
 
 /// Flat parameters of one transform, in the push-constant layout of the Vulkan
-/// COLOR shader (`stilra_sys::shaders::Color`).
+/// COLOR shader (`stilra_sys_vulkan::shaders::Color`).
 ///
 /// # Example
 ///

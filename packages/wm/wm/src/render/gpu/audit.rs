@@ -3,7 +3,7 @@
 //! One line per frame is appended: `ok <seq>` or `bad <seq> image <i> px <n> bbox x,y,w,h`.
 use crate::state::State;
 use std::io::Write;
-use stilra_sys::vk::Canvas;
+use stilra_sys_vulkan::vk::Canvas;
 use wm_core::layout::Rect;
 
 fn words(bytes: Vec<u8>, mask: u32) -> Vec<u32> {

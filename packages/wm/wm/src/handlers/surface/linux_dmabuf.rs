@@ -189,7 +189,7 @@ pub(crate) struct Release {
     /// Shm buffers a frame copies on the GPU; dropping one releases it.
     next_shm: Vec<crate::render::direct::DirectPresent>,
     submitted_shm: Vec<crate::render::direct::DirectPresent>,
-    orphans: Vec<(stilra_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
+    orphans: Vec<(stilra_sys_vulkan::vk::external::Copy, wl_buffer::WlBuffer)>,
     pub(crate) syncobj: super::linux_drm_syncobj::Releases,
 }
 

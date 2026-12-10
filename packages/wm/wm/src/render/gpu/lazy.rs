@@ -2,7 +2,7 @@
 use super::{Renderer, scene};
 use crate::state::{State, Surface};
 use std::io::Result;
-use stilra_sys::vk::{DetachedRows, Uploads};
+use stilra_sys_vulkan::vk::{DetachedRows, Uploads};
 use wm_core::layout::Rect;
 
 impl Renderer {
@@ -152,7 +152,7 @@ pub(super) fn upload_commits(
 /// is neither uploaded nor drawn: failing its texture would read as a lost device
 /// and force software rendering for the session (WM-16).
 pub(super) fn oversized(width: i32, height: i32) -> bool {
-    let limit = stilra_sys::vk::MAX_TEXTURE_EDGE as i32;
+    let limit = stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32;
 
     width > limit || height > limit
 }
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn only_images_past_the_texture_limit_are_skipped() {
-        let limit = stilra_sys::vk::MAX_TEXTURE_EDGE as i32;
+        let limit = stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as i32;
 
         assert!(!oversized(limit, limit));
         assert!(oversized(limit + 1, 1));

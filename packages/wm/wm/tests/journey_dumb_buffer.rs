@@ -19,7 +19,7 @@ const DUMB_BUFFER: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/kms",
-        "libs/platform/sys/src/vk",
+        "libs/platform/sys-vulkan/src/vk",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

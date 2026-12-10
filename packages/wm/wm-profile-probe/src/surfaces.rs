@@ -32,7 +32,7 @@ pub fn oversized(surface: u32, width: i32, height: i32) {
             surface.into(),
             width.max(0) as u64,
             height.max(0) as u64,
-            stilra_sys::vk::MAX_TEXTURE_EDGE as u64,
+            stilra_sys_vulkan::vk::MAX_TEXTURE_EDGE as u64,
         ]
     );
 }
@@ -80,7 +80,7 @@ pub fn upload_stats(
 /// copied on the GPU from pinned client pages).
 pub fn upload_routes(
     span: &mut Option<stilra_trace::profile::Span>,
-    uploads: &mut stilra_sys::vk::Uploads<'_>,
+    uploads: &mut stilra_sys_vulkan::vk::Uploads<'_>,
     surface: u32,
 ) {
     let stats = uploads.write_stats_take(surface);

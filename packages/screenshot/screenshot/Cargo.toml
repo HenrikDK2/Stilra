@@ -15,4 +15,5 @@ stilra-os.workspace = true
 [dev-dependencies]
 stilra-image.workspace = true
 stilra-journey.workspace = true
+# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/virtual-time`) resolves.
 stilra-sys.workspace = true

@@ -10,7 +10,8 @@ use crate::{
     trace::Event,
 };
 
-use stilra_sys::{dmabuf::sync_file_ready, vk::external::Copy};
+use stilra_sys::dmabuf::sync_file_ready;
+use stilra_sys_vulkan::vk::external::Copy;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 impl State {

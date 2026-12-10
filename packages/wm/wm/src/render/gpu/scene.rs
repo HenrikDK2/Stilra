@@ -4,13 +4,13 @@ use crate::render::tile_preview::paint_zone;
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
-use stilra_sys::vk::{Area, Paint};
+use stilra_sys_vulkan::vk::{Area, Paint};
 use wm_core::layout::Rect;
 
 pub(super) fn indicator(
     state: &State,
     pq: bool,
-) -> impl Iterator<Item = (stilra_sys::vk::Area, [f32; 4])> {
+) -> impl Iterator<Item = (stilra_sys_vulkan::vk::Area, [f32; 4])> {
     state
         .capture
         .indicator

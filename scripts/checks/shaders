@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild with --write. Lint compares against the same pinned compiler output.
 set -euo pipefail
-cd libs/platform/sys/shaders
+cd libs/platform/sys-vulkan/shaders
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 check_shader() {

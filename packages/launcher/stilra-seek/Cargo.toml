@@ -13,4 +13,5 @@ stilra-keymap.workspace = true
 
 [dev-dependencies]
 stilra-journey.workspace = true
+# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/virtual-time`) resolves.
 stilra-sys.workspace = true

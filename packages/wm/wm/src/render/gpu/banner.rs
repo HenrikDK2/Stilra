@@ -4,7 +4,7 @@
 use super::scene::{area, visible};
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::{Format, Paint, Uploads};
+use stilra_sys_vulkan::vk::{Format, Paint, Uploads};
 use wm_core::layout::Rect;
 
 /// Texture id of the banner; below the cursor sprite, above surface ids.

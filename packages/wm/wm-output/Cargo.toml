@@ -8,6 +8,6 @@ workspace = true
 
 [dependencies]
 stilra-scale.workspace = true
-stilra-sys = { workspace = true }
+stilra-sys-pixels = { workspace = true }
 wm-core = { workspace = true }
 wayland-backend = "0.3"

@@ -11,7 +11,7 @@ use crate::effects::{Grid, Scene};
 use crate::state::{State, Surface};
 use std::collections::{HashMap, HashSet};
 use std::io::{Error, Result};
-use stilra_sys::vk::{BlurSpec, Blurred, Uploads};
+use stilra_sys_vulkan::vk::{BlurSpec, Blurred, Uploads};
 use wm_core::layout::Rect;
 
 /// Stale rects kept per cache before they merge into their bounding box.

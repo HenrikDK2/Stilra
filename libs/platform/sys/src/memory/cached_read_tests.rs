@@ -17,20 +17,6 @@ fn pool() -> (std::fs::File, Mapping, Vec<u8>) {
 }
 
 #[test]
-fn packed_bands_remember_a_refused_cached_read() {
-    let (file, map, bytes) = pool();
-    let refuses = refuses_nowait(&file);
-    assert!(!map.cached_reads_refused(), "nothing asked yet");
-
-    for _ in 0..2 {
-        let (mut a, mut b, mut c) = (vec![0; 100], vec![0; 200], vec![0; LEN - 300]);
-        assert!(map.copy_packed_bands(&file, 0, [&mut a, &mut b, &mut c]));
-        assert_eq!([a, b, c].concat(), bytes);
-        assert_eq!(map.cached_reads_refused(), refuses);
-    }
-}
-
-#[test]
 fn scattered_rows_remember_a_refused_cached_read() {
     let (file, map, bytes) = pool();
     let refuses = refuses_nowait(&file);

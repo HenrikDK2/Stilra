@@ -18,8 +18,8 @@ use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_color::Transform;
-use stilra_sys::shaders::Color;
-use stilra_sys::vk::{Area, Format, Paint, Shown, Uploads};
+use stilra_sys_vulkan::shaders::Color;
+use stilra_sys_vulkan::vk::{Area, Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.

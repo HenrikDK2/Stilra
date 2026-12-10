@@ -102,7 +102,7 @@ fn paint(canvas: &mut Canvas<'_>, area: Rect, surface: &Surface, image: Rect) {
         // Uniform rows are stored as one color; their `pixels` row may be stale.
         match surface.solid_rows.get(line).copied().flatten() {
             Some(color) => blend_color(target, color),
-            None => stilra_sys::memory::blend_argb(
+            None => stilra_sys_pixels::blend::blend_argb(
                 target,
                 source.as_chunks::<BYTES_PER_PIXEL>().0,
                 None,

@@ -10,7 +10,7 @@ use super::scanout::Device;
 use crate::render::{Damage, planes::Format};
 
 use std::io;
-use stilra_sys::vk::ScanoutImage;
+use stilra_sys_vulkan::vk::ScanoutImage;
 use wm_core::layout::Rect;
 
 /// Images per output.

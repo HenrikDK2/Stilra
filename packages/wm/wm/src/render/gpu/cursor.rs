@@ -9,7 +9,7 @@ use super::scene::{area, visible};
 use crate::backend::sprite::{sdr_under, sprite_rect};
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::{Area, Format, Shown, Uploads};
+use stilra_sys_vulkan::vk::{Area, Format, Shown, Uploads};
 use wm_core::layout::Rect;
 
 /// Texture id of the sprite; below the overview chrome, above surface ids.

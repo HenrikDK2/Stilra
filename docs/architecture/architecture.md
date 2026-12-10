@@ -4,7 +4,7 @@
 - Find entry points with `just layout <word>...` or [layout 1](architecture-layout-1.md), [layout 2](architecture-layout-2.md), [layout 3](architecture-layout-3.md) and [layout 4](architecture-layout-4.md).
 
 ## Ownership
-- Keep policy in `packages/`, shared mechanisms in `libs/<layer>/<part>/` and kernel calls in `libs/platform/sys` behind safe APIs. Components communicate through protocols/D-Bus.
+- Keep policy in `packages/`, shared mechanisms in `libs/<layer>/<part>/` and kernel calls in `libs/platform/sys*` behind safe APIs. Components communicate through protocols/D-Bus.
 - Libs depend only on their own layer or a lower one: platform < support < protocol < toolkit < services < facade (packages sit in facade). `scripts/checks/check-crates.py` enforces it; its exception lists need a reason per edge.
 - `wm-core` owns the pure WM model; `wm` owns I/O, protocols, devices, surfaces, rendering and capture. Share scene geometry across renderers.
 - Code split out of `wm` lives in its own crate below it (`wm-output`: output list, scale, surface resampling; `wm-effects`: blur grid, blur regions, paint order, backdrop damage history; `wm-profile-probe`: State-free profiler probes; `wm-input`: seat state, key routing and delivery, layouts, touch, pointer space, cursor themes; `wm-xwayland`: Xwayland server and X11 WM; shared data such as trace events, `Damage` and output pixels in `wm-core`) and takes narrow context structs built from the root's fields, never `&mut State`; where it must drive compositor policy (layout, focus, clipboard) it calls a host trait the root implements (`XwmHost`). `COMPONENT_TIERS` in `check-crates.py` orders these crates and rejects edges back up.

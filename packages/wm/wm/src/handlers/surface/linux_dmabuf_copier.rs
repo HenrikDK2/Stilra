@@ -1,6 +1,6 @@
 use super::{FORMATS, Feedback, Image, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
-use stilra_sys::vk::{
+use stilra_sys_vulkan::vk::{
     Device, Format,
     external::{Copy, HostBuffer, ImageSize, Plane},
 };

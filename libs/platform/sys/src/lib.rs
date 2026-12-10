@@ -10,10 +10,6 @@
 )))]
 compile_error!("stilra-sys implements the Linux x86_64 LP64 ABI");
 pub mod ancillary;
-pub mod bilinear;
-pub mod color;
-pub mod color_hdr;
-pub mod color_lut;
 pub mod dmabuf;
 pub mod event;
 pub mod eventfd;
@@ -24,15 +20,12 @@ pub mod inherit;
 pub mod inotify;
 pub mod memory;
 pub mod oom;
-pub mod opacity;
 pub mod peercred;
 pub mod pool;
 pub mod process_output;
 pub mod rename;
 pub mod scheduling;
 pub mod secret;
-#[path = "../shaders/mod.rs"]
-pub mod shaders;
 pub mod shared_mapping;
 pub mod shm_dmabuf;
 pub mod syscall;
@@ -41,6 +34,5 @@ pub mod time;
 mod vclock;
 #[cfg(feature = "virtual-time-control")]
 pub use vclock::control as vclock_control;
-pub mod vk;
 pub mod vma;
 pub mod zstd;

@@ -12,7 +12,7 @@ const CAPTURE_EXCLUDE: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/capture",
-        "libs/platform/sys/src/vk",
+        "libs/platform/sys-vulkan/src/vk",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

@@ -2,7 +2,7 @@ use super::{COMPLETE, State};
 use std::io::{ErrorKind, Result};
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys::vk::Canvas;
+use stilra_sys_vulkan::vk::Canvas;
 
 pub(crate) const STAGING_IDLE: u64 = COMPLETE + 3;
 const RETAIN_NS: u64 = 100_000_000;

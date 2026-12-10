@@ -12,8 +12,8 @@ use crate::{
 
 use std::io;
 use std::os::fd::AsFd;
-use stilra_sys::vk::ScanoutImage;
 use stilra_sys_display::drm;
+use stilra_sys_vulkan::vk::ScanoutImage;
 
 pub(crate) trait Device {
     /// Imports a client dma-buf as a framebuffer and returns its id.

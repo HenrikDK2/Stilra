@@ -38,6 +38,8 @@ wm-xwayland = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }
+stilra-sys-pixels = { workspace = true }
+stilra-sys-vulkan = { workspace = true }
 stilra-sys-profiling = { workspace = true }
 wayland-scanner = "0.31"
 wayland-backend = "0.3"
@@ -55,7 +57,7 @@ stilra-fakes = { workspace = true }
 stilra-wlclient = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
-stilra-sys = { workspace = true, features = ["flow-client"] }
+stilra-sys-vulkan = { workspace = true, features = ["flow-client"] }
 wayland-protocols-misc = { version = "0.3", features = ["client"] }
 
 [[example]]

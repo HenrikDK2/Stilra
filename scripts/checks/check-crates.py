@@ -13,6 +13,8 @@ Rules (AGENTS.md "Modular"):
 - File includes (`include_str!`, `#[path]`) must not reach into another component.
 - Only the low-level crates in UNSAFE_CRATES may opt out of the workspace `unsafe_code` lint;
   other files need an UNSAFE_FILES entry with a reason.
+- Among UNSAFE_CRATES only the SYS_EDGES edges exist: core and pixels are leaves, the others
+  build on core alone, so a crate that needs one of them never compiles the rest.
 """
 
 import argparse
@@ -62,11 +64,26 @@ HARNESS = {
 }
 
 # Low-level crates that own the safe wrappers over system interfaces (coding-guidance.md).
-UNSAFE_CRATES = {"stilra-sys", "stilra-sys-display", "stilra-sys-profiling"}
+UNSAFE_CRATES = {
+    "stilra-sys",
+    "stilra-sys-display",
+    "stilra-sys-pixels",
+    "stilra-sys-profiling",
+    "stilra-sys-vulkan",
+}
+# The only allowed edges between UNSAFE_CRATES: crate -> sys crates it may depend on.
+SYS_EDGES = {
+    "stilra-sys": set(),
+    "stilra-sys-display": {"stilra-sys"},
+    "stilra-sys-pixels": set(),
+    "stilra-sys-profiling": {"stilra-sys"},
+    "stilra-sys-vulkan": {"stilra-sys"},
+}
 # Files outside UNSAFE_CRATES allowed to opt out of `unsafe_code`: path -> reason.
 UNSAFE_FILES = {
     "libs/support/trace/tests/session_disk.rs": "test sets the environment before threads start",
 }
+assert set(SYS_EDGES) == UNSAFE_CRATES
 UNSAFE_OPT_OUT = re.compile(r"#!?\[(?:allow|expect)\(\s*unsafe_code\b")
 
 INCLUDE = re.compile(
@@ -152,6 +169,9 @@ def dependency_problems(packages, groups, layers):
     for name, package in packages.items():
         for dep in package["dependencies"]:
             target = dep["name"]
+
+            if name in UNSAFE_CRATES and target in UNSAFE_CRATES and target not in SYS_EDGES[name]:
+                problems.append(f"{name} -> {target}: sys crate edge outside SYS_EDGES")
 
             if target not in packages or allowed(groups, layers, name, target):
                 continue

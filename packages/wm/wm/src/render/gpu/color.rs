@@ -2,7 +2,7 @@
 use crate::state::State;
 use std::{io::Result, rc::Rc, sync::Arc};
 use stilra_color::IccGrid;
-use stilra_sys::vk::Uploads;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 pub(super) const LUT: u32 = u32::MAX;

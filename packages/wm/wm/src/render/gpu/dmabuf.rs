@@ -11,7 +11,7 @@ use crate::trace::{Event, Trace};
 use color::signal_gain;
 pub(crate) use color::{refresh_color, restore_color_pixels};
 use std::collections::HashMap;
-use stilra_sys::vk::{
+use stilra_sys_vulkan::vk::{
     Canvas, DmabufDraw, DmabufTexture, Uploads, WriteFence,
     external::{ImageSize, Plane},
 };

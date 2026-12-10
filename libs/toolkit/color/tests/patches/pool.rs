@@ -78,8 +78,10 @@ fn pool_cost() {
     let sdr = sdr_to_pq()
         .sdr_pq_rows()
         .unwrap()
-        .with_kernel(stilra_sys::color::sdr);
-    let hdr = hdr_to_pq().rows().with_kernel(stilra_sys::color_hdr::hdr);
+        .with_kernel(stilra_sys_pixels::color::sdr);
+    let hdr = hdr_to_pq()
+        .rows()
+        .with_kernel(stilra_sys_pixels::color_hdr::hdr);
     let frame: Vec<_> = (0..FRAME_WIDTH * FRAME_HEIGHT)
         .map(|i| (i as u32).wrapping_mul(PIXEL_HASH))
         .collect();

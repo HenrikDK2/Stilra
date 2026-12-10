@@ -45,7 +45,8 @@ pub(crate) use options::{LAVAPIPE_NOTICE, lavapipe_noticed};
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
-use stilra_sys::{event::Poll, vk::Canvas};
+use stilra_sys::event::Poll;
+use stilra_sys_vulkan::vk::Canvas;
 use wm_core::layout::Rect;
 
 pub const COMPLETE: u64 = 1 << 60;
@@ -88,7 +89,7 @@ pub struct Renderer {
 
 impl Renderer {
     /// The renderer's Vulkan device, shared with the dma-buf copier.
-    pub(crate) fn device(&self) -> &std::rc::Rc<stilra_sys::vk::Device> {
+    pub(crate) fn device(&self) -> &std::rc::Rc<stilra_sys_vulkan::vk::Device> {
         self.canvas.device()
     }
 

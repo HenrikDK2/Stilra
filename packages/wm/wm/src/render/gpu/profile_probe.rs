@@ -2,7 +2,7 @@
 use std::io::Result;
 use std::path::Path;
 use stilra_sys::time::monotonic_ns;
-use stilra_sys::vk::{Area, Paint};
+use stilra_sys_vulkan::vk::{Area, Paint};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Probe {

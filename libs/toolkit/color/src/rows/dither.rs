@@ -1,5 +1,5 @@
 //! Static blue-noise dither shared by the CPU row converters and the GPU
-//! encode pass (`libs/platform/sys/shaders/encode.frag` embeds the same table).
+//! encode pass (`libs/platform/sys-vulkan/shaders/blue.glsl` embeds the same table).
 //!
 //! A code is `floor(signal + threshold)`: the threshold is `(rank + 0.5) / 256`,
 //! so the result stays within one code of plain rounding (±0.5 LSB of noise)
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn shader_table_matches() {
-        let source = include_str!("../../../../platform/sys/shaders/blue.glsl");
+        let source = include_str!("../../../../platform/sys-vulkan/shaders/blue.glsl");
         let start = source.find("BLUE[256]").expect("table");
         let list = &source[start..];
         let list = &list[list.find('(').unwrap() + 1..list.find(')').unwrap()];

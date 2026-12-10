@@ -3,7 +3,7 @@ use crate::state::State;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicU64, Ordering};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys::vk::{GpuTiming, PipelineTiming};
+use stilra_sys_vulkan::vk::{GpuTiming, PipelineTiming};
 use stilra_trace::profile;
 
 const HEAP_INTERVAL_NS: u64 = 100_000_000;
@@ -147,7 +147,7 @@ impl Renderer {
         };
 
         let wake = monotonic_ns();
-        let signal = stilra_sys::vk::fence_signal_ns(fd).filter(|signal| *signal <= wake);
+        let signal = stilra_sys_vulkan::vk::fence_signal_ns(fd).filter(|signal| *signal <= wake);
         profile::interval(
             "gpu-job-fence",
             wake,

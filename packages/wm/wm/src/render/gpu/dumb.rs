@@ -6,7 +6,7 @@
 use super::{Renderer, lost, scene};
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::Uploads;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 /// A CPU-mapped scanout buffer: `bytes` rows of `pitch` bytes, XRGB8888 words, or

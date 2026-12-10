@@ -5,7 +5,7 @@ use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
 use std::sync::Arc;
 use stilra_sys::event::Poll;
-use stilra_sys::vk::{Area, Uploads};
+use stilra_sys_vulkan::vk::{Area, Uploads};
 use wm_core::layout::Rect;
 use wm_core::pixels::Pixels;
 
@@ -120,7 +120,7 @@ impl State {
 
         let action = match &capture.fence {
             Some(fence) => at_flip(capture.watched, || {
-                stilra_sys::vk::fence_signal_ns(fence.as_fd())
+                stilra_sys_vulkan::vk::fence_signal_ns(fence.as_fd())
             }),
             None => AtFlip::Watched,
         };

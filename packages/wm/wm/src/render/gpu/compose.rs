@@ -10,7 +10,7 @@ use crate::profile::surfaces;
 use crate::{state::State, trace::Event};
 use std::{io::Result, os::fd::OwnedFd};
 use stilra_sys::time::monotonic_ns;
-use stilra_sys::vk::Uploads;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 impl Renderer {
@@ -46,21 +46,22 @@ impl Renderer {
 
         let result = if let Some(job) = job {
             let probe = Probe::take(self.profile_probe.as_deref());
-            let result = stilra_sys::vk::profile_pipelines(job.id, profile_jobs::pipeline, || {
-                if probe == Probe::Pipeline {
-                    self.canvas.measure_pipeline_setup()?;
-                }
+            let result =
+                stilra_sys_vulkan::vk::profile_pipelines(job.id, profile_jobs::pipeline, || {
+                    if probe == Probe::Pipeline {
+                        self.canvas.measure_pipeline_setup()?;
+                    }
 
-                let pressure = (probe == Probe::Allocation)
-                    .then(|| self.canvas.offscreen_target(2048, 2048))
-                    .transpose()?;
+                    let pressure = (probe == Probe::Allocation)
+                        .then(|| self.canvas.offscreen_target(2048, 2048))
+                        .transpose()?;
 
-                if let Some(target) = &pressure {
-                    self.profile_allocation(job, target.allocation_bytes());
-                }
+                    if let Some(target) = &pressure {
+                        self.profile_allocation(job, target.allocation_bytes());
+                    }
 
-                self.draw_scene(state, start.map(|_| &mut prepared), probe, job.id)
-            });
+                    self.draw_scene(state, start.map(|_| &mut prepared), probe, job.id)
+                });
 
             if result.is_ok() {
                 self.submitted_job(job);
