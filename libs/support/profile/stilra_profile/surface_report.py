@@ -196,6 +196,7 @@ def markdown(data):
             held = ", ".join(
                 f"{key} {100 * ms / total:.0f}%"
                 for key, ms in sorted(app["dwell_ms"].items(), key=lambda item: -item[1])[:4]
+                if total
             )
             lines.append(
                 f"- {name} · {app['lazy']}/{app['surfaces']} surfaces textured-only now · "

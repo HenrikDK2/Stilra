@@ -36,7 +36,10 @@ def terminal_profile(desktop):
         try:
             assert profile("status") == str(folder)
             yield
-            desktop.step("save a rolling profile with the dump shortcut")
+            desktop.step("save the whole session so far with the profile key")
+            # Needs STILRA_PROFILE=1 (case_env.py): otherwise the key opens a 30 s window that
+            # starts after the interaction and stops recording when saved.
+            assert desktop.env.get("STILRA_PROFILE") == "1", "terminal needs a session profile"
             desktop.key("Super+Shift+F12")
             captured = {}
             events_seen = []
@@ -64,6 +67,9 @@ def terminal_profile(desktop):
             clients.enter_context(
                 desktop.launch(["foot", "-a", "foot-memory"], rb'app_id=Some\("foot-memory"\)')
             )
+            # Vulkan staging keeps its burst capacity until 3 s of quiet, then samples must show
+            # the 512 KiB floor before the profile stops.
+            time.sleep(5)
         finally:
             finished = profile("stop")
 
@@ -174,7 +180,12 @@ def terminal_profile(desktop):
     assert findings and findings[0]["cause"] == "compose_over_budget", findings
     assert profile("report", folder) == str(folder)
     assert json.loads((folder / "report.json").read_text()) == result
-    assert len((folder / "report.md").read_text().splitlines()) < 300
+    report_lines = (folder / "report.md").read_text().splitlines()
+    # Deliberate profiler growth (idle budget, memory, pacing, HDR sections) took the report from
+    # <300 to ~540 lines on 2026-12-09; owner reports run 400-700. The cap still catches runaways.
+    assert len(report_lines) < 700, f"report.md has {len(report_lines)} lines\n" + "\n".join(
+        line for line in report_lines if line.startswith("#")
+    )
     print(result["findings"][0]["evidence"], flush=True)
 
     sys.path.insert(0, str(root / "libs/support/profile"))

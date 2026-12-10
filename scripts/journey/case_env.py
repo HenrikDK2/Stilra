@@ -23,7 +23,7 @@ def apply(env, cases, panel_cases, environ):
         env["WM_TEST_XWAYLAND_GLAMOR"] = "1"
         env["PATH"] = f"{fake}:{env.get('PATH', environ.get('PATH', ''))}"
 
-    if "profile-session" in cases:
+    if "profile-session" in cases or "terminal" in cases:
         env["STILRA_PROFILE"] = "1"
 
     if "profile-gpu" in cases:
