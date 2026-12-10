@@ -42,7 +42,6 @@ packages/wm/wm-portal/src/picker/host_wm.rs
 packages/wm/wm/src/backend/kms/fake_clock/compose.rs
 packages/wm/wm/src/backend/kms/hdr_auto.rs
 packages/wm/wm/src/backend/kms/plan/hdr/auto.rs
-packages/wm/wm/src/ctl/live_hdr.rs
 packages/wm/wm/src/diagnostics/phase.rs
 packages/wm/wm/src/handlers/desktop/panel/capture.rs
 packages/wm/wm/src/input/key_delivery.rs

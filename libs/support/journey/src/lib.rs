@@ -25,6 +25,7 @@ mod app;
 pub mod catalog;
 mod env;
 pub mod frame;
+pub mod hdr;
 mod input;
 mod journey;
 pub mod porting;
