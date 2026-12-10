@@ -1,8 +1,8 @@
 //! A removable drive in the Files sidebar through a private system bus with a fake UDisks:
 //! it is listed, a click mounts it and opens it, and Flash writes an image to it and ejects.
 
-use stilra_journey::appsmisc::{Bus, rows};
 use stilra_fakes::udisks::Udisks;
+use stilra_journey::appsmisc::{Bus, rows};
 use stilra_journey::files_b::settled;
 use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
 
@@ -10,7 +10,7 @@ const REMOVABLE: Meta = Meta {
     name: "removable_drive",
     risk: "a plugged-in USB drive is missing from the sidebar, clicking it does not mount and \
            open it, or Flash writes the wrong bytes to it or never ejects it",
-    doc: "docs/behavior/behavior-files.md#devices",
+    doc: "docs/behavior/behavior-files.md#navigation-and-devices",
     paths: &[
         "packages/file-manager/files/src/app",
         "libs/services/udisks",
@@ -56,8 +56,11 @@ fn removable_drive() {
         )
         .expect("fake udisks");
         let config = home.join("files-journey.conf");
-        std::fs::write(&config, "files {\n folders-first = yes\n}\nanimations = off\n")
-            .expect("config");
+        std::fs::write(
+            &config,
+            "files {\n folders-first = yes\n}\nanimations = off\n",
+        )
+        .expect("config");
         let (config, dir) = (
             config.to_str().expect("utf-8"),
             folder.to_str().expect("utf-8"),
@@ -76,7 +79,9 @@ fn removable_drive() {
                 .any(|w| w.app_id.as_deref() == Some("files"))
         });
         journey.until("the drive row", |j| {
-            j.app(files).log().contains("files-devices rows=2 managed=1")
+            j.app(files)
+                .log()
+                .contains("files-devices rows=2 managed=1")
         });
         settled(journey);
         // The drive row: a click mounts it through UDisks and opens its mount point.
@@ -103,7 +108,8 @@ fn removable_drive() {
         journey.key("Return");
         journey.until("the Flash dialog to find the image and the drive", |j| {
             let log = j.app(files).log();
-            log.contains("files-flash-image bytes=1024") && log.contains("files-flash-targets count=1")
+            log.contains("files-flash-image bytes=1024")
+                && log.contains("files-flash-targets count=1")
         });
         settled(journey);
         // Pick the drive, press Flash: the erase confirmation comes first, then the write.
@@ -125,15 +131,21 @@ fn removable_drive() {
         settled(journey);
         let written = std::fs::read(&device).expect("device");
         assert_eq!(written[..1024], image[..], "the image reached the drive");
-        assert!(written[1024..].iter().all(|byte| *byte == 0), "wrote past the image");
+        assert!(
+            written[1024..].iter().all(|byte| *byte == 0),
+            "wrote past the image"
+        );
+        eject(journey, files, &fake);
+    });
+}
 
-        // Eject powers the drive off through UDisks.
-        point(journey, 932.0, 555.0);
-        click(journey);
-        fake.expect_call("PowerOff");
-        journey.until("Flash to report the drive ejected", |j| {
-            j.app(files).log().contains("files-flash-ejected")
-        });
+/// Eject powers the drive off through UDisks.
+fn eject(journey: &mut Journey, files: usize, fake: &Udisks) {
+    point(journey, 932.0, 555.0);
+    click(journey);
+    fake.expect_call("PowerOff");
+    journey.until("Flash to report the drive ejected", |j| {
+        j.app(files).log().contains("files-flash-ejected")
     });
 }
 

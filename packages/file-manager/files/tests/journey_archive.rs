@@ -14,8 +14,11 @@ const EXTRACT: Meta = Meta {
     name: "archive_extract",
     risk: "Enter on a zip extracts nothing, the wrong members or into another folder, or an \
            archive with a damaged payload extracts without any error shown",
-    doc: "docs/behavior/behavior-files.md#archives",
-    paths: &["packages/file-manager/files/src/app", "packages/file-manager/files-ops/src"],
+    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    paths: &[
+        "packages/file-manager/files/src/app",
+        "packages/file-manager/files-ops/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/files_cases.py archives (case files-ops): extract and invalid \
@@ -26,8 +29,11 @@ const PROGRESS: Meta = Meta {
     name: "archive_progress",
     risk: "a running compression shows no progress pill, or the pill stays after the archive \
            landed, or the archive is published before its archiver finished",
-    doc: "docs/behavior/behavior-files.md#archives",
-    paths: &["packages/file-manager/files/src/app", "packages/file-manager/files-ops/src"],
+    doc: "docs/behavior/behavior-files.md#application-launching-and-menus",
+    paths: &[
+        "packages/file-manager/files/src/app",
+        "packages/file-manager/files-ops/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/files_cases.py archives (case files-ops): the archive progress \
@@ -74,7 +80,13 @@ fn archive_extract() {
         std::fs::create_dir_all(&folder).expect("folder");
         std::fs::write(source.join("good.txt"), "good payload").expect("member");
         std::fs::write(source.join("bad.txt"), "archive payload").expect("member");
-        let store = ["--format", "zip", "--options", "zip:compression=store", "-cf"];
+        let store = [
+            "--format",
+            "zip",
+            "--options",
+            "zip:compression=store",
+            "-cf",
+        ];
         let good = folder.join("good.zip");
         let bad = folder.join("bad.zip");
 
@@ -104,8 +116,14 @@ fn archive_extract() {
             j.app(files).log().contains("files-op-error")
         });
         let log = journey.app(files).log();
-        assert!(log.contains("bsdtar"), "the error names the archiver: {log}");
-        assert!(!log.contains("files-op-done"), "the damaged archive was reported done");
+        assert!(
+            log.contains("bsdtar"),
+            "the error names the archiver: {log}"
+        );
+        assert!(
+            !log.contains("files-op-done"),
+            "the damaged archive was reported done"
+        );
         // The "File operation stopped" card, centred in the 1280x800 window.
         let card = [470, 330, 580, 200];
         journey.until_frame("the error dialog to open", |now| {
@@ -116,13 +134,19 @@ fn archive_extract() {
         journey.input(cancel);
 
         for down in [true, false] {
-            journey.input(Input::Button { code: BUTTON_LEFT, down });
+            journey.input(Input::Button {
+                code: BUTTON_LEFT,
+                down,
+            });
         }
 
         journey.until_frame("the error dialog to close", |now| {
             frame::max_difference(&before, now, card) <= 20
         });
-        assert!(!folder.join("bad").exists(), "a damaged archive left its folder");
+        assert!(
+            !folder.join("bad").exists(),
+            "a damaged archive left its folder"
+        );
 
         // The valid archive extracts next to itself.
         journey.key("Home");
@@ -187,7 +211,10 @@ fn archive_progress() {
             frame::max_difference(&dialog, now, pill) > 20
         });
         let archive = folder.join("a.zip");
-        assert!(!archive.exists(), "the archive appeared before its archiver finished");
+        assert!(
+            !archive.exists(),
+            "the archive appeared before its archiver finished"
+        );
         assert!(held.mean(BODY).iter().all(|channel| *channel > 0.0));
 
         // Release the archiver: the archive lands and the pill goes away.

@@ -90,6 +90,7 @@ fn runtime_header() -> Vec<u8> {
     }
 
     out.resize(out.len() + 64, 0);
+
     out
 }
 
@@ -131,6 +132,7 @@ pub fn appimages(folder: &Path, scratch: &Path) {
                 "j-lz4-no-diricon" => "lz4",
                 _ => "gzip",
             };
+
             run(Command::new("mksquashfs")
                 .arg(&root)
                 .arg(&image)

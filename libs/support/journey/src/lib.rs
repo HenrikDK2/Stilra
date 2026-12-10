@@ -22,9 +22,9 @@
 //! Porting a Python case: see [`porting`].
 
 mod app;
+pub mod appsmisc;
 pub mod catalog;
 mod env;
-pub mod appsmisc;
 pub mod files_b;
 pub mod frame;
 mod input;

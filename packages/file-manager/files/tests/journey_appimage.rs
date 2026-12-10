@@ -23,46 +23,49 @@ fn missing(frame: &Frame) -> Vec<&'static str> {
 
     LAYOUTS
         .iter()
-        .filter(|(_, color)| {
-            frame
-                .rows_with_run(area, frame::rgb(*color), 3, RUN)
-                .len()
-                < 4
-        })
+        .filter(|(_, color)| frame.rows_with_run(area, frame::rgb(*color), 3, RUN).len() < 4)
         .map(|(name, _)| *name)
         .collect()
 }
 
 #[test]
 fn appimage_icons() {
-    stilra_journey::run(&APPIMAGE_ICONS, Options::default(), |journey: &mut Journey| {
-        let home = journey.home();
-        let folder = home.join("appimages");
-        let scratch = home.join("scratch");
-        appimages(&folder, &scratch);
-        std::fs::remove_dir_all(&scratch).expect("scratch");
-        let config = home.join("files-journey.conf");
-        std::fs::write(&config, "files {\n folders-first = yes\n}\nanimations = off\n")
+    stilra_journey::run(
+        &APPIMAGE_ICONS,
+        Options::default(),
+        |journey: &mut Journey| {
+            let home = journey.home();
+            let folder = home.join("appimages");
+            let scratch = home.join("scratch");
+            appimages(&folder, &scratch);
+            std::fs::remove_dir_all(&scratch).expect("scratch");
+            let config = home.join("files-journey.conf");
+            std::fs::write(
+                &config,
+                "files {\n folders-first = yes\n}\nanimations = off\n",
+            )
             .expect("config");
-        let (config, folder) = (
-            config.to_str().expect("utf-8"),
-            folder.to_str().expect("utf-8"),
-        );
-        journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, folder]);
-        journey.until("Files to map its window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
-
-        for (view, label) in [("Ctrl+2", "Grid"), ("Ctrl+1", "List")] {
-            journey.key(view);
-            let shown = journey.until_frame(&format!("{label} to draw every AppImage icon"), |f| {
-                missing(f).is_empty()
+            let (config, folder) = (
+                config.to_str().expect("utf-8"),
+                folder.to_str().expect("utf-8"),
+            );
+            journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, folder]);
+            journey.until("Files to map its window", |j| {
+                j.windows()
+                    .iter()
+                    .any(|w| w.app_id.as_deref() == Some("files"))
             });
-            assert!(missing(&shown).is_empty(), "{label}: {:?}", missing(&shown));
-        }
-    });
+
+            for (view, label) in [("Ctrl+2", "Grid"), ("Ctrl+1", "List")] {
+                journey.key(view);
+                let shown = journey
+                    .until_frame(&format!("{label} to draw every AppImage icon"), |f| {
+                        missing(f).is_empty()
+                    });
+                assert!(missing(&shown).is_empty(), "{label}: {:?}", missing(&shown));
+            }
+        },
+    );
 }
 
 stilra_journey::catalog!(APPIMAGE_ICONS);

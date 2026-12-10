@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
-use stilra_journey_boot::{agent, flags, host::Host, pilot};
+use stilra_journey_boot::{agent, appsmisc, flags, host::Host, pilot};
 
 fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
@@ -81,6 +81,26 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
     Ok(failures == 0)
 }
 
+/// `journey-boot appsmisc CASE [--runs N]`: a group D case N times, wall time per run.
+fn appsmisc(name: &str, runs: usize) -> std::io::Result<bool> {
+    let host = Host::from_env(&std::env::current_dir()?)?;
+    let mut failures = 0;
+
+    for index in 0..runs {
+        match appsmisc::run(&host, name, index) {
+            Ok(time) => println!("{name} run {index:2} ok {:5.0} ms", ms(time)),
+            Err(error) => {
+                failures += 1;
+                println!("{name} run {index:2} FAILED: {error}");
+            }
+        }
+    }
+
+    println!("{name}: {}/{runs} passed", runs - failures);
+
+    Ok(failures == 0)
+}
+
 fn symbols(binary: &Path) -> std::io::Result<usize> {
     let bytes = std::fs::read(binary)?;
     let needle = b"stilra_test_control";
@@ -123,6 +143,10 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             }
 
             Ok(true)
+        }
+        ["appsmisc", name] => appsmisc(name, 1),
+        ["appsmisc", name, "--runs", runs] => {
+            appsmisc(name, runs.parse().map_err(std::io::Error::other)?)
         }
         ["symbols", binary] => {
             let count = symbols(Path::new(binary))?;

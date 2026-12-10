@@ -29,43 +29,50 @@ fn paste(journey: &mut Journey) -> String {
 
 #[test]
 fn clipboard_export() {
-    stilra_journey::run(&CLIPBOARD_EXPORT, Options::default(), |journey: &mut Journey| {
-        let home = journey.home();
-        let folder = home.join("Clip");
-        std::fs::create_dir_all(&folder).expect("folder");
-        // A space and a percent sign: the uri must be encoded, not just prefixed.
-        let named = folder.join("my 100% shot.png");
-        std::fs::write(&named, "pixels").expect("file");
-        let config = home.join("files-journey.conf");
-        std::fs::write(&config, "files {\n folders-first = yes\n}\nanimations = off\n")
+    stilra_journey::run(
+        &CLIPBOARD_EXPORT,
+        Options::default(),
+        |journey: &mut Journey| {
+            let home = journey.home();
+            let folder = home.join("Clip");
+            std::fs::create_dir_all(&folder).expect("folder");
+            // A space and a percent sign: the uri must be encoded, not just prefixed.
+            let named = folder.join("my 100% shot.png");
+            std::fs::write(&named, "pixels").expect("file");
+            let config = home.join("files-journey.conf");
+            std::fs::write(
+                &config,
+                "files {\n folders-first = yes\n}\nanimations = off\n",
+            )
             .expect("config");
-        let (config, dir) = (
-            config.to_str().expect("utf-8"),
-            folder.to_str().expect("utf-8"),
-        );
-        journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
-        journey.until("Files to map its window", |j| {
-            j.windows()
-                .iter()
-                .any(|w| w.app_id.as_deref() == Some("files"))
-        });
-        settled(journey);
+            let (config, dir) = (
+                config.to_str().expect("utf-8"),
+                folder.to_str().expect("utf-8"),
+            );
+            journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
+            journey.until("Files to map its window", |j| {
+                j.windows()
+                    .iter()
+                    .any(|w| w.app_id.as_deref() == Some("files"))
+            });
+            settled(journey);
 
-        journey.key("Home");
-        journey.key("Ctrl+c");
-        settled(journey);
-        let expected = "file://".to_owned()
-            + &named
-                .to_str()
-                .expect("utf-8")
-                .replace('%', "%25")
-                .replace(' ', "%20");
-        assert_eq!(paste(journey), expected, "Ctrl+c exports the file");
+            journey.key("Home");
+            journey.key("Ctrl+c");
+            settled(journey);
+            let expected = "file://".to_owned()
+                + &named
+                    .to_str()
+                    .expect("utf-8")
+                    .replace('%', "%25")
+                    .replace(' ', "%20");
+            assert_eq!(paste(journey), expected, "Ctrl+c exports the file");
 
-        journey.key("Ctrl+x");
-        settled(journey);
-        assert_eq!(paste(journey), expected, "Ctrl+x exports the file");
-    });
+            journey.key("Ctrl+x");
+            settled(journey);
+            assert_eq!(paste(journey), expected, "Ctrl+x exports the file");
+        },
+    );
 }
 
 stilra_journey::catalog!(CLIPBOARD_EXPORT);
