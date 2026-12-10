@@ -52,6 +52,7 @@ pub struct Button<'a> {
     face: Face,
     toolbar_feedback: Option<[f32; 2]>,
     danger_ink: bool,
+    ink: Option<Rgba>,
     focus_amount: Option<f32>,
     enabled_amount: Option<f32>,
 }
@@ -96,6 +97,7 @@ impl<'a> Button<'a> {
             face: Face::Caption,
             toolbar_feedback: None,
             danger_ink: false,
+            ink: None,
             focus_amount: None,
             enabled_amount: None,
         }
@@ -196,6 +198,12 @@ impl<'a> Button<'a> {
     }
 
     /// Keep the button's chrome and use the theme's danger color for its caption.
+    /// Caption colour replacing the one the kind picks (disabled stays muted).
+    pub fn ink_color(mut self, ink: Rgba) -> Self {
+        self.ink = Some(ink);
+        self
+    }
+
     pub fn danger_ink(mut self, enabled: bool) -> Self {
         self.danger_ink = enabled;
         self
@@ -349,6 +357,10 @@ impl<'a> Button<'a> {
 
         if self.danger_ink {
             return theme.danger;
+        }
+
+        if let (Some(ink), false) = (self.ink, state.disabled) {
+            return ink;
         }
 
         match (self.kind, state.disabled) {

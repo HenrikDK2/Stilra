@@ -7,7 +7,7 @@ use crate::{
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::State,
-    widgets::{Button, CalendarDay},
+    widgets::{Button, CalendarDay, Kind},
 };
 
 impl Painter<'_> {
@@ -92,21 +92,17 @@ impl Painter<'_> {
         );
 
         if calendar.month.away() {
-            let pill = geometry.today();
+            let focus = calendar.focus == Some(Target::Today);
+            let pointer = calendar.pointer.amount(Target::Today, sample);
 
-            let mut brush = self.brush(&mut content.text, theme);
-            brush.painter.fill(pill, 14, theme.soft);
-            brush.tint(
-                pill,
-                14,
-                theme.hover,
-                calendar.pointer.amount(Target::Today, sample),
-            );
-            brush.label("Today", Style::Date, pill, theme.accent_text);
-
-            if calendar.focus == Some(Target::Today) {
-                brush.painter.focus_ring(pill, 14, theme);
-            }
+            Button::new(geometry.today(), "Today")
+                .kind(Kind::Plain)
+                .radius(14)
+                .fill(theme.soft)
+                .ink_color(theme.accent_text)
+                .pointer_tint(pointer)
+                .focus_amount(f32::from(focus))
+                .paint(&mut self.brush(&mut content.text, theme), State::default());
         }
 
         for (id, target, rect, icon) in [

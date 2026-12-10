@@ -34,6 +34,11 @@ impl<'a> Badge<'a> {
         painter.fill(Rect::new(tile.right() - 6, tile.y + 2, 5, 5), 3, ink);
     }
 
+    /// Paint a solid status dot filling `area`.
+    pub fn dot(painter: &mut Painter, area: Rect, ink: Rgba) {
+        painter.fill(area, area.width / 2, ink);
+    }
+
     pub fn new(area: Rect, text: &'a str) -> Self {
         Self {
             area,

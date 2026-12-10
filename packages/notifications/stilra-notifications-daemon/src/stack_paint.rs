@@ -9,7 +9,7 @@ use stilra_notifications::Notifications;
 use stilra_ui::{
     IconKind, Rect, Scale, TextEdit,
     interact::{Focus, Interact},
-    widgets::{Brush, Button, Kind, TextField, progress_bar},
+    widgets::{Badge, Brush, Button, Kind, TextField, progress_bar},
 };
 
 impl Stack {
@@ -80,7 +80,9 @@ impl Stack {
     /// Paint bar `fills` from [`Self::timer_fills`] over cards painted by [`Self::paint`].
     pub fn paint_timers(brush: &mut Brush, fills: &[Rect]) {
         for fill in fills {
-            brush.painter.fill(*fill, 1, brush.theme.accent);
+            brush
+                .painter
+                .fill(*fill, fill.height / 2, brush.theme.accent);
         }
     }
 
@@ -94,8 +96,12 @@ impl Stack {
     ) {
         for card in &self.cards {
             if let Some(count) = card.more {
-                brush.popover(card.area, 8, false);
-                brush.caption(&format!("+{count} more"), APP, card.area, brush.theme.text2);
+                Badge::new(card.area, &format!("+{count} more"))
+                    .style(APP)
+                    .glass()
+                    .radius(8)
+                    .caption()
+                    .paint(brush);
                 continue;
             }
 
@@ -104,6 +110,13 @@ impl Stack {
             };
 
             brush.popover(card.area, 8, false);
+
+            if let Some(track) = card.timer {
+                brush
+                    .painter
+                    .fill(track, track.height / 2, brush.theme.track);
+            }
+
             let mut top = card.content.y;
 
             if !item.app.is_empty() {

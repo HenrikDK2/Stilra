@@ -299,6 +299,11 @@ impl<'a, 'p> Brush<'a, 'p> {
         }
     }
 
+    /// One-pixel rule in the theme separator colour; `area` is the 1 px strip.
+    pub fn separator(&mut self, area: Rect) {
+        self.painter.line(area, self.theme.separator);
+    }
+
     /// Selected choice with neutral tint and an accent along its leading edge.
     pub fn choice_surface(&mut self, area: Rect) {
         let clip = self.painter.clip();

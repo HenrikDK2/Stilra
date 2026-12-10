@@ -10,7 +10,7 @@ use stilra_ui::{
     Text, Theme,
     interact::State,
     text::Style,
-    widgets::{Button, StatusChip, Tooltip},
+    widgets::{Badge, Button, IconDisc, StatusChip, Tooltip},
 };
 
 impl Painter<'_> {
@@ -54,8 +54,10 @@ impl Painter<'_> {
         );
         self.clip_to(glass.inset(2));
 
+        let mut brush = self.brush(text, theme);
+
         for rule in &page.rules {
-            self.round(at(*rule), 0, theme.separator, 0);
+            brush.separator(at(*rule));
         }
 
         for line in &page.lines {
@@ -68,8 +70,8 @@ impl Painter<'_> {
 
             if line.text == "Sharing" {
                 let badge = Rect::new(body.x + 16, rect.y - 4, 32, 32);
-                self.round(badge, 16, theme.card, 0);
-                self.round(badge.place(10, 10, 0.5, 0.5), 5, theme.danger, 0);
+                IconDisc::blank(badge).paint(&mut self.brush(text, theme));
+                Badge::dot(&mut self.ui, badge.place(10, 10, 0.5, 0.5), theme.danger);
             }
 
             self.left_text(text, &line.text, style, rect, color);

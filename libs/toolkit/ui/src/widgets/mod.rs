@@ -40,8 +40,10 @@ mod dropdown;
 mod feedback;
 mod film_preview;
 mod form;
+mod icon_disc;
 mod indicator;
 mod insert_gap;
+mod level_row;
 mod menu;
 mod modal;
 pub use menu::{
@@ -95,8 +97,10 @@ pub use form::{FormNotice, LabeledInput, OperationProgress, option_row_feedback}
 pub use modal::Modal;
 
 pub use feedback::FeedbackCard;
+pub use icon_disc::IconDisc;
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
+pub use level_row::LevelRow;
 pub use picker::PickerList;
 pub use preview_tile::PreviewTile;
 pub use pulse_glow::PulseGlow;

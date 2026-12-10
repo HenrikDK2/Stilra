@@ -32,7 +32,7 @@ impl Painter<'_> {
 
         match row.kind {
             Kind::Notice { id, .. } => {
-                self.round(rect, 10, theme.card, 0);
+                self.ui.fill(rect, 10, theme.card);
                 let image = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
                 let entry = content
                     .services
@@ -49,7 +49,7 @@ impl Painter<'_> {
                             .image_fit(image, 8, size, pixels);
                     }),
                     None => {
-                        self.round(image, 8, theme.off, 0);
+                        self.ui.fill(image, 8, theme.off);
                         self.icon(
                             BELL_SLOT + index % 24,
                             IconKind::Bell,

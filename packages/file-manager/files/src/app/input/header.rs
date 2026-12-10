@@ -28,10 +28,7 @@ pub(in crate::app) fn paint_header(
     }
 
     let area = layout.header;
-    brush.painter.line(
-        Rect::new(area.x, area.bottom() - 1, area.width, 1),
-        brush.theme.separator,
-    );
+    brush.separator(Rect::new(area.x, area.bottom() - 1, area.width, 1));
 
     let toggle = layout.view_toggle();
 

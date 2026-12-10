@@ -1,7 +1,7 @@
 use super::{Content, Marks, Painter, Rect, State, Style};
 use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
-use stilra_ui::widgets::{Reading, Slider, paint_readings};
+use stilra_ui::widgets::{IconDisc, LevelRow, Reading, paint_readings};
 
 impl Painter<'_> {
     pub(super) fn section_slider(&mut self, content: &mut Content, row: super::Row) {
@@ -16,20 +16,16 @@ impl Painter<'_> {
         let theme = &content.config.theme;
         let y = row.rect.center().1 - 16;
         let track = crate::drawer::section_level_track(row.rect);
-        let mut brush = self.brush(&mut content.text, theme);
 
-        Slider::new(track, level)
-            .knob(16)
+        LevelRow::new(track, level, 16)
             .focused(row.state.focus)
-            .pointer_tint(0., 0., row.marks.track.map_or(0., |(_, tint)| tint))
-            .paint(&mut brush);
-
-        brush.label(
-            &format!("{level}%"),
-            Style::Caption,
-            Rect::new(track.right() + 14, y, 36, 32),
-            theme.text2,
-        );
+            .track_tint(row.marks.track.map_or(0., |(_, tint)| tint))
+            .reading(
+                level,
+                Rect::new(track.right() + 14, y, 36, 32),
+                Style::Caption,
+            )
+            .paint(&mut self.brush(&mut content.text, theme));
     }
 
     pub(super) fn section_heading(
@@ -44,9 +40,9 @@ impl Painter<'_> {
 
         if control == Control::Brightness {
             let badge = area.place(32, 32, 0., 0.5).offset(0, 2);
-            self.round(badge, 16, theme.card, 0);
-            self.icon(189, IconKind::Brightness, badge, 18, theme.text1);
-            self.brush(&mut content.text, theme).label_left(
+            let mut brush = self.brush(&mut content.text, theme);
+            IconDisc::new(badge, IconKind::Brightness, 189).paint(&mut brush);
+            brush.label_left(
                 "Brightness",
                 TextStyle::new(15, 400),
                 Rect::new(badge.right() + 12, badge.y, area.width - 44, badge.height),
@@ -63,7 +59,7 @@ impl Painter<'_> {
                 theme.text1
             };
             let badge = area.place(32, 32, 0., 0.5).offset(0, 2);
-            self.round(badge, 16, theme.card, 0);
+            IconDisc::blank(badge).paint(&mut self.brush(&mut content.text, theme));
             self.battery_icon(
                 180,
                 badge,

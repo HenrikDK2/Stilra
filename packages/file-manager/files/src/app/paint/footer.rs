@@ -2,13 +2,9 @@
 
 use std::borrow::Cow;
 
-use stilra_app::ui::{Brush, Rect, text::Style};
+use stilra_app::ui::{Brush, Rect, text::Style, widgets::capacity_bar};
 
-use super::super::{
-    layout::Layout,
-    list::bytes,
-    sidebar::{Sidebar, gauge},
-};
+use super::super::{layout::Layout, list::bytes, sidebar::Sidebar};
 
 pub(super) fn paint_status(
     brush: &mut Brush,
@@ -65,10 +61,7 @@ fn paint_footer(
     device: Option<&(String, stilra_sys::fs::Space)>,
 ) {
     let area = layout.footer;
-    brush.painter.line(
-        Rect::new(area.x, area.y, area.width, 1),
-        brush.theme.separator,
-    );
+    brush.separator(Rect::new(area.x, area.y, area.width, 1));
     // The device label ends 14 px from the right edge, mirroring the left
     // inset of the status text; the gauge keeps a fixed gap before it.
     let mut reserved = 14;
@@ -92,7 +85,7 @@ fn paint_footer(
             GAUGE_WIDTH,
             4,
         );
-        gauge(brush, bar, Some(*space));
+        capacity_bar(brush, bar, Some((space.available, space.total)));
         reserved = area.right() - bar.x + FOOTER_GAP;
     }
 
