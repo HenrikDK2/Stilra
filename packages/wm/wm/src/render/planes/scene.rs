@@ -1,5 +1,5 @@
 //! Feeds the planner from the scene and records each change of plan in the trace.
-use super::{Cursor, Format, Layer, Plan, PlaneModel, Primary, Slot, plan};
+use super::{Cursor, Format, Layer, Primary};
 use crate::{
     handlers::linux_dmabuf::Image,
     state::{State, Surface},
@@ -11,59 +11,6 @@ use wm_core::layout::Rect;
 
 /// The pointer image every backend shows, as an AR24 plane buffer.
 const CURSOR_FORMAT: Format = Format::linear(b"AR24");
-
-pub(crate) struct Planner {
-    model: PlaneModel,
-    /// Per-frame scratch, kept so planning does not allocate.
-    layers: Vec<Layer>,
-    composed_above: Vec<Rect>,
-    current: Option<Plan>,
-    /// `Cursor::generation` the plan was made for: a bigger image leaves the plane.
-    cursor_generation: u64,
-    /// Trace planner time per frame (`WM_BENCH_COMPOSE`).
-    measure: bool,
-}
-
-impl Planner {
-    pub(crate) fn new(model: PlaneModel) -> Box<Self> {
-        Box::new(Self {
-            model,
-            layers: Vec::new(),
-            composed_above: Vec::new(),
-            current: None,
-            cursor_generation: 0,
-            measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
-        })
-    }
-
-    /// Whether the cursor image changed since the last plan; a size change can move the
-    /// cursor between its plane and composition.
-    pub(crate) fn cursor_changed(&self, generation: u64) -> bool {
-        self.cursor_generation != generation
-    }
-
-    /// Size of the cursor plane's buffers; `None` without a cursor plane.
-    pub(crate) fn cursor_buffer_size(&self) -> Option<(i32, i32)> {
-        self.model.cursor.as_ref().map(|caps| caps.max_size)
-    }
-
-    /// The plan traced last, if the planner ran.
-    pub(crate) fn current(&self) -> Option<Plan> {
-        self.current
-    }
-
-    /// The layer of surface `id` in the last plan.
-    pub(crate) fn layer(&self, id: u32) -> Option<&Layer> {
-        self.layers.iter().find(|layer| layer.id == id)
-    }
-
-    /// Never plan `format` on plane `slot` again; the next [`State::plan_planes`] replans.
-    pub(crate) fn reject(&mut self, slot: Slot, format: Format) {
-        if !self.model.rejected.contains(&(slot, format)) {
-            self.model.rejected.push((slot, format));
-        }
-    }
-}
 
 fn shm_format(alpha: bool, ten_bit: bool) -> Format {
     let fourcc = match (alpha, ten_bit) {
@@ -160,7 +107,7 @@ impl State {
             return;
         };
 
-        let start = planner.measure.then(stilra_sys::time::monotonic_ns);
+        let start = planner.measures().then(stilra_sys::time::monotonic_ns);
         let bounds = self.bounds();
         let scene = crate::effects::Scene {
             surfaces: &self.surfaces,
@@ -169,7 +116,7 @@ impl State {
             background: self.desktop_pixel(),
         };
 
-        planner.layers.clear();
+        let layers = planner.begin();
 
         let highlight = self.tile_preview_bounds();
         let split = highlight.is_some();
@@ -178,7 +125,7 @@ impl State {
             if stage == 1
                 && let Some(highlight) = highlight
             {
-                planner.layers.push(Layer {
+                layers.push(Layer {
                     yuv: None,
                     id: 0,
                     rect: highlight,
@@ -203,7 +150,7 @@ impl State {
                     layer.opaque = false;
                 }
 
-                planner.layers.push(layer);
+                layers.push(layer);
             }
         }
 
@@ -213,7 +160,7 @@ impl State {
             || self.veil_active()
             || self.render.anim.overview.visible()
         {
-            planner.layers.push(Layer {
+            layers.push(Layer {
                 yuv: None,
                 id: 0,
                 rect: bounds,
@@ -231,17 +178,8 @@ impl State {
             format: CURSOR_FORMAT,
         };
 
-        let next = plan(
-            &planner.model,
-            bounds,
-            &planner.layers,
-            Some(cursor),
-            &mut planner.composed_above,
-        );
-
-        if planner.current != Some(next) {
+        if let Some(next) = planner.finish(bounds, cursor, self.cursor.generation()) {
             self.trace.push(Event::Planes(next));
-            planner.current = Some(next);
         }
 
         if let Some(start) = start {
@@ -249,7 +187,6 @@ impl State {
             self.trace.push(Event::Number("planes-ns", elapsed));
         }
 
-        planner.cursor_generation = self.cursor.generation();
         self.planes = Some(planner);
     }
 
@@ -265,7 +202,7 @@ impl State {
     pub(crate) fn primary_allows(&self, id: u32) -> bool {
         self.planes.as_ref().is_none_or(|planner| {
             planner
-                .current
+                .current()
                 .is_some_and(|plan| plan.primary == Primary::Scanout(id))
         })
     }

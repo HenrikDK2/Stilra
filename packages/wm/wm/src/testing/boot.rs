@@ -4,6 +4,7 @@
 
 use super::{Fixture, Options, clock, fixture::Result, hdr, input};
 use crate::{State, backend, gpu, handlers, spawn, trace};
+use backend::kms::Start as _;
 use std::os::fd::AsFd;
 use wayland_server::Display;
 use wm_core::config::Config;

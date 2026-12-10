@@ -99,7 +99,7 @@ impl Session<'_> {
             stilra_log::warn!("hdr", "MaxFALL for the DDC white deferred ({reason})");
         }
 
-        let enabled = self.plan.vrr.enabled(s);
+        let enabled = self.plan.vrr.enabled(super::pacing::vrr_wants(s));
         let changed = enabled != self.enabled;
 
         if self.callback_vblank.is_some()

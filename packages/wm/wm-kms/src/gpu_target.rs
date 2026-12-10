@@ -7,14 +7,15 @@
 //! every frame since its image was last rendered (buffer age). The plane waits on the
 //! render sync_file through `IN_FENCE_FD`; the CPU never waits on the GPU.
 use super::scanout::Device;
-use crate::render::{Damage, planes::Format};
+use crate::planes::Format;
+use wm_core::damage::Damage;
 
 use std::io;
 use stilra_sys_vulkan::vk::ScanoutImage;
 use wm_core::layout::Rect;
 
 /// Images per output.
-pub(crate) const SWAPCHAIN: usize = 3;
+pub const SWAPCHAIN: usize = 3;
 
 /// Composed frame formats, preferred first. The renderer writes opaque pixels, so the
 /// alpha format only serves planes without XR24.
@@ -22,11 +23,7 @@ const CANDIDATES: [[u8; 4]; 2] = [*b"XR24", *b"AR24"];
 
 /// The target format and the plane modifiers allowed for it; `None` modifiers allow
 /// every modifier the renderer exports (fake planes with `--planes tiled`).
-pub(crate) fn negotiate(
-    primary: &[Format],
-    any_modifier: bool,
-    hdr: bool,
-) -> Option<([u8; 4], Vec<u64>)> {
+pub fn negotiate(primary: &[Format], any_modifier: bool, hdr: bool) -> Option<([u8; 4], Vec<u64>)> {
     let candidates: &[[u8; 4]] = if hdr { &[*b"XR30"] } else { &CANDIDATES };
     candidates.iter().find_map(|fourcc| {
         let modifiers: Vec<u64> = primary
@@ -64,20 +61,20 @@ struct Target {
     usage: Use,
 }
 
-pub(crate) struct GpuTargets {
+pub struct GpuTargets {
     fourcc: [u8; 4],
     targets: Vec<Target>,
     /// The image the next frame renders into after `last`.
     last: usize,
     /// A commit happened since the last flip event.
     flip_pending: bool,
-    pub(crate) size: Rect,
+    pub size: Rect,
 }
 
 impl GpuTargets {
     /// Imports `images` as framebuffers of `fourcc` on `device`. A failed import frees
     /// the framebuffers made so far.
-    pub(crate) fn new(
+    pub fn new(
         device: &mut dyn Device,
         images: &[ScanoutImage],
         fourcc: [u8; 4],
@@ -123,7 +120,7 @@ impl GpuTargets {
     }
 
     /// Picks the next free image, round robin, for this frame.
-    pub(crate) fn acquire(&mut self) -> Option<usize> {
+    pub fn acquire(&mut self) -> Option<usize> {
         let count = self.targets.len();
 
         (1..=count)
@@ -132,22 +129,22 @@ impl GpuTargets {
     }
 
     /// Damage the frame rendering into `index` must repaint besides its own.
-    pub(crate) fn stale(&self, index: usize) -> impl Iterator<Item = Rect> + '_ {
+    pub fn stale(&self, index: usize) -> impl Iterator<Item = Rect> + '_ {
         self.targets[index].stale.iter()
     }
 
     /// Swapchain images.
-    pub(crate) fn count(&self) -> usize {
+    pub fn count(&self) -> usize {
         self.targets.len()
     }
 
     /// No image misses any change: a frame would repaint nothing.
-    pub(crate) fn clean(&self) -> bool {
+    pub fn clean(&self) -> bool {
         self.targets.iter().all(|target| target.stale.is_empty())
     }
 
     /// Other images miss the changes in this scene, independent of buffer age.
-    pub(crate) fn damage_others(&mut self, index: usize, dirty: &Damage) {
+    pub fn damage_others(&mut self, index: usize, dirty: &Damage) {
         for (other, target) in self.targets.iter_mut().enumerate() {
             if other != index {
                 for rect in dirty.iter() {
@@ -157,7 +154,7 @@ impl GpuTargets {
         }
     }
 
-    pub(crate) fn rendered(&mut self, index: usize) {
+    pub fn rendered(&mut self, index: usize) {
         let target = &mut self.targets[index];
         target.stale.clear();
         target.usage = Use::Rendered;
@@ -165,11 +162,11 @@ impl GpuTargets {
         self.last = index;
     }
 
-    pub(crate) fn fb(&self, index: usize) -> u32 {
+    pub fn fb(&self, index: usize) -> u32 {
         self.targets[index].fb
     }
 
-    pub(crate) fn format(&self, index: usize) -> Format {
+    pub fn format(&self, index: usize) -> Format {
         Format {
             fourcc: self.fourcc,
             modifier: self.targets[index].modifier,
@@ -177,14 +174,14 @@ impl GpuTargets {
     }
 
     /// A rendered image not shown this frame (a client buffer took the primary plane).
-    pub(crate) fn unused(&mut self, index: usize) {
+    pub fn unused(&mut self, index: usize) {
         if self.targets[index].usage == Use::Rendered {
             self.targets[index].usage = Use::Free;
         }
     }
 
     /// A request was committed, with or without a rendered image.
-    pub(crate) fn committed(&mut self) {
+    pub fn committed(&mut self) {
         for target in &mut self.targets {
             if target.usage == Use::Rendered {
                 target.usage = Use::Queued;
@@ -196,7 +193,7 @@ impl GpuTargets {
 
     /// The committed request reached the screen: the image it replaced is free, also
     /// when a client buffer or the dumb buffer replaced it.
-    pub(crate) fn flipped(&mut self) {
+    pub fn flipped(&mut self) {
         if !std::mem::take(&mut self.flip_pending) {
             return;
         }
@@ -211,12 +208,12 @@ impl GpuTargets {
     }
 
     /// Every framebuffer, to free once no request shows them.
-    pub(crate) fn fbs(&self) -> impl Iterator<Item = u32> + '_ {
+    pub fn fbs(&self) -> impl Iterator<Item = u32> + '_ {
         self.targets.iter().map(|target| target.fb)
     }
 
     /// One trace line: format, modifier and image count.
-    pub(crate) fn describe(&self) -> String {
+    pub fn describe(&self) -> String {
         let fourcc = String::from_utf8_lossy(&self.fourcc);
         let modifier = self.targets.first().map_or(0, |target| target.modifier);
 

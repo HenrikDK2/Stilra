@@ -1,8 +1,10 @@
 //! Turns KMS plane properties into the planner's [`PlaneModel`].
-use crate::handlers::color_representation::{Coefficients, Range};
-use crate::render::planes::VideoColor;
-use crate::render::planes::{Format, LINEAR, MAX_OVERLAYS, PlaneCaps, PlaneModel, Slot};
+use crate::planes::VideoColor;
+use crate::planes::{Format, LINEAR, MAX_OVERLAYS, PlaneCaps, PlaneModel, Slot};
 use stilra_sys_display::drm;
+use wayland_protocols::wp::color_representation::v1::server::wp_color_representation_surface_v1::{
+    Coefficients, Range,
+};
 
 /// drm/drm_fourcc.h `DRM_FORMAT_MOD_INVALID`: no explicit modifier.
 const MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;
@@ -13,7 +15,7 @@ const CURSOR: u64 = 2;
 
 /// One hardware plane the scanout programs.
 #[derive(Clone, Copy)]
-pub(crate) struct KmsPlane {
+pub struct KmsPlane {
     pub id: u32,
     pub slot: Slot,
     /// The plane has `IN_FENCE_FD`.
@@ -21,7 +23,7 @@ pub(crate) struct KmsPlane {
 }
 
 impl KmsPlane {
-    pub(crate) fn name(&self) -> String {
+    pub fn name(&self) -> String {
         match self.slot {
             Slot::Primary => "primary".into(),
             Slot::Overlay(index) => format!("overlay{index}"),
@@ -97,7 +99,7 @@ fn formats(plane: &drm::Plane, slot: Slot, refused: &mut Vec<(Slot, Format)>) ->
 }
 
 /// The planes of one CRTC, as the planner sees them.
-pub(crate) struct DevicePlanes {
+pub struct DevicePlanes {
     pub model: PlaneModel,
     pub planes: Vec<KmsPlane>,
 }
@@ -106,7 +108,7 @@ pub(crate) struct DevicePlanes {
 ///
 /// `primary` and `cursor` are the planes output discovery chose. Overlays are sorted by
 /// zpos, highest first; those below the primary plane (underlays) are left out.
-pub(crate) fn model(
+pub fn model(
     planes: &[drm::Plane],
     pipe: u32,
     primary: u32,
@@ -206,7 +208,7 @@ fn format_list(formats: &[Format]) -> String {
 }
 
 /// Human-readable model for `--dry-run`: one line per plane, then refused formats.
-pub(crate) fn describe(device: &DevicePlanes) -> Vec<String> {
+pub fn describe(device: &DevicePlanes) -> Vec<String> {
     let model = &device.model;
     let mut lines = Vec::new();
 

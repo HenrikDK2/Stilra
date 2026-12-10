@@ -50,38 +50,37 @@ pub(crate) struct Clock {
     gpu_latency: Option<Duration>,
 }
 
-impl Options {
-    pub(crate) fn fake_clock(&self, refresh: u32) -> Option<Clock> {
-        if !self.fake.as_ref().is_some_and(|device| device.clock) {
-            return None;
-        }
-
-        let refresh_mhz = refresh as i32 * 1000;
-
-        Some(Clock {
-            timing: timing::Timing::new(refresh_mhz),
-            phase: Phase::Active,
-            seat: None,
-            controls: None,
-            vrr: vrr::Plan::fake(self),
-            enabled: false,
-            refresh_mhz,
-            wake: None,
-            callback_timer: None,
-            callback_at: None,
-            last_vblank: None,
-            sequence: 0,
-            cursor: None,
-            cursor_generation: 0,
-            measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
-            drag_stall: stilra_sys::test_string!("WM_TEST_KMS_DRAG_STALL_MS")
-                .and_then(|value| value.parse::<u64>().ok())
-                .filter(|millis| *millis != 0)
-                .map(Duration::from_millis),
-            profile_test: profile_test::Delay::from_env(),
-            gpu_latency: profile_test::gpu_latency_from_env(),
-        })
+/// The fake-clock session of `--kms-fake clock`, or `None` without it.
+pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
+    if !options.fake.as_ref().is_some_and(|device| device.clock) {
+        return None;
     }
+
+    let refresh_mhz = refresh as i32 * 1000;
+
+    Some(Clock {
+        timing: timing::Timing::new(refresh_mhz),
+        phase: Phase::Active,
+        seat: None,
+        controls: None,
+        vrr: vrr::Plan::fake(options),
+        enabled: false,
+        refresh_mhz,
+        wake: None,
+        callback_timer: None,
+        callback_at: None,
+        last_vblank: None,
+        sequence: 0,
+        cursor: None,
+        cursor_generation: 0,
+        measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
+        drag_stall: stilra_sys::test_string!("WM_TEST_KMS_DRAG_STALL_MS")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|millis| *millis != 0)
+            .map(Duration::from_millis),
+        profile_test: profile_test::Delay::from_env(),
+        gpu_latency: profile_test::gpu_latency_from_env(),
+    })
 }
 
 impl Clock {
@@ -152,7 +151,7 @@ impl Clock {
             return Ok(());
         }
 
-        let enabled = self.vrr.enabled(state);
+        let enabled = self.vrr.enabled(super::pacing::vrr_wants(state));
         let flip = enabled != self.enabled
             || !state.dirty.is_empty()
             || self.cursor_generation != state.cursor.generation()
@@ -304,7 +303,12 @@ impl Clock {
                     self.timing.next_vblank(at)
                 });
                 state.trace.push(Event::Number("kms-repaint-deadline", at));
-                self.submit(state, timer, true, self.vrr.enabled(state))?;
+                self.submit(
+                    state,
+                    timer,
+                    true,
+                    self.vrr.enabled(super::pacing::vrr_wants(state)),
+                )?;
             }
             Some(Wake::TestGpu(sequence)) => self.test_gpu_ready(sequence, timer)?,
             Some(Wake::Complete { at, flip, .. }) => {

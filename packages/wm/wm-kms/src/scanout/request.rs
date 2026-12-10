@@ -5,7 +5,7 @@ use wm_core::layout::Rect;
 
 /// The plane properties scanout sets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Prop {
+pub enum Prop {
     FbId,
     CrtcId,
     SrcX,
@@ -20,7 +20,7 @@ pub(crate) enum Prop {
 }
 
 impl Prop {
-    pub(crate) const ALL: [Self; 11] = [
+    pub const ALL: [Self; 11] = [
         Self::FbId,
         Self::CrtcId,
         Self::SrcX,
@@ -35,7 +35,7 @@ impl Prop {
     ];
 
     /// The KMS property name.
-    pub(crate) fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             Self::FbId => "FB_ID",
             Self::CrtcId => "CRTC_ID",
@@ -54,14 +54,14 @@ impl Prop {
 
 /// One property value of one plane.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Assignment {
+pub struct Assignment {
     pub plane: u32,
     pub prop: Prop,
     pub value: u64,
 }
 
 /// What one plane shows in a frame.
-pub(crate) struct Shown {
+pub struct Shown {
     pub fb: u32,
     /// Buffer pixels shown, in buffer coordinates.
     pub source: Rect,
@@ -77,12 +77,7 @@ fn fixed(value: i32) -> u64 {
 }
 
 /// Appends the assignments that show `shown` on `plane`, or disable it.
-pub(crate) fn push_plane(
-    out: &mut Vec<Assignment>,
-    plane: &KmsPlane,
-    crtc: u32,
-    shown: Option<&Shown>,
-) {
+pub fn push_plane(out: &mut Vec<Assignment>, plane: &KmsPlane, crtc: u32, shown: Option<&Shown>) {
     let mut set = |prop, value| {
         out.push(Assignment {
             plane: plane.id,
@@ -117,7 +112,7 @@ pub(crate) fn push_plane(
 
 /// Sets or clears `IN_FENCE_FD`. Backends reuse one request across frames, so a plane
 /// without a fence this frame must be reset to -1.
-pub(crate) fn push_fence(out: &mut Vec<Assignment>, plane: &KmsPlane, fence: Option<i32>) {
+pub fn push_fence(out: &mut Vec<Assignment>, plane: &KmsPlane, fence: Option<i32>) {
     if plane.fence {
         out.push(Assignment {
             plane: plane.id,
@@ -132,7 +127,7 @@ const NO_FENCE: u64 = u64::MAX;
 
 /// The request as one trace line: `name#id:PROP=value,...` per plane. Fence descriptor
 /// numbers vary between runs, so a fence shows as `fence`.
-pub(crate) fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
+pub fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
     use std::fmt::Write;
 
     let mut text = String::new();
@@ -157,21 +152,4 @@ pub(crate) fn describe(request: &[Assignment], planes: &[KmsPlane]) -> String {
     }
 
     text
-}
-
-pub(super) fn profile_refusal(scanout: &super::Scanout, current: u64) -> super::Refused {
-    let refusal = scanout.culprit();
-    stilra_trace::profile::instant!(
-        "kms-test-refused-plane",
-        [
-            current.wrapping_add(1),
-            scanout
-                .plane(refusal.0)
-                .map_or(0, |plane| u64::from(plane.id)),
-            u64::from(u32::from_le_bytes(refusal.1.fourcc)),
-            refusal.1.modifier,
-        ]
-    );
-
-    refusal
 }

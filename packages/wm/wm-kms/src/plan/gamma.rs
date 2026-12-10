@@ -1,6 +1,6 @@
 //! Dry-run CRTC gamma tables for SDR output tuning.
 
-use crate::render::sdr_output;
+use crate::sdr as sdr_output;
 use stilra_color::{IccProfile, NEUTRAL_KELVIN, Primaries};
 use wm_core::config::ColorTuning;
 
@@ -10,28 +10,25 @@ const MAX_CODE: f32 = 65535.;
 /// Largest 8-bit table code, as a float.
 const MAX_CODE_8: f32 = 255.;
 
-pub(super) struct GammaLut {
+pub struct GammaLut {
     pub entries: Vec<[u16; 3]>,
 }
 
 /// The table for a CRTC with `size` entries, or `None` when the tuning is neutral
 /// or needs the software stage. A configured night light shows its on state.
-pub(super) fn plan(
-    tuning: &ColorTuning,
-    profile: &Option<IccProfile>,
-    size: u32,
-) -> Option<GammaLut> {
+pub fn plan(tuning: &ColorTuning, profile: &Option<IccProfile>, size: u32) -> Option<GammaLut> {
     if !sdr_output::needed(tuning, profile) {
         return None;
     }
 
     let transform = sdr_output::transform(tuning, temperature(tuning), profile);
+
     Some(output_table(profile, size, |signal| {
         transform.pixel([signal; 3])
     }))
 }
 
-pub(super) fn temperature(tuning: &ColorTuning) -> Option<f32> {
+pub fn temperature(tuning: &ColorTuning) -> Option<f32> {
     tuning
         .night
         .as_ref()
@@ -39,11 +36,7 @@ pub(super) fn temperature(tuning: &ColorTuning) -> Option<f32> {
         .filter(|kelvin| *kelvin < NEUTRAL_KELVIN)
 }
 
-pub(super) fn linear_output(
-    tuning: &ColorTuning,
-    profile: &Option<IccProfile>,
-    size: u32,
-) -> GammaLut {
+pub fn linear_output(tuning: &ColorTuning, profile: &Option<IccProfile>, size: u32) -> GammaLut {
     let brightness = f32::from(tuning.brightness) / 100.;
     output_table(profile, size, |light| {
         [(light * brightness).powf(1. / 2.2); 3]
@@ -69,7 +62,7 @@ fn output_table(
     })
 }
 
-pub(super) fn table(size: u32, convert: impl Fn(f32) -> [f32; 3]) -> GammaLut {
+pub fn table(size: u32, convert: impl Fn(f32) -> [f32; 3]) -> GammaLut {
     let entries = (0..size)
         .map(|index| {
             let level = index as f32 / (size - 1) as f32;
@@ -81,7 +74,7 @@ pub(super) fn table(size: u32, convert: impl Fn(f32) -> [f32; 3]) -> GammaLut {
 }
 
 /// The tuning needs a matrix, which a per-channel table cannot hold.
-pub(super) fn mixes_channels(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
+pub fn mixes_channels(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
     let wide_display = profile
         .as_ref()
         .is_some_and(|profile| profile.has_lut() || !is_srgb(profile.primaries()));

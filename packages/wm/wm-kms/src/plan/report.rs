@@ -3,7 +3,7 @@ use super::{hz, vrr};
 use stilra_display::Capabilities;
 use stilra_sys_display::drm::Mode;
 
-pub(super) fn print_mode(
+pub fn print_mode(
     node: &std::path::Path,
     name: &str,
     mode: &Mode,

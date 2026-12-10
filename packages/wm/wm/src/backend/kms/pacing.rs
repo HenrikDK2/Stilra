@@ -1,6 +1,7 @@
 use super::{Phase, Session, frame_trace, timing};
 use crate::{handlers::content_type::Kind, state::State};
 use std::io;
+use wm_kms::plan::vrr::Want;
 
 impl Session<'_> {
     pub(crate) fn profile_wait(&self, state: &State) -> Option<stilra_trace::profile::Span> {
@@ -99,4 +100,19 @@ pub(super) fn may_tear(state: &State) -> bool {
                     && state.model.fullscreen(surface.id)
                     && (surface.tearing.current || surface.content_type.current() == Kind::Game)
             }))
+}
+
+/// What the VRR policy asks of the current fullscreen window (`wm_kms::plan::vrr::Want`):
+/// false without a fullscreen window.
+#[inline]
+pub(super) fn vrr_wants(state: &State) -> impl FnOnce(Want) -> bool + '_ {
+    move |want| {
+        state.model.current().is_some_and(|id| {
+            state.model.fullscreen(id)
+                && match want {
+                    Want::Game => state.content_kind(id) == Kind::Game,
+                    Want::AdaptiveSync => state.allows_adaptive_sync(id),
+                }
+        })
+    }
 }

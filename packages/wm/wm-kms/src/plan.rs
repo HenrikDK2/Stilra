@@ -1,19 +1,18 @@
 mod discover;
 mod gamma;
-pub(crate) mod hdr;
+pub mod hdr;
 mod hdr_request;
 #[cfg(test)]
 mod hdr_tests;
 mod inputs;
 mod layout;
 mod matrix;
-mod named;
 mod report;
 mod restore;
 mod rotation;
 mod snapshot;
-pub(super) mod vrr;
-pub(super) use inputs::{ReadableInput, open_new_inputs, readable_inputs};
+pub mod vrr;
+pub use inputs::{ReadableInput, open_new_inputs, readable_inputs};
 use std::path::PathBuf;
 use stilra_sys_display::drm::{Card, Connector, Mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -32,7 +31,7 @@ pub struct Options {
     /// `stilra hdr on|auto|off`: wins over config and `--hdr`; never written to disk.
     pub runtime_hdr: Option<wm_core::config::HdrMode>,
     /// `output { hdr }` of the loaded config: the default of outputs without their own.
-    hdr_global: Option<wm_core::config::HdrMode>,
+    pub hdr_global: Option<wm_core::config::HdrMode>,
     /// `hdr = auto`: the connector signals HDR because HDR content is visible.
     pub hdr_engaged: hdr::Engaged,
     /// A plan under test asks for this instead of what the settings resolve to.
@@ -45,57 +44,12 @@ pub struct Options {
     pub scanout: bool,
     /// Color tuning of the config, for the planned gamma table.
     pub tuning: wm_core::config::ColorTuning,
-    named: Vec<wm_core::config::NamedOutput>,
+    pub named: Vec<wm_core::config::NamedOutput>,
     scale_120: u32,
     pub overrides: stilra_display::Overrides,
 }
 
 impl Options {
-    pub fn start_color(&self, s: &mut crate::state::State, plan: Option<&Plan>, backend: &str) {
-        use crate::render::output_color::{self, Settings};
-
-        let white = self.tuning.reference_white;
-        let tuning = self.tuning.clone();
-
-        if backend == "headless" {
-            self.start_named_color(s);
-            return;
-        }
-
-        if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
-            let settings = Settings {
-                white,
-                frame_average: h.frame_average,
-                edid_primaries: h.primaries,
-                peak: h.peak,
-                min: h.min,
-                tuning,
-                monitor: Default::default(),
-            }
-            .with_monitor(
-                output_color::Monitor::load(
-                    Some(&h.identity),
-                    plan.map_or("", |p| p.name.as_str()),
-                )
-                .with_range(h.range),
-            );
-
-            output_color::start_with_target(s, settings, super::Pixels::Pending);
-        } else {
-            let settings = Settings {
-                white,
-                frame_average: None,
-                edid_primaries: None,
-                peak: None,
-                min: None,
-                tuning,
-                monitor: Default::default(),
-            };
-
-            output_color::start_sdr(s, settings);
-        }
-    }
-
     fn hdr_overrides(&mut self, config: &wm_core::config::Config) {
         self.overrides.peak_nits = config.peak_nits;
         self.overrides.min_nits = config.min_nits;
@@ -140,7 +94,7 @@ pub struct Plan {
     pub plane: u32,
     pub cursor: Option<u32>,
     pub mode: Mode,
-    pub(super) vrr: vrr::Plan,
+    pub vrr: vrr::Plan,
     pub props: Vec<(u32, String, u32, u64)>,
 }
 
@@ -187,19 +141,9 @@ fn select(
 }
 
 impl Plan {
-    pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
-        let Some(dir) = &opts.snapshot else {
-            let plan = Self::discover(opts, |path| Card::open(path, false))?
-                .ok_or("no matching connected output")?;
-            let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
-            let gpu = renderer.open("kms", size)?;
-            println!(
-                "renderer={}",
-                if gpu.lavapipe() { "lavapipe" } else { "vulkan" }
-            );
-            return readable_inputs(true);
-        };
-
+    /// `--dry-run --kms-snapshot DIR`: prints the plan of the saved connectors (layout) or
+    /// of one saved connector, without a device.
+    pub fn print_snapshot(dir: &std::path::Path, opts: &Options) -> Result<()> {
         let connectors = dir.join("connectors");
 
         if connectors.try_exists()? {
@@ -212,6 +156,14 @@ impl Plan {
     pub fn refresh_mhz(&self) -> i32 {
         (hz(&self.mode) * 1000.).round() as i32
     }
+}
+
+/// Plan time: the white the InfoFrame carries is the stored one.
+pub fn plan_white(hdr: &mut hdr::HdrPlan, connector: &str) {
+    let id = stilra_display::MonitorId::new(Some(&hdr.identity), connector);
+    let state = crate::persist::load(&id).white.map(f64::from);
+
+    hdr.known_white(state);
 }
 
 fn connector_name(c: &Connector) -> String {

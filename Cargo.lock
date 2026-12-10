@@ -1425,6 +1425,7 @@ dependencies = [
  "wm-effects",
  "wm-gpu",
  "wm-input",
+ "wm-kms",
  "wm-output",
  "wm-profile-probe",
  "wm-xwayland",
@@ -1492,6 +1493,24 @@ dependencies = [
  "stilra-sys",
  "stilra-trace",
  "wayland-server",
+ "wm-core",
+ "wm-output",
+]
+
+[[package]]
+name = "wm-kms"
+version = "0.1.0"
+dependencies = [
+ "stilra-color",
+ "stilra-display",
+ "stilra-log",
+ "stilra-os",
+ "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-vulkan",
+ "stilra-trace",
+ "wayland-protocols",
  "wm-core",
  "wm-output",
 ]

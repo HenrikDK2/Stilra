@@ -6,7 +6,7 @@ use stilra_sys_display::drm::{self, Property};
 type Loaded = (stilra_display::Capabilities, drm::Properties, Vec<u32>);
 
 /// Reads the saved EDID, connector properties and primary-plane formats.
-pub(super) fn load(dir: &Path) -> Result<Loaded> {
+pub fn load(dir: &Path) -> Result<Loaded> {
     let caps = stilra_display::parse(&std::fs::read(dir.join("edid"))?)?;
     let mut formats = Vec::new();
     let mut props = drm::Properties::new();
@@ -83,7 +83,7 @@ pub(super) fn load(dir: &Path) -> Result<Loaded> {
     Ok((caps, props, formats))
 }
 
-pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
+pub fn print(dir: &Path, opts: &Options) -> Result<()> {
     let (mut caps, props, formats) = load(dir)?;
     let name = opts.output.as_deref().unwrap_or("snapshot");
     let request = opts.hdr_request(name);
@@ -112,7 +112,7 @@ pub(super) fn print(dir: &Path, opts: &Options) -> Result<()> {
 
     if opts.scanout {
         let planes = std::fs::read_to_string(dir.join("planes"))?;
-        crate::backend::kms::scanout::setup::print_snapshot(&planes)?;
+        crate::scanout::setup::print_snapshot(&planes)?;
     }
 
     Ok(())

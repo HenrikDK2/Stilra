@@ -1,7 +1,7 @@
 //! Device-free encoding of SDR CRTC color properties.
 
 use super::{Options, gamma};
-use crate::render::{output_icc::read_profile, sdr_output};
+use crate::sdr::{self as sdr_output, read_profile};
 use std::fmt::Write as _;
 use stilra_sys_display::drm::{Properties, Property};
 
@@ -9,7 +9,7 @@ const MAX_LUT_SIZE: u64 = 65_536;
 const S31_32_SCALE: f64 = 4_294_967_296.;
 const SIGN: u64 = 1 << 63;
 
-pub(super) fn print(props: &Properties, opts: &Options, hdr: bool) {
+pub fn print(props: &Properties, opts: &Options, hdr: bool) {
     if hdr {
         return;
     }

@@ -5,11 +5,12 @@
 //! composed image. Vividness stretches sRGB toward the display gamut, so it
 //! acts only together with an ICC profile of a wider display.
 
-use super::output_icc::read_profile;
 use crate::state::State;
 use std::rc::Rc;
 use std::sync::Arc;
-use stilra_color::{ColorDescription, IccGrid, IccProfile, IccSdr, Options, Rows, Transform};
+use stilra_color::{IccGrid, IccProfile, IccSdr, Rows, Transform};
+use wm_kms::sdr::read_profile;
+pub(crate) use wm_kms::sdr::{needed, transform};
 
 use wm_core::config::ColorTuning;
 
@@ -25,41 +26,6 @@ pub(crate) struct SdrOutput {
     /// Per channel remap from converted codes to device codes (ICC tone response).
     correction: Option<[[u8; 256]; 3]>,
     codes: Option<[[u8; 4]; 256]>,
-}
-
-/// The stage changes pixels: dimmed, night shifted or profiled.
-pub(crate) fn needed(tuning: &ColorTuning, profile: &Option<IccProfile>) -> bool {
-    tuning.brightness < 100 || tuning.night.is_some() || profile.is_some()
-}
-
-/// Content (gamma 2.2 sRGB) to output transform of the tuning.
-pub(crate) fn transform(
-    tuning: &ColorTuning,
-    temperature: Option<f32>,
-    profile: &Option<IccProfile>,
-) -> Transform {
-    let content = ColorDescription::default();
-    let white = content.luminance.reference_white;
-
-    // Output white is the content white divided by the brightness share, so a
-    // signal of 1.0 lands at that share of full drive.
-    let output_white = white * 100. / f32::from(tuning.brightness.max(1));
-    let mut display = content;
-    display.luminance.reference_white = output_white;
-    display.luminance.max = output_white.max(white);
-
-    if let Some(profile) = profile {
-        display.primaries = profile.primaries();
-    }
-
-    let options = Options {
-        vividness: f32::from(tuning.vividness) / 100.,
-        temperature,
-        display: None,
-        native: None,
-    };
-
-    Transform::new(&content, &display, options)
 }
 
 impl SdrOutput {

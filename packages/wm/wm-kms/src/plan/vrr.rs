@@ -1,10 +1,9 @@
 use super::{Options, Result};
-use crate::{handlers::content_type::Kind, state::State};
 use stilra_sys_display::drm::{self, Properties};
 use wm_core::config::Vrr;
 
 #[derive(Clone, Copy)]
-pub(crate) enum Policy {
+pub enum Policy {
     Config(Vrr),
     Fullscreen,
 }
@@ -41,19 +40,23 @@ fn policy(opts: &Options, name: &str) -> Policy {
     })
 }
 
-pub(crate) struct Plan {
+/// What the policy asks of the current fullscreen window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Want {
+    /// `vrr = auto`: the window's content type is game.
+    Game,
+    /// `--vrr fullscreen`: the window allows adaptive sync (content type not photo or video).
+    AdaptiveSync,
+}
+
+pub struct Plan {
     policy: Policy,
     property: Option<u32>,
     capable: bool,
 }
 
 impl Plan {
-    pub(in crate::backend::kms) fn new(
-        opts: &Options,
-        name: &str,
-        connector: &Properties,
-        crtc: &Properties,
-    ) -> Self {
+    pub fn new(opts: &Options, name: &str, connector: &Properties, crtc: &Properties) -> Self {
         Self {
             policy: policy(opts, name),
             property: crtc.get(drm::VRR_ENABLED).map(|property| property.id),
@@ -63,7 +66,7 @@ impl Plan {
         }
     }
 
-    pub(in crate::backend::kms) fn fake(opts: &Options) -> Self {
+    pub fn fake(opts: &Options) -> Self {
         Self {
             policy: policy(opts, "WM-1"),
             property: Some(51),
@@ -71,7 +74,7 @@ impl Plan {
         }
     }
 
-    pub(in crate::backend::kms) fn print(&self) {
+    pub fn print(&self) {
         let policy = self.policy.name();
         let value = u64::from(self.initial());
 
@@ -84,25 +87,24 @@ impl Plan {
         }
     }
 
-    pub(in crate::backend::kms) fn initial(&self) -> bool {
+    pub fn initial(&self) -> bool {
         self.capable && self.property.is_some() && matches!(self.policy, Policy::Config(Vrr::On))
     }
 
-    pub(in crate::backend::kms) fn enabled(&self, state: &State) -> bool {
-        self.capable && self.property.is_some() && self.requested(state)
+    /// Adaptive sync is on: the connector can and the policy asks for it. `wants` answers
+    /// for the current fullscreen window (false without one).
+    #[inline]
+    pub fn enabled(&self, wants: impl FnOnce(Want) -> bool) -> bool {
+        self.capable && self.property.is_some() && self.requested(wants)
     }
 
-    pub(in crate::backend::kms) fn requested(&self, state: &State) -> bool {
+    #[inline]
+    pub fn requested(&self, wants: impl FnOnce(Want) -> bool) -> bool {
         match self.policy {
             Policy::Config(Vrr::Off) => false,
             Policy::Config(Vrr::On) => true,
-            Policy::Config(Vrr::Auto) => state.model.current().is_some_and(|id| {
-                state.model.fullscreen(id) && state.content_kind(id) == Kind::Game
-            }),
-            Policy::Fullscreen => state
-                .model
-                .current()
-                .is_some_and(|id| state.model.fullscreen(id) && state.allows_adaptive_sync(id)),
+            Policy::Config(Vrr::Auto) => wants(Want::Game),
+            Policy::Fullscreen => wants(Want::AdaptiveSync),
         }
     }
 }

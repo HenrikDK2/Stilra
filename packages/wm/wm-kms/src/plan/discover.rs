@@ -157,7 +157,7 @@ impl Plan {
                         );
 
                         if let Some(hdr) = color.hdr.as_mut() {
-                            crate::render::white_ease::plan_white(hdr, &name);
+                            super::plan_white(hdr, &name);
                         }
 
                         if color.hdr.is_some()
@@ -277,7 +277,7 @@ impl Plan {
                     super::print_dpms(cp.get("ACTIVE"));
 
                     if opts.scanout {
-                        use crate::backend::kms::scanout::setup;
+                        use crate::scanout::setup;
                         let cursor_id = cursor.as_ref().map(|p| p.id);
                         let device = setup::device_planes(&card, pipe, plane.id, cursor_id, &mode)?;
                         setup::print(&device);

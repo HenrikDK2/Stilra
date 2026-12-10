@@ -7,6 +7,7 @@ use crate::{
 
 use wayland_server::Display;
 
+use crate::backend::kms::Start as _;
 use wm_core::config::Config;
 
 pub(crate) mod wake;
@@ -63,7 +64,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
-        backend::kms::Plan::dry_run(&kms_options, renderer)?;
+        backend::kms::dry_run(&kms_options, renderer)?;
         return Ok(());
     }
 

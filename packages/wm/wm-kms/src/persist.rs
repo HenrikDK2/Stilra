@@ -7,18 +7,18 @@ use std::sync::{Mutex, OnceLock};
 use stilra_display::{MAX_STATE_BYTES, MonitorId, MonitorState};
 
 /// `$XDG_STATE_HOME/stilra/monitors`.
-pub(crate) fn directory() -> Option<PathBuf> {
+pub fn directory() -> Option<PathBuf> {
     stilra_os::xdg::state_home().map(|home| home.join("stilra/monitors"))
 }
 
 /// State file of monitor `id`.
-pub(crate) fn path(id: &MonitorId) -> Option<PathBuf> {
+pub fn path(id: &MonitorId) -> Option<PathBuf> {
     directory().map(|dir| dir.join(id.as_str()))
 }
 
 /// The remembered state of `id`. A missing file is empty; a corrupt one is ignored with
 /// one log line per file and process.
-pub(crate) fn load(id: &MonitorId) -> MonitorState {
+pub fn load(id: &MonitorId) -> MonitorState {
     let Some(path) = path(id) else {
         return MonitorState::default();
     };
@@ -61,10 +61,7 @@ fn read(path: &std::path::Path) -> Result<Option<MonitorState>, String> {
 }
 
 /// Read-modify-write the state of `id`; returns the file written. A corrupt file is replaced.
-pub(crate) fn update(
-    id: &MonitorId,
-    change: impl FnOnce(&mut MonitorState),
-) -> Result<PathBuf, String> {
+pub fn update(id: &MonitorId, change: impl FnOnce(&mut MonitorState)) -> Result<PathBuf, String> {
     let path = path(id).ok_or("no $XDG_STATE_HOME or $HOME to keep monitor state in")?;
     let mut state = read(&path).ok().flatten().unwrap_or_default();
     change(&mut state);
@@ -79,7 +76,7 @@ pub(crate) fn update(
     Ok(path)
 }
 
-pub(super) fn set_hdr(text: &str, output: &str, mode: wm_core::config::HdrMode) -> String {
+pub fn set_hdr(text: &str, output: &str, mode: wm_core::config::HdrMode) -> String {
     set(text, output, "hdr", mode.name())
 }
 

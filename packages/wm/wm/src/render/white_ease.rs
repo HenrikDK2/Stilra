@@ -1,7 +1,6 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
-use crate::{backend::kms::plan::hdr::HdrPlan, state::State};
-use stilra_display::MonitorId;
+use crate::state::State;
 
 /// Time the white takes to move to the requested value.
 pub(super) const EASE_NS: u64 = 300_000_000;
@@ -23,14 +22,6 @@ pub(crate) struct WhiteEase {
     pub(super) ease: Option<Ease>,
     /// White to put into MaxFALL once the ease ended.
     pub(super) signal: Option<u16>,
-}
-
-/// Plan time: the white the InfoFrame carries is the stored one.
-pub(crate) fn plan_white(hdr: &mut HdrPlan, connector: &str) {
-    let id = MonitorId::new(Some(&hdr.identity), connector);
-    let state = super::super::ctl::persist::load(&id).white.map(f64::from);
-
-    hdr.known_white(state);
 }
 
 impl State {

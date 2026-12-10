@@ -37,8 +37,8 @@ pub struct HdrPlan {
     pub white_source: WhiteSource,
     /// SDR white range of the monitor (table, DisplayID, EDID, default), for the DDC model.
     pub range: stilra_display::Range,
-    pub(super) colorspace: u64,
-    pub(super) bpc: u64,
+    pub colorspace: u64,
+    pub bpc: u64,
     pub format: u32,
     levels: Levels,
     /// Valid EDID primaries and white the `average` InfoFrame carries.
@@ -55,7 +55,7 @@ impl HdrPlan {
     }
 
     /// Whether `other` commits the same InfoFrame and signalling.
-    pub(super) fn same_as(&self, other: &Self) -> bool {
+    pub fn same_as(&self, other: &Self) -> bool {
         (
             self.metadata,
             self.format,

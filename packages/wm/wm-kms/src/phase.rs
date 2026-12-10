@@ -1,6 +1,6 @@
 /// A pause stops new submissions while an outstanding completion drains.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Phase {
+pub enum Phase {
     Active,
     Draining,
     Paused,

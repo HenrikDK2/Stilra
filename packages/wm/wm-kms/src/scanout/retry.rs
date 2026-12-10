@@ -2,7 +2,7 @@
 
 /// Runs `step` up to `attempts` times until it yields a result tested by the device.
 /// `None` means every attempt was refused and the last request is untested.
-pub(super) fn tested_within<T>(attempts: usize, mut step: impl FnMut() -> Option<T>) -> Option<T> {
+pub fn tested_within<T>(attempts: usize, mut step: impl FnMut() -> Option<T>) -> Option<T> {
     (0..attempts).find_map(|_| step())
 }
 

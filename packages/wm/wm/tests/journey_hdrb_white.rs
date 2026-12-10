@@ -39,7 +39,7 @@ const HDR_BRIGHTNESS: Meta = Meta {
         "packages/wm/wm/src/render/white_ease.rs",
         "packages/wm/wm/src/render/color_control.rs",
         "packages/wm/wm/src/render/hdr_white.rs",
-        "packages/wm/wm/src/ctl/persist.rs",
+        "packages/wm/wm-kms/src/persist.rs",
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",
     ],

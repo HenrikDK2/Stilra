@@ -4,7 +4,7 @@ use super::Options;
 use stilra_scale::Transform;
 use stilra_sys_display::drm::Property;
 
-pub(super) fn configured(options: &Options, name: &str) -> Transform {
+pub fn configured(options: &Options, name: &str) -> Transform {
     options
         .named
         .iter()
@@ -12,7 +12,7 @@ pub(super) fn configured(options: &Options, name: &str) -> Transform {
         .map_or(Transform::Normal, |output| output.transform)
 }
 
-pub(super) fn print(name: &str, transform: Transform, property: Option<&Property>) {
+pub fn print(name: &str, transform: Transform, property: Option<&Property>) {
     if transform == Transform::Normal {
         return;
     }

@@ -19,6 +19,7 @@ const DUMB_BUFFER: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/kms",
+        "packages/wm/wm-kms",
         "libs/platform/sys-vulkan/src/vk",
         "packages/wm/wm-gpu/src",
         "packages/wm/wm-effects/src",

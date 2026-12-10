@@ -1,16 +1,12 @@
-//! Starts the planner and scanout: from device planes on KMS (`--scanout auto`), from
-//! the fake model on headless (`--planes`, optionally `--kms-fake`).
-use super::{Scanout, caps, kms_like};
-use crate::{
-    backend::kms::{Options, Plan, plan::Result},
-    render::planes::{PlaneModel, Planner},
-    state::State,
-};
+//! Plane discovery for the scanout: device planes of a CRTC and the `--dry-run` /
+//! `--kms-snapshot` reports of the plane model.
+use super::caps;
+use crate::plan::Result;
 
 use stilra_sys_display::drm;
 
 /// Reads every plane of `card` and models those of the CRTC at `pipe`.
-pub(crate) fn device_planes(
+pub fn device_planes(
     card: &drm::Card,
     pipe: u32,
     primary: u32,
@@ -32,7 +28,7 @@ pub(crate) fn device_planes(
 }
 
 /// Prints the scanout model for `--dry-run`.
-pub(crate) fn print(device: &caps::DevicePlanes) {
+pub fn print(device: &caps::DevicePlanes) {
     for line in caps::describe(device) {
         println!("{line}");
     }
@@ -96,7 +92,7 @@ fn snapshot_plane(fields: &[&str]) -> Result<drm::Plane> {
 
 /// Prints the scanout model of a saved plane list on a 5120x1440 output: plane rows
 /// (see [`snapshot_plane`]) and an optional `cursor-size W H` row.
-pub(crate) fn print_snapshot(text: &str) -> Result<()> {
+pub fn print_snapshot(text: &str) -> Result<()> {
     let mut planes = Vec::new();
     let mut cursor_size = (64, 64);
 
@@ -125,38 +121,4 @@ pub(crate) fn print_snapshot(text: &str) -> Result<()> {
     print(&device);
 
     Ok(())
-}
-
-impl Options {
-    /// Starts the planner from `--planes` `model` (with `--kms-fake`: also a fake
-    /// scanout) or, with `--scanout auto`, from the planes of the KMS output `plan`.
-    pub(crate) fn start_planes(
-        &mut self,
-        state: &mut State,
-        model: Option<PlaneModel>,
-        plan: Option<&Plan>,
-    ) -> Result<()> {
-        if let Some(mut model) = model {
-            if let Some(device) = self.fake.take() {
-                kms_like(&mut model);
-                state.scanout = Some(Scanout::fake(device, &model));
-            }
-
-            state.planes = Some(Planner::new(model));
-            return Ok(());
-        }
-
-        let Some(plan) = plan.filter(|_| self.scanout || state.render.gpu.is_some()) else {
-            return Ok(());
-        };
-
-        let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
-        state.scanout = Some(Scanout::new(device.planes, plan.crtc, &device.model));
-
-        if self.scanout {
-            state.planes = Some(Planner::new(device.model));
-        }
-
-        Ok(())
-    }
 }

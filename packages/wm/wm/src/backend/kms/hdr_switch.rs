@@ -11,6 +11,7 @@ use super::{
 
 use wm_core::config::HdrMode;
 
+use super::Start as _;
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
 use stilra_sys::event::{Poll, StallWatchdog};

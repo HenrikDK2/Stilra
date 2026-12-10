@@ -1,8 +1,8 @@
 //! Read-only connector, mode, CRTC and canvas planning.
 
 use super::{Options, Result};
-use crate::{scale::Scale, state::Output};
 use std::path::Path;
+use wm_output::{outputs::Output, scale::Scale};
 
 struct Head {
     output: Output,
@@ -10,7 +10,7 @@ struct Head {
     crtc: usize,
 }
 
-pub(super) fn print(path: &Path, options: &Options) -> Result<()> {
+pub fn print(path: &Path, options: &Options) -> Result<()> {
     let source = std::fs::read_to_string(path)?;
     let mut heads = Vec::new();
 

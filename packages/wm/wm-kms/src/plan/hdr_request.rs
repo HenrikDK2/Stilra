@@ -41,11 +41,7 @@ impl Options {
     }
 
     /// Runs `plan` with every connector asking for `request`.
-    pub(in crate::backend::kms) fn with_request<T>(
-        &mut self,
-        request: hdr::Request,
-        plan: impl FnOnce(&Self) -> T,
-    ) -> T {
+    pub fn with_request<T>(&mut self, request: hdr::Request, plan: impl FnOnce(&Self) -> T) -> T {
         let held = self.hdr_candidate.replace(request);
         let planned = plan(self);
         self.hdr_candidate = held;

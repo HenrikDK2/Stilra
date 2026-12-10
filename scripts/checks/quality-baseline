@@ -5,8 +5,8 @@
 1 single-letter-api packages/wm/wm/src/backend/kms/dispatch/release.rs
 1 single-letter-api packages/wm/wm/src/backend/kms/draw.rs
 2 single-letter-api packages/wm/wm/src/backend/kms/draw/cursor.rs
-3 single-letter-api packages/wm/wm/src/backend/kms/plan.rs
-1 long-line packages/wm/wm/src/backend/kms/plan/inputs.rs
+3 single-letter-api packages/wm/wm-kms/src/plan.rs
+1 long-line packages/wm/wm-kms/src/plan/inputs.rs
 2 single-letter-api packages/wm/wm/src/config.rs
 2 long-line packages/wm/wm/src/handlers/mod.rs
 1 single-letter-api packages/wm/wm/src/handlers/mod.rs

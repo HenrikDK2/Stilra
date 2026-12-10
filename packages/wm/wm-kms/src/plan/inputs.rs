@@ -6,7 +6,7 @@ use stilra_sys_display::{
 };
 
 /// An input device wm reads in the KMS session.
-pub(in crate::backend::kms) struct ReadableInput {
+pub struct ReadableInput {
     pub path: PathBuf,
     pub name: String,
     pub device: Device,
@@ -14,7 +14,7 @@ pub(in crate::backend::kms) struct ReadableInput {
     pub capabilities: Capabilities,
 }
 
-pub(in crate::backend::kms) fn open_new_inputs(
+pub fn open_new_inputs(
     verbose: bool,
     mut open: impl FnMut(&std::path::Path) -> std::io::Result<Device>,
     known: impl Fn(&std::path::Path) -> bool,
@@ -78,7 +78,7 @@ pub(in crate::backend::kms) fn open_new_inputs(
     Ok(devices)
 }
 
-pub(in crate::backend::kms) fn readable_inputs(verbose: bool) -> Result<()> {
+pub fn readable_inputs(verbose: bool) -> Result<()> {
     let devices = open_new_inputs(verbose, |path| Device::open(path), |_| false)?;
 
     let typing_keyboard = |d: &ReadableInput| d.kind == Kind::Keyboard && d.capabilities.keyboard();

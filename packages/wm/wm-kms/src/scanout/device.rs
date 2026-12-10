@@ -5,19 +5,32 @@ use super::{
     request::{Assignment, Prop},
 };
 
-use crate::{
-    handlers::linux_dmabuf::Image,
-    render::planes::{Format, PlaneModel, Slot},
-};
+use crate::planes::{Format, PlaneModel, Slot};
 
 use std::io;
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, BorrowedFd};
 use stilra_sys_display::drm;
 use stilra_sys_vulkan::vk::ScanoutImage;
 
-pub(crate) trait Device {
+/// A client dma-buf to import as a framebuffer: size, DRM fourcc, modifier and up to
+/// four memory planes (fd, offset, stride), first plane first.
+pub struct FbSource<'a> {
+    pub width: u32,
+    pub height: u32,
+    pub format: [u8; 4],
+    pub modifier: u64,
+    pub planes: [Option<(BorrowedFd<'a>, u32, u32)>; 4],
+}
+
+impl FbSource<'_> {
+    fn memory_planes(&self) -> impl Iterator<Item = (BorrowedFd<'_>, u32, u32)> + '_ {
+        self.planes.iter().map_while(|plane| *plane)
+    }
+}
+
+pub trait Device {
     /// Imports a client dma-buf as a framebuffer and returns its id.
-    fn add_fb(&mut self, image: &Image) -> io::Result<u32>;
+    fn add_fb(&mut self, image: &FbSource<'_>) -> io::Result<u32>;
 
     /// Imports a renderer swapchain image as a `fourcc` framebuffer and returns its id.
     fn add_target(&mut self, image: &ScanoutImage, fourcc: [u8; 4]) -> io::Result<u32>;
@@ -29,13 +42,13 @@ pub(crate) trait Device {
 }
 
 /// A DRM card whose plane properties were validated once at startup.
-pub(crate) struct CardDevice {
+pub struct CardDevice {
     card: drm::Card,
     properties: Vec<(u32, Prop, drm::ScalarProperty)>,
 }
 
 impl CardDevice {
-    pub(crate) fn new(card: &drm::Card, planes: &[KmsPlane]) -> io::Result<Self> {
+    pub fn new(card: &drm::Card, planes: &[KmsPlane]) -> io::Result<Self> {
         let mut properties = Vec::new();
 
         for plane in planes {
@@ -55,11 +68,7 @@ impl CardDevice {
     }
 
     /// Copies `request` into `out`, the request the backend commits.
-    pub(crate) fn apply(
-        &self,
-        request: &[Assignment],
-        out: &mut drm::AtomicRequest,
-    ) -> io::Result<()> {
+    pub fn apply(&self, request: &[Assignment], out: &mut drm::AtomicRequest) -> io::Result<()> {
         for assignment in request {
             let property = self
                 .properties
@@ -76,10 +85,10 @@ impl CardDevice {
 }
 
 impl Device for CardDevice {
-    fn add_fb(&mut self, image: &Image) -> io::Result<u32> {
+    fn add_fb(&mut self, image: &FbSource<'_>) -> io::Result<u32> {
         let mut framebuffer = drm::Framebuffer {
-            width: image.width as u32,
-            height: image.height as u32,
+            width: image.width,
+            height: image.height,
             pixel_format: u32::from_le_bytes(image.format),
             ..Default::default()
         };
@@ -87,7 +96,7 @@ impl Device for CardDevice {
         // The framebuffer keeps its own reference; the GEM handles close after AddFB2.
         let mut handles = Vec::with_capacity(4);
 
-        for (index, (fd, offset, stride)) in image.memory_planes().take(4).enumerate() {
+        for (index, (fd, offset, stride)) in image.memory_planes().enumerate() {
             let handle = self.card.import_dmabuf(fd)?;
             framebuffer.handles[index] = handle.id();
             framebuffer.offsets[index] = offset;
@@ -133,7 +142,7 @@ impl Device for CardDevice {
 }
 
 /// Plane ids of the fake device: the primary is 31, overlays follow, the cursor is 40.
-pub(crate) fn fake_planes(model: &PlaneModel) -> Vec<KmsPlane> {
+pub fn fake_planes(model: &PlaneModel) -> Vec<KmsPlane> {
     let plane = |id, slot| KmsPlane {
         id,
         slot,
@@ -159,8 +168,8 @@ pub(crate) fn fake_planes(model: &PlaneModel) -> Vec<KmsPlane> {
 /// Spec: comma-separated `reject=PLANE:FOURCC[:MODIFIER]` and `noimport=FOURCC`, where
 /// PLANE is `primary`, `overlayN` or `cursor` and MODIFIER defaults to LINEAR.
 #[derive(Default)]
-pub(crate) struct FakeDevice {
-    pub(crate) clock: bool,
+pub struct FakeDevice {
+    pub clock: bool,
     reject: Vec<(Slot, Format)>,
     noimport: Vec<[u8; 4]>,
     planes: Vec<KmsPlane>,
@@ -226,13 +235,13 @@ impl std::str::FromStr for FakeDevice {
 }
 
 impl FakeDevice {
-    pub(crate) fn set_planes(&mut self, planes: &[KmsPlane]) {
+    pub fn set_planes(&mut self, planes: &[KmsPlane]) {
         self.planes = planes.to_vec();
     }
 }
 
 impl Device for FakeDevice {
-    fn add_fb(&mut self, image: &Image) -> io::Result<u32> {
+    fn add_fb(&mut self, image: &FbSource<'_>) -> io::Result<u32> {
         if self.noimport.contains(&image.format) {
             return Err(io::Error::other("AddFB2 refused"));
         }

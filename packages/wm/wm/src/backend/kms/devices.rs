@@ -1,4 +1,4 @@
-use super::{Options, Plan, plan::Result};
+use super::{Options, Plan, Start as _, plan::Result};
 use std::{
     collections::HashMap,
     fs, io,
