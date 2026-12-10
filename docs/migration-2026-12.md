@@ -12,7 +12,8 @@ Commands used:
 
 | Class | Change | Owner action |
 | --- | --- | --- |
-| Home Manager / NixOS options | none (checked: `git diff ef53c18 HEAD -- nix flake.nix \| grep -E 'mkOption\|mkEnableOption'` shows no option line) | none |
+| Home Manager / NixOS options | `notifications.backend` removed with the mako backend (owner request 2026-12-10); no other option line changed | remove `backend` from your Nix config if set |
+| Config key | `notifications { backend = ... }` is ignored; notifications are native only, the managed mako mode is gone | delete the line; uninstall mako if it was only there for Stilra |
 | NixOS module | `hardware.graphics.enable = lib.mkDefault true` added (Mesa lavapipe) | none unless you set it false; then the GPU-less fallback is lost |
 | Flake apps | `nix run .#nested` and the `stilra-nested` script removed with the nested backend | use the VM test or a real session |
 | Packages | `stilra-logs` and `stilra-crash-report` binaries removed; `STILRA_CRASH_REPORT` default env removed | use `stilra report [--crash\|--profile DIR]`; hotkey `Mod+Shift+F11` |
@@ -56,6 +57,8 @@ The cloud cannot prove these. Procedures: [hardware test](testing/hardware-test.
 - `dmabuf-gpu` and `gpu-dmabuf` (no render node in the cloud).
 - Churn row for Vulkan retained textures.
 - Multimonitor replug timing.
+- mpv with hardware decode (vaapi, gpu-next) plays HDR and SDR video.
+- A session started inside the sandbox launcher (`scripts/dev/session`), and the Nix build of the profiler package.
 - `bench capture` (fails after about 590 s, also at the base).
 - `share-real` at 5120 (stalls, also at the base).
 - `bench-ram` rows not measured: portal-shortcuts, screenshot-clipboard, greeter variants.

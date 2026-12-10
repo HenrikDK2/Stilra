@@ -11,4 +11,4 @@ docs/                behavior, architecture, testing, performance, workflow, nix
 .agents/             plans and decisions (the lead's handoff); never product docs
 ```
 
-The repository holds no Python. <!-- verify at S17 -->
+The repository holds no Python except the NixOS VM test helpers in `nix/tests` (`directory_events.py`, `log_guard.py`, `problems.py`).
