@@ -81,9 +81,17 @@ thread_local! {
 /// Waits until the app listed `path` with `count` items and presented it, in the log
 /// after what an earlier call consumed (one app per case).
 pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
-    let entry = format!("files-listed n={count} ");
+    consume(journey, app, path, &format!("files-listed n={count} "));
+}
+
+/// [`listed`] for any item count.
+pub fn listed_dir(journey: &mut Journey, app: usize, path: &Path) {
+    consume(journey, app, path, "files-listed ");
+}
+
+fn consume(journey: &mut Journey, app: usize, path: &Path, entry: &str) {
     let path = format!("path={:?}", path.to_str().expect("utf-8"));
-    journey.until(&format!("Files to list {path} with {count} items"), |j| {
+    journey.until(&format!("Files to list {path} ({entry})"), |j| {
         let log = j.app(app).log_bytes();
         let from = CONSUMED.get().min(log.len());
         let text = String::from_utf8_lossy(&log[from..]).into_owned();
@@ -94,7 +102,7 @@ pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
             offset += line.len();
 
             if !found {
-                found = line.starts_with(&entry) && line.contains(&path);
+                found = line.starts_with(entry) && line.contains(&path);
             } else if line.starts_with("files-presented") {
                 CONSUMED.set(from + offset);
 
@@ -104,6 +112,32 @@ pub fn listed(journey: &mut Journey, app: usize, path: &Path, count: usize) {
 
         false
     });
+}
+
+/// The middle of the first run of `run` pixels of `color` in `rect` (top to bottom).
+pub fn first_run(frame: &Frame, rect: Rect, color: [u8; 3], run: usize) -> Option<(i32, i32)> {
+    let y = *frame.rows_with_run(rect, color, 0, run).first()?;
+    let mut length = 0;
+
+    for (x, row, pixel) in frame.pixels([rect[0], y, rect[2], 1]) {
+        length = if pixel == color && row == y { length + 1 } else { 0 };
+
+        if length >= run {
+            return Some((x - run as i32 / 2, y));
+        }
+    }
+
+    None
+}
+
+/// Whether the app log contains `line`.
+pub fn logged(journey: &mut Journey, app: usize, line: &str) -> bool {
+    String::from_utf8_lossy(&journey.app(app).log_bytes()).contains(line)
+}
+
+/// Waits until the app log holds `line`.
+pub fn until_logged(journey: &mut Journey, app: usize, line: &str) {
+    journey.until(&format!("Files to log {line:?}"), |j| logged(j, app, line));
 }
 
 /// Waits until the shown frame stops changing for three consecutive vsyncs (the app
