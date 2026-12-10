@@ -28,6 +28,11 @@ EXCEPTIONS = {
     "stilra-polkit": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2", "zeroize"},
     # Test fake only, never in product: the sx-aes-1 caller half of the keyring-prompt journey.
     "stilra-fakes": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2"},
+    # lead 2026-12-10 (S9, owner rule: third-party allowed where own code is not faster):
+    # libraries that replace own decoders and shaping after a parity and speed proof.
+    # An entry whose library is not kept is removed when S9B lands.
+    "stilra-image": {"image-webp", "png", "zune-jpeg"},
+    "stilra-font": {"harfrust"},
 }
 # Crates only tests may link: a normal (non-dev) dependency on one is a violation, except
 # between test-only crates (the tier-2 harness binary runs the fakes).
