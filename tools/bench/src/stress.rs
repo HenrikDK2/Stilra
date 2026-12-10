@@ -240,7 +240,13 @@ fn body(args: &[String]) -> Result<()> {
         options.scale
     );
     let cli = Some(bin.join("stilra-profile"));
-    let mut collector = Collector::start(&session, &[], options.perf, cli)?;
+    // The collector zips through `stilra report`, a sibling of the compositor.
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+    let mut collector = Collector::start(&session, &[("PATH", &path)], options.perf, cli)?;
     let workspaces = options.workspaces;
     let mut phases = Vec::new();
 
@@ -350,6 +356,11 @@ fn keep(folder: &Path, out: &Path) -> Result<()> {
 
     if !status.success() {
         return Err(format!("could not copy {}", folder.display()));
+    }
+
+    match crate::stress_spans::table(&kept, 10) {
+        Ok(rows) => rows.iter().for_each(|row| println!("{row}")),
+        Err(error) => println!("no span table: {error}"),
     }
 
     let report = kept.join("report.md");

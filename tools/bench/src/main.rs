@@ -39,6 +39,7 @@ mod stats;
 mod steps;
 mod stress;
 mod stress_load;
+mod stress_spans;
 mod tearing;
 mod umbrella;
 
