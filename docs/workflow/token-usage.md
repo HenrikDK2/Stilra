@@ -21,5 +21,10 @@ Cost = sum over calls of resident context (cache read ~62 %, cache write ~23 %, 
 - Delegate high-volume reads to a Sonnet subagent only when the digest is far smaller than the reads (a 10-call read at 60 K context costs less than at 220 K); acceptance checks stay with the lead.
 - Thinking is ~75 % of output and ~10 % of spend; keep effort at the default, no low-effort classes without a gate-equality A/B.
 
+## Providers
+- Claude Code (`.claude/settings.json`): `bashOutputMaxChars` 16000 persists larger Bash output to a file with a 2 KB preview; `includeGitInstructions: false` (repo commit rules apply); bare denies for unused deferred tools and `Agent(name)` denies for unused subagent types drop their prompt text. Re-measure with `claude -p --output-format stream-json --verbose --settings FILE` (init lists tools; first `usage` is the prefix).
+- Codex (`.codex/config.toml`): `tool_output_token_limit` caps stored tool output (truncates, no file); `skills.bundled.enabled = false`. Keep `web_search` and `view_image` (research and UI work need them).
+- Both: prefix caching is automatic; keep the prefix byte-stable (above).
+
 ## Not worth it
 Output-compression proxies (cost -3 %..+48 % measured, arXiv 2607.12161); shorter briefs or reports; cheaper models for code without quality evidence; dropping gates or independent acceptance; merging tasks to save startup; auto-truncating commands via `updatedInput`; sub-leads; shrinking AGENTS.md/worker.md below the judgment and safety rules (every cut needs an intent map: past trims lost design rules).
