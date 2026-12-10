@@ -192,8 +192,11 @@ fn matrix(native: bool) -> Matrix {
 
 /// PQ codes of SDR `rgb` on the fixture in HDR mode at SDR white `white` nits.
 pub fn encode(rgb: [u8; 3], native: bool, white: f64) -> [u16; 3] {
-    let light = rgb.map(|c| (f64::from(c) / 255.0).powf(2.2));
+    encode_light(rgb.map(|c| (f64::from(c) / 255.0).powf(2.2)), native, white)
+}
 
+/// PQ codes of relative sRGB-primaries `light` (0..=1 of SDR white) in HDR mode.
+pub fn encode_light(light: [f64; 3], native: bool, white: f64) -> [u16; 3] {
     apply(&matrix(native), light).map(|channel| pq_code(white * channel))
 }
 
@@ -348,10 +351,44 @@ impl Journey {
         found.expect("the matching frame")
     }
 
-    /// Starts the bench client (`examples/flow-client` of wm) with `args`.
+    /// Waits until the presented frame, in either mode, stays unchanged over `span` of
+    /// virtual time: fades (dim veil, night light, crossfades) have finished.
+    pub fn until_quiet(&mut self, span: std::time::Duration) {
+        let mut last = self.shown();
+        self.until("the frame to stay unchanged", |journey| {
+            journey.advance(span);
+            let now = journey.shown();
+            let same = now == last;
+            last = now;
+            same
+        });
+    }
+
+    /// The presented frame as bytes: PQ codes in HDR mode, BGRA in SDR mode.
+    fn shown(&mut self) -> Vec<u8> {
+        if self.signals_hdr() {
+            let codes = self.codes().rgb;
+            codes
+                .iter()
+                .flatten()
+                .flat_map(|c| c.to_le_bytes())
+                .collect()
+        } else {
+            self.frame().bgra
+        }
+    }
+
+    /// Starts the bench client (`examples/flow-client` of wm) with `args`, through a
+    /// link named `flow-<mode>-<n>` so each instance keeps a log of its own.
     pub fn flow(&mut self, args: &[&str]) -> usize {
-        let exe = flow_client();
-        self.launch(exe.to_str().expect("utf-8 path"), args)
+        let bin = self.home().with_file_name("bin");
+        std::fs::create_dir_all(&bin).expect("bin dir");
+        let count = std::fs::read_dir(&bin).expect("bin dir").count();
+        let mode = args.first().copied().unwrap_or("window");
+        let link = bin.join(format!("flow-{mode}-{count}"));
+        std::os::unix::fs::symlink(flow_client(), &link).expect("link flow-client");
+
+        self.launch(link.to_str().expect("utf-8 path"), args)
     }
 }
 
