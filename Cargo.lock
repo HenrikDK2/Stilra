@@ -288,6 +288,7 @@ dependencies = [
  "stilra-app",
  "stilra-backlight",
  "stilra-config",
+ "stilra-fakes",
  "stilra-journey",
  "stilra-log",
  "stilra-login",
