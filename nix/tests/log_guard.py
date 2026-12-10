@@ -13,7 +13,6 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
-import vclock
 
 
 DAEMON_PROBLEM = re.compile(r"^\[[WE]\]\[|^[WE] \d\d:|-(?:WARNING|CRITICAL|ERROR) \*\*:")
@@ -55,7 +54,7 @@ class LogGuard:
         self.directories = directories
         self.daemon_warnings = daemon_warnings or {}
         self.step = "start greeter"
-        self.started = vclock.REAL_S()
+        self.started = time.monotonic()
         self.rules = ()
         self.failure = None
         self.positions = {}
@@ -100,7 +99,7 @@ class LogGuard:
 
     def record_time(self):
         # The suite prints these lines with JOURNEY_TIMING=1 to locate slow steps.
-        now = vclock.REAL_S()
+        now = time.monotonic()
         print(f"journey-step {now - self.started:.3f} {self.step}", file=sys.stderr, flush=True)
         self.started = now
 

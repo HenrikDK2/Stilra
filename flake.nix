@@ -18,10 +18,15 @@
           "wm" "wallpaper" "wm-portal" "panel" "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer"
         ];
       };
-      packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
+      packagesAt = revision: buildType: pkgs: pkgs.callPackage ./nix/packages.nix {
         rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
-        revision = self.rev or self.dirtyRev or "unknown";
+        inherit revision buildType;
       };
+      packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release";
+      # The VM test builds with a fixed revision and the vmtest profile (no fat LTO): a commit
+      # hash would rebuild every derivation per commit, and fat-LTO release builds take about
+      # 17 min on 4 vCPUs. Shipped release binaries stay covered by `just check` and `just build`.
+      testPackages = (packagesAt "vm-test" "vmtest" pkgs).packages;
       inherit (packagesFor pkgs) rust libraries buildInputs packages;
       inherit (packages) desktop compositor;
 
@@ -113,8 +118,12 @@
 
       checks.${system} = {
         session = import ./nix/tests/session.nix {
-          inherit pkgs packages;
-          module = self.nixosModules.stilra;
+          inherit pkgs;
+          packages = testPackages;
+          module = { ... }: {
+            imports = [ ./nix/nixos.nix ];
+            _module.args.stilraPackages = testPackages;
+          };
         };
         files-archiver = pkgs.runCommand "files-archiver-check" { } ''
           # Compress and Extract probe the archiver on PATH; the installed wrapper must supply it.

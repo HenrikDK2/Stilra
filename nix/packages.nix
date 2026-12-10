@@ -1,4 +1,4 @@
-{ pkgs, rust, revision ? "unknown" }:
+{ pkgs, rust, revision ? "unknown", buildType ? "release" }:
 let
   license = {
     fullName = "PolyForm Noncommercial License 1.0.0";
@@ -17,14 +17,14 @@ let
   # Every package sees the whole workspace but compiles only its own crates.
   src = pkgs.lib.fileset.toSource {
     root = ../.;
-    fileset = pkgs.lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../packages ../libs ../tools/dev ];
+    fileset = pkgs.lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../packages ../libs ../tools ];
   };
 
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
   component = { pname, crates, inputs ? [ ], postInstall ? "", passthru ? {} }:
     platform.buildRustPackage {
-      inherit pname version src postInstall passthru;
+      inherit pname version src postInstall passthru buildType;
       STILRA_BUILD_COMMIT = revision;
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
@@ -198,15 +198,17 @@ let
     '';
   };
 
-  # Symbolization runs addr2line/readelf and `record` runs perf from PATH.
-  stilra-profile = component {
-    pname = "stilra-profile";
-    crates = [ "stilra-profile" ];
-    postInstall = ''
-      wrapProgram "$out/bin/stilra-profile" \
-        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
-    '';
-  };
+  stilra-profile = pkgs.runCommand "stilra-profile-${version}" {
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    meta = { inherit license; };
+  } ''
+    mkdir -p "$out/bin" "$out/lib/stilra-profile"
+    cp -r ${../libs/support/profile}/stilra_profile "$out/lib/stilra-profile/"
+    install -m644 ${../packages/wm/stilra-profile/cli.py} "$out/lib/stilra-profile/cli.py"
+    makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/stilra-profile" \
+      --add-flags "$out/lib/stilra-profile/cli.py" \
+      --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
+  '';
 
   notifications = component {
     pname = "notifications";

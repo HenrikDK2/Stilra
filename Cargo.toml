@@ -125,6 +125,14 @@ codegen-units = 16
 incremental = true
 debug = "line-tables-only"
 
+# VM test build in nix (nix/tests): optimized, no LTO. A name without a hyphen, which the
+# nixpkgs cargo hook cannot export as an environment variable.
+[profile.vmtest]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+debug = "line-tables-only"
+
 [profile.profiling]
 inherits = "release"
 debug = true
