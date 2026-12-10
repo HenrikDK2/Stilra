@@ -1,0 +1,132 @@
+//! A notification in the panel's history shows as an entry card: its image, every line of
+//! the body, and its action buttons.
+
+use stilra_dbus::testing::ScriptedPeer;
+use stilra_dbus::{Type, Value};
+use stilra_journey::frame::Rect;
+use stilra_journey::notify::{Desk, Note};
+use stilra_journey::panel::{click, panel_control};
+use stilra_journey::{BUTTON_LEFT, Clock, Control, Journey, Meta, Options, Pixels};
+use stilra_notifications::Server;
+
+const NOTICE_CARD: Meta = Meta {
+    name: "panel_notice_card",
+    risk: "the history entry omits the notification image, cuts the body to fewer lines, or \
+           shows no action buttons",
+    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
+    paths: &["packages/panel/panel", "packages/panel/panel-media"],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "scripts/journey/notification_tray.py (entry card; switch alignment not ported)",
+};
+
+const MAGENTA: [u8; 3] = [255, 0, 255];
+const BODY: &str = "First body line\nSecond body line\nThird body line";
+const AREA: Rect = [72, 300, 420, 500];
+
+fn bright(frame: &stilra_journey::Frame, area: Rect, over: u8) -> usize {
+    frame
+        .pixels(area)
+        .filter(|&(_, _, [r, g, b]): &(i32, i32, [u8; 3])| r.min(g).min(b) > over)
+        .count()
+}
+
+fn magenta(frame: &stilra_journey::Frame, area: Rect) -> usize {
+    frame
+        .pixels(area)
+        .filter(|&(_, _, p): &(i32, i32, [u8; 3])| stilra_journey::frame::distance(p, MAGENTA) < 8)
+        .count()
+}
+
+#[test]
+fn panel_notice_card() {
+    let options = Options {
+        config: panel_control(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&NOTICE_CARD, options, |journey: &mut Journey| {
+        let mut desk = Desk::start();
+        let mut host = ScriptedPeer::connect(desk.address());
+        let mut server = Server::attach(&mut host.bus).expect("attach the history server");
+        std::thread::spawn(move || {
+            loop {
+                let message = host.receive(|_| true);
+
+                if server.dispatch(&mut host.bus, &message).is_err() {
+                    return;
+                }
+            }
+        });
+
+        let mut env = desk.env().to_vec();
+        env.push(("STILRA_SESSION", "1".to_owned()));
+        let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        journey.launch_env(env!("CARGO_BIN_EXE_panel"), &[], &env);
+        journey.until("the panel", |j| j.layer("panel").is_some());
+
+        let pixels = [255, 0, 255, 255]
+            .iter()
+            .copied()
+            .cycle()
+            .take(48 * 48 * 4)
+            .map(Value::Byte)
+            .collect();
+        let image = Value::Struct(vec![
+            Value::I32(48),
+            Value::I32(48),
+            Value::I32(48 * 4),
+            Value::Bool(true),
+            Value::I32(8),
+            Value::I32(4),
+            Value::Array(Type::Basic('y'), pixels),
+        ]);
+        desk.notify(
+            journey,
+            Note::new("Pictured message", BODY)
+                .action("default", "Open")
+                .action("later", "Later")
+                .timeout(0)
+                .hint("image-data", image),
+        );
+        let before = journey.until_frame("the unread dot on the bell", |f| {
+            f.pixels([38, 674, 12, 12])
+                .any(|(_, _, [r, g, b]): (i32, i32, [u8; 3])| r > 200 && g > 120 && b < 90)
+        });
+        click(journey, (36, 688), BUTTON_LEFT);
+        journey.until_frame("the history card", |f| {
+            stilra_journey::frame::max_difference(f, &before, AREA) > 20
+        });
+        journey.frames(30);
+        let card = journey.frame();
+        journey.shot("card");
+
+        // The image fills its 40 px slot, every body line is painted, and the action
+        // button has its own fill.
+        assert!(
+            magenta(&card, [108, 636, 40, 40]) > 1200,
+            "the entry shows no image"
+        );
+
+        for (index, line) in BODY.lines().enumerate() {
+            let top = 676 + 18 * index as i32;
+            assert!(
+                bright(&card, [161, top, 120, 16], 100) > 10,
+                "body line {} ({line:?}) is not painted",
+                index + 1
+            );
+        }
+
+        let card_fill = card.rgb(300, 751);
+        assert!(
+            stilra_journey::frame::distance(card.rgb(166, 744), card_fill) > 4,
+            "the action button has no fill of its own"
+        );
+        assert!(
+            bright(&card, [170, 744, 40, 16], 150) > 10,
+            "the action button has no label"
+        );
+    });
+}
+
+stilra_journey::catalog!(NOTICE_CARD);

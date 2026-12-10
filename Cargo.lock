@@ -315,6 +315,7 @@ dependencies = [
  "stilra-image",
  "stilra-journey",
  "stilra-log",
+ "stilra-notifications",
  "stilra-os",
  "stilra-panel-protocol",
  "stilra-pulse",
