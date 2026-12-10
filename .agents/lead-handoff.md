@@ -47,6 +47,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - TR MERGED e116ba4d (journey: terminal waits out the 3 s staging expiry; profile report sur); gate ok
 - 00:20 TR merged e116ba4d, archived: terminal journey fix (session profile env, report cap 300->700 lines, zero-dwell ZeroDivisionError in surface_report.py guarded, fixed sleep 5 in profile_case.py -> JS follow-up 'JS TS done'). Worker-run terminal sw+vk 3/3; not re-run by lead.
 - DL MERGED ff6e150b (wm: read a textured-only window back from its client buffer after devi); gate ok
+- 00:27 DL merged ff6e150b (P3R2 553f61b): device loss re-reads the client's last shm buffer via weak handle, else configure. Lead security self-review (118 product lines): reads only the surface's own client buffer through the same fallible map.copy_rows as commits, size/format/limit checked, nothing held; accept. Worker journeys lock/device-loss-foreign/windows/profile-gpu sw+vk green; not re-run by lead. P3R continues with 4b.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
