@@ -11,6 +11,7 @@ import unittest
 from lead_test_support import DEV, REPO, Sandbox, git  # noqa: F401
 from test_journey_select import CrateGraphTest, ReachTest, SelectionTest  # noqa: F401
 from test_merge_gate import BatchTest, KnownRedTest, MergeTest  # noqa: F401
+from test_transcript_stats import TableTest  # noqa: F401
 
 
 class ReadToolsTest(unittest.TestCase):

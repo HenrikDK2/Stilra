@@ -2,6 +2,13 @@
 """Token-flow statistics of one Claude Code session transcript (jsonl).
 
     scripts/dev/transcript-stats.py [--top N] FILE.jsonl
+    scripts/dev/transcript-stats.py [--price TIER=in,out,read,write ...] FILE_OR_DIR...
+
+Several files or directories (`*.jsonl` inside) print one table row per session (tier, cost,
+calls, first-call tokens, refusals, top tools by result tokens) and a per-tier summary. Cost uses
+$/M-token prices per tier; only sonnet is built in, pass `--price opus=...` for other tiers.
+
+Single file:
 
 Transcripts live in `~/.claude/projects/<cwd-slug>/<session>.jsonl`. Prints, from the API
 `usage` fields: calls, context per call (mean, max, 50K histogram), cache read/write/output
@@ -14,8 +21,12 @@ import argparse
 import collections
 from datetime import datetime
 import json
+import pathlib
 import statistics
 import sys
+
+# $ per million tokens: input, output, cache read, cache write (fitted on sonnet sessions).
+PRICES = {"sonnet": (2.5, 10.0, 0.10, 4.0)}
 
 
 def stamp(text):
@@ -45,6 +56,7 @@ def summarise(rows, top):
     seen = set()
     resident = collections.Counter()
     snapshots = []
+    models = collections.Counter()
 
     for row in rows:
         kind = row.get("type")
@@ -63,6 +75,8 @@ def summarise(rows, top):
             # One API call is logged as several rows (one per content block) with one id.
             if key not in seen:
                 seen.add(key)
+                models[message.get("model", "?")] += 1
+                usage_sum["input_tokens"] += usage.get("input_tokens", 0)
                 names = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
                 context = sum(usage.get(name, 0) for name in names)
                 calls.append((stamp(row["timestamp"]), context, usage.get("output_tokens", 0)))
@@ -119,6 +133,7 @@ def summarise(rows, top):
         "reminders": reminders,
         "reminder_bytes": reminder_bytes,
         "snapshots": snapshots,
+        "models": models,
     }
 
 
@@ -197,16 +212,104 @@ def report(stats):
     )
 
 
-def main():
+def tier(models):
+    """Model family (opus, sonnet, haiku, fable, ...) of the most used model id."""
+    name = models.most_common(1)[0][0] if models else "?"
+
+    for family in ("opus", "sonnet", "haiku", "fable"):
+        if family in name:
+            return family
+
+    return name
+
+
+def cost(stats, prices):
+    price = prices.get(tier(stats["models"]))
+
+    if not price or not stats["calls"]:
+        return None
+
+    usage = stats["usage"]
+    tokens = (
+        usage["input_tokens"],
+        usage["output_tokens"],
+        usage["cache_read_input_tokens"],
+        usage["cache_creation_input_tokens"],
+    )
+
+    return sum(count * rate for count, rate in zip(tokens, price)) / 1e6
+
+
+def paths_of(arguments):
+    found = []
+
+    for argument in arguments:
+        path = pathlib.Path(argument)
+        found.extend(sorted(path.glob("*.jsonl")) if path.is_dir() else [path])
+
+    return found
+
+
+def load(path):
+    with open(path, encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def tools_text(stats, count=3):
+    ranked = stats["tool_bytes"].most_common(count)
+
+    return " ".join(f"{name}:{size / 3.7e3:.0f}K" for name, size in ranked) or "-"
+
+
+def table(sessions, prices):
+    """One row per session plus per-tier totals; `sessions` is [(name, stats)]."""
+    print(f"{'session':<14} {'tier':<7} {'cost$':>7} {'calls':>5} {'first':>6} {'refus':>5}  tools")
+    tiers = collections.defaultdict(list)
+
+    for name, stats in sessions:
+        calls = stats["calls"]
+        spent = cost(stats, prices)
+        refused = sum(stats["refusals"].values())
+        first = calls[0][1] / 1e3 if calls else 0
+        label = tier(stats["models"])
+        tiers[label].append((spent, len(calls), first, refused))
+        shown = "n/a" if spent is None else f"{spent:.2f}"
+        print(
+            f"{name[:14]:<14} {label:<7} {shown:>7} {len(calls):>5} {first:>5.0f}K {refused:>5}  "
+            f"{tools_text(stats)}"
+        )
+
+    print("per tier:")
+
+    for label, rows in sorted(tiers.items()):
+        costs = [r[0] for r in rows if r[0] is not None]
+        total = f"{sum(costs):.2f}" if costs else "n/a"
+        middle = f"{statistics.median(costs):.2f}" if costs else "n/a"
+        print(
+            f"  {label}: n={len(rows)} cost {total} median {middle} "
+            f"calls {statistics.median(r[1] for r in rows):.0f} "
+            f"first {statistics.median(r[2] for r in rows):.0f}K refusals {sum(r[3] for r in rows)}"
+        )
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("file")
+    parser.add_argument("paths", nargs="+", help="jsonl files or directories of them")
     parser.add_argument("--top", type=int, default=10)
-    args = parser.parse_args()
+    parser.add_argument("--price", action="append", default=[], metavar="TIER=in,out,read,write")
+    args = parser.parse_args(argv)
+    prices = dict(PRICES)
 
-    with open(args.file, encoding="utf-8") as handle:
-        rows = [json.loads(line) for line in handle if line.strip()]
+    for item in args.price:
+        label, _, values = item.partition("=")
+        prices[label] = tuple(float(v) for v in values.split(","))
 
-    report(summarise(rows, args.top))
+    files = paths_of(args.paths)
+
+    if len(files) == 1 and not pathlib.Path(args.paths[0]).is_dir():
+        report(summarise(load(files[0]), args.top))
+    else:
+        table([(f.stem, summarise(load(f), args.top)) for f in files], prices)
 
 
 if __name__ == "__main__":

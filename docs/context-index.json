@@ -1274,6 +1274,11 @@
       "file": "docs/workflow/docs-maintenance.md",
       "heading": "Verification"
     },
+    "docs.tokens": {
+      "kind": "policy",
+      "file": "docs/workflow/token-usage.md",
+      "heading": "Token usage — lookup only"
+    },
     "performance.goals": {
       "kind": "policy",
       "file": "docs/performance/performance.md",
