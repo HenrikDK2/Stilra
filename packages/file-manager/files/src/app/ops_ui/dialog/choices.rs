@@ -13,35 +13,36 @@ impl Dialog {
             Self::Conflict { details, .. }
                 if details.same_file || (!details.replace_allowed && !details.folders()) =>
             {
-                &[(Answer::Skip, "Skip (S)"), (Answer::Keep, "Keep both (K)")]
+                &[(Answer::Skip, "Skip"), (Answer::Keep, "Keep both")]
             }
 
             Self::Conflict { details, .. } if details.folders() => &[
-                (Answer::Skip, "Skip (S)"),
-                (Answer::Keep, "Keep both (K)"),
-                (Answer::Merge, "Merge (M)"),
+                (Answer::Skip, "Skip"),
+                (Answer::Keep, "Keep both"),
+                (Answer::Merge, "Merge"),
             ],
             Self::Conflict { .. } => &[
-                (Answer::Skip, "Skip (S)"),
-                (Answer::Keep, "Keep both (K)"),
-                (Answer::Replace, "Replace (R)"),
+                (Answer::Skip, "Skip"),
+                (Answer::Keep, "Keep both"),
+                (Answer::Replace, "Replace"),
             ],
             // Cancel first: the administrator action is never the default.
             Self::Error {
                 elevate: Some(_), ..
             } => &[
                 (Answer::Cancel, "Cancel"),
-                (Answer::Retry, "Retry (R)"),
-                (Answer::Skip, "Skip (S)"),
+                (Answer::Retry, "Retry"),
+                (Answer::Skip, "Skip"),
                 (Answer::Elevate, "Delete with administrator rights"),
             ],
+            // Dismissive answers lead, the primary trails; Retry keeps default focus.
             Self::Error { history: true, .. } => {
-                &[(Answer::Retry, "Retry (R)"), (Answer::Cancel, "Cancel")]
+                &[(Answer::Cancel, "Cancel"), (Answer::Retry, "Retry")]
             }
             Self::Error { .. } => &[
-                (Answer::Retry, "Retry (R)"),
-                (Answer::Skip, "Skip (S)"),
                 (Answer::Cancel, "Cancel"),
+                (Answer::Skip, "Skip"),
+                (Answer::Retry, "Retry"),
             ],
             Self::Delete(..) | Self::Elevate { .. } => &[],
         }

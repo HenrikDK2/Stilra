@@ -20,7 +20,7 @@ use stilra_app::ui::{Brush, widgets::Badge};
 
 use super::{App, bindings::Action, layout::Layout};
 use dialog::Dialog;
-pub(super) use dialog::Target;
+pub(super) use dialog::{Layer, Target};
 pub(super) use extract::ArchiveIntent;
 use names::NameEdit;
 
@@ -195,6 +195,7 @@ impl App {
                 self.trace.emit(format_args!("files-op-error {error}"));
                 self.report(format!("Could not {}: {error}", job.kind.label()));
                 self.ops.dialog = Some(Dialog::error(
+                    job.kind,
                     error,
                     matches!(job.kind, Kind::Undo | Kind::Redo | Kind::Extract),
                     job.can_elevate().then_some(job.kind),
@@ -306,7 +307,7 @@ impl Operations {
         separate_dialog: bool,
         tint: &impl Fn(Target) -> f32,
     ) {
-        self.paint_extract(brush, layout, tint);
+        self.paint_extract_pick(brush, layout, tint);
 
         if let Some(name) = &self.name {
             name.paint(brush, layout, scroll);
@@ -345,7 +346,5 @@ impl Operations {
         if self.sheet && layout.list.area().intersects(brush.painter.clip()) {
             self.paint_sheet(brush, layout, separate_dialog, tint);
         }
-
-        self.paint_compress(brush, layout, tint);
     }
 }

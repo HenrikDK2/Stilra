@@ -165,12 +165,24 @@ impl Picker {
         self.dropdown = Some((area, dropdown));
     }
 
-    pub fn paint_modal(&mut self, brush: &mut Brush, bounds: Rect, tint: impl Fn(Target) -> f32) {
-        if let Some(save) = &mut self.save {
+    /// Whether the Replace prompt is open over the view.
+    pub fn modal(&self) -> bool {
+        self.save.as_ref().is_some_and(|save| save.replacing())
+    }
+
+    pub fn paint_modal(
+        &self,
+        brush: &mut Brush,
+        bounds: Rect,
+        layer: super::ops_ui::Layer,
+        tint: impl Fn(Target) -> f32,
+    ) {
+        if let Some(save) = &self.save {
             save.paint_replace(
                 brush,
                 bounds,
                 [tint(Target::Replace(0)), tint(Target::Replace(1))],
+                layer,
             );
         }
     }

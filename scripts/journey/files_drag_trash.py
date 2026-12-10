@@ -4,12 +4,12 @@ import subprocess
 import time
 from pathlib import Path
 
+from captures import capture
 from directory_events import CREATE, MOVED_TO, DirectoryEvents
 from files_feedback import hover_and_cancel
 from files_fixture import assert_compact_frost, fixture_png, save_preview
 from pointer_feedback import allow_cursor_capture, check_drag_source_disconnect
 from visuals import config_edit, deadline, first_map
-
 
 FOCUS = bytes((25, 231, 242))
 LIST_SOFT = bytes((43, 82, 125))
@@ -149,6 +149,7 @@ def empty_trash(desktop, trash, trace):
 
     confirmation = confirm_frame(desktop, "Empty Trash confirmation did not appear", open_card)
     save_preview(desktop, confirmation, "empty-trash", (770, 425, 750, 290))
+    capture(confirmation, "dialog-empty-trash")
     _, accept_y = confirm_action(confirmation)
     right = assert_compact_frost(confirmation, POPOVER)
     cancel = (right - round((24 + 124 + 8 + 14) * 1.15), accept_y + 4)

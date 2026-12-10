@@ -28,6 +28,9 @@ impl Modal {
     pub const TITLE_LINE: i32 = 24;
     pub const BODY: Style = Style::new(13, 400);
     pub const BODY_LINE: i32 = 20;
+    /// Secondary detail under the body, e.g. a tool's raw message.
+    pub const DETAIL: Style = Style::new(12, 400);
+    pub const DETAIL_LINE: i32 = 18;
     pub const ACTIONS: i32 = 32;
     /// Cancel and primary widths; the primary is the wider, trailing one.
     pub const BUTTONS: [i32; 2] = [88, 124];
@@ -181,21 +184,95 @@ impl Modal {
 
     /// Paint wrapped body text from the top of `area`; returns the height used.
     pub fn paint_body(brush: &mut Brush, body: &str, area: Rect, max_lines: usize) -> i32 {
-        let lines = brush
-            .text
-            .wrap(body, Self::BODY, Self::wrap_width(area.width), max_lines)
-            .to_vec();
+        let color = brush.theme.text2;
 
-        for (index, line) in lines.iter().enumerate() {
-            let row = Rect::new(
-                area.x,
-                area.y + index as i32 * Self::BODY_LINE,
-                area.width,
-                Self::BODY_LINE,
-            );
-            brush.label_left(line, Self::BODY, row, brush.theme.text2);
+        Self::paint_lines(
+            brush,
+            body,
+            area,
+            max_lines,
+            (Self::BODY, Self::BODY_LINE, color),
+        )
+    }
+
+    /// Paint secondary detail, such as a tool's raw error output, below the body.
+    pub fn paint_detail(brush: &mut Brush, detail: &str, area: Rect, max_lines: usize) -> i32 {
+        let color = brush.theme.text3;
+        let style = (Self::DETAIL, Self::DETAIL_LINE, color);
+
+        Self::paint_lines(brush, detail, area, max_lines, style)
+    }
+
+    /// Lines of `detail` wrapped to a content area `width` wide.
+    pub fn detail_lines(text: &mut Text, detail: &str, width: i32, max_lines: usize) -> i32 {
+        if detail.is_empty() {
+            return 0;
         }
 
-        lines.len() as i32 * Self::BODY_LINE
+        let width = Self::wrap_width(width);
+
+        text.wrap(detail, Self::DETAIL, width, max_lines).len() as i32
+    }
+
+    fn paint_lines(
+        brush: &mut Brush,
+        body: &str,
+        area: Rect,
+        max_lines: usize,
+        (style, height, color): (Style, i32, crate::Rgba),
+    ) -> i32 {
+        let width = Self::wrap_width(area.width);
+        let lines = brush.text.wrap(body, style, width, max_lines).to_vec();
+
+        for (index, line) in lines.iter().enumerate() {
+            let row = Rect::new(area.x, area.y + index as i32 * height, area.width, height);
+            brush.label_left(line, style, row, color);
+        }
+
+        lines.len() as i32 * height
+    }
+
+    /// Width of an action labelled `label`: at least the Cancel or primary width,
+    /// wider for long labels. Estimated from the label so hit tests need no text.
+    pub fn button_width(label: &str, primary: bool) -> i32 {
+        let min = Self::BUTTONS[usize::from(primary)];
+
+        (label.chars().count() as i32 * 7 + 32).max(min)
+    }
+
+    fn row_widths<'a>(labels: &'a [&str]) -> impl Iterator<Item = i32> + 'a {
+        let last = labels.len().saturating_sub(1);
+
+        labels
+            .iter()
+            .enumerate()
+            .map(move |(index, label)| Self::button_width(label, index == last))
+    }
+
+    /// Card width that fits `labels` on one row, never below [`Self::WIDTH`].
+    pub fn width_for(labels: &[&str]) -> i32 {
+        let gaps = Self::BUTTON_GAP * labels.len().saturating_sub(1) as i32;
+
+        (Self::row_widths(labels).sum::<i32>() + gaps + 2 * Self::INSET).max(Self::WIDTH)
+    }
+
+    /// Action buttons in reading order, anchored to the trailing edge. Dismissive
+    /// choices lead; the last label is the primary (or destructive) action.
+    pub fn action_row(self, labels: &[&str]) -> Vec<Rect> {
+        let actions = self.actions();
+        let mut right = actions.right();
+        let mut rects: Vec<Rect> = Self::row_widths(labels)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|width| {
+                let rect = Rect::new(right - width, actions.y, width, actions.height);
+                right = rect.x - Self::BUTTON_GAP;
+                rect
+            })
+            .collect();
+        rects.reverse();
+
+        rects
     }
 }

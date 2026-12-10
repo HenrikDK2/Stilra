@@ -47,7 +47,7 @@ impl Flash {
                 .is_some_and(|target| dialog.can_eject(target)))
             .map(TargetHit::Done),
             Step::Active(..) | Step::Ejecting(_) => {
-                card.footer().contains(x, y).then_some(TargetHit::Cancel)
+                card.cancel().contains(x, y).then_some(TargetHit::Cancel)
             }
             Step::Cancelling => None,
         }

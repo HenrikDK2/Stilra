@@ -1,13 +1,15 @@
 mod paint;
 mod pointer;
+mod sheet;
 
 pub(super) use pointer::TargetHit;
+use sheet::{card, target_row};
 
 use std::{path::PathBuf, sync::Arc};
 
 use stilra_app::{
     Runtime,
-    ui::widgets::{ConfirmDialog, Decision, DialogCard},
+    ui::widgets::{ConfirmDialog, Decision},
     wl::KeyEvent,
 };
 
@@ -87,7 +89,7 @@ impl App {
                     selected: None,
                     first: 0,
                     step: Step::Pick,
-                    buttons: ConfirmDialog::new(),
+                    buttons: ConfirmDialog::new().roomy(),
                 });
                 self.damage.add(self.layout.list.area());
             }
@@ -156,7 +158,7 @@ impl App {
 
         if primary {
             if matches!(dialog.step, Step::Active(..) | Step::Ejecting(_))
-                && card.footer().contains(x, y)
+                && card.cancel().contains(x, y)
             {
                 self.flash_decide(Decision::Cancel);
             } else if let Some(decision) = dialog.buttons.hit(x, y, card.footer()) {
@@ -187,7 +189,7 @@ impl App {
                 Step::Cancelling => {}
                 Step::Confirm(_) => {
                     dialog.step = Step::Pick;
-                    dialog.buttons = ConfirmDialog::new();
+                    dialog.buttons = ConfirmDialog::new().roomy();
                 }
                 _ => self.flash.dialog = None,
             }
@@ -198,19 +200,19 @@ impl App {
         match &dialog.step {
             Step::Pick if let Some(target) = &dialog.selected => {
                 dialog.step = Step::Confirm(target.clone());
-                dialog.buttons = ConfirmDialog::new().destructive();
+                dialog.buttons = ConfirmDialog::new().roomy().destructive();
                 self.trace.emit(format_args!("files-flash-confirm"));
             }
             Step::Pick => self.trace.emit(format_args!("files-flash-disabled")),
             Step::Confirm(target) if dialog.targets.contains(target) => {
                 dialog.session.flash(target.clone());
                 dialog.step = Step::Active(target.clone(), None);
-                dialog.buttons = ConfirmDialog::new();
+                dialog.buttons = ConfirmDialog::new().roomy();
             }
             Step::Finished(Some(target), _) if dialog.can_eject(target) => {
                 dialog.session.eject(target.clone());
                 dialog.step = Step::Ejecting(target.clone());
-                dialog.buttons = ConfirmDialog::new();
+                dialog.buttons = ConfirmDialog::new().roomy();
             }
             _ => {}
         }
@@ -306,14 +308,6 @@ impl Dialog {
 
         trace.emit(format_args!("files-flash-result {label}"));
         self.step = Step::Finished(target, label);
-        self.buttons = ConfirmDialog::new();
+        self.buttons = ConfirmDialog::new().roomy();
     }
-}
-
-fn card(layout: Layout) -> DialogCard {
-    DialogCard::centered(layout.list.area(), 520, 322)
-}
-
-fn target_row(card: DialogCard, index: usize) -> stilra_app::ui::Rect {
-    card.row(101 + index as i32 * 46, 42)
 }

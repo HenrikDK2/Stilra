@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     ffi::{OsStr, OsString},
     path::{Component, Path, PathBuf},
 };
@@ -7,13 +8,13 @@ use stilra_app::{
     text_field,
     ui::{
         Brush, Rect, TextEdit,
-        text::Style,
-        widgets::{DialogActions, DialogCard, TextField},
+        interact::State,
+        widgets::{Button, Modal, TextField},
     },
     wl::KeyEvent,
 };
 
-use super::super::layout::Layout;
+use super::super::{layout::Layout, ops_ui::Layer};
 
 pub(super) struct Save {
     name: TextEdit,
@@ -21,7 +22,7 @@ pub(super) struct Save {
     pub focused: bool,
     replace: Option<PathBuf>,
     replace_focused: bool,
-    buttons: [Rect; 2],
+    buttons: Cell<[Rect; 2]>,
 }
 
 impl Save {
@@ -36,7 +37,7 @@ impl Save {
             focused: true,
             replace: None,
             replace_focused: false,
-            buttons: [Rect::new(0, 0, 0, 0); 2],
+            buttons: Cell::new([Rect::new(0, 0, 0, 0); 2]),
         }
     }
 
@@ -52,24 +53,45 @@ impl Save {
             .paint(brush, &self.name, self.focused);
     }
 
-    pub fn paint_replace(&mut self, brush: &mut Brush, bounds: Rect, tint: [f32; 2]) {
+    /// Replace prompt on the shared modal: Cancel keeps default focus, the
+    /// trailing Replace is destructive.
+    pub fn paint_replace(&self, brush: &mut Brush, bounds: Rect, tint: [f32; 2], layer: Layer) {
         let Some(path) = self.replace.as_ref() else {
             return;
         };
 
-        let dialog = DialogCard::centered(bounds, 420, 136);
-        dialog.paint(brush, "Replace existing file?");
+        if layer.scrim() {
+            brush.painter.fill(bounds, 0, brush.theme.shadow);
+        }
+
+        if !layer.card() {
+            return;
+        }
+
+        let modal = Modal::new(bounds, Modal::WIDTH, 1, Modal::BODY_LINE);
+        modal.paint(brush, "Replace existing file?");
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        brush.label_ellipsized(
-            &name,
-            Style::new(14, 400),
-            dialog.row(46, 28),
-            brush.theme.text2,
-        );
-        self.buttons = DialogActions::new("Replace")
-            .focus(Some(usize::from(self.replace_focused)))
-            .pointer_tint(tint)
-            .paint(brush, dialog.footer());
+        let content = modal.content();
+        brush.label_left(&name, Modal::BODY, content, brush.theme.text2);
+
+        let buttons = modal.buttons();
+        let focused = usize::from(self.replace_focused);
+
+        for (index, label) in ["Cancel", "Replace"].into_iter().enumerate() {
+            let button = Button::new(buttons[index], label)
+                .radius(8)
+                .focus_gap(0)
+                .focus_amount(if index == focused { 1.0 } else { 0.0 })
+                .pointer_tint(tint[index]);
+            let button = if index == 1 {
+                button.destructive()
+            } else {
+                button
+            };
+            button.paint(brush, State::default());
+        }
+
+        self.buttons.set(buttons);
     }
 
     pub fn focus_at(&mut self, area: Rect, x: i32, y: i32) -> bool {
@@ -123,7 +145,10 @@ impl Save {
     }
 
     pub fn replace_button(&self, x: i32, y: i32) -> Option<usize> {
-        self.buttons.iter().position(|button| button.contains(x, y))
+        self.buttons
+            .get()
+            .iter()
+            .position(|button| button.contains(x, y))
     }
 
     pub fn replace_key(&mut self, event: KeyEvent) -> Option<PathBuf> {
@@ -140,11 +165,11 @@ impl Save {
     }
 
     pub fn replace_click(&mut self, x: i32, y: i32) -> Option<PathBuf> {
-        if self.buttons[1].contains(x, y) {
+        if self.buttons.get()[1].contains(x, y) {
             return self.replace.take();
         }
 
-        if self.buttons[0].contains(x, y) {
+        if self.buttons.get()[0].contains(x, y) {
             self.replace = None;
         }
 
