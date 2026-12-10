@@ -41,6 +41,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - UD MERGED fb8d4be7 (wm: hidden lazy surfaces pass the shm holds to their upload (UD, merge); gate ok
 - FT MERGED 0e7e78c9 (files: a finished file drag no longer swallows the next Escape); gate ok
 - JS3 MERGED d4194955 (Merge remote-tracking branch 'origin/main' into worker/js-journey-spee); gate ok
+- 00:58 after /clear: FT merged 0e7e78c9 + JS merged d4194955 (gate ok), FT archived. Live: JS session_018eWcZ6483iWnWZfnqgyPP7 (told: stop full gate, 'JS final'), PD session_018eWcZ6u1tYEfyW5ofv2ukZ (no branch yet; told: push proven work/findings in 10 min, 'PD final'). Then archive both, write Queued, report to owner. Watchdog send_later 10 min.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
