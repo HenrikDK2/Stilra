@@ -40,12 +40,15 @@ fn seek_placement() {
         let (left, top) = position(&before, (0, 0));
         let (right, _) = position(&before, (CARD.0, 0));
 
-        let opened = journey.until_frame("Seek to draw its card", |frame| {
-            pixel(frame, (left + 8, top + 36)) != background
-                && pixel(frame, (right - 8, top + 36)) != background
+        journey.until("Seek to map its layer", |journey| journey.layer(NAMESPACE).is_some());
+        let opened = journey.until_frame("Seek to draw", |frame| {
+            frame::changed(frame, &before, 0).is_some()
         });
-        assert!(journey.layer(NAMESPACE).is_some(), "Seek maps a {NAMESPACE} layer");
         assert_eq!(top, opened.height as i32 / 4, "the card sits a quarter down");
+
+        for (x, y) in [(left + 8, top + 36), (right - 8, top + 36)] {
+            assert_ne!(pixel(&opened, (x, y)), background, "the card covers ({x}, {y})");
+        }
 
         let middle = opened.width as i32 / 2;
         assert_eq!(pixel(&opened, (middle, top - 8)), background, "nothing drawn above the card");
