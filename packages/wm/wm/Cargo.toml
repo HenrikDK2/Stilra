@@ -8,6 +8,8 @@ edition.workspace = true
 workspace = true
 
 [features]
+# In-process compositor fixture for tests (`src/testing`); never in product builds.
+testing = ["stilra-sys/virtual-time"]
 input-trace = []
 
 [dependencies]
@@ -40,6 +42,7 @@ wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
+wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
