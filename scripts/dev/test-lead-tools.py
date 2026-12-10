@@ -12,6 +12,8 @@ from lead_test_support import DEV, REPO, Sandbox, git  # noqa: F401
 from test_journey_select import CrateGraphTest, ReachTest, SelectionTest  # noqa: F401
 from test_lead_queue import JournalTest, MessageTest, QueueTest  # noqa: F401
 from test_merge_gate import BatchTest, KnownRedTest, MergeTest  # noqa: F401
+from test_token_proof import ModelTest, ProofTest  # noqa: F401
+from test_context_pack import PackTest  # noqa: F401
 from test_transcript_stats import TableTest  # noqa: F401
 
 

@@ -457,6 +457,11 @@ scripts/dev/watch.py
 scripts/dev/test_transcript_stats.py
 scripts/dev/transcript-stats.py
 scripts/dev/explore.py
+scripts/dev/token_model.py
+scripts/dev/token-proof.py
+scripts/dev/test_token_proof.py
+scripts/dev/context-pack.py
+scripts/dev/test_context_pack.py
 scripts/hooks/compact-focus.py
 scripts/hooks/test-workflow-hooks.py
 scripts/journey/notification_design.py

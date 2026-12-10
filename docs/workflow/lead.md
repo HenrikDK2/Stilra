@@ -13,9 +13,9 @@
 - Owner test builds: merge requested branches, run lint, workspace flow tests, release build and touched journeys, push, report the SHA and every failure.
 
 ## Dispatch
-- Do small cohesive tasks directly. Delegate independent work to cloud sessions, never subagents: `create_session` (fields hook-checked; `get_session` `last_init_error` a minute later), exact latest model ID, weakest tier that fits (Anthropic/OpenAI): Haiku/Luna for little code or reasoning; Sonnet/Sol otherwise; Opus/Astra only if too hard; effort medium. Read-only research subagents use `model: sonnet`.
+- Do small cohesive tasks directly. Delegate independent work to cloud sessions, never subagents: `create_session` (fields hook-checked; `get_session` `last_init_error` a minute later), exact latest model ID, effort medium. Tier by area (Anthropic/OpenAI): Opus/Astra compositor, low-level/unsafe, security review; Haiku/Luna measurements, inventories; Sonnet/Sol the rest. Research subagents: `model: sonnet`.
 - Phases run concurrently only when owned paths, shared files (behavior sections, config schema, journey case tables) and rules do not overlap; else queue behind the running merge.
-- One worker, one deliverable: one mechanism or behavior, one acceptance set, finishable and gateable in one session (about a few hundred changed lines). Split multi-item plans per item; items sharing paths queue behind each other.
+- One worker, one deliverable: one mechanism or behavior, one acceptance set, ≤150 calls. Split multi-item plans per item; items sharing paths queue behind each other.
 - Brief = assignment YAML, task facts only; never paste [worker](worker.md) rules. A later owner addition is a message with its own acceptance.
 
 ## Assignment format
@@ -28,7 +28,7 @@ acceptance: [<observable assertions, failure cases, numbers to report>]
 gates: [<exact commands>]
 coordination: <running workers whose paths are off-limits>
 ```
-Optional: `known` (`path:line` facts; hypotheses ranked, unproven), `plan`/`unknowns`/`constraints` (only what the worker cannot derive). Task facts only, no transcript copies. Rules (each prevented a round trip):
+Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base lint state; hypotheses ranked, unproven), `plan`/`unknowns`/`constraints` (only what the worker cannot derive). Task facts only, no transcript copies. Rules (each prevented a round trip):
 - Base: every number names its SHA; other-base results are void.
 - Hypotheses: ask for the separating experiment, not a favourite fix.
 - Acceptance: journey flows and shots, not synthetic unit tests ([test rule](verification.md#interactions-and-regressions)); numbers reachable together; on conflict say which wins.
@@ -42,7 +42,7 @@ Optional: `known` (`path:line` facts; hypotheses ranked, unproven), `plan`/`unkn
 - While a worker runs, wake every 20 minutes via one-line `send_later` ("Watchdog: lead.md#watchdog"); re-arm only while one runs. Done/blocked messages are the event path.
 - One call per wake: `scripts/dev/watch.py`. `get_session` only for `idle?` or commit-less workers; `list_events` only with `kinds:["result"]`; never page raw transcripts.
 - Idle without `done`/`blocked:` handoff: send unfinished items back. Finished: review, queue the merge, archive, dispatch the next.
-- Degraded worker (misreads a directive, repeats a rejected defect, long context) or idle >1 h with little left: archive; fresh session gets a compact brief (goal, owner directives verbatim, branch/SHA, open defects).
+- Degraded worker (misreads a directive, repeats a rejected defect), idle >1 h or >115K context with separable work: archive; fresh session gets a delta brief (goal, owner directives verbatim, branch/SHA, open items, facts learned).
 
 ## Context
 - Every call re-reads the whole lead context: compact window 300K, tool output ≤2 KB, one call per event (`lead-event`, `merge`, `watch.py`), bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call.
