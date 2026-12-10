@@ -75,6 +75,7 @@ mod lock_views;
 #[cfg(feature = "lock-watch")]
 pub mod lock_watch;
 mod named;
+#[cfg(feature = "ui")]
 pub use named::buffer_damage;
 #[cfg(feature = "ui")]
 pub mod overlay;

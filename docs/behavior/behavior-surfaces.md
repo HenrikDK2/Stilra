@@ -41,4 +41,5 @@ notifications {
 # Image Viewer
 - Open supported images in Files-embedded viewer when associated and no explicit MIME default; standalone accepts path or single-file picker. Escape restores Files selection and scroll.
 - Browse supported neighbors in directory/view order: Next wraps, Previous stops at first, single image disables navigation.
+- Decoding follows [image decoding](behavior-rendering.md#image-decoding): damaged but recoverable PNG, JPEG and WebP files open with what decodes.
 - Replace only after decode; no blank/resized stage. `image-viewer { transition = none|fade|slide }` (default slide, 220 ms) applies to both viewers and reloads for next image. Reverse when navigating back; discard obsolete decodes and coalesce rapid navigation. Reduced motion swaps immediately.

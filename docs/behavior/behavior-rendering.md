@@ -61,5 +61,14 @@ wallpaper {
 - Sorted slides follow path order; random avoids immediate repeats. Interval starts after presentation; transition direction and motion respect settings.
 - wm launches wallpaper when enabled; unchanged config preserves process, changed block restarts, failed child retries once. No idle redraw between slides.
 
+# Image decoding
+- PNG, JPEG and WebP decode in-process for the viewer, wallpaper, thumbnails and icons; one decoder per format serves all callers.
+- Lenient on damage, strict on size: a WebP with a short or oversized RIFF length, a PNG missing its final IEND CRC byte or carrying trailing IDAT bytes or garbage in ignored chunks, and a JPEG with damaged entropy data show what decodes; unrecoverable files are refused. Dimensions are checked against the 64 Mi pixel limit before any buffer is allocated.
+- JPEG 4:2:0, 4:2:2 and 4:4:0 chroma is upsampled with smooth interpolation, so colour edges are soft, not blocky. Reduced-size decode (previews, thumbnails) averages RGB and keeps the full-decode size.
+
+# Text shaping
+- Text is shaped per run with the font's own tables: Arabic letters join and take contextual forms; kerning follows the font and its variation axes but not across script boundaries.
+- Soft hyphen (U+00AD) and zero-width space (U+200B) draw nothing and take no width. One glyph is drawn per character: ligature and mark-positioning substitutions stay off, and a run whose shaping would change the glyph count falls back to unshaped advances.
+
 # Performance rules
 See [performance](../performance/performance.md).

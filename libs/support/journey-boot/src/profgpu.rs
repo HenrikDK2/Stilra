@@ -14,6 +14,7 @@ const F1: u32 = 59;
 
 pub const GPU: Case = Case {
     name: "profile-gpu",
+    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
     risk: "a Vulkan job outlier (submit delay, dependency wait, backdrop, pipeline create, \
            allocation) is not attributed to its submit site or matched in the evidence file",
     run: run_gpu,

@@ -21,6 +21,7 @@ const STEP: Duration = Duration::from_secs(60);
 
 pub const CASE: Case = Case {
     name: "profile-key",
+    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
     risk: "the profile key shows a banner (CPU-composed frames), CPU-scales a Vulkan frame, \
            or never saves the 30 s window",
     run,
@@ -262,6 +263,7 @@ fn run_session(host: &Host, index: usize) -> io::Result<()> {
 
 pub const SESSION: Case = Case {
     name: "profile-session",
+    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
     risk: "STILRA_PROFILE=1 never drains segments to disk, or the save omits the recorded session",
     run: run_session,
 };

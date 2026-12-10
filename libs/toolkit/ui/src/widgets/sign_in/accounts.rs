@@ -40,7 +40,7 @@ pub enum AccountsMenu<'a> {
 /// Hit targets in the account picker.
 ///
 /// ```
-/// use stilra_app::lock_screen::sign_in::AccountAction;
+/// use stilra_ui::widgets::sign_in::AccountAction;
 /// let action = AccountAction::Other;
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq)]

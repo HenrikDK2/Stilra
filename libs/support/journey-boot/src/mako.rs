@@ -21,6 +21,7 @@ const STEP: Duration = Duration::from_secs(10);
 
 pub const CASE: Case = Case {
     name: "notifications-mako",
+    doc: "docs/behavior/behavior-surfaces.md#notifications",
     risk: "the mako backend shows no toast, a click does not invoke the default action, or an \
            expiry leaves the toast up",
     run,

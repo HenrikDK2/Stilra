@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn shader_table_matches() {
-        let source = include_str!("../../../../platform/sys/shaders/encode.frag");
+        let source = include_str!("../../../../platform/sys/shaders/blue.glsl");
         let start = source.find("BLUE[256]").expect("table");
         let list = &source[start..];
         let list = &list[list.find('(').unwrap() + 1..list.find(')').unwrap()];

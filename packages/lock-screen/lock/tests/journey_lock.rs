@@ -268,15 +268,15 @@ fn lock_device_loss() {
         let first = journey.until_frame("a mask after the device loss", |frame| {
             frame::max_difference(frame, &empty, WHOLE) > 35
         });
-        assert!(!journey.vulkan(), "composition fell back to software");
+        assert!(journey.gpu_fallback(), "composition fell back to lavapipe");
         journey.text("o");
-        journey.until_frame("a second mask in software", |frame| {
+        journey.until_frame("a second mask on lavapipe", |frame| {
             frame::max_difference(frame, &first, WHOLE) > 35
         });
 
         type_password(journey);
         assert!(journey.until_exit(lock), "the lock exits 0 once PAM grants");
-        // Software draws the window border's anti-aliasing slightly differently: compare
+        // Lavapipe draws the window border's anti-aliasing slightly differently: compare
         // the window's inside.
         let inside = [8, 8, 1264, 784];
         journey.until_frame("the desktop to return after unlock", |frame| {

@@ -58,3 +58,6 @@ The generated file lists real defaults only; unset keys keep the built-in value 
 - `wm --check-config [file]` (`--check`): 0/1, no startup/writes. Report all errors with file/line/column, offending source and suggested fix.
 - Reload valid saves/replacements without polling; retain layouts by name, fall back if removed. Invalid startup uses embedded defaults; invalid reload retains config and shows notice until corrected.
 - Missing configured commands identify setting, program and config path; unavailable built-in launcher is silent.
+
+## Key files
+- `.desktop` entries, `mimeapps.list`-style associations and icon-theme `index.theme` are read by one lenient scanner of `[Group]` headers and `key=value` lines: the first `=` splits, keys and values are trimmed, CRLF is accepted. Blank lines, `#` comments, unterminated headers and lines without `=` are skipped, never an error.

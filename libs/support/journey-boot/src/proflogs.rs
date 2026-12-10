@@ -25,6 +25,8 @@ pub const KEY_DOWN: u32 = 108;
 pub struct Case {
     pub name: &'static str,
     pub risk: &'static str,
+    /// Behaviour-doc section it protects: `docs/behavior/<file>.md#<heading>`.
+    pub doc: &'static str,
     pub run: fn(&Host, usize) -> io::Result<()>,
 }
 
@@ -39,11 +41,13 @@ pub const CASES: &[Case] = &[
     crate::mako::CASE,
     Case {
         name: "reload",
+        doc: "docs/behavior/behavior-config.md#validation-and-reload",
         risk: "a config change (override replace, managed symlink swap) is not applied live",
         run: reload,
     },
     Case {
         name: "logs",
+        doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
         risk: "a handler Files opened loses its stderr once Files exits (log tied to the opener)",
         run: logs,
     },

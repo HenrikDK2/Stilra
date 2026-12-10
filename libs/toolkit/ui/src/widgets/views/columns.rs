@@ -247,7 +247,7 @@ pub fn column_dividers(
 ///
 /// ```
 /// use stilra_ui::widgets::ColumnHeading;
-/// let size = ColumnHeading::new("Size").right_aligned().sorted(Some(false));
+/// let size = ColumnHeading::new("Size").sorted(Some(false));
 /// ```
 pub struct ColumnHeading<'a> {
     title: &'a str,

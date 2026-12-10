@@ -22,6 +22,7 @@ const F1: u32 = 59;
 
 pub const MOTION: Case = Case {
     name: "profile-motion",
+    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
     risk: "the profiler counts no pointer events, no frames per motion, or no cursor path and \
            cursor-only refusal reason for a 60 ev/s burst over a terminal",
     run: run_motion,
@@ -29,6 +30,7 @@ pub const MOTION: Case = Case {
 
 pub const IDLE: Case = Case {
     name: "profile-idle",
+    doc: "docs/behavior/behavior-diagnostics.md#diagnostics",
     risk: "an idle desktop burns CPU, the profiler's resource sampler costs 0.05% of a core or \
            more, or wakeup sources and timers lose their call sites",
     run: run_idle,
