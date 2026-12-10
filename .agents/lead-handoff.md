@@ -49,8 +49,6 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Lead rules: merges in background with `timeout 7200000`, one journey run at a time; clone not shallow; new crates/wm files need journey-paths.toml entries on main first; strip worker attribution trailers (`--message-file`); keep this file < 12000 B or every merge lint fails (context budget); a gate failing on a Python case: run it alone on main AND on the branch before blaming load (files-viewer was a real TC regression).
 - Newer state: .target/lead/journal.md.
 - P2R wave 08:20 base 64c45fce, Opus medium, tag p2r: AU session_018eWcZA2PUy9XuBahqP9Sb4 worker/au-token-audit | RS session_018eWcZ6cdeYzfz34UMbSTyF worker/rs-provider-adapters | RX session_018eWcZ7JzXTN8sLgs7oJKyP worker/rx-code-retrieval | OB session_018eWcZ9aNZ5rb97TiGjYxXF worker/ob-orchestrator. Phase 1 still live: PI session_018eWcZAjsavJQSontj3WQrs (viewer_slide proof -> checkpoint -> merge TC3 PWM3 TA2 TB PFB3), CD session_018eWcZ9L1rEco7pN7e1fevb.
-- AU MERGED 1bfca67b (AU: token ledger, amplification audit, replay simulator, quality guard); gate ok
-- OB MERGED b627a4f0 (merge tools: queue honours --message-file; merges journal, never grow ); gate ok
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
