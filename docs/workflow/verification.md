@@ -15,7 +15,7 @@
 ## Build profile
 - Iteration recipes (`just session`, `desktop`, `bench*`, `bench-tearing/planes/files`, `dmabuf-gpu-profile`, `share-real`, `scripts/bench/*` builds, the `WM_BENCH_EXE` helpers they build) use cargo profile `bench-fast` (inherits release; no LTO, 16 codegen units, incremental, line-table debug), set once by `STILRA_BENCH_PROFILE` (default `bench-fast`; exported by `.justfile`, read by `scripts/bench/bench_paths.py`, `scripts/dev/session` and passed through the sandbox). Artifacts land in `.target/<profile>/`.
 - Use `bench-fast` to iterate and for A/B within one profile. Use `STILRA_BENCH_PROFILE=release` (`just build`, Nix and shipping are always release) for numbers you report, gates (`bench-gate`, `bench-round`), anything under about 5% and anything not measured in CPU-bound frame work (LTO-sensitive startup, RAM). Flow journeys keep the `flow` profile; lint, `cargo flow-test` and flow builds share artifacts per feature set (workspace vs `-p` builds are separate variants compiled once; clippy is separate check metadata).
-- Before/after numbers: at the base, before edits, build release baselines into `.target/base` (`STILRA_BENCH_PROFILE=release just bench-ram-snapshot .target/base`); skip unless the brief asks for numbers.
+- Before/after numbers: at the base, before edits, build release baselines into `.target/base` (`STILRA_BENCH_PROFILE=release just bench-ram-snapshot .target/base`; `just bench-ram` is `journey-boot ram` (libs/support/journey-boot/src/ram*.rs), states it cannot boot print as NOT MEASURED); skip unless the brief asks for numbers.
 
 ## Gate selection
 Use assignment gates first; [route](task-routing.md) additional applicable checks. Gate selection does not authorize actions or replace assigned gates.

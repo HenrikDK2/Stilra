@@ -31,10 +31,6 @@
     demo-wallpaper.png  default wallpaper for private demos & shots
   bench/             benchmark scenarios, desktop procfs sampling, shell frost, Stage 2 capture & comparisons
     bench_color.py   matched ICC, night-light & uncorrected output workloads
-    bench_ram.py     paired desktop workloads & per-process memory reports
-    bench_ram_capture.py  screenshot editor & clipboard memory milestones
-    bench_ram_greeter.py  isolated greeter residency & private greetd handoff
-    bench_ram_services.py  private service reply milestones for desktop trials
     bench_components.py  Stage 2 wallpaper kernel rows
     bench_idle.py    desktop companion setup for settled process counters
     idle-desktop     sustained full-desktop idle CPU, wakeups and PSS per process

@@ -3,6 +3,8 @@
 //! - `journey-boot pilot [--runs N]`: the pilot, N fresh sandboxes, timings per phase.
 //! - `journey-boot lock-idle [--runs N]`: idle lock and unlock, N fresh sandboxes.
 //! - `journey-boot greeter-login [--runs N]`: greeter login into a session, N fresh sandboxes.
+//! - `journey-boot ram [--pairs N] [--output FILE] [--greeter-only] BASE [CANDIDATE]`: the RAM
+//!   bench (`just bench-ram`), per-process memory at each desktop state.
 //! - `journey-boot flags`: the sandbox flags with their reasons (security review).
 //! - `journey-boot symbols BINARY`: occurrences of the control protocol in a binary (0 expected
 //!   for a build without the `testing` feature).
@@ -14,7 +16,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 use stilra_journey_boot::{
-    agent, appsmisc, flags, gate, greeter_login, host::Host, lock_idle, pilot, proflogs,
+    agent, appsmisc, flags, gate, greeter_login, host::Host, lock_idle, pilot, proflogs, ram_cli,
 };
 
 fn ms(duration: Duration) -> f64 {
@@ -224,6 +226,11 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
                 .collect();
 
             gate::run(&names, full)
+        }
+        ["ram", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|arg| (*arg).to_owned()).collect();
+
+            ram_cli::run(&rest)
         }
         ["lock-idle"] => lock_idle(1),
         ["lock-idle", "--runs", runs] => lock_idle(runs.parse().map_err(std::io::Error::other)?),

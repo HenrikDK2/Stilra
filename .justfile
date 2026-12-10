@@ -183,15 +183,12 @@ bench-ab *args:
 bench-stage2 *args:
     @scripts/dev/run --tail 30 bench-stage2 -- python3 scripts/bench/bench_stage2.py --sandbox "$@"
 
-# Build every binary bench-ram spawns and copy them to DIR, immune to later rebuilds.
-# DIR must be inside the workspace (e.g. .target/ram-base); the sandbox hides host /tmp.
+# Build every binary bench-ram spawns (journey features: test control + virtual clock) and copy them to DIR, immune to later rebuilds.
+# DIR must be inside the workspace (e.g. .target/ram-base).
 bench-ram-snapshot dir:
-    @cargo build --quiet --locked --profile {{bench_profile}} --workspace --bins
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm-bench --bins
-    @cargo build --quiet --locked --profile {{bench_profile}} -p panel --example panel-fixtures
-    @mkdir -p "{{dir}}/examples"
+    @cargo build --quiet --locked --profile {{bench_profile}} --workspace --bins --features stilra-sys/test-switches,wm/testing
+    @mkdir -p "{{dir}}"
     @find "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" -maxdepth 1 -type f -perm -u+x -exec cp {} "{{dir}}/" \;
-    @cp "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/examples/panel-fixtures" "{{dir}}/examples/"
 
 # Idle budget (RSS/PSS split, CPU, wakes/s; SDR/HDR, 0/5 windows, profiler on/off, pointer motion) plus the
 # owner-desktop scenarios at scale 1.15 on the fake-clock KMS path; fails above thresholds and idle_limits.json.
@@ -200,10 +197,12 @@ bench-idle *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p stilra-notifications-daemon --bins --example flow-client
     @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench ./scripts/bench/bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
-# Compare installed desktop processes in private sessions.
+# Per-process memory of the real desktop at each state in a private sandbox (`journey-boot ram`): BASE [CANDIDATE] directories
+# from bench-ram-snapshot (default: a fresh build), --pairs N, --output FILE (JSON lines), --greeter-only. Lists states NOT MEASURED.
 [positional-arguments]
 bench-ram *args:
-    @scripts/dev/run --tail 30 bench-ram -- scripts/dev/sandbox --bench python3 scripts/bench/bench_ram.py "$@"
+    @cargo build --quiet --locked --profile {{bench_profile}} --workspace --bins --features stilra-sys/test-switches,wm/testing
+    @JOURNEY_RAM_BINARIES="${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/journey-boot" ram "$@"
 
 # Print regressions against a saved Stage 2 run.
 [no-exit-message]
