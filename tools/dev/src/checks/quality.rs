@@ -6,10 +6,11 @@
 //!   check-quality --fix [FILES]   insert missing blank lines (only FILES when named)
 //!
 //! Rules: packed-items, multi-statement, unformatted-macro, body-spacing, single-letter-api,
+//! vague-test-name (a test name states behaviour: two words, not "works"),
 //! long-line (over 100 characters). Baseline: scripts/checks/quality-baseline, one
 //! `count rule path` per line.
 
-use super::quality_api::{api_names, macro_issues};
+use super::quality_api::{api_names, macro_issues, test_names};
 use super::quality_mask::mask;
 use super::quality_spacing::rust_spacing;
 use crate::common::rx::re;
@@ -87,6 +88,7 @@ fn rust_issues(source: &str) -> Vec<Issue> {
             .map(|number| ("body-spacing", number)),
     );
     issues.extend(api_names(&masked));
+    issues.extend(test_names(&masked));
 
     issues
 }

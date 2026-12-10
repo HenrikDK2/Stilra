@@ -15,6 +15,7 @@ mod crates_scan;
 mod deps;
 mod doccontext;
 mod docs;
+mod guards;
 mod lines;
 mod lint;
 mod perfdoc;
@@ -38,6 +39,11 @@ pub const COMMANDS: &[Command] = &[
         name: "check-crates",
         help: "crate graph, layers, unsafe opt-outs, cross-component includes [--references FILE]",
         run: crates::run,
+    },
+    Command {
+        name: "check-guards",
+        help: "crate size, stored files, sockets, error convention, journey risk [--baseline]",
+        run: guards::run,
     },
     Command {
         name: "check-lines",

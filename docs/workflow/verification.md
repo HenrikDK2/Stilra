@@ -8,6 +8,13 @@
 - Behavior is tested by journey flows: real user interactions end to end (input → visible result) in [journeys](../testing/journey.md). Unit tests exist only for what no interaction can reach (hostile/malformed input, overflow, limits, races, error paths), and must test edge cases, not restate current behavior. No synthetic checks of layout, constants or values (e.g. "padding is symmetric", "arrow points left"); verify visuals with shots.
 - For observable behavior changes, freeze a test-only checkpoint against the assigned base before product edits; verify red then green with identical approved tests. Plant the product fault by hand for failing-first coverage: only the intended journey assertion failure counts, not setup failure or panic. See [journey commands](../testing/journey.md#agent-quick-reference).
 
+## Test policy
+- A test names its risk: a journey case sets `Meta.risk` (the failure it catches, a sentence); a `#[test]` fn name states the behaviour (two words or more, never `works`).
+- Behaviour is tested through harness cases; unit tests only where no interaction reaches.
+- Nothing visual or recorded is stored in git: frames go to `<target>/journey-shots/`, never images, frame dumps, `.trace` or profile bundles. Plans and decisions live in `.agents/`.
+- Guard rails run in `just lint` (`check-guards`, `check-quality`, `check-test-switches`, `check-crates`, `check-deps`): crate size ceiling 25000 lines, unsafe only in `libs/platform/sys*`, Unix sockets only via `private_socket`, no new `Result<_, String>` in public product fns, no stored evidence. Each exception is named with a reason in `scripts/checks/`; caps and baselines only go down.
+- `check-packages` builds `wm` without `testing`, so a gated module cannot break the product build unnoticed.
+
 ## Assigned gates
 - Assigned gates: `just gate --changed` (lint, affected tests incl. Rust journey cases, tier-2 `journey-boot gate` when session code changed; drop `--changed` for everything), docs-only `just check-docs`, `just check` as assigned. Guest/session changes: `just vm-test` before push. [Docs gates](docs-maintenance.md#verification).
 - Reuse evidence only when revision and conditions match. Report command, outcome, SHA, evidence, unverified gates, blockers and approvals.

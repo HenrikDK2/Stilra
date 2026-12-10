@@ -117,6 +117,7 @@ fn preflight(mode: &str, rules: &mut Rules) {
         ("test switches", "check-test-switches"),
         ("ui home", "check-ui-home"),
         ("line limit", "check-lines"),
+        ("guard rails", "check-guards"),
     ] {
         rules.tool(name, &[command]);
     }

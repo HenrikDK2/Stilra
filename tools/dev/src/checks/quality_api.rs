@@ -49,6 +49,36 @@ pub fn api_names(masked: &str) -> Vec<Issue> {
     issues
 }
 
+/// Words that name nothing: a test called only this states no behaviour.
+const STUB_WORDS: &[&str] = &[
+    "test", "tests", "works", "work", "basic", "smoke", "simple", "case", "sanity", "it", "ok",
+];
+
+/// `#[test]` functions whose name is a single word or only stub words and digits.
+pub fn test_names(masked: &str) -> Vec<Issue> {
+    let test = re(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)");
+    let mut issues = Vec::new();
+
+    for found in test.captures_iter(masked) {
+        let words: Vec<&str> = found[1]
+            .split('_')
+            .filter(|word| !word.is_empty())
+            .collect();
+        let meaningful = words
+            .iter()
+            .filter(|word| !STUB_WORDS.contains(word) && !word.bytes().all(|b| b.is_ascii_digit()))
+            .count();
+
+        if words.len() < 2 || meaningful == 0 {
+            let start = found.get(1).map_or(0, |name| name.start());
+
+            issues.push(("vague-test-name", masked[..start].matches('\n').count() + 1));
+        }
+    }
+
+    issues
+}
+
 pub fn macro_issues(masked_lines: &[&str]) -> Vec<Issue> {
     let declaration = re(r"\bmacro_rules!\s*\w+\s*([(\{\[])");
     let mut depth = 0i64;

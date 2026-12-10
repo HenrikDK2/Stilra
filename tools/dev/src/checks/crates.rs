@@ -48,6 +48,7 @@ const COMPONENT_TIERS: &[(&str, &[&str])] = &[(
     "wm",
     &[
         "wm-core",
+        "wm-portal-picker",
         "wm-output",
         "wm-effects",
         "wm-gpu",

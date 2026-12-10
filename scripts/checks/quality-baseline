@@ -37,3 +37,6 @@
 4 single-letter-api packages/wm/wm/tests/support/dmabuf_client.rs
 5 single-letter-api packages/wm/wm/tests/support/effect_client.rs
 1 single-letter-api packages/wm/wm/tests/support/presentation_client.rs
+1 vague-test-name packages/file-manager/files/tests/journey_browse.rs
+1 vague-test-name packages/wm/wm-kms/src/plan/hdr/auto.rs
+1 vague-test-name packages/wm/stilra-profile/src/ab/big.rs
