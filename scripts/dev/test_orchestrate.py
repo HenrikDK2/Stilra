@@ -278,6 +278,8 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(found["failed"], ["verdict"])
         prose = "x\n\nWorker-Status: done\nWorker-Gates: lint ok; journey files-picker 3/3"
         self.assertEqual(parse(prose)["failed"], [])
+        counts = "x\n\nWorker-Status: done\nWorker-Gates: pilot=20/20 tree=clean stress=15/20(ease)"
+        self.assertEqual(parse(counts)["failed"], ["stress"])
 
     def test_replay_drops_bookkeeping_keeps_work(self):
         path = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"ledger-{os.getpid()}.tsv")
