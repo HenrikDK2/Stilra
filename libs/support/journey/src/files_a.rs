@@ -267,55 +267,9 @@ pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
         .eq(after.pixels(shifted).map(|(_, _, p)| p))
 }
 
-/// A 24x24 solid-colour PNG (stored deflate), what the viewer cases open.
-pub fn png(color: [u8; 3]) -> Vec<u8> {
-    fn crc(bytes: &[u8]) -> u32 {
-        let mut crc = !0u32;
-
-        for &byte in bytes {
-            crc ^= u32::from(byte);
-
-            for _ in 0..8 {
-                crc = if crc & 1 == 1 {
-                    crc >> 1 ^ 0xedb8_8320
-                } else {
-                    crc >> 1
-                };
-            }
-        }
-
-        !crc
-    }
-
-    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-        out.extend((data.len() as u32).to_be_bytes());
-        let body: Vec<u8> = kind.iter().chain(data).copied().collect();
-        out.extend(&body);
-        out.extend(crc(&body).to_be_bytes());
-    }
-
-    let raw: Vec<u8> = (0..24)
-        .flat_map(|_| std::iter::once(0).chain(color.repeat(24)))
-        .collect();
-    let (mut a, mut b) = (1u32, 0u32);
-
-    for &byte in &raw {
-        a = (a + u32::from(byte)) % 65521;
-        b = (b + a) % 65521;
-    }
-
-    let mut zlib = vec![0x78, 0x01, 1];
-    zlib.extend((raw.len() as u16).to_le_bytes());
-    zlib.extend((!(raw.len() as u16)).to_le_bytes());
-    zlib.extend(&raw);
-    zlib.extend((b << 16 | a).to_be_bytes());
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let header = [0, 0, 0, 24, 0, 0, 0, 24, 8, 2, 0, 0, 0];
-    chunk(&mut out, b"IHDR", &header);
-    chunk(&mut out, b"IDAT", &zlib);
-    chunk(&mut out, b"IEND", &[]);
-
-    out
+/// A 24x24 solid-colour PNG, what the viewer cases open.
+pub fn png([r, g, b]: [u8; 3]) -> Vec<u8> {
+    crate::files_b::solid_png(u32::from_be_bytes([0, r, g, b]))
 }
 
 /// One vsync, waiting for the app's frame when it draws one (`files-frame` trace).

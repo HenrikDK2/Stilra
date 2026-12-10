@@ -99,24 +99,8 @@ pub fn resource_tree(image: &[u8]) -> Vec<u8> {
     tree
 }
 
-/// Waits until the screen stops changing: three consecutive polled frames are identical.
-/// Apps are separate processes, so inputs and `frames` alone do not wait for their reaction.
-pub fn settled(journey: &mut crate::Journey) {
-    use crate::{Control, frame};
-
-    let mut last: Option<crate::Frame> = None;
-    let mut same = 0;
-    journey.until("the screen to settle", |journey| {
-        let frame = journey.frame();
-        let area = [0, 0, frame.width as i32, frame.height as i32];
-        let unchanged = last
-            .as_ref()
-            .is_some_and(|before| frame::max_difference(before, &frame, area) == 0);
-        same = if unchanged { same + 1 } else { 0 };
-        last = Some(frame);
-        same >= 3
-    });
-}
+/// Waits until the screen stops changing (one implementation for both Files groups).
+pub use crate::files_a::settle as settled;
 
 /// A PE32+ file with one `.rsrc` section holding `resources`; `declared` overrides the
 /// size the data directory claims.
