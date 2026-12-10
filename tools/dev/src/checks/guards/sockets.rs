@@ -8,20 +8,10 @@ use crate::common::rx::re;
 const HELPER: &str = "libs/platform/os/src/private_socket.rs";
 
 /// File, reason: sockets that must not be private.
-const EXCEPTIONS: &[(&str, &str)] = &[
-    (
-        "packages/wm/wm-xwayland/src/server.rs",
-        "X11 sockets under /tmp/.X11-unix are shared with every X client by protocol",
-    ),
-    (
-        "packages/wm/stilra-profile/src/record/mod.rs",
-        "profile control listener, bound before S15; move to private_socket (owner S12E)",
-    ),
-    (
-        "packages/wm/stilra-profile/src/session.rs",
-        "profile control client datagram, bound before S15; move to private_socket (owner S12E)",
-    ),
-];
+const EXCEPTIONS: &[(&str, &str)] = &[(
+    "packages/wm/wm-xwayland/src/server.rs",
+    "X11 sockets under /tmp/.X11-unix are shared with every X client by protocol",
+)];
 
 pub fn check() -> Result<Vec<String>> {
     let bind = re(r"\b(?:UnixListener|UnixDatagram)::(?:bind|bind_addr)\b");

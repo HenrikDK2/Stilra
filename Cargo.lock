@@ -1046,6 +1046,7 @@ dependencies = [
 name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
+ "stilra-os",
  "stilra-sys",
 ]
 

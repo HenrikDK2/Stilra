@@ -2,7 +2,7 @@
 
 `report.md` opens with **At a glance**: ranked findings, each with symptom, numbers, culprit (process, surface, app, pid, exe), root-cause class, code entry points and fix direction. **Episodes** and **Missing evidence** follow. `report.json` carries the same under `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code lives in `stilra_profile/{spanmap,diag_stats,episodes,rules,rules_global,glance}.py`.
 
-- Entry points come from the span source map in [trace-contract](trace-contract.md#span-source-map). `python3 scripts/profile/evaluate.py` checks the map against Rust source and this page, then runs the defect corpus.
+- Entry points come from the span source map in [trace-contract](trace-contract.md#span-source-map). `cargo test -p stilra-profile evaluate` checks the map against Rust source and this page, then runs the defect corpus.
 - Rank: tier (3 deadline misses, 2 CPU cost, 1 waste or memory, 0 measurement quality), then cost in main-thread ms. An episode-scoped finding replaces the whole-capture one when it holds at least half its cost.
 - Stages are labelled `cpu` (main-thread self time, children subtracted) or `wait` (`fence`, `syncobj-wait`, `repaint-wait`: asynchronous, not CPU). Wait time never feeds a CPU rule.
 - Surfaces resolve to app_id, pid and process from `surface-owner`, `client-commit` arg1 and resource samples; `exe` needs the `exe` field in resource samples. Unresolved surfaces print as `? #id`.

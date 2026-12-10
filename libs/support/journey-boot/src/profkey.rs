@@ -40,6 +40,32 @@ pub(crate) fn install_profiler(host: &Host, desktop: &Desktop) -> io::Result<()>
     )
 }
 
+/// Frames a desktop may take to settle before an idle window starts.
+const SETTLE_FRAMES: usize = 600;
+
+/// Step the virtual clock one frame at a time until the compositor reports idle and two
+/// captured frames in a row match: first paints and llvmpipe shader compiles then happen
+/// before an idle window opens, not inside it.
+pub(crate) fn settle(desktop: &mut Desktop) -> io::Result<()> {
+    let mut last = Vec::new();
+
+    for _ in 0..SETTLE_FRAMES {
+        let idle = desktop.control().advance_clock(16_666_667)?;
+        let frame = desktop.control().frame()?;
+
+        if idle && !frame.pixels.is_empty() && frame.pixels == last {
+            return Ok(());
+        }
+
+        last = frame.pixels;
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        "the desktop did not settle",
+    ))
+}
+
 fn archives(home: &Path) -> Vec<PathBuf> {
     fs::read_dir(home)
         .into_iter()

@@ -168,7 +168,7 @@ pub struct Options<'a> {
 
 fn capture(session: &Session, options: &Options<'_>) -> io::Result<(PathBuf, Option<UnixStream>)> {
     let _lease = session.acquire()?;
-    let listener = UnixListener::bind(&session.control)
+    let listener = stilra_os::private_socket::bind_stream(&session.control)
         .map_err(|error| io::Error::new(error.kind(), host::errno_text(&error)))?;
     let _control = Unlink(session.control.clone());
     let directory = session.capture_path("")?;

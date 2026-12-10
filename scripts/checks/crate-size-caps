@@ -3,4 +3,4 @@
 # it may not exceed; once it is more than <slack> lines under the cap, lower the cap (ratchet).
 packages/wm/wm 68000 1000 compositor root still being split into wm-* crates (S6); cap follows each extraction
 tools/dev 30000 3500 dev tool grows while the bench and stage ports land (S12); lower at their end
-packages/wm/stilra-profile 27000 1000 S12E Rust port of the Python profile analyzer landed above the ceiling; split by analysis area
+packages/wm/stilra-profile 27000 1000 S12E 1:1 port of 10.3k Python lines: ~1.8k test-only evaluate corpus, ~1.3k std JSON (no serde_json in lockfile), rest analysis modules; no dropped feature remains

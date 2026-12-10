@@ -20,8 +20,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
+use std::time::Duration;
 
 type Out = Arc<Mutex<UnixStream>>;
 
@@ -99,7 +100,9 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
 }
 
 /// Copy stdout to the log (each line also to the harness) on a thread of its own, and report
-/// the exit here: descendants inherit stdout and may hold it open after the child ended.
+/// the exit here: descendants inherit stdout and may hold it open after the child ended, so the
+/// exit waits for end-of-stdout only briefly. Without that wait a short-lived child's last line
+/// could reach the harness after its `exited`.
 fn forward(
     out: &Out,
     name: &str,
@@ -108,15 +111,21 @@ fn forward(
     mut child: Child,
 ) {
     let (lines_out, lines_name) = (out.clone(), name.to_owned());
+    let (drained, ended) = mpsc::channel::<()>();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
             let _ = writeln!(log, "{line}");
             send(&lines_out, &["line", &lines_name, &line.replace('\t', " ")]);
         }
+
+        drop(drained);
     });
 
-    match child.wait() {
+    let status = child.wait();
+    let _ = ended.recv_timeout(Duration::from_secs(1));
+
+    match status {
         Ok(status) => match (status.code(), status.signal()) {
             (Some(code), _) => send(out, &["exited", name, &code.to_string()]),
             (None, Some(signal)) => send(out, &["signaled", name, &signal.to_string()]),

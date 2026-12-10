@@ -6,7 +6,7 @@
 
 use crate::host::Host;
 use crate::minijson::{self, Json};
-use crate::profkey::install_profiler;
+use crate::profkey::{install_profiler, settle};
 use crate::proflogs::{Case, with_desktop};
 use crate::session::{Desktop, Options};
 use std::fs;
@@ -216,6 +216,7 @@ fn run_idle(host: &Host, index: usize) -> io::Result<()> {
         host,
         options("profile-idle", index, String::new()),
         |desktop| {
+            settle(desktop)?;
             let directory = start(desktop)?;
 
             // Real sampling needs real time; the virtual clock follows it one second at a time so

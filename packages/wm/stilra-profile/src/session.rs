@@ -260,7 +260,8 @@ fn send_receive(
     remote: &Path,
     command: &str,
 ) -> io::Result<(String, Option<stilra_sys::passcred::Credentials>)> {
-    let channel = UnixDatagram::bind(local)?;
+    let channel = stilra_os::private_socket::bind_datagram(local)?;
+    channel.set_nonblocking(false)?;
     stilra_sys::passcred::enable(&channel)?;
     channel.set_read_timeout(Some(Duration::from_secs(15)))?;
     channel.set_write_timeout(Some(Duration::from_secs(15)))?;
