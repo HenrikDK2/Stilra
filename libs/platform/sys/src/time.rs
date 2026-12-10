@@ -36,3 +36,22 @@ pub fn monotonic_ns() -> u64 {
 
     real
 }
+
+/// `Instant::now()`, plus the time a journey build's virtual clock has skipped; exactly
+/// `Instant::now()` in product builds. Use it where a deadline must follow that clock.
+pub fn instant() -> std::time::Instant {
+    let now = std::time::Instant::now();
+
+    #[cfg(feature = "virtual-time")]
+    if let Some(clock) = crate::vclock::get() {
+        let mut time = Timespec::default();
+
+        // SAFETY: as in `monotonic_ns`.
+        assert_eq!(unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) }, 0);
+        let real = time.seconds as u64 * NANOSECONDS_PER_SECOND + time.nanoseconds as u64;
+
+        return now + std::time::Duration::from_nanos(clock.virtual_ns(real).saturating_sub(real));
+    }
+
+    now
+}

@@ -279,7 +279,7 @@ impl State {
             self.repaint();
         }
 
-        let instant = Instant::now();
+        let instant = stilra_sys::time::instant();
         let fills = self.stack.timer_fills(history, instant);
 
         // The countdown alone steps on its own timer, never from a callback loop.
