@@ -9,10 +9,12 @@
 mod boot;
 mod client;
 mod clock;
+mod external;
 mod frame;
 mod futex;
 
 pub use client::{Client, Window, WindowId};
+pub use external::LayerInfo;
 pub use frame::Frame;
 
 use crate::{State, backend, run::wake};

@@ -1,0 +1,40 @@
+//! `shot(name)`: a PNG of the current frame, written on demand into the untracked
+//! build directory (`<target>/journey-shots/<case>/<name>.png`), never into git.
+
+use crate::frame::Frame;
+use std::path::{Path, PathBuf};
+
+/// The cargo target directory: `CARGO_TARGET_DIR`, else three levels above the
+/// test executable (`<target>/<profile>/deps/<binary>`).
+pub(crate) fn target_dir(exe: &Path) -> PathBuf {
+    if let Some(dir) = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from)
+        && dir.is_absolute()
+    {
+        return dir;
+    }
+
+    exe.ancestors()
+        .nth(3)
+        .map_or_else(std::env::temp_dir, Path::to_path_buf)
+}
+
+/// Writes `frame` as `<target>/journey-shots/<case>/<name>.png`; returns the path.
+pub(crate) fn write(case: &str, name: &str, frame: &Frame) -> PathBuf {
+    let exe = std::env::current_exe().expect("test executable path");
+    let dir = target_dir(&exe).join("journey-shots").join(case);
+    std::fs::create_dir_all(&dir).expect("create the shot directory");
+    let path = dir.join(format!("{name}.png"));
+    let image = stilra_image::Image {
+        width: frame.width,
+        height: frame.height,
+        pixels: frame
+            .bgra
+            .chunks_exact(4)
+            .map(|pixel| u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0xff]))
+            .collect(),
+    };
+    let png = stilra_image::Png::encode(&image).expect("encode the shot");
+    std::fs::write(&path, png).expect("write the shot");
+
+    path
+}

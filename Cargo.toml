@@ -34,6 +34,7 @@ stilra-disk-image = { path = "libs/platform/disk-image" }
 stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
 stilra-log = { path = "libs/support/log" }
+stilra-journey = { path = "libs/support/journey" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os = { path = "libs/platform/os" }
@@ -54,6 +55,7 @@ stilra-wlserver = { path = "libs/protocol/wlserver" }
 panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
+wm = { path = "packages/wm/wm" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }
 

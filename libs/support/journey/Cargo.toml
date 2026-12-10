@@ -1,0 +1,13 @@
+[package]
+name = "stilra-journey"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-image = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-test = { workspace = true }
+wm = { workspace = true, features = ["testing"] }
+
+[lints]
+workspace = true
