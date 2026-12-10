@@ -42,13 +42,13 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- DE queued worker/de-dialog-ease 7f7b3b5e owner=session_018eWcZ6twgEZsecGbx5ER4d
-- JX running worker/jx-python-suite-removal - owner=session_018eWcZ7UEA7mB9eF9o98pVk
+- HF failed worker/hf-hdr-findings b23ede13 owner=session_018eWcZ7rdo2uL4zN116dLES
+- JX blocked worker/jx-python-suite-removal a0dd1ee3 owner=session_018eWcZ7UEA7mB9eF9o98pVk
 - S2B running worker/s2b-delete-nested - owner=session_018eWcZ7HiPtDSZoMe1tgxCo
-- S2C running worker/s2c-delete-leftovers - owner=session_018eWcZ9CWupX45hQkrwmQg1
 - S31 running worker/s3-1-mixed-hdr-gpu - owner=session_018eWcZ7xpNXjqSnMRsuJD2B
 - S4A running worker/s4a-sys-split - owner=session_018eWcZABTgXwBcsW65XqBNq
-- U1 running worker/u1-ui-dead-code - owner=session_018eWcZ8TF9NsmQVyTMMTWqL
+- U2 running worker/u2-ui-dialogs - owner=session_018eWcZ9UBjc35TuWWUMf8yB
+- U3 running worker/u3-ui-pills-meters - owner=session_018eWcZ7mYT8NmJcAfjfyvG9
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
