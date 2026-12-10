@@ -161,6 +161,11 @@ frame *args:
 break-check *args:
     @python3 scripts/journey/break_check.py "$@"
 
+# Real-time smoke subset: every virtual-clock case (vclock.CASES) on wall-clock time, so pacing
+# the skips hide still runs before merge. Unconverted cases always run on real time.
+journey-realtime:
+    @JOURNEY_VCLOCK=0 just journey $(cd scripts/journey && python3 -c 'import vclock; print(*sorted(vclock.CASES))')
+
 journey-list hint="":
     @python3 scripts/checks/check-journey.py --list "{{hint}}"
 
