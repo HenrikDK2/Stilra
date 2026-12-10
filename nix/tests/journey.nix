@@ -93,6 +93,5 @@ in pkgs.writeShellScript "guest-journey" ''
     cat "$root/vulkan.log"
     exit 1
   fi
-  export JOURNEY_RENDERERS=software,vulkan
   python3 scripts/journey/host.py ${bins}/bin "$@"
 ''
