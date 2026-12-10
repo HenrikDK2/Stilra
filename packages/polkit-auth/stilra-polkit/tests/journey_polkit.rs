@@ -33,12 +33,13 @@ const POLKIT_DIALOG: Meta = Meta {
 /// `accent-soft`, the selection colour the case sets (polkit_cases.py `SELECTION`).
 const SELECTION: u32 = 0x2b_52_7d;
 const CONFIG: &str = "theme {\n accent-soft = #2b527d\n}\n";
-/// Footer buttons at scale 1.15 on 1280x800 with details collapsed: Cancel, Authenticate.
-const CANCEL: Rect = [616, 496, 86, 42];
-const AUTHENTICATE: Rect = [711, 496, 127, 42];
+/// Footer buttons at scale 1.15 on 1280x800 with details collapsed: Cancel, Authenticate,
+/// 32 logical px tall (Modal::ACTIONS) on the 432 logical px card (Modal::WIDTH).
+const CANCEL: Rect = [607, 501, 101, 36];
+const AUTHENTICATE: Rect = [718, 501, 142, 36];
 /// The details toggle and the password field.
-const DETAILS: (f64, f64) = (492.0, 459.0);
-const FIELD: Rect = [443, 396, 395, 41];
+const DETAILS: (f64, f64) = (469.0, 458.0);
+const FIELD: Rect = [419, 395, 441, 41];
 
 enum Event {
     Registered,

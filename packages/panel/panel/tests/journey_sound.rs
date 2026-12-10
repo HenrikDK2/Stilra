@@ -21,8 +21,8 @@ const PANEL_SOUND: Meta = Meta {
 };
 
 const SPEAKER: (i32, i32) = (36, 688);
-const SLIDER: (i32, i32) = (340, 688);
-const EXPAND: (i32, i32) = (468, 688);
+/// 80% along the first output row's level track (drawer/card.rs `level_track`).
+const SLIDER: (i32, i32) = (402, 595);
 const MICROPHONE: (i32, i32) = (170, 764);
 const APPLICATIONS: (i32, i32) = (358, 534);
 const STREAM_SLIDER: (i32, i32) = (402, 576);
@@ -62,10 +62,10 @@ fn panel_sound() {
                 > 15
         });
 
-        // The compact slider writes the volume under the click.
+        // The Sound icon opens the full Devices card; the output slider writes the volume.
         click(journey, SPEAKER, BUTTON_LEFT);
         let closed = journey.frame();
-        journey.until_frame("the Sound drawer", |f| {
+        journey.until_frame("the Sound devices card", |f| {
             frame::max_difference(f, &closed, DRAWER) > 20
         });
         click(journey, SLIDER, BUTTON_LEFT);
@@ -76,11 +76,6 @@ fn panel_sound() {
         );
 
         // The device list selects the microphone as the default source.
-        let compact = journey.frame();
-        click(journey, EXPAND, BUTTON_LEFT);
-        journey.until_frame("the device list", |f| {
-            frame::max_difference(f, &compact, DRAWER) > 20
-        });
         click(journey, MICROPHONE, BUTTON_LEFT);
         events.until(journey, "the microphone to become the default", |e| {
             *e == Event::DefaultSource("mic".into())

@@ -109,7 +109,7 @@ fn osd_power_menu() {
             // Log out asks first; Cancel returns to the list.
             pointer(journey, AWAY);
             journey.frames(1);
-            let title = [500, 335, 280, 36];
+            let title = [440, 343, 280, 36];
             let list = journey.frame();
             pointer(journey, row_point(1));
             button(journey, true);
@@ -117,7 +117,8 @@ fn osd_power_menu() {
             let confirm = journey.until_frame("the Log out confirmation", |f| {
                 region_differs(f, &list, title, 45)
             });
-            pointer(journey, (597, 450));
+            // Cancel on the shared Modal footer (power/layout.rs `modal().actions()`).
+            pointer(journey, (656, 434));
             button(journey, true);
             button(journey, false);
             journey.until_frame("Cancel to return to the list", |f| {
