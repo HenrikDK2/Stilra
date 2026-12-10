@@ -200,7 +200,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             })?,
             backend::kms::hdr_auto::TOKEN => hdr.fired()?,
             profile::BISECT_TIMER => profile.as_mut().unwrap().expire_bisect(&mut s)?,
-            token if wake::owned(token) => wake::state(&mut s, token, &poll, refresh)?,
+            token if wake::owned(token) => wake::serve(&mut s, token, &poll, refresh)?,
             autostart::TOKEN => starts.fired(&mut s, name)?,
             session::idle::screensaver::TOKEN => {
                 session::idle::screensaver::dispatch(&mut screensaver, &mut s, &poll);

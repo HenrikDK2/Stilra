@@ -80,6 +80,7 @@ impl Fixture {
     pub fn with_options(options: Options) -> Self {
         let mut fixture = boot::boot(options).expect("boot the in-process compositor");
         fixture.step(Duration::ZERO);
+
         fixture
     }
 
@@ -95,6 +96,7 @@ impl Fixture {
             .push(Client::connect(client).expect("connect test client"));
         let id = ClientId(self.clients.len() - 1);
         self.roundtrip(id);
+
         id
     }
 
@@ -150,6 +152,7 @@ impl Fixture {
                 }
                 None => return Ok(()),
             };
+
             self.serve(token)?;
             self.after_wakeup()?;
         }
@@ -162,7 +165,7 @@ impl Fixture {
         let s = &mut self.state;
 
         match token {
-            token if wake::owned(token) => wake::state(s, token, &self.poll, self.refresh)?,
+            token if wake::owned(token) => wake::serve(s, token, &self.poll, self.refresh)?,
             5 => self.headless.tick(s, self.refresh)?,
             2 => {
                 self.display.dispatch_clients(s)?;
@@ -187,6 +190,7 @@ impl Fixture {
         s.flush_capture();
         State::flush_wayland(&mut self.display)?;
         s.settle_shm();
+
         Ok(())
     }
 
@@ -210,6 +214,7 @@ impl Fixture {
             })
             .collect();
         windows.sort_by_key(|window| window.id);
+
         windows
     }
 
@@ -223,6 +228,7 @@ impl Fixture {
             .next()
             .unwrap_or_else(|| panic!("no window {app_id}"));
         assert!(matching.next().is_none(), "several windows {app_id}");
+
         window
     }
 

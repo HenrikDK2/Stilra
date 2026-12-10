@@ -10,36 +10,38 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// `[r, g, b]` at `(x, y)`.
-    pub fn rgb(&self, x: usize, y: usize) -> [u8; 3] {
+    /// `[red, green, blue]` at `(column, row)`.
+    pub fn rgb(&self, column: usize, row: usize) -> [u8; 3] {
         assert!(
-            x < self.width && y < self.height,
-            "pixel ({x}, {y}) outside frame"
+            column < self.width && row < self.height,
+            "pixel ({column}, {row}) outside frame"
         );
-        let at = (y * self.width + x) * 4;
-        let [b, g, r, _] = self.bgra[at..at + 4] else {
+        let at = (row * self.width + column) * 4;
+        let [blue, green, red, _] = self.bgra[at..at + 4] else {
             unreachable!()
         };
-        [r, g, b]
+
+        [red, green, blue]
     }
 }
 
 /// Reads the latest composed frame the way `backend::headless::dump` does for an
 /// untransformed SDR output (GPU readback, else the CPU frame); panics on HDR or a
 /// rotated output, which no case reads yet.
-pub(super) fn read(s: &mut State) -> Frame {
-    assert!(s.output_color.is_none(), "HDR frames are not read yet");
+pub(super) fn read(state: &mut State) -> Frame {
+    assert!(state.output_color.is_none(), "HDR frames are not read yet");
     assert!(
-        s.outputs
+        state
+            .outputs
             .iter()
             .all(|output| output.transform == stilra_scale::Transform::Normal),
         "rotated frames are not read yet"
     );
-    let (width, height) = (s.w as usize, s.h as usize);
-    let bgra = s
+    let (width, height) = (state.w as usize, state.h as usize);
+    let bgra = state
         .dump_gpu()
         .expect("read back the GPU frame")
-        .unwrap_or_else(|| s.shown_frame().to_vec());
+        .unwrap_or_else(|| state.shown_frame().to_vec());
     assert_eq!(bgra.len(), width * height * 4, "frame size");
 
     Frame {

@@ -15,6 +15,7 @@ use std::{
     process::Command,
     time::{Duration, Instant},
 };
+
 use stilra_sys::shared_mapping::SharedMapping;
 
 const VARIABLE: &str = "STILRA_VCLOCK";
@@ -99,6 +100,7 @@ impl Clock {
         self.page.store_u64(OFFSET, offset)?;
         let generation = self.page.load_u32(GENERATION)?.wrapping_add(1);
         self.page.store_u32(GENERATION, generation)?;
+
         self.waker.wake_all(GENERATION)
     }
 

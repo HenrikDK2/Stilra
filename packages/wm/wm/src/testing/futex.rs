@@ -61,7 +61,7 @@ impl Waker {
     /// Wakes every waiter on the 4-aligned word at `offset`.
     pub(super) fn wake_all(&self, offset: usize) -> io::Result<()> {
         assert!(
-            offset % 4 == 0 && offset + 4 <= self.len,
+            offset.is_multiple_of(4) && offset + 4 <= self.len,
             "futex word {offset}"
         );
 

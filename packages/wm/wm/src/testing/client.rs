@@ -8,6 +8,7 @@ use std::{
     io::{self, Write},
     os::{fd::AsFd, unix::net::UnixStream},
 };
+
 use wayland_client::{
     Connection, Dispatch, EventQueue, QueueHandle,
     backend::WaylandError,
@@ -17,6 +18,7 @@ use wayland_client::{
         wl_shm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
     },
 };
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 /// Size of a window the compositor leaves to the client (configure 0x0).
@@ -76,6 +78,7 @@ impl Client {
         self.connection
             .display()
             .sync(&self.queue.handle(), self.syncs);
+
         self.syncs
     }
 
@@ -98,6 +101,7 @@ impl Client {
         self.queue
             .dispatch_pending(&mut self.handlers)
             .map_err(io::Error::other)?;
+
         self.flush()
     }
 
@@ -145,6 +149,7 @@ impl Handlers {
     fn answer(&mut self, index: usize, qh: &QueueHandle<Self>) -> io::Result<()> {
         let shm = self.shm.as_ref().expect("wl_shm bound");
         let window = &mut self.windows[index];
+
         let (w, h) = match window.pending {
             (0, _) | (_, 0) => DEFAULT_SIZE,
             size => size,
@@ -158,6 +163,7 @@ impl Handlers {
         }
 
         window.surface.commit();
+
         Ok(())
     }
 }
