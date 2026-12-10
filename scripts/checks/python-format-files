@@ -459,3 +459,6 @@ scripts/checks/check-vclock-time.py
 scripts/journey/journey_paths.py
 scripts/checks/check-journey-paths.py
 scripts/dev/gate_summary.py
+scripts/dev/test_journey_select.py
+scripts/journey/crate_graph.py
+scripts/journey/crate_symbols.py
