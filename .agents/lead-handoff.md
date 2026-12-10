@@ -43,6 +43,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 02:31 RB-HT done, archived: HT removal already on main (f01d046), nothing to land. H7 6f46da5 (content-adaptive HDR metadata, 23 files +576): 15 conflicts vs main, assertions rely on removed 'hdr report' -> DROPPED per owner rule (land what passes after rebase, drop the rest); redo from scratch after the programme if owner wants it (queued).
 - 02:33 RB-FC2 done, archived: FC2 already on main (d5b5ea1c4, clip fix present; files-grid-clip passes); nothing to land.
 - 02:35 BA done 575afa646 (archived; table in commit body of worker/ba-branch-audit): 85 worker/* branches. p3, pa, dp, nt, np LANDED; ar SUPERSEDED; 33 'PARTIAL' are mostly merged-then-rewritten work (line heuristic, e.g. removed HDR tools), not open work. Only real candidates: c7-notify-timer-spin 9ed6f4b0 (frame-callback pacing in notifications view, expiry cache; P3 countdown pacing landed later, likely supersedes) and tk .agents/handoff-draft.md (Phase 2 input). No rebase workers for the rest; all worker/* deleted after Phase 1 landing per owner rule.
+- CS MERGED e8cb9162 (cold start: cloud-setup warm-up script; cloud-nix-prep --configure-onl); gate ok
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
