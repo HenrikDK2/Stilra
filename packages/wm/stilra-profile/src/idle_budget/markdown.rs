@@ -1,0 +1,223 @@
+//! report.md `## Idle budget` lines (idle_budget.py `markdown`, `session_lines`).
+
+use crate::idle_dispatch;
+use crate::json::Value;
+use crate::py::str_of;
+
+const MIB: f64 = 1_048_576.0;
+
+fn place(row: &Value) -> String {
+    if row["file"].truthy() {
+        format!("{}:{}", str_of(&row["file"]), str_of(&row["line"]))
+    } else {
+        "no line info".into()
+    }
+}
+
+fn from(row: &Value) -> String {
+    let called = &row["called_from"];
+
+    if called.truthy() {
+        format!(" · from {}", str_of(called))
+    } else {
+        String::new()
+    }
+}
+
+fn cpu_lines(lines: &mut Vec<String>, cpu: &Value, duration: f64) {
+    lines.push(format!(
+        "- {} ({}) CPU sampler: {}",
+        str_of(&cpu["component"]),
+        str_of(&cpu["pid"]),
+        str_of(&cpu["status"])
+    ));
+
+    if cpu["thread_cpu"].truthy() {
+        let threads: Vec<String> = cpu["thread_cpu"]
+            .items()
+            .iter()
+            .take(8)
+            .map(|row| format!("{} {:.2} s", str_of(&row["thread"]), row["cpu_s"].f()))
+            .collect();
+        lines.push(format!(
+            "  - thread CPU since start: {}",
+            threads.join(", ")
+        ));
+    }
+
+    if !cpu["samples"].truthy() {
+        lines.push(format!(
+            "  - 0 samples in {duration:.1} s: no thread burned CPU."
+        ));
+        return;
+    }
+
+    lines.push(format!(
+        "  - {} samples = {} s CPU ({}% of one core), lost {}, uncovered threads {}",
+        str_of(&cpu["samples"]),
+        str_of(&cpu["cpu_s"]),
+        str_of(&cpu["cpu_percent"]),
+        str_of(&cpu["lost"]),
+        str_of(&cpu["uncovered_threads"]),
+    ));
+
+    for row in cpu["top"].items() {
+        lines.push(format!(
+            "  - {} s self · {} total · {} · {}{}",
+            str_of(&row["self_cpu_s"]),
+            str_of(&row["total_samples"]),
+            str_of(&row["function"]),
+            place(row),
+            from(row),
+        ));
+    }
+
+    for source in cpu["by_source"].items() {
+        lines.push(format!(
+            "  - source {}: {} s",
+            str_of(&source["source"]),
+            str_of(&source["cpu_s"])
+        ));
+
+        for row in source["top"].items().iter().take(5) {
+            lines.push(format!(
+                "    - {} s · {} · {}{}",
+                str_of(&row["self_cpu_s"]),
+                str_of(&row["function"]),
+                place(row),
+                from(row)
+            ));
+        }
+    }
+}
+
+fn wake_lines(lines: &mut Vec<String>, wake: &Value) {
+    lines.push(format!(
+        "- {} ({}) wakeups by source",
+        str_of(&wake["component"]),
+        str_of(&wake["pid"])
+    ));
+
+    for source in wake["sources"].items() {
+        let sites: Vec<String> = source["armed_at"]
+            .items()
+            .iter()
+            .map(|site| {
+                format!(
+                    "{}:{} ×{} (min {} ms)",
+                    str_of(&site["file"]),
+                    str_of(&site["line"]),
+                    str_of(&site["arms"]),
+                    str_of(&site["min_delay_ms"])
+                )
+            })
+            .collect();
+        let sites = sites.join(", ");
+
+        let armed = if sites.is_empty() {
+            String::new()
+        } else {
+            format!(" · armed at {sites}")
+        };
+        lines.push(format!(
+            "  - {} · {}/s · handlers {} ms{armed}",
+            str_of(&source["name"]),
+            str_of(&source["per_s"]),
+            str_of(&source["busy_ms"])
+        ));
+        lines.extend(idle_dispatch::markdown(&source["dispatch"]));
+    }
+}
+
+/// Report lines of the idle budget; empty without one.
+pub fn markdown(budget: &Value) -> Vec<String> {
+    if !budget.truthy() {
+        return Vec::new();
+    }
+
+    let mut lines = vec![String::new(), "## Idle budget".to_owned()];
+    let duration = budget["duration_s"].f();
+
+    for cpu in budget["cpu"].items() {
+        cpu_lines(&mut lines, cpu, duration);
+    }
+
+    for wake in budget["wakeups"].items() {
+        wake_lines(&mut lines, wake);
+    }
+
+    for wake in budget["wakeups"].items() {
+        for timer in wake["unattached_timers"].items() {
+            lines.push(format!(
+                "- timer armed at {}:{} ×{} (not tied to a polled token, min {:.3} ms)",
+                str_of(&timer["file"]),
+                str_of(&timer["line"]),
+                str_of(&timer["arms"]),
+                timer["min_delay_ns"].f() / 1e6
+            ));
+        }
+    }
+
+    for row in budget["profiler_cost"].items() {
+        lines.push(format!(
+            "- profiler cost {} ({}): resource sampler {}% + CPU drain {}% of one core; \
+             trace rings {:.1} MiB resident of {:.1} MiB reserved",
+            str_of(&row["component"]),
+            str_of(&row["pid"]),
+            str_of(&row["resource_sampler_cpu_percent"]),
+            str_of(&row["cpu_drain_cpu_percent"]),
+            row["ring_bytes_resident"].f() / MIB,
+            row["ring_bytes_reserved"].f() / MIB,
+        ));
+    }
+
+    lines.extend(session_lines(&budget["session"]));
+    lines.extend(
+        budget["problems"]
+            .items()
+            .iter()
+            .map(|problem| format!("- note: {}", str_of(problem))),
+    );
+
+    lines
+}
+
+/// The disk-backed session recording: size, compression and what the cap pruned.
+fn session_lines(session: &Value) -> Vec<String> {
+    if !session.truthy() {
+        return Vec::new();
+    }
+
+    let compressed = if session["compressed"].truthy() {
+        "zstd"
+    } else {
+        "uncompressed: libzstd missing"
+    };
+    let mut lines = vec![format!(
+        "- session recording: {} segments, {:.1} of {:.0} MiB on disk ({compressed}), \
+         RAM buffer {:.0} MiB, files in session-segments/ of this capture",
+        str_of(&session["segments"]),
+        session["disk_bytes"].f() / MIB,
+        session["cap_bytes"].f() / MIB,
+        session["ram_flush_bytes"].f() * 4.0 / MIB,
+    )];
+
+    if session["pruned_segments"].truthy() {
+        lines.push(format!(
+            "  - PRUNED: oldest {} segments ({:.1} MiB) dropped at the cap; nothing before \
+             monotonic {} ns is recorded (raise profile-session-max)",
+            str_of(&session["pruned_segments"]),
+            session["pruned_bytes"].f() / MIB,
+            str_of(&session["pruned_before_ns"]),
+        ));
+    }
+
+    if session["dropped_blocks"].truthy() {
+        lines.push(format!(
+            "  - {} samples dropped: the disk writer fell behind",
+            str_of(&session["dropped_samples"])
+        ));
+    }
+
+    lines
+}

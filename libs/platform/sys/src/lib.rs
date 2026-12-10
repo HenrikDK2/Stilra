@@ -20,6 +20,7 @@ pub mod inherit;
 pub mod inotify;
 pub mod memory;
 pub mod oom;
+pub mod passcred;
 pub mod peercred;
 pub mod pool;
 pub mod process_output;

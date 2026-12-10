@@ -3,6 +3,7 @@
 //! makes every frame CPU-composed while it shows) and a Vulkan session CPU-scales no frame.
 //! The 30 s window runs on the session's virtual clock, so the case takes seconds.
 
+use crate::flags;
 use crate::host::Host;
 use crate::proflogs::{Case, chord, with_desktop};
 use crate::session::{Desktop, Options};
@@ -27,51 +28,15 @@ pub const CASE: Case = Case {
     run,
 };
 
-fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir_all(to)?;
-
-    for entry in fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-
-        if entry.file_type()?.is_dir() {
-            if entry.file_name() != "__pycache__" {
-                copy_tree(&entry.path(), &target)?;
-            }
-        } else {
-            fs::copy(entry.path(), target)?;
-        }
-    }
-
-    Ok(())
-}
-
-/// `stilra-profile` as the Python CLI from the repository, copied into the case home.
+/// `stilra-profile` as the built binary under test, read-only at [`flags::BIN`].
 pub(crate) fn install_profiler(host: &Host, desktop: &Desktop) -> io::Result<()> {
-    let home = &desktop.dir.home;
-    copy_tree(
-        &host.repo.join("libs/support/profile"),
-        &home.join("profiler"),
-    )?;
-    fs::copy(
-        host.repo.join("packages/wm/stilra-profile/cli.py"),
-        home.join("profiler/cli.py"),
-    )?;
-    let python = host
-        .path
-        .split(':')
-        .map(|directory| Path::new(directory).join("python3"))
-        .find(|path| path.is_file())
-        .ok_or_else(|| io::Error::other("python3 not on the Nix PATH"))?;
-    let python = fs::canonicalize(python)?;
+    if !host.binaries.join("stilra-profile").is_file() {
+        return Err(io::Error::other("stilra-profile is not built"));
+    }
 
     desktop.dir.shim(
         "stilra-profile",
-        &format!(
-            "#!/bin/sh\nexport PYTHONPATH=/home/journey/profiler\n\
-             exec {} /home/journey/profiler/cli.py \"$@\"\n",
-            python.display()
-        ),
+        &format!("#!/bin/sh\nexec {}/stilra-profile \"$@\"\n", flags::BIN),
     )
 }
 

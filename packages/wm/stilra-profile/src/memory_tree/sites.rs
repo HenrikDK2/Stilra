@@ -1,0 +1,120 @@
+//! Merge sampled heap sites by primary frame (memory_tree.py `heap_sites`).
+
+use super::symbols::{Names, chain, primary, symbolize};
+use crate::json::{Dict, Value};
+use crate::{num, obj};
+use std::collections::{BTreeSet, HashMap};
+
+const TOP_SITES: usize = 20;
+const FRAMES_SHOWN: usize = 4;
+
+fn merge_site(
+    merged: &mut Vec<Value>,
+    index: &mut HashMap<(String, String), usize>,
+    site: &Value,
+    frames: &[(String, String)],
+) {
+    let (function, location) = primary(frames);
+    let position = *index
+        .entry((function.clone(), location.clone()))
+        .or_insert_with(|| {
+            merged.push(obj! {
+                "function" => function,
+                "location" => location,
+                "subsystem" => &site["subsystem"],
+                "live_bytes" => 0,
+                "recent_bytes" => 0,
+                "samples" => 0,
+                "oldest_age_s" => 0,
+                "chains" => Value::List(Vec::new()),
+            });
+            merged.len() - 1
+        });
+    let row = &mut merged[position];
+
+    for key in ["live_bytes", "recent_bytes", "samples"] {
+        let total = num::add(&row[key], &site[key]);
+        row.set(key, total);
+    }
+
+    if num::cmp(&site["oldest_age_s"], &row["oldest_age_s"]).is_gt() {
+        row.set("oldest_age_s", site["oldest_age_s"].clone());
+    }
+
+    let chains = row
+        .as_dict_mut()
+        .and_then(|dict| dict.get_mut("chains"))
+        .and_then(Value::as_list_mut);
+
+    if let Some(chains) = chains.filter(|chains| chains.len() < 2) {
+        chains.push(Value::from(chain(frames, FRAMES_SHOWN)));
+    }
+}
+
+/// Python `heap_sites(snapshot, resolver)`; `None` where Python raises `KeyError`.
+pub fn heap_sites(heap: &Value, modules: Option<&Value>) -> Option<Value> {
+    let empty = Value::Dict(Dict::new());
+    let heap = if heap.truthy() { heap } else { &empty };
+    let sites = heap["sites"].items();
+    let wanted: BTreeSet<String> = sites
+        .iter()
+        .flat_map(|site| {
+            site["frames"]
+                .items()
+                .iter()
+                .map(|frame| frame.s().to_owned())
+        })
+        .collect();
+    let wanted: Vec<String> = wanted.into_iter().collect();
+
+    let names = if wanted.is_empty() {
+        Names::new()
+    } else {
+        symbolize(&wanted, modules?)
+    };
+    let mut merged = Vec::new();
+    let mut index = HashMap::new();
+
+    for site in sites {
+        if !site.has("frames") {
+            return None;
+        }
+
+        let frames: Vec<(String, String)> = site["frames"]
+            .items()
+            .iter()
+            .flat_map(|frame| {
+                names
+                    .get(frame.s())
+                    .cloned()
+                    .unwrap_or_else(|| vec![("?".into(), "?".into())])
+            })
+            .collect();
+        merge_site(&mut merged, &mut index, site, &frames);
+    }
+
+    merged.sort_by(|left, right| {
+        (-left["live_bytes"].f())
+            .partial_cmp(&-right["live_bytes"].f())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    merged.truncate(TOP_SITES);
+    let or = |key: &str, fallback: Value| {
+        if heap.has(key) {
+            heap[key].clone()
+        } else {
+            fallback
+        }
+    };
+
+    Some(obj! {
+        "mean_bytes" => &heap["mean_bytes"],
+        "running_s" => &heap["running_s"],
+        "live_samples" => &heap["live_samples"],
+        "dropped" => &heap["dropped"],
+        "enabled" => &heap["enabled"],
+        "estimated_live_bytes" => or("estimated_live_bytes", Value::Int(0)),
+        "by_subsystem" => or("by_subsystem", Value::Dict(Dict::new())),
+        "top" => merged,
+    })
+}
