@@ -341,14 +341,23 @@ impl Journey {
 
     /// Serves until a presented HDR frame satisfies `ready`, and returns it.
     pub fn until_codes(&mut self, what: &str, mut ready: impl FnMut(&Codes) -> bool) -> Codes {
+        // Below the `until` limit: its timeout shot cannot read HDR frames, so fail here
+        // with the codes last seen instead.
+        const LIMIT: u64 = 3_500_000_000;
+        let start = stilra_sys::time::monotonic_ns();
         let mut found = None;
+        let mut last = None;
         self.until(what, |journey| {
             let codes = journey.signals_hdr().then(|| journey.codes());
+            last = codes.as_ref().map(|codes| codes.at(120, 120));
             found = codes.filter(|codes| ready(codes));
-            found.is_some()
+            let late = stilra_sys::time::monotonic_ns().saturating_sub(start) > LIMIT;
+            found.is_some() || late
         });
 
-        found.expect("the matching frame")
+        found.unwrap_or_else(|| {
+            panic!("waiting for {what}: no such HDR frame; (120, 120) shows {last:?}")
+        })
     }
 
     /// Waits until the presented frame, in either mode, stays unchanged over `span` of

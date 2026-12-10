@@ -120,12 +120,15 @@ fn tagged(journey: &mut Journey) {
     };
 
     journey.flow(&args("color-swatch-none"));
+    journey.until("the untagged swatch to map", |j| j.windows().len() == 1);
+    let untagged_id = journey.windows()[0].id;
     journey.flow(&args("color-swatch-srgb"));
-    journey.until("both swatches to map", |j| j.windows().len() == 2);
+    journey.until("the tagged swatch to map", |j| j.windows().len() == 2);
     journey.until_quiet(QUIET);
     let codes = journey.codes();
-    let found: Vec<[u16; 3]> = journey
-        .windows()
+    let mut windows = journey.windows();
+    windows.sort_by_key(|window| window.id != untagged_id);
+    let found: Vec<[u16; 3]> = windows
         .iter()
         .map(|window| {
             let [x, y, ..] = window.content.expect("laid out");
@@ -142,7 +145,6 @@ fn tagged(journey: &mut Journey) {
     let untagged = hdr::encode(SWATCH, true, hdr::WHITE);
     let piecewise = hdr::encode_light(SWATCH.map(srgb_light), true, hdr::WHITE);
 
-    // Windows tile in launch order: untagged left, tagged right.
     assert!(
         near(found[0], untagged),
         "untagged swatch {:?}, gamma 2.2 codes {untagged:?}",
