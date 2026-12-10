@@ -42,10 +42,14 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- R11 running worker/r11-zero-red 934a47b2 owner=session_018eWcZ6m4AYZgMspzXHwK85
-- S12A running worker/s12a-devtool-checks - owner=lead
-- S6E running worker/s6e-gpu 6c6c20ff owner=lead
-- S8B running worker/s8b-conventions - owner=lead
+- R11 running worker/r11-zero-red b0863c4e owner=session_018eWcZ6m4AYZgMspzXHwK85
+- S11B running worker/s11b-tests-wm - owner=lead
+- S12A running worker/s12a-devtool-checks 8e808d3c owner=lead
+- S12B running worker/s12b-devtool-ops 4b247b74 owner=lead
+- S12C running worker/s12c-devtool-bench ba71e610 owner=lead
+- S12D running worker/s12d-devtool-hooks - owner=lead
+- S12E running worker/s12e-profile-analyzer 7326a4e4 owner=lead
+- S6F running worker/s6f-kms-capture-session - owner=lead
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
