@@ -146,29 +146,18 @@ def shot_sound(desktop, before):
         frame = sound_motion(desktop, before, x, y)
         return shot.save(frame, (0, y - 42, 565, 1080 - y + 42))
 
+    # The icon opens the full Devices menu; "sound" and "sound-details" show the same state.
     frame = shot.changed(
-        desktop, before, (110, y - 22, 390, 52), lambda: click(desktop, shot.px(x), shot.px(y))
+        desktop, before, (300, 969, 245, 70), lambda: click(desktop, shot.px(x), shot.px(y))
     )
 
-    if shot.state != "sound":
-        if shot.scale == "1.15":
-            desktop.key("Shift+Right")
-        else:
-            click(desktop, shot.px(523), shot.px(y))
+    if shot.state in ("sound-applications", "sound-no-applications"):
+        frame = shot.changed(desktop, frame, (130, y + 51, 385, 60), lambda: desktop.key("Right"))
 
-        frame = shot.changed(desktop, frame, (300, 969, 245, 70))
+    if shot.state == "sound-name":
+        frame = shot_tip(desktop, frame, (150, 902, 310, 31), (186, 956))
 
-        if shot.state in ("sound-applications", "sound-no-applications"):
-            frame = shot.changed(
-                desktop, frame, (130, y + 51, 385, 60), lambda: desktop.key("Right")
-            )
-
-        if shot.state == "sound-name":
-            frame = shot_tip(desktop, frame, (150, 902, 310, 31), (186, 956))
-
-        return shot.save(frame, (0, 715, 565, 365))
-
-    shot.save(frame, (0, y - 42, 565, 1080 - y + 42))
+    shot.save(frame, (0, 715, 565, 365))
 
 
 def shot_battery(desktop, before):

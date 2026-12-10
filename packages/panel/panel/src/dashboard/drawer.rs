@@ -194,6 +194,12 @@ impl crate::Screen {
         }
 
         let detail = Detail::Status(control);
+
+        // Sound has no compact form: its section always shows the full card.
+        if self.drawer == Some(View::Section(Control::Volume)) && self.detail == Some(detail) {
+            return;
+        }
+
         self.answer_pairing(false);
         self.detail = (self.detail != Some(detail)).then_some(detail);
 
@@ -265,11 +271,7 @@ impl crate::Screen {
                 })
             });
 
-            let detail = if control == Control::Volume && self.detail.is_none() {
-                0
-            } else {
-                self.wanted_card().map_or(0, |(_, height)| height)
-            };
+            let detail = self.wanted_card().map_or(0, |(_, height)| height);
             return Layout::section(
                 self.logical.1 as i32,
                 anchor.map_or(Default::default(), |widget| widget.rect),

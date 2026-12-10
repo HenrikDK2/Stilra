@@ -1,32 +1,54 @@
 use std::sync::atomic::Ordering;
 
-use files_ops::fileops::{Details, Kind as OperationKind};
+use files_ops::fileops::Kind as OperationKind;
 use stilra_app::ui::{
     Brush, Rect, Text, Theme, Widgets,
-    text::Style,
-    widgets::{DialogCard, OperationProgress},
+    widgets::{DialogCard, Modal, OperationProgress},
 };
 
 use stilra_app::wl::Error;
 
-use super::{Decision, Dialog, Layout, Operations, Target, checkbox, sheet};
+use super::{
+    Decision, Dialog, Layer, Layout, Operations, Target, checkbox,
+    conflict::{paint_check, paint_conflict},
+    modal, sheet,
+};
 
 use crate::app::window::Window;
+
+/// Cards drawn on the glass layer when no operation sheet is open.
+pub(in crate::app) type Overlay<'a> = Option<&'a dyn Fn(&mut Brush)>;
 
 impl Window {
     pub(in crate::app) fn paint_confirmations(
         &mut self,
         operations: &Operations,
         layout: Layout,
-        text: &mut Text,
-        theme: &Theme,
-        tint: &impl Fn(Target) -> f32,
-    ) -> Result<bool, Error> {
+        (text, theme): (&mut Text, &Theme),
+        (tint, overlay): (&impl Fn(Target) -> f32, Overlay<'_>),
+    ) -> Result<(bool, Layer), Error> {
         self.dialog_card = operations.dialog_card(layout, text);
 
         let Some(surface) = &mut self.dialog_surface else {
-            return Ok(false);
+            return Ok((false, Layer::All));
         };
+
+        if let (None, Some(draw)) = (self.dialog_card, overlay) {
+            // Window-sized and input-transparent: only the cards' glass is
+            // frosted, and open dropdowns may extend past their card.
+            let full = layout.full;
+            let bounds = Rect::new(0, 0, full.right(), full.bottom());
+
+            if surface.paint_frosted(
+                (&self.shell.shm, &self.shell.queue, &self.frost),
+                bounds,
+                self.target.scale(),
+                Widgets::new(text, theme, &mut self.dialog_shapes),
+                draw,
+            )? {
+                return Ok((false, Layer::Scrim));
+            }
+        }
 
         if let Some(card) = self.dialog_card {
             let bounds = card.bounds();
@@ -40,12 +62,12 @@ impl Window {
                 Widgets::new(text, theme, &mut self.dialog_shapes),
                 |brush| operations.paint_sheet_content(brush, local, tint),
             )? {
-                return Ok(true);
+                return Ok((true, Layer::All));
             }
         }
 
         surface.hide();
-        Ok(false)
+        Ok((false, Layer::All))
     }
 }
 
@@ -75,8 +97,6 @@ impl Operations {
         card: DialogCard,
         tint: &impl Fn(Target) -> f32,
     ) {
-        let line = |offset| card.row(offset, 28);
-
         if let Some((confirm, title, body, button)) =
             self.visible_dialog().and_then(Dialog::confirmation)
         {
@@ -94,72 +114,62 @@ impl Operations {
             return;
         }
 
-        let title = match self.visible_dialog() {
-            Some(Dialog::LargeExtract { .. }) => "Extract a large archive?",
-            Some(Dialog::Conflict { .. }) => "Name already in use",
-            Some(Dialog::Error { .. }) => "File operation stopped",
-            Some(Dialog::Delete(..) | Dialog::Elevate { .. }) => unreachable!(),
-            None => "File operations",
-        };
+        let dialog = self.visible_dialog();
+        let sheet = modal::modal(card);
+        sheet.paint(brush, dialog.map_or("File operations", Dialog::title));
+        let content = sheet.content();
 
-        card.paint_content(brush, title, card.row(12, 28));
-
-        match self.visible_dialog() {
+        match dialog {
             Some(Dialog::LargeExtract { .. }) => {
-                brush.label_left(
-                    "Expanded size exceeds 1 GiB and is over 1,000 times the archive size.",
-                    Style::new(13, 450),
-                    line(50),
-                    brush.theme.text2,
-                );
+                Modal::paint_body(brush, modal::LARGE_EXTRACT, content, 3);
             }
             Some(Dialog::Conflict { details, all, .. }) => {
                 paint_conflict(brush, card, details, *all, tint(Target::All));
             }
             Some(Dialog::Error {
+                human,
                 message,
                 elevate,
                 all,
                 ..
             }) => {
-                brush.label_left(message, Style::new(13, 450), line(50), brush.theme.text2);
+                // The plain summary first; the raw path and tool text stay readable below.
+                let mut area = content;
+                Self::paint_human(brush, human, &mut area);
+                area.y += modal::DETAIL_GAP;
+                area.y += Modal::paint_detail(brush, message, area, modal::MAX_DETAIL);
 
                 if let Some(kind) = elevate {
-                    let hint = if *kind == OperationKind::Trash {
-                        "Administrator rights cannot move it to Trash; they delete it permanently."
-                    } else {
-                        "Administrator rights can delete it permanently."
-                    };
-                    brush.label_left(hint, Style::new(12, 450), line(78), brush.theme.text2);
-                    let hover = tint(Target::All);
-
-                    if hover > 0.0 {
-                        brush.painter.fill(
-                            checkbox(card),
-                            6,
-                            brush.theme.card.lerp(brush.theme.soft, hover),
-                        );
-                    }
-
-                    let label = format!(
-                        "{} Apply to all remaining permission errors in this job",
-                        if *all { "☑" } else { "☐" }
-                    );
-                    brush.label_left(
-                        &label,
-                        Style::new(12, 450),
-                        checkbox(card),
-                        brush.theme.text2,
-                    );
+                    area.y += modal::HINT_GAP;
+                    Modal::paint_detail(brush, modal::elevate_hint(*kind), area, 2);
+                    let label = "Apply to all remaining permission errors in this job";
+                    paint_check(brush, checkbox(card), label, *all, tint(Target::All));
                 }
             }
             Some(Dialog::Delete(..) | Dialog::Elevate { .. }) => unreachable!(),
-            None => {
-                self.paint_progress(brush, line(52), card.footer(), tint(Target::CancelProgress))
-            }
+            None => self.paint_progress(
+                brush,
+                modal::progress_row(card),
+                modal::cancel_progress(card),
+                tint(Target::CancelProgress),
+            ),
         }
 
         self.paint_answers(brush, card, tint);
+    }
+
+    fn paint_human(brush: &mut Brush, human: &str, area: &mut Rect) {
+        let color = brush.theme.text1;
+        let lines = brush
+            .text
+            .wrap(human, Modal::BODY, Modal::wrap_width(area.width), 3)
+            .to_vec();
+
+        for line in &lines {
+            let row = Rect::new(area.x, area.y, area.width, Modal::BODY_LINE);
+            brush.label_left(line, Modal::BODY, row, color);
+            area.y += Modal::BODY_LINE;
+        }
     }
 
     fn paint_progress(&self, brush: &mut Brush, description: Rect, footer: Rect, tint: f32) {
@@ -213,96 +223,4 @@ impl Operations {
             );
         }
     }
-}
-
-fn paint_conflict(brush: &mut Brush, card: DialogCard, details: &Details, all: bool, tint: f32) {
-    let line = |offset| card.row(offset, 28);
-
-    let name = details
-        .destination
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy();
-    brush.label_ellipsized(&name, Style::new(14, 600), line(44), brush.theme.text1);
-
-    for (offset, title, metadata, newer, preview) in [
-        (
-            72,
-            "Existing",
-            &details.existing,
-            details.existing_is_newer(),
-            &details.existing_preview,
-        ),
-        (
-            96,
-            "Incoming",
-            &details.incoming,
-            details.newer(),
-            &details.incoming_preview,
-        ),
-    ] {
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-            .map_or_else(String::new, |time| {
-                stilra_time::TimeZone::utc()
-                    .local_time(time.as_secs() as i64)
-                    .file_stamp()
-            });
-        let mut area = line(offset);
-        let dimensions = preview.as_ref().map_or_else(String::new, |preview| {
-            let scale = brush.painter.scale();
-            let image = &preview.image;
-            let edge = image.width.max(image.height);
-            let width = (24 * image.width / edge).max(1) as i32;
-            let height = (24 * image.height / edge).max(1) as i32;
-            let picture = Rect::new(area.x, area.y + (area.height - height) / 2, width, height);
-            brush.painter.canvas.blit(
-                &image.pixels,
-                image.width,
-                image.height,
-                picture.scaled(scale).into(),
-            );
-            area.x += 32;
-            area.width -= 32;
-            let (width, height) = preview.source_size;
-            format!(" · {width}×{height}")
-        });
-        let label = format!(
-            "{title} · {} bytes{dimensions} · {modified}{}",
-            metadata.len(),
-            if newer { " · NEWER" } else { "" }
-        );
-        brush.label_ellipsized(&label, Style::new(12, 450), area, brush.theme.text2);
-    }
-
-    if details.other_conflicts > 0 {
-        if tint > 0.0 {
-            brush.painter.fill(
-                checkbox(card),
-                6,
-                brush.theme.card.lerp(brush.theme.soft, tint),
-            );
-        }
-
-        let noun = if details.other_conflicts == 1 {
-            "conflict"
-        } else {
-            "conflicts"
-        };
-        let label = format!(
-            "{} Use this answer for the other {} {noun}",
-            if all { "☑" } else { "☐" },
-            details.other_conflicts,
-        );
-        brush.label_left(
-            &label,
-            Style::new(12, 450),
-            checkbox(card),
-            brush.theme.text2,
-        );
-    }
-
-    brush.painter.hatch(card.row(151, 5), brush.theme.accent);
 }

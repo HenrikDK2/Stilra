@@ -1,8 +1,6 @@
 """Screenshot, color picking and global shortcuts through the private portal."""
 
 import os
-import shutil
-import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -14,11 +12,11 @@ from urllib.parse import unquote, urlsplit
 from jeepney import DBusAddress, MatchRule, new_method_call
 from jeepney.low_level import MessageType
 from directory_events import CREATE, DirectoryEvents
-from flow_session import line
 from layout_flow import FOCUS
 from picker_flow import read_png
 from pointer_feedback import assert_cursor
 from portal_buttons import bind_button_shortcut
+from portal_consent import capture_dialog, direct_consent
 from portal_rerecord import rerecord_as_buttons
 from portal_feedback import assert_crosshair, frontend_restart, portal_button
 from session_io import log_lines
@@ -184,11 +182,13 @@ def portal_requests(desktop):
         ):
             result = worker.submit(screenshot_request, denied)
             mapped()
+            capture_dialog(desktop, "access-rest")
 
+            # Centered 432 px modal: Deny 807-895, Allow 903-1027, actions at y 523-555.
             try:
-                portal_button(desktop, 875, 548)
+                portal_button(desktop, 851, 539)
             finally:
-                desktop.pointer("move 1015 630", "button left down", "button left up")
+                desktop.pointer("move 979 620", "button left down", "button left up")
 
             try:
                 result.result()
@@ -218,9 +218,9 @@ def portal_requests(desktop):
             mapped()
 
             try:
-                portal_button(desktop, 1000, 548)
+                portal_button(desktop, 965, 539)
             finally:
-                desktop.pointer("move 1160 630", "button left down", "button left up")
+                desktop.pointer("move 1110 620", "button left down", "button left up")
 
             first = check_screenshot(result.result())
             original = first.read_bytes()
@@ -275,23 +275,31 @@ def bind_shortcut(desktop, bus):
             SHORTCUTS,
         )
         mapped()
-        desktop.pointer("move 760 470")
-        assert_cursor(desktop, 760, 470, "text", "xterm")
-        desktop.key("Ctrl+f")
+        capture_dialog(desktop, "shortcuts-rest")
+        # One shortcut hides search; Ctrl+F reveals it and the card grows to fit.
+        gap = (1089, 552)
+        rest = desktop.until_frame(lambda _: True).pixel(*gap)
+        desktop.until_frame(
+            lambda frame: frame.pixel(*gap) != rest, trigger=lambda: desktop.key("Ctrl+f")
+        )
+        capture_dialog(desktop, "shortcuts-search")
+        desktop.pointer("move 800 493")
+        assert_cursor(desktop, 800, 493, "text", "xterm")
         desktop.text("broken")
         desktop.key("Shift+Home")
         desktop.text("capture")
         desktop.key("Return")
 
+        # Search shown: trigger 867-1027 x 457-489, remember row 501-525, actions 545-577.
         try:
-            portal_button(desktop, 940, 464)
-            portal_button(desktop, 640, 558)
-            portal_button(desktop, 880, 571)
-            portal_button(desktop, 997, 571)
-            desktop.pointer("move 1081 534", "button left down", "button left up")
+            portal_button(desktop, 947, 473)
+            portal_button(desktop, 700, 513)
+            portal_button(desktop, 851, 561)
+            portal_button(desktop, 965, 561)
+            desktop.pointer("move 1089 544", "button left down", "button left up")
             desktop.key("Ctrl+Shift+j")
         finally:
-            desktop.pointer("move 1147 657", "button left down", "button left up")
+            desktop.pointer("move 1110 645", "button left down", "button left up")
 
         ((shortcut, properties),) = result.result()["shortcuts"]
 
@@ -318,55 +326,20 @@ def bind_shortcut(desktop, bus):
         assert reply.header.message_type == MessageType.method_return, reply.body
         mapped()
 
-    portal_button(desktop, 1050, 464)
-    remove = (1202, 530, 10, 8)
+    # Manage: trigger 827-939, Remove 947-1027 at y 441-473; Save 903-1027 at y 497-529.
+    capture_dialog(desktop, "shortcuts-manage")
+    portal_button(desktop, 987, 457)
+    remove = (1130, 522, 10, 8)
     before = desktop.until_frame(lambda _: True).crop(*remove)
     desktop.until_frame(
         lambda frame: frame.crop(*remove).max_difference(before) > 4,
-        trigger=lambda: desktop.pointer("move 1207 534", "button left down", "button left up"),
+        trigger=lambda: desktop.pointer("move 1135 526", "button left down", "button left up"),
     )
-    assert_cursor(desktop, 1207, 534, "default", "left_ptr")
+    assert_cursor(desktop, 1135, 526, "default", "left_ptr")
     desktop.pointer("button left down", "button left up")
 
     with signals(bus, SHORTCUTS, "ShortcutsChanged") as changed:
-        desktop.pointer("move 1147 657", "button left down", "button left up")
+        desktop.pointer("move 1110 590", "button left down", "button left up")
         handle, ((identifier, properties),) = changed()
         assert (handle, identifier) == (session, shortcut)
         assert not properties.get("trigger_description", ("s", ""))[1]
-
-
-def direct_consent(desktop):
-    desktop.step("deny direct capture after exercising consent buttons and remember choices")
-    policy = "\napp flow-client {\n share-direct = ask\n}\n"
-    wm = Path(shutil.which("wm", path=desktop.env["PATH"]))
-
-    with (
-        config_edit(desktop, lambda config: config + policy),
-        subprocess.Popen(
-            [wm.parent / "examples/flow-client", "policy-ext"],
-            env=desktop.env,
-            stdin=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-        ) as client,
-    ):
-        try:
-            with next_overlay(desktop, "wm-share") as mapped:
-                client.stdin.write(b"s\n")
-                client.stdin.flush()
-                line(client.stderr, rb"session 0 ready")
-                client.stdin.write(b"f 0\n")
-                client.stdin.flush()
-                line(client.stderr, rb"frame 0 requested")
-                mapped()
-
-            # Centered 560×330 consent card, three equal remember segments.
-            for x in (610, 731, 851):
-                portal_button(desktop, x, 516)
-
-            portal_button(desktop, 883, 594)
-            desktop.until_frame(lambda frame: frame.pixel(1115, 683) == (245, 165, 36))
-            portal_button(desktop, 1000, 594)
-            desktop.pointer("move 1015 683", "button left down", "button left up")
-            line(client.stderr, rb"frame 0 failed")
-        finally:
-            client.terminate()

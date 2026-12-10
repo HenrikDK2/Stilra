@@ -8,13 +8,17 @@ use super::{
     },
 };
 
+use std::cell::Cell;
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB};
 use stilra_ui::{
-    Rect,
+    Rect, Text,
     interact::{PointerFeedback, PointerHit},
-    text::Style,
-    widgets::{ConfirmDialog, Decision, DialogCard},
+    widgets::{ConfirmDialog, Decision, Modal},
 };
+
+const SUBTITLE_LINES: usize = 2;
+const BODY_LINES: usize = 3;
+const PARAGRAPH_GAP: i32 = 8;
 
 pub struct AccessRequest {
     pub handle: String,
@@ -37,16 +41,26 @@ pub(super) struct AccessDialog {
     pub confirm: ConfirmDialog,
     pub feedback: PointerFeedback<Decision>,
     pub motion: stilra_app::pointer::Motion,
+    pub frost: stilra_app::FrostRegion,
+    /// Card as last painted; hits follow what the user saw.
+    pub modal: Cell<Option<Modal>>,
 }
 
 impl AccessDialog {
-    fn card(width: i32, height: i32) -> DialogCard {
-        DialogCard::centered(Rect::new(0, 0, width, height), 530, 228.min(height))
-    }
+    /// The caller's heading, then its subtitle and body as quiet paragraphs.
+    fn modal(request: &AccessRequest, text: &mut Text, width: i32, height: i32) -> Modal {
+        let subtitle = Modal::body_lines(text, &request.subtitle, SUBTITLE_LINES);
+        let body = Modal::body_lines(text, &request.body, BODY_LINES);
 
-    fn footer(card: DialogCard) -> Rect {
-        card.footer()
-            .place(232.min(card.footer().width), 34, 1.0, 0.0)
+        let gap = if subtitle > 0 && body > 0 {
+            PARAGRAPH_GAP
+        } else {
+            0
+        };
+        let content = (subtitle + body) * Modal::BODY_LINE + gap;
+        let backdrop = Rect::new(0, 0, width, height);
+
+        Modal::fit(text, backdrop, &request.title, content)
     }
 
     pub fn key(&mut self, key: Key) -> (bool, Option<Decision>) {
@@ -62,11 +76,12 @@ impl AccessDialog {
     }
 
     pub fn pointer_hit(&self, x: i32, y: i32) -> PointerHit<Decision> {
-        let size = self.surface.size();
-        let footer = Self::footer(Self::card(size.width as i32, size.height as i32));
+        let Some(modal) = self.modal.get() else {
+            return PointerHit::None;
+        };
 
         self.confirm
-            .hit(x, y, footer)
+            .hit(x, y, modal.actions())
             .and_then(|choice| self.confirm.choose(choice))
             .map_or(PointerHit::None, PointerHit::Action)
     }
@@ -80,40 +95,24 @@ impl AccessDialog {
     }
 
     pub fn paint(
-        request: &AccessRequest,
-        confirm: &ConfirmDialog,
+        (request, confirm, laid_out): (&AccessRequest, &ConfirmDialog, &Cell<Option<Modal>>),
         tint: [f32; 2],
         painter: &mut Painter<'_>,
-        width: i32,
-        height: i32,
+        (width, height): (i32, i32),
     ) {
-        let card = Self::card(width, height);
+        let modal = Self::modal(request, painter.text, width, height);
+        laid_out.set(Some(modal));
+        let mut brush = painter.brush();
 
-        card.paint_bordered(&mut painter.brush());
-        painter.paragraph(
-            &request.title,
-            Style::new(17, 650),
-            card.row(16, 48),
-            2,
-            painter.theme.text1,
-        );
-        painter.paragraph(
-            &request.subtitle,
-            Style::new(14, 500),
-            card.row(68, 38),
-            2,
-            painter.theme.text1,
-        );
-        painter.paragraph(
-            &request.body,
-            Style::new(13, 400),
-            card.row(112, 52),
-            3,
-            painter.theme.text2,
-        );
+        modal.paint(&mut brush, &request.title);
+        let content = modal.content();
+        let used = Modal::paint_body(&mut brush, &request.subtitle, content, SUBTITLE_LINES);
+        let gap = if used > 0 { PARAGRAPH_GAP } else { 0 };
+        let body = Rect::new(content.x, content.y + used + gap, content.width, 0);
+        Modal::paint_body(&mut brush, &request.body, body, BODY_LINES);
         confirm.paint_feedback(
-            &mut painter.brush(),
-            Self::footer(card),
+            &mut brush,
+            modal.actions(),
             [&request.deny, &request.grant],
             tint,
         );
@@ -168,9 +167,11 @@ impl Host {
             self.access = Some(AccessDialog {
                 request,
                 surface,
-                confirm: ConfirmDialog::new(),
+                confirm: ConfirmDialog::new().roomy(),
                 feedback: PointerFeedback::default(),
                 motion: stilra_app::pointer::Motion::new(),
+                frost: stilra_app::FrostRegion::default(),
+                modal: Cell::new(None),
             });
             let _ = link.connection.flush();
             break;

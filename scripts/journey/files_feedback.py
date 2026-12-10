@@ -7,6 +7,8 @@ import time
 from functools import wraps
 from pathlib import Path
 
+from captures import capture
+from files_modal import above, buttons, card_frame, centre, content, modal_card
 from frame_settle import settled
 from pointer_feedback import allow_cursor_capture, cursor_image, cursor_pixels, cursor_theme
 from shell_cases import changed
@@ -193,24 +195,30 @@ def capture_open_with(desktop, x, y, trace, other):
     desktop.key("Escape")
 
 
+def lower_middle(frame):
+    return (frame.width // 4, frame.height // 2, frame.width // 2, frame.height // 2)
+
+
 def capture_conflict(desktop, trace):
     desktop.step("see the copy conflict decisions and skip the replacement")
-    frame = desktop.until_frame(lambda _: True)
-    center = (frame.width + round(240 * 1.15)) // 2
-    y = (frame.height + round((52 + 32 - 30) * 1.15)) // 2
-    footer = (center - 220, y + 65, 440, 38)
     desktop.key("Ctrl+v")
     trace(b"files-op-conflict")
-    idle = desktop.until_frame(lambda shot: bytes((255, 140, 144)) in shot.crop(*footer).data)
-    buttons = [(center + dx, y + 83) for dx in (-118, 18, 154)]
+    red = bytes((255, 140, 144))
+    idle = desktop.until_frame(lambda shot: red in shot.crop(*lower_middle(shot)).data)
+    capture(idle, "dialog-conflict")
+    card = modal_card(idle)
+    assert card, "Conflict modal is not frosted glass"
+    away = above(card)
+    points = buttons(card, ["Skip", "Keep both", "Replace"])
 
-    for point in buttons:
-        hover_and_cancel(desktop, point, (center, y - 105), idle=idle, leave=True)
+    for point in points:
+        hover_and_cancel(desktop, point, away, idle=idle, leave=True)
 
-    checkbox = (center + 100, y + 34)
-    hover_and_cancel(desktop, checkbox, (center, y - 105), idle=idle, leave=True, press_delta=1)
+    # File name 24, gap 8, two 28 px rows, gap 8, then the 32 px checkbox row.
+    checkbox = centre(content(card, 96, 32))
+    hover_and_cancel(desktop, checkbox, away, idle=idle, leave=True, press_delta=1)
     desktop.pointer(f"move {checkbox[0]} {checkbox[1]}", "button left down", "button left up")
-    x, y = buttons[0]
+    x, y = points[0]
     desktop.pointer(f"move {x} {y}", "button left down", "button left up")
 
     with deadline("Skip did not resolve both copy conflicts"):
@@ -224,25 +232,26 @@ def capture_archive_progress(desktop, frame):
     x, y = pill
     pill_sample = (x - 80, y - 10, 160, 20)
     changed(desktop, pill_sample, frame.crop(*pill_sample))
-    center = (frame.width + round(240 * 1.15)) // 2
-    mid = (frame.height + round((52 + 32 - 30) * 1.15)) // 2
-    sheet_sample = (center - 200, mid - 95, 400, 40)
     idle = desktop.until_frame(lambda _: True)
-    hover_and_cancel(desktop, pill, (center, mid - 100), idle=idle, leave=True)
+    hover_and_cancel(desktop, pill, (x, frame.height // 2), idle=idle, leave=True)
     desktop.pointer(f"move {x} {y}", "button left down", "button left up")
-    changed(desktop, sheet_sample, idle.crop(*sheet_sample))
-    hover_and_cancel(desktop, (center, mid + 83), (center, mid - 100))
+    _, card = card_frame(desktop, "Archive progress sheet did not open")
+    capture(desktop.until_frame(lambda _: True), "dialog-progress")
+    (cancel,) = buttons(card, ["Cancel operation"])
+    hover_and_cancel(desktop, cancel, above(card))
 
 
 def check_operation_error(desktop):
-    frame = desktop.until_frame(lambda _: True)
-    center = (frame.width + 84 + round(240 * 1.15)) // 2
-    mid = (frame.height + round((52 + 32 - 30) * 1.15)) // 2
+    _, card = card_frame(desktop, "Operation error sheet did not open")
+    capture(desktop.until_frame(lambda _: True), "dialog-error")
+    away = above(card)
+    # A single extract has no remaining items to skip: Cancel, then the primary Retry.
+    points = buttons(card, ["Cancel", "Retry"])
 
-    for offset in (-160, 160):
-        hover_and_cancel(desktop, (center + offset, mid + 83), (center, mid - 105), leave=True)
+    for point in points:
+        hover_and_cancel(desktop, point, away, leave=True)
 
-    row = (center - 230, mid + 83 - 26, 460, 52)
+    row = (card[0], points[0][1] - 26, card[2], 52)
     resting = desktop.until_frame(lambda _: True).crop(*row)
     desktop.key("shift+Tab")
 
@@ -255,14 +264,12 @@ def check_operation_error(desktop):
     with deadline("Tab did not move the focus ring to the other answer"):
         desktop.until_frame(lambda shot: shot.crop(*row).max_difference(ringed) > 20)
 
-    desktop.pointer(f"move {center + 160} {mid + 83}", "button left down", "button left up")
+    x, y = points[0]
+    desktop.pointer(f"move {x} {y}", "button left down", "button left up")
 
 
 def check_extract_feedback(desktop, row, trace):
     frame = desktop.until_frame(lambda _: True)
-    center = (frame.width + round(240 * 1.15)) // 2
-    away = (center, 144)
-    actions = [(center + offset, 266) for offset in (-149, 0, 149)]
     x, y = row
     menu_x = x + 240
 
@@ -274,12 +281,15 @@ def check_extract_feedback(desktop, row, trace):
 
     desktop.pointer(f"move {menu_x} {y + 151}", "button left down", "button left up")
     trace(b"files-extract-destination")
-    editor = desktop.until_frame(lambda shot: shot.pixel(center + 100, 150) == (73, 51, 102))
+    editor, card = card_frame(desktop, "Extract to folder did not open")
+    capture(editor, "dialog-extract")
+    away = above(card)
+    actions = buttons(card, ["Cancel", "Browse", "Extract"])
 
     for action in actions:
         hover_and_cancel(desktop, action, away, idle=editor, leave=True)
 
-    focus_zone = (actions[0][0] - 60, 266 - 26, 120, 52)
+    focus_zone = (actions[0][0] - 60, actions[0][1] - 26, 120, 52)
     resting = desktop.until_frame(lambda _: True).crop(*focus_zone)
     desktop.key("Tab")
 
@@ -293,7 +303,8 @@ def check_extract_feedback(desktop, row, trace):
 
     browser_controls = (frame.width - 480, 6, 300, 48)
     before = desktop.until_frame(lambda _: True).crop(*browser_controls)
-    desktop.pointer(f"move {center} 266", "button left down", "button left up")
+    browse = actions[1]
+    desktop.pointer(f"move {browse[0]} {browse[1]}", "button left down", "button left up")
     changed(desktop, browser_controls, before)
 
     for offset in (396, 284):
@@ -302,7 +313,8 @@ def check_extract_feedback(desktop, row, trace):
     desktop.pointer(f"move {frame.width - 284} 32", "button left down", "button left up")
     desktop.pointer(f"move {away[0]} {away[1]}")
     desktop.golden(browser_controls, before, tolerance=3)
-    desktop.pointer(f"move {actions[0][0]} 266", "button left down", "button left up")
+    cancel = actions[0]
+    desktop.pointer(f"move {cancel[0]} {cancel[1]}", "button left down", "button left up")
 
 
 def check_disabled(desktop, point, *, idle=None):

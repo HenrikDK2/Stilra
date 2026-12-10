@@ -1,5 +1,5 @@
 //! Picker text styles and the toolkit widgets drawn through the picker painter,
-//! plus chips and key-value rows used by the region and consent overlays.
+//! plus chips used by the region overlay.
 use super::painter::Painter;
 use stilra_ui::{
     Rect, Rgba,
@@ -36,14 +36,5 @@ impl Painter<'_> {
     pub fn chip(&mut self, rect: Rect, label: &str, ink: Rgba) {
         self.brush().popover(rect, rect.height / 2, true);
         self.label_centered(label, SMALL, rect, ink);
-    }
-
-    /// Label and value row (key-value lists).
-    pub fn row(&mut self, rect: Rect, label: &str, value: &str) {
-        let width = rect.width - 76;
-        let value = self.text.ellipsize(value, SMALL, width);
-
-        self.label(label, SMALL, rect.x, rect.y, self.theme.text3);
-        self.label(&value, SMALL, rect.x + 76, rect.y, self.theme.text1);
     }
 }

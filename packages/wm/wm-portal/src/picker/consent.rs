@@ -2,24 +2,24 @@
 use super::{
     keys::Reply,
     ui::{
-        dialog,
         input::{Key, Pointer},
         painter::Painter,
-        widgets::{SMALL, segments},
+        widgets::segments,
     },
 };
 
+use std::cell::Cell;
 use stilra_ui::{
-    Rect,
+    Rect, Text,
     interact::{PointerFeedback, PointerHit},
-    text::Style,
-    widgets::{ConfirmDialog, Decision as Choice, Segmented},
+    widgets::{ConfirmDialog, Decision as Choice, Modal, Segmented},
 };
 
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};
 
-const SIZE: (i32, i32) = (560, 330);
-const TITLE: Style = Style::new(17, 650);
+const SEGMENTS: i32 = 32;
+const SEGMENT_GAP: i32 = 16;
+const REMEMBER: [&str; 3] = ["This time", "While app runs", "Always"];
 
 /// Time before Allow answers, so a stray key cannot grant capture.
 pub const ARM_MS: u64 = 500;
@@ -34,6 +34,8 @@ pub struct Consent {
     /// Remember segment: 0 this time, 1 while client runs, 2 always.
     pub remember: usize,
     pub(super) feedback: PointerFeedback<Button>,
+    /// Card as last painted; hits follow what the user saw.
+    modal: Cell<Option<Modal>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,25 +49,34 @@ pub enum Decision {
     Deny,
 }
 
-struct Areas {
-    dialog: Rect,
-    remember: Rect,
-    footer: Rect,
+/// The remember segments sit under the identity lines.
+fn remember_area(modal: Modal) -> Rect {
+    let content = modal.content();
+
+    Rect::new(
+        content.x,
+        content.bottom() - SEGMENTS,
+        content.width,
+        SEGMENTS,
+    )
 }
 
-fn areas(width: i32, height: i32) -> Areas {
-    let dialog = dialog::frame(width, height, SIZE, 16);
+/// Split a path at its separators into lines no wider than `width`.
+fn path_lines(text: &mut Text, path: &str, width: i32) -> Vec<String> {
+    let mut lines = vec![String::new()];
 
-    Areas {
-        dialog,
-        remember: Rect::new(dialog.x + 24, dialog.y + 196, 360, 32),
-        footer: Rect::new(
-            dialog.right() - 24 - 110 - 12 - 110,
-            dialog.bottom() - 62,
-            232,
-            40,
-        ),
+    for (index, part) in path.split_inclusive('/').enumerate() {
+        let line = lines.last_mut().expect("one line");
+        let joined = format!("{line}{part}");
+
+        if index == 0 || text.measure(&joined, Modal::BODY) <= width {
+            *line = joined;
+        } else {
+            lines.push(part.to_owned());
+        }
     }
+
+    lines
 }
 
 impl Consent {
@@ -75,9 +86,10 @@ impl Consent {
             app_id,
             kind,
             label,
-            confirm: ConfirmDialog::new().gap(12).accept_enabled(false),
+            confirm: ConfirmDialog::new().roomy().accept_enabled(false),
             remember: 0,
             feedback: PointerFeedback::default(),
+            modal: Cell::new(None),
         }
     }
 
@@ -98,13 +110,46 @@ impl Consent {
             .unwrap_or("An application")
     }
 
-    /// The executable path, then the client-chosen app id marked unverified.
+    /// The verified executable path; without one, the client-chosen app id
+    /// marked unverified.
     pub fn identity(&self) -> String {
         match (self.exe.is_empty(), self.app_id.is_empty()) {
-            (_, true) => self.exe.clone(),
+            (false, _) => self.exe.clone(),
             (true, false) => format!("app id {} (unverified)", self.app_id),
-            (false, false) => format!("{} · app id {} (unverified)", self.exe, self.app_id),
+            (true, true) => String::new(),
         }
+    }
+
+    pub fn title(&self) -> String {
+        let source = self.kind.to_lowercase();
+
+        match self.label.is_empty() {
+            true => format!("Allow {} to capture the {source}?", self.name()),
+            false => format!("Allow {} to capture {source} {}?", self.name(), self.label),
+        }
+    }
+
+    fn identity_lines(&self, text: &mut Text) -> Vec<String> {
+        let identity = self.identity();
+
+        if identity.is_empty() {
+            return Vec::new();
+        }
+
+        // Wrapped at separators and never cut: the path is the identity.
+        path_lines(
+            text,
+            &identity,
+            Modal::wrap_width(Modal::inner(Modal::WIDTH)),
+        )
+    }
+
+    fn layout(&self, text: &mut Text, width: i32, height: i32) -> (Modal, Vec<String>) {
+        let lines = self.identity_lines(text);
+        let content = lines.len() as i32 * Modal::BODY_LINE + SEGMENT_GAP + SEGMENTS;
+        let backdrop = Rect::new(0, 0, width, height);
+
+        (Modal::fit(text, backdrop, &self.title(), content), lines)
     }
 
     pub fn key(&mut self, key: &Key) -> (Reply, Option<Decision>) {
@@ -129,13 +174,15 @@ impl Consent {
         }
     }
 
-    pub fn pointer_hit(&self, width: i32, height: i32, x: i32, y: i32) -> PointerHit<Button> {
-        let areas = areas(width, height);
+    pub fn pointer_hit(&self, _: i32, _: i32, x: i32, y: i32) -> PointerHit<Button> {
+        let Some(modal) = self.modal.get() else {
+            return PointerHit::None;
+        };
 
-        let hit = if let Some(choice) = self.confirm.hit(x, y, areas.footer) {
+        let hit = if let Some(choice) = self.confirm.hit(x, y, modal.actions()) {
             self.confirm.choose(choice).map(Button::Confirm)
         } else {
-            segments(areas.remember, 3)
+            segments(remember_area(modal), REMEMBER.len())
                 .iter()
                 .position(|cell| cell.contains(x, y))
                 .map(Button::Remember)
@@ -175,67 +222,29 @@ impl Consent {
     }
 
     pub fn paint(&self, painter: &mut Painter<'_>, width: i32, height: i32, now: u64) {
-        let areas = areas(width, height);
-        let theme = painter.theme;
-        let dialog = areas.dialog;
+        let (modal, lines) = self.layout(painter.text, width, height);
+        self.modal.set(Some(modal));
+        let mut brush = painter.brush();
 
-        painter.dialog(dialog);
+        modal.paint(&mut brush, &self.title());
+        let content = modal.content();
 
-        let title = format!("{} wants to capture {}", self.name(), self.label);
-        let title = painter.text.ellipsize(&title, TITLE, dialog.width - 48);
+        for (index, line) in lines.iter().enumerate() {
+            let top = content.y + index as i32 * Modal::BODY_LINE;
+            let row = Rect::new(content.x, top, content.width, Modal::BODY_LINE);
+            brush.label_left(line, Modal::BODY, row, brush.theme.text2);
+        }
 
-        painter.label(&title, TITLE, dialog.x + 24, dialog.y + 22, theme.text1);
-
-        let detail = format!(
-            "{} · It captures the screen itself, without the share dialog.",
-            self.identity()
-        );
-        let detail = painter.text.ellipsize(&detail, SMALL, dialog.width - 48);
-
-        painter.label(&detail, SMALL, dialog.x + 24, dialog.y + 52, theme.text3);
-
-        painter.row(
-            Rect::new(dialog.x + 24, dialog.y + 92, dialog.width - 48, 20),
-            "Source",
-            &format!("{} {}", self.kind, self.label),
-        );
-
-        let note = Rect::new(dialog.x + 24, dialog.y + 124, dialog.width - 48, 40);
-
-        painter.paragraph(
-            "While it captures, the LIVE chip stays in the panel. Stop it there at any time.",
-            SMALL,
-            note,
-            2,
-            theme.text2,
-        );
-        painter.label(
-            "Remember",
-            SMALL,
-            areas.remember.x,
-            areas.remember.y - 20,
-            theme.text3,
-        );
-
-        let labels = ["This time", "While app runs", "Always"];
-
-        Segmented::new(areas.remember, &labels, self.remember).paint_feedback(
-            &mut painter.brush(),
+        Segmented::new(remember_area(modal), &REMEMBER, self.remember).paint_feedback(
+            &mut brush,
             None,
             |index| self.feedback.amount(Button::Remember(index), now),
-        );
-        painter.label(
-            "Allow is ready after half a second",
-            SMALL,
-            dialog.x + 24,
-            dialog.bottom() - 50,
-            theme.text3,
         );
 
         let tint = [Choice::Cancel, Choice::Accept]
             .map(|choice| self.feedback.amount(Button::Confirm(choice), now));
         self.confirm
-            .paint_feedback(&mut painter.brush(), areas.footer, ["Deny", "Allow"], tint);
+            .paint_feedback(&mut brush, modal.actions(), ["Deny", "Allow"], tint);
     }
 }
 
@@ -252,10 +261,24 @@ mod tests {
         let consent = consent("/tmp/evil", "org.mozilla.firefox");
 
         assert_eq!(consent.name(), "evil");
+        assert_eq!(consent.identity(), "/tmp/evil");
+        assert_eq!(consent.title(), "Allow evil to capture the screen?");
+    }
+
+    #[test]
+    fn unknown_executable_marks_the_app_id_unverified() {
         assert_eq!(
-            consent.identity(),
-            "/tmp/evil · app id org.mozilla.firefox (unverified)"
+            consent("", "org.example.App").identity(),
+            "app id org.example.App (unverified)"
         );
+        assert_eq!(consent("", "").identity(), "");
+    }
+
+    #[test]
+    fn title_names_the_source() {
+        let consent = Consent::new("/bin/obs".into(), String::new(), "Window", "Notes".into());
+
+        assert_eq!(consent.title(), "Allow obs to capture window Notes?");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use super::{Brush, Button};
+use super::{Brush, Button, Modal};
 use crate::{IconKind, Rect, interact::State, text::Style};
 
 const SUBTITLE: Style = Style::new(13, 500);
@@ -47,7 +47,7 @@ impl<'a> DialogHeading<'a> {
         brush.painter.fill(icon, 9, theme.card);
         brush.painter.glyph(0, self.icon, icon, 22, theme.accent);
         let text = Rect::new(row.x + 48, row.y, (row.width - 48).max(0), 24);
-        brush.label_left(self.title, Style::new(17, 650), text, theme.text1);
+        brush.label_left(self.title, Modal::TITLE, text, theme.text1);
 
         let paint_subtitle = |brush: &mut Brush, index: usize, line: &str| {
             let subtitle = Rect::new(text.x, text.y + 26 + index as i32 * 18, text.width, 18);
@@ -64,7 +64,8 @@ impl<'a> DialogHeading<'a> {
     }
 }
 
-/// Dialog footer with Cancel and a primary action.
+/// Dialog footer with Cancel and a primary action, sized by the shared Modal rule
+/// (Cancel at least 88 px, the primary at least 124 px, 8 px apart, trailing).
 /// ```
 /// # use stilra_ui::{Brush, Rect, widgets::DialogActions};
 /// # fn draw(brush: &mut Brush, row: Rect) {
@@ -112,8 +113,13 @@ impl<'a> DialogActions<'a> {
     }
 
     pub fn paint(&self, brush: &mut Brush, row: Rect) -> [Rect; 2] {
-        let mut width = |label| brush.text.measure(label, super::BUTTON) + 32;
-        let [cancel, submit] = trailing_actions(row, 8, [width("Cancel"), width(self.submit)]);
+        let mut width = |label, min| (brush.text.measure(label, super::BUTTON) + 32).max(min);
+        let [cancel_min, submit_min] = Modal::BUTTONS;
+        let [cancel, submit] = trailing_actions(
+            row,
+            Modal::BUTTON_GAP,
+            [width("Cancel", cancel_min), width(self.submit, submit_min)],
+        );
         Button::new(cancel, "Cancel")
             .radius(8)
             .focus_gap(0)

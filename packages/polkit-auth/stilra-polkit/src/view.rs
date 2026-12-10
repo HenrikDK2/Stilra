@@ -6,12 +6,15 @@ use stilra_ui::{
     text::Style,
     widgets::{
         DialogActions, DialogCard, DialogHeading, Disclosure, Dropdown, FormNotice, LabeledInput,
+        Modal,
     },
 };
 
-pub(super) const WIDTH: u32 = 384;
+/// The shared Modal width and inset, so every prompt matches the portal dialogs.
+pub(super) const WIDTH: u32 = Modal::WIDTH as u32;
 const UNIT: i32 = 4;
-const PAD: i32 = 5 * UNIT;
+const PAD: i32 = Modal::INSET;
+const ACTIONS: i32 = Modal::ACTIONS;
 const GAP: i32 = 2 * UNIT;
 const CONTROL_HEIGHT: i32 = 9 * UNIT;
 const CAPTION_HEIGHT: i32 = 6 * UNIT;
@@ -54,7 +57,7 @@ impl Rows {
     }
 
     fn height(&self) -> i32 {
-        self.actions + CONTROL_HEIGHT + PAD
+        self.actions + ACTIONS + PAD
     }
 }
 
@@ -171,7 +174,7 @@ pub fn paint(
         actions = actions.busy("Authenticating…");
     }
 
-    let [cancel, submit] = actions.paint(brush, row(rows.actions, CONTROL_HEIGHT));
+    let [cancel, submit] = actions.paint(brush, row(rows.actions, ACTIONS));
 
     if let Some(selected) = dialog.picker {
         picker.paint_options(brush, selected, |index| &challenge.users[index].display);

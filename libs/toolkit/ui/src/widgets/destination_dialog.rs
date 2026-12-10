@@ -1,26 +1,35 @@
-use crate::{Brush, Rect, interact::State, text::Style};
+use crate::{Brush, Rect, interact::State};
 
-use super::{Button, TextField};
+use super::{Button, Kind, Modal, TextField};
 
-/// Compact destination dialog with a parent path, folder name and three actions.
+/// Path line, a gap and the folder name field.
+const PATH: i32 = 18;
+const GAP: i32 = 8;
+const FIELD: i32 = 32;
+
+/// Destination modal: parent path, folder name and actions on the shared
+/// [`Modal`]; the last label is the trailing primary.
 ///
 /// ```ignore
-/// DestinationDialog::new(view).paint(
-///     brush, "Extract to folder", "/home/user", "Archive", ["Cancel", "Browse", "Extract"],
+/// DestinationDialog::new(view, labels).paint(
+///     brush, "Extract to folder", "/home/user", "Archive",
 /// );
 /// ```
-pub struct DestinationDialog {
-    area: Rect,
+pub struct DestinationDialog<'a> {
+    modal: Modal,
+    labels: [&'a str; 3],
     tint: [f32; 3],
     rings: [f32; 3],
     name_focus: bool,
 }
 
-impl DestinationDialog {
-    pub fn new(view: Rect) -> Self {
-        let width = (view.width - 16).clamp(1, 396);
+impl<'a> DestinationDialog<'a> {
+    pub fn new(view: Rect, labels: [&'a str; 3]) -> Self {
+        let width = Modal::width_for(&labels);
+
         Self {
-            area: Rect::new(view.x + (view.width - width) / 2, view.y + 28, width, 144),
+            modal: Modal::new(view, width, 1, PATH + GAP + FIELD),
+            labels,
             tint: [0.0; 3],
             rings: [0.0; 3],
             name_focus: true,
@@ -44,41 +53,41 @@ impl DestinationDialog {
         self
     }
 
-    pub fn actions(&self) -> [Rect; 3] {
-        let area = self.area;
-        let width = (area.width - 32).max(0) / 3;
-
-        std::array::from_fn(|index| {
-            Rect::new(
-                area.x + 8 + index as i32 * (width + 8),
-                area.y + 103,
-                width,
-                32,
-            )
-        })
+    pub fn bounds(&self) -> Rect {
+        self.modal.bounds()
     }
 
-    pub fn paint(
-        &self,
-        brush: &mut Brush,
-        title: &str,
-        path: &str,
-        folder_name: &str,
-        action_labels: [&str; 3],
-    ) {
-        let area = self.area;
-        brush.painter.fill(area, 12, brush.theme.popover);
-        let line = |y| Rect::new(area.x + 14, area.y + y, area.width - 28, 28);
-        brush.label_left(title, Style::new(16, 650), line(8), brush.theme.text1);
-        brush.label_left(path, Style::new(12, 450), line(36), brush.theme.text2);
-        TextField::new(line(66))
-            .rounded(6, 4)
+    /// Action rectangles in label order.
+    pub fn actions(&self) -> [Rect; 3] {
+        let row = self.modal.action_row(&self.labels);
+
+        std::array::from_fn(|index| row[index])
+    }
+
+    pub fn paint(&self, brush: &mut Brush, title: &str, path: &str, folder_name: &str) {
+        self.modal.paint(brush, title);
+        let content = self.modal.content();
+        let line = |y, height| Rect::new(content.x, content.y + y, content.width, height);
+        brush.label_left(path, Modal::DETAIL, line(0, PATH), brush.theme.text2);
+        TextField::new(line(PATH + GAP, FIELD))
+            .rounded(8, 4)
             .paint_value(brush, folder_name, self.name_focus);
 
-        let actions = self.actions().into_iter().zip(action_labels);
+        let actions = self.actions().into_iter().zip(self.labels);
 
-        for (((area, label), tint), ring) in actions.zip(self.tint).zip(self.rings) {
+        for (index, (((area, label), tint), ring)) in
+            actions.zip(self.tint).zip(self.rings).enumerate()
+        {
+            let kind = if index == 2 {
+                Kind::Primary
+            } else {
+                Kind::Secondary
+            };
+
             Button::new(area, label)
+                .kind(kind)
+                .radius(8)
+                .focus_gap(0)
                 .focus_amount(ring)
                 .pointer_tint(tint)
                 .paint(brush, State::default());

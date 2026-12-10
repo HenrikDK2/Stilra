@@ -3,7 +3,7 @@ use stilra_app::ui::{
     widgets::{Decision, DialogCard},
 };
 
-use super::{Answer, Dialog, Layout, Operations, actions, checkbox, sheet};
+use super::{Answer, Dialog, Layout, Operations, checkbox, modal, sheet};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::app) enum Target {
@@ -82,10 +82,11 @@ impl Operations {
                 Some(Target::All)
             }
 
-            Some(dialog) => actions(card, dialog)
-                .hit(x, y)
+            Some(dialog) => modal::answers(card, dialog)
+                .iter()
+                .position(|rect| rect.contains(x, y))
                 .map(|index| Target::Answer(dialog.choices()[index].0)),
-            None => (self.active.is_some() && card.footer().contains(x, y))
+            None => (self.active.is_some() && modal::cancel_progress(card).contains(x, y))
                 .then_some(Target::CancelProgress),
         }
     }

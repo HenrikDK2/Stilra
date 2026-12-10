@@ -332,9 +332,9 @@ impl App {
             if let Some(index) = hit {
                 edit.pick_format(ArchiveFormat::ALL[index]);
             }
-        } else if geometry.actions.button(0).contains(x, y) {
+        } else if geometry.actions[0].contains(x, y) {
             self.ops.compress = None;
-        } else if geometry.actions.button(1).contains(x, y) {
+        } else if geometry.actions[1].contains(x, y) {
             self.create_archive();
         } else if geometry.suffix.contains(x, y) {
             edit.focus = Focus::Format;

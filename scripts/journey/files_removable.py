@@ -5,25 +5,26 @@ import subprocess
 import sys
 from pathlib import Path
 
-from files_fixture import DISABLED_RGB
-from files_feedback import check_disabled, discard_old_frames, hover_action, hover_and_cancel
+from captures import capture
 from files_drag_trash import click, open_path
 from files_drive_layout import assert_drive_alignment
+from files_feedback import check_disabled, discard_old_frames, hover_action, hover_and_cancel
+from files_fixture import DISABLED_RGB
 from files_sidebar import inspect_devices
 from files_subtype_default import verify_subtype_default
 from files_views import ACCENT, context_menu
 from shell_cases import changed
 from visuals import deadline
 
-
-FLASH_ACCEPT = (1336, 726)
+FLASH_ACCEPT = (1288, 714)
+FLASH_BACK = (1156, 714)
 
 
 def flash_accept_frame(desktop, fill, stage):
     x, y = FLASH_ACCEPT
 
-    # Sample inside the right button, clear of its label. The full-width Cancel
-    # button during eject has the card fill, distinct from either choice state.
+    # Sample inside the trailing button, clear of its label. The lone Cancel
+    # during eject sits there with the card fill, distinct from either choice state.
     with deadline(f"Flash {stage} button did not render"):
         return desktop.until_frame(lambda shot: shot.pixel(x + 30, y - 7) == fill)
 
@@ -32,13 +33,14 @@ def capture_flash_target(desktop, trace, peer, device):
     desktop.step("see Flash drive selection and cancel erase confirmation")
     away = (1110, 410)
     flash = FLASH_ACCEPT
-    back = (1200, 726)
-    area = (1280, 705, 105, 38)
-    drive = (1190, 520)
+    back = FLASH_BACK
+    area = (1225, 696, 125, 36)
+    drive = (1190, 542)
     hover_action(desktop, drive)
     x, y = drive
     desktop.pointer(f"move {x} {y}", "button left down", "button left up")
     enabled = flash_accept_frame(desktop, ACCENT, "drive selection")
+    capture(enabled, "dialog-flash-pick")
     hover_and_cancel(desktop, flash, away, idle=enabled, leave=True)
     desktop.pointer(
         f"move {flash[0]} {flash[1]}",
@@ -48,6 +50,7 @@ def capture_flash_target(desktop, trace, peer, device):
     )
     trace(b"files-flash-confirm")
     confirmation = desktop.until_frame(lambda shot: bytes((255, 140, 144)) in shot.crop(*area).data)
+    capture(confirmation, "dialog-flash-confirm")
 
     hover_and_cancel(desktop, back, away, idle=confirmation, leave=True)
     hover_and_cancel(desktop, flash, away, leave=True)
@@ -64,9 +67,9 @@ def capture_flash_target(desktop, trace, peer, device):
         assert peer.stdout.readline() == b"opened\n"
 
     with deadline("Flash progress dialog did not render"):
-        active = desktop.until_frame(lambda shot: shot.pixel(1262, 720) == (49, 86, 119))
+        active = desktop.until_frame(lambda shot: shot.pixel(1270, 706) == (49, 86, 119))
 
-    hover_and_cancel(desktop, (1268, 726), away, idle=active, leave=True)
+    hover_and_cancel(desktop, (1308, 714), away, idle=active, leave=True)
     peer.stdin.write(b"go\n")
     peer.stdin.flush()
     trace(b"files-flash-result Done")
@@ -160,8 +163,8 @@ def capture_removable(desktop, row, images, listed, trace):
             open_flash()
             disabled = flash_accept_frame(desktop, DISABLED_RGB, "initial")
             check_disabled(desktop, FLASH_ACCEPT, idle=disabled)
-            hover_and_cancel(desktop, (1200, 726), (1110, 410))
-            click(desktop, 1200, 726)
+            hover_and_cancel(desktop, FLASH_BACK, (1110, 410))
+            click(desktop, *FLASH_BACK)
             flash_accept_frame(desktop, content_fill, "dismissed")
             open_flash()
             capture_flash_target(desktop, trace, peer, device)

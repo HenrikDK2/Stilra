@@ -65,6 +65,20 @@ impl Frost {
         }
     }
 
+    /// Wrap a manager a client bound from its own registry, with `supported`
+    /// as the proxy's user data.
+    pub fn from_manager(
+        manager: Option<ExtBackgroundEffectManagerV1>,
+        supported: Arc<AtomicBool>,
+        compositor: &WlCompositor,
+    ) -> Self {
+        Self {
+            manager,
+            compositor: compositor.clone(),
+            supported,
+        }
+    }
+
     pub(crate) fn supported(&self) -> bool {
         self.supported.load(Ordering::Relaxed)
     }

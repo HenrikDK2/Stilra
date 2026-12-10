@@ -102,14 +102,13 @@ impl Layout {
         };
 
         let primary = match control {
-            Control::Volume if detail == 0 => 56,
             Control::Brightness => 104,
             Control::Battery => 56,
             Control::Media => 60,
             _ => 0,
         };
 
-        let sound_details = control == Control::Volume && detail > 0;
+        let sound_details = control == Control::Volume;
 
         let inset = if sound_details {
             GAP.min(height / 2)
@@ -257,12 +256,11 @@ impl Layout {
 
     pub fn slider_track(&self, index: usize) -> Rect {
         let area = self.controls[index];
-        let expander = has_chevron(CONTROLS[index]);
 
         if self.standalone {
-            section_level_track(area, expander)
+            section_level_track(area)
         } else {
-            Slider::control_track(area, expander)
+            Slider::control_track(area, has_chevron(CONTROLS[index]))
         }
     }
 
@@ -343,14 +341,7 @@ impl Layout {
     }
 }
 
-pub fn section_level_track(area: Rect, expander: bool) -> Rect {
-    if !expander {
-        return Rect::new(area.x + 10, area.center().1 - 3, area.width - 66, 5);
-    }
-
-    let mut track = Slider::control_track(area, expander);
-    track.x += 2;
-    track.width -= 49;
-
-    track
+/// Level track of a section's own slider row (Brightness; Sound opens its full card).
+pub fn section_level_track(area: Rect) -> Rect {
+    Rect::new(area.x + 10, area.center().1 - 3, area.width - 66, 5)
 }

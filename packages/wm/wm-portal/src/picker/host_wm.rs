@@ -143,6 +143,7 @@ impl Host {
             motion: stilra_app::pointer::Motion::new(),
             object: request.object,
             surface,
+            frost: stilra_app::FrostRegion::default(),
         });
         self.arm_at =
             Some(Instant::now() + Duration::from_millis(super::consent::ARM_MS) / time_scale());

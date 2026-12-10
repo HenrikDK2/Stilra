@@ -4,9 +4,11 @@ import os
 import subprocess
 from contextlib import contextmanager
 
+from captures import capture
 from files_drag_trash import click
 from files_feedback import assert_cursor, cursor_capture, hover_and_cancel
 from files_fixture import fixture_png
+from files_modal import above, buttons, centre_fill, modal_card
 from shell_cases import changed
 from visuals import deadline
 
@@ -202,9 +204,12 @@ def files_picker(desktop):
                 )
 
         confirm = confirm_replace()
-        accept = (frame.width // 2 + 204, frame.height // 2 + 38)
-        cancel = (accept[0] - 95, accept[1])
-        away = (frame.width // 2, frame.height // 2 - 30)
+        capture(confirm, "dialog-picker-replace")
+        # No glass layer here: the card paints opaque, so match its own fill.
+        card = modal_card(confirm, centre_fill(confirm))
+        assert card, "the replace confirmation is the shared frosted modal"
+        cancel, accept = buttons(card, ["Cancel", "Replace"])
+        away = above(card)
         hover_and_cancel(desktop, cancel, away, idle=confirm)
         click(desktop, *cancel)
         assert first.read_bytes() == fixture_png()

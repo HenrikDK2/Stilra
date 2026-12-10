@@ -203,7 +203,6 @@ impl crate::Screen {
                 self.audio_tab(applications);
                 self.damage_detail();
             }
-            CardHit::CloseAudio => self.drawer_detail(super::slot_of(control).unwrap()),
             CardHit::PasswordAnswer(submit) => self.answer_reply(submit),
             CardHit::Switch => {
                 let target = match control {
@@ -264,7 +263,6 @@ impl crate::Screen {
         self.set_drawer(view);
 
         if has_chevron(control)
-            && control != Control::Volume
             && let Some(slot) = slot_of(control)
         {
             self.drawer_detail(slot);

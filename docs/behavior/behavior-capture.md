@@ -15,7 +15,7 @@
 # Screen sharing
 - ScreenCast portal requests open a picker identifying the requesting app and allowed source types. Show aspect-fit window/display previews; support search, keyboard navigation, cancellation and source options. Preserve permission boundaries.
 - Direct capture consent identifies requesting process; Deny starts focused. Allow request/session/persistent grants; provide revocation and individual/all-session Stop in Sharing. Region requires 64×64 logical pixels; support window-pinned crop, cursor options and color loupe.
-- GlobalShortcuts portal: the first-approval dialog records a key or a mouse button (not bare left/right) per shortcut. A bound button is consumed like a key bind: the client under the pointer receives no press or release. `stilra shortcuts` lists apps' shortcuts with triggers; `stilra shortcuts manage [APP]` (the only app, else a list) opens the same editor to re-record or Remove, for apps whose own UI records keys only.
+- GlobalShortcuts portal: the first-approval dialog records a key or a mouse button (not bare left/right) per shortcut; search appears past six shortcuts or on Ctrl+F. A bound button is consumed like a key bind: the client under the pointer receives no press or release. `stilra shortcuts` lists apps' shortcuts with triggers; `stilra shortcuts manage [APP]` (the only app, else a list) opens the same editor to re-record or Remove, for apps whose own UI records keys only.
 - Indicate ongoing shares with LIVE and an inset capture ring on visible sources; one-shot screenshots do not count. Ring is excluded from capture and hidden when paused/private/closed/stopped/locked. Placeholder precedence: private, closed source, pause. Apply exclusions to streams, thumbnails and screenshots.
 
 # Configuration
