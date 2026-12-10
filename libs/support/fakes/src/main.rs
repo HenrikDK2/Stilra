@@ -84,17 +84,29 @@ fn x11(client: &str, arguments: &[String]) -> std::io::Result<()> {
     }
 }
 
+/// `wl-window APP_ID [--title T] [--size WxH] [--color RRGGBB]`: prints `mapped` once drawn.
+fn wl_window(arguments: &[String]) -> std::io::Result<()> {
+    let options = stilra_fakes::wl_window::Options::parse(arguments)?;
+
+    stilra_fakes::wl_window::run(&options, || {
+        println!("mapped");
+        let _ = std::io::stdout().flush();
+    })
+}
+
 fn main() {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
 
     let result = match arguments.first().map(String::as_str) {
         Some("udisks") => udisks(&arguments[1..]),
         Some("pulse") => pulse(&arguments[1..]),
+        Some("wl-window") => wl_window(&arguments[1..]),
         Some(client @ ("x11-activate" | "x11-buttons" | "x11-cursor" | "x11-dri3")) => {
             x11(client, &arguments[1..])
         }
         _ => Err(std::io::Error::other(
-            "usage: stilra-fakes udisks|pulse|x11-activate|x11-buttons|x11-cursor|x11-dri3 ...",
+            "usage: stilra-fakes udisks|pulse|wl-window|x11-activate|x11-buttons|\
+             x11-cursor|x11-dri3 ...",
         )),
     };
 

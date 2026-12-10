@@ -26,7 +26,7 @@ EXCEPTIONS = {
     # Test fake only, never in product: the sx-aes-1 caller half of the keyring-prompt journey.
     "stilra-fakes": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2"},
 }
-# Crates that tests use and no product may link: a normal (non-dev) dependency on one is a violation.
+# Crates only tests may link: a normal (non-dev) dependency on one is a violation.
 TEST_ONLY = {"stilra-fakes"}
 
 

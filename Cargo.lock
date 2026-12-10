@@ -575,6 +575,9 @@ dependencies = [
  "stilra-dbus",
  "stilra-sys",
  "stilra-test",
+ "stilra-wlclient",
+ "wayland-protocols",
+ "wayland-server",
 ]
 
 [[package]]

@@ -3,8 +3,18 @@
 
 use stilra_fakes::exchange::{Exchange, decode, encode};
 
-const MY_PUBLIC: &str = "wgz6t6ws3JA8eN04YNTVm+sDrz2BMDRJghD52QKQ4BA1MvcSw1ndoTgaNKwsf7Ri3SyVpFwaZ2a/aM7iIbtqRyZle7IU6XqCsws94K0ry7mT5xFPsrfZH0rKGovab0y2uJ05fRffuC/KrbagtaxNdO+L5UzU2AdxmADEFiPK13KrkGvUdbPT/4jPNnBVCoLobVWUjqp7hau6++6WZk1N85shzZcwu2HiX3+UIvwQUKvrJHg4SG6OJaD+jSxO9Dd8";
-const PEER_PUBLIC: &str = "fPBQ2O/HDmKjoZ66S/CDQUgZ8dKO7fT7UuCM44f0bjWb/A9Bmyk8AGUlpensB7Zrq0AmUgGKXMYem9LWVb7nKzVpxm+lNIW5IzNjbc6qa+0ilAff6Qi6+1BG06NhcgvgKrYqn/TVEjlvRUVnB0Yt10jH1M8TfOg7LK146twN2o7GGFBEgh7sbWKKch7B8qiRc17sP4YSXsvlD4Co0XzhSmypHdd5Kq1czCNJFRkNe8UkfRh5Kp9rBkpUWmjYk0dz";
+const MY_PUBLIC: &str = concat!(
+    "wgz6t6ws3JA8eN04YNTVm+sDrz2BMDRJghD52QKQ4BA1MvcSw1ndoTgaNKwsf7Ri",
+    "3SyVpFwaZ2a/aM7iIbtqRyZle7IU6XqCsws94K0ry7mT5xFPsrfZH0rKGovab0y2",
+    "uJ05fRffuC/KrbagtaxNdO+L5UzU2AdxmADEFiPK13KrkGvUdbPT/4jPNnBVCoLo",
+    "bVWUjqp7hau6++6WZk1N85shzZcwu2HiX3+UIvwQUKvrJHg4SG6OJaD+jSxO9Dd8",
+);
+const PEER_PUBLIC: &str = concat!(
+    "fPBQ2O/HDmKjoZ66S/CDQUgZ8dKO7fT7UuCM44f0bjWb/A9Bmyk8AGUlpensB7Zr",
+    "q0AmUgGKXMYem9LWVb7nKzVpxm+lNIW5IzNjbc6qa+0ilAff6Qi6+1BG06Nhcgvg",
+    "KrYqn/TVEjlvRUVnB0Yt10jH1M8TfOg7LK146twN2o7GGFBEgh7sbWKKch7B8qiR",
+    "c17sP4YSXsvlD4Co0XzhSmypHdd5Kq1czCNJFRkNe8UkfRh5Kp9rBkpUWmjYk0dz",
+);
 const IV: &str = "AAECAwQFBgcICQoLDA0ODw==";
 const SECRET: &str = "qBBRtoW8IzadXUfQ1ME2uQ==";
 
@@ -39,7 +49,9 @@ fn first_message_without_a_secret_only_fixes_the_key() {
     let mut exchange = mine();
 
     assert_eq!(
-        exchange.receive(&format!("[sx-aes-1]\npublic={PEER_PUBLIC}\n")).expect("receive"),
+        exchange
+            .receive(&format!("[sx-aes-1]\npublic={PEER_PUBLIC}\n"))
+            .expect("receive"),
         None
     );
 }
@@ -47,18 +59,28 @@ fn first_message_without_a_secret_only_fixes_the_key() {
 #[test]
 fn two_fresh_sides_agree() {
     let (mut caller, mut prompter) = (Exchange::new().expect("a"), Exchange::new().expect("b"));
-    prompter.receive(&caller.public()).expect("prompter learns the caller");
-    caller.receive(&prompter.public()).expect("caller learns the prompter");
+    prompter
+        .receive(&caller.public())
+        .expect("prompter learns the caller");
+    caller
+        .receive(&prompter.public())
+        .expect("caller learns the prompter");
     let sealed = prompter.seal(b"correct horse", [7; 16]).expect("seal");
 
-    assert_eq!(caller.receive(&sealed).expect("open").as_deref(), Some(&b"correct horse"[..]));
+    assert_eq!(
+        caller.receive(&sealed).expect("open").as_deref(),
+        Some(&b"correct horse"[..])
+    );
 }
 
 #[test]
 fn rejects_other_sections_and_corrupt_secrets() {
     let mut exchange = mine();
     assert!(exchange.receive("[other]\npublic=AA==\n").is_err());
-    let corrupt = format!("[sx-aes-1]\npublic={PEER_PUBLIC}\nsecret={}\niv={IV}\n", encode(&[1; 16]));
+    let corrupt = format!(
+        "[sx-aes-1]\npublic={PEER_PUBLIC}\nsecret={}\niv={IV}\n",
+        encode(&[1; 16])
+    );
     assert!(exchange.receive(&corrupt).is_err(), "bad padding");
 }
 

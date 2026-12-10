@@ -61,6 +61,7 @@ pub fn cookie(data: &[u8], number: u32) -> Auth {
             let Some(value) = field(&mut at) else {
                 return Auth::default();
             };
+
             fields.push(value);
         }
 
@@ -136,6 +137,7 @@ impl X {
         let mut packet = vec![opcode, data];
         packet.extend((1 + body.len() as u16 / 4).to_le_bytes());
         packet.extend(body);
+
         self.stream.write_all(&packet)
     }
 
@@ -169,6 +171,7 @@ impl X {
         let mut body = (name.len() as u16).to_le_bytes().to_vec();
         body.extend([0, 0]);
         body.extend(name.as_bytes());
+
         body
     }
 

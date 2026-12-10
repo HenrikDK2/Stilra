@@ -5,6 +5,7 @@
 use crate::x11::{
     ATOM_CARDINAL, OP_CHANGE_ATTRIBUTES, OP_CREATE_GLYPH_CURSOR, OP_OPEN_FONT, OP_SEND_EVENT, X,
 };
+
 use std::io::{self, Read, Write};
 use std::path::Path;
 
@@ -49,6 +50,7 @@ pub fn activate(mut x: X, label: &str, fifo: &Path) -> io::Result<()> {
     wait_byte(fifo)?;
     x.request(OP_SEND_EVENT, 0, &activation_message(x.root, id, active))?;
     x.sync()?;
+
     wait_byte(fifo)
 }
 
@@ -88,7 +90,10 @@ pub fn buttons(mut x: X, label: &str, log: &Path, bare: bool) -> io::Result<()> 
     }
 
     x.sync()?;
-    let mut out = std::fs::OpenOptions::new().create(true).append(true).open(log)?;
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)?;
     out.write_all(b"ready\n")?;
 
     while let Some(line) = next_line(&mut x)? {
@@ -147,7 +152,6 @@ pub fn describe(event: &[u8; 32]) -> Option<String> {
 /// With `bare` a green window that never sets a cursor. Otherwise a white window showing the
 /// arrow with a red 150x200 child carrying the `hand2` glyph cursor. Ends on a FIFO byte.
 pub fn cursor(mut x: X, label: &str, fifo: &Path, bare: bool) -> io::Result<()> {
-
     if bare {
         let id = window(&mut x, label, GREEN)?;
         x.map(id)?;
@@ -173,7 +177,13 @@ pub fn cursor(mut x: X, label: &str, fifo: &Path, bare: bool) -> io::Result<()> 
     set.extend(CW_CURSOR.to_le_bytes());
     set.extend(arrow.to_le_bytes());
     x.request(OP_CHANGE_ATTRIBUTES, 0, &set)?;
-    x.create_window(child, parent, (150, 200), CW_BACK_PIXEL | CW_CURSOR, &[RED, hand])?;
+    x.create_window(
+        child,
+        parent,
+        (150, 200),
+        CW_BACK_PIXEL | CW_CURSOR,
+        &[RED, hand],
+    )?;
     x.map(parent)?;
     x.map(child)?;
     x.sync()?;

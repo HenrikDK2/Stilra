@@ -10,6 +10,7 @@ use crypto_bigint::{
     BoxedUint, Odd,
     modular::{BoxedMontyForm, BoxedMontyParams},
 };
+
 use hkdf::Hkdf;
 use sha2::Sha256;
 use std::io::{self, Read};
@@ -35,7 +36,8 @@ pub fn encode(bytes: &[u8]) -> String {
     let mut out = String::new();
 
     for chunk in bytes.chunks(3) {
-        let value = chunk.iter().fold(0u32, |all, byte| all << 8 | *byte as u32) << (8 * (3 - chunk.len()));
+        let value =
+            chunk.iter().fold(0u32, |all, byte| all << 8 | *byte as u32) << (8 * (3 - chunk.len()));
 
         for position in 0..4 {
             if position <= chunk.len() {
@@ -70,7 +72,10 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
 }
 
 fn trim(bytes: &[u8]) -> &[u8] {
-    let start = bytes.iter().position(|byte| *byte != 0).unwrap_or(bytes.len());
+    let start = bytes
+        .iter()
+        .position(|byte| *byte != 0)
+        .unwrap_or(bytes.len());
 
     &bytes[start..]
 }
@@ -161,6 +166,7 @@ impl Exchange {
         let Some(secret) = field("secret") else {
             return Ok(None);
         };
+
         let key = self.key.ok_or_else(|| invalid("no key"))?;
         let iv: [u8; 16] = decode(field("iv").ok_or_else(|| invalid("no iv"))?)
             .and_then(|iv| iv.try_into().ok())
