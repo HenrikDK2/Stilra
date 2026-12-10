@@ -328,11 +328,11 @@ impl State {
             let old = s.rect.unwrap();
             let rect = new.unwrap();
 
-            self.dirty.moved(s, old, rect, self.effects_enabled);
+            self.dirty.moved(s, old, rect, self.render.effects_enabled);
 
             s.rect = new;
 
-            if d.resize && !self.effects_enabled && old_buffer == s.buffer_rect() {
+            if d.resize && !self.render.effects_enabled && old_buffer == s.buffer_rect() {
                 // Buffer and backdrop stay fixed in the shared content area.
                 self.dirty.outside(rect, old_content.clip(s.content()));
             } else {

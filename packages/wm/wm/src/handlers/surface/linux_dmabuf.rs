@@ -112,7 +112,11 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
         data: &Shared,
         init: &mut DataInit<'_, Self>,
     ) {
-        state.copier.linear.get_or_insert_with(|| data.clone());
+        state
+            .render
+            .copier
+            .linear
+            .get_or_insert_with(|| data.clone());
         let mut accounts = data.accounts.lock().unwrap();
         accounts.retain(|_, a| a.strong_count() > 0);
         let entry = accounts.entry(client.id()).or_default();
@@ -137,19 +141,20 @@ requests!(
     |s, _obj, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
-                s.copier.prepare(s.gpu.as_ref());
+                s.render.copier.prepare(s.render.gpu.as_ref());
                 init.init(params_id, parameters::Planes::new(data.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id }
             | manager::Request::GetSurfaceFeedback { id, .. } => {
                 let obj = init.init(id, ());
                 // Mesa allocates its EGL swapchain from the initial feedback.
-                s.copier.prepare(s.gpu.as_ref());
-                s.copier
+                s.render.copier.prepare(s.render.gpu.as_ref());
+                s.render
+                    .copier
                     .available_feedback()
                     .unwrap_or(&data.0)
                     .send(obj.clone());
-                s.copier.listeners.push(obj);
+                s.render.copier.listeners.push(obj);
             }
             _ => {}
         }
@@ -173,7 +178,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
         obj: &feedback::ZwpLinuxDmabufFeedbackV1,
         _: &(),
     ) {
-        state.copier.listeners.retain(|item| item != obj);
+        state.render.copier.listeners.retain(|item| item != obj);
     }
 }
 

@@ -16,7 +16,7 @@ fn earliest(next: &mut Option<u64>, due: u64) {
 impl State {
     /// Registers the timers that wake the main loop on their own.
     pub(crate) fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()> {
-        self.night.watch(poll)?;
+        self.render.night.watch(poll)?;
         self.idle.watch(poll)
     }
 

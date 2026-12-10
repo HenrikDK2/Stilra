@@ -245,7 +245,7 @@ pub(super) fn note_flip_event(event: &FlipEvent) {
 pub(super) fn submit(state: &mut State) {
     state.dma_release.submit();
     state.submit_feedback();
-    let overview = state.anim.overview.visible();
+    let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
 
     for surface in &mut state.surfaces {
@@ -268,7 +268,7 @@ pub(super) fn callbacks_only(state: &State) -> bool {
 }
 
 pub(super) fn submit_callback_vblank(state: &mut State) {
-    let overview = state.anim.overview.visible();
+    let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
 
     for surface in &mut state.surfaces {

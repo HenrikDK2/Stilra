@@ -139,7 +139,8 @@ impl State {
         self.refresh_indicator_colors();
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
-        self.anim
+        self.render
+            .anim
             .indicator
             .machine
             .configure(config.focus_indicator);

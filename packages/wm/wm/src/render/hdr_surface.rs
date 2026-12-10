@@ -99,7 +99,7 @@ pub(crate) fn visibility(s: &mut State) {
 pub(crate) fn import(s: &mut State, index: usize) {
     let w = &s.surfaces[index];
 
-    if crate::gpu::dmabuf::samples_current(&s.gpu, w) {
+    if crate::gpu::dmabuf::samples_current(&s.render.gpu, w) {
         return;
     }
 
@@ -241,12 +241,12 @@ pub(crate) fn plan(s: &mut State) {
                             }))
                 })
             });
-        let effects_below = s.effects_enabled
+        let effects_below = s.render.effects_enabled
             && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
                 w.rect.is_some_and(intersects) && (w.effects.blur > 0 || w.effects.frost > 0)
             });
-        let direct = s.output_color.is_some()
-            && !s.anim.overview.visible()
+        let direct = s.render.output_color.is_some()
+            && !s.render.anim.overview.visible()
             && (!s.mixed_hdr()
                 || s.outputs
                     .iter()
@@ -264,7 +264,8 @@ pub(crate) fn plan(s: &mut State) {
             && !over
             && surface.ten_bit
             && s.model.fullscreen(surface.id)
-            && s.output_color
+            && s.render
+                .output_color
                 .as_ref()
                 .is_some_and(|o| o.description == h.source);
         let path = if copy {

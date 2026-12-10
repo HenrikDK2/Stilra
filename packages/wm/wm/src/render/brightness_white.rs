@@ -36,12 +36,12 @@ pub(super) fn percent(settings: &Settings, white: u16) -> u8 {
 impl State {
     /// Panel request on an HDR output; `false` when the output is SDR.
     pub(super) fn hdr_brightness(&mut self, percent: u8) -> bool {
-        if self.output_color.is_none() {
+        if self.render.output_color.is_none() {
             return false;
         }
 
-        let running = self.color_control.white();
-        let Some(base) = self.color_control.base_mut() else {
+        let running = self.render.color_control.white();
+        let Some(base) = self.render.color_control.base_mut() else {
             return false;
         };
 
@@ -54,11 +54,11 @@ impl State {
         // The request is the monitor's state from now on: DDC no longer sets the first white.
         base.monitor.state.white = Some(to as u16);
         base.monitor.state.brightness = Some(percent);
-        self.color_control.eased.ease = Some(Ease {
+        self.render.color_control.eased.ease = Some(Ease {
             from,
             to,
             start_ns: stilra_sys::time::monotonic_ns(),
-            duration_ns: self.anim.speed_scaled_ns(EASE_NS),
+            duration_ns: self.render.anim.speed_scaled_ns(EASE_NS),
             shown: None,
             brightness: percent,
         });
@@ -68,9 +68,9 @@ impl State {
 
     /// The brightness ease ended at `white` nits: keep it, store it, signal MaxFALL once.
     pub(super) fn settle_brightness(&mut self, percent: u8, white: u16) {
-        self.color_control.white = Some(white);
+        self.render.color_control.white = Some(white);
         self.retune();
-        self.color_control.eased.signal = Some(white);
+        self.render.color_control.eased.signal = Some(white);
         self.trace
             .push(Event::Number("brightness-white", u64::from(white)));
         stilra_log::info!(
@@ -79,6 +79,7 @@ impl State {
         );
 
         let Some(id) = self
+            .render
             .color_control
             .base()
             .and_then(|base| base.monitor.id.clone())

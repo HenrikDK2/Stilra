@@ -254,9 +254,12 @@ impl State {
             .plane(Slot::Primary)
             .is_some_and(|plane| plane.fence)
         {
-            scanout
-                .gpu
-                .ensure(device, canvas, &mut self.trace, self.output_color.is_some());
+            scanout.gpu.ensure(
+                device,
+                canvas,
+                &mut self.trace,
+                self.render.output_color.is_some(),
+            );
         }
 
         if let Some(targets) = &mut scanout.gpu.targets

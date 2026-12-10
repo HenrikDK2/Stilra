@@ -141,8 +141,8 @@ impl State {
             (!covers.is_empty()).then_some((id, rect, covers))
         });
         let now = stilra_sys::time::monotonic_ns();
-        let clock = self.anim.clock(self.anim.settings.focus, now);
-        let peek = &mut self.anim.peek;
+        let clock = self.render.anim.clock(self.render.anim.settings.focus, now);
+        let peek = &mut self.render.anim.peek;
 
         for owner in &mut peek.owners {
             let goal = match &wanted {
@@ -185,8 +185,8 @@ impl State {
         }
 
         // The oldest fading owner makes room.
-        while self.anim.peek.owners.len() > usize::from(LIFT_MAX) {
-            self.anim.peek.owners.remove(0);
+        while self.render.anim.peek.owners.len() > usize::from(LIFT_MAX) {
+            self.render.anim.peek.owners.remove(0);
         }
 
         self.apply_peek();
@@ -194,12 +194,12 @@ impl State {
 
     /// Drops owners whose window can no longer peek (workspace switch, fullscreen, unmap).
     pub(crate) fn peek_validate(&mut self) {
-        if !self.anim.peek.shown() {
+        if !self.render.anim.peek.shown() {
             return;
         }
 
-        let owners = std::mem::take(&mut self.anim.peek.owners);
-        self.anim.peek.owners = owners
+        let owners = std::mem::take(&mut self.render.anim.peek.owners);
+        self.render.anim.peek.owners = owners
             .into_iter()
             .filter(|owner| self.peekable(owner.id).is_some())
             .collect();
@@ -207,7 +207,7 @@ impl State {
     }
 
     pub(super) fn advance_peek(&mut self, now: u64) {
-        for owner in &mut self.anim.peek.owners {
+        for owner in &mut self.render.anim.peek.owners {
             if let Some(clock) = owner.clock {
                 let (t, done) = clock.progress(now);
                 owner.level = owner.from + (owner.to - owner.from) * t;
@@ -226,7 +226,7 @@ impl State {
     fn apply_peek(&mut self) {
         let finished =
             |owner: &Owner| owner.level <= 0.0 && owner.to <= 0.0 && owner.clock.is_none();
-        let Animations { peek, tracks, .. } = &mut self.anim;
+        let Animations { peek, tracks, .. } = &mut self.render.anim;
 
         for owner in peek.owners.iter().filter(|owner| finished(owner)) {
             self.trace.push(Event::Animation("peek", owner.id, false));

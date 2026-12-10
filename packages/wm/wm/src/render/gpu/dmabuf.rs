@@ -249,6 +249,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
     let surface = &mut state.surfaces[index];
 
     let Some(gpu) = state
+        .render
         .gpu
         .as_mut()
         .filter(|_| !surface.scaling.resample && !surface.captured)
@@ -256,7 +257,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
         return false;
     };
 
-    let adjust = state.output_color.is_none();
+    let adjust = state.render.output_color.is_none();
     let Some(gain) = signal_gain(image, surface.current_color(), adjust) else {
         return false;
     };
@@ -395,7 +396,7 @@ pub(crate) fn capture_pixels(state: &mut State, index: usize) {
     state.materialize_pixels(index);
     let surface = &state.surfaces[index];
 
-    if samples_current(&state.gpu, surface)
+    if samples_current(&state.render.gpu, surface)
         && let Some(buffer) = surface.dma.current.clone()
     {
         state.import_lease(index, &buffer);

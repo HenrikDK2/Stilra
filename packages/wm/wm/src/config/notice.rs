@@ -56,7 +56,7 @@ impl State {
 
         match self
             .programs
-            .launch(terminal, self.anim.shell_motion_speed())
+            .launch(terminal, self.render.anim.shell_motion_speed())
         {
             Ok(app) => {
                 let token = if terminal { app.token.as_deref() } else { None };

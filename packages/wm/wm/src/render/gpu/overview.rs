@@ -23,11 +23,11 @@ pub(super) struct Chrome(u64);
 
 impl Chrome {
     pub fn upload(&mut self, state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
-        if !state.anim.overview.visible() || state.session_lock.locked() {
+        if !state.render.anim.overview.visible() || state.session_lock.locked() {
             return Ok(());
         }
 
-        if let Some((rect, pixels, generation)) = state.anim.overview.pixels() {
+        if let Some((rect, pixels, generation)) = state.render.anim.overview.pixels() {
             let fresh = uploads.texture(CHROME_TEXTURE, rect.w as u32, rect.h as u32, true)?;
 
             if fresh || self.0 != generation {
@@ -57,7 +57,7 @@ pub(super) fn prepare(
     uploads: &mut Uploads<'_>,
     backdrops: &Backdrops,
 ) -> Result<Frame> {
-    let amount = state.anim.overview.amount();
+    let amount = state.render.anim.overview.amount();
     let desktop = Scene::from_state(state, effects::scene(state));
     let mut result = Frame {
         frost: None,
@@ -115,7 +115,7 @@ pub(super) fn prepare(
         result.frost = Some((bounds, frost));
     }
 
-    if let Some((rect, _, _)) = state.anim.overview.pixels() {
+    if let Some((rect, _, _)) = state.render.anim.overview.pixels() {
         let mut layer = uploads.layer(area(rect))?;
         layer.overwrite(area(rect), [0.0; 4])?;
         layer.blit(CHROME_TEXTURE, area(rect), area(rect), 1.0)?;

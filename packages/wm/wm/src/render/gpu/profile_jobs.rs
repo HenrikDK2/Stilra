@@ -23,9 +23,9 @@ impl Job {
         Self {
             id: NEXT_SUBMIT.fetch_add(1, Ordering::Relaxed),
             frame: state.seq.wrapping_add(1),
-            site: if state.sdr_output.is_some() {
+            site: if state.render.sdr_output.is_some() {
                 1
-            } else if state.output_color.is_some() {
+            } else if state.render.output_color.is_some() {
                 3
             } else {
                 2
@@ -184,7 +184,7 @@ impl Renderer {
 impl State {
     /// Composition submit ID for a successful GPU primary present.
     pub fn gpu_profile_submit_id(&self) -> Option<u64> {
-        let gpu = self.gpu.as_ref().filter(|gpu| !gpu.direct)?;
+        let gpu = self.render.gpu.as_ref().filter(|gpu| !gpu.direct)?;
 
         gpu.profile_job.map(|job| job.id)
     }

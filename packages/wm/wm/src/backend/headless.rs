@@ -61,7 +61,7 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 write_rgb(&mut out, &row, &mut rgb)?;
             }
         }
-    } else if s.output_color.is_some() {
+    } else if s.render.output_color.is_some() {
         write!(out, "P6\n{w} {h}\n1023\n")?;
         // The Vulkan renderer keeps its PQ frame on the GPU.
         let bytes = s.dump_gpu()?.ok_or_else(no_frame)?;

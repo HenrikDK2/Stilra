@@ -140,7 +140,7 @@ impl Clock {
             stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
 
             // The fake loop sees the render fence here, where a KMS loop sees `CAPTURE`.
-            if state.gpu.is_some() {
+            if state.render.gpu.is_some() {
                 let now = monotonic_ns();
                 stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
                 self.timing.gpu_done(now);
@@ -244,7 +244,7 @@ impl Clock {
             return Ok(());
         }
 
-        if full_frame && state.gpu.is_some() {
+        if full_frame && state.render.gpu.is_some() {
             // The renderer finished inside compose (lavapipe): the fence was already signalled
             // when first observed, which is now.
             let now = monotonic_ns();
@@ -257,7 +257,7 @@ impl Clock {
         // faking a second one here hung the vulkan fake clock.
         if let Some(latency) = self.gpu_latency
             && full_frame
-            && state.gpu.is_none()
+            && state.render.gpu.is_none()
         {
             // Like a real GPU frame: demand is recorded when the render fence signals.
             let now = monotonic_ns();

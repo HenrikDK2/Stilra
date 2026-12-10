@@ -12,6 +12,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
         init: &mut DataInit<'_, Self>,
     ) {
         let formats = state
+            .render
             .copier
             .feedback
             .as_ref()
@@ -88,7 +89,7 @@ impl Dispatch<ZwpLinuxBufferParamsV1, Planes> for State {
                 slots.planes.iter().flatten().count(),
             )
         });
-        let cpu_fallback = state.copier.unavailable();
+        let cpu_fallback = state.render.copier.unavailable();
         let result = slots.create((width, height), format, flags, cpu_fallback, formats);
 
         if let Some(layout) = log {

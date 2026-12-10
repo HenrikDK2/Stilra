@@ -124,7 +124,7 @@ impl State {
         if self.bell_flash_rect().is_some()
             || self.banner.is_some()
             || self.veil_active()
-            || self.anim.moving()
+            || self.render.anim.moving()
         {
             return None;
         }
@@ -154,14 +154,16 @@ impl State {
     }
 
     fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool {
-        self.sdr_output.is_none()
+        self.render.sdr_output.is_none()
             && self
+                .render
                 .output_color
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
-            && ten_bit == self.output_color.is_some()
+            && ten_bit == self.render.output_color.is_some()
             && *self.surface_color(surface)
                 == self
+                    .render
                     .output_color
                     .as_ref()
                     .map(|output| output.description)

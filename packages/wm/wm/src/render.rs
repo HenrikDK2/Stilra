@@ -12,7 +12,6 @@ mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
 mod entry;
-#[cfg(feature = "testing")]
 mod hdr_icc;
 mod hdr_white;
 pub(crate) mod night_light;

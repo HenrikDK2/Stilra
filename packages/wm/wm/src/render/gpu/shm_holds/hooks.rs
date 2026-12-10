@@ -89,7 +89,7 @@ impl Renderer {
 impl State {
     /// A shm `wl_buffer` was destroyed.
     pub(crate) fn forget_shm_import(&mut self, buffer: &ObjectId) {
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             gpu.shm_holds.forget_buffer(&mut gpu.canvas, buffer);
             gpu.shm_holds.sync_timer();
         }
@@ -106,7 +106,7 @@ impl State {
 
     /// The deadline timer fired: holds no frame copied go to the CPU copy.
     pub(crate) fn expire_shm_holds(&mut self) {
-        let Some(gpu) = &mut self.gpu else {
+        let Some(gpu) = &mut self.render.gpu else {
             return;
         };
 

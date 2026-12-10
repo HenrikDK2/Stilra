@@ -21,7 +21,7 @@ pub(super) fn signal_gain(image: &Image, color: &ColorDescription, adjust: bool)
 pub(crate) fn refresh_color(state: &mut State, index: usize) {
     let surface = &mut state.surfaces[index];
 
-    if !samples_current(&state.gpu, surface) {
+    if !samples_current(&state.render.gpu, surface) {
         return;
     }
 
@@ -34,10 +34,11 @@ pub(crate) fn refresh_color(state: &mut State, index: usize) {
         .damage
         .add(Rect::new(0, 0, surface.image_w, surface.image_h));
 
-    let adjust = !surface.captured && state.output_color.is_none();
+    let adjust = !surface.captured && state.render.output_color.is_none();
 
     if let Some(gain) = signal_gain(image, surface.current_color(), adjust) {
         state
+            .render
             .gpu
             .as_mut()
             .expect("sampled dma-buf renderer")

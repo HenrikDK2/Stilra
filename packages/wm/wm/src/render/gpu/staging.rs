@@ -104,9 +104,9 @@ impl StagingIdle {
 
 impl State {
     pub(super) fn gpu_staging_idle(&mut self, poll: &Poll) {
-        if let Some(gpu) = &mut self.gpu
+        if let Some(gpu) = &mut self.render.gpu
             && let Err(error) = gpu.staging.expire(&mut gpu.canvas)
-            && let Some(gpu) = self.gpu.take()
+            && let Some(gpu) = self.render.gpu.take()
         {
             self.gpu_lost(gpu, error, poll);
         }

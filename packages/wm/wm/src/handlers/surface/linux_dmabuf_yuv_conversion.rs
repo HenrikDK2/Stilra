@@ -157,7 +157,7 @@ impl State {
             self.dirty.add(rect);
         }
 
-        if crate::gpu::dmabuf::sampled(&mut self.gpu, surface, &buffer) {
+        if crate::gpu::dmabuf::sampled(&mut self.render.gpu, surface, &buffer) {
             return;
         }
 

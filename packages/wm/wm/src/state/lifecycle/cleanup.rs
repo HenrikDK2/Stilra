@@ -41,7 +41,7 @@ impl State {
             if s.gone() {
                 s.cancel_map_timeout(&mut self.mapping_log);
 
-                if let Some(gpu) = &mut self.gpu {
+                if let Some(gpu) = &mut self.render.gpu {
                     gpu.forget(s.id);
                 }
 

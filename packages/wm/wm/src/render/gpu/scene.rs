@@ -106,8 +106,13 @@ fn paint_rects(
         visibility.compute(state, &surfaces, damage);
 
         // Start at the highest surface that supplies every damaged pixel.
-        let first =
-            visibility::top_cover(state, scene.ordered(), damage, state.effects_enabled, false);
+        let first = visibility::top_cover(
+            state,
+            scene.ordered(),
+            damage,
+            state.render.effects_enabled,
+            false,
+        );
         let mut covered = first.is_some();
         let mut next = 0;
 
@@ -154,7 +159,7 @@ fn paint_rects(
 
             // Closing snapshots sit above the windows they leave behind.
             if layer == i8::from(split) && !covered {
-                for ghost in &state.anim.ghosts {
+                for ghost in &state.render.anim.ghosts {
                     ghost::draw_ghost(frame, ghost, damage)?;
                 }
             }
@@ -264,11 +269,11 @@ pub(super) fn draw(
 
     let content = place.content.clip(clip);
 
-    if state.effects_enabled && surface.force_opaque && visible(content) {
+    if state.render.effects_enabled && surface.force_opaque && visible(content) {
         frame.fill(area(content), [0.0, 0.0, 0.0, 1.0])?;
     }
 
-    if effects::filtered(state.effects_enabled, surface) {
+    if effects::filtered(state.render.effects_enabled, surface) {
         for rect in effects::pieces(surface, clip) {
             let blurred = backdrops
                 .get(&surface.id)
@@ -277,7 +282,7 @@ pub(super) fn draw(
         }
     }
 
-    let opacity = if state.effects_enabled {
+    let opacity = if state.render.effects_enabled {
         place.opacity * f32::from(surface.effects.opacity) / 100.0
             * (surface.alpha_modifier.current() as f32 / u32::MAX as f32)
     } else {
@@ -285,7 +290,7 @@ pub(super) fn draw(
     };
 
     if let Some(mut color) = surface.solid_pixel {
-        if state.effects_enabled && surface.force_opaque {
+        if state.render.effects_enabled && surface.force_opaque {
             color[3] = 255;
         }
 

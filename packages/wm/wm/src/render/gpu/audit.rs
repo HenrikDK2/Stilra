@@ -22,7 +22,7 @@ impl State {
     fn dump_image(&self, canvas: &mut Canvas, index: usize) -> Option<Vec<u32>> {
         canvas.select(index);
 
-        if self.output_color.is_some() {
+        if self.render.output_color.is_some() {
             let bytes = canvas.dump_chain_codes(index).ok().flatten();
 
             bytes.map(|bytes| words(bytes, 0x3fff_ffff))

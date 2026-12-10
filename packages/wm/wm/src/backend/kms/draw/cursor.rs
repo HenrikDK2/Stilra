@@ -43,7 +43,7 @@ impl Session<'_> {
             ),
             (state.capture.blocks_direct(), Refusal::Capture),
             (!ColorFacts::allowed(state), Refusal::OutputColor),
-            (state.sdr_output.is_some(), Refusal::SdrOutput),
+            (state.render.sdr_output.is_some(), Refusal::SdrOutput),
             (state.presented.is_some(), Refusal::Presented),
             (state.dma_release.pending(), Refusal::DmaRelease),
             (!state.gpu_images_clean(), Refusal::ImagesDirty),

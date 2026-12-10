@@ -18,7 +18,7 @@ impl Fixture {
     /// The renderer is the lavapipe fallback a device loss put in place; the retry
     /// returns to the GPU.
     pub fn gpu_fallback(&self) -> bool {
-        crate::gpu::lost::fallback(&self.state.gpu_recovery)
+        crate::gpu::lost::fallback(&self.state.render.gpu_recovery)
     }
 
     /// The armed loss has not struck yet.
@@ -28,7 +28,7 @@ impl Fixture {
 
     /// A renderer is attached (always, outside a device-loss handover).
     pub fn vulkan(&self) -> bool {
-        self.state.gpu.is_some()
+        self.state.render.gpu.is_some()
     }
 
     /// The latest frame was composed by Vulkan, not by the CPU path beside it.
@@ -47,6 +47,7 @@ impl Fixture {
     /// The renderer composes on lavapipe (Vulkan on the CPU), not a GPU.
     pub fn lavapipe(&self) -> bool {
         self.state
+            .render
             .gpu
             .as_ref()
             .is_some_and(crate::gpu::Renderer::lavapipe)

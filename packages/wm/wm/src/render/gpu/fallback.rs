@@ -28,10 +28,11 @@ impl State {
                     "Vulkan rebuilt on lavapipe until the GPU returns"
                 );
                 self.trace.push(Event::Number("gpu-fallback", self.seq));
-                self.gpu = Some(renderer);
-                self.copier.reset();
-                self.copier.prepare(self.gpu.as_ref());
-                self.gpu_recovery
+                self.render.gpu = Some(renderer);
+                self.render.copier.reset();
+                self.render.copier.prepare(self.render.gpu.as_ref());
+                self.render
+                    .gpu_recovery
                     .get_or_insert_with(Recovery::none)
                     .fallback = true;
 
@@ -50,7 +51,7 @@ impl State {
     /// Retires the healthy renderer (the lavapipe fallback) for `next`: surfaces take
     /// their pixels back from it first, so `next` uploads them and no client repaints.
     pub(super) fn gpu_replace(&mut self, next: Renderer, poll: &Poll) {
-        if let Some(mut old) = self.gpu.take() {
+        if let Some(mut old) = self.render.gpu.take() {
             let _ = old.canvas.completed();
 
             if let Some(fence) = old.pending.take() {
@@ -72,9 +73,9 @@ impl State {
             self.drop_gpu_targets();
         }
 
-        self.gpu = Some(next);
-        self.copier.reset();
-        self.copier.prepare(self.gpu.as_ref());
+        self.render.gpu = Some(next);
+        self.render.copier.reset();
+        self.render.copier.prepare(self.render.gpu.as_ref());
         self.dirty.add(self.bounds());
     }
 }

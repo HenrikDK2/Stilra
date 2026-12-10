@@ -35,7 +35,7 @@ pub(super) fn sample(state: &State) {
         size,
     );
 
-    if let Some(renderer) = &state.gpu {
+    if let Some(renderer) = &state.render.gpu {
         renderer.sample_memory(size);
     }
 
@@ -89,7 +89,12 @@ fn output_buffers(state: &State, size: (i32, i32)) {
     let painted = DUMB_PAINTED_BYTES.load(Relaxed);
     profile::memory("memory:KMS dumb buffers painted", painted, 0, size);
 
-    let hdr = match state.output_color.as_ref().map(|color| &color.pixels) {
+    let hdr = match state
+        .render
+        .output_color
+        .as_ref()
+        .map(|color| &color.pixels)
+    {
         Some(Pixels::Memory(words)) => words.len() * 4,
         _ => 0,
     };

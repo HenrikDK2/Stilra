@@ -44,7 +44,7 @@ impl Session<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
-        state.output_color.take();
+        state.render.output_color.take();
         stilra_log::warn!(
             "kms",
             "HDR {reason}; retrying SDR with {}",
@@ -220,7 +220,7 @@ impl Session<'_> {
         // any frame of the failed configuration is committed.
         if self.modeset
             && self.plan.color.hdr.is_some()
-            && s.output_color.is_some()
+            && s.render.output_color.is_some()
             && let Err(e) = req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
         {
             return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
@@ -288,7 +288,7 @@ impl Session<'_> {
                 return Err(e.into());
             }
 
-            if s.output_color.is_some() {
+            if s.render.output_color.is_some() {
                 return self.fall_back_to_sdr(s, &format!("modeset rejected ({e})"));
             }
 

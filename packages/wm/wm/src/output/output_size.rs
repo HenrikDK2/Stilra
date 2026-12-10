@@ -34,7 +34,7 @@ impl State {
         // Capture readback reallocates the frame at the new size on demand.
         self.frame = PixelStorage::default();
 
-        if let Some(output) = &mut self.output_color {
+        if let Some(output) = &mut self.render.output_color {
             output.resize_memory(w, h);
         }
 

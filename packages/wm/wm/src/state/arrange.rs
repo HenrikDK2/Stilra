@@ -65,6 +65,7 @@ impl State {
         // A layer overlay holding the keyboard leaves the current window activated.
         let activated = if locked { focus } else { current };
         let change = self
+            .render
             .anim
             .layout_change(self.model.active_workspace(), self.drag.is_some());
         let mut raised = None;
@@ -124,7 +125,8 @@ impl State {
 
             if !locked
                 && let Some(kind) =
-                    self.anim
+                    self.render
+                        .anim
                         .relayout(s, (rect, border), floating, &change, &mut self.dirty)
             {
                 self.trace.push(Event::Animation(kind, s.id, true));
@@ -132,7 +134,7 @@ impl State {
 
             (s.marked, s.handle_style) = marks;
 
-            if !locked && self.anim.focus(s, active, &change, &mut self.dirty) {
+            if !locked && self.render.anim.focus(s, active, &change, &mut self.dirty) {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
 
@@ -193,7 +195,7 @@ impl State {
     /// The generated xdg API consumes an owned state array. Serialize it once
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
-        let overview = self.anim.overview.visible();
+        let overview = self.render.anim.overview.visible();
 
         let watched: Vec<bool> = self
             .surfaces
@@ -208,7 +210,7 @@ impl State {
                 s.suspended = false;
             }
 
-            let suspended = s.should_suspend(overview) && !watched && !self.anim.shows(s.id);
+            let suspended = s.should_suspend(overview) && !watched && !self.render.anim.shows(s.id);
             let toggled = suspended != s.suspended || std::mem::take(&mut s.resend_configure);
 
             let Some(cfg) = s

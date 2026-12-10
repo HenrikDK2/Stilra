@@ -14,7 +14,7 @@ const PIXELS_PER_WRITE: usize = 256;
 
 impl State {
     pub(super) fn share_pq_pixels(&self) -> Option<&Arc<Vec<u32>>> {
-        let Pixels::Memory(words) = &self.output_color.as_ref()?.pixels else {
+        let Pixels::Memory(words) = &self.render.output_color.as_ref()?.pixels else {
             return None;
         };
 

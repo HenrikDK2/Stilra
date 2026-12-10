@@ -65,10 +65,10 @@ pub(super) fn focused(state: &State) -> Option<u32> {
 }
 
 pub(super) fn animation(state: &State) -> AnimationState {
-    let running = state.anim.active();
+    let running = state.render.anim.active();
 
     AnimationState {
-        tracks: state.anim.running_tracks().collect(),
+        tracks: state.render.anim.running_tracks().collect(),
         running,
         settled: !running && state.dirty.is_empty(),
     }

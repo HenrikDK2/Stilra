@@ -42,7 +42,7 @@ impl Propagation {
     /// above it as damage and stale cache cells, and their own changes to
     /// the surfaces above them.
     pub fn apply(&mut self, state: &mut State, caches: &mut BlurCaches) {
-        let enabled = state.effects_enabled;
+        let enabled = state.render.effects_enabled;
         let scene = Scene {
             surfaces: &state.surfaces,
             model: &state.model,

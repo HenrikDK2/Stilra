@@ -6,9 +6,9 @@ use crate::handlers::Buffer;
 impl State {
     /// Rebuilds `Surface::pixels` from the texture and the commits not yet uploaded.
     pub(crate) fn materialize_pixels(&mut self, index: usize) {
-        if let Some(mut gpu) = self.gpu.take() {
+        if let Some(mut gpu) = self.render.gpu.take() {
             self.materialize_from(index, &mut gpu);
-            self.gpu = Some(gpu);
+            self.render.gpu = Some(gpu);
         }
     }
 
@@ -67,7 +67,7 @@ impl State {
     pub(crate) fn drop_lazy(&mut self, index: usize) {
         let id = self.surfaces[index].id;
 
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             gpu.release_commits(id);
         }
 

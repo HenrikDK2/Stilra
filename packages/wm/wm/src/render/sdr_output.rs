@@ -123,7 +123,7 @@ fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option
 impl State {
     /// The frame backends present: the tuned copy while the SDR stage runs.
     pub fn shown_frame(&self) -> &[u8] {
-        match &self.sdr_output {
+        match &self.render.sdr_output {
             Some(output) if output.frame.len() == self.frame.len() => &output.frame,
             _ => &self.frame,
         }
@@ -132,8 +132,8 @@ impl State {
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.
 pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
-    if state.output_color.is_some() && !state.mixed_hdr() {
-        state.sdr_output = None;
+    if state.render.output_color.is_some() && !state.mixed_hdr() {
+        state.render.sdr_output = None;
 
         return;
     }
@@ -141,14 +141,14 @@ pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
     let profile = read_profile(tuning);
 
     if !needed(tuning, &profile) {
-        if state.sdr_output.take().is_some() {
+        if state.render.sdr_output.take().is_some() {
             state.dirty.add(state.bounds());
         }
 
         return;
     }
 
-    if let Some(output) = &state.sdr_output
+    if let Some(output) = &state.render.sdr_output
         && output.tuning == *tuning
         && output.profile == profile
     {
@@ -157,7 +157,7 @@ pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
 
     let temperature = state.night_temperature();
 
-    state.sdr_output = Some(Box::new(SdrOutput::new(
+    state.render.sdr_output = Some(Box::new(SdrOutput::new(
         tuning.clone(),
         temperature,
         profile,
@@ -167,7 +167,7 @@ pub(crate) fn configure(state: &mut State, tuning: &ColorTuning) {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
-    let Some(output) = &mut state.sdr_output else {
+    let Some(output) = &mut state.render.sdr_output else {
         return;
     };
 

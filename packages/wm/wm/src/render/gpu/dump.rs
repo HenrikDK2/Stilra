@@ -7,9 +7,9 @@ impl State {
     /// The GPU frame: BGRA8 bytes, or XRGB2101010 PQ words on an HDR output
     /// (with mixed outputs, SDR outputs widened to ten bits).
     pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
-        let hdr = self.output_color.is_some();
+        let hdr = self.render.output_color.is_some();
         let mixed = self.mixed_hdr();
-        let Some(gpu) = self.gpu.as_mut().filter(|gpu| !gpu.direct) else {
+        let Some(gpu) = self.render.gpu.as_mut().filter(|gpu| !gpu.direct) else {
             return Ok(None);
         };
 

@@ -24,7 +24,7 @@ impl State {
         cursor: Option<CursorImage>,
         software_cursor: bool,
     ) -> (bool, bool) {
-        let Some(mut gpu) = self.gpu.take() else {
+        let Some(mut gpu) = self.render.gpu.take() else {
             return (self.scan_out(device, cursor).is_some(), false);
         };
 
@@ -32,7 +32,8 @@ impl State {
         // Without a plane an HDR output draws the pointer in the GPU light pass (the
         // plane's raw ARGB sprite would bypass the SDR to PQ transform); an SDR output
         // blits the oversized sprite in its display pass.
-        let in_pass = software_cursor && (self.output_color.is_none() || self.sdr_output.is_none());
+        let in_pass = software_cursor
+            && (self.render.output_color.is_none() || self.render.sdr_output.is_none());
         let eligible =
             (!software_cursor || in_pass) && self.presented.is_none() && !gpu.imports.lost;
         let client = if eligible {
@@ -64,10 +65,10 @@ impl State {
 
                         gpu.direct = false;
                         self.dirty.clear();
-                        self.gpu = Some(gpu);
+                        self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);
 
-                        if let Some(gpu) = &mut self.gpu {
+                        if let Some(gpu) = &mut self.render.gpu {
                             gpu.profile_fence = stilra_trace::profile::span!(
                                 "fence",
                                 [gpu.profile_frame.unwrap_or(0), submit_id, 0, 0]
@@ -92,7 +93,7 @@ impl State {
         let dumb = !client && self.presented.is_none();
 
         if dumb && !gpu.imports.lost {
-            self.gpu = Some(gpu);
+            self.render.gpu = Some(gpu);
             return (false, false);
         }
 
@@ -100,7 +101,7 @@ impl State {
             self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
         } else {
             self.enter_direct_frame(&mut gpu);
-            self.gpu = Some(gpu);
+            self.render.gpu = Some(gpu);
         }
 
         (client, false)

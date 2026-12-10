@@ -7,7 +7,7 @@ use std::io::Write;
 pub(super) fn dump(out: &mut impl Write, state: &mut State) -> io::Result<()> {
     let pixels = state.dump_gpu()?.ok_or_else(super::no_frame)?;
     // HDR: every output as ten-bit codes (`dump_gpu` widens mixed SDR outputs).
-    let pq = state.output_color.is_some();
+    let pq = state.render.output_color.is_some();
     let mut outputs: Vec<_> = state.outputs.iter().collect();
     outputs.sort_by_key(|output| output.canvas.x);
     let width: i32 = outputs.iter().map(|output| output.native_size().0).sum();

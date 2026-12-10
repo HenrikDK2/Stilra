@@ -96,25 +96,26 @@ impl Readback {
 
 impl State {
     pub(crate) fn gpu_capture_ready(&self) -> bool {
-        self.gpu
+        self.render
+            .gpu
             .as_ref()
             .is_none_or(|gpu| gpu.direct || gpu.capture.damage.is_none())
     }
 
     pub(crate) fn gpu_captured_hdr(&self) -> bool {
-        self.gpu_composed() && self.output_color.is_some()
+        self.gpu_composed() && self.render.output_color.is_some()
     }
 
     /// Vulkan composed the latest frame, not the CPU path beside it.
     pub(crate) fn gpu_composed(&self) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| !gpu.direct)
+        self.render.gpu.as_ref().is_some_and(|gpu| !gpu.direct)
     }
 
     /// When the render fence of the last KMS frame signalled, once; for pacing.
     /// Called when the flip lands: a fence nobody watches is read here.
     pub(crate) fn gpu_signalled(&mut self, poll: &Poll) -> Option<u64> {
         let sequence = self.seq;
-        let gpu = self.gpu.as_mut()?;
+        let gpu = self.render.gpu.as_mut()?;
         let capture = &mut gpu.capture;
 
         let action = match &capture.fence {
@@ -149,7 +150,7 @@ impl State {
     pub(crate) fn gpu_capture_wake(&mut self, poll: &Poll) {
         let sequence = self.seq;
 
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             let now = stilra_sys::time::monotonic_ns();
             gpu.capture.signalled_ns = Some(now);
             stilra_trace::profile::instant!("frame-fence-signalled", [sequence, now, 0, 0]);
@@ -164,18 +165,19 @@ impl State {
         }
 
         if self
+            .render
             .gpu
             .as_ref()
             .is_some_and(|gpu| gpu.capture.fence.is_some())
             && let Err(error) = self.finish_gpu_capture()
-            && let Some(gpu) = self.gpu.take()
+            && let Some(gpu) = self.render.gpu.take()
         {
             self.gpu_lost(gpu, error, poll);
         }
     }
 
     pub(super) fn finish_gpu_capture(&mut self) -> Result<()> {
-        let Some(gpu) = &mut self.gpu else {
+        let Some(gpu) = &mut self.render.gpu else {
             return Ok(());
         };
 
@@ -216,7 +218,7 @@ impl State {
         copy_plane(&mut self.capture.hdr_bytes, stride, area, codes);
 
         if self.capture.reads_pq_stream()
-            && let Some(output) = &mut self.output_color
+            && let Some(output) = &mut self.render.output_color
             && let Pixels::Memory(words) = &mut output.pixels
         {
             copy_stream_codes(Arc::make_mut(words).as_mut_slice(), stride, area, codes);

@@ -14,7 +14,7 @@ impl Live<'_, '_> {
         if let Some(session) = self.kms.as_ref().and_then(|parts| parts.session.as_ref()) {
             session.report_facts(&mut facts);
         } else {
-            facts.hdr = Some(self.state.output_color.is_some());
+            facts.hdr = Some(self.state.render.output_color.is_some());
             let path = std::env::var_os("XDG_CONFIG_HOME")
                 .map(|home| PathBuf::from(home).join("stilra/fixture.edid"));
             facts.edid = path.and_then(|path| std::fs::read(path).ok());

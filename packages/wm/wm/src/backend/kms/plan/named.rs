@@ -26,7 +26,7 @@ impl Options {
         state.per_output_hdr = Some(self.hdr);
         state.set_named_hdr(&self.named, self.hdr_global, &settings);
 
-        if state.output_color.is_none() {
+        if state.render.output_color.is_none() {
             output_color::start_sdr(state, settings);
         }
     }

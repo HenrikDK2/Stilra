@@ -72,6 +72,6 @@ impl State {
                         || surface.buffer_rect().clip(surface.content()) != surface.content());
         }
 
-        self.effects_enabled = enabled;
+        self.render.effects_enabled = enabled;
     }
 }

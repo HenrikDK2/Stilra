@@ -30,7 +30,10 @@ impl Frame {
 /// the CPU frame); panics on HDR or a
 /// rotated output, which no case reads yet.
 pub(super) fn read(state: &mut State) -> Frame {
-    assert!(state.output_color.is_none(), "HDR frames are not read yet");
+    assert!(
+        state.render.output_color.is_none(),
+        "HDR frames are not read yet"
+    );
     assert!(
         state
             .outputs

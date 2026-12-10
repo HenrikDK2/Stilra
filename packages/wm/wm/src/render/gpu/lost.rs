@@ -142,9 +142,9 @@ impl Selection {
         size: (i32, i32),
         scale: u32,
     ) -> Result<()> {
-        state.gpu = Some(self.open(backend, size)?);
+        state.render.gpu = Some(self.open(backend, size)?);
 
-        state.gpu_recovery = Some(Recovery {
+        state.render.gpu_recovery = Some(Recovery {
             retries_left: retry.count,
             delay_ns: u64::from(retry.seconds) * 1_000_000_000 / u64::from(scale),
             timer: None,
@@ -247,10 +247,10 @@ impl State {
         if !retryable(&cause) {
             // A renderer error that is not device loss (an oversized canvas, say) would
             // fail again on reopen: no retry instead of flapping.
-            self.gpu_recovery = None;
+            self.render.gpu_recovery = None;
         }
 
-        if let Some(recovery) = &mut self.gpu_recovery
+        if let Some(recovery) = &mut self.render.gpu_recovery
             && let Err(e) = recovery.arm(poll)
         {
             stilra_log::warn!("app", "gpu: retry timer: {e}");
@@ -292,13 +292,13 @@ impl State {
 
     /// Retry timer fired: reopens Vulkan and repaints on it, or backs off again.
     fn gpu_retry(&mut self, poll: &Poll) -> Result<()> {
-        let Some(mut recovery) = self.gpu_recovery.take() else {
+        let Some(mut recovery) = self.render.gpu_recovery.take() else {
             return Ok(());
         };
 
         // Restored whatever happens, or Vulkan would never be retried.
         let result = self.gpu_retry_step(&mut recovery, poll);
-        self.gpu_recovery = Some(recovery);
+        self.render.gpu_recovery = Some(recovery);
 
         result
     }

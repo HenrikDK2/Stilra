@@ -159,13 +159,16 @@ impl Renderer {
 
 impl State {
     pub fn gpu_busy(&self) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| gpu.pending.is_some())
+        self.render
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.pending.is_some())
     }
 
     pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
-        if let Some(fd) = self.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
+        if let Some(fd) = self.render.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
             poll.unwatch(fd.as_fd())?;
-            let gpu = self.gpu.as_mut().unwrap();
+            let gpu = self.render.gpu.as_mut().unwrap();
             drop(gpu.profile_fence.take());
             gpu.job_fence_wake(fd.as_fd());
 
@@ -175,7 +178,7 @@ impl State {
                 .reap_completed()
                 .and_then(|_| lost::check(lost::Point::Fence))
             {
-                let mut gpu = self.gpu.take().unwrap();
+                let mut gpu = self.render.gpu.take().unwrap();
                 gpu.pending = Some(fd);
                 self.gpu_lost(gpu, cause, poll);
 
@@ -188,10 +191,10 @@ impl State {
             if !self.fake_kms_clock {
                 self.finish_dma_release();
                 let ready = callbacks::complete(self, Some(refresh));
-                self.gpu.as_mut().unwrap().completed_callbacks = ready;
+                self.render.gpu.as_mut().unwrap().completed_callbacks = ready;
             }
 
-            let gpu = self.gpu.as_mut().unwrap();
+            let gpu = self.render.gpu.as_mut().unwrap();
             gpu.publish_gpu_profile();
 
             if let Some(start) = gpu.measured_ns.take() {
@@ -204,10 +207,10 @@ impl State {
             self.trace_frame(None, self.seq, self.fake_kms_clock);
 
             let follows = !self.dirty.is_empty();
-            let gpu = self.gpu.as_mut().unwrap();
+            let gpu = self.render.gpu.as_mut().unwrap();
 
             if let Err(cause) = gpu.staging.completed(poll, follows) {
-                let gpu = self.gpu.take().unwrap();
+                let gpu = self.render.gpu.take().unwrap();
                 self.gpu_lost(gpu, cause, poll);
             }
         }
@@ -218,16 +221,16 @@ impl State {
     pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
         self.note_headless_cursor();
 
-        let Some(pending) = self.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
+        let Some(pending) = self.render.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
             return Err(std::io::Error::other("no renderer to compose with"));
         };
 
-        if let Some(mut gpu) = self.gpu.take() {
+        if let Some(mut gpu) = self.render.gpu.take() {
             let drawn = crate::backend::headless::frames_cursor()
-                && (self.output_color.is_some() || dumb::emulating());
+                && (self.render.output_color.is_some() || dumb::emulating());
             gpu.cursor.sync(self, drawn);
             display::damage(self);
-            self.gpu = Some(gpu);
+            self.render.gpu = Some(gpu);
         }
 
         let compose_now = !pending && !self.dirty.is_empty();
@@ -240,7 +243,7 @@ impl State {
             self.prepare_present();
         }
 
-        let mut gpu = self.gpu.take().unwrap();
+        let mut gpu = self.render.gpu.take().unwrap();
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
@@ -322,13 +325,13 @@ impl State {
             self.finish_dma_release();
         }
 
-        self.gpu = Some(gpu);
+        self.render.gpu = Some(gpu);
 
         Ok(())
     }
 }
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
-    state.copier.prepare(state.gpu.as_ref());
+    state.render.copier.prepare(state.render.gpu.as_ref());
     state.headless_compose(poll, false)
 }

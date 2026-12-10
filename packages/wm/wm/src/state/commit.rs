@@ -274,7 +274,7 @@ impl State {
 
         if self.surfaces[index].held.is_none() {
             let surface = &self.surfaces[index];
-            let needs_color_pixels = (surface.captured || self.output_color.is_some())
+            let needs_color_pixels = (surface.captured || self.render.output_color.is_some())
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {
@@ -292,7 +292,7 @@ impl State {
         let s = &mut self.surfaces[index];
         s.commit_feedback(&mut self.trace);
 
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             gpu.damage(s);
         }
 

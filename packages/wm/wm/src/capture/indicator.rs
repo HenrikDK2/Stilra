@@ -95,6 +95,7 @@ impl State {
     /// Re-packs the indicator colors through the current output transform.
     pub(crate) fn refresh_indicator_colors(&mut self) {
         let transform = self
+            .render
             .output_color
             .as_ref()
             .map(|color| color.frame_transform());

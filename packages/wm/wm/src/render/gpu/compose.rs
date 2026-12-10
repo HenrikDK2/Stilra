@@ -153,10 +153,10 @@ impl Renderer {
                 .any(|surf| surf.id == id && surf.mapped)
         };
 
-        let uses_lut = state.sdr_output.is_some() || color::cube(state).is_some();
+        let uses_lut = state.render.sdr_output.is_some() || color::cube(state).is_some();
         uploads.retain(|id| {
             (id == color::LUT && uses_lut)
-                || (id == overview::CHROME_TEXTURE && state.anim.overview.visible())
+                || (id == overview::CHROME_TEXTURE && state.render.anim.overview.visible())
                 || state.surfaces.iter().any(|surface| {
                     surface.id == id && surface.mapped && surface.solid_pixel.is_none()
                 })
@@ -168,7 +168,7 @@ impl Renderer {
 
         self.cursor.upload(state, &mut uploads)?;
 
-        if state.output_color.is_none() {
+        if state.render.output_color.is_none() {
             uploads.display_sprites(cursor::sdr_sprites(state).into_iter());
         }
 
@@ -184,7 +184,7 @@ impl Renderer {
             // Hidden workspaces defer uploads; windows sliding out of one still draw.
             let shown = surf.rect.is_some()
                 || surf.visual.is_some()
-                || (state.anim.overview.visible() && surf.mapped);
+                || (state.render.anim.overview.visible() && surf.mapped);
 
             if !shown || state.overlay_shows(surf.id) || super::lazy::without_texture(surf) {
                 // A textured-only surface has no pixels to defer with: its commits go to
@@ -200,7 +200,7 @@ impl Renderer {
                 continue;
             }
 
-            let alpha = surf.alpha && !(state.effects_enabled && surf.force_opaque);
+            let alpha = surf.alpha && !(state.render.effects_enabled && surf.force_opaque);
             let damage = self.damage.get(&surf.id).map(|(_, damage)| damage);
             let repaint = self
                 .native
@@ -286,7 +286,12 @@ fn record_and_submit(
 ) -> Result<OwnedFd> {
     let overview = overview::prepare(state, &mut uploads, backdrops)?;
 
-    if let Some(output) = state.sdr_output.as_ref().filter(|_| !state.mixed_hdr()) {
+    if let Some(output) = state
+        .render
+        .sdr_output
+        .as_ref()
+        .filter(|_| !state.mixed_hdr())
+    {
         let damage = state
             .dirty
             .iter()
@@ -310,7 +315,7 @@ fn record_and_submit(
     }
 
     // Beside an HDR output, SDR tuning reads the untuned scene image after the light pass.
-    let mut paint = if state.sdr_output.is_some() {
+    let mut paint = if state.render.sdr_output.is_some() {
         uploads.scene()?
     } else {
         uploads.paint()

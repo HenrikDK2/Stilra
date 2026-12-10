@@ -122,7 +122,8 @@ impl Buffer {
     }
 
     pub(super) fn matches_output(&self, state: &State) -> bool {
-        state.sdr_output.is_none() && (self.format == drm::XR30) == state.output_color.is_some()
+        state.render.sdr_output.is_none()
+            && (self.format == drm::XR30) == state.render.output_color.is_some()
     }
 
     /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
@@ -147,7 +148,10 @@ impl Buffer {
 
     fn paint_indicator(&mut self, state: &State) {
         for &strip in &state.capture.indicator.strips {
-            let pixel = strip.pixel(state.output_color.is_some(), self.format == drm::XR30);
+            let pixel = strip.pixel(
+                state.render.output_color.is_some(),
+                self.format == drm::XR30,
+            );
 
             for (offset, width) in strip.rows(state.bounds(), state.w) {
                 self.target[offset..offset + width].fill(pixel);
@@ -233,7 +237,7 @@ impl Buffer {
         let image = s.cursor.image();
         let sprite = sprite_rect(pointer, image);
         let shown = sprite.clip(s.bounds());
-        let ten_bit = s.output_color.is_some() || self.format == drm::XR30;
+        let ten_bit = s.render.output_color.is_some() || self.format == drm::XR30;
 
         for y in shown.y..shown.y + shown.h {
             // Logical scanline index; the target maps it through its pitch.
@@ -252,7 +256,7 @@ impl Buffer {
             let first = row * image.width as usize + column;
             let colors = &image.pixels[first..first + shown.w as usize];
 
-            match &s.output_color {
+            match &s.render.output_color {
                 Some(output) => {
                     blend_xr30_row(colors, pixels, &|from, to| output.encode(from, to));
                 }

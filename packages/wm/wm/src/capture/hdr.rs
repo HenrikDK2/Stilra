@@ -15,6 +15,7 @@ impl State {
     pub(crate) fn hdr_capture_available(&self) -> bool {
         self.capture.exclude.is_empty()
             && self
+                .render
                 .output_color
                 .as_ref()
                 .is_some_and(|output| matches!(output.pixels, Pixels::Memory(_)))
@@ -28,7 +29,7 @@ impl State {
             return self.capture.hdr_bytes.len() == self.frame.len();
         }
 
-        let Some(output) = &self.output_color else {
+        let Some(output) = &self.render.output_color else {
             return false;
         };
 

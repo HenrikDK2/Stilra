@@ -90,9 +90,9 @@ impl State {
             .pending
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
-        let sdr = self.output_color.is_none();
+        let (sdr, gpu) = (self.render.output_color.is_none(), &mut self.render.gpu);
         let gpu_image = image.filter(|image| {
-            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface, sdr)
+            image.map.is_none() && crate::gpu::dmabuf::needs_copy(gpu, surface, sdr)
         });
         let idle = !timing_blocked && surface.dma.queue.is_empty() && !surface.dma.restoring;
 
@@ -142,7 +142,7 @@ impl State {
                     && !surface.dma.placeholder
                     && surface.held.is_none()
                     && surface.next_color() == *surface.current_color()
-                    && !crate::gpu::dmabuf::samples_current(&self.gpu, surface)
+                    && !crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
                     && surface.damage.is_empty()
                     && (surface.image_w, surface.image_h)
                         == (image.width.min(self.w), image.height.min(self.h))
@@ -153,11 +153,11 @@ impl State {
                 }
 
                 if !explicit_wait {
-                    surface.dma.active_copy = self.copier.start(
+                    surface.dma.active_copy = self.render.copier.start(
                         image,
                         surface.dma.spare.take(),
                         &self.dma_poll,
-                        self.gpu.as_ref(),
+                        self.render.gpu.as_ref(),
                     );
                 }
             }

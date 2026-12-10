@@ -191,7 +191,7 @@ pub(super) fn pq_areas(state: &State) -> Vec<Rect> {
 /// damaged rect into output light and PQ codes. With mixed outputs only HDR
 /// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
 pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
-    let Some(output) = &state.output_color else {
+    let Some(output) = &state.render.output_color else {
         let shade = super::display::sdr_shade(state);
         return paint.submit_with_overlay(&shade, super::scene::indicator(state, false));
     };
@@ -274,7 +274,7 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
         Vec::new()
     };
     let shade = sdr_shade(state, &sdr);
-    let tuning = state.sdr_output.as_ref().map(|tuned| {
+    let tuning = state.render.sdr_output.as_ref().map(|tuned| {
         (
             super::color::LUT,
             shader(&tuned.transform, true),

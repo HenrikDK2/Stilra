@@ -1,5 +1,7 @@
 mod pixel_storage;
+mod renderer;
 pub use pixel_storage::PixelStorage;
+pub use renderer::Renderer;
 
 mod access;
 mod arrange;
@@ -73,7 +75,6 @@ pub struct State {
     pub(crate) capture: crate::capture::Capture,
     pub(crate) share: crate::handlers::share::Share,
     pub(crate) policy: crate::capture::policy::Policy,
-    pub(crate) copier: crate::handlers::linux_dmabuf::copier::Copier,
     pub(crate) dma_poll: std::rc::Rc<stilra_sys::event::Poll>,
     pub(crate) dma_release: crate::handlers::linux_dmabuf::Release,
     pub foreign: crate::handlers::foreign_toplevel::Lists,
@@ -93,14 +94,10 @@ pub struct State {
     pub h: i32,
     pub hdr_active: bool,
     pub pixel_pool: Option<stilra_sys::pool::Pool>,
-    pub output_color: Option<Box<crate::render::output_color::OutputColor>>,
-    pub(crate) color_control: crate::render::color_control::ColorControl,
-    pub sdr_output: Option<Box<crate::render::sdr_output::SdrOutput>>,
-    pub(crate) night: crate::render::night_light::Night,
     pub(crate) idle: crate::session::idle::Idle,
-    pub gpu: Option<crate::gpu::Renderer>,
+    /// Renderer state: Vulkan device, colour pipeline, animations, effects.
+    pub render: Renderer,
     pub fake_kms_clock: bool,
-    pub(crate) gpu_recovery: Option<crate::gpu::lost::Recovery>,
     pub(crate) presented: Option<crate::render::direct::DirectPresent>,
     pub(crate) direct_target: fn(&Buffer) -> crate::render::direct::PresentPath,
     /// The backend presents CPU-readable dma-bufs without a copy: headless always, KMS
@@ -164,8 +161,6 @@ pub struct State {
     pub window: wm_core::config::Effects,
     pub theme: stilra_config::Theme,
     pub outline: wm_core::config::Outline,
-    pub anim: crate::animation::Animations,
-    pub effects_enabled: bool,
     pub apps: Vec<wm_core::config::App>,
     pub exit: bool,
     pub greeter: bool,

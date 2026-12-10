@@ -124,7 +124,7 @@ impl State {
     ) {
         self.window = window;
         self.outline = outline;
-        self.anim.configure(animations);
+        self.render.anim.configure(animations);
     }
 
     /// App rules and screen sharing settings, at startup and on reload.
@@ -154,7 +154,7 @@ impl State {
         let color = crate::render::output_color::Settings::reloaded(
             &config,
             self.per_output_hdr.is_some().then_some(first),
-            self.color_control.base(),
+            self.render.color_control.base(),
         );
 
         self.model.replace_layouts(config.layouts);

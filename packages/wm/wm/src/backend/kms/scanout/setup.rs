@@ -146,7 +146,7 @@ impl Options {
             return Ok(());
         }
 
-        let Some(plan) = plan.filter(|_| self.scanout || state.gpu.is_some()) else {
+        let Some(plan) = plan.filter(|_| self.scanout || state.render.gpu.is_some()) else {
             return Ok(());
         };
 

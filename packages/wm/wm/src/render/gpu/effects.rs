@@ -129,7 +129,7 @@ pub(super) fn prepare(
     caches: &mut BlurCaches,
 ) -> Result<(Backdrops, usize)> {
     let scene = scene(state);
-    let enabled = state.effects_enabled;
+    let enabled = state.render.effects_enabled;
     let live: HashSet<u32> = scene
         .ordered()
         .filter(|s| filtered(enabled, s))
@@ -149,7 +149,7 @@ pub(super) fn prepare(
     };
 
     if live.is_empty() {
-        if !state.anim.overview.visible() {
+        if !state.render.anim.overview.visible() {
             frame.uploads.release_effects();
         }
 
@@ -185,7 +185,7 @@ impl Frame<'_, '_, '_> {
             .ordered()
             .take_while(|s| target.is_none_or(|target| s.id != target.id));
 
-        for surface in lower.filter(|s| filtered(self.state.effects_enabled, s)) {
+        for surface in lower.filter(|s| filtered(self.state.render.effects_enabled, s)) {
             let clip = surface.rect.unwrap().clip(area);
 
             if pieces(surface, clip).next().is_some() {

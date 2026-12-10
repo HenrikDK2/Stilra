@@ -121,14 +121,16 @@ impl State {
         let rect = image.clip(bounds);
         let (format, convert, dmabuf, yuv) = buffer_format(surface);
 
-        let output_ten_bit = self.output_color.is_some();
+        let output_ten_bit = self.render.output_color.is_some();
         let output_description = self
+            .render
             .output_color
             .as_ref()
             .map(|output| output.description)
             .unwrap_or_default();
-        let color_matches = self.sdr_output.is_none()
+        let color_matches = self.render.sdr_output.is_none()
             && self
+                .render
                 .output_color
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
@@ -209,7 +211,7 @@ impl State {
         if self.banner.is_some()
             || self.bell_flash_rect().is_some()
             || self.veil_active()
-            || self.anim.overview.visible()
+            || self.render.anim.overview.visible()
         {
             planner.layers.push(Layer {
                 yuv: None,

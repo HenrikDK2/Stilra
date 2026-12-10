@@ -193,7 +193,7 @@ impl<'a> Target<'a> {
             pointer,
             crtc,
             software,
-            color: state.output_color.as_deref(),
+            color: state.render.output_color.as_deref(),
         }
     }
 }

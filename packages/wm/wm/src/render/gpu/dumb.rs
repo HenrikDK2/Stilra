@@ -58,7 +58,7 @@ impl State {
     /// renderer is rebuilt on lavapipe (`State::gpu_fallback`) and the frame composed
     /// there; `None` only without a renderer (the CPU path draws then).
     pub(crate) fn gpu_compose_dumb(&mut self, cursor: bool) -> Option<Vec<Rect>> {
-        let mut gpu = self.gpu.take()?;
+        let mut gpu = self.render.gpu.take()?;
         gpu.imports.begin_compose(&mut self.trace);
 
         if gpu.imports.lost {
@@ -91,7 +91,7 @@ impl State {
 
         self.dirty.clear();
         let damage = std::mem::take(&mut gpu.mirror.damage);
-        self.gpu = Some(gpu);
+        self.render.gpu = Some(gpu);
 
         Some(damage)
     }
@@ -101,7 +101,7 @@ impl Renderer {
     /// The next frame reads its damage back into the mirror.
     pub(super) fn request_mirror(&mut self, state: &State) {
         self.mirror.requested = true;
-        self.mirror.codes = state.output_color.is_some();
+        self.mirror.codes = state.render.output_color.is_some();
         self.mirror.width = state.w as usize;
     }
 
@@ -167,7 +167,7 @@ impl State {
     /// After a mirrored headless frame's fence, copies it into the emulated buffers.
     pub(super) fn present_emulated(&mut self) -> Result<()> {
         #[cfg(feature = "testing")]
-        if let Some(gpu) = self.gpu.as_mut()
+        if let Some(gpu) = self.render.gpu.as_mut()
             && emulating()
         {
             let damage = std::mem::take(&mut gpu.mirror.damage);

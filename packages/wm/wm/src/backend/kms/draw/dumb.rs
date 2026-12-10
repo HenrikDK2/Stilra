@@ -23,7 +23,7 @@ pub(super) fn paint_dumb(
             }
         }
 
-        let gpu = state.gpu.as_ref().expect("composed on Vulkan");
+        let gpu = state.render.gpu.as_ref().expect("composed on Vulkan");
         let copied = buffers[next].paint_mirror(gpu)?;
         state.trace.push(Event::Number("dumb-copy-px", copied));
 

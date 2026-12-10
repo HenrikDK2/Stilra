@@ -8,13 +8,13 @@ use std::{fmt::Write, io, path::PathBuf, time::SystemTime};
 pub(crate) fn facts(state: &State) -> String {
     let mut out = String::new();
 
-    let renderer = if state.gpu.is_some() {
+    let renderer = if state.render.gpu.is_some() {
         "vulkan"
     } else {
         "software"
     };
     let _ = writeln!(out, "renderer: {renderer}");
-    let shm = state.gpu.as_ref().map_or_else(
+    let shm = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
         crate::gpu::Renderer::shm_import_report,
     );
@@ -31,7 +31,7 @@ pub(crate) fn facts(state: &State) -> String {
         );
     }
 
-    if let Some(color) = &state.output_color {
+    if let Some(color) = &state.render.output_color {
         let _ = writeln!(
             out,
             "hdr: reference white {} nits ({})",

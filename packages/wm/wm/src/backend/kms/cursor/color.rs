@@ -27,9 +27,10 @@ pub(in crate::backend::kms) struct ColorFacts {
 impl ColorFacts {
     pub(in crate::backend::kms) fn of(state: &crate::state::State) -> Self {
         Self {
-            hdr: state.output_color.is_some(),
-            mixed: state.sdr_output.is_some(),
+            hdr: state.render.output_color.is_some(),
+            mixed: state.render.sdr_output.is_some(),
             icc: state
+                .render
                 .output_color
                 .as_ref()
                 .is_some_and(|output| output.needs_icc_pass()),

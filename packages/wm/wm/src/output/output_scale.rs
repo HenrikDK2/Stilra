@@ -153,10 +153,10 @@ impl State {
             }
         }
 
-        let has_stage = self.output_color.is_some();
+        let has_stage = self.render.output_color.is_some();
         self.sync_per_output_hdr(settings);
 
-        if changed && has_stage && self.output_color.is_some() {
+        if changed && has_stage && self.render.output_color.is_some() {
             self.announce_output_color();
         }
     }
@@ -169,12 +169,12 @@ impl State {
         }
 
         if self.outputs.iter().any(|output| output.hdr) {
-            if self.output_color.is_none() {
+            if self.render.output_color.is_none() {
                 let pixels =
                     crate::backend::kms::Pixels::Memory(vec![0; self.frame_bytes() / 4].into());
                 start_with_target(self, settings.clone(), pixels);
             }
-        } else if self.output_color.take().is_some() {
+        } else if self.render.output_color.take().is_some() {
             self.set_output_color(Default::default());
             output_color::start_sdr(self, settings.clone());
             self.dirty.add(self.bounds());
@@ -183,7 +183,7 @@ impl State {
 
     pub(crate) fn mixed_hdr(&self) -> bool {
         self.per_output_hdr.is_some()
-            && self.output_color.is_some()
+            && self.render.output_color.is_some()
             && self.outputs.iter().any(|output| !output.hdr)
     }
 

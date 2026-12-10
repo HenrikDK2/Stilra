@@ -102,8 +102,8 @@ impl Watch {
 
 /// Nothing animating, fading, drawing or awaiting the GPU: the frame recorder's settled check.
 pub fn settled(state: &State) -> bool {
-    !state.anim.active()
-        && !state.night.fading()
+    !state.render.anim.active()
+        && !state.render.night.fading()
         && !state.white_ease_active()
         && !state.idle.veil.fading()
         && !state.gpu_busy()

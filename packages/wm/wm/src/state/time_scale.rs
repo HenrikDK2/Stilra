@@ -7,8 +7,8 @@ impl State {
         self.bell_flash.duration_ns /= u64::from(scale);
         self.notice.duration_ns /= u64::from(scale);
         self.activation.set_time_scale(scale);
-        self.anim.set_time_scale(scale);
-        self.night.set_time_scale(scale);
+        self.render.anim.set_time_scale(scale);
+        self.render.night.set_time_scale(scale);
         self.idle.set_time_scale(scale);
     }
 }

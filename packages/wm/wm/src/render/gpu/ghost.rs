@@ -19,6 +19,7 @@ pub(super) fn ghost_texture(id: u32) -> u32 {
 /// Whether texture `id` holds a closing snapshot still animating.
 pub(super) fn ghost_shown(state: &State, id: u32) -> bool {
     state
+        .render
         .anim
         .ghosts
         .iter()
@@ -27,7 +28,7 @@ pub(super) fn ghost_shown(state: &State, id: u32) -> bool {
 
 /// Uploads each new closing snapshot once; its pixels never change.
 pub(super) fn upload_ghosts(state: &State, uploads: &mut Uploads<'_>) -> Result<()> {
-    for ghost in &state.anim.ghosts {
+    for ghost in &state.render.anim.ghosts {
         let picture = ghost.picture();
 
         if !picture.complete() || picture.solid.is_some() {

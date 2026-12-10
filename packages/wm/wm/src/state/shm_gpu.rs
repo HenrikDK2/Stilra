@@ -28,7 +28,7 @@ impl State {
         bounds: Rect,
     ) -> bool {
         // Without imports nothing is asked of the commit: the copy path is as it was.
-        if !self.gpu.as_ref().is_some_and(|gpu| gpu.copies_shm()) {
+        if !self.render.gpu.as_ref().is_some_and(|gpu| gpu.copies_shm()) {
             return false;
         }
 
@@ -36,6 +36,7 @@ impl State {
 
         self.gpu_copy_eligible(index, &damage, bounds)
             && self
+                .render
                 .gpu
                 .as_mut()
                 .is_some_and(|gpu| gpu.imports_shm(resource))
@@ -51,7 +52,7 @@ impl State {
         bounds: Rect,
     ) -> bool {
         // Without imports nothing is held, now or before: the copy path is as it was.
-        if !self.gpu.as_ref().is_some_and(|gpu| gpu.copies_shm()) {
+        if !self.render.gpu.as_ref().is_some_and(|gpu| gpu.copies_shm()) {
             return false;
         }
 
@@ -64,7 +65,7 @@ impl State {
             .as_ref()
             .is_none_or(|(copy, _)| *copy != id)
             && self.gpu_copy_eligible(index, &damage, bounds);
-        let Some(gpu) = &mut self.gpu else {
+        let Some(gpu) = &mut self.render.gpu else {
             return false;
         };
 

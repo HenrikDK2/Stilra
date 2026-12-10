@@ -81,7 +81,7 @@ impl State {
     /// `gate` bits that block this commit of `buffer`; 0 when it can bypass pixels.
     fn lazy_commit_gate(&self, index: usize, buffer: &Buffer) -> u32 {
         let surface = &self.surfaces[index];
-        let Some(gpu) = &self.gpu else {
+        let Some(gpu) = &self.render.gpu else {
             return gate::NO_GPU;
         };
 
@@ -166,7 +166,7 @@ impl State {
     /// Copies `buffer`'s damage into staging for the next frame's texture upload.
     /// Returns false when the shm buffer is unreadable.
     pub(super) fn commit_lazily(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
-        let Some(gpu) = &mut self.gpu else {
+        let Some(gpu) = &mut self.render.gpu else {
             return false;
         };
 

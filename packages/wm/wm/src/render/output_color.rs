@@ -30,7 +30,7 @@ pub(crate) struct OutputColor {
 }
 
 pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixels) {
-    s.color_control.set_base(&settings);
+    s.render.color_control.set_base(&settings);
 
     let description = description(&settings);
     let night = settings.tuning.night.clone();
@@ -47,7 +47,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         options(&settings.tuning, temperature, display, native.ok()),
         &mut native,
     );
-    s.output_color = Some(Box::new(OutputColor {
+    s.render.output_color = Some(Box::new(OutputColor {
         description,
         rows,
         frame_average: settings.frame_average,
@@ -79,20 +79,20 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
 
 /// Config reload: the config becomes the base again and drops panel overrides.
 pub(crate) fn reload(state: &mut State, mut settings: Settings) {
-    if let Some(output) = &state.output_color {
+    if let Some(output) = &state.render.output_color {
         settings.frame_average = output.frame_average.or(settings.frame_average);
         settings.edid_primaries = output.edid_primaries.or(settings.edid_primaries);
     }
 
-    state.color_control.clear_white();
-    state.color_control.set_base(&settings);
+    state.render.color_control.clear_white();
+    state.render.color_control.set_base(&settings);
     apply(state, settings);
     state.send_color_state();
 }
 
 /// Starts the SDR path: no PQ output, tuning goes to the SDR stage.
 pub(crate) fn start_sdr(state: &mut State, settings: Settings) {
-    state.color_control.set_base(&settings);
+    state.render.color_control.set_base(&settings);
     apply(state, settings);
 }
 
@@ -102,13 +102,14 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
     let night = settings.tuning.night.clone();
     let tuning = settings.tuning.clone();
     let profile = s
+        .render
         .output_color
         .is_some()
         .then(|| load_profile(&settings.tuning))
         .flatten();
     let display = profile.as_ref().map(stilra_color::IccProfile::primaries);
 
-    if let Some(output) = &s.output_color
+    if let Some(output) = &s.render.output_color
         && matches!(output.pixels, Pixels::Pending)
     {
         description.luminance.max = output.description.luminance.max;
@@ -118,7 +119,7 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
     let white = description.luminance.reference_white as u16;
     let mut native = settings.native_gamut();
 
-    if let Some(output) = &mut s.output_color
+    if let Some(output) = &mut s.render.output_color
         && (output.description != description
             || output.tuning != settings.tuning
             || output.native != native
@@ -156,11 +157,11 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
 
 /// Applies the night light color temperature and repaints the output.
 pub(crate) fn set_temperature(state: &mut State, kelvin: Option<f32>) {
-    if state.output_color.is_none() || state.mixed_hdr() {
+    if state.render.output_color.is_none() || state.mixed_hdr() {
         super::sdr_output::set_temperature(state, kelvin);
     }
 
-    let Some(output) = &mut state.output_color else {
+    let Some(output) = &mut state.render.output_color else {
         return;
     };
 

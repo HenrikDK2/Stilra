@@ -122,7 +122,7 @@ fn start(
         .start_planes(state, None, Some(&plan))
         .map_err(|error| error.to_string())?;
 
-    if state.output_color.take().is_some() {
+    if state.render.output_color.take().is_some() {
         state.set_output_color(Default::default());
     }
 

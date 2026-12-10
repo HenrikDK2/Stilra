@@ -33,7 +33,7 @@ impl State {
         let surface = &self.surfaces[index];
         let id = surface.id;
         // Finished copies leave the per-surface bound before it is checked.
-        self.shm_copies.collect(self.gpu.as_mut());
+        self.shm_copies.collect(self.render.gpu.as_mut());
         let surface = &self.surfaces[index];
         let copies = &mut self.shm_copies;
         let queued = copies.queued(id);
@@ -61,7 +61,7 @@ impl State {
             joined.append(&mut old.joined);
             let regions = std::mem::take(&mut old.regions);
             let damage = std::mem::take(&mut old.damage);
-            give_back(&mut self.gpu.as_mut(), id, regions);
+            give_back(&mut self.render.gpu.as_mut(), id, regions);
             let surface = &mut self.surfaces[index];
 
             for rect in damage {
@@ -89,7 +89,7 @@ impl State {
 
     /// Copies whose commit went with a destroyed surface give their staging back.
     pub(crate) fn sweep_shm_copies(&mut self) {
-        self.shm_copies.sweep(self.gpu.as_mut());
+        self.shm_copies.sweep(self.render.gpu.as_mut());
         self.trace_shm_copies();
     }
 
@@ -130,7 +130,7 @@ impl State {
         let hash_only = diff.is_some() && surface.diff_proven();
         let bytes = if hash_only { 0 } else { rect_bytes(&damage) };
         let copies = &mut self.shm_copies;
-        let gpu = self.gpu.as_mut()?;
+        let gpu = self.render.gpu.as_mut()?;
 
         if copies.bytes() + bytes > BYTES_LIMIT {
             return None;

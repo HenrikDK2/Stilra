@@ -17,9 +17,9 @@ impl<'a> Scene<'a> {
     pub fn from_state(state: &'a State, desktop: crate::effects::Scene<'a>) -> Self {
         Self {
             desktop,
-            overview: &state.anim.overview,
+            overview: &state.render.anim.overview,
             outputs: &state.outputs,
-            effects: state.effects_enabled,
+            effects: state.render.effects_enabled,
         }
     }
 

@@ -189,7 +189,7 @@ impl State {
     fn detect_textured_corners(&mut self, index: usize) -> Corners {
         let surface = &self.surfaces[index];
 
-        let Some(mut gpu) = self.gpu.take() else {
+        let Some(mut gpu) = self.render.gpu.take() else {
             return surface.outline_corners;
         };
 
@@ -201,7 +201,7 @@ impl State {
             });
         let mut pixels = PixelStorage::new(width.max(0) as usize * height.max(0) as usize * 4);
         let read = gpu.read_pixels(surface.id, &mut pixels);
-        self.gpu = Some(gpu);
+        self.render.gpu = Some(gpu);
         let surface = &mut self.surfaces[index];
 
         if let Err(error) = read {
