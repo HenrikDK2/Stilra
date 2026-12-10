@@ -4,7 +4,7 @@ use crate::render::tile_preview::paint_zone;
 use crate::render::{animated::Placement, visibility};
 use crate::state::{State, Surface};
 use std::io::{Error, Result};
-use stilra_sys_vulkan::vk::{Area, Paint};
+use stilra_sys_vulkan::vk::Paint;
 use wm_core::layout::Rect;
 
 pub(super) fn indicator(
@@ -34,18 +34,7 @@ pub(super) fn background(pixel: [u8; 4]) -> [f32; 4] {
     [red, green, blue, 1.0]
 }
 
-pub(super) fn area(rect: Rect) -> Area {
-    Area {
-        x: rect.x,
-        y: rect.y,
-        width: rect.w as u32,
-        height: rect.h as u32,
-    }
-}
-
-pub(super) fn visible(rect: Rect) -> bool {
-    rect.w > 0 && rect.h > 0
-}
+pub(super) use wm_gpu::{area, visible};
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     paint_region(state, frame, backdrops, state.bounds())

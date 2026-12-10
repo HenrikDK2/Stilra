@@ -1,10 +1,10 @@
-use super::{COMPLETE, State};
+use crate::COMPLETE;
 use std::io::{ErrorKind, Result};
 use stilra_sys::event::{Poll, Timer};
 use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::Canvas;
 
-pub(crate) const STAGING_IDLE: u64 = COMPLETE + 3;
+pub const STAGING_IDLE: u64 = COMPLETE + 3;
 const RETAIN_NS: u64 = 100_000_000;
 
 /// When to arm the trim timer. Pure bookkeeping so the wake count is testable.
@@ -51,17 +51,17 @@ impl Plan {
 
 /// Keep large staging allocations through a burst without waking the loop per frame.
 #[derive(Default)]
-pub(super) struct StagingIdle {
+pub struct StagingIdle {
     timer: Option<Timer>,
     plan: Plan,
 }
 
 impl StagingIdle {
-    pub(super) fn submitted(&mut self) {
+    pub fn submitted(&mut self) {
         self.plan.submitted(monotonic_ns());
     }
 
-    pub(super) fn completed(&mut self, poll: &Poll, frame_follows: bool) -> Result<()> {
+    pub fn completed(&mut self, poll: &Poll, frame_follows: bool) -> Result<()> {
         let Some(deadline) = self.plan.completed(frame_follows) else {
             return Ok(());
         };
@@ -74,7 +74,7 @@ impl StagingIdle {
         timer.set_at(deadline)
     }
 
-    fn expire(&mut self, canvas: &mut Canvas) -> Result<()> {
+    pub fn expire(&mut self, canvas: &mut Canvas) -> Result<()> {
         let Some(timer) = &mut self.timer else {
             return Ok(());
         };
@@ -99,17 +99,6 @@ impl StagingIdle {
         self.plan.trimmed();
 
         Ok(())
-    }
-}
-
-impl State {
-    pub(super) fn gpu_staging_idle(&mut self, poll: &Poll) {
-        if let Some(gpu) = &mut self.render.gpu
-            && let Err(error) = gpu.staging.expire(&mut gpu.canvas)
-            && let Some(gpu) = self.render.gpu.take()
-        {
-            self.gpu_lost(gpu, error, poll);
-        }
     }
 }
 

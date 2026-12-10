@@ -3,7 +3,6 @@ mod banner;
 mod callbacks;
 mod capture;
 pub(crate) use capture::CAPTURE;
-mod coalesce;
 mod color;
 mod compose;
 mod cursor;
@@ -11,7 +10,7 @@ mod damage;
 mod display;
 mod dumb;
 mod dump;
-pub(crate) use dumb::DumbTarget;
+pub(crate) use wm_gpu::dumb::DumbTarget;
 pub(crate) mod dmabuf;
 mod effects;
 mod fallback;
@@ -20,123 +19,66 @@ mod hdr;
 mod kms;
 mod lazy;
 pub mod lost;
-mod memory;
 mod occlusion;
 mod offscreen;
 mod options;
 mod overview;
 mod pinned;
-mod profile_jobs;
-mod profile_probe;
 mod propagation;
 mod scene;
 mod shm_holds;
-mod shm_import;
-mod staging;
 mod underlay;
-use crate::{render::Damage, state::State, trace::Event};
+use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
-pub(crate) use staging::STAGING_IDLE;
+pub(crate) use wm_gpu::staging::STAGING_IDLE;
+use wm_gpu::{coalesce, profile_jobs, profile_probe, shm_import};
 
 pub use options::Selection;
 
 #[cfg(feature = "testing")]
 pub(crate) use options::{LAVAPIPE_NOTICE, lavapipe_noticed};
-use std::collections::HashMap;
 use std::io::Result;
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
-use stilra_sys_vulkan::vk::Canvas;
-use wm_core::layout::Rect;
 
-pub const COMPLETE: u64 = 1 << 60;
+pub use wm_gpu::COMPLETE;
 
+/// The root's renderer: the Vulkan renderer proper (`wm_gpu::Renderer`) and
+/// what painting `State`'s scene keeps between frames.
 pub struct Renderer {
-    canvas: Canvas,
-    damage: HashMap<u32, ((i32, i32), Damage)>,
-    pending: Option<OwnedFd>,
-    capture: capture::Readback,
-    staging: staging::StagingIdle,
-    /// The last frame scanned out a client buffer directly; Vulkan composed nothing.
-    direct: bool,
-    completed_callbacks: bool,
+    pub core: wm_gpu::Renderer,
     propagation: propagation::Propagation,
     caches: effects::BlurCaches,
     overview: overview::Chrome,
-    /// Scratch list of merged damage rects, reused across frames.
-    merged: Vec<Rect>,
     imports: dmabuf::Imports,
-    /// How shm commits reach textures, decided once for this device.
-    shm_import: shm_import::ShmImport,
     /// Client buffers held for a GPU copy, and their imports.
     shm_holds: shm_holds::Holds,
     native: hdr::NativeImages,
     cursor: cursor::Sprite,
     banner: banner::Texture,
     color: color::Textures,
-    /// Start of the measured frame in flight, for its GPU-inclusive compose time.
-    measured_ns: Option<u64>,
-    profile_fence: Option<stilra_trace::profile::Span>,
-    profile_frame: Option<u64>,
-    profile_job: Option<profile_jobs::Job>,
-    profile_heap_sample: Option<u64>,
-    profile_deep: Option<profile_jobs::Deep>,
-    profile_probe: Option<std::path::PathBuf>,
-    trace_stages: bool,
-    /// Readback of frames into the mirror (dumb buffers).
-    mirror: dumb::Mirroring,
 }
 
 impl Renderer {
-    /// The renderer's Vulkan device, shared with the dma-buf copier.
-    pub(crate) fn device(&self) -> &std::rc::Rc<stilra_sys_vulkan::vk::Device> {
-        self.canvas.device()
-    }
-
-    fn new(canvas: Canvas) -> Self {
-        let shm_import = shm_import::ShmImport::probe(&canvas);
-
+    pub(crate) fn new(core: wm_gpu::Renderer) -> Self {
         Self {
-            canvas,
-            damage: HashMap::new(),
-            pending: None,
-            capture: capture::Readback::default(),
-            staging: staging::StagingIdle::default(),
-            direct: true,
-            completed_callbacks: false,
+            core,
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
             overview: overview::Chrome::default(),
-            merged: Vec::new(),
             imports: dmabuf::Imports::default(),
-            shm_import,
             shm_holds: shm_holds::Holds::default(),
             native: hdr::NativeImages::default(),
             cursor: cursor::Sprite::default(),
             banner: banner::Texture::default(),
             color: color::Textures::default(),
-            measured_ns: None,
-            profile_fence: None,
-            profile_frame: None,
-            profile_job: None,
-            profile_heap_sample: None,
-            profile_deep: (std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1"))
-                .then_some(profile_jobs::Deep),
-            profile_probe: None,
-            trace_stages: stilra_sys::test_var!("WM_BENCH_COMPOSE_STAGES").is_some(),
-            mirror: dumb::Mirroring::default(),
         }
     }
 
-    /// `udmabuf-buffer`, or `copy (<reason>)` when shm commits copy on the CPU.
-    pub(crate) fn shm_import_report(&self) -> String {
-        self.shm_import.report()
-    }
-
     pub fn forget(&mut self, id: u32) {
-        self.damage.remove(&id);
+        self.core.damage.remove(&id);
         self.drop_shm_hold(id);
-        self.canvas.commit_discard(id);
+        self.core.canvas.commit_discard(id);
         self.imports.forget(id);
     }
 
@@ -146,13 +88,13 @@ impl Renderer {
     /// refilter stale cells under it before painting.
     fn merge_dirty(&mut self, state: &mut State) {
         let _damage = stilra_trace::profile::span!("damage");
-        self.capture.record(state);
+        capture::record(&mut self.core.capture, state);
         scene::erase_indicator(state);
         state.gpu_repair_damage();
-        coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.merged);
+        coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.core.merged);
         state.dirty.clear();
 
-        for &rect in &self.merged {
+        for &rect in &self.core.merged {
             state.dirty.add(rect);
         }
     }
@@ -163,24 +105,30 @@ impl State {
         self.render
             .gpu
             .as_ref()
-            .is_some_and(|gpu| gpu.pending.is_some())
+            .is_some_and(|gpu| gpu.core.pending.is_some())
     }
 
     pub fn gpu_complete(&mut self, poll: &Poll, refresh: u32) -> Result<()> {
-        if let Some(fd) = self.render.gpu.as_mut().and_then(|gpu| gpu.pending.take()) {
+        if let Some(fd) = self
+            .render
+            .gpu
+            .as_mut()
+            .and_then(|gpu| gpu.core.pending.take())
+        {
             poll.unwatch(fd.as_fd())?;
             let gpu = self.render.gpu.as_mut().unwrap();
-            drop(gpu.profile_fence.take());
-            gpu.job_fence_wake(fd.as_fd());
+            drop(gpu.core.profile_fence.take());
+            gpu.core.job_fence_wake(fd.as_fd());
 
             // A signalled fence does not say the frame finished: ask the device.
             if let Err(cause) = gpu
+                .core
                 .canvas
                 .reap_completed()
                 .and_then(|_| lost::check(lost::Point::Fence))
             {
                 let mut gpu = self.render.gpu.take().unwrap();
-                gpu.pending = Some(fd);
+                gpu.core.pending = Some(fd);
                 self.gpu_lost(gpu, cause, poll);
 
                 return Ok(());
@@ -192,13 +140,13 @@ impl State {
             if !self.fake_kms_clock {
                 self.finish_dma_release();
                 let ready = callbacks::complete(self, Some(refresh));
-                self.render.gpu.as_mut().unwrap().completed_callbacks = ready;
+                self.render.gpu.as_mut().unwrap().core.completed_callbacks = ready;
             }
 
             let gpu = self.render.gpu.as_mut().unwrap();
-            gpu.publish_gpu_profile();
+            gpu.core.publish_gpu_profile();
 
-            if let Some(start) = gpu.measured_ns.take() {
+            if let Some(start) = gpu.core.measured_ns.take() {
                 // Recording, submission and GPU execution until the fence wakes the loop.
                 let elapsed = stilra_sys::time::monotonic_ns() - start;
                 self.trace.push(Event::Number("gpu-compose-ns", elapsed));
@@ -210,7 +158,7 @@ impl State {
             let follows = !self.dirty.is_empty();
             let gpu = self.render.gpu.as_mut().unwrap();
 
-            if let Err(cause) = gpu.staging.completed(poll, follows) {
+            if let Err(cause) = gpu.core.staging.completed(poll, follows) {
                 let gpu = self.render.gpu.take().unwrap();
                 self.gpu_lost(gpu, cause, poll);
             }
@@ -222,7 +170,12 @@ impl State {
     pub fn headless_compose(&mut self, poll: &Poll, measure: bool) -> Result<()> {
         self.note_headless_cursor();
 
-        let Some(pending) = self.render.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
+        let Some(pending) = self
+            .render
+            .gpu
+            .as_ref()
+            .map(|gpu| gpu.core.pending.is_some())
+        else {
             return Err(std::io::Error::other("no renderer to compose with"));
         };
 
@@ -256,11 +209,11 @@ impl State {
             // target through the mode switch.
             let direct = self.presented.is_some();
             // Without a GPU target (the fake dumb buffer) Vulkan composes all the same.
-            let client = !direct && self.gpu_scan_out_fake(&mut gpu.canvas);
+            let client = !direct && self.gpu_scan_out_fake(&mut gpu.core.canvas);
 
-            if gpu.direct != direct {
+            if gpu.core.direct != direct {
                 self.dirty.add(self.bounds());
-                gpu.direct = direct;
+                gpu.core.direct = direct;
             }
 
             if direct {
@@ -295,7 +248,7 @@ impl State {
                 }
 
                 self.gpu_scanned_out_fake(fd.as_fd(), client);
-                self.audit_images(&mut gpu.canvas);
+                self.audit_images(&mut gpu.core.canvas);
                 poll.watch(fd.as_fd(), COMPLETE)?;
 
                 if !self.fake_kms_clock {
@@ -303,11 +256,11 @@ impl State {
                     self.dma_release.submit();
                 }
 
-                gpu.profile_fence = stilra_trace::profile::span!(
+                gpu.core.profile_fence = stilra_trace::profile::span!(
                     "fence",
-                    [gpu.profile_frame.unwrap_or(0), 0, 0, 0]
+                    [gpu.core.profile_frame.unwrap_or(0), 0, 0, 0]
                 );
-                gpu.pending = Some(fd);
+                gpu.core.pending = Some(fd);
                 self.dirty.clear();
 
                 if let Some(start) = start {
@@ -317,11 +270,11 @@ impl State {
                     ));
                 }
 
-                gpu.measured_ns = start;
+                gpu.core.measured_ns = start;
             }
         }
 
-        if !self.fake_kms_clock && gpu.pending.is_none() && self.dma_release.pending() {
+        if !self.fake_kms_clock && gpu.core.pending.is_none() && self.dma_release.pending() {
             self.dma_release.submit();
             self.finish_dma_release();
         }

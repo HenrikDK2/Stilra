@@ -16,7 +16,7 @@ pub(crate) fn facts(state: &State) -> String {
     let _ = writeln!(out, "renderer: {renderer}");
     let shm = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
-        crate::gpu::Renderer::shm_import_report,
+        |gpu: &crate::gpu::Renderer| gpu.core.shm_import_report(),
     );
     let _ = writeln!(out, "shm import: {shm}");
 

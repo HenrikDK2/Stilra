@@ -64,6 +64,7 @@ panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
 wm-output = { path = "packages/wm/wm-output" }
 wm-effects = { path = "packages/wm/wm-effects" }
+wm-gpu = { path = "packages/wm/wm-gpu" }
 wm-input = { path = "packages/wm/wm-input" }
 wm-profile-probe = { path = "packages/wm/wm-profile-probe" }
 wm-xwayland = { path = "packages/wm/wm-xwayland" }

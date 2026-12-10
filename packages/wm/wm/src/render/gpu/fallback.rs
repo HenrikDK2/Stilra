@@ -6,15 +6,6 @@ use crate::{state::State, trace::Event};
 use std::os::fd::AsFd;
 use stilra_sys::event::Poll;
 
-impl Renderer {
-    /// Composes on lavapipe (Vulkan on the CPU), not a GPU.
-    pub(crate) fn lavapipe(&self) -> bool {
-        let name = self.device().name().to_ascii_lowercase();
-
-        name.contains("llvmpipe") || name.contains("lavapipe")
-    }
-}
-
 impl State {
     /// Rebuilds the renderer on lavapipe after a loss (a fresh lavapipe device when the
     /// fallback itself was lost). A lavapipe that fails to open ends the session: there
@@ -28,7 +19,7 @@ impl State {
                     "Vulkan rebuilt on lavapipe until the GPU returns"
                 );
                 self.trace.push(Event::Number("gpu-fallback", self.seq));
-                self.render.gpu = Some(renderer);
+                self.render.gpu = Some(Renderer::new(renderer));
                 self.render.copier.reset();
                 self.render.copier.prepare(self.render.gpu.as_ref());
                 self.render
@@ -52,9 +43,9 @@ impl State {
     /// their pixels back from it first, so `next` uploads them and no client repaints.
     pub(super) fn gpu_replace(&mut self, next: Renderer, poll: &Poll) {
         if let Some(mut old) = self.render.gpu.take() {
-            let _ = old.canvas.completed();
+            let _ = old.core.canvas.completed();
 
-            if let Some(fence) = old.pending.take() {
+            if let Some(fence) = old.core.pending.take() {
                 let _ = poll.unwatch(fence.as_fd());
 
                 if !self.fake_kms_clock {

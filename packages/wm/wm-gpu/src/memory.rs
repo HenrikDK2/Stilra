@@ -1,9 +1,9 @@
 //! Renderer memory gauges for the profiler.
 
-use super::Renderer;
+use crate::Renderer;
 
 impl Renderer {
-    pub(crate) fn sample_memory(&self, size: (i32, i32)) {
+    pub fn sample_memory(&self, size: (i32, i32)) {
         use stilra_trace::profile::memory;
 
         let bytes = self.canvas.memory();

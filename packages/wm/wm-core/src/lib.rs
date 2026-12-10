@@ -10,5 +10,6 @@ pub mod floating;
 pub mod focus;
 pub mod keymap;
 pub mod layout;
+pub mod phase;
 pub mod pixels;
 pub mod trace;

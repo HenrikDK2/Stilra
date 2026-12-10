@@ -123,7 +123,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     // Companions load fonts and config while the renderer opens; the socket queues them.
     config::startup::Companions::start(&mut config, &mut s, term, launch, config_path.as_deref());
     let canvas = (s.w, s.h);
-    renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
+    crate::gpu::lost::open_into(renderer, &mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     let fake_clock = kms_options.fake_clock(refresh);
     s.fake_kms_clock = fake_clock.is_some();

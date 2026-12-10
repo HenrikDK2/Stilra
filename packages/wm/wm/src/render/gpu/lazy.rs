@@ -16,11 +16,12 @@ impl Renderer {
             |image| (image.width, image.height, true),
         );
         let uploaded = self
+            .core
             .damage
             .get(&surface.id)
             .is_none_or(|(_, damage)| damage.is_empty());
 
-        self.canvas.texture_matches(
+        self.core.canvas.texture_matches(
             surface.id,
             width.max(0) as u32,
             height.max(0) as u32,
@@ -32,17 +33,17 @@ impl Renderer {
     /// The surface keeps CPU pixels again: free the staging kept for its commits.
     pub(crate) fn release_commits(&mut self, id: u32) {
         self.drop_shm_hold(id);
-        self.canvas.commit_release(id);
+        self.core.canvas.commit_release(id);
     }
 
     /// Packed BGRA rows of `rect` that the next frame uploads to texture `id`.
     pub(crate) fn commit_rows(&mut self, id: u32, rect: Rect) -> Result<&mut [u8]> {
-        self.canvas.commit_reserve(id, scene::area(rect))
+        self.core.canvas.commit_reserve(id, scene::area(rect))
     }
 
     /// Staging for a copy of `bytes` into texture `id` that a worker fills.
     pub(crate) fn commit_detach(&mut self, id: u32, bytes: usize) -> Result<DetachedRows> {
-        self.canvas.commit_detach(id, bytes)
+        self.core.canvas.commit_detach(id, bytes)
     }
 
     /// Queues a filled detached copy of `rect`, or hands it back when it belongs to
@@ -53,22 +54,22 @@ impl Renderer {
         rect: Rect,
         rows: DetachedRows,
     ) -> std::result::Result<(), DetachedRows> {
-        self.canvas.commit_attach(id, scene::area(rect), rows)
+        self.core.canvas.commit_attach(id, scene::area(rect), rows)
     }
 
     /// Whether `rows` came from this renderer and no worker writes it.
     pub(crate) fn commit_owns(&self, rows: &mut DetachedRows) -> bool {
-        self.canvas.commit_owns(rows)
+        self.core.canvas.commit_owns(rows)
     }
 
     /// Takes back a detached copy that will not be uploaded.
     pub(crate) fn commit_return(&mut self, id: u32, rows: DetachedRows) {
-        self.canvas.commit_return(id, rows);
+        self.core.canvas.commit_return(id, rows);
     }
 
     /// Number of commits of texture `id` waiting for upload and the area they cover.
     pub(crate) fn commit_extent(&self, id: u32) -> (usize, Option<Rect>) {
-        let (count, area) = self.canvas.commit_extent(id);
+        let (count, area) = self.core.canvas.commit_extent(id);
 
         (
             count,
@@ -80,7 +81,7 @@ impl Renderer {
     pub(crate) fn read_pixels(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
         // A buffer held for a GPU copy is a pending commit too.
         self.flush_shm_hold(id);
-        self.canvas.read_texture(id, out)
+        self.core.canvas.read_texture(id, out)
     }
 
     /// The replacement renderer uploads every surface's pixels, including blurred ones.
@@ -91,7 +92,7 @@ impl Renderer {
     }
 
     pub(crate) fn discard_commits(&mut self, id: u32) {
-        self.canvas.commit_discard(id);
+        self.core.canvas.commit_discard(id);
     }
 }
 

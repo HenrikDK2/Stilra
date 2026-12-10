@@ -140,7 +140,7 @@ impl Buffer {
             ten_bit: self.format == drm::XR30,
         };
 
-        let copied = gpu.copy_mirror(&mut target, self.damage.iter())?;
+        let copied = gpu.core.copy_mirror(&mut target, self.damage.iter())?;
         self.damage.clear();
 
         Ok(copied)

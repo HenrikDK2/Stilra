@@ -54,7 +54,7 @@ impl Copier {
     /// copy would open it; the copier stays their fallback.
     pub(crate) fn prepare(&mut self, gpu: Option<&crate::gpu::Renderer>) {
         if !self.tried {
-            let _ = self.open(gpu.map(|g| g.device().clone()));
+            let _ = self.open(gpu.map(|g| g.core.device().clone()));
         }
     }
 
@@ -116,7 +116,7 @@ impl Copier {
         gpu: Option<&crate::gpu::Renderer>,
     ) -> io::Result<Copy> {
         if !self.tried {
-            self.open(gpu.map(|g| g.device().clone()))?;
+            self.open(gpu.map(|g| g.core.device().clone()))?;
         }
 
         let device = self

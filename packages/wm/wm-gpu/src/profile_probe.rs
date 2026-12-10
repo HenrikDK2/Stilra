@@ -5,7 +5,7 @@ use stilra_sys::time::monotonic_ns;
 use stilra_sys_vulkan::vk::{Area, Paint};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Probe {
+pub enum Probe {
     None,
     Submit,
     Dependency,

@@ -70,7 +70,9 @@ impl Buffers {
         };
 
         let start = std::time::Instant::now();
-        self.copied = gpu.copy_mirror(&mut target, self.damage[index].iter())?;
+        self.copied = gpu
+            .core
+            .copy_mirror(&mut target, self.damage[index].iter())?;
         self.copy_time = start.elapsed();
         self.damage[index].clear();
         self.next ^= 1;

@@ -36,7 +36,7 @@ pub(super) fn sample(state: &State) {
     );
 
     if let Some(renderer) = &state.render.gpu {
-        renderer.sample_memory(size);
+        renderer.core.sample_memory(size);
     }
 
     output_buffers(state, size);

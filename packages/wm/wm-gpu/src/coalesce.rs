@@ -8,20 +8,20 @@ use wm_core::layout::Rect;
 /// How much larger than the rects it covers a merged box may grow, as a
 /// fraction `numerator / denominator` of the covered area.
 #[derive(Clone, Copy)]
-pub(super) struct Slack {
+pub struct Slack {
     pub numerator: i64,
     pub denominator: i64,
 }
 
 /// Output damage: repainting a few undamaged pixels is cheaper than a draw.
-pub(super) const PAINT: Slack = Slack {
+pub const PAINT: Slack = Slack {
     numerator: 2,
     denominator: 1,
 };
 
 /// Texture uploads: every merged pixel is copied twice, so merge only rects
 /// that tile their box (adjacent rows of one span).
-pub(super) const UPLOAD: Slack = Slack {
+pub const UPLOAD: Slack = Slack {
     numerator: 1,
     denominator: 1,
 };
@@ -32,7 +32,7 @@ pub(super) const UPLOAD: Slack = Slack {
 ///
 /// For example, rows (0, 0, 8, 1) and (0, 1, 8, 1) become (0, 0, 8, 2);
 /// (0, 0, 8, 1) and (0, 100, 8, 1) stay apart.
-pub(super) fn coalesce(rects: impl IntoIterator<Item = Rect>, slack: Slack, out: &mut Vec<Rect>) {
+pub fn coalesce(rects: impl IntoIterator<Item = Rect>, slack: Slack, out: &mut Vec<Rect>) {
     out.clear();
 
     let mut current: Option<(Rect, i64)> = None;

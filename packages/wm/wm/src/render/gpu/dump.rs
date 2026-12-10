@@ -9,13 +9,13 @@ impl State {
     pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
         let hdr = self.render.output_color.is_some();
         let mixed = self.mixed_hdr();
-        let Some(gpu) = self.render.gpu.as_mut().filter(|gpu| !gpu.direct) else {
+        let Some(gpu) = self.render.gpu.as_mut().filter(|gpu| !gpu.core.direct) else {
             return Ok(None);
         };
 
         if mixed {
-            let sdr = gpu.canvas.dump()?;
-            let Some(mut codes) = gpu.canvas.dump_codes()? else {
+            let sdr = gpu.core.canvas.dump()?;
+            let Some(mut codes) = gpu.core.canvas.dump_codes()? else {
                 return Ok(None);
             };
 
@@ -23,9 +23,9 @@ impl State {
 
             Ok(Some(codes))
         } else if hdr {
-            gpu.canvas.dump_codes()
+            gpu.core.canvas.dump_codes()
         } else {
-            gpu.canvas.dump().map(Some)
+            gpu.core.canvas.dump().map(Some)
         }
     }
 }

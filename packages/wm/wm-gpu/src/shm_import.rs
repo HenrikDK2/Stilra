@@ -12,7 +12,7 @@ use stilra_sys_vulkan::vk::{Canvas, ProbeFailure};
 /// Kill switch: `0` keeps every shm commit on the CPU copy path.
 const SWITCH: &str = "STILRA_SHM_IMPORT";
 
-pub(crate) enum ShmImport {
+pub enum ShmImport {
     /// The device copied a probe pattern from a udmabuf; `Udmabuf` wraps client buffers.
     Udmabuf(Udmabuf),
     /// Commits copy on the CPU, for this reason.
@@ -21,7 +21,7 @@ pub(crate) enum ShmImport {
 
 impl ShmImport {
     /// Probes `canvas`'s device once. Logs the reason when the path stays off.
-    pub(super) fn probe(canvas: &Canvas) -> Self {
+    pub fn probe(canvas: &Canvas) -> Self {
         let disabled = std::env::var_os(SWITCH).is_some_and(|value| value == "0");
         let import = Self::decide(disabled, Udmabuf::open(), |device| {
             canvas.probe_shm_source(device)
@@ -55,7 +55,7 @@ impl ShmImport {
     }
 
     /// One line for reports: `udmabuf-buffer` or `copy (<reason>)`.
-    pub(crate) fn report(&self) -> String {
+    pub fn report(&self) -> String {
         match self {
             Self::Udmabuf(_) => "udmabuf-buffer".into(),
             Self::Copy(reason) => format!("copy ({reason})"),

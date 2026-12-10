@@ -21,7 +21,7 @@ pub(super) fn metadata(
     )?;
     let shm_import = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
-        crate::gpu::Renderer::shm_import_report,
+        |gpu: &crate::gpu::Renderer| gpu.core.shm_import_report(),
     );
     out.write_all(br#""shm_import":"#)?;
     profile::json_string(out, &shm_import)?;

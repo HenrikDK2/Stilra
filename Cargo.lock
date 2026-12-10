@@ -1423,6 +1423,7 @@ dependencies = [
  "wm",
  "wm-core",
  "wm-effects",
+ "wm-gpu",
  "wm-input",
  "wm-output",
  "wm-profile-probe",
@@ -1467,6 +1468,18 @@ dependencies = [
  "wayland-backend",
  "wm-core",
  "wm-output",
+]
+
+[[package]]
+name = "wm-gpu"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-sys-vulkan",
+ "stilra-trace",
+ "wm-core",
 ]
 
 [[package]]

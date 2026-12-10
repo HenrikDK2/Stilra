@@ -21,7 +21,7 @@ impl Renderer {
         poll: &Poll,
     ) -> bool {
         // A directly presented frame reads no textures.
-        if self.direct || !self.copies_shm() {
+        if self.core.direct || !self.copies_shm() {
             return false;
         }
 
@@ -35,8 +35,8 @@ impl Renderer {
         }
 
         let Some((source, offset)) = self.shm_holds.imports.source(
-            &self.shm_import,
-            &self.canvas,
+            &self.core.shm_import,
+            &self.core.canvas,
             attachment.buffer(),
             monotonic_ns(),
         ) else {
@@ -60,12 +60,12 @@ impl Renderer {
     /// Whether shm buffers are imported at all. False leaves every commit on the
     /// copy path, untouched.
     pub(crate) fn copies_shm(&self) -> bool {
-        matches!(self.shm_import, ShmImport::Udmabuf(_))
+        matches!(self.core.shm_import, ShmImport::Udmabuf(_))
     }
 
     /// Whether a commit of shm buffer `resource` would be held for a GPU copy.
     pub(crate) fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
-        !self.direct && self.copies_shm() && self.shm_holds.imports.expects(resource)
+        !self.core.direct && self.copies_shm() && self.shm_holds.imports.expects(resource)
     }
 
     /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit
@@ -76,7 +76,7 @@ impl Renderer {
             return;
         }
 
-        self.shm_holds.flush(&mut self.canvas, id);
+        self.shm_holds.flush(&mut self.core.canvas, id);
         self.shm_holds.sync_timer();
     }
 
@@ -90,7 +90,7 @@ impl State {
     /// A shm `wl_buffer` was destroyed.
     pub(crate) fn forget_shm_import(&mut self, buffer: &ObjectId) {
         if let Some(gpu) = &mut self.render.gpu {
-            gpu.shm_holds.forget_buffer(&mut gpu.canvas, buffer);
+            gpu.shm_holds.forget_buffer(&mut gpu.core.canvas, buffer);
             gpu.shm_holds.sync_timer();
         }
     }
@@ -116,7 +116,7 @@ impl State {
 
         gpu.shm_holds.armed = false;
 
-        let flushed = gpu.shm_holds.expire(&mut gpu.canvas, monotonic_ns());
+        let flushed = gpu.shm_holds.expire(&mut gpu.core.canvas, monotonic_ns());
 
         gpu.shm_holds.sync_timer();
 

@@ -1,5 +1,4 @@
-use super::Renderer;
-use crate::state::State;
+use crate::Renderer;
 use std::os::fd::BorrowedFd;
 use std::sync::atomic::{AtomicU64, Ordering};
 use stilra_sys::time::monotonic_ns;
@@ -9,23 +8,25 @@ use stilra_trace::profile;
 const HEAP_INTERVAL_NS: u64 = 100_000_000;
 static NEXT_SUBMIT: AtomicU64 = AtomicU64::new(1);
 
-pub(super) struct Deep;
+pub struct Deep;
 
 #[derive(Clone, Copy)]
-pub(super) struct Job {
+pub struct Job {
     pub id: u64,
     frame: u64,
     site: u64,
 }
 
 impl Job {
-    pub fn new(state: &State) -> Self {
+    /// The job of frame `sequence + 1`, composed through the SDR output stage,
+    /// the HDR output colour stage, or neither.
+    pub fn new(sequence: u64, sdr_output: bool, output_color: bool) -> Self {
         Self {
             id: NEXT_SUBMIT.fetch_add(1, Ordering::Relaxed),
-            frame: state.seq.wrapping_add(1),
-            site: if state.render.sdr_output.is_some() {
+            frame: sequence.wrapping_add(1),
+            site: if sdr_output {
                 1
-            } else if state.render.output_color.is_some() {
+            } else if output_color {
                 3
             } else {
                 2
@@ -83,7 +84,7 @@ impl Job {
     }
 }
 
-pub(super) fn pipeline(timing: PipelineTiming) {
+pub fn pipeline(timing: PipelineTiming) {
     let (name, args) = if let Some((hit, format, modifier)) = timing.cache {
         (
             "gpu-pipeline-cache",
@@ -97,12 +98,12 @@ pub(super) fn pipeline(timing: PipelineTiming) {
 }
 
 impl Renderer {
-    pub(super) fn profile_allocation(&self, job: Job, bytes: usize) {
+    pub fn profile_allocation(&self, job: Job, bytes: usize) {
         profile::instant!("gpu-job-allocation", [job.id, bytes as u64, 0, 0]);
         self.sample_job_heaps(job);
     }
 
-    fn sample_job_heaps(&self, job: Job) {
+    pub fn sample_job_heaps(&self, job: Job) {
         for heap in self.canvas.heap_memory() {
             profile::instant!(
                 "gpu-job-memory",
@@ -111,7 +112,7 @@ impl Renderer {
         }
     }
 
-    pub(super) fn submitted_job(&mut self, job: Job) {
+    pub fn submitted_job(&mut self, job: Job) {
         let Some(timing) = self.canvas.gpu_submit_timing() else {
             return;
         };
@@ -141,7 +142,7 @@ impl Renderer {
         self.profile_job = Some(job);
     }
 
-    pub(super) fn job_fence_wake(&mut self, fd: BorrowedFd<'_>) {
+    pub fn job_fence_wake(&mut self, fd: BorrowedFd<'_>) {
         let Some(job) = self.profile_job else {
             return;
         };
@@ -181,18 +182,14 @@ impl Renderer {
     }
 }
 
-impl State {
+impl Renderer {
     /// Composition submit ID for a successful GPU primary present.
-    pub fn gpu_profile_submit_id(&self) -> Option<u64> {
-        let gpu = self.render.gpu.as_ref().filter(|gpu| !gpu.direct)?;
-
-        gpu.profile_job.map(|job| job.id)
+    pub fn profile_submit_id(&self) -> Option<u64> {
+        self.profile_job.filter(|_| !self.direct).map(|job| job.id)
     }
-}
 
-impl super::Renderer {
     /// Publishes the GPU timings of the profiled frame once the device reports them.
-    pub(super) fn publish_gpu_profile(&mut self) {
+    pub fn publish_gpu_profile(&mut self) {
         let Some(frame) = self.profile_frame else {
             return;
         };

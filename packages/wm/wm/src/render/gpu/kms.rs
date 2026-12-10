@@ -8,13 +8,13 @@ impl State {
     /// A client buffer scans out directly: Vulkan composes nothing this frame, and its
     /// caches no longer describe the target, which repaints whole on return.
     fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer) {
-        if !gpu.direct {
+        if !gpu.core.direct {
             self.dirty.add(self.bounds());
             gpu.caches.clear();
             gpu.propagation.clear();
         }
 
-        gpu.direct = true;
+        gpu.core.direct = true;
     }
 
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
@@ -37,13 +37,13 @@ impl State {
         let eligible =
             (!software_cursor || in_pass) && self.presented.is_none() && !gpu.imports.lost;
         let client = if eligible {
-            self.gpu_scan_out(device, &mut gpu.canvas, cursor)
+            self.gpu_scan_out(device, &mut gpu.core.canvas, cursor)
         } else {
             self.scan_out(device, cursor).is_some()
         };
 
         if eligible && !client && self.has_gpu_target() {
-            if gpu.direct {
+            if gpu.core.direct {
                 self.dirty.add(self.bounds());
             }
 
@@ -58,20 +58,20 @@ impl State {
 
                     if self.has_gpu_target() {
                         // Watched only for a capture; the flip reads the signal time.
-                        if let Err(error) = gpu.capture.hold(fence, &self.dma_poll) {
+                        if let Err(error) = gpu.core.capture.hold(fence, &self.dma_poll) {
                             self.gpu_lost(gpu, error, &self.dma_poll.clone());
                             return (false, true);
                         }
 
-                        gpu.direct = false;
+                        gpu.core.direct = false;
                         self.dirty.clear();
                         self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);
 
                         if let Some(gpu) = &mut self.render.gpu {
-                            gpu.profile_fence = stilra_trace::profile::span!(
+                            gpu.core.profile_fence = stilra_trace::profile::span!(
                                 "fence",
-                                [gpu.profile_frame.unwrap_or(0), submit_id, 0, 0]
+                                [gpu.core.profile_frame.unwrap_or(0), submit_id, 0, 0]
                             );
                         }
 

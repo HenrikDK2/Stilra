@@ -22,49 +22,55 @@ impl Renderer {
             state.frame = Default::default();
         }
 
-        self.publish_gpu_profile();
+        self.core.publish_gpu_profile();
         let profiling = stilra_trace::profile::enabled();
 
         if profiling {
             state.note_compose_damage();
         }
 
-        let job = (profiling && self.profile_deep.is_some()).then(|| Job::new(state));
-        self.canvas.profile_gpu(profiling);
-        self.canvas.profile_gpu_jobs(job.is_some());
-        self.profile_job = None;
-        self.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
+        let job = (profiling && self.core.profile_deep.is_some()).then(|| {
+            Job::new(
+                state.seq,
+                state.render.sdr_output.is_some(),
+                state.render.output_color.is_some(),
+            )
+        });
+        self.core.canvas.profile_gpu(profiling);
+        self.core.canvas.profile_gpu_jobs(job.is_some());
+        self.core.profile_job = None;
+        self.core.profile_frame = profiling.then(|| state.seq.wrapping_add(1));
         let warning_start = Frames::start(state.presentation_clock);
         let trace_enabled = state.trace.enabled();
-        let trace = self.trace_stages && trace_enabled;
+        let trace = self.core.trace_stages && trace_enabled;
         let start = warning_start.or_else(|| trace.then(monotonic_ns));
         let mut prepared = (0, 0);
 
         if start.is_some() {
-            self.canvas.start_submission_timing();
+            self.core.canvas.start_submission_timing();
         }
 
         let result = if let Some(job) = job {
-            let probe = Probe::take(self.profile_probe.as_deref());
+            let probe = Probe::take(self.core.profile_probe.as_deref());
             let result =
                 stilra_sys_vulkan::vk::profile_pipelines(job.id, profile_jobs::pipeline, || {
                     if probe == Probe::Pipeline {
-                        self.canvas.measure_pipeline_setup()?;
+                        self.core.canvas.measure_pipeline_setup()?;
                     }
 
                     let pressure = (probe == Probe::Allocation)
-                        .then(|| self.canvas.offscreen_target(2048, 2048))
+                        .then(|| self.core.canvas.offscreen_target(2048, 2048))
                         .transpose()?;
 
                     if let Some(target) = &pressure {
-                        self.profile_allocation(job, target.allocation_bytes());
+                        self.core.profile_allocation(job, target.allocation_bytes());
                     }
 
                     self.draw_scene(state, start.map(|_| &mut prepared), probe, job.id)
                 });
 
             if result.is_ok() {
-                self.submitted_job(job);
+                self.core.submitted_job(job);
             }
 
             result
@@ -74,7 +80,7 @@ impl Renderer {
 
         if let Some(start) = start {
             let end = monotonic_ns();
-            let submitted = self.canvas.take_submission_timing();
+            let submitted = self.core.canvas.take_submission_timing();
             let stages = result
                 .as_ref()
                 .ok()
@@ -102,7 +108,7 @@ impl Renderer {
         }
 
         if trace_enabled && result.is_ok() {
-            let (cached, retired) = self.canvas.texture_counts();
+            let (cached, retired) = self.core.canvas.texture_counts();
             state.trace.push(Event::Text(
                 format!("vk-textures cached={cached} retired={retired}").into(),
             ));
@@ -113,8 +119,8 @@ impl Renderer {
             state.retire_shm_copies(self);
         }
 
-        if result.is_ok() && self.canvas.has_transient_uploads() {
-            self.staging.submitted();
+        if result.is_ok() && self.core.canvas.has_transient_uploads() {
+            self.core.staging.submitted();
         }
 
         result
@@ -134,18 +140,19 @@ impl Renderer {
         state.prepare_overview();
 
         // A frame drawn without the mirror leaves it stale: the next one reads it whole.
-        if !self.mirror.requested {
-            self.canvas.drop_mirror();
+        if !self.core.mirror.requested {
+            self.core.canvas.drop_mirror();
         }
 
         let upload = stilra_trace::profile::span!("upload");
-        let mut uploads = self.canvas.uploads()?;
+        let mut uploads = self.core.canvas.uploads()?;
 
         if probe == Probe::Dependency {
             uploads.probe_dependency_wait()?;
         }
 
-        self.capture
+        self.core
+            .capture
             .prepare(&mut uploads, state.capture.reads_frame())?;
         let mapped = |id| {
             state
@@ -176,7 +183,7 @@ impl Renderer {
         self.banner.upload(state, &mut uploads)?;
         self.color.upload(state, &mut uploads)?;
         self.overview.upload(state, &mut uploads)?;
-        self.damage.retain(|id, _| mapped(*id));
+        self.core.damage.retain(|id, _| mapped(*id));
         self.native.retain(mapped);
         ghost::upload_ghosts(state, &mut uploads)?;
         self.imports.purge(&state.surfaces);
@@ -191,7 +198,12 @@ impl Renderer {
                 // A textured-only surface has no pixels to defer with: its commits go to
                 // the texture now, so staging does not hold them while it is hidden.
                 if surf.lazy && surf.mapped && !super::lazy::without_texture(surf) {
-                    upload_commits(&mut uploads, &mut self.damage, &mut self.shm_holds, surf.id)?;
+                    upload_commits(
+                        &mut uploads,
+                        &mut self.core.damage,
+                        &mut self.shm_holds,
+                        surf.id,
+                    )?;
                 }
 
                 continue;
@@ -202,14 +214,14 @@ impl Renderer {
             }
 
             let alpha = surf.alpha && !(state.render.effects_enabled && surf.force_opaque);
-            let damage = self.damage.get(&surf.id).map(|(_, damage)| damage);
+            let damage = self.core.damage.get(&surf.id).map(|(_, damage)| damage);
             let repaint = self
                 .native
-                .upload(&mut uploads, surf, damage, &mut self.merged)?;
+                .upload(&mut uploads, surf, damage, &mut self.core.merged)?;
 
             // Client dma-bufs are sampled in place; nothing to upload.
             if self.imports.bind(&mut uploads, surf, alpha)? {
-                self.damage.remove(&surf.id);
+                self.core.damage.remove(&surf.id);
                 continue;
             }
 
@@ -224,7 +236,12 @@ impl Renderer {
             let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
 
             if surf.lazy {
-                upload_commits(&mut uploads, &mut self.damage, &mut self.shm_holds, surf.id)?;
+                upload_commits(
+                    &mut uploads,
+                    &mut self.core.damage,
+                    &mut self.shm_holds,
+                    surf.id,
+                )?;
                 continue;
             }
 
@@ -234,24 +251,24 @@ impl Renderer {
                 pinned::write(&mut uploads, surf, bounds, pixels)?;
                 surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
                 uploads.gpu_upload_boundary(surf.id);
-            } else if let Some((_, damage)) = self.damage.get(&surf.id) {
+            } else if let Some((_, damage)) = self.core.damage.get(&surf.id) {
                 coalesce::coalesce(
                     damage.iter().map(|r| r.clip(bounds)),
                     coalesce::UPLOAD,
-                    &mut self.merged,
+                    &mut self.core.merged,
                 );
 
-                if !self.merged.is_empty() {
-                    let mut upload = surfaces::upload_rects(surf.id, &self.merged, bounds);
+                if !self.core.merged.is_empty() {
+                    let mut upload = surfaces::upload_rects(surf.id, &self.core.merged, bounds);
                     uploads.gpu_upload_boundary(0);
 
-                    pinned::write_all(&mut uploads, surf, &self.merged, pixels)?;
+                    pinned::write_all(&mut uploads, surf, &self.core.merged, pixels)?;
                     surfaces::upload_routes(&mut upload, &mut uploads, surf.id);
                     uploads.gpu_upload_boundary(surf.id);
                 }
             }
 
-            if let Some((_, damage)) = self.damage.get_mut(&surf.id) {
+            if let Some((_, damage)) = self.core.damage.get_mut(&surf.id) {
                 damage.clear();
             }
         }
@@ -268,8 +285,13 @@ impl Renderer {
             *prepared = (uploaded, monotonic_ns());
         }
 
-        super::underlay::patch(state, &mut uploads, &backdrops, self.capture.area())?;
-        super::dumb::mirror_damage(&mut self.mirror, state, &mut uploads)?;
+        super::underlay::patch(state, &mut uploads, &backdrops, self.core.capture.area())?;
+        wm_gpu::dumb::mirror_damage(
+            &mut self.core.mirror,
+            state.dirty.iter(),
+            state.bounds(),
+            &mut uploads,
+        )?;
 
         Ok((
             record_and_submit(state, uploads, &backdrops, probe, job)?,

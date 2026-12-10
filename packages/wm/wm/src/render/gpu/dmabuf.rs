@@ -211,7 +211,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     }
 
-    let Some(gpu) = gpu.as_mut().filter(|gpu| !gpu.direct) else {
+    let Some(gpu) = gpu.as_mut().filter(|gpu| !gpu.core.direct) else {
         return true;
     };
 
@@ -263,7 +263,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
     };
 
     let key = image.current_key(surface);
-    let (width, height) = gpu.canvas.size();
+    let (width, height) = gpu.core.canvas.size();
     let adopted = image.width as u32 <= width
         && image.height as u32 <= height
         && gpu.import(buffer, image, surface.id, key);
@@ -286,7 +286,7 @@ impl Renderer {
         eligible
             && self
                 .imports
-                .sample(&self.canvas, (buffer, image), surface, key)
+                .sample(&self.core.canvas, (buffer, image), surface, key)
     }
 }
 

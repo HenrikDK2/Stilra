@@ -4,7 +4,6 @@
 use super::Fixture;
 use crate::gpu::lost::{self, Point};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 impl Fixture {
     /// The next frame submission fails like `VK_ERROR_DEVICE_LOST`: the compositor
@@ -39,7 +38,7 @@ impl Fixture {
     /// Boots as on a machine without a usable GPU: opening the GPU fails (at boot and
     /// on every recovery attempt), so the renderer falls back to lavapipe.
     pub fn without_gpu(options: super::Options) -> Self {
-        GPU_ABSENT.store(true, Ordering::Relaxed);
+        wm_gpu::options::set_gpu_absent(true);
 
         Self::with_options(options)
     }
@@ -50,7 +49,7 @@ impl Fixture {
             .render
             .gpu
             .as_ref()
-            .is_some_and(crate::gpu::Renderer::lavapipe)
+            .is_some_and(|gpu| gpu.core.lavapipe())
     }
 
     /// The renderer notice this session showed (composing on lavapipe), if any.
@@ -62,13 +61,6 @@ impl Fixture {
     pub fn banner_shown(&self) -> bool {
         self.state.banner.is_some()
     }
-}
-
-/// While set, opening a GPU fails (`Fixture::without_gpu`).
-static GPU_ABSENT: AtomicBool = AtomicBool::new(false);
-
-pub(crate) fn gpu_absent() -> bool {
-    GPU_ABSENT.load(Ordering::Relaxed)
 }
 
 /// The trigger file the hook consumes when it strikes; one per test process.

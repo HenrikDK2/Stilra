@@ -62,9 +62,15 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         BACKEND,
     );
     let canvas = (s.w, s.h);
-    gpu::Selection::Vulkan
-        .open_into(&mut s, gpu::lost::Retry::default(), BACKEND, canvas, 1)
-        .map_err(|e| stage("open Vulkan", e))?;
+    gpu::lost::open_into(
+        gpu::Selection::Vulkan,
+        &mut s,
+        gpu::lost::Retry::default(),
+        BACKEND,
+        canvas,
+        1,
+    )
+    .map_err(|e| stage("open Vulkan", e))?;
     s.pixel_pool = crate::args::pixel_pool(1).map_err(|e| stage("pixel pool", e))?;
     kms_options
         .start_planes(&mut s, None, None)

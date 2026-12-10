@@ -1,7 +1,7 @@
 use crate::handlers::*;
 use std::fs::File;
 use std::io::{self, Write};
-use std::os::{fd::AsFd, unix::fs::MetadataExt};
+use std::os::fd::AsFd;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
     zwp_linux_dmabuf_v1 as manager,
@@ -83,17 +83,7 @@ impl Feedback {
     }
 }
 
-pub(crate) fn device_number() -> io::Result<u64> {
-    if stilra_sys::test_var!("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
-        return Ok(0);
-    }
-
-    match std::fs::metadata("/dev/dri/renderD128") {
-        Ok(meta) => Ok(meta.rdev()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
-        Err(e) => Err(e),
-    }
-}
+pub(crate) use wm_gpu::options::device_number;
 
 pub(in crate::handlers) fn register(d: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;

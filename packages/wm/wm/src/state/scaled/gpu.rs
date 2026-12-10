@@ -108,7 +108,7 @@ impl Surface {
 
     pub(super) fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement) {
         let size = (self.image_w, self.image_h);
-        gpu.upload_damage(self.id, size, &self.damage);
+        gpu.core.upload_damage(self.id, size, &self.damage);
         let areas: Vec<_> = self
             .damage
             .iter()

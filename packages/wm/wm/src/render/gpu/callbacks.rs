@@ -111,7 +111,7 @@ impl State {
         self.render
             .gpu
             .as_ref()
-            .is_some_and(|gpu| gpu.completed_callbacks)
+            .is_some_and(|gpu| gpu.core.completed_callbacks)
             || !self.gpu_busy() && self.pending_callbacks()
     }
 
@@ -121,9 +121,9 @@ impl State {
             return;
         };
 
-        gpu.completed_callbacks = false;
+        gpu.core.completed_callbacks = false;
 
-        if gpu.pending.is_none() {
+        if gpu.core.pending.is_none() {
             for surface in &mut self.surfaces {
                 surface.completed_callbacks = 0;
             }
