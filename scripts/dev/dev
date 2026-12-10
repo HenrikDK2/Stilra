@@ -64,10 +64,18 @@ if [ "$#" -eq 0 ]; then
   exit 0
 fi
 
+before_tmp=${TMPDIR:-/tmp}
 set +u
 # shellcheck disable=SC1090
 source "$file" >/dev/null
 set -u
 export STILRA_DEV_ENV=$file
+# The env file mktemp's /tmp/nix-shell.*; `nix develop` removes it on exit but exec skips that.
+if [ -n "${NIX_BUILD_TOP:-}" ] && [ "${NIX_BUILD_TOP##*/}" != "${NIX_BUILD_TOP#*/nix-shell.}" ]; then
+  stale=$NIX_BUILD_TOP
+  export NIX_BUILD_TOP=$before_tmp TMP=$before_tmp TMPDIR=$before_tmp
+  export TEMP=$TMPDIR TEMPDIR=$TMPDIR
+  rmdir "$stale" 2>/dev/null || true
+fi
 cd "$orig"
 exec "$@"

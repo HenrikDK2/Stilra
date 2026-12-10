@@ -25,6 +25,7 @@ sys.path.insert(0, str(ROOT / "scripts/checks"))
 
 # Same feature set as `cargo flow-build`; a different one rebuilds sys and its dependents.
 FEATURES = ["--features", "stilra-sys/virtual-time"]
+FEATURE_PACKAGE = "stilra-sys"
 LINKER = ["--config", "target.x86_64-unknown-linux-gnu.linker='mold-linker'"]
 DOC_EXAMPLE = re.compile(r"^\s*//[/!].*```", re.MULTILINE)
 CACHE = ROOT / ".target/dev-env/packages.json"
@@ -149,6 +150,25 @@ def has_doctests(package):
     )
 
 
+def nextest_command(selected, filters, positional, flags, threads):
+    """The nextest argv. `--features pkg/feat` only resolves for selected packages, so a -p set
+    without the feature's package adds it and filters its own tests back out. A run that
+    selects no tests passes: a crate may have none."""
+    scope = [arg for name in selected for arg in ("-p", name)] or ["--workspace"]
+    extra = []
+
+    if selected and FEATURE_PACKAGE not in selected:
+        scope += ["-p", FEATURE_PACKAGE]
+        extra = ["-E", f"not package({FEATURE_PACKAGE})"]
+
+    return [
+        "cargo", "nextest", "run", "--cargo-profile", "flow", *FEATURES, *LINKER, "--locked",
+        "--no-fail-fast", "--no-tests", "pass", "--test-threads", threads, "--status-level",
+        "fail", "--final-status-level", "fail", *scope, *extra, *filters, *positional,
+        *(["--", *flags] if flags else []),
+    ]  # fmt: skip
+
+
 def sandboxed(name, command, timeout):
     threads = os.environ.get("RUST_TEST_THREADS", "2")
     wrapped = [
@@ -184,19 +204,13 @@ def main():
 
         selected = sorted(crates) if crates is not None else []
 
-    scope = [arg for name in selected for arg in ("-p", name)] or ["--workspace"]
     split = rest.index("--") if "--" in rest else len(rest)
     filters, tail = rest[:split], rest[split:]
     positional = [a for a in tail[1:] if not a.startswith("-")]
     flags = [a for a in tail[1:] if a.startswith("-")]
     timeout = os.environ.get("FLOW_TEST_TIMEOUT", "1800")
     threads = os.environ.get("RUST_TEST_THREADS", "2")
-    nextest = [
-        "cargo", "nextest", "run", "--cargo-profile", "flow", *FEATURES, *LINKER, "--locked",
-        "--no-fail-fast", "--test-threads", threads, "--status-level", "fail",
-        "--final-status-level", "fail", *scope, *filters, *positional,
-        *(["--", *flags] if flags else []),
-    ]  # fmt: skip
+    nextest = nextest_command(selected, filters, positional, flags, threads)
     code = sandboxed("test-crates", nextest, timeout)
 
     # nextest treats "no tests to run" as a failure; a filter can legitimately match none.
