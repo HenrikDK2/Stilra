@@ -31,9 +31,55 @@ fn level(frame: &Frame, rect: [i32; 4]) -> u64 {
         .sum()
 }
 
-/// Runs `trigger`, then steps the frozen clock one vsync at a time (the app answers each)
-/// until the region has settled on a level other than where it began. Returns the level
-/// per step, the rest level first.
+/// Vsync steps without a new app paint after which the eased control counts as settled
+/// (equal levels across a shorter run can be a gap between two eased paints).
+const QUIET_STEPS: usize = 4;
+
+/// Quiet rounds (one frame of real time each, no wakeup) waited for the app to paint a
+/// step, before taking it as having nothing to draw; busy rounds are capped at 20 times
+/// that.
+const PAINT_ROUNDS: u32 = 3;
+
+/// Paints (`files-frame` trace lines) the app has logged so far.
+fn paints(journey: &mut Journey, app: usize) -> usize {
+    journey
+        .app(app)
+        .log()
+        .lines()
+        .filter(|line| line.starts_with("files-frame "))
+        .count()
+}
+
+/// One vsync, then serves with the clock frozen until the app has painted for it and the
+/// compositor holds that commit, or the app stays quiet (nothing to draw). Unlike
+/// `files_a::tick`, an idle trace line from an unrelated wakeup does not end the wait:
+/// the app would then paint while the next vsync is already running, so its frame
+/// callback, and every eased paint, would come a step late. The app's clock is real time
+/// plus skips, so the time between two paints is what the ease advances by: this keeps
+/// that to one vsync plus one paint.
+fn step(journey: &mut Journey, app: usize) -> usize {
+    let before = paints(journey, app);
+    journey.frames(1);
+    let mut quiet = 0;
+
+    // Rounds with a wakeup (the app or a helper still talking) do not count as quiet.
+    for _ in 0..PAINT_ROUNDS * 20 {
+        if paints(journey, app) != before || quiet >= PAINT_ROUNDS {
+            break;
+        }
+
+        let busy = journey.serve();
+        quiet = if busy { 0 } else { quiet + 1 };
+    }
+
+    // Serve the commit that came with the paint.
+    journey.until_still(0, |_| false);
+    paints(journey, app)
+}
+
+/// Runs `trigger`, then steps the frozen clock one vsync at a time (the app paints each
+/// while it eases) until the app stops painting with the region on a level other than
+/// where it began. Returns the level per step, the rest level first.
 fn eased(
     journey: &mut Journey,
     app: usize,
@@ -42,16 +88,17 @@ fn eased(
     trigger: impl FnOnce(&mut Journey),
 ) -> Vec<u64> {
     let mut seen = vec![level(&journey.frame(), rect)];
+    let mut painted = vec![paints(journey, app)];
     trigger(journey);
 
     for _ in 0..120 {
-        files_a::tick(journey, app);
+        painted.push(step(journey, app));
         seen.push(level(&journey.frame(), rect));
         let end = seen.len();
 
-        if end > 4
-            && seen[end - 1] == seen[end - 2]
-            && seen[end - 2] == seen[end - 3]
+        if end > QUIET_STEPS
+            && painted[end - QUIET_STEPS..].iter().all(|&n| n == painted[end - 1])
+            && seen[end - QUIET_STEPS..].iter().all(|&v| v == seen[end - 1])
             && seen[end - 1] != seen[0]
         {
             break;
