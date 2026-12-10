@@ -40,12 +40,15 @@ mod external;
 mod fixture;
 mod frame;
 mod input;
+mod output_codes;
 mod query;
 
 pub use client::{Client, Window, WindowId};
 pub use external::LayerInfo;
 pub use fixture::{ClientId, Fixture, Options};
 pub use frame::Frame;
+pub use output_codes::Codes;
+pub(crate) use output_codes::frames_cursor;
 
 use std::time::Duration;
 

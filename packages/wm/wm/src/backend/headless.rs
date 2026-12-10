@@ -121,6 +121,11 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
 /// drawn by the GPU light pass (Vulkan) or blended into the dump (software), as on a
 /// plane-less KMS output.
 pub(crate) fn frames_cursor() -> bool {
+    #[cfg(feature = "testing")]
+    if crate::testing::frames_cursor() {
+        return true;
+    }
+
     std::env::var_os("WM_TEST_FRAMES_CURSOR")
         .is_some_and(|path| std::path::Path::new(&path).exists())
 }
