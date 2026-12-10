@@ -30,7 +30,7 @@ pub struct Case {
     pub run: fn(&Host, usize) -> io::Result<()>,
 }
 
-pub const CASES: &[Case] = &[Case {
+pub const CASES: &[Case] = &[crate::mako::CASE, Case {
     name: "reload",
     risk: "a config change (override replace, managed symlink swap) is not applied live",
     run: reload,

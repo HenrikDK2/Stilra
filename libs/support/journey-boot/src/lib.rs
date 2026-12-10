@@ -21,6 +21,7 @@ pub mod agent_client;
 pub mod control;
 pub mod flags;
 pub mod host;
+pub mod mako;
 pub mod pilot;
 pub mod proflogs;
 pub mod sandbox;
