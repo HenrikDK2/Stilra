@@ -266,15 +266,10 @@ impl State {
         }
 
         self.materialize_native(index, false);
-        let first_buffer = self.first_buffer.as_ref().map(|(id, _)| *id);
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
 
-        if surface.held.is_some()
-            || surface.hdr.is_some()
-            || first_buffer == Some(surface.id)
-            || !surface.has_committed_buffer
-        {
+        if surface.held.is_some() || surface.hdr.is_some() || !surface.has_committed_buffer {
             return;
         }
 

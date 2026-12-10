@@ -48,7 +48,7 @@ mod query;
 mod xwayland;
 
 pub use client::{Client, Window, WindowId};
-pub(crate) use device::{cpu_compose, gpu_absent};
+pub(crate) use device::gpu_absent;
 pub use external::LayerInfo;
 pub use fixture::{ClientId, Fixture, Options};
 pub use frame::Frame;

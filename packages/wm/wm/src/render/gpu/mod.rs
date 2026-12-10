@@ -39,7 +39,7 @@ pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) use staging::STAGING_IDLE;
 
 pub use options::Selection;
-pub(crate) use options::cpu_pinned;
+
 #[cfg(feature = "testing")]
 pub(crate) use options::{LAVAPIPE_NOTICE, lavapipe_noticed};
 use std::collections::HashMap;
@@ -56,7 +56,8 @@ pub struct Renderer {
     pending: Option<OwnedFd>,
     capture: capture::Readback,
     staging: staging::StagingIdle,
-    software: bool,
+    /// The last frame scanned out a client buffer directly; Vulkan composed nothing.
+    direct: bool,
     completed_callbacks: bool,
     propagation: propagation::Propagation,
     caches: effects::BlurCaches,
@@ -100,7 +101,7 @@ impl Renderer {
             pending: None,
             capture: capture::Readback::default(),
             staging: staging::StagingIdle::default(),
-            software: true,
+            direct: true,
             completed_callbacks: false,
             propagation: propagation::Propagation::default(),
             caches: effects::BlurCaches::default(),
@@ -218,22 +219,7 @@ impl State {
         self.note_headless_cursor();
 
         let Some(pending) = self.gpu.as_ref().map(|gpu| gpu.pending.is_some()) else {
-            // The software dump blends the pointer; a move needs a fresh frame.
-            let at = (crate::backend::headless::frames_cursor() && self.output_color.is_some())
-                .then(|| {
-                    let (x, y) = self.hover.position;
-                    wm_core::layout::Rect::new(x as i32, y as i32, 1, 1)
-                });
-
-            if at != self.cursor.pass {
-                self.cursor.pass = at;
-                self.dirty.add(wm_core::layout::Rect::new(0, 0, 1, 1));
-            }
-
-            self.note_compose_damage();
-
-            crate::backend::headless::compose(self, measure);
-            return Ok(());
+            return Err(std::io::Error::other("no renderer to compose with"));
         };
 
         if let Some(mut gpu) = self.gpu.take() {
@@ -262,30 +248,21 @@ impl State {
         }
 
         if compose_now {
-            // A direct frame skips composition on the software path; returning
-            // to Vulkan repaints the whole target through the mode switch.
-            let software = self.presented.is_some() || scene::software();
+            // A direct frame skips composition; returning to Vulkan repaints the whole
+            // target through the mode switch.
+            let direct = self.presented.is_some();
             // Without a GPU target (the fake dumb buffer) Vulkan composes all the same.
-            let client = !software && self.gpu_scan_out_fake(&mut gpu.canvas);
+            let client = !direct && self.gpu_scan_out_fake(&mut gpu.canvas);
 
-            if gpu.software != software {
+            if gpu.direct != direct {
                 self.dirty.add(self.bounds());
-                gpu.software = software;
-
-                self.software_backdrops(software);
+                gpu.direct = direct;
             }
 
-            if software {
+            if direct {
                 gpu.propagation.clear();
                 gpu.caches.clear();
-
-                // Direct present skips composition; nothing reads surface pixels.
-                if self.presented.is_none() {
-                    gpu.materialize_all(self);
-                    gpu.imports.restore_pixels(self, true);
-                }
-
-                crate::backend::headless::compose(self, measure);
+                crate::backend::headless::present_direct(self, measure);
             } else {
                 let start = measure.then(stilra_sys::time::monotonic_ns);
                 crate::render::hdr_surface::plan(self);
@@ -352,13 +329,6 @@ impl State {
 }
 
 pub fn initial_frame(state: &mut State, poll: &Poll) -> Result<()> {
-    if state.gpu.is_some() {
-        state.copier.prepare(state.gpu.as_ref());
-        state.headless_compose(poll, false)?;
-    } else {
-        state.prepare_present();
-        state.compose();
-    }
-
-    Ok(())
+    state.copier.prepare(state.gpu.as_ref());
+    state.headless_compose(poll, false)
 }

@@ -66,10 +66,9 @@ impl State {
             return self.gpu_compose_dumb(cursor);
         }
 
-        if gpu.software {
+        if gpu.direct {
             self.dirty.add(self.bounds());
-            self.software_backdrops(false);
-            gpu.software = false;
+            gpu.direct = false;
         }
 
         self.cancel_gpu_frame();

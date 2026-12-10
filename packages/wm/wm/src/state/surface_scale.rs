@@ -180,7 +180,6 @@ impl State {
 
         if let Some(rect) = surface.rect {
             self.dirty.add(rect);
-            self.backdrop.damage(surface.id, rect, &mut self.dirty);
         }
 
         let text = format!("surface-scale {} {}", surface.id, scale.label());

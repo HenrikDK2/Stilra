@@ -1,7 +1,4 @@
-use super::{
-    hdr_icc::{self, HdrIcc},
-    output_icc::load_profile,
-};
+use super::{hdr_icc::HdrIcc, output_icc::load_profile};
 
 use crate::{backend::kms::Pixels, state::State, trace::Event};
 use stilra_color::{ColorDescription, Options, Primaries, SdrPqRows, Transform};
@@ -112,7 +109,7 @@ pub(super) fn apply(s: &mut State, settings: Settings) {
     let display = profile.as_ref().map(stilra_color::IccProfile::primaries);
 
     if let Some(output) = &s.output_color
-        && matches!(output.pixels, Pixels::Pending(_))
+        && matches!(output.pixels, Pixels::Pending)
     {
         description.luminance.max = output.description.luminance.max;
         description.luminance.min = output.description.luminance.min;
@@ -228,112 +225,5 @@ impl OutputColor {
     /// so a cursor drawn in output space matches SDR mode.
     pub(crate) fn encode(&self, input: &[u32], output: &mut [u32]) {
         self.rows.xrgb2101010(input, output);
-    }
-
-    /// Converts `len` frame pixels starting at output column `x` of row `y`.
-    fn span(&mut self, frame: &[u8], start: usize, len: usize, (x, y): (usize, usize)) {
-        let input = &mut self.scratch[..len];
-
-        for (word, bytes) in input
-            .iter_mut()
-            .zip(frame[start * 4..(start + len) * 4].as_chunks::<4>().0)
-        {
-            *word = u32::from_le_bytes(*bytes);
-        }
-
-        self.rows
-            .xrgb2101010_at(input, &mut self.pixels[start..start + len], x, y);
-    }
-}
-
-pub(crate) fn convert(s: &mut State) {
-    if let Some(output) = &mut s.output_color {
-        let width = s.w as usize;
-
-        if output.scratch.len() > width
-            && !(s.hdr_active
-                && s.surfaces.iter().any(|w| {
-                    w.rect.is_some() && w.hdr.as_ref().is_some_and(|h| h.path.get() == Some("over"))
-                }))
-        {
-            output.scratch.truncate(width);
-            output.scratch.shrink_to_fit();
-        }
-
-        if let Pixels::Pending(damage) = &mut output.pixels {
-            for r in s.dirty.iter() {
-                damage.add(r);
-            }
-
-            return;
-        }
-    }
-
-    let mixed = s.mixed_hdr();
-
-    if mixed {
-        super::sdr_output::convert(s);
-    }
-
-    if s.hdr_active && super::hdr_surface::covers_output(s) {
-        super::hdr_surface::paint(s);
-        hdr_icc::convert(s);
-        return;
-    }
-
-    let Some(output) = &mut s.output_color else {
-        super::sdr_output::convert(s);
-
-        return;
-    };
-
-    let mut pixels = 0;
-
-    let bounds = wm_core::layout::Rect::new(0, 0, s.w, s.h);
-    let clips = s
-        .outputs
-        .iter()
-        .filter(|output| output.hdr)
-        .map(|output| output.canvas);
-    let areas = mixed
-        .then_some(clips)
-        .into_iter()
-        .flatten()
-        .chain((!mixed).then_some(bounds));
-
-    for r in areas
-        .flat_map(|area| s.dirty.iter().map(move |rect| rect.clip(area)))
-        .filter(|rect| rect.w > 0 && rect.h > 0)
-    {
-        if let Some(words) = output.pixels.packed_mut()
-            && super::parallel::convert(
-                s.pixel_pool.as_ref(),
-                &output.rows,
-                &s.frame,
-                words,
-                s.w as usize,
-                r,
-            )
-        {
-            pixels += r.w as u64 * r.h as u64;
-            continue;
-        }
-
-        for y in r.y..r.y + r.h {
-            output.span(
-                &s.frame,
-                y as usize * s.w as usize + r.x as usize,
-                r.w as usize,
-                (r.x as usize, y as usize),
-            );
-            pixels += r.w as u64;
-        }
-    }
-
-    super::hdr_surface::paint(s);
-    hdr_icc::convert(s);
-
-    if pixels > 0 {
-        s.trace.push(Event::Number("output-color-pixels", pixels));
     }
 }

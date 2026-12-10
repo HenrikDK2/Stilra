@@ -10,13 +10,6 @@ impl State {
         self.w as usize * self.h as usize * 4
     }
 
-    pub(crate) fn ensure_software_frame(&mut self) {
-        if self.frame.is_empty() {
-            self.frame = PixelStorage::output(self.frame_bytes());
-            self.dirty.add(self.bounds());
-        }
-    }
-
     /// Places outputs in the logical space and the canvas, and reallocates
     /// the canvas when its size changed.
     pub(super) fn repack_outputs(&mut self) {
@@ -32,29 +25,14 @@ impl State {
     }
 
     fn resize_canvas(&mut self, w: i32, h: i32) {
-        // Both read the old frame, so they run before it is replaced.
-        self.import_first_buffer(false);
-        self.restore_frame_image();
+        // Both read the old canvas size, so they run before it changes.
         self.stop_direct_captures();
         self.capture_canvas_changed();
 
         self.w = w;
         self.h = h;
-        let frame_bytes = self.frame_bytes();
-
-        let software_headless = !self.presentation_clock
-            && !self.fake_kms_clock
-            && self.scanout.is_none()
-            && self.gpu.is_none();
-
-        if self.gpu.is_some() {
-            self.frame = PixelStorage::default();
-        } else if software_headless {
-            // Software headless repaints the canvas before flushing captures or dumping it.
-            self.frame.resize_for_repaint(frame_bytes);
-        } else {
-            self.frame = PixelStorage::output(frame_bytes);
-        }
+        // Capture readback reallocates the frame at the new size on demand.
+        self.frame = PixelStorage::default();
 
         if let Some(output) = &mut self.output_color {
             output.resize_memory(w, h);
@@ -85,10 +63,6 @@ impl State {
 
     pub(super) fn damage_output_layout(&mut self, area: wm_core::layout::Rect) {
         self.dirty.add(area);
-
-        for surface in &self.surfaces {
-            self.backdrop.damage(surface.id, area, &mut self.dirty);
-        }
     }
 
     pub(super) fn refresh_output_layout(&mut self) {

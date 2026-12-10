@@ -5,7 +5,7 @@ use crate::{
 };
 
 use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
-use crate::backend::sprite::{blend_sdr_row, sdr_under};
+
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use stilra_sys_display::drm;
 use wm_core::layout::Rect;
@@ -183,16 +183,17 @@ impl Buffer {
         }
     }
 
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
+    /// Copies the presented client buffer in, then draws the veil, share indicator and
+    /// `cursor` sprite over it (no plane carries them).
     pub(super) fn paint(&mut self, s: &mut State, cursor: Option<Rect>) -> Result<()> {
         self.gauge.painted();
+        let Some(frame) = &s.presented else {
+            return Err("a dumb buffer copies only a presented client buffer".into());
+        };
 
-        if let Some(frame) = s.presented.as_ref().filter(|frame| !frame.is_shm()) {
+        if !frame.is_shm() {
             self.copy_dmabuf(frame);
-        } else if let Some(frame) = &s.presented {
+        } else {
             let b = frame.shm();
             let Pixels::Scanout { map, .. } = &mut self.target else {
                 unreachable!()
@@ -214,42 +215,6 @@ impl Buffer {
                     break;
                 }
             }
-        } else if let Some(output) = &mut s.output_color {
-            std::mem::swap(&mut self.target, &mut output.pixels);
-            std::mem::swap(&mut self.damage, &mut s.dirty);
-            crate::render::output_color::convert(s);
-            std::mem::swap(&mut self.damage, &mut s.dirty);
-            std::mem::swap(
-                &mut self.target,
-                &mut s.output_color.as_mut().unwrap().pixels,
-            );
-        } else {
-            for r in self.damage.iter() {
-                for y in r.y..r.y + r.h {
-                    let from = 4 * (y * s.w + r.x) as usize;
-
-                    if self.format == drm::XR30 {
-                        // An XR30-only plane can still carry SDR after a rejected HDR modeset.
-                        let start = from / 4;
-                        let row = &mut self.target[start..start + r.w as usize];
-                        let expand = |v: u8| (u32::from(v) << 2) | (u32::from(v) >> 6);
-
-                        for (pixel, &[b, g, r, _]) in row
-                            .iter_mut()
-                            .zip(s.shown_frame()[from..].as_chunks::<4>().0)
-                        {
-                            *pixel = expand(r) << 20 | expand(g) << 10 | expand(b);
-                        }
-
-                        continue;
-                    }
-
-                    self.target.write(
-                        y as usize * self.pitch + 4 * r.x as usize,
-                        &s.shown_frame()[from..from + 4 * r.w as usize],
-                    )?
-                }
-            }
         }
 
         if s.veil_active() {
@@ -269,9 +234,6 @@ impl Buffer {
         let sprite = sprite_rect(pointer, image);
         let shown = sprite.clip(s.bounds());
         let ten_bit = s.output_color.is_some() || self.format == drm::XR30;
-        // HDR codes blend on the SDR frame under the sprite when it holds the picture there.
-        let sdr_under = s.presented.is_none() && sdr_under(s, shown);
-        let veil = s.veil_areas(shown).next().map_or(0, |(_, alpha)| alpha);
 
         for y in shown.y..shown.y + shown.h {
             // Logical scanline index; the target maps it through its pitch.
@@ -291,11 +253,6 @@ impl Buffer {
             let colors = &image.pixels[first..first + shown.w as usize];
 
             match &s.output_color {
-                Some(output) if sdr_under => {
-                    let under = &s.shown_frame()[start * 4..(start + shown.w as usize) * 4];
-                    let encode = |from: &[u32], to: &mut [u32]| output.encode(from, to);
-                    blend_sdr_row(colors, under, veil, pixels, &encode);
-                }
                 Some(output) => {
                     blend_xr30_row(colors, pixels, &|from, to| output.encode(from, to));
                 }
@@ -309,7 +266,7 @@ impl Buffer {
     }
 
     fn shade(&mut self, state: &State) {
-        use crate::session::idle::{shade_pq, shade_rgb, shade_xr30};
+        use crate::session::idle::{shade_rgb, shade_xr30};
 
         for damage in self.damage.iter() {
             for (area, alpha) in state.veil_areas(damage) {
@@ -317,16 +274,7 @@ impl Buffer {
                     let start = (y * state.w + area.x) as usize;
                     let end = start + area.w as usize;
 
-                    // PQ codes converted from the composed frame (`paint`).
-                    let pq = state
-                        .output_color
-                        .as_ref()
-                        .filter(|_| state.presented.is_none());
-
-                    if let Some(output) = pq {
-                        let frame = &state.shown_frame()[start * 4..end * 4];
-                        shade_pq(&mut self.target[start..end], frame, alpha, output);
-                    } else if self.format == drm::XR30 {
+                    if self.format == drm::XR30 {
                         shade_xr30(&mut self.target[start..end], alpha);
                     } else if let Pixels::Scanout { map, .. } = &mut self.target {
                         let start = y as usize * self.pitch + area.x as usize * 4;

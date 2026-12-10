@@ -75,7 +75,6 @@ impl State {
         self.bell_flash.timer.as_ref().unwrap().set_at(deadline)?;
         let rect = output.canvas;
         self.bell_flash.output = Some(output.id);
-        self.restore_frame_image();
         self.dirty.add(rect);
 
         Ok(())

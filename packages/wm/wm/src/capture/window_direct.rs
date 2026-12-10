@@ -1,6 +1,6 @@
 //! Direct protocol sessions over the shared off-screen window image.
 
-use super::{Window, buffer_bounds, find, frame_span};
+use super::{Window, buffer_bounds, find};
 use crate::{
     capture::{
         CaptureEvent, Content, Session, StopReason,
@@ -194,15 +194,12 @@ impl State {
 
         let window = session.window.as_deref_mut().ok_or(())?;
         let toplevel = &self.surfaces[root];
-        let span = self
-            .frame_image
-            .map(|image| frame_span(image, &self.frame, self.w));
         let start = stilra_sys::time::monotonic_ns();
-        let image = window.prepare(&self.surfaces, &members, root, span, locked);
+        let image = window.prepare(&self.surfaces, &members, root, locked);
         let prepare_ns = stilra_sys::time::monotonic_ns() - start;
         let staging = std::mem::take(&mut window.staging);
         let exclusion = std::mem::take(&mut window.exclusion);
-        let (pixels, offset, stride) = image.pixels(toplevel, &staging, &self.frame, self.w);
+        let (pixels, offset, stride) = image.pixels(toplevel, &staging);
 
         let frame = if locked { &[] } else { &pixels[offset..] };
 

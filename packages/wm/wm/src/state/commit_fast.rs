@@ -28,7 +28,6 @@ impl State {
         let surface = &self.surfaces[index];
 
         !surface.pending_dirty
-            && self.first_buffer.is_none()
             && quiet(surface)
             && self.shm_copies.in_flight(surface.id) == 0
             && self.scale_settled(index)

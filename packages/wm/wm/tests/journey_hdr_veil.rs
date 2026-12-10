@@ -1,17 +1,15 @@
 //! A frame capture while the dim veil shows, on one output in HDR mode, SDR mode
 //! and SDR mode with brightness and night light:
 //! Vulkan composes every frame, the veil darkens the display only (the captured
-//! buffer is unveiled), and the captured buffer and the shown frame, pointer
-//! included, match the CPU path's.
+//! buffer is unveiled) and the captured buffer holds the window's own codes.
 
 use std::time::Duration;
-use stilra_journey::{Clock, Codes, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
 
 const HDR_VEIL: Meta = Meta {
     name: "hdr_veil",
-    risk: "a frame capture while the dim veil shows sends the frame to the CPU path, or \
-           the Vulkan frame differs from it: the veil leaking into the captured buffer, \
-           missing from the display, or the pointer not darkened by it",
+    risk: "a frame capture while the dim veil shows leaks the veil into the captured \
+           buffer or leaves it off the display",
     doc: "docs/behavior/behavior-display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render",
@@ -44,32 +42,6 @@ fn rgb([r, g, b]: [u8; 3]) -> u32 {
     u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
 }
 
-/// Channels where `gpu` and `cpu` differ by more than `tolerance`, as `index: a vs b`.
-fn assert_same<T: Copy + Into<u32> + std::fmt::Debug>(
-    what: &str,
-    (gpu, cpu): (&[T], &[T]),
-    tolerance: u32,
-) {
-    assert_eq!(gpu.len(), cpu.len(), "{what}: sizes");
-    let off: Vec<String> = gpu
-        .chunks(3)
-        .zip(cpu.chunks(3))
-        .enumerate()
-        .filter(|(_, (got, want))| {
-            got.iter()
-                .zip(want.iter())
-                .any(|(got, want)| (*got).into().abs_diff((*want).into()) > tolerance)
-        })
-        .map(|(index, (got, want))| format!("{index}: {got:?} vs {want:?}"))
-        .collect();
-    assert!(
-        off.is_empty(),
-        "{what}: {} pixels differ from the CPU path, first {:?}",
-        off.len(),
-        &off[..off.len().min(6)]
-    );
-}
-
 /// Sends `command` to capture client `app` and waits for capture number `seq`.
 fn capture(journey: &mut Journey, app: usize, seq: u32) {
     journey.app(app).send("c");
@@ -79,12 +51,6 @@ fn capture(journey: &mut Journey, app: usize, seq: u32) {
     });
 }
 
-fn codes(frame: &Codes) -> Vec<u16> {
-    frame.rgb.iter().flatten().copied().collect()
-}
-
-/// Captures on Vulkan and on the CPU path under the veil; returns
-/// `(capture, shown)` of each, Vulkan first.
 fn veiled(hdr_mode: &str, output: &str, args: &[&str]) {
     let options = Options {
         size: SIZE,
@@ -125,18 +91,6 @@ fn veiled(hdr_mode: &str, output: &str, args: &[&str]) {
         let shown = journey.codes();
         let captured = std::fs::read(&out).expect("read the capture");
 
-        journey.compose_on_cpu(true);
-        journey.frames(2);
-        capture(journey, app, 3);
-        assert!(
-            !journey.composed_on_gpu(),
-            "the oracle frame is the CPU path's"
-        );
-        let oracle = journey.codes();
-        let oracle_capture = std::fs::read(&out).expect("read the capture");
-        journey.compose_on_cpu(false);
-
-        let tolerance = u32::from(hdr::TOLERANCE);
         let window = journey.window("window").rect.expect("laid out");
         let at = (
             (window[0] + window[2] / 2) as usize,
@@ -149,8 +103,7 @@ fn veiled(hdr_mode: &str, output: &str, args: &[&str]) {
                 pairs.map(|pair| u16::from_le_bytes(*pair)).collect()
             };
 
-            let (captured, oracle_capture) = (words(&captured), words(&oracle_capture));
-            assert_same("capture", (&captured, &oracle_capture), tolerance);
+            let captured = words(&captured);
             // Unveiled: the window at its own PQ code.
             let index = (at.1 * SIZE.0 as usize + at.0) * 3;
             let want = hdr::encode(WINDOW, true, hdr::WHITE);
@@ -161,7 +114,6 @@ fn veiled(hdr_mode: &str, output: &str, args: &[&str]) {
                 "the capture shows the unveiled window {want:?}, got {got:?}"
             );
         } else {
-            assert_same("capture", (&captured, &oracle_capture), 0);
             let index = (at.1 * SIZE.0 as usize + at.0) * 3;
             assert_eq!(
                 captured[index..index + 3],
@@ -170,7 +122,6 @@ fn veiled(hdr_mode: &str, output: &str, args: &[&str]) {
             );
         }
 
-        assert_same("shown frame", (&codes(&shown), &codes(&oracle)), tolerance);
         // The display is veiled: the window is darker than before the veil.
         let (before, after) = (clear.at(at.0, at.1), shown.at(at.0, at.1));
         assert!(

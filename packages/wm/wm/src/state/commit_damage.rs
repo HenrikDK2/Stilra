@@ -21,7 +21,6 @@ impl State {
                     )
                     .clip(s.content());
                     self.dirty.add(area);
-                    self.backdrop.damage(s.id, area, &mut self.dirty);
                 }
             }
         } else {

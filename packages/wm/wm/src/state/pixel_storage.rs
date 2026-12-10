@@ -26,15 +26,6 @@ impl PixelStorage {
         }
     }
 
-    /// Reuses resident pages when the next draw repaints the entire output.
-    pub(crate) fn resize_for_repaint(&mut self, len: usize) {
-        if self.bytes.resize(len + 4095).is_err() {
-            *self = Self::output(len);
-        }
-
-        self.region = 0..len;
-    }
-
     /// Reclaims readers and retains only the pages needed for a full surface copy.
     pub(crate) fn resize_for_full_overwrite(&mut self, len: usize) {
         if self.bytes.resize(len).is_err() {
@@ -53,17 +44,6 @@ impl PixelStorage {
     /// Let a background copy read the pixels; the next mutable access waits for it.
     pub(crate) fn lend(&self) -> stilra_sys::memory::PixelLease {
         self.bytes.lend(self.region.clone())
-    }
-
-    /// Match the source page offset at the first visible output pixel.
-    pub(crate) fn align_view(&mut self, destination: usize, source: usize) {
-        let start = source.wrapping_sub(destination) % 4096;
-
-        if start != self.region.start {
-            let len = self.region.len();
-            self.bytes.copy_within(self.region.clone(), start);
-            self.region = start..start + len;
-        }
     }
 }
 

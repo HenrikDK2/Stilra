@@ -1,22 +1,19 @@
 //! The pointer drawn into HDR frames (a plane-less output): Vulkan composes the frame
-//! with one HDR output and with an HDR output beside an SDR one, and matches the CPU
-//! path within one PQ code everywhere, translucent sprite edges included: they blend
-//! on SDR codes before the PQ conversion (behavior-display.md, HDR), not in light.
-//! White edges over this dark green backdrop differ by up to 56 codes between the two.
-//!
-//! The CPU path's mixed frame draws no pointer (backend/headless.rs `write_mixed`), so
-//! the mixed sprite is held to the CPU frame of the same scene with both outputs HDR:
-//! an HDR output's pixels do not depend on its neighbour's mode.
+//! with one HDR output and with an HDR output beside an SDR one. Every pixel is held
+//! to the value the documented behaviour gives (behavior-display.md, HDR): the
+//! theme sprite's pixels blend over the backdrop on SDR codes, premultiplied as the
+//! Xcursor file stores them, and only then convert to PQ, not in light; off the
+//! sprite each output shows the backdrop in its own encoding. White edges over this
+//! dark green backdrop differ by up to 56 codes between the two blends.
 
 use stilra_journey::{Clock, Codes, Control, Input, Journey, Meta, Options, capture, hdr};
 
 const HDR_POINTER: Meta = Meta {
     name: "hdr_pointer",
     risk: "with the pointer drawn into an HDR frame (no cursor plane) the frame falls back \
-           to the CPU path (always, beside an SDR output), or the sprite lands on the wrong \
-           pixels, loses its opaque SDR colours, blends its translucent edges in light \
-           instead of on SDR codes, or leaves the rest of the frame unlike the \
-           CPU path's",
+           to the CPU path, or the sprite lands on the wrong pixels, loses its opaque SDR \
+           colours, blends its translucent edges in light instead of on SDR codes, or the \
+           rest of the frame leaves the backdrop",
     doc: "docs/behavior/behavior-display.md#hdr",
     paths: &[
         "packages/wm/wm/src/render/gpu",
@@ -48,165 +45,130 @@ fn far(got: [u16; 3], want: [u16; 3], tolerance: u16) -> bool {
     !capture::near(got, want, tolerance)
 }
 
-/// Pixels of `area` where `gpu` and `cpu` differ by more than `tolerance` and `skip`
-/// does not hold, as `(x, y): gpu vs cpu`.
-fn differences(
-    gpu: &Codes,
-    cpu: &Codes,
-    [x, y, w, h]: [i32; 4],
-    tolerance: u16,
-    skip: impl Fn(i32, i32) -> bool,
-) -> Vec<String> {
+/// An SDR code in the ten-bit frame of an SDR output (8-bit scaled, as KMS widens it).
+fn widened(color: [u8; 3]) -> [u16; 3] {
+    color.map(|c| u16::from(c) * 4 + (u16::from(c) >> 6))
+}
+
+/// One image of the theme's pointer file: premultiplied `(dx, dy, [r, g, b, a])` from
+/// the hotspot, transparent pixels left out.
+struct Image(Vec<(i32, i32, [u8; 4])>);
+
+impl Image {
+    fn opaque(&self) -> impl Iterator<Item = (i32, i32, [u8; 3])> + '_ {
+        let solid = self.0.iter().filter(|(_, _, argb)| argb[3] == 255);
+        solid.map(|&(dx, dy, [r, g, b, _])| (dx, dy, [r, g, b]))
+    }
+}
+
+/// Every image of the first of `SHAPE` in the session theme (Xcursor format).
+fn images() -> Vec<Image> {
+    let root = capture::cursor_theme();
+    let path = SHAPE
+        .iter()
+        .map(|name| root.join(name))
+        .find(|p| p.is_file());
+    let path = path.unwrap_or_else(|| panic!("the theme has none of {SHAPE:?}"));
+    let data = std::fs::read(&path).expect("read the cursor file");
+    let word = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+    let (header, count) = (word(4) as usize, word(12) as usize);
+    let entries = (0..count).map(|index| header + 12 * index);
+    let images = entries.filter(|&entry| word(entry) == 0xFFFD_0002);
+
+    images
+        .map(|entry| {
+            let at = word(entry + 8) as usize;
+            let (size, width, height) = (word(at) as usize, word(at + 16), word(at + 20));
+            let (hot_x, hot_y) = (word(at + 24) as i32, word(at + 28) as i32);
+            let pixels = (0..width * height).filter_map(|pixel| {
+                let [blue, green, red, alpha] = word(at + size + 4 * pixel as usize).to_le_bytes();
+                let (col, row) = ((pixel % width) as i32, (pixel / width) as i32);
+
+                (alpha != 0).then_some((col - hot_x, row - hot_y, [red, green, blue, alpha]))
+            });
+            Image(pixels.collect())
+        })
+        .collect()
+}
+
+/// The PQ codes of premultiplied `argb` over the backdrop, blended on 8-bit SDR codes.
+fn over_backdrop([r, g, b, a]: [u8; 4]) -> [u16; 3] {
+    let rest = 1.0 - f64::from(a) / 255.0;
+    let blend = |c: u8, under: u8| (f64::from(c) + f64::from(under) * rest).round() as u8;
+    let [br, bg, bb] = BACKDROP;
+
+    capture::expected([blend(r, br), blend(g, bg), blend(b, bb)], true)
+}
+
+/// The theme image and hotspot inside `area` of `codes` whose opaque pixels all show
+/// their SDR colours' PQ codes; its pixels as `(x, y)` in the frame.
+fn placed(codes: &Codes, [x, y, w, h]: [i32; 4]) -> Vec<(i32, i32, [u8; 4])> {
+    let images = images();
+    let inside = |px: i32, py: i32| (x..x + w).contains(&px) && (y..y + h).contains(&py);
+    let fits = |image: &Image, hx: i32, hy: i32| {
+        image.opaque().all(|(dx, dy, rgb)| {
+            let (px, py) = (hx + dx, hy + dy);
+            let want = capture::expected(rgb, true);
+            inside(px, py) && !far(codes.at(px as usize, py as usize), want, 1)
+        })
+    };
+
+    let hotspots = (y - 48..y + h).flat_map(|hy| (x - 48..x + w).map(move |hx| (hx, hy)));
+    let (image, (hx, hy)) = hotspots
+        .flat_map(|at| images.iter().map(move |image| (image, at)))
+        .filter(|(image, _)| image.opaque().count() > 20)
+        .find(|(image, (hx, hy))| fits(image, *hx, *hy))
+        .unwrap_or_else(|| panic!("no theme image of {SHAPE:?} fits the frame's pointer"));
+    let at = image
+        .0
+        .iter()
+        .map(|&(dx, dy, argb)| (hx + dx, hy + dy, argb));
+
+    at.filter(|&(px, py, _)| inside(px, py)).collect()
+}
+
+/// Holds every pixel of `codes`: the sprite inside `area`, translucent edges included,
+/// at its SDR blend's PQ codes; the rest at the backdrop of its output (`hdr` per
+/// output, left to right).
+fn assert_frame(codes: &Codes, area: [i32; 4], hdr: &[bool]) {
+    let sprite = placed(codes, area);
+    let mut want: Vec<Option<[u16; 3]>> = vec![None; codes.width * codes.height];
+
+    for &(x, y, argb) in &sprite {
+        want[y as usize * codes.width + x as usize] = Some(over_backdrop(argb));
+    }
+
     let mut off = Vec::new();
 
-    for py in y.max(0)..(y + h).min(gpu.height as i32) {
-        for px in x.max(0)..(x + w).min(gpu.width as i32) {
-            let (vulkan, oracle) = (
-                gpu.at(px as usize, py as usize),
-                cpu.at(px as usize, py as usize),
+    for y in 0..codes.height {
+        for x in 0..codes.width {
+            let output = x / SIZE.0 as usize;
+
+            let backdrop = match hdr[output] {
+                true => capture::expected(BACKDROP, true),
+                false => widened(BACKDROP),
+            };
+
+            let (got, expect) = (
+                codes.at(x, y),
+                want[y * codes.width + x].unwrap_or(backdrop),
             );
 
-            if !skip(px, py) && far(vulkan, oracle, tolerance) {
-                off.push(format!("({px}, {py}): {vulkan:?} vs {oracle:?}"));
+            if far(got, expect, hdr::TOLERANCE.into()) {
+                off.push(format!("({x}, {y}): {got:?} vs {expect:?}"));
             }
         }
     }
 
-    off
-}
-
-fn assert_none(off: &[String], what: &str) {
     assert!(
         off.is_empty(),
-        "{what}: {} pixels, first {:?}",
+        "{} pixels differ from the SDR blend over the backdrop, first {:?}",
         off.len(),
         &off[..off.len().min(6)]
     );
 }
 
-/// The sprite in `codes`: the bounding box of pixels of `area` unlike the backdrop
-/// code at its corner.
-fn sprite_box(codes: &Codes, [x, y, w, h]: [i32; 4]) -> [i32; 4] {
-    let backdrop = codes.at(x as usize + 2, y as usize + 2);
-    let mut found = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-
-    for py in y..y + h {
-        for px in x..x + w {
-            if far(
-                codes.at(px as usize, py as usize),
-                backdrop,
-                hdr::TOLERANCE.into(),
-            ) {
-                found = (
-                    found.0.min(px),
-                    found.1.min(py),
-                    found.2.max(px),
-                    found.3.max(py),
-                );
-            }
-        }
-    }
-
-    assert!(
-        found.2 >= found.0,
-        "no pointer sprite in {:?}",
-        [x, y, w, h]
-    );
-
-    [
-        found.0,
-        found.1,
-        found.2 - found.0 + 1,
-        found.3 - found.1 + 1,
-    ]
-}
-
-/// The opaque pixels of the theme sprite placed where `oracle` shows it: the image and
-/// hotspot inside `area` whose opaque pixels all show their SDR colour's PQ code.
-fn opaque(oracle: &Codes, [x, y, w, h]: [i32; 4]) -> Vec<(i32, i32)> {
-    let sprites = capture::sprites(SHAPE);
-    assert!(!sprites.is_empty(), "the theme has none of {SHAPE:?}");
-
-    let fits = |sprite: &capture::Sprite, hx: i32, hy: i32| {
-        sprite.opaque.iter().all(|&(dx, dy, rgb)| {
-            let (px, py) = (hx + dx, hy + dy);
-            (x..x + w).contains(&px)
-                && (y..y + h).contains(&py)
-                && !far(
-                    oracle.at(px as usize, py as usize),
-                    capture::expected(rgb, true),
-                    hdr::TOLERANCE.into(),
-                )
-        })
-    };
-
-    let hotspots = (y - 48..y + h).flat_map(|hy| (x - 48..x + w).map(move |hx| (hx, hy)));
-    let (sprite, (hx, hy)) = hotspots
-        .flat_map(|at| sprites.iter().map(move |sprite| (sprite, at)))
-        .filter(|(sprite, _)| !sprite.opaque.is_empty())
-        .find(|(sprite, (hx, hy))| fits(sprite, *hx, *hy))
-        .unwrap_or_else(|| panic!("no theme sprite of {SHAPE:?} fits the CPU frame's pointer"));
-
-    sprite
-        .opaque
-        .iter()
-        .map(|&(dx, dy, _)| (hx + dx, hy + dy))
-        .collect()
-}
-
-/// The frame of the current scene on Vulkan, then on the CPU path.
-fn frames(journey: &mut Journey) -> (Codes, Codes) {
-    journey.frames(2);
-    let gpu = journey.codes();
-    assert!(
-        journey.composed_on_gpu(),
-        "the HDR frame with the pointer in the light pass was composed by the CPU path, \
-         not Vulkan"
-    );
-    let cpu = cpu_frame(journey);
-
-    (gpu, cpu)
-}
-
-fn cpu_frame(journey: &mut Journey) -> Codes {
-    journey.compose_on_cpu(true);
-    journey.frames(2);
-    assert!(
-        !journey.composed_on_gpu(),
-        "the oracle frame is the CPU path's"
-    );
-    let cpu = journey.codes();
-    journey.compose_on_cpu(false);
-    journey.frames(2);
-
-    cpu
-}
-
-/// Holds the sprite of `gpu` inside `area` to `oracle`: the same box, the theme's opaque
-/// pixels at their SDR colours' PQ codes, and every pixel of the box, translucent edges
-/// included, within one code. Returns the box.
-fn assert_sprite(gpu: &Codes, oracle: &Codes, area: [i32; 4]) -> [i32; 4] {
-    let want = sprite_box(oracle, area);
-    assert_eq!(
-        sprite_box(gpu, area),
-        want,
-        "the Vulkan sprite box, CPU's is {want:?}"
-    );
-    let solid = opaque(oracle, area);
-    assert!(solid.len() > 20, "{} opaque sprite pixels", solid.len());
-    assert_eq!(
-        opaque(gpu, area),
-        solid,
-        "the Vulkan sprite's opaque pixels"
-    );
-
-    let edges = differences(gpu, oracle, want, hdr::TOLERANCE.into(), |_, _| false);
-    assert_none(&edges, "sprite pixels differ from the CPU path");
-
-    want
-}
-
-fn start(journey: &mut Journey, text: &str) {
+fn start(journey: &mut Journey, text: &str) -> Codes {
     journey.fixture_edid(&hdr::edid(&hdr::PRIMARIES));
     assert_eq!(journey.configure(text), Vec::<String>::new());
     journey.set_frames_cursor(true);
@@ -215,15 +177,13 @@ fn start(journey: &mut Journey, text: &str) {
         x: f64::from(SIZE.0 / 3),
         y: f64::from(SIZE.1 / 3),
     });
-}
+    journey.frames(2);
+    assert!(
+        journey.composed_on_gpu(),
+        "the HDR frame with the pointer in the light pass was not composed by Vulkan"
+    );
 
-fn whole(codes: &Codes) -> [i32; 4] {
-    [0, 0, codes.width as i32, codes.height as i32]
-}
-
-fn inside(rect: [i32; 4]) -> impl Fn(i32, i32) -> bool {
-    let [x, y, w, h] = rect;
-    move |px, py| (x..x + w).contains(&px) && (y..y + h).contains(&py)
+    journey.codes()
 }
 
 #[test]
@@ -234,17 +194,8 @@ fn hdr_pointer() {
     };
 
     stilra_journey::run(&HDR_POINTER, options, |journey| {
-        start(journey, &config(None));
-        let (gpu, cpu) = frames(journey);
-        let sprite = assert_sprite(&gpu, &cpu, whole(&gpu));
-        let off = differences(
-            &gpu,
-            &cpu,
-            whole(&gpu),
-            hdr::TOLERANCE.into(),
-            inside(sprite),
-        );
-        assert_none(&off, "the frame off the sprite differs from the CPU path");
+        let codes = start(journey, &config(None));
+        assert_frame(&codes, [0, 0, SIZE.0, SIZE.1], &[true]);
     });
 }
 
@@ -257,32 +208,8 @@ fn hdr_pointer_mixed() {
     };
 
     stilra_journey::run(&HDR_POINTER, options, |journey| {
-        start(journey, &config(Some("no")));
-        let (gpu, cpu) = frames(journey);
-        let left = [0, 0, SIZE.0, SIZE.1];
-        let shown = sprite_box(&gpu, left);
-
-        // Off the sprite: the mixed CPU frame, both outputs.
-        let off = differences(
-            &gpu,
-            &cpu,
-            whole(&gpu),
-            hdr::TOLERANCE.into(),
-            inside(shown),
-        );
-        assert_none(
-            &off,
-            "the mixed frame off the sprite differs from the CPU path",
-        );
-
-        // The sprite: the CPU frame with both outputs HDR.
-        assert_eq!(
-            journey.configure(&config(Some("yes"))),
-            Vec::<String>::new()
-        );
-        journey.until_quiet(std::time::Duration::from_millis(100));
-        let oracle = cpu_frame(journey);
-        assert_sprite(&gpu, &oracle, left);
+        let codes = start(journey, &config(Some("no")));
+        assert_frame(&codes, [0, 0, SIZE.0, SIZE.1], &[true, false]);
     });
 }
 

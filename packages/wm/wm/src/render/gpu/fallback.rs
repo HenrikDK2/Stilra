@@ -16,14 +16,10 @@ impl Renderer {
 }
 
 impl State {
-    /// Rebuilds the renderer on lavapipe after a loss. Losing the fallback itself
-    /// leaves the CPU composing until the retry; so does a lavapipe that fails to open.
-    /// A lost GPU raises the session's lavapipe notice.
-    pub(super) fn gpu_fallback(&mut self, lost_gpu: bool, lost_fallback: bool) {
-        if lost_fallback {
-            return;
-        }
-
+    /// Rebuilds the renderer on lavapipe after a loss (a fresh lavapipe device when the
+    /// fallback itself was lost). A lavapipe that fails to open ends the session: there
+    /// is no other way to compose. A lost GPU raises the session's lavapipe notice.
+    pub(super) fn gpu_fallback(&mut self, lost_gpu: bool) {
         match options::Selection::open_node(0, "recovery", (self.w, self.h)) {
             Ok(renderer) => {
                 stilra_log::warn!(
@@ -43,10 +39,11 @@ impl State {
                     options::notice_lavapipe();
                 }
             }
-            Err(error) => stilra_log::error!(
-                "renderer",
-                "lavapipe initialization failed: {error}; composing on the CPU until the retry"
-            ),
+            Err(error) => {
+                let error = options::no_renderer(error);
+                stilra_log::fatal(&error);
+                panic!("{error}");
+            }
         }
     }
 

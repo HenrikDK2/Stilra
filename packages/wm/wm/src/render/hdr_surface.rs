@@ -207,7 +207,6 @@ pub(crate) fn plan(s: &mut State) {
         model: &s.model,
         bounds: s.bounds(),
         background: s.desktop_pixel(),
-        pixel_pool: s.pixel_pool.as_ref(),
     };
 
     let mut active = false;
@@ -312,6 +311,3 @@ pub(crate) fn plan(s: &mut State) {
 
     s.hdr_active = active;
 }
-
-mod output;
-pub(super) use output::{covers_output, paint};

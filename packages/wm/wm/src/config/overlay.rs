@@ -1,4 +1,3 @@
-use stilra_sys::opacity::{Backdrop, blend};
 use stilra_ui::widgets::{Banner as Card, BannerColors, BannerLine, Tone};
 use stilra_ui::{Painter, Scale, Shapes, Text, Theme};
 use wm_core::layout::Rect;
@@ -87,34 +86,6 @@ impl Banner {
             pixels: argb.into_iter().map(u32::to_le_bytes).collect(),
             opaque: colors.background.alpha == 255,
             generation: GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-        }
-    }
-
-    pub fn paint(&self, frame: &mut [u8], w: i32, damage: Rect) {
-        let r = self.rect.clip(damage);
-
-        for y in r.y..r.y + r.h {
-            let src = (((y - self.rect.y) * self.rect.w + r.x - self.rect.x) * 4) as usize;
-            let dst = ((y * w + r.x) * 4) as usize;
-            let len = r.w as usize * 4;
-
-            if len == 0 {
-                continue;
-            }
-
-            let target = &mut frame[dst..dst + len];
-
-            if self.opaque {
-                target.copy_from_slice(&self.pixels.as_flattened()[src..src + len]);
-            } else {
-                blend(
-                    target.as_chunks_mut::<4>().0,
-                    &self.pixels[src / 4..(src + len) / 4],
-                    Backdrop::Frame,
-                    100,
-                    true,
-                );
-            }
         }
     }
 }

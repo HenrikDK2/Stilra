@@ -59,7 +59,6 @@ pub(super) fn scene(state: &State) -> Scene<'_> {
         model: &state.model,
         bounds: state.bounds(),
         background: state.desktop_pixel(),
-        pixel_pool: None,
     }
 }
 
@@ -107,7 +106,7 @@ impl BlurCaches {
     }
 
     /// Forgets every cache, so each one is filtered again in full. Changes
-    /// on software frames do not reach the caches.
+    /// on frames Vulkan does not compose do not reach the caches.
     pub fn clear(&mut self) {
         self.entries.clear();
     }

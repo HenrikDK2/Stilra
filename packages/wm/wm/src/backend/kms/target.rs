@@ -1,5 +1,4 @@
 //! PQ output storage. The renderer addresses one logical scanline at a time.
-use crate::render::Damage;
 use std::{
     ops::{Index, IndexMut, Range},
     sync::Arc,
@@ -9,30 +8,13 @@ use stilra_sys_display::drm::DumbMapping;
 
 pub(crate) enum Pixels {
     Memory(Arc<Vec<u32>>),
-    Pending(Box<Damage>),
+    /// A KMS output before its scanout target exists (no CPU copy of the frame).
+    Pending,
     Scanout {
         map: DumbMapping<'static>,
         width: usize,
         stride: usize,
     },
-}
-
-impl Pixels {
-    pub(crate) fn packed_mut(&mut self) -> Option<&mut [u32]> {
-        match self {
-            Self::Memory(words) => Some(Arc::make_mut(words).as_mut_slice()),
-            Self::Scanout { map, width, stride } if width == stride => Some(map.words_mut()),
-            _ => None,
-        }
-    }
-
-    pub(super) fn write(&mut self, offset: usize, bytes: &[u8]) -> std::io::Result<()> {
-        let Self::Scanout { map, .. } = self else {
-            unreachable!()
-        };
-
-        map.write(offset, bytes)
-    }
 }
 
 impl Index<Range<usize>> for Pixels {
@@ -57,7 +39,7 @@ impl IndexMut<Range<usize>> for Pixels {
                 assert!(range.len() <= *width - x);
                 &mut map.words_mut()[start..start + range.len()]
             }
-            Self::Pending(_) => unreachable!("missing scanout target"),
+            Self::Pending => unreachable!("missing scanout target"),
         }
     }
 }

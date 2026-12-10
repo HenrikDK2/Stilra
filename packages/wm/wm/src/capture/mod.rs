@@ -32,7 +32,6 @@ mod underlay;
 mod window;
 
 pub(crate) use cursor::CursorSession;
-pub(crate) use exclude::BANNER;
 pub(crate) use frame::{Frame, FrameData, FrameObject, fail_frame};
 pub(crate) use session::{Content, Formats, Session};
 pub(crate) use target::{Refused, XRGB8888};

@@ -83,7 +83,7 @@ impl Renderer {
         self.canvas.read_texture(id, out)
     }
 
-    /// Software frames paint from every surface's pixels, including blurred ones.
+    /// The replacement renderer uploads every surface's pixels, including blurred ones.
     pub(super) fn materialize_all(&mut self, state: &mut State) {
         for index in 0..state.surfaces.len() {
             state.materialize_from(index, self);

@@ -18,7 +18,7 @@ pub(crate) use workspace_swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
-pub(crate) use path::{map, nearest_samples};
+pub(crate) use path::map;
 
 use path::Path;
 use wm_core::config::{Animations as Settings, Curve, Motion};
@@ -83,7 +83,6 @@ pub struct Animations {
     /// Workspace shown at the last arrangement.
     workspace: usize,
     pub(crate) swipe: workspace_swipe::Preview,
-    pub(crate) scratch: crate::render::animated::Scratch,
     pub(crate) overview: crate::render::overview::Overview,
 }
 

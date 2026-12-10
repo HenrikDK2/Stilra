@@ -1,4 +1,4 @@
-use super::{Rect, State, Surface, fill, strips};
+use super::{Rect, State, Surface, strips};
 use crate::handlers::Buffer;
 use crate::scale::resample::Source;
 
@@ -14,7 +14,6 @@ impl State {
 
             if let Some(rect) = surface.rect {
                 self.dirty.add(rect);
-                self.backdrop.damage(surface.id, rect, &mut self.dirty);
             }
         }
 
@@ -207,12 +206,6 @@ impl Outline {
         }
     }
 
-    pub fn paint_handle(self, frame: &mut [u8], stride: usize, damage: Rect, color: [u8; 4]) {
-        if color[3] != 0 {
-            fill::blend_rect(frame, stride, self.handle_rect().clip(damage), color);
-        }
-    }
-
     pub fn damage_color(self, dirty: &mut super::Damage) {
         dirty.borders(self.tile, self.width);
         let [tl, tr, br, bl] = self.outer_corners();
@@ -249,13 +242,6 @@ impl Outline {
                 (right.clamp(start, end), end),
             ]
         }
-    }
-
-    pub fn covers(self, x: i32, y: i32) -> bool {
-        let inner = self.tile.inset_by(self.width);
-        let outer = self.outer_corners();
-
-        rounded_contains(self.tile, outer, x, y) && !rounded_contains(inner, self.corners.0, x, y)
     }
 
     pub fn visit<E>(
@@ -299,42 +285,6 @@ impl Outline {
 
         Ok(())
     }
-
-    pub fn paint(self, frame: &mut [u8], stride: usize, damage: Rect, color: [u8; 4]) {
-        let Ok::<_, std::convert::Infallible>(()) = self.visit(damage, |rect| {
-            fill::blend_rect(frame, stride, rect, color);
-            Ok(())
-        });
-    }
-}
-
-fn rounded_contains(rect: Rect, corners: [i32; 4], x: i32, y: i32) -> bool {
-    let (left, top) = (x - rect.x, y - rect.y);
-
-    if left < 0 || top < 0 || left >= rect.w || top >= rect.h {
-        return false;
-    }
-
-    let (right, bottom) = (rect.w - 1 - left, rect.h - 1 - top);
-
-    let corner = match (left <= right, top <= bottom) {
-        (true, true) => 0,
-        (false, true) => 1,
-        (false, false) => 2,
-        (true, false) => 3,
-    };
-
-    let radius = corners[corner].min(rect.w.min(rect.h) / 2);
-    let (x, y) = (left.min(right), top.min(bottom));
-
-    if x >= radius || y >= radius {
-        return true;
-    }
-
-    let [dx, dy] = [x, y].map(|offset| 2 * i64::from(radius - offset) - 1);
-    let radius = i64::from(radius);
-
-    dx * dx + dy * dy <= 4 * radius * radius
 }
 
 pub(super) fn extents(rect: Rect, corners: [i32; 4], y: i32) -> [i32; 2] {

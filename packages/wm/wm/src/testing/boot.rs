@@ -65,7 +65,6 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
     gpu::Selection::Vulkan
         .open_into(&mut s, gpu::lost::Retry::default(), BACKEND, canvas, 1)
         .map_err(|e| stage("open Vulkan", e))?;
-    s.backdrop.set_prewarm(s.gpu_recovery.is_none());
     s.pixel_pool = crate::args::pixel_pool(1).map_err(|e| stage("pixel pool", e))?;
     kms_options
         .start_planes(&mut s, None, None)

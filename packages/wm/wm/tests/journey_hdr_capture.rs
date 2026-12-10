@@ -1,17 +1,16 @@
 //! Captures with one HDR output beside an SDR one: output captures of both outputs and
-//! a window share's display-only indicator. Vulkan composes every frame, and the
-//! captured buffers and the displayed frame match the CPU path's.
+//! a window share's display-only indicator. Vulkan composes every frame, each
+//! capture holds its output's encoding and the indicator shows on both outputs.
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Codes, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr,
+    BUTTON_LEFT, Clock, Control, Input, Journey, KEY_LEFTMETA, Meta, Options, hdr,
 };
 
 const HDR_CAPTURE: Meta = Meta {
     name: "hdr_capture",
-    risk: "with one HDR and one SDR output a frame capture or a share indicator sends the \
-           frame to the CPU path, or the Vulkan frame differs from it: captured buffers \
-           with the other output's encoding, the indicator missing on one output or \
-           leaking into the captured pixels",
+    risk: "with one HDR and one SDR output a frame capture or a share indicator gives \
+           captured buffers with the other output's encoding, the indicator missing on \
+           one output or leaking into the captured pixels",
     doc: "docs/behavior/behavior-display.md#hdr",
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/capture"],
     clock: Clock::Virtual,
@@ -41,47 +40,6 @@ fn config() -> String {
 
 fn rgb([r, g, b]: [u8; 3]) -> u32 {
     u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
-}
-
-/// Pixels where `gpu` and `cpu` differ by more than `tolerance` per channel, as
-/// `index: gpu vs cpu`; `stride` channels per pixel, pixels `skip` names left out.
-fn differences<T: Copy + Into<u32> + std::fmt::Debug>(
-    (gpu, cpu): (&[T], &[T]),
-    stride: usize,
-    tolerance: u32,
-    skip: &dyn Fn(usize) -> bool,
-) -> Vec<String> {
-    assert_eq!(gpu.len(), cpu.len(), "buffer sizes");
-    let far = |(a, b): (&T, &T)| (*a).into().abs_diff((*b).into()) > tolerance;
-
-    gpu.chunks(stride)
-        .zip(cpu.chunks(stride))
-        .enumerate()
-        .filter(|(index, (a, b))| !skip(*index) && a.iter().zip(b.iter()).any(far))
-        .map(|(index, (a, b))| format!("{index}: {a:?} vs {b:?}"))
-        .collect()
-}
-
-fn assert_same<T: Copy + Into<u32> + std::fmt::Debug>(
-    what: &str,
-    (gpu, cpu): (&[T], &[T]),
-    stride: usize,
-    tolerance: u32,
-    skip: &dyn Fn(usize) -> bool,
-) {
-    let off = differences((gpu, cpu), stride, tolerance, skip);
-    assert!(
-        off.is_empty(),
-        "{what}: {} pixels differ from the CPU path, first {:?}",
-        off.len(),
-        &off[..off.len().min(6)]
-    );
-}
-
-const NONE: &dyn Fn(usize) -> bool = &|_| false;
-
-fn codes(frame: &Codes) -> Vec<u16> {
-    frame.rgb.iter().flatten().copied().collect()
 }
 
 /// A tiled window on WM-1 and a floating one straddling WM-1 and WM-2.
@@ -177,29 +135,40 @@ fn hdr_capture_mixed() {
         let shown = journey.codes();
         let (pq_vulkan, srgb_vulkan) = (read(&hdr_out), read(&sdr_out));
 
-        journey.compose_on_cpu(true);
-        journey.frames(2);
-        capture(journey, hdr_app, "c", 2);
-        capture(journey, sdr_app, "c", 2);
-        assert!(
-            !journey.composed_on_gpu(),
-            "the oracle frame is the CPU path's"
-        );
-        let oracle = journey.codes();
-        let (pq_oracle, srgb_oracle) = (read(&hdr_out), read(&sdr_out));
-        journey.compose_on_cpu(false);
-
         let words = |bytes: &[u8]| -> Vec<u16> {
             let pairs = bytes.as_chunks::<2>().0.iter();
             pairs.map(|pair| u16::from_le_bytes(*pair)).collect()
         };
 
         let tolerance = u32::from(hdr::TOLERANCE);
-        let (pq_vulkan, pq_oracle) = (words(&pq_vulkan), words(&pq_oracle));
-        assert_same("WM-1 capture", (&pq_vulkan, &pq_oracle), 3, tolerance, NONE);
-        assert_same("WM-2 capture", (&srgb_vulkan, &srgb_oracle), 3, 0, NONE);
-        let (shown, oracle) = (codes(&shown), codes(&oracle));
-        assert_same("shown frame", (&shown, &oracle), 3, tolerance, NONE);
+        let pixels = (SIZE.0 * SIZE.1 * 3) as usize;
+        let pq_vulkan = words(&pq_vulkan);
+        assert_eq!((pq_vulkan.len(), srgb_vulkan.len()), (pixels, pixels));
+        // Each output's background corner, in its own encoding.
+        let corner = (SIZE.1 as usize - 1) * SIZE.0 as usize * 3;
+        let pq_background = hdr::encode(BACKGROUND, true, hdr::WHITE);
+        let near = pq_vulkan[corner..corner + 3]
+            .iter()
+            .zip(pq_background)
+            .all(|(&c, w)| c.abs_diff(w) <= hdr::TOLERANCE.into());
+        assert!(near, "WM-1 capture background is PQ {pq_background:?}");
+        assert_eq!(
+            srgb_vulkan[corner..corner + 3],
+            BACKGROUND,
+            "WM-2 background"
+        );
+        let width = 2 * SIZE.0 as usize;
+        let at = |x: usize, y: usize| shown.at(x, y);
+        let near = at(0, SIZE.1 as usize - 1)
+            .iter()
+            .zip(pq_background)
+            .all(|(&c, w)| c.abs_diff(w) <= hdr::TOLERANCE.into());
+        assert!(near, "WM-1 shows the background as PQ");
+        assert_ne!(
+            at(width - 1, SIZE.1 as usize - 1),
+            pq_background,
+            "WM-2 is SDR"
+        );
         // The captures hold the windows, not a blank buffer.
         let window = hdr::encode(LEFT, true, hdr::WHITE).map(u32::from);
         let found = pq_vulkan.chunks(3).any(|code| {
@@ -245,32 +214,15 @@ fn hdr_indicator_mixed() {
         }
 
         // Draws the frame the ring changed (the share starts after the first copy).
-        journey.compose_on_cpu(false);
+        journey.frames(2);
         assert!(
             journey.composed_on_gpu(),
             "the mixed HDR/SDR frame with a share indicator was composed by the CPU path, \
              not Vulkan"
         );
         let shown = journey.codes();
-        journey.compose_on_cpu(true);
-        journey.frames(2);
-        assert!(
-            !journey.composed_on_gpu(),
-            "the oracle frame is the CPU path's"
-        );
-        let oracle = journey.codes();
-        journey.compose_on_cpu(false);
-
-        let tolerance = u32::from(hdr::TOLERANCE);
         let (width, height) = (SIZE.0 as usize, SIZE.1 as usize);
-        // CPU-path defect, not compared: while a share ring shows, the CPU path leaves
-        // WM-1's 2-pixel desktop margin unconverted (code 0); it must show the
-        // background as PQ, which the Vulkan frame is held to instead.
-        let margin = |index: usize| {
-            let (x, y) = (index % (2 * width), index / (2 * width));
-            x < width && (x < 2 || x >= width - 2 || y < 2 || y >= height - 2)
-        };
-
+        // WM-1's 2-pixel desktop margin shows the background as PQ under a share ring.
         let background = hdr::encode(BACKGROUND, true, hdr::WHITE);
 
         for (x, y) in [
@@ -286,15 +238,6 @@ fn hdr_indicator_mixed() {
                 "WM-1 margin at ({x}, {y}): {got:?}, want {background:?}"
             );
         }
-
-        let (vulkan_codes, oracle_codes) = (codes(&shown), codes(&oracle));
-        assert_same(
-            "shown frame",
-            (&vulkan_codes, &oracle_codes),
-            3,
-            tolerance,
-            &margin,
-        );
 
         // The ring shows on both outputs: the top edge of each window holds codes that
         // are neither the window's nor the background's.

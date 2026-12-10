@@ -16,7 +16,6 @@ pub(super) fn windows(state: &State) -> Vec<WindowInfo> {
         model: &state.model,
         bounds: Rect::new(0, 0, state.w, state.h),
         background: [0; 4],
-        pixel_pool: None,
     };
 
     let toplevel = |surface: &&crate::state::Surface| surface.top.is_some() && surface.mapped;

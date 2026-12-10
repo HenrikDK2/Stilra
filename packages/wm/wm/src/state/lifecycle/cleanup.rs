@@ -115,15 +115,5 @@ impl State {
         if changed {
             self.arrange()
         }
-
-        // A hidden or destroyed surface may never reach backend composition.
-        if let Some((id, _)) = &self.first_buffer
-            && !self
-                .surfaces
-                .iter()
-                .any(|surface| surface.id == *id && surface.rect.is_some())
-        {
-            self.import_first_buffer(false);
-        }
     }
 }

@@ -146,10 +146,6 @@ impl Clock {
                 self.timing.gpu_done(now);
             }
 
-            if state.gpu.is_none() {
-                crate::backend::headless::compose(state, self.measure);
-            }
-
             return self.commit_flip(state.seq, timer, true);
         }
 

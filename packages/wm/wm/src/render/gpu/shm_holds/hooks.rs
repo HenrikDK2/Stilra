@@ -20,8 +20,8 @@ impl Renderer {
         bounds: Rect,
         poll: &Poll,
     ) -> bool {
-        // Software frames read every surface's pixels.
-        if self.software || !self.copies_shm() {
+        // A directly presented frame reads no textures.
+        if self.direct || !self.copies_shm() {
             return false;
         }
 
@@ -65,7 +65,7 @@ impl Renderer {
 
     /// Whether a commit of shm buffer `resource` would be held for a GPU copy.
     pub(crate) fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
-        !self.software && self.copies_shm() && self.shm_holds.imports.expects(resource)
+        !self.direct && self.copies_shm() && self.shm_holds.imports.expects(resource)
     }
 
     /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit

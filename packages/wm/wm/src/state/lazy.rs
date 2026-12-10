@@ -312,12 +312,11 @@ impl State {
         &mut self,
         index: usize,
         attachment: &DirectPresent,
-        plain: bool,
         retain: bool,
     ) -> Option<bool> {
         let buffer = attachment.shm();
 
-        if !retain && plain && self.lazy_commit_ok(index, buffer) {
+        if !retain && self.lazy_commit_ok(index, buffer) {
             return Some(self.import_shm_lazily(index, attachment));
         }
 

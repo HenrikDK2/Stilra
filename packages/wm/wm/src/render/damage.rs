@@ -80,11 +80,6 @@ impl Damage {
         self.rects[..self.len].iter().copied()
     }
 
-    /// Rectangles that `iter` yields before index `index`.
-    pub(super) fn previous(&self, index: usize) -> &[Rect] {
-        &self.rects[..index.min(self.len)]
-    }
-
     /// Add only the exposed portion of a previous placement.
     pub fn outside(&mut self, r: Rect, cover: Rect) {
         for piece in r.clip(self.bounds).subtract(cover) {

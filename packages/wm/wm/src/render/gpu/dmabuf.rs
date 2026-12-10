@@ -32,7 +32,7 @@ pub(super) struct Imports {
     composed: bool,
     /// Electrical RGB gain for each surface the renderer samples in place.
     stale: HashMap<u32, f32>,
-    /// An import reported a lost device; the next compose falls back to software.
+    /// An import reported a lost device; the next compose falls back to lavapipe.
     pub(super) lost: bool,
 }
 
@@ -211,7 +211,7 @@ pub(crate) fn needs_copy(gpu: &mut Option<Renderer>, surface: &Surface, sdr: boo
         return true;
     }
 
-    let Some(gpu) = gpu.as_mut().filter(|gpu| !gpu.software) else {
+    let Some(gpu) = gpu.as_mut().filter(|gpu| !gpu.direct) else {
         return true;
     };
 
@@ -245,10 +245,6 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
     let Some(image) = buffer.data::<Image>().filter(|image| image.map.is_none()) else {
         return false;
     };
-
-    if super::scene::software() {
-        return false;
-    }
 
     let surface = &mut state.surfaces[index];
 
@@ -294,7 +290,7 @@ impl Renderer {
 }
 
 impl Imports {
-    /// Software composition reads surface pixels, which in-place sampling never
+    /// A replacement renderer reads surface pixels, which in-place sampling never
     /// filled: starts the asynchronous copier import of each shown surface with
     /// stale pixels (`State::import_lease`). Until it lands the surface shows its
     /// previous pixels, or black; later commits take the copier path.

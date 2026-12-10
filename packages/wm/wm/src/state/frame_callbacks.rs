@@ -203,7 +203,6 @@ impl State {
             model: &self.model,
             bounds: self.bounds(),
             background: self.desktop_pixel(),
-            pixel_pool: None,
         };
 
         let mut open: Vec<Rect> = vec![image];

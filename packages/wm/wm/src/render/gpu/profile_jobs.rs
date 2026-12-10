@@ -184,7 +184,7 @@ impl Renderer {
 impl State {
     /// Composition submit ID for a successful GPU primary present.
     pub fn gpu_profile_submit_id(&self) -> Option<u64> {
-        let gpu = self.gpu.as_ref().filter(|gpu| !gpu.software)?;
+        let gpu = self.gpu.as_ref().filter(|gpu| !gpu.direct)?;
 
         gpu.profile_job.map(|job| job.id)
     }

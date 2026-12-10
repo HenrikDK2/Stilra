@@ -116,8 +116,6 @@ pub struct State {
     pub(crate) fake_leases: crate::handlers::drm_lease::FakeLeases,
     pub(crate) commit_scheduler: crate::handlers::commit_timing::Scheduler,
     pub frame: PixelStorage,
-    pub(crate) frame_image: Option<crate::render::visibility::FrameImage>,
-    pub(crate) first_buffer: Option<(u32, crate::render::direct::DirectPresent)>,
     /// Large shm commit copies running off the event loop (`state/shm_copy.rs`).
     pub(crate) shm_copies: shm_copy::ShmCopies,
     /// The deferred commit being applied and its copy: surface id and ticket.
@@ -167,7 +165,6 @@ pub struct State {
     pub theme: stilra_config::Theme,
     pub outline: wm_core::config::Outline,
     pub anim: crate::animation::Animations,
-    pub backdrop: crate::effects::Cache,
     pub effects_enabled: bool,
     pub apps: Vec<wm_core::config::App>,
     pub exit: bool,

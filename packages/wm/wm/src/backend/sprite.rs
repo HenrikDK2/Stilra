@@ -133,47 +133,6 @@ pub(crate) fn sdr_under(state: &crate::state::State, sprite: Rect) -> bool {
     })
 }
 
-/// Blend sprite colors (premultiplied ARGB) over `under`, the composed SDR pixels
-/// (XRGB8888 bytes) beneath them darkened by `veil`, in SDR signal space as SDR mode
-/// does, and write the blend through `encode` into the HDR output `pixels`. Pixels the
-/// sprite leaves clear keep their codes.
-pub(crate) fn blend_sdr_row(
-    colors: &[u32],
-    under: &[u8],
-    veil: u8,
-    pixels: &mut [u32],
-    encode: &dyn Fn(&[u32], &mut [u32]),
-) {
-    let keep = 255 - u32::from(veil);
-    let dim = |word: u32| {
-        [0, 8, 16].into_iter().fold(0, |out, shift| {
-            out | ((((word >> shift) & 255) * keep + 127) / 255) << shift
-        })
-    };
-
-    for ((colors, under), pixels) in colors
-        .chunks(SPAN_PIXELS)
-        .zip(under.chunks(SPAN_PIXELS * 4))
-        .zip(pixels.chunks_mut(SPAN_PIXELS))
-    {
-        let mut blended = [0u32; SPAN_PIXELS];
-        let mut coded = [0u32; SPAN_PIXELS];
-
-        for ((out, &color), bytes) in blended.iter_mut().zip(colors).zip(under.as_chunks::<4>().0) {
-            *out = dim(u32::from_le_bytes(*bytes) & 0x00ff_ffff);
-            blend_pixel(out, color);
-        }
-
-        encode(&blended[..colors.len()], &mut coded[..colors.len()]);
-
-        for ((pixel, &code), &color) in pixels.iter_mut().zip(&coded).zip(colors) {
-            if color >> 24 != 0 {
-                *pixel = code;
-            }
-        }
-    }
-}
-
 fn unpremultiply(color: u32) -> u32 {
     let alpha = color >> 24;
 

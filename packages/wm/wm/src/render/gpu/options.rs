@@ -83,16 +83,16 @@ impl Selection {
         Ok(())
     }
 
-    /// Opens the renderer: the GPU, else lavapipe. `None` only when lavapipe fails
-    /// too (the CPU composes then).
-    pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Option<Renderer>> {
+    /// Opens the renderer: the GPU, else lavapipe. Fails when lavapipe fails too:
+    /// there is no other way to compose.
+    pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Renderer> {
         if !matches!(backend, "headless" | "kms") {
             return Err(Error::other("unknown Vulkan output backend"));
         }
 
         if self.wants_gpu(backend) {
             match Self::open_vulkan(backend, size) {
-                Ok(renderer) => return Ok(Some(renderer)),
+                Ok(renderer) => return Ok(renderer),
                 Err(error) => {
                     stilra_log::warn!(
                         "renderer",
@@ -119,16 +119,7 @@ impl Selection {
             }
         }
 
-        match Self::open_node(0, backend, size) {
-            Ok(renderer) => Ok(Some(renderer)),
-            Err(error) => {
-                stilra_log::error!(
-                    "renderer",
-                    "lavapipe initialization failed: {error}; composing on the CPU"
-                );
-                Ok(None)
-            }
-        }
+        Self::open_node(0, backend, size).map_err(no_renderer)
     }
 
     /// Opens the GPU: `WM_VK_RENDER_NODE` (`0` is lavapipe), else the render node.
@@ -188,11 +179,10 @@ impl Selection {
     }
 }
 
-/// Whether a test pinned composition to the CPU path, to compare it with Vulkan.
-pub(crate) fn cpu_pinned() -> bool {
-    #[cfg(feature = "testing")]
-    return crate::testing::cpu_compose();
-
-    #[cfg(not(feature = "testing"))]
-    false
+/// The error when lavapipe, the last renderer, fails to open: the session cannot draw.
+pub(crate) fn no_renderer(error: Error) -> Error {
+    Error::other(format!(
+        "no renderer: lavapipe (Mesa's software Vulkan driver) failed to open: {error}; \
+         install Mesa's Vulkan drivers (lavapipe) or point VK_ICD_FILENAMES at its ICD"
+    ))
 }

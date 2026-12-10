@@ -47,12 +47,6 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
-/// Composition pinned to the CPU path by a test, as the oracle Vulkan frames are
-/// compared against; Vulkan composes everything else.
-pub(super) fn software() -> bool {
-    super::options::cpu_pinned()
-}
-
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
     paint_region(state, frame, backdrops, state.bounds())
 }

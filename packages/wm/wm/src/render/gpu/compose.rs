@@ -19,7 +19,6 @@ impl Renderer {
         let _compose = stilra_trace::profile::span!("compose");
 
         if !state.capture.reads_frame() && !state.frame.is_empty() {
-            state.restore_frame_image();
             state.frame = Default::default();
         }
 

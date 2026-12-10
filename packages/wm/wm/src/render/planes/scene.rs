@@ -165,7 +165,6 @@ impl State {
             model: &self.model,
             bounds,
             background: self.desktop_pixel(),
-            pixel_pool: self.pixel_pool.as_ref(),
         };
 
         planner.layers.clear();

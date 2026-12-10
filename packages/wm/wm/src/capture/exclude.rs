@@ -209,7 +209,6 @@ impl Exclusions {
             model: scene.model,
             bounds: scene.bounds,
             background: scene.background,
-            pixel_pool: None,
         };
 
         for surface in ordered.ordered().filter(|surface| surface.rect.is_some()) {

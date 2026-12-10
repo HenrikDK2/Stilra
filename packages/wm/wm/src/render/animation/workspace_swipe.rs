@@ -58,7 +58,6 @@ impl State {
 
         if preview.target != Some(target) || preview.clip != Some(clip) {
             self.end_workspace_preview(PreviewEnd::Restore);
-            self.restore_frame_image();
             let entrance = if target > current { clip.w } else { -clip.w };
             let preview = &mut self.anim.swipe;
             preview.clip = Some(clip);

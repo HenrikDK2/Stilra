@@ -286,10 +286,6 @@ impl State {
             return;
         }
 
-        if self.frame_image.is_some_and(|image| image.id == id) {
-            self.restore_frame_image();
-        }
-
         self.materialize_pixels(index);
         let surface = &mut self.surfaces[index];
         surface.materialize_scaled_pixels();

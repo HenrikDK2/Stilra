@@ -33,7 +33,7 @@ impl Propagation {
         }
     }
 
-    /// Software frames propagate through effects/cache instead.
+    /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
     pub fn clear(&mut self) {
         self.changes.clear();
     }
@@ -48,7 +48,6 @@ impl Propagation {
             model: &state.model,
             bounds: state.bounds(),
             background: state.desktop_pixel(),
-            pixel_pool: None,
         };
 
         let changes = &mut self.changes;

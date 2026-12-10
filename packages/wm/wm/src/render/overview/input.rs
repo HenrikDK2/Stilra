@@ -101,7 +101,6 @@ impl State {
             overview.selection = [Fade::default(); WORKSPACES];
             overview.selection[current].target(1.0, now, 0);
             self.overview_fade(1.0, now);
-            self.restore_frame_image();
             self.advance_overview(now);
             self.dirty.add(self.bounds());
 

@@ -1,15 +1,13 @@
 //! A frame capture with screenshare exclusions, on one output in HDR and in SDR
 //! mode: Vulkan composes every frame, the excluded window shows on the display
-//! but the capture shows what lies under it, and the captured buffer and the
-//! shown frame match the CPU path's.
+//! but the capture shows what lies under it (the desktop background).
 
-use stilra_journey::{Clock, Codes, Control, Journey, Meta, Options, hdr};
+use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr};
 
 const CAPTURE_EXCLUDE: Meta = Meta {
     name: "capture_exclude",
-    risk: "a frame capture that hides excluded content sends the frame to the CPU path, \
-           or the Vulkan capture differs from it: the excluded window leaking into the \
-           captured buffer, or the wrong pixels restored under it",
+    risk: "a frame capture that hides excluded content leaks the excluded window into \
+           the captured buffer, or restores the wrong pixels under it",
     doc: "docs/behavior/behavior-capture.md#configuration",
     paths: &[
         "packages/wm/wm/src/render",
@@ -51,28 +49,6 @@ fn capture(journey: &mut Journey, app: usize, seq: u32) {
     });
 }
 
-fn codes(frame: &Codes) -> Vec<u16> {
-    frame.rgb.iter().flatten().copied().collect()
-}
-
-/// Pixels where `gpu` and `cpu` differ by more than `tolerance`, as `index: a vs b`.
-fn differing<T: Copy + Into<u32> + std::fmt::Debug>(
-    (gpu, cpu): (&[T], &[T]),
-    tolerance: u32,
-) -> Vec<String> {
-    assert_eq!(gpu.len(), cpu.len(), "sizes");
-    gpu.chunks(3)
-        .zip(cpu.chunks(3))
-        .enumerate()
-        .filter(|(_, (got, want))| {
-            got.iter()
-                .zip(want.iter())
-                .any(|(got, want)| (*got).into().abs_diff((*want).into()) > tolerance)
-        })
-        .map(|(index, (got, want))| format!("{index}: {got:?} vs {want:?}"))
-        .collect()
-}
-
 fn excluded(hdr_mode: &str) {
     let options = Options {
         size: SIZE,
@@ -104,33 +80,10 @@ fn excluded(hdr_mode: &str) {
         );
         let shown = journey.codes();
         let captured = std::fs::read(&out).expect("read the capture");
-
-        journey.compose_on_cpu(true);
-        journey.frames(2);
-        capture(journey, app, 2);
-        assert!(
-            !journey.composed_on_gpu(),
-            "the oracle frame is the CPU path's"
-        );
-        let oracle = journey.codes();
-        let oracle_capture = std::fs::read(&out).expect("read the capture");
-        journey.compose_on_cpu(false);
-
-        let off = differing((&captured, &oracle_capture), 0);
-        assert!(
-            off.is_empty(),
-            "capture: {} pixels differ from the CPU path, first {:?}",
-            off.len(),
-            &off[..off.len().min(6)]
-        );
-
-        let tolerance = u32::from(hdr::TOLERANCE);
-        let off = differing((&codes(&shown), &codes(&oracle)), tolerance);
-        assert!(
-            off.is_empty(),
-            "shown frame: {} pixels differ from the CPU path, first {:?}",
-            off.len(),
-            &off[..off.len().min(6)]
+        assert_eq!(
+            captured.len(),
+            (SIZE.0 * SIZE.1 * 3) as usize,
+            "capture size"
         );
 
         let center = |name: &str| {
@@ -148,10 +101,10 @@ fn excluded(hdr_mode: &str) {
 
         let (secret, visible) = (center("secret"), center("shown"));
         assert_eq!(pixel(visible), SHOWN, "the capture shows the other window");
-        assert_ne!(
+        assert_eq!(
             pixel(secret),
-            SECRET,
-            "the capture hides the excluded window"
+            BACKGROUND,
+            "the capture shows the background under the excluded window"
         );
         assert_ne!(
             shown.at(secret.0, secret.1),

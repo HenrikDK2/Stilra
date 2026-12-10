@@ -13,7 +13,6 @@ pub(crate) mod direct;
 pub(crate) mod direct_source;
 mod entry;
 #[cfg(feature = "testing")]
-pub(crate) use entry::cpu_frames;
 mod hdr_icc;
 mod hdr_white;
 pub(crate) mod night_light;
@@ -27,253 +26,20 @@ pub(crate) mod sdr_output;
 pub(crate) mod white_ease;
 pub use damage::Damage;
 mod fill;
-mod first_buffer;
-mod frame_image;
-mod margins;
-use fill::{clear_around, fill};
 pub(crate) use fill::{edges, strips};
 
 pub(crate) mod corner_key;
-mod limited;
 pub(crate) mod outline;
 pub(crate) mod overview;
 mod pad;
-mod paint;
 pub(crate) mod tile_preview;
-use paint::{clear_background, image_rect, paint};
-use tile_preview::paint_tile_preview;
 
-impl State {
-    #[expect(
-        clippy::too_many_lines,
-        reason = "quality backlog: extract named steps"
-    )]
-    #[expect(
-        clippy::excessive_nesting,
-        reason = "quality backlog: flatten nested branches"
-    )]
-    pub(super) fn compose_scene<const EFFECTS: bool>(
-        &mut self,
-        imported: Option<Rect>,
-        restored: Option<u32>,
-    ) -> bool {
-        if EFFECTS && self.dirty.is_empty() {
-            return false;
-        }
+/// The part of `surface`'s buffer inside its content area.
+pub(super) fn image_rect(surface: &Surface) -> Rect {
+    surface.buffer_rect().clip(surface.content())
+}
 
-        let bounds = self.bounds();
-        let background = self.desktop_pixel();
-        let scene = crate::effects::Scene {
-            surfaces: &self.surfaces,
-            model: &self.model,
-            bounds,
-            background,
-            pixel_pool: self.pixel_pool.as_ref(),
-        };
-
-        if EFFECTS {
-            self.backdrop
-                .geometry(scene, &mut self.dirty, &self.dma_poll, &mut self.trace);
-        }
-
-        let mut changed = imported.is_some();
-        let colors = self.tile_preview_colors();
-        let tile_preview = self.tile_preview_zone().map(|zone| (zone, colors));
-        let split = tile_preview.is_some();
-
-        let floats = if !EFFECTS && self.model.stack().next().is_some() {
-            &self.surfaces[..]
-        } else {
-            &[]
-        };
-
-        for r in self.dirty.iter().enumerate().flat_map(|(i, r)| {
-            let previous = if floats.is_empty() {
-                &[]
-            } else {
-                self.dirty.previous(i)
-            };
-            visibility::pieces(
-                r.clip(bounds),
-                floats,
-                previous.iter().chain(imported.as_ref()),
-            )
-        }) {
-            if r.w == 0 || r.h == 0 {
-                continue;
-            }
-
-            changed = true;
-
-            // An opaque overlay plane hides everything composed here.
-            if self.plane_covers(r) {
-                continue;
-            }
-
-            let stride = self.w as usize;
-            let mut painted: Option<Rect> = None;
-            // Start at the highest surface that supplies every damaged pixel.
-            let first = visibility::top_cover(self, scene.ordered(), r, EFFECTS, EFFECTS);
-            let mut covered = first.is_some();
-
-            for layer in -2..=3 + i8::from(split) {
-                paint_tile_preview(
-                    tile_preview.filter(|_| layer == 1 && !covered),
-                    (&mut self.frame, stride),
-                    r,
-                    &mut painted,
-                    background,
-                );
-
-                for s in scene.paint_stage(layer, split) {
-                    if covered {
-                        covered = first != Some(s.id);
-
-                        if covered {
-                            continue;
-                        }
-                    }
-
-                    // An overlay plane shows a surface above the composed frame.
-                    let composed = s.visual.map(animated::Visual::visible).or(s.rect);
-
-                    let Some(tile) = composed.filter(|_| !self.overlay_shows(s.id)) else {
-                        continue;
-                    };
-
-                    let area = tile.clip(r);
-
-                    if area.w == 0 || area.h == 0 {
-                        continue;
-                    }
-
-                    let _paint_time = self.frame_log.time_surface(s.id);
-
-                    if let Some(visual) = s.visual {
-                        let opacity = if EFFECTS { s.effects.opacity } else { 100 };
-                        let visual = animated::Visual {
-                            opacity: (u16::from(visual.opacity) * u16::from(opacity) / 100) as u8,
-                            ..visual
-                        };
-
-                        let picture = animated::Picture::of(s, visual.base);
-                        let under = painted.unwrap_or_else(|| {
-                            let cover = if self.capture.exclude.is_empty() {
-                                picture.opaque_cover(visual, area)
-                            } else {
-                                Rect::default()
-                            };
-                            clear_around(&mut self.frame, stride, r, cover, background);
-                            r
-                        });
-                        self.capture.stash(s.id, area, &self.frame, self.w, None);
-                        animated::paint(
-                            &mut self.frame,
-                            stride,
-                            &picture,
-                            visual,
-                            area,
-                            &mut self.anim.scratch,
-                        );
-                        painted = Some(under.union(area));
-                        continue;
-                    }
-
-                    let on_background = if let Some(prev) = painted {
-                        let overlap = prev.clip(area);
-                        overlap.w == 0 || overlap.h == 0
-                    } else {
-                        if EFFECTS || first.is_none() {
-                            clear_background(&mut self.frame, stride, r, area, s, background);
-                        }
-
-                        true
-                    };
-
-                    let under = on_background.then_some(background);
-                    self.capture.stash(s.id, area, &self.frame, self.w, under);
-
-                    if EFFECTS && s.blur_limited() {
-                        limited::Limited {
-                            backdrop: &mut self.backdrop,
-                            scene,
-                            frame: &mut self.frame,
-                            stride,
-                            trace: &mut self.trace,
-                        }
-                        .paint(s, tile, area, under);
-                    } else if EFFECTS || !paint::reuses_frame(restored, painted, area, bounds, s) {
-                        let prepared = EFFECTS
-                            && (s.effects.blur != 0 || s.effects.frost != 0)
-                            && self.backdrop.paint(
-                                scene,
-                                s,
-                                area,
-                                &mut self.frame,
-                                stride,
-                                &mut self.trace,
-                            )
-                            || EFFECTS && scene.paint_exposed(s, area, &mut self.frame, stride);
-                        paint::<EFFECTS>(&mut self.frame, stride, s, tile, area, under, prepared);
-                    }
-
-                    paint::rounded_outline(&mut self.frame, stride, s, tile, area);
-
-                    painted = Some(painted.map_or(area, |prev| prev.union(area)));
-                }
-
-                // Closing snapshots sit above the windows they leave behind.
-                if layer == i8::from(split) && !covered {
-                    for ghost in &self.anim.ghosts {
-                        let Some(visual) = ghost.drawn else { continue };
-                        let area = visual.tile.clip(r);
-
-                        if area.w == 0 || area.h == 0 {
-                            continue;
-                        }
-
-                        let under =
-                            animated::beneath(&mut self.frame, stride, r, painted, background);
-                        animated::paint_ghost(
-                            &mut self.frame,
-                            stride,
-                            &ghost.picture(),
-                            visual,
-                            area,
-                            &mut self.anim.scratch,
-                        );
-                        painted = Some(under.union(area));
-                    }
-                }
-            }
-
-            if painted.is_none() {
-                fill(&mut self.frame, stride, r, background);
-            }
-
-            if let Some(banner) = self.banner.as_ref().filter(|_| !self.session_lock.locked()) {
-                let area = banner.rect.clip(r);
-                self.capture
-                    .stash(crate::capture::BANNER, area, &self.frame, self.w, None);
-                banner.paint(&mut self.frame, self.w, r);
-            }
-
-            let flash = self.bell_flash_rect();
-            paint::bell(&mut self.frame, stride, r, flash, self.theme.bell_flash);
-        }
-
-        if changed {
-            overview::paint(self);
-        }
-
-        output_color::convert(self);
-        self.capture.record(&self.dirty);
-        self.dirty.clear();
-
-        if changed && !EFFECTS {
-            self.reclaim_exposed_image();
-        }
-
-        changed
-    }
+/// The surface draws its own rounded outline (not a tiled one).
+pub(super) fn uses_rounded_outline(surface: &Surface) -> bool {
+    surface.border && !surface.tiled_outline && surface.outline_corners.rounded()
 }

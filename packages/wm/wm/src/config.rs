@@ -171,7 +171,6 @@ impl State {
         let inactive_changed = self.theme.outline_inactive != config.theme.outline_inactive;
 
         if inactive_changed || self.theme.desktop_background != config.theme.desktop_background {
-            self.backdrop.reset();
             self.dirty = crate::render::Damage::full(self.w, self.h);
         }
 

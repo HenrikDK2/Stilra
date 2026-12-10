@@ -26,12 +26,7 @@ pub(super) fn sample(state: &State) {
         0,
         size,
     );
-    profile::memory(
-        "memory:Software blur backdrops",
-        state.backdrop.bytes(),
-        0,
-        size,
-    );
+
     state.capture.sample_memory();
     profile::memory(
         "memory:Toplevel icons",

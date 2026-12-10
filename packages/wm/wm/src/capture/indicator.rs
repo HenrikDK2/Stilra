@@ -82,14 +82,6 @@ impl Indicator {
 
         self.colors = [theme.share_separator, theme.rec].map(|color| encodings(color, &transform));
     }
-
-    pub(crate) fn pixel_at(&self, x: i32, y: i32, pq: bool, ten_bit: bool) -> Option<u32> {
-        self.strips
-            .iter()
-            .rev()
-            .find(|strip| !strip.rect.clip(Rect::new(x, y, 1, 1)).is_empty())
-            .map(|strip| strip.pixel(pq, ten_bit))
-    }
 }
 
 #[derive(Default)]

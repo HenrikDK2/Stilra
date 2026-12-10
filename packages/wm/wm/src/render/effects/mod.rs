@@ -3,21 +3,13 @@ pub use area::{BackgroundBlur, REGION_RADIUS};
 mod geometry;
 pub(crate) use geometry::GeometryMode;
 pub use geometry::History;
-mod sample;
 mod scene;
-mod tile;
 pub use scene::Scene;
 mod region;
 pub use region::Region;
-mod backdrop;
 mod blur;
-pub(crate) use blur::FrameBlur;
-pub use blur::Grid;
-mod cache;
-mod frost;
 use crate::state::State;
-pub use cache::Cache;
-pub(crate) use cache::TOKEN as PREWARM_TOKEN;
+pub use blur::Grid;
 use wm_core::config::Effects;
 
 impl State {
@@ -80,52 +72,6 @@ impl State {
                         || surface.buffer_rect().clip(surface.content()) != surface.content());
         }
 
-        if self.effects_enabled && !enabled {
-            self.backdrop.reset();
-        }
-
         self.effects_enabled = enabled;
     }
-}
-
-pub fn solid_effect_row(
-    s: &crate::state::Surface,
-    y: usize,
-    dest: &mut [u8],
-    background: Option<[u8; 4]>,
-) -> bool {
-    if !s.alpha || (s.full_opacity() && !s.force_opaque) {
-        return false;
-    }
-
-    let Some(mut color) = s.solid_rows[y] else {
-        return false;
-    };
-
-    let dest = dest.as_chunks_mut::<4>().0;
-
-    if s.force_opaque && s.full_opacity() {
-        color[3] = 255;
-        dest.fill(color);
-    } else {
-        let source = [color; blur::TILE as usize];
-
-        let under = background.map_or(
-            stilra_sys::opacity::Backdrop::Frame,
-            stilra_sys::opacity::Backdrop::Solid,
-        );
-
-        for part in dest.chunks_mut(source.len()) {
-            crate::handlers::alpha_modifier::blend(
-                part,
-                &source[..part.len()],
-                under,
-                s.effects.opacity,
-                s.alpha_modifier.current(),
-                !s.force_opaque,
-            );
-        }
-    }
-
-    true
 }

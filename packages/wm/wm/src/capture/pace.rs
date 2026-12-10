@@ -147,18 +147,13 @@ impl State {
                         continue;
                     }
 
-                    let span = self
-                        .frame_image
-                        .map(|image| window::frame_span(image, &self.frame, self.w));
                     let image = window.prepare(
                         &self.surfaces,
                         &members,
                         root,
-                        span,
                         exclusion == Some(wm_core::config::ExcludeMode::Mask),
                     );
-                    let (pixels, origin, pitch) =
-                        image.pixels(surface, window.staging(), &self.frame, self.w);
+                    let (pixels, origin, pitch) = image.pixels(surface, window.staging());
                     window_pixels = Some(pixels.lend());
                     offset = origin;
                     frame_stride = pitch;

@@ -98,7 +98,7 @@ impl State {
     pub(crate) fn gpu_capture_ready(&self) -> bool {
         self.gpu
             .as_ref()
-            .is_none_or(|gpu| gpu.software || gpu.capture.damage.is_none())
+            .is_none_or(|gpu| gpu.direct || gpu.capture.damage.is_none())
     }
 
     pub(crate) fn gpu_captured_hdr(&self) -> bool {
@@ -107,7 +107,7 @@ impl State {
 
     /// Vulkan composed the latest frame, not the CPU path beside it.
     pub(crate) fn gpu_composed(&self) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| !gpu.software)
+        self.gpu.as_ref().is_some_and(|gpu| !gpu.direct)
     }
 
     /// When the render fence of the last KMS frame signalled, once; for pacing.
@@ -185,7 +185,7 @@ impl State {
             return Ok(());
         }
 
-        if gpu.software
+        if gpu.direct
             || !self.capture.reads_frame()
             || gpu.canvas.size() != (self.w as u32, self.h as u32)
         {

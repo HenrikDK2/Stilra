@@ -201,15 +201,4 @@ impl Surface {
     pub fn blur_covers(&self, area: Rect) -> bool {
         !self.blur.limited || self.blur_pieces(area).any(|piece| piece == area)
     }
-
-    /// Whether the backdrop is blurred behind this output pixel.
-    pub fn blurs_at(&self, x: i32, y: i32) -> bool {
-        let Some(bounds) = self.blur_bounds() else {
-            return true;
-        };
-
-        let point = Rect::new(x, y, 1, 1);
-
-        bounds.clip(point) == point && self.blur_pieces(point).next().is_some()
-    }
 }

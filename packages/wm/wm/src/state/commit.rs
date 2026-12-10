@@ -11,10 +11,6 @@ impl State {
     pub(crate) fn apply_commit(&mut self, index: usize) {
         self.occlusion.commits = self.occlusion.commits.wrapping_add(1);
 
-        if self.first_buffer.is_some() {
-            self.import_first_buffer(false);
-        }
-
         self.sync_surface_scale(index);
 
         let bounds = self.bounds();
@@ -77,7 +73,7 @@ impl State {
         // A placed buffer cannot use the unscaled plane or write-through paths.
         let resample = self.surfaces[index].scaling.resample;
         let retain = !resample && self.retain_candidate(index);
-        let direct = self.prepare_import(index, retain).filter(|_| !resample);
+        self.prepare_import(index, retain);
         crate::render::hdr_surface::begin(&mut self.surfaces[index]);
 
         // P010 reconversion writes native words after the SDR mirror is swapped out.
@@ -181,7 +177,7 @@ impl State {
                     let imported = role && self.import_dma(index, &buf, retain);
 
                     if let Some(attachment) = lease.as_ref().filter(|_| role)
-                        && !self.import_shm(index, attachment, direct, retain)
+                        && !self.import_shm(index, attachment, retain)
                     {
                         return;
                     }
@@ -349,7 +345,6 @@ impl State {
         {
             // A new region changes what lies under it and what blurs above it.
             self.dirty.add(rect);
-            self.backdrop.damage(id, rect, &mut self.dirty);
         }
 
         if let Some(id) = opened {

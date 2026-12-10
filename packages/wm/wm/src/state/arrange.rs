@@ -67,7 +67,6 @@ impl State {
         let change = self
             .anim
             .layout_change(self.model.active_workspace(), self.drag.is_some());
-        let mut animated = false;
         let mut raised = None;
         let marks = self.indicator_marks(current);
 
@@ -129,7 +128,6 @@ impl State {
                         .relayout(s, (rect, border), floating, &change, &mut self.dirty)
             {
                 self.trace.push(Event::Animation(kind, s.id, true));
-                animated = true;
             }
 
             (s.marked, s.handle_style) = marks;
@@ -152,11 +150,6 @@ impl State {
             {
                 s.next_configure = Some((width, height, false, full));
             }
-        }
-
-        // Animated windows draw from their own pixels, not from the output frame.
-        if animated {
-            self.restore_frame_image();
         }
 
         self.update_stack_roots();

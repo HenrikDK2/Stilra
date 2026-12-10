@@ -1,4 +1,4 @@
-use super::paint::{self, image_rect};
+use super::image_rect;
 use super::{Damage, Surface};
 use crate::state::State;
 use wm_core::layout::Rect;
@@ -42,7 +42,7 @@ fn covers(state: &State, surface: &Surface, area: Rect, effects: bool, cached_bl
     }
 
     // Animated windows blend and move; they never cover.
-    if surface.visual.is_some() || paint::uses_rounded_outline(surface) {
+    if surface.visual.is_some() || super::uses_rounded_outline(surface) {
         return false;
     }
 
@@ -192,90 +192,6 @@ fn visible(
     dirty.add(rect);
 }
 
-/// Split damage at opaque float boundaries. Each piece can start composition
-/// at the highest surface covering it, even when the original damage crosses it.
-pub(super) fn pieces<'a>(
-    r: Rect,
-    floats: &'a [Surface],
-    previous: impl IntoIterator<Item = &'a Rect> + Clone + 'a,
-) -> impl Iterator<Item = Rect> + 'a {
-    let (mut x, mut y) = (r.x, r.y);
-    let right = x + r.w;
-    let bottom = y + r.h;
-    let mut band_end = bottom;
-    std::iter::from_fn(move || {
-        loop {
-            if y >= bottom || r.w == 0 {
-                return None;
-            }
-
-            let mut end = right;
-            let mut boundary = |rect: Rect| {
-                let b = rect.clip(r);
-
-                if b.w == 0 || b.h == 0 {
-                    return false;
-                }
-
-                if b.y > y {
-                    band_end = band_end.min(b.y);
-                } else if b.y + b.h > y {
-                    band_end = band_end.min(b.y + b.h);
-
-                    if b.x > x {
-                        end = end.min(b.x);
-                    } else if b.x + b.w > x {
-                        end = end.min(b.x + b.w);
-                        return true;
-                    }
-                }
-
-                false
-            };
-
-            let mut repeated = false;
-
-            for &rect in previous.clone() {
-                repeated |= boundary(rect);
-            }
-
-            for s in floats.iter().filter(|s| s.stack_root.is_some()) {
-                let Some(tile) = s.rect else { continue };
-                let image = super::image_rect(s);
-                let content = s.content();
-                let solid = opaque_image(s, image);
-
-                if s.border {
-                    boundary(tile);
-
-                    if solid && image == content {
-                        continue;
-                    }
-
-                    boundary(content);
-                }
-
-                if solid {
-                    boundary(image);
-                }
-            }
-
-            let piece = Rect::new(x, y, end - x, band_end - y);
-            x = end;
-
-            if x == right {
-                x = r.x;
-                y = band_end;
-                band_end = bottom;
-            }
-
-            if !repeated {
-                return Some(piece);
-            }
-        }
-    })
-}
-
 pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
     if !s.alpha {
         return true;
@@ -285,12 +201,4 @@ pub(super) fn opaque_image(s: &Surface, image: Rect) -> bool {
 
     s.opaque
         .covers(Rect::new(image.x - b.x, image.y - b.y, image.w, image.h))
-}
-
-/// The visible rectangle lives in the output frame. Clipped margins remain in the shadow.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct FrameImage {
-    pub(crate) id: u32,
-    pub(crate) buffer: Rect,
-    pub(crate) visible: Rect,
 }

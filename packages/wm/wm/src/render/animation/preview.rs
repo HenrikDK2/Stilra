@@ -145,10 +145,6 @@ impl State {
             return;
         }
 
-        if self.anim.preview.shown.is_none() && next.is_some() {
-            self.restore_frame_image();
-        }
-
         let dragged = self
             .drag
             .and_then(|drag| self.surfaces.iter().find(|surface| surface.id == drag.id));

@@ -1,8 +1,7 @@
 //! Off-screen composite of a captured toplevel's tree into its staging image.
 //!
-//! Reads each surface's own pixels, the client buffer it scans out directly, or,
-//! for the frame-image surface, the output frame span its import wrote. Covered
-//! and hidden windows composite like visible ones.
+//! Reads each surface's own pixels or the client buffer it scans out directly.
+//! Covered and hidden windows composite like visible ones.
 
 use super::tree::Member;
 use crate::{render::direct::DirectPresent, state::Surface};
@@ -12,36 +11,6 @@ const BYTES_PER_PIXEL: usize = 4;
 
 /// Shown where no tree surface covers the window (BGRX, opaque black).
 const EMPTY: [u8; 4] = [0, 0, 0, 255];
-
-/// The output frame span holding a surface's pixels instead of `Surface.pixels`.
-///
-/// Frame-image import writes the top opaque surface's visible part straight into
-/// the output frame, so the display path needs no extra copy for capture.
-#[derive(Clone, Copy)]
-pub(in crate::capture) struct FrameSpan<'a> {
-    pub(super) id: u32,
-    pub(super) frame: &'a [u8],
-    /// Output frame width in pixels.
-    pub(super) width: usize,
-    /// The surface's buffer on the output.
-    pub(super) buffer: Rect,
-    /// Part of `buffer` held only in `frame`, in output coordinates.
-    pub(super) visible: Rect,
-}
-
-pub(in crate::capture) fn frame_span(
-    image: crate::render::visibility::FrameImage,
-    frame: &[u8],
-    width: i32,
-) -> FrameSpan<'_> {
-    FrameSpan {
-        id: image.id,
-        frame,
-        width: width as usize,
-        buffer: image.buffer,
-        visible: image.visible,
-    }
-}
 
 /// The staging image a window composite writes into.
 pub(super) struct Canvas<'a> {
@@ -55,7 +24,6 @@ pub(super) fn composite(
     damage: &[Rect],
     surfaces: &[Surface],
     members: &[Member],
-    span: Option<FrameSpan<'_>>,
 ) {
     for rect in damage {
         fill(canvas, *rect);
@@ -68,134 +36,8 @@ pub(super) fn composite(
                 continue;
             }
 
-            match span.filter(|span| span.id == surface.id) {
-                Some(span) => paint_frame_image(canvas, area, surface, member.image, span),
-                None => paint(canvas, area, surface, member.image),
-            }
+            paint(canvas, area, surface, member.image);
         }
-    }
-}
-
-/// Composite the frame-image surface (always opaque): visible span from the frame.
-fn paint_frame_image(
-    canvas: &mut Canvas<'_>,
-    area: Rect,
-    surface: &Surface,
-    image: Rect,
-    span: FrameSpan<'_>,
-) {
-    let shadow = Shadow::new(surface, span);
-
-    let Some(shadow) = shadow else {
-        return;
-    };
-
-    let first = (area.x - image.x) as usize;
-    let end = first + area.w as usize;
-    let shown_columns = shadow.local.x as usize..(shadow.local.x + shadow.local.w) as usize;
-    let shown_lines = shadow.local.y..shadow.local.y + shadow.local.h;
-
-    for y in area.y..area.y + area.h {
-        let line = y - image.y;
-
-        // Columns `start..stop` of this line live in the frame; the rest in `pixels`.
-        let (start, stop) = if shown_lines.contains(&line) {
-            (
-                shown_columns.start.clamp(first, end),
-                shown_columns.end.clamp(first, end),
-            )
-        } else {
-            (end, end)
-        };
-
-        let frame_row =
-            ((span.buffer.y + line) as usize * span.width) as isize + span.buffer.x as isize;
-        let row = canvas_row(canvas, area, y);
-
-        for (columns, from_frame) in [
-            (first..start, false),
-            (start..stop, true),
-            (stop..end, false),
-        ] {
-            if columns.is_empty() {
-                continue;
-            }
-
-            let target =
-                (columns.start - first) * BYTES_PER_PIXEL..(columns.end - first) * BYTES_PER_PIXEL;
-
-            let source = if from_frame {
-                let offset = (frame_row + columns.start as isize) as usize * BYTES_PER_PIXEL;
-                &span.frame[offset..offset + columns.len() * BYTES_PER_PIXEL]
-            } else {
-                let offset = shadow.offset(line, columns.start);
-                &surface.pixels[offset..offset + columns.len() * BYTES_PER_PIXEL]
-            };
-
-            row[target].copy_from_slice(source);
-        }
-    }
-}
-
-/// Layout of a frame-image surface's `pixels`: dense rows, or only the margins
-/// around the visible span packed without the omitted middle (`render/margins.rs`).
-struct Shadow {
-    /// Visible span in buffer coordinates.
-    local: Rect,
-    stride: usize,
-    packed: bool,
-}
-
-impl Shadow {
-    fn new(surface: &Surface, span: FrameSpan<'_>) -> Option<Self> {
-        let stride = surface.image_w as usize * BYTES_PER_PIXEL;
-        let local = Rect::new(
-            span.visible.x - span.buffer.x,
-            span.visible.y - span.buffer.y,
-            span.visible.w,
-            span.visible.h,
-        );
-
-        let dense = stride * surface.image_h as usize;
-        let margins = dense - local.w as usize * local.h as usize * BYTES_PER_PIXEL;
-
-        match surface.pixels.len() {
-            len if len == dense => Some(Self {
-                local,
-                stride,
-                packed: false,
-            }),
-            len if len == margins => Some(Self {
-                local,
-                stride,
-                packed: true,
-            }),
-            _ => None,
-        }
-    }
-
-    /// Byte offset of `column` in buffer row `line`, a pixel outside the visible span.
-    fn offset(&self, line: i32, column: usize) -> usize {
-        let column_bytes = column * BYTES_PER_PIXEL;
-
-        if !self.packed {
-            return line as usize * self.stride + column_bytes;
-        }
-
-        let omitted = self.local.w as usize * BYTES_PER_PIXEL;
-        let above = line.min(self.local.y) as usize;
-        let beside = (line - self.local.y).clamp(0, self.local.h) as usize;
-        let below = (line - self.local.y - self.local.h).max(0) as usize;
-        let row = above * self.stride + beside * (self.stride - omitted) + below * self.stride;
-
-        // Right of the span, the packed row skips the visible bytes.
-        if (self.local.y..self.local.y + self.local.h).contains(&line)
-            && column >= (self.local.x + self.local.w) as usize
-        {
-            return row + column_bytes - omitted;
-        }
-
-        row + column_bytes
     }
 }
 
@@ -298,34 +140,16 @@ fn canvas_row<'a>(canvas: &'a mut Canvas<'_>, rect: Rect, y: i32) -> &'a mut [u8
 pub(in crate::capture) enum Image {
     /// The toplevel's own pixels: one opaque surface, all of it in `Surface.pixels`.
     Pixels,
-    /// The output frame from this byte offset: the unclipped frame-image surface.
-    Frame(usize),
     /// The composited staging image.
     Staging,
 }
 
 /// Pick a single-copy source for a one-surface window, else the staging composite.
-pub(super) fn single_image(
-    toplevel: &Surface,
-    members: usize,
-    span: Option<FrameSpan<'_>>,
-) -> Image {
+pub(super) fn single_image(toplevel: &Surface, members: usize) -> Image {
     let bytes = toplevel.image_w as usize * toplevel.image_h as usize * BYTES_PER_PIXEL;
 
     if members != 1 || toplevel.alpha || toplevel.held.is_some() {
         return Image::Staging;
-    }
-
-    // Unclipped on the output: the frame holds every pixel at the buffer's place,
-    // and `pixels` may be released entirely.
-    if let Some(span) = span.filter(|span| span.id == toplevel.id) {
-        if span.visible != span.buffer {
-            return Image::Staging;
-        }
-
-        let offset =
-            (span.buffer.y as usize * span.width + span.buffer.x as usize) * BYTES_PER_PIXEL;
-        return Image::Frame(offset);
     }
 
     if toplevel.physical_pixels().len() < bytes {
@@ -340,14 +164,11 @@ impl Image {
         &self,
         root: &'a Surface,
         staging: &'a crate::state::PixelStorage,
-        output: &'a crate::state::PixelStorage,
-        width: i32,
     ) -> (&'a crate::state::PixelStorage, usize, usize) {
         let stride = root.image_w as usize * BYTES_PER_PIXEL;
 
         match *self {
             Self::Pixels => (root.physical_pixels(), 0, stride),
-            Self::Frame(offset) => (output, offset, width as usize * BYTES_PER_PIXEL),
             Self::Staging => (staging, 0, stride),
         }
     }

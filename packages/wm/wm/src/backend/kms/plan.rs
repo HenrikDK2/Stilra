@@ -63,7 +63,6 @@ impl Options {
         }
 
         if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
-            let damage = Box::new(crate::render::Damage::new(s.w, s.h));
             let settings = Settings {
                 white,
                 frame_average: h.frame_average,
@@ -81,7 +80,7 @@ impl Options {
                 .with_range(h.range),
             );
 
-            output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
+            output_color::start_with_target(s, settings, super::Pixels::Pending);
         } else {
             let settings = Settings {
                 white,
@@ -196,7 +195,7 @@ impl Plan {
             let gpu = renderer.open("kms", size)?;
             println!(
                 "renderer={}",
-                if gpu.is_some() { "vulkan" } else { "software" }
+                if gpu.lavapipe() { "lavapipe" } else { "vulkan" }
             );
             return readable_inputs(true);
         };

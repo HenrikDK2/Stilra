@@ -9,7 +9,7 @@ impl State {
     pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
         let hdr = self.output_color.is_some();
         let mixed = self.mixed_hdr();
-        let Some(gpu) = self.gpu.as_mut().filter(|gpu| !gpu.software) else {
+        let Some(gpu) = self.gpu.as_mut().filter(|gpu| !gpu.direct) else {
             return Ok(None);
         };
 
