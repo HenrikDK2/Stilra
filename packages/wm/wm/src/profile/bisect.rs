@@ -55,7 +55,7 @@ impl Bisect {
         }
 
         let load = || {
-            crate::config::read_config(path, state.seat.binding_mod, false)
+            crate::config::read_config(path, state.seat.binding(), false)
                 .map(|loaded| loaded.config)
                 .map_err(|errors| io::Error::other(errors.join(" ")))
         };

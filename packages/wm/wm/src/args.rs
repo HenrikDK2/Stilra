@@ -18,7 +18,7 @@ pub struct Options {
     pub backend: String,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
-    pub modifier: u32,
+    pub modifier: wm_core::keymap::Mods,
     pub kms_options: backend::kms::Options,
     pub renderer: crate::gpu::Selection,
     pub gpu_retry: crate::gpu::lost::Retry,
@@ -87,7 +87,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut backend = "headless".to_string();
     let mut terminal = std::env::var("WM_TERMINAL").ok();
     let mut launcher = std::env::var("WM_LAUNCHER").ok();
-    let mut modifier = wm_core::keymap::SUPER;
+    let mut modifier = wm_core::keymap::Mods::SUPER;
     let mut kms_options = backend::kms::Options::default();
     let mut args = std::env::args().skip(1).peekable();
     let mut check = false;
@@ -183,8 +183,8 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--launcher" => launcher = Some(v),
             "--mod" => {
                 modifier = match v.as_str() {
-                    "alt" => wm_core::keymap::ALT,
-                    "super" => wm_core::keymap::SUPER,
+                    "alt" => wm_core::keymap::Mods::ALT,
+                    "super" => wm_core::keymap::Mods::SUPER,
                     _ => return Err("unknown modifier".into()),
                 }
             }

@@ -5,7 +5,7 @@ use std::{
     io::{self, BufWriter, Write},
     os::{
         fd::{AsFd, BorrowedFd},
-        unix::{fs::PermissionsExt, net::UnixDatagram},
+        unix::net::UnixDatagram,
     },
     path::{Path, PathBuf},
 };
@@ -29,13 +29,10 @@ impl Endpoint {
     /// Bind an owner-only endpoint. The socket path is removed on drop.
     pub fn bind(path: PathBuf) -> io::Result<Self> {
         let endpoint = Self {
-            socket: UnixDatagram::bind(&path)?,
+            socket: stilra_os::private_socket::bind_datagram(&path)?,
             path,
             dump_error: RefCell::default(),
         };
-
-        fs::set_permissions(&endpoint.path, fs::Permissions::from_mode(0o600))?;
-        endpoint.socket.set_nonblocking(true)?;
 
         Ok(endpoint)
     }
@@ -88,13 +85,8 @@ impl Endpoint {
         // Loop-thread block time of one control handler: arg0 request bytes.
         let block = super::span("control-handler", || [size as u64, 0, 0, 0]);
 
-        let result = if size == request.len() {
-            Err(io::Error::other("profile command too long"))
-        } else {
-            std::str::from_utf8(&request[..size])
-                .map_err(io::Error::other)
-                .and_then(|text| command(text, replier.clone()))
-        };
+        let result = stilra_os::private_socket::decode(&request[..size], request.len())
+            .and_then(|text| command(text, replier.clone()));
         drop(block);
 
         match result {

@@ -168,7 +168,7 @@ impl<'a> Block<'a> {
         key: Word<'a>,
         value: Word<'a>,
         config: &mut Config,
-        modifier: u32,
+        modifier: crate::keymap::Mods,
         errors: &mut Vec<Diagnostic>,
     ) {
         if self.kind == BlockKind::Layout && !LAYOUT.contains(&key.text) {
@@ -276,7 +276,7 @@ impl<'a> Block<'a> {
         key: Word<'_>,
         value: Word<'_>,
         config: &mut Config,
-        modifier: u32,
+        modifier: crate::keymap::Mods,
         errors: &mut Vec<Diagnostic>,
     ) {
         self.entries += 1;

@@ -58,4 +58,9 @@ impl<H> Seat<H> {
             handlers,
         }
     }
+
+    /// The configured main modifier.
+    pub fn binding(&self) -> wm_core::keymap::Mods {
+        wm_core::keymap::Mods::from_xkb(self.binding_mod)
+    }
 }

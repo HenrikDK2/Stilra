@@ -20,7 +20,7 @@ use stilra_config::WatchedConfig;
 use stilra_sys::event::Signals;
 use view::State;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T> = std::io::Result<T>;
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
 #[global_allocator]
@@ -47,7 +47,7 @@ fn run() -> Result<()> {
             return Ok(());
         }
 
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
 
     let signals = Signals::new()?;

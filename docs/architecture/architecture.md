@@ -12,6 +12,13 @@
 - Portal owns grants and capture delivery; panel owns rail and service UI; Files owns navigation and operations. Reuse shared toolkit and facade APIs.
 - End-to-end journey cases are Rust tests in `<package>/tests/journey_*.rs` (`libs/support/journey`) plus real-session cases in `libs/support/journey-boot`; fixtures stay with packages.
 
+## Diagnostics
+- `stilra-log` (`stilra_log::warn!` etc.) is the only operator-facing channel; non-CLI code never calls `println!`/`eprintln!`. Platform crates sit below it and return errors instead.
+- `wm_core::trace` / `stilra_trace::Trace` records state changes for journeys and `--trace`; it is not a log: a failure goes to `stilra-log` too.
+- `stilra_trace::profile` probes (`app::profiling`) time spans while recording; free when off. Dumps (`--dump`, `stilra report`, `--kms-plan`) are on-demand text for bug reports.
+- Stdout/stderr marker lines (`panel-frame-ready`, `icon-step`, `fake KMS …`) exist only behind measure or test switches as the protocol with journeys; keep their text stable.
+- Errors: `io::Result` at I/O edges, a small typed enum implementing `Error` where callers match, `String` only for CLI arguments; no `Box<dyn Error>` in `libs/facade/app` or `files`.
+
 ## Docs
 - [Index](../README.md), [Behavior](../behavior/behavior.md), [coding](coding-guidance.md), [performance](../performance/performance.md), [design](design-language.md), [client API](app-api.md).
 - [Journeys](../testing/journey.md), [hardware](../testing/hardware-test.md), [profiling](../performance/profiling.md), [trace](../performance/trace.md), [Nix](../nix/nix.md), [usage profile](../performance/usage-profile.md).

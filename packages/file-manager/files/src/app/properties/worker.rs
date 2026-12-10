@@ -24,7 +24,7 @@ impl App {
     pub(in super::super) fn watch_properties(
         &self,
         runtime: &mut stilra_app::Runtime<'_, Self>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> std::io::Result<()> {
         if let Some(properties) = self.property_watch.clone() {
             runtime.on_readable(properties, |app, watch| {
                 if watch.changed()? {

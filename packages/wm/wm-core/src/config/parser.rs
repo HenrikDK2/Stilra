@@ -42,7 +42,7 @@ struct BlockIdentity<'a> {
 /// Parser state while reading configuration lines in order.
 struct Parser<'a> {
     /// Modifier bit that `Mod` stands for in shortcuts.
-    modifier: u32,
+    modifier: crate::keymap::Mods,
     config: Config,
     errors: Vec<Diagnostic>,
     /// Innermost open block.
@@ -56,7 +56,7 @@ struct Parser<'a> {
 
 pub(super) fn parse(
     source: &str,
-    modifier: u32,
+    modifier: crate::keymap::Mods,
     config: Config,
 ) -> Result<Config, Vec<Diagnostic>> {
     let mut parser = Parser::new(modifier, config);
@@ -72,7 +72,7 @@ pub(super) fn parse(
 }
 
 impl<'a> Parser<'a> {
-    fn new(modifier: u32, config: Config) -> Self {
+    fn new(modifier: crate::keymap::Mods, config: Config) -> Self {
         Self {
             modifier,
             config,

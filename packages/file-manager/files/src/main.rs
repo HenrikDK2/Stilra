@@ -19,14 +19,14 @@ fn main() {
     stilra_app::command("files", || stilra_app::profiling::on_exit("files", run));
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
+fn run() -> std::io::Result<()> {
     let mut args = env::args_os().skip(1).peekable();
 
     if args
         .next_if(|argument| argument == "--file-chooser-portal")
         .is_some()
     {
-        return Ok(stilra_desktop::file_picker::portal::serve()?);
+        return stilra_desktop::file_picker::portal::serve();
     }
 
     let mut config = stilra_config::default_path();
@@ -56,13 +56,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 return Ok(());
             }
             _ if path.is_none() => path = Some(PathBuf::from(argument)),
-            _ => return Err(io::Error::other("Expected one directory").into()),
+            _ => return Err(io::Error::other("Expected one directory")),
         }
     }
 
     let directory = if activate {
         if path.is_some() {
-            return Err(io::Error::other("--dbus-activate takes no directory").into());
+            return Err(io::Error::other("--dbus-activate takes no directory"));
         }
 
         None

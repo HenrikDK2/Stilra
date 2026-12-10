@@ -1,8 +1,6 @@
 //! Shortcut text such as `Mod+Shift+Return` parsed into modifier bits and an evdev key code.
 
-use crate::keymap::{
-    ALT, CTRL, KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP, SHIFT, SUPER,
-};
+use crate::keymap::{KEY_DOWN, KEY_ENTER, KEY_LEFT, KEY_RIGHT, KEY_SPACE, KEY_TAB, KEY_UP, Mods};
 
 // Evdev key codes for named keys the default keymap does not bind.
 const KEY_ESC: u32 = 1;
@@ -76,26 +74,26 @@ const PRIMARY_BUTTONS: [u32; 2] = [0x110, 0x111];
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(test, derive(Debug))]
 pub struct Combo {
-    pub modifiers: u32,
+    pub modifiers: Mods,
     pub key: u32,
 }
 
 impl Combo {
     /// Parses case-insensitive shortcut text; `mod` stands for `binding_mod`.
     /// Returns `None` for unknown or repeated modifiers and unknown keys.
-    pub fn parse(text: &str, binding_mod: u32) -> Option<Self> {
+    pub fn parse(text: &str, binding_mod: Mods) -> Option<Self> {
         Self::parse_with(text, binding_mod, key_code)
     }
 
     /// Like `parse`, with a pointer button (`BTN_EXTRA`, `ctrl+BTN_SIDE`) in
     /// place of the key; `key` holds its evdev code. Left and right need a
     /// modifier: alone they would take over the pointer.
-    pub fn parse_button(text: &str, binding_mod: u32) -> Option<Self> {
+    pub fn parse_button(text: &str, binding_mod: Mods) -> Option<Self> {
         Self::parse_with(text, binding_mod, button_code)
-            .filter(|combo| combo.modifiers != 0 || !PRIMARY_BUTTONS.contains(&combo.key))
+            .filter(|combo| combo.modifiers != Mods::NONE || !PRIMARY_BUTTONS.contains(&combo.key))
     }
 
-    fn parse_with(text: &str, binding_mod: u32, code: fn(&str) -> Option<u32>) -> Option<Self> {
+    fn parse_with(text: &str, binding_mod: Mods, code: fn(&str) -> Option<u32>) -> Option<Self> {
         let lowercase;
 
         let lower = if text.bytes().any(|byte| byte.is_ascii_uppercase()) {
@@ -108,12 +106,12 @@ impl Combo {
         // The key comes last; every earlier part is a modifier.
         let mut parts = lower.rsplit('+');
         let name = parts.next().unwrap();
-        let mut modifiers = 0;
+        let mut modifiers = Mods::NONE;
 
         for part in parts {
-            let bit = modifier_bit(part, binding_mod)?;
+            let bit = Mods::from_name(part, binding_mod)?;
 
-            if modifiers & bit != 0 {
+            if modifiers.contains(bit) {
                 return None;
             }
 
@@ -132,17 +130,6 @@ fn button_code(name: &str) -> Option<u32> {
         .iter()
         .find(|(button, _)| *button == name)
         .map(|&(_, code)| code)
-}
-
-fn modifier_bit(name: &str, binding_mod: u32) -> Option<u32> {
-    match name {
-        "mod" => Some(binding_mod),
-        "super" => Some(SUPER),
-        "alt" => Some(ALT),
-        "shift" => Some(SHIFT),
-        "ctrl" => Some(CTRL),
-        _ => None,
-    }
 }
 
 /// Maps a lowercase key name to its evdev code.

@@ -150,7 +150,7 @@ impl App {
     pub(in crate::app) fn watch_transfers(
         &self,
         runtime: &mut Runtime<'_, App>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> std::io::Result<()> {
         if let Some(clipboard) = &self.wayland_clipboard {
             runtime.on_readable(clipboard.transfers.readiness(), |app, _| {
                 app.clipboard_ready();

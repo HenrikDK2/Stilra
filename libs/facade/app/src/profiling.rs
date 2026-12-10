@@ -62,7 +62,7 @@ pub(crate) fn attach<'a, M: 'static>(
     runtime: &mut crate::Runtime<'a, M>,
     endpoint: Option<stilra_trace::profile::Endpoint>,
     mut sample: impl FnMut(&M) + 'a,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), std::io::Error> {
     if let Some(endpoint) = endpoint {
         runtime.on_readable(endpoint, move |model, control| {
             control.dispatch_component_with(|| sample(model))?;

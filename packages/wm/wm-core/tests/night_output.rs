@@ -2,7 +2,7 @@
 
 use wm_core::config::Config;
 
-const MODIFIER: u32 = 1 << 6;
+const MODIFIER: wm_core::keymap::Mods = wm_core::keymap::Mods::SUPER;
 
 fn kelvin(extra: &str) -> Option<u16> {
     let text = format!("output {{\n    night-temperature = 3400\n}}\n{extra}");

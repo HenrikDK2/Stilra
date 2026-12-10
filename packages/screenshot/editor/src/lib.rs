@@ -59,6 +59,11 @@ pub fn run(folder: PathBuf, args: impl IntoIterator<Item = String>) -> Result<()
     Ok(())
 }
 
+/// The runtime's `io::Result` edge for the editor's boxed errors.
+fn io_error(error: Box<dyn Error>) -> std::io::Error {
+    std::io::Error::other(error.to_string())
+}
+
 fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
     let (mut source, globals) = Source::<Editor>::connect()?;
     let mut capture = Capture::new(source.connection())?;
@@ -162,7 +167,7 @@ fn edit(folder: PathBuf, launch: Topology) -> Result<Option<JoinHandle<()>>> {
 
         let caret = editor.advance_caret();
 
-        if editor.update(&queue)?.is_none() {
+        if editor.update(&queue).map_err(io_error)?.is_none() {
             return Ok(ControlFlow::Break(()));
         }
 

@@ -194,13 +194,13 @@ impl App {
     }
 }
 
-pub fn run(config: PathBuf, path: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(config: PathBuf, path: Option<PathBuf>) -> std::io::Result<()> {
     instance::run(config, path)
 }
 
 pub fn run_picker(
     config: PathBuf,
     request: stilra_desktop::file_picker::PickerRequest,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> std::io::Result<()> {
     instance::run_picker(config, request)
 }

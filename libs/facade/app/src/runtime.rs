@@ -1,6 +1,5 @@
 //! Readiness and deadlines for clients that own several Wayland surfaces.
 use std::{
-    error::Error,
     io::{Read, Write},
     ops::ControlFlow,
     os::{
@@ -17,7 +16,7 @@ use stilra_sys::event::Timer;
 use stilra_sys::inotify::DirectoryWatch;
 use stilra_wlclient::{ClientWait, Error as WaylandError, Poll, Source, Wake};
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 type Callback<'a, M> = Box<dyn FnMut(&mut M, u32) -> Result<bool> + 'a>;
 
 fn connection_closed(error: WaylandError) -> Result<()> {
@@ -34,7 +33,7 @@ fn connection_closed(error: WaylandError) -> Result<()> {
 /// ```no_run
 /// # use stilra_app::{Runtime, Timeout};
 /// # use std::time::Duration;
-/// # fn example(runtime: &mut Runtime<'_, bool>) -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example(runtime: &mut Runtime<'_, bool>) -> std::io::Result<()> {
 /// let hide = runtime.after(Duration::from_secs(2), |visible| {
 ///     *visible = false;
 ///     Ok(())
@@ -62,7 +61,7 @@ impl Timeout {
 /// # use stilra_app::{Runtime, wl::Source};
 /// # struct State;
 /// # stilra_app::wl::delegate_registry!(State);
-/// # fn example(source: Source<State>) -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example(source: Source<State>) -> std::io::Result<()> {
 /// Runtime::new(source)?.run(&mut State, |_| Ok(None))
 /// # }
 /// ```
@@ -271,7 +270,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
     /// ```no_run
     /// # use stilra_app::{Runtime, wl::Poll};
     /// # use std::{ops::ControlFlow, os::fd::AsFd};
-    /// # fn example(mut runtime: Runtime<'_, bool>) -> Result<(), Box<dyn std::error::Error>> {
+    /// # fn example(mut runtime: Runtime<'_, bool>) -> std::io::Result<()> {
     /// let parent = Poll::new()?;
     /// parent.watch(runtime.as_fd(), 0)?;
     /// let mut state = true;
@@ -386,7 +385,7 @@ pub fn worker<M: 'static, J: Send + 'static, R: Send + 'static>(
     })?;
     runtime.on_readable(reader, move |model, reader| {
         reader.read_exact(&mut [0])?;
-        receive(model, replies.recv()?)?;
+        receive(model, replies.recv().map_err(io::Error::other)?)?;
         Ok(true)
     })?;
     Ok(jobs)

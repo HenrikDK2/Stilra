@@ -29,12 +29,12 @@ fn main() {
     stilra_app::command("image-viewer", run);
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
+fn run() -> std::io::Result<()> {
     let mut args = std::env::args_os().skip(1);
 
     let path = if let Some(path) = args.next() {
         if args.next().is_some() {
-            return Err("Expected one image path".into());
+            return Err(std::io::Error::other("Expected one image path"));
         }
 
         std::env::current_dir()?.join(path)

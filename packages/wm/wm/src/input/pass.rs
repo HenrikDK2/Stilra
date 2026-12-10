@@ -10,7 +10,7 @@ impl State {
             time,
             Combo {
                 key,
-                modifiers: self.seat.mods[0],
+                modifiers: wm_core::keymap::Mods::from_xkb(self.seat.mods[0]),
             },
             false,
             false,

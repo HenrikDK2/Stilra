@@ -56,7 +56,7 @@ impl App {
     pub(super) fn register_flash(
         &mut self,
         runtime: &mut Runtime<'_, Self>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> std::io::Result<()> {
         let wake = Arc::new(EventFd::new(0, false)?);
         runtime.on_readable(wake.clone(), |app, wake| {
             wake.read()?;

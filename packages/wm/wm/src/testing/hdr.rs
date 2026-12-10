@@ -162,7 +162,7 @@ impl Fixture {
         let s = &mut self.state;
         let path = Self::config_path();
 
-        let errors = match config::read_config(Some(&path), s.seat.binding_mod, true) {
+        let errors = match config::read_config(Some(&path), s.seat.binding(), true) {
             Ok(loaded) => {
                 s.configure_keyboard_layouts(loaded.keyboard)
                     .expect("keyboard layouts");

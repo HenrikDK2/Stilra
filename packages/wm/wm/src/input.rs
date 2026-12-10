@@ -160,14 +160,14 @@ impl State {
         }
 
         let combo = Combo {
-            modifiers: self.seat.mods[0],
+            modifiers: wm_core::keymap::Mods::from_xkb(self.seat.mods[0]),
             key,
         };
 
         // A shortcut inhibitor on the focused surface takes every key, global keys included.
         let shortcuts = down && !self.shortcuts_inhibited();
         let action = shortcuts
-            .then(|| self.seat.keys.action(self.seat.binding_mod, combo))
+            .then(|| self.seat.keys.action(self.seat.binding(), combo))
             .flatten();
         if down
             && (self.seat.routes[i] == KeyRoute::Pass

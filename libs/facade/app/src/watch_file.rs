@@ -1,5 +1,5 @@
 use crate::Runtime;
-use std::{error::Error, path::Path};
+use std::{io, path::Path};
 use stilra_sys::inotify::Watch;
 
 impl<'a, M: 'static> Runtime<'a, M> {
@@ -8,8 +8,8 @@ impl<'a, M: 'static> Runtime<'a, M> {
     pub fn watch_file(
         &mut self,
         path: Option<&'a Path>,
-        mut changed: impl FnMut(&mut M, &Path) -> Result<(), Box<dyn Error>> + 'a,
-    ) -> Result<(), Box<dyn Error>> {
+        mut changed: impl FnMut(&mut M, &Path) -> io::Result<()> + 'a,
+    ) -> io::Result<()> {
         let Some(path) = path else {
             return Ok(());
         };

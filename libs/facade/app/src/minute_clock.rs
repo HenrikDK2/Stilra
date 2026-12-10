@@ -52,7 +52,7 @@ impl ClockReading {
 /// use stilra_time::TimeZone;
 /// # fn example(
 /// #     runtime: &mut Runtime<'_, ClockReading>,
-/// # ) -> Result<(), Box<dyn std::error::Error>> {
+/// # ) -> std::io::Result<()> {
 /// let zone = TimeZone::load()?;
 /// let clock = MinuteClock::new()?;
 /// let initial = clock.start(&zone)?;

@@ -6,7 +6,7 @@ use stilra_test::{AllocationProbe, robustness};
 static ALLOCATOR: AllocationProbe = AllocationProbe;
 use wm_core::config::{Config, DEFAULT_CONFIG};
 
-const MODIFIER: u32 = 1 << 6;
+const MODIFIER: wm_core::keymap::Mods = wm_core::keymap::Mods::SUPER;
 
 #[test]
 fn config_parser_survives_damaged_text() {

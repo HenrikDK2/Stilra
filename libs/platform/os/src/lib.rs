@@ -19,6 +19,7 @@ pub mod file_usage;
 pub mod filename;
 pub mod mountinfo;
 pub mod permissions;
+pub mod private_socket;
 pub mod random;
 pub mod time;
 pub mod usage;

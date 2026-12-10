@@ -2,7 +2,7 @@
 
 use wm_core::config::{Config, FocusIndicator};
 
-const MODIFIER: u32 = 1 << 6;
+const MODIFIER: wm_core::keymap::Mods = wm_core::keymap::Mods::SUPER;
 
 fn parse(text: &str) -> Result<FocusIndicator, usize> {
     Config::parse(text, MODIFIER)

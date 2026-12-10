@@ -2,7 +2,7 @@
 
 use wm_core::config::{Config, HdrMode};
 
-const MODIFIER: u32 = 1 << 6;
+const MODIFIER: wm_core::keymap::Mods = wm_core::keymap::Mods::SUPER;
 
 fn parse(block: &str) -> Result<Config, usize> {
     Config::parse(&format!("{block}\n"), MODIFIER).map_err(|errors| errors.len())

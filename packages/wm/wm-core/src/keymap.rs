@@ -2,11 +2,68 @@
 
 use crate::action::{Action, Direction};
 
-// Modifier masks, matching the xkb modifier state bits.
-pub const SHIFT: u32 = 1;
-pub const CTRL: u32 = 4;
-pub const ALT: u32 = 8;
-pub const SUPER: u32 = 64;
+/// The compositor's one modifier set, in xkb modifier-state bits (the wire value of
+/// `wl_keyboard.modifiers`). Client-side `stilra_wlclient::KeyMods` uses other bit values and
+/// a Caps flag, so it is not shared; convert at the edge with [`Mods::from_xkb`]/[`Mods::xkb`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Mods(u32);
+
+/// Raw xkb masks for wire arithmetic on `seat.mods`; each is the matching [`Mods`] constant.
+pub const SHIFT: u32 = Mods::SHIFT.xkb();
+pub const CTRL: u32 = Mods::CTRL.xkb();
+pub const ALT: u32 = Mods::ALT.xkb();
+pub const SUPER: u32 = Mods::SUPER.xkb();
+
+/// Modifier names the config accepts, as shown in diagnostics.
+pub const MOD_NAMES: [&str; 5] = ["Mod", "Super", "Alt", "Shift", "Ctrl"];
+
+impl Mods {
+    pub const NONE: Self = Self(0);
+    pub const SHIFT: Self = Self(1);
+    pub const CTRL: Self = Self(4);
+    pub const ALT: Self = Self(8);
+    pub const SUPER: Self = Self(64);
+
+    /// The xkb depressed-modifier mask as received from the seat.
+    pub const fn from_xkb(bits: u32) -> Self {
+        Self(bits)
+    }
+
+    /// The xkb mask for the wire.
+    pub const fn xkb(self) -> u32 {
+        self.0
+    }
+
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    /// A lowercase config name; `mod` stands for `binding_mod`.
+    pub fn from_name(name: &str, binding_mod: Self) -> Option<Self> {
+        match name {
+            "mod" => Some(binding_mod),
+            "super" => Some(Self::SUPER),
+            "alt" => Some(Self::ALT),
+            "shift" => Some(Self::SHIFT),
+            "ctrl" => Some(Self::CTRL),
+            _ => None,
+        }
+    }
+}
+
+impl std::ops::BitOr for Mods {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+
+impl std::ops::BitOrAssign for Mods {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0 |= other.0;
+    }
+}
 
 /// Commands of the built-in `spawn` bindings: the first entries of `Keys::commands`.
 pub const DEFAULT_COMMANDS: [&str; 9] = [
@@ -69,34 +126,34 @@ pub(crate) const KEY_DOWN: u32 = 108;
 ///
 /// `binding_mod` is the configured main modifier. Bindings fire on exactly
 /// `binding_mod` or `binding_mod | SHIFT` except for fixed system shortcuts.
-pub fn lookup(binding_mod: u32, modifiers: u32, key: u32) -> Option<Action> {
+pub fn lookup(binding_mod: Mods, modifiers: Mods, key: u32) -> Option<Action> {
     use Action::*;
 
-    if modifiers == ALT && key == KEY_F4 {
+    if modifiers == Mods::ALT && key == KEY_F4 {
         return Some(Close);
     }
 
-    if binding_mod != ALT && modifiers == ALT && key == KEY_TAB {
+    if binding_mod != Mods::ALT && modifiers == Mods::ALT && key == KEY_TAB {
         return Some(NextWindow);
     }
 
-    if key == KEY_PRINT && matches!(modifiers, 0 | SHIFT) {
+    if key == KEY_PRINT && matches!(modifiers, Mods::NONE | Mods::SHIFT) {
         return Some(Screenshot {
-            full: modifiers == SHIFT,
+            full: modifiers == Mods::SHIFT,
         });
     }
 
-    if modifiers == SUPER && key == KEY_M {
+    if modifiers == Mods::SUPER && key == KEY_M {
         return Some(Spawn(MIC_MUTE_COMMAND));
     }
 
-    if modifiers == 0
+    if modifiers == Mods::NONE
         && let Some(&(_, command)) = MEDIA_COMMANDS.iter().find(|&&(code, _)| code == key)
     {
         return Some(Spawn(command));
     }
 
-    let shifted = modifiers == binding_mod | SHIFT;
+    let shifted = modifiers == binding_mod | Mods::SHIFT;
 
     if !shifted && modifiers != binding_mod {
         return None;

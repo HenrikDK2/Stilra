@@ -1,7 +1,7 @@
 use crate::{
     action::{Action, Direction},
     focus::WORKSPACES,
-    keymap::{self, ALT},
+    keymap::{self},
     layout::{Gaps, Layout},
 };
 
@@ -121,7 +121,7 @@ impl Keys {
         self.pass_modes.dedup_by_key(|r| r.0);
     }
 
-    pub fn action(&self, binding_mod: u32, combo: Combo) -> Option<Action> {
+    pub fn action(&self, binding_mod: crate::keymap::Mods, combo: Combo) -> Option<Action> {
         self.overrides
             .get(&combo)
             .copied()
@@ -270,7 +270,7 @@ fn action(args: &[&str]) -> Option<Action> {
 
 impl Config {
     /// Parses configuration text; `modifier` is the modifier bit `Mod` stands for.
-    pub fn parse(source: &str, modifier: u32) -> Result<Self, Vec<Diagnostic>> {
+    pub fn parse(source: &str, modifier: crate::keymap::Mods) -> Result<Self, Vec<Diagnostic>> {
         let defaults = parser::parse(DEFAULT_CONFIG, modifier, Self::default())?;
 
         let mut config = if source == DEFAULT_CONFIG {

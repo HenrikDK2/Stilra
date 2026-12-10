@@ -41,7 +41,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
     pub fn model_mailbox<T: Send + 'a>(
         &mut self,
         mut update: impl FnMut(&mut M, T) + 'a,
-    ) -> Result<Mailbox<T>, Box<dyn std::error::Error>> {
+    ) -> Result<Mailbox<T>, std::io::Error> {
         self.mailbox(move |model, value| {
             update(model, value);
             Ok(())
@@ -55,7 +55,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
     pub fn on_fonts_ready(
         &mut self,
         mut update: impl FnMut(&mut M) + 'a,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), std::io::Error> {
         let mailbox = self.model_mailbox(move |model, ()| update(model))?;
 
         stilra_ui::text::add_default_fonts_ready(move || drop(mailbox.send(())));
@@ -64,13 +64,13 @@ impl<'a, M: 'static> Runtime<'a, M> {
 
     pub fn mailbox<T: Send + 'a>(
         &mut self,
-        mut receive: impl FnMut(&mut M, T) -> Result<(), Box<dyn std::error::Error>> + 'a,
-    ) -> Result<Mailbox<T>, Box<dyn std::error::Error>> {
+        mut receive: impl FnMut(&mut M, T) -> Result<(), std::io::Error> + 'a,
+    ) -> Result<Mailbox<T>, std::io::Error> {
         let (sender, receiver) = mpsc::channel();
         let wake = Arc::new(EventFd::new(0, false)?);
         self.on_readable(wake.clone(), move |model, counter| {
             for _ in 0..counter.read()?.unwrap_or_default() {
-                receive(model, receiver.try_recv()?)?;
+                receive(model, receiver.try_recv().map_err(io::Error::other)?)?;
             }
 
             Ok(true)

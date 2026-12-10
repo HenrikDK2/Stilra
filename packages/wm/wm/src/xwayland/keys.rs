@@ -98,7 +98,7 @@ impl crate::State {
                 window,
                 time,
                 key: combo.key as u8 + 8,
-                mods: combo.modifiers as u16,
+                mods: combo.modifiers.xkb() as u16,
                 down,
             });
             self.trace

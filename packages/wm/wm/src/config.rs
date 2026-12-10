@@ -26,7 +26,7 @@ pub fn apply_saved(
         stilra_sys_profiling::heap_profile::Subsystem::Config,
     );
 
-    let Some((path, result)) = reload.ready(s.seat.binding_mod) else {
+    let Some((path, result)) = reload.ready(s.seat.binding()) else {
         return Ok(());
     };
 

@@ -22,7 +22,7 @@ pub fn log(name: &str, message: impl std::fmt::Display) {
 }
 
 /// Run a CLI with arguments after the program name. Report failures through stderr.
-pub fn cli(name: &str, run: impl FnOnce(env::ArgsOs) -> Result<(), Box<dyn std::error::Error>>) {
+pub fn cli(name: &str, run: impl FnOnce(env::ArgsOs) -> Result<(), std::io::Error>) {
     let mut args = env::args_os();
     args.next();
 
@@ -34,7 +34,7 @@ pub fn command_cli<C, E: std::fmt::Display>(
     name: &str,
     usage: &str,
     parse: impl FnOnce(&[String]) -> Result<C, E>,
-    run: impl FnOnce(C) -> Result<(), Box<dyn std::error::Error>>,
+    run: impl FnOnce(C) -> Result<(), std::io::Error>,
 ) {
     let words: Vec<_> = env::args().skip(1).collect();
     let command = parse(&words).unwrap_or_else(|error| {
@@ -50,8 +50,8 @@ impl CommandSocket {
     pub fn serve<C: std::fmt::Display>(
         name: &str,
         command: C,
-        first: impl FnOnce(C, Self) -> Result<(), Box<dyn std::error::Error>>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+        first: impl FnOnce(C, Self) -> Result<(), std::io::Error>,
+    ) -> Result<(), std::io::Error> {
         let path = stilra_os::xdg::runtime_dir()
             .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?
             .join(name);

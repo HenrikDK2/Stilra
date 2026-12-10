@@ -18,7 +18,7 @@ fn stage(what: &str, error: impl std::fmt::Display) -> Box<dyn std::error::Error
 pub(super) fn boot(options: Options) -> Result<Fixture> {
     clock::ensure_process_env()?;
     let clock = clock::Clock::open().map_err(|e| stage("open the virtual clock", e))?;
-    let modifier = wm_core::keymap::SUPER;
+    let modifier = wm_core::keymap::Mods::SUPER;
     let signals =
         stilra_sys::event::Signals::with_shutdown_deadline(std::time::Duration::from_secs(2))
             .map_err(|e| stage("block signals", e))?;
@@ -49,7 +49,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         h,
         programs,
         trace::Trace::new(None, 1 << 12).map_err(|e| stage("trace", e))?,
-        modifier,
+        modifier.xkb(),
         std::mem::take(&mut config.layouts),
     )
     .map_err(|e| stage("State::new", e))?;

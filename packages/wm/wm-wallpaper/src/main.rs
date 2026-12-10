@@ -11,7 +11,7 @@ mod screen;
 
 use options::{Options, Settings};
 use screen::Screen;
-use std::{error::Error, path::PathBuf, sync::mpsc::Sender};
+use std::{path::PathBuf, sync::mpsc::Sender};
 use stilra_image::Playlist;
 
 use stilra_app::LayerViews;
@@ -24,7 +24,7 @@ use stilra_wlclient::{
 
 use stilra_sys::event::Signals;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 
 /// Smallest prefetch lead, in nanoseconds, however fast the worker was.
 const MIN_PREFETCH_LEAD_NS: u64 = 1_000_000_000;
@@ -131,15 +131,17 @@ impl State {
                         .then(|| screen.shown.clone())
                         .flatten();
 
-                    self.jobs.send(Job {
-                        id,
-                        generation: screen.generation,
-                        size,
-                        settings: settings.clone(),
-                        resume,
-                        playlist: screen.playlist.take(),
-                        reload: std::mem::take(&mut screen.reload),
-                    })?;
+                    self.jobs
+                        .send(Job {
+                            id,
+                            generation: screen.generation,
+                            size,
+                            settings: settings.clone(),
+                            resume,
+                            playlist: screen.playlist.take(),
+                            reload: std::mem::take(&mut screen.reload),
+                        })
+                        .map_err(std::io::Error::other)?;
                     screen.working = true;
                 }
 
@@ -173,7 +175,7 @@ impl State {
             screen.current = Some(previous);
         }
 
-        screen.next = Some(ready.pixels?);
+        screen.next = Some(ready.pixels.map_err(std::io::Error::other)?);
 
         Ok(())
     }

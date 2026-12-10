@@ -112,3 +112,13 @@ impl From<io::Error> for Error {
         Self::Io(error)
     }
 }
+
+/// Lets I/O-edge code (`io::Result`) use `?` on Wayland errors; a transport error keeps its kind.
+impl From<Error> for io::Error {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Io(error) => error,
+            error => Self::other(error),
+        }
+    }
+}

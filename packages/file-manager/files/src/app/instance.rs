@@ -19,7 +19,7 @@ use super::{App, services};
 use preferences::Preferences;
 pub(super) use request::{WindowRequest, WindowRequests};
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T> = std::io::Result<T>;
 
 const BUS: u64 = 0;
 const SIGNAL: u64 = 1;

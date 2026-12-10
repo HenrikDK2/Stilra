@@ -114,7 +114,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         size.1,
         programs,
         trace::Trace::new(path.filter(|_| !restricted), trace_events)?,
-        modifier,
+        modifier.xkb(),
         std::mem::take(&mut config.layouts),
     )?;
     s.greeter = restricted;
@@ -199,7 +199,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             }
             spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
             9 => break,
-            8 => reload.as_mut().unwrap().saved(s.seat.binding_mod)?,
+            8 => reload.as_mut().unwrap().saved(s.seat.binding())?,
             config::RELOAD_TOKEN => config::apply_saved(
                 reload.as_mut().unwrap(),
                 &mut s,

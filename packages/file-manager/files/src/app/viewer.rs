@@ -30,7 +30,7 @@ impl Embedded {
     pub fn attach(
         runtime: &mut Runtime<'static, App>,
         motion: ImageMotion,
-    ) -> Result<Option<Self>, Box<dyn std::error::Error>> {
+    ) -> std::io::Result<Option<Self>> {
         if stilra_desktop::executable("image-viewer").is_none() {
             return Ok(None);
         }

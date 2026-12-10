@@ -58,14 +58,14 @@ mod widgets;
 use content::Content;
 use protocol::State;
 use screen::Screen;
-use std::{cell::RefCell, error::Error, path::Path, time::Duration};
+use std::{cell::RefCell, path::Path, time::Duration};
 use stilra_app::{MinuteClock, Runtime, ServiceHandle};
 use stilra_sys::event::Signals;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 
 fn run() -> Result<()> {
-    let explicit = config::explicit_path()?;
+    let explicit = config::explicit_path().map_err(std::io::Error::other)?;
     let (path, config) = config::startup(explicit.as_deref());
     let config_path = path.as_deref();
     stilra_log::info!("startup", config = path, "panel configuration");

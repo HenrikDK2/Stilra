@@ -109,7 +109,7 @@ impl Screen {
         let len = (size.width as usize)
             .checked_mul(size.height as usize)
             .filter(|n| *n <= i32::MAX as usize / 4)
-            .ok_or("panel too large")?;
+            .ok_or_else(|| std::io::Error::other("panel too large"))?;
         self.prepare_rail(content, desktop, len);
         self.sync_clock_tint();
         let card_moving = self.sync_card(content.config.dock_motion);

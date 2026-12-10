@@ -81,8 +81,8 @@ impl State {
         let (trigger, num) = split_num(trigger);
 
         // A pointer button is a trigger like a key; bare left and right are refused.
-        let combo = Combo::parse(&trigger, self.seat.binding_mod)
-            .or_else(|| Combo::parse_button(&trigger, self.seat.binding_mod));
+        let combo = Combo::parse(&trigger, self.seat.binding())
+            .or_else(|| Combo::parse_button(&trigger, self.seat.binding()));
 
         if combo.is_none() && !trigger.is_empty() {
             stilra_log::info!(
@@ -98,12 +98,7 @@ impl State {
                 .iter()
                 .any(|entry| entry.combo == *combo && entry.num == num);
 
-            !taken
-                && self
-                    .seat
-                    .keys
-                    .action(self.seat.binding_mod, *combo)
-                    .is_none()
+            !taken && self.seat.keys.action(self.seat.binding(), *combo).is_none()
         });
 
         if let Some(combo) = combo {
@@ -172,7 +167,7 @@ impl State {
         }
 
         let combo = Combo {
-            modifiers: self.seat.mods[0],
+            modifiers: wm_core::keymap::Mods::from_xkb(self.seat.mods[0]),
             key: button,
         };
 

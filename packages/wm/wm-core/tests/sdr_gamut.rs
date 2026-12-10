@@ -2,7 +2,7 @@
 
 use wm_core::config::{Config, SdrGamut};
 
-const MODIFIER: u32 = 1 << 6;
+const MODIFIER: wm_core::keymap::Mods = wm_core::keymap::Mods::SUPER;
 
 fn gamut(output: &str) -> SdrGamut {
     let text = format!("output {{\n{output}}}\n");

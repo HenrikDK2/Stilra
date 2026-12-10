@@ -1,7 +1,5 @@
 //! Shared surface, input queue and event loop for menus and dialogs.
 
-use std::error::Error;
-
 use crate::{Frost, FrostRegion, NamedView, PixelCanvas, Runtime, SolidProtocols, named::ViewRole};
 use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
@@ -23,7 +21,7 @@ use stilra_wlclient::{
     xdg::XdgWmBase,
 };
 
-pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
+pub type Result<T> = std::io::Result<T>;
 
 stilra_wlclient::wayland_client::delegate_noop!(Overlay: ignore WpCursorShapeManagerV1);
 stilra_wlclient::wayland_client::delegate_noop!(Overlay: ignore WpCursorShapeDeviceV1);
@@ -49,7 +47,7 @@ pub enum Input {
 /// ```no_run
 /// # use stilra_app::overlay::Overlay;
 /// # use std::ops::ControlFlow;
-/// # fn example() -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example() -> std::io::Result<()> {
 /// Overlay::menu("dismiss").run(&mut false, |_| (), (|closed, _, _| *closed = true,
 ///     |_, _, _, _| stilra_app::ui::interact::PointerHit::None),
 ///     |closed| if *closed { ControlFlow::Break(()) } else { ControlFlow::Continue(false) },
