@@ -47,8 +47,15 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - OWNER 10:10: START REFACTOR NOW, all Phase 3 stages as dependencies allow, no wait for Phase 1 re-measure (1.11-1.14 continue on main in parallel, merged into refactor). Phase 2 measure round SKIPPED entirely. S2 named deletions approved without batch (.agents plans/audits/dumps/profiles, shots/, ~50 unreferenced + competitor benches, nested backend, retired flow fixtures, dead deps); lead lists kept benches. S1 inventory: owner sees ONLY proposed deletions (one-line reason), rest kept unasked.
 
 ## Workers
-- PI running worker/pi-port-integrate f74c9241 owner=session_018eWcZAjsavJQSontj3WQrs
-- main lint green again at ruff-format commit (a8f9c6c1 was pushed with a format failure)
+- DE running worker/de-dialog-ease - owner=session_018eWcZ6twgEZsecGbx5ER4d
+- PI queued worker/pi-port-integrate 1a5b6ed4 owner=session_018eWcZAjsavJQSontj3WQrs
+- S1A running worker/s1a-inventory-wm - owner=session_018eWcZAfqzDL69nwZa1Tyvf
+- S1B running worker/s1b-inventory-panel - owner=session_018eWcZAsvXRfERjR1SH8LZg
+- S1C running worker/s1c-inventory-files - owner=session_018eWcZAPBtMxtNp5FPDCeyv
+- S1D running worker/s1d-inventory-session - owner=session_018eWcZ8d6VWWZphAvTG5ka6
+- S1E running worker/s1e-inventory-portal - owner=session_018eWcZ7dfh2KXadkgXNy7nL
+- S1F running worker/s1f-inventory-notify - owner=session_018eWcZ9MyB1k1ko11xtf75X
+- S1G running worker/s1g-inventory-tools - owner=session_018eWcZ8UZmqGLHt4aN558qH
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
