@@ -49,6 +49,11 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - V1 review worker/v1-churn-textures 5b0c8898 owner=lead
 
 ## Queued
+- OWNER 12-10 19:00 FUTURE WORK, start only after the refactor is merged into main (do not start earlier):
+  1. Files: phone support. Connect a phone to the computer and retrieve its files in Files; same seamless handling for other devices such as USB drives (appear, browse, copy, eject without setup).
+  2. Wine: (a) tray items of Wine applications natively supported and rendered in the panel tray; (b) fix input bugs such as the BSG launcher for Escape from Tarkov: window is interactive but typing into its input field does not work. Goal: Wine applications behave seamlessly.
+  3. Notifications: owner does not like the icon shown in each notification (bell tile left of every entry in the notification list); remove or redesign it.
+- OWNER 12-10 19:00: handoff is not limited by size (line, byte and line-length limits removed from the budget check on main and refactor). Hook injection still shows only the first 10,000 characters; read the file for the rest.
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
 - After the programme (owner perf round): C2b, M1 lazy dumb buffers, P7 C1b default on, wm startup 289/378 ms.
 
