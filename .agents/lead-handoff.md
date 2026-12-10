@@ -43,14 +43,12 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 
 ## Workers
 - P112 running worker/p112-fit-8min - owner=lead
-- S11B running worker/s11b-tests-wm - owner=lead
-- S12A running worker/s12a-devtool-checks b5135d6f owner=lead
-- S12B running worker/s12b-devtool-ops c3edebab owner=lead
-- S12D running worker/s12d-devtool-hooks 56179cbd owner=lead
-- S12E running worker/s12e-profile-analyzer 381f9a21 owner=lead
-- S12F running worker/s12f-idle-tables 3fa2dafb owner=lead
-- S12G running worker/s12g-bench-suite - owner=lead
-- S6F running worker/s6f-kms-capture-session - owner=lead
+- S12D running worker/s12d-devtool-hooks be75baf3 owner=lead
+- S12E running worker/s12e-profile-analyzer 67e3e1da owner=lead
+- S12G running worker/s12g-bench-suite 3b573aa3 owner=lead
+- S12H review worker/s12h-bench-rest 47d3df2f owner=lead
+- S15 running worker/s15-guard-rails - owner=lead
+- S6F running worker/s6f-kms-capture-session b15fbbc7 owner=lead
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
