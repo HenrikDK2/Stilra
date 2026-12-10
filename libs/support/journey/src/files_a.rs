@@ -13,7 +13,13 @@ pub const PILL: u32 = 0x2b527d;
 /// Starts Files (`exe`) on `folder` with `extra` config text plus the fixture theme, and
 /// waits for its window. Returns the app index.
 pub fn launch(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> usize {
-    start(journey, exe, folder, &format!("animations = off\n{extra}"), "off")
+    start(
+        journey,
+        exe,
+        folder,
+        &format!("animations = off\n{extra}"),
+        "off",
+    )
 }
 
 /// [`launch`] with the app's own motion on (scroll glide, flywheel).
@@ -22,12 +28,21 @@ pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &
 }
 
 fn start(journey: &mut Journey, exe: &str, folder: &Path, config: &str, motion: &str) -> usize {
+    CONSUMED.set(0);
     let path = journey.home().join("files-journey.conf");
     std::fs::write(&path, format!("{config}{THEME}")).expect("config");
-    let (config, folder) = (path.to_str().expect("utf-8"), folder.to_str().expect("utf-8"));
+    let (config, folder) = (
+        path.to_str().expect("utf-8"),
+        folder.to_str().expect("utf-8"),
+    );
     let args = ["--config", config, folder];
     let mut env = vec![("WM_FILES_TRACE", "1"), ("WM_TEST_ANIMATIONS", motion)];
-    let bin = if motion == "on" { viewer_path(journey) } else { String::new() };
+
+    let bin = if motion == "on" {
+        viewer_path(journey)
+    } else {
+        String::new()
+    };
 
     if motion == "on" {
         env.push(("PATH", bin.as_str()));
@@ -53,7 +68,8 @@ fn viewer_path(journey: &Journey) -> String {
     let data = std::env::var_os("XDG_DATA_HOME").expect("case data home");
     let apps = Path::new(&data).join("applications");
     std::fs::create_dir_all(&apps).expect("applications dir");
-    let entry = include_str!("../../../../packages/image-viewer/image-viewer/data/image-viewer.desktop");
+    let entry = "[Desktop Entry]\nType=Application\nName=Image Viewer\nExec=image-viewer %f\n\
+                 TryExec=image-viewer\nTerminal=false\nMimeType=image/png;image/jpeg;\n";
     std::fs::write(apps.join("image-viewer.desktop"), entry).expect("desktop entry");
     let bin = journey.home().join(".bin");
     std::fs::create_dir_all(&bin).expect("bin dir");
@@ -79,7 +95,13 @@ pub fn folder(journey: &Journey, name: &str, names: &[String]) -> PathBuf {
 
 /// Starts the native picker (`files --picker-v1 MODE FOLDER NAME 0 [PNG/JPEG filters]`)
 /// with tracing on and waits for its window.
-pub fn launch_picker(journey: &mut Journey, exe: &str, mode: &str, folder: &Path, name: &str) -> usize {
+pub fn launch_picker(
+    journey: &mut Journey,
+    exe: &str,
+    mode: &str,
+    folder: &Path,
+    name: &str,
+) -> usize {
     let folder = folder.to_str().expect("utf-8");
     let mut args = vec!["--picker-v1", mode, folder, name, "0"];
 
@@ -89,7 +111,9 @@ pub fn launch_picker(journey: &mut Journey, exe: &str, mode: &str, folder: &Path
 
     let app = journey.launch_env(exe, &args, &[("WM_FILES_TRACE", "1")]);
     journey.until("the picker to map its window", |j| {
-        j.windows().iter().any(|w| w.app_id.as_deref() == Some("files"))
+        j.windows()
+            .iter()
+            .any(|w| w.app_id.as_deref() == Some("files"))
     });
 
     app
@@ -147,7 +171,11 @@ pub fn first_run(frame: &Frame, rect: Rect, color: [u8; 3], run: usize) -> Optio
     let mut length = 0;
 
     for (x, row, pixel) in frame.pixels([rect[0], y, rect[2], 1]) {
-        length = if pixel == color && row == y { length + 1 } else { 0 };
+        length = if pixel == color && row == y {
+            length + 1
+        } else {
+            0
+        };
 
         if length >= run {
             return Some((x - run as i32 / 2, y));
@@ -190,33 +218,53 @@ pub fn picked(journey: &mut Journey, app: usize, paths: &[Vec<u8>]) {
     let log = journey.app(app).log_bytes();
     let nuls = log.iter().filter(|&&byte| byte == 0).count();
     assert_eq!(nuls, paths.len(), "picker result paths");
-    let expected: Vec<u8> = paths.iter().flat_map(|p| p.iter().chain([&0u8])).copied().collect();
-    assert!(paths.is_empty() || has(&log, &expected), "picker result {expected:?} not in output");
+    let expected: Vec<u8> = paths
+        .iter()
+        .flat_map(|p| p.iter().chain([&0u8]))
+        .copied()
+        .collect();
+    assert!(
+        paths.is_empty() || has(&log, &expected),
+        "picker result {expected:?} not in output"
+    );
 }
 
 /// A left click at `(x, y)`: move, press, release (the app sees them in order).
 pub fn click(journey: &mut Journey, x: i32, y: i32) {
     use crate::{BUTTON_LEFT, Input};
-    journey.input(Input::PointerTo { x: f64::from(x), y: f64::from(y) });
+    journey.input(Input::PointerTo {
+        x: f64::from(x),
+        y: f64::from(y),
+    });
     journey.frames(1);
-    journey.input(Input::Button { code: BUTTON_LEFT, down: true });
-    journey.input(Input::Button { code: BUTTON_LEFT, down: false });
+    journey.input(Input::Button {
+        code: BUTTON_LEFT,
+        down: true,
+    });
+    journey.input(Input::Button {
+        code: BUTTON_LEFT,
+        down: false,
+    });
 }
 
 /// Scroll offsets of the `files-frame` trace lines in an app log (`WM_FILES_TRACE`).
 pub fn scrolls(log: &str) -> Vec<i64> {
     log.lines()
         .filter(|line| line.starts_with("files-frame "))
-        .filter_map(|line| line.split_whitespace().find_map(|f| f.strip_prefix("scroll=")))
+        .filter_map(|line| {
+            line.split_whitespace()
+                .find_map(|f| f.strip_prefix("scroll="))
+        })
         .filter_map(|value| value.parse().ok())
         .collect()
 }
 
-/// Whether `rect` of `a` and `shifted` of `b` hold identical pixels.
-pub fn same(a: &Frame, rect: Rect, b: &Frame, shifted: Rect) -> bool {
-    a.pixels(rect)
+/// Whether `rect` of `before` and `shifted` of `after` hold identical pixels.
+pub fn same(before: &Frame, rect: Rect, after: &Frame, shifted: Rect) -> bool {
+    before
+        .pixels(rect)
         .map(|(_, _, p)| p)
-        .eq(b.pixels(shifted).map(|(_, _, p)| p))
+        .eq(after.pixels(shifted).map(|(_, _, p)| p))
 }
 
 /// A 24x24 solid-colour PNG (stored deflate), what the viewer cases open.
@@ -228,7 +276,11 @@ pub fn png(color: [u8; 3]) -> Vec<u8> {
             crc ^= u32::from(byte);
 
             for _ in 0..8 {
-                crc = if crc & 1 == 1 { crc >> 1 ^ 0xedb8_8320 } else { crc >> 1 };
+                crc = if crc & 1 == 1 {
+                    crc >> 1 ^ 0xedb8_8320
+                } else {
+                    crc >> 1
+                };
             }
         }
 
@@ -242,7 +294,9 @@ pub fn png(color: [u8; 3]) -> Vec<u8> {
         out.extend(crc(&body).to_be_bytes());
     }
 
-    let raw: Vec<u8> = (0..24).flat_map(|_| std::iter::once(0).chain(color.repeat(24))).collect();
+    let raw: Vec<u8> = (0..24)
+        .flat_map(|_| std::iter::once(0).chain(color.repeat(24)))
+        .collect();
     let (mut a, mut b) = (1u32, 0u32);
 
     for &byte in &raw {
@@ -276,7 +330,12 @@ pub fn tick(journey: &mut Journey, app: usize) {
 }
 
 /// Like `until_frame`, one vsync at a time with the app answering each (for motion).
-pub fn until_motion(journey: &mut Journey, app: usize, what: &str, mut ready: impl FnMut(&Frame) -> bool) -> Frame {
+pub fn until_motion(
+    journey: &mut Journey,
+    app: usize,
+    what: &str,
+    mut ready: impl FnMut(&Frame) -> bool,
+) -> Frame {
     for _ in 0..600 {
         let frame = journey.frame();
 
@@ -293,13 +352,19 @@ pub fn until_motion(journey: &mut Journey, app: usize, what: &str, mut ready: im
 
 /// The pixel at `(x, y)`.
 pub fn pixel(frame: &Frame, x: i32, y: i32) -> [u8; 3] {
-    frame.pixels([x, y, 1, 1]).next().map_or([0; 3], |(_, _, p)| p)
+    frame
+        .pixels([x, y, 1, 1])
+        .next()
+        .map_or([0; 3], |(_, _, p)| p)
 }
 
 /// First x and one past the last x of `color` on row `y`.
 pub fn span(frame: &Frame, y: i32, color: [u8; 3]) -> Option<(i32, i32)> {
     let width = frame.width as i32;
-    let mut hits = frame.pixels([0, y, width, 1]).filter(|&(_, _, p)| p == color).map(|(x, _, _)| x);
+    let mut hits = frame
+        .pixels([0, y, width, 1])
+        .filter(|&(_, _, p)| p == color)
+        .map(|(x, _, _)| x);
     let first = hits.next()?;
 
     Some((first, hits.last().unwrap_or(first) + 1))

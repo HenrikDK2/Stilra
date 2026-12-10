@@ -73,15 +73,25 @@ fn tree(journey: &Journey) -> Tree {
 
     std::fs::write(folder.join("ignored.txt"), "Excluded by type").expect("fixture text");
 
-    Tree { folder, empty, first, second }
+    Tree {
+        folder,
+        empty,
+        first,
+        second,
+    }
 }
 
 fn bytes(path: &std::path::Path) -> Vec<u8> {
     std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str()).to_vec()
 }
 
-/// Starts a picker; returns the app and its window content `[x, y, w, h]`.
-fn picker(journey: &mut Journey, mode: &str, folder: &std::path::Path, name: &str) -> (usize, [i32; 4]) {
+/// Starts a picker; returns the app and its window content `[left, top, width, height]`.
+fn picker(
+    journey: &mut Journey,
+    mode: &str,
+    folder: &std::path::Path,
+    name: &str,
+) -> (usize, [i32; 4]) {
     let app = files_a::launch_picker(journey, env!("CARGO_BIN_EXE_files"), mode, folder, name);
     let content = journey.window("files").content.expect("laid out");
 
@@ -92,20 +102,20 @@ fn picker(journey: &mut Journey, mode: &str, folder: &std::path::Path, name: &st
 fn picker_single() {
     stilra_journey::run(&SINGLE, Options::default(), |journey: &mut Journey| {
         let f = tree(journey);
-        let (app, [x, y, w, h]) = picker(journey, "single", &f.folder, "");
+        let (app, [left, top, width, height]) = picker(journey, "single", &f.folder, "");
         files_a::listed(journey, app, &f.folder, 3);
 
         // The file type filter button opens its menu upward; pick JPEG (folders only).
-        files_a::click(journey, x + w - 285, y + h - 30);
-        files_a::click(journey, x + w - 285, y + h - 68);
+        files_a::click(journey, left + width - 285, top + height - 30);
+        files_a::click(journey, left + width - 285, top + height - 68);
         journey.key("Home");
         journey.key("Return");
         files_a::listed(journey, app, &f.empty, 0);
-        files_a::click(journey, x + 28, y + 28);
+        files_a::click(journey, left + 28, top + 28);
         files_a::listed(journey, app, &f.folder, 1);
-        files_a::click(journey, x + 64, y + 28);
+        files_a::click(journey, left + 64, top + 28);
         files_a::listed(journey, app, &f.empty, 0);
-        files_a::click(journey, x + 100, y + 28);
+        files_a::click(journey, left + 100, top + 28);
         files_a::listed(journey, app, &f.folder, 1);
 
         // Back to PNG by keyboard: the two images and the folder are listed again.
@@ -135,16 +145,19 @@ fn picker_single() {
 fn picker_multiple() {
     stilra_journey::run(&MULTIPLE, Options::default(), |journey: &mut Journey| {
         let f = tree(journey);
-        let (app, [x, y, w, h]) = picker(journey, "multiple", &f.folder, "");
+        let (app, [left, top, width, height]) = picker(journey, "multiple", &f.folder, "");
         files_a::listed(journey, app, &f.folder, 3);
-        let (ax, ay) = (x + w - 50, y + h - 30);
+        let (ax, ay) = (left + width - 50, top + height - 30);
         let bounds = [ax - 6, ay - 6, 12, 12];
         let disabled = journey.until_frame("the picker to show", |_| true);
 
         // Accept does nothing with an empty selection; it enables once two files are picked.
         files_a::click(journey, ax, ay);
         journey.frames(3);
-        assert!(journey.app(app).exited().is_none(), "accept with nothing selected returned");
+        assert!(
+            journey.app(app).exited().is_none(),
+            "accept with nothing selected returned"
+        );
         journey.key("Home");
         journey.key("Down");
         journey.key("Shift+Down");
@@ -160,10 +173,10 @@ fn picker_multiple() {
 fn picker_cancel() {
     stilra_journey::run(&CANCEL, Options::default(), |journey: &mut Journey| {
         let f = tree(journey);
-        let (app, [x, y, w, h]) = picker(journey, "multiple", &f.folder, "");
+        let (app, [left, top, width, height]) = picker(journey, "multiple", &f.folder, "");
         files_a::listed(journey, app, &f.folder, 3);
         journey.key("End");
-        files_a::click(journey, x + w - 172, y + h - 30);
+        files_a::click(journey, left + width - 172, top + height - 30);
         files_a::picked(journey, app, &[]);
     });
 }
@@ -172,12 +185,12 @@ fn picker_cancel() {
 fn picker_save_here() {
     stilra_journey::run(&SAVE_HERE, Options::default(), |journey: &mut Journey| {
         let f = tree(journey);
-        let (app, [x, y, w, h]) = picker(journey, "save-here", &f.empty, "");
+        let (app, [left, top, width, height]) = picker(journey, "save-here", &f.empty, "");
         files_a::listed(journey, app, &f.empty, 0);
         journey.key("Alt+Up");
         files_a::listed(journey, app, &f.folder, 1);
-        files_a::click(journey, x + w - 50, y + h - 30);
-        let _ = (x, y);
+        files_a::click(journey, left + width - 50, top + height - 30);
+        let _ = (left, top);
         files_a::picked(journey, app, &[bytes(&f.folder)]);
     });
 }
@@ -198,9 +211,9 @@ fn picker_save_file() {
 fn picker_replace() {
     stilra_journey::run(&REPLACE, Options::default(), |journey: &mut Journey| {
         let f = tree(journey);
-        let (app, [x, y, w, h]) = picker(journey, "save-file", &f.folder, "a.png");
+        let (app, [left, top, width, height]) = picker(journey, "save-file", &f.folder, "a.png");
         files_a::listed(journey, app, &f.folder, 4);
-        let (cx, cy) = (x + w / 2, y + h / 2);
+        let (cx, cy) = (left + width / 2, top + height / 2);
         let area = [cx - 210, cy - 68, 420, 135];
         let before = journey.until_frame("the picker to show", |_| true);
         journey.key("Return");
@@ -213,8 +226,15 @@ fn picker_replace() {
         journey.until_frame("the confirmation to close", |f| {
             frame::max_difference(&before, f, area) <= 2
         });
-        assert_eq!(std::fs::read(&f.first).expect("file"), PNG, "cancel kept the file");
-        assert!(journey.app(app).exited().is_none(), "cancel returned the path");
+        assert_eq!(
+            std::fs::read(&f.first).expect("file"),
+            PNG,
+            "cancel kept the file"
+        );
+        assert!(
+            journey.app(app).exited().is_none(),
+            "cancel returned the path"
+        );
         journey.key("Return");
         journey.until_frame("the confirmation again", |f| {
             frame::max_difference(&confirm, f, area) <= 2

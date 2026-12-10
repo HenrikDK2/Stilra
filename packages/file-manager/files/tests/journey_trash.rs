@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use stilra_journey::{
-    Clock, Control, Frame, Journey, Meta, Options, Rect, files_a, frame::rgb, frame::Pixels,
+    Clock, Control, Frame, Journey, Meta, Options, Rect, files_a, frame::Pixels, frame::rgb,
 };
 
 macro_rules! meta {
@@ -102,7 +102,12 @@ fn confirm(frame: &Frame, [x, y, w, h]: Rect) -> Option<(i32, i32)> {
         .map(|(px, py, _)| (px, py))
 }
 
-fn confirmed(journey: &mut Journey, window: &Window, what: &str, trigger: impl FnOnce(&mut Journey)) -> (i32, i32) {
+fn confirmed(
+    journey: &mut Journey,
+    window: &Window,
+    what: &str,
+    trigger: impl FnOnce(&mut Journey),
+) -> (i32, i32) {
     journey.until_frame("the previous confirmation to be gone", |f| {
         confirm(f, window.content).is_none()
     });
@@ -126,7 +131,9 @@ fn trash_delete() {
         let (window, trash, _) = open_trash(journey);
         let [x, y, _, _] = window.content;
         files_a::click(journey, x + 400, y + 106);
-        let (bx, by) = confirmed(journey, &window, "Delete in Trash to ask", |j| j.key("Delete"));
+        let (bx, by) = confirmed(journey, &window, "Delete in Trash to ask", |j| {
+            j.key("Delete")
+        });
         assert!(trash.payloads.join("folder/nested/child.txt").is_file());
         assert!(trash.records.join("folder.trashinfo").is_file());
 
@@ -134,9 +141,18 @@ fn trash_delete() {
         journey.frames(3);
         files_a::until_logged(journey, window.app, "files-op-done kind=delete status=ok");
         files_a::until_logged(journey, window.app, "files-trash label=Trash (2)");
-        assert!(!trash.payloads.join("folder").exists(), "payload folder removed");
-        assert!(!trash.records.join("folder.trashinfo").exists(), "its trashinfo removed");
-        assert!(trash.records.join("regular.trashinfo").is_file(), "other records kept");
+        assert!(
+            !trash.payloads.join("folder").exists(),
+            "payload folder removed"
+        );
+        assert!(
+            !trash.records.join("folder.trashinfo").exists(),
+            "its trashinfo removed"
+        );
+        assert!(
+            trash.records.join("regular.trashinfo").is_file(),
+            "other records kept"
+        );
         dismissed(journey, &window, "the confirmation to close");
     });
 }
@@ -160,10 +176,18 @@ fn trash_empty() {
         });
         assert_eq!(entries(&trash.payloads), 3, "opening the card deleted");
         files_a::click(journey, bx + 12, by + 3);
-        files_a::until_logged(journey, window.app, "files-op-done kind=empty-trash status=ok");
+        files_a::until_logged(
+            journey,
+            window.app,
+            "files-op-done kind=empty-trash status=ok",
+        );
         files_a::until_logged(journey, window.app, "files-trash label=Trash (0)");
         assert_eq!(entries(&trash.payloads), 0, "payloads left");
-        assert_eq!(entries(&trash.records), 0, "records left (corrupt, orphan, folder)");
+        assert_eq!(
+            entries(&trash.records),
+            0,
+            "records left (corrupt, orphan, folder)"
+        );
 
         let sidebar = [x, y + 80, 240, 100];
         journey.until_frame("Empty to disappear at Trash (0)", |f| {
@@ -171,4 +195,3 @@ fn trash_empty() {
         });
     });
 }
-

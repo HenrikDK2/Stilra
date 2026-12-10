@@ -1,7 +1,7 @@
 //! The embedded Files image viewer: Next and Previous slide the images in their direction,
 //! wrap, and a persisted transition (fade or none) decides how the opening image appears.
 
-use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect, files_a};
+use stilra_journey::{Clock, Frame, Journey, Meta, Options, Pixels, Rect, files_a};
 
 macro_rules! meta {
     ($const:ident, $name:literal, $risk:literal) => {
@@ -35,7 +35,12 @@ meta!(
 );
 stilra_journey::catalog!(SLIDE, FADE, NONE);
 
-const COLORS: [[u8; 3]; 4] = [[235, 21, 161], [17, 211, 87], [231, 103, 27], [86, 116, 138]];
+const COLORS: [[u8; 3]; 4] = [
+    [235, 21, 161],
+    [17, 211, 87],
+    [231, 103, 27],
+    [86, 116, 138],
+];
 const STAGE: [u8; 3] = [24, 24, 24];
 /// Never on screen: the "outgoing" colour of an image opening on an empty stage.
 const ABSENT: [u8; 3] = [1, 2, 3];
@@ -45,8 +50,11 @@ fn folder(journey: &Journey) -> std::path::PathBuf {
     std::fs::create_dir(&folder).expect("fixture folder");
 
     for (index, color) in COLORS.iter().enumerate() {
-        std::fs::write(folder.join(format!("{}.png", index + 1)), files_a::png(*color))
-            .expect("fixture image");
+        std::fs::write(
+            folder.join(format!("{}.png", index + 1)),
+            files_a::png(*color),
+        )
+        .expect("fixture image");
     }
 
     folder
@@ -56,9 +64,14 @@ fn folder(journey: &Journey) -> std::path::PathBuf {
 fn is_blend(pixel: [u8; 3], color: [u8; 3]) -> bool {
     let steps: Vec<f64> = (0..3)
         .filter(|&c| color[c].abs_diff(STAGE[c]) > 40)
-        .map(|c| (f64::from(pixel[c]) - f64::from(STAGE[c])) / (f64::from(color[c]) - f64::from(STAGE[c])))
+        .map(|c| {
+            (f64::from(pixel[c]) - f64::from(STAGE[c]))
+                / (f64::from(color[c]) - f64::from(STAGE[c]))
+        })
         .collect();
-    let (low, high) = steps.iter().fold((f64::MAX, f64::MIN), |(l, h), &s| (l.min(s), h.max(s)));
+    let (low, high) = steps
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(l, h), &s| (l.min(s), h.max(s)));
 
     !steps.is_empty() && steps.iter().all(|&s| 0.05 < s && s < 0.95) && high - low < 0.1
 }
@@ -92,7 +105,6 @@ fn stage(frame: &stilra_journey::Frame, y: i32) -> Option<(i32, i32)> {
     Some((runs.first()?.0, runs.last()?.1))
 }
 
-
 struct Viewer {
     app: usize,
     mid: i32,
@@ -104,7 +116,13 @@ struct Viewer {
     counter: Rect,
 }
 
-fn mid_slide(frame: &Frame, viewer: &Viewer, outgoing: [u8; 3], incoming: [u8; 3], rightward: bool) -> bool {
+fn mid_slide(
+    frame: &Frame,
+    viewer: &Viewer,
+    outgoing: [u8; 3],
+    incoming: [u8; 3],
+    rightward: bool,
+) -> bool {
     let at = |x| files_a::pixel(frame, x, viewer.mid);
     let outside = [at(viewer.left - 4), at(viewer.right + 4)];
 
@@ -135,18 +153,23 @@ fn open(journey: &mut Journey, extra: &str) -> (Viewer, Frame) {
     journey.key("Return");
     let centered = |f: &Frame| {
         let mid = f.height as i32 / 2;
-        let (Some((s0, s1)), Some((i0, i1))) =
-            (files_a::span(f, mid, STAGE), files_a::span(f, mid, COLORS[0]))
-        else {
+        let (Some((s0, s1)), Some((i0, i1))) = (
+            files_a::span(f, mid, STAGE),
+            files_a::span(f, mid, COLORS[0]),
+        ) else {
             return false;
         };
 
         ((i0 - s0) - (s1 - i1)).abs() <= 9
     };
+
     let first = files_a::until_motion(journey, app, "the opening image to settle", centered);
     let mid = first.height as i32 / 2;
     let (left, right) = stage(&first, mid).expect("the stage is visible");
-    assert!(left < first.width as i32 / 2 && first.width as i32 / 2 < right, "stage visible");
+    assert!(
+        left < first.width as i32 / 2 && first.width as i32 / 2 < right,
+        "stage visible"
+    );
     let center = (left + right) / 2;
     // The 920 px card with 48 px stage insets.
     let scale = f64::from(right - left) / f64::from(920 - 2 * 48);
@@ -168,11 +191,21 @@ fn open(journey: &mut Journey, extra: &str) -> (Viewer, Frame) {
     (viewer, first)
 }
 
-fn slide(journey: &mut Journey, viewer: &Viewer, outgoing: [u8; 3], incoming: [u8; 3], rightward: bool, trigger: impl FnOnce(&mut Journey)) {
+fn slide(
+    journey: &mut Journey,
+    viewer: &Viewer,
+    outgoing: [u8; 3],
+    incoming: [u8; 3],
+    rightward: bool,
+    trigger: impl FnOnce(&mut Journey),
+) {
     trigger(journey);
-    files_a::until_motion(journey, viewer.app, "the images to slide in the navigation direction", |f| {
-        mid_slide(f, viewer, outgoing, incoming, rightward)
-    });
+    files_a::until_motion(
+        journey,
+        viewer.app,
+        "the images to slide in the navigation direction",
+        |f| mid_slide(f, viewer, outgoing, incoming, rightward),
+    );
     shows(journey, viewer, "the incoming image to settle", incoming);
 }
 
@@ -190,9 +223,22 @@ fn viewer_slide() {
             last = Some(shows(journey, &viewer, "the next image", *color));
         }
 
-        assert!(!files_a::same(&last.expect("a frame"), viewer.counter, &first, viewer.counter), "counter advanced");
+        assert!(
+            !files_a::same(
+                &last.expect("a frame"),
+                viewer.counter,
+                &first,
+                viewer.counter
+            ),
+            "counter advanced"
+        );
         next(journey);
-        let wrapped = shows(journey, &viewer, "4 / 4 to wrap to the first image", COLORS[0]);
+        let wrapped = shows(
+            journey,
+            &viewer,
+            "4 / 4 to wrap to the first image",
+            COLORS[0],
+        );
         files_a::until_motion(journey, viewer.app, "the counter to return to 1 / 4", |f| {
             files_a::same(f, viewer.counter, &first, viewer.counter)
         });
@@ -204,7 +250,12 @@ fn viewer_slide() {
         // Reverse mid-motion and settle on the original image.
         next(journey);
         previous(journey);
-        shows(journey, &viewer, "the original image after reversing", COLORS[0]);
+        shows(
+            journey,
+            &viewer,
+            "the original image after reversing",
+            COLORS[0],
+        );
 
         // Next wraps from the last image with a rightward slide.
         for color in &COLORS[1..] {
@@ -227,24 +278,33 @@ fn transition(journey: &mut Journey, name: &str) -> bool {
     let extra = format!("image-viewer {{\n transition = {name}\n}}\n");
     let folder = folder(journey);
     let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, &extra);
-    journey.until("Files to list the images", |j| files_a::logged(j, app, "files-presented"));
+    journey.until("Files to list the images", |j| {
+        files_a::logged(j, app, "files-presented")
+    });
     let mut seen = Vec::new();
     journey.key("Home");
     journey.key("Return");
-    files_a::until_motion(journey, app, "the restarted viewer to open the first image", |f| {
-        let mid = f.height as i32 / 2;
-        let span = files_a::span(f, mid, COLORS[0]);
-        let present = span.is_some_and(|(a, b)| b - a > 100);
-        let stage = files_a::span(f, mid, STAGE);
-        let moving = match (present, span, stage) {
-            (true, Some((a, b)), Some((s0, s1))) => ((a - s0) - (s1 - b)).abs() > 4,
-            _ => false,
-        };
-        let center = files_a::pixel(f, f.width as i32 / 2, mid);
-        seen.push((moving, stage.is_some() && is_blend(center, COLORS[0])));
+    files_a::until_motion(
+        journey,
+        app,
+        "the restarted viewer to open the first image",
+        |f| {
+            let mid = f.height as i32 / 2;
+            let span = files_a::span(f, mid, COLORS[0]);
+            let present = span.is_some_and(|(a, b)| b - a > 100);
+            let stage = files_a::span(f, mid, STAGE);
 
-        present && !moving && center == COLORS[0]
-    });
+            let moving = match (present, span, stage) {
+                (true, Some((a, b)), Some((s0, s1))) => ((a - s0) - (s1 - b)).abs() > 4,
+                _ => false,
+            };
+
+            let center = files_a::pixel(f, f.width as i32 / 2, mid);
+            seen.push((moving, stage.is_some() && is_blend(center, COLORS[0])));
+
+            present && !moving && center == COLORS[0]
+        },
+    );
     assert!(!seen.iter().any(|s| s.0), "{name} moved the image sideways");
 
     seen.iter().any(|s| s.1)
@@ -253,13 +313,19 @@ fn transition(journey: &mut Journey, name: &str) -> bool {
 #[test]
 fn viewer_fade() {
     stilra_journey::run(&FADE, Options::default(), |journey: &mut Journey| {
-        assert!(transition(journey, "fade"), "fade did not blend the opening image");
+        assert!(
+            transition(journey, "fade"),
+            "fade did not blend the opening image"
+        );
     });
 }
 
 #[test]
 fn viewer_none() {
     stilra_journey::run(&NONE, Options::default(), |journey: &mut Journey| {
-        assert!(!transition(journey, "none"), "none still blended the opening image");
+        assert!(
+            !transition(journey, "none"),
+            "none still blended the opening image"
+        );
     });
 }

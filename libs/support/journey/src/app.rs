@@ -17,6 +17,8 @@ use wm::testing::Fixture;
 pub struct App {
     pub name: String,
     child: Child,
+    /// Exited on purpose (`until_exit`): later waits no longer treat it as a crash.
+    pub(crate) retired: bool,
     log: PathBuf,
 }
 
@@ -34,7 +36,10 @@ impl App {
         );
         let socket = fixture.connect_external();
         let mut command = Command::new(exe);
-        command.args(args).envs(env.iter().copied()).current_dir(root.join("home"));
+        command
+            .args(args)
+            .envs(env.iter().copied())
+            .current_dir(root.join("home"));
         let number = stilra_sys::inherit::descriptor(&mut command, &socket)
             .expect("pass the Wayland socket");
         let log = root.join(format!("{name}.log"));
@@ -47,7 +52,12 @@ impl App {
         let child = stilra_sys::inherit::spawn_bound(command)
             .unwrap_or_else(|error| panic!("start {exe}: {error}"));
 
-        Self { name, child, log }
+        Self {
+            name,
+            child,
+            log,
+            retired: false,
+        }
     }
 
     /// The exit status once the app ended, without blocking.

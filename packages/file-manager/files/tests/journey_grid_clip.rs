@@ -28,6 +28,7 @@ fn check_whole(frame: &Frame, area: Rect, label: &str) {
             .pixels([x, y, 1, 1])
             .any(|(_, _, p)| p.iter().all(|&c| c >= INK))
     };
+
     let (first, last) = (rows[0], rows[rows.len() - 1]);
     let mut inside = Vec::new();
 
@@ -47,9 +48,15 @@ fn check_whole(frame: &Frame, area: Rect, label: &str) {
 
     assert!(!inside.is_empty(), "{label}: no ink in the pill");
     let lines = 1 + inside.windows(2).filter(|w| w[1] - w[0] > 3).count();
-    assert!(lines >= 3, "{label}: name did not wrap to 3 lines ({lines})");
+    assert!(
+        lines >= 3,
+        "{label}: name did not wrap to 3 lines ({lines})"
+    );
     let gap = last - inside[inside.len() - 1];
-    assert!(gap >= 2, "{label}: last line reaches the pill bottom ({gap})");
+    assert!(
+        gap >= 2,
+        "{label}: last line reaches the pill bottom ({gap})"
+    );
 }
 
 #[test]
