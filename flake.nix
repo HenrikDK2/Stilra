@@ -87,6 +87,14 @@
         FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts ]; };
         XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
         WM_APPS_MESA = "${pkgs.mesa}";
+        # `stilra-bench tables`: sources of the checked-in keysym and filename-fold tables. The UCD
+        # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
+        STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
+        STILRA_UCD = "${pkgs.fetchzip {
+          url = "https://www.unicode.org/Public/16.0.0/ucd/UCD.zip";
+          sha256 = "1v0nf7mppsbm37xwr9zfpl16ha7dcaxdj70b079igizbwa61h08s";
+          stripRoot = false;
+        }}";
         XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
         # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
         GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [

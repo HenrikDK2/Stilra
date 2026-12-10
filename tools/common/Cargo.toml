@@ -1,0 +1,13 @@
+[package]
+name = "stilra-tool-common"
+version.workspace = true
+edition.workspace = true
+description = "Helpers shared by the repository tools: repo root, git, cargo metadata, JSON, processes, scanning."
+
+# std only, and no workspace crate: the tools build in seconds and never pull the product.
+[dependencies]
+# Pattern checks only; never linked into product crates (dependency register).
+regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
+
+[lints]
+workspace = true

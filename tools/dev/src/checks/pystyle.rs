@@ -6,10 +6,7 @@ use crate::common::{Result, finish, process};
 use std::process::ExitCode;
 
 /// Format exclusions, each with its reason. Every other Python source is format-checked.
-const FORMAT_EXCLUDED: &[(&str, &str)] = &[(
-    "scripts/fixtures/wallpaper_flow.py",
-    "legacy layout; reformat when rewritten",
-)];
+const FORMAT_EXCLUDED: &[(&str, &str)] = &[];
 
 fn ruff(args: &[&str], files: &[String]) -> Result<()> {
     if files.is_empty() {

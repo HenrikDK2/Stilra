@@ -134,6 +134,13 @@ impl State {
                 return Ok(());
             }
 
+            if self.trace.enabled() {
+                // After the reap, so a frame's own removals never read as retained.
+                let (cached, retired) = gpu.core.canvas.texture_counts();
+                let text = format!("vk-textures cached={cached} retired={retired}");
+                self.trace.push(crate::trace::Event::Text(text.into()));
+            }
+
             self.finish_gpu_capture()?;
             self.present_emulated()?;
 

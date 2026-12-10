@@ -25,8 +25,10 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ),
     ("stilra-image", &["image-webp", "png", "zune-jpeg"]),
     ("stilra-font", &["harfrust"]),
-    // Dev tool only (pattern checks); the register lists no other user.
+    // Repository tools only (pattern checks); the register lists no other user.
+    ("stilra-bench", &["regex-lite"]),
     ("stilra-dev", &["regex-lite"]),
+    ("stilra-tool-common", &["regex-lite"]),
 ];
 /// Crates only tests may link: a normal (non-dev) dependency on one is a violation, except
 /// between test-only crates (the tier-2 harness binary runs the fakes).

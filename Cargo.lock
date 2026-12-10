@@ -712,6 +712,14 @@ name = "stilra-backlight"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-bench"
+version = "0.1.0"
+dependencies = [
+ "regex-lite",
+ "stilra-tool-common",
+]
+
+[[package]]
 name = "stilra-bluetooth"
 version = "0.1.0"
 dependencies = [
@@ -774,6 +782,7 @@ name = "stilra-dev"
 version = "0.1.0"
 dependencies = [
  "regex-lite",
+ "stilra-tool-common",
 ]
 
 [[package]]
@@ -1161,6 +1170,13 @@ name = "stilra-time"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-tool-common"
+version = "0.1.0"
+dependencies = [
+ "regex-lite",
+]
+
+[[package]]
 name = "stilra-trace"
 version = "0.1.0"
 dependencies = [
@@ -1445,6 +1461,7 @@ dependencies = [
 name = "wm-bench"
 version = "0.1.0"
 dependencies = [
+ "stilra-dbus",
  "stilra-keymap",
  "stilra-sys",
  "stilra-sys-display",

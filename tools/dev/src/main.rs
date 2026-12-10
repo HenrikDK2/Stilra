@@ -4,27 +4,16 @@
 //! is listed once in `GROUPS`. Parts fill their own directory and never touch each other's.
 //! Shared helpers live in `common`. Exit code 0 is success; a failing command prints to stderr.
 
-mod bench;
 mod checks;
-mod common;
 mod hooks;
 mod ops;
 
 use std::process::ExitCode;
 
-/// One subcommand: `stilra-dev <name> [args]`.
-pub struct Command {
-    pub name: &'static str,
-    pub help: &'static str,
-    pub run: fn(&[String]) -> ExitCode,
-}
+pub use stilra_tool_common as common;
+pub use stilra_tool_common::Command;
 
-const GROUPS: &[&[Command]] = &[
-    checks::COMMANDS,
-    ops::COMMANDS,
-    bench::COMMANDS,
-    hooks::COMMANDS,
-];
+const GROUPS: &[&[Command]] = &[checks::COMMANDS, ops::COMMANDS, hooks::COMMANDS];
 
 fn usage() -> ExitCode {
     eprintln!("usage: stilra-dev <command> [args]\n");

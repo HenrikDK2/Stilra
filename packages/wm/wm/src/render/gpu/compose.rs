@@ -107,13 +107,6 @@ impl Renderer {
             }
         }
 
-        if trace_enabled && result.is_ok() {
-            let (cached, retired) = self.core.canvas.texture_counts();
-            state.trace.push(Event::Text(
-                format!("vk-textures cached={cached} retired={retired}").into(),
-            ));
-        }
-
         if result.is_ok() {
             state.release_uploaded_pixels(self);
             state.retire_shm_copies(self);

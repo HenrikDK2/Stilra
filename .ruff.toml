@@ -3,7 +3,3 @@ line-length = 100
 [lint]
 select = ["E70", "E501"]
 
-[lint.extend-per-file-ignores]
-"scripts/fixtures/dmabuf_flow.py" = ["E501"]
-"scripts/fixtures/layout_flow.py" = ["E501"]
-"scripts/fixtures/wallpaper_flow.py" = ["E501"]

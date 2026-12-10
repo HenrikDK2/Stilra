@@ -13,7 +13,7 @@ bin=$root/.target/debug/stilra-dev
 
 stale() {
     [ -x "$bin" ] || return 0
-    [ -n "$(find "$root/tools/dev" "$root/Cargo.toml" -newer "$bin" -type f -print 2>/dev/null | head -n 1)" ]
+    [ -n "$(find "$root/tools/dev" "$root/tools/common" "$root/Cargo.toml" -newer "$bin" -type f -print 2>/dev/null | head -n 1)" ]
 }
 
 if stale; then

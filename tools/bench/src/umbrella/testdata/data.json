@@ -1,0 +1,37 @@
+{
+  "quick": false,
+  "size": "1920x1080",
+  "revision": "abc123 (uncommitted)",
+  "runs": [
+    {"name": "focus idle 1", "result": {"metrics_ns": {
+      "send_frame": {"n": 1000, "min": 51234, "p50": 120456, "p95": 180000.5, "p99": 250999, "max": 910000},
+      "send_enter": {"n": 1000, "min": 1000, "p50": 2000, "p95": 3000, "p99": 4000, "max": 5000}}}},
+    {"name": "focus idle 2", "result": {"metrics_ns": {
+      "send_frame": {"n": 1000, "min": 50234, "p50": 118456, "p95": 190000.25, "p99": 240999, "max": 880000}}}},
+    {"name": "focus idle 3", "result": {"metrics_ns": {
+      "send_frame": {"n": 1000, "min": 52234, "p50": 125456, "p95": 175000, "p99": 260999, "max": 990000}}}},
+    {"name": "terminal output launch idle 1", "result": {"metrics_ns": {
+      "send_frame": {"n": 100, "min": 8000000, "p50": 9123456, "p95": 12000000, "p99": 15000000, "max": 16000001}},
+      "wm_cpu_ns_per_motion": 4321.5}},
+    {"name": "drag 5120x1440 #1", "result": {"metrics_ns": {
+      "send_frame": {"n": 1000, "min": 100, "p50": 2500, "p95": 7777.777, "p99": 9999, "max": 12345}},
+      "wm_cpu_ns_per_motion": 12000}}
+  ],
+  "resources": {
+    "clock_ticks_per_second": 100,
+    "content_overrides": {"WM_BENCH_LAUNCH": "synthetic-blank", "WM_BENCH_CONTENT": "photo"},
+    "startup_ns": {"p50": 123456789, "n": 20},
+    "first_start_ns": 234567890,
+    "idle": {"elapsed_ns": 5012345678, "groups": {
+      "wm": {"cpu_ticks": 7, "voluntary": 120, "involuntary": 3, "rss_kib": 45678, "pss_kib": 40000, "read_bytes": 0, "write_bytes": 4096},
+      "wm-bench clients": {"cpu_ticks": 0, "voluntary": 12, "involuntary": 0, "rss_kib": 9000, "pss_kib": null, "read_bytes": null, "write_bytes": null}}},
+    "active": {"elapsed_ns": 1999999999, "groups": {
+      "wm": {"cpu_ticks": 123, "voluntary": 2400, "involuntary": 33, "rss_kib": 50000, "pss_kib": 45000, "read_bytes": 100, "write_bytes": 200}}},
+    "artifact_bytes": {"wm": 12345678, "wm-bench": 987654, "wallpaper": 5}
+  },
+  "desktop": [
+    {"operation": "Keys", "size": "1920x1080", "effects": "off", "run": 1, "n": 5, "p50": 1},
+    {"operation": "Effects redraw", "size": "1920x1080", "effects": "75%/24/20%", "run": 1, "n": 507, "min": 1, "p50": 3456789, "p95": 4567890.5, "p99": 5678901, "max": 9, "cold_max": 12345678},
+    {"operation": "Effects wallpaper fade", "size": "5120x1440", "effects": "75%/24/20%", "run": 3, "n": 100, "min": 1, "p50": 13456789, "p95": 14567890, "p99": 15678901, "max": 19, "cold_max": 22345678}
+  ]
+}
