@@ -55,6 +55,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - OC2 MERGED 299b8eb9 (wm: never suspend toplevels shown by slide/swipe animation or a window); gate ok
 - 00:00 SV: partly warm (dev 0.03 s, wm build 0 Compiling; cloud-nix-prep 29 s, no stamp from setup; test-crates -p wm 36 s overhead). AR ctx probe: SV ~34.4K tok/call after 4 calls vs 65.5K. SV2 session_018eWcZ9ifd8f5eLPJBm7YNR decides snapshot vs boot -> 'SV2 ...'. JS: panel-dashboard calendar flake (Super+s after panel restart needs >=3 s after dock-preview steps), 5/11 with JS scroll fix -> route to a panel worker.
 - JS2B MERGED 695c9303 (journey: lint real-time reads in session crates; real-time smoke recip); gate ok
+- 00:03 SV2: setup script runs at each container BOOT (no cached snapshot): PID1 23:58:24, .target 00:00:09-00:01:13, proxy CA appears 00:01:13 (after setup) -> cloud-nix-prep in setup is a no-op, in-session prep 29-39 s. NP session_018eWcZ7uuzmKx8fMPgtVQYU (worker/np-nix-prep-fast): prep < 3 s when store valid + cause of 36 s test-crates overhead -> 'NP done'. Archived SV, SV2, OC2. JS2B partial merged 695c9303; JS on JS3 then H6. Rule 8db0a506: Haiku/Luna tier for basic work.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
