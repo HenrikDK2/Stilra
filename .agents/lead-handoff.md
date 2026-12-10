@@ -43,11 +43,11 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 
 ## Workers
 - R11 running worker/r11-zero-red 388c4bb4 owner=session_018eWcZ6m4AYZgMspzXHwK85
-- S13 running worker/s13-issue-report 4089ec98 owner=session_018eWcZ8Hv4hZ1pd3oM78WRR
-- S33 running worker/s3-3-vulkan-everywhere - owner=session_018eWcZ8P9LtqBeFNi35Et1f
+- S14 running worker/s14-generated - owner=session_018eWcZAheNyd2uLhcQMUNp3
+- S33 running worker/s3-3-vulkan-everywhere 60d7ac0b owner=session_018eWcZ8P9LtqBeFNi35Et1f
 - S6A running worker/s6a-wm-split-map 1e7bad13 owner=session_018eWcZ8UEC4aMxmUXdyKPs4
-- S9B running worker/s9b-library-replacements - owner=session_018eWcZ9o7X5rCVQkY3d1NqR
-- U11 running worker/u11-ui-enforcement - owner=session_018eWcZ8zaodvqbVZWamvpur
+- S7 running worker/s7-large-crates - owner=session_018eWcZ7L9jjJGjkvQETYVnw
+- S9B running worker/s9b-library-replacements 3c67bc19 owner=session_018eWcZ9o7X5rCVQkY3d1NqR
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
