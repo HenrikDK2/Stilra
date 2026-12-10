@@ -13,6 +13,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Reports to owner: milestones and decisions only. Old "owner checks pending" list is dropped by the owner.
 - OWNER 08:15: Phase 2 REOPENED = research-grade first-principles optimisation of the whole agent architecture, Anthropic + OpenAI (retrieval, memory, orchestration, tokens, tools, caching, provider-specific, deterministic execution; baselines; implement + benchmark; iterate; 300K stays). Effort ONLY medium (hook). No measurement-only reruns (08:02). Lead side ~1.36 B cache-read over ~12.4K calls (worker/p2-ledger 89f964b).
 - OWNER 08:50 (repeat): NO handoff, rotation or compaction before 300K, lead or workers; never propose it. Docs fixed.
+- OWNER 12-10 22:xx: "Always merge with main": lead merges finished, gated session-branch work into main (no-ff) and pushes main without asking. Push hook keys on the current branch: `git checkout main` in its own command first.
 
 ## Decisions
 - Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; effort ONLY medium, never higher or lower (owner 08:20; hook-enforced); `permission_mode: auto`; tag stilra-perf. Tier: Opus/Fable for compositor, low-level/unsafe, security review; Sonnet otherwise; Haiku for measurements/inventories. Subagents `model: sonnet`. No spending cap; context/compaction settings untouched.
