@@ -21,5 +21,11 @@ hkdf = { version = "=0.12.4", default-features = false }
 sha2 = { version = "=0.10.9", default-features = false }
 zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
+[dev-dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-fakes.workspace = true
+stilra-journey.workspace = true
+stilra-sys.workspace = true
+
 [lints]
 workspace = true
