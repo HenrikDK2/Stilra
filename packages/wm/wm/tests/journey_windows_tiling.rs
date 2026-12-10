@@ -80,6 +80,7 @@ fn key(journey: &mut Journey, code: u32) {
     for down in [true, false] {
         journey.send_key(code, down);
     }
+
     journey.frames(1);
 }
 
@@ -88,6 +89,7 @@ fn grab(journey: &mut Journey, at: (i32, i32), modifier: bool) {
     if modifier {
         journey.send_key(KEY_LEFTMETA, true);
     }
+
     to(journey, at);
     journey.input(Input::Button {
         code: stilra_journey::BUTTON_LEFT,
@@ -101,9 +103,11 @@ fn release(journey: &mut Journey, modifier: bool) {
         code: stilra_journey::BUTTON_LEFT,
         down: false,
     });
+
     if modifier {
         journey.send_key(KEY_LEFTMETA, false);
     }
+
     journey.until("the drop to settle", |journey| journey.animation().settled);
 }
 
@@ -149,7 +153,11 @@ fn windows_tiling_split() {
         journey.key("Super+Right");
         journey.frames(1);
         let focused = journey.focused();
-        assert_eq!(focused, Some(journey.window("tile-a").id), "Super+Right focuses it");
+        assert_eq!(
+            focused,
+            Some(journey.window("tile-a").id),
+            "Super+Right focuses it"
+        );
 
         journey.key("Super+2");
         open(journey, client, "tile-c");
@@ -168,8 +176,15 @@ fn windows_tiling_split() {
         });
         journey.send_key(KEY_LEFTSHIFT, false);
         release(journey, true);
-        assert_eq!(rect(journey, "tile-c"), baseline, "the drop fills the shown slot");
-        assert!(!journey.window("tile-c").floating, "the dropped window tiles");
+        assert_eq!(
+            rect(journey, "tile-c"),
+            baseline,
+            "the drop fills the shown slot"
+        );
+        assert!(
+            !journey.window("tile-c").floating,
+            "the dropped window tiles"
+        );
     });
 }
 
@@ -227,7 +242,10 @@ fn windows_tiling_zones() {
             left + 2 * GAP + available / 4,
             left + 3 * GAP + 3 * available / 4,
         ];
-        assert_eq!(placed[0], starts[0], "the outer gap places the first window");
+        assert_eq!(
+            placed[0], starts[0],
+            "the outer gap places the first window"
+        );
 
         // Shift during a Super-drag shows the zone under the pointer; the drop takes it.
         let target = boxed(starts[2], top + GAP, right - GAP, bottom - GAP);
@@ -245,14 +263,22 @@ fn windows_tiling_zones() {
             preview(shot, &before, target, &outside)
         });
         release(journey, true);
-        assert_eq!(rect(journey, "zone-a"), target, "the drop reserves the right zone");
+        assert_eq!(
+            rect(journey, "zone-a"),
+            target,
+            "the drop reserves the right zone"
+        );
 
         // Grabbed again, the tile follows the pointer delta, then drops left.
         let next = boxed(starts[0], top + GAP, starts[1] - GAP - 1, bottom - GAP);
         let (x, y) = (target[0] + 80, target[1] + 100);
         grab(journey, (x, y), true);
         key(journey, KEY_LEFTSHIFT);
-        assert_eq!(rect(journey, "zone-a")[..2], target[..2], "the grab does not jump");
+        assert_eq!(
+            rect(journey, "zone-a")[..2],
+            target[..2],
+            "the grab does not jump"
+        );
         to(journey, (x - 48, y + 8));
         assert_eq!(
             rect(journey, "zone-a")[..2],
@@ -261,14 +287,22 @@ fn windows_tiling_zones() {
         );
         to(journey, (next[0] + next[2] - 32, y + 8));
         release(journey, true);
-        assert_eq!(rect(journey, "zone-a"), next, "the second drop tiles into the left zone");
+        assert_eq!(
+            rect(journey, "zone-a"),
+            next,
+            "the second drop tiles into the left zone"
+        );
 
         // A plain Super-drag floats it by the pointer delta; the keyboard nudges it.
         grab(journey, (next[0] + 80, next[1] + 100), true);
         to(journey, (next[0] + 144, next[1] + 100));
         release(journey, true);
         let moved = rect(journey, "zone-a");
-        assert_eq!(moved[..2], [next[0] + 64, next[1]], "the plain drag moved the tile");
+        assert_eq!(
+            moved[..2],
+            [next[0] + 64, next[1]],
+            "the plain drag moved the tile"
+        );
         journey.key("Super+Shift+Right");
         journey.frames(1);
         let nudge = (right - left + 1) / 20;
@@ -280,4 +314,8 @@ fn windows_tiling_zones() {
     });
 }
 
-stilra_journey::catalog!(WINDOWS_TILING_SPLIT, WINDOWS_TILING_GAPS, WINDOWS_TILING_ZONES);
+stilra_journey::catalog!(
+    WINDOWS_TILING_SPLIT,
+    WINDOWS_TILING_GAPS,
+    WINDOWS_TILING_ZONES
+);

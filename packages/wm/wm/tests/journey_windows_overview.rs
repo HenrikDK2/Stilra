@@ -47,7 +47,9 @@ fn windows_overview_opening() {
 
     stilra_journey::run(&WINDOWS_OVERVIEW_OPENING, options, |journey| {
         let client = journey.add_client();
-        journey.client(client).create_window("journey-a", 0xe0_30_20);
+        journey
+            .client(client)
+            .create_window("journey-a", 0xe0_30_20);
         journey.until("journey-a to settle", |journey| {
             !journey.windows().is_empty() && journey.animation().settled
         });
@@ -58,11 +60,17 @@ fn windows_overview_opening() {
         open_overview(journey);
         journey.until("the overview to open", |j| j.animation().settled);
         let overview = journey.frame();
-        assert!(differs(&sharp, &overview) > 16, "Super+W shows the overview");
+        assert!(
+            differs(&sharp, &overview) > 16,
+            "Super+W shows the overview"
+        );
         journey.send_key(KEY_LEFTMETA, false);
         journey.until("the overview to close", |j| j.animation().settled);
         journey.frames(1);
-        assert!(differs(&sharp, &journey.frame()) <= 2, "the desktop is sharp again");
+        assert!(
+            differs(&sharp, &journey.frame()) <= 2,
+            "the desktop is sharp again"
+        );
 
         open_overview(journey);
         journey.frames(1);
@@ -86,7 +94,11 @@ fn windows_overview_opening() {
             restored <= 2,
             "releasing Super during the opening left the desktop changed by {restored}"
         );
-        assert_eq!(journey.workspace(), 0, "the release picked the current workspace");
+        assert_eq!(
+            journey.workspace(),
+            0,
+            "the release picked the current workspace"
+        );
     });
 }
 

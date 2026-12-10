@@ -79,13 +79,27 @@ fn appears(journey: &mut Journey, what: &str) -> String {
         shown = marked(journey);
         !shown.is_empty()
     });
-    assert_eq!(shown.len(), 1, "{what}: one window shows the mark, not {shown:?}");
+    assert_eq!(
+        shown.len(),
+        1,
+        "{what}: one window shows the mark, not {shown:?}"
+    );
 
     shown.remove(0)
 }
 
+/// Samples every 100 ms of virtual time, for at most 4 s: a frame readback costs more
+/// than the frames between samples.
 fn fades(journey: &mut Journey, what: &str) {
-    journey.until(what, |journey| marked(journey).is_empty());
+    for _ in 0..40 {
+        if marked(journey).is_empty() {
+            return;
+        }
+
+        journey.frames(6);
+    }
+
+    panic!("waiting for {what}: still shows the indicator after 4 s");
 }
 
 fn stays_hidden(journey: &mut Journey, what: &str) {
@@ -146,8 +160,14 @@ fn windows_indicator_context() {
             x: f64::from(point.0),
             y: f64::from(point.1),
         });
-        let moved = appears(journey, "pointer focus to the right tile to show the indicator");
-        assert_eq!(moved, right, "pointer focus marks the window under the pointer");
+        let moved = appears(
+            journey,
+            "pointer focus to the right tile to show the indicator",
+        );
+        assert_eq!(
+            moved, right,
+            "pointer focus marks the window under the pointer"
+        );
         fades(journey, "the pointer focus indicator to fade");
         click(journey, point);
         stays_hidden(journey, "re-clicking the focused window");
@@ -155,7 +175,11 @@ fn windows_indicator_context() {
         journey.send_key(KEY_LEFTMETA, true);
         appears(journey, "holding Super to show the indicator");
         journey.frames(180);
-        assert_eq!(marked(journey).len(), 1, "held Super keeps the indicator past 1.5 s");
+        assert_eq!(
+            marked(journey).len(),
+            1,
+            "held Super keeps the indicator past 1.5 s"
+        );
         journey.send_key(KEY_LEFTMETA, false);
         fades(journey, "releasing Super to fade the indicator");
 
@@ -171,14 +195,20 @@ fn windows_indicator_context() {
         fades(journey, "the workspace switch indicator to fade");
         journey.key("Super+4");
         let fourth = appears(journey, "Super+4 to show the indicator");
-        assert_eq!(fourth, "indicator-e", "workspace 4 marks its remembered focus");
+        assert_eq!(
+            fourth, "indicator-e",
+            "workspace 4 marks its remembered focus"
+        );
         fades(journey, "the switch-back indicator to fade");
 
         journey.key("Super+2");
         open(journey, client, "indicator-g");
         journey.key("Super+1");
         appears(journey, "Super+1 to show the indicator");
-        fades(journey, "the indicator to fade before the single-window probe");
+        fades(
+            journey,
+            "the indicator to fade before the single-window probe",
+        );
         journey.key("Super+2");
         stays_hidden(journey, "switching to a single-window workspace");
         click(journey, center(journey, "indicator-g"));
