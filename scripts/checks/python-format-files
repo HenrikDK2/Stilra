@@ -169,6 +169,7 @@ scripts/journey/break_check.py
 scripts/journey/captures.py
 scripts/journey/chromium_rgba.py
 scripts/journey/config_reload.py
+scripts/journey/device_loss_foreign.py
 scripts/journey/drag_cadence.py
 scripts/journey/dock_drag.py
 scripts/journey/dock_drag_fixture.py

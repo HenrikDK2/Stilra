@@ -145,6 +145,8 @@ pub struct Surface {
     /// Send the toplevel's current configure again (new serial, same state): its client
     /// repaints when its texture was lost and it has no other reason to commit.
     pub(crate) resend_configure: bool,
+    /// The shm buffer of the last commit, not held (`shm_restore`).
+    pub(crate) shm_source: Option<wayland_server::Weak<WlBuffer>>,
     /// Row-diff payoff of large client damage: at `DIFF_OFF` or below the diff is skipped
     /// until the score counts back up (content changes everywhere).
     pub(crate) diff_score: i8,

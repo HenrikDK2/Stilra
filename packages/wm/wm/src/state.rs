@@ -18,6 +18,7 @@ mod pass;
 mod scaled;
 mod shm;
 pub(crate) mod shm_copy;
+mod shm_restore;
 mod size_sync;
 mod surface;
 mod surface_outputs;

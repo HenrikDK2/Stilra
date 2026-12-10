@@ -300,6 +300,14 @@ impl State {
             surface.image_h = parked.height;
         }
 
+        self.show_buffer_image(index);
+    }
+
+    /// Makes the buffer-size image in `Surface::pixels` the shown one at the surface
+    /// scale: placement, resample and damage as after a commit of that whole image.
+    pub(super) fn show_buffer_image(&mut self, index: usize) {
+        let surface = &mut self.surfaces[index];
+        let scale = surface.scale;
         let buffer = (surface.image_w, surface.image_h);
         let bytes = buffer.0 as usize * buffer.1 as usize * 4;
 

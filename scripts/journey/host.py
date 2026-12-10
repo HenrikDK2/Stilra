@@ -117,6 +117,7 @@ def run(
             # reaches the PAM fixture through the session environment.
             env["LOCK_HELPER"] = str(write_helper(Path(env["HOME"])))
 
+        if "lock" in cases or "device-loss-foreign" in cases:
             if renderer == "vulkan":
                 env["WM_TEST_DEVICE_LOST"] = f"submit:{root / 'lose-vulkan'}"
 

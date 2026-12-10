@@ -37,6 +37,7 @@ impl State {
     ) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
+        self.surfaces[index].note_shm_source(attachment.buffer());
         let deferrable = crate::gpu::lost::absent(&self.gpu, &self.gpu_recovery)
             && !buffer.alpha
             && !buffer.ten_bit
