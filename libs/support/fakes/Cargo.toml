@@ -1,0 +1,16 @@
+[package]
+name = "stilra-fakes"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "stilra-fakes"
+path = "src/main.rs"
+
+[dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-sys.workspace = true
+stilra-test.workspace = true
+
+[lints]
+workspace = true
