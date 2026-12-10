@@ -42,6 +42,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - FT MERGED 0e7e78c9 (files: a finished file drag no longer swallows the next Escape); gate ok
 - JS3 MERGED d4194955 (Merge remote-tracking branch 'origin/main' into worker/js-journey-spee); gate ok
 - 00:58 after /clear: FT merged 0e7e78c9 + JS merged d4194955 (gate ok), FT archived. Live: JS session_018eWcZ6483iWnWZfnqgyPP7 (told: stop full gate, 'JS final'), PD session_018eWcZ6u1tYEfyW5ofv2ukZ (no branch yet; told: push proven work/findings in 10 min, 'PD final'). Then archive both, write Queued, report to owner. Watchdog send_later 10 min.
+- 01:06 JS H6 landed on main (cherry-pick of afe612fd; squash of whole branch conflicted; lint + test-lead-tools ok, no journeys). JS archived (record flagged unpushed_work; afe612fd is on origin). JS NOT done -> Queued: profile_case.py sleep(5) follow-up; vclock windows re-add (vclock.py CASES); P3R panic digest lost. JS3 full gate: lint 250 s, tests 368 s ok; vk windows/files-viewer/hdr-brightness flaky pass on rerun. Live: PD only.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
