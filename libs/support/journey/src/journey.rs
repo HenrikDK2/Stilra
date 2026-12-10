@@ -153,12 +153,13 @@ impl Journey {
     pub fn until_exit(&mut self, index: usize) -> bool {
         let name = self.apps[index].name.clone();
         let mut status = None;
+        // Retired before the wait: its exit between this predicate and `until`'s crash
+        // check is the awaited one, not a crash.
+        self.apps[index].retired = true;
         self.until(&format!("{name} to exit"), |journey| {
             status = journey.apps[index].exited();
             status.is_some()
         });
-
-        self.apps[index].retired = true;
 
         status.is_some_and(|status| status.success())
     }

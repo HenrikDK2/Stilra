@@ -90,6 +90,10 @@ fn notification_timer() {
                 x: f64::from(x + width / 2),
                 y: f64::from(y + height / 2),
             });
+            // Flush the pointer enter, then a bus round trip: the daemon has seen the
+            // pointer before the clock moves (under load the bar otherwise kept going).
+            journey.frames(1);
+            desk.snapshot(journey);
             journey.advance(ms(500));
             let held = journey.frame();
 
