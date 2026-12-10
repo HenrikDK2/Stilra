@@ -308,6 +308,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-fakes",
  "stilra-font",
  "stilra-icons",
  "stilra-image",

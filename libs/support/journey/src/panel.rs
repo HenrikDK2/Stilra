@@ -72,6 +72,8 @@ pub fn click(journey: &mut Journey, (x, y): (i32, i32), button: u32) {
         x: f64::from(x),
         y: f64::from(y),
     });
+    // The app sees the pointer enter before the press, as with a real hand.
+    journey.frames(2);
     journey.input(Input::Button {
         code: button,
         down: true,
@@ -97,6 +99,59 @@ pub fn xdg(variable: &str) -> PathBuf {
     std::env::var_os(variable)
         .unwrap_or_else(|| panic!("{variable} is not set in the case environment"))
         .into()
+}
+
+/// The Pulse native socket path of this case (`$XDG_RUNTIME_DIR/pulse/native`), its
+/// directory made: clients find it with no environment.
+pub fn pulse_socket() -> PathBuf {
+    let dir = xdg("XDG_RUNTIME_DIR").join("pulse");
+    std::fs::create_dir_all(&dir).expect("create the pulse directory");
+
+    dir.join("native")
+}
+
+/// Events of a fake that blocks for its next one (`Pulse::next_event`), forwarded from a
+/// thread so a case waits for them with [`Journey::until`] and the virtual clock keeps
+/// running, instead of blocking the thread that serves the compositor.
+pub struct Events<T> {
+    receiver: std::sync::mpsc::Receiver<T>,
+    held: Vec<T>,
+}
+
+impl<T: Send + 'static> Events<T> {
+    pub fn forward(mut next: impl FnMut() -> T + Send + 'static) -> Self {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || while sender.send(next()).is_ok() {});
+
+        Self {
+            receiver,
+            held: Vec::new(),
+        }
+    }
+
+    /// Serves until an event accepted by `matches` arrived; earlier others are kept.
+    pub fn until(&mut self, journey: &mut Journey, what: &str, matches: impl Fn(&T) -> bool) -> T {
+        let mut found = None;
+        journey.until(what, |_| {
+            self.held.extend(self.receiver.try_iter());
+            found = self
+                .held
+                .iter()
+                .position(&matches)
+                .map(|index| self.held.remove(index));
+
+            found.is_some()
+        });
+
+        found.expect("the matching event")
+    }
+
+    /// Events that arrived and were not taken.
+    pub fn pending(&mut self) -> &[T] {
+        self.held.extend(self.receiver.try_iter());
+
+        &self.held
+    }
 }
 
 /// Installs a desktop entry `name` whose handler records its first argument in

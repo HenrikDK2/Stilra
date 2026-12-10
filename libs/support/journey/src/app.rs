@@ -23,7 +23,13 @@ pub struct App {
 }
 
 impl App {
-    pub(crate) fn spawn(fixture: &mut Fixture, root: &Path, exe: &str, args: &[&str]) -> Self {
+    pub(crate) fn spawn(
+        fixture: &mut Fixture,
+        root: &Path,
+        exe: &str,
+        args: &[&str],
+        env: &[(&str, String)],
+    ) -> Self {
         let name = Path::new(exe).file_name().map_or_else(
             || exe.to_owned(),
             |name| name.to_string_lossy().into_owned(),
@@ -40,6 +46,7 @@ impl App {
             // Apps skip their own motion, as in the Python suite's sessions. Not set
             // for this process: the compositor's motion follows the case's config.
             .env("WM_TEST_ANIMATIONS", "off")
+            .envs(env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null())
             .stdout(output.try_clone().expect("duplicate the app log"))
             .stderr(output);

@@ -35,6 +35,7 @@ stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
 stilra-log = { path = "libs/support/log" }
 stilra-journey = { path = "libs/support/journey" }
+stilra-fakes = { path = "libs/support/fakes" }
 stilra-greetd = { path = "libs/services/greetd" }
 stilra-backlight = { path = "libs/services/backlight" }
 stilra-os = { path = "libs/platform/os" }
