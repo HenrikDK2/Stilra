@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run the dev tool (tools/dev): build it when a source is newer than the binary, then exec it.
+#
+#     scripts/dev/stilra-dev <command> [args]       (stilra-dev without arguments lists commands)
+#
+# Thin wrappers in this directory (read, explore, section, merge, state, ...) exec this.
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+bin=${STILRA_DEV_BIN:-$root/.target/debug/stilra-dev}
+
+if [ -z "${STILRA_DEV_BIN:-}" ]; then
+  if [ ! -x "$bin" ] || [ -n "$(find "$root/tools/dev" "$root/Cargo.toml" "$root/Cargo.lock" -newer "$bin" \( -name '*.rs' -o -name 'Cargo.*' \) -print -quit)" ]; then
+    (cd "$root" && cargo build --quiet --locked -p stilra-dev) >&2
+  fi
+fi
+
+# A wrapper may set the process name (argv[0]): the Stop hook finds a running merge by it.
+argv0=${STILRA_DEV_ARGV0:-$bin}
+unset STILRA_DEV_ARGV0
+exec -a "$argv0" "$bin" "$@"

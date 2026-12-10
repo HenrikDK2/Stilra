@@ -45,7 +45,7 @@ Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base
 - Degraded worker (misreads a directive, repeats a rejected defect), idle >1 h with separable work: archive; fresh session gets a delta brief (goal, owner directives verbatim, branch/SHA, open items, facts learned).
 
 ## Context
-- Every call re-reads the whole lead context: compact window 300K, tool output ≤2 KB, one call per event, bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call.
+- Every call re-reads the whole lead context: compact window 300K, tool output ≤2 KB, one call per event, bursts in one `explore` or `read FILE:A-B FILE2:C-D` call.
 - Workers message only for decisions; status comes from branch trailers via the digest.
 
 ## Merge

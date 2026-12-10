@@ -7,7 +7,7 @@
 - Commit scoped paths (`git commit -- <paths>`) with verification and a `roadmap:` line; preserve lockfiles; rewrite only your own unpushed commits.
 
 ## Plan before editing
-The assignment is the plan; small fixes need a few lines. First `scripts/dev/ctx find|pack TEXT`, `ctx show|impact NAME`; then `read.py FILE:A-B ...`, `explore.py PATTERN PATHS`. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk, approval conflicts.
+The assignment is the plan; small fixes need a few lines. First `scripts/dev/ctx find|pack TEXT`, `ctx show|impact NAME`; then `read FILE:A-B ...`, `explore PATTERN PATHS`. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk, approval conflicts.
 
 ## Cloud worker
 - Loop command `just verdict`: build + affected tests (Rust journeys included), five lines, exit = verdict, log `.target/logs/verdict.log`; docs-only runs no cargo; numbers per [build profile](verification.md#build-profile).

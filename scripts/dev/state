@@ -1,11 +1,2 @@
-#!/usr/bin/env python3
-"""Lead project state store CLI (see orch_state.py)."""
-
-from pathlib import Path
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from orch_state import main
-
-main()
+#!/usr/bin/env bash
+exec "$(dirname "${BASH_SOURCE[0]}")/stilra-dev" state "$@"

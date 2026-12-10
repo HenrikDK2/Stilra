@@ -30,7 +30,7 @@ workspace-tests:
 # Quiet nextest for named crates (package, short name or directory): `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate`, merge and `just test`, or here with `--doc`.
 [positional-arguments]
 test-crates +args:
-    @python3 scripts/dev/test-crates.py --no-doc "$@"
+    @scripts/dev/stilra-dev test-crates --no-doc "$@"
 
 [private]
 workspace-test-artifacts:
@@ -71,17 +71,17 @@ check-packages:
 
 # The loop command: build + affected tests (Rust journey cases included) for the current diff; five lines, log .target/logs/verdict.log, exit code = verdict.
 verdict:
-    @python3 scripts/dev/verdict.py
+    @scripts/dev/stilra-dev verdict
 
 # One gate: lint + tests + journeys in parallel, a summary of at most five lines (logs in .target/logs). `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
 [positional-arguments]
 [no-exit-message]
 gate *args:
-    @python3 scripts/dev/gate.py "$@"
+    @scripts/dev/stilra-dev gate "$@"
 
 # Verify formatting, lints, tests and release compilation.
 check:
-    @python3 scripts/dev/check-gate.py
+    @scripts/dev/stilra-dev check
 
 [private]
 [parallel]
@@ -225,23 +225,23 @@ size: build
 [no-exit-message]
 [positional-arguments]
 read +args:
-    @python3 scripts/dev/read.py "$@"
+    @scripts/dev/read "$@"
 
 # Print session orientation: branch, HEAD, main tip, dirty files, CPUs, nix, render nodes.
 start:
-    @python3 scripts/dev/start.py
+    @scripts/dev/stilra-dev start
 
 # Print architecture layout entries matching words, with parents and children.
 [no-exit-message]
 [positional-arguments]
 layout +words:
-    @python3 scripts/dev/layout.py "$@"
+    @scripts/dev/layout "$@"
 
 # Review branch changes against main, optionally scoped to paths.
 [no-exit-message]
 [positional-arguments]
 review *paths:
-    @python3 scripts/dev/review.py "$@"
+    @scripts/dev/stilra-dev review "$@"
 
 # List declarations with line numbers.
 [positional-arguments]
@@ -251,15 +251,15 @@ outline *files:
 # Print a cloud worker's final report from a saved list_events JSON file.
 [positional-arguments]
 last-report file *args:
-    @python3 scripts/dev/last-report.py "$@"
+    @scripts/dev/last-report "$@"
 
 # Run the Bash PreToolUse hooks against allowed and refused commands.
 test-hooks:
     @python3 scripts/hooks/test-hooks.py
 
-# Test the lead tools (watch.py, lead-event, merge) against throwaway repositories.
+# Test the result-digest hook fixtures (the dev tools: cargo test -p stilra-dev).
 test-lead-tools:
-    @python3 scripts/dev/test-lead-tools.py
+    @python3 scripts/hooks/test-result-digest.py
 
 # Print one section of a Markdown doc by heading text. `file` may be a path or a docs name.
 [positional-arguments]
@@ -270,7 +270,7 @@ section file heading:
 [no-exit-message]
 [positional-arguments]
 ctx +args:
-    @python3 scripts/dev/ctx "$@"
+    @scripts/dev/ctx "$@"
 
 # Print one fn/struct/impl by name, with line numbers.
 [positional-arguments]
