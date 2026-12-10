@@ -6,7 +6,6 @@ use crate::{
     render::hdr_surface::content_on,
 };
 
-use std::time::Instant;
 use wm_core::config::HdrMode;
 
 impl Live<'_, '_> {
@@ -35,7 +34,7 @@ impl Live<'_, '_> {
             self.state.hdr_override.push((key, mode));
 
             if mode == HdrMode::Auto {
-                hdr_auto::step(None, self.options, self.state, Instant::now());
+                hdr_auto::step(None, self.options, self.state, hdr_auto::now());
             }
 
             self.state.reapply_hdr(&settings);
@@ -65,7 +64,7 @@ impl Live<'_, '_> {
 
             match (held, hdr) {
                 (_, false) if incapable => "display not HDR-capable".to_owned(),
-                (Some((_, auto)), _) => auto.reason(hdr, Instant::now()).to_owned(),
+                (Some((_, auto)), _) => auto.reason(hdr, hdr_auto::now()).to_owned(),
                 (None, true) => "hdr content visible".to_owned(),
                 (None, false) => "no hdr content".to_owned(),
             }

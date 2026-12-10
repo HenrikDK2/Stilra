@@ -26,14 +26,15 @@ EXCEPTIONS = {
     # Test fake only, never in product: the sx-aes-1 caller half of the keyring-prompt journey.
     "stilra-fakes": {"aes", "cbc", "crypto-bigint", "hkdf", "sha2"},
 }
-# Crates only tests may link: a normal (non-dev) dependency on one is a violation.
-TEST_ONLY = {"stilra-fakes"}
+# Crates only tests may link: a normal (non-dev) dependency on one is a violation, except
+# between test-only crates (the tier-2 harness binary runs the fakes).
+TEST_ONLY = {"stilra-fakes", "stilra-journey-boot"}
 
 
 def allowed(package, dependency, members):
     name = dependency["name"]
 
-    if name in TEST_ONLY and dependency.get("kind") != "dev":
+    if name in TEST_ONLY and dependency.get("kind") != "dev" and package["name"] not in TEST_ONLY:
         return False
 
     return (

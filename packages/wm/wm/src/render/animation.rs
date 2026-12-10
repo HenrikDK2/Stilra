@@ -119,6 +119,12 @@ impl Animations {
         self.settings.enabled &= !self.test_off;
     }
 
+    /// Running window animations as `(window id, kind)`: test builds only.
+    #[cfg(feature = "testing")]
+    pub(crate) fn running_tracks(&self) -> impl Iterator<Item = (u32, &'static str)> + '_ {
+        self.tracks.iter().map(|track| (track.id, track.kind))
+    }
+
     /// Any animation runs and needs the frame clock.
     pub fn active(&self) -> bool {
         !self.tracks.is_empty()

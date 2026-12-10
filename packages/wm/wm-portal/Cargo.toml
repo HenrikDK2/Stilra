@@ -33,5 +33,6 @@ wayland-backend = "0.3"
 wayland-scanner = "0.31"
 
 [dev-dependencies]
+stilra-journey.workspace = true
 stilra-share-protocol = { workspace = true, features = ["server"] }
 wayland-server = "0.31"

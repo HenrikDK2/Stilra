@@ -168,6 +168,10 @@
           },
           {
             "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/integration-push-guard.py\""
+          },
+          {
+            "type": "command",
             "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/token-guard.py\""
           }
         ]

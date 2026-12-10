@@ -1,0 +1,203 @@
+//! The wallpaper companion: slideshow slide and cut, the owner default block, and the
+//! background surviving workspace switches.
+
+use std::{fs, path::Path, time::Duration};
+use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, frame};
+
+const WALLPAPER_SLIDESHOW: Meta = Meta {
+    name: "wallpaper_slideshow",
+    risk: "a slideshow image is not centre-cropped by fill, the slide starts from a re-read file \
+           instead of the shown image, the next image never arrives, or a zero-duration \
+           transition shows a blend instead of a cut",
+    doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
+    paths: &["packages/wm/wm-wallpaper", "libs/toolkit/image"],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "scripts/journey/visuals.py wallpaper (case wallpaper, slideshow slide and cut \
+               steps; the mixed-scale second output stays tier 2)",
+};
+
+const WALLPAPER_CUT: Meta = Meta {
+    name: "wallpaper_cut",
+    ..WALLPAPER_SLIDESHOW
+};
+
+const WALLPAPER_DEFAULT: Meta = Meta {
+    name: "wallpaper_default",
+    risk: "the owner wallpaper block (path = @default, solid #1e1e2e) does not paint behind \
+           windows, or the background vanishes on an empty workspace or after switching back",
+    doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
+    paths: &["packages/wm/wm-wallpaper", "packages/wm/wm/src"],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "scripts/journey/wallpaper_default.py (case wallpaper-default; the HDR step stays \
+               tier 2)",
+};
+
+const BLUE: [u8; 3] = [0x1e, 0x1e, 0x2e];
+const RED: [u8; 3] = [0xbe, 0x30, 0x24];
+/// A 60 px outer gap leaves the wallpaper visible around the tiled window.
+const GAPS: &str = "gaps {\n outer = 60\n}\n";
+const INTERVAL_MS: u64 = 700;
+
+fn ppm(path: &Path, width: usize, height: usize, colors: &[[u8; 3]]) {
+    let mut bytes = format!("P6\n{width} {height}\n255\n").into_bytes();
+
+    for color in colors {
+        bytes.extend(color);
+    }
+
+    fs::write(path, bytes).expect("write the image");
+}
+
+/// Three probe points in the 60 px outer gap, where the tiled window leaves the wallpaper bare
+/// (the Python `desktop_color` probes under a terminal that is not tiled there).
+fn desktop_is(frame: &Frame, color: [u8; 3]) -> bool {
+    let (width, height) = (frame.width, frame.height);
+
+    [(20, 20), (width - 20, 20), (width - 20, height - 20)]
+        .into_iter()
+        .all(|(x, y)| frame.rgb(x, y) == color)
+}
+
+/// A folder of two 1x4 images and a config with the wallpaper block; returns its path.
+fn slideshow(journey: &Journey, duration: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    let folder = journey.home().join("slides");
+    fs::create_dir_all(&folder).expect("create the folder");
+    ppm(&folder.join("01.ppm"), 1, 4, &[BLUE, RED, RED, BLUE]);
+    ppm(&folder.join("02.ppm"), 1, 4, &[RED, BLUE, BLUE, RED]);
+    let config = journey.root().join("wallpaper.conf");
+    fs::write(
+        &config,
+        format!(
+            "wallpaper {{\npath = {}\nmode = fill\ninterval = {INTERVAL_MS}ms\n\
+             order = sorted\ntransition = slide\nduration = {duration}\n}}\n",
+            folder.display()
+        ),
+    )
+    .expect("write the config");
+
+    (folder, config)
+}
+
+/// A tiled client window: it makes the compositor present its first frame.
+fn window(journey: &mut Journey) {
+    let client = journey.add_client();
+    journey.client(client).create_window("terminal", 0x30_40_50);
+    journey.until("the window to map", |j| j.windows().len() == 1);
+}
+
+fn launch(journey: &mut Journey, config: &Path) -> usize {
+    let config = config.to_str().expect("utf-8 path");
+
+    journey.launch(env!("CARGO_BIN_EXE_wallpaper"), &["--config", config])
+}
+
+#[test]
+fn wallpaper_slideshow() {
+    stilra_journey::run(
+        &WALLPAPER_SLIDESHOW,
+        Options {
+            config: GAPS.into(),
+            ..Options::default()
+        },
+        |journey: &mut Journey| {
+            let (folder, config) = slideshow(journey, "300ms");
+            launch(journey, &config);
+            journey.until("the wallpaper layer", |j| {
+                j.layer("wallpaper")
+                    .is_some_and(|layer| layer.rect.is_some())
+            });
+            window(journey);
+            journey.until_frame("fill to centre-crop the first image to red", |frame| {
+                desktop_is(frame, RED)
+            });
+
+            // The slide starts from the image on screen, not from the rewritten file.
+            ppm(&folder.join("01.ppm"), 1, 1, &[[0, 255, 0]]);
+            journey.advance(Duration::from_millis(INTERVAL_MS));
+            journey.until_frame("the slide to show red beside blue", |frame| {
+                let middle = frame.height / 2;
+                frame.rgb(20, middle) == RED && frame.rgb(frame.width - 20, middle) == BLUE
+            });
+            journey.until_frame("the next image", |frame| desktop_is(frame, BLUE));
+        },
+    );
+}
+
+#[test]
+fn wallpaper_cut() {
+    stilra_journey::run(
+        &WALLPAPER_CUT,
+        Options {
+            config: GAPS.into(),
+            ..Options::default()
+        },
+        |journey: &mut Journey| {
+            let (_, config) = slideshow(journey, "0ms");
+            launch(journey, &config);
+            journey.until("the wallpaper layer", |j| {
+                j.layer("wallpaper")
+                    .is_some_and(|layer| layer.rect.is_some())
+            });
+            window(journey);
+            journey.until_frame("the first image", |frame| desktop_is(frame, RED));
+            journey.advance(Duration::from_millis(INTERVAL_MS));
+
+            // A cut never shows a blend: every frame is wholly red or wholly blue.
+            let mut seen_blue = false;
+
+            for _ in 0..40 {
+                journey.frames(1);
+                let frame = journey.frame();
+                let (red, blue) = (desktop_is(&frame, RED), desktop_is(&frame, BLUE));
+                assert!(red || blue, "a frame mixed the two images");
+                seen_blue |= blue;
+            }
+
+            assert!(seen_blue, "the wallpaper cut to the next image");
+            let _ = frame::changed;
+        },
+    );
+}
+
+#[test]
+fn wallpaper_default() {
+    stilra_journey::run(
+        &WALLPAPER_DEFAULT,
+        Options {
+            config: GAPS.into(),
+            ..Options::default()
+        },
+        |journey: &mut Journey| {
+            let config = journey.root().join("wallpaper.conf");
+            fs::write(
+                &config,
+                "wallpaper {\npath = @default\nmode = fill\ncolor = #1e1e2e\ninterval = @default\n\
+                 order = random\ntransition = fade\nduration = 600ms\n}\n",
+            )
+            .expect("write the config");
+            launch(journey, &config);
+            journey.until("the wallpaper layer", |j| {
+                j.layer("wallpaper")
+                    .is_some_and(|layer| layer.rect.is_some())
+            });
+            window(journey);
+            let around = |frame: &Frame| {
+                // Outside the tile: the wallpaper shows in the gaps and corners.
+                frame.rgb(10, 10) == BLUE && frame.rgb(frame.width - 10, frame.height - 10) == BLUE
+            };
+
+            journey.until_frame("the owner wallpaper to paint", |frame| around(frame));
+
+            journey.key("Super+2");
+            journey.until_frame("the wallpaper on an empty workspace", |frame| {
+                desktop_is(frame, BLUE)
+            });
+            journey.key("Super+1");
+            journey.until_frame("the wallpaper after switching back", |frame| around(frame));
+        },
+    );
+}
+
+stilra_journey::catalog!(WALLPAPER_SLIDESHOW, WALLPAPER_CUT, WALLPAPER_DEFAULT);

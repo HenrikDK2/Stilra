@@ -28,6 +28,7 @@ impl Window {
         (tint, overlay): (&impl Fn(Target) -> f32, Overlay<'_>),
     ) -> Result<(bool, Layer), Error> {
         self.dialog_card = operations.dialog_card(layout, text);
+        self.overlay_layer = Layer::All;
 
         let Some(surface) = &mut self.dialog_surface else {
             return Ok((false, Layer::All));
@@ -46,6 +47,7 @@ impl Window {
                 Widgets::new(text, theme, &mut self.dialog_shapes),
                 draw,
             )? {
+                self.overlay_layer = Layer::Scrim;
                 return Ok((false, Layer::Scrim));
             }
         }

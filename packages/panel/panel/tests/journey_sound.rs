@@ -1,0 +1,114 @@
+//! The Sound drawer writes what the user does to PulseAudio: the output slider, the
+//! microphone chosen in the device list, an application's volume and mute.
+
+use stilra_fakes::pulse::{Pulse, PulseConfig};
+use stilra_fakes::pulse_answer::Event;
+use stilra_fakes::pulse_state::Mic;
+use stilra_journey::frame::{self, Rect};
+use stilra_journey::panel::{Events, click, panel_control, pulse_socket};
+use stilra_journey::{BUTTON_LEFT, Clock, Control, Journey, Meta, Options, Pixels};
+
+const PANEL_SOUND: Meta = Meta {
+    name: "panel_sound",
+    risk: "the Sound slider writes the wrong volume, the device list does not select the \
+           microphone, or an application's volume or mute never reaches Pulse",
+    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
+    paths: &["packages/panel/panel", "libs/services/pulse"],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "scripts/journey/panel_sound.py (device and application controls against the \
+                Pulse fake; scrolling, tooltips and the media card not ported)",
+};
+
+const SPEAKER: (i32, i32) = (36, 688);
+/// 80% along the first output row's level track (drawer/card.rs `level_track`).
+const SLIDER: (i32, i32) = (402, 595);
+const MICROPHONE: (i32, i32) = (170, 764);
+const APPLICATIONS: (i32, i32) = (358, 534);
+const STREAM_SLIDER: (i32, i32) = (402, 576);
+const STREAM_ICON: (i32, i32) = (112, 576);
+const DRAWER: Rect = [80, 500, 420, 300];
+/// 80% of the Pulse volume range (65536 is 100%) and the width of 2% of it.
+const EIGHTY: u32 = 52_429;
+const SLACK: u32 = 1_400;
+
+fn near(volume: u32) -> bool {
+    volume.abs_diff(EIGHTY) <= SLACK
+}
+
+#[test]
+fn panel_sound() {
+    let options = Options {
+        config: panel_control(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&PANEL_SOUND, options, |journey: &mut Journey| {
+        let config = PulseConfig {
+            mic: Mic::Live,
+            dashboard: true,
+            device_list: true,
+            preview: None,
+        };
+
+        let fake = Pulse::start(&pulse_socket(), config, false).expect("start the Pulse fake");
+        let mut events = Events::forward(move || fake.next_event());
+        let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
+        journey.until("the panel", |j| j.layer("panel").is_some());
+        journey.until_frame("the speaker button", |f| {
+            f.pixels([24, 676, 24, 24])
+                .filter(|&(_, _, p): &(i32, i32, [u8; 3])| p[0] > 150)
+                .count()
+                > 15
+        });
+
+        // The Sound icon opens the full Devices card; the output slider writes the volume.
+        click(journey, SPEAKER, BUTTON_LEFT);
+        let closed = journey.frame();
+        journey.until_frame("the Sound devices card", |f| {
+            frame::max_difference(f, &closed, DRAWER) > 20
+        });
+        click(journey, SLIDER, BUTTON_LEFT);
+        events.until(
+            journey,
+            "the slider volume",
+            |e| matches!(e, Event::Volume(volume) if near(*volume)),
+        );
+
+        // The device list selects the microphone as the default source.
+        click(journey, MICROPHONE, BUTTON_LEFT);
+        events.until(journey, "the microphone to become the default", |e| {
+            *e == Event::DefaultSource("mic".into())
+        });
+
+        // An application's slider and mute reach its stream.
+        let devices = journey.frame();
+        click(journey, APPLICATIONS, BUTTON_LEFT);
+        journey.until_frame("the Applications tab", |f| {
+            frame::max_difference(f, &devices, DRAWER) > 20
+        });
+        click(journey, STREAM_SLIDER, BUTTON_LEFT);
+        events.until(
+            journey,
+            "the application's volume",
+            |e| matches!(e, Event::PlaybackVolume(volume) if near(*volume)),
+        );
+        click(journey, STREAM_ICON, BUTTON_LEFT);
+        events.until(journey, "the application's mute", |e| {
+            *e == Event::PlaybackMuted(true)
+        });
+        assert!(
+            !events
+                .pending()
+                .iter()
+                .any(|e| matches!(e, Event::Unexpected(_))),
+            "the panel sent only commands the fake knows"
+        );
+        assert!(
+            journey.app(panel).exited().is_none(),
+            "the panel keeps running"
+        );
+    });
+}
+
+stilra_journey::catalog!(PANEL_SOUND);

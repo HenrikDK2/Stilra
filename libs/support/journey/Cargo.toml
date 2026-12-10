@@ -1,0 +1,16 @@
+[package]
+name = "stilra-journey"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-image = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-test = { workspace = true }
+wm = { workspace = true, features = ["testing"] }
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client"] }
+
+[lints]
+workspace = true

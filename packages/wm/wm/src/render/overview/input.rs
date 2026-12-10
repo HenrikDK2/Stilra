@@ -200,17 +200,22 @@ impl State {
             return;
         }
 
-        let changed = overview.animating();
+        // Only time that moved changes a running fade: damaging an unmoved one asks
+        // for a frame that draws the same pixels, and on a clock that holds still
+        // (the frozen test clock) every finished frame would ask for another. That
+        // includes the last nanoseconds of a fade-out that already rounds to hidden.
+        let changed = overview.animating() && now > overview.now;
         overview.now = now.max(overview.now);
+        let locked = self.session_lock.locked();
 
-        if self.session_lock.locked() {
+        if locked {
             overview.session = None;
             overview.entry = Fade::default();
             overview.scene_mix = Fade::default();
             overview.pointer = Default::default();
         }
 
-        if changed || !overview.visible() {
+        if changed || locked {
             self.dirty.add(self.bounds());
         }
     }

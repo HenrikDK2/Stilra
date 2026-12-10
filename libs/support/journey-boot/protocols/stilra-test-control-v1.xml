@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="stilra_test_control_v1">
+  <copyright>Stilra test builds only.</copyright>
+  <description summary="tier-2 journey control">
+    Present only in a compositor built with the `testing` feature and started with
+    STILRA_TEST_CONTROL_SECRET naming a file holding the run's secret. Every request except
+    authenticate is a protocol error until the secret matched. Coordinates are logical pixels
+    of the global compositor space.
+  </description>
+
+  <interface name="stilra_test_control_v1" version="1">
+    <enum name="error">
+      <entry name="unauthenticated" value="0" summary="request before authenticate"/>
+      <entry name="bad_secret" value="1" summary="the secret did not match"/>
+      <entry name="bad_window" value="2" summary="no mapped window with that id"/>
+    </enum>
+
+    <request name="authenticate">
+      <arg name="secret" type="string"/>
+    </request>
+    <event name="authenticated"/>
+
+    <request name="list_windows">
+      <description summary="one window event per mapped toplevel, then windows_done"/>
+    </request>
+    <event name="window">
+      <arg name="id" type="uint"/>
+      <arg name="app_id" type="string"/>
+      <arg name="title" type="string"/>
+      <arg name="x" type="int"/>
+      <arg name="y" type="int"/>
+      <arg name="width" type="int"/>
+      <arg name="height" type="int"/>
+      <arg name="focused" type="uint"/>
+    </event>
+    <event name="windows_done">
+      <arg name="generation" type="uint"/>
+    </event>
+    <event name="windows_changed">
+      <description summary="the window list, a geometry or focus changed; sent once per pass"/>
+      <arg name="generation" type="uint"/>
+    </event>
+
+    <request name="focus">
+      <arg name="id" type="uint"/>
+    </request>
+
+    <request name="pointer_motion">
+      <arg name="x" type="fixed"/>
+      <arg name="y" type="fixed"/>
+    </request>
+    <request name="pointer_button">
+      <arg name="button" type="uint" summary="evdev code"/>
+      <arg name="pressed" type="uint"/>
+    </request>
+    <request name="key">
+      <arg name="keycode" type="uint" summary="evdev code"/>
+      <arg name="pressed" type="uint"/>
+    </request>
+
+    <request name="capture_frame">
+      <description summary="the last composited frame of the first output, in a memfd"/>
+    </request>
+    <event name="frame">
+      <arg name="fd" type="fd"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="stride" type="uint"/>
+      <arg name="format" type="uint" summary="wl_shm format"/>
+    </event>
+
+    <request name="query_idle">
+      <description summary="whether nothing is animating, drawing or pending"/>
+    </request>
+    <event name="idle">
+      <arg name="settled" type="uint"/>
+    </event>
+
+    <request name="advance_clock">
+      <arg name="ns_hi" type="uint"/>
+      <arg name="ns_lo" type="uint"/>
+    </request>
+    <event name="clock_advanced">
+      <arg name="settled" type="uint"/>
+    </event>
+
+    <event name="unsupported">
+      <arg name="request" type="string"/>
+      <arg name="reason" type="string"/>
+    </event>
+  </interface>
+</protocol>

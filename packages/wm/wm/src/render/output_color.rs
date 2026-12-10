@@ -43,9 +43,11 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
     let tuning = settings.tuning.clone();
     let source = settings.resolved_white().1;
     let mut native = settings.native_gamut();
+    // An unchanged night config skips `night_configure`: keep the shown tint.
+    let temperature = s.night_temperature();
     let rows = kernel(
         white,
-        options(&settings.tuning, None, display, native.ok()),
+        options(&settings.tuning, temperature, display, native.ok()),
         &mut native,
     );
     s.output_color = Some(Box::new(OutputColor {
@@ -57,7 +59,7 @@ pub(crate) fn start_with_target(s: &mut State, settings: Settings, pixels: Pixel
         white_source: source,
         display,
         icc: profile.and_then(|profile| HdrIcc::new(profile, description.luminance.max)),
-        temperature: None,
+        temperature,
         tuning: settings.tuning,
         scratch: vec![0; s.w as usize],
         pixels,

@@ -90,6 +90,12 @@ impl Timer {
                 crate::time::monotonic_ns() + ns
             };
             clock.note(self.0.as_raw_fd(), deadline, rearm);
+
+            // Test builds: a frozen clock fires a timer only once a skip makes it due.
+            #[cfg(feature = "virtual-time-control")]
+            if clock.frozen_base().is_some() {
+                return self.set_time(clock.real_deadline(deadline), TFD_TIMER_ABSTIME);
+            }
         }
 
         self.set_time(ns, TFD_RELATIVE)
@@ -140,7 +146,16 @@ impl Timer {
 
     /// Drain an expiration when the timer is shared with a reset handle.
     pub fn consume_shared(&self) -> io::Result<()> {
-        (&self.0).read_exact(&mut [0; EXPIRATION_COUNT_SIZE])?;
+        match (&self.0).read_exact(&mut [0; EXPIRATION_COUNT_SIZE]) {
+            Ok(()) => {}
+            // A virtual-clock skip re-arms the timerfd, which discards a pending expiration
+            // that a poll wakeup already announced. Journey runs only (a clock is
+            // installed); elsewhere callers still see `WouldBlock` for spurious wakeups.
+            #[cfg(feature = "virtual-time")]
+            Err(error)
+                if error.kind() == io::ErrorKind::WouldBlock && crate::vclock::get().is_some() => {}
+            Err(error) => return Err(error),
+        }
 
         // An expired one-shot timer has no deadline left for the virtual clock to skip to.
         #[cfg(feature = "virtual-time")]

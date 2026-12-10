@@ -152,6 +152,8 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-fakes",
+ "stilra-journey",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -257,6 +259,7 @@ dependencies = [
  "stilra-app",
  "stilra-config",
  "stilra-image",
+ "stilra-journey",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -287,6 +290,8 @@ dependencies = [
  "stilra-app",
  "stilra-backlight",
  "stilra-config",
+ "stilra-fakes",
+ "stilra-journey",
  "stilra-log",
  "stilra-login",
  "stilra-os",
@@ -306,10 +311,13 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-fakes",
  "stilra-font",
  "stilra-icons",
  "stilra-image",
+ "stilra-journey",
  "stilra-log",
+ "stilra-notifications",
  "stilra-os",
  "stilra-panel-protocol",
  "stilra-pulse",
@@ -403,8 +411,11 @@ name = "screenshot"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
+ "stilra-image",
+ "stilra-journey",
  "stilra-log",
  "stilra-os",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -600,10 +611,13 @@ dependencies = [
  "stilra-app",
  "stilra-config",
  "stilra-desktop",
+ "stilra-fakes",
  "stilra-greetd",
+ "stilra-journey",
  "stilra-log",
  "stilra-login",
  "stilra-os",
+ "stilra-sys",
  "stilra-time",
  "stilra-ui",
  "stilra-wlclient",
@@ -636,6 +650,31 @@ dependencies = [
 [[package]]
 name = "stilra-input"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-journey"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-image",
+ "stilra-sys",
+ "stilra-test",
+ "wayland-client",
+ "wayland-protocols",
+ "wm",
+]
+
+[[package]]
+name = "stilra-journey-boot"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-fakes",
+ "stilra-sys",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+]
 
 [[package]]
 name = "stilra-keymap"
@@ -696,6 +735,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-notifications",
@@ -743,6 +783,8 @@ dependencies = [
  "sha2",
  "stilra-app",
  "stilra-dbus",
+ "stilra-fakes",
+ "stilra-journey",
  "stilra-log",
  "stilra-network",
  "stilra-os",
@@ -788,7 +830,9 @@ version = "0.1.0"
 dependencies = [
  "stilra-app",
  "stilra-desktop",
+ "stilra-journey",
  "stilra-keymap",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -1065,7 +1109,9 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-display",
+ "stilra-fakes",
  "stilra-input",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-login",
@@ -1128,6 +1174,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-font",
  "stilra-image",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-os",
@@ -1151,6 +1198,7 @@ dependencies = [
  "stilra-app",
  "stilra-config",
  "stilra-image",
+ "stilra-journey",
  "stilra-log",
  "stilra-sys",
  "stilra-wlclient",

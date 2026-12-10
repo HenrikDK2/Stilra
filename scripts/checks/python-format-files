@@ -101,6 +101,7 @@ scripts/fixtures/panel_icons_flow.py
 scripts/fixtures/picker_flow.py
 scripts/checks/check-crates.py
 scripts/hooks/commit-msg
+scripts/hooks/integration-push-guard.py
 scripts/hooks/no-heredoc-patch.py
 scripts/bench/bench-screenshot
 scripts/bench/bench-app-frames

@@ -35,6 +35,11 @@ COMPONENTS = {
 
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason.
 TEST_ONLY = {}
+# Normal edges of test-harness libs crates: (crate, dependency) -> reason. Allowed only while
+# every dependent takes the harness as a dev-dependency, so no product build links through it.
+HARNESS = {
+    ("stilra-journey", "wm"): "tier-1 journey harness drives the in-process compositor fixture",
+}
 
 INCLUDE = re.compile(
     r'(?:include_str|include_bytes|include)!\(\s*"([^"]+)"'
@@ -67,6 +72,18 @@ def allowed(groups, owner, dependency):
     return groups[owner] != LIBS and groups[owner] == groups[dependency]
 
 
+def dev_only(packages, harness):
+    """True when every workspace crate that depends on `harness` does so as a dev-dependency."""
+    kinds = [
+        dep["kind"]
+        for package in packages.values()
+        for dep in package["dependencies"]
+        if dep["name"] == harness
+    ]
+
+    return all(kind == "dev" for kind in kinds)
+
+
 def dependency_problems(packages, groups):
     problems = []
     used_exceptions = set()
@@ -86,10 +103,15 @@ def dependency_problems(packages, groups):
                 print(f"test-only exception: {name} -> {target}: {TEST_ONLY[edge]}")
                 continue
 
+            if kind == "normal" and edge in HARNESS and dev_only(packages, name):
+                used_exceptions.add(edge)
+                print(f"test-harness exception: {name} -> {target}: {HARNESS[edge]}")
+                continue
+
             owner_kind = "libs crate" if groups[name] == LIBS else f"package {groups[name]}"
             problems.append(f"{name} ({owner_kind}) -> {target} ({groups[target]}) [{kind}]")
 
-    for edge in sorted(set(TEST_ONLY) - used_exceptions):
+    for edge in sorted((set(TEST_ONLY) | set(HARNESS)) - used_exceptions):
         problems.append(f"stale TEST_ONLY entry: {edge[0]} -> {edge[1]}")
 
     return problems
