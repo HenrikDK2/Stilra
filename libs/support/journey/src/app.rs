@@ -16,6 +16,8 @@ use wm::testing::Fixture;
 /// A running app; killed when dropped.
 pub struct App {
     pub name: String,
+    /// Its exit was waited for: later waits do not treat it as a crash.
+    pub(crate) reaped: bool,
     child: Child,
     log: PathBuf,
 }
@@ -41,7 +43,12 @@ impl App {
         let child = stilra_sys::inherit::spawn_bound(command)
             .unwrap_or_else(|error| panic!("start {exe}: {error}"));
 
-        Self { name, child, log }
+        Self {
+            name,
+            reaped: false,
+            child,
+            log,
+        }
     }
 
     /// The exit status once the app ended, without blocking.

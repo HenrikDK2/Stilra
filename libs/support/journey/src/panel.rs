@@ -1,0 +1,97 @@
+//! Helpers the PPD port cases share: Seek's card geometry and result rows, and the
+//! desktop-entry stand-ins that record what an app was asked to open.
+
+use crate::{Control, Frame, Journey, Pixels, frame};
+use std::path::{Path, PathBuf};
+
+/// Seek's layer namespace.
+pub const SEEK: &str = "stilra-seek";
+/// Logical card size (`Overlay::dialog` in stilra-seek).
+pub const CARD: (i32, i32) = (560, 272);
+
+/// Output position of card point `(x, y)` (seek.py `position` at scale 1).
+pub fn card_point(frame: &Frame, (x, y): (i32, i32)) -> (i32, i32) {
+    let (width, height) = (frame.width as i32, frame.height as i32);
+    let card = CARD.0.min(width - 32);
+    let top = (height / 4).min(height - CARD.1 - 16).max(0);
+
+    (width / 2 + x - card / 2, top + y)
+}
+
+/// The colour at card point `(x, y)`.
+pub fn card_pixel(frame: &Frame, point: (i32, i32)) -> [u8; 3] {
+    let (x, y) = card_point(frame, point);
+
+    frame.rgb(x as usize, y as usize)
+}
+
+/// Whether result row `row` carries Seek's selection mark (a warm accent at its left).
+pub fn mark(frame: &Frame, row: i32) -> bool {
+    let [r, _, b] = card_pixel(frame, (20, 98 + 54 * row));
+
+    r > 145 && i32::from(r) > i32::from(b) + 50
+}
+
+/// Whether the card area `(x, y, w, h)` (card coordinates) is flat `color`.
+pub fn card_flat(frame: &Frame, (x, y, w, h): (i32, i32, i32, i32), color: [u8; 3]) -> bool {
+    let (left, top) = card_point(frame, (x, y));
+
+    frame.uniform([left, top, w, h], color, 2)
+}
+
+/// Writes `body` to `dir/name` (creating `dir`) and returns the path.
+pub fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
+    std::fs::create_dir_all(dir).expect("create the fixture folder");
+    let path = dir.join(name);
+    std::fs::write(&path, body).expect("write the fixture file");
+
+    path
+}
+
+/// The case environment's directory `variable` (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, ...).
+pub fn xdg(variable: &str) -> PathBuf {
+    std::env::var_os(variable)
+        .unwrap_or_else(|| panic!("{variable} is not set in the case environment"))
+        .into()
+}
+
+/// Installs a desktop entry `name` whose handler records its first argument in
+/// `opened` (atomically, so a reader never sees half a path), and makes it the
+/// default for `mime`. Returns the `opened` path.
+pub fn recording_handler(journey: &Journey, name: &str, mime: &str) -> PathBuf {
+    let dir = journey.home().join("handlers");
+    let handler = write(
+        &dir,
+        &format!("{name}.sh"),
+        "printf '%s' \"$1\" > \"$2.tmp\"; mv \"$2.tmp\" \"$2\"\n",
+    );
+    let opened = dir.join(format!("{name}.opened"));
+    write(
+        &xdg("XDG_DATA_HOME").join("applications"),
+        &format!("{name}.desktop"),
+        &format!(
+            "[Desktop Entry]\nType=Application\nName=Journey {name}\nNoDisplay=true\n\
+             Exec=sh \"{}\" %f \"{}\"\nMimeType={mime};\n",
+            handler.display(),
+            opened.display()
+        ),
+    );
+    write(
+        &xdg("XDG_CONFIG_HOME"),
+        "mimeapps.list",
+        &format!("[Default Applications]\n{mime}={name}.desktop;\n"),
+    );
+
+    opened
+}
+
+/// Launches Seek (`exe` is `env!("CARGO_BIN_EXE_stilra-seek")`), waits until its card
+/// is drawn, and returns the app index.
+pub fn open_seek(journey: &mut Journey, exe: &str) -> usize {
+    let before = journey.frame();
+    let seek = journey.launch(exe, &[]);
+    journey.until("Seek to map its layer", |j| j.layer(SEEK).is_some());
+    journey.until_frame("Seek to draw", |f| frame::changed(f, &before, 0).is_some());
+
+    seek
+}

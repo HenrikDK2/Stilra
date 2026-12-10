@@ -103,7 +103,7 @@ impl Journey {
             if let Some(app) = self
                 .apps
                 .iter_mut()
-                .find_map(|app| app.exited().is_some().then_some(app))
+                .find_map(|app| (!app.reaped && app.exited().is_some()).then_some(app))
             {
                 panic!("waiting for {what}: app exited: {}", app.report());
             }
@@ -134,6 +134,8 @@ impl Journey {
             status = journey.apps[index].exited();
             status.is_some()
         });
+
+        self.apps[index].reaped = true;
 
         status.is_some_and(|status| status.success())
     }
