@@ -203,18 +203,50 @@ def show(path: pathlib.Path, cwd: pathlib.Path) -> str:
         return str(path)
 
 
+# Handoff and event helpers take free text; backticks or $( in double quotes run in the shell.
+TEXT_TOOL = re.compile(r"\b(?:lead-event|lead_handoff\.py)\b[^\n]*?\"(?:[^\"\\]|\\.)*(?:`|\$\()")
+
+
+def shell_text_refusal(command: str) -> str | None:
+    """Refuse free text with backticks in double quotes: the shell would evaluate it."""
+    if TEXT_TOOL.search(command):
+        return (
+            "backticks or $( in a double-quoted argument are shell-evaluated before the tool "
+            "sees them. Allowed instead: single quotes (`lead-event 'text with `code`'`), or "
+            "drop the backticks"
+        )
+
+    return None
+
+
+def poll_advice(command: str) -> str:
+    """Refusal for a wait loop or long sleep, naming the wait that fits what is awaited."""
+    if re.search(r"\bkill\s+-0\b|\bpgrep\b|\bpid\b", command, re.I):
+        return (
+            "polling loop on a process. Allowed instead: `timeout 590 tail --pid=PID -f /dev/null` "
+            "(Bash timeout 600000) waits for it in the foreground; or run the job with "
+            "run_in_background: true and end the turn"
+        )
+
+    return (
+        "sleep over 5 s or a polling loop. Allowed instead: run the command with "
+        "run_in_background: true and end the turn (its exit wakes you; workers: "
+        "`echo $$ > .target/worker/waiting` first), `timeout 590 tail --pid=PID -f /dev/null` "
+        "for a known PID, or `sleep ≤5; cat FILE` for one status check"
+    )
+
+
 def main() -> None:
     event = json.load(sys.stdin)
     raw = event.get("tool_input", {}).get("command", "")
     command = unwrapped(raw)
     cwd = pathlib.Path(event.get("cwd") or ".")
 
+    if reason := shell_text_refusal(raw):
+        block(reason)
+
     if polling(without_prose(command)):
-        block(
-            "sleep over 5 s or a polling loop. Run the command with run_in_background: true "
-            "and end the turn; its exit wakes you (workers: `echo $$ > .target/worker/waiting` "
-            "first). `sleep ≤5; cat FILE` is allowed"
-        )
+        block(poll_advice(without_prose(command)))
 
     reason = loud_cargo(raw if RAW_NIX_CARGO.search(raw) else command)
 

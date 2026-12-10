@@ -42,6 +42,24 @@ def gating(root):
     return True
 
 
+def merging():
+    """True while a merge script (`lead_merge.py`, `scripts/dev/merge`) runs.
+
+    It commits locally and pushes only after its gates pass, so unpushed commits and a
+    stale handoff are states the lead cannot change meanwhile; its exit wakes the lead.
+    """
+    for entry in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            words = entry.read_bytes().split(b"\0")
+        except OSError:
+            continue
+
+        if any(w.endswith((b"lead_merge.py", b"dev/merge")) for w in words[:4]):
+            return True
+
+    return False
+
+
 def refusal():
     """Return why the lead may not stop yet, or None."""
     root = Path(git("rev-parse", "--show-toplevel") or ".")
@@ -53,7 +71,7 @@ def refusal():
     if git("branch", "--show-current") != lead_branch(handoff.read_text(encoding="utf-8")):
         return None
 
-    if gating(root):
+    if gating(root) or merging():
         return None
 
     if git("status", "--porcelain", "--", HANDOFF):
@@ -74,10 +92,9 @@ def refusal():
             "Workers, Queued, Known failures and Next actions, then commit and push it."
         )
 
-    upstream = git("rev-parse", "--verify", "@{upstream}")
-
-    if upstream and upstream != git("rev-parse", "HEAD"):
-        return f"Push the lead branch so {HANDOFF} survives this session."
+    # Only commits missing upstream can be pushed; behind or no upstream is not the lead's to fix.
+    if git("rev-list", "--count", "@{upstream}..HEAD") not in ("", "0"):
+        return f"Unpushed commits: `git push origin HEAD` so {HANDOFF} survives this session."
 
     return None
 

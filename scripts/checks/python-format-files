@@ -475,3 +475,5 @@ scripts/dev/gate_summary.py
 scripts/dev/test_journey_select.py
 scripts/journey/crate_graph.py
 scripts/journey/crate_symbols.py
+scripts/dev/verdict.py
+scripts/hooks/test-guard-advice.py

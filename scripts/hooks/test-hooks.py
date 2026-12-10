@@ -139,8 +139,16 @@ class Hooks(unittest.TestCase):
         self.assertFalse(pathlib.Path("/tmp/hook-test-should-not-exist").exists())
 
     def test_whole_long_file_is_refused_with_command(self):
-        self.refused("cat packages/wm/wm/src/main.rs", "scripts/dev/read.py", ROOT)
-        self.refused("cat packages/wm/wm/src/main.rs", "scripts/dev/explore.py", ROOT)
+        self.refused(
+            "wc -l scripts/hooks/test-hooks.py; cat scripts/hooks/test-hooks.py",
+            "scripts/dev/read.py",
+            ROOT,
+        )
+        self.refused(
+            "wc -l scripts/hooks/test-hooks.py; cat scripts/hooks/test-hooks.py",
+            "scripts/dev/explore.py",
+            ROOT,
+        )
         self.allowed("cat packages/wm/wm/src/main.rs | head -20")
         self.allowed("cat packages/wm/wm/src/main.rs # allow-read")
 
@@ -338,8 +346,8 @@ class WorkerGuard(unittest.TestCase):
 
 
 def load_tests(loader, tests, pattern):
-    """Also run the cases kept in test-workflow-hooks.py and test-worker-guards.py."""
-    for name in ("test-workflow-hooks.py", "test-worker-guards.py"):
+    """Also run the cases kept in the sibling test-*.py files."""
+    for name in ("test-workflow-hooks.py", "test-worker-guards.py", "test-guard-advice.py"):
         module_name = name[:-3].replace("-", "_")
         spec = importlib.util.spec_from_file_location(module_name, HOOKS / name)
         module = importlib.util.module_from_spec(spec)

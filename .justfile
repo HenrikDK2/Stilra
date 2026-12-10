@@ -65,6 +65,10 @@ lint-clippy:
 check-packages:
     @python3 scripts/checks/check-packages.py --scoped
 
+# The loop command: build + affected tests (Rust journey cases included) for the current diff; five lines, log .target/logs/verdict.log, exit code = verdict.
+verdict:
+    @python3 scripts/dev/verdict.py
+
 # One gate: lint + tests + journeys in parallel, a summary of at most five lines (logs in .target/logs). `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
 [positional-arguments]
 [no-exit-message]
