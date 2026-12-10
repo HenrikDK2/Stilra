@@ -9,8 +9,13 @@ pub use wm::testing::Frame;
 pub type Rect = [i32; 4];
 
 /// Largest per-channel difference between two colours.
-pub fn distance(a: [u8; 3], b: [u8; 3]) -> u8 {
-    (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap_or(0)
+pub fn distance(first: [u8; 3], second: [u8; 3]) -> u8 {
+    first
+        .iter()
+        .zip(second)
+        .map(|(x, y)| x.abs_diff(y))
+        .max()
+        .unwrap_or(0)
 }
 
 /// `0xRRGGBB` as `[r, g, b]`.
@@ -37,6 +42,7 @@ pub trait Pixels {
         }
 
         assert!(count > 0.0, "empty region {rect:?}");
+
         sum.map(|total| total / count)
     }
 
@@ -85,18 +91,57 @@ impl Pixels for Frame {
         let (left, top) = (x.clamp(0, width), y.clamp(0, height));
         let (right, bottom) = ((x + w).clamp(0, width), (y + h).clamp(0, height));
 
+        let stride = self.width * 4;
+
+        // Row slices instead of `Frame::rgb`: full-frame scans run per test frame.
         (top..bottom).flat_map(move |row| {
-            (left..right).map(move |column| {
-                (column, row, self.rgb(column as usize, row as usize))
-            })
+            let start = row as usize * stride;
+            let line = &self.bgra[start + left as usize * 4..start + right as usize * 4];
+            let (quads, _) = line.as_chunks::<4>();
+
+            (left..)
+                .zip(quads)
+                .map(move |(column, &[blue, green, red, _])| (column, row, [red, green, blue]))
         })
+    }
+
+    // Plain loops: the generic iterator version costs ~20 ms per full frame at the
+    // test profile's opt-level, and trail checks scan every frame.
+    fn rows_with_run(&self, rect: Rect, color: [u8; 3], tolerance: u8, run: usize) -> Vec<i32> {
+        let [x, y, w, h] = rect;
+        let (width, height) = (self.width as i32, self.height as i32);
+        let (left, right) = (x.clamp(0, width) as usize, (x + w).clamp(0, width) as usize);
+        let (top, bottom) = (y.clamp(0, height), (y + h).clamp(0, height));
+        let [red, green, blue] = color;
+        let mut rows = Vec::new();
+
+        for row in top..bottom {
+            let start = row as usize * self.width * 4;
+            let (quads, _) = self.bgra[start + left * 4..start + right * 4].as_chunks::<4>();
+            let mut length = 0;
+
+            for &[b, g, r, _] in quads {
+                let near = r.abs_diff(red) <= tolerance
+                    && g.abs_diff(green) <= tolerance
+                    && b.abs_diff(blue) <= tolerance;
+                length = if near { length + 1 } else { 0 };
+
+                if length >= run {
+                    rows.push(row);
+                    break;
+                }
+            }
+        }
+
+        rows
     }
 }
 
-/// Largest per-channel difference between `a` and `b` inside `rect`.
-pub fn max_difference(a: &Frame, b: &Frame, rect: Rect) -> u8 {
-    a.pixels(rect)
-        .zip(b.pixels(rect))
+/// Largest per-channel difference between `before` and `after` inside `rect`.
+pub fn max_difference(before: &Frame, after: &Frame, rect: Rect) -> u8 {
+    before
+        .pixels(rect)
+        .zip(after.pixels(rect))
         .map(|((_, _, first), (_, _, second))| distance(first, second))
         .max()
         .unwrap_or(0)
@@ -104,12 +149,16 @@ pub fn max_difference(a: &Frame, b: &Frame, rect: Rect) -> u8 {
 
 /// Bounding box of the pixels that differ by more than `tolerance`: the damage
 /// between two frames, `None` when they match.
-pub fn changed(a: &Frame, b: &Frame, tolerance: u8) -> Option<Rect> {
-    assert_eq!((a.width, a.height), (b.width, b.height), "frame sizes differ");
-    let full = [0, 0, a.width as i32, a.height as i32];
+pub fn changed(before: &Frame, after: &Frame, tolerance: u8) -> Option<Rect> {
+    assert_eq!(
+        (before.width, before.height),
+        (after.width, after.height),
+        "frame sizes differ"
+    );
+    let full = [0, 0, before.width as i32, before.height as i32];
     let mut bounds: Option<[i32; 4]> = None;
 
-    for ((x, y, first), (_, _, second)) in a.pixels(full).zip(b.pixels(full)) {
+    for ((x, y, first), (_, _, second)) in before.pixels(full).zip(after.pixels(full)) {
         if distance(first, second) > tolerance {
             let [left, top, right, bottom] = bounds.get_or_insert([x, y, x, y]);
             *left = (*left).min(x);

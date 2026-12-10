@@ -40,19 +40,10 @@ pub use wm::testing::{LayerInfo, WindowInfo};
 const CASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Runs `case` against a freshly booted compositor in this process's private
-/// case environment. Prints the case's wall time (`journey <name>: <ms> ms`).
+/// case environment. Case wall time is nextest's per-test duration.
 pub fn run(meta: &'static Meta, options: Options, case: impl FnOnce(&mut Journey)) {
     let root = env::ensure(meta.name);
     let _watchdog = stilra_test::Watchdog::start(meta.name, CASE_LIMIT);
-    let start = std::time::Instant::now();
     let mut journey = Journey::boot(meta, root, options);
-    let booted = start.elapsed();
     case(&mut journey);
-    drop(journey);
-    eprintln!(
-        "journey {}: boot {} ms, total {} ms",
-        meta.name,
-        booted.as_millis(),
-        start.elapsed().as_millis()
-    );
 }

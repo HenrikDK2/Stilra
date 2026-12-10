@@ -67,7 +67,10 @@ fn grid_names() {
         let files = env!("CARGO_BIN_EXE_files");
         journey.launch(files, &["--config", config, folder]);
         journey.until("Files to map its window", |journey| {
-            journey.windows().iter().any(|w| w.app_id.as_deref() == Some("files"))
+            journey
+                .windows()
+                .iter()
+                .any(|w| w.app_id.as_deref() == Some("files"))
         });
         // The first tile row and the row below it (files_grid_names.py `area`), past the
         // header and sidebar, which use the pill colour for their own selection.
@@ -87,11 +90,20 @@ fn grid_names() {
         });
         let rows = pill_rows(&selected, area);
         let height = (rows[rows.len() - 1] - rows[0] + 1) as usize;
-        assert!(height <= 8 * LINE, "caption pill is unbounded: {height} rows");
+        assert!(
+            height <= 8 * LINE,
+            "caption pill is unbounded: {height} rows"
+        );
         let (white, dark) = tally(&selected, area, &rows);
-        assert!(white > 40 && dark == 0, "expanded name is not white: {white} {dark}");
+        assert!(
+            white > 40 && dark == 0,
+            "expanded name is not white: {white} {dark}"
+        );
         let highlight = selected.rows_with_run(area, frame::rgb(ACCENT), 0, RUN);
-        assert!(highlight.is_empty(), "highlight without a selection: rows {highlight:?}");
+        assert!(
+            highlight.is_empty(),
+            "highlight without a selection: rows {highlight:?}"
+        );
     });
 }
 

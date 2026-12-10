@@ -29,10 +29,13 @@ pub(crate) fn write(case: &str, name: &str, frame: &Frame) -> PathBuf {
         height: frame.height,
         pixels: frame
             .bgra
-            .chunks_exact(4)
-            .map(|pixel| u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0xff]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&[blue, green, red, _]| u32::from_le_bytes([blue, green, red, 0xff]))
             .collect(),
     };
+
     let png = stilra_image::Png::encode(&image).expect("encode the shot");
     std::fs::write(&path, png).expect("write the shot");
 

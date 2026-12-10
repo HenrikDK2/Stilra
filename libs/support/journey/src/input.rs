@@ -11,8 +11,8 @@ pub const BUTTON_LEFT: u32 = 272;
 
 const LETTERS: &[u8; 26] = b"abcdefghijklmnopqrstuvwxyz";
 const LETTER_CODES: [u32; 26] = [
-    30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17,
-    45, 21, 44,
+    30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45,
+    21, 44,
 ];
 /// `1..9, 0`.
 const DIGIT_CODES: [u32; 10] = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -32,7 +32,10 @@ pub(crate) fn combo(text: &str) -> (Vec<u32>, u32) {
         })
         .collect();
 
-    (modifiers, named(key).unwrap_or_else(|| panic!("unknown key {key} in {text}")))
+    (
+        modifiers,
+        named(key).unwrap_or_else(|| panic!("unknown key {key} in {text}")),
+    )
 }
 
 fn named(key: &str) -> Option<u32> {
@@ -50,17 +53,24 @@ fn named(key: &str) -> Option<u32> {
         "End" => 107,
         "Down" => 108,
         "Delete" => 111,
-        key => return character(key.chars().next()?).filter(|_| key.len() == 1).map(|(_, code)| code),
+        key => {
+            return character(key.chars().next()?)
+                .filter(|_| key.len() == 1)
+                .map(|(_, code)| code);
+        }
     };
 
     Some(code)
 }
 
-/// `(shift, code)` that types `c`.
-pub(crate) fn character(c: char) -> Option<(bool, u32)> {
-    let byte = u8::try_from(c).ok()?;
+/// `(shift, code)` that types `symbol`.
+pub(crate) fn character(symbol: char) -> Option<(bool, u32)> {
+    let byte = u8::try_from(symbol).ok()?;
 
-    if let Some(index) = LETTERS.iter().position(|&letter| letter == byte.to_ascii_lowercase()) {
+    if let Some(index) = LETTERS
+        .iter()
+        .position(|&letter| letter == byte.to_ascii_lowercase())
+    {
         return Some((byte.is_ascii_uppercase(), LETTER_CODES[index]));
     }
 
@@ -68,7 +78,7 @@ pub(crate) fn character(c: char) -> Option<(bool, u32)> {
         return Some((false, digit(byte)));
     }
 
-    let (shift, code) = match c {
+    let (shift, code) = match symbol {
         ' ' => (false, 57),
         '-' => (false, 12),
         '_' => (true, 12),

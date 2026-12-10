@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, ExitStatus, Stdio},
 };
+
 use wm::testing::Fixture;
 
 /// A running app; killed when dropped.
@@ -21,9 +22,10 @@ pub struct App {
 
 impl App {
     pub(crate) fn spawn(fixture: &mut Fixture, root: &Path, exe: &str, args: &[&str]) -> Self {
-        let name = Path::new(exe)
-            .file_name()
-            .map_or_else(|| exe.to_owned(), |name| name.to_string_lossy().into_owned());
+        let name = Path::new(exe).file_name().map_or_else(
+            || exe.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
         let socket = fixture.connect_external();
         let mut command = Command::new(exe);
         command.args(args).current_dir(root.join("home"));

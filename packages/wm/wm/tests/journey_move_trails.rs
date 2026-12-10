@@ -1,6 +1,8 @@
 //! Super+drag a focused floating window: no frame keeps a trail of old border edges.
 
-use stilra_journey::{BUTTON_LEFT, Clock, KEY_LEFTMETA, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{
+    BUTTON_LEFT, Clock, Frame, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
+};
 
 const MOVE_TRAILS: Meta = Meta {
     name: "move_trails",
@@ -50,14 +52,22 @@ fn move_trails() {
 
     stilra_journey::run(&MOVE_TRAILS, options, |journey: &mut Journey| {
         let client = journey.client();
-        journey.fixture().client(client).create_window("trails", CLIENT);
+        journey
+            .fixture()
+            .client(client)
+            .create_window("trails", CLIENT);
         journey.until("the window to map", |journey| !journey.windows().is_empty());
         journey.key("Super+t");
-        journey.until("Super+T to float the window", |journey| journey.window("trails").floating);
+        journey.until("Super+T to float the window", |journey| {
+            journey.window("trails").floating
+        });
         journey.frames(2);
 
         let expected = bands(&journey.frame()).len();
-        assert!(expected >= 2, "the focus outline is not visible before the drag");
+        assert!(
+            expected >= 2,
+            "the focus outline is not visible before the drag"
+        );
 
         let [left, top, width, height] = journey.window("trails").rect;
         let (mut x, mut y) = (left + width / 2, top + height / 2);
@@ -81,9 +91,19 @@ fn move_trails() {
         journey.send_key(KEY_LEFTMETA, false);
         journey.frames(2);
         let moved = journey.window("trails").rect;
-        let delta = steps().iter().fold([0, 0], |[x, y], (dx, dy)| [x + dx, y + dy]);
-        assert_eq!([moved[0] - left, moved[1] - top], delta, "the window followed the pointer");
-        assert!(stale.is_empty(), "frames kept stale outline bands: {:?}", &stale[..stale.len().min(3)]);
+        let delta = steps()
+            .iter()
+            .fold([0, 0], |[x, y], (dx, dy)| [x + dx, y + dy]);
+        assert_eq!(
+            [moved[0] - left, moved[1] - top],
+            delta,
+            "the window followed the pointer"
+        );
+        assert!(
+            stale.is_empty(),
+            "frames kept stale outline bands: {:?}",
+            &stale[..stale.len().min(3)]
+        );
     });
 }
 

@@ -73,7 +73,10 @@ impl Meta {
         let (file, heading) = self.doc.split_once('#').unwrap_or((self.doc, ""));
 
         match std::fs::read_to_string(root.join(file)) {
-            Ok(text) if text.lines().any(|line| anchor(line) == Some(heading.into())) => {}
+            Ok(text)
+                if text
+                    .lines()
+                    .any(|line| anchor(line) == Some(heading.into())) => {}
             Ok(_) => problems.push(format!("{}: no heading #{heading} in {file}", self.name)),
             Err(error) => problems.push(format!("{}: doc {file}: {error}", self.name)),
         }
@@ -136,7 +139,11 @@ fn quote(text: &str) -> String {
 pub fn check(root: &str, cases: &[&Meta]) {
     let root = workspace_root(Path::new(root));
     let problems: Vec<_> = cases.iter().flat_map(|meta| meta.problems(&root)).collect();
-    assert!(problems.is_empty(), "journey metadata:\n{}", problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "journey metadata:\n{}",
+        problems.join("\n")
+    );
 
     if let Some(path) = std::env::var_os("STILRA_JOURNEY_CATALOG") {
         let mut file = std::fs::OpenOptions::new()
@@ -177,7 +184,10 @@ mod tests {
 
     #[test]
     fn anchors_follow_github_slugs() {
-        assert_eq!(anchor("## Selection and view geometry").as_deref(), Some("selection-and-view-geometry"));
+        assert_eq!(
+            anchor("## Selection and view geometry").as_deref(),
+            Some("selection-and-view-geometry")
+        );
         assert_eq!(anchor("# Seek").as_deref(), Some("seek"));
         assert_eq!(anchor("#not a heading"), None);
         assert_eq!(anchor("text"), None);

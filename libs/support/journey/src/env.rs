@@ -73,6 +73,7 @@ fn reexec(name: &str) -> io::Error {
         Ok(exe) => exe,
         Err(error) => return error,
     };
+
     let mut command = Command::new(&exe);
     command.args(std::env::args_os().skip(1)).env_clear();
 
@@ -91,8 +92,14 @@ fn reexec(name: &str) -> io::Error {
         .env("XDG_STATE_HOME", at("state"))
         .env("XDG_CACHE_HOME", at("cache"))
         .env("XDG_RUNTIME_DIR", at("runtime"))
-        .env("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={}", at("no-bus").display()))
-        .env("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={}", at("no-system-bus").display()))
+        .env(
+            "DBUS_SESSION_BUS_ADDRESS",
+            format!("unix:path={}", at("no-bus").display()),
+        )
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            format!("unix:path={}", at("no-system-bus").display()),
+        )
         .env("LC_ALL", "C.UTF-8")
         .env("TZ", "UTC")
         // Apps skip their own motion, as in the Python suite's sessions.

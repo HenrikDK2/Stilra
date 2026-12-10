@@ -1,13 +1,13 @@
 //! One case: the in-process compositor, its clients and apps, input, waits, frames.
 
 use crate::{App, Frame, Meta, input, shot, wait};
-use std::{
-    path::PathBuf,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, time::Duration};
+
 use wm::testing::{ClientId, Fixture, LayerInfo, WindowInfo};
 
-/// Real time a single wait may take before the case fails.
+/// Virtual time a single wait may advance before the case fails. An idle wait
+/// advances at most one frame per frame of real time, so this also bounds the wall
+/// time of a wait on apps; the case watchdog catches a wait that never goes idle.
 const WAIT_LIMIT: Duration = Duration::from_secs(4);
 
 /// Boot settings for one case.
@@ -95,18 +95,22 @@ impl Journey {
 
     /// Serves the compositor until `ready` holds. Ready wakeups are served at once;
     /// while nothing is ready the clock advances one frame per frame of real time,
-    /// so child processes get the time they need. Fails after [`WAIT_LIMIT`], or when
-    /// an app exits while waited on.
+    /// so child processes get the time they need. Fails after [`WAIT_LIMIT`] of
+    /// virtual time, or when an app exits while waited on.
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
-        let start = Instant::now();
+        let mut waited = Duration::ZERO;
         self.fixture.step(Duration::ZERO);
 
         while !ready(self) {
-            if let Some(app) = self.apps.iter_mut().find_map(|app| app.exited().is_some().then_some(app)) {
+            if let Some(app) = self
+                .apps
+                .iter_mut()
+                .find_map(|app| app.exited().is_some().then_some(app))
+            {
                 panic!("waiting for {what}: app exited: {}", app.report());
             }
 
-            if start.elapsed() > WAIT_LIMIT {
+            if waited > WAIT_LIMIT {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
                 let shot = self.shot("timeout");
                 panic!(
@@ -119,6 +123,7 @@ impl Journey {
             let busy = !self.apps.is_empty()
                 && wait::readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
             let step = if busy { Duration::ZERO } else { self.frame };
+            waited += step;
             self.fixture.step(step);
         }
     }
@@ -160,9 +165,13 @@ impl Journey {
     /// Types `text` key by key (US layout).
     pub fn text(&mut self, text: &str) {
         for c in text.chars() {
-            let (shift, key) =
-                input::character(c).unwrap_or_else(|| panic!("no key types {c:?}"));
-            let modifiers = if shift { vec![input::LEFTSHIFT] } else { vec![] };
+            let (shift, key) = input::character(c).unwrap_or_else(|| panic!("no key types {c:?}"));
+
+            let modifiers = if shift {
+                vec![input::LEFTSHIFT]
+            } else {
+                vec![]
+            };
             self.chord(&modifiers, key);
         }
     }
