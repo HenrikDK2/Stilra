@@ -3,7 +3,8 @@
 ## Startup
 - The lead branch is `main`: work, merge and push there. Workers use outcome branches based on a `main` SHA; the lead squash-merges them.
 - Resume from [`.agents/lead-handoff.md`](../../.agents/lead-handoff.md) (SessionStart prints it on the lead branch). Reconcile it with session states, branches and owner priorities before acting.
-- Record every dispatch, owner request and worker state change with `scripts/dev/lead-event "<line>" [--section S]` (append, commit, push in one call); the Stop hook refuses to end a turn while non-`.agents/` commits postdate the handoff or it is unpushed. Sections: Base, Owner requests, Decisions, Workers, Queued, Known failures, Next actions. Caps: lint; merge history lives in git log.
+- Record every dispatch, owner request and worker state change with `scripts/dev/lead-event "<line>" [--section S]` (append, commit, push in one call); the Stop hook refuses to end a turn while non-`.agents/` commits postdate the handoff or it is unpushed. Merge history lives in git log.
+- Once per session, resolve each tier's exact latest model ID into handoff Base; docs name no versions.
 
 ## Owner
 - The owner reads only you; write for a human, terse, no agent shorthand.

@@ -49,6 +49,19 @@ def refusal(revision):
     return None
 
 
+def resolved_models():
+    """Return the model IDs the lead resolved this session (handoff Base `- Models` line)."""
+    root = git("rev-parse", "--show-toplevel") or "."
+
+    try:
+        with open(f"{root}/.agents/lead-handoff.md", encoding="utf-8") as handoff:
+            lines = [line for line in handoff if line.startswith("- Models")]
+    except OSError:
+        return set()
+
+    return set(re.findall(r"`([^`\s]+)`", " ".join(lines)))
+
+
 def dispatch_problems(tool_input):
     """Return the worker-dispatch fields (lead.md Dispatch) a repository session lacks."""
     model = str(tool_input.get("model") or "")
@@ -61,6 +74,12 @@ def dispatch_problems(tool_input):
     if model.split("[")[0] in ALIASES:
         problems.append(
             f"model {model or '(inherited)'} is not an exact ID such as claude-sonnet-…"
+        )
+
+    elif model not in resolved_models():
+        problems.append(
+            f"model {model} is not on the handoff Base `- Models` line; resolve each tier's"
+            " exact latest ID once per session and record it there (lead.md Startup)"
         )
 
     if tool_input.get("permission_mode") != "auto":

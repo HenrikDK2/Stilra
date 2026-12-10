@@ -4,6 +4,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 
 ## Base
 - Branch `main` (lead works on main). Owner test build `443f6ae`; owner profiles from `ca61169`; newest owner profile 20261209T201907Z (build 82a8f3e).
+- Models (resolved 2026-12-10, lead session): basic `claude-haiku-5-5`, worker `claude-sonnet-5-5`, hard `claude-opus-5-5` / `claude-fable-5-2`.
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script: Nix prep only). New sessions: first line of every assignment = `scripts/dev/cloud-nix-prep` (nix 403 otherwise) + `git branch -f main origin/main`; workers report "env dead" on nix 403.
 - Watchdog `trig_01MBh2qfCNXXNzS5euXyKiuf (22:01Z)`: 20 min, `scripts/dev/watch.py`, re-arm only while workers run.
 
@@ -14,7 +15,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Owner: rebuild from main before retests (older builds still showed fixed bugs).
 
 ## Decisions
-- Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; exact latest Haiku (`claude-haiku-5-5`) for basic work (checks, measurements, lookups; little code or reasoning), Sonnet for most, Opus/Fable only for hard tasks; effort medium; `permission_mode: auto`; tag stilra-perf. Subagents `model: sonnet`.
+- Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; exact latest Haiku for basic work (checks, measurements, lookups; little code or reasoning), Sonnet for most, Opus/Fable only for hard tasks; effort medium; `permission_mode: auto`; tag stilra-perf. Subagents `model: sonnet`.
 - One worker, one deliverable; concurrent when paths do not overlap; max 3 HDR workers.
 - Tests: journey flows for behavior; unit tests only where interactions cannot reach; visuals via shots.
 - B-HDR: SDR content looks identical in HDR mode; native gamut default; KWin defaults (EDID primaries, avg metadata, sRGB gamma 2.2).

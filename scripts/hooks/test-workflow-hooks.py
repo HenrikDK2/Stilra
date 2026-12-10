@@ -165,10 +165,11 @@ class DispatchGuard(Repo):
         git(self.repo, "commit", "-q", "-m", "base")
         git(self.repo, "remote", "add", "origin", str(remote))
         git(self.repo, "push", "-q", "-u", "origin", "lead")
+        self.write(".agents/lead-handoff.md", "## Base\n- Models: worker `vendor-tier-latest`\n")
         self.good = {
             "source_revision": git(self.repo, "rev-parse", "HEAD"),
             "outcome_branch": "worker/x",
-            "model": "claude-sonnet-5-5",
+            "model": "vendor-tier-latest",
             "permission_mode": "auto",
             "tags": ["stilra-perf"],
             "prompt": "goal: g\nacceptance: [a]\n",
@@ -194,6 +195,9 @@ class DispatchGuard(Repo):
         self.assertIn("not an exact ID", reason)
         self.assertIn("permission_mode", reason)
         self.assertIn("stilra-perf", reason)
+
+    def test_model_not_resolved_in_handoff_is_refused(self):
+        self.assertIn("`- Models` line", self.reason(model="vendor-tier-older"))
 
     def test_missing_outcome_branch_is_refused(self):
         self.assertIn("outcome_branch", self.reason(outcome_branch=""))
