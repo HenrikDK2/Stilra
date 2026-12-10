@@ -223,6 +223,7 @@ def animated_calendar(desktop):
             "env",
             "WM_TEST_ANIMATIONS=on",
             "WM_TEST_TIME_SCALE=1",
+            "STILRA_MOTION_SPEED=0.25",
             "panel",
             "--config",
             str(config),
@@ -231,7 +232,7 @@ def animated_calendar(desktop):
         with application(desktop, command):
             first_map(desktop, rb'namespace="panel"', started)
 
-            with deadline("Calendar reveal did not reach the expected frame", seconds=8):
+            with deadline("Calendar reveal did not reach the expected frame", seconds=30):
                 calendar_motion(desktop)
                 reduced_motion(desktop)
 
