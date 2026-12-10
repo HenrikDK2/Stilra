@@ -1,0 +1,7 @@
+[package]
+name = "stilra-json"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

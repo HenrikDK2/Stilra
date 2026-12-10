@@ -17,11 +17,11 @@ pub use write::{Style, dumps, repr_f64, write_into};
 /// Build a [`Value::Dict`] in insertion order: `obj! { "a" => 1, "b" => "x" }`.
 #[macro_export]
 macro_rules! obj {
-    () => { $crate::json::Value::Dict($crate::json::Dict::new()) };
+    () => { $crate::Value::Dict($crate::Dict::new()) };
     ($($key:expr => $value:expr),+ $(,)?) => {{
-        let mut dict = $crate::json::Dict::new();
-        $(dict.insert($key, $crate::json::Value::from($value));)+
-        $crate::json::Value::Dict(dict)
+        let mut dict = $crate::Dict::new();
+        $(dict.insert($key, $crate::Value::from($value));)+
+        $crate::Value::Dict(dict)
     }};
 }
 
@@ -29,7 +29,7 @@ macro_rules! obj {
 #[macro_export]
 macro_rules! list {
     ($($value:expr),* $(,)?) => {
-        $crate::json::Value::List(vec![$($crate::json::Value::from($value)),*])
+        $crate::Value::List(vec![$($crate::Value::from($value)),*])
     };
 }
 

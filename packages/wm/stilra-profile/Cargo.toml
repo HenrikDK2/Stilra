@@ -8,6 +8,7 @@ name = "stilra-profile"
 path = "src/main.rs"
 
 [dependencies]
+stilra-json = { workspace = true }
 stilra-os = { workspace = true }
 stilra-sys = { workspace = true }
 

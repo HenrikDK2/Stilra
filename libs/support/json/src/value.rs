@@ -308,4 +308,9 @@ impl Value {
             _ => 0,
         }
     }
+
+    /// Whether `len()` is 0.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }

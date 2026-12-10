@@ -6,9 +6,11 @@
 //! and `file:line` when split debug info matching the mapped build-id is available; otherwise the
 //! row says why not. Memory parts of this section belong to the memory report.
 
+mod attribute;
 mod cpu;
 mod markdown;
 
+pub use attribute::attribute_findings;
 pub use markdown::markdown;
 
 use crate::idle_dispatch;

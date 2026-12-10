@@ -135,15 +135,17 @@ pub fn process_cpu(
     }
 
     let cpu = |process: &Value| num::add(&process["utime"], &process["stime"]);
-    let mut ranked: Vec<(&Value, &Value, f64, f64)> = Vec::new();
+    // (pid, name, % of a core, seconds, kernel % of a core)
+    let mut ranked: Vec<(&Value, &Value, f64, f64, f64)> = Vec::new();
 
     for (pid, name, (begin, before), (end, after)) in spans.values() {
         let seconds = (end - begin) as f64 / 1e9;
         let spent = num::sub(&cpu(after), &cpu(before));
 
         if seconds >= 2.0 && spent.f() >= 0.0 {
-            let percent = num::mul(&Value::Int(100), &spent).f() / ticks / seconds;
-            ranked.push((pid, name, percent, seconds));
+            let share = |used: &Value| num::mul(&Value::Int(100), used).f() / ticks / seconds;
+            let kernel = num::sub(&after["stime"], &before["stime"]);
+            ranked.push((pid, name, share(&spent), seconds, share(&kernel).max(0.0)));
         }
     }
 
@@ -158,14 +160,18 @@ pub fn process_cpu(
     ranked
         .iter()
         .filter(|row| row.2 >= PROCESS_CPU_CORE_PERCENT)
-        .map(|&(pid, name, percent, seconds)| {
+        .map(|&(pid, name, percent, seconds, kernel)| {
             let symptom = format!(
-                "{} ({}) used {percent:.0}% of a core; split: {split}",
+                "{} ({}) used {percent:.0}% of a core (kernel {kernel:.0}%); split: {split}",
                 str_of(name),
                 str_of(pid)
             );
-            let numbers =
-                obj! { "core_percent" => round(percent, 1), "seconds" => round(seconds, 1) };
+            let numbers = obj! {
+                "core_percent" => round(percent, 1),
+                "kernel_percent" => round(kernel, 1),
+                "seconds" => round(seconds, 1),
+            };
+
             Finding::new("process-cpu", 1, 0, symptom, numbers)
                 .culprit(obj! { "process" => name, "pid" => pid })
                 .make()

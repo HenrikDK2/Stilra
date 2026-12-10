@@ -215,7 +215,15 @@ fn sections(inputs: &Inputs, frames: &[Value], data: &mut Value) -> io::Result<(
     data.set("memory", memory_data);
     let context =
         diag_stats::Context::new(events.get("diagnosis"), capture, session, samples, frames);
-    let diagnosis = glance::diagnose(directory, context, data);
+    let mut diagnosis = glance::diagnose(directory, context, data);
+
+    if let Some(findings) = diagnosis
+        .as_dict_mut()
+        .and_then(|dict| dict.get_mut("findings"))
+    {
+        idle_budget::attribute_findings(findings, &data["idle_budget"]);
+    }
+
     data.set("diagnosis", diagnosis);
 
     Ok(())

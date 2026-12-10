@@ -1,10 +1,12 @@
-//! bench-stress span table: the compositor main thread's costliest trace spans in the kept
-//! capture (`wm.trace.json`), so a stall names its stage without opening the report.
+//! bench-stress kept capture: copies it under `.target/stress` and ranks the compositor main
+//! thread's costliest CPU spans in its `wm.trace.json`, so a stall names its stage without
+//! opening the report.
 
 use crate::common::Result;
 use crate::common::json::Json;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::process::Command;
 
 /// Trace thread id of the compositor's event loop.
 const MAIN_THREAD: f64 = 1.0;
@@ -65,4 +67,43 @@ pub fn table(capture: &Path, limit: usize) -> Result<Vec<String>> {
     }
 
     Ok(rows)
+}
+
+/// Copy the capture folder under `out`, print its span table and "At a glance" section.
+pub fn keep(folder: &Path, out: &Path) -> Result<()> {
+    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let name = folder.file_name().ok_or("capture folder has no name")?;
+    let kept = out.join(name);
+    let status = Command::new("cp")
+        .arg("-r")
+        .arg(folder)
+        .arg(&kept)
+        .status()
+        .map_err(|e| e.to_string())?;
+
+    if !status.success() {
+        return Err(format!("could not copy {}", folder.display()));
+    }
+
+    match table(&kept, 10) {
+        Ok(rows) => rows.iter().for_each(|row| println!("{row}")),
+        Err(error) => println!("no span table: {error}"),
+    }
+
+    let report = kept.join("report.md");
+    let text = std::fs::read_to_string(&report).unwrap_or_default();
+    let glance: Vec<&str> = text
+        .lines()
+        .skip_while(|line| !line.starts_with("## At a glance"))
+        .skip(1)
+        .take_while(|line| !line.starts_with("## "))
+        .filter(|line| !line.is_empty())
+        .collect();
+    println!("profile: {}", report.display());
+
+    for line in glance {
+        println!("{line}");
+    }
+
+    Ok(())
 }

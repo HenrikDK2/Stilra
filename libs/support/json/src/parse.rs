@@ -124,7 +124,7 @@ impl Parser<'_> {
             self.at += 1;
             let value = self.value()?;
 
-            let key = crate::json::Key::interned(&key);
+            let key = crate::Key::interned(&key);
 
             if dict.len() < DEDUP_LIMIT {
                 dict.insert(key, value);

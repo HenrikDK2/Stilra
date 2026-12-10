@@ -18,7 +18,7 @@ use crate::slot;
 use crate::stress_load::{Kind, Launcher, Mix};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 const USAGE: &str = concat!(
@@ -298,7 +298,7 @@ fn body(args: &[String]) -> Result<()> {
         println!("{}", phase.row());
     }
 
-    keep(&collector.folder, &options.out)
+    crate::stress_spans::keep(&collector.folder, &options.out)
 }
 
 /// One workspace's share of a round: focus by mouse, reorder, move focus, send, layout,
@@ -340,43 +340,4 @@ fn actions(input: &mut Input, workspace: usize, workspaces: usize, round: usize)
     input.key("Super+Up", 40)?;
 
     input.key("Super+Down", 40)
-}
-
-/// Copy the capture folder under `out` and print its "At a glance" section.
-fn keep(folder: &Path, out: &Path) -> Result<()> {
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let name = folder.file_name().ok_or("capture folder has no name")?;
-    let kept = out.join(name);
-    let status = Command::new("cp")
-        .arg("-r")
-        .arg(folder)
-        .arg(&kept)
-        .status()
-        .map_err(|e| e.to_string())?;
-
-    if !status.success() {
-        return Err(format!("could not copy {}", folder.display()));
-    }
-
-    match crate::stress_spans::table(&kept, 10) {
-        Ok(rows) => rows.iter().for_each(|row| println!("{row}")),
-        Err(error) => println!("no span table: {error}"),
-    }
-
-    let report = kept.join("report.md");
-    let text = std::fs::read_to_string(&report).unwrap_or_default();
-    let glance: Vec<&str> = text
-        .lines()
-        .skip_while(|line| !line.starts_with("## At a glance"))
-        .skip(1)
-        .take_while(|line| !line.starts_with("## "))
-        .filter(|line| !line.is_empty())
-        .collect();
-    println!("profile: {}", report.display());
-
-    for line in glance {
-        println!("{line}");
-    }
-
-    Ok(())
 }

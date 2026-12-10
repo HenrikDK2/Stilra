@@ -904,6 +904,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-json"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-keyfile"
 version = "0.1.0"
 
@@ -1062,6 +1066,7 @@ dependencies = [
 name = "stilra-profile"
 version = "0.1.0"
 dependencies = [
+ "stilra-json",
  "stilra-os",
  "stilra-sys",
 ]

@@ -54,6 +54,7 @@
       src/profile/contract.rs  versioned profiler evidence fields
       src/profile/exit.rs  bounded short-lived process exit spool
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
+    json/            lib `stilra-json`: insertion-ordered JSON value with Python `json` output, behind the profiler reports
     keyfile/         lib `stilra-keyfile`: the one key-file (ini) parser behind desktop entries, config & mime data
     fakes/           lib & bin `stilra-fakes` (dev only): fake session-bus services (NetworkManager, UDisks, polkit, keyring, Pulse, greetd, file chooser) & X11 clients for journeys
     journey/         lib `stilra-journey` (dev only): tier-1 Rust journey harness on a private compositor with a virtual clock; `src/porting.rs` explains how to write a case
