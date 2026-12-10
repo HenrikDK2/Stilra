@@ -4,7 +4,7 @@ Worker status protocol: the tip commit of a worker branch carries trailers (last
 body), machine-read by `orchestrate` and `orchestrate wait`:
 
     Worker-Status: working | done | blocked | waiting
-    Worker-Gates: lint=0 verdict=0        (gate=exit code or pass/fail; anything else fails)
+    Worker-Gates: lint=0 verdict=0        (gate=exit code or pass/fail; else fails; no `=`: prose)
     Worker-Ask: <one-line question for the lead>   (blocked/waiting)
 
 Branches without trailers fall back to the `watch.py` body markers (`blocked:` line; `done` or a
@@ -33,9 +33,12 @@ def parse_status(body):
     found = {k.lower(): v for k, v in TRAILER.findall(body)}
     gates = {}
 
-    for item in found.get("gates", "").replace(",", " ").split():
-        name, _, value = item.partition("=")
-        gates[name] = value or "?"
+    for item in re.split(r"[\s,;]+", found.get("gates", "")):
+        name, sep, value = item.partition("=")
+
+        # Prose ("lint ok; journey files 3/3") declares no gate: never report it as a failure.
+        if name and sep:
+            gates[name] = value or "?"
 
     status = found.get("status", "").lower() or None
 

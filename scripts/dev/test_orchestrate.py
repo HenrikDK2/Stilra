@@ -276,6 +276,8 @@ class UnitTest(unittest.TestCase):
         self.assertEqual(parse("x")["status"], None)
         found = parse("x\n\nWorker-Status: done\nWorker-Gates: lint=pass, verdict=fail")
         self.assertEqual(found["failed"], ["verdict"])
+        prose = "x\n\nWorker-Status: done\nWorker-Gates: lint ok; journey files-picker 3/3"
+        self.assertEqual(parse(prose)["failed"], [])
 
     def test_replay_drops_bookkeeping_keeps_work(self):
         path = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"ledger-{os.getpid()}.tsv")
