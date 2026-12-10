@@ -124,7 +124,7 @@ impl Settings {
     /// An ICC profile describes the real panel and takes precedence.
     pub(crate) fn native_gamut(&self) -> Result<[[f32; 2]; 4], GamutFallback> {
         if self.tuning.gamut == SdrGamut::Srgb {
-            return Err("default");
+            return Err("config");
         }
 
         if self.tuning.icc.is_some() {

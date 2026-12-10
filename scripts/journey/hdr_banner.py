@@ -81,8 +81,8 @@ def hdr_banner(desktop):
                 after = settled(desktop)
                 assert banner_pixels(after) < 100, f"{mode}: banner still shown after the fix"
 
-        # Default `sdr-gamut = srgb` (f523456): SDR content is shown as sRGB, not panel-native.
-        histogram, worst, box = compare(frames["hdr"], frames["sdr"], False)
+        # Default `sdr-gamut = native`: SDR content takes the panel primaries.
+        histogram, worst, box = compare(frames["hdr"], frames["sdr"], True)
         assert largest(histogram) <= TOLERANCE, (
             f"HDR banner frame differs from SDR: {summary(histogram)} box {box} worst {worst[:2]}"
         )

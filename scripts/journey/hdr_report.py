@@ -58,7 +58,7 @@ def check(text):
     assert field(text, "infoframe-bytes").startswith("none")
     assert field(text, "framebuffer-format") == "-"
     assert field(text, "white") == "400 nits (source edid)"
-    assert field(text, "gamut") == "srgb (default)"
+    assert field(text, "gamut") == "native"
     assert field(text, "metadata-mode") == "Average"
     assert field(text, "decision") == "HDR"
     assert field(text, "fallback-reason") == "-"

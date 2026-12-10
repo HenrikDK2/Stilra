@@ -7,10 +7,11 @@ pub use night::{Moment, NightLight, Phase, TimeOfYear};
 /// Gamut SDR content takes on an HDR output (`sdr-gamut`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SdrGamut {
-    /// The panel's own EDID primaries and white, as its SDR mode shows them.
-    Native,
-    /// Colorimetric sRGB in BT.2020, decoded with gamma 2.2 (as KWin).
+    /// The panel's own EDID primaries and white, as its SDR mode shows them: SDR
+    /// content looks as in SDR mode.
     #[default]
+    Native,
+    /// Colorimetric sRGB in BT.2020, decoded with gamma 2.2 (KWin's default).
     Srgb,
 }
 
