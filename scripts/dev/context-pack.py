@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Context pack for a work-package brief: what a worker would otherwise explore, in <= 6 KB.
 
-    scripts/dev/context-pack.py PATH... [--symbol NAME]... [--limit BYTES]
+    scripts/dev/context-pack.py [PATH...] [--symbol NAME]... [--task TEXT] [--limit BYTES]
 
 Per path (file or directory): line count (flagged near the file limit), public API outline
 (Rust `pub` items and `impl` heads, Python top-level `def`/`class`), the crate to test
-(`test-crates -p NAME`) and the journey selection line. Per `--symbol`: files naming it, with
-counts. The lead pastes the output into the brief (`.agents/p2-analysis.md` section 8: Phase
+(`test-crates -p NAME`) and the journey selection line. Per `--symbol`: its definitions and
+the files naming it, with counts, from the `scripts/dev/ctx` index. `--task`: the `ctx pack`
+selection for the task text (ranked code and `path:A-B` references) within the byte limit.
+The lead pastes the output into the brief (`.agents/p2-analysis.md` section 8: Phase
 3 package recipe), so the worker starts from facts instead of whole-file reads.
 """
 
@@ -15,6 +17,11 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import ctx_index  # noqa: E402
+import ctx_pack  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = (".rs", ".py")
@@ -76,23 +83,30 @@ def journeys(paths):
     return f"{(summary or ['journey selection: unavailable'])[0][:240]}: {shown}"
 
 
-def callers(symbol):
-    command = ["git", "grep", "-c", "-w", symbol, "--", "*.rs", "*.py"]
-    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True, check=False)
+def callers(symbol, view):
+    """Definitions plus word-hit counts per file naming SYMBOL (index-backed, no grep)."""
+    word = re.compile(r"\b%s\b" % re.escape(symbol.rsplit("::", 1)[-1]))
     counts = []
 
-    for line in result.stdout.splitlines():
-        name, _, count = line.rpartition(":")
-        counts.append((int(count), name))
+    for fid in view.referencing(symbol.rsplit("::", 1)[-1]):
+        path = view.paths[fid]
 
-    counts.sort(reverse=True)
+        if path.endswith(SOURCE):
+            counts.append((len(word.findall(view.text_of(path))), path))
+
+    counts.sort(key=lambda row: (-row[0], row[1]))
+    defined = [f"{view.paths[f]}:{view.items(f)[i][3]}" for f, i in view.find_symbol(symbol)[:3]]
     shown = ", ".join(f"{name} {count}" for count, name in counts[:8])
     more = f", +{len(counts) - 8} files" if len(counts) > 8 else ""
 
-    return f"{symbol}: {sum(c for c, _ in counts)} hits in {len(counts)} files: {shown}{more}"
+    where = f" (defined {', '.join(defined)})" if defined else ""
+
+    return (
+        f"{symbol}: {sum(c for c, _ in counts)} hits in {len(counts)} files{where}: {shown}{more}"
+    )
 
 
-def pack(paths, symbols):
+def pack(paths, symbols, task=None, limit=6144):
     lines = ["## Files (lines, public API)"]
     crates = set()
 
@@ -111,16 +125,26 @@ def pack(paths, symbols):
             crates.add(crate_of(file.relative_to(REPO)))
 
     crates.discard(None)
-    lines.append("## Checks")
 
-    if crates:
-        lines.append("test-crates " + " ".join(f"-p {name}" for name in sorted(crates)))
+    if paths:
+        lines.append("## Checks")
 
-    lines.append(journeys(paths))
+        if crates:
+            lines.append("test-crates " + " ".join(f"-p {name}" for name in sorted(crates)))
+
+        lines.append(journeys(paths))
+
+    view = ctx_index.ensure(REPO).view if symbols or task else None
 
     if symbols:
         lines.append("## Callers")
-        lines += [callers(symbol) for symbol in symbols]
+        lines += [callers(symbol, view) for symbol in symbols]
+
+    if task:
+        used = sum(len(line) + 1 for line in lines)
+        budget = max(200, round((limit - used) / 3.7) - 40)
+        lines.append("## Ranked context (ctx pack)")
+        lines += ctx_pack.pack(view, task, budget)[0].splitlines()
 
     return lines
 
@@ -141,8 +165,9 @@ def bounded(lines, limit):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("paths", nargs="+")
+    parser.add_argument("paths", nargs="*")
     parser.add_argument("--symbol", action="append", default=[])
+    parser.add_argument("--task", help="task text: append the ctx pack selection")
     parser.add_argument("--limit", type=int, default=6144)
     args = parser.parse_args(argv)
     missing = [path for path in args.paths if not files_of(path)]
@@ -152,7 +177,10 @@ def main(argv=None):
 
         return 2
 
-    print("\n".join(bounded(pack(args.paths, args.symbol), args.limit)))
+    if not args.paths and not args.task:
+        parser.error("give PATH... or --task TEXT")
+
+    print("\n".join(bounded(pack(args.paths, args.symbol, args.task, args.limit), args.limit)))
 
     return 0
 

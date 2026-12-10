@@ -338,6 +338,12 @@ test-lead-tools:
 section file heading:
     @./scripts/dev/section "$@"
 
+# Deterministic code retrieval: find, show, outline, impact, pack (see scripts/dev/ctx).
+[no-exit-message]
+[positional-arguments]
+ctx +args:
+    @python3 scripts/dev/ctx "$@"
+
 # Print one fn/struct/impl by name, with line numbers.
 [positional-arguments]
 show file name:

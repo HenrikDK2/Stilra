@@ -280,7 +280,7 @@ def main(argv=None):
 
         message = Path(args.message_file).read_text(encoding="utf-8") if args.message_file else None
 
-        return lead_queue.run(branches, args.tag, args.note, message)
+        return lead_queue.run(branches, args.tag, args.note, message, args.skip)
 
     if args.tag and len(args.tag) != len(branches):
         sys.exit(

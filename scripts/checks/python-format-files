@@ -486,6 +486,20 @@ scripts/journey/crate_graph.py
 scripts/journey/crate_symbols.py
 scripts/dev/verdict.py
 scripts/hooks/test-guard-advice.py
+scripts/dev/ctx
+scripts/dev/ctx_bench.py
+scripts/dev/ctx_bench_cases.py
+scripts/dev/ctx_cmds.py
+scripts/dev/ctx_history.py
+scripts/dev/ctx_impact.py
+scripts/dev/ctx_index.py
+scripts/dev/ctx_pack.py
+scripts/dev/ctx_parse.py
+scripts/dev/ctx_rank.py
+scripts/dev/ctx_rust.py
+scripts/dev/ctx_store.py
+scripts/dev/ctx_terms.py
+scripts/dev/test_ctx.py
 scripts/dev/orchestrate
 scripts/dev/state
 scripts/dev/orch_state.py
@@ -494,3 +508,6 @@ scripts/dev/orch_core.py
 scripts/dev/orch_loop.py
 scripts/dev/orch_replay.py
 scripts/dev/test_orchestrate.py
+scripts/hooks/result-digest.py
+scripts/hooks/test-result-digest.py
+scripts/hooks/result_digest_fixtures.py

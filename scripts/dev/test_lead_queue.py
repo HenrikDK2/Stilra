@@ -183,6 +183,14 @@ class QueueTest(MessageTest):
         several = self.queue("--queue", "worker/a", "worker/b", "--message-file", str(message))
         self.assertIn("several branches", several.stderr)
 
+    def test_queue_keeps_the_skipped_gate_stages(self):
+        self.branch("worker/sk", ["sk work"])
+        done = self.queue("--queue", "worker/sk", "--tag", "SK", "--skip", "journey")
+        file, _, _ = self.paths()
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(json.loads(file.read_text())[-1]["skip"], ["journey"])
+
     def test_second_queue_call_only_appends_while_a_runner_holds_the_lock(self):
         self.branch("worker/a", ["a work"])
         _, _, runner = self.paths()

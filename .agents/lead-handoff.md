@@ -6,7 +6,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Branch `main` (lead works on main). Owner installs nothing until all three phases are done.
 - Models (resolved 2026-12-10): basic `claude-haiku-5-5`, worker `claude-sonnet-5-5`, hard `claude-opus-5-5` / `claude-fable-5-2`.
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script = `scripts/dev/cloud-setup`, saved by owner). Workers report "env dead" on nix 403.
-- Watchdog: 20 min send_later, `scripts/dev/watch.py`, re-arm only while workers run.
+- Watchdog: `scripts/dev/orchestrate run` in background while workers run; no send_later.
 
 ## Owner requests (open)
 - ACTIVE PROGRAMME (approved 2026-12-10 02:00Z): `.agents/plan-refactor-2026-12-10.md` = binding owner decisions (section 2), facts, work packages. Strict order Phase 1 speed -> Phase 2 tokens -> Phase 3 refactor. Each phase gate: two-line result + next-phase question round; continue only after owner answers. New owner requests are queued unless blocking.
@@ -40,16 +40,14 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - DONE, relayed to PI, idle (archive after PI checkpoint): PFB3 session_018eWcZ8u6APfR7rxkgG5DuK, PWM3 session_018eWcZ6XBV48ukwDo5TsLRk, TA2 session_018eWcZ7cxmWWxUMopG6mnts, TB session_018eWcZ92uhkR6jhz2tWQVZf, P22 session_018eWcZ6bDKjinKNjd51HsMU.
 - DONE, idle: TC3 session_018eWcZ8VGwW4xoRYHuoXDWe, TD session_018eWcZ8wNLHepkEgDAKCqQt, PPD session_018eWcZARfT9q4AxLRVEuTd7, PFA session_018eWcZ6D73CF7qL1kgRZwnF, PNT session_018eWcZACMWPdTvXuzhbpSAN, PHA session_018eWcZ8okgtPmH1LPM9MfLg, PHB session_018eWcZ7dYzHsT49Yontd9mp, TC session_018eWcZ6LYWmiX6pfsFvrS7h, HC session_018eWcZ8GsKWAVBrHJtEQeWY, T2 session_018eWcZ7Gs3ag85T31jVL3Uq: archive after PI lands.
 - MERGE QUEUE empty. Generic: `bash .target/lead/land-q.sh TAG BRANCH "perf-doc text" [merge args]`. AFTER P23 lands: `scripts/dev/merge --queue B.. --tag T..`, `merge --status`, `scripts/dev/lead-event` instead of land-*.sh and pending-events.txt.
-- PHASE 2 (started in parallel, owner 'start it now'): baseline .target/lead/phase1-tokens.md (31 sessions $115.80, Opus 9 = $70.46); cost = cache reads, quadratic in calls. P25 (Opus) session_018eWcZ99wsSSgC2iNHf1Mp2 done 0585536 (context-pack.py, token-proof.py): levers = tier by area (Sonnet for port/HDR-case work, -12.8 %), packages <= 150 calls (-21 %), facts in brief (~35 calls); lead.md at 7500/7500 B. After P20+P23 land: tell P25 to merge main, then queue. WP 2.5: token-proof.py prepare TAG; 2 Opus control reruns first.
+- PHASE 2 first round (P20-P25) on main; baseline .target/lead/phase1-tokens.md; AU audit corrects it (lead 4966 calls $313.80 12-08..10).
 - Lead facts: avoid list_sessions (149 KB) -> get_session per id; commit lead edits at once (merge refuses a dirty tracked tree; gate runs in a scratch worktree, main may move by non-overlapping commits); never ask a worker to merge another worker branch (permission layer refuses, PFB blocked twice) -> fresh session on the wanted base; tell workers 'do not stop to ask'. B0: cold start ~232 s vs 120 target. PFB easing drop refused; tagged sRGB decode intended.
-- NEXT: (1) land PI checkpoint, relay tips, archive idle workers; (2) HF fix, HF2 go; land GB, P21, P23, P25, P22, CD; (3) WP 1.11-1.14: known-red empty, delete Python suite + worker/* branches, full suite in 8 min, test policy, re-measure; (4) Phase 1 result to owner (two lines), continue on own recommendation; Phase 2 WP 2.4 rules, 2.5 proof, gate; (5) watchdog every 20 min.
+- NEXT 09:50: (1) keep `orchestrate run` in background; state = scripts/dev/state view. (2) CD 5b8f2ea2 in merge queue (journey-step fixes; security review ok at 19b8e01); after landing send before/after shots. (3) PI: one landing after TC3/PWM3/TA2/TB/PFB3 + main; then archive idle port workers, "HF2 go" to HF. (4) WP 1.11-1.14, then Phase 1 result to owner (two lines). (5) Phase 2: measure real sessions with token_ledger audit/guards, fix merge squash subject, adopt ctx in briefs.
 - Lead rules: merges in background with `timeout 7200000`, one journey run at a time; clone not shallow; new crates/wm files need journey-paths.toml entries on main first; strip worker attribution trailers (`--message-file`); keep this file < 12000 B or every merge lint fails (context budget); a gate failing on a Python case: run it alone on main AND on the branch before blaming load (files-viewer was a real TC regression).
 
 ## Workers
-- CD running worker/cd-consent-dialogs a9d3aea6 owner=session_018eWcZ9L1rEco7pN7e1fevb
-- PI running worker/pi-port-integrate dbf110ee owner=session_018eWcZAjsavJQSontj3WQrs
-- RX running worker/rx-code-retrieval - owner=session_018eWcZ7JzXTN8sLgs7oJKyP
-- TR running worker/tr-result-digests - owner=session_018eWcZACqn3dxnTsKnC5Nry
+- CD running worker/cd-consent-dialogs 19b8e01 owner=session_018eWcZ9L1rEco7pN7e1fevb
+- PI running worker/pi-port-integrate 9dc0a339 owner=session_018eWcZAjsavJQSontj3WQrs
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
