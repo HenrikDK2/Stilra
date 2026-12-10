@@ -13,7 +13,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Reports to owner: milestones and decisions only. Old "owner checks pending" list is dropped by the owner.
 
 ## Decisions
-- Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; effort medium, NEVER higher (owner 08:20; hook-enforced; P25 and one AU attempt at high were lead errors); `permission_mode: auto`; tag stilra-perf. Tier: Opus/Fable for compositor, low-level/unsafe, security review; Sonnet otherwise; Haiku for measurements/inventories. Subagents `model: sonnet`. No spending cap; context/compaction settings untouched.
+- Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; effort ONLY medium, never higher or lower (owner 08:20; hook-enforced); `permission_mode: auto`; tag stilra-perf. Tier: Opus/Fable for compositor, low-level/unsafe, security review; Sonnet otherwise; Haiku for measurements/inventories. Subagents `model: sonnet`. No spending cap; context/compaction settings untouched.
 - One worker, one deliverable; concurrent when paths do not overlap. Owner reads only the lead; workers silent; messages <= 600 B.
 - Phases 1-2 merge to main step by step. Phase 3 collects on pushed branch `refactor`; main takes blocking fixes only (merged across same day); switch by normal merge when full suite is green.
 - Targets (4 vCPU): warm verdict < 60 s; merge < 5 min; full suite < 8 min incl. VM, real apps, perf cases; first command of new session -> first verdict < 2 min.
@@ -45,12 +45,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 ## Workers
 - Live only; branch worker/<name>; verify with `scripts/dev/watch.py`. Briefs need the lead.md YAML keys (hook checks `acceptance:`), full SHA, no shared-rule repeats.
 - Lead rules: merges in background with `timeout 7200000`, one journey run at a time; clone not shallow; new crates/wm files need journey-paths.toml entries on main first; strip worker attribution trailers (`--message-file`); keep this file < 12000 B or every merge lint fails (context budget); a gate failing on a Python case: run it alone on main AND on the branch before blaming load (files-viewer was a real TC regression).
-- GB MERGED 9f33c5ab (gate: journeys use every CPU; fix test-crates --changed; stop nix-shel); gate ok
-- P23 MERGED 1ace6ad2 (lead: test fixture avoids attribution lint); gate ok
-- P21 MERGED 6f566c04 (context budget: tighten worker chain cap to 4300 B); gate ok
-- HF MERGED 77a60e82 (color: night light on HDR tints as the SDR stage does (native, ICC)); gate ok
-- P25 MERGED 49657923 (Merge remote-tracking branch 'origin/main' into worker/p25-token-analy); gate ok
-- P22 MERGED f14a74af (tooling: just verdict as the worker loop command; hook refusals name t); gate ok
+- MERGED 08:00: GB 9f33c5ab, HF 77a60e82 (night-light HDR tint fix), P21 6f566c04, P23 1ace6ad2, P25 49657923, P22 f14a74af. Newer state: .target/lead/journal.md.
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.

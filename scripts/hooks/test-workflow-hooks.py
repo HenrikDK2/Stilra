@@ -278,10 +278,10 @@ class DispatchGuard(Repo):
     def test_model_not_resolved_in_handoff_is_refused(self):
         self.assertIn("`- Models` line", self.reason(model="vendor-tier-older"))
 
-    def test_effort_above_medium_or_inherited_is_refused(self):
+    def test_effort_other_than_medium_is_refused(self):
         self.assertIn("effort", self.reason(effort="high"))
         self.assertIn("effort", self.reason(effort=None))
-        self.assertEqual(self.reason(effort="low"), "")
+        self.assertIn("effort", self.reason(effort="low"))
 
     def test_missing_outcome_branch_is_refused(self):
         self.assertIn("outcome_branch", self.reason(outcome_branch=""))

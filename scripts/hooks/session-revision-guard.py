@@ -82,9 +82,9 @@ def dispatch_problems(tool_input):
             " exact latest ID once per session and record it there (lead.md Startup)"
         )
 
-    # Owner rule: no session runs above medium effort.
-    if tool_input.get("effort") not in ("low", "medium"):
-        problems.append('set effort "medium" (never higher, never inherited)')
+    # Owner rule: every session runs at medium effort, never higher or lower.
+    if tool_input.get("effort") != "medium":
+        problems.append('set effort "medium" (owner rule: only medium, never inherited)')
 
     if tool_input.get("permission_mode") != "auto":
         problems.append('set permission_mode "auto" (never inherit)')
