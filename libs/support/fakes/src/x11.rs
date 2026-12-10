@@ -13,6 +13,9 @@ pub const OP_CHANGE_ATTRIBUTES: u8 = 2;
 pub const OP_MAP_WINDOW: u8 = 8;
 pub const OP_INTERN_ATOM: u8 = 16;
 pub const OP_CHANGE_PROPERTY: u8 = 18;
+pub const OP_GET_PROPERTY: u8 = 20;
+pub const OP_SET_SELECTION_OWNER: u8 = 22;
+pub const OP_CONVERT_SELECTION: u8 = 24;
 pub const OP_SEND_EVENT: u8 = 25;
 pub const OP_GET_INPUT_FOCUS: u8 = 43;
 pub const OP_OPEN_FONT: u8 = 45;
@@ -246,6 +249,56 @@ impl X {
 
     pub fn map(&mut self, window: u32) -> io::Result<()> {
         self.request(OP_MAP_WINDOW, 0, &window.to_le_bytes())
+    }
+
+    /// Bounds every later read; a read that times out fails with `WouldBlock`/`TimedOut`.
+    pub fn set_read_timeout(&mut self, timeout: Option<std::time::Duration>) -> io::Result<()> {
+        self.stream.set_read_timeout(timeout)
+    }
+
+    /// Value bytes of property `name` on `window` (GetProperty, any type, deleted when
+    /// `delete`), with its type atom; `None` when the property does not exist.
+    pub fn property_value(
+        &mut self,
+        window: u32,
+        name: u32,
+        delete: bool,
+    ) -> io::Result<Option<(u32, Vec<u8>)>> {
+        let mut body = Vec::new();
+
+        for word in [window, name, 0, 0, 0x10_0000] {
+            body.extend(word.to_le_bytes());
+        }
+
+        self.request(OP_GET_PROPERTY, u8::from(delete), &body)?;
+
+        loop {
+            let mut head = [0u8; 32];
+            self.stream.read_exact(&mut head)?;
+
+            match head[0] {
+                0 => return Err(io::Error::other(format!("X error {}", head[1]))),
+                1 => {
+                    let mut extra = vec![0u8; word(&head, 4) as usize * 4];
+                    self.stream.read_exact(&mut extra)?;
+                    let kind = word(&head, 8);
+
+                    if kind == 0 {
+                        return Ok(None);
+                    }
+
+                    let length = word(&head, 16) as usize * (head[1] as usize / 8);
+                    extra.truncate(length);
+
+                    return Ok(Some((kind, extra)));
+                }
+                35 => {
+                    let mut extra = vec![0u8; word(&head, 4) as usize * 4];
+                    self.stream.read_exact(&mut extra)?;
+                }
+                _ => {}
+            }
+        }
     }
 
     /// GetInputFocus round trip: every earlier request has been handled when it returns.

@@ -60,10 +60,8 @@ impl Endpoint {
         mut handle: impl FnMut(&str) -> Result<String, String>,
     ) -> io::Result<()> {
         loop {
-            let mut stream = match self.listener.accept() {
-                Ok((stream, _)) => stream,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-                Err(error) => return Err(error),
+            let Some(mut stream) = private_socket::accept_owner(&self.listener)? else {
+                return Ok(());
             };
 
             private_socket::bound_peer(&stream, PEER_TIMEOUT)?;

@@ -11,7 +11,13 @@ const HDR_PARITY: Meta = Meta {
            or brightness, night light or an ICC profile change SDR content differently in \
            HDR mode than in SDR mode",
     doc: "docs/behavior/behavior-display.md#color-management",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/output"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/output",
+        "packages/wm/wm-output/src",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \

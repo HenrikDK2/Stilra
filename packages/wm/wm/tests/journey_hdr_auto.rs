@@ -16,6 +16,8 @@ const HDR_AUTO: Meta = Meta {
         "packages/wm/wm/src/backend/kms/plan/hdr",
         "packages/wm/wm/src/render/hdr_surface.rs",
         "packages/wm/wm/src/ctl",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

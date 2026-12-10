@@ -20,6 +20,8 @@ const DUMB_BUFFER: Meta = Meta {
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/kms",
         "libs/platform/sys-vulkan/src/vk",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

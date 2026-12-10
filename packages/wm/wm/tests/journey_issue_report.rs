@@ -16,6 +16,7 @@ const ISSUE_REPORT: Meta = Meta {
         "packages/wm/wm/src/profile/report",
         "packages/wm/wm/src/profile/issue.rs",
         "packages/wm/wm/src/ctl",
+        "packages/wm/wm-profile-probe/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

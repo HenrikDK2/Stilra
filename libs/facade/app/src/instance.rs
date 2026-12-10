@@ -6,7 +6,7 @@ use std::{
     io::{self, Write},
     os::unix::{
         fs::{FileTypeExt, OpenOptionsExt},
-        net::{UnixListener, UnixStream},
+        net::UnixStream,
     },
     path::{Path, PathBuf},
     time::Duration,
@@ -102,7 +102,7 @@ impl CommandSocket {
             Err(error) => return Err(error),
         }
 
-        let listener = UnixListener::bind(path)?;
+        let listener = stilra_os::private_socket::bind_stream(path)?;
         let mut socket = Self::new(listener)?;
         socket.path = Some(PathBuf::from(path));
 

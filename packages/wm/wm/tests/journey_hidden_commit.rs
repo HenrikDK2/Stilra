@@ -8,7 +8,12 @@ const HIDDEN_COMMIT: Meta = Meta {
     risk: "a window held only as a GPU texture drops the frame it commits while its \
            workspace is hidden, so the workspace returns showing the frame from before",
     doc: "docs/behavior/behavior-display.md#presentation-feedback",
-    paths: &["packages/wm/wm/src/render/gpu", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render/gpu",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey hidden_commit.py (case hidden-commit; wm-bench surface step \

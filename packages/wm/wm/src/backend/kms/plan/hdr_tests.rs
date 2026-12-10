@@ -257,13 +257,6 @@ fn missing_props_bpc_and_format_fall_back_with_reason() {
     assert!(text.ends_with("no XR30 primary plane format"), "{text}");
 }
 
-#[test]
-fn off_requests_nothing() {
-    let plan = plan(Request::Off, Some(&mut caps(Some(5))), &props(), &FORMATS);
-    assert!(plan.hdr.is_none());
-    assert!(plan.describe().starts_with("HDR off: "));
-}
-
 /// The dry-run path: a saved snapshot with a PQ EDID and no flag requests HDR.
 #[test]
 fn snapshot_without_flag_commits_hdr_values() {

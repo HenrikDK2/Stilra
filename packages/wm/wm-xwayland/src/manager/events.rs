@@ -3,6 +3,58 @@ use super::*;
 use stilra_x11::PropertyRange;
 
 impl Manager {
+    /// Select CLIPBOARD owner changes and ask who owns it now: a client may have taken it
+    /// before the events were selected.
+    pub(super) fn watch_clipboard(&mut self, ext: stilra_x11::Extension) -> io::Result<()> {
+        self.conn.extension_version(ext, 5, 0)?;
+        let clipboard = self.atoms.as_ref().unwrap().clipboard;
+        self.conn
+            .xfixes_select_selection_input(ext, self.owner, clipboard, 7)?;
+        let query = self.conn.get_selection_owner(clipboard)?;
+        self.replies.insert(query, Reply::ClipboardOwner);
+
+        Ok(())
+    }
+
+    /// Answer to the startup owner query; a later change event wins over it.
+    pub(super) fn found_clipboard_owner(
+        &mut self,
+        owner: u32,
+        host: &mut impl XwmHost,
+    ) -> io::Result<()> {
+        if owner != 0 && self.selection.remote == 0 {
+            self.clipboard_owner(owner, 0, host)?;
+        }
+
+        Ok(())
+    }
+
+    /// The CLIPBOARD owner changed (or was found at startup): drop the old X text and
+    /// ask a new foreign owner for its UTF-8 text.
+    pub(super) fn clipboard_owner(
+        &mut self,
+        owner: u32,
+        time: u32,
+        host: &mut impl XwmHost,
+    ) -> io::Result<()> {
+        let Some(a) = &self.atoms else { return Ok(()) };
+        self.selection.remote = owner;
+        self.selection.timestamp = time;
+
+        if owner != self.owner {
+            if owner != 0 || host.has_x_text() {
+                host.set_x_text(None);
+            }
+
+            if owner != 0 {
+                self.conn
+                    .convert_selection(self.owner, a.clipboard, a.utf8, a.transfer, time)?;
+            }
+        }
+
+        Ok(())
+    }
+
     #[expect(
         clippy::too_many_lines,
         clippy::cognitive_complexity,
@@ -22,26 +74,7 @@ impl Manager {
                 owner,
                 selection_time,
                 ..
-            } if selection == a.clipboard => {
-                self.selection.remote = owner;
-                self.selection.timestamp = selection_time;
-
-                if owner != self.owner {
-                    if owner != 0 || host.has_x_text() {
-                        host.set_x_text(None);
-                    }
-
-                    if owner != 0 {
-                        self.conn.convert_selection(
-                            self.owner,
-                            selection,
-                            a.utf8,
-                            a.transfer,
-                            selection_time,
-                        )?;
-                    }
-                }
-            }
+            } if selection == a.clipboard => self.clipboard_owner(owner, selection_time, host)?,
             Event::SelectionNotify {
                 requestor,
                 selection,
@@ -52,8 +85,10 @@ impl Manager {
                 && selection == a.clipboard
                 && property == a.transfer
                 && target == a.utf8
-                && time == self.selection.timestamp =>
+                && (time == self.selection.timestamp || self.selection.timestamp == 0) =>
             {
+                // An owner found by query has no change time; take the one its answer echoes.
+                self.selection.timestamp = time;
                 let seq = self.conn.get_property(
                     self.owner,
                     property,

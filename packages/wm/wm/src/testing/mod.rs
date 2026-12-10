@@ -35,6 +35,7 @@
 
 mod boot;
 mod client;
+mod clipboard;
 mod clock;
 mod device;
 mod dumb;

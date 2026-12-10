@@ -13,7 +13,7 @@
 use std::{
     io::{self, BufRead, BufReader, Read},
     os::unix::{
-        fs::PermissionsExt,
+        fs::{MetadataExt, PermissionsExt},
         net::{UnixDatagram, UnixListener, UnixStream},
     },
     path::Path,
@@ -53,8 +53,46 @@ pub fn read_line(stream: &UnixStream, limit: u64) -> io::Result<String> {
     Ok(line)
 }
 
-/// Bind a nonblocking, owner-only stream listener at `path`.
+/// Refuse a socket directory another user could plant a socket in: it must be owned by this
+/// user and not group- or world-writable (`$XDG_RUNTIME_DIR` is 0700; `/tmp` is refused).
+fn check_parent(path: &Path) -> io::Result<()> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let meta = std::fs::metadata(parent)?;
+
+    if meta.uid() != stilra_sys::peercred::effective_uid() || meta.mode() & 0o022 != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            format!("{} is not a private directory", parent.display()),
+        ));
+    }
+
+    Ok(())
+}
+
+/// Accept one peer of the same user; a connection from another uid is dropped unanswered.
+/// `Ok(None)` when no peer is waiting.
+pub fn accept_owner(listener: &UnixListener) -> io::Result<Option<UnixStream>> {
+    loop {
+        let stream = match listener.accept() {
+            Ok((stream, _)) => stream,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+            Err(error) => return Err(error),
+        };
+
+        if stilra_sys::peercred::peer_credentials(&stream)
+            .is_ok_and(|peer| peer.uid == stilra_sys::peercred::effective_uid())
+        {
+            return Ok(Some(stream));
+        }
+    }
+}
+
+/// Bind a nonblocking, owner-only stream listener at `path`, in a private directory.
 pub fn bind_stream(path: &Path) -> io::Result<UnixListener> {
+    check_parent(path)?;
     let listener = UnixListener::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
@@ -62,8 +100,9 @@ pub fn bind_stream(path: &Path) -> io::Result<UnixListener> {
     Ok(listener)
 }
 
-/// Bind a nonblocking, owner-only datagram socket at `path`.
+/// Bind a nonblocking, owner-only datagram socket at `path`, in a private directory.
 pub fn bind_datagram(path: &Path) -> io::Result<UnixDatagram> {
+    check_parent(path)?;
     let socket = UnixDatagram::bind(path)?;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     socket.set_nonblocking(true)?;
@@ -96,5 +135,35 @@ impl Capped {
 
     pub fn clear(&mut self) {
         self.bytes.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Named risk: another local user planting or connecting to a private socket.
+    #[test]
+    fn sockets_need_a_private_directory_and_are_owner_only() {
+        let dir =
+            std::env::temp_dir().join(format!("stilra-private-socket-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o777)).unwrap();
+        let error = bind_stream(&dir.join("a")).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert!(bind_datagram(&dir.join("b")).is_err());
+
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let listener = bind_stream(&dir.join("a")).unwrap();
+        let mode = std::fs::metadata(dir.join("a"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        let _client = UnixStream::connect(dir.join("a")).unwrap();
+        assert!(accept_owner(&listener).unwrap().is_some());
+        assert!(accept_owner(&listener).unwrap().is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

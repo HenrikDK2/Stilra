@@ -14,6 +14,8 @@ const HDR_SDR_MATCH: Meta = Meta {
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/ctl/report.rs",
         "libs/platform/display",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

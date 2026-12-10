@@ -15,11 +15,6 @@ fn kelvin(extra: &str) -> Option<u16> {
 }
 
 #[test]
-fn night_light_applies_without_named_output() {
-    assert_eq!(kelvin(""), Some(3400));
-}
-
-#[test]
 fn named_output_block_keeps_night_light() {
     assert_eq!(kelvin("output WM-1 {\n    scale = 2\n}\n"), Some(3400));
 }

@@ -13,6 +13,8 @@ const WINDOWS_OVERVIEW_CYCLE: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/overview",
         "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -30,6 +32,8 @@ const WINDOWS_OVERVIEW_CHANGING: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/overview",
         "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

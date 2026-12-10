@@ -12,7 +12,12 @@ const HDR_CAPTURE: Meta = Meta {
            captured buffers with the other output's encoding, the indicator missing on \
            one output or leaking into the captured pixels",
     doc: "docs/behavior/behavior-display.md#hdr",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/capture"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/capture",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/suite.py SOFTWARE_CASES hdr-parity (captures of mixed HDR \

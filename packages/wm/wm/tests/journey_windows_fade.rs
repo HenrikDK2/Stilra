@@ -10,7 +10,11 @@ const WINDOWS_OPACITY: Meta = Meta {
     risk: "a window configured to 50% opacity draws opaque or invisible instead of an even \
            blend with the wallpaper behind it",
     doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
-    paths: &["packages/wm/wm/src/render"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey windows.py step 'change foot opacity and check the wallpaper \
@@ -26,6 +30,8 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/animation",
         "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

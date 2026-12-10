@@ -12,7 +12,12 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
            because its client does not repaint and the compositor does not read the image \
            back from the buffer the client last committed",
     doc: "docs/behavior/behavior-backends.md#renderer-selection-and-recovery",
-    paths: &["packages/wm/wm/src/render/gpu", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render/gpu",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey device_loss_foreign.py (case device-loss-foreign; wm-bench \

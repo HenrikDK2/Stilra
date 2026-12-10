@@ -15,6 +15,8 @@ const HDR_VEIL: Meta = Meta {
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/session/idle",
         "libs/platform/sys-vulkan/src/vk",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

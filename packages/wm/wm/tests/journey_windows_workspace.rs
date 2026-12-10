@@ -9,7 +9,12 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
     risk: "an animated workspace switch draws tiled or floating windows at another place \
            or size on any frame, or does not switch",
     doc: "docs/behavior/behavior-rendering.md#animations",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_tiling.py workspace_switch_geometry (case windows; \

@@ -17,6 +17,8 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/input",
         "packages/wm/wm-input/src",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -30,7 +32,11 @@ const WINDOWS_INDICATOR_OFF: Meta = Meta {
     risk: "focus-indicator = off still shows the indicator after a focus change or with \
            Super held",
     doc: "docs/behavior/behavior-windowing.md#focus-indicator",
-    paths: &["packages/wm/wm/src/render"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_indicator.py step 'show nothing when the focus \
@@ -42,7 +48,12 @@ const WINDOWS_INDICATOR_ALWAYS: Meta = Meta {
     risk: "focus-indicator = always leaves the active outline on the window of the \
            workspace switched away from instead of the focused one",
     doc: "docs/behavior/behavior-windowing.md#focus-indicator",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_indicator.py step 'keep the active outline on the \

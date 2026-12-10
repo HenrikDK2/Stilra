@@ -27,6 +27,7 @@ enum Reply {
     Fixes,
     Text(u32, u32),
     Owner,
+    ClipboardOwner,
     SettingsOwner(u32),
     Focus(u32),
     Property(u32, u32),
@@ -240,11 +241,12 @@ impl Manager {
                     }
                     Some(Reply::Fixes) => {
                         let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
-                        self.conn.extension_version(ext, 5, 0)?;
-                        let a = self.atoms.as_ref().unwrap();
-                        self.conn
-                            .xfixes_select_selection_input(ext, self.owner, a.clipboard, 7)?;
+                        self.watch_clipboard(ext)?;
                         host.announce_native_text();
+                    }
+                    Some(Reply::ClipboardOwner) => {
+                        let owner = r.id();
+                        self.found_clipboard_owner(owner, host)?;
                     }
                     Some(Reply::Text(owner, time))
                         if owner == self.selection.remote && time == self.selection.timestamp =>

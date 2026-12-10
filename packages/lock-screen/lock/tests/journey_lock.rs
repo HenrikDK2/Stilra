@@ -63,6 +63,8 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/handlers/session/session_lock.rs",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -79,6 +81,7 @@ const LOCK_KEYBIND: Meta = Meta {
         "packages/wm/wm/src/session/spawn.rs",
         "packages/wm/wm/src/input",
         "packages/wm/wm-core/src/config",
+        "packages/wm/wm-input/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

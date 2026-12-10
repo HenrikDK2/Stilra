@@ -89,14 +89,14 @@ impl EventService for CommandSocket {
 
     fn ready(&mut self, key: u32) -> io::Result<Option<String>> {
         if key == LISTENER && self.peer.is_none() {
-            match self.listener.accept() {
-                Ok((peer, _)) => {
+            match stilra_os::private_socket::accept_owner(&self.listener) {
+                Ok(Some(peer)) => {
                     peer.set_nonblocking(true)?;
                     self.deadline.set(READ_TIMEOUT_NS)?;
                     self.generation = self.generation.wrapping_add(1).max(DEADLINE + 1);
                     self.peer = Some(peer);
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Ok(None) => {}
                 Err(error) => return Err(error),
             }
         } else if key == DEADLINE && self.peer.is_some() {

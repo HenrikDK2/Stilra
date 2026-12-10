@@ -17,6 +17,7 @@ unsafe extern "C" {
         value: *mut c_void,
         length: *mut u32,
     ) -> i32;
+    fn geteuid() -> u32;
     fn pidfd_send_signal(fd: i32, signal: i32, info: *const c_void, flags: u32) -> i32;
 }
 
@@ -74,6 +75,12 @@ pub struct PeerCredentials {
     pub pid: u32,
     pub uid: u32,
     pub gid: u32,
+}
+
+/// Effective uid of this process.
+pub fn effective_uid() -> u32 {
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    unsafe { geteuid() }
 }
 
 /// Read `SO_PEERCRED` from a connected Unix socket.

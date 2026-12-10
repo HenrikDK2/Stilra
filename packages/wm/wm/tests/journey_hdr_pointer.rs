@@ -18,6 +18,8 @@ const HDR_POINTER: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/sprite.rs",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

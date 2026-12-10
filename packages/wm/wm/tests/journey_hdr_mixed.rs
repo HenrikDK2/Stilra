@@ -13,7 +13,13 @@ const HDR_MIXED: Meta = Meta {
            SDR output, a spanning window converted once for both, or the HDR-tagged \
            surface losing its luminance",
     doc: "docs/behavior/behavior-display.md#hdr",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/output"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/output",
+        "packages/wm/wm-output/src",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/suite.py SOFTWARE_CASES hdr-parity (mixed HDR and SDR \
