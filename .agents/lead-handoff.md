@@ -45,7 +45,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - P113 running worker/p113-flakes-gate -
 - S12M running worker/s12m-bench-union 4e33153b owner=lead
 - S12N running worker/s12n-share-real 877b430c owner=lead
-- S16 running worker/s16-docs -
+- S16 review worker/s16-docs 8731070d
 - V1 review worker/v1-churn-textures 5b0c8898 owner=lead
 
 ## Queued
