@@ -49,6 +49,7 @@ pub struct Fixture {
     pub(super) refresh: u32,
     pub(super) clients: Vec<Client>,
     pub(super) hdr: hdr::Hooks,
+    pub(super) xserver: Option<crate::xwayland::Server>,
 }
 
 impl Fixture {
@@ -132,7 +133,11 @@ impl Fixture {
     }
 
     /// The product loop's dispatch for the wakeups a headless, socketless session has.
-    fn serve(&mut self, token: u64) -> Result<()> {
+    pub(super) fn serve(&mut self, token: u64) -> Result<()> {
+        if super::xwayland::serve(self, token)? {
+            return super::xwayland::update(self, token);
+        }
+
         let s = &mut self.state;
 
         match token {
@@ -148,7 +153,7 @@ impl Fixture {
             token => panic!("fixture: no handler for wakeup token {token}"),
         }
 
-        Ok(())
+        super::xwayland::update(self, token)
     }
 
     /// The product loop's tail after each wakeup (and injected input): commits, draw,

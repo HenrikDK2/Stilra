@@ -1109,6 +1109,7 @@ dependencies = [
  "stilra-dbus",
  "stilra-desktop",
  "stilra-display",
+ "stilra-fakes",
  "stilra-input",
  "stilra-journey",
  "stilra-keymap",

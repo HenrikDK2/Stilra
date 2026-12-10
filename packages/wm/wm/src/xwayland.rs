@@ -188,7 +188,7 @@ impl Server {
         let (client, wayland) = UnixStream::pair()?;
         let (wm, xwm) = UnixStream::pair()?;
         let (ready, notify) = UnixStream::pair()?;
-        let mut cmd = Command::new("Xwayland");
+        let mut cmd = Command::new(acceleration::program());
         cmd.args([&self.display, "-rootless", "-terminate"]);
         let glamor = acceleration::configure(&mut cmd);
         cmd.args(["-nolisten", "tcp"]);
