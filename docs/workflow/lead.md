@@ -42,7 +42,7 @@ Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base
 - While a worker runs, wake every 20 minutes via one-line `send_later` ("Watchdog: lead.md#watchdog"); re-arm only while one runs. Done/blocked messages are the event path.
 - One call per wake: `scripts/dev/watch.py`. `get_session` only for `idle?` or commit-less workers; `list_events` only with `kinds:["result"]`; never page raw transcripts.
 - Idle without `done`/`blocked:` handoff: send unfinished items back. Finished: review, queue the merge, archive, dispatch the next.
-- Degraded worker (misreads a directive, repeats a rejected defect), idle >1 h or >115K context with separable work: archive; fresh session gets a delta brief (goal, owner directives verbatim, branch/SHA, open items, facts learned).
+- Degraded worker (misreads a directive, repeats a rejected defect), idle >1 h with separable work: archive; fresh session gets a delta brief (goal, owner directives verbatim, branch/SHA, open items, facts learned).
 
 ## Context
 - Every call re-reads the whole lead context: compact window 300K, tool output ≤2 KB, one call per event (`lead-event`, `merge`, `watch.py`), bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call.
