@@ -32,10 +32,10 @@ workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test -
 workspace-tests:
     @timeout -k 10 "${FLOW_TEST_TIMEOUT:-1800}" scripts/dev/run workspace-tests -- scripts/dev/sandbox env {{workspace_test}}
 
-# Quiet nextest for named crates (package, short name or directory), plus doctests: `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates.
+# Quiet nextest for named crates (package, short name or directory): `just test-crates -p wm -p wlclient`; `--changed` tests the affected crates. Doctests run in `just gate`, merge and `just test`, or here with `--doc`.
 [positional-arguments]
 test-crates +args:
-    @python3 scripts/dev/test-crates.py "$@"
+    @python3 scripts/dev/test-crates.py --no-doc "$@"
 
 [private]
 workspace-test-artifacts:
@@ -130,22 +130,21 @@ journey *cases:
     if [ "$*" = "--none" ]; then echo "journey: no cases affected by the changes"; exit 0; fi; \
     if [ "$*" = "--done" ]; then exit 0; fi; \
     build_start=$(date +%s); \
-    cargo flow-build --quiet --locked --workspace --bins || exit; \
-    cargo flow-build --quiet --locked -p panel -p wm --example panel-fixtures --example flow-client || exit; \
+    cargo flow-build --quiet --locked --workspace --bins --example panel-fixtures --example flow-client || exit; \
     consumer="${CARGO_TARGET_DIR:-.target}/flow/share-consumer"; \
     if [ ! -e "$consumer" ] || [ scripts/bench/share_real_consumer.c -nt "$consumer" ]; then \
       cc scripts/bench/share_real_consumer.c -o "$consumer" $(pkg-config --cflags --libs libpipewire-0.3) || exit; \
     fi; \
     case " $* " in "  "|*" launcher "*) \
-      JOURNEY_LOOK="$(nix build --no-link --print-out-paths .#look 2>/dev/null)" && export JOURNEY_LOOK || \
+      JOURNEY_LOOK="$(scripts/dev/nix-out look)" && export JOURNEY_LOOK || \
         echo "look placement will skip: nix build .#look unavailable" >&2;; \
     esac; \
     case " $* " in "  "|*" files-compress "*) \
-      JOURNEY_FILES_RUNTIME="${JOURNEY_FILES_RUNTIME:-$(nix build --no-link --print-out-paths .#files-runtime)}" || exit; \
+      JOURNEY_FILES_RUNTIME="${JOURNEY_FILES_RUNTIME:-$(scripts/dev/nix-out files-runtime)}" || exit; \
       export JOURNEY_FILES_RUNTIME;; \
     esac; \
     case " $* " in "  "|*" greeter-login "*) \
-      JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(nix build --no-link --print-out-paths .#compositor)}" || exit; \
+      JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(scripts/dev/nix-out compositor)}" || exit; \
       export JOURNEY_COMPOSITOR;; \
     esac; \
     JOURNEY_BUILD_SECONDS=$(( $(date +%s) - build_start )); export JOURNEY_BUILD_SECONDS; \

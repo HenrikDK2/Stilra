@@ -56,6 +56,15 @@ class CloudNixPrep(unittest.TestCase):
         self.assertTrue(self.added)
         self.assertEqual(self.prep.STAMP.read_text(), "key")
 
+    def test_configure_only_writes_conf_without_the_ca(self):
+        self.prep.CA = self.prep.CA.parent / "missing.crt"
+
+        with mock.patch.object(self.prep.sys, "argv", ["prep", "--configure-only"]):
+            self.prep.main()
+
+        self.assertIn(self.prep.MARK, self.prep.NIX_CONF.read_text())
+        self.assertFalse(self.prep.STAMP.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
