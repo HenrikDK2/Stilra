@@ -43,6 +43,29 @@ def start_token(pid):
     return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
 
 
+def profile_bin():
+    """The stilra-profile binary: $STILRA_PROFILE_BIN, else the newest build."""
+    if given := os.environ.get("STILRA_PROFILE_BIN"):
+        return given
+
+    built = [target / name / "stilra-profile" for name in ("bench-fast", "release", "debug")]
+
+    if found := [path for path in built if path.is_file()]:
+        return str(max(found, key=lambda path: path.stat().st_mtime))
+
+    sys.exit("stilra-profile is not built: cargo build -p stilra-profile or set STILRA_PROFILE_BIN")
+
+
+def stop_sampler(sampler):
+    """End the `stilra-profile sandbox` sampler; it writes its capture directory on SIGTERM."""
+    sampler.terminate()
+
+    try:
+        sampler.wait(timeout=30)
+    except sp.TimeoutExpired:
+        sampler.kill()
+
+
 @contextlib.contextmanager
 def process():
     pid, token = json.loads(state.read_text())
@@ -69,10 +92,9 @@ def run():
                 cleanup.callback(stop)
 
                 if "WM_PROFILE" in env:
-                    from stilra_profile.sandbox import Capture
-
                     pid, _ = json.loads(state.read_text())
-                    cleanup.callback(Capture(env, pid).finish)
+                    sampler = sp.Popen([profile_bin(), "sandbox", "--pid", str(pid)], env=env)
+                    cleanup.callback(stop_sampler, sampler)
 
                 return sp.call(rest, env=env)
         except KeyboardInterrupt:
