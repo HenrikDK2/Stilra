@@ -265,7 +265,6 @@ impl State {
         }
 
         output_color::convert(self);
-        self.host.record_damage(&self.dirty);
         self.capture.record(&self.dirty);
         self.dirty.clear();
 

@@ -53,7 +53,7 @@ impl State {
             && let Some(drag) = self.drag
             && self
                 .model
-                .switch_with_move(target, self.output_at(self.host.position), drag.id)
+                .switch_with_move(target, self.output_at(self.hover.position), drag.id)
         {
             return;
         }
@@ -137,7 +137,7 @@ impl State {
             return;
         };
 
-        let (x, y) = (self.host.position.0 as i32, self.host.position.1 as i32);
+        let (x, y) = (self.hover.position.0 as i32, self.hover.position.1 as i32);
         let move_origin = (!resize && button == 272)
             .then(|| self.model.placed_tile(id))
             .flatten();
@@ -240,7 +240,7 @@ impl State {
 
                 if d.consumed {
                     self.set_cursor_shape(Shape::Default as u32);
-                    self.repoint(0, self.host.position.0, self.host.position.1);
+                    self.repoint(0, self.hover.position.0, self.hover.position.1);
                 }
 
                 return d.consumed;
@@ -250,7 +250,7 @@ impl State {
         }
 
         let Some(s) = self.surfaces.iter().find(|s| {
-            Some(&s.obj) == self.host.over.as_ref()
+            Some(&s.obj) == self.hover.over.as_ref()
                 && (s.top.is_some() || s.xwindow.is_some() && !s.xfloating)
         }) else {
             return false;

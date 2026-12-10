@@ -134,7 +134,7 @@ impl Session<'_> {
         }
 
         // The seat also moves on pointer warps and survives a VT switch.
-        let position = (s.host.position.0 as i32, s.host.position.1 as i32);
+        let position = (s.hover.position.0 as i32, s.hover.position.1 as i32);
 
         if (self.cursor.x, self.cursor.y) != position {
             (self.cursor.x, self.cursor.y) = position;

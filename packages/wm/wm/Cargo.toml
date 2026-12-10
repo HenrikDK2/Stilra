@@ -24,7 +24,6 @@ stilra-input = { workspace = true }
 stilra-time = { workspace = true }
 stilra-trace.workspace = true
 stilra-ui.workspace = true
-stilra-wlclient = { workspace = true }
 stilra-wlserver.workspace = true
 stilra-os = { workspace = true }
 stilra-config = { workspace = true, features = ["watch"] }
@@ -47,6 +46,7 @@ wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
 stilra-journey = { workspace = true }
 stilra-fakes = { workspace = true }
+stilra-wlclient = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
 stilra-sys = { workspace = true, features = ["flow-client"] }

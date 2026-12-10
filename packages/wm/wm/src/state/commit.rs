@@ -149,15 +149,8 @@ impl State {
                 role.configure(self.serial, w as u32, h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
-                #[cfg(debug_assertions)]
-                let withhold = std::env::var_os("WM_TEST_WITHHOLD_CONFIGURE").is_some();
-                #[cfg(not(debug_assertions))]
-                let withhold = false;
-
-                if !withhold {
-                    s.prefer_size = s.starts_floating(&self.apps, &self.model);
-                    s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
-                }
+                s.prefer_size = s.starts_floating(&self.apps, &self.model);
+                s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
             }
         }
 
@@ -231,7 +224,10 @@ impl State {
 
                                 if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
                                     d.geometry.rebase(
-                                        (self.host.position.0 as i32, self.host.position.1 as i32),
+                                        (
+                                            self.hover.position.0 as i32,
+                                            self.hover.position.1 as i32,
+                                        ),
                                         self.model.rect(s.id).unwrap(),
                                     );
                                 }

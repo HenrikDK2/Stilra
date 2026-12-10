@@ -127,7 +127,7 @@ impl State {
 
                 if stream.shows_window_cursor() {
                     window_pointer =
-                        cursor::window_sprite(self.host.position, surface, &self.cursor);
+                        cursor::window_sprite(self.hover.position, surface, &self.cursor);
                 }
 
                 if armed && let Some(window) = &mut stream.window {

@@ -14,7 +14,7 @@ const KEY_F11: u32 = 87;
 const KEY_F12: u32 = 88;
 const KEY_F13: u32 = 183;
 
-/// Modifier and lock keys pressed alone, as a nested session's host key.
+/// Modifier and lock keys pressed alone, as config keys.
 const MODIFIER_KEYS: [(&str, u32); 11] = [
     ("left-ctrl", 29),
     ("right-ctrl", 97),
@@ -190,12 +190,12 @@ fn modifier_key_code(name: &str) -> Option<u32> {
         .map(|&(_, code)| code)
 }
 
-/// The key that releases a nested session's input capture (`nested-host-key`).
+/// A single key named in the config (`tile-drag-key`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostKey {
     /// Evdev key code.
     pub code: u32,
-    /// The name as written, shown in the nested window title.
+    /// The name as written.
     pub name: String,
 }
 

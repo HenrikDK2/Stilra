@@ -37,13 +37,6 @@
         _module.args.stilraPackages = pkgs.stilraPackages or (packagesFor pkgs).packages;
       };
 
-      # `nix run .#nested`: the whole desktop nested in a window on the current session.
-      # wm finds panel on PATH; wallpaper and wm-portal sit next to it.
-      nested = pkgs.writeShellScriptBin "stilra-nested" ''
-        export PATH=${desktop}/bin:${pkgs.dbus}/bin:$PATH
-        export XDG_DATA_DIRS="${desktop}/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-        exec ${pkgs.python3}/bin/python3 ${./scripts/dev/desktop} --wm ${desktop}/bin/wm "$@"
-      '';
     in {
       devShells.${system}.default = let
         flowClippy = pkgs.writeShellScriptBin "cargo-clippy" ''
@@ -146,12 +139,6 @@
           module = mkModule ./nix/nixos.nix;
           inherit packages;
         };
-      };
-
-      apps.${system}.nested = {
-        type = "app";
-        program = "${nested}/bin/stilra-nested";
-        meta.description = "Run the Stilra desktop nested in a window";
       };
     };
 }

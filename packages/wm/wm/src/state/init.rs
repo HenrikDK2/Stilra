@@ -38,7 +38,7 @@ impl State {
             xwindows_changed: false,
             xfocus: Default::default(),
             xevents: Vec::new(),
-            host: Default::default(),
+            hover: Default::default(),
             clipboard: Default::default(),
             cursor: Default::default(),
             activation: Default::default(),

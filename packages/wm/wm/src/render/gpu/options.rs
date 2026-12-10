@@ -58,7 +58,7 @@ impl Selection {
             return Ok(None);
         }
 
-        if !matches!(backend, "headless" | "kms" | "nested") {
+        if !matches!(backend, "headless" | "kms") {
             return Err(Error::other("unknown Vulkan output backend"));
         }
 

@@ -90,7 +90,7 @@ pub(super) fn write(
     let flips: HashMap<_, _> = snapshot
         .samples()
         .iter()
-        .filter(|sample| matches!(sample.name, "page-flip" | "nested-presented"))
+        .filter(|sample| sample.name == "page-flip")
         .map(|sample| (sample.args[0], sample))
         .collect();
     let feedback: HashMap<_, _> = snapshot

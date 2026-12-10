@@ -1,7 +1,7 @@
 //! Applying the initial compositor configuration.
 
 use super::{Config, State, io, source};
-use crate::{args::Options, backend::nested::probe::Host, input::layouts::PreparedLayouts};
+use crate::{args::Options, input::layouts::PreparedLayouts};
 use std::path::{Path, PathBuf};
 use stilra_config::{Theme, WatchedConfig};
 
@@ -67,12 +67,6 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
         .filter(|_| watch_enabled)
         .map(WatchedConfig::open)
         .transpose()?;
-
-    // Bindings parse against `Mod`, so the host decides it before the config loads.
-    if options.backend == "nested" && !options.check {
-        (options.modifier, options.size) =
-            Host::startup(options.modifier, options.size, options.size_given)?;
-    }
 
     let Some((loaded, errors)) =
         source::load_startup(path.as_deref(), options.modifier, required, options.check)
@@ -141,7 +135,6 @@ impl State {
         self.programs.configure_bell(config.bell.as_deref());
         self.configure_bell_flash(config.bell_flash.unwrap_or_default());
         self.keys = config.keys;
-        self.host.capture.host_key = config.nested_host_key;
         self.theme = config.theme;
         self.refresh_indicator_colors();
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);

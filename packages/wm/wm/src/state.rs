@@ -96,7 +96,8 @@ pub struct State {
     pub(crate) input_lock: crate::handlers::input_lock::InputLock,
     pub(crate) session_lock: crate::handlers::session_lock::SessionLock,
     pub(crate) ime: crate::handlers::input_method::InputMethod,
-    pub host: crate::backend::nested::HostEvents,
+    /// Pointer position and the surface under it.
+    pub hover: crate::input::hover::Hover,
     /// Live KMS scanout uses native orientation. Rotation there is planned offline.
     pub(crate) output_transforms: bool,
     pub w: i32,

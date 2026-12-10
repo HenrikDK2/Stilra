@@ -308,8 +308,9 @@ impl State {
                 super::Source::Toplevel {
                     surface,
                     generation,
-                } => find_toplevel(&self.surfaces, (surface, generation))
-                    .and_then(|toplevel| window_sprite(self.host.position, toplevel, &self.cursor)),
+                } => find_toplevel(&self.surfaces, (surface, generation)).and_then(|toplevel| {
+                    window_sprite(self.hover.position, toplevel, &self.cursor)
+                }),
             };
 
             self.capture.cursors[index].report(placed.as_ref());

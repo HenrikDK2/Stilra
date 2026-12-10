@@ -39,7 +39,6 @@ pub(super) fn name_wakeups() {
         (1, "client accept"),
         (2, "wayland clients"),
         (3, "signals"),
-        (4, "nested host"),
         (5, "headless tick"),
         (6, "drm flip events"),
         (7, "repaint timer"),

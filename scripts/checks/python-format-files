@@ -114,7 +114,6 @@ scripts/fixtures/client_protocol_flows.py
 scripts/fixtures/protocol_batch_flows.py
 scripts/lib/bench_slot.py
 scripts/lib/directory_events.py
-scripts/dev/desktop
 scripts/hooks/reload-instructions.py
 scripts/hooks/strip-attribution
 scripts/hooks/token-guard.py

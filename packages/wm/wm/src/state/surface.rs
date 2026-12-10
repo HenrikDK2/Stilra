@@ -130,7 +130,6 @@ pub struct Surface {
     pub(crate) timing: crate::handlers::commit_timing::SurfaceTiming,
     pub callbacks: Vec<WlCallback>,
     pub output: Option<u32>,
-    pub callback_head: u64,
     pub submitted_callbacks: usize,
     pub(crate) vblank_callbacks: usize,
     pub completed_callbacks: usize,

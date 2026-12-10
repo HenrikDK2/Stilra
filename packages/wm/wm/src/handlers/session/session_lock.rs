@@ -292,7 +292,7 @@ impl State {
         self.dirty.add(self.bounds());
         self.arrange();
         self.pointer_leave();
-        let (x, y) = self.host.position;
+        let (x, y) = self.hover.position;
         self.repoint(0, x, y);
     }
 }

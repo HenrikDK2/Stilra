@@ -117,7 +117,6 @@ impl State {
             timing: Default::default(),
             callbacks: Vec::with_capacity(4),
             output: None,
-            callback_head: 0,
             submitted_callbacks: 0,
             vblank_callbacks: 0,
             completed_callbacks: 0,

@@ -129,7 +129,7 @@ impl State {
         delta: (f64, f64),
         unaccelerated: (f64, f64),
     ) {
-        let output = self.output_at(self.host.position);
+        let output = self.output_at(self.hover.position);
         let transform = self.outputs[output].transform;
         self.pointer_relative(
             time,

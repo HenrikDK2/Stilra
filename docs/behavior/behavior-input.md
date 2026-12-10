@@ -1,6 +1,6 @@
 # Keybindings
 
-`Mod` defaults to Super (`--mod alt` changes it); nested without shortcut inhibition uses Alt. `keybinds` overrides defaults; `none` removes one. Match evdev codes and modifiers.
+`Mod` defaults to Super (`--mod alt` changes it). `keybinds` overrides defaults; `none` removes one. Match evdev codes and modifiers.
 
 | Keys | Action |
 | --- | --- |

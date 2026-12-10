@@ -229,7 +229,7 @@ impl State {
         self.end_dnd(drag, dropped);
 
         if pointer {
-            self.repoint(0, self.host.position.0, self.host.position.1);
+            self.repoint(0, self.hover.position.0, self.hover.position.1);
         }
     }
 
@@ -280,7 +280,7 @@ impl State {
         }
 
         if let Some(drag) = &self.drag_drop {
-            let point = drag.grab.point(self.host.position);
+            let point = drag.grab.point(self.hover.position);
             let icon = drag.icon.clone();
             self.position_drag_icon(icon.as_ref(), Some(point));
         }

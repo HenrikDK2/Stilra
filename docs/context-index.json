@@ -182,8 +182,7 @@
       "related": [
         "desktop.behavior",
         "capture.sharing",
-        "backend.kms",
-        "backend.nested"
+        "backend.kms"
       ],
       "aliases": [
         "hotplug rotation topology"
@@ -487,7 +486,6 @@
         "session.greeter",
         "session.persistence",
         "backend.kms",
-        "backend.nested",
         "diagnostics.behavior"
       ],
       "aliases": [
@@ -690,22 +688,6 @@
       ],
       "aliases": [
         "DRM logind VT"
-      ]
-    },
-    "backend.nested": {
-      "kind": "spec",
-      "file": "docs/behavior/behavior-backends.md",
-      "heading": "Nested",
-      "requires": [
-        "display.scale"
-      ],
-      "related": [
-        "display.presentation",
-        "input.constraints",
-        "capture.sharing"
-      ],
-      "aliases": [
-        "host cursor configure"
       ]
     },
     "panel.base": {
@@ -1174,7 +1156,7 @@
     "coding.commands": {
       "kind": "policy",
       "file": "docs/architecture/coding-guidance.md",
-      "heading": "Commands \u2014 lookup only"
+      "heading": "Commands — lookup only"
     },
     "architecture.ownership": {
       "kind": "policy",

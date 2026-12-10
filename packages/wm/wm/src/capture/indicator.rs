@@ -90,21 +90,6 @@ impl Indicator {
             .find(|strip| !strip.rect.clip(Rect::new(x, y, 1, 1)).is_empty())
             .map(|strip| strip.pixel(pq, ten_bit))
     }
-
-    pub(crate) fn paint_memory(
-        &self,
-        memory: &mut stilra_sys::memory::OutputMemory,
-        area: Rect,
-        pq: bool,
-    ) {
-        for &strip in &self.strips {
-            let pixel = strip.pixel(pq, pq);
-
-            for (offset, width) in strip.rows(area, area.w) {
-                memory.fill_pixels(offset, width, pixel);
-            }
-        }
-    }
 }
 
 #[derive(Default)]

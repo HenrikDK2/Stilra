@@ -139,7 +139,7 @@ fn blend_cursor(
     use crate::backend::sprite::{blend_sdr_row, blend_xr30_row, sdr_under, sprite_rect};
 
     let image = state.cursor.image();
-    let (x, y) = state.host.position;
+    let (x, y) = state.hover.position;
     let sprite = sprite_rect(wm_core::layout::Rect::new(x as i32, y as i32, 1, 1), image);
     let shown = sprite.clip(state.bounds());
     let sdr_under = sdr_under(state, shown);

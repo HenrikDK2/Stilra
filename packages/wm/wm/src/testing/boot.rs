@@ -68,7 +68,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
     s.idle.suspend_enabled = false;
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(1);
-    kms_options.start_color(&mut s, None, BACKEND, 1);
+    kms_options.start_color(&mut s, None, BACKEND);
     s.apply_startup_config(config, None)
         .map_err(|e| stage("apply config", e))?;
 

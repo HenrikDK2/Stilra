@@ -74,20 +74,6 @@ impl Readback {
         self.damage.is_some()
     }
 
-    /// Nested presentation has no flip event: the fence is watched for the profiler too.
-    pub fn watch(&mut self, fence: OwnedFd, poll: &Poll, profile: bool) -> Result<()> {
-        self.signalled_ns = None;
-        self.watched = false;
-
-        if self.damage.is_some() || profile {
-            poll.watch(fence.as_fd(), CAPTURE)?;
-            self.watched = true;
-            self.fence = Some(fence);
-        }
-
-        Ok(())
-    }
-
     /// KMS presentation holds the fence until its flip; a readback watches it.
     pub fn hold(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
         self.signalled_ns = None;

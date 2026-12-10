@@ -1,6 +1,7 @@
 mod caps;
 mod commands;
 pub(crate) mod cursor_theme;
+pub(crate) mod hover;
 pub(crate) mod input_devices;
 mod key_delivery;
 mod keymap;

@@ -1,6 +1,5 @@
 pub mod headless;
 pub mod kms;
-pub mod nested;
 pub(crate) mod sprite;
 
 use crate::State;
@@ -30,18 +29,12 @@ pub(crate) fn initial_frame(
 
 /// Draws the next frame on the backend that runs.
 pub(crate) fn draw(
-    (kms, nested, headless): (
-        &mut Option<kms::Session<'_>>,
-        &mut Option<nested::Host>,
-        &mut headless::Events,
-    ),
+    (kms, headless): (&mut Option<kms::Session<'_>>, &mut headless::Events),
     (state, poll): (&mut State, &Poll),
     (kms_device, measure): (bool, bool),
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
         kms.draw(state)?
-    } else if let Some(nested) = nested {
-        nested.draw(state)?;
     } else if !kms_device {
         headless.draw(state, poll, measure)?;
     }

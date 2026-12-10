@@ -18,7 +18,6 @@ SCALAR_SETTINGS = {
     "keyboard-layouts",
     "keyboard-keymap",
     "allow-tearing",
-    "nested-host-key",
     "profile-auto-dump",
     "inner",
     "outer",

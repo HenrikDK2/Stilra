@@ -7,7 +7,7 @@ use stilra_scale::Transform;
 use wayland_server::backend::GlobalId;
 use wm_core::layout::Rect;
 
-/// One output (monitor, headless head or nested host window).
+/// One output (monitor, headless head).
 pub struct Output {
     /// Stable id; the data of this output's `wl_output` global and objects.
     pub id: u32,

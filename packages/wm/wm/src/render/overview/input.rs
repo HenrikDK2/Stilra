@@ -268,7 +268,7 @@ impl State {
             return false;
         }
 
-        let (x, y) = self.host.position;
+        let (x, y) = self.hover.position;
         let hit = overview
             .cards
             .and_then(|cards| cards.hit((x as i32, y as i32)));

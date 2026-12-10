@@ -133,7 +133,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     s.idle.suspend_enabled = session::suspend_enabled(restricted, &backend);
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
-    kms_options.start_color(&mut s, plan.as_ref(), &backend, outputs);
+    kms_options.start_color(&mut s, plan.as_ref(), &backend);
     s.apply_startup_config(config, keyboard)?;
     s.show_errors(&errors)?;
     s.xkeys = xkeys;
@@ -157,14 +157,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let watchdog = args::stall_watchdog(&backend, scale)?;
     let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
-    let mut nested = if backend == "nested" {
-        use backend::nested::Host;
-
-        Some(Host::start(&mut s, outputs, &kms_options, &poll)?)
-    } else {
-        backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
-        None
-    };
+    backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
     diagnostics::phase("initial-frame");
     diagnostics::outputs(&s);
     let mut starts = autostart::Autostart::new(&poll, scale)?;
@@ -235,7 +228,6 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
                 s.cleanup();
                 s.update_dnd(0);
             }
-            4 => nested.as_mut().unwrap().dispatch(&mut s)?,
             3 => {
                 if session::signal(
                     &mut s,
@@ -284,7 +276,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         profile::Control::stall_next_frame(profile.as_mut(), &mut s);
         session::latency::phase(session::latency::DRAW, token);
 
-        let drawn = (&mut kms, &mut nested, &mut headless);
+        let drawn = (&mut kms, &mut headless);
         backend::draw(drawn, (&mut s, &poll), (devices.is_some(), measure_compose))?;
 
         profile::Control::flush_captures(profile.as_ref(), &mut s);

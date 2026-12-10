@@ -42,7 +42,7 @@ impl Monitor {
         }
     }
 
-    /// The headless/nested fixture monitor on `connector`.
+    /// The headless fixture monitor on `connector`.
     pub(crate) fn fixture(connector: &str) -> Self {
         let caps = fixture_caps();
         let mut monitor = Self::load(caps.as_ref().map(EdidIdentity::of).as_ref(), connector);
@@ -105,7 +105,7 @@ fn fixture_caps() -> Option<stilra_display::Capabilities> {
 }
 
 /// Panel chromaticity and frame-average of `$XDG_CONFIG_HOME/stilra/fixture.edid`:
-/// stands in for a display on the headless and nested backends, read by journeys.
+/// stands in for a display on the headless backend, read by journeys.
 pub(crate) fn fixture_edid() -> (Option<stilra_display::Primaries>, Option<f64>) {
     match fixture_caps() {
         Some(caps) => (

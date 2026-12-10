@@ -38,8 +38,6 @@ pub(crate) struct Night {
     timer: Timer,
     /// `WM_TEST_TIME_SCALE`: speeds up the schedule and the fade.
     scale: u32,
-    /// `WM_TEST_CLOCK` start time (unix seconds) and the monotonic time it was read.
-    test_clock: Option<(i64, u64)>,
 }
 
 impl Night {
@@ -52,7 +50,6 @@ impl Night {
             fade: None,
             timer: Timer::new()?,
             scale: 1,
-            test_clock: None,
         })
     }
 
@@ -60,13 +57,9 @@ impl Night {
         self.timer.watch(poll, TOKEN)
     }
 
-    /// Divides schedule and fade times by `scale`; `WM_TEST_CLOCK` starts the clock at a unix time.
+    /// Divides schedule and fade times by `scale`.
     pub(crate) fn set_time_scale(&mut self, scale: u32) {
         self.scale = scale.max(1);
-        self.test_clock = std::env::var("WM_TEST_CLOCK")
-            .ok()
-            .and_then(|text| text.parse().ok())
-            .map(|unix| (unix, stilra_sys::time::monotonic_ns()));
     }
 
     /// A fade is running and needs the frame clock.
@@ -74,21 +67,14 @@ impl Night {
         self.fade.is_some()
     }
 
-    fn unix_now(&self, now_ns: u64) -> i64 {
-        match self.test_clock {
-            Some((start, started_ns)) => {
-                let elapsed = now_ns.saturating_sub(started_ns) * u64::from(self.scale);
-
-                start + (elapsed / NANOS_PER_SECOND) as i64
-            }
-            None => SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_secs() as i64),
-        }
+    fn unix_now() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs() as i64)
     }
 
-    fn time_of_year(&self, now_ns: u64) -> TimeOfYear {
-        let unix = self.unix_now(now_ns);
+    fn time_of_year(&self) -> TimeOfYear {
+        let unix = Self::unix_now();
         let zone = TimeZone::load().unwrap_or_else(|_| TimeZone::utc());
         let local = zone.local_time(unix);
         let local_seconds =
@@ -140,7 +126,7 @@ impl State {
 
         let (target, next_change, fade) = match &self.night.config {
             Some(night) => {
-                let phase = night.phase(self.night.time_of_year(now));
+                let phase = night.phase(self.night.time_of_year());
 
                 let kelvin = if phase.on {
                     f32::from(night.kelvin)

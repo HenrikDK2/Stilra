@@ -1,5 +1,5 @@
 //! SDR output stage: brightness, night light and ICC profile on outputs that
-//! show plain 8-bit sRGB (headless, nested, KMS without hardware LUTs).
+//! show plain 8-bit sRGB (headless, KMS without hardware LUTs).
 //!
 //! The composed frame stays untouched, so captures see the untuned image. The
 //! stage converts damaged rows into `frame`, which backends present instead of

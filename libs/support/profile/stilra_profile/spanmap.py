@@ -124,7 +124,6 @@ TOKENS = {
     1: ("client accept", WM + "session/socket.rs", None),
     2: ("wayland clients", WM + "main.rs", None),
     3: ("signals", WM + "main.rs", None),
-    4: ("nested host", WM + "backend/nested/host.rs", None),
     5: ("headless tick", WM + "backend/headless/events.rs", None),
     6: ("drm flip events", WM + "backend/kms.rs", None),
     7: ("repaint timer", WM + "backend/kms.rs", None),
@@ -153,7 +152,7 @@ TOKENS = {
     (1 << 57) + 17: ("control socket", WM + "ctl.rs", "TOKEN"),
     1 << 58: ("screensaver bus", WM + "session/idle/screensaver.rs", "TOKEN"),
     1 << 59: ("idle timer", WM + "session/idle.rs", "TOKEN"),
-    # Headless and nested only: KMS watches the frame fence as `gpu frame fence`.
+    # Headless only: KMS watches the frame fence as `gpu frame fence`.
     GPU: ("gpu complete", WM + "render/gpu/mod.rs", "COMPLETE"),
     GPU + 1: ("gpu retry timer", WM + "render/gpu/lost.rs", "RETRY"),
     # KMS render fence, watched every GPU frame for the lead's GPU term and capture readback.

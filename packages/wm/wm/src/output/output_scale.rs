@@ -26,8 +26,7 @@ impl State {
         let mut changed = native != self.xnative;
         self.xnative = native;
 
-        let fallback = self.host.output_scale();
-        let nested = self.host.has_windows();
+        let fallback = Scale::ONE;
         let scope_damage = !startup && !self.presentation_clock && self.outputs.len() > 1;
         let prior_canvas = self.bounds();
         let mut previous = Vec::new();
@@ -56,12 +55,7 @@ impl State {
             output.scale = scale;
             output.configured_position = position;
 
-            if nested {
-                // The host window is sized in displayed coordinates.
-                output.transform = transform;
-            } else {
-                output.set_transform(transform);
-            }
+            output.set_transform(transform);
         }
 
         self.configured_scale = named
@@ -217,35 +211,6 @@ impl State {
             && self.outputs.iter().any(|output| !output.hdr)
     }
 
-    /// Apply host size and scale together before announcing the output geometry.
-    pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
-        let scale = self
-            .configured_scale
-            .map_or(self.host.output_scale(), Scale::from_120);
-        let primary = &mut self.outputs[0];
-        let resized = (width, height) != (primary.canvas.w, primary.canvas.h);
-        let scale_changed = primary.scale != scale;
-
-        if !resized && !scale_changed {
-            return;
-        }
-
-        primary.canvas.w = width;
-        primary.canvas.h = height;
-        primary.scale = scale;
-        self.repack_outputs();
-
-        if scale_changed {
-            self.trace_scale();
-        }
-
-        if resized {
-            self.trace_output_size();
-        }
-
-        self.outputs_changed();
-    }
-
     fn trace_scale(&mut self) {
         let (width, height) = self.outputs[0].logical_size();
         let text = format!("output-scale {}@{width}x{height}", self.scale.label());
@@ -261,7 +226,7 @@ impl State {
 
     /// Loads cursor images for the scale of the output under the pointer.
     pub(crate) fn follow_cursor_scale(&mut self) {
-        let index = self.output_at(self.host.position);
+        let index = self.output_at(self.hover.position);
         let scale = self.outputs[index].scale;
 
         if scale == self.cursor.scale() {

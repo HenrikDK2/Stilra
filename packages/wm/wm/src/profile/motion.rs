@@ -76,7 +76,7 @@ impl crate::State {
             return;
         }
 
-        let position = (self.host.position.0 as i32, self.host.position.1 as i32);
+        let position = (self.hover.position.0 as i32, self.hover.position.1 as i32);
 
         if LAST_POSITION.replace(position) != position {
             cursor_path(if self.gpu.is_some() {

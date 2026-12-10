@@ -12,11 +12,9 @@ You can install the desktop as a bundle or install its packages individually.
 ## Requirements
 
 - The Nix flake targets x86_64 Linux. Enable Nix's `nix-command` and `flakes` features.
-- To use Stilra interactively today, start from an existing Wayland desktop with a
-  working graphics driver. Stilra uses software rendering by default, which works
-  without Vulkan. Optional Vulkan rendering needs a working Vulkan driver and a
-  usable render device. The nested compositor can display software buffers through
-  the host, including when Vulkan is unavailable.
+- Stilra runs as a login session on a KMS display with a working graphics driver.
+  It uses software rendering by default, which works without Vulkan. Optional
+  Vulkan rendering needs a working Vulkan driver and a usable render device.
 - Install a terminal and an app launcher if you want to use those shortcuts. The
   terminal defaults to `alacritty` with `foot` as a fallback. The launcher defaults to `lookapp`.
 
@@ -26,7 +24,6 @@ From a checkout of this repository, try Stilra without installing it, or put the
 desktop bundle in your Nix profile.
 
 ```sh
-nix run .#nested
 nix profile install .#desktop
 ```
 
@@ -61,34 +58,13 @@ Mod+Shift+E to quit normally. Select Plasma at the next login to switch back.
 Check `stilra-session.log` and `wm.log` under the [log directory](#troubleshooting)
 for startup errors. See the [first hardware test](docs/testing/hardware-test.md).
 
-For a preview inside an existing Wayland desktop, run `nix run .#nested` from the
-checkout or `wm --backend nested`. Stilra opens in its own resizable window. The left rail shows workspaces, apps,
-status controls and a clock. Open an app to see it tile into the workspace.
-Click inside the window to capture input when the host supports shortcut
-inhibition. Press Right Ctrl to release it (`nested-host-key` in the config).
-On hosts without shortcut inhibition, use Alt as the shortcut modifier.
-Exit with Mod+Shift+E.
-
-To try a different window size on a private D-Bus session, run:
-
-```sh
-nix run .#nested -- --size 1280x720 --private-bus
-```
-
-With `--private-bus`, the preview uses its own session bus. Add `--config FILE`
-with the path to an existing config file if you want to keep preview settings
-separate. By default it uses your usual Stilra config. From a checkout,
-`nix develop -c just desktop` also starts a nested preview and accepts the same
-options.
-
 ## Login
 
 On NixOS, enable `services.stilra.greeter.enable` in `nixosModules.stilra` for Stilra’s greetd login screen. It preselects Stilra and lets you choose another installed Wayland session. With the option disabled, you can select Stilra from your existing display manager, including SDDM or GDM. The greetd login screen uses the compositor’s live KMS backend.
 
 ## Default shortcuts
 
-Mod is Super (usually the Windows key), or Alt when the nested host cannot
-inhibit shortcuts. The defaults are listed in the [keybinding spec](docs/behavior/behavior-input.md#keybindings).
+Mod is Super (usually the Windows key). The defaults are listed in the [keybinding spec](docs/behavior/behavior-input.md#keybindings).
 
 | Shortcut | Action |
 | --- | --- |
@@ -155,7 +131,7 @@ theme {
 }
 ```
 
-`WM-1` is the first nested output. Use `Mod` in shortcut definitions to follow
+`WM-1` is the first output. Use `Mod` in shortcut definitions to follow
 the current modifier. `none` removes a binding. Install `wofi` if you use the
 launcher example and replace the wallpaper path with your image.
 
@@ -175,7 +151,7 @@ for more settings.
 
 | Component | How to enable or disable it |
 | --- | --- |
-| Compositor (`wm`) | Install `wm` or `desktop` and start it through the nested preview. Exit with Mod+Shift+E. |
+| Compositor (`wm`) | Install `wm` or `desktop` and start it through the Stilra session. Exit with Mod+Shift+E. |
 | Panel | Install `panel` or `desktop`. Set `panel = off` at the top level, or `enabled = no` in the `panel` block, to stop it. Restore the defaults to enable it. |
 | Wallpaper | Included with `wm`. Set `wallpaper = off` at the top level to disable it, or `wallpaper = on` to enable it. |
 | Portal | Included with `wm`. Set the environment variable `WM_PORTAL` to an empty value before starting Stilra to disable it, or leave it unset for normal startup. |
@@ -227,10 +203,9 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
   component settings. `wm` looks for these programs next to its executable and
   then on `PATH`. If a shortcut reports a missing app, install the program or
   change the command in the config.
-- **Black window or GPU error:** Try the nested preview with its default software
-  renderer, or start the installed compositor with
-  `wm --backend nested --renderer software`. If a running Vulkan device is
-  lost, Stilra logs the reason and switches to software rendering.
+- **Black screen or GPU error:** Start the installed compositor with
+  `--renderer software`. If a running Vulkan device is lost, Stilra logs the
+  reason and switches to software rendering.
 
 ## For developers
 

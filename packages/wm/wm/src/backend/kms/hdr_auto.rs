@@ -150,7 +150,7 @@ fn connector(
     entry(&mut state.hdr_auto, &name).deadline()
 }
 
-/// Outputs of the backends that switch HDR per output (nested, headless).
+/// Outputs of the backends that switch HDR per output (headless).
 fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     state.per_output_hdr?;
 

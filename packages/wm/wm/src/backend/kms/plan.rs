@@ -51,13 +51,7 @@ pub struct Options {
 }
 
 impl Options {
-    pub fn start_color(
-        &self,
-        s: &mut crate::state::State,
-        plan: Option<&Plan>,
-        backend: &str,
-        outputs: usize,
-    ) {
+    pub fn start_color(&self, s: &mut crate::state::State, plan: Option<&Plan>, backend: &str) {
         use crate::render::output_color::{self, Settings};
 
         let white = self.tuning.reference_white;
@@ -88,30 +82,6 @@ impl Options {
             );
 
             output_color::start_with_target(s, settings, super::Pixels::Pending(damage));
-        } else if backend == "nested"
-            && outputs == 1
-            && s.gpu.is_some()
-            && self
-                .hdr_mode(&s.outputs[0].name)
-                .map_or(self.hdr, |mode| mode == wm_core::config::HdrMode::On)
-        {
-            let fixture = output_color::fixture_edid();
-            let settings = Settings {
-                white,
-                frame_average: fixture.1,
-                edid_primaries: fixture.0,
-                peak: self.overrides.peak_nits,
-                min: self.overrides.min_nits,
-                tuning,
-                monitor: Default::default(),
-            }
-            .with_monitor(output_color::Monitor::fixture(&s.outputs[0].name));
-
-            output_color::start_with_target(
-                s,
-                settings,
-                super::Pixels::Memory(vec![0; s.frame_bytes() / 4].into()),
-            );
         } else {
             let settings = Settings {
                 white,

@@ -83,13 +83,6 @@ check:
 [parallel]
 check-preflight: lint-preflight lint-format check-packages
 
-# Run the whole desktop nested in a window on your session: owner only, never agents.
-# Options: --size WxH, --config FILE, --private-bus.
-[positional-arguments]
-desktop *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate -p stilra-seek --bins
-    ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/wm" "$@"
-
 # Start or operate a private headless compositor.
 [positional-arguments]
 session *args:

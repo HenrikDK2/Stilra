@@ -220,7 +220,7 @@ impl State {
 
     pub(crate) fn focus_clicked_layer(&mut self) {
         let target = self
-            .host
+            .hover
             .over
             .as_ref()
             .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj));

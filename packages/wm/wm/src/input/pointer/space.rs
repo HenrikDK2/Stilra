@@ -1,7 +1,7 @@
 //! Pointer in the global logical space: motion deltas are logical and the
 //! pointer moves inside the union of output rectangles, so it crosses
 //! where outputs touch and slides along edges where they do not. Hit tests
-//! keep using the canvas position (`host.position`).
+//! keep using the canvas position (`hover.position`).
 
 use crate::state::{Output, State};
 use wm_core::layout::Rect;
@@ -38,7 +38,7 @@ impl State {
 
     /// Canvas position after a logical motion delta from the pointer.
     pub(crate) fn pointer_moved_by(&self, (dx, dy): (f64, f64)) -> (f64, f64) {
-        let (x, y) = self.canvas_to_logical(self.host.position);
+        let (x, y) = self.canvas_to_logical(self.hover.position);
 
         self.logical_to_canvas((x + dx, y + dy))
     }

@@ -256,7 +256,7 @@ pub(crate) fn dispatch<'a>(
                 }
 
                 options.start_planes(state, None, Some(&output))?;
-                options.start_color(state, Some(&output), "kms", 1);
+                options.start_color(state, Some(&output), "kms");
                 *kms = Some(super::Session::new(output, devices, poll, watchdog)?);
                 state.dirty.add(state.bounds());
                 state

@@ -182,7 +182,6 @@ requests!(
                         lease,
                         file: p.fd.clone(),
                         uses: Default::default(),
-                        host_shareable: Default::default(),
                         map: p.map.clone(),
                         offset: offset as usize,
                         stride: stride as usize,

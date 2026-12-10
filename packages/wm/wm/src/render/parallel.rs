@@ -36,12 +36,7 @@ pub(super) fn convert(
     let top = damage.y as usize;
     let x = damage.x as usize;
     let bands = &mut pixels[top * stride..(top + height) * stride];
-    #[cfg(debug_assertions)]
-    let panic_worker = x > 0 && stilra_os::fixture_var("WM_TEST_PIXEL_PANIC").is_some();
     pool.run_rows_mut(bands, stride, min_rows, |first, band| {
-        #[cfg(debug_assertions)]
-        assert!(!(panic_worker && first > 0), "test pixel worker panic");
-
         for (dy, row) in band.chunks_exact_mut(stride).enumerate() {
             let at = (top + first + dy) * stride + x;
             let y = top + first + dy;

@@ -24,7 +24,6 @@ pub(super) const TOP: &[&str] = &[
     "launcher",
     "bell",
     "bell-flash",
-    "nested-host-key",
     "layout",
     "keybinds",
     "app",

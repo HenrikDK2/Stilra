@@ -17,7 +17,6 @@ pub struct Buffer {
     )]
     pub(crate) lease: budget::BufferLease,
     pub(crate) file: Arc<File>,
-    pub(crate) host_shareable: std::sync::atomic::AtomicBool,
     pub(crate) uses: std::sync::atomic::AtomicUsize,
     pub map: Arc<Mapping>,
     pub offset: usize,

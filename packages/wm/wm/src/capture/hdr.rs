@@ -1,7 +1,7 @@
 //! HDR output capture: an XRGB2101010 shm buffer receives the output's PQ pixels.
 //!
 //! The format is offered beside XRGB8888 while the output is HDR and its pixels
-//! are readable (headless, nested). A consumer that attaches such a buffer gets
+//! are readable (headless). A consumer that attaches such a buffer gets
 //! the output's color description (BT.2020 primaries, PQ transfer); SDR stays
 //! the default for every other buffer. Cursor sprites and exclusion masks are
 //! SDR drawing operations, so exclusion rules turn the offer off.

@@ -84,7 +84,6 @@ palette! {
     rec = "rec", 0xf2555aff;
     /// Text on a `rec` fill.
     on_rec = "on-rec", 0xffffffff;
-    success = "success", 0x4cc38aff;
     outline_active = "outline-active", 0xf5a524ff;
     outline_inactive = "outline-inactive", 0x363e44ff;
     banner_text = "banner-text", 0xf0ede7ff;

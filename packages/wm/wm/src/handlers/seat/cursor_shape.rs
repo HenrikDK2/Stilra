@@ -125,10 +125,6 @@ impl Cursor {
         self.generation
     }
 
-    pub fn shape(&self) -> u32 {
-        self.shape
-    }
-
     /// Show `shape` from the theme, falling back to the built-in arrow.
     /// Returns whether the shape changed.
     pub fn set(&mut self, shape: u32) -> bool {
@@ -226,7 +222,12 @@ impl State {
     /// The surface under the pointer is gone: show the default cursor until
     /// the pointer enters another surface.
     pub(crate) fn cursor_cleanup(&mut self) {
-        if self.host.over.as_ref().is_some_and(|over| !over.is_alive()) {
+        if self
+            .hover
+            .over
+            .as_ref()
+            .is_some_and(|over| !over.is_alive())
+        {
             self.set_cursor_shape(DEFAULT);
         }
     }
@@ -295,7 +296,7 @@ impl State {
     }
 
     pub(super) fn pointer_focused(&self, pointer: &wl_pointer::WlPointer) -> bool {
-        self.host
+        self.hover
             .over
             .as_ref()
             .is_some_and(|over| over.id().same_client_as(&pointer.id()))

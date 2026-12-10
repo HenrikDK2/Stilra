@@ -107,7 +107,7 @@ pub fn register(display: &DisplayHandle) {
 fn focused(state: &State, pointer: &WlPointer) -> bool {
     pointer.is_alive()
         && state
-            .host
+            .hover
             .over
             .as_ref()
             .is_some_and(|over| pointer.id().same_client_as(&over.id()))
@@ -266,7 +266,7 @@ impl State {
         &self,
         send: impl Fn(&swipe::ZwpPointerGestureSwipeV1, u32, &wl_surface::WlSurface),
     ) {
-        let Some(over) = &self.host.over else {
+        let Some(over) = &self.hover.over else {
             return;
         };
 
@@ -281,7 +281,7 @@ impl State {
     }
 
     fn pinch_event(&mut self, time: u32, event: Input) {
-        let Some(over) = self.host.over.clone() else {
+        let Some(over) = self.hover.over.clone() else {
             return;
         };
 
@@ -306,7 +306,7 @@ impl State {
     }
 
     fn hold_event(&mut self, time: u32, event: Input) {
-        let Some(over) = self.host.over.clone() else {
+        let Some(over) = self.hover.over.clone() else {
             return;
         };
 

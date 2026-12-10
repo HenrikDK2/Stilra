@@ -83,7 +83,7 @@ impl State {
     }
 
     fn screenshot_targets(&self, full: bool) -> Vec<OsString> {
-        let (x, y) = self.host.position;
+        let (x, y) = self.hover.position;
         let point = wm_core::layout::Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
         let output = self
             .outputs

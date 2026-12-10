@@ -1,5 +1,5 @@
 //! Software cursor sprite geometry and blending, shared by backends that draw the cursor
-//! into the output (KMS without a cursor plane, nested).
+//! into the output (KMS without a cursor plane).
 
 use crate::cursor_theme::Image;
 use wm_core::layout::Rect;

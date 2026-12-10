@@ -1,5 +1,5 @@
-//! Changing the output size or the output set while running (nested host
-//! window resized, headless outputs added at startup).
+//! Changing the output size or the output set while running (headless outputs
+//! added at startup).
 
 use super::outputs;
 use crate::render::Damage;
@@ -17,14 +17,6 @@ impl State {
         }
     }
 
-    pub(super) fn trace_output_size(&mut self) {
-        let (w, h) = (self.w, self.h);
-        let (logical_w, logical_h) = self.outputs[0].logical_size();
-        let text = format!("output-size {w}x{h} logical {logical_w}x{logical_h}");
-
-        self.trace.push(crate::trace::Event::Text(text.into()));
-    }
-
     /// Places outputs in the logical space and the canvas, and reallocates
     /// the canvas when its size changed.
     pub(super) fn repack_outputs(&mut self) {
@@ -37,12 +29,6 @@ impl State {
 
         self.scale = self.outputs[0].scale;
         self.follow_cursor_scale();
-    }
-
-    pub(crate) fn nested_outputs_resized(&mut self) {
-        self.repack_outputs();
-        self.trace_outputs();
-        self.outputs_changed();
     }
 
     fn resize_canvas(&mut self, w: i32, h: i32) {
@@ -85,9 +71,9 @@ impl State {
         self.banner = None;
         self.notice.previous = None;
 
-        let x = self.host.position.0.clamp(0.0, f64::from(w - 1));
-        let y = self.host.position.1.clamp(0.0, f64::from(h - 1));
-        self.host.position = (x, y);
+        let x = self.hover.position.0.clamp(0.0, f64::from(w - 1));
+        let y = self.hover.position.1.clamp(0.0, f64::from(h - 1));
+        self.hover.position = (x, y);
     }
 
     /// Resends output state, damages the canvas, gives every output its

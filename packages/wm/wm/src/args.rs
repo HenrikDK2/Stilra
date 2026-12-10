@@ -11,8 +11,6 @@ pub struct Options {
     pub config: Option<PathBuf>,
     pub greeter: Option<PathBuf>,
     pub size: (i32, i32),
-    /// `--size` was given; otherwise nested picks a size from the host output.
-    pub size_given: bool,
     /// `--outputs N`: headless outputs, each `size`, side by side.
     pub outputs: usize,
     pub path: Option<PathBuf>,
@@ -83,7 +81,6 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut config = None;
     let mut greeter = None;
     let mut size = (1920, 1080);
-    let mut size_given = false;
     let mut outputs = 1;
     let mut path = None;
     let mut dump = None;
@@ -168,7 +165,6 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--size" => {
                 let (w, h) = v.split_once('x').ok_or("expected WxH")?;
                 size = (w.parse()?, h.parse()?);
-                size_given = true;
 
                 if !(5..=8192).contains(&size.0) || !(5..=8192).contains(&size.1) {
                     return Err("invalid size".into());
@@ -197,12 +193,12 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         }
     }
 
-    if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
+    if !matches!(backend.as_str(), "headless" | "kms") {
         return Err("backend unavailable".into());
     }
 
     if outputs > 1 && backend == "kms" {
-        return Err("--outputs needs the headless or nested backend".into());
+        return Err("--outputs needs the headless backend".into());
     }
 
     if planes.is_some() && backend != "headless" {
@@ -218,7 +214,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     }
 
     if greeter.is_some() {
-        if backend == "nested" || check {
+        if check {
             return Err("--greeter requires headless or kms".into());
         }
 
@@ -236,7 +232,6 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         config,
         greeter,
         size,
-        size_given,
         outputs,
         path,
         dump,

@@ -26,7 +26,7 @@ impl Sprite {
     /// rectangles a moved, replaced or hidden sprite touches.
     pub(super) fn sync(&mut self, state: &mut State, enabled: bool) {
         state.cursor.pass = enabled.then(|| {
-            let (x, y) = state.host.position;
+            let (x, y) = state.hover.position;
 
             Rect::new(x as i32, y as i32, 1, 1)
         });

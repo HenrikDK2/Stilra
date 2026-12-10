@@ -163,7 +163,7 @@ impl Fixture {
         let s = &mut self.state;
         s.schedule_commits()?;
         s.before_draw(&self.display.handle());
-        let backends = (&mut None, &mut None, &mut self.headless);
+        let backends = (&mut None, &mut self.headless);
         backend::draw(backends, (s, &self.poll), (false, false))?;
         s.schedule_diagnostics();
         s.flush_capture();

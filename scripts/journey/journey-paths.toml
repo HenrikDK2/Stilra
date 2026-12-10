@@ -176,11 +176,9 @@ wm-wallpaper = ["wallpaper", "wallpaper-default", "profile-session"]
 "packages/wm/wm/src/handlers/" = "all"
 "packages/wm/wm/src/backend/" = "all"
 # Journeys boot the headless backend only (STILRA_SESSION_BACKEND in session_env.py); the DRM
-# and nested backends run in the VM tests.
+# backend runs in the VM tests.
 "packages/wm/wm/src/backend/kms/" = []
 "packages/wm/wm/src/backend/kms.rs" = []
-"packages/wm/wm/src/backend/nested/" = []
-"packages/wm/wm/src/backend/nested.rs" = []
 "packages/wm/wm/src/bin/" = "all"
 "packages/wm/wm/src/config" = "all"
 "packages/wm/wm/src/input" = "all"

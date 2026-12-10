@@ -156,7 +156,6 @@ impl State {
         );
 
         self.model.replace_layouts(config.layouts);
-        self.host.capture.host_key = config.nested_host_key;
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
         self.set_output_scales(
             config.scale_120,

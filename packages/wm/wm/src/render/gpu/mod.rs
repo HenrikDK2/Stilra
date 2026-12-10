@@ -16,7 +16,6 @@ mod kms;
 mod lazy;
 pub mod lost;
 mod memory;
-mod nested;
 mod occlusion;
 mod offscreen;
 mod options;
@@ -209,7 +208,7 @@ impl State {
             // The software dump blends the pointer; a move needs a fresh frame.
             let at = (crate::backend::headless::frames_cursor() && self.output_color.is_some())
                 .then(|| {
-                    let (x, y) = self.host.position;
+                    let (x, y) = self.hover.position;
                     wm_core::layout::Rect::new(x as i32, y as i32, 1, 1)
                 });
 

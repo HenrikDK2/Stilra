@@ -224,13 +224,6 @@ impl OutputColor {
         }
     }
 
-    pub(crate) fn cursor_white(&self) -> u32 {
-        let mut white = [0];
-        self.rows.xrgb2101010(&[0x00ff_ffff], &mut white);
-
-        white[0]
-    }
-
     /// Encodes XRGB8888 `input` into output codes exactly as frame pixels are,
     /// so a cursor drawn in output space matches SDR mode.
     pub(crate) fn encode(&self, input: &[u32], output: &mut [u32]) {

@@ -66,7 +66,7 @@ impl State {
             return;
         }
 
-        let (x, y) = self.host.position;
+        let (x, y) = self.hover.position;
         let target = if drag.placement.enabled
             && !self.session_lock.locked()
             && self.model.floating(drag.id)

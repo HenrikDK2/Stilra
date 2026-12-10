@@ -128,7 +128,7 @@ fn start(
         state.set_output_color(Default::default());
     }
 
-    options.start_color(state, Some(&plan), "kms", 1);
+    options.start_color(state, Some(&plan), "kms");
     let mut session = Session::new(plan, parts.devices, parts.poll, parts.watchdog)
         .map_err(|error| error.to_string())?;
 

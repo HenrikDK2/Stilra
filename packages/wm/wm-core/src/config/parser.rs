@@ -329,10 +329,6 @@ impl<'a> Parser<'a> {
                 Ok(enabled) => self.config.bell_flash = Some(enabled),
                 Err(problem) => self.errors.push(problem),
             },
-            "nested-host-key" => match super::HostKey::parse(value.text) {
-                Some(key) => self.config.nested_host_key = key,
-                None => self.errors.push(value.problem(HOST_KEY)),
-            },
             _ => self.visual_setting(key, value),
         }
     }
