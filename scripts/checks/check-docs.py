@@ -18,7 +18,7 @@ from quality_sources import working_files
 
 ROOT_DOCS = ["AGENTS.md", "docs/architecture/architecture.md"]
 
-# Files `just bench` and scripts/bench/bench-competitors write: reports and
+# Files `just bench` writes: reports and
 # their JSON records. They are generated, so no doc needs to link them.
 GENERATED_PATTERNS = [
     re.compile(r"docs/performance/benchmarks(?:/.*)?"),

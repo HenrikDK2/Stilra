@@ -132,7 +132,7 @@ class ContextTests(unittest.TestCase):
         self.assertTrue(any("calendar and Dashboard" in r for r in rows))
         rows = TC.search(ROOT, self.entries, "pointer feedback", "layout")
         self.assertTrue(any("libs/ > toolkit/ > ui/ >" in r for r in rows))
-        rows = TC.search(ROOT, self.entries, "bench_files_ram.py", "layout")
+        rows = TC.search(ROOT, self.entries, "bench_color.py", "layout")
         self.assertTrue(any("scripts/ > bench/ >" in r for r in rows))
         rows = TC.search(ROOT, self.entries, "gpu-job-pass-clock", "trace")
         self.assertTrue(rows[0].startswith("trace.gpu |"))

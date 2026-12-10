@@ -4,7 +4,7 @@
 Usage: scripts/bench/owner-idle [--pid PID] [--only S1,S2,S3-hdr,S3-sdr,S4] [--seconds-scale F]
                                 [--refresh HZ] [--s4-commits HZ] [--yes]
 
-Prompts through the Targets scenarios of .agents/plan-idle-2026-12-09.md (S1 empty desktop,
+Prompts through the idle plan Targets scenarios (S1 empty desktop,
 S2 owner apps idle, S3 pointer circles with HDR on and off, S4 Firefox repainting), samples
 only /proc/<wm>/stat (utime, stime, minor faults), per-thread status (context switches; the
 main thread's voluntary switches are loop turns), smaps_rollup, per-class smaps

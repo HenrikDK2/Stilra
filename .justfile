@@ -80,10 +80,6 @@ check:
     @python3 scripts/dev/check-gate.py
 
 [private]
-check-local:
-    @python3 scripts/dev/check-gate.py --local
-
-[private]
 [parallel]
 check-preflight: lint-preflight lint-format check-packages
 
@@ -93,8 +89,6 @@ check-preflight: lint-preflight lint-format check-packages
 desktop *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p panel -p osd -p wm-wallpaper -p wm-portal -p wm-calibrate -p stilra-seek --bins
     ./scripts/dev/desktop --wm "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}/wm" "$@"
-
-alias run := desktop
 
 # Start or operate a private headless compositor.
 [positional-arguments]
@@ -220,18 +214,6 @@ dmabuf-gpu-profile:
 [positional-arguments]
 bench *args:
     @scripts/dev/run --tail 30 bench -- scripts/dev/sandbox --bench ./scripts/bench/bench "$@"
-
-# Show benchmark flags and examples without building.
-bench-help:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    {
-        ./scripts/bench/bench --help
-        ./scripts/bench/bench-ab --help
-        python3 scripts/bench/bench_stage2.py --help
-        python3 scripts/bench/bench_compare.py gate --help
-        python3 scripts/bench/bench_compare.py round --help
-    } | sed -n '/^usage:/,/^$/p; /^Examples:/p'
 
 # Measure the standalone file manager on two private headless outputs.
 [positional-arguments]

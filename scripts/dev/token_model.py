@@ -1,4 +1,4 @@
-"""Token cost model of one Claude Code session, shared by `token-proof.py`.
+"""Token cost model of one Claude Code session, shared by `token_ledger.py`.
 
 Cost = sum over API calls of (context read from cache x read price) + new tokens x write price +
 output x output price. A session is reduced to a `Sample`: calls, first/mean context, usage

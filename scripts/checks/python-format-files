@@ -16,17 +16,14 @@ scripts/bench/bench_compare.py
 scripts/bench/bench_stage2.py
 scripts/bench/bench_sizes.py
 scripts/bench/bench_ram.py
-scripts/bench/bench_files_ram.py
 scripts/bench/bench_ram_capture.py
 scripts/bench/bench_ram_greeter.py
 scripts/bench/bench_ram_inputs.py
 scripts/bench/bench_ram_services.py
-scripts/bench/bench_wallpaper_ram.py
 scripts/bench/bench_proc_memory.py
 scripts/bench/bench_stage2_host.py
 scripts/bench/bench-ab
 scripts/bench/bench-capture
-scripts/bench/bench-competitors
 scripts/bench/bench-effects
 scripts/bench/bench-frame-profile
 scripts/bench/bench-hdr-surfaces
@@ -48,7 +45,6 @@ scripts/bench/bench_files_thumbnails.py
 scripts/fixtures/files_ops_flow.py
 scripts/fixtures/files_extract_flow.py
 scripts/fixtures/files_compress_flow.py
-scripts/bench/bench-files-extract
 scripts/fixtures/flow_session.py
 scripts/fixtures/layout_flow.py
 scripts/fixtures/idle_flow.py
@@ -63,7 +59,6 @@ scripts/checks/quality_sources.py
 scripts/fixtures/dmabuf-gpu
 scripts/bench/bench-gpu
 scripts/checks/quality_spacing.py
-scripts/bench/bench-direct-text
 scripts/bench/bench-panel
 scripts/bench/bench-pixel-ledger
 scripts/bench/bench-tearing
@@ -83,10 +78,6 @@ packages/wm/wm-bench/src/driver_resources.py
 scripts/bench/bench_build.py
 scripts/bench/bench_capture.py
 scripts/bench/bench_capture_portal.py
-scripts/bench/bench_competitors_measure.py
-scripts/bench/bench_competitors_proc.py
-scripts/bench/bench_competitors_sandbox.py
-scripts/bench/bench_competitors_setup.py
 scripts/bench/bench_latency.py
 scripts/bench/bench_markdown.py
 scripts/bench/bench_multimonitor.py
@@ -115,7 +106,6 @@ scripts/bench/bench-screenshot
 scripts/bench/bench-app-frames
 scripts/bench/bench-planes
 packages/wm/wm-bench/src/desktop_zero_copy.py
-scripts/bench/bench-wallpaper-copy
 scripts/bench/bench-zero-copy
 scripts/bench/bench-animations
 scripts/bench/bench-compose-stages
@@ -129,8 +119,6 @@ scripts/hooks/strip-attribution
 scripts/hooks/token-guard.py
 scripts/fixtures/panel_rail_flow.py
 scripts/fixtures/portal_overlay_flow.py
-scripts/dev/ppm2png
-scripts/dev/agent_cleanup_cache.py
 scripts/dev/check-gate.py
 scripts/dev/check_gate_cache.py
 scripts/dev/known_red.py
@@ -359,9 +347,6 @@ scripts/journey/suite.py
 scripts/journey/timing_table.py
 scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep
-scripts/dev/test_cloud_nix_prep.py
-scripts/dev/test_sandbox_paths.py
-scripts/dev/test_test_crates.py
 scripts/bench/idle-desktop
 scripts/bench/owner-idle
 packages/wm/wm-bench/src/idle_desktop.py
@@ -378,7 +363,6 @@ scripts/hooks/lead-stop-guard.py
 scripts/hooks/lead-merge-check.py
 scripts/hooks/session-revision-guard.py
 libs/support/profile/stilra_profile/extras.py
-scripts/checks/context-lookup.py
 scripts/checks/docs-context.py
 scripts/checks/task-context.py
 scripts/checks/test-task-context.py
@@ -460,8 +444,6 @@ scripts/dev/test_transcript_stats.py
 scripts/dev/transcript-stats.py
 scripts/dev/explore.py
 scripts/dev/token_model.py
-scripts/dev/token-proof.py
-scripts/dev/test_token_proof.py
 scripts/dev/token_ledger.py
 scripts/dev/token_ledger_audit.py
 scripts/dev/token_ledger_codex.py
@@ -469,8 +451,6 @@ scripts/dev/token_ledger_guard.py
 scripts/dev/token_ledger_replay.py
 scripts/dev/token_ledger_walk.py
 scripts/dev/test_token_ledger.py
-scripts/dev/context-pack.py
-scripts/dev/test_context_pack.py
 scripts/hooks/compact-focus.py
 scripts/hooks/test-workflow-hooks.py
 scripts/journey/notification_design.py

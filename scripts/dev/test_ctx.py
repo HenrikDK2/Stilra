@@ -217,10 +217,10 @@ class RepoTest(unittest.TestCase):
         ctx_index.ensure(root)
 
     def test_cli_find_runs(self):
-        command = [sys.executable, str(HERE / "ctx"), "find", "context", "pack"]
+        command = [sys.executable, str(HERE / "ctx"), "find", "token", "ledger"]
         result = subprocess.run(command, capture_output=True, text=True, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("scripts/dev/context-pack.py", result.stdout)
+        self.assertIn("scripts/dev/token_ledger.py", result.stdout)
 
 
 if __name__ == "__main__":
