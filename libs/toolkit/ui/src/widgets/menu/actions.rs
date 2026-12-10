@@ -1,5 +1,4 @@
 use super::{KEY_DOWN, KEY_ENTER, KEY_ESCAPE, KEY_SPACE, KEY_UP, Menu, MenuAction, ROW_HEIGHT};
-use crate::{Rect, interact::State};
 
 const KEY_TAB: u32 = 15;
 
@@ -44,13 +43,6 @@ impl Menu {
         self
     }
 
-    pub fn actions_height(&self, count: usize) -> i32 {
-        i32::try_from(count)
-            .unwrap_or(i32::MAX)
-            .saturating_mul(self.action_rows.height)
-            .saturating_add(self.action_rows.padding.saturating_mul(2))
-    }
-
     /// Move between enabled actions. Escape and Tab close the menu.
     pub fn key_action(
         &mut self,
@@ -78,54 +70,7 @@ impl Menu {
         MenuAction::Redraw
     }
 
-    /// Update pointer hover. Returns true when the menu needs repainting.
-    pub fn hover_action(
-        &mut self,
-        area: Rect,
-        count: usize,
-        position: Option<(i32, i32)>,
-        enabled: impl Fn(usize) -> bool,
-    ) -> bool {
-        let hover = position
-            .and_then(|(x, y)| {
-                (0..count).find(|&index| self.action_rect(area, index).contains(x, y))
-            })
-            .filter(|&index| enabled(index));
-
-        std::mem::replace(&mut self.hover, hover) != hover
-    }
-
     pub fn hovered_action(&self) -> Option<usize> {
         self.hover
-    }
-
-    /// Paint custom action rows, with keyboard focus hidden during pointer hover.
-    pub fn paint_actions(
-        &self,
-        area: Rect,
-        count: usize,
-        mut paint: impl FnMut(usize, Rect, State),
-    ) {
-        for index in 0..count {
-            let state = State {
-                hover: self.hover == Some(index),
-                focus: self.hover.is_none() && self.focus == index,
-                ..State::default()
-            };
-
-            paint(index, self.action_rect(area, index), state);
-        }
-    }
-
-    fn action_rect(&self, area: Rect, index: usize) -> Rect {
-        let padding = self.action_rows.padding;
-        let height = self.action_rows.height;
-
-        Rect::new(
-            area.x + padding,
-            area.y + padding + index as i32 * height,
-            area.width - 2 * padding,
-            height,
-        )
     }
 }

@@ -62,8 +62,6 @@ mod settings_tile;
 mod slider;
 mod status_chip;
 mod text_field;
-#[cfg(feature = "timed")]
-mod timed_indicator;
 mod toggle;
 mod tooltip;
 mod views;
@@ -92,10 +90,7 @@ pub use dock_mark::DockMark;
 pub use drag_feedback::insert_ghost;
 pub use drag_feedback::{drag_icon, drop_highlight, selection_marquee};
 pub use dropdown::{Dropdown, DropdownSearch};
-pub use form::{
-    ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row,
-    option_row_feedback,
-};
+pub use form::{FormNotice, LabeledInput, OperationProgress, option_row_feedback};
 
 pub use modal::Modal;
 
@@ -114,8 +109,6 @@ pub use settings_tile::SettingsTile;
 pub use slider::Slider;
 pub use status_chip::StatusChip;
 pub use text_field::TextField;
-#[cfg(feature = "timed")]
-pub use timed_indicator::TimedIndicator;
 pub use toggle::Toggle;
 pub use tooltip::Tooltip;
 pub use views::{

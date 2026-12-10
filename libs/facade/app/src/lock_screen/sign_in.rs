@@ -1,7 +1,7 @@
 //! Shared sign-in painting and greeter wallpaper cache.
 
 use super::{Painting, paint::blend_avatar};
-use crate::{Size, wl::Scale};
+use crate::wl::Scale;
 use stilra_time::LocalTime;
 use stilra_ui::{Brush, IconKind, Rect, Widgets, text::Style, widgets::TextField};
 
@@ -60,12 +60,6 @@ impl Painting {
             theme: stilra_ui::Theme::for_greeter(),
             ..stilra_ui::Look::default()
         })
-    }
-
-    /// Draw a sign-in frame over an existing background.
-    pub fn sign_in(&mut self, pixels: &mut [u32], size: Size, scale: Scale, view: &View) {
-        let area = Rect::new(0, 0, size.width as i32, size.height as i32);
-        self.sign_in_region(pixels, area, scale, view, &Layout::new(size, view.sleep));
     }
 
     pub(super) fn sign_in_region(

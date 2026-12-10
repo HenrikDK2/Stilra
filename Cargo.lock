@@ -912,7 +912,6 @@ dependencies = [
  "stilra-raster",
  "stilra-scale",
  "stilra-trace",
- "stilra-wlclient",
 ]
 
 [[package]]

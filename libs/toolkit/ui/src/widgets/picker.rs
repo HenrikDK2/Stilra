@@ -33,13 +33,6 @@ impl PickerList {
         }
     }
 
-    pub fn visible_rows(mut self, count: usize) -> Self {
-        self.rows = count.max(1);
-        self.window = ScrollWindow::new(PITCH, self.rows, self.count);
-
-        self
-    }
-
     /// The pixel scroll: wheel and touchpad frames, frame ticks, reduced motion.
     pub fn window_mut(&mut self) -> &mut ScrollWindow {
         &mut self.window

@@ -267,11 +267,6 @@ impl<'a> ColumnHeading<'a> {
         }
     }
 
-    pub fn right_aligned(mut self) -> Self {
-        self.right = true;
-        self
-    }
-
     pub fn sorted(mut self, descending: Option<bool>) -> Self {
         self.descending = descending;
         self

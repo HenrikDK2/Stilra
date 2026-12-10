@@ -192,14 +192,6 @@ impl<'a, 'p> Brush<'a, 'p> {
         self.glass_surface(area, radius, self.theme.popover, border, false);
     }
 
-    /// Paint a notification with its summary and body on themed glass.
-    pub fn notification(&mut self, area: Rect, summary: &str, body: &str) {
-        self.popover(area, 8, false);
-        let line = |top| Rect::new(area.x + 12, area.y + top, area.width - 24, 22);
-        self.label_left(summary, Style::new(13, 600), line(6), self.theme.text1);
-        self.label_left(body, Style::new(12, 400), line(28), self.theme.text2);
-    }
-
     /// Paint panel glass, optionally with a one-pixel theme border.
     pub fn panel_glass(&mut self, area: Rect, border: bool) {
         self.glass_surface(area, 0, self.theme.glass, border, false);

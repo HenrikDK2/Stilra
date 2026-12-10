@@ -1,9 +1,7 @@
-use crate::{Rect, Text, interact::State, text::Style};
+use crate::{Rect, Text, interact::State};
 
 use super::{Brush, Button, DialogCard, Modal, dialog_controls::trailing_actions};
 
-const BODY: Style = Style::new(13, 450);
-const LINE_HEIGHT: i32 = 18;
 const MAX_LINES: usize = 3;
 
 /// Outcome of activating one of a confirmation dialog's two controls.
@@ -11,10 +9,10 @@ const MAX_LINES: usize = 3;
 /// ```text
 /// use stilra_ui::widgets::{ConfirmDialog, Decision};
 ///
-/// let mut dialog = ConfirmDialog::new().initial_focus(Decision::Accept);
-/// assert_eq!(dialog.activate(), Some(Decision::Accept));
-/// dialog.move_focus();
+/// let mut dialog = ConfirmDialog::new();
 /// assert_eq!(dialog.activate(), Some(Decision::Cancel));
+/// dialog.move_focus();
+/// assert_eq!(dialog.activate(), Some(Decision::Accept));
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Decision {
@@ -41,7 +39,6 @@ pub struct ConfirmDialog {
     gap: i32,
     accept_enabled: bool,
     destructive: bool,
-    roomy: bool,
     rings: Option<[f32; 2]>,
 }
 
@@ -52,7 +49,6 @@ impl Default for ConfirmDialog {
             gap: 8,
             accept_enabled: true,
             destructive: false,
-            roomy: false,
             rings: None,
         }
     }
@@ -61,11 +57,6 @@ impl Default for ConfirmDialog {
 impl ConfirmDialog {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn initial_focus(mut self, focus: Decision) -> Self {
-        self.focus = focus;
-        self
     }
 
     pub fn gap(mut self, gap: i32) -> Self {
@@ -83,9 +74,8 @@ impl ConfirmDialog {
         self
     }
 
-    /// Use a left-aligned heading and leave 24 px around the message and actions.
-    pub fn roomy(mut self) -> Self {
-        self.roomy = true;
+    /// Kept for callers that still request the layout; every dialog is roomy now.
+    pub fn roomy(self) -> Self {
         self
     }
 
@@ -140,41 +130,19 @@ impl ConfirmDialog {
             Decision::Accept => 1,
         };
 
-        let widths = if self.roomy {
-            Modal::BUTTONS
-        } else {
-            [78, 144]
-        };
-
-        trailing_actions(footer, self.gap, widths)[index]
+        trailing_actions(footer, self.gap, Modal::BUTTONS)[index]
     }
 
     pub fn footer(self, card: DialogCard) -> Rect {
-        if self.roomy {
-            Modal::at(card.bounds(), 1).actions()
-        } else {
-            card.footer()
-        }
+        Modal::at(card.bounds(), 1).actions()
     }
 
     /// Size a confirmation card for its heading, wrapped message and actions.
-    pub fn card(self, text: &mut Text, backdrop: Rect, title: &str, body: &str) -> DialogCard {
-        if self.roomy {
-            let width = Modal::inner(Modal::WIDTH.min(backdrop.width - 24)).min(296);
-            let lines = text.wrap(body, Modal::BODY, width, MAX_LINES).len().max(1);
+    pub fn card(self, text: &mut Text, backdrop: Rect, _title: &str, body: &str) -> DialogCard {
+        let width = Modal::inner(Modal::WIDTH.min(backdrop.width - 24)).min(296);
+        let lines = text.wrap(body, Modal::BODY, width, MAX_LINES).len().max(1);
 
-            return Modal::new(backdrop, Modal::WIDTH, 1, lines as i32 * Modal::BODY_LINE).card();
-        }
-
-        let preferred = text
-            .measure(title, DialogCard::TITLE)
-            .max(text.measure(body, BODY))
-            .max(78 + self.gap + 144);
-        let card = DialogCard::centered(backdrop, (preferred + 32).min(420), 0);
-        let lines = text.wrap(body, BODY, card.row(0, 0).width.max(1), MAX_LINES);
-        let height = 94 + lines.len().max(1) as i32 * LINE_HEIGHT;
-
-        DialogCard::centered(backdrop, card.bounds().width, height)
+        Modal::new(backdrop, Modal::WIDTH, 1, lines as i32 * Modal::BODY_LINE).card()
     }
 
     /// Paint the heading, wrapped message and buttons on a glass card.
@@ -199,17 +167,11 @@ impl ConfirmDialog {
     ) {
         let footer = self.footer(card);
 
-        if self.roomy {
-            let modal = Modal::at(card.bounds(), 1);
-            modal.paint(brush, title);
-            let content = modal.content();
-            let body_area = Rect::new(content.x, content.y, content.width.min(296), 0);
-            Modal::paint_body(brush, body, body_area, MAX_LINES);
-        } else {
-            card.paint_content(brush, title, card.row(12, 28));
-            let area = card.row(42, footer.y - card.bounds().y - 46);
-            brush.paragraph(body, BODY, area, MAX_LINES, brush.theme.text2);
-        }
+        let modal = Modal::at(card.bounds(), 1);
+        modal.paint(brush, title);
+        let content = modal.content();
+        let body_area = Rect::new(content.x, content.y, content.width.min(296), 0);
+        Modal::paint_body(brush, body, body_area, MAX_LINES);
 
         self.paint_feedback(brush, footer, ["Cancel", accept], tint);
     }
