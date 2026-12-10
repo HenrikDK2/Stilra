@@ -2,17 +2,17 @@
 use super::{
     keys::Reply,
     ui::{
+        SMALL,
         input::{Key, Pointer},
-        painter::{Painter, State},
-        widgets::{Kind, SMALL},
+        painter::Painter,
     },
 };
 
 use stilra_ui::{
     Rect, RegionSelection, Rgba, Scale,
-    interact::{PointerFeedback, PointerHit},
+    interact::{PointerFeedback, PointerHit, State},
     text::Style,
-    widgets::{Badge, CropFrame},
+    widgets::{Badge, Button, CropFrame, Kind, Toolbar},
 };
 
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
@@ -32,11 +32,11 @@ pub struct RegionUi {
     pub last: Option<Rect>,
     width: i32,
     height: i32,
-    pub feedback: PointerFeedback<Button>,
+    pub feedback: PointerFeedback<Control>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Button {
+pub(super) enum Control {
     Last,
     Back,
     Share,
@@ -56,22 +56,17 @@ impl RegionUi {
     }
 
     fn toolbar(&self) -> Rect {
-        Rect::new(0, 0, self.width, self.height).place(520, 56, 0.5, 0.94)
+        Toolbar::bar(Rect::new(0, 0, self.width, self.height), 520)
     }
 
-    fn buttons(&self) -> [(Button, Rect); 3] {
-        let bar = self.toolbar();
+    fn buttons(&self) -> [(Control, Rect); 3] {
+        let row = Toolbar::row(self.toolbar());
+        let item = |x, width| Rect::new(x, row.y, width, Toolbar::ITEM);
 
         [
-            (Button::Last, Rect::new(bar.x + 12, bar.y + 8, 80, 40)),
-            (
-                Button::Back,
-                Rect::new(bar.right() - 12 - 150 - 8 - 110, bar.y + 8, 110, 40),
-            ),
-            (
-                Button::Share,
-                Rect::new(bar.right() - 12 - 150, bar.y + 8, 150, 40),
-            ),
+            (Control::Last, item(row.x, 80)),
+            (Control::Back, item(row.right() - 150 - 8 - 110, 110)),
+            (Control::Share, item(row.right() - 150, 150)),
         ]
     }
 
@@ -122,7 +117,7 @@ impl RegionUi {
         }
     }
 
-    pub fn pointer_hit(&self, x: i32, y: i32) -> PointerHit<Button> {
+    pub fn pointer_hit(&self, x: i32, y: i32) -> PointerHit<Control> {
         if self.tool.dragging() || !self.toolbar().contains(x, y) {
             return self.tool.pointer_hit(x, y);
         }
@@ -131,33 +126,33 @@ impl RegionUi {
             .map_or(PointerHit::None, PointerHit::Action)
     }
 
-    fn enabled_button(&self, x: i32, y: i32) -> Option<Button> {
+    fn enabled_button(&self, x: i32, y: i32) -> Option<Control> {
         self.button_at(x, y).filter(|button| match button {
-            Button::Last => self.last.is_some(),
-            Button::Share => !self.tool.too_small(MIN_SIZE),
-            Button::Back => true,
+            Control::Last => self.last.is_some(),
+            Control::Share => !self.tool.too_small(MIN_SIZE),
+            Control::Back => true,
         })
     }
 
-    fn button_at(&self, x: i32, y: i32) -> Option<Button> {
+    fn button_at(&self, x: i32, y: i32) -> Option<Control> {
         self.buttons()
             .into_iter()
             .find(|(_, rect)| rect.contains(x, y))
             .map(|(button, _)| button)
     }
 
-    fn press(&mut self, button: Button) -> Reply {
+    fn press(&mut self, button: Control) -> Reply {
         match button {
-            Button::Back => Reply::Cancel,
-            Button::Share if !self.tool.too_small(MIN_SIZE) => Reply::Share,
-            Button::Last => {
+            Control::Back => Reply::Cancel,
+            Control::Share if !self.tool.too_small(MIN_SIZE) => Reply::Share,
+            Control::Last => {
                 if let Some(last) = self.last {
                     self.tool.set(last);
                 }
 
                 Reply::Redraw
             }
-            Button::Share => Reply::None,
+            Control::Share => Reply::None,
         }
     }
 
@@ -198,30 +193,30 @@ impl RegionUi {
 
         let bar = self.toolbar();
 
-        painter.dialog(bar);
+        Toolbar::new([bar, Rect::default(), Rect::default()]).paint(&mut painter.brush());
 
         for (button, rect) in self.buttons() {
             let (label, kind, disabled) = match button {
-                Button::Last => ("Last", Kind::Secondary, self.last.is_none()),
-                Button::Back if self.back => ("Back", Kind::Secondary, false),
-                Button::Back => ("Cancel", Kind::Secondary, false),
-                Button::Share => ("Share region", Kind::Primary, self.tool.too_small(MIN_SIZE)),
+                Control::Last => ("Last", Kind::Secondary, self.last.is_none()),
+                Control::Back if self.back => ("Back", Kind::Secondary, false),
+                Control::Back => ("Cancel", Kind::Secondary, false),
+                Control::Share => ("Share region", Kind::Primary, self.tool.too_small(MIN_SIZE)),
             };
 
-            painter.button_feedback(
-                rect,
-                label,
-                kind,
-                State {
-                    disabled,
-                    ..State::default()
-                },
-                self.feedback.amount(button, now),
-            );
+            Button::new(rect, label)
+                .kind(kind)
+                .pointer_tint(self.feedback.amount(button, now))
+                .paint(
+                    &mut painter.brush(),
+                    State {
+                        disabled,
+                        ..State::default()
+                    },
+                );
         }
 
         let hint = "Esc back   Enter share   Arrows nudge   Shift resize";
 
-        painter.label(hint, SMALL, bar.x + 12, bar.y - 22, theme.text2);
+        Toolbar::hint(&mut painter.brush(), bar, hint, SMALL);
     }
 }

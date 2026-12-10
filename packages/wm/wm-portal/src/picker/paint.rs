@@ -5,12 +5,10 @@ use super::{
     images::Images,
     layout::Layout,
     model::{Model, Purpose, Tab, Zone},
-    ui::{
-        input::Navigation,
-        painter::{Painter, State},
-    },
+    ui::{input::Navigation, painter::Painter},
 };
 
+use stilra_ui::interact::State;
 use stilra_ui::{
     IconKind,
     interact::PointerFeedback,

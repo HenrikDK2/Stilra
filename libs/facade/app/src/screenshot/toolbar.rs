@@ -1,6 +1,6 @@
 use stilra_ui::{
     Rect, Text,
-    widgets::{Button, Dropdown, SettingsPopover},
+    widgets::{Button, Dropdown, SettingsPopover, Toolbar as Frame},
 };
 
 use super::{Mode, Tool, annotations::Point};
@@ -13,8 +13,8 @@ use context::Context;
 pub(super) use controls::{Action, Controls, OptionsMenu, Stage};
 pub(super) use paint::Style;
 
-const SIZE: i32 = 32;
-const GAP: i32 = 12;
+const SIZE: i32 = Frame::ITEM;
+const GAP: i32 = Frame::GAP;
 const TOOL_GROUP: i32 = 320;
 const HISTORY_GROUP: i32 = 64;
 const EXPORT_GROUP: i32 = 160;
@@ -39,7 +39,7 @@ pub(super) struct Toolbar {
     items: Vec<(Rect, Action)>,
     bounds: Rect,
     panel: Rect,
-    rows: [Rect; 3],
+    frame: Frame,
     bar: Rect,
     mode_widths: [i32; 3],
     editor_bar: Option<Rect>,
@@ -68,12 +68,12 @@ impl Toolbar {
         }
 
         let panel = editor_bar.map_or(bar, |editor| bar.union(editor));
-        let rows = Self::surface_rows(bar, editor_bar);
+        let frame = Frame::new(Self::surface_rows(bar, editor_bar));
         let mut toolbar = Self {
             items: Vec::with_capacity(25),
             bounds,
             panel,
-            rows,
+            frame,
             bar,
             mode_widths,
             editor_bar,
@@ -90,14 +90,9 @@ impl Toolbar {
     }
 
     fn bar(bounds: Rect, mode_widths: [i32; 3]) -> Rect {
-        let width = (16 + mode_widths.into_iter().sum::<i32>() + 8 + GAP + SIZE).min(bounds.width);
-        let height = 48;
-
-        Rect::new(
-            bounds.x + (bounds.width - width) / 2,
-            bounds.bottom() - 24 - height,
-            width,
-            height,
+        Frame::bar(
+            bounds,
+            16 + mode_widths.into_iter().sum::<i32>() + 8 + GAP + SIZE,
         )
     }
 
@@ -144,7 +139,7 @@ impl Toolbar {
     }
 
     fn options_button(bar: Rect) -> Rect {
-        let row = bar.inset(8);
+        let row = Frame::row(bar);
         Rect::new(row.right() - SIZE, row.y, SIZE, SIZE)
     }
 
@@ -217,7 +212,7 @@ impl Toolbar {
     }
 
     fn actions(&mut self, controls: Controls, tool: Tool) {
-        let row = self.bar.inset(8);
+        let row = Frame::row(self.bar);
         let mut x = row.x;
 
         for (mode, width) in MODES.into_iter().zip(self.mode_widths) {
@@ -234,7 +229,7 @@ impl Toolbar {
             return;
         };
 
-        let row = editor_bar.inset(8);
+        let row = Frame::row(editor_bar);
         let compact = editor_bar.height > 48;
         let center = editor_bar.center().0;
         let tool_width = TOOL_GROUP.min(row.width) / TOOLS.len() as i32;
@@ -314,7 +309,7 @@ impl Toolbar {
     }
 
     pub fn covers(&self, (x, y): Point) -> bool {
-        self.rows.iter().any(|row| row.contains(x, y))
+        self.frame.covers(x, y)
             || self.popup.is_some_and(|popup| popup.area().contains(x, y))
             || self
                 .delay

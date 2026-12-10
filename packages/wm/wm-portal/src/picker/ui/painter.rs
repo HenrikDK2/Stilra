@@ -10,8 +10,6 @@ pub struct Painter<'a> {
     pub theme: &'a Theme,
 }
 
-pub use stilra_ui::interact::State;
-
 impl<'a> Deref for Painter<'a> {
     type Target = stilra_ui::Painter<'a>;
 

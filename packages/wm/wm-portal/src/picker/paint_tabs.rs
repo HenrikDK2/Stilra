@@ -4,9 +4,10 @@ use super::{
     images::Subject,
     model::{Choice, ultrawide_name},
     paint::View,
-    ui::painter::{Painter, State},
+    ui::painter::Painter,
 };
 
+use stilra_ui::interact::State;
 use stilra_ui::{
     Rect,
     text::Style,

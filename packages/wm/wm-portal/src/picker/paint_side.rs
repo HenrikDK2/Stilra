@@ -4,9 +4,10 @@ use super::{
     layout::Layout,
     model::{Model, STREAM_SIZES, Setting, Tab, Zone},
     paint::View,
-    ui::painter::{Painter, State},
+    ui::painter::Painter,
 };
 
+use stilra_ui::interact::State;
 use stilra_ui::widgets::Dropdown;
 
 impl Model {

@@ -74,7 +74,7 @@ impl<'a> AccountRow<'a> {
             Self::visible(self.position, self.count).zip(self.entries(layout))
         {
             let amount =
-                super::PointerPaint::amount(pointer, super::PointerTarget::Carousel(index));
+                super::PointerPaint::amount_in(pointer, super::PointerTarget::Carousel(index));
             brush.tint(tile.name, layout.px(8), brush.theme.hover, amount);
 
             if account.picture.is_none() {

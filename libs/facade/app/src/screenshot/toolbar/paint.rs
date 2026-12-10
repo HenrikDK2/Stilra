@@ -3,7 +3,7 @@ use crate::screenshot::annotations::HistoryAvailability;
 use stilra_ui::{
     Brush, IconKind, Rgba,
     interact::State,
-    widgets::{Button, Kind, Tooltip},
+    widgets::{Button, Kind, Toolbar as Frame, Tooltip},
 };
 
 use super::{Action, Controls, DELAY_LABELS, DELAYS, Mode, OptionsMenu, Point, Tool, Toolbar};
@@ -23,7 +23,7 @@ pub(in crate::screenshot) struct Style<'a> {
 
 impl Toolbar {
     pub fn paint(&self, brush: &mut Brush, model: Style<'_>) {
-        brush.stacked_popover(self.rows, 14, 8);
+        self.frame.paint(brush);
 
         let role = if self.popup.is_some() {
             Kind::Secondary
@@ -32,7 +32,7 @@ impl Toolbar {
         };
 
         for divider in self.dividers.into_iter().flatten() {
-            Button::toolbar_divider(brush, divider.x, divider);
+            Frame::divider(brush, divider);
         }
 
         let hover = model

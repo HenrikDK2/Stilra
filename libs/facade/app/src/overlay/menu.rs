@@ -26,21 +26,7 @@ pub enum MenuExit {
 }
 
 /// Shared menu feedback sampled at the frame's presentation time.
-/// ```
-/// use stilra_app::overlay::PointerPaint;
-/// let tint = |sample: PointerPaint<'_>| sample.amount(0);
-/// ```
-#[derive(Clone, Copy)]
-pub struct PointerPaint<'a> {
-    feedback: &'a PointerFeedback<usize>,
-    now: u64,
-}
-
-impl PointerPaint<'_> {
-    pub fn amount(self, action: usize) -> f32 {
-        self.feedback.amount(action, self.now)
-    }
-}
+pub type PointerPaint<'a> = stilra_ui::interact::PointerPaint<'a, usize>;
 
 impl Overlay {
     /// Configure a fullscreen keyboard menu with a transparent background.
@@ -299,10 +285,7 @@ impl<'a> Menu<'a> {
                     &mut painter.widgets(&mut text, &look.theme),
                     &layout,
                     focused,
-                    PointerPaint {
-                        feedback: &feedback,
-                        now: pointer_sample,
-                    },
+                    PointerPaint::new(&feedback, pointer_sample),
                 )
             })?;
             Ok(ControlFlow::Continue(

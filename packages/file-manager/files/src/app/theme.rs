@@ -11,7 +11,7 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_app::image_view::ImageMotion;
+use stilra_app::{image_view::motion_from_config, ui::widgets::ImageMotion};
 use stilra_config::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
@@ -103,7 +103,7 @@ impl Settings {
             menu: Default::default(),
             editor: None,
             actions: Vec::new(),
-            image_motion: ImageMotion::from_config(source),
+            image_motion: motion_from_config(source),
         }
     }
 

@@ -47,7 +47,7 @@ pub struct View<'a> {
 impl View<'_> {
     fn tint(&self, brush: &mut Brush, bounds: Rect, radius: i32, control: Control) {
         if self.enabled.contains(&control) {
-            let amount = PointerPaint::amount(self.pointer, PointerTarget::Control(control));
+            let amount = PointerPaint::amount_in(self.pointer, PointerTarget::Control(control));
             brush.tint(bounds, radius, brush.theme.hover, amount);
         }
     }
@@ -276,7 +276,7 @@ fn paint_switches(brush: &mut Brush, layout: &Layout, view: &View) {
                 brush.painter.fill(row, layout.px(10), theme.hover);
             }
 
-            let amount = PointerPaint::amount(view.pointer, PointerTarget::Session(index));
+            let amount = PointerPaint::amount_in(view.pointer, PointerTarget::Session(index));
             brush.tint(row, layout.px(10), theme.hover, amount);
             brush.label_left(&view.sessions[index], label, row.inset(7), theme.text1);
         }

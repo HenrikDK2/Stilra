@@ -1,25 +1,19 @@
 use crate::{
-    overlay::Input,
-    ui::{
-        Brush, IconKind, Rect, Rgba, image_bounds,
-        interact::State,
-        text::Style,
-        widgets::{Button, Modal},
-    },
-    wl::{BUTTON_LEFT, PointerEvent},
+    IconKind, Rect, Rgba, image_bounds,
+    interact::State,
+    text::Style,
+    widgets::{Brush, Button, Modal},
 };
 
-use stilra_sys::time::monotonic_ns;
-
-use super::{Control, Frame, Heading, ImageLoader, ImageView, TransitionStyle};
+use super::{Control, Frame, Heading, ImageInput, ImageSource, ImageView, TransitionStyle};
 
 const STAGE: Rgba = Rgba::new(24, 24, 24, 255);
 
 /// Geometry shared by viewer painting and input.
 ///
 /// ```
-/// use stilra_app::{image_view::Layout, ui::Rect};
-/// let layout = Layout::new(Rect::new(0, 0, 920, 688), true);
+/// use stilra_ui::{Rect, widgets::ImageLayout};
+/// let layout = ImageLayout::new(Rect::new(0, 0, 920, 688), true);
 /// ```
 pub struct Layout {
     outer: Rect,
@@ -87,11 +81,11 @@ impl ImageView {
     pub fn input(
         &mut self,
         layout: &Layout,
-        loader: &mut ImageLoader,
-        event: Input,
+        source: &mut impl ImageSource,
+        event: ImageInput,
     ) -> Option<Control> {
         let control = match event {
-            Input::Key(event) => match event.sym {
+            ImageInput::Key { sym, shift, ctrl } => match sym {
                 0xff1b => Some(Control::Close),
                 0xff51 | 0xff52 => Some(Control::Previous),
                 0xff53 | 0xff54 => Some(Control::Next),
@@ -101,7 +95,7 @@ impl ImageView {
                         .iter()
                         .map(|(control, _)| *control)
                         .filter(|&control| layout.available(self, control));
-                    self.focus = if event.mods.shift() || event.sym == 0xfe20 {
+                    self.focus = if shift || sym == 0xfe20 {
                         controls
                             .rev()
                             .skip_while(|control| self.focus.is_some_and(|focus| focus != *control))
@@ -120,36 +114,30 @@ impl ImageView {
                     None
                 }
                 0xff0d | 0xff8d | 0x20 => self.focus,
-                0x6f if event.mods.ctrl() && layout.standalone => Some(Control::Open),
+                0x6f if ctrl && layout.standalone => Some(Control::Open),
                 _ => None,
             },
-            Input::Pointer(PointerEvent::Enter { x, y } | PointerEvent::Move { x, y }) => {
+            ImageInput::Move(x, y) => {
                 self.pointer = Some((x as i32, y as i32));
                 None
             }
-            Input::Pointer(PointerEvent::Leave) => {
+            ImageInput::Leave => {
                 self.pointer = None;
                 self.scroll = 0.0;
                 None
             }
-            Input::Pointer(PointerEvent::Scroll {
+            ImageInput::Scroll {
                 vertical,
                 notches,
                 stop,
-                ..
-            }) => super::swipe::flip(&mut self.scroll, vertical, notches.1, stop.1).map(|next| {
+            } => super::swipe::flip(&mut self.scroll, vertical, notches, stop).map(|next| {
                 if next {
                     Control::Next
                 } else {
                     Control::Previous
                 }
             }),
-            Input::Pointer(PointerEvent::Button {
-                pressed: true,
-                button: BUTTON_LEFT,
-                x,
-                y,
-            }) => {
+            ImageInput::Press(x, y) => {
                 self.focus = None;
                 layout
                     .buttons
@@ -157,7 +145,6 @@ impl ImageView {
                     .find(|(_, area)| area.contains(x as i32, y as i32))
                     .map(|(control, _)| *control)
             }
-            _ => None,
         };
 
         let control = control?;
@@ -170,7 +157,7 @@ impl ImageView {
                     } else {
                         Heading::Previous
                     };
-                    self.select(index, heading, loader);
+                    self.select(index, heading, source);
                 }
 
                 None
@@ -179,7 +166,8 @@ impl ImageView {
         }
     }
 
-    pub fn paint(&self, brush: &mut Brush, layout: &Layout) {
+    /// Draw at monotonic time `now`, which times any running transition.
+    pub fn paint(&self, brush: &mut Brush, layout: &Layout, now: u64) {
         let card = layout.card;
 
         if !layout.standalone {
@@ -189,7 +177,7 @@ impl ImageView {
         Modal::at(card, 1).paint_card(brush);
         brush.painter.fill(layout.stage, 0, STAGE);
 
-        self.paint_images(brush, layout.stage);
+        self.paint_images(brush, layout.stage, now);
 
         let name = self
             .paths
@@ -258,7 +246,7 @@ impl ImageView {
 
 impl ImageView {
     /// Draw the settled image and any incoming one inside `stage`; nothing leaves it.
-    fn paint_images(&self, brush: &mut Brush, stage: Rect) {
+    fn paint_images(&self, brush: &mut Brush, stage: Rect, now: u64) {
         let Some(motion) = &self.motion else {
             if let Some(frame) = &self.base {
                 paint_frame(brush, stage, frame, 255);
@@ -266,8 +254,6 @@ impl ImageView {
 
             return;
         };
-
-        let now = monotonic_ns();
 
         if self.settings.style != TransitionStyle::Slide {
             if let Some(frame) = &self.base {

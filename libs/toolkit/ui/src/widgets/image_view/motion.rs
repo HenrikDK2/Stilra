@@ -1,17 +1,11 @@
 //! Image change presentation: the configured style and one reversible transition.
 
-use std::fs;
-
-use crate::motion::MotionPreference;
-
 use super::Frame;
-
-const DURATION_MS: u64 = 220;
 
 /// How a newly decoded image replaces the current one.
 ///
 /// ```text
-/// use stilra_app::image_view::TransitionStyle;
+/// use stilra_ui::widgets::TransitionStyle;
 /// assert_eq!(TransitionStyle::parse("fade"), Some(TransitionStyle::Fade));
 /// assert_eq!(TransitionStyle::parse("wipe"), None);
 /// ```
@@ -31,24 +25,14 @@ impl TransitionStyle {
             _ => None,
         }
     }
-
-    /// The `image-viewer { transition = ... }` setting; slide when absent or invalid.
-    pub(super) fn from_source(source: &str) -> Self {
-        stilra_config::block_settings(source, "image-viewer")
-            .filter(|(key, _)| *key == "transition")
-            .filter_map(|(_, value)| Self::parse(value.trim()))
-            .last()
-            .unwrap_or(Self::Slide)
-    }
 }
 
 /// Style and duration shared by every view of a loader.
 ///
 /// ```text
-/// use stilra_app::image_view::{ImageMotion, TransitionStyle};
-/// let motion = ImageMotion::from_config("image-viewer {\n transition = none\n}\n");
-/// assert_eq!(motion, ImageMotion::from_config("image-viewer {\n transition = none\n}\n"));
-/// let _ = TransitionStyle::Slide;
+/// use stilra_ui::widgets::ImageMotion;
+/// use stilra_ui::widgets::TransitionStyle;
+/// let motion = ImageMotion::new(TransitionStyle::Fade, 220_000_000);
 /// ```
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ImageMotion {
@@ -57,27 +41,12 @@ pub struct ImageMotion {
 }
 
 impl ImageMotion {
-    /// The settings in a config text the host already read, such as an explicit `--config`.
-    pub fn from_config(source: &str) -> Self {
-        Self::from_source(source, &MotionPreference::from_sources([source]))
-    }
-
-    /// The session's config at the default path, for hosts without a config of their own.
-    pub fn session() -> Self {
-        let source = stilra_config::default_path()
-            .and_then(|path| fs::read_to_string(path).ok())
-            .unwrap_or_default();
-
-        Self::from_source(&source, &MotionPreference::session())
-    }
-
-    pub fn from_source(source: &str, motion: &MotionPreference) -> Self {
-        let duration = motion.duration_ns(DURATION_MS);
-
+    /// `style` over `duration` nanoseconds; no motion at zero.
+    pub fn new(style: TransitionStyle, duration: u64) -> Self {
         let style = if duration == 0 {
             TransitionStyle::None
         } else {
-            TransitionStyle::from_source(source)
+            style
         };
 
         Self { style, duration }

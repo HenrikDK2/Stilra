@@ -2,7 +2,7 @@ use stilra_ui::{
     Brush, IconKind, Rect, Rgba,
     interact::State,
     text::Style as TextStyle,
-    widgets::{Button, Slider},
+    widgets::{Button, SettingsPopover, Slider},
 };
 
 use super::{Action, Mode, Point, Style, Tool};
@@ -76,7 +76,7 @@ impl Context {
     }
 
     pub fn paint(self, brush: &mut Brush, model: &Style) {
-        brush.popover(self.area, 10, false);
+        SettingsPopover::panel(self.area).paint(brush);
         let style = TextStyle::new(12, 550);
 
         if !self.effect {

@@ -1,0 +1,202 @@
+//! Image navigation and presentation over decoded pictures. Decoding, the clock and
+//! input adaptation belong to the host; it feeds this view through [`ImageSource`].
+
+mod motion;
+mod paint;
+mod swipe;
+
+use std::path::{Path, PathBuf};
+
+use motion::{Heading, Motion};
+
+pub use motion::{ImageMotion, TransitionStyle};
+pub use paint::Layout;
+
+/// A decoded image: straight-alpha 0xAARRGGBB pixels, row-major.
+pub struct Picture {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u32>,
+}
+
+/// The host side of an [`ImageView`]: starts decodes and supplies the clock.
+pub trait ImageSource {
+    /// Begin decoding `path`; the returned generation identifies its reply.
+    fn load(&mut self, path: &Path) -> u64;
+    /// Transition settings for new views.
+    fn motion(&self) -> ImageMotion;
+    /// Monotonic nanoseconds.
+    fn now(&self) -> u64;
+}
+
+/// One decoded view input, in the view's logical coordinates.
+#[derive(Clone, Copy)]
+pub enum ImageInput {
+    Key {
+        sym: u32,
+        shift: bool,
+        ctrl: bool,
+    },
+    Move(f64, f64),
+    Leave,
+    Scroll {
+        vertical: f64,
+        notches: f64,
+        stop: bool,
+    },
+    Press(f64, f64),
+}
+
+/// A control routed back to the host window.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    Open,
+    Close,
+    Previous,
+    Next,
+}
+
+struct Frame {
+    index: usize,
+    image: Picture,
+}
+
+/// One image sequence and its current view.
+pub struct ImageView {
+    paths: Vec<PathBuf>,
+    selected: usize,
+    request: Option<(u64, usize)>,
+    base: Option<Frame>,
+    motion: Option<Motion>,
+    heading: Heading,
+    settings: ImageMotion,
+    pending: Option<Frame>,
+    scroll: f64,
+    failed: bool,
+    pointer: Option<(i32, i32)>,
+    focus: Option<Control>,
+}
+
+impl ImageView {
+    pub fn new(paths: Vec<PathBuf>, selected: usize, source: &mut impl ImageSource) -> Self {
+        let request = paths
+            .get(selected)
+            .map(|path| (source.load(path), selected));
+        Self {
+            paths,
+            selected,
+            request,
+            base: None,
+            motion: None,
+            heading: Heading::Next,
+            settings: source.motion(),
+            pending: None,
+            scroll: 0.0,
+            failed: false,
+            pointer: None,
+            focus: None,
+        }
+    }
+
+    pub fn focus_open(&mut self) {
+        self.focus = Some(Control::Open);
+    }
+
+    /// Accept the decode reply for `generation`; true when it was the awaited one.
+    pub fn receive(&mut self, generation: u64, image: Option<Picture>, now: u64) -> bool {
+        let Some((expected, index)) = self.request else {
+            return false;
+        };
+
+        if generation != expected {
+            return false;
+        }
+
+        self.request = None;
+        self.decoded(index, image, now);
+
+        true
+    }
+
+    fn step_target(&self, control: Control) -> Option<usize> {
+        let count = self.paths.len();
+
+        match control {
+            Control::Previous if self.selected < count => self.selected.checked_sub(1),
+            Control::Next if count > 1 && self.selected < count => {
+                let next = self.selected + 1;
+                Some(if next < count { next } else { 0 })
+            }
+            _ => None,
+        }
+    }
+
+    fn select(&mut self, index: usize, heading: Heading, source: &mut impl ImageSource) {
+        self.selected = index;
+        self.heading = heading;
+        self.pending = None;
+        self.request = None;
+        self.failed = false;
+        let base = self.base.as_ref().is_some_and(|frame| frame.index == index);
+
+        if let Some(motion) = &mut self.motion {
+            if base || motion.frame.index == index {
+                motion.direct(source.now(), !base);
+                return;
+            }
+        } else if base {
+            return;
+        }
+
+        self.request = Some((source.load(&self.paths[index]), index));
+    }
+
+    fn decoded(&mut self, index: usize, image: Option<Picture>, now: u64) {
+        let Some(image) = image else {
+            self.failed = true;
+            return;
+        };
+
+        let frame = Frame { index, image };
+
+        // The opening image enters like any other, over the empty stage.
+        if self.settings.style == TransitionStyle::None {
+            self.base = Some(frame);
+        } else if self.motion.is_some() {
+            self.pending = Some(frame);
+        } else {
+            self.begin_motion(frame, now);
+        }
+    }
+
+    fn begin_motion(&mut self, frame: Frame, now: u64) {
+        self.motion = Some(Motion::new(
+            frame,
+            self.heading,
+            now,
+            self.settings.duration,
+        ));
+    }
+
+    pub fn animating(&self) -> bool {
+        self.motion.is_some()
+    }
+
+    pub fn advance(&mut self, now: u64) {
+        if self
+            .motion
+            .as_ref()
+            .is_some_and(|motion| motion.finished(now))
+        {
+            let motion = self.motion.take().expect("active motion");
+
+            if motion.forward() {
+                self.base = Some(motion.frame);
+            }
+
+            if let Some(frame) = self.pending.take() {
+                self.begin_motion(frame, now);
+            }
+        }
+    }
+}

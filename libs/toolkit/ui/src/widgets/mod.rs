@@ -43,6 +43,7 @@ mod feedback;
 mod film_preview;
 mod form;
 mod icon_disc;
+mod image_view;
 mod indicator;
 mod insert_gap;
 mod key_hint;
@@ -71,6 +72,7 @@ mod slider;
 mod status_chip;
 mod text_field;
 mod toggle;
+mod toolbar;
 mod tooltip;
 mod views;
 #[cfg(feature = "icons")]
@@ -117,6 +119,11 @@ pub use notification::{
     NotificationCard, more_card, paint_action, paint_body_line, timer_fill, wrap_body,
 };
 
+pub use image_view::{
+    Control as ImageControl, ImageInput, ImageMotion, ImageSource, ImageView,
+    Layout as ImageLayout, Picture, TransitionStyle,
+};
+
 pub use picker::PickerList;
 pub use preview_tile::PreviewTile;
 pub use pulse_glow::PulseGlow;
@@ -130,6 +137,7 @@ pub use slider::Slider;
 pub use status_chip::StatusChip;
 pub use text_field::TextField;
 pub use toggle::Toggle;
+pub use toolbar::Toolbar;
 pub use tooltip::Tooltip;
 pub use views::{
     ColumnDrag, ColumnHeading, ColumnLayout, ListColumns, column_dividers, column_headers,

@@ -77,7 +77,7 @@ impl AccountsMenu<'_> {
         let label = Style::new(layout.px(16).max(10), 500);
         let tint = |brush: &mut Brush, bounds, action| {
             let amount =
-                super::PointerPaint::amount(pointer, super::PointerTarget::Account(action));
+                super::PointerPaint::amount_in(pointer, super::PointerTarget::Account(action));
             brush.tint(bounds, layout.px(8), theme.hover, amount);
         };
 

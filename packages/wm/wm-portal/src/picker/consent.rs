@@ -4,7 +4,6 @@ use super::{
     ui::{
         input::{Key, Pointer},
         painter::Painter,
-        widgets::segments,
     },
 };
 
@@ -12,7 +11,7 @@ use std::cell::Cell;
 use stilra_ui::{
     Rect, Text,
     interact::{PointerFeedback, PointerHit},
-    widgets::{ConfirmDialog, Decision as Choice, Modal, Segmented},
+    widgets::{ConfirmDialog, Decision as Choice, Modal, Segmented, segments},
 };
 
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, TAB};

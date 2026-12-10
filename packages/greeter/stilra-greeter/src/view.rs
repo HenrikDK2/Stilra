@@ -286,15 +286,15 @@ impl App {
             .screens
             .paint_rows(paced, |id, screen, size, scale, memory, rows| {
                 view.field_focused = keyboard == Some(id);
-                view.pointer = Some(PointerPaint {
-                    tint: &self.pointer.tint,
-                    output: id,
-                    now: if self.motion.enabled() {
+                view.pointer = Some(PointerPaint::scoped(
+                    &self.pointer.tint,
+                    id,
+                    if self.motion.enabled() {
                         now_ns
                     } else {
                         u64::MAX
                     },
-                });
+                ));
                 screen.draw_rows(
                     (Surface { size, scale }, rows),
                     memory,

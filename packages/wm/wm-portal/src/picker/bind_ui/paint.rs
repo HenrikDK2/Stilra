@@ -1,16 +1,13 @@
 use super::{Areas, BindUi, Edit, Hit, Zone};
 use crate::{
-    picker::ui::{
-        painter::{Painter, State},
-        widgets::{Kind, SMALL},
-    },
+    picker::ui::{SMALL, painter::Painter},
     shortcuts::trigger::Trigger,
 };
 
 use stilra_ui::{
     Rect,
-    interact::State as RowState,
-    widgets::{Modal, Row as UiRow},
+    interact::State,
+    widgets::{Button, Kind, Modal, Row as UiRow, Toggle},
 };
 
 impl BindUi {
@@ -64,7 +61,7 @@ impl BindUi {
         let fill = painter.theme.card;
         painter.brush().tint(area.inset(-2), 7, fill, tint);
         let toggle = Rect::new(area.right() - 36, area.y + (area.height - 20) / 2, 36, 20);
-        painter.toggle(toggle, self.remember, State::default());
+        Toggle::new(toggle, self.remember).paint(&mut painter.brush(), State::default());
         let text2 = painter.theme.text2;
         painter
             .brush()
@@ -82,20 +79,14 @@ impl BindUi {
             ..State::default()
         };
 
-        painter.button_feedback(
-            areas.deny,
-            if self.manage { "Cancel" } else { "Deny" },
-            Kind::Secondary,
-            deny,
-            self.feedback.amount(Hit::Deny, now),
-        );
-        painter.button_feedback(
-            areas.allow,
-            if self.manage { "Save" } else { "Allow" },
-            Kind::Primary,
-            allow,
-            self.feedback.amount(Hit::Allow, now),
-        );
+        Button::new(areas.deny, if self.manage { "Cancel" } else { "Deny" })
+            .kind(Kind::Secondary)
+            .pointer_tint(self.feedback.amount(Hit::Deny, now))
+            .paint(&mut painter.brush(), deny);
+        Button::new(areas.allow, if self.manage { "Save" } else { "Allow" })
+            .kind(Kind::Primary)
+            .pointer_tint(self.feedback.amount(Hit::Allow, now))
+            .paint(&mut painter.brush(), allow);
     }
 
     fn paint_rows(&self, painter: &mut Painter<'_>, areas: &Areas, now: u64) {
@@ -128,9 +119,9 @@ impl BindUi {
                     .detail(taken)
                     .detail_style(SMALL)
                     .detail_ink(theme.danger);
-                conflict.paint(&mut brush, RowState::default());
+                conflict.paint(&mut brush, State::default());
             } else {
-                entry.paint(&mut brush, RowState::default());
+                entry.paint(&mut brush, State::default());
             }
 
             let focused = row == self.row && self.zone == Zone::Rows;
@@ -154,13 +145,10 @@ impl BindUi {
             };
 
             let text = painter.text.ellipsize(&text, SMALL, area.width - 12);
-            painter.button_feedback(
-                area,
-                &text,
-                kind,
-                state,
-                self.feedback.amount(Hit::Trigger(row), now),
-            );
+            Button::new(area, &text)
+                .kind(kind)
+                .pointer_tint(self.feedback.amount(Hit::Trigger(row), now))
+                .paint(&mut painter.brush(), state);
 
             if self.manage {
                 let state = State {
@@ -168,13 +156,10 @@ impl BindUi {
                     ..State::default()
                 };
 
-                painter.button_feedback(
-                    self.remove_area(areas, row - self.first),
-                    "Remove",
-                    Kind::Secondary,
-                    state,
-                    self.feedback.amount(Hit::Remove(row), now),
-                );
+                Button::new(self.remove_area(areas, row - self.first), "Remove")
+                    .kind(Kind::Secondary)
+                    .pointer_tint(self.feedback.amount(Hit::Remove(row), now))
+                    .paint(&mut painter.brush(), state);
             }
         }
     }
