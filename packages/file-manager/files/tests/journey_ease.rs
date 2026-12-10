@@ -154,7 +154,7 @@ fn dialog_ease() {
             "the closed format list trigger",
             trigger,
             |j| {
-                j.key("Escape");
+                files_a::click(j, 905, 423);
             },
         );
         eprintln!("close {close:?}");
