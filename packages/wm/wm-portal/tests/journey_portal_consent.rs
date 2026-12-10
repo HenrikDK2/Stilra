@@ -5,7 +5,7 @@
 //! grim binds the toplevel list as well as capturing the output, so wm holds
 //! both and the portal shows one card per hold, in turn.
 
-use stilra_journey::frame::max_difference;
+use stilra_journey::frame::{self, max_difference};
 use stilra_journey::portalshare::{self, Desk};
 use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, Rect};
 
@@ -28,25 +28,55 @@ const CONSENT: Meta = Meta {
 stilra_journey::catalog!(CONSENT);
 
 const SIZE: (i32, i32) = (1670, 939);
-/// Consent card buttons (560x330 centred; portal_cases.py logical points).
-const DENY: (i32, i32) = (883, 594);
-const ALLOW: (i32, i32) = (1000, 594);
-/// A patch of the Allow button fill, clear of its label.
-const ALLOW_FILL: Rect = [956, 576, 8, 8];
+/// Consent card button columns (portal_consent.py logical points: Deny 807-895, Allow
+/// 903-1027). The card is content-sized around the client's executable path, which
+/// wraps differently per checkout, so rows are found from the card's bottom edge.
+const DENY_X: i32 = 851;
+const ALLOW_X: i32 = 965;
+/// Button centre and fill patch (clear of the label) above the card's bottom border.
+const BUTTON_ABOVE_BOTTOM: i32 = 39;
+const FILL_ABOVE_BOTTOM: i32 = 52;
 /// Allow fill as drawn: disabled until wm-portal arms it on its own clock
 /// (`ARM_MS`, real time), then the accent, lighter under the pointer.
 const DISABLED: [u8; 3] = [33, 35, 40];
 const ARMED: [u8; 3] = [245, 165, 36];
 const HOT: [u8; 3] = [246, 170, 48];
-/// The card's Source value: "Window" for the list gate, "Screen WM-1" for the output.
-const SOURCE_RECT: Rect = [650, 394, 300, 22];
 /// Holds grim can raise: the toplevel list gate and the output session.
 const MAX_CARDS: usize = 2;
 
+/// The card's `(top, bottom)` border rows on the centre column, if a card is drawn.
+fn card(frame: &Frame) -> Option<(i32, i32)> {
+    let column: Vec<_> = frame.pixels([SIZE.0 / 2, 0, 1, SIZE.1]).collect();
+    let scrim = column.first()?.2;
+    let edge = |&&(_, _, pixel): &&(i32, i32, [u8; 3])| frame::distance(pixel, scrim) > 16;
+    let top = column.iter().find(edge)?.1;
+    let bottom = column.iter().rev().find(edge)?.1;
+
+    (bottom - top > 2 * FILL_ABOVE_BOTTOM).then_some((top, bottom))
+}
+
+/// `x` on the action row of the card in `frame`.
+fn button(frame: &Frame, x: i32) -> (i32, i32) {
+    let (_, bottom) = card(frame).expect("a consent card");
+
+    (x, bottom - BUTTON_ABOVE_BOTTOM)
+}
+
 fn allow_is(frame: &Frame, looks: &[[u8; 3]]) -> bool {
-    looks
-        .iter()
-        .any(|&color| frame.uniform(ALLOW_FILL, color, 2))
+    let Some((_, bottom)) = card(frame) else {
+        return false;
+    };
+
+    let fill = [ALLOW_X - 47, bottom - FILL_ABOVE_BOTTOM, 8, 8];
+
+    looks.iter().any(|&color| frame.uniform(fill, color, 2))
+}
+
+/// The card's title, which names the client and the source.
+fn title(frame: &Frame) -> Rect {
+    let (top, _) = card(frame).expect("a consent card");
+
+    [644, top + 24, 384, 52]
 }
 
 /// Waits for the next card to be drawn or for `app` to end; true when a card is up.
@@ -70,8 +100,9 @@ fn armed(journey: &mut Journey, desk: &mut Desk) -> Frame {
     })
 }
 
-/// Clicks `at` on the card and waits for the card to go.
-fn answer(journey: &mut Journey, desk: &mut Desk, at: (i32, i32)) {
+/// Clicks column `x` on the card's action row and waits for the card to go.
+fn answer(journey: &mut Journey, desk: &mut Desk, x: i32) {
+    let at = button(&journey.frame(), x);
     portalshare::click(journey, at.0, at.1);
     desk.until(journey, "the card to close", |journey, _| {
         journey.layer("wm-share").is_none()
@@ -100,7 +131,7 @@ fn portal_direct_consent() {
                 cards <= MAX_CARDS,
                 "Deny on {MAX_CARDS} cards did not end the capture"
             );
-            answer(journey, &mut desk, DENY);
+            answer(journey, &mut desk, DENY_X);
         }
 
         assert!(cards > 0, "grim exited without asking");
@@ -119,18 +150,19 @@ fn portal_direct_consent() {
         // Within the arming time Allow does nothing. wm-portal handles the click long
         // before its arming timer fires, so once Allow lights up the same card must
         // still be there (not the next hold's) and grim must still be waiting.
-        let card = journey.frame();
+        let shown = journey.frame();
         assert!(
-            allow_is(&card, &[DISABLED]),
+            allow_is(&shown, &[DISABLED]),
             "Allow was armed when the card appeared"
         );
-        portalshare::click(journey, ALLOW.0, ALLOW.1);
+        let allow = button(&shown, ALLOW_X);
+        portalshare::click(journey, allow.0, allow.1);
         let lit = armed(journey, &mut desk);
         assert!(
             journey.layer("wm-share").is_some(),
             "Allow answered before it armed"
         );
-        let source = max_difference(&card, &lit, SOURCE_RECT);
+        let source = max_difference(&shown, &lit, title(&shown));
         assert_eq!(
             source, 0,
             "Allow answered before it armed: the next hold's card is up"
@@ -152,7 +184,7 @@ fn portal_direct_consent() {
                 armed(journey, &mut desk);
             }
 
-            answer(journey, &mut desk, ALLOW);
+            answer(journey, &mut desk, ALLOW_X);
 
             if !next_card(journey, &mut desk, grim) {
                 break;

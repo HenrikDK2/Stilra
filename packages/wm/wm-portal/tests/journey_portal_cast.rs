@@ -36,7 +36,7 @@ const CANCELLED: u32 = 1;
 /// The output, sized like the Python suite's logical desktop (1920x1080 at 1.15).
 const SIZE: (i32, i32) = (1670, 939);
 /// The picker footer's Cancel button on that output (sharing_picker.py cancel_picker).
-const CANCEL: (i32, i32) = (1221, 643);
+const CANCEL: (i32, i32) = (1148, 643);
 
 fn request(token: &str) -> Value {
     Value::Path(format!(

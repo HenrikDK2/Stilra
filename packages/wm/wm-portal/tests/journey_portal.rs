@@ -264,8 +264,10 @@ fn portal_screenshot_access() {
     });
 }
 
-const DENY: (i32, i32) = (893, 550);
-const GRANT: (i32, i32) = (1012, 550);
+/// Centred 432 px modal (portal_cases.py: Deny 807-895, Allow 903-1027). This dialog has
+/// no body line, so its action row sits at y 475-507 rather than the Python 523-555.
+const DENY: (i32, i32) = (851, 491);
+const GRANT: (i32, i32) = (965, 491);
 
 /// One AccessDialog answered by a click at `button`; returns the response code.
 fn decide(

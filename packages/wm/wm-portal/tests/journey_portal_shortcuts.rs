@@ -45,14 +45,25 @@ const MANAGE: &str = "org.stilra.PortalShortcuts";
 const APP: &str = "org.stilra.JourneyCapture";
 const SESSION: &str = "/org/freedesktop/portal/desktop/session/1_1/keys";
 const SIZE: (i32, i32) = (1670, 939);
-/// Bind dialog points (portal_cases.py, logical = output pixels here).
-const RECORD: (i32, i32) = (940, 464);
-const ALLOW: (i32, i32) = (997, 571);
-const REMOVE: (i32, i32) = (1050, 464);
+/// Bind dialog points (portal_cases.py, portal_buttons.py; logical = output pixels here).
+/// One shortcut hides search: trigger 867-1027 x 437-469, Allow 903-1027 x 525-557.
+const RECORD: (i32, i32) = (947, 453);
+const ALLOW: (i32, i32) = (965, 541);
+/// Search shown (Ctrl+F): the card grows and rows and actions move down by this.
+const SEARCH: i32 = 20;
+/// Manage: trigger 827-939, Remove 947-1027 at y 441-473; Save 903-1027 at y 497-529.
+const REMOVE: (i32, i32) = (987, 457);
+const SAVE: (i32, i32) = (965, 513);
 const BTN_EXTRA: u32 = 276;
-/// The first row's label and trigger button.
-const ROW_LABEL: Rect = [580, 450, 80, 18];
-const TRIGGER_RECT: Rect = [892, 449, 108, 30];
+/// The first row's label and trigger button, search hidden.
+const ROW_LABEL: Rect = [643, 444, 80, 18];
+const TRIGGER_RECT: Rect = [893, 438, 108, 30];
+/// The manage editor's row label and trigger button.
+const MANAGE_LABEL: Rect = [643, 448, 80, 18];
+const MANAGE_TRIGGER: Rect = [833, 442, 100, 30];
+/// The row label and trigger button with search shown (`SEARCH` lower).
+const SEARCH_LABEL: Rect = [643, 464, 80, 18];
+const SEARCH_TRIGGER: Rect = [893, 458, 108, 30];
 
 fn s(text: &str) -> Value {
     Value::String(text.into())
@@ -192,28 +203,30 @@ fn portal_shortcut_key() {
             frame::max_difference(&blank, frame, ROW_LABEL) > 40
         });
 
+        // One shortcut hides search; Ctrl+F reveals it and the card grows to fit.
+        let row = SEARCH_LABEL;
+        desk.until_changed(journey, "Ctrl+F to show the search", ROW_LABEL, 40, |j| {
+            j.key("Ctrl+f");
+        });
+        let shown = desk.until_frame(journey, "the row below the search", |frame| {
+            frame::max_difference(&opened, frame, row) > 40
+        });
+
         // The search field filters rows: a miss hides the row, a match shows it again.
-        desk.until_changed(
-            journey,
-            "a missed search to hide the row",
-            ROW_LABEL,
-            40,
-            |j| {
-                j.key("Ctrl+f");
-                j.text("broken");
-            },
-        );
+        desk.until_changed(journey, "a missed search to hide the row", row, 40, |j| {
+            j.text("broken");
+        });
         journey.key("Shift+Home");
         journey.text("capture");
         desk.until_frame(journey, "a matching search to show the row", |frame| {
-            frame::max_difference(&opened, frame, ROW_LABEL) <= 8
+            frame::max_difference(&shown, frame, row) <= 8
         });
 
-        desk.until_changed(journey, "the key to be recorded", TRIGGER_RECT, 40, |j| {
-            portalshare::click(j, RECORD.0, RECORD.1);
+        desk.until_changed(journey, "the key to be recorded", SEARCH_TRIGGER, 40, |j| {
+            portalshare::click(j, RECORD.0, RECORD.1 + SEARCH);
             j.key("Ctrl+Shift+j");
         });
-        portalshare::click(journey, ALLOW.0, ALLOW.1);
+        portalshare::click(journey, ALLOW.0, ALLOW.1 + SEARCH);
         let answer = bound(&desk.reply(journey, serial));
         assert_eq!(answer.len(), 1, "{answer:?}");
         assert_eq!(answer[0].0, "capture-test");
@@ -245,18 +258,18 @@ fn portal_shortcut_key() {
             journey.layer("wm-share").is_some()
         });
         desk.until_frame(journey, "the editor row to paint", |frame| {
-            frame::max_difference(&blank, frame, ROW_LABEL) > 40
+            frame::max_difference(&blank, frame, MANAGE_LABEL) > 40
         });
         desk.until_changed(
             journey,
             "Remove to clear the trigger",
-            TRIGGER_RECT,
+            MANAGE_TRIGGER,
             40,
             |j| {
                 portalshare::click(j, REMOVE.0, REMOVE.1);
             },
         );
-        portalshare::click(journey, ALLOW.0, ALLOW.1);
+        portalshare::click(journey, SAVE.0, SAVE.1);
         let changed = signal(journey, &mut desk, "ShortcutsChanged");
         let Some(Value::Array(_, entries)) = changed.body.get(1) else {
             panic!("ShortcutsChanged body {changed:?}");
@@ -314,7 +327,7 @@ fn portal_shortcut_button() {
             TRIGGER_RECT,
             40,
             |j| {
-                portalshare::click(j, RECORD.0 + 16, RECORD.1);
+                portalshare::click(j, RECORD.0, RECORD.1);
                 button(j, BTN_EXTRA);
             },
         );
