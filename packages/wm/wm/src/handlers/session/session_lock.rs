@@ -288,7 +288,7 @@ impl State {
         self.cancel_touches();
         let time = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
         self.serial = self.serial.wrapping_add(1);
-        self.seat.tablets.clear_focus(self.serial, time);
+        self.seat.handlers.tablets.clear_focus(self.serial, time);
         self.dirty.add(self.bounds());
         self.arrange();
         self.pointer_leave();

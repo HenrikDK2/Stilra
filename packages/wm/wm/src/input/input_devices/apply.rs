@@ -22,7 +22,7 @@ impl State {
         };
 
         if let Some(hardware) = hardware {
-            self.seat.tablets.add(id, name, hardware);
+            self.seat.handlers.tablets.add(id, name, hardware);
         }
 
         id
@@ -61,11 +61,14 @@ impl State {
                 }
                 Event::TabletPadMotion(motion) => {
                     self.note_input();
-                    self.seat.tablets.pad_motion(id, time, motion);
+                    self.seat.handlers.tablets.pad_motion(id, time, motion);
                 }
                 Event::TabletPadButton { button, down } => {
                     self.note_input();
-                    self.seat.tablets.pad_button(id, time, button, down)
+                    self.seat
+                        .handlers
+                        .tablets
+                        .pad_button(id, time, button, down)
                 }
                 _ => self.apply_input(id, time, raw.time_us, event),
             });
@@ -83,7 +86,7 @@ impl State {
     ) {
         self.cancel_touches();
         self.cancel_workspace_swipe();
-        self.seat.gestures.configure(swipe, actions);
+        self.seat.handlers.gestures.configure(swipe, actions);
         self.seat.devices.configure(rules);
 
         let (rate, delay) = self.seat.devices.repeat();

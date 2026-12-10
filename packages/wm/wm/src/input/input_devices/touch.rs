@@ -1,44 +1,10 @@
-//! Wayland touch sequences. Each contact keeps its down surface until up.
+//! Wayland touch sequences: hit test, popup dismissal, focus and grabs here;
+//! contact bookkeeping and `wl_touch` delivery in `wm_input::touch`.
 
 use crate::{handlers::dnd_grab::Grab, state::State};
 use stilra_input::Event;
-use wayland_server::{
-    Resource,
-    protocol::{wl_surface::WlSurface, wl_touch::WlTouch},
-};
-
-struct Contact {
-    device: usize,
-    slot: u32,
-    id: i32,
-    surface: WlSurface,
-}
-
-pub(crate) struct Touch {
-    object: WlTouch,
-    contacts: Vec<Contact>,
-    next_id: i32,
-    pending: bool,
-}
-
-impl Touch {
-    pub fn new(object: WlTouch) -> Self {
-        Self {
-            object,
-            contacts: Vec::new(),
-            next_id: 0,
-            pending: false,
-        }
-    }
-
-    fn cancel(&mut self) {
-        if self.pending || !self.contacts.is_empty() {
-            self.object.cancel();
-            self.contacts.clear();
-            self.pending = false;
-        }
-    }
-}
+use wm_input::touch;
+pub(crate) use wm_input::touch::Touch;
 
 impl State {
     pub(super) fn touch_event(&mut self, device: usize, time: u32, output: usize, event: Event) {
@@ -57,13 +23,7 @@ impl State {
             Event::TouchMotion { slot, x, y } => self.touch_motion(device, slot, time, point(x, y)),
             Event::TouchUp { slot } => self.touch_up(device, slot, time),
             Event::TouchCancel => self.cancel_touch_device(device),
-            Event::TouchFrame => {
-                for touch in &mut self.seat.touches {
-                    if std::mem::take(&mut touch.pending) {
-                        touch.object.frame();
-                    }
-                }
-            }
+            Event::TouchFrame => touch::frame(&mut self.seat.touches),
             _ => {}
         }
     }
@@ -84,7 +44,7 @@ impl State {
             return;
         }
 
-        let Some((window, surface, (x, y))) = target else {
+        let Some((window, surface, local)) = target else {
             return;
         };
 
@@ -98,12 +58,7 @@ impl State {
 
         self.serial = self.serial.wrapping_add(1);
 
-        if self
-            .seat
-            .touches
-            .iter()
-            .any(|touch| touch.object.id().same_client_as(&surface.id()))
-        {
+        if touch::serves(&self.seat.touches, &surface) {
             self.record_grab(
                 surface.clone(),
                 Grab::Touch {
@@ -114,22 +69,14 @@ impl State {
             );
         }
 
-        for touch in &mut self.seat.touches {
-            if !touch.object.id().same_client_as(&surface.id()) {
-                continue;
-            }
-
-            let id = touch.next_id;
-            touch.next_id = id.wrapping_add(1);
-            touch.object.down(self.serial, time, &surface, id, x, y);
-            touch.contacts.push(Contact {
-                device,
-                slot,
-                id,
-                surface: surface.clone(),
-            });
-            touch.pending = true;
-        }
+        touch::down(
+            &mut self.seat.touches,
+            (device, slot),
+            self.serial,
+            time,
+            &surface,
+            local,
+        );
     }
 
     fn touch_motion(&mut self, device: usize, slot: u32, time: u32, point: (f64, f64)) {
@@ -137,28 +84,15 @@ impl State {
             return;
         }
 
-        for touch in &mut self.seat.touches {
-            let Some(contact) = touch
-                .contacts
+        let surfaces = &self.surfaces;
+        touch::motion(&mut self.seat.touches, (device, slot), time, |down| {
+            let surface = surfaces
                 .iter()
-                .find(|c| c.device == device && c.slot == slot)
-            else {
-                continue;
-            };
-            let Some(surface) = self
-                .surfaces
-                .iter()
-                .find(|s| s.obj == contact.surface && s.rect.is_some())
-            else {
-                touch.cancel();
-                continue;
-            };
+                .find(|s| s.obj == *down && s.rect.is_some())?;
             let rect = surface.buffer_rect();
-            let (x, y) = surface.scale.local_point(point, (rect.x, rect.y));
 
-            touch.object.motion(time, contact.id, x, y);
-            touch.pending = true;
-        }
+            Some(surface.scale.local_point(point, (rect.x, rect.y)))
+        });
     }
 
     fn touch_up(&mut self, device: usize, slot: u32, time: u32) {
@@ -167,43 +101,19 @@ impl State {
         }
 
         self.serial = self.serial.wrapping_add(1);
-
-        for touch in &mut self.seat.touches {
-            if let Some(index) = touch
-                .contacts
-                .iter()
-                .position(|c| c.device == device && c.slot == slot)
-            {
-                let contact = touch.contacts.swap_remove(index);
-                touch.object.up(self.serial, time, contact.id);
-                touch.pending = true;
-            }
-        }
+        touch::up(&mut self.seat.touches, (device, slot), self.serial, time);
     }
 
     pub(crate) fn cancel_touch_device(&mut self, device: usize) {
         self.dnd_touch_end(device, None);
-
-        for touch in &mut self.seat.touches {
-            if touch.contacts.iter().any(|c| c.device == device) {
-                touch.cancel();
-            }
-        }
+        touch::cancel_device(&mut self.seat.touches, device);
     }
 
     pub(crate) fn cancel_touches(&mut self) {
-        for touch in &mut self.seat.touches {
-            touch.cancel();
-        }
+        touch::cancel_all(&mut self.seat.touches);
     }
 
     pub(crate) fn cleanup_touch(&mut self) {
-        self.seat.touches.retain_mut(|touch| {
-            if touch.contacts.iter().any(|c| !c.surface.is_alive()) {
-                touch.cancel();
-            }
-
-            touch.object.is_alive()
-        });
+        touch::cleanup(&mut self.seat.touches);
     }
 }

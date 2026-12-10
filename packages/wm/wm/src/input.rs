@@ -1,128 +1,24 @@
 mod caps;
 mod commands;
-pub(crate) mod cursor_theme;
-pub(crate) mod hover;
+pub(crate) use wm_input::{cursor_theme, hover};
 pub(crate) mod input_devices;
-mod key_delivery;
+pub(crate) mod key_delivery;
 mod keymap;
 pub(crate) use keymap::sealed_us_keymap;
 pub(crate) mod layouts;
 mod pass;
 pub(crate) mod pointer;
-mod seat;
+pub(crate) mod seat;
 use crate::{state::State, trace::Event};
 pub use seat::Seat;
-use wayland_server::protocol::wl_surface::WlSurface;
-use wayland_server::{
-    Resource,
-    protocol::wl_keyboard::{KeyState, WlKeyboard},
-};
+use wayland_server::protocol::wl_keyboard::WlKeyboard;
 
-use wm_core::{
-    config::Combo,
-    keymap::{ALT, SHIFT, SUPER},
-};
-
-/// Evdev code of Caps Lock, which toggles the locked Lock modifier.
-const KEY_CAPS_LOCK: u32 = 58;
-
-/// Lock (Caps Lock) bit in `wl_keyboard.modifiers` masks.
-const LOCK_MODIFIER: u32 = 1 << 1;
-
-/// Mod2 is the real modifier for Num Lock.
-pub(crate) const NUM_LOCK_MODIFIER: u32 = 1 << 4;
-
-#[derive(Copy, Clone, Default, PartialEq, Eq)]
-pub enum KeyRoute {
-    #[default]
-    Focus,
-    ReloadedFocus,
-    Binding,
-    Pass,
-}
-
-pub struct Keyboard {
-    pub object: WlKeyboard,
-    pub(crate) focused_presses: [u64; 12],
-    // Surface receiving each routed press. Allocated only for configured seats.
-    recipients: Option<Box<[u32; 768]>>,
-}
-
-impl Keyboard {
-    pub fn new(object: WlKeyboard, routing: bool) -> Self {
-        Self {
-            object,
-            focused_presses: [0; 12],
-            recipients: routing.then(|| Box::new([0; 768])),
-        }
-    }
-
-    pub fn enable_routing(&mut self) {
-        self.recipients.get_or_insert_with(|| Box::new([0; 768]));
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "quality backlog: group related parameters"
-    )]
-    fn deliver(
-        &self,
-        id: u32,
-        focused: Option<&WlSurface>,
-        mods: [u32; 4],
-        serial: u32,
-        event: (u32, u32, KeyState),
-        trace: &mut crate::trace::Trace,
-    ) {
-        let (time, key, state) = event;
-
-        if !focused.is_some_and(|s| self.object.id().same_client_as(&s.id())) {
-            let [d, l, b, g] = mods;
-            self.object.modifiers(serial, d, l, b, g);
-            trace.push(Event::Number("pass", id.into()));
-        }
-
-        self.object.key(serial, time, key, state);
-    }
-}
-
-pub fn release_window(
-    keyboards: &mut [Keyboard],
-    id: u32,
-    serial: &mut u32,
-    mods: [u32; 4],
-    focused: Option<&WlSurface>,
-    trace: &mut crate::trace::Trace,
-) {
-    for k in keyboards {
-        if k.recipients.is_none() {
-            continue;
-        }
-
-        for key in 0..768 {
-            let slot = &mut k.recipients.as_mut().unwrap()[key];
-
-            if *slot == id {
-                *slot = 0;
-                *serial = serial.wrapping_add(1);
-                k.deliver(
-                    id,
-                    focused,
-                    mods,
-                    *serial,
-                    (0, key as u32, KeyState::Released),
-                    trace,
-                );
-            }
-        }
-    }
-}
+use wm_core::config::Combo;
+pub(crate) use wm_input::NUM_LOCK_MODIFIER;
+pub use wm_input::keyboard::release_window;
+pub use wm_input::{KeyRoute, Keyboard};
 
 impl State {
-    #[expect(
-        clippy::many_single_char_names,
-        reason = "quality backlog: rename local bindings"
-    )]
     pub fn change_focus(&mut self, id: Option<u32>) {
         // A window with a modal dialog hands its keyboard to the dialog.
         let id = id.map(|id| self.modal_child(id).unwrap_or(id));
@@ -138,26 +34,13 @@ impl State {
         self.panel.dirty = true;
         self.x.focus.change(target.and_then(|s| s.x.window));
         self.serial = self.serial.wrapping_add(1);
-
-        for keyboard in &self.seat.keyboards {
-            let k = &keyboard.object;
-
-            if let Some(old) = &self.focused
-                && old.is_alive()
-                && k.id().same_client_as(&old.id())
-            {
-                k.leave(self.serial, old)
-            }
-
-            if let Some(obj) = &next
-                && k.id().same_client_as(&obj.id())
-            {
-                k.enter(self.serial, obj, vec![]);
-                let [d, l, b, g] = self.seat.mods;
-                k.modifiers(self.serial, d, l, b, g)
-            }
-        }
-
+        wm_input::keyboard::move_focus(
+            &self.seat.keyboards,
+            self.serial,
+            self.seat.mods,
+            self.focused.as_ref(),
+            next.as_ref(),
+        );
         self.x.windows_changed = true;
         self.focused = next;
         self.input_lock_focus();
@@ -190,22 +73,7 @@ impl State {
 
     /// Recomputes the depressed modifier mask when `key` is a modifier key.
     fn update_modifiers(&mut self, key: u32) {
-        let modifier = match key {
-            42 | 54 => Some((SHIFT, 42, 54)),
-            56 | 100 => Some((ALT, 56, 100)),
-            125 | 126 => Some((SUPER, 125, 126)),
-            29 | 97 => Some((4, 29, 97)),
-            _ => None,
-        };
-
-        if let Some((mask, left, right)) = modifier {
-            let mut mods = self.seat.mods;
-            mods[0] &= !mask;
-
-            if self.seat.pressed[left] || self.seat.pressed[right] {
-                mods[0] |= mask
-            }
-
+        if let Some(mods) = self.seat.held_modifiers(key) {
             self.modifiers(mods)
         }
 
@@ -213,9 +81,7 @@ impl State {
             self.update_tile_preview_key();
         }
 
-        if key == KEY_CAPS_LOCK && self.seat.pressed[key as usize] {
-            let mut mods = self.seat.mods;
-            mods[2] ^= LOCK_MODIFIER;
+        if let Some(mods) = self.seat.caps_toggled(key) {
             self.modifiers(mods);
         }
     }

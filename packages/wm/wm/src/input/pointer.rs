@@ -1,8 +1,6 @@
 mod follow;
 mod space;
 
-pub(crate) use follow::PointerFocus;
-
 use crate::handlers::input_lock::Motion;
 use crate::state::{State, Surface};
 use stilra_trace::profile::Span;

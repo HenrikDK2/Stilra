@@ -5,23 +5,6 @@
 use crate::state::{State, Surface};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
-/// Focus-follows-mouse state kept in `State`.
-pub(crate) struct PointerFocus {
-    /// `focus-follows-mouse` setting.
-    pub(crate) follows_mouse: bool,
-    /// Pointer buttons currently pressed; focus stays put while any is held.
-    pub(crate) buttons_held: u32,
-}
-
-impl Default for PointerFocus {
-    fn default() -> Self {
-        Self {
-            follows_mouse: true,
-            buttons_held: 0,
-        }
-    }
-}
-
 impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.

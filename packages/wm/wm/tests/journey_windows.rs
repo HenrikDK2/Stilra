@@ -29,7 +29,11 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
            window in the wrong place: it does not shrink, follow the pointer, grow, return to \
            its tile or fill the output",
     doc: "docs/behavior/behavior-windowing.md#floating",
-    paths: &["packages/wm/wm/src/state", "packages/wm/wm/src/input"],
+    paths: &[
+        "packages/wm/wm/src/state",
+        "packages/wm/wm/src/input",
+        "packages/wm/wm-input/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey windows.py step 'float, move, resize, tile and fullscreen foot' \

@@ -13,7 +13,11 @@ const WINDOWS_INDICATOR_CONTEXT: Meta = Meta {
            focus change, shows for a re-click or a single-window workspace, does not stay \
            while Super is held, or never fades",
     doc: "docs/behavior/behavior-windowing.md#focus-indicator",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/input"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/input",
+        "packages/wm/wm-input/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_indicator.py focus_indicator and workspace_switch \

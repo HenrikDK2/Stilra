@@ -14,7 +14,7 @@ impl State {
         self.wl_outputs.retain(Resource::is_alive);
         self.seat.pointers.retain(Resource::is_alive);
         self.cleanup_touch();
-        self.seat.tablets.cleanup();
+        self.seat.handlers.tablets.cleanup();
         let mut changed = false;
         let mut has_alpha = false;
 

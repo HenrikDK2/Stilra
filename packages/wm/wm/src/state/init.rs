@@ -80,7 +80,7 @@ impl State {
             drag_drop: None,
             serial: 1,
             next_id: 1,
-            seat: crate::input::Seat::new(keymap, keymap_size, binding_mod),
+            seat: crate::input::seat::new(keymap, keymap_size, binding_mod),
             foreign: Default::default(),
             outputs: vec![Output::new(1, w, h)],
             unplugged: Vec::new(),

@@ -1396,6 +1396,7 @@ dependencies = [
  "wayland-server",
  "wm",
  "wm-core",
+ "wm-input",
  "wm-output",
  "wm-xwayland",
 ]
@@ -1425,6 +1426,20 @@ dependencies = [
  "stilra-scale",
  "stilra-test",
  "stilra-trace",
+]
+
+[[package]]
+name = "wm-input"
+version = "0.1.0"
+dependencies = [
+ "stilra-input",
+ "stilra-keymap",
+ "stilra-os",
+ "stilra-sys",
+ "stilra-trace",
+ "wayland-server",
+ "wm-core",
+ "wm-output",
 ]
 
 [[package]]

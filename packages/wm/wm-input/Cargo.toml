@@ -1,0 +1,20 @@
+[package]
+name = "wm-input"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-input = { workspace = true }
+stilra-keymap = { workspace = true }
+stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-trace.workspace = true
+wm-core = { workspace = true }
+wm-output = { workspace = true }
+wayland-server = "0.31"
+
+[features]
+input-trace = ["wm-core/input-trace"]

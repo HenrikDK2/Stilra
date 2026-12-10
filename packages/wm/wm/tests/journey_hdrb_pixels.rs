@@ -18,7 +18,7 @@ const HDR_CURSOR: Meta = Meta {
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/backend/sprite.rs",
         "packages/wm/wm/src/handlers/seat/cursor_shape.rs",
-        "packages/wm/wm/src/input/cursor_theme.rs",
+        "packages/wm/wm-input/src/cursor_theme.rs",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

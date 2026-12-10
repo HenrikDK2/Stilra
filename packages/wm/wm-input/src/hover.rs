@@ -7,5 +7,5 @@ pub struct Hover {
     /// Canvas position in output pixels.
     pub position: (f64, f64),
     /// Client surface under the pointer.
-    pub(crate) over: Option<WlSurface>,
+    pub over: Option<WlSurface>,
 }

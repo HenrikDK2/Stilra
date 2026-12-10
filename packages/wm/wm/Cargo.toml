@@ -11,7 +11,7 @@ workspace = true
 # In-process compositor fixture for tests (`src/testing`) and the tier-2 control global
 # (`src/handlers/test_control.rs`); never in product builds.
 testing = ["stilra-sys/virtual-time-control"]
-input-trace = ["wm-core/input-trace"]
+input-trace = ["wm-core/input-trace", "wm-input/input-trace"]
 
 [dependencies]
 stilra-log.workspace = true
@@ -31,6 +31,7 @@ stilra-share-protocol.workspace = true
 stilra-x11 = { workspace = true }
 wm-core = { workspace = true }
 wm-output = { workspace = true }
+wm-input = { workspace = true }
 wm-xwayland = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }

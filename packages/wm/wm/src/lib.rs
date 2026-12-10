@@ -22,7 +22,7 @@ mod trace;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;
 use config::{notice, overlay};
-use input::{cursor_theme, input_devices, pointer};
+use input::{cursor_theme, input_devices};
 use output::scale;
 use render::{animation, effects, gpu};
 use session::{autostart, socket, spawn};
