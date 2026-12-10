@@ -25,6 +25,7 @@ mod app;
 pub mod catalog;
 mod env;
 pub mod files_a;
+pub mod files_b;
 pub mod frame;
 mod input;
 mod journey;
