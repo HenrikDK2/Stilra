@@ -42,13 +42,11 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- P112 running worker/p112-fit-8min - owner=lead
-- S12D running worker/s12d-devtool-hooks be75baf3 owner=lead
-- S12E running worker/s12e-profile-analyzer 67e3e1da owner=lead
-- S12G running worker/s12g-bench-suite 3b573aa3 owner=lead
-- S12H review worker/s12h-bench-rest 47d3df2f owner=lead
-- S15 running worker/s15-guard-rails - owner=lead
-- S6F running worker/s6f-kms-capture-session b15fbbc7 owner=lead
+- P113 running worker/p113-flakes-gate -
+- S12M running worker/s12m-bench-union 4e33153b owner=lead
+- S12N running worker/s12n-share-real 877b430c owner=lead
+- S16 running worker/s16-docs -
+- V1 review worker/v1-churn-textures 5b0c8898 owner=lead
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
