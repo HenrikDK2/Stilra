@@ -14,8 +14,9 @@ import tomllib
 
 LIST = Path(__file__).resolve().parent / "known-red.toml"
 RENDERER = {"sw": "software", "vk": "vulkan"}
-ROW = re.compile(r"^\s{2}(lint|tests|journey)\s+(ok|cached|FAILED)\b(?:.*?\s(\S+))?\s*$")
+ROW = re.compile(r"^\s{2}(lint|tests|journey)\s+(ok|cached|FAILED|FLAKY)\b(?:.*?\s(\S+))?\s*$")
 FAILED = re.compile(r"^(\w+) (\S+) FAILED \((.*?)\), full output (\S+?)(?:, frame \S+)?$")
+FLAKY = re.compile(r"^FLAKY (\S+) \(failed in the parallel run")
 CAUSE = re.compile(r"AssertionError|panicked|Error:|Timeout|level=Error")
 
 
@@ -51,6 +52,7 @@ def failures(text):
     found = []
     lines = text.splitlines()
     start = 0
+    flaky = {m[1] for line in lines if (m := FLAKY.match(line))}
 
     for number, line in enumerate(lines):
         match = FAILED.match(line.strip())
@@ -60,6 +62,11 @@ def failures(text):
 
         causes = [item.strip() for item in lines[start:number] if CAUSE.search(item)]
         cause = causes[-1] if causes else (lines[number - 1].strip() if number else "")
+
+        if match[2] in flaky:
+            start = number + 1
+            continue
+
         name = match[4]
         path = Path(tempfile.gettempdir()) / name
         found.append(

@@ -9,6 +9,7 @@ use crate::syscall::check;
 mod arming;
 mod dispatch_cpu;
 mod interest;
+mod readable;
 mod signal;
 mod timer;
 #[cfg(feature = "virtual-time")]
@@ -18,6 +19,7 @@ mod watchdog;
 
 pub use arming::{ArmSite, arm_sites};
 pub use dispatch_cpu::{CpuStats, note_work};
+pub use readable::wait_readable;
 pub(crate) use signal::unblock_termination_in_child;
 pub(crate) use signal::{SignalAction, SignalSet, install_fault_handlers, sigaction, terminating};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
@@ -99,6 +101,13 @@ impl Poll {
     /// Return a ready token without blocking, or `None` when nothing is ready.
     pub fn try_wait(&self) -> io::Result<Option<u64>> {
         self.next(0)
+    }
+
+    /// Block up to `timeout_ms` (at least 1) for one ready token; `None` on timeout.
+    /// Test builds only: the in-process fixture waits for a due timer to fire.
+    #[cfg(feature = "virtual-time-control")]
+    pub fn wait_timeout(&self, timeout_ms: i32) -> io::Result<Option<u64>> {
+        self.next(timeout_ms.max(1))
     }
 
     /// Wait up to `timeout_ms` for one ready token, retrying on `EINTR`.

@@ -84,6 +84,11 @@ wm-wallpaper = ["wallpaper", "wallpaper-default", "profile-session"]
 # Compositor source subtree -> cases that exercise it (longest prefix wins). Wide where a module
 # sits on every frame, input or surface path.
 [wm]
+"packages/wm/wm/src/lib.rs" = "all"
+"packages/wm/wm/src/run.rs" = "all"
+"packages/wm/wm/src/run/" = "all"
+# Test-only fixture (feature `testing`): proven by the wm crate tests; one journey as a smoke run.
+"packages/wm/wm/src/testing/" = ["windows"]
 "packages/wm/wm/src/render/" = "all"
 "packages/wm/wm/src/render/hdr*" = ["hdr-*", "screenshot-region", "webrtc-share", "dmabuf-rgba"]
 "packages/wm/wm/src/render/output_*" = ["hdr-*", "screenshot-region", "lock", "device-loss-foreign"]

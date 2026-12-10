@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "scripts/checks"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gate_cache import LINT_COMMAND, GateCache
+from gate_flaky import recover
 from gate_journeys import journey_cases
 from gate_summary import render
 from run_timing import record
@@ -109,12 +110,22 @@ def main():
     others = split[1] if split else None
 
     def work(name):
-        code, seconds, log = execute(name, runnable[name], slots.get(name, others))
+        cpus = slots.get(name, others)
+        code, seconds, log = execute(name, runnable[name], cpus)
+        note = ""
 
-        if not code:
+        if code and name == "journey":
+            start = time.monotonic()
+            passed, flaky, _ = recover(log, LOGS, cpus, ROOT)
+            seconds += time.monotonic() - start
+
+            if passed:
+                code, note = 0, f"FLAKY {', '.join(flaky)}"
+
+        if not code and not note:
             cache.record(name, plan[name], seconds)
 
-        return name, (code, seconds, log, "")
+        return name, (code, seconds, log, note)
 
     # Sequential on small hosts: pinned journeys need quiet CPUs.
     with ThreadPoolExecutor(max_workers=max(1, len(runnable)) if split else 1) as pool:

@@ -1,8 +1,14 @@
 """Merge gate tests: squash, gate, known-red list, scratch worktree landing."""
 
+import os
+import unittest
+from pathlib import Path
 import sys
 
 from lead_test_support import DEV, Sandbox, git
+
+sys.path.insert(0, str(DEV))
+import known_red  # noqa: E402
 
 
 class MergeTest(Sandbox):
@@ -81,14 +87,14 @@ class MergeTest(Sandbox):
         self.assertEqual((self.lead / "a.txt").read_text(), "base\n")
         self.assertEqual((self.lead / "b.txt").read_text(), "y\n")
 
-    def test_non_handoff_commit_during_gate_refuses_to_land(self):
+    def test_overlapping_commit_during_gate_refuses_to_land(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
-        gate = "sh -c 'cd \"$LEAD\" && echo z > z.txt && git add z.txt && git commit -qm z'"
+        gate = "sh -c 'cd \"$LEAD\" && echo z > a.txt && git add a.txt && git commit -qm z'"
         done = self.run_tool("merge", "worker/a", gate=gate, LEAD=str(self.lead))
 
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("moved beyond handoff", done.stderr)
-        self.assertEqual((self.lead / "a.txt").read_text(), "base\n")
+        self.assertEqual((self.lead / "a.txt").read_text(), "z\n")  # the squash did not land
 
     def test_message_file_replaces_tip_message(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
@@ -309,3 +315,10 @@ class BatchTest(Sandbox):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("AA MERGED", notes)
         self.assertIn("CC MERGED", notes)
+
+
+from test_merge_gate_paths import FlakyTest, MovedMainTest, TagTest  # noqa: E402,F401
+
+
+if __name__ == "__main__":
+    unittest.main()

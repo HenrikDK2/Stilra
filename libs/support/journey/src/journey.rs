@@ -1,0 +1,216 @@
+//! One case: the in-process compositor, its clients and apps, input, waits, frames.
+//!
+//! Compositor state and raw input come from [`wm::testing::Control`], reached through
+//! `Deref` to the [`Fixture`]: `journey.window("files")`, `journey.focused()`,
+//! `journey.animation()`, `journey.input(Input::Button { .. })`. This type adds only
+//! what a case needs on top: apps, waits, key combos and text, layers and shots.
+
+use crate::{App, Frame, Meta, input, shot};
+use std::{
+    ops::{Deref, DerefMut},
+    path::PathBuf,
+    time::Duration,
+};
+
+use stilra_sys::event::wait_readable;
+use wm::testing::{Control, Fixture, Input, LayerInfo};
+
+/// Virtual time a single wait may advance before the case fails. An idle wait
+/// advances at most one frame per frame of real time, so this also bounds the wall
+/// time of a wait on apps; the case watchdog catches a wait that never goes idle.
+const WAIT_LIMIT: Duration = Duration::from_secs(4);
+
+/// Boot settings for one case.
+pub struct Options {
+    pub size: (i32, i32),
+    pub refresh: u32,
+    /// Compositor config text, appended to the harness default (animations off).
+    pub config: String,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            size: (1280, 800),
+            refresh: 120,
+            config: String::new(),
+        }
+    }
+}
+
+/// The running case, handed to the case body by [`run`](crate::run).
+pub struct Journey {
+    pub meta: &'static Meta,
+    fixture: Fixture,
+    apps: Vec<App>,
+    root: PathBuf,
+    /// One output refresh: what an idle wait advances the clock by.
+    frame: Duration,
+}
+
+impl Journey {
+    pub(crate) fn boot(meta: &'static Meta, root: PathBuf, options: Options) -> Self {
+        let frame = Duration::from_secs(1) / options.refresh;
+        let fixture = Fixture::with_options(wm::testing::Options {
+            size: options.size,
+            refresh: options.refresh,
+            config: format!("animations {{\n enabled = no\n}}\n{}", options.config),
+        });
+
+        Self {
+            meta,
+            fixture,
+            apps: Vec::new(),
+            root,
+            frame,
+        }
+    }
+
+    /// The case's private HOME.
+    pub fn home(&self) -> PathBuf {
+        self.root.join("home")
+    }
+
+    /// Starts app binary `exe` (use `env!("CARGO_BIN_EXE_<name>")`) as a client.
+    pub fn launch(&mut self, exe: &str, args: &[&str]) -> usize {
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args);
+        self.apps.push(app);
+
+        self.apps.len() - 1
+    }
+
+    pub fn app(&mut self, index: usize) -> &mut App {
+        &mut self.apps[index]
+    }
+
+    /// Advances the virtual clock by whole frames; each returns idle-acknowledged.
+    pub fn frames(&mut self, count: u32) {
+        for _ in 0..count {
+            self.fixture.advance(self.frame);
+        }
+    }
+
+    /// Serves the compositor until `ready` holds. The clock stays frozen while a
+    /// wakeup is ready (child processes are talking); when the compositor is idle it
+    /// advances one frame, after at most one frame of real time, so child processes
+    /// get the time they need. Fails after [`WAIT_LIMIT`] of virtual time, or when an
+    /// app exits while waited on.
+    pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
+        let mut waited = Duration::ZERO;
+        self.fixture.advance(Duration::ZERO);
+
+        while !ready(self) {
+            if let Some(app) = self
+                .apps
+                .iter_mut()
+                .find_map(|app| app.exited().is_some().then_some(app))
+            {
+                panic!("waiting for {what}: app exited: {}", app.report());
+            }
+
+            if waited > WAIT_LIMIT {
+                let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
+                let shot = self.shot("timeout");
+                panic!(
+                    "waiting for {what}: timed out after {WAIT_LIMIT:?}; last frame {}\n{}",
+                    shot.display(),
+                    apps.join("\n")
+                );
+            }
+
+            let busy = !self.apps.is_empty()
+                && wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
+            let step = if busy { Duration::ZERO } else { self.frame };
+            waited += step;
+            self.fixture.advance(step);
+        }
+    }
+
+    /// Waits until app `index` exits; returns whether it exited successfully.
+    pub fn until_exit(&mut self, index: usize) -> bool {
+        let name = self.apps[index].name.clone();
+        let mut status = None;
+        self.until(&format!("{name} to exit"), |journey| {
+            status = journey.apps[index].exited();
+            status.is_some()
+        });
+
+        status.is_some_and(|status| status.success())
+    }
+
+    /// The mapped layer surface with `namespace`, if any.
+    pub fn layer(&self, namespace: &str) -> Option<LayerInfo> {
+        self.fixture
+            .layers()
+            .into_iter()
+            .find(|layer| layer.namespace == namespace)
+    }
+
+    /// Presses and releases a combination such as `Super+t` or `Ctrl+2`, then settles.
+    pub fn key(&mut self, combo: &str) {
+        let (modifiers, key) = input::combo(combo);
+        self.fixture.chord(&modifiers, key);
+        self.fixture.advance(Duration::ZERO);
+    }
+
+    /// Types `text` key by key (US layout), settling after each key.
+    pub fn text(&mut self, text: &str) {
+        for c in text.chars() {
+            let (shift, key) = input::character(c).unwrap_or_else(|| panic!("no key types {c:?}"));
+            let modifiers: &[u32] = if shift { &[input::LEFTSHIFT] } else { &[] };
+            self.fixture.chord(modifiers, key);
+            self.fixture.advance(Duration::ZERO);
+        }
+    }
+
+    /// One key transition (evdev code); leaves the clock where it is.
+    pub fn send_key(&mut self, code: u32, down: bool) {
+        self.fixture.input(Input::Key { code, down });
+    }
+
+    /// Serves until a presented frame satisfies `ready`, and returns it.
+    pub fn until_frame(&mut self, what: &str, mut ready: impl FnMut(&Frame) -> bool) -> Frame {
+        let mut found = None;
+        self.until(what, |journey| {
+            let frame = journey.frame();
+            let done = ready(&frame);
+            found = done.then_some(frame);
+            done
+        });
+
+        found.expect("the matching frame")
+    }
+
+    /// Writes the current frame to `<target>/journey-shots/<case>/<name>.png`.
+    pub fn shot(&mut self, name: &str) -> PathBuf {
+        let frame = self.fixture.frame();
+        let path = shot::write(self.meta.name, name, &frame);
+        eprintln!("journey shot: {}", path.display());
+
+        path
+    }
+}
+
+impl Deref for Journey {
+    type Target = Fixture;
+
+    fn deref(&self) -> &Fixture {
+        &self.fixture
+    }
+}
+
+impl DerefMut for Journey {
+    fn deref_mut(&mut self) -> &mut Fixture {
+        &mut self.fixture
+    }
+}
+
+impl Drop for Journey {
+    fn drop(&mut self) {
+        self.apps.clear();
+
+        if !std::thread::panicking() {
+            let _ = std::fs::remove_dir_all(&self.root);
+        }
+    }
+}

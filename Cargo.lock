@@ -152,6 +152,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-journey",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -630,6 +631,16 @@ name = "stilra-input"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-journey"
+version = "0.1.0"
+dependencies = [
+ "stilra-image",
+ "stilra-sys",
+ "stilra-test",
+ "wm",
+]
+
+[[package]]
 name = "stilra-journey-boot"
 version = "0.1.0"
 dependencies = [
@@ -791,7 +802,9 @@ version = "0.1.0"
 dependencies = [
  "stilra-app",
  "stilra-desktop",
+ "stilra-journey",
  "stilra-keymap",
+ "stilra-sys",
 ]
 
 [[package]]
@@ -1069,6 +1082,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-display",
  "stilra-input",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-login",
@@ -1091,6 +1105,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
+ "wm",
  "wm-core",
 ]
 

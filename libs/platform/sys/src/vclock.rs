@@ -12,6 +12,10 @@
 //! 16-byte slot per process: pid u32, event loops
 //! inside a dispatch u32,
 //! earliest deadline u64 (0 = none).
+//!
+//! Feature `virtual-time-control` (wm's `testing` fixture, never in product or journey
+//! builds) adds [`control`]: an in-process caller freezes the clock, so only its skips move
+//! virtual time, and skips synchronously.
 use std::{
     collections::HashMap,
     ffi::{c_long, c_void},
@@ -26,6 +30,9 @@ use std::{
 
 use crate::syscall::{mmap, munmap};
 
+#[cfg(feature = "virtual-time-control")]
+pub mod control;
+
 pub(crate) const MAGIC: u32 = u32::from_be_bytes(*b"VCLK");
 pub(crate) const PAGE_SIZE: usize = 8192;
 const GENERATION: usize = 4;
@@ -35,6 +42,8 @@ const SLOT_SIZE: usize = 16;
 const SLOT_COUNT: usize = (PAGE_SIZE - SLOTS) / SLOT_SIZE;
 const SYS_FUTEX: c_long = 202;
 const FUTEX_WAIT: c_long = 0;
+#[cfg(feature = "virtual-time-control")]
+const FUTEX_WAKE: c_long = 1;
 const PROT_READ_WRITE: i32 = 0x1 | 0x2;
 const MAP_SHARED: i32 = 0x01;
 
@@ -50,6 +59,13 @@ pub(crate) struct Clock {
     /// Armed timerfds of this process: descriptor -> virtual deadline.
     timers: Mutex<HashMap<i32, u64>>,
     helper: Once,
+    /// Frozen virtual base: when non-zero, virtual now is this plus `offset` and real
+    /// time no longer moves it.
+    #[cfg(feature = "virtual-time-control")]
+    frozen: AtomicU64,
+    /// The timer re-arm callback, for synchronous skips.
+    #[cfg(feature = "virtual-time-control")]
+    rearm: OnceLock<fn(i32, u64)>,
 }
 
 // SAFETY: the page is only touched through atomics at fixed, aligned offsets.
@@ -92,6 +108,10 @@ impl Clock {
             pid: unsafe { getpid() },
             timers: Mutex::new(HashMap::new()),
             helper: Once::new(),
+            #[cfg(feature = "virtual-time-control")]
+            frozen: AtomicU64::new(0),
+            #[cfg(feature = "virtual-time-control")]
+            rearm: OnceLock::new(),
         };
 
         if clock.word(0).load(Ordering::Acquire) != MAGIC {
@@ -126,12 +146,51 @@ impl Clock {
 
     /// Virtual monotonic nanoseconds for a real CLOCK_MONOTONIC reading.
     pub(crate) fn virtual_ns(&self, real_ns: u64) -> u64 {
+        #[cfg(feature = "virtual-time-control")]
+        if let Some(base) = self.frozen_base() {
+            return base + self.offset();
+        }
+
         real_ns + self.offset()
     }
 
-    /// Real CLOCK_MONOTONIC deadline for virtual `deadline`, at least 1 ns.
+    /// Real CLOCK_MONOTONIC deadline for virtual `deadline`, at least 1 ns. A frozen clock
+    /// arms a due deadline at 1 ns (fires at once) and disarms (0) a future or zero one.
     pub(crate) fn real_deadline(&self, deadline: u64) -> u64 {
+        #[cfg(feature = "virtual-time-control")]
+        if self.frozen_base().is_some() {
+            return u64::from(deadline != 0 && deadline <= crate::time::monotonic_ns());
+        }
+
         deadline.saturating_sub(self.offset()).max(1)
+    }
+
+    #[cfg(feature = "virtual-time-control")]
+    pub(crate) fn frozen_base(&self) -> Option<u64> {
+        let base = self.frozen.load(Ordering::Acquire);
+
+        (base != 0).then_some(base)
+    }
+
+    /// Wakes every helper parked on the futex word at `offset`, in any process.
+    #[cfg(feature = "virtual-time-control")]
+    fn wake_all(&self, offset: usize) -> std::io::Result<()> {
+        // SAFETY: the word is an aligned u32 inside the live shared mapping; FUTEX_WAKE
+        // only uses its address as a key and does not touch memory.
+        let woken = unsafe {
+            syscall(
+                SYS_FUTEX,
+                ptr::from_ref(self.word(offset)).cast::<c_void>(),
+                FUTEX_WAKE,
+                i32::MAX,
+            )
+        };
+
+        if woken < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+
+        Ok(())
     }
 
     /// Remember timer `fd` armed for virtual `deadline` (0 forgets it) and publish the
@@ -154,6 +213,8 @@ impl Clock {
 
         self.publish(&timers);
         drop(timers);
+        #[cfg(feature = "virtual-time-control")]
+        let _ = self.rearm.set(rearm);
         self.helper.call_once(|| {
             std::thread::Builder::new()
                 .name("vclock".into())
@@ -223,6 +284,14 @@ impl Clock {
             }
 
             seen = now;
+
+            // A frozen clock's skipper re-arms synchronously; re-arming here as well
+            // could re-fire a timer it already consumed.
+            #[cfg(feature = "virtual-time-control")]
+            if self.frozen_base().is_some() {
+                continue;
+            }
+
             let timers = self
                 .timers
                 .lock()

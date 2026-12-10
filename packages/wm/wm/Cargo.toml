@@ -8,9 +8,10 @@ edition.workspace = true
 workspace = true
 
 [features]
+# In-process compositor fixture for tests (`src/testing`) and the tier-2 control global
+# (`src/handlers/test_control.rs`); never in product builds.
+testing = ["stilra-sys/virtual-time-control"]
 input-trace = []
-# Tier-2 journey control global (src/test_control.rs); never in product builds.
-testing = []
 
 [dependencies]
 stilra-log.workspace = true
@@ -42,7 +43,9 @@ wayland-client = "0.31"
 wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 
 [dev-dependencies]
+wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
+stilra-journey = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
 stilra-sys = { workspace = true, features = ["flow-client"] }

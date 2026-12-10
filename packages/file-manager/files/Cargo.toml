@@ -19,6 +19,7 @@ stilra-udisks.workspace = true
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
+stilra-journey.workspace = true
 
 [lints]
 workspace = true

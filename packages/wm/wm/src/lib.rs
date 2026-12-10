@@ -1,0 +1,34 @@
+//! The compositor as a library: `main.rs` is a thin entry over [`main`]; the
+//! `testing` feature adds an in-process fixture (absent from product builds).
+
+mod args;
+mod backend;
+mod capture;
+mod config;
+mod ctl;
+mod diagnostics;
+mod drag;
+mod handlers;
+mod input;
+mod output;
+mod profile;
+mod render;
+mod run;
+mod session;
+mod state;
+#[cfg(feature = "testing")]
+pub mod testing;
+mod trace;
+mod xwayland;
+use backend::kms::hdr_switch::Parts;
+use config::{notice, overlay};
+use input::{cursor_theme, input_devices, pointer};
+use output::scale;
+use render::{animation, effects, gpu};
+use session::{autostart, socket, spawn};
+use state::State;
+
+/// The compositor process entry: parse arguments, run, map errors to an exit code.
+pub fn main() -> std::process::ExitCode {
+    diagnostics::run(run::run)
+}

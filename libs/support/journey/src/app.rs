@@ -1,0 +1,77 @@
+//! Real Stilra apps as child processes on a socket pair (`WAYLAND_SOCKET`).
+//!
+//! Apps run out of process: each is a binary whose blocking event loop owns its
+//! thread, and reads process-wide state (environment, config path, logging and
+//! allocator statics). Children inherit the case environment, including the virtual
+//! clock page, so their timers follow the same clock as the compositor.
+
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+    process::{Child, Command, ExitStatus, Stdio},
+};
+
+use wm::testing::Fixture;
+
+/// A running app; killed when dropped.
+pub struct App {
+    pub name: String,
+    child: Child,
+    log: PathBuf,
+}
+
+impl App {
+    pub(crate) fn spawn(fixture: &mut Fixture, root: &Path, exe: &str, args: &[&str]) -> Self {
+        let name = Path::new(exe).file_name().map_or_else(
+            || exe.to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let socket = fixture.connect_external();
+        let mut command = Command::new(exe);
+        command.args(args).current_dir(root.join("home"));
+        let number = stilra_sys::inherit::descriptor(&mut command, &socket)
+            .expect("pass the Wayland socket");
+        let log = root.join(format!("{name}.log"));
+        let output = File::create(&log).expect("create the app log");
+        command
+            .env("WAYLAND_SOCKET", number.to_string())
+            .stdin(Stdio::null())
+            .stdout(output.try_clone().expect("duplicate the app log"))
+            .stderr(output);
+        let child = stilra_sys::inherit::spawn_bound(command)
+            .unwrap_or_else(|error| panic!("start {exe}: {error}"));
+
+        Self { name, child, log }
+    }
+
+    /// The exit status once the app ended, without blocking.
+    pub fn exited(&mut self) -> Option<ExitStatus> {
+        self.child.try_wait().expect("poll the app process")
+    }
+
+    /// Everything the app wrote to stdout and stderr so far.
+    pub fn log(&self) -> String {
+        std::fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
+    /// A failure message naming the app, its status and its output.
+    pub(crate) fn report(&mut self) -> String {
+        let status = self
+            .exited()
+            .map_or_else(|| "running".into(), |status| status.to_string());
+        let log = self.log();
+        let start = (log.len().saturating_sub(4000)..log.len())
+            .find(|&at| log.is_char_boundary(at))
+            .unwrap_or(log.len());
+        let tail = &log[start..];
+
+        format!("{} ({status}) output:\n{tail}", self.name)
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
