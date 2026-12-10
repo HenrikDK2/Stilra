@@ -149,14 +149,20 @@ fn opening_animation_has_intermediate_and_final_frame() {
         "mid-way it is translucent: {mid:?}"
     );
     let state = wm.animation();
-    assert!(state.running && !state.settled, "still animating: {state:?}");
+    assert!(
+        state.running && !state.settled,
+        "still animating: {state:?}"
+    );
     let probe = center(mid.content.expect("laid out"));
     let blended = wm.frame().rgb(probe.0, probe.1);
     assert_ne!(blended, BLUE_RGB, "mid-way frame blends the window in");
 
     wm.advance(Duration::from_millis(120));
     let done = wm.window("opening");
-    assert_eq!(done.drawn, done.rect, "drawn at its tile after the animation");
+    assert_eq!(
+        done.drawn, done.rect,
+        "drawn at its tile after the animation"
+    );
     assert_eq!(done.opacity, 100, "opaque after the animation");
     let state = wm.animation();
     assert!(state.settled, "animation over, frame final: {state:?}");
@@ -181,7 +187,10 @@ fn shortcut_closes_focused_window() {
 
     wm.chord(&[KEY_LEFTMETA], KEY_D);
     wm.advance(FRAME);
-    assert!(wm.client(client).window(close).closed, "client asked to close");
+    assert!(
+        wm.client(client).window(close).closed,
+        "client asked to close"
+    );
     let left: Vec<_> = wm.windows().into_iter().map(|w| w.app_id).collect();
     assert_eq!(
         left,

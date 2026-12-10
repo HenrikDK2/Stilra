@@ -10,21 +10,22 @@ fn array(rect: Rect) -> [i32; 4] {
 
 /// Mapped toplevels, bottom to top as the renderer stacks them; toplevels the scene
 /// does not draw (another workspace) follow, by id.
-pub(super) fn windows(s: &State) -> Vec<WindowInfo> {
+pub(super) fn windows(state: &State) -> Vec<WindowInfo> {
     let scene = Scene {
-        surfaces: &s.surfaces,
-        model: &s.model,
-        bounds: Rect::new(0, 0, s.w, s.h),
+        surfaces: &state.surfaces,
+        model: &state.model,
+        bounds: Rect::new(0, 0, state.w, state.h),
         background: [0; 4],
         pixel_pool: None,
     };
+
     let toplevel = |surface: &&crate::state::Surface| surface.top.is_some() && surface.mapped;
     let mut order: Vec<u32> = scene
         .ordered()
         .filter(toplevel)
         .map(|surface| surface.id)
         .collect();
-    let mut rest: Vec<u32> = s
+    let mut rest: Vec<u32> = state
         .surfaces
         .iter()
         .filter(toplevel)
@@ -36,7 +37,7 @@ pub(super) fn windows(s: &State) -> Vec<WindowInfo> {
 
     order
         .into_iter()
-        .filter_map(|id| s.surfaces.iter().find(|surface| surface.id == id))
+        .filter_map(|id| state.surfaces.iter().find(|surface| surface.id == id))
         .map(|surface| WindowInfo {
             id: surface.id,
             app_id: surface.app_id.clone(),
@@ -48,27 +49,28 @@ pub(super) fn windows(s: &State) -> Vec<WindowInfo> {
                 .map(|visual| array(visual.visible()))
                 .or(surface.rect.map(array)),
             opacity: surface.visual.map_or(100, |visual| visual.opacity),
-            floating: s.model.floating(surface.id),
-            workspace: s.model.workspace_of(surface.id),
+            floating: state.model.floating(surface.id),
+            workspace: state.model.workspace_of(surface.id),
         })
         .collect()
 }
 
-pub(super) fn focused(s: &State) -> Option<u32> {
-    let focused = s.focused.as_ref()?;
+pub(super) fn focused(state: &State) -> Option<u32> {
+    let focused = state.focused.as_ref()?;
 
-    s.surfaces
+    state
+        .surfaces
         .iter()
         .find(|surface| &surface.obj == focused)
         .map(|surface| surface.id)
 }
 
-pub(super) fn animation(s: &State) -> AnimationState {
-    let running = s.anim.active();
+pub(super) fn animation(state: &State) -> AnimationState {
+    let running = state.anim.active();
 
     AnimationState {
-        tracks: s.anim.running_tracks().collect(),
+        tracks: state.anim.running_tracks().collect(),
         running,
-        settled: !running && s.dirty.is_empty(),
+        settled: !running && state.dirty.is_empty(),
     }
 }

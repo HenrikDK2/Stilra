@@ -26,6 +26,7 @@ impl Devices {
             minimum: 0,
             maximum: width - 1,
         };
+
         let y = Range {
             minimum: 0,
             maximum: height - 1,
@@ -47,11 +48,10 @@ impl Devices {
 
     pub(super) fn deliver(&self, state: &mut State, input: Input) {
         let pixel = |value: f64| value.round() as i32;
+
         let (device, records): (usize, &[(u16, u16, i32)]) = match input {
             Input::Key { code, down } => (self.keyboard, &[(EV_KEY, key(code), i32::from(down))]),
-            Input::Button { code, down } => {
-                (self.pointer, &[(EV_KEY, key(code), i32::from(down))])
-            }
+            Input::Button { code, down } => (self.pointer, &[(EV_KEY, key(code), i32::from(down))]),
             Input::PointerTo { x, y } => (
                 self.pointer,
                 &[(EV_ABS, ABS_X, pixel(x)), (EV_ABS, ABS_Y, pixel(y))],
@@ -89,6 +89,7 @@ impl Devices {
             code,
             value,
         };
+
         let frame: Vec<Raw> = records
             .iter()
             .chain([&(EV_SYN, SYN_REPORT, 0)])

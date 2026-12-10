@@ -6,8 +6,8 @@
 //! no environment is mutated while threads run. [`Clock::open`] freezes the clock; skips
 //! go through `stilra_sys::vclock_control`, which re-arms timers before it returns.
 
-use std::{fs::File, io, os::unix::process::CommandExt, path::PathBuf, process::Command};
 use std::time::Duration;
+use std::{fs::File, io, os::unix::process::CommandExt, path::PathBuf, process::Command};
 
 use stilra_sys::{shared_mapping::SharedMapping, vclock_control};
 

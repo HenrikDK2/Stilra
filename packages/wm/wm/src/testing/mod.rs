@@ -132,12 +132,31 @@ pub struct AnimationState {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Input {
     /// A key (evdev code) on the keyboard; modifiers are keys too.
-    Key { code: u32, down: bool },
+    Key {
+        code: u32,
+        down: bool,
+    },
     /// Absolute pointer motion.
-    PointerTo { x: f64, y: f64 },
+    PointerTo {
+        x: f64,
+        y: f64,
+    },
     /// A pointer button (evdev code, 272 = left).
-    Button { code: u32, down: bool },
-    TouchDown { slot: u32, x: f64, y: f64 },
-    TouchMotion { slot: u32, x: f64, y: f64 },
-    TouchUp { slot: u32 },
+    Button {
+        code: u32,
+        down: bool,
+    },
+    TouchDown {
+        slot: u32,
+        x: f64,
+        y: f64,
+    },
+    TouchMotion {
+        slot: u32,
+        x: f64,
+        y: f64,
+    },
+    TouchUp {
+        slot: u32,
+    },
 }

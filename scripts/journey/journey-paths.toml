@@ -82,6 +82,12 @@ wm-wallpaper = ["wallpaper", "wallpaper-default", "profile-session"]
 # Compositor source subtree -> cases that exercise it (longest prefix wins). Wide where a module
 # sits on every frame, input or surface path.
 [wm]
+# In-process test control (feature `testing`): absent from product builds.
+"packages/wm/wm/src/testing/" = []
+# Crate root and main loop (IP base): every journey runs through them.
+"packages/wm/wm/src/lib.rs" = "all"
+"packages/wm/wm/src/run.rs" = "all"
+"packages/wm/wm/src/run/" = "all"
 "packages/wm/wm/src/render/" = "all"
 "packages/wm/wm/src/render/hdr*" = ["hdr-*", "screenshot-region", "webrtc-share", "dmabuf-rgba"]
 "packages/wm/wm/src/render/output_*" = ["hdr-*", "screenshot-region", "lock", "device-loss-foreign"]
