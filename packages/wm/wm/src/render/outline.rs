@@ -40,7 +40,7 @@ impl Corners {
             || surface.force_opaque
             || surface.dma.current.is_some()
             || surface.held.is_some()
-            || (surface.top.is_none() && surface.xwindow.is_none() && surface.popup.is_none())
+            || (surface.top.is_none() && surface.x.window.is_none() && surface.popup.is_none())
         {
             return Self::default();
         }

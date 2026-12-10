@@ -210,7 +210,7 @@ impl State {
                     .and_then(|s| {
                         s.cursor_pixels
                             .as_ref()
-                            .map(|pixels| (pixels, s.xclient.is_some()))
+                            .map(|pixels| (pixels, s.x.client.is_some()))
                     })
                 else {
                     return;

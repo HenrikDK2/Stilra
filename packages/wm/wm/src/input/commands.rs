@@ -9,13 +9,13 @@ impl State {
             .surfaces
             .iter()
             .find(|s| Some(&s.obj) == self.focused.as_ref())
-            .filter(|s| s.xwindow.is_some() || s.top.is_some());
+            .filter(|s| s.x.window.is_some() || s.top.is_some());
         let target = match focused_toplevel {
             Some(surface) => Some(surface),
             None => self.model.current().and_then(|id| {
                 self.surfaces
                     .iter()
-                    .find(|s| s.id == id && (s.xwindow.is_some() || s.top.is_some()))
+                    .find(|s| s.id == id && (s.x.window.is_some() || s.top.is_some()))
             }),
         };
 
@@ -23,8 +23,8 @@ impl State {
             return;
         };
 
-        if let Some(id) = surface.xwindow {
-            self.xclose.push(id);
+        if let Some(id) = surface.x.window {
+            self.x.close.push(id);
         } else if let Some(top) = &surface.top {
             top.close()
         }

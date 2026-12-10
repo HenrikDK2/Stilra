@@ -5,7 +5,7 @@ use super::*;
 use crate::{handlers::panel::Panel, state::Surface};
 
 pub(super) fn mapped(window: &mut Window, panel: &mut Panel, surface: &Surface) -> Option<bool> {
-    if !surface.xoverride
+    if !surface.x.override_redirect
         && let Some(token) = window.startup_id.take()
     {
         panel.launch_token_used(&token, surface.id, true, surface.app_id.as_deref());
@@ -38,12 +38,12 @@ pub(super) fn apply_property(
                     window.class.clear();
                     window.class.extend_from_slice(class);
                     window.class_changed = true;
-                    state.xwindows_changed = true;
+                    state.x.windows_changed = true;
                 }
             }
             Some(Metadata::StartupId(id)) => {
                 window.startup_id = Some(id.to_owned());
-                state.xwindows_changed = true;
+                state.x.windows_changed = true;
             }
             None if atom == atoms.startup_id => window.startup_id = None,
             value if atom == atoms.name || atom == atoms.net_name => {
@@ -52,10 +52,10 @@ pub(super) fn apply_property(
                     .update(atom == atoms.net_name, value, state, id);
             }
             None if atom == atoms.transient => {
-                state.xwindows_changed |= window.parent.take().is_some();
+                state.x.windows_changed |= window.parent.take().is_some();
             }
             Some(Metadata::TransientFor(parent)) => {
-                state.xwindows_changed |= window.parent != Some(parent);
+                state.x.windows_changed |= window.parent != Some(parent);
                 window.parent = Some(parent)
             }
             Some(Metadata::WindowTypes(list)) => {
@@ -78,14 +78,14 @@ pub(super) fn apply_property(
                 }
 
                 window.extents_changed |= window.extents() != old;
-                state.xwindows_changed |= window.extents_changed;
+                state.x.windows_changed |= window.extents_changed;
             }
             Some(Metadata::Hints { flags, input, .. }) => {
                 window.accepts_focus = (flags & 1 != 0).then_some(input);
                 let urgent = flags & URGENCY_HINT != 0;
                 window.urgent_changed |= urgent != window.urgent;
                 window.urgent = urgent;
-                state.xwindows_changed |= window.urgent_changed;
+                state.x.windows_changed |= window.urgent_changed;
             }
             Some(Metadata::States(list)) => {
                 window.states = list.iter().collect();
@@ -95,7 +95,7 @@ pub(super) fn apply_property(
                     && window.states.contains(&atoms.fullscreen)
                 {
                     window.requested_full = Some(true);
-                    state.xwindows_changed = true;
+                    state.x.windows_changed = true;
                 }
             }
             None if atom == atoms.protocols => {
@@ -105,13 +105,13 @@ pub(super) fn apply_property(
             None if atom == atoms.class => {
                 window.class.clear();
                 window.class_changed = true;
-                state.xwindows_changed = true;
+                state.x.windows_changed = true;
             }
             None if atom == atoms.hints => {
                 window.accepts_focus = None;
                 window.urgent_changed |= window.urgent;
                 window.urgent = false;
-                state.xwindows_changed |= window.urgent_changed;
+                state.x.windows_changed |= window.urgent_changed;
             }
             None if atom == atoms.state => window.states.clear(),
             _ => {}
@@ -130,10 +130,10 @@ fn apply_pid(window: &mut Window, state: &mut State, id: u32, value: Option<Meta
     if let Some(surface) = state
         .surfaces
         .iter_mut()
-        .find(|surface| surface.xwindow == Some(id))
-        && surface.xpid != window.pid
+        .find(|surface| surface.x.window == Some(id))
+        && surface.x.pid != window.pid
     {
-        surface.xpid = window.pid;
+        surface.x.pid = window.pid;
         crate::profile::surfaces::xwayland_identity(surface);
         state.panel.icons_dirty = true;
     }

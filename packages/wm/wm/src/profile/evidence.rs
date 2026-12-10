@@ -87,8 +87,8 @@ pub(super) fn publish_clients(state: &State) {
         .surfaces
         .iter()
         .filter_map(|surface| {
-            if surface.xwindow.is_some() && surface.xpid != 0 {
-                return Some(surface.xpid);
+            if surface.x.window.is_some() && surface.x.pid != 0 {
+                return Some(surface.x.pid);
             }
 
             surface.obj.client()?.get_data::<Origin>()?.pid
@@ -140,8 +140,8 @@ pub(super) fn identities(out: &mut impl Write, state: &State) -> io::Result<()> 
         });
         let (pid, ticks, exe) = origin.unwrap_or_default();
 
-        let pid = if surface.xwindow.is_some() && surface.xpid != 0 {
-            Some(surface.xpid)
+        let pid = if surface.x.window.is_some() && surface.x.pid != 0 {
+            Some(surface.x.pid)
         } else {
             pid
         };

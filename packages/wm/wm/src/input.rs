@@ -134,7 +134,7 @@ impl State {
         self.profile_focus_change(id);
         self.foreign.changed();
         self.panel.dirty = true;
-        self.xfocus.change(target.and_then(|s| s.xwindow));
+        self.x.focus.change(target.and_then(|s| s.x.window));
         self.serial = self.serial.wrapping_add(1);
 
         for keyboard in &self.keyboards {
@@ -156,7 +156,7 @@ impl State {
             }
         }
 
-        self.xwindows_changed = true;
+        self.x.windows_changed = true;
         self.focused = next;
         self.input_lock_focus();
         self.ime_focus();

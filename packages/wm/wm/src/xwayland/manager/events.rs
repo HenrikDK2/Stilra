@@ -84,7 +84,7 @@ impl Manager {
                 ..
             } => {
                 if let Some(w) = self.windows.get_mut(&window) {
-                    s.xwindows_changed = true;
+                    s.x.windows_changed = true;
                     w.requested =
                         Rect::new(g.x.into(), g.y.into(), g.width.into(), g.height.into());
                 }
@@ -95,7 +95,7 @@ impl Manager {
                 ..
             } => {
                 let w = self.windows.entry(window).or_default();
-                s.xwindows_changed = true;
+                s.x.windows_changed = true;
                 w.override_redirect = true;
 
                 if w.parent.is_none() && self.focused != 0 {
@@ -213,7 +213,7 @@ impl Manager {
                     }
 
                     w.rect = None;
-                    s.xwindows_changed = true;
+                    s.x.windows_changed = true;
                 }
             }
             Event::Unmap { window, .. } | Event::Destroy { window, .. } => {
@@ -232,9 +232,10 @@ impl Manager {
                 if let Some(surf) = s
                     .surfaces
                     .iter_mut()
-                    .find(|surf| surf.xwindow == Some(window))
+                    .find(|surf| surf.x.window == Some(window))
                 {
-                    for (word, bits) in std::mem::take(&mut surf.xpressed).into_iter().enumerate() {
+                    for (word, bits) in std::mem::take(&mut surf.x.pressed).into_iter().enumerate()
+                    {
                         let mut bits = bits;
 
                         while bits != 0 {
@@ -242,7 +243,7 @@ impl Manager {
                             bits &= bits - 1;
 
                             if matches!(event, Event::Unmap { .. }) {
-                                s.xevents.push(crate::xwayland::RoutedKey {
+                                s.x.events.push(crate::xwayland::RoutedKey {
                                     window,
                                     key: (key + 8) as u8,
                                     mods: s.mods[0] as u16,
@@ -254,8 +255,8 @@ impl Manager {
                     }
 
                     let id = surf.id;
-                    surf.xwindow = None;
-                    surf.xtransient_minimized = false;
+                    surf.x.window = None;
+                    surf.x.transient_minimized = false;
                     s.model.remove(surf.id);
 
                     if let Some(r) = surf.rect.take() {
@@ -283,7 +284,7 @@ impl Manager {
                             .surfaces
                             .iter()
                             .find(|surf| {
-                                surf.xwindow == Some(window) && surf.mapped && !surf.xfloating
+                                surf.x.window == Some(window) && surf.mapped && !surf.x.floating
                             })
                             .map(|surf| surf.id)
                     {
@@ -306,25 +307,25 @@ impl Manager {
                             // Force publication for the first explicit request, even if already tiled.
                             w.maximized.get_or_insert(!on);
                             s.set_floating(id, !on, None);
-                            s.xwindows_changed = true;
+                            s.x.windows_changed = true;
                         }
                     }
 
                     if let Some((_, serial)) = a.surface_serial_message(event) {
                         w.serial = Some(serial);
-                        s.xwindows_changed = true;
+                        s.x.windows_changed = true;
                     }
 
                     if let Some((_, id)) = a.surface_id(event) {
                         w.legacy = Some(id);
-                        s.xwindows_changed = true;
+                        s.x.windows_changed = true;
                     }
 
                     let fullscreen = w.requested_full.unwrap_or(w.fullscreen);
 
                     if let Some((_, on)) = a.state_request(event, a.fullscreen, fullscreen) {
                         w.requested_full = Some(on);
-                        s.xwindows_changed = true;
+                        s.x.windows_changed = true;
                     }
                 }
             }

@@ -251,7 +251,7 @@ impl State {
 
         let Some(s) = self.surfaces.iter().find(|s| {
             Some(&s.obj) == self.hover.over.as_ref()
-                && (s.top.is_some() || s.xwindow.is_some() && !s.xfloating)
+                && (s.top.is_some() || s.x.window.is_some() && !s.x.floating)
         }) else {
             return false;
         };
@@ -326,7 +326,7 @@ impl State {
             }
         } else {
             self.panel.dirty = true;
-            self.xwindows_changed |= s.xwindow.is_some();
+            self.x.windows_changed |= s.x.window.is_some();
             let old = s.rect.unwrap();
             let rect = new.unwrap();
 

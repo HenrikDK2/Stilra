@@ -92,7 +92,7 @@ impl State {
     fn peekable(&self, id: u32) -> Option<Rect> {
         let surface = self.surfaces.iter().find(|s| s.id == id)?;
         let window =
-            (surface.top.is_some() || surface.xwindow.is_some()) && surface.layer.is_none();
+            (surface.top.is_some() || surface.x.window.is_some()) && surface.layer.is_none();
 
         (window
             && surface.mapped
@@ -122,7 +122,7 @@ impl State {
             .skip_while(|s| s.id != id)
             .skip(1)
             .filter(|s| {
-                (s.top.is_some() || s.xwindow.is_some())
+                (s.top.is_some() || s.x.window.is_some())
                     && s.layer.is_none()
                     && s.rect
                         .is_some_and(|other| other.clip(rect).w > 0 && other.clip(rect).h > 0)

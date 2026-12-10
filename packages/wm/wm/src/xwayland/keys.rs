@@ -43,7 +43,7 @@ impl crate::State {
     pub fn pass_xkey(&mut self, time: u32, key: u32, down: bool) {
         use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
 
-        if self.xkeys != Keys::All {
+        if self.x.keys != Keys::All {
             return;
         }
 
@@ -90,7 +90,7 @@ impl crate::State {
         down: bool,
         exclusive: bool,
     ) {
-        if self.xkeys != Keys::Rules || combo.key > 247 {
+        if self.x.keys != Keys::Rules || combo.key > 247 {
             return;
         }
 
@@ -101,14 +101,14 @@ impl crate::State {
             .iter()
             .find(|s| {
                 Some(&s.obj) == self.focused.as_ref()
-                    && s.xwindow.is_some()
+                    && s.x.window.is_some()
                     && (!exclusive || s.pass_combos.binary_search(&combo).is_ok())
             })
-            .map(|s| s.xowner);
+            .map(|s| s.x.owner);
         for i in 0..self.surfaces.len() {
             let (previous, rest) = self.surfaces.split_at_mut(i);
             let s = &mut rest[0];
-            let Some(window) = s.xwindow else { continue };
+            let Some(window) = s.x.window else { continue };
 
             if down {
                 if !s.mapped
@@ -118,25 +118,27 @@ impl crate::State {
                     continue;
                 }
 
-                if focused_owner == Some(s.xowner)
+                if focused_owner == Some(s.x.owner)
                     || previous.iter().any(|p| {
-                        p.xwindow.is_some() && p.xowner == s.xowner && p.xpressed[idx] & bit != 0
+                        p.x.window.is_some()
+                            && p.x.owner == s.x.owner
+                            && p.x.pressed[idx] & bit != 0
                     })
-                    || s.xpressed[idx] & bit != 0
+                    || s.x.pressed[idx] & bit != 0
                 {
                     continue;
                 }
 
-                s.xpressed[idx] |= bit;
+                s.x.pressed[idx] |= bit;
             } else {
-                if s.xpressed[idx] & bit == 0 {
+                if s.x.pressed[idx] & bit == 0 {
                     continue;
                 }
 
-                s.xpressed[idx] &= !bit;
+                s.x.pressed[idx] &= !bit;
             }
 
-            self.xevents.push(RoutedKey {
+            self.x.events.push(RoutedKey {
                 window,
                 time,
                 key: combo.key as u8 + 8,
@@ -200,13 +202,13 @@ impl crate::State {
     pub fn finish_xfocus(&mut self, window: u32) {
         use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
 
-        if self.xfocus.window != Some(window) {
+        if self.x.focus.window != Some(window) {
             return;
         }
 
-        self.xfocus.window = None;
+        self.x.focus.window = None;
 
-        if self.xfocus.keys.is_empty() {
+        if self.x.focus.keys.is_empty() {
             return;
         }
 
@@ -221,7 +223,7 @@ impl crate::State {
                 continue;
             }
 
-            for event in &self.xfocus.keys {
+            for event in &self.x.focus.keys {
                 let [d, l, b, g] = event.mods;
                 k.modifiers(event.serial, d, l, b, g);
                 k.key(
@@ -240,6 +242,6 @@ impl crate::State {
             k.modifiers(self.serial, d, l, b, g);
         }
 
-        self.xfocus.keys.clear();
+        self.x.focus.keys.clear();
     }
 }

@@ -25,7 +25,7 @@ impl State {
         let i = key as usize;
         self.serial = self.serial.wrapping_add(1);
 
-        let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
+        let held = self.x.focus.hold(self.serial, time, key, down, self.mods);
 
         self.record_key_grab(key, down && !held);
 

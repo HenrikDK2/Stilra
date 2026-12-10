@@ -136,7 +136,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     kms_options.start_color(&mut s, plan.as_ref(), &backend);
     s.apply_startup_config(config, keyboard)?;
     s.show_errors(&errors)?;
-    s.xkeys = xkeys;
+    s.x.keys = xkeys;
     let poll = s.dma_poll.clone();
     let mut profile = profile::Control::new(runtime.as_ref(), name, &s, restricted, &backend)?;
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;

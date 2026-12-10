@@ -84,14 +84,14 @@ pub(crate) fn committed(surface: &Surface, held: bool) {
 
 pub(crate) fn xwayland_identity(surface: &Surface) {
     stilra_trace::profile::observe(false, || {
-        let xid = surface.xwindow?;
+        let xid = surface.x.window?;
         Some((
             "surface-xwayland",
             [
                 surface.id.into(),
                 xid.into(),
-                surface.xpid.into(),
-                surface.xowner.into(),
+                surface.x.pid.into(),
+                surface.x.owner.into(),
             ],
         ))
     });

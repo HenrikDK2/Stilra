@@ -100,7 +100,7 @@ impl Fixture {
         state
             .surfaces
             .iter()
-            .filter(|surface| surface.xwindow.is_some() && surface.mapped)
+            .filter(|surface| surface.x.window.is_some() && surface.mapped)
             .map(|surface| {
                 let rect = surface.rect.map(|r| [r.x, r.y, r.w, r.h]);
                 let workspace = state.model.workspace_of(surface.id);

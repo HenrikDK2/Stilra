@@ -26,7 +26,7 @@ impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.
     pub(crate) fn focusable_window(&self) -> Option<u32> {
-        let is_window = self.top.is_some() || self.xwindow.is_some() && !self.xfloating;
+        let is_window = self.top.is_some() || self.x.window.is_some() && !self.x.floating;
 
         is_window.then_some(self.id)
     }

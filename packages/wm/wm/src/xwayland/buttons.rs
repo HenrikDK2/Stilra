@@ -32,11 +32,11 @@ impl crate::State {
     pub(crate) fn release_xbutton(&mut self, time: u32, button: u32) {
         let bit = 1u8 << (button.wrapping_sub(BTN_MIDDLE) & 7);
 
-        if !(BTN_MIDDLE..=BTN_TASK).contains(&button) || self.xbuttons & bit == 0 {
+        if !(BTN_MIDDLE..=BTN_TASK).contains(&button) || self.x.buttons & bit == 0 {
             return;
         }
 
-        self.xbuttons &= !bit;
+        self.x.buttons &= !bit;
 
         // Over an X11 window the regular delivery sends the release.
         if !self.xwayland_under_pointer() {
@@ -48,7 +48,7 @@ impl crate::State {
     /// the pointer.
     pub(crate) fn pass_xbutton(&mut self, time: u32, button: u32) {
         if !forwards(
-            self.xkeys,
+            self.x.keys,
             button,
             self.greeter || self.session_lock.locked(),
         ) || self.xwayland_under_pointer()
@@ -56,7 +56,7 @@ impl crate::State {
             return;
         }
 
-        self.xbuttons |= 1u8 << (button - BTN_MIDDLE);
+        self.x.buttons |= 1u8 << (button - BTN_MIDDLE);
         self.send_xbutton(time, button, ButtonState::Pressed);
     }
 

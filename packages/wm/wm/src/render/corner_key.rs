@@ -25,7 +25,8 @@ pub(crate) struct CornerKey {
 impl Surface {
     /// Whether corner radii come from the surface's alpha pixels (`Corners::from_surface`).
     pub(crate) fn has_pixel_corners(&self) -> bool {
-        !self.force_opaque && (self.top.is_some() || self.xwindow.is_some() || self.popup.is_some())
+        !self.force_opaque
+            && (self.top.is_some() || self.x.window.is_some() || self.popup.is_some())
     }
 
     /// Whether the corner blocks can be located in the client buffer.

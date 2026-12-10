@@ -87,8 +87,8 @@ impl Dispatch<WlrHandle, Key> for State {
                 state.activate_toplevel(id);
             }
             Close => {
-                if let Some(xid) = surface.xwindow {
-                    state.xclose.push(xid);
+                if let Some(xid) = surface.x.window {
+                    state.x.close.push(xid);
                 } else if let Some(role) = &surface.top {
                     role.close();
                 }
@@ -120,7 +120,7 @@ impl State {
             return;
         };
 
-        let owner = if surface.xfloating {
+        let owner = if surface.x.floating {
             surface.parent_id.unwrap_or(id)
         } else {
             id
@@ -150,7 +150,7 @@ impl State {
         if self
             .surfaces
             .iter()
-            .any(|w| w.id == id && w.xfloating && w.rect.is_some())
+            .any(|w| w.id == id && w.x.floating && w.rect.is_some())
         {
             self.change_focus(Some(id));
         }

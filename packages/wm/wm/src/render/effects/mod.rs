@@ -47,7 +47,7 @@ impl State {
                 owner = next;
             }
 
-            let window = owner.top.is_some() || owner.xwindow.is_some();
+            let window = owner.top.is_some() || owner.x.window.is_some();
             let fullscreen = window && self.model.fullscreen(owner.id);
 
             let mut effects = if window && !fullscreen {

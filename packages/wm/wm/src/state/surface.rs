@@ -21,20 +21,9 @@ pub struct Surface {
     pub color: Option<Box<crate::handlers::color_management::SurfaceColor>>,
     /// Explicit sync (`wp_linux_drm_syncobj_surface_v1`) points and shown acquire fence.
     pub(crate) sync: Option<Box<crate::handlers::linux_drm_syncobj::SurfaceSync>>,
-    pub xclient: Option<wayland_server::backend::ClientId>,
-    pub xwindow: Option<u32>,
-    pub xserial: Option<u64>,
+    pub x: crate::xwayland::XSurface,
     pub xpending: Option<u64>,
     pub xrole: bool,
-    pub xfloating: bool,
-    /// X11 transients have no desktop model entry.
-    pub xtransient_minimized: bool,
-    pub xoverride: bool,
-    /// `_GTK_FRAME_EXTENTS` of the X11 window (left, right, top, bottom, X units).
-    pub xextents: Option<[i32; 4]>,
-    pub xowner: u32,
-    pub xpid: u32,
-    pub xpressed: [u64; 4],
     pub blur: crate::effects::BackgroundBlur,
     pub opaque: crate::effects::Region,
     pub pending_opaque: Option<crate::effects::Region>,

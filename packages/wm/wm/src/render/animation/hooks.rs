@@ -30,7 +30,7 @@ struct WorkspaceSlide {
 
 /// Toplevels animate; layer, popup and child surfaces do not.
 fn window(surface: &Surface) -> bool {
-    (surface.top.is_some() || surface.xwindow.is_some()) && surface.layer.is_none()
+    (surface.top.is_some() || surface.x.window.is_some()) && surface.layer.is_none()
 }
 
 impl Animations {

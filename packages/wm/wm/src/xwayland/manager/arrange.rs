@@ -23,17 +23,17 @@ impl Manager {
             }
         }
 
-        let focus = if s.xwindows_changed {
+        let focus = if s.x.windows_changed {
             let focus = self.reconcile(s)?;
             s.foreign.changed();
-            s.xwindows_changed = false;
+            s.x.windows_changed = false;
             focus
         } else {
             self.focused
         };
         let a = self.atoms.as_ref().unwrap();
 
-        for key in s.xevents.drain(..) {
+        for key in s.x.events.drain(..) {
             let mut event = [0; 32];
             event[0] = if key.down { 2 } else { 3 };
             event[1] = key.key;
@@ -69,13 +69,13 @@ impl Manager {
             a.set_active(&mut self.conn, self.root, focus)?;
         }
 
-        if s.xfocus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus) {
+        if s.x.focus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus) {
             let seq = self.conn.get_input_focus()?;
             self.focus_reply = Some((seq, focus));
             self.replies.insert(seq, Reply::Focus(focus));
         }
 
-        for id in s.xclose.drain(..) {
+        for id in s.x.close.drain(..) {
             let Some(w) = self.windows.get(&id) else {
                 continue;
             };
@@ -100,34 +100,34 @@ impl Manager {
         let bounds = s.bounds();
 
         for surf in &mut s.surfaces {
-            if surf.xwindow.is_none()
-                && surf.xclient.as_ref() == Some(&self.peer)
+            if surf.x.window.is_none()
+                && surf.x.client.as_ref() == Some(&self.peer)
                 && let Some((&id, w)) = self.windows.iter_mut().find(|(_, w)| {
-                    (w.serial.is_some() && w.serial == surf.xserial)
+                    (w.serial.is_some() && w.serial == surf.x.serial)
                         || w.legacy == Some(surf.obj.id().protocol_id())
                 })
             {
-                surf.xwindow = Some(id);
-                surf.xpid = w.pid;
+                surf.x.window = Some(id);
+                surf.x.pid = w.pid;
                 w.titles.current().clone_into(&mut surf.title);
                 surf.app_id = std::str::from_utf8(&w.class)
                     .ok()
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned);
-                surf.xowner = id & !self.conn.setup().unwrap().resource_mask;
+                surf.x.owner = id & !self.conn.setup().unwrap().resource_mask;
                 crate::profile::surfaces::xwayland_identity(surf);
-                surf.xoverride = w.override_redirect;
-                surf.xfloating = w.override_redirect || w.parent.is_some() || w.dialog;
+                surf.x.override_redirect = w.override_redirect;
+                surf.x.floating = w.override_redirect || w.parent.is_some() || w.dialog;
                 w.class_changed = true;
-                s.xevents.reserve(16);
-                s.xfocus.reserve();
+                s.x.events.reserve(16);
+                s.x.focus.reserve();
 
-                if surf.mapped && !surf.xfloating {
+                if surf.mapped && !surf.x.floating {
                     surf.map_window(&mut s.model, &s.apps, bounds, &mut s.trace);
                     mapped = true;
                 }
 
-                if surf.mapped && !surf.xoverride {
+                if surf.mapped && !surf.x.override_redirect {
                     s.trace
                         .push(crate::trace::Event::Number("map", surf.id.into()));
                     mapped = true;
@@ -135,7 +135,7 @@ impl Manager {
             }
 
             if surf.mapped
-                && let Some(w) = surf.xwindow.and_then(|id| self.windows.get_mut(&id))
+                && let Some(w) = surf.x.window.and_then(|id| self.windows.get_mut(&id))
                 && let Some(on) = super::properties::mapped(w, &mut s.panel, surf)
             {
                 s.model.set_fullscreen(surf.id, on);
@@ -154,21 +154,21 @@ impl Manager {
                 continue;
             }
 
-            let Some(w) = s.surfaces[i].xwindow.and_then(|id| self.windows.get(&id)) else {
+            let Some(w) = s.surfaces[i].x.window.and_then(|id| self.windows.get(&id)) else {
                 continue;
             };
 
             let parent = w
                 .parent
-                .and_then(|id| s.surfaces.iter().find(|p| p.xwindow == Some(id)));
+                .and_then(|id| s.surfaces.iter().find(|p| p.x.window == Some(id)));
             let parent_id = parent.map(|surface| surface.id);
 
-            if !s.surfaces[i].xfloating {
+            if !s.surfaces[i].x.floating {
                 s.surfaces[i].parent_id = parent_id;
                 continue;
             }
 
-            let base = if s.surfaces[i].xtransient_minimized {
+            let base = if s.surfaces[i].x.transient_minimized {
                 None
             } else {
                 match parent {
@@ -235,7 +235,7 @@ impl Manager {
         let xscale = s.xscale();
 
         for surf in &mut s.surfaces {
-            let Some(id) = surf.xwindow else { continue };
+            let Some(id) = surf.x.window else { continue };
             let Some(w) = self.windows.get_mut(&id) else {
                 continue;
             };
@@ -256,7 +256,7 @@ impl Manager {
                 surf.set_outline(s.outline);
                 surf.pass_combos.clear();
 
-                if s.xkeys == crate::xwayland::Keys::Rules
+                if s.x.keys == crate::xwayland::Keys::Rules
                     && let Ok(class) = std::str::from_utf8(&w.class)
                 {
                     surf.pass_combos.extend(
@@ -277,8 +277,8 @@ impl Manager {
 
             configure_managed(&mut self.conn, id, w, surf, xscale)?;
 
-            if surf.mapped && !surf.xoverride {
-                let iconic = surf.xtransient_minimized || s.model.minimized(surf.id);
+            if surf.mapped && !surf.x.override_redirect {
+                let iconic = surf.x.transient_minimized || s.model.minimized(surf.id);
                 let full = s.model.fullscreen(surf.id);
                 let maximized = w.maximized.map(|old| {
                     if iconic {
@@ -316,7 +316,7 @@ fn apply_extents(
         return;
     }
 
-    surface.xextents = window.extents();
+    surface.x.extents = window.extents();
     window.rect = None;
 
     if surface.refresh_geometry()

@@ -60,7 +60,7 @@ impl State {
     fn commit_digest(&self, obj: &WlSurface, fast: bool) -> Vec<String> {
         let mut digest = vec![
             format!("dirty {:?}", self.dirty.iter().collect::<Vec<_>>()),
-            format!("xwindows {}", self.xwindows_changed),
+            format!("xwindows {}", self.x.windows_changed),
         ];
 
         for surface in &self.surfaces {
@@ -105,7 +105,7 @@ impl State {
         let decoration = self.target_scale(index);
         let surface = &self.surfaces[index];
 
-        let scale = if surface.xclient.is_some() {
+        let scale = if surface.x.client.is_some() {
             self.xscale()
         } else {
             decoration

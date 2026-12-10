@@ -44,7 +44,7 @@ impl XTitles {
         if let Some(surface) = state
             .surfaces
             .iter_mut()
-            .find(|surface| surface.xwindow == Some(window))
+            .find(|surface| surface.x.window == Some(window))
             && surface.title != self.current()
         {
             self.current().clone_into(&mut surface.title);

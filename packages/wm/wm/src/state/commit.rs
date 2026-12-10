@@ -89,8 +89,8 @@ impl State {
         crate::profile::surfaces::applied(s);
 
         if let Some(serial) = s.xpending.take() {
-            s.xserial = Some(serial);
-            self.xwindows_changed = true;
+            s.x.serial = Some(serial);
+            self.x.windows_changed = true;
         }
 
         let limits_changed =
@@ -247,11 +247,11 @@ impl State {
                             s.log_first_map(&mut self.mapping_log);
                             map_change = true;
 
-                            if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
+                            if s.top.is_some() || (s.x.window.is_some() && !s.x.floating) {
                                 s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
                             }
 
-                            if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
+                            if (s.top.is_some() || (s.x.window.is_some() && !s.x.override_redirect))
                                 && !s.traced_map
                             {
                                 self.trace.push(Event::Number("map", s.id.into()));

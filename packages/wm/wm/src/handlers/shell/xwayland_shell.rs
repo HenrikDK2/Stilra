@@ -48,7 +48,7 @@ requests!(
 
             if serial == 0 {
                 obj.post_error(surface::Error::InvalidSerial, "zero serial");
-            } else if target.xserial.is_some() || target.xpending.is_some() {
+            } else if target.x.serial.is_some() || target.xpending.is_some() {
                 obj.post_error(surface::Error::AlreadyAssociated, "serial already set");
             } else {
                 target.xpending = Some(serial);

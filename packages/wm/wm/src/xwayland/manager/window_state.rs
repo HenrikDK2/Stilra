@@ -95,11 +95,9 @@ pub(super) fn handle_visibility_request(
         return false;
     }
 
-    let Some(surface) = state
-        .surfaces
-        .iter()
-        .find(|surface| surface.xwindow == Some(window) && surface.mapped && !surface.xoverride)
-    else {
+    let Some(surface) = state.surfaces.iter().find(|surface| {
+        surface.x.window == Some(window) && surface.mapped && !surface.x.override_redirect
+    }) else {
         return false;
     };
     let id = surface.id;
@@ -175,5 +173,5 @@ fn x11_may_activate(state: &State, id: u32) -> bool {
         return false;
     };
 
-    current.id == id || (target.xpid != 0 && current.xpid == target.xpid)
+    current.id == id || (target.x.pid != 0 && current.x.pid == target.x.pid)
 }

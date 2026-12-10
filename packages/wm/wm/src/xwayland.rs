@@ -31,21 +31,8 @@ mod ready;
 mod selection;
 pub use manager::WIRE;
 pub use selection::FIRST as TRANSFER;
-pub struct Peer;
-impl wayland_server::backend::ClientData for Peer {
-    fn initialized(&self, client: wayland_server::backend::ClientId) {
-        crate::diagnostics::private_client(&client, "Xwayland", "client connected");
-    }
-
-    fn disconnected(
-        &self,
-        client: wayland_server::backend::ClientId,
-        reason: wayland_server::backend::DisconnectReason,
-    ) {
-        crate::diagnostics::private_client(&client, "Xwayland", "client disconnected");
-        crate::diagnostics::disconnected(client, reason);
-    }
-}
+mod peer;
+pub use peer::Peer;
 
 pub const LISTENER: u64 = 1 << 62;
 pub const READY: u64 = LISTENER + 1;
@@ -316,12 +303,12 @@ impl Server {
         }
 
         state.clipboard.writes.clear();
-        state.xevents.clear();
-        state.xclose.clear();
+        state.x.events.clear();
+        state.x.close.clear();
         let mut changed = false;
 
         for surf in &mut state.surfaces {
-            if surf.xwindow.take().is_some() {
+            if surf.x.window.take().is_some() {
                 state.model.remove(surf.id);
 
                 if let Some(r) = surf.rect.take() {
@@ -354,3 +341,5 @@ impl Server {
 mod buttons;
 mod keys;
 pub use keys::{FocusDelivery, Keys, Mode, RoutedKey};
+mod state;
+pub use state::{XState, XSurface};

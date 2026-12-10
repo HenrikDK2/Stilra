@@ -55,7 +55,7 @@ impl State {
                 .filter(|s| k.object.id().same_client_as(&s.id()));
             let target = self.surfaces.iter().find(|s| {
                 s.mapped
-                    && (s.xwindow.is_none() || Some(&s.obj) == focused)
+                    && (s.x.window.is_none() || Some(&s.obj) == focused)
                     && s.pass_combos.binary_search(&combo).is_ok()
                     && k.object.id().same_client_as(&s.obj.id())
             });

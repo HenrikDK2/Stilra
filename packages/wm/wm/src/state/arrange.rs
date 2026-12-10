@@ -56,7 +56,7 @@ impl State {
         self.assign_surface_scales();
         self.foreign.changed();
         self.panel.dirty = true;
-        self.xwindows_changed = true;
+        self.x.windows_changed = true;
         let current = self.model.current();
         let bounds = self.bounds();
         let locked = self.session_lock.locked();
@@ -76,7 +76,7 @@ impl State {
                 || s.sub.is_some()
                 || s.popup.is_some()
                 || s.ime_popup.is_some()
-                || s.xfloating
+                || s.x.floating
             {
                 continue;
             }
@@ -109,7 +109,7 @@ impl State {
             };
             let active = s.layer.as_ref().map_or(activated, |_| focus) == Some(s.id);
             let full = full.map(|(id, _)| id);
-            let border = (s.top.is_some() || s.xwindow.is_some()) && full != Some(s.id);
+            let border = (s.top.is_some() || s.x.window.is_some()) && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;
             let floating = self.model.floating(s.id);
