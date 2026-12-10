@@ -6,6 +6,7 @@ mod fit;
 mod label;
 mod prewarm;
 mod shaper;
+pub mod spans;
 
 use crate::{Look, Rect, Rgba};
 use cache::Lru;

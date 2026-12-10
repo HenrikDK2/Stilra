@@ -1,16 +1,18 @@
 //! Notification entry cards in the notification history: image, application name, bold
-//! summary, full body, action buttons and the Mark read button.
+//! summary, full body, action buttons and the Mark read button. The card itself is the
+//! shared `NotificationCard`; this maps history rows onto it.
 
-use super::{Content, IconKind, Painter, Rect, Row, State};
+use super::{Content, Painter, Rect, Row, State};
 use crate::details::Kind;
 use crate::details::notices::{BODY, HEAD, TEXT, TEXT_END};
-use stilra_ui::text::Style;
-use stilra_ui::widgets::{Button, Kind as ButtonKind};
+use stilra_ui::widgets::{NoticeAction, NoticeArt, NotificationCard, paint_action};
 
 const IMAGE: i32 = 40;
 const IMAGE_INSET: i32 = 12;
-const SUMMARY: Style = Style::new(13, 600);
-const APP: Style = Style::new(11, 500);
+/// Top of the text column inside an entry card.
+const TEXT_TOP: i32 = 12;
+/// Room kept free for the Mark read button at the card's top right.
+const CLOSE_ROOM: i32 = 28;
 /// Glyph cache slots for Mark read buttons and image fallbacks.
 const CLOSE_SLOT: usize = 330;
 const BELL_SLOT: usize = 360;
@@ -30,10 +32,10 @@ impl Painter<'_> {
             ..State::default()
         };
 
+        let mut brush = self.brush(&mut content.text, theme);
+
         match row.kind {
             Kind::Notice { id, .. } => {
-                self.ui.fill(rect, 10, theme.card);
-                let image = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
                 let entry = content
                     .services
                     .media
@@ -41,59 +43,53 @@ impl Painter<'_> {
                     .history()
                     .iter()
                     .find(|entry| entry.id == id);
-
-                match entry.and_then(|entry| entry.image.as_ref()) {
-                    Some(picture) => picture.paint(|size, pixels| {
-                        self.brush(&mut content.text, theme)
-                            .painter
-                            .image_fit(image, 8, size, pixels);
-                    }),
-                    None => {
-                        self.ui.fill(image, 8, theme.off);
-                        self.icon(
-                            BELL_SLOT + index % 24,
-                            IconKind::Bell,
-                            image,
-                            18,
-                            theme.text2,
-                        );
+                let image = entry.and_then(|entry| entry.image.as_ref());
+                let paint_image = |brush: &mut stilra_ui::Brush, area: Rect, radius: i32| {
+                    if let Some(image) = image {
+                        image.paint(|size, pixels| {
+                            brush.painter.image_fit(area, radius, size, pixels);
+                        });
                     }
-                }
-
-                let column = |y: i32, height: i32| {
-                    Rect::new(
-                        rect.x + TEXT,
-                        rect.y + y,
-                        rect.width - TEXT - TEXT_END - 28,
-                        height,
-                    )
                 };
 
-                let mut brush = self.brush(&mut content.text, theme);
-                brush.label_left(&row.note, APP, column(14, 18), theme.text3);
-                brush.label_left(&row.label, SUMMARY, column(34, HEAD - 34), theme.text1);
+                let slot = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
+
+                let art = if image.is_some() {
+                    NoticeArt::Image(&paint_image)
+                } else {
+                    NoticeArt::Bell(BELL_SLOT + index % 24)
+                };
+                let column = Rect::new(
+                    rect.x + TEXT,
+                    rect.y + TEXT_TOP,
+                    rect.width - TEXT - TEXT_END - CLOSE_ROOM,
+                    HEAD - TEXT_TOP,
+                );
+
+                NotificationCard::new(rect, column)
+                    .app(&row.note)
+                    .title(std::slice::from_ref(&row.label))
+                    .art(slot, art)
+                    .paint(&mut brush);
             }
             Kind::Line => {
-                self.brush(&mut content.text, theme).label_left(
-                    &row.label,
-                    BODY,
-                    rect,
-                    theme.text3,
-                );
+                let ink = theme.text2;
+                brush.label_left(&row.label, BODY, rect, ink);
             }
-            Kind::Close => {
-                Button::glyph(rect, IconKind::Close, CLOSE_SLOT + index % 24, 12)
-                    .pointer_tint(tint)
-                    .paint(&mut self.brush(&mut content.text, theme), state);
-            }
-            Kind::Button { .. } => {
-                Button::new(rect, &row.label)
-                    .kind(ButtonKind::Plain)
-                    .fill(theme.card)
-                    .radius(8)
-                    .pointer_tint(tint)
-                    .paint(&mut self.brush(&mut content.text, theme), state);
-            }
+            Kind::Close => paint_action(
+                &mut brush,
+                rect,
+                &row.label,
+                NoticeAction::Dismiss(CLOSE_SLOT + index % 24),
+                (state, tint),
+            ),
+            Kind::Button { .. } => paint_action(
+                &mut brush,
+                rect,
+                &row.label,
+                NoticeAction::Choice,
+                (state, tint),
+            ),
             _ => {}
         }
     }

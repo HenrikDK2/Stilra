@@ -48,6 +48,7 @@ mod insert_gap;
 mod level_row;
 mod menu;
 mod modal;
+mod notification;
 pub use menu::{
     HoverClock, Menu, MenuAction, MenuItem, OpenSubmenu, PopupIcon, PopupItem, SubmenuIntent,
 };
@@ -105,6 +106,12 @@ pub use icon_disc::IconDisc;
 pub use indicator::Indicator;
 pub use insert_gap::InsertGap;
 pub use level_row::LevelRow;
+pub use notification::{APP as NOTICE_APP, BODY as NOTICE_BODY, TITLE as NOTICE_TITLE};
+pub use notification::{Action as NoticeAction, Art as NoticeArt, Body as NoticeBody};
+pub use notification::{
+    NotificationCard, more_card, paint_action, paint_body_line, timer_fill, wrap_body,
+};
+
 pub use picker::PickerList;
 pub use preview_tile::PreviewTile;
 pub use pulse_glow::PulseGlow;
