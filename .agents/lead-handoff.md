@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - DE running worker/de-dialog-ease 976c6103 owner=session_018eWcZ6twgEZsecGbx5ER4d
 - PI failed worker/pi-port-integrate 1a5b6ed4 owner=session_018eWcZAjsavJQSontj3WQrs
 - S1G running worker/s1g-inventory-tools - owner=session_018eWcZ8UZmqGLHt4aN558qH
+- stop guard fixed for subdirectory cwd (pathspecs from repo root)
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
