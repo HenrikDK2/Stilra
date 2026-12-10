@@ -45,6 +45,8 @@ mod syscall;
 pub mod time;
 #[cfg(feature = "virtual-time")]
 mod vclock;
+#[cfg(feature = "virtual-time-control")]
+pub use vclock::control as vclock_control;
 pub mod vk;
 pub mod vma;
 pub mod zstd;

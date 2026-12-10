@@ -2,7 +2,7 @@
 //! in-process case must not touch: no listening socket, companions, portal, X11,
 //! control socket, profiler, config watch, screensaver bus or autostart.
 
-use super::{Fixture, Options, Result, clock};
+use super::{Fixture, Options, clock, fixture::Result, input};
 use crate::{State, backend, gpu, handlers, spawn, trace};
 use std::os::fd::AsFd;
 use wayland_server::Display;
@@ -86,8 +86,10 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         .map_err(|e| stage("headless events", e))?;
     backend::initial_frame(&mut s, None, &mut headless, &poll)
         .map_err(|e| stage("initial frame", e))?;
+    let devices = input::Devices::add(&mut s, (w, h));
 
     Ok(Fixture {
+        devices,
         state: s,
         display,
         poll,

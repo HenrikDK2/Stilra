@@ -9,7 +9,7 @@ workspace = true
 
 [features]
 # In-process compositor fixture for tests (`src/testing`); never in product builds.
-testing = ["stilra-sys/virtual-time"]
+testing = ["stilra-sys/virtual-time-control"]
 input-trace = []
 
 [dependencies]

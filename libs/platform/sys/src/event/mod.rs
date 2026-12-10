@@ -101,6 +101,13 @@ impl Poll {
         self.next(0)
     }
 
+    /// Block up to `timeout_ms` (at least 1) for one ready token; `None` on timeout.
+    /// Test builds only: the in-process fixture waits for a due timer to fire.
+    #[cfg(feature = "virtual-time-control")]
+    pub fn wait_timeout(&self, timeout_ms: i32) -> io::Result<Option<u64>> {
+        self.next(timeout_ms.max(1))
+    }
+
     /// Wait up to `timeout_ms` for one ready token, retrying on `EINTR`.
     /// Returns `None` when the timeout expires first.
     fn next(&self, timeout_ms: i32) -> io::Result<Option<u64>> {

@@ -1,30 +1,19 @@
-//! Drives `stilra-sys`'s virtual clock from inside the test process.
+//! The process's virtual clock, frozen and driven by the fixture.
 //!
-//! The clock page (layout in `libs/platform/sys/src/vclock.rs`) is read once per
-//! process from `STILRA_VCLOCK`, before the first timer or clock read. A test process
-//! that lacks it re-executes itself with a fresh page (one nextest process per case),
-//! so no environment is mutated while threads run. Virtual time is CLOCK_MONOTONIC
-//! plus the page offset: [`Clock::advance`] raises the offset and wakes the page's
-//! helper thread, which re-arms this process's timers against it.
+//! `stilra-sys` reads the clock page (layout in `libs/platform/sys/src/vclock.rs`) once
+//! per process from `STILRA_VCLOCK`, before the first timer or clock read. A test process
+//! that lacks it re-executes itself with a fresh page (one nextest process per case), so
+//! no environment is mutated while threads run. [`Clock::open`] freezes the clock; skips
+//! go through `stilra_sys::vclock_control`, which re-arms timers before it returns.
 
-use std::{
-    fs::File,
-    io,
-    os::unix::process::CommandExt,
-    path::PathBuf,
-    process::Command,
-    time::{Duration, Instant},
-};
+use std::{fs::File, io, os::unix::process::CommandExt, path::PathBuf, process::Command};
+use std::time::Duration;
 
-use stilra_sys::shared_mapping::SharedMapping;
+use stilra_sys::{shared_mapping::SharedMapping, vclock_control};
 
 const VARIABLE: &str = "STILRA_VCLOCK";
 const MAGIC: u32 = u32::from_be_bytes(*b"VCLK");
 const PAGE_SIZE: usize = 8192;
-const GENERATION: usize = 4;
-const OFFSET: usize = 8;
-const SLOTS: usize = 64;
-const SLOT_SIZE: usize = 16;
 
 /// Makes sure this process runs under its own virtual clock page with Vulkan layers
 /// off (as `gpu::Selection::prepare` does for the product), re-executing it otherwise.
@@ -65,60 +54,28 @@ fn page_path() -> PathBuf {
 }
 
 pub(super) struct Clock {
-    page: SharedMapping,
-    waker: super::futex::Waker,
     path: PathBuf,
 }
 
 impl Clock {
+    /// Freezes this process's virtual clock; call before anything arms a timer.
     pub(super) fn open() -> io::Result<Self> {
         let path: PathBuf = std::env::var_os(VARIABLE)
             .ok_or_else(|| io::Error::other("STILRA_VCLOCK unset"))?
             .into();
-        let file = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(&path)?;
-        let page = SharedMapping::read_write(&file, PAGE_SIZE)?;
-        let waker = super::futex::Waker::new(&file, PAGE_SIZE)?;
+        vclock_control::freeze()?;
 
-        Ok(Self { page, waker, path })
+        Ok(Self { path })
     }
 
-    /// Virtual now, as the compositor reads it.
-    pub(super) fn now(&self) -> u64 {
-        stilra_sys::time::monotonic_ns()
-    }
-
-    /// Skips `dt` of virtual time and wakes the helper that re-arms the timers.
+    /// Skips `dt` of virtual time; timers are re-armed when this returns.
     pub(super) fn advance(&self, dt: Duration) -> io::Result<()> {
-        if dt.is_zero() {
-            return Ok(());
-        }
-
-        let offset = self.page.load_u64(OFFSET)? + dt.as_nanos() as u64;
-        self.page.store_u64(OFFSET, offset)?;
-        let generation = self.page.load_u32(GENERATION)?.wrapping_add(1);
-        self.page.store_u32(GENERATION, generation)?;
-
-        self.waker.wake_all(GENERATION)
+        vclock_control::advance(dt)
     }
 
-    /// Whether a timer of this process is due at virtual now (armed, not yet consumed).
+    /// Whether a timer of this process is due and its expiry not yet consumed.
     pub(super) fn timers_due(&self) -> io::Result<bool> {
-        let now = self.now();
-        let pid = std::process::id();
-
-        for slot in 0..(PAGE_SIZE - SLOTS) / SLOT_SIZE {
-            let at = SLOTS + slot * SLOT_SIZE;
-
-            if self.page.load_u32(at)? == pid {
-                let deadline = self.page.load_u64(at + 8)?;
-                return Ok(deadline != 0 && deadline <= now);
-            }
-        }
-
-        Ok(false)
+        vclock_control::timers_due()
     }
 }
 
@@ -126,19 +83,4 @@ impl Drop for Clock {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
     }
-}
-
-/// Spins until `ready` or `limit` of real time passed; returns whether it got ready.
-pub(super) fn spin_until(limit: Duration, mut ready: impl FnMut() -> bool) -> bool {
-    let start = Instant::now();
-
-    while !ready() {
-        if start.elapsed() > limit {
-            return false;
-        }
-
-        std::thread::yield_now();
-    }
-
-    true
 }

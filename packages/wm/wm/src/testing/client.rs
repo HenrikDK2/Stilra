@@ -46,14 +46,16 @@ pub struct Handlers {
 
 pub struct Window {
     surface: WlSurface,
-    _xdg: xdg_surface::XdgSurface,
-    _toplevel: xdg_toplevel::XdgToplevel,
+    xdg: xdg_surface::XdgSurface,
+    toplevel: xdg_toplevel::XdgToplevel,
     color: u32,
     /// Size from the latest toplevel configure; 0 leaves it to the client.
     pending: (i32, i32),
     /// Size of the attached buffer; `None` until the first configure is answered.
     pub size: Option<(i32, i32)>,
     pub configures: u32,
+    /// The compositor asked it to close and the client destroyed it.
+    pub closed: bool,
 }
 
 impl Client {
@@ -129,12 +131,13 @@ impl Client {
         surface.commit();
         handlers.windows.push(Window {
             surface,
-            _xdg: xdg,
-            _toplevel: toplevel,
+            xdg,
+            toplevel,
             color: color | 0xff00_0000,
             pending: (0, 0),
             size: None,
             configures: 0,
+            closed: false,
         });
 
         WindowId(index)
@@ -280,8 +283,21 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for Handlers {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if let xdg_toplevel::Event::Configure { width, height, .. } = event {
-            state.windows[*index].pending = (width, height);
+        let window = &mut state.windows[*index];
+
+        match event {
+            _ if window.closed => {}
+            xdg_toplevel::Event::Configure { width, height, .. } => {
+                window.pending = (width, height);
+            }
+            // Like an app without unsaved work: destroy the window at once.
+            xdg_toplevel::Event::Close => {
+                window.toplevel.destroy();
+                window.xdg.destroy();
+                window.surface.destroy();
+                window.closed = true;
+            }
+            _ => {}
         }
     }
 }
