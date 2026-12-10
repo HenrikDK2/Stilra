@@ -5,7 +5,7 @@ use stilra_ui::{
     interact::{PointerHit, State},
     text::Style,
     widgets::{
-        Checkbox, DialogActions, DialogCard, DialogHeading, FormNotice, LabeledInput, Modal,
+        Checkbox, CredentialDialog, DialogActions, DialogHeading, FormNotice, LabeledInput, Modal,
     },
 };
 
@@ -58,14 +58,12 @@ impl Dialog {
         focused: bool,
         pointer: PointerPaint<'_>,
     ) {
-        let panel = DialogCard::within(
+        let panel = CredentialDialog::new(
             Rect::new(0, 0, size.width as i32, size.height as i32),
             size.height as i32,
         );
-        panel.paint_bordered(brush);
-        let inset = Modal::INSET;
-        let row =
-            |top, height| Rect::new(inset, top, (size.width as i32 - 2 * inset).max(0), height);
+        panel.paint(brush);
+        let row = |top, height| panel.row(top, height);
         let theme = brush.theme;
         DialogHeading::new(self.icon, self.title, &self.connection)
             .paint(brush, Self::heading(size));
@@ -109,7 +107,7 @@ impl Dialog {
 
         if let Some(remember) = self.remember {
             let option = row(top, 24);
-            brush.tint(option, 5, brush.theme.hover, pointer.amount(index));
+            CredentialDialog::hover(brush, option, 5, pointer.amount(index));
             Checkbox::new(option, remember)
                 .label("Remember password")
                 .paint(

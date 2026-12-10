@@ -86,7 +86,7 @@ impl Consent {
             app_id,
             kind,
             label,
-            confirm: ConfirmDialog::new().roomy().accept_enabled(false),
+            confirm: ConfirmDialog::new().accept_enabled(false),
             remember: 0,
             feedback: PointerFeedback::default(),
             modal: Cell::new(None),

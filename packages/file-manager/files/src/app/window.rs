@@ -1,6 +1,6 @@
 use stilra_app::{
     CroppedSurface, DamageSurface, DesktopShell, ScrollViewport, Size,
-    ui::{Shapes, widgets::DialogCard},
+    ui::{Rect, Shapes},
     wl::{
         self, Configure, Error, Globals, KeyEvent, KeyMods, PointerEvent, Scale, ScaleHandler,
         Seat, SeatHandler, XdgHandler,
@@ -40,7 +40,7 @@ pub(super) enum FirstFrame {
 pub(super) struct Window {
     pub dialog_surface: Option<CroppedSurface>,
     pub dialog_shapes: Shapes,
-    pub dialog_card: Option<DialogCard>,
+    pub dialog_card: Option<Rect>,
     /// What the last paint drew of the open modals on the main surface: `Scrim` when their
     /// cards went to the glass layer.
     pub overlay_layer: Layer,

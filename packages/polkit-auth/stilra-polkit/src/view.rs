@@ -5,8 +5,8 @@ use stilra_ui::{
     interact::State,
     text::Style,
     widgets::{
-        DialogActions, DialogCard, DialogHeading, Disclosure, Dropdown, FormNotice, LabeledInput,
-        Modal,
+        CredentialDialog, DialogActions, DialogHeading, Disclosure, Dropdown, FormNotice,
+        LabeledInput, Modal,
     },
 };
 
@@ -117,10 +117,9 @@ pub fn paint(
         0
     };
     let rows = Rows::new(heading.height(), detail_height, !notice.is_empty());
-    let panel = DialogCard::within(area, rows.height());
-    let card = panel.bounds();
-    let row = |y, h| Rect::new(card.x + PAD, card.y + y, width, h);
-    panel.paint_bordered(brush);
+    let panel = CredentialDialog::new(area, rows.height());
+    let row = |y, h| panel.row(y, h);
+    panel.paint(brush);
 
     heading.paint(brush, row(PAD, heading.height()));
     let info = row(rows.details, CAPTION_HEIGHT);
@@ -129,7 +128,7 @@ pub fn paint(
         ..State::default()
     };
 
-    brush.tint(info, 8, brush.theme.hover, pointer.amount(0));
+    CredentialDialog::hover(brush, info, 8, pointer.amount(0));
     Disclosure::new(info, "Details", dialog.details).paint(brush, focus(0));
 
     paint_details(
@@ -142,7 +141,7 @@ pub fn paint(
     let identity = row(rows.identity, CONTROL_HEIGHT);
     let picker = Dropdown::new(identity, challenge.users.len());
     picker.paint(brush, &challenge.users[dialog.user].display, focus(1));
-    brush.tint(identity, 8, brush.theme.hover, pointer.amount(1));
+    CredentialDialog::hover(brush, identity, 8, pointer.amount(1));
     let field = LabeledInput::new(
         row(rows.field - DETAIL_HEIGHT, CONTROL_HEIGHT + DETAIL_HEIGHT),
         prompt.unwrap_or("Password"),
@@ -180,7 +179,7 @@ pub fn paint(
         picker.paint_options(brush, selected, |index| &challenge.users[index].display);
 
         for (index, area) in picker.options(selected) {
-            brush.tint(area, 8, brush.theme.hover, pointer.amount(5 + index));
+            CredentialDialog::hover(brush, area, 8, pointer.amount(5 + index));
         }
     }
 

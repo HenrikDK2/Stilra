@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use files_ops::fileops::Kind as OperationKind;
 use stilra_app::ui::{
     Brush, Rect, Text, Theme, Widgets,
-    widgets::{DialogCard, Modal, OperationProgress},
+    widgets::{Modal, OperationProgress},
 };
 
 use stilra_app::wl::Error;
@@ -53,9 +53,9 @@ impl Window {
         }
 
         if let Some(card) = self.dialog_card {
-            let bounds = card.bounds();
+            let bounds = card;
             let area = Rect::new(0, 0, bounds.width, bounds.height);
-            let local = DialogCard::within(area, bounds.height);
+            let local = area;
 
             if surface.paint_frosted(
                 (&self.shell.shm, &self.shell.queue, &self.frost),
@@ -82,23 +82,18 @@ impl Operations {
         tint: &impl Fn(Target) -> f32,
     ) {
         if separate {
-            sheet(layout).paint_scrim(brush);
+            Modal::paint_scrim(brush, layout.list.area());
             return;
         }
 
         let card = self
             .dialog_card(layout, brush.text)
             .unwrap_or_else(|| sheet(layout));
-        card.paint_scrim(brush);
+        Modal::paint_scrim(brush, layout.list.area());
         self.paint_sheet_content(brush, card, tint);
     }
 
-    fn paint_sheet_content(
-        &self,
-        brush: &mut Brush,
-        card: DialogCard,
-        tint: &impl Fn(Target) -> f32,
-    ) {
+    fn paint_sheet_content(&self, brush: &mut Brush, card: Rect, tint: &impl Fn(Target) -> f32) {
         if let Some((confirm, title, body, button)) =
             self.visible_dialog().and_then(Dialog::confirmation)
         {

@@ -8,8 +8,7 @@ use stilra_app::{
     text_field,
     ui::{
         Brush, Rect, TextEdit,
-        interact::State,
-        widgets::{Button, Modal, TextField},
+        widgets::{DialogActions, Modal, TextField},
     },
     wl::KeyEvent,
 };
@@ -61,7 +60,7 @@ impl Save {
         };
 
         if layer.scrim() {
-            brush.painter.fill(bounds, 0, brush.theme.shadow);
+            Modal::paint_scrim(brush, bounds);
         }
 
         if !layer.card() {
@@ -77,20 +76,13 @@ impl Save {
         let buttons = modal.buttons();
         let focused = usize::from(self.replace_focused);
 
-        for (index, label) in ["Cancel", "Replace"].into_iter().enumerate() {
-            let button = Button::new(buttons[index], label)
-                .radius(8)
-                .focus_gap(0)
-                .focus_amount(if index == focused { 1.0 } else { 0.0 })
-                .pointer_tint(tint[index]);
-            let button = if index == 1 {
-                button.destructive()
-            } else {
-                button
-            };
-            button.paint(brush, State::default());
-        }
+        let ring = |index| if index == focused { 1.0 } else { 0.0 };
 
+        DialogActions::new("Replace")
+            .destructive(true)
+            .focus_rings(Some([ring(0), ring(1)]))
+            .pointer_tint(tint)
+            .paint_in(brush, buttons);
         self.buttons.set(buttons);
     }
 

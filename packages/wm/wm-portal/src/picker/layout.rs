@@ -6,11 +6,11 @@ use super::{
 
 use stilra_ui::{
     Rect, ViewportGrid,
-    widgets::{DialogCard, Modal, PreviewTile, SettingsPopover},
+    widgets::{Modal, PreviewTile, SettingsPopover},
 };
 
 pub struct Layout {
-    pub card: DialogCard,
+    pub card: Rect,
     pub dialog: Rect,
     pub title: Rect,
     pub filter: Option<Rect>,
@@ -49,8 +49,8 @@ impl Layout {
             chips_height,
         } = dimensions(width, height, model.source_count(catalog), split);
         let dialog_height = header + grid_height + chips_height + footer;
-        let card = DialogCard::centered(bounds, dialog_width, dialog_height);
-        let dialog = card.bounds();
+        let card = Modal::centered(bounds, dialog_width, dialog_height);
+        let dialog = card;
         let inner = dialog.inset(inset);
         let title = Rect::new(inner.x, inner.y, inner.width, 32);
         let tabs_y = dialog.y + header - 32 - gap;

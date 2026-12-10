@@ -1,7 +1,4 @@
-use stilra_app::ui::{
-    Rect,
-    widgets::{Decision, DialogCard},
-};
+use stilra_app::ui::{Rect, widgets::Decision};
 
 use super::{Answer, Dialog, Layout, Operations, checkbox, modal, sheet};
 
@@ -38,7 +35,7 @@ impl Operations {
     pub(in crate::app) fn pointer_target(
         &self,
         layout: Layout,
-        card: Option<DialogCard>,
+        card: Option<Rect>,
         x: i32,
         y: i32,
     ) -> Option<Target> {

@@ -28,9 +28,7 @@ impl Flash {
         };
 
         if layer.scrim() {
-            brush
-                .painter
-                .fill(layout.list.area(), 0, brush.theme.shadow);
+            Modal::paint_scrim(brush, layout.list.area());
         }
 
         if !layer.card() {

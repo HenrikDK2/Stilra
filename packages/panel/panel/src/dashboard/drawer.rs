@@ -18,9 +18,7 @@ mod status;
 #[path = "drawer/tiles.rs"]
 mod tiles;
 
-pub use card::{
-    Card, CardHit, Overflow, level_mute, level_track, password_buttons, row_tops, trust,
-};
+pub use card::{Card, CardHit, Overflow, entry_buttons, level_mute, level_track, row_tops, trust};
 
 pub use expand::{Expand, POPOVER_GAP, POPOVER_RADIUS, POPOVER_SHADOW, animated};
 pub use header::Header;

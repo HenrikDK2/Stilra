@@ -2,10 +2,7 @@
 //! leading title, stacked content and one trailing action row.
 
 use files_ops::fileops::Kind as OperationKind;
-use stilra_app::ui::{
-    Rect, Text,
-    widgets::{DialogCard, Modal},
-};
+use stilra_app::ui::{Rect, Text, widgets::Modal};
 
 use super::{Dialog, Layout, Operations};
 
@@ -66,22 +63,22 @@ impl Dialog {
 }
 
 /// Modal laid out in an already sized sheet `card` (global or surface-local).
-pub(super) fn modal(card: DialogCard) -> Modal {
-    Modal::at(card.bounds(), 1)
+pub(super) fn modal(card: Rect) -> Modal {
+    Modal::at(card, 1)
 }
 
-pub(super) fn answers(card: DialogCard, dialog: &Dialog) -> Vec<Rect> {
+pub(super) fn answers(card: Rect, dialog: &Dialog) -> Vec<Rect> {
     modal(card).action_row(&dialog.labels())
 }
 
 /// The "apply to all" checkbox row, last in the content.
-pub(in crate::app) fn checkbox(card: DialogCard) -> Rect {
+pub(in crate::app) fn checkbox(card: Rect) -> Rect {
     let content = modal(card).content();
 
     Rect::new(content.x, content.bottom() - CHECK, content.width, CHECK)
 }
 
-pub(super) fn cancel_progress(card: DialogCard) -> Rect {
+pub(super) fn cancel_progress(card: Rect) -> Rect {
     modal(card).action_row(&[CANCEL_PROGRESS])[0]
 }
 
@@ -135,7 +132,7 @@ impl Operations {
 }
 
 /// Conflict content rows: file name, Existing, Incoming.
-pub(super) fn conflict_rows(card: DialogCard) -> [Rect; 3] {
+pub(super) fn conflict_rows(card: Rect) -> [Rect; 3] {
     let content = modal(card).content();
     let row = |y, height| Rect::new(content.x, y, content.width, height);
     let existing = content.y + NAME + GAP;
@@ -147,7 +144,7 @@ pub(super) fn conflict_rows(card: DialogCard) -> [Rect; 3] {
     ]
 }
 
-pub(super) fn progress_row(card: DialogCard) -> Rect {
+pub(super) fn progress_row(card: Rect) -> Rect {
     let content = modal(card).content();
 
     Rect::new(content.x, content.y, content.width, 20)
@@ -157,11 +154,7 @@ pub(super) const DETAIL_GAP: i32 = GAP / 2;
 pub(super) const HINT_GAP: i32 = GAP;
 
 impl Operations {
-    pub(in crate::app) fn dialog_card(
-        &self,
-        layout: Layout,
-        text: &mut Text,
-    ) -> Option<DialogCard> {
+    pub(in crate::app) fn dialog_card(&self, layout: Layout, text: &mut Text) -> Option<Rect> {
         if !self.sheet {
             return None;
         }
@@ -174,7 +167,7 @@ impl Operations {
                 let (confirm, title, body, _) = dialog.confirmation()?;
                 Some(confirm.card(text, area, title, &body))
             }
-            _ => Some(self.sheet_modal(area, text).card()),
+            _ => Some(self.sheet_modal(area, text).bounds()),
         }
     }
 }

@@ -1,6 +1,6 @@
-use crate::{Rect, Text, interact::State};
+use crate::{Rect, Text};
 
-use super::{Brush, Button, DialogCard, Modal, dialog_controls::trailing_actions};
+use super::{Brush, DialogActions, Modal, dialog_controls::trailing_actions};
 
 const MAX_LINES: usize = 3;
 
@@ -74,11 +74,6 @@ impl ConfirmDialog {
         self
     }
 
-    /// Kept for callers that still request the layout; every dialog is roomy now.
-    pub fn roomy(self) -> Self {
-        self
-    }
-
     /// Eased focus ring visibility of Cancel and the accept button, replacing the snapping ring.
     pub fn focus_rings(mut self, rings: [f32; 2]) -> Self {
         self.rings = Some(rings);
@@ -133,41 +128,35 @@ impl ConfirmDialog {
         trailing_actions(footer, self.gap, Modal::BUTTONS)[index]
     }
 
-    pub fn footer(self, card: DialogCard) -> Rect {
-        Modal::at(card.bounds(), 1).actions()
+    /// The button row of a confirmation `card`.
+    pub fn footer(self, card: Rect) -> Rect {
+        Modal::at(card, 1).actions()
     }
 
     /// Size a confirmation card for its heading, wrapped message and actions.
-    pub fn card(self, text: &mut Text, backdrop: Rect, _title: &str, body: &str) -> DialogCard {
+    pub fn card(self, text: &mut Text, backdrop: Rect, _title: &str, body: &str) -> Rect {
         let width = Modal::inner(Modal::WIDTH.min(backdrop.width - 24)).min(296);
         let lines = text.wrap(body, Modal::BODY, width, MAX_LINES).len().max(1);
 
-        Modal::new(backdrop, Modal::WIDTH, 1, lines as i32 * Modal::BODY_LINE).card()
+        Modal::new(backdrop, Modal::WIDTH, 1, lines as i32 * Modal::BODY_LINE).bounds()
     }
 
     /// Paint the heading, wrapped message and buttons on a glass card.
-    pub fn paint_card(
-        self,
-        brush: &mut Brush,
-        card: DialogCard,
-        title: &str,
-        body: &str,
-        accept: &str,
-    ) {
+    pub fn paint_card(self, brush: &mut Brush, card: Rect, title: &str, body: &str, accept: &str) {
         self.paint_card_feedback(brush, card, (title, body), accept, [0.0; 2]);
     }
 
     pub fn paint_card_feedback(
         self,
         brush: &mut Brush,
-        card: DialogCard,
+        card: Rect,
         (title, body): (&str, &str),
         accept: &str,
         tint: [f32; 2],
     ) {
         let footer = self.footer(card);
 
-        let modal = Modal::at(card.bounds(), 1);
+        let modal = Modal::at(card, 1);
         modal.paint(brush, title);
         let content = modal.content();
         let body_area = Rect::new(content.x, content.y, content.width.min(296), 0);
@@ -218,43 +207,19 @@ impl ConfirmDialog {
         hover: Option<Decision>,
         tint: Option<[f32; 2]>,
     ) {
-        let state = |choice| State {
-            focus: self.focus == choice,
-            hover: hover == Some(choice),
-            disabled: self.choose(choice).is_none(),
-            ..State::default()
-        };
+        let focus = usize::from(self.focus == Decision::Accept);
+        let hover = hover.map(|choice| usize::from(choice == Decision::Accept));
+        let buttons =
+            [Decision::Cancel, Decision::Accept].map(|choice| self.button(choice, footer));
+        let actions = DialogActions::new(labels[1])
+            .cancel(labels[0])
+            .enabled(self.accept_enabled)
+            .destructive(self.destructive)
+            .focus(Some(focus))
+            .hover(hover)
+            .focus_rings(self.rings)
+            .pointer_tint(tint.unwrap_or([0.0; 2]));
 
-        let cancel = Button::new(self.button(Decision::Cancel, footer), labels[0])
-            .radius(8)
-            .focus_gap(0);
-        let accept = Button::new(self.button(Decision::Accept, footer), labels[1])
-            .radius(8)
-            .focus_gap(0);
-
-        let accept = if self.destructive {
-            accept.destructive()
-        } else {
-            accept.primary()
-        };
-
-        let (cancel, accept) = match self.rings {
-            Some([cancel_ring, accept_ring]) => (
-                cancel.focus_amount(cancel_ring),
-                accept.focus_amount(accept_ring),
-            ),
-            None => (cancel, accept),
-        };
-
-        let (cancel, accept) = match tint {
-            Some([cancel_tint, accept_tint]) => (
-                cancel.pointer_tint(cancel_tint),
-                accept.pointer_tint(accept_tint),
-            ),
-            None => (cancel, accept),
-        };
-
-        cancel.paint(brush, state(Decision::Cancel));
-        accept.paint(brush, state(Decision::Accept));
+        actions.paint_in(brush, buttons);
     }
 }

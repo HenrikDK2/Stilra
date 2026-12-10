@@ -167,7 +167,7 @@ impl Host {
             self.access = Some(AccessDialog {
                 request,
                 surface,
-                confirm: ConfirmDialog::new().roomy(),
+                confirm: ConfirmDialog::new(),
                 feedback: PointerFeedback::default(),
                 motion: stilra_app::pointer::Motion::new(),
                 frost: stilra_app::FrostRegion::default(),

@@ -183,13 +183,10 @@ impl ImageView {
         let card = layout.card;
 
         if !layout.standalone {
-            brush
-                .painter
-                .fill(layout.outer, 0, brush.theme.overlay_scrim);
+            Modal::paint_scrim(brush, layout.outer);
         }
 
-        brush.painter.fill(card, 12, brush.theme.popover);
-        brush.painter.ring(card, 12, 1, brush.theme.border);
+        Modal::at(card, 1).paint_card(brush);
         brush.painter.fill(layout.stage, 0, STAGE);
 
         self.paint_images(brush, layout.stage);

@@ -66,6 +66,7 @@ impl<'a> DialogHeading<'a> {
 
 /// Dialog footer with Cancel and a primary action, sized by the shared Modal rule
 /// (Cancel at least 88 px, the primary at least 124 px, 8 px apart, trailing).
+/// [`ConfirmDialog`](super::ConfirmDialog) drives it for two-button confirmations.
 /// ```
 /// # use stilra_ui::{Brush, Rect, widgets::DialogActions};
 /// # fn draw(brush: &mut Brush, row: Rect) {
@@ -73,20 +74,33 @@ impl<'a> DialogHeading<'a> {
 /// # }
 /// ```
 pub struct DialogActions<'a> {
+    cancel: &'a str,
     submit: &'a str,
     enabled: bool,
+    destructive: bool,
     focus: Option<usize>,
+    hover: Option<usize>,
+    rings: Option<[f32; 2]>,
     tint: [f32; 2],
 }
 
 impl<'a> DialogActions<'a> {
     pub fn new(submit: &'a str) -> Self {
         Self {
+            cancel: "Cancel",
             submit,
             enabled: true,
+            destructive: false,
             focus: None,
+            hover: None,
+            rings: None,
             tint: [0.0; 2],
         }
+    }
+
+    pub fn cancel(mut self, label: &'a str) -> Self {
+        self.cancel = label;
+        self
     }
 
     pub fn busy(self, label: &'a str) -> Self {
@@ -102,8 +116,26 @@ impl<'a> DialogActions<'a> {
         self
     }
 
+    /// Paint the primary action as destructive.
+    pub fn destructive(mut self, destructive: bool) -> Self {
+        self.destructive = destructive;
+        self
+    }
+
     pub fn focus(mut self, focus: Option<usize>) -> Self {
         self.focus = focus;
+        self
+    }
+
+    /// Hovered button, 0 for Cancel and 1 for the primary.
+    pub fn hover(mut self, hover: Option<usize>) -> Self {
+        self.hover = hover;
+        self
+    }
+
+    /// Eased focus ring visibility replacing the snapping ring.
+    pub fn focus_rings(mut self, rings: Option<[f32; 2]>) -> Self {
+        self.rings = rings;
         self
     }
 
@@ -112,38 +144,69 @@ impl<'a> DialogActions<'a> {
         self
     }
 
+    /// Cancel and primary rects at the fixed Modal widths, trailing in `row`,
+    /// placed without measuring text. A row without a primary action holds only
+    /// Cancel, in the primary's slot, and returns an empty primary rect.
+    pub fn buttons(row: Rect, submit: bool) -> [Rect; 2] {
+        if submit {
+            return trailing_actions(row, Modal::BUTTON_GAP, Modal::BUTTONS);
+        }
+
+        let [cancel, _] = Modal::BUTTONS;
+        let [_, only] = trailing_actions(row, Modal::BUTTON_GAP, [0, cancel]);
+
+        [only, Rect::new(row.right(), row.y, 0, row.height)]
+    }
+
     pub fn paint(&self, brush: &mut Brush, row: Rect) -> [Rect; 2] {
         let mut width = |label, min| (brush.text.measure(label, super::BUTTON) + 32).max(min);
         let [cancel_min, submit_min] = Modal::BUTTONS;
-        let [cancel, submit] = trailing_actions(
+        let buttons = trailing_actions(
             row,
             Modal::BUTTON_GAP,
-            [width("Cancel", cancel_min), width(self.submit, submit_min)],
+            [
+                width(self.cancel, cancel_min),
+                width(self.submit, submit_min),
+            ],
         );
-        Button::new(cancel, "Cancel")
-            .radius(8)
-            .focus_gap(0)
-            .pointer_tint(self.tint[0])
-            .paint(
-                brush,
-                State {
-                    focus: self.focus == Some(0),
-                    ..State::default()
-                },
-            );
-        Button::new(submit, self.submit)
-            .primary()
-            .radius(8)
-            .focus_gap(0)
-            .pointer_tint(self.tint[1])
-            .paint(
-                brush,
-                State {
-                    disabled: !self.enabled,
-                    focus: self.focus == Some(1),
-                    ..State::default()
-                },
-            );
+
+        self.paint_in(brush, buttons)
+    }
+
+    /// Paint into `buttons` the caller already placed (hit-testable without text).
+    pub fn paint_in(&self, brush: &mut Brush, [cancel, submit]: [Rect; 2]) -> [Rect; 2] {
+        let state = |index: usize, disabled| State {
+            focus: self.focus == Some(index),
+            hover: self.hover == Some(index),
+            disabled,
+            ..State::default()
+        };
+
+        let button = |rect, label, index: usize| {
+            let button = Button::new(rect, label)
+                .radius(8)
+                .focus_gap(0)
+                .pointer_tint(self.tint[index]);
+
+            match self.rings {
+                Some(rings) => button.focus_amount(rings[index]),
+                None => button,
+            }
+        };
+
+        let primary = button(submit, self.submit, 1);
+
+        let primary = if self.destructive {
+            primary.destructive()
+        } else {
+            primary.primary()
+        };
+
+        button(cancel, self.cancel, 0).paint(brush, state(0, false));
+
+        if !submit.is_empty() {
+            primary.paint(brush, state(1, !self.enabled));
+        }
 
         [cancel, submit]
     }

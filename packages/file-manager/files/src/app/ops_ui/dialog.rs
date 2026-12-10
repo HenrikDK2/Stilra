@@ -14,7 +14,10 @@ use std::path::PathBuf;
 
 use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
-    ui::widgets::{ConfirmDialog, Decision, DialogCard},
+    ui::{
+        Rect,
+        widgets::{ConfirmDialog, Decision, Modal},
+    },
     wl::KeyEvent,
 };
 
@@ -58,18 +61,14 @@ impl Dialog {
     }
 
     pub fn delete(paths: Vec<PathBuf>) -> Self {
-        Self::Delete(
-            Kind::Delete,
-            paths,
-            ConfirmDialog::new().destructive().roomy(),
-        )
+        Self::Delete(Kind::Delete, paths, ConfirmDialog::new().destructive())
     }
 
     pub fn empty_trash() -> Self {
         Self::Delete(
             Kind::EmptyTrash,
             Vec::new(),
-            ConfirmDialog::new().destructive().roomy(),
+            ConfirmDialog::new().destructive(),
         )
     }
 
@@ -147,8 +146,8 @@ impl Dialog {
     }
 }
 
-pub(super) fn sheet(layout: Layout) -> DialogCard {
-    DialogCard::centered(layout.list.area(), 600, 210)
+pub(super) fn sheet(layout: Layout) -> Rect {
+    Modal::centered(layout.list.area(), 600, 210)
 }
 
 impl App {

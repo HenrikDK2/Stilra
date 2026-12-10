@@ -41,7 +41,7 @@ impl View<'_> {
 
 pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
     let layout = view.layout;
-    layout.card.paint_bordered(&mut painter.brush());
+    Modal::at(layout.card, 1).paint_card(&mut painter.brush());
     header(painter, view);
 
     // Cards scroll by pixels: keep partly scrolled rows inside the grid.

@@ -10,5 +10,5 @@ See [stilra-app](../../libs/facade/app/src/lib.rs). Apps own policy and reuse sh
 Reuse themed controls in [`libs/toolkit/ui`](../../libs/toolkit/ui):
 - Actions: `Button`, `Toggle`, `Slider`, `Tab`, `Segmented`.
 - Navigation and choice: `Row`, `Menu`, `MenuItem`, `Breadcrumb`, `SectionList`, `ListView`, `GridView`.
-- Text and dialogs: `TextEdit`, `PasswordField`, `DialogCard`, `ConfirmDialog`.
+- Text and dialogs: `TextEdit`, `PasswordField`, `Modal`, `ConfirmDialog`.
 - Feedback: `Tooltip`, `Indicator`, `OperationProgress`, `drag_icon`, `drop_highlight`.
