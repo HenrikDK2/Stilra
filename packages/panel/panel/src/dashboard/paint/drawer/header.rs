@@ -1,11 +1,10 @@
 use super::{Content, Marks, Painter, Rect, State, Style};
 use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
-use stilra_ui::widgets::{Button, Reading, Slider, paint_readings};
+use stilra_ui::widgets::{Reading, Slider, paint_readings};
 
 impl Painter<'_> {
     pub(super) fn section_slider(&mut self, content: &mut Content, row: super::Row) {
-        let control = crate::drawer::CONTROLS[row.slot];
         let Some(indicator) = row.indicator else {
             return;
         };
@@ -14,22 +13,10 @@ impl Painter<'_> {
             return;
         };
 
-        let expander = crate::drawer::has_chevron(control);
         let theme = &content.config.theme;
         let y = row.rect.center().1 - 16;
-        let track = crate::drawer::section_level_track(row.rect, expander);
+        let track = crate::drawer::section_level_track(row.rect);
         let mut brush = self.brush(&mut content.text, theme);
-
-        if expander {
-            Button::glyph(
-                Rect::new(row.rect.x + 4, y, 32, 32),
-                indicator.icon,
-                100 + row.slot,
-                18,
-            )
-            .pointer_tint(row.tint(super::Zone::Icon))
-            .paint(&mut brush, State::default());
-        }
 
         Slider::new(track, level)
             .knob(16)
@@ -43,17 +30,6 @@ impl Painter<'_> {
             Rect::new(track.right() + 14, y, 36, 32),
             theme.text2,
         );
-
-        if expander {
-            Button::glyph(
-                Rect::new(row.rect.right() - 36, y, 32, 32),
-                IconKind::ChevronDown,
-                120 + row.slot,
-                14,
-            )
-            .pointer_tint(row.tint(super::Zone::Chevron))
-            .paint(&mut brush, State::default());
-        }
     }
 
     pub(super) fn section_heading(

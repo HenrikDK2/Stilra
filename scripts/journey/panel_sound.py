@@ -2,9 +2,12 @@
 
 import time
 
+from captures import capture
 from files_cases import click
 from shell_cases import changed
 from visuals import deadline
+
+WALLPAPER = (34, 96, 142)
 
 
 def check_name_tip(desktop, bubble, point, away, keys):
@@ -59,21 +62,17 @@ def check_track_title(desktop, label, previous, name):
 
 
 def sound_controls(desktop):
-    desktop.step("expand Sound by keyboard and reveal the full output name on hover")
+    desktop.step("the Sound icon opens the full Devices menu directly")
     above_label = (150, 787, 310, 31)
-    primary = (106, 867, 400, 55)
     edge = (470, 988)
     input_track = (250, 1024, 190, 32)
     input_name = (146, 1024, 96, 32)
     outputs = (110, 800, 400, 200)
     accent = bytes((245, 165, 36)) * 6
-    compact = desktop.until_frame(lambda _: True)
 
-    with deadline("Sound did not open the expanded Devices tab"):
-        desktop.until_frame(
-            lambda frame: frame.pixel(*edge) != compact.pixel(*edge),
-            trigger=lambda: desktop.key("Shift+Right"),
-        )
+    # No compact slider row: the tall Devices card covers the edge pixel at once.
+    with deadline("the Sound icon did not open the Devices tab"):
+        capture(desktop.until_frame(lambda frame: frame.pixel(*edge) != WALLPAPER), "sound-open")
 
     desktop.step("select the microphone below four outputs and see its active level")
 
@@ -103,7 +102,7 @@ def sound_controls(desktop):
 
     with deadline("Sound did not switch to Applications or control the playback stream"):
         desktop.until_frame(
-            lambda frame: frame.pixel(*edge) == compact.pixel(*edge),
+            lambda frame: frame.pixel(*edge) == WALLPAPER,
             trigger=lambda: desktop.key("Right"),
         )
         click(desktop, 415, 824)
@@ -125,19 +124,21 @@ def sound_controls(desktop):
             trigger=lambda: desktop.key("Tab"),
         )
 
-    with deadline("Sound did not return to the compact output row"):
-        desktop.until_frame(
-            lambda frame: frame.crop(*primary).max_difference(compact.crop(*primary)) < 12,
-            trigger=lambda: click(desktop, 525, 775),
-        )
+    # Shift+Right used to collapse to the compact row; the full card now stays.
+    desktop.key("Shift+Right")
+    time.sleep(0.4)
+    assert desktop.until_frame(lambda _: True).pixel(*edge) != WALLPAPER, "Sound collapsed"
 
     desktop.step("navigate past the first microphone and select the next input by keyboard")
 
+    # Reopen from the icon for a fresh card focus, as the old collapse and expand did.
+    from panel_sections import open_tray_section
+
+    desktop.key("Escape")
+
     with deadline("Sound did not reopen Devices"):
-        desktop.until_frame(
-            lambda frame: frame.pixel(*edge) == devices.pixel(*edge),
-            trigger=lambda: desktop.key("Shift+Right"),
-        )
+        open_tray_section(desktop, 22, 168)
+        desktop.until_frame(lambda frame: frame.pixel(*edge) != WALLPAPER)
 
     with deadline("the second microphone was unreachable in the longer list"):
         desktop.key("Tab", "Down", "Down", "Down", "Down", "Down", "Return")
