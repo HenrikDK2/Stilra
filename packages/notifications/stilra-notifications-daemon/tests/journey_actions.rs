@@ -55,8 +55,10 @@ fn run(meta: &'static Meta, scale: i32) {
             let baseline = idle.rgb(0, 0);
             let left = idle.width as i32 - px(332);
             let drawn = |frame: &Frame| {
-                (px(18)..px(200)).any(|y| frame.rgb((left + px(80)) as usize, y as usize) != baseline)
+                (px(18)..px(200))
+                    .any(|y| frame.rgb((left + px(80)) as usize, y as usize) != baseline)
             };
+
             let shown = journey.until_frame("the toast to draw", |frame| drawn(frame));
             let bottom = (px(18)..px(200))
                 .rev()
@@ -70,8 +72,6 @@ fn run(meta: &'static Meta, scale: i32) {
             journey.until_frame("hover feedback", |frame| {
                 frame::max_difference(&rest, frame, bounds) > 10
             });
-            journey.frames(4);
-            let hover = journey.frame();
             journey.input(Input::Button {
                 code: BUTTON_LEFT,
                 down: true,

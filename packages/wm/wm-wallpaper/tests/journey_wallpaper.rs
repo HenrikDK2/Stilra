@@ -105,7 +105,8 @@ fn wallpaper_slideshow() {
             let (folder, config) = slideshow(journey, "300ms");
             launch(journey, &config);
             journey.until("the wallpaper layer", |j| {
-                j.layer("wallpaper").is_some_and(|layer| layer.rect.is_some())
+                j.layer("wallpaper")
+                    .is_some_and(|layer| layer.rect.is_some())
             });
             window(journey);
             journey.until_frame("fill to centre-crop the first image to red", |frame| {
@@ -136,7 +137,8 @@ fn wallpaper_cut() {
             let (_, config) = slideshow(journey, "0ms");
             launch(journey, &config);
             journey.until("the wallpaper layer", |j| {
-                j.layer("wallpaper").is_some_and(|layer| layer.rect.is_some())
+                j.layer("wallpaper")
+                    .is_some_and(|layer| layer.rect.is_some())
             });
             window(journey);
             journey.until_frame("the first image", |frame| desktop_is(frame, RED));
@@ -177,13 +179,15 @@ fn wallpaper_default() {
             .expect("write the config");
             launch(journey, &config);
             journey.until("the wallpaper layer", |j| {
-                j.layer("wallpaper").is_some_and(|layer| layer.rect.is_some())
+                j.layer("wallpaper")
+                    .is_some_and(|layer| layer.rect.is_some())
             });
             window(journey);
             let around = |frame: &Frame| {
                 // Outside the tile: the wallpaper shows in the gaps and corners.
                 frame.rgb(10, 10) == BLUE && frame.rgb(frame.width - 10, frame.height - 10) == BLUE
             };
+
             journey.until_frame("the owner wallpaper to paint", |frame| around(frame));
 
             journey.key("Super+2");

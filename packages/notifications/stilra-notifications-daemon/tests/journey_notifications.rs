@@ -91,7 +91,11 @@ fn notifications_delivery() {
             let first = desk.notify(journey, Note::new("Missed first", "Original body"));
             let second = desk.notify(journey, Note::new("Missed second", "Other body"));
             let update = Note::new("Updated first", "New body").replaces(first);
-            assert_eq!(desk.notify(journey, update), first, "a replacement keeps its id");
+            assert_eq!(
+                desk.notify(journey, update),
+                first,
+                "a replacement keeps its id"
+            );
             let (dnd, history) = desk.snapshot(journey);
             assert!(dnd);
             assert_eq!(
@@ -135,9 +139,8 @@ fn notifications_exclude_reload() {
             desk.watch_history();
             let entry = || Value::String("org.example.Excluded.desktop".into());
             desk.history(journey, "SetDnd", vec![Value::Bool(true)]);
-            let note = |summary: &str, body: &str| {
-                Note::new(summary, body).hint("desktop-entry", entry())
-            };
+            let note =
+                |summary: &str, body: &str| Note::new(summary, body).hint("desktop-entry", entry());
             let original = desk.notify(journey, note("Original app", "Before reload"));
 
             desk.edit_config(journey, |text| {
@@ -148,6 +151,17 @@ fn notifications_exclude_reload() {
                 )
             });
             desk.broadcast(journey, "Changed");
+
+            // The daemon watches the file itself; probe until the exclusion is live.
+            loop {
+                let probe = desk.notify(journey, note("Probe", "Awaiting reload"));
+                let (_, rows) = desk.snapshot(journey);
+
+                if rows.iter().all(|row| row.id != probe) {
+                    break;
+                }
+            }
+
             let replacement = desk.notify(
                 journey,
                 note("Excluded replacement", "Private").replaces(original),
@@ -156,7 +170,11 @@ fn notifications_exclude_reload() {
             assert_ne!(replacement, original, "an excluded replacement is a new id");
             let (dnd, history) = desk.snapshot(journey);
             assert!(dnd);
-            assert_eq!(rows(&history), [(other, "Other app", "Still recorded", true)]);
+            let kept: Vec<_> = rows(&history)
+                .into_iter()
+                .filter(|row| row.1 != "Probe")
+                .collect();
+            assert_eq!(kept, [(other, "Other app", "Still recorded", true)]);
         },
     );
 }

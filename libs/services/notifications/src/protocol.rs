@@ -141,7 +141,8 @@ impl Notifications {
         let delay_ms = self.policy.delay_ms(timeout, urgency, keeps);
 
         (delay_ms > 0).then(|| {
-            let start = if popup { self.held_since } else { None }.unwrap_or_else(stilra_sys::time::instant);
+            let start = if popup { self.held_since } else { None }
+                .unwrap_or_else(stilra_sys::time::instant);
             start + Duration::from_millis(delay_ms as u64) / stilra_os::time::scale()
         })
     }

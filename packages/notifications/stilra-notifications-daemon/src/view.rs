@@ -7,7 +7,6 @@ use crate::{
     toast::{Card, Command, Stack},
 };
 
-use std::time::Instant;
 use stilra_wlclient::{FrameClock, monotonic_ns};
 
 #[path = "view_handlers.rs"]

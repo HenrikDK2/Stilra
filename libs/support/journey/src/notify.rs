@@ -140,9 +140,11 @@ impl Desk {
                 )));
                 return false;
             };
+
             let Some(reply) = desk.take(|message| message.reply_serial == Some(serial)) else {
                 return false;
             };
+
             asked = None;
             reply.body == [Value::Bool(true)]
         });
@@ -151,7 +153,10 @@ impl Desk {
     }
 
     fn send(&mut self, message: Message) -> u32 {
-        self.peer.bus.send(message).expect("send on the private bus")
+        self.peer
+            .bus
+            .send(message)
+            .expect("send on the private bus")
     }
 
     fn pump(&mut self) {
@@ -209,6 +214,7 @@ impl Desk {
                 items.into_iter().map(Value::String).collect(),
             )
         };
+
         let actions = note
             .actions
             .into_iter()
@@ -249,7 +255,12 @@ impl Desk {
 
     /// `CloseNotification` on the public interface.
     pub fn close(&mut self, journey: &mut Journey, id: u32) {
-        self.call(journey, (NAME, PATH, NAME), "CloseNotification", vec![Value::U32(id)]);
+        self.call(
+            journey,
+            (NAME, PATH, NAME),
+            "CloseNotification",
+            vec![Value::U32(id)],
+        );
     }
 
     /// Do-not-disturb flag and rows, in history order.
@@ -258,14 +269,20 @@ impl Desk {
         let [Value::Bool(dnd), Value::Array(_, rows)] = &reply.body[..] else {
             panic!("Snapshot answered {:?}", reply.body)
         };
+
         let rows = rows
             .iter()
             .map(|row| {
                 let Value::Struct(fields) = row else {
                     panic!("history row {row:?}")
                 };
-                let (Value::U32(id), Value::String(summary), Value::String(body), Value::Bool(open)) =
-                    (&fields[0], &fields[2], &fields[3], &fields[4])
+
+                let (
+                    Value::U32(id),
+                    Value::String(summary),
+                    Value::String(body),
+                    Value::Bool(open),
+                ) = (&fields[0], &fields[2], &fields[3], &fields[4])
                 else {
                     panic!("history row {fields:?}")
                 };
