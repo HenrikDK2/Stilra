@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
-use stilra_journey_boot::{agent, appsmisc, flags, host::Host, pilot};
+use stilra_journey_boot::{agent, appsmisc, flags, host::Host, pilot, proflogs};
 
 fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
@@ -81,6 +81,26 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
     Ok(failures == 0)
 }
 
+/// `journey-boot case NAME [--runs N]`: a ported case, N fresh sandboxes, wall ms per run.
+fn case(name: &str, runs: usize) -> std::io::Result<bool> {
+    let host = Host::from_env(&std::env::current_dir()?)?;
+    let mut failures = 0;
+
+    for index in 0..runs {
+        match proflogs::run(&host, name, index) {
+            Ok(took) => println!("{name} run {index:2} ok {:.0} ms", ms(took)),
+            Err(error) => {
+                failures += 1;
+                println!("{name} run {index:2} FAILED: {error}");
+            }
+        }
+    }
+
+    println!("{name} {}/{runs} passed", runs - failures);
+
+    Ok(failures == 0)
+}
+
 /// `journey-boot appsmisc CASE [--runs N]`: a group D case N times, wall time per run.
 fn appsmisc(name: &str, runs: usize) -> std::io::Result<bool> {
     let host = Host::from_env(&std::env::current_dir()?)?;
@@ -121,6 +141,8 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
         ["agent", socket, logs] => agent::serve(Path::new(socket), Path::new(logs)).map(|()| true),
         ["pilot"] => pilot(1),
         ["pilot", "--runs", runs] => pilot(runs.parse().map_err(std::io::Error::other)?),
+        ["case", name] => case(name, 1),
+        ["case", name, "--runs", runs] => case(name, runs.parse().map_err(std::io::Error::other)?),
         ["flags"] => {
             let mounts = flags::Mounts {
                 binaries: ".target/flow".into(),
