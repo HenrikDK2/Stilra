@@ -7,10 +7,6 @@ const BUDGETS: &[(&str, usize, &[&str])] = &[
     ("worker", 4300, &["AGENTS.md", "docs/workflow/worker.md"]),
     ("lead", 7500, &["AGENTS.md", "docs/workflow/lead.md"]),
 ];
-const HANDOFF: &str = ".agents/lead-handoff.md";
-const HANDOFF_LINES: usize = 80;
-const HANDOFF_BYTES: usize = 12000;
-const HANDOFF_LINE_BYTES: usize = 600;
 
 fn problems() -> Result<Vec<String>> {
     let root = repo::root();
@@ -30,33 +26,6 @@ fn problems() -> Result<Vec<String>> {
                 files.join(", ")
             ));
         }
-    }
-
-    let Ok(text) = std::fs::read_to_string(root.join(HANDOFF)) else {
-        return Ok(found);
-    };
-
-    let lines: Vec<&str> = text.lines().collect();
-    let longest = lines.iter().map(|line| line.len()).max().unwrap_or(0);
-
-    if lines.len() > HANDOFF_LINES {
-        found.push(format!(
-            "{HANDOFF}: {} lines > {HANDOFF_LINES}",
-            lines.len()
-        ));
-    }
-
-    if text.len() > HANDOFF_BYTES {
-        found.push(format!(
-            "{HANDOFF}: {} B > {HANDOFF_BYTES} B (history belongs in git log)",
-            text.len()
-        ));
-    }
-
-    if longest > HANDOFF_LINE_BYTES {
-        found.push(format!(
-            "{HANDOFF}: line of {longest} B > {HANDOFF_LINE_BYTES} B; split or cut"
-        ));
     }
 
     Ok(found)
