@@ -229,7 +229,8 @@ impl ImageView {
                 0.5,
                 if self.base.is_some() { 1.0 } else { 0.5 },
             );
-            brush.popover(area, 8, true);
+            let (fill, border) = (brush.theme.popover, brush.theme.border);
+            brush.frame(area, 8, fill, Some(border));
             brush.label(label, Modal::BODY, area, brush.theme.text1);
         }
 
