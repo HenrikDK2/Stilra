@@ -88,6 +88,16 @@ class LeadSessionStart(Repo):
         self.assertIn("Omitted", context)
         self.assertIn("Workers", context.split("Omitted", 1)[1])
 
+    def test_journal_tail_follows_handoff_within_cap(self):
+        self.write(".agents/lead-handoff.md", self.handoff(40))
+        rows = "".join(f"- 12-10 06:{n % 60:02d} event {n}\n" for n in range(150))
+        self.write(".target/lead/journal.md", rows)
+        context = self.context()
+
+        self.assertLessEqual(len(context), 9800)
+        self.assertTrue(context.rstrip().endswith("event 149"))
+        self.assertNotIn("event 0\n", context)
+
     def test_worker_sessions_get_nothing(self):
         self.write(".agents/lead-handoff.md", self.handoff(1))
         self.write(".target/worker/brief", "- [ ] item\n")

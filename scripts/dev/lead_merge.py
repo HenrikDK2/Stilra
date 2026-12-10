@@ -2,6 +2,8 @@
 
     scripts/dev/merge BRANCH [--tag TAG...] [--note TEXT] [--message-file F] [--skip STAGE]...
                             [--in-place]
+    scripts/dev/merge --queue BRANCH... [--tag TAG...]   (FIFO, one at a time; see lead_queue.py)
+    scripts/dev/merge --status
 
 Fetches and squash-commits `origin/BRANCH` onto the lead branch tip in a scratch worktree
 (`.target/lead/gate-wt`, detached, `.target` seeded from the lead's build cache), so the lead
@@ -10,7 +12,8 @@ there, with this process as the lead gating PID (the Stop hook lets the turn end
 lives). On success it lands the
 squash in the lead tree (fast-forward; cherry-pick when only `.agents/` commits arrived meanwhile),
 pushes and appends `TAG MERGED <sha> ...` to the handoff Workers section. The commit message is
-the worker's tip commit message (or `--message-file`; attribution trailers dropped). On a
+built from all worker commits (`lead_preflight.squash_message`: trailers dropped, merge commits
+skipped; or `--message-file`). On a
 conflict nothing changes; on a gate failure nothing is landed or pushed and the squash commit
 stays in the worktree. `--in-place` gates the staged squash in the lead tree instead (it stays
 staged on failure).
@@ -31,17 +34,12 @@ import sys
 
 import known_red
 from lead_handoff import ROOT, git, record
+from lead_preflight import squash_message
 
-TRAILER = re.compile(r"(?im)^(?:co-authored-by|claude-session|generated with)\b.*\n?")
 SCRATCH = ".target/lead/gate-wt"
 DEV_ENV_INPUTS = (
     r"(?m)^(flake\.nix|flake\.lock|nix/|scripts/dev/mold-linker|scripts/journey/minimize_client\.c)"
 )
-
-
-def message(branch):
-    """The worker report (tip commit message) without attribution trailers."""
-    return TRAILER.sub("", git("log", "-1", "--format=%B", f"origin/{branch}")).strip() + "\n"
 
 
 def run(work, *args):
@@ -249,7 +247,9 @@ def stale_line(stale):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("branches", nargs="+", metavar="BRANCH")
+    parser.add_argument("branches", nargs="*", metavar="BRANCH")
+    parser.add_argument("--queue", action="store_true", help="FIFO queue; one merge at a time")
+    parser.add_argument("--status", action="store_true", help="one line per queue entry")
     parser.add_argument(
         "--tag", action="extend", nargs="+", default=[], help="one per branch, in order"
     )
@@ -261,6 +261,19 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     branches = [name.removeprefix("origin/") for name in args.branches]
+
+    if args.status:
+        import lead_queue
+
+        return print("\n".join(lead_queue.status_lines()))
+
+    if not branches:
+        parser.error("BRANCH required (or --status)")
+
+    if args.queue:
+        import lead_queue
+
+        return lead_queue.run(branches, args.tag, args.note)
 
     if args.tag and len(args.tag) != len(branches):
         sys.exit(
@@ -297,11 +310,7 @@ def main(argv=None):
             texts[branch] = Path(args.message_file).read_text(encoding="utf-8")
             continue
 
-        texts[branch] = message(branch)
-        commits = git("rev-list", "--count", f"origin/{current}..origin/{branch}")
-
-        if commits != "1":
-            print(f"note: {branch}: {commits} worker commits, message = tip only")
+        texts[branch] = squash_message(branch, current)
 
     base = git("rev-parse", "HEAD")
 

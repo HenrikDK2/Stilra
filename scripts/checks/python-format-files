@@ -446,6 +446,10 @@ scripts/bench/bench-components-idle
 packages/wm/wm-bench/src/idle_components.py
 scripts/dev/lead-event
 scripts/dev/lead_handoff.py
+scripts/dev/lead_journal.py
+scripts/dev/lead_preflight.py
+scripts/dev/lead_queue.py
+scripts/dev/test_lead_queue.py
 scripts/dev/lead_merge.py
 scripts/dev/merge
 scripts/dev/test-lead-tools.py

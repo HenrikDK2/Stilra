@@ -7,11 +7,14 @@ Fetches origin once. Without arguments the `origin/*` branches that are ahead of
 and not yet merged (patch-equivalent) are listed when the handoff Workers section names them
 (`worker/<name>`) or the tip is under 3 h old; `--all` lists every unmerged branch.
 One line of at most 160 B per branch: tip sha, commits ahead, tip age, state, diffstat summary
-and tip subject. State: `blocked` when the tip body carries `blocked:`, `done` when it carries
+and tip subject; a `done` branch that conflicts with main reads `done CONFLICT`. A last line
+shows pending queue entries (`merge --queue`).
+State: `blocked` when the tip body carries `blocked:`, `done` when it carries
 a handoff `done` marker or a `gates` line (the worker report), else `working` (age > 30 min:
 `idle?`). The lead needs `get_session` only for branches that read `idle?` or have no commits.
 """
 
+import json
 import re
 import subprocess
 import sys
@@ -67,6 +70,29 @@ def state(body, seconds):
     return "idle?" if seconds > IDLE_SECONDS else "working"
 
 
+def conflicts(ref):
+    """` CONFLICT` when merging `ref` into origin/main would conflict (merge-tree, no checkout)."""
+    done = subprocess.run(
+        ["git", "merge-tree", "--write-tree", "origin/main", ref], capture_output=True, text=True
+    )
+
+    return " CONFLICT" if done.returncode == 1 else ""
+
+
+def queue_line():
+    """One line for the persistent merge queue (`merge --queue`), "" when it is empty."""
+    top = git("rev-parse", "--show-toplevel")
+
+    try:
+        entries = json.load(open(f"{top}/.target/lead/queue.json", encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+
+    live = [f"{e['tag']}:{e['state']}" for e in entries if e["state"] in ("pending", "running")]
+
+    return f"merge queue: {' '.join(live)}"[:LINE_BYTES] if live else ""
+
+
 def line(name):
     ref = f"origin/{name}"
     ahead = git("rev-list", "--count", f"origin/main..{ref}")
@@ -84,7 +110,8 @@ def line(name):
         .replace(" deletions(-)", "-")
         .replace(" deletion(-)", "-")
     )
-    head = f"{name} {sha} +{ahead} {age(seconds)} {state(body, seconds)} | {stat} | "
+    flag = conflicts(ref) if state(body, seconds) == "done" else ""
+    head = f"{name} {sha} +{ahead} {age(seconds)} {state(body, seconds)}{flag} | {stat} | "
 
     return (head + subject)[:LINE_BYTES]
 
@@ -129,6 +156,9 @@ def main(argv):
 
     if not names:
         print("no live worker branches (--all lists stale ones)")
+
+    if queued := queue_line():
+        print(queued)
 
 
 if __name__ == "__main__":
