@@ -1,0 +1,123 @@
+//! Output pixel storage: page-aligned shm copies and PQ output scanlines.
+
+use std::{
+    ops::{Index, IndexMut, Range},
+    sync::Arc,
+};
+
+use stilra_sys_display::drm::DumbMapping;
+
+/// Keep the kernel's destination page-aligned for packed shm copies.
+#[derive(Default)]
+pub struct PixelStorage {
+    bytes: stilra_sys::memory::PixelMemory,
+    region: std::ops::Range<usize>,
+}
+
+impl PixelStorage {
+    /// Resident bytes, as the kernel charges them: a profiler gauge of the mapped length
+    /// counts storage that was sized but never written (sampled dma-buf fallbacks).
+    pub fn resident_bytes(&self) -> usize {
+        self.bytes.resident_bytes()
+    }
+
+    pub fn new(len: usize) -> Self {
+        Self {
+            bytes: stilra_sys::memory::PixelMemory::new(len),
+            region: 0..len,
+        }
+    }
+
+    pub fn output(len: usize) -> Self {
+        Self {
+            bytes: stilra_sys::memory::PixelMemory::new(len + 4095),
+            region: 0..len,
+        }
+    }
+
+    /// Reclaims readers and retains only the pages needed for a full surface copy.
+    pub fn resize_for_full_overwrite(&mut self, len: usize) {
+        if self.bytes.resize(len).is_err() {
+            *self = Self::new(len);
+        }
+
+        self.region = 0..len;
+    }
+
+    /// Pins the pages for a device that reads the storage after it is freed or
+    /// replaced, with the byte offset of the visible region inside them.
+    pub fn pin(&self) -> Option<(stilra_sys::memory::PixelPin, usize)> {
+        self.bytes.pin().map(|pin| (pin, self.region.start))
+    }
+
+    /// Let a background copy read the pixels; the next mutable access waits for it.
+    pub fn lend(&self) -> stilra_sys::memory::PixelLease {
+        self.bytes.lend(self.region.clone())
+    }
+}
+
+impl std::ops::Deref for PixelStorage {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        &self.bytes[self.region.clone()]
+    }
+}
+
+impl std::ops::DerefMut for PixelStorage {
+    fn deref_mut(&mut self) -> &mut [u8] {
+        &mut self.bytes[self.region.clone()]
+    }
+}
+
+/// PQ output storage. The renderer addresses one logical scanline at a time.
+pub enum Pixels {
+    Memory(Arc<Vec<u32>>),
+    /// A KMS output before its scanout target exists (no CPU copy of the frame).
+    Pending,
+    Scanout {
+        map: DumbMapping<'static>,
+        width: usize,
+        stride: usize,
+    },
+}
+
+impl Index<Range<usize>> for Pixels {
+    type Output = [u32];
+
+    fn index(&self, range: Range<usize>) -> &[u32] {
+        let Self::Memory(words) = self else {
+            unreachable!("scanout is write-only")
+        };
+
+        &words[range]
+    }
+}
+
+impl IndexMut<Range<usize>> for Pixels {
+    fn index_mut(&mut self, range: Range<usize>) -> &mut [u32] {
+        match self {
+            Self::Memory(words) => &mut Arc::make_mut(words)[range],
+            Self::Scanout { map, width, stride } => {
+                let x = range.start % *width;
+                let start = range.start / *width * *stride + x;
+                assert!(range.len() <= *width - x);
+                &mut map.words_mut()[start..start + range.len()]
+            }
+            Self::Pending => unreachable!("missing scanout target"),
+        }
+    }
+}
+
+impl<'a> IntoIterator for &'a Pixels {
+    type Item = &'a u32;
+    type IntoIter = std::slice::Iter<'a, u32>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        let Pixels::Memory(words) = self else {
+            unreachable!("only headless dumps pixels")
+        };
+
+        words.iter()
+    }
+}

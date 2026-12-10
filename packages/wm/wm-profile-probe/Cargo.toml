@@ -1,0 +1,12 @@
+[package]
+name = "wm-profile-probe"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys = { workspace = true }
+stilra-trace.workspace = true
+wm-core = { workspace = true }

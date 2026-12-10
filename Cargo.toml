@@ -62,6 +62,7 @@ panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
 wm-output = { path = "packages/wm/wm-output" }
 wm-input = { path = "packages/wm/wm-input" }
+wm-profile-probe = { path = "packages/wm/wm-profile-probe" }
 wm-xwayland = { path = "packages/wm/wm-xwayland" }
 wm-portal-picker = { path = "packages/wm/wm-portal-picker" }
 wm = { path = "packages/wm/wm" }

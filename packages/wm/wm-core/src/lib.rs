@@ -5,8 +5,10 @@
 
 pub mod action;
 pub mod config;
+pub mod damage;
 pub mod floating;
 pub mod focus;
 pub mod keymap;
 pub mod layout;
+pub mod pixels;
 pub mod trace;

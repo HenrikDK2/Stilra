@@ -11,6 +11,8 @@ stilra-log.workspace = true
 stilra-config = { workspace = true }
 stilra-input = { workspace = true }
 stilra-scale = { workspace = true }
+stilra-sys.workspace = true
+stilra-sys-display.workspace = true
 stilra-trace.workspace = true
 
 [dev-dependencies]

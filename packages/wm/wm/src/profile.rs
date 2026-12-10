@@ -22,8 +22,6 @@ pub(crate) use capture::Capture;
 
 use crate::State;
 use std::{
-    cell::RefCell,
-    collections::BTreeMap,
     fs, io,
     os::fd::AsFd,
     path::{Path, PathBuf},
@@ -41,30 +39,7 @@ const WINDOW_NS: u64 = 30_000_000_000;
 /// `STILRA_PROFILE=1`: the whole session is recorded and the profile key saves it.
 static SESSION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-thread_local! {
-    static APP_IDS: RefCell<BTreeMap<u64, String>> = RefCell::default();
-}
-
-pub(crate) fn remember_app_id(id: u32, app_id: Option<&str>) {
-    if profile::enabled()
-        && let Some(app_id) = app_id
-        && app_id.len() <= 1024
-    {
-        APP_IDS.with_borrow_mut(|ids| {
-            let id = u64::from(id);
-
-            if ids.get(&id).is_some_and(|saved| saved == app_id) {
-                return;
-            }
-
-            ids.insert(id, app_id.to_owned());
-
-            if ids.len() > 4096 {
-                ids.pop_first();
-            }
-        });
-    }
-}
+pub(crate) use wm_profile_probe::app_ids::remember as remember_app_id;
 
 fn remember_live_app_ids(state: &State) {
     if profile::enabled() {
@@ -244,7 +219,7 @@ impl Control {
             let _ = self.window_timer.set(0);
             self.save_window(state, started);
         } else {
-            APP_IDS.with_borrow_mut(BTreeMap::clear);
+            wm_profile_probe::app_ids::clear();
             stilra_sys_profiling::heap_profile::enable_from_env();
             start_recording();
             let _ = profile::forward_components(&self.path, "start");
@@ -319,7 +294,7 @@ fn run_command(
         }
         "start" => {
             state.profile_capture.reset_misses();
-            APP_IDS.with_borrow_mut(BTreeMap::clear);
+            wm_profile_probe::app_ids::clear();
             stilra_sys_profiling::heap_profile::enable_from_env();
             start_recording();
             *test_stall_ns = headless.then(capture::test_stall).flatten();

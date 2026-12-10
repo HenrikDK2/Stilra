@@ -28,10 +28,11 @@ packages/<component>/<crate>/
       src/render/gpu/dmabuf/color.rs  in-place dma-buf color gain & copier fallback
       protocols/blur.xml  KDE blur protocol from plasma-wayland-protocols (LGPL-2.1-or-later)
       tests/support/  Wayland flow client fixtures, incl. packed RGBA dma-buf import & feedback
-    wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
+    wm-core/         lib `wm-core`: WM model, trace Event & sink, Damage, output pixel storage (no unsafe)
       src/focus/minimized.rs  hidden window placement & slot restoration
     wm-output/       lib `wm-output`: output list, scale, surface placement & resampling, scale apply
     wm-input/        lib `wm-input`: seat state, key routes & delivery, modifiers, layouts, touch, pointer space, cursor themes
+    wm-profile-probe/  lib `wm-profile-probe`: profiler probe sink (motion, surface, app-id instants; no State)
     wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; `XwmHost` reaches the compositor
     wm-bench/        bin `wm-bench`: key & pointer injection, delivery & fake KMS flip latency, resource metrics
       src/xsurface/display.rs  private X11 benchmark display discovery & auth

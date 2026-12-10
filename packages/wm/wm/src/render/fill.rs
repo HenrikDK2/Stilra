@@ -1,15 +1,5 @@
-//! Border rectangles and the desktop fill pixel.
+//! Border strips and the desktop fill pixel.
 use wm_core::layout::Rect;
-
-/// Border strips of `tile`, `width` pixels wide; corners overlap.
-pub(crate) fn edges(tile: Rect, width: i32) -> [Rect; 4] {
-    [
-        Rect::new(tile.x, tile.y, tile.w, width),
-        Rect::new(tile.x, tile.y + tile.h - width, tile.w, width),
-        Rect::new(tile.x, tile.y, width, tile.h),
-        Rect::new(tile.x + tile.w - width, tile.y, width, tile.h),
-    ]
-}
 
 impl crate::state::State {
     pub(crate) fn desktop_pixel(&self) -> [u8; 4] {

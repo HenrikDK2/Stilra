@@ -1,6 +1,5 @@
 //! Publish completed GPU scene pixels to screencopy and portal readers.
 use super::{COMPLETE, scene};
-use crate::backend::kms::Pixels;
 use crate::state::State;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
@@ -8,6 +7,7 @@ use std::sync::Arc;
 use stilra_sys::event::Poll;
 use stilra_sys::vk::{Area, Uploads};
 use wm_core::layout::Rect;
+use wm_core::pixels::Pixels;
 
 pub(crate) const CAPTURE: u64 = COMPLETE + 2;
 

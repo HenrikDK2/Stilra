@@ -1,68 +1,8 @@
-//! Per-pointer-motion evidence: CPU per event, compose damage, cursor path and refusals.
-//! Everything is a trace instant gated on the recorder epoch, so idle costs one load.
+//! Per-pointer-motion evidence; the State-free probes live in `wm_profile_probe::motion`.
 use std::cell::Cell;
 use stilra_trace::profile;
 
-/// Cursor presentation paths, as the `cursor-path` instant's first argument.
-pub(crate) const PATH_PLANE: u64 = 0;
-pub(crate) const PATH_GPU_PASS: u64 = 1;
-pub(crate) const PATH_CPU: u64 = 2;
-
-/// Why a moved cursor needed a full frame instead of a plane-only commit. The report maps
-/// the numbers back with `idle_motion.REFUSALS`; keep both in order.
-#[derive(Clone, Copy)]
-#[repr(u64)]
-pub(crate) enum Refusal {
-    NoPlane = 1,
-    NotMoved,
-    Dirty,
-    NotGpuFrame,
-    ScannedOut,
-    Modeset,
-    Variable,
-    NotVsync,
-    MayTear,
-    Hidden,
-    DoesNotFit,
-    SoftwareCursor,
-    Capture,
-    OutputColor,
-    SdrOutput,
-    Presented,
-    DmaRelease,
-    ImagesDirty,
-}
-
-/// Thread CPU consumed by one motion event, recorded when the guard drops.
-pub(crate) struct MotionCpu(Option<u64>);
-
-impl MotionCpu {
-    pub(crate) fn start() -> Self {
-        Self(profile::enabled().then(stilra_sys::scheduling::thread_cpu_ns))
-    }
-}
-
-impl Drop for MotionCpu {
-    fn drop(&mut self) {
-        if let Some(start) = self.0 {
-            let used = stilra_sys::scheduling::thread_cpu_ns().saturating_sub(start);
-            profile::instant!("motion-cpu", [used, 0, 0, 0]);
-        }
-    }
-}
-
-/// One composed frame's damage: rectangle count, damaged pixels and output pixels.
-pub(crate) fn compose(rects: usize, damaged: u64, output: u64) {
-    profile::instant!("compose-damage", [rects as u64, damaged, output, 0]);
-}
-
-pub(crate) fn cursor_path(path: u64) {
-    profile::instant!("cursor-path", [path, 0, 0, 0]);
-}
-
-pub(crate) fn refused(reason: Refusal) {
-    profile::instant!("cursor-refused", [reason as u64, 0, 0, 0]);
-}
+pub(crate) use wm_profile_probe::motion::*;
 
 thread_local! {
     static LAST_POSITION: Cell<(i32, i32)> = const { Cell::new((i32::MIN, 0)) };

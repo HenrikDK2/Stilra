@@ -1,5 +1,5 @@
 //! `dump` and `rolling` commands: the loop thread copies, a worker renders and replies.
-use super::{APP_IDS, evidence, frames, memory, offload, remember_live_app_ids, session};
+use super::{evidence, frames, memory, offload, remember_live_app_ids, session};
 use crate::State;
 use std::{
     io,
@@ -81,7 +81,7 @@ fn dump(
     let rings = profile::ring_bytes();
     let overwritten = pending.overwritten();
     let outputs = frames::output_names(state);
-    let app_ids = APP_IDS.with_borrow(Clone::clone);
+    let app_ids = wm_profile_probe::app_ids::snapshot();
     super::private::create_private_dir(&directory)?;
 
     // Small renders that need `State` stay on the loop thread, with blocking yields so a

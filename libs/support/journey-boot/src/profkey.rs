@@ -83,7 +83,7 @@ fn archives(home: &Path) -> Vec<PathBuf> {
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with("stilra-profile-") && name.ends_with(".zip"))
+                .is_some_and(|name| name.starts_with("stilra-report-") && name.ends_with(".zip"))
         })
         .collect()
 }

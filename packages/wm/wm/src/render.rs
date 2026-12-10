@@ -26,7 +26,7 @@ pub(crate) mod sdr_output;
 pub(crate) mod white_ease;
 pub use damage::Damage;
 mod fill;
-pub(crate) use fill::{edges, strips};
+pub(crate) use fill::strips;
 
 pub(crate) mod corner_key;
 pub(crate) mod outline;

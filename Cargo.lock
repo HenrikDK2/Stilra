@@ -1398,6 +1398,7 @@ dependencies = [
  "wm-core",
  "wm-input",
  "wm-output",
+ "wm-profile-probe",
  "wm-xwayland",
 ]
 
@@ -1424,6 +1425,8 @@ dependencies = [
  "stilra-input",
  "stilra-log",
  "stilra-scale",
+ "stilra-sys",
+ "stilra-sys-display",
  "stilra-test",
  "stilra-trace",
 ]
@@ -1500,6 +1503,15 @@ dependencies = [
  "stilra-ui",
  "stilra-wlclient",
  "wayland-client",
+]
+
+[[package]]
+name = "wm-profile-probe"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+ "stilra-trace",
+ "wm-core",
 ]
 
 [[package]]
