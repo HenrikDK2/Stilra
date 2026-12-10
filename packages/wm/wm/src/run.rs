@@ -109,6 +109,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             .as_ref()
             .map(|x| (x.display.as_str(), x.authority())),
         scale,
+        std::sync::Arc::new(spawn::PortalPeer),
     )?;
     let mut s = State::new(
         size.0,

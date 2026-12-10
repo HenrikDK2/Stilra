@@ -79,6 +79,7 @@ const LOCK_KEYBIND: Meta = Meta {
     doc: "docs/behavior/behavior-session.md#session-lock",
     paths: &[
         "packages/wm/wm/src/session/spawn.rs",
+        "packages/wm/wm-session/src/spawn.rs",
         "packages/wm/wm/src/input",
         "packages/wm/wm-core/src/config",
         "packages/wm/wm-input/src",

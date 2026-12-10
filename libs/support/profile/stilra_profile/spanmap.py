@@ -132,7 +132,7 @@ TOKENS = {
     10: ("overlay timer", WM + "main.rs", None),
     11: ("autostart", WM + "session/autostart.rs", "TOKEN"),
     12: ("capture fence", WM + "capture/mod.rs", "TOKEN"),
-    13: ("portal spawn", WM + "session/spawn/portal.rs", "TOKEN"),
+    13: ("portal spawn", "packages/wm/wm-session/src/spawn/portal.rs", "TOKEN"),
     14: ("night light timer", WM + "render/night_light.rs", "TOKEN"),
     15: ("commit timing", WM + "handlers/surface/commit_timing.rs", "TOKEN"),
     16: ("effects prewarm", WM + "render/effects/cache/prewarm.rs", "TOKEN"),

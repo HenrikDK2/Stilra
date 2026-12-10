@@ -42,6 +42,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         "wm-fixture".into(),
         None,
         1,
+        std::sync::Arc::new(spawn::PortalPeer),
     )
     .map_err(|e| stage("programs", e))?;
     let (w, h) = options.size;

@@ -89,6 +89,8 @@ pub(crate) struct Capture {
     finished: Vec<jobs::Finished>,
     /// PQ pixels of the output as bytes, refilled each frame an HDR buffer waits for.
     pub(crate) hdr_bytes: Vec<u8>,
+    /// The running screenshot tool's connection, so only one runs at a time.
+    pub(crate) screenshot: Option<std::sync::Arc<policy::Origin>>,
 }
 
 impl Capture {

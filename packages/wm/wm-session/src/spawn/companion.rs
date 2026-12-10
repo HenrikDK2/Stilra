@@ -9,7 +9,7 @@ use stilra_desktop::Launch;
 use stilra_sys::event::Signals;
 
 impl super::Programs {
-    pub(crate) fn panel_pid(&self) -> Option<u32> {
+    pub fn panel_pid(&self) -> Option<u32> {
         self.panel.pid()
     }
 

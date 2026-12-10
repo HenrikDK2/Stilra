@@ -67,6 +67,7 @@ wm-effects = { path = "packages/wm/wm-effects" }
 wm-gpu = { path = "packages/wm/wm-gpu" }
 wm-kms = { path = "packages/wm/wm-kms" }
 wm-capture = { path = "packages/wm/wm-capture" }
+wm-session = { path = "packages/wm/wm-session" }
 wm-input = { path = "packages/wm/wm-input" }
 wm-profile-probe = { path = "packages/wm/wm-profile-probe" }
 wm-xwayland = { path = "packages/wm/wm-xwayland" }

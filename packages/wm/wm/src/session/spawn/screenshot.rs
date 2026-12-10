@@ -1,54 +1,23 @@
-use std::{ffi::OsString, io, os::unix::net::UnixStream, path::PathBuf, sync::Arc};
+//! Screenshot tool launch: which output and windows it is offered, and the
+//! capture origin of its private connection. `wm_session` starts the process.
 
-use stilra_desktop::{executable, is_executable};
-use stilra_sys::inherit::descriptor;
+use std::{ffi::OsString, io, os::unix::net::UnixStream, sync::Arc};
+
 use wayland_server::DisplayHandle;
 
 use crate::{capture::policy::Origin, state::State};
 
-use super::Programs;
-
-pub(super) struct Screenshot {
-    binary: Option<PathBuf>,
-    request: Option<bool>,
-    active: Option<Arc<Origin>>,
-}
-
-impl Screenshot {
-    pub(super) fn new() -> Self {
-        let binary = std::env::current_exe()
-            .ok()
-            .map(|path| path.with_file_name("screenshot"))
-            .filter(|path| is_executable(path))
-            .or_else(|| executable("screenshot"));
-        Self {
-            binary,
-            request: None,
-            active: None,
-        }
-    }
-}
-
-impl Programs {
-    pub fn request_screenshot(&mut self, full: bool) {
-        if self.screenshot.binary.is_some() {
-            self.screenshot.request = Some(full);
-        }
-    }
-}
-
 impl State {
     pub(crate) fn start_screenshot(&mut self, display: &DisplayHandle) {
-        let Some(full) = self.programs.screenshot.request.take() else {
+        let Some(full) = self.programs.take_screenshot_request() else {
             return;
         };
 
         if self.session_lock.locked()
             || self.outputs.is_empty()
             || self
-                .programs
+                .capture
                 .screenshot
-                .active
                 .as_ref()
                 .is_some_and(|origin| !origin.is_gone())
         {
@@ -63,21 +32,12 @@ impl State {
     }
 
     fn launch_screenshot(&mut self, display: &DisplayHandle, full: bool) -> io::Result<()> {
-        let programs = &self.programs;
-        let binary = programs
-            .screenshot
-            .binary
-            .as_ref()
-            .expect("resolved screenshot");
         let args = self.screenshot_targets(full);
-        let mut launch = programs.session_command(binary.as_os_str(), args, &programs.socket);
         let (server, client) = UnixStream::pair()?;
-        let fd = descriptor(launch.command_mut(), client)?;
-        launch.command_mut().env("WAYLAND_SOCKET", fd.to_string());
-        self.programs.children.spawn(&mut launch)?;
+        self.programs.spawn_screenshot(args, client)?;
         let origin = Arc::new(Origin::screenshot(&server, &self.policy));
         display.clone().insert_client(server, origin.clone())?;
-        self.programs.screenshot.active = Some(origin);
+        self.capture.screenshot = Some(origin);
 
         Ok(())
     }

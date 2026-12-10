@@ -8,7 +8,7 @@ use stilra_sys::{
     inherit::descriptor,
 };
 
-use wayland_server::DisplayHandle;
+use wayland_server::{DisplayHandle, backend::ClientData};
 
 /// Epoll token of the respawn backoff timer.
 pub const TOKEN: u64 = 13;
@@ -16,34 +16,6 @@ pub const TOKEN: u64 = 13;
 const NAME: &str = "wm-portal";
 const FIRST_BACKOFF: Duration = Duration::from_secs(1);
 const MAX_BACKOFF: Duration = Duration::from_secs(30);
-
-/// Client data of the private portal connection; marks the only client that sees `wm_share_v1`.
-pub(crate) struct PortalPeer;
-
-impl wayland_server::backend::ClientData for PortalPeer {
-    fn initialized(&self, client: wayland_server::backend::ClientId) {
-        stilra_log::info!(
-            "client",
-            client = client,
-            app_id = "wm-portal",
-            "client connected"
-        );
-    }
-
-    fn disconnected(
-        &self,
-        client: wayland_server::backend::ClientId,
-        reason: wayland_server::backend::DisconnectReason,
-    ) {
-        stilra_log::info!(
-            "client",
-            client = client,
-            app_id = "wm-portal",
-            "client disconnected"
-        );
-        crate::diagnostics::disconnected(client, reason);
-    }
-}
 
 /// The wm-spawned `wm-portal` process and its respawn backoff.
 ///
@@ -58,10 +30,12 @@ pub struct Portal {
     /// Delay of the next respawn; doubles per exit up to `MAX_BACKOFF`, reset by `ready`.
     backoff: Duration,
     scale: u32,
+    /// Client data of the private connection, the compositor's portal marker.
+    peer: Arc<dyn ClientData>,
 }
 
 impl Portal {
-    pub fn new(scale: u32) -> io::Result<Self> {
+    pub fn new(scale: u32, peer: Arc<dyn ClientData>) -> io::Result<Self> {
         Ok(Self {
             config: None,
             words: command(),
@@ -70,6 +44,7 @@ impl Portal {
             pending: false,
             backoff: FIRST_BACKOFF,
             scale,
+            peer,
         })
     }
 
@@ -130,7 +105,7 @@ impl Portal {
         };
 
         self.child = Some(child);
-        handle.insert_client(server, Arc::new(PortalPeer))?;
+        handle.insert_client(server, self.peer.clone())?;
 
         Ok(())
     }
@@ -234,6 +209,11 @@ impl super::Programs {
         let launch = self.session_command(&words[0], &words[1..], &self.socket);
 
         self.portal.spawn(launch, handle)
+    }
+
+    /// Collects an exited portal and schedules its respawn.
+    pub fn reap_portal(&mut self) -> std::io::Result<()> {
+        self.portal.reap()
     }
 
     /// Resets the respawn backoff; the portal sent `wm_share_v1.ready`.
