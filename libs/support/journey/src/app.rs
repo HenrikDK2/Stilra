@@ -18,17 +18,28 @@ pub struct App {
     pub name: String,
     child: Child,
     log: PathBuf,
+    /// Set once a case waited for this app's exit: later waits no longer fail on it.
+    pub(crate) retired: bool,
 }
 
 impl App {
-    pub(crate) fn spawn(fixture: &mut Fixture, root: &Path, exe: &str, args: &[&str]) -> Self {
+    pub(crate) fn spawn(
+        fixture: &mut Fixture,
+        root: &Path,
+        exe: &str,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Self {
         let name = Path::new(exe).file_name().map_or_else(
             || exe.to_owned(),
             |name| name.to_string_lossy().into_owned(),
         );
         let socket = fixture.connect_external();
         let mut command = Command::new(exe);
-        command.args(args).current_dir(root.join("home"));
+        command
+            .args(args)
+            .envs(env.iter().copied())
+            .current_dir(root.join("home"));
         let number = stilra_sys::inherit::descriptor(&mut command, &socket)
             .expect("pass the Wayland socket");
         let log = root.join(format!("{name}.log"));
@@ -41,7 +52,12 @@ impl App {
         let child = stilra_sys::inherit::spawn_bound(command)
             .unwrap_or_else(|error| panic!("start {exe}: {error}"));
 
-        Self { name, child, log }
+        Self {
+            name,
+            child,
+            log,
+            retired: false,
+        }
     }
 
     /// The exit status once the app ended, without blocking.
