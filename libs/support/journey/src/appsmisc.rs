@@ -146,3 +146,48 @@ pub fn appimages(folder: &Path, scratch: &Path) {
         std::fs::set_permissions(&image, std::fs::Permissions::from_mode(mode)).expect("mode");
     }
 }
+
+/// Pointer and dialog helpers for Files list rows (1280x800 output, list view, scale 1).
+pub mod rows {
+    use crate::files_b::settled;
+    use crate::{Control, Frame, Journey, frame};
+    use wm::testing::Input;
+
+    pub const BUTTON_RIGHT: u32 = 273;
+    /// The window body right of the sidebar and below the header.
+    pub const BODY: [i32; 4] = [242, 54, 1038, 714];
+    /// Row centres of the first three rows and a column inside them.
+    pub const ROW_X: f64 = 600.0;
+    pub const ROW_Y: [f64; 3] = [106.0, 148.0, 190.0];
+
+    /// Moves the pointer to row column height `y` and presses `button` (events stay ordered).
+    pub fn click(journey: &mut Journey, y: f64, button: u32) {
+        journey.input(Input::PointerTo { x: ROW_X, y });
+
+        for down in [true, false] {
+            journey.input(Input::Button { code: button, down });
+        }
+    }
+
+    /// A frame that differs from `before` anywhere in the window body.
+    pub fn redraw(journey: &mut Journey, what: &str, before: &Frame) -> Frame {
+        journey.until_frame(what, |now| frame::max_difference(before, now, BODY) > 20)
+    }
+
+    /// Right-clicks the row at `y`, takes the menu's last entry (Compress), waits for the dialog.
+    pub fn compress_dialog(journey: &mut Journey, y: f64) {
+        journey.input(Input::PointerTo { x: ROW_X, y });
+        let plain = journey.frame();
+        click(journey, y, BUTTON_RIGHT);
+        redraw(journey, "the context menu to open", &plain);
+        settled(journey);
+        let menu = journey.frame();
+
+        for _ in 0..10 {
+            journey.key("Down");
+        }
+
+        journey.key("Return");
+        redraw(journey, "the Compress dialog to open", &menu);
+    }
+}
