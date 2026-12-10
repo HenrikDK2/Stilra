@@ -1175,6 +1175,7 @@ dependencies = [
  "stilra-log",
  "stilra-scale",
  "stilra-test",
+ "stilra-trace",
 ]
 
 [[package]]
