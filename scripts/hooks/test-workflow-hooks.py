@@ -88,6 +88,16 @@ class LeadSessionStart(Repo):
         self.assertIn("Omitted", context)
         self.assertIn("Workers", context.split("Omitted", 1)[1])
 
+    def test_journal_tail_follows_handoff_within_cap(self):
+        self.write(".agents/lead-handoff.md", self.handoff(40))
+        rows = "".join(f"- 12-10 06:{n % 60:02d} event {n}\n" for n in range(150))
+        self.write(".target/lead/journal.md", rows)
+        context = self.context()
+
+        self.assertLessEqual(len(context), 9800)
+        self.assertTrue(context.rstrip().endswith("event 149"))
+        self.assertNotIn("event 0\n", context)
+
     def test_worker_sessions_get_nothing(self):
         self.write(".agents/lead-handoff.md", self.handoff(1))
         self.write(".target/worker/brief", "- [ ] item\n")
@@ -152,6 +162,74 @@ class WorkerDoneNeedsGate(Repo):
         self.assertIn("waiting:", reason)
         self.assertLess(len(reason), 300)
 
+    def test_unpushed_head_names_the_push(self):
+        self.write("b.txt", "b\n")
+        git(self.repo, "add", "b.txt")
+        git(self.repo, "commit", "-q", "-m", "more")
+        head = git(self.repo, "rev-parse", "HEAD")
+        self.write(".target/worker/handoff", f"done {head}\n")
+
+        self.assertIn("git push -u origin HEAD", self.reason())
+
+    def test_stale_handoff_sha_names_the_fix(self):
+        self.write("b.txt", "b\n")
+        git(self.repo, "add", "b.txt")
+        git(self.repo, "commit", "-q", "-m", "more")
+        git(self.repo, "push", "-q")
+
+        self.assertIn("write `done ", self.reason())
+
+
+class LeadStopPush(Repo):
+    """Unpushed commits stop the lead only when it can push them."""
+
+    def setUp(self):
+        super().setUp()
+        remote = self.repo / "remote.git"
+        git(self.repo, "init", "-q", "--bare", str(remote))
+        self.write(".gitignore", "remote.git/\n.target/\n")
+        self.write(".agents/lead-handoff.md", "# H\n\n## Base\n- Branch `lead`.\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "handoff")
+        git(self.repo, "remote", "add", "origin", str(remote))
+        git(self.repo, "push", "-q", "-u", "origin", "lead")
+
+    def reason(self) -> str:
+        output = hook("lead-stop-guard.py", self.repo)
+
+        return json.loads(output)["reason"] if output.strip() else ""
+
+    def test_clean_pushed_state_stops(self):
+        self.assertEqual(self.reason(), "")
+
+    def test_unpushed_handoff_commit_names_the_push(self):
+        self.write(".agents/lead-handoff.md", "# H\n\n## Base\n- Branch `lead`.\n- x\n")
+        git(self.repo, "commit", "-qam", "update")
+
+        self.assertIn("git push origin HEAD", self.reason())
+
+    def test_running_merge_script_lets_the_turn_end(self):
+        self.write(".agents/lead-handoff.md", "# H\n\n## Base\n- Branch `lead`.\n- x\n")
+        git(self.repo, "commit", "-qam", "update")
+        merge = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)", "lead_merge.py"]
+        )
+
+        try:
+            self.assertEqual(self.reason(), "")
+        finally:
+            merge.kill()
+            merge.wait()
+
+    def test_behind_upstream_is_not_a_push_problem(self):
+        self.write("c.txt", "c\n")
+        git(self.repo, "add", "c.txt")
+        git(self.repo, "commit", "-q", "-m", "ahead")
+        git(self.repo, "push", "-q")
+        git(self.repo, "reset", "-q", "--hard", "HEAD~1")
+
+        self.assertEqual(self.reason(), "")
+
 
 class DispatchGuard(Repo):
     """create_session with a pushed SHA must still carry the lead.md dispatch fields."""
@@ -207,9 +285,9 @@ class DispatchGuard(Repo):
 
     def test_long_or_boilerplate_brief_is_allowed_with_advice(self):
         prompt = "goal: g\nacceptance: [a]\nreply env dead; never just gate --changed\n"
-        reason = self.reason(prompt=prompt + "x" * 2500)
+        reason = self.reason(prompt=prompt + "x" * 4000)
 
-        self.assertIn("B (> 2500)", reason)
+        self.assertIn("B (> 4000)", reason)
         self.assertIn("env dead, never just gate", reason)
 
     def test_unpushed_revision_is_still_refused_first(self):

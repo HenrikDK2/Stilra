@@ -47,7 +47,7 @@ class MergeTest(Sandbox):
     def test_worktree_gate_leaves_lead_tree_clean_and_takes_handoff_commit(self):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
         probe = self.tmp / "probe"
-        event = f"{sys.executable} {DEV}/lead-event mid-gate --section Workers"
+        event = f"{sys.executable} {DEV}/lead-event mid-gate --commit"
         gate = (
             'sh -c \'pwd > "$PROBE"; git diff --quiet HEAD~ && exit 3; '
             'git -C "$LEAD" status --porcelain --untracked-files=no >> "$PROBE"; '

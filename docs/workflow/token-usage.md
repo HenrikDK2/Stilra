@@ -1,0 +1,25 @@
+# Token usage — lookup only
+
+Cost = sum over calls of resident context (cache read ~62 %, cache write ~23 %, output ~15 %). Levers are fewer calls and a smaller resident context, not shorter prose. Sources: [prompt caching](https://code.claude.com/docs/en/prompt-caching), [costs](https://code.claude.com/docs/en/costs).
+
+## Measure
+- `scripts/dev/transcript-stats.py DIR_OR_FILES...`: one row per session (tier, cost, calls, first-call tokens, refusals, tool tokens) plus per-tier summary; one file prints the detailed flow. Pass `--price TIER=in,out,read,write` for tiers without a built-in price. Transcripts: `~/.claude/projects/<slug>/*.jsonl`.
+- Compare changes on pinned tasks and bases: cost per accepted task, calls, first-call tokens, refusals. `/usage` shows the cache hit line live.
+
+## Keep the cached prefix stable
+- Any change to tool definitions, system prompt or model recomputes the whole prefix. Batch `.claude/settings.json` and `AGENTS.md` edits into one commit; never switch model or fast mode mid-session. A bare tool deny removes its schema from the prompt (once per session start).
+- CLAUDE.md/AGENTS.md edits apply only at session start, `/clear` or compact. Volatile state (handoff, notices) arrives as conversation messages, never in the prefix.
+- Main conversation keeps the cache 1 h on a subscription; subagents and compaction only 5 min. A turn after a longer idle rewrites the whole context: archive and hand off a small brief instead of resuming an idle worker (lead.md degraded-worker rule).
+- First-call context is ~30 K tokens after the denies in settings.json; re-measure with `transcript-stats.py` after any settings, skill or MCP change. Remote-tool schemas surface at call 2.
+
+## Reduce calls and resident context
+- Every tool result stays resident and is re-read on each later call: 1 KB costs ~260 tokens x remaining calls. Keep outputs ≤2 KB; bound logs to errors, metrics and paths.
+- One call per intent: `explore.py`, `read.py FILE:A-B FILE2:C-D`, `lead-event`, `merge`, `watch.py`. Search/read bursts were ~12 % of lead calls.
+- Hook refusals cost a full-context turn: refusal text names the allowed command first and stays short. Heredoc file writes recur; use Write/Edit.
+- Messages between sessions stay resident for the rest of the cycle: ≤600 B, content in the commit body. Each notification also carries ~3 KB of harness wrapper; `crossSessionInbound: hold` delays delivery until read.
+- Compaction: window 300 K is owner-set and must not be lowered; no setting changes. Compact at task boundaries with instructions that keep decisions, branch/SHA and open asks (`compact-focus.py`).
+- Delegate high-volume reads to a Sonnet subagent only when the digest is far smaller than the reads (a 10-call read at 60 K context costs less than at 220 K); acceptance checks stay with the lead.
+- Thinking is ~75 % of output and ~10 % of spend; keep effort at the default, no low-effort classes without a gate-equality A/B.
+
+## Not worth it
+Output-compression proxies (cost -3 %..+48 % measured, arXiv 2607.12161); shorter briefs or reports; cheaper models for code without quality evidence; dropping gates or independent acceptance; merging tasks to save startup; auto-truncating commands via `updatedInput`; sub-leads; shrinking AGENTS.md/worker.md below the judgment and safety rules (every cut needs an intent map: past trims lost design rules).

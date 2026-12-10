@@ -96,10 +96,19 @@ impl Animations {
 
     pub(crate) fn overview_duration(&self, ms: u64) -> u64 {
         if self.settings.enabled {
-            ms * 1_000_000 / u64::from(self.scale)
+            let duration = self.settings.scaled(std::time::Duration::from_millis(ms));
+
+            duration.as_nanos() as u64 / u64::from(self.scale)
         } else {
             0
         }
+    }
+
+    /// `ns` divided by the configured animation `speed`; the SDR white ease follows it too.
+    pub(crate) fn speed_scaled_ns(&self, ns: u64) -> u64 {
+        self.settings
+            .scaled(std::time::Duration::from_nanos(ns))
+            .as_nanos() as u64
     }
 
     /// Divides every duration by the test time scale. `WM_TEST_ANIMATIONS=off`

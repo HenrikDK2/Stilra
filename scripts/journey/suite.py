@@ -37,8 +37,13 @@ SOFTWARE_CASES = {
 
 
 def default_workers():
-    """One sandboxed desktop per two CPUs, shared machine-wide by every journey invocation."""
-    return max(2, len(os.sched_getaffinity(0)) // 2)
+    """One sandboxed desktop per CPU (cases are wait-bound), shared machine-wide.
+
+    JOURNEY_CPUS_PER_DESKTOP=2 restores the old one-per-two-CPUs cap.
+    """
+    per = max(1, int(os.environ.get("JOURNEY_CPUS_PER_DESKTOP", "1")))
+
+    return max(2, len(os.sched_getaffinity(0)) // per)
 
 
 def lavapipe_threads():

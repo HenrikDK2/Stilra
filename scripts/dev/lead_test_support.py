@@ -38,6 +38,7 @@ class Sandbox(unittest.TestCase):
         (self.lead / ".agents").mkdir()
         (self.lead / ".agents/lead-handoff.md").write_text(HANDOFF)
         (self.lead / "a.txt").write_text("base\n")
+        (self.lead / ".gitignore").write_text("/.target/\n")
         (self.lead / "scripts/checks").mkdir(parents=True)
         shutil.copy(REPO / "scripts/checks/check-context-budget.py", self.lead / "scripts/checks")
         (self.lead / "docs/workflow").mkdir(parents=True)

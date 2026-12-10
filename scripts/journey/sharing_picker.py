@@ -334,7 +334,12 @@ def many_windows(desktop, bus):
             )
             export_frame(desktop, "filter", filtered, [(398, 170)])
             portal_button(desktop, 1253, 857)
-            click(desktop, 1110, 138)
+            # Pointer and keyboard are separate virtual devices: wait for the pointer to be
+            # over the filter field before the click, so Return cannot overtake it.
+            x, y = round(1110 * SCALE), round(138 * SCALE)
+            desktop.pointer(f"move {x} {y}")
+            assert_cursor(desktop, x, y, "text", "xterm")
+            desktop.pointer("button left down", "button left up")
             desktop.key("Return")
             ((_, props),) = result.result()["streams"]
             assert props["source_type"] == ("u", 2)

@@ -95,7 +95,7 @@ def dispatch_problems(tool_input):
     return problems
 
 
-BRIEF_BYTES = 2500
+BRIEF_BYTES = 4000
 # Phrases of rules that live in worker.md, start.py or hooks; pasting them repeats ~750 B.
 BOILERPLATE = ("env dead", "attribution", "never just gate", "push wip", "co-authored")
 

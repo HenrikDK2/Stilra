@@ -359,6 +359,7 @@ scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep
 scripts/dev/test_cloud_nix_prep.py
 scripts/dev/test_sandbox_paths.py
+scripts/dev/test_test_crates.py
 scripts/bench/idle-desktop
 scripts/bench/owner-idle
 packages/wm/wm-bench/src/idle_desktop.py
@@ -445,12 +446,22 @@ scripts/bench/bench-components-idle
 packages/wm/wm-bench/src/idle_components.py
 scripts/dev/lead-event
 scripts/dev/lead_handoff.py
+scripts/dev/lead_journal.py
+scripts/dev/lead_preflight.py
+scripts/dev/lead_queue.py
+scripts/dev/test_lead_queue.py
 scripts/dev/lead_merge.py
 scripts/dev/merge
 scripts/dev/test-lead-tools.py
 scripts/dev/watch.py
+scripts/dev/test_transcript_stats.py
 scripts/dev/transcript-stats.py
 scripts/dev/explore.py
+scripts/dev/token_model.py
+scripts/dev/token-proof.py
+scripts/dev/test_token_proof.py
+scripts/dev/context-pack.py
+scripts/dev/test_context_pack.py
 scripts/hooks/compact-focus.py
 scripts/hooks/test-workflow-hooks.py
 scripts/journey/notification_design.py
@@ -464,3 +475,5 @@ scripts/dev/gate_summary.py
 scripts/dev/test_journey_select.py
 scripts/journey/crate_graph.py
 scripts/journey/crate_symbols.py
+scripts/dev/verdict.py
+scripts/hooks/test-guard-advice.py

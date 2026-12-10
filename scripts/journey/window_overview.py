@@ -38,6 +38,12 @@ def open_from(send):
     send("key 17 up")
 
 
+def slow_fade(config):
+    fast = "animations {\n enabled = yes"
+
+    return config.replace(fast, fast + "\n speed = 0.1")
+
+
 def install_wallpaper(config):
     wallpaper = Path(__file__).resolve().parents[1] / "fixtures/demo-wallpaper.png"
     config = replace_wallpaper(config, f"path = {wallpaper}\nmode = fill")
@@ -282,16 +288,6 @@ def workspace_overview(desktop):
             focus_x, focus_y = card(2)
             focus_point = (focus_x + 240, focus_y)
 
-            with deadline("Super+W showed no intermediate opening frame"):
-                desktop.until_frame(
-                    lambda frame: (
-                        frame.pixel(*focus_point) != sharp.pixel(*focus_point)
-                        and not selected(frame, 2)
-                        and contrast(frame, PANEL) < panel_edge * 0.98
-                    ),
-                    trigger=lambda: open_from(send),
-                )
-
             def sharp_gtk(frame):
                 return (
                     contrast(frame, PANEL) > panel_edge * 0.95
@@ -300,8 +296,21 @@ def workspace_overview(desktop):
                     and focused_bounds(frame) == target
                 )
 
-            with deadline("Super release did not restore both sharp GTK and panel pixels"):
-                desktop.until_frame(sharp_gtk, trigger=lambda: send("key 125 up"))
+            # A tenth of the speed keeps the opening fade on screen for several frames of a
+            # loaded machine; the case needs one intermediate frame. Only this step is slowed.
+            with config_edit(desktop, slow_fade):
+                with deadline("Super+W showed no intermediate opening frame"):
+                    desktop.until_frame(
+                        lambda frame: (
+                            frame.pixel(*focus_point) != sharp.pixel(*focus_point)
+                            and not selected(frame, 2)
+                            and contrast(frame, PANEL) < panel_edge * 0.98
+                        ),
+                        trigger=lambda: open_from(send),
+                    )
+
+                with deadline("Super release did not restore both sharp GTK and panel pixels"):
+                    desktop.until_frame(sharp_gtk, trigger=lambda: send("key 125 up"))
 
             desktop.step("hover, press, leave and click overview cards")
 

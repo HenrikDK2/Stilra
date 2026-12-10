@@ -29,7 +29,9 @@ def allowed(hdr):
     """HDR on or off, and the test client may send panel requests like the real panel."""
 
     def edit(text):
-        control = "\napp flow-client {\n panel-control = allow\n}\n"
+        # A quarter speed stretches the 300 ms white ease so a loaded frame clock still
+        # renders several steps of it.
+        control = "\napp flow-client {\n panel-control = allow\n}\nanimations {\n speed = 0.25\n}\n"
 
         return hdr_config(hdr=hdr)(text) + control
 

@@ -36,13 +36,20 @@ LOGS = TARGET / "logs"
 
 
 def cpu_split():
-    """Two CPUs reserved for the paced journeys when there are at least four, else None."""
+    """(journey CPUs, other CPUs), or None on hosts under four CPUs.
+
+    Journeys are wait-bound, so by default they get every CPU and crate tests share them
+    (None means unpinned). GATE_CPU_SPLIT=1 restores two reserved CPUs for the journeys.
+    """
     cpus = sorted(os.sched_getaffinity(0))
 
     if len(cpus) < 4:
         return None
 
-    return cpus[:2], cpus[2:]
+    if os.environ.get("GATE_CPU_SPLIT") == "1":
+        return cpus[:2], cpus[2:]
+
+    return None, None
 
 
 def pinned(command, cpus):

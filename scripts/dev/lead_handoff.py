@@ -1,11 +1,13 @@
-"""Lead handoff upkeep in one call: append a line, commit, push.
+"""Lead event log in one call.
 
-    scripts/dev/lead-event [--section NAME] [--no-push] "line"
+    scripts/dev/lead-event ["line" | --file F|-] [--commit [--section NAME] [--no-push]]
 
-Appends `- line` at the end of `## NAME` (default Workers) in `.agents/lead-handoff.md`,
-commits only that file and pushes the branch. Replaces the edit, commit and push round trips
-after a dispatch, merge or worker state change. Prints one status line; warns when the handoff
-exceeds the context budget (`check-context-budget.py`) so the lead prunes it in the same turn.
+Default: append the line, timestamped, to the untracked journal (`lead_journal.py`): no commit,
+no push, no handoff growth. The text comes from the argument, a file or stdin (`--file -`), so
+the shell never evaluates it. `--commit` (implied by `--section`) is the milestone path: append
+`- line` at the end of `## NAME` (default Workers) in `.agents/lead-handoff.md`, commit only that
+file, push the branch, and journal it too; it warns when the handoff exceeds the context budget
+(`check-context-budget.py`) so the lead prunes it in the same turn.
 """
 
 import argparse
@@ -13,6 +15,8 @@ from importlib.machinery import SourceFileLoader
 from pathlib import Path
 import subprocess
 import sys
+
+import lead_journal
 
 TOP = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
 ROOT = Path(TOP.stdout.strip() or Path(__file__).resolve().parents[2])
@@ -69,12 +73,29 @@ def record(section, line, push=True):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("line")
-    parser.add_argument("--section", default="Workers")
+    parser.add_argument("line", nargs="?")
+    parser.add_argument("--file", help="read the text from FILE (`-`: stdin)")
+    parser.add_argument("--section")
+    parser.add_argument("--commit", action="store_true", help="milestone: commit into the handoff")
     parser.add_argument("--no-push", action="store_true")
     args = parser.parse_args(argv)
 
-    sha = record(args.section, args.line, push=not args.no_push)
+    if args.file:
+        source = sys.stdin if args.file == "-" else open(args.file, encoding="utf-8")
+        args.line = source.read().strip()
+
+    if not args.line:
+        sys.exit("no text: pass a line or --file F|-")
+
+    if not (args.commit or args.section):
+        lead_journal.append(ROOT, args.line)
+        print("journal +1")
+
+        return
+
+    section = args.section or "Workers"
+    sha = record(section, " ".join(args.line.split()), push=not args.no_push)
+    lead_journal.append(ROOT, f"handoff {sha}: {args.line}")
     print(f"handoff {sha}{'' if not args.no_push else ' (not pushed)'}")
 
     for problem in budget_warnings():

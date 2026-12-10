@@ -9,6 +9,9 @@ import sys
 
 # Claude Code's hook context cap is 10,000 characters; keep slack for the JSON wrapper.
 LIMIT = 9800
+# Untracked event journal (`scripts/dev/lead-event`): newest lines shown after the handoff.
+JOURNAL = ".target/lead/journal.md"
+JOURNAL_BYTES = 1500
 # Sections dropped last when the handoff exceeds the cap, most important at the end.
 DROP_LAST = ["Workers", "Decisions", "Owner requests (open)", "Next actions", "Base"]
 
@@ -63,6 +66,29 @@ def fit(text: str, budget: int) -> str:
     )[:budget]
 
 
+def journal_tail(root: pathlib.Path) -> str:
+    """Newest whole journal lines within JOURNAL_BYTES, as a titled block ("" when empty)."""
+    path = root / JOURNAL
+
+    if not path.is_file():
+        return ""
+
+    kept, size = [], 0
+
+    for line in reversed(path.read_text(encoding="utf-8", errors="replace").splitlines()):
+        size += len(line.encode("utf-8")) + 1
+
+        if size > JOURNAL_BYTES:
+            break
+
+        kept.append(line)
+
+    if not kept:
+        return ""
+
+    return "\n## Journal (untracked, newest last)\n" + "\n".join(reversed(kept)) + "\n"
+
+
 def main() -> None:
     event = json.load(sys.stdin)
     root = repo_root()
@@ -86,7 +112,8 @@ def main() -> None:
         "below; reread docs/workflow/lead.md sections as needed "
         "(`just section docs/workflow/lead.md <heading>`): " + ", ".join(headings) + ".\n\n"
     )
-    context = header + fit(text, LIMIT - len(header))
+    journal = journal_tail(root)
+    context = header + fit(text, LIMIT - len(header) - len(journal)) + journal
 
     output = {"hookEventName": "SessionStart", "additionalContext": context}
     print(json.dumps({"hookSpecificOutput": output}))

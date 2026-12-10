@@ -10,7 +10,11 @@ import unittest
 
 from lead_test_support import DEV, REPO, Sandbox, git  # noqa: F401
 from test_journey_select import CrateGraphTest, ReachTest, SelectionTest  # noqa: F401
+from test_lead_queue import JournalTest, MessageTest, QueueTest  # noqa: F401
 from test_merge_gate import BatchTest, KnownRedTest, MergeTest  # noqa: F401
+from test_token_proof import ModelTest, ProofTest  # noqa: F401
+from test_context_pack import PackTest  # noqa: F401
+from test_transcript_stats import TableTest  # noqa: F401
 
 
 class ReadToolsTest(unittest.TestCase):
@@ -118,7 +122,7 @@ class EventTest(Sandbox):
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), before)
 
     def test_warns_when_over_budget(self):
-        done = self.run_tool("lead-event", "x" * 700)
+        done = self.run_tool("lead-event", "x" * 700, "--commit")
 
         self.assertIn("WARN", done.stdout)
 
