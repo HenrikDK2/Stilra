@@ -105,7 +105,14 @@ impl Banner {
 
         for line in &self.lines {
             let style = line.style().scaled(scale);
-            let wrapped = text.wrap(&line.text, style, inner, WRAP_LINES).to_vec();
+            let mut wrapped = text.wrap(&line.text, style, inner, WRAP_LINES).to_vec();
+
+            // No face loaded: wrapping shapes nothing, so the line stays whole and is
+            // drawn as a placeholder below; dropping it would leave an empty card.
+            if wrapped.is_empty() && !line.text.trim().is_empty() {
+                wrapped.push(line.text.clone());
+            }
+
             let single = wrapped.len() <= 1;
 
             for part in wrapped {

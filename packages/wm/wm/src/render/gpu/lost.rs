@@ -1,5 +1,5 @@
-//! Device-lost fallback: the Vulkan renderer is dropped, composition continues
-//! in software from the surface pixels, and Vulkan comes back after a backoff.
+//! Device-lost fallback: the Vulkan renderer is dropped, rebuilt on lavapipe at once
+//! (`fallback.rs`) from the surface pixels, and the GPU comes back after a backoff.
 use super::{COMPLETE, Renderer, callbacks, options::Selection};
 use crate::{state::State, trace::Event};
 use std::cell::RefCell;
@@ -148,6 +148,8 @@ impl Selection {
             retries_left: retry.count,
             delay_ns: u64::from(retry.seconds) * 1_000_000_000 / u64::from(scale),
             timer: None,
+            fallback: false,
+            backend: if backend == "kms" { "kms" } else { "headless" },
         });
         crate::diagnostics::phase("renderer-open");
 
@@ -160,9 +162,24 @@ pub struct Recovery {
     retries_left: u32,
     delay_ns: u64,
     timer: Option<Timer>,
+    /// The renderer is the lavapipe fallback of a lost device.
+    pub(super) fallback: bool,
+    /// Backend the GPU is reopened for (its render node choice).
+    backend: &'static str,
 }
 
 impl Recovery {
+    /// No retry planned (none configured, or the loss would repeat).
+    pub(super) fn none() -> Self {
+        Self {
+            retries_left: 0,
+            delay_ns: 0,
+            timer: None,
+            fallback: false,
+            backend: "kms",
+        }
+    }
+
     /// Drains the retry timer. `false` for a spurious wakeup (timer not expired).
     fn consume_due(&mut self) -> Result<bool> {
         let Some(timer) = &mut self.timer else {
@@ -200,11 +217,9 @@ impl State {
     /// dma-buf feedback (`Copier::lost`). The whole output repaints on the next
     /// compose.
     pub(super) fn gpu_lost(&mut self, mut gpu: Renderer, cause: Error, poll: &Poll) {
-        stilra_log::warn!(
-            "renderer",
-            renderer = "software",
-            "Vulkan device lost: {cause}"
-        );
+        stilra_log::warn!("renderer", "Vulkan device lost: {cause}");
+        let lost_gpu = !gpu.lavapipe();
+        let lost_fallback = fallback(&self.gpu_recovery);
         self.trace.push(Event::Number("gpu-device-lost", self.seq));
 
         if let Some(fence) = gpu.pending.take() {
@@ -232,7 +247,7 @@ impl State {
 
         if !retryable(&cause) {
             // A renderer error that is not device loss (an oversized canvas, say) would
-            // fail again on reopen: stay in software instead of flapping.
+            // fail again on reopen: no retry instead of flapping.
             self.gpu_recovery = None;
         }
 
@@ -242,10 +257,11 @@ impl State {
             stilra_log::warn!("app", "gpu: retry timer: {e}");
         }
 
+        self.gpu_fallback(lost_gpu, lost_fallback);
         let _ = notify_fixture(b"gpu-device-lost");
     }
 
-    /// `gpu_lost`, then the frame that was owed, drawn in software at once.
+    /// `gpu_lost`, then the frame that was owed, drawn at once on the fallback.
     pub(super) fn gpu_lost_compose(
         &mut self,
         gpu: Renderer,
@@ -295,14 +311,12 @@ impl State {
 
         recovery.retries_left = recovery.retries_left.saturating_sub(1);
 
-        match Selection::open_vulkan("recovery", (self.w, self.h)) {
+        match Selection::open_vulkan(recovery.backend, (self.w, self.h)) {
             Ok(renderer) => {
                 stilra_log::info!("app", "gpu: Vulkan restored");
                 self.trace.push(Event::Number("gpu-restored", self.seq));
-                self.gpu = Some(renderer);
-                self.copier.reset();
-                self.copier.prepare(self.gpu.as_ref());
-                self.dirty.add(self.bounds());
+                recovery.fallback = false;
+                self.gpu_replace(renderer, poll);
                 let _ = notify_fixture(b"gpu-restored");
             }
             Err(e) => {
@@ -321,6 +335,11 @@ impl State {
 /// frame instead). Texture-only surfaces lost theirs with the device.
 pub(crate) fn absent(gpu: &Option<Renderer>, recovery: &Option<Recovery>) -> bool {
     gpu.is_none() && recovery.as_ref().is_none_or(|r| r.retries_left == 0)
+}
+
+/// Whether the renderer is the lavapipe fallback of a lost device.
+pub(crate) fn fallback(recovery: &Option<Recovery>) -> bool {
+    recovery.as_ref().is_some_and(|r| r.fallback)
 }
 
 /// Cause reported when an import found the device lost.
@@ -357,6 +376,8 @@ mod tests {
             retries_left: 1,
             delay_ns: 1,
             timer: Some(Timer::new().unwrap()),
+            fallback: false,
+            backend: "headless",
         };
 
         assert!(!recovery.consume_due().unwrap());

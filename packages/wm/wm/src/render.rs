@@ -12,6 +12,8 @@ mod damage;
 pub(crate) mod direct;
 pub(crate) mod direct_source;
 mod entry;
+#[cfg(feature = "testing")]
+pub(crate) use entry::cpu_frames;
 mod hdr_icc;
 mod hdr_white;
 pub(crate) mod night_light;

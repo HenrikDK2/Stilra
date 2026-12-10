@@ -3,6 +3,7 @@ use std::io::{Error, Result};
 use std::os::unix::{fs::MetadataExt, process::CommandExt};
 use std::process::Command;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU8, Ordering};
 use stilra_sys::vk::{Canvas, Device, QuadPipelines};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -25,8 +26,48 @@ impl std::str::FromStr for Selection {
     }
 }
 
+/// Shown once per session when a display composes on lavapipe (no usable GPU, or
+/// `--renderer software`).
+pub(crate) const LAVAPIPE_NOTICE: &str = "No graphics card is available, so the screen is \
+    drawn by the processor. Animations and video may be slow.";
+
+/// Notice state: none, pending (the next frame shows it), shown.
+static NOTICE: AtomicU8 = AtomicU8::new(0);
+const NOTICE_PENDING: u8 = 1;
+const NOTICE_SHOWN: u8 = 2;
+
+/// The lavapipe notice is due: a display composes on lavapipe. Once per session.
+pub(super) fn notice_lavapipe() {
+    let _ = NOTICE.compare_exchange(0, NOTICE_PENDING, Ordering::Relaxed, Ordering::Relaxed);
+}
+
+/// Whether the lavapipe notice was shown this session.
+#[cfg(feature = "testing")]
+pub(crate) fn lavapipe_noticed() -> bool {
+    NOTICE.load(Ordering::Relaxed) == NOTICE_SHOWN
+}
+
+impl crate::state::State {
+    /// Shows the pending lavapipe notice on the banner (before a frame composes).
+    pub(crate) fn show_renderer_notice(&mut self) {
+        if NOTICE
+            .compare_exchange(
+                NOTICE_PENDING,
+                NOTICE_SHOWN,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            )
+            .is_ok()
+        {
+            self.show_notice(LAVAPIPE_NOTICE);
+        }
+    }
+}
+
 impl Selection {
-    fn wants_vulkan(self, backend: &str) -> bool {
+    /// Whether the GPU is tried first; lavapipe always composes otherwise. `auto`
+    /// tries it on a real display (KMS), virtual outputs compose on lavapipe.
+    fn wants_gpu(self, backend: &str) -> bool {
         self == Self::Vulkan || (self == Self::Auto && backend == "kms")
     }
 
@@ -42,39 +83,61 @@ impl Selection {
         Ok(())
     }
 
+    /// Opens the renderer: the GPU, else lavapipe. `None` only when lavapipe fails
+    /// too (the CPU composes then).
     pub fn open(&self, backend: &str, size: (i32, i32)) -> Result<Option<Renderer>> {
-        if !self.wants_vulkan(backend) {
+        if !matches!(backend, "headless" | "kms") {
+            return Err(Error::other("unknown Vulkan output backend"));
+        }
+
+        if self.wants_gpu(backend) {
+            match Self::open_vulkan(backend, size) {
+                Ok(renderer) => return Ok(Some(renderer)),
+                Err(error) => {
+                    stilra_log::warn!(
+                        "renderer",
+                        "GPU Vulkan initialization failed: {error}; composing on lavapipe"
+                    );
+                    notice_lavapipe();
+                }
+            }
+        } else {
             let reason = if *self == Self::Auto {
-                "automatic software selection for virtual output"
+                "virtual output"
             } else {
                 "software selected"
             };
             stilra_log::info!(
                 "renderer",
-                renderer = "software",
+                renderer = "lavapipe",
                 backend = backend,
-                "{reason}"
+                "{reason}: composing on lavapipe"
             );
-            return Ok(None);
+
+            if backend == "kms" {
+                notice_lavapipe();
+            }
         }
 
-        if !matches!(backend, "headless" | "kms") {
-            return Err(Error::other("unknown Vulkan output backend"));
-        }
-
-        match Self::open_vulkan(backend, size) {
-            Err(error) if *self == Self::Auto => {
-                stilra_log::warn!(
+        match Self::open_node(0, backend, size) {
+            Ok(renderer) => Ok(Some(renderer)),
+            Err(error) => {
+                stilra_log::error!(
                     "renderer",
-                    "Vulkan initialization failed: {error}; using software"
+                    "lavapipe initialization failed: {error}; composing on the CPU"
                 );
                 Ok(None)
             }
-            result => result.map(Some),
         }
     }
 
+    /// Opens the GPU: `WM_VK_RENDER_NODE` (`0` is lavapipe), else the render node.
     pub(super) fn open_vulkan(backend: &str, size: (i32, i32)) -> Result<Renderer> {
+        #[cfg(feature = "testing")]
+        if crate::testing::gpu_absent() {
+            return Err(Error::other("no GPU (test)"));
+        }
+
         let node = match std::env::var_os("WM_VK_RENDER_NODE") {
             Some(value) if value == "0" => 0, // lavapipe
             Some(path) => std::fs::metadata(path)?.rdev(),
@@ -82,6 +145,10 @@ impl Selection {
             None => std::fs::metadata("/dev/dri/renderD128")?.rdev(),
         };
 
+        Self::open_node(node, backend, size)
+    }
+
+    pub(super) fn open_node(node: u64, backend: &str, size: (i32, i32)) -> Result<Renderer> {
         let probes =
             backend == "headless" && std::env::var("WM_TEST_GPU_PROFILE").as_deref() == Ok("1");
         let device = Rc::new(Device::open_with_profile_wait(node, probes)?);
@@ -122,7 +189,7 @@ impl Selection {
 }
 
 /// Whether a test pinned composition to the CPU path, to compare it with Vulkan.
-pub(super) fn cpu_pinned() -> bool {
+pub(crate) fn cpu_pinned() -> bool {
     #[cfg(feature = "testing")]
     return crate::testing::cpu_compose();
 

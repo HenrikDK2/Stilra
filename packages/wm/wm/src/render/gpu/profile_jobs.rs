@@ -189,3 +189,49 @@ impl State {
         gpu.profile_job.map(|job| job.id)
     }
 }
+
+impl super::Renderer {
+    /// Publishes the GPU timings of the profiled frame once the device reports them.
+    pub(super) fn publish_gpu_profile(&mut self) {
+        let Some(frame) = self.profile_frame else {
+            return;
+        };
+
+        let mut ready = false;
+        let job = self.profile_job;
+        self.canvas.gpu_timings(|timing| {
+            ready = true;
+
+            if let Some(job) = job {
+                job.pass(timing);
+            }
+
+            if let Some(start) = timing.start_ns {
+                let uncertainty = timing.uncertainty_ns.unwrap_or(0);
+                let alignment = u64::from(timing.calibrated);
+                let args = [
+                    frame,
+                    timing.duration_ns,
+                    uncertainty,
+                    if timing.surface == 0 {
+                        alignment
+                    } else {
+                        u64::from(timing.surface)
+                    },
+                ];
+                stilra_trace::profile::interval(timing.stage, start, timing.duration_ns, args);
+
+                if timing.stage == "gpu-output" {
+                    stilra_trace::profile::instant!(
+                        "gpu-done",
+                        [frame, start + timing.duration_ns, uncertainty, alignment]
+                    );
+                }
+            }
+        });
+
+        if ready {
+            self.profile_frame = None;
+        }
+    }
+}

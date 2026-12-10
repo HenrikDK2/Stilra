@@ -1,0 +1,31 @@
+//! The composed frame read back from the GPU, for dumps and cases.
+use super::hdr;
+use crate::state::State;
+use std::io::Result;
+
+impl State {
+    /// The GPU frame: BGRA8 bytes, or XRGB2101010 PQ words on an HDR output
+    /// (with mixed outputs, SDR outputs widened to ten bits).
+    pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
+        let hdr = self.output_color.is_some();
+        let mixed = self.mixed_hdr();
+        let Some(gpu) = self.gpu.as_mut().filter(|gpu| !gpu.software) else {
+            return Ok(None);
+        };
+
+        if mixed {
+            let sdr = gpu.canvas.dump()?;
+            let Some(mut codes) = gpu.canvas.dump_codes()? else {
+                return Ok(None);
+            };
+
+            hdr::widen_sdr_outputs(self, &mut codes, &sdr);
+
+            Ok(Some(codes))
+        } else if hdr {
+            gpu.canvas.dump_codes()
+        } else {
+            gpu.canvas.dump().map(Some)
+        }
+    }
+}

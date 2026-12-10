@@ -133,6 +133,11 @@ impl Renderer {
     ) -> Result<(OwnedFd, usize)> {
         state.prepare_overview();
 
+        // A frame drawn without the mirror leaves it stale: the next one reads it whole.
+        if !self.mirror.requested {
+            self.canvas.drop_mirror();
+        }
+
         let upload = stilra_trace::profile::span!("upload");
         let mut uploads = self.canvas.uploads()?;
 
@@ -163,6 +168,11 @@ impl Renderer {
         });
 
         self.cursor.upload(state, &mut uploads)?;
+
+        if state.output_color.is_none() {
+            uploads.display_sprites(cursor::sdr_sprites(state).into_iter());
+        }
+
         self.banner.upload(state, &mut uploads)?;
         self.color.upload(state, &mut uploads)?;
         self.overview.upload(state, &mut uploads)?;
@@ -259,54 +269,12 @@ impl Renderer {
         }
 
         super::underlay::patch(state, &mut uploads, &backdrops, self.capture.area())?;
+        super::dumb::mirror_damage(&mut self.mirror, state, &mut uploads)?;
 
         Ok((
             record_and_submit(state, uploads, &backdrops, probe, job)?,
             refiltered,
         ))
-    }
-
-    pub(super) fn publish_gpu_profile(&mut self) {
-        let Some(frame) = self.profile_frame else {
-            return;
-        };
-
-        let mut ready = false;
-        let job = self.profile_job;
-        self.canvas.gpu_timings(|timing| {
-            ready = true;
-
-            if let Some(job) = job {
-                job.pass(timing);
-            }
-
-            if let Some(start) = timing.start_ns {
-                let uncertainty = timing.uncertainty_ns.unwrap_or(0);
-                let alignment = u64::from(timing.calibrated);
-                let args = [
-                    frame,
-                    timing.duration_ns,
-                    uncertainty,
-                    if timing.surface == 0 {
-                        alignment
-                    } else {
-                        u64::from(timing.surface)
-                    },
-                ];
-                stilra_trace::profile::interval(timing.stage, start, timing.duration_ns, args);
-
-                if timing.stage == "gpu-output" {
-                    stilra_trace::profile::instant!(
-                        "gpu-done",
-                        [frame, start + timing.duration_ns, uncertainty, alignment]
-                    );
-                }
-            }
-        });
-
-        if ready {
-            self.profile_frame = None;
-        }
     }
 }
 

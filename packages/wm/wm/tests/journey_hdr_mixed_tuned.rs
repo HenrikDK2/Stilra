@@ -180,6 +180,114 @@ fn hdr_mixed_tuned() {
     mixed(TUNING, false);
 }
 
+/// Darkness of the settled dim veil (`session/idle/veil.rs` `DIM_ALPHA`).
+const DIM_ALPHA: u32 = 160;
+
+/// A ten-bit SDR code (widened from eight bits) under the veil, as SDR mode shades it.
+fn shaded(code: [u16; 3]) -> [u16; 3] {
+    widened(code.map(|c| (((u32::from(c) >> 2) * (255 - DIM_ALPHA) + 127) / 255) as u8))
+}
+
+/// Tuned SDR beside HDR, veiled, while a frame capture runs. Values come from the
+/// documented behaviour, not from the CPU path (which shades the HDR output from a
+/// tuned SDR copy it never fills): the capture is the untuned scene, the display is
+/// the tuned scene under the veil, the same as without the capture.
+#[test]
+fn hdr_mixed_tuned_veil() {
+    let options = Options {
+        size: SIZE,
+        outputs: 2,
+        ..Options::default()
+    };
+
+    stilra_journey::run(&HDR_MIXED_TUNED, options, |journey| {
+        journey.fixture_edid(&hdr::edid(&hdr::PRIMARIES));
+        let errors = journey.configure(&config(TUNING, IDLE));
+        assert_eq!(errors, Vec::<String>::new());
+        let client = journey.add_client();
+        journey.client(client).create_window("left", rgb(WINDOW));
+        journey.client(client).create_window("right", rgb(WINDOW));
+        journey.until("both windows to map", |j| j.windows().len() == 2);
+        journey.until_quiet(QUIET);
+        let tuned = journey.codes();
+
+        journey.advance(std::time::Duration::from_secs(3));
+        journey.until_quiet(std::time::Duration::from_millis(100));
+        // Tuned and veiled without a capture: the display the capture must not change.
+        let display = journey.codes();
+        let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+        let corner = [(8, h - 8), (w + 8, h - 8)];
+
+        for (x, y) in corner {
+            let (before, after) = (tuned.at(x, y), display.at(x, y));
+            assert!(
+                after.iter().zip(before).all(|(a, b)| *a < b),
+                "({x}, {y}) is not veiled: {after:?} after {before:?}"
+            );
+        }
+
+        let off: Vec<_> = (0..h)
+            .flat_map(|y| (w..2 * w).map(move |x| (x, y)))
+            .filter(|&(x, y)| display.at(x, y) != shaded(tuned.at(x, y)))
+            .collect();
+        assert!(
+            off.is_empty(),
+            "SDR output: veil not over the tuned codes at {:?}",
+            &off[..off.len().min(6)]
+        );
+
+        let out = journey.root().join("capture.raw");
+        let path = out.to_str().expect("utf-8").to_owned();
+        let app = journey.flow_piped(
+            &["screencopy-shm", &path],
+            &[("WM_TEST_CAPTURE_OUTPUT", "1")],
+        );
+        journey.until("the capture to start", |j| {
+            j.app(app).log().contains("capture ready")
+        });
+        journey.frames(2);
+        capture(journey, app, 1);
+        assert!(
+            journey.composed_on_gpu(),
+            "the tuned, veiled, captured mixed frame was composed by the CPU path, not Vulkan"
+        );
+        let shown = journey.codes();
+        let captured = std::fs::read(&out).expect("read the capture");
+
+        let off = differing((&shown, &display), 0..w, u16::from(hdr::TOLERANCE));
+        assert!(
+            off.is_empty(),
+            "HDR output changed under the capture: {:?}",
+            &off[..off.len().min(6)]
+        );
+        let off = differing((&shown, &display), w..2 * w, 0);
+        assert!(
+            off.is_empty(),
+            "SDR output changed under the capture: {:?}",
+            &off[..off.len().min(6)]
+        );
+
+        assert_eq!(captured.len(), w * h * 3, "capture size");
+
+        // Both windows tile on WM-1: the SDR output's untuned scene is the background.
+        for name in ["left", "right"] {
+            let rect = journey.window(name).rect.expect("laid out");
+            assert!(rect[0] + rect[2] <= w as i32, "{name} is on WM-1: {rect:?}");
+        }
+
+        let off = captured
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .filter(|p| **p != BACKGROUND)
+            .count();
+        assert_eq!(
+            off, 0,
+            "captured pixels tuned or veiled (want the background)"
+        );
+    });
+}
+
 #[test]
 fn hdr_mixed_veil() {
     mixed(NATIVE, true);

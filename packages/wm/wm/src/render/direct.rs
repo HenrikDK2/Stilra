@@ -254,6 +254,8 @@ impl State {
     }
 
     pub(crate) fn prepare_present(&mut self) {
+        self.show_renderer_notice();
+
         // Every scene change adds output damage, including a newly held buffer
         // (`State::import_shm`), so a clean frame keeps the last plan.
         let cursor_changed = self

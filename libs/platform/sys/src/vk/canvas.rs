@@ -89,6 +89,8 @@ pub struct Canvas {
     pub(super) scene_light: bool,
     /// SDR tuning the light pass runs after its code pass.
     pub(super) tune: Option<super::sdr::Tune>,
+    /// Displayed-frame mirror for CPU scanout buffers, and SDR display sprites.
+    pub(super) mirror: super::mirror::Mirror,
 }
 
 impl Canvas {
@@ -126,6 +128,7 @@ impl Canvas {
             capture_patches: Vec::new(),
             scene_light: false,
             tune: None,
+            mirror: Default::default(),
         })
     }
 
@@ -386,6 +389,7 @@ impl Canvas {
     }
 
     pub(super) fn submit_recorded_frame(&mut self) -> Result<OwnedFd> {
+        self.record_mirror();
         self.leave_attachment();
         self.dmabufs
             .release(&self.target.graphics, self.slot.command);

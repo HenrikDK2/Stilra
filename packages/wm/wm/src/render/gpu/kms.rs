@@ -18,7 +18,12 @@ impl State {
 
     /// A frame composed on the CPU while a GPU renderer exists: the modeset frame
     /// (`Session::scan_out` plans no planes for it) has to prepare like any other.
+    /// With Vulkan composing the dumb buffer (`State::gpu_compose_dumb`) it needs nothing.
     pub(crate) fn kms_software_frame(&mut self) {
+        if !scene::software() {
+            return;
+        }
+
         if let Some(mut gpu) = self.gpu.take() {
             self.enter_software_frame(&mut gpu, false);
             self.gpu = Some(gpu);
@@ -55,11 +60,12 @@ impl State {
         };
 
         gpu.imports.begin_compose(&mut self.trace);
-        // Without a plane an HDR output draws the pointer in the GPU light pass; the
-        // plane's raw ARGB sprite would bypass the SDR to PQ transform.
-        let in_pass = software_cursor && self.output_color.is_some() && self.sdr_output.is_none();
+        // Without a plane an HDR output draws the pointer in the GPU light pass (the
+        // plane's raw ARGB sprite would bypass the SDR to PQ transform); an SDR output
+        // blits the oversized sprite in its display pass.
+        let in_pass = software_cursor && (self.output_color.is_none() || self.sdr_output.is_none());
         let eligible = (!software_cursor || in_pass)
-            && !scene::software(self)
+            && !scene::software()
             && self.presented.is_none()
             && !gpu.imports.lost;
         let client = if eligible {
@@ -118,6 +124,14 @@ impl State {
         }
 
         self.cancel_gpu_frame();
+
+        // No GPU target: Vulkan composes into the dumb buffer through its mirror.
+        let dumb = !client && !scene::software() && self.presented.is_none();
+
+        if dumb && !gpu.imports.lost {
+            self.gpu = Some(gpu);
+            return (false, false);
+        }
 
         if gpu.imports.lost {
             self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());

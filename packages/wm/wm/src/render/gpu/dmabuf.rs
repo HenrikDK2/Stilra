@@ -246,7 +246,7 @@ pub(crate) fn adopt(state: &mut State, index: usize, buffer: &WlBuffer) -> bool 
         return false;
     };
 
-    if super::scene::software(state) {
+    if super::scene::software() {
         return false;
     }
 

@@ -49,6 +49,7 @@ mod loader;
 mod loader_select;
 mod memory;
 pub use memory::{CanvasMemory, HeapMemory, TextureMemory};
+mod mirror;
 mod pipeline_build;
 mod pipelines;
 mod quad;

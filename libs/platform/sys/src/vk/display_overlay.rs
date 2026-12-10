@@ -90,7 +90,9 @@ impl Paint<'_> {
     ) -> Result<std::os::fd::OwnedFd> {
         let mut overlay = overlay.peekable();
 
-        if overlay.peek().is_none() && shade.is_empty() {
+        let sprites = std::mem::take(&mut self.canvas.mirror.sprites);
+
+        if overlay.peek().is_none() && shade.is_empty() && sprites.is_empty() {
             return self.submit();
         }
 
@@ -118,6 +120,11 @@ impl Paint<'_> {
             }
 
             paint.clear_rects(&rects[..count], color);
+        }
+
+        // The pointer the plane could not take, over the shaded frame.
+        for (texture, viewport, clip) in sprites {
+            paint.blit(texture, viewport, clip, 1.0)?;
         }
 
         let canvas = paint.canvas;

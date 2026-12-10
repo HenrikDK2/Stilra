@@ -26,6 +26,7 @@ impl State {
             return changed;
         }
 
+        cpu_frames::count();
         self.ensure_software_frame();
         self.prepare_overview();
         self.materialize_visible_scaled_pixels();
@@ -52,5 +53,29 @@ impl State {
                 frame_image.and_then(|image| image.full_window(self.bounds())),
             )
         }
+    }
+}
+
+/// Frames the CPU path composed, besides those a test pinned to it as an oracle. Vulkan
+/// composes every frame; a count above zero names a choice point still left.
+pub(crate) mod cpu_frames {
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static COUNT: AtomicU64 = AtomicU64::new(0);
+
+    pub(super) fn count() {
+        if crate::gpu::cpu_pinned() {
+            return;
+        }
+
+        if COUNT.fetch_add(1, Ordering::Relaxed) == 0 {
+            stilra_log::warn!("renderer", "a frame was composed on the CPU path");
+        }
+    }
+
+    /// Unpinned CPU-composed frames in this process.
+    #[cfg(feature = "testing")]
+    pub(crate) fn total() -> u64 {
+        COUNT.load(Ordering::Relaxed)
     }
 }

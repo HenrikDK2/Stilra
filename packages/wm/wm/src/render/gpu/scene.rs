@@ -47,12 +47,10 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
-/// What Vulkan does not compose: a frame capture under the veil with SDR tuning
-/// beside an HDR output, where the CPU path shades HDR outputs from the tuned copy.
-pub(super) fn software(state: &State) -> bool {
-    let veil = state.veil_active() && state.mixed_hdr() && state.sdr_output.is_some();
-
-    super::options::cpu_pinned() || (state.capture.reads_frame() && veil)
+/// Composition pinned to the CPU path by a test, as the oracle Vulkan frames are
+/// compared against; Vulkan composes everything else.
+pub(super) fn software() -> bool {
+    super::options::cpu_pinned()
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {

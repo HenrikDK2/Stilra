@@ -9,8 +9,12 @@ mod compose;
 mod cursor;
 mod damage;
 mod display;
+mod dumb;
+mod dump;
+pub(crate) use dumb::DumbTarget;
 pub(crate) mod dmabuf;
 mod effects;
+mod fallback;
 mod ghost;
 mod hdr;
 mod kms;
@@ -35,6 +39,9 @@ pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) use staging::STAGING_IDLE;
 
 pub use options::Selection;
+pub(crate) use options::cpu_pinned;
+#[cfg(feature = "testing")]
+pub(crate) use options::{LAVAPIPE_NOTICE, lavapipe_noticed};
 use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::{AsFd, OwnedFd};
@@ -74,6 +81,8 @@ pub struct Renderer {
     profile_deep: Option<profile_jobs::Deep>,
     profile_probe: Option<std::path::PathBuf>,
     trace_stages: bool,
+    /// Readback of frames into the mirror (dumb buffers).
+    mirror: dumb::Mirroring,
 }
 
 impl Renderer {
@@ -113,6 +122,7 @@ impl Renderer {
                 .then_some(profile_jobs::Deep),
             profile_probe: None,
             trace_stages: std::env::var_os("WM_BENCH_COMPOSE_STAGES").is_some(),
+            mirror: dumb::Mirroring::default(),
         }
     }
 
@@ -172,6 +182,7 @@ impl State {
             }
 
             self.finish_gpu_capture()?;
+            self.present_emulated()?;
 
             if !self.fake_kms_clock {
                 self.finish_dma_release();
@@ -226,7 +237,8 @@ impl State {
         };
 
         if let Some(mut gpu) = self.gpu.take() {
-            let drawn = crate::backend::headless::frames_cursor() && self.output_color.is_some();
+            let drawn = crate::backend::headless::frames_cursor()
+                && (self.output_color.is_some() || dumb::emulating());
             gpu.cursor.sync(self, drawn);
             display::damage(self);
             self.gpu = Some(gpu);
@@ -252,10 +264,9 @@ impl State {
         if compose_now {
             // A direct frame skips composition on the software path; returning
             // to Vulkan repaints the whole target through the mode switch.
-            let software = self.presented.is_some() || scene::software(self);
+            let software = self.presented.is_some() || scene::software();
+            // Without a GPU target (the fake dumb buffer) Vulkan composes all the same.
             let client = !software && self.gpu_scan_out_fake(&mut gpu.canvas);
-            let software =
-                software || (self.scanout.is_some() && !client && !self.has_gpu_target());
 
             if gpu.software != software {
                 self.dirty.add(self.bounds());
@@ -285,6 +296,10 @@ impl State {
                     let pixels = self.dirty.iter().map(|rect| rect.w as u64 * rect.h as u64);
                     self.trace
                         .push(Event::Number("gpu-damage-px", pixels.sum()));
+                }
+
+                if dumb::emulating() {
+                    gpu.request_mirror(self);
                 }
 
                 let (fd, refiltered) = match gpu.resize_headless(self).and_then(|()| gpu.draw(self))
@@ -333,31 +348,6 @@ impl State {
         self.gpu = Some(gpu);
 
         Ok(())
-    }
-
-    /// The GPU frame: BGRA8 bytes, or XRGB2101010 PQ words on an HDR output
-    /// (with mixed outputs, SDR outputs widened to ten bits).
-    pub fn dump_gpu(&mut self) -> Result<Option<Vec<u8>>> {
-        let hdr = self.output_color.is_some();
-        let mixed = self.mixed_hdr();
-        let Some(gpu) = self.gpu.as_mut().filter(|gpu| !gpu.software) else {
-            return Ok(None);
-        };
-
-        if mixed {
-            let sdr = gpu.canvas.dump()?;
-            let Some(mut codes) = gpu.canvas.dump_codes()? else {
-                return Ok(None);
-            };
-
-            hdr::widen_sdr_outputs(self, &mut codes, &sdr);
-
-            Ok(Some(codes))
-        } else if hdr {
-            gpu.canvas.dump_codes()
-        } else {
-            gpu.canvas.dump().map(Some)
-        }
     }
 }
 

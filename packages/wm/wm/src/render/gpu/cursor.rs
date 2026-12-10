@@ -9,7 +9,7 @@ use super::scene::{area, visible};
 use crate::backend::sprite::{sdr_under, sprite_rect};
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::{Format, Shown, Uploads};
+use stilra_sys::vk::{Area, Format, Shown, Uploads};
 use wm_core::layout::Rect;
 
 /// Texture id of the sprite; below the overview chrome, above surface ids.
@@ -104,4 +104,27 @@ pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Show
             });
         }
     }
+}
+
+/// The sprite's display-only blits on an SDR output, inside each damage rect: over the
+/// shaded frame and unveiled, hidden on a blanked output, as dumb buffers drew it.
+pub(super) fn sdr_sprites(state: &State) -> Vec<(u32, Area, Area)> {
+    let Some(pointer) = state.cursor.pass else {
+        return Vec::new();
+    };
+
+    if state.veil_areas(pointer).any(|(_, alpha)| alpha == 255) {
+        return Vec::new();
+    }
+
+    let sprite = sprite_rect(pointer, state.cursor.image());
+    let clips = state
+        .dirty
+        .iter()
+        .map(|damage| sprite.clip(damage.clip(state.bounds())));
+
+    clips
+        .filter(|clip| visible(*clip))
+        .map(|clip| (TEXTURE, area(sprite), area(clip)))
+        .collect()
 }

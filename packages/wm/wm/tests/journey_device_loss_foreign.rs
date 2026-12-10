@@ -1,5 +1,8 @@
 //! A window whose client does not repaint keeps its content through a device loss.
+//! Vulkan composes throughout: the renderer is rebuilt on lavapipe at once (no CPU
+//! frame while the GPU backs off) and returns to the GPU when the retry reopens it.
 
+use std::time::Duration;
 use stilra_journey::compositor::{Painter, shows};
 use stilra_journey::{Clock, Control, Journey, Meta, Options};
 
@@ -50,7 +53,18 @@ fn device_loss_foreign() {
                 !journey.device_loss_pending()
             });
             journey.frames(2);
-            assert!(!journey.vulkan(), "composition fell back to software");
+            assert!(
+                journey.vulkan(),
+                "the renderer was rebuilt on Vulkan at once"
+            );
+            assert!(
+                journey.gpu_fallback(),
+                "on the lavapipe fallback until the retry"
+            );
+            assert!(
+                journey.composed_on_gpu(),
+                "frames after the loss compose on Vulkan"
+            );
             let commits = painter.commits();
 
             journey.key("Super+1");
@@ -60,6 +74,22 @@ fn device_loss_foreign() {
                 journey,
                 "the idle window to show its content after the device loss",
                 |journey, _| shows(&journey.frame(), content, 1, TOLERANCE) >= SHOWN,
+            );
+            painter.settle(journey);
+            assert_eq!(painter.commits(), commits, "the painter drew nothing new");
+            assert!(journey.composed_on_gpu(), "the fallback composes on Vulkan");
+
+            // The retry (5 s) reopens the GPU; the window keeps its content again.
+            journey.advance(Duration::from_secs(6));
+            assert!(!journey.gpu_fallback(), "the retry returned to the GPU");
+            painter.until(
+                journey,
+                "the idle window to show its content back on the GPU",
+                |journey, _| shows(&journey.frame(), content, 1, TOLERANCE) >= SHOWN,
+            );
+            assert!(
+                journey.vulkan() && journey.composed_on_gpu(),
+                "back on Vulkan"
             );
             painter.settle(journey);
             assert_eq!(painter.commits(), commits, "the painter drew nothing new");

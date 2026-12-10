@@ -125,6 +125,26 @@ impl Buffer {
         state.sdr_output.is_none() && (self.format == drm::XR30) == state.output_color.is_some()
     }
 
+    /// Copies this buffer's damage from the Vulkan frame's mirror (`State::gpu_compose_dumb`
+    /// composed it, cursor and indicator included); returns the pixels copied.
+    pub(super) fn paint_mirror(&mut self, gpu: &crate::gpu::Renderer) -> Result<u64> {
+        self.gauge.painted();
+        let Pixels::Scanout { map, .. } = &mut self.target else {
+            unreachable!()
+        };
+
+        let mut target = crate::gpu::DumbTarget {
+            bytes: map.bytes_mut(),
+            pitch: self.pitch,
+            ten_bit: self.format == drm::XR30,
+        };
+
+        let copied = gpu.copy_mirror(&mut target, self.damage.iter())?;
+        self.damage.clear();
+
+        Ok(copied)
+    }
+
     fn paint_indicator(&mut self, state: &State) {
         for &strip in &state.capture.indicator.strips {
             let pixel = strip.pixel(state.output_color.is_some(), self.format == drm::XR30);
