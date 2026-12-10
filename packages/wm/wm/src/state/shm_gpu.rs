@@ -5,15 +5,13 @@ use crate::render::direct::DirectPresent;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 
 impl State {
-    /// Whether the state lets a frame copy `damage` of surface `index` from a client
-    /// buffer: a frame will come, and no CPU pass over the rows is wanted.
-    fn gpu_copy_eligible(&self, index: usize, damage: &[Rect], bounds: Rect) -> bool {
-        let surface = &self.surfaces[index];
-
+    /// Whether the state lets a frame copy `damage` from a client buffer: a frame will come.
+    fn gpu_copy_eligible(&self, damage: &[Rect]) -> bool {
+        // Whole-image damage is not row-diffed here: the diff copies every row out of
+        // the pool and hashes it on the CPU (two passes over the buffer per commit),
+        // while the import copies from the client's pages on the GPU for no CPU time.
+        // The diff stays the CPU path's way to shrink the upload.
         !damage.is_empty()
-            // The row diff turns whole-image damage into the rows that changed; it
-            // reads every row, so such a commit stays on the CPU while the diff pays.
-            && !surface.diffs_rows(damage, bounds)
             // No frame composes while an output is off or a client buffer is scanned out.
             && self.idle.outputs_off.is_empty()
             && self.presented.is_none()
@@ -34,7 +32,7 @@ impl State {
 
         let damage = super::shm_copy::clipped(self.surfaces[index].damage.iter(), bounds);
 
-        self.gpu_copy_eligible(index, &damage, bounds)
+        self.gpu_copy_eligible(&damage)
             && self
                 .render
                 .gpu
@@ -64,7 +62,7 @@ impl State {
             .applying_copy
             .as_ref()
             .is_none_or(|(copy, _)| *copy != id)
-            && self.gpu_copy_eligible(index, &damage, bounds);
+            && self.gpu_copy_eligible(&damage);
         let Some(gpu) = &mut self.render.gpu else {
             return false;
         };
