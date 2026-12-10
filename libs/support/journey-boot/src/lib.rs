@@ -22,5 +22,6 @@ pub mod control;
 pub mod flags;
 pub mod host;
 pub mod pilot;
+pub mod proflogs;
 pub mod sandbox;
 pub mod session;
