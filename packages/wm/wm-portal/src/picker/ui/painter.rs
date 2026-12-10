@@ -65,16 +65,4 @@ impl<'a> Painter<'a> {
     pub fn label_centered(&mut self, text: &str, style: Style, area: Rect, rgba: Rgba) {
         self.brush().caption(text, style, area, rgba);
     }
-
-    /// Wrapped paragraph; returns the height used.
-    pub fn paragraph(
-        &mut self,
-        text: &str,
-        style: Style,
-        area: Rect,
-        max_lines: usize,
-        rgba: Rgba,
-    ) -> i32 {
-        self.brush().paragraph(text, style, area, max_lines, rgba)
-    }
 }

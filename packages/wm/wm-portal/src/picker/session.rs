@@ -7,11 +7,14 @@ use super::{
     ui::input::{Key, Pointer},
 };
 
+use std::sync::{Arc, atomic::AtomicBool};
 use stilra_wlclient::{
     Scale, ScaleHandler, Scaling, Seat, Size,
     layer::{LayerHandler, ZwlrLayerShellV1},
     wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter,
 };
+
+use stilra_wlclient::wayland_protocols::ext::background_effect::v1::client as background_effect;
 
 use wayland_client::{
     Connection, Dispatch, QueueHandle,
@@ -46,6 +49,9 @@ pub struct OutputName {
     pub name: String,
 }
 
+type EffectManager =
+    background_effect::ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1;
+
 #[derive(Default)]
 pub struct Globals {
     pub cursor_shapes:
@@ -56,6 +62,8 @@ pub struct Globals {
     pub outputs: Vec<OutputName>,
     pub scaling: Scaling,
     pub solid: stilra_app::SolidProtocols,
+    /// Background blur for the frosted dialog cards.
+    pub frost: Option<(EffectManager, Arc<AtomicBool>)>,
     data_manager: Option<WlDataDeviceManager>,
 }
 
@@ -78,6 +86,18 @@ impl State {
             .rev()
             .find(|(entered, _)| *entered == kind)
             .map(|(_, name)| name.as_str())
+    }
+
+    /// Frost staging for dialog cards; the cards stay opaque without it.
+    pub fn frost(&self) -> Option<stilra_app::Frost> {
+        let compositor = self.globals.compositor.as_ref()?;
+        let (manager, supported) = self.globals.frost.clone()?;
+
+        Some(stilra_app::Frost::from_manager(
+            Some(manager),
+            supported,
+            compositor,
+        ))
     }
 
     pub fn ready(&self) -> bool {
@@ -112,6 +132,11 @@ impl Dispatch<WlRegistry, ()> for State {
             }
             "wl_compositor" => {
                 globals.compositor = Some(registry.bind(name, version.min(6), queue, ()))
+            }
+            "ext_background_effect_manager_v1" => {
+                let supported = Arc::new(AtomicBool::new(false));
+                let manager = registry.bind(name, 1, queue, supported.clone());
+                globals.frost = Some((manager, supported));
             }
             "wl_shm" => globals.shm = Some(registry.bind(name, 1, queue, ())),
             "wp_fractional_scale_manager_v1"
@@ -168,6 +193,7 @@ impl stilra_app::text_field::ClipboardClient for State {
 
 stilra_wlclient::delegate_scaling!(State);
 stilra_app::delegate_solid_overlay!(State);
+stilra_app::delegate_frost!(State);
 
 impl ScaleHandler for State {
     type Key = Kind;

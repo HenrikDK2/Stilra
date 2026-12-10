@@ -1,12 +1,10 @@
 use crate::{Rect, Text, interact::State, text::Style};
 
-use super::{Brush, Button, DialogCard, dialog_controls::trailing_actions};
+use super::{Brush, Button, DialogCard, Modal, dialog_controls::trailing_actions};
 
 const BODY: Style = Style::new(13, 450);
 const LINE_HEIGHT: i32 = 18;
 const MAX_LINES: usize = 3;
-const ROOMY_BODY: Style = Style::new(13, 400);
-const ROOMY_LINE: i32 = 20;
 
 /// Outcome of activating one of a confirmation dialog's two controls.
 ///
@@ -142,15 +140,18 @@ impl ConfirmDialog {
             Decision::Accept => 1,
         };
 
-        let widths = if self.roomy { [88, 124] } else { [78, 144] };
+        let widths = if self.roomy {
+            Modal::BUTTONS
+        } else {
+            [78, 144]
+        };
 
         trailing_actions(footer, self.gap, widths)[index]
     }
 
     pub fn footer(self, card: DialogCard) -> Rect {
         if self.roomy {
-            let area = card.bounds().inset(24);
-            Rect::new(area.x, area.bottom() - 32, area.width, 32)
+            Modal::at(card.bounds(), 1).actions()
         } else {
             card.footer()
         }
@@ -159,12 +160,10 @@ impl ConfirmDialog {
     /// Size a confirmation card for its heading, wrapped message and actions.
     pub fn card(self, text: &mut Text, backdrop: Rect, title: &str, body: &str) -> DialogCard {
         if self.roomy {
-            let card = DialogCard::centered(backdrop, 432, 0);
-            let width = (card.bounds().width - 48).clamp(1, 296);
-            let lines = text.wrap(body, ROOMY_BODY, width, MAX_LINES);
-            let height = 128 + lines.len().max(1) as i32 * ROOMY_LINE;
+            let width = Modal::inner(Modal::WIDTH.min(backdrop.width - 24)).min(296);
+            let lines = text.wrap(body, Modal::BODY, width, MAX_LINES).len().max(1);
 
-            return DialogCard::centered(backdrop, card.bounds().width, height);
+            return Modal::new(backdrop, Modal::WIDTH, 1, lines as i32 * Modal::BODY_LINE).card();
         }
 
         let preferred = text
@@ -201,17 +200,11 @@ impl ConfirmDialog {
         let footer = self.footer(card);
 
         if self.roomy {
-            let area = card.bounds().inset(24);
-            card.paint_bordered(brush);
-            let title_area = Rect::new(area.x, area.y, area.width, 24);
-            brush.label_left(title, Style::new(18, 400), title_area, brush.theme.text1);
-            let body_area = Rect::new(
-                area.x,
-                area.y + 28,
-                area.width.min(296),
-                footer.y - area.y - 44,
-            );
-            brush.paragraph(body, ROOMY_BODY, body_area, MAX_LINES, brush.theme.text2);
+            let modal = Modal::at(card.bounds(), 1);
+            modal.paint(brush, title);
+            let content = modal.content();
+            let body_area = Rect::new(content.x, content.y, content.width.min(296), 0);
+            Modal::paint_body(brush, body, body_area, MAX_LINES);
         } else {
             card.paint_content(brush, title, card.row(12, 28));
             let area = card.row(42, footer.y - card.bounds().y - 46);

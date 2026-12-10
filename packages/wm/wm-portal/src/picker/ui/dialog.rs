@@ -1,16 +1,8 @@
-//! Dialog frame: centered glass panel on a scrim.
+//! Glass panel for picker bars; prompts use the shared `stilra_ui::widgets::Modal`.
 use super::painter::Painter;
 use stilra_ui::Rect;
 
 pub const DIALOG_RADIUS: i32 = 20;
-
-/// Largest dialog that leaves `margin` around it inside a `width` x `height` surface.
-pub fn frame(surface_width: i32, surface_height: i32, wanted: (i32, i32), margin: i32) -> Rect {
-    let width = wanted.0.min(surface_width - 2 * margin).max(1);
-    let height = wanted.1.min(surface_height - 2 * margin).max(1);
-
-    Rect::new(0, 0, surface_width, surface_height).place(width, height, 0.5, 0.5)
-}
 
 impl Painter<'_> {
     /// Opaque-enough glass: popover tint and a border.

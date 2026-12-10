@@ -54,6 +54,7 @@ pub(super) struct ActiveConsent {
     pub motion: stilra_app::pointer::Motion,
     pub object: crate::protocol::share::wm_share_consent_v1::WmShareConsentV1,
     pub surface: Surface,
+    pub frost: stilra_app::FrostRegion,
 }
 
 pub(super) struct ActiveBind {
@@ -61,6 +62,7 @@ pub(super) struct ActiveBind {
     pub ui: super::bind_ui::BindUi,
     pub motion: stilra_app::pointer::Motion,
     pub surface: Surface,
+    pub frost: stilra_app::FrostRegion,
 }
 
 pub(super) struct Link {
