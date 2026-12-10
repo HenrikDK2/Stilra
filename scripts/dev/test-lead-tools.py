@@ -4,6 +4,7 @@
 python3 scripts/dev/test-lead-tools.py
 """
 
+import runpy
 import subprocess
 import sys
 import unittest
@@ -17,6 +18,8 @@ from test_token_ledger import LedgerTest, ReplayTest  # noqa: F401
 from test_context_pack import PackTest  # noqa: F401
 from test_orchestrate import FaultTest, FlowTest, StateTest, UnitTest  # noqa: F401
 from test_transcript_stats import TableTest  # noqa: F401
+
+DigestTest = runpy.run_path(str(REPO / "scripts/hooks/test-result-digest.py"))["DigestTest"]
 
 
 class ReadToolsTest(unittest.TestCase):

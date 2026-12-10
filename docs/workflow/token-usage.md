@@ -11,10 +11,11 @@ Cost = sum over calls of resident context (cache read ~62 %, cache write ~23 %, 
 - Any change to tool definitions, system prompt or model recomputes the whole prefix. Batch `.claude/settings.json` and `AGENTS.md` edits into one commit; never switch model or fast mode mid-session. A bare tool deny removes its schema from the prompt (once per session start).
 - CLAUDE.md/AGENTS.md edits apply only at session start, `/clear` or compact. Volatile state (handoff, notices) arrives as conversation messages, never in the prefix.
 - Main conversation keeps the cache 1 h on a subscription; subagents and compaction only 5 min. A turn after a longer idle rewrites the whole context: archive and hand off a small brief instead of resuming an idle worker (lead.md degraded-worker rule).
-- First-call context is ~30 K tokens after the denies in settings.json; re-measure with `transcript-stats.py` after any settings, skill or MCP change. Remote-tool schemas surface at call 2.
+- First-call context is ~12.9 K tokens in a nested probe (no cloud connectors; the cloud session adds connector instructions); re-measure with `transcript-stats.py` after any settings, skill or MCP change. Remote-tool schemas surface at call 2.
 
 ## Reduce calls and resident context
 - Every tool result stays resident and is re-read on each later call: 1 KB costs ~430 tokens x remaining calls (tool results 2.0-3.0 bytes/token, fitted out of sample by `token_ledger.py validate`; prose ~3.7). Keep outputs ≤2 KB; bound logs to errors, metrics and paths.
+- `scripts/hooks/result-digest.py` (PostToolUse, `updatedMCPToolOutput`) replaces claude-code-remote `get_session`, `archive_session`, `list_sessions`, `list_events` (result pages), `create_session` and trigger results with a digest of the fields the lead acts on; the raw JSON is in `.target/lead/tool-results/`, path on the digest's last line. Other shapes pass through unchanged. Keep digest fields in step with lead.md before dropping any.
 - One call per intent: `explore.py`, `read.py FILE:A-B FILE2:C-D`, `lead-event`, `merge`, `watch.py`. Search/read bursts were ~12 % of lead calls.
 - Hook refusals cost a full-context turn: refusal text names the allowed command first and stays short. Heredoc file writes recur; use Write/Edit.
 - Messages between sessions stay resident for the rest of the cycle: ≤600 B, content in the commit body. Each notification also carries ~3 KB of harness wrapper; `crossSessionInbound: hold` delays delivery until read. Lead 12-08..10: notification-started turns were 42 % of lead cost (478 turns, ~4.6 calls each, $0.28 per turn at 208K mean context); 342 of 471 came within 5 min of the previous one.
@@ -24,7 +25,7 @@ Cost = sum over calls of resident context (cache read ~62 %, cache write ~23 %, 
 - Thinking is ~75 % of output and ~10 % of spend; keep effort at the default, no low-effort classes without a gate-equality A/B.
 
 ## Providers
-- Claude Code (`.claude/settings.json`): `bashOutputMaxChars` 16000 persists larger Bash output to a file with a 2 KB preview; `includeGitInstructions: false` (repo commit rules apply); bare denies for unused deferred tools and `Agent(name)` denies for unused subagent types drop their prompt text. Re-measure with `claude -p --output-format stream-json --verbose --settings FILE` (init lists tools; first `usage` is the prefix).
+- Claude Code (`.claude/settings.json`): `bashOutputMaxChars` 16000 persists larger Bash output to a file with a 2 KB preview; `includeGitInstructions: false` (repo commit rules apply); bare denies for unused deferred tools and `Agent(name)` denies for unused subagent types drop their prompt text. Never deny claude-code-remote tools named in lead.md, ReadNotifications, SendUserFile, AskUserQuestion, ToolSearch, Skill, ListSkills, TaskStop or `Agent(Explore|general-purpose|web-fetch)`. Re-measure with `claude -p --output-format stream-json --verbose --settings FILE` (init lists tools; first `usage` is the prefix).
 - Codex (`.codex/config.toml`): `tool_output_token_limit` caps stored tool output (truncates, no file); `skills.bundled.enabled = false`. Keep `web_search` and `view_image` (research and UI work need them).
 - Both: prefix caching is automatic; keep the prefix byte-stable (above).
 

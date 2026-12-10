@@ -506,3 +506,6 @@ scripts/dev/orch_core.py
 scripts/dev/orch_loop.py
 scripts/dev/orch_replay.py
 scripts/dev/test_orchestrate.py
+scripts/hooks/result-digest.py
+scripts/hooks/test-result-digest.py
+scripts/hooks/result_digest_fixtures.py
