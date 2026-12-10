@@ -59,6 +59,7 @@ inert = ["docs/*", ".agents/*", ".claude/*", ".codex/*", "integration/*", "*.md"
 # Binary package -> cases that boot it. Order of cargo package names, not binary names.
 [boot]
 "wm-bench" = ["*"]
+stilra-fakes = ["files-ops", "osd-power", "panel-dashboard"]
 files = [
     "files-*", "file-chooser", "portal", "lock", "panel-*", "dock-*", "polkit",
     "screenshot-region", "terminal", "windows", "hdr-monitor", "hdr-switch", "profile-session",
