@@ -12,7 +12,7 @@ mod auth;
 mod background;
 use stilra_app::lock_watch as watch;
 
-const USAGE: &str = "lock [--watch [--sleep on|off] [--idle SECONDS]]";
+const USAGE: &str = "lock [--watch [--sleep on|off]]";
 
 /// Reads `--watch` options; `None` for a plain lock.
 fn watch_options(args: &[String]) -> Result<Option<watch::Options>, String> {
@@ -36,8 +36,6 @@ fn watch_options(args: &[String]) -> Result<Option<watch::Options>, String> {
         match (word.as_str(), value) {
             ("--sleep", Some("on")) => options.lock_on_sleep = true,
             ("--sleep", Some("off")) => options.lock_on_sleep = false,
-            // Idle locking needs an idle source in the compositor; the value is accepted for it.
-            ("--idle", Some(_)) => {}
             _ => return Err(format!("bad argument '{word}'")),
         }
     }

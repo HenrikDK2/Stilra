@@ -38,7 +38,7 @@ impl State {
         let locked = self.session_lock.locked();
 
         let pointer = (!locked)
-            .then(|| cursor::sprite_rect(self.host.position, bounds, &self.cursor))
+            .then(|| cursor::sprite_rect(self.hover.position, bounds, &self.cursor))
             .flatten();
         let moved_ns = self.capture.pointer.update(pointer.as_ref());
         self.report_cursors(pointer.as_ref());
@@ -86,7 +86,7 @@ impl State {
         } else {
             underlay::overlay(
                 &self.capture.exclude,
-                &self.capture.underlay,
+                (&self.capture.underlay, self.gpu_composed()),
                 &self.frame,
                 self.w,
                 self.desktop_pixel(),

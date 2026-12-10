@@ -22,12 +22,12 @@ fn inspect<'a>(file: &'a [u8], record: &[u8], directory_end: usize) -> Option<En
     let dimension = |byte: u8| if byte == 0 { 256 } else { usize::from(byte) };
     let size = (dimension(record[0]), dimension(record[1]));
 
-    let depth = if let Some(chunks) = bytes.strip_prefix(PNG_SIGNATURE) {
+    let depth = if png {
         if preview::png_size(bytes).ok()? != size {
             return None;
         }
 
-        png::icon_depth(chunks).ok()?
+        png::icon_depth(bytes).ok()?
     } else {
         let dib = Dib::parse(bytes, true).ok()?;
 
@@ -70,8 +70,8 @@ pub(super) fn size(bytes: &[u8]) -> Result<(usize, usize), Error> {
 pub(super) fn decode(bytes: &[u8]) -> Result<Image, Error> {
     let entry = best(bytes)?;
 
-    if let Some(chunks) = entry.bytes.strip_prefix(PNG_SIGNATURE) {
-        png::decode(chunks)
+    if entry.bytes.starts_with(PNG_SIGNATURE) {
+        png::decode(entry.bytes)
     } else {
         Dib::parse(entry.bytes, true)?.decode(entry.bytes, None)
     }

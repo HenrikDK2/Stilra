@@ -13,7 +13,6 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from directory_events import CREATE, MODIFY, MOVED_TO, DirectoryEvents
-import vclock
 
 
 DAEMON_PROBLEM = re.compile(r"^\[[WE]\]\[|^[WE] \d\d:|-(?:WARNING|CRITICAL|ERROR) \*\*:")
@@ -38,12 +37,14 @@ def assert_sandbox_log_isolation():
 
 
 def inspect_diagnostics(root, env):
-    logs_cli = Path(__file__).resolve().parents[1] / "dev/stilra-logs"
-    bundle = root / "logs.tar.gz"
-    subprocess.run(["bash", logs_cli, "--bundle", bundle], check=True, env=env)
-    assert bundle.stat().st_size > 0
+    problems_cli = Path(__file__).resolve().parent / "problems.py"
+    home = root / "report-home"
+    home.mkdir(exist_ok=True)
+    crash_env = dict(env, HOME=str(home), STILRA_CRASH_SETTLE="0")
+    subprocess.run(["stilra", "report", "--crash"], check=True, env=crash_env)
+    assert any(path.stat().st_size > 0 for path in home.glob("stilra-report-*.zip"))
     problems = subprocess.check_output(
-        ["bash", logs_cli, "--problems", "--level", "error"], env=env, text=True
+        ["python3", "-I", problems_cli, "--level", "error"], env=env, text=True
     )
     assert "level=Error" not in problems, problems
 
@@ -53,7 +54,7 @@ class LogGuard:
         self.directories = directories
         self.daemon_warnings = daemon_warnings or {}
         self.step = "start greeter"
-        self.started = vclock.REAL_S()
+        self.started = time.monotonic()
         self.rules = ()
         self.failure = None
         self.positions = {}
@@ -98,7 +99,7 @@ class LogGuard:
 
     def record_time(self):
         # The suite prints these lines with JOURNEY_TIMING=1 to locate slow steps.
-        now = vclock.REAL_S()
+        now = time.monotonic()
         print(f"journey-step {now - self.started:.3f} {self.step}", file=sys.stderr, flush=True)
         self.started = now
 

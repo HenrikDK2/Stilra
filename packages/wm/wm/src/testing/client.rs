@@ -26,8 +26,8 @@ const DEFAULT_SIZE: (i32, i32) = (400, 300);
 
 pub struct Client {
     connection: Connection,
-    queue: EventQueue<Handlers>,
-    handlers: Handlers,
+    pub(super) queue: EventQueue<Handlers>,
+    pub(super) handlers: Handlers,
     syncs: u32,
 }
 
@@ -42,6 +42,7 @@ pub struct Handlers {
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     synced: u32,
     windows: Vec<Window>,
+    pub(super) clipboard: super::clipboard::Clipboard,
 }
 
 pub struct Window {
@@ -224,6 +225,14 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
             }
             "wl_shm" => state.shm = Some(registry.bind(name, 1, qh, ())),
             "xdg_wm_base" => state.wm_base = Some(registry.bind(name, version.min(6), qh, ())),
+            "wl_seat" => {
+                state.clipboard.seat = Some(registry.bind(name, version.min(5), qh, ()));
+                state.clipboard.bound(qh);
+            }
+            "wl_data_device_manager" => {
+                state.clipboard.manager = Some(registry.bind(name, version.min(3), qh, ()));
+                state.clipboard.bound(qh);
+            }
             _ => {}
         }
     }

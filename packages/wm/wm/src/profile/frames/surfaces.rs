@@ -58,7 +58,7 @@ impl<'a> Surfaces<'a> {
         let presents: HashMap<_, _> = snapshot
             .samples()
             .iter()
-            .filter(|sample| matches!(sample.name, "page-flip" | "nested-presented"))
+            .filter(|sample| sample.name == "page-flip")
             .map(|sample| (sample.args[0], sample.args[1]))
             .collect();
 

@@ -27,7 +27,7 @@ pub(super) enum ScrollPaint {
 
 impl ScrollPaint {
     pub fn from_env() -> Self {
-        if std::env::var_os("WM_FILES_SCROLL").is_some_and(|mode| mode == "redraw") {
+        if stilra_sys::test_var!("WM_FILES_SCROLL").is_some_and(|mode| mode == "redraw") {
             Self::Redraw
         } else {
             Self::Copy { pending: false }

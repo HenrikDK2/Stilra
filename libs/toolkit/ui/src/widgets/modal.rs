@@ -1,7 +1,7 @@
 //! The one modal style every prompt shares: a frosted, content-sized card with
 //! 24 px insets, a regular-weight leading heading, stacked content and a
 //! trailing Cancel/primary action row.
-use super::{Brush, DialogCard, dialog_controls::trailing_actions};
+use super::{Brush, dialog_controls::trailing_actions};
 use crate::{Rect, Text, text::Style};
 
 /// Geometry and chrome of a modal prompt.
@@ -50,13 +50,44 @@ impl Modal {
             + content
             + Self::ACTION_GAP
             + Self::ACTIONS;
-        let card = DialogCard::centered(backdrop, width, height.min(backdrop.height));
+        let card = Self::centered(backdrop, width, height.min(backdrop.height));
 
         Self {
-            card: card.bounds(),
+            card,
             title_lines,
             content,
         }
+    }
+
+    /// A `width` x `height` card centered in `backdrop`, at least 24 px narrower.
+    pub fn centered(backdrop: Rect, width: i32, height: i32) -> Rect {
+        let width = width.min(backdrop.width.saturating_sub(24)).max(1);
+
+        Rect::new(
+            backdrop.x + (backdrop.width - width) / 2,
+            backdrop.y + (backdrop.height - height) / 2,
+            width,
+            height,
+        )
+    }
+
+    /// A card filling the width of an already constrained `area`, centered vertically.
+    pub fn within(area: Rect, height: i32) -> Self {
+        let card = Rect::new(
+            area.x,
+            area.y + (area.height - height) / 2,
+            area.width,
+            height,
+        );
+
+        Self::at(card, 1)
+    }
+
+    /// Dim `area` behind a modal: the one scrim every dialog shares.
+    pub fn paint_scrim(brush: &mut Brush, area: Rect) {
+        let scrim = brush.theme.overlay_scrim;
+
+        brush.painter.fill(area, 0, scrim);
     }
 
     /// Lay out inside an already placed `card`; content fills to the actions.
@@ -115,10 +146,6 @@ impl Modal {
         self.card
     }
 
-    pub fn card(self) -> DialogCard {
-        DialogCard::within(self.card, self.card.height)
-    }
-
     fn area(self) -> Rect {
         self.card.inset(Self::INSET)
     }
@@ -158,8 +185,13 @@ impl Modal {
     }
 
     /// Paint the glass card and its wrapped heading.
-    pub fn paint(self, brush: &mut Brush, title: &str) {
+    /// Paint only the glass card, for dialogs that lay out their own content.
+    pub fn paint_card(self, brush: &mut Brush) {
         brush.popover(self.card, Self::RADIUS, true);
+    }
+
+    pub fn paint(self, brush: &mut Brush, title: &str) {
+        self.paint_card(brush);
         let area = self.title();
         let lines = brush
             .text

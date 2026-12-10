@@ -65,16 +65,7 @@ impl Dialog {
     pub fn finish(&mut self, outcome: Outcome) {
         self.answer.clear();
         self.helper.take();
-        self.checked_clear();
         self.outcome = outcome;
-    }
-
-    fn checked_clear(&mut self) {
-        #[cfg(debug_assertions)]
-        if std::env::var_os("STILRA_TEST_POLKIT_EVENTS").is_some() {
-            assert!(self.answer.consume(|answer| answer.is_erased()));
-            println!("cleared");
-        }
     }
 
     pub fn start(&mut self, signals: &SignalWatch, poll: &Poll) {
@@ -112,12 +103,6 @@ impl Dialog {
                     self.answer.clear();
                     self.prompt = Some((text, visible));
                     self.focus = 2;
-
-                    #[cfg(debug_assertions)]
-                    if std::env::var_os("STILRA_TEST_POLKIT_EVENTS").is_some() {
-                        let mode = if visible { "echo-on" } else { "echo-off" };
-                        println!("prompt {mode}");
-                    }
                 }
                 Event::Error(text) => {
                     self.answer.clear();
@@ -170,8 +155,6 @@ impl Dialog {
                 }) {
                     self.finish(Outcome::Failed);
                 }
-
-                self.checked_clear();
             }
             3 => self.finish(Outcome::Cancelled),
             _ => {}

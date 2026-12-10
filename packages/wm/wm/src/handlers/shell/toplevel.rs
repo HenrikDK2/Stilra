@@ -180,7 +180,8 @@ requests!(
             xdg_toplevel::Request::SetAppId { app_id } => {
                 top.pass_combos.clear();
                 top.pass_combos.extend(
-                    s.keys
+                    s.seat
+                        .keys
                         .pass
                         .iter()
                         .filter(|r| r.matches(&app_id))
@@ -255,7 +256,7 @@ requests!(
             | xdg_toplevel::Request::Resize { serial, .. } => {
                 let id = top.id;
 
-                if let Some((owner, button, press)) = s.pressed_button
+                if let Some((owner, button, press)) = s.seat.pressed_button
                     && owner == id
                     && press == serial
                 {

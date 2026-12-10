@@ -112,9 +112,7 @@ impl Surface {
 pub fn register(display: &DisplayHandle) {
     display.create_global::<State, wp_viewporter::WpViewporter, _>(1, ());
 
-    if std::env::var_os("WM_TEST_NO_FRACTIONAL_SCALE").is_none() {
-        display.create_global::<State, fractional_manager::WpFractionalScaleManagerV1, _>(1, ());
-    }
+    display.create_global::<State, fractional_manager::WpFractionalScaleManagerV1, _>(1, ());
 }
 
 global!(wp_viewporter::WpViewporter);

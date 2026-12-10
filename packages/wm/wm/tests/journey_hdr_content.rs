@@ -16,6 +16,8 @@ const HDR_CONTENT: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/handlers/surface/color_management.rs",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

@@ -38,8 +38,6 @@ pub(crate) struct Night {
     timer: Timer,
     /// `WM_TEST_TIME_SCALE`: speeds up the schedule and the fade.
     scale: u32,
-    /// `WM_TEST_CLOCK` start time (unix seconds) and the monotonic time it was read.
-    test_clock: Option<(i64, u64)>,
 }
 
 impl Night {
@@ -52,7 +50,6 @@ impl Night {
             fade: None,
             timer: Timer::new()?,
             scale: 1,
-            test_clock: None,
         })
     }
 
@@ -60,13 +57,9 @@ impl Night {
         self.timer.watch(poll, TOKEN)
     }
 
-    /// Divides schedule and fade times by `scale`; `WM_TEST_CLOCK` starts the clock at a unix time.
+    /// Divides schedule and fade times by `scale`.
     pub(crate) fn set_time_scale(&mut self, scale: u32) {
         self.scale = scale.max(1);
-        self.test_clock = std::env::var("WM_TEST_CLOCK")
-            .ok()
-            .and_then(|text| text.parse().ok())
-            .map(|unix| (unix, stilra_sys::time::monotonic_ns()));
     }
 
     /// A fade is running and needs the frame clock.
@@ -74,21 +67,14 @@ impl Night {
         self.fade.is_some()
     }
 
-    fn unix_now(&self, now_ns: u64) -> i64 {
-        match self.test_clock {
-            Some((start, started_ns)) => {
-                let elapsed = now_ns.saturating_sub(started_ns) * u64::from(self.scale);
-
-                start + (elapsed / NANOS_PER_SECOND) as i64
-            }
-            None => SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_secs() as i64),
-        }
+    fn unix_now() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs() as i64)
     }
 
-    fn time_of_year(&self, now_ns: u64) -> TimeOfYear {
-        let unix = self.unix_now(now_ns);
+    fn time_of_year(&self) -> TimeOfYear {
+        let unix = Self::unix_now();
         let zone = TimeZone::load().unwrap_or_else(|_| TimeZone::utc());
         let local = zone.local_time(unix);
         let local_seconds =
@@ -111,24 +97,24 @@ impl Night {
 impl State {
     /// Night light temperature shown now; `None` while neutral.
     pub(crate) fn night_temperature(&self) -> Option<f32> {
-        (self.night.kelvin < NEUTRAL_KELVIN).then_some(self.night.kelvin)
+        (self.render.night.kelvin < NEUTRAL_KELVIN).then_some(self.render.night.kelvin)
     }
 
     /// Applies the night light settings at startup and on reload. The change
     /// is immediate; only the schedule switching fades.
     pub(crate) fn night_configure(&mut self, config: Option<NightLight>) {
-        if self.night.configured && self.night.config == config {
+        if self.render.night.configured && self.render.night.config == config {
             return;
         }
 
-        self.night.configured = true;
-        self.night.config = config;
+        self.render.night.configured = true;
+        self.render.night.config = config;
         self.night_update(true);
     }
 
     /// The schedule switched: recompute the target and fade toward it.
     pub(crate) fn night_fired(&mut self) -> io::Result<()> {
-        self.night.timer.consume()?;
+        self.render.night.timer.consume()?;
         self.night_update(false);
 
         Ok(())
@@ -136,11 +122,11 @@ impl State {
 
     fn night_update(&mut self, instant: bool) {
         let now = stilra_sys::time::monotonic_ns();
-        let scale = u64::from(self.night.scale);
+        let scale = u64::from(self.render.night.scale);
 
-        let (target, next_change, fade) = match &self.night.config {
+        let (target, next_change, fade) = match &self.render.night.config {
             Some(night) => {
-                let phase = night.phase(self.night.time_of_year(now));
+                let phase = night.phase(self.render.night.time_of_year());
 
                 let kelvin = if phase.on {
                     f32::from(night.kelvin)
@@ -155,25 +141,25 @@ impl State {
 
         let delay = next_change.map_or(0, |seconds| (seconds * NANOS_PER_SECOND / scale).max(1));
 
-        if let Err(error) = self.night.timer.set(delay) {
+        if let Err(error) = self.render.night.timer.set(delay) {
             stilra_log::warn!("app", "night light timer: {error}");
         }
 
         let duration_ns = fade.as_nanos() as u64 / scale;
 
-        if target == self.night.target {
+        if target == self.render.night.target {
             return;
         }
 
-        self.night.target = target;
+        self.render.night.target = target;
 
         if instant || duration_ns == 0 {
-            self.night.fade = None;
+            self.render.night.fade = None;
             self.set_night_kelvin(target);
         } else {
-            let from = self.night.kelvin;
+            let from = self.render.night.kelvin;
 
-            self.night.fade = Some(Fade {
+            self.render.night.fade = Some(Fade {
                 from,
                 start_ns: now,
                 duration_ns,
@@ -183,13 +169,13 @@ impl State {
 
     /// Moves a running fade to the frame time `now`.
     pub(crate) fn advance_night(&mut self, now: u64) {
-        let Some(fade) = self.night.fade else {
+        let Some(fade) = self.render.night.fade else {
             return;
         };
 
         let progress = now.saturating_sub(fade.start_ns) as f32 / fade.duration_ns as f32;
         let done = progress >= 1.;
-        let target = self.night.target;
+        let target = self.render.night.target;
 
         let mixed = fade.from + (target - fade.from) * progress.min(1.);
 
@@ -200,10 +186,10 @@ impl State {
         };
 
         if done {
-            self.night.fade = None;
+            self.render.night.fade = None;
         }
 
-        if shown != self.night.kelvin {
+        if shown != self.render.night.kelvin {
             self.set_night_kelvin(shown);
         } else if done {
             // The last 25 K step already showed the target: the fade still ends here.
@@ -212,14 +198,14 @@ impl State {
     }
 
     fn set_night_kelvin(&mut self, kelvin: f32) {
-        if kelvin == self.night.kelvin {
+        if kelvin == self.render.night.kelvin {
             return;
         }
 
-        self.night.kelvin = kelvin;
+        self.render.night.kelvin = kelvin;
         super::output_color::set_temperature(self, (kelvin < NEUTRAL_KELVIN).then_some(kelvin));
 
-        if self.night.fade.is_none() {
+        if self.render.night.fade.is_none() {
             self.trace
                 .push(Event::Number("night-kelvin", kelvin as u64));
         }

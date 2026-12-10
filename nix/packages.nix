@@ -1,4 +1,4 @@
-{ pkgs, rust, revision ? "unknown" }:
+{ pkgs, rust, revision ? "unknown", buildType ? "release" }:
 let
   license = {
     fullName = "PolyForm Noncommercial License 1.0.0";
@@ -17,14 +17,14 @@ let
   # Every package sees the whole workspace but compiles only its own crates.
   src = pkgs.lib.fileset.toSource {
     root = ../.;
-    fileset = pkgs.lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../packages ../libs ];
+    fileset = pkgs.lib.fileset.unions [ ../Cargo.toml ../Cargo.lock ../packages ../libs ../tools ];
   };
 
   # One installable component: builds `crates` (cargo -p names) and nothing else.
   # Tests run through `just check`, never inside a nix build.
   component = { pname, crates, inputs ? [ ], postInstall ? "", passthru ? {} }:
     platform.buildRustPackage {
-      inherit pname version src postInstall passthru;
+      inherit pname version src postInstall passthru buildType;
       STILRA_BUILD_COMMIT = revision;
       cargoLock.lockFile = ../Cargo.lock;
       cargoBuildFlags = pkgs.lib.concatMap (crate: [ "-p" crate ]) crates;
@@ -43,6 +43,21 @@ let
     if [ -z "''${XCURSOR_PATH:-}" ]; then
       cursorDataDirs="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
       export XCURSOR_PATH="''${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:''${cursorDataDirs//:/\/icons:}/icons:/usr/share/pixmaps:${sunity-cursors}/share/icons"
+    fi
+  '';
+  # Lavapipe composes whenever no GPU renderer opens (docs/behavior/behavior-backends.md).
+  # The compositor loads it from the system ICD directories; without one there, the
+  # Vulkan loader adds Mesa's manifest from the closure.
+  lavapipeIcd = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.${pkgs.stdenv.hostPlatform.parsed.cpu.name}.json";
+  lavapipeEnvironment = pkgs.lib.escapeShellArg ''
+    lavapipeFound=
+    for icdDir in /run/opengl-driver/share/vulkan/icd.d /usr/share/vulkan/icd.d /usr/local/share/vulkan/icd.d /etc/vulkan/icd.d; do
+      for manifest in "$icdDir"/lvp_icd*.json; do
+        if [ -r "$manifest" ]; then lavapipeFound=1; fi
+      done
+    done
+    if [ -z "$lavapipeFound" ]; then
+      export VK_ADD_DRIVER_FILES="''${VK_ADD_DRIVER_FILES:+$VK_ADD_DRIVER_FILES:}${lavapipeIcd}"
     fi
   '';
   profileEnvironment = pkgs.lib.escapeShellArg ''
@@ -71,24 +86,14 @@ let
     postInstall = ''
       install -Dm644 packages/wm/stilra.desktop "$out/share/wayland-sessions/stilra.desktop"
       install -Dm644 packages/wm/stilra-session.target "$out/lib/systemd/user/stilra-session.target"
-      wrapProgram "$out/bin/wm" --run ${cursorEnvironment} \
+      test -r ${lavapipeIcd}
+      wrapProgram "$out/bin/wm" --run ${cursorEnvironment} --run ${lavapipeEnvironment} \
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.libxkbcommon pkgs.xwayland ]} \
         --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.libnotify ]} \
         --suffix LD_LIBRARY_PATH : ${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.zstd ]}
       wrapProgram "$out/bin/stilra-session" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd ]} \
-        --set-default STILRA_CRASH_REPORT "$out/bin/stilra-crash-report" \
+        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
         --run ${cursorEnvironment} --run ${profileEnvironment}
-      install -Dm755 ${../scripts/dev/stilra-crash-report} "$out/bin/stilra-crash-report"
-      substituteInPlace "$out/bin/stilra-crash-report" \
-        --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'
-      wrapProgram "$out/bin/stilra-crash-report" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.gnugrep pkgs.gnused pkgs.gawk pkgs.zip pkgs.util-linux pkgs.systemd pkgs.procps pkgs.libnotify ]}
-      install -Dm755 ${../scripts/dev/stilra-logs} "$out/bin/stilra-logs"
-      substituteInPlace "$out/bin/stilra-logs" \
-        --replace-fail '#!/usr/bin/env bash' '#!${pkgs.bash}/bin/bash'
-      wrapProgram "$out/bin/stilra-logs" \
-        --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.gawk pkgs.gnutar pkgs.gzip ]}
     '';
   };
 
@@ -193,17 +198,15 @@ let
     '';
   };
 
-  stilra-profile = pkgs.runCommand "stilra-profile-${version}" {
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    meta = { inherit license; };
-  } ''
-    mkdir -p "$out/bin" "$out/lib/stilra-profile"
-    cp -r ${../libs/support/profile}/stilra_profile "$out/lib/stilra-profile/"
-    install -m644 ${../packages/wm/stilra-profile/cli.py} "$out/lib/stilra-profile/cli.py"
-    makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/stilra-profile" \
-      --add-flags "$out/lib/stilra-profile/cli.py" \
-      --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
-  '';
+  stilra-profile = component {
+    pname = "stilra-profile";
+    crates = [ "stilra-profile" ];
+    # perf records and binutils symbolizes; nothing else, no scripting runtime.
+    postInstall = ''
+      wrapProgram $out/bin/stilra-profile \
+        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
+    '';
+  };
 
   notifications = component {
     pname = "notifications";

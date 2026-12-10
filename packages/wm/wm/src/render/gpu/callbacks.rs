@@ -58,8 +58,8 @@ impl State {
 
         if !busy
             && (self.dma_release.pending()
-                || self.anim.active()
-                || self.night.fading()
+                || self.render.anim.active()
+                || self.render.night.fading()
                 || self.white_ease_active()
                 || self.idle.veil.fading())
         {
@@ -108,19 +108,22 @@ impl State {
     }
 
     pub fn needs_headless_tick(&self) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| gpu.completed_callbacks)
+        self.render
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.core.completed_callbacks)
             || !self.gpu_busy() && self.pending_callbacks()
     }
 
     pub fn headless_tick(&mut self, refresh: u32) {
-        let Some(gpu) = &mut self.gpu else {
+        let Some(gpu) = &mut self.render.gpu else {
             self.callbacks(Some(refresh));
             return;
         };
 
-        gpu.completed_callbacks = false;
+        gpu.core.completed_callbacks = false;
 
-        if gpu.pending.is_none() {
+        if gpu.core.pending.is_none() {
             for surface in &mut self.surfaces {
                 surface.completed_callbacks = 0;
             }

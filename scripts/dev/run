@@ -16,9 +16,6 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from run_timing import record
-
 DIGEST_LINES = 40
 LINE_WIDTH = 160
 FAILURE = re.compile(
@@ -28,6 +25,17 @@ FAILURE = re.compile(
     r"journey .*(?:fail|step)|step .*(?:fail|FAIL)|assert(?:ion)?\b.*(?:fail|FAIL)|"
     r"[\w./-]+:\d+(?::\d+)?: [\w-]+(?:\[[\w-]+\])?:|lint\b.*(?:fail|FAIL)|✗|\s*-->\s)"
 )
+
+
+def record(target, name, seconds, code):
+    """Append `ts name seconds exit` to `<target>/logs/timings.tsv`; never fails the caller."""
+    path = pathlib.Path(target) / "logs" / "timings.tsv"
+
+    try:
+        with path.open("a") as out:
+            out.write(f"{int(time.time())}\t{name}\t{seconds:.1f}\t{code}\n")
+    except OSError:
+        pass
 
 
 def digest(log: pathlib.Path) -> list[str]:

@@ -175,16 +175,6 @@ impl Dropdown {
         brush.label_left(label, Style::new(14, 400), text, ink);
     }
 
-    pub fn paint_menu<'a>(
-        &self,
-        brush: &mut Brush,
-        selected: usize,
-        state: impl Fn(usize) -> State,
-        label: impl Fn(usize) -> &'a str,
-    ) {
-        self.paint_menu_feedback(brush, selected, state, label, |_| None);
-    }
-
     /// Draw dropdown items with interpolated pointer tints for enabled rows.
     pub fn paint_menu_feedback<'a>(
         &self,

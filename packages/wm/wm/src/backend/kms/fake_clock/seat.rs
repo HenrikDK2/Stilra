@@ -21,7 +21,7 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub fn start(poll: &Poll) -> io::Result<Option<Self>> {
-        if std::env::var_os("WM_TEST_KMS_SEAT").is_none() {
+        if stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_none() {
             return Ok(None);
         }
 

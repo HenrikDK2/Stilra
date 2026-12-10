@@ -204,7 +204,8 @@ impl Slots {
 
         // Lavapipe exports LINEAR through udmabuf. The private copier flow
         // selects node zero to exercise GPU import of those images.
-        let software_flow = std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
+        let software_flow =
+            stilra_sys::test_var!("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref());
 
         let mut map = if exporter == "udmabuf" && plane.modifier == 0 && !software_flow {
             let mapping = dmabuf::map_system_memory(

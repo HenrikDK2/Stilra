@@ -2,7 +2,7 @@
 
 use super::*;
 use std::rc::Rc;
-use stilra_sys::vk::{Device, Format, external::producer::Content};
+use stilra_sys_vulkan::vk::{Device, Format, external::producer::Content};
 
 const SIZE: (u32, u32) = (320, 240);
 const AB24: [u8; 4] = *b"AB24";

@@ -10,6 +10,7 @@
 //! | `keyring_prompt.py` bus half | [`prompter`] | keyring-prompt |
 //! | `Exchange` in `keyring_prompt.py` | [`exchange`] | keyring-prompt |
 //! | `x11_*.py` raw X11 clients | [`x11_clients`] | xwayland-*, windows |
+//! | raw X11 clipboard owner and paste client | [`x11_clipboard`] | xwayland_clipboard |
 //! | Firefox Ctrl+S in `file_chooser.py` | [`filechooser`] | file-chooser |
 //! | foot, zenity, firefox windows | [`wl_window`] | app-id windows in dock, tiling, focus cases |
 //! | NetworkManager side of `network_secrets.py` | [`netsecrets`] | nm-secret VPN prompts |
@@ -39,3 +40,4 @@ pub mod value;
 pub mod wl_window;
 pub mod x11;
 pub mod x11_clients;
+pub mod x11_clipboard;

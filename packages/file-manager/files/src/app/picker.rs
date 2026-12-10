@@ -106,10 +106,7 @@ impl Picker {
         tint: impl Fn(Target) -> f32,
     ) {
         let footer = layout.footer;
-        brush.painter.line(
-            Rect::new(footer.x, footer.y, footer.width, 1),
-            brush.theme.separator,
-        );
+        brush.separator(Rect::new(footer.x, footer.y, footer.width, 1));
         let row = Rect::new(
             footer.x + 12,
             footer.bottom() - 40,

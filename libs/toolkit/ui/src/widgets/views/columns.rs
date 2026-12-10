@@ -247,7 +247,7 @@ pub fn column_dividers(
 ///
 /// ```
 /// use stilra_ui::widgets::ColumnHeading;
-/// let size = ColumnHeading::new("Size").right_aligned().sorted(Some(false));
+/// let size = ColumnHeading::new("Size").sorted(Some(false));
 /// ```
 pub struct ColumnHeading<'a> {
     title: &'a str,
@@ -265,11 +265,6 @@ impl<'a> ColumnHeading<'a> {
             right: false,
             descending: None,
         }
-    }
-
-    pub fn right_aligned(mut self) -> Self {
-        self.right = true;
-        self
     }
 
     pub fn sorted(mut self, descending: Option<bool>) -> Self {

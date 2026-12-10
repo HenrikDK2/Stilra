@@ -16,7 +16,12 @@ const WINDOW_HANDLE_DAMAGE: Meta = Meta {
            also behind a blurred translucent window) leaves a stale strip of its focus \
            handle above its old top edge",
     doc: "docs/behavior/behavior-windowing.md#focus-indicator",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_handle_damage.py handle style and glass resize (case \
@@ -28,7 +33,12 @@ const WINDOW_OUTLINE_DAMAGE: Meta = Meta {
     risk: "a window that changes tile (float toggle, retile, workspace slide, resize) \
            leaves stale copies of its focus outline behind",
     doc: "docs/behavior/behavior-windowing.md#focus-indicator",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_handle_damage.py outline style (case \

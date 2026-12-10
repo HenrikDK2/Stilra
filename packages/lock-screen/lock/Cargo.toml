@@ -8,7 +8,8 @@ workspace = true
 
 [dependencies]
 stilra-log.workspace = true
-stilra-app = { workspace = true, features = ["lock-screen", "lock-watch"] }
+stilra-app = { workspace = true, features = ["ui", "lock-watch"] }
+stilra-lock-screen.workspace = true
 stilra-config = { workspace = true }
 stilra-image = { workspace = true }
 stilra-os = { workspace = true }

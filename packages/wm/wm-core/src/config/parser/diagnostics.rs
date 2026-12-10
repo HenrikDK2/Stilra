@@ -91,10 +91,6 @@ pub(super) const SPAWN_COMMAND: &str = "Write the program to run after spawn.";
 pub(super) const MIDDLE: &str = "'middle' needs exactly three columns.";
 pub(super) const KEY_NAME: &str = "a US key name or code<N> (evdev)";
 pub(super) const KEY: &str = "a key name";
-pub(super) const HOST_KEY: (&str, &str) = (
-    "This key name is unknown.",
-    "a key name such as Right Ctrl, F12 or code<N>",
-);
 pub(super) const MODIFIER: &str = "a modifier";
 pub(super) const COLUMN: &str = "a column in this layout";
 pub(super) const EMPTY: &str = "an empty-column setting";

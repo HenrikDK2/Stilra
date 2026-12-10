@@ -86,7 +86,8 @@ pub(crate) struct Pickers {
 
 /// Toplevels the picker lists: mapped xdg toplevels and managed X11 windows.
 pub(super) fn listed(surface: &Surface) -> bool {
-    surface.mapped && (surface.top.is_some() || surface.xwindow.is_some() && !surface.xoverride)
+    surface.mapped
+        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 impl State {

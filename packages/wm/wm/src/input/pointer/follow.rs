@@ -5,28 +5,11 @@
 use crate::state::{State, Surface};
 use wayland_protocols_wlr::layer_shell::v1::server::zwlr_layer_surface_v1::KeyboardInteractivity;
 
-/// Focus-follows-mouse state kept in `State`.
-pub(crate) struct PointerFocus {
-    /// `focus-follows-mouse` setting.
-    pub(crate) follows_mouse: bool,
-    /// Pointer buttons currently pressed; focus stays put while any is held.
-    pub(crate) buttons_held: u32,
-}
-
-impl Default for PointerFocus {
-    fn default() -> Self {
-        Self {
-            follows_mouse: true,
-            buttons_held: 0,
-        }
-    }
-}
-
 impl Surface {
     /// Window id when this surface is a toplevel a hover may focus. Popups,
     /// layer surfaces and X11 override-redirect windows are not.
     pub(crate) fn focusable_window(&self) -> Option<u32> {
-        let is_window = self.top.is_some() || self.xwindow.is_some() && !self.xfloating;
+        let is_window = self.top.is_some() || self.x.window.is_some() && !self.x.floating;
 
         is_window.then_some(self.id)
     }
@@ -40,7 +23,7 @@ impl State {
             return;
         };
 
-        if !self.pointer_focus.follows_mouse || self.model.current() == Some(id) {
+        if !self.seat.pointer_focus.follows_mouse || self.model.current() == Some(id) {
             return;
         }
 
@@ -77,7 +60,7 @@ impl State {
     /// Focus must stay put during drags and held buttons, under a popup grab
     /// and while an exclusive-keyboard layer surface (launcher, lock) is up.
     pub(crate) fn focus_locked(&self) -> bool {
-        if self.pointer_focus.buttons_held > 0 || self.drag.is_some() {
+        if self.seat.pointer_focus.buttons_held > 0 || self.drag.is_some() {
             return true;
         }
 

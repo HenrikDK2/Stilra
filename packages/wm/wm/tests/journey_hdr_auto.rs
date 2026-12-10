@@ -13,9 +13,11 @@ const HDR_AUTO: Meta = Meta {
     doc: "docs/behavior/behavior-display.md#hdr",
     paths: &[
         "packages/wm/wm/src/backend/kms/hdr_auto.rs",
-        "packages/wm/wm/src/backend/kms/plan/hdr",
+        "packages/wm/wm-kms/src/plan/hdr",
         "packages/wm/wm/src/render/hdr_surface.rs",
         "packages/wm/wm/src/ctl",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

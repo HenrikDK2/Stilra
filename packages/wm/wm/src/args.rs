@@ -11,8 +11,6 @@ pub struct Options {
     pub config: Option<PathBuf>,
     pub greeter: Option<PathBuf>,
     pub size: (i32, i32),
-    /// `--size` was given; otherwise nested picks a size from the host output.
-    pub size_given: bool,
     /// `--outputs N`: headless outputs, each `size`, side by side.
     pub outputs: usize,
     pub path: Option<PathBuf>,
@@ -20,7 +18,7 @@ pub struct Options {
     pub backend: String,
     pub terminal: Option<String>,
     pub launcher: Option<String>,
-    pub modifier: u32,
+    pub modifier: wm_core::keymap::Mods,
     pub kms_options: backend::kms::Options,
     pub renderer: crate::gpu::Selection,
     pub gpu_retry: crate::gpu::lost::Retry,
@@ -42,7 +40,7 @@ pub fn stall_watchdog(
 ) -> std::io::Result<Option<stilra_sys::event::StallWatchdog>> {
     let micros = match backend {
         "kms" => 10_000_000,
-        "headless" if std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
+        "headless" if stilra_sys::test_var!("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
         _ => return Ok(None),
     };
 
@@ -83,14 +81,13 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     let mut config = None;
     let mut greeter = None;
     let mut size = (1920, 1080);
-    let mut size_given = false;
     let mut outputs = 1;
     let mut path = None;
     let mut dump = None;
     let mut backend = "headless".to_string();
     let mut terminal = std::env::var("WM_TERMINAL").ok();
     let mut launcher = std::env::var("WM_LAUNCHER").ok();
-    let mut modifier = wm_core::keymap::SUPER;
+    let mut modifier = wm_core::keymap::Mods::SUPER;
     let mut kms_options = backend::kms::Options::default();
     let mut args = std::env::args().skip(1).peekable();
     let mut check = false;
@@ -168,7 +165,6 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--size" => {
                 let (w, h) = v.split_once('x').ok_or("expected WxH")?;
                 size = (w.parse()?, h.parse()?);
-                size_given = true;
 
                 if !(5..=8192).contains(&size.0) || !(5..=8192).contains(&size.1) {
                     return Err("invalid size".into());
@@ -187,8 +183,8 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
             "--launcher" => launcher = Some(v),
             "--mod" => {
                 modifier = match v.as_str() {
-                    "alt" => wm_core::keymap::ALT,
-                    "super" => wm_core::keymap::SUPER,
+                    "alt" => wm_core::keymap::Mods::ALT,
+                    "super" => wm_core::keymap::Mods::SUPER,
                     _ => return Err("unknown modifier".into()),
                 }
             }
@@ -197,12 +193,12 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         }
     }
 
-    if !matches!(backend.as_str(), "headless" | "nested" | "kms") {
+    if !matches!(backend.as_str(), "headless" | "kms") {
         return Err("backend unavailable".into());
     }
 
     if outputs > 1 && backend == "kms" {
-        return Err("--outputs needs the headless or nested backend".into());
+        return Err("--outputs needs the headless backend".into());
     }
 
     if planes.is_some() && backend != "headless" {
@@ -218,7 +214,7 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
     }
 
     if greeter.is_some() {
-        if backend == "nested" || check {
+        if check {
             return Err("--greeter requires headless or kms".into());
         }
 
@@ -236,7 +232,6 @@ pub fn parse() -> Result<Option<Options>, Box<dyn std::error::Error>> {
         config,
         greeter,
         size,
-        size_given,
         outputs,
         path,
         dump,

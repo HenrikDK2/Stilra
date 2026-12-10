@@ -1,7 +1,6 @@
 //! Eased SDR white for panel brightness requests: the white moves to the requested value over
 //! 300 ms, then is stored per monitor and signalled once through MaxFALL.
-use crate::{backend::kms::plan::hdr::HdrPlan, state::State};
-use stilra_display::MonitorId;
+use crate::state::State;
 
 /// Time the white takes to move to the requested value.
 pub(super) const EASE_NS: u64 = 300_000_000;
@@ -25,28 +24,20 @@ pub(crate) struct WhiteEase {
     pub(super) signal: Option<u16>,
 }
 
-/// Plan time: the white the InfoFrame carries is the stored one.
-pub(crate) fn plan_white(hdr: &mut HdrPlan, connector: &str) {
-    let id = MonitorId::new(Some(&hdr.identity), connector);
-    let state = super::super::ctl::persist::load(&id).white.map(f64::from);
-
-    hdr.known_white(state);
-}
-
 impl State {
     /// A white ease needs the frame clock.
     pub(crate) fn white_ease_active(&self) -> bool {
-        self.color_control.eased.ease.is_some()
+        self.render.color_control.eased.ease.is_some()
     }
 
     /// MaxFALL white to commit once, after the ease ended.
     pub(crate) fn take_max_fall_signal(&mut self) -> Option<u16> {
-        self.color_control.eased.signal.take()
+        self.render.color_control.eased.signal.take()
     }
 
     /// Per frame at the frame time `now`: runs the ease.
     pub(crate) fn advance_white_ease(&mut self, now: u64) {
-        let Some(ease) = &mut self.color_control.eased.ease else {
+        let Some(ease) = &mut self.render.color_control.eased.ease else {
             return;
         };
 
@@ -56,14 +47,14 @@ impl State {
         let (shown, brightness) = (ease.shown, ease.brightness);
 
         // Another runtime white during the ease wins.
-        if shown.is_some() && self.color_control.white() != shown {
-            self.color_control.eased.ease = None;
+        if shown.is_some() && self.render.color_control.white() != shown {
+            self.render.color_control.eased.ease = None;
 
             return;
         }
 
         if progress >= 1. {
-            self.color_control.eased.ease = None;
+            self.render.color_control.eased.ease = None;
 
             self.settle_brightness(brightness, step);
 
@@ -71,11 +62,11 @@ impl State {
         }
 
         if shown != Some(step) {
-            if let Some(ease) = &mut self.color_control.eased.ease {
+            if let Some(ease) = &mut self.render.color_control.eased.ease {
                 ease.shown = Some(step);
             }
 
-            self.color_control.white = Some(step);
+            self.render.color_control.white = Some(step);
             self.retune();
         }
     }

@@ -7,6 +7,7 @@ use crate::{
 
 use wayland_server::Display;
 
+use crate::backend::kms::Start as _;
 use wm_core::config::Config;
 
 pub(crate) mod wake;
@@ -63,7 +64,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     kms_options.configure(&backend, &config)?;
 
     if kms_options.dry {
-        backend::kms::Plan::dry_run(&kms_options, renderer)?;
+        backend::kms::dry_run(&kms_options, renderer)?;
         return Ok(());
     }
 
@@ -108,13 +109,14 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             .as_ref()
             .map(|x| (x.display.as_str(), x.authority())),
         scale,
+        std::sync::Arc::new(spawn::PortalPeer),
     )?;
     let mut s = State::new(
         size.0,
         size.1,
         programs,
         trace::Trace::new(path.filter(|_| !restricted), trace_events)?,
-        modifier,
+        modifier.xkb(),
         std::mem::take(&mut config.layouts),
     )?;
     s.greeter = restricted;
@@ -123,8 +125,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     // Companions load fonts and config while the renderer opens; the socket queues them.
     config::startup::Companions::start(&mut config, &mut s, term, launch, config_path.as_deref());
     let canvas = (s.w, s.h);
-    renderer.open_into(&mut s, gpu_retry, &backend, canvas, scale)?;
-    s.backdrop.set_prewarm(s.gpu_recovery.is_none());
+    crate::gpu::lost::open_into(renderer, &mut s, gpu_retry, &backend, canvas, scale)?;
     s.pixel_pool = args::pixel_pool(render_threads)?;
     let fake_clock = kms_options.fake_clock(refresh);
     s.fake_kms_clock = fake_clock.is_some();
@@ -133,10 +134,10 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     s.idle.suspend_enabled = session::suspend_enabled(restricted, &backend);
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(scale);
-    kms_options.start_color(&mut s, plan.as_ref(), &backend, outputs);
+    kms_options.start_color(&mut s, plan.as_ref(), &backend);
     s.apply_startup_config(config, keyboard)?;
     s.show_errors(&errors)?;
-    s.xkeys = xkeys;
+    s.x.keys = xkeys;
     let poll = s.dma_poll.clone();
     let mut profile = profile::Control::new(runtime.as_ref(), name, &s, restricted, &backend)?;
     let mut screensaver = session::watch(&mut s, &poll, watch.as_ref(), socket.as_ref(), &d)?;
@@ -157,21 +158,9 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let watchdog = args::stall_watchdog(&backend, scale)?;
     let mut kms = backend::kms::devices::start(plan, devices.as_ref(), &poll, watchdog.as_ref())?;
 
-    let mut nested = if backend == "nested" {
-        use backend::nested::Host;
-
-        let host = Host::start(&mut s, outputs, &kms_options, &poll)?;
-        // The nested host draws on its own schedule: captures are served as they come.
-        #[cfg(feature = "testing")]
-        crate::handlers::test_control::first_frame(&mut s);
-
-        Some(host)
-    } else {
-        backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
-        // Captures that waited for the initial frame were answered with it.
-        State::flush_wayland(&mut d)?;
-        None
-    };
+    backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
+    // Captures that waited for the initial frame were answered with it.
+    State::flush_wayland(&mut d)?;
     diagnostics::phase("initial-frame");
     diagnostics::outputs(&s);
     let mut starts = autostart::Autostart::new(&poll, scale)?;
@@ -181,7 +170,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         &s.programs.signals,
     )?;
     let mut latency = session::ready(name, xserver.as_ref())?;
-    let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
+    let measure_compose = stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some();
 
     starts.configure(&s)?;
 
@@ -214,7 +203,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
             }
             spawn::PORTAL_TOKEN => s.programs.portal_fired(&mut handle),
             9 => break,
-            8 => reload.as_mut().unwrap().saved(s.binding_mod)?,
+            8 => reload.as_mut().unwrap().saved(s.seat.binding())?,
             config::RELOAD_TOKEN => config::apply_saved(
                 reload.as_mut().unwrap(),
                 &mut s,
@@ -242,7 +231,6 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
                 s.cleanup();
                 s.update_dnd(0);
             }
-            4 => nested.as_mut().unwrap().dispatch(&mut s)?,
             3 => {
                 if session::signal(
                     &mut s,
@@ -291,7 +279,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         profile::Control::stall_next_frame(profile.as_mut(), &mut s);
         session::latency::phase(session::latency::DRAW, token);
 
-        let drawn = (&mut kms, &mut nested, &mut headless);
+        let drawn = (&mut kms, &mut headless);
         backend::draw(drawn, (&mut s, &poll), (devices.is_some(), measure_compose))?;
 
         profile::Control::flush_captures(profile.as_ref(), &mut s);

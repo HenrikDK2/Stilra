@@ -11,11 +11,10 @@ workspace = true
 client = ["dep:wayland-client"]
 # Generated bindings for the compositor side.
 server = ["dep:wayland-server"]
-thumbnails = ["dep:stilra-image"]
+thumbnails = []
 thumbnail-client = ["client", "thumbnails", "dep:stilra-sys"]
 
 [dependencies]
-stilra-image = { workspace = true, optional = true }
 stilra-sys = { workspace = true, optional = true }
 wayland-client = { version = "0.31", optional = true }
 wayland-server = { version = "0.31", optional = true }

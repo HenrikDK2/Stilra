@@ -1,7 +1,8 @@
 use super::{Clock, note_pause, timing};
 use crate::state::State;
 use std::io;
-use stilra_sys::{drm::FlipEvent, time::monotonic_ns};
+use stilra_sys::time::monotonic_ns;
+use stilra_sys_display::drm::FlipEvent;
 
 impl Clock {
     pub(super) fn arm_callback_vblank(&mut self, state: &mut State) -> io::Result<()> {

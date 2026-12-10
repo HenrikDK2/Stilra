@@ -56,7 +56,7 @@ impl State {
         self.assign_surface_scales();
         self.foreign.changed();
         self.panel.dirty = true;
-        self.xwindows_changed = true;
+        self.x.windows_changed = true;
         let current = self.model.current();
         let bounds = self.bounds();
         let locked = self.session_lock.locked();
@@ -65,9 +65,9 @@ impl State {
         // A layer overlay holding the keyboard leaves the current window activated.
         let activated = if locked { focus } else { current };
         let change = self
+            .render
             .anim
             .layout_change(self.model.active_workspace(), self.drag.is_some());
-        let mut animated = false;
         let mut raised = None;
         let marks = self.indicator_marks(current);
 
@@ -76,7 +76,7 @@ impl State {
                 || s.sub.is_some()
                 || s.popup.is_some()
                 || s.ime_popup.is_some()
-                || s.xfloating
+                || s.x.floating
             {
                 continue;
             }
@@ -109,7 +109,7 @@ impl State {
             };
             let active = s.layer.as_ref().map_or(activated, |_| focus) == Some(s.id);
             let full = full.map(|(id, _)| id);
-            let border = (s.top.is_some() || s.xwindow.is_some()) && full != Some(s.id);
+            let border = (s.top.is_some() || s.x.window.is_some()) && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;
             let floating = self.model.floating(s.id);
@@ -125,16 +125,16 @@ impl State {
 
             if !locked
                 && let Some(kind) =
-                    self.anim
+                    self.render
+                        .anim
                         .relayout(s, (rect, border), floating, &change, &mut self.dirty)
             {
                 self.trace.push(Event::Animation(kind, s.id, true));
-                animated = true;
             }
 
             (s.marked, s.handle_style) = marks;
 
-            if !locked && self.anim.focus(s, active, &change, &mut self.dirty) {
+            if !locked && self.render.anim.focus(s, active, &change, &mut self.dirty) {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
 
@@ -152,11 +152,6 @@ impl State {
             {
                 s.next_configure = Some((width, height, false, full));
             }
-        }
-
-        // Animated windows draw from their own pixels, not from the output frame.
-        if animated {
-            self.restore_frame_image();
         }
 
         self.update_stack_roots();
@@ -200,7 +195,7 @@ impl State {
     /// The generated xdg API consumes an owned state array. Serialize it once
     /// after dispatch, coalescing changes to the same toplevel within a batch.
     pub fn flush_configures(&mut self) {
-        let overview = self.anim.overview.visible();
+        let overview = self.render.anim.overview.visible();
 
         let watched: Vec<bool> = self
             .surfaces
@@ -215,7 +210,7 @@ impl State {
                 s.suspended = false;
             }
 
-            let suspended = s.should_suspend(overview) && !watched && !self.anim.shows(s.id);
+            let suspended = s.should_suspend(overview) && !watched && !self.render.anim.shows(s.id);
             let toggled = suspended != s.suspended || std::mem::take(&mut s.resend_configure);
 
             let Some(cfg) = s

@@ -54,8 +54,8 @@ impl State {
         let cursor = self.cursor_surface();
         let pending = self.dma_release.pending()
             // Running animations advance on the frame clock.
-            || self.anim.active()
-            || self.night.fading()
+            || self.render.anim.active()
+            || self.render.night.fading()
             || self.white_ease_active()
             || self.idle.veil.fading()
             || self
@@ -68,7 +68,7 @@ impl State {
                             || surface.ready_feedback()
                     } else {
                         surface.committed_callbacks > 0
-                            && (self.anim.overview.visible() && surface.mapped
+                            && (self.render.anim.overview.visible() && surface.mapped
                                 || cursor.as_ref() == Some(&surface.obj))
                     }
                 });
@@ -90,7 +90,7 @@ impl State {
         let mut hidden = self.occlusion.scratch.take();
         hidden.clear();
 
-        if self.anim.moving() || self.anim.active() {
+        if self.render.anim.moving() || self.render.anim.active() {
             return hidden;
         }
 
@@ -153,7 +153,7 @@ impl State {
         let bounds = self.bounds();
         let mut key = Mix::default();
         key.add(self.occlusion.commits);
-        key.add(u64::from(self.effects_enabled));
+        key.add(u64::from(self.render.effects_enabled));
         key.rect(Some(bounds));
 
         for id in &self.idle.outputs_off {
@@ -203,7 +203,6 @@ impl State {
             model: &self.model,
             bounds: self.bounds(),
             background: self.desktop_pixel(),
-            pixel_pool: None,
         };
 
         let mut open: Vec<Rect> = vec![image];
@@ -233,9 +232,12 @@ impl State {
             .skip_while(|surface| surface.id != target.id)
             .skip(1)
         {
-            let Some(cover) =
-                crate::render::visibility::occluder(self, above, image, self.effects_enabled)
-            else {
+            let Some(cover) = crate::render::visibility::occluder(
+                self,
+                above,
+                image,
+                self.render.effects_enabled,
+            ) else {
                 continue;
             };
 
@@ -262,7 +264,7 @@ impl State {
         let frame =
             crate::handlers::presentation::Frame::software(&mut self.presentation_seq, headless_hz);
         let now = (frame.ns / 1_000_000) as u32;
-        let overview = self.anim.overview.visible();
+        let overview = self.render.anim.overview.visible();
 
         if headless_hz.is_some() {
             self.submit_feedback();

@@ -32,15 +32,11 @@ impl Color {
     /// Parses `text`, which must be the whole value: `#` then 6 hex digits, or 8 when
     /// `alpha` allows. A missing alpha means opaque.
     pub fn parse(text: &str, alpha: Alpha) -> Option<Self> {
-        let digits = text.strip_prefix('#')?.len();
-
-        match digits {
-            6 => {}
-            8 if alpha == Alpha::Optional => {}
-            _ => return None,
+        if alpha == Alpha::Never && text.len() != 7 {
+            return None;
         }
 
-        Rgba::parse_hex(text).map(Self)
+        Rgba::parse_hex_full(text).map(Self)
     }
 
     /// The color as `0xRRGGBBAA`.

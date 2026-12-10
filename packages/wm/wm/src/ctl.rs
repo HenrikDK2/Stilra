@@ -6,22 +6,20 @@ mod hdr;
 mod live;
 mod live_facts;
 mod live_hdr;
-pub(crate) mod persist;
+pub(crate) use wm_kms::persist;
 pub(crate) mod report;
 
 pub(crate) use live::Live;
 
 use std::{
     ffi::OsStr,
-    io::{self, BufRead, BufReader, Read, Write},
-    os::{
-        fd::AsFd,
-        unix::{fs::PermissionsExt, net::UnixListener},
-    },
+    io::{self, Write},
+    os::{fd::AsFd, unix::net::UnixListener},
     path::PathBuf,
     time::Duration,
 };
 
+use stilra_os::private_socket;
 use stilra_sys::event::Poll;
 
 pub(crate) const TOKEN: u64 = (1 << 57) + 17;
@@ -47,9 +45,7 @@ impl Endpoint {
     pub(crate) fn bind(runtime: &OsStr, name: &str) -> io::Result<Self> {
         let path = PathBuf::from(runtime).join(format!("{name}.stilra-ctl"));
         let _ = std::fs::remove_file(&path);
-        let listener = UnixListener::bind(&path)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
-        listener.set_nonblocking(true)?;
+        let listener = private_socket::bind_stream(&path)?;
 
         Ok(Self { listener, path })
     }
@@ -64,25 +60,16 @@ impl Endpoint {
         mut handle: impl FnMut(&str) -> Result<String, String>,
     ) -> io::Result<()> {
         loop {
-            let mut stream = match self.listener.accept() {
-                Ok((stream, _)) => stream,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-                Err(error) => return Err(error),
+            let Some(mut stream) = private_socket::accept_owner(&self.listener)? else {
+                return Ok(());
             };
 
-            stream.set_nonblocking(false)?;
-            stream.set_read_timeout(Some(PEER_TIMEOUT))?;
-            stream.set_write_timeout(Some(PEER_TIMEOUT))?;
-            let mut request = String::new();
-            let read = BufReader::new((&stream).take(LINE_LIMIT)).read_line(&mut request);
-
-            let reply = match read {
-                Ok(_) => match handle(request.trim()) {
-                    Ok(text) => format!("ok {text}\n"),
-                    Err(text) => format!("err {text}\n"),
-                },
-                Err(error) => format!("err {error}\n"),
-            };
+            private_socket::bound_peer(&stream, PEER_TIMEOUT)?;
+            let reply = private_socket::reply(
+                private_socket::read_line(&stream, LINE_LIMIT)
+                    .map_err(|error| error.to_string())
+                    .and_then(|request| handle(request.trim())),
+            );
 
             // A client that left early is not the compositor's problem.
             let _ = stream.write_all(reply.as_bytes());
@@ -101,6 +88,12 @@ impl Drop for Endpoint {
 pub(crate) fn run(target: &mut impl hdr::Target, line: &str) -> Result<String, String> {
     if line == "report" {
         return Ok(target.report());
+    }
+
+    match line {
+        "issue-facts" => return Ok(target.issue_facts()),
+        "issue-report" => return target.issue_report(),
+        _ => {}
     }
 
     hdr::handle(target, &command::parse(line)?)

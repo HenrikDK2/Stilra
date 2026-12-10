@@ -1,0 +1,15 @@
+[package]
+name = "wm-xwayland"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-sys = { workspace = true }
+stilra-x11 = { workspace = true }
+wm-core = { workspace = true }
+wm-output = { workspace = true }
+wayland-server = "0.31"

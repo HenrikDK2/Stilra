@@ -37,7 +37,7 @@ const FILE_SYMBOLS_TOKEN: u64 = u64::MAX - 14;
 const TILE_SYMBOLS_TOKEN: u64 = u64::MAX - 15;
 const QUIET_NS: u64 = 1_000_000_000;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T> = std::io::Result<T>;
 
 #[derive(Default)]
 pub(super) struct Services {
@@ -73,7 +73,7 @@ pub(super) fn window(
     let watch_clipboard = clipboard.watch(&watch).ok();
     let (lanes, completions) = Lanes::new(watch.clone())?;
     let app_watch = watch.clone();
-    let text = Text::from_look(&settings.look);
+    let text = Text::new(&settings.look.font, &settings.look.mono);
     let layout = Layout::initial(
         window::DEFAULT_SIZE,
         settings.sidebar_edge(),

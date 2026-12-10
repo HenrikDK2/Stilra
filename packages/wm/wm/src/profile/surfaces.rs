@@ -7,16 +7,10 @@ use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
-pub(crate) fn owner_start_ticks(pid: u32) -> Option<u64> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
-    // Field 2 can contain spaces and closing parentheses. Count from field 3.
-    stat.rsplit_once(')')?
-        .1
-        .split_whitespace()
-        .nth(19)?
-        .parse()
-        .ok()
-}
+pub(crate) use wm_profile_probe::surfaces::{
+    lazy_gate, oversized, owner_start_ticks, resample, upload, upload_rects, upload_routes,
+    upload_stats, viewport_fallback,
+};
 
 pub(crate) fn received(surface: &mut Surface, receipt: u64, cached: bool) {
     if surface.profile_received_ns != 0 && cached {
@@ -83,18 +77,12 @@ pub(crate) fn committed(surface: &Surface, held: bool) {
 }
 
 pub(crate) fn xwayland_identity(surface: &Surface) {
-    stilra_trace::profile::observe(false, || {
-        let xid = surface.xwindow?;
-        Some((
-            "surface-xwayland",
-            [
-                surface.id.into(),
-                xid.into(),
-                surface.xpid.into(),
-                surface.xowner.into(),
-            ],
-        ))
-    });
+    wm_profile_probe::surfaces::xwayland_identity(
+        surface.id,
+        surface.x.window,
+        surface.x.pid,
+        surface.x.owner,
+    );
 }
 
 pub(crate) fn applied(surface: &mut Surface) {
@@ -183,106 +171,6 @@ pub(crate) fn attachment(surface: &Surface) {
     );
 }
 
-/// WM-16: an image beyond the largest texture is neither uploaded nor drawn. Traced once per
-/// size: arg1 width, arg2 height, arg3 the texture edge limit.
-pub(crate) fn oversized(surface: u32, width: i32, height: i32) {
-    stilra_trace::profile::instant!(
-        "surface-oversized",
-        [
-            surface.into(),
-            width.max(0) as u64,
-            height.max(0) as u64,
-            stilra_sys::vk::MAX_TEXTURE_EDGE as u64,
-        ]
-    );
-}
-
-/// Viewport damage fell back to the whole buffer: arg1 reason (1 geometry changed this commit,
-/// 2 buffer size unknown, 3 `viewport_damage` rejected the geometry: buffer not a multiple of
-/// its scale, fractional source without destination, or empty extent), arg2 damage pixels.
-pub(crate) fn viewport_fallback(surface: u32, reason: u64, before: u64) {
-    stilra_trace::profile::instant!(
-        "surface-viewport-fallback",
-        [surface.into(), reason, before, 0]
-    );
-}
-
-/// Traced when the reasons a surface is not textured-only change.
-pub(crate) fn lazy_gate(surface: u32, mask: u32) {
-    stilra_trace::profile::instant!("surface-lazy-gate", [surface.into(), mask.into(), 0, 0]);
-}
-
-pub(crate) fn resample(surface: u32) -> Option<stilra_trace::profile::Span> {
-    stilra_trace::profile::span!("surface-resample", [surface.into(), 0, 0, 0])
-}
-
-/// Per-surface upload evidence on an upload span: arg1 bytes, arg2 rect count, arg3 staging
-/// pool hits (high 32 bits) and misses (low 32 bits); both stay 0 off the staging pool.
-pub(crate) fn upload_stats(
-    span: Option<&mut stilra_trace::profile::Span>,
-    bytes: u64,
-    rects: u64,
-    pool_hits: u64,
-    pool_misses: u64,
-) {
-    if let Some(span) = span {
-        span.set_arg(1, bytes);
-        span.set_arg(2, rects);
-        span.set_arg(
-            3,
-            (pool_hits.min(u32::MAX.into()) << 32) | pool_misses.min(u32::MAX.into()),
-        );
-    }
-}
-
-/// Close a composition-time CPU upload: the staging pool outcome goes on the span (arg3) and
-/// `surface-upload-path` splits the bytes by route (arg1 staged through the frame pool, arg2
-/// copied on the GPU from pinned client pages).
-pub(crate) fn upload_routes(
-    span: &mut Option<stilra_trace::profile::Span>,
-    uploads: &mut stilra_sys::vk::Uploads<'_>,
-    surface: u32,
-) {
-    let stats = uploads.write_stats_take(surface);
-
-    if let Some(span) = span {
-        span.set_arg(
-            3,
-            (stats.pool_hits.min(u32::MAX.into()) << 32) | stats.pool_misses.min(u32::MAX.into()),
-        );
-    }
-
-    stilra_trace::profile::instant!(
-        "surface-upload-path",
-        [surface.into(), stats.bytes, stats.pinned_bytes, 0]
-    );
-}
-
-/// Upload span for CPU-written `rects` of a surface whose whole image is `bounds`.
-pub(crate) fn upload_rects(
-    surface: u32,
-    rects: &[Rect],
-    bounds: Rect,
-) -> Option<stilra_trace::profile::Span> {
-    let mut span = upload(surface, rects == [bounds]);
-    let bytes = rects
-        .iter()
-        .map(|rect| u64::from(rect.w.max(0) as u32) * u64::from(rect.h.max(0) as u32) * 4)
-        .sum();
-    upload_stats(span.as_mut(), bytes, rects.len() as u64, 0, 0);
-
-    span
-}
-
-pub(crate) fn upload(surface: u32, full: bool) -> Option<stilra_trace::profile::Span> {
-    let path = if full {
-        "surface-full-upload"
-    } else {
-        "surface-damage-upload"
-    };
-    stilra_trace::profile::span!(path, [surface.into(), 0, 0, 0])
-}
-
 impl crate::state::State {
     /// Sets the window drag; its `window-grab` span (arg0 window, arg1 0 move/1 resize,
     /// arg2 surface) stays open until `take_drag`.
@@ -308,9 +196,9 @@ impl crate::state::State {
                 .as_ref()
                 .and_then(|obj| self.surfaces.iter().find(|s| s.obj == *obj))
                 .map_or(0, |s| u64::from(s.id));
-            let cause = if self.pressed_button.is_some() {
+            let cause = if self.seat.pressed_button.is_some() {
                 1
-            } else if self.pressed.iter().any(|down| *down) {
+            } else if self.seat.pressed.iter().any(|down| *down) {
                 0
             } else {
                 2

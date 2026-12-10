@@ -9,6 +9,7 @@
 //! images over it, and the encode pass writes PQ codes.
 use super::coalesce;
 use super::scene::{area, visible};
+use crate::backend::sprite::sprite_rect;
 use crate::profile::surfaces;
 use crate::render::Damage;
 use crate::render::hdr_surface::Image;
@@ -17,8 +18,8 @@ use std::collections::HashMap;
 use std::io::Result;
 use std::os::fd::OwnedFd;
 use stilra_color::Transform;
-use stilra_sys::shaders::Color;
-use stilra_sys::vk::{Format, Paint, Uploads};
+use stilra_sys_vulkan::shaders::Color;
+use stilra_sys_vulkan::vk::{Area, Format, Paint, Shown, Uploads};
 use wm_core::layout::Rect;
 
 /// Bit of a native-image texture id; below the closing-snapshot bit.
@@ -144,24 +145,70 @@ pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
     }
 }
 
+/// Damage on SDR outputs beside an HDR output, which SDR tuning shades.
+fn sdr_damage(state: &State) -> Vec<Area> {
+    let heads = state.outputs.iter().filter(|output| !output.hdr);
+    let areas: Vec<Rect> = heads.map(|output| output.canvas).collect();
+
+    state
+        .dirty
+        .iter()
+        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
+        .map(|damage| damage.clip(state.bounds()))
+        .filter(|damage| visible(*damage))
+        .map(area)
+        .collect()
+}
+
+/// The veil over SDR outputs' `damage` after the capture copy, as black fills.
+fn sdr_shade(state: &State, damage: &[Area]) -> Vec<(Area, [f32; 4])> {
+    if !super::display::veil_after_capture(state) {
+        return Vec::new();
+    }
+
+    let rects = damage
+        .iter()
+        .map(|a| Rect::new(a.x, a.y, a.width as i32, a.height as i32));
+
+    rects
+        .flat_map(|rect| state.veil_areas(rect).collect::<Vec<_>>())
+        .map(|(rect, alpha)| (area(rect), [0., 0., 0., f32::from(alpha) / 255.]))
+        .collect()
+}
+
+/// Where the frame is PQ: every HDR output when outputs mix, else the whole canvas.
+pub(super) fn pq_areas(state: &State) -> Vec<Rect> {
+    if !state.mixed_hdr() {
+        return vec![state.bounds()];
+    }
+
+    let heads = state.outputs.iter().filter(|output| output.hdr);
+
+    heads.map(|output| output.canvas).collect()
+}
+
 /// Submits the painted SDR frame; on an HDR output first converts every
-/// damaged rect into output light and PQ codes.
+/// damaged rect into output light and PQ codes. With mixed outputs only HDR
+/// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
 pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
-    let Some(output) = &state.output_color else {
-        return paint.submit_with_overlay(super::scene::indicator(state, false));
+    let Some(output) = &state.render.output_color else {
+        let shade = super::display::sdr_shade(state);
+        return paint.submit_with_overlay(&shade, super::scene::indicator(state, false));
     };
 
     let mut light = paint.light()?;
     let frame = shader(&output.frame_transform(), true);
     let scene = super::effects::scene(state);
+    let areas = pq_areas(state);
+    let pq: Vec<Rect> = state
+        .dirty
+        .iter()
+        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
+        .map(|damage| damage.clip(scene.bounds))
+        .filter(|damage| visible(*damage))
+        .collect();
 
-    for damage in state.dirty.iter() {
-        let damage = damage.clip(scene.bounds);
-
-        if !visible(damage) {
-            continue;
-        }
-
+    for &damage in &pq {
         light.frame(area(damage), &frame)?;
 
         // Bottom to top, so translucent images blend over lower ones once.
@@ -192,8 +239,51 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
             let texture = native_texture(surface.id);
             light.texture(texture, area(buffer), area(clip), &transform)?;
         }
+    }
 
-        super::cursor::draw(&mut light, state, damage, &frame)?;
+    // Display-only codes, after captures copied the frame: a veil a capture must not
+    // show, then the pointer over the frame's SDR codes.
+    let mut shown = Vec::new();
+    let veiled = super::display::veil_after_capture(state);
+    let mut pointer_veil = 0;
+
+    if veiled {
+        for &damage in &pq {
+            for (clip, alpha) in state.veil_areas(damage) {
+                shown.push(Shown::Veil {
+                    clip: area(clip),
+                    alpha,
+                });
+            }
+        }
+
+        let pointer = state
+            .cursor
+            .pass
+            .map(|at| sprite_rect(at, state.cursor.image()));
+        let veil = pointer.and_then(|rect| state.veil_areas(rect.clip(state.bounds())).next());
+        pointer_veil = veil.map_or(0, |(_, alpha)| alpha);
+    }
+
+    super::cursor::shown(state, &pq, pointer_veil, &mut shown);
+
+    // SDR outputs beside HDR ones: tuning, then the veil a capture must not show.
+    let sdr = if state.mixed_hdr() {
+        sdr_damage(state)
+    } else {
+        Vec::new()
+    };
+    let shade = sdr_shade(state, &sdr);
+    let tuning = state.render.sdr_output.as_ref().map(|tuned| {
+        (
+            super::color::LUT,
+            shader(&tuned.transform, true),
+            sdr.clone(),
+        )
+    });
+
+    if tuning.is_some() || !shade.is_empty() {
+        light.tune(tuning, shade)?;
     }
 
     let icc = output.icc_grid().map(|_| {
@@ -203,13 +293,63 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     });
 
     light.submit(
-        state
-            .dirty
-            .iter()
-            .map(|damage| damage.clip(scene.bounds))
-            .filter(|damage| visible(*damage))
-            .map(area),
+        pq.iter().copied().map(area),
         icc.as_ref().map(|params| (super::color::LUT, params)),
+        (&frame, &shown),
         super::scene::indicator(state, true),
     )
+}
+
+/// Mixed outputs: the dump shows SDR outputs from the SDR target, each 8-bit code
+/// widened to ten bits as the CPU path's mixed dump does. The share indicator is
+/// display-only: the light pass draws it over HDR outputs' codes, never into the SDR
+/// target (captures read it), so SDR outputs get it here.
+pub(super) fn widen_sdr_outputs(state: &State, codes: &mut [u8], sdr: &[u8]) {
+    let width = state.w as usize;
+    let wide = |code: u8| u32::from(code) * 4 + (u32::from(code) >> 6);
+    let pack = |[blue, green, red, _]: [u8; 4]| wide(red) << 20 | wide(green) << 10 | wide(blue);
+
+    for output in state.outputs.iter().filter(|output| !output.hdr) {
+        let area = output.canvas.clip(state.bounds());
+        widen_area(codes, sdr, width, area, &pack);
+
+        for strip in &state.capture.indicator.strips {
+            let rect = strip.rect.clip(area);
+            let word = pack(strip.pixel(false, false).to_le_bytes()).to_le_bytes();
+
+            for y in rect.y..rect.y + rect.h {
+                let start = (y as usize * width + rect.x as usize) * 4;
+                let row = codes.get_mut(start..start + rect.w.max(0) as usize * 4);
+
+                for code in row.into_iter().flat_map(|row| row.as_chunks_mut::<4>().0) {
+                    *code = word;
+                }
+            }
+        }
+    }
+}
+
+fn widen_area(
+    codes: &mut [u8],
+    sdr: &[u8],
+    width: usize,
+    area: Rect,
+    pack: &dyn Fn([u8; 4]) -> u32,
+) {
+    for y in area.y..area.y + area.h {
+        let start = (y as usize * width + area.x as usize) * 4;
+        let end = start + area.w as usize * 4;
+        let (Some(words), Some(pixels)) = (codes.get_mut(start..end), sdr.get(start..end)) else {
+            continue;
+        };
+
+        for (word, pixel) in words
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(pixels.as_chunks::<4>().0)
+        {
+            *word = pack(*pixel).to_le_bytes();
+        }
+    }
 }

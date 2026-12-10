@@ -22,9 +22,11 @@ pub fn apply_saved(
         &mut crate::backend::kms::Options,
     ),
 ) -> io::Result<()> {
-    let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Config);
+    let _tag = stilra_sys_profiling::heap_profile::Tag::new(
+        stilra_sys_profiling::heap_profile::Subsystem::Config,
+    );
 
-    let Some((path, result)) = reload.ready(s.binding_mod) else {
+    let Some((path, result)) = reload.ready(s.seat.binding()) else {
         return Ok(());
     };
 
@@ -89,7 +91,7 @@ impl State {
         use wayland_server::protocol::wl_keyboard::KeyState;
         self.serial = self.serial.wrapping_add(1);
 
-        for k in &mut self.keyboards {
+        for k in &mut self.seat.keyboards {
             let i = key as usize;
             let mask = 1u64 << (i % 64);
             let bits = &mut k.focused_presses[i / 64];
@@ -109,7 +111,7 @@ impl State {
         idle: wm_core::config::Idle,
     ) {
         self.allow_tearing = !disable_tearing;
-        self.pointer_focus.follows_mouse = !click_to_focus;
+        self.seat.pointer_focus.follows_mouse = !click_to_focus;
         self.idle_configure(idle);
     }
 
@@ -122,7 +124,7 @@ impl State {
     ) {
         self.window = window;
         self.outline = outline;
-        self.anim.configure(animations);
+        self.render.anim.configure(animations);
     }
 
     /// App rules and screen sharing settings, at startup and on reload.
@@ -139,7 +141,7 @@ impl State {
     }
 
     pub fn reload(&mut self, config: wm_core::config::Config) {
-        for (&pressed, route) in self.pressed.iter().zip(&mut self.routes) {
+        for (&pressed, route) in self.seat.pressed.iter().zip(&mut self.seat.routes) {
             if pressed && *route == KeyRoute::Focus {
                 *route = KeyRoute::ReloadedFocus
             }
@@ -152,11 +154,10 @@ impl State {
         let color = crate::render::output_color::Settings::reloaded(
             &config,
             self.per_output_hdr.is_some().then_some(first),
-            self.color_control.base(),
+            self.render.color_control.base(),
         );
 
         self.model.replace_layouts(config.layouts);
-        self.host.capture.host_key = config.nested_host_key;
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
         self.set_output_scales(
             config.scale_120,
@@ -170,7 +171,6 @@ impl State {
         let inactive_changed = self.theme.outline_inactive != config.theme.outline_inactive;
 
         if inactive_changed || self.theme.desktop_background != config.theme.desktop_background {
-            self.backdrop.reset();
             self.dirty = crate::render::Damage::full(self.w, self.h);
         }
 
@@ -201,7 +201,7 @@ impl State {
             }
         }
 
-        if self.keys.pass != config.keys.pass {
+        if self.seat.keys.pass != config.keys.pass {
             for surface in &mut self.surfaces {
                 surface.pass_combos.clear();
 
@@ -224,10 +224,10 @@ impl State {
         self.profile_capture.configure(config.profile_auto_dump);
         self.profile_capture
             .set_session_max(config.profile_session_max_mib);
-        self.keys = config.keys;
+        self.seat.keys = config.keys;
 
-        if !self.keys.pass.is_empty() {
-            for k in &mut self.keyboards {
+        if !self.seat.keys.pass.is_empty() {
+            for k in &mut self.seat.keyboards {
                 k.enable_routing()
             }
         }
@@ -295,7 +295,7 @@ fn default_launcher() -> String {
 
 /// Flows set `WM_TEST_COMPANIONS=off` so default-started companions stay away.
 fn companions_off() -> bool {
-    std::env::var_os("WM_TEST_COMPANIONS").is_some_and(|v| v == "off")
+    stilra_sys::test_var!("WM_TEST_COMPANIONS").is_some_and(|v| v == "off")
 }
 
 impl State {

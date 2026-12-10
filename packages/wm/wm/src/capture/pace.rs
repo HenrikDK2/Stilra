@@ -127,7 +127,7 @@ impl State {
 
                 if stream.shows_window_cursor() {
                     window_pointer =
-                        cursor::window_sprite(self.host.position, surface, &self.cursor);
+                        cursor::window_sprite(self.hover.position, surface, &self.cursor);
                 }
 
                 if armed && let Some(window) = &mut stream.window {
@@ -147,18 +147,13 @@ impl State {
                         continue;
                     }
 
-                    let span = self
-                        .frame_image
-                        .map(|image| window::frame_span(image, &self.frame, self.w));
                     let image = window.prepare(
                         &self.surfaces,
                         &members,
                         root,
-                        span,
                         exclusion == Some(wm_core::config::ExcludeMode::Mask),
                     );
-                    let (pixels, origin, pitch) =
-                        image.pixels(surface, window.staging(), &self.frame, self.w);
+                    let (pixels, origin, pitch) = image.pixels(surface, window.staging());
                     window_pixels = Some(pixels.lend());
                     offset = origin;
                     frame_stride = pitch;

@@ -8,22 +8,6 @@ const FIXED_ONE: f32 = 65536.;
 
 /// Size of one axis value map entry in `avar`: from and to coordinates.
 const AVAR_MAPPING_SIZE: usize = 4;
-
-/// Size of one region axis record: start, peak and end coordinates.
-const REGION_AXIS_SIZE: usize = 6;
-
-/// `DeltaSetIndexMap` flag bits holding the entry size minus one.
-const MAP_ENTRY_SIZE_MASK: u8 = 0x30;
-
-/// `DeltaSetIndexMap` flag bits holding the inner index bit count minus one.
-const MAP_INNER_BITS_MASK: u8 = 0x0f;
-
-/// Item variation data flag: deltas use 32-bit and 16-bit words.
-const LONG_WORDS: u16 = 0x8000;
-
-/// Item variation data mask for the count of wide delta columns.
-const WORD_DELTA_COUNT_MASK: u16 = 0x7fff;
-
 /// Scalar contribution of one axis to a variation region.
 ///
 /// Invalid or axis-agnostic regions contribute 1; coordinates outside the
@@ -43,12 +27,6 @@ pub(crate) fn region(value: f32, start: f32, peak: f32, end: f32) -> f32 {
 /// Read an F2Dot14 value.
 pub(crate) fn fixed(data: &[u8], at: usize) -> Option<f32> {
     Some(data.i16(at)? as f32 / F2DOT14_ONE)
-}
-
-/// Outer and inner indices selecting one delta set in an item variation store.
-struct DeltaSetIndex {
-    outer: usize,
-    inner: usize,
 }
 
 impl Font {
@@ -83,23 +61,6 @@ impl Font {
         }
 
         Some(coords)
-    }
-
-    pub(crate) fn advance_units(&self, id: u16, coords: &[f32]) -> f32 {
-        let base = self
-            .table(b"hmtx")
-            .and_then(|hmtx| hmtx.u16(4 * id.min(self.metrics - 1) as usize))
-            .unwrap_or(0);
-        base as f32 + self.hvar(id, coords).unwrap_or(0.)
-    }
-
-    /// Advance width delta from `HVAR` at the given coordinates.
-    fn hvar(&self, id: u16, coords: &[f32]) -> Option<f32> {
-        let hvar = self.table(b"HVAR")?;
-        let index = delta_set_index(hvar, id)?;
-        let store = hvar.get(hvar.u32(4)? as usize..)?;
-
-        item_variation_delta(store, &index, coords)
     }
 }
 
@@ -149,117 +110,4 @@ fn apply_segment_map(map: &[u8], normalized: f32) -> Option<f32> {
     }
 
     Some(normalized)
-}
-
-/// Delta set for a glyph: mapped through the advance index map when present,
-/// otherwise the glyph id in the first item variation data table.
-#[inline]
-fn delta_set_index(hvar: &[u8], id: u16) -> Option<DeltaSetIndex> {
-    let map_offset = hvar.u32(8)? as usize;
-
-    if map_offset == 0 {
-        return Some(DeltaSetIndex {
-            outer: 0,
-            inner: id as usize,
-        });
-    }
-
-    let map = hvar.get(map_offset..)?;
-    let format = *map.first()?;
-    let flags = *map.get(1)?;
-
-    let (entry_count, entries_start) = if format == 0 {
-        (map.u16(2)? as usize, 4)
-    } else {
-        (map.u32(2)? as usize, 6)
-    };
-
-    // Glyphs past the end reuse the last entry.
-    let entry_size = ((flags & MAP_ENTRY_SIZE_MASK) >> 4) as usize + 1;
-    let at = entries_start + (id as usize).min(entry_count.checked_sub(1)?) * entry_size;
-    let mut entry = 0usize;
-
-    for &byte in map.get(at..at + entry_size)? {
-        entry = (entry << 8) | byte as usize
-    }
-
-    let inner_bits = (flags & MAP_INNER_BITS_MASK) + 1;
-
-    Some(DeltaSetIndex {
-        outer: entry >> inner_bits,
-        inner: entry & ((1 << inner_bits) - 1),
-    })
-}
-
-/// Sum of the selected delta set's deltas, each scaled by its region.
-#[inline]
-fn item_variation_delta(store: &[u8], index: &DeltaSetIndex, coords: &[f32]) -> Option<f32> {
-    if index.outer >= store.u16(6)? as usize {
-        return None;
-    }
-
-    let data = store.get(store.u32(8 + 4 * index.outer)? as usize..)?;
-    let regions = store.get(store.u32(2)? as usize..)?;
-    let axes = regions.u16(0)? as usize;
-
-    if axes != coords.len() || index.inner >= data.u16(0)? as usize {
-        return None;
-    }
-
-    let flags = data.u16(2)?;
-    let long_words = usize::from(flags & LONG_WORDS != 0);
-    let wide_count = (flags & WORD_DELTA_COUNT_MASK) as usize;
-    let region_count = data.u16(4)? as usize;
-
-    if wide_count > region_count {
-        return None;
-    }
-
-    // Rows follow the region index list; wide columns come first in each row.
-    let row_size = (region_count + wide_count) << long_words;
-    let mut at = 6 + 2 * region_count + index.inner * row_size;
-    let mut sum = 0.;
-
-    for column in 0..region_count {
-        let region_index = data.u16(6 + column * 2)? as usize;
-        let size = (1usize << long_words) * if column < wide_count { 2 } else { 1 };
-        let delta = read_delta(data, at, size)?;
-        at += size;
-
-        let scalar = region_scalar(regions, region_index, coords)?;
-        sum += scalar * delta as f32;
-    }
-
-    Some(sum)
-}
-
-/// Read a signed delta of 1, 2 or 4 bytes.
-#[inline]
-fn read_delta(data: &[u8], at: usize, size: usize) -> Option<i32> {
-    let delta = match size {
-        4 => data.u32(at)? as i32,
-        2 => data.i16(at)? as i32,
-        _ => *data.get(at)? as i8 as i32,
-    };
-
-    Some(delta)
-}
-
-/// Product of every axis contribution to a region in the region list.
-#[inline]
-fn region_scalar(regions: &[u8], region_index: usize, coords: &[f32]) -> Option<f32> {
-    let axes = coords.len();
-    let mut scalar = 1.;
-
-    for (axis, &value) in coords.iter().enumerate() {
-        let at = 4 + REGION_AXIS_SIZE * (region_index * axes + axis);
-        scalar *= region(
-            value,
-            fixed(regions, at)?,
-            fixed(regions, at + 2)?,
-            fixed(regions, at + 4)?,
-        );
-    }
-
-    Some(scalar)
 }

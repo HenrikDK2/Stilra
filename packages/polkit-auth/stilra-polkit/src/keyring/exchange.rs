@@ -100,7 +100,7 @@ impl Exchange {
         let private = BoxedUint::from_be_slice(private, BITS).map_err(|_| invalid("private"))?;
         let public = BoxedMontyForm::new(
             BoxedUint::from_be_slice(&generator, BITS).map_err(|_| invalid("generator"))?,
-            params.clone(),
+            &params,
         )
         .pow(&private)
         .retrieve();
@@ -203,7 +203,7 @@ impl Exchange {
 
         let mut shared = BoxedMontyForm::new(
             BoxedUint::from_be_slice(&padded, BITS).map_err(|_| invalid("public"))?,
-            self.params.clone(),
+            &self.params,
         )
         .pow(&self.private)
         .retrieve();

@@ -7,7 +7,7 @@ See [Diagnostics](../behavior/behavior.md#diagnostics) for logs and crashes.
 
 # Seams
 - `capture.json`: `capture_id`, `boot_id`, `clock_domain`, `schema_version`, `wm_pid`, `process_start_ticks`. Chrome exports include `processId`, `processStartTicks`, profile clock/window/loss and snapshot-copy metadata.
-- Register analyzers in `stilra_profile.report.ANALYZERS` with required event kinds and callback `(directory, events, capture, session, coverage, frames)`; publish sidecars before indexing.
+- Register analyzers in `analyzers()` of `packages/wm/stilra-profile/src/report/mod.rs` with required event kinds and callback `(directory, events, capture, session, coverage, frames)`; publish sidecars before indexing.
 
 # GPU jobs
 `State::gpu_profile_submit_id() -> Option<u64>` identifies successful composition. Join by process generation and `submit_id`; `STILRA_PROFILE_GPU=1` enables deep active-recording evidence.
@@ -39,7 +39,7 @@ See [Diagnostics](../behavior/behavior.md#diagnostics) for logs and crashes.
 
 # Input, frame and surface evidence
 - `key-dispatch`: protocol_time_ms, key, pressed, source_ns; `key-delivery-surface`: surface_generation, key, serial, dispatch_ns. `pointer-dispatch`: protocol_time_ms, send_motion; `pointer-button-dispatch`: protocol_time_ms, button, pressed; `pointer-delivery-surface`: surface_generation, button (0 motion), reserved, dispatch_ns.
-- `output-frame`: frame_id, output_id, refresh_ns, awaits_flip; `frame-compose`: frame_id, runnable_delay_ns, cpu, scheduler_policy; `page-flip`/`nested-presented`: frame_id, presented_ns, vblank_sequence, backend ID.
+- `output-frame`: frame_id, output_id, refresh_ns, awaits_flip; `frame-compose`: frame_id, runnable_delay_ns, cpu, scheduler_policy; `page-flip`: frame_id, presented_ns, vblank_sequence, backend ID.
 - `frame-surface`/`frames.jsonl`: frame_id, output_id, surface_generation, commit_sequence. `first_visible` means earliest confirmed presentation after initial wire commit with loss-free history, null if unavailable. Membership does not prove pixel visibility.
 - `surface-presented` uses presented_ns, frame/output IDs and args surface_generation, commit_sequence, first_visible, owner_pid, owner_process_start_ticks; owner from `surface-owner` (Wayland peer, not necessarily X11 producer).
 - `attribution.analyze_frames(events, frames, *, coverage=None)` and `attribution.write_evidence(directory, events, frames, capture, *, coverage=None)` join input/commit/readiness/application and presentation; output `frames.evidence.json` with known capture/boot IDs. Supply `client-commit`, `buffer-ready`, `surface-applied`, `surface-queued`, `surface-superseded`, `surface-xwayland` plus input kinds. `input-response` uses dispatch ns as input_id with stage timestamps/status. Collector `frame_evidence.collect_frame_evidence` marks unavailable presentation without feedback.
@@ -82,11 +82,11 @@ Each profiled process writes `<component>-<pid>.wakeups.json` (wm: `wm.wakeups.j
 # Surface identity
 `surfaces.identity.json`: `{"surfaces":[{"id","app_id","role","pid","exe","process_start_ticks"}]}`. `role` is `toplevel`, `popup`, `layer:<namespace>`, `cursor`, `subsurface` or `other`; titles are never stored. `pid`/`exe` come from the Wayland peer (`exe` is the `/proc/<pid>/exe` basename). Unknown is null.
 # Span source map
-Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails when a name, file or function drifts. Kind `cpu` is main-thread work, `wait` an asynchronous wait that is not CPU, `marker` evidence only. Entries are `file::function` under `packages/wm/wm/src/`.
+Maintained in `packages/wm/stilra-profile/src/spanmap/`; `cargo test -p stilra-profile evaluate` fails when a name, file or function drifts. Kind `cpu` is main-thread work, `wait` an asynchronous wait that is not CPU, `marker` evidence only. Entries are `file::function` under `packages/wm/wm/src/`, or `crate/src/file::function` for other crates under `packages/wm/`.
 
 | Name | Kind | Stage | Entry points |
 | --- | --- | --- | --- |
-| `event-handler` | cpu | dispatch | `main.rs::run` |
+| `event-handler` | cpu | dispatch | `run.rs::run` |
 | `client-commit` | cpu | client-commit | `handlers/surface/subcompositor.rs::commit`, `handlers/surface/shm.rs::copy_damage` |
 | `commit-schedule` | cpu | client-commit | `handlers/surface/commit_timing.rs::schedule_commits` |
 | `prepare-draw` | cpu | scene | `state/pass.rs::before_draw` |
@@ -106,11 +106,11 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `frame-paint-area` | marker | scene | `render/gpu/scene.rs::paint_rects` |
 | `surface-import` | cpu | surface-import | `render/gpu/dmabuf.rs::sample` |
 | `surface-cpu-conversion` | cpu | surface-import | `handlers/surface/linux_dmabuf_yuv.rs::import_yuv` |
-| `surface-resample` | cpu | surface-import | `profile/surfaces.rs::resample` |
+| `surface-resample` | cpu | surface-import | `wm-profile-probe/src/surfaces.rs::resample` |
 | `surface-readback` | cpu | surface-import | `handlers/surface/linux_dmabuf_import.rs::profile_readback` |
-| `surface-full-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
-| `surface-damage-upload` | cpu | upload | `render/gpu/damage.rs::upload_damage` |
-| `surface-upload-path` | marker | upload | `profile/surfaces.rs::upload_routes` |
+| `surface-full-upload` | cpu | upload | `wm-gpu/src/lib.rs::upload_damage` |
+| `surface-damage-upload` | cpu | upload | `wm-gpu/src/lib.rs::upload_damage` |
+| `surface-upload-path` | marker | upload | `wm-profile-probe/src/surfaces.rs::upload_routes` |
 | `control-handler` | cpu | evidence | `libs/support/trace/src/profile/control.rs::dispatch_deferred` |
 | `dump-block` | cpu | evidence | `libs/support/trace/src/profile/recorder/pending.rs::backfill_interval` |
 | `capture-readback` | cpu | capture | `render/gpu/capture.rs::finish_gpu_capture` |
@@ -119,10 +119,10 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `repaint-scheduled` | marker | pacing | `backend/kms/pacing.rs::wait_for_repaint` |
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
-| `surface-lazy-gate` | marker | evidence | `profile/surfaces.rs::lazy_gate` |
+| `surface-lazy-gate` | marker | evidence | `wm-profile-probe/src/surfaces.rs::lazy_gate` |
 | `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
-| `surface-oversized` | marker | evidence | `profile/surfaces.rs::oversized` |
-| `surface-viewport-fallback` | marker | evidence | `profile/surfaces.rs::viewport_fallback` |
+| `surface-oversized` | marker | evidence | `wm-profile-probe/src/surfaces.rs::oversized` |
+| `surface-viewport-fallback` | marker | evidence | `wm-profile-probe/src/surfaces.rs::viewport_fallback` |
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-commit` | marker | evidence | `profile/surfaces.rs::committed` |

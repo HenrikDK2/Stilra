@@ -21,12 +21,15 @@ const OSD_POWER_MENU: Meta = Meta {
 };
 
 const OSD: &str = env!("CARGO_BIN_EXE_osd");
-/// Card geometry for the 1280x800 output (power/layout.rs): 320 wide, centered.
+/// Card geometry for the 1280x800 output (power/layout.rs): 232x184 popup card, centered,
+/// 32 px rows from y = 320.
 const CENTER: (i32, i32) = (640, 400);
 const AWAY: (i32, i32) = (100, 100);
+/// Frames covering the 80 ms tint fade at 120 Hz, with margin.
+const TINT_FRAMES: u32 = 12;
 
 fn row_point(index: i32) -> (i32, i32) {
-    (CENTER.0, 272 + 24 + 52 * index)
+    (CENTER.0, 320 + 16 + 32 * index)
 }
 
 fn area((x, y): (i32, i32)) -> Rect {
@@ -51,21 +54,37 @@ fn region_differs(before: &Frame, after: &Frame, rect: Rect, over: u8) -> bool {
     frame::max_difference(before, after, rect) > over
 }
 
+/// The tint fade lasts 80 ms (`TINT_DURATION_NS`, pointer_feedback.rs): step the virtual clock
+/// past it, then wait for two equal frames, so a reference frame is never taken mid-fade.
+fn settled(journey: &mut Journey, rect: Rect) -> Frame {
+    journey.frames(TINT_FRAMES);
+    let mut last = journey.frame();
+    journey.until("the tint to settle", |j| {
+        let next = j.frame();
+        let still = !region_differs(&next, &last, rect, 0);
+        last = next;
+        still
+    });
+
+    last
+}
+
 /// Hover tints, a press tints more, leaving drops the press, re-entering shows hover.
 fn button_feedback(journey: &mut Journey, point: (i32, i32)) {
-    pointer(journey, AWAY);
-    journey.frames(1);
-    let before = journey.frame();
     let rect = area(point);
+    pointer(journey, AWAY);
+    let before = settled(journey, rect);
 
     pointer(journey, point);
-    let hover = journey.until_frame(&format!("hover tint at {point:?}"), |f| {
+    journey.until_frame(&format!("hover tint at {point:?}"), |f| {
         region_differs(f, &before, rect, 3)
     });
+    let hover = settled(journey, rect);
     button(journey, true);
-    let pressed = journey.until_frame(&format!("press tint at {point:?}"), |f| {
+    journey.until_frame(&format!("press tint at {point:?}"), |f| {
         region_differs(f, &hover, rect, 2)
     });
+    let pressed = settled(journey, rect);
     pointer(journey, AWAY);
     journey.until_frame(&format!("press to drop at {point:?}"), |f| {
         !region_differs(f, &before, rect, 3)
@@ -91,13 +110,21 @@ fn osd_power_menu() {
             let menu = journey.until_frame("the scrim and card", |f| {
                 frame::changed(f, &before, 8).is_some()
             });
-            let card = [480, 260, 320, 280];
+            let card = [520, 304, 240, 192];
             assert!(
                 region_differs(&menu, &before, card, 8),
                 "the card is drawn centered"
             );
 
+            // The focused row shows the hover look, so move the focus off the row under test.
+            let mut focus = 0;
+
             for row in 0..5 {
+                if focus == row {
+                    journey.key("Down");
+                    focus = (focus + 1) % 5;
+                }
+
                 button_feedback(journey, row_point(row));
             }
 

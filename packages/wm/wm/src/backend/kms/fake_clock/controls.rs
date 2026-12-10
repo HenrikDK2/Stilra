@@ -80,7 +80,7 @@ impl Controls {
             return;
         };
 
-        for code in state.devices.remove(pointer.id) {
+        for code in state.seat.devices.remove(pointer.id) {
             state.pointer_button(0, u32::from(code), ButtonState::Released);
         }
 

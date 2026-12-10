@@ -1,0 +1,250 @@
+//! Offline symbolization of sampled heap call chains (memory_tree.py `symbolize`, `heap_sites`).
+
+use crate::json::Value;
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Command;
+
+/// `(function, file:line)` frames for each runtime return address (hex text).
+pub type Names = HashMap<String, Vec<(String, String)>>;
+
+/// Frames that belong to the allocator machinery rather than to the code that allocated
+/// (memory_tree.py `ALLOCATOR_FRAMES`).
+fn allocator_frame(function: &str) -> bool {
+    const BRACKETED: [&str; 4] = [
+        "stilra_sys::heap_profile",
+        "alloc::",
+        "core::",
+        "hashbrown::",
+    ];
+    const PLAIN: [&str; 15] = [
+        "__rustc::",
+        "__rust_",
+        "__rg_",
+        "__rdl_",
+        "__libc_",
+        "_int_",
+        "malloc",
+        "calloc",
+        "realloc",
+        "posix_memalign",
+        "aligned_alloc",
+        "operator new",
+        "je_",
+        "tcache",
+        "sysmalloc",
+    ];
+    let unbracketed = function.strip_prefix('<').unwrap_or(function);
+
+    BRACKETED
+        .iter()
+        .any(|prefix| unbracketed.starts_with(prefix))
+        || PLAIN.iter().any(|prefix| function.starts_with(prefix))
+}
+
+/// memory_tree.py `RUNTIME_PATH`: `(^|/)(rustc/|library/(alloc|core|std)/)`.
+fn runtime_path(location: &str) -> bool {
+    ["rustc/", "library/alloc/", "library/core/", "library/std/"]
+        .iter()
+        .any(|part| location.starts_with(part) || location.contains(&format!("/{part}")))
+}
+
+/// The first frame outside allocator and language-runtime internals.
+pub(super) fn primary(frames: &[(String, String)]) -> (String, String) {
+    frames
+        .iter()
+        .find(|(function, location)| !allocator_frame(function) && !runtime_path(location))
+        .or(frames.first())
+        .cloned()
+        .unwrap_or_else(|| ("?".into(), "?".into()))
+}
+
+pub(super) fn chain(frames: &[(String, String)], limit: usize) -> Vec<String> {
+    frames
+        .iter()
+        .filter(|(function, _)| !allocator_frame(function))
+        .take(limit)
+        .map(|(function, location)| format!("{function} ({location})"))
+        .collect()
+}
+
+fn hex(text: &str) -> Option<i128> {
+    let digits = text
+        .strip_prefix("0x")
+        .or_else(|| text.strip_prefix("0X"))
+        .unwrap_or(text);
+    i128::from_str_radix(&digits.replace('_', ""), 16).ok()
+}
+
+/// Python `hex(n)`.
+fn python_hex(number: i128) -> String {
+    if number < 0 {
+        format!("-{:#x}", -number)
+    } else {
+        format!("{number:#x}")
+    }
+}
+
+fn build_id(path: &str) -> Option<String> {
+    let output = Command::new("readelf").args(["-n", path]).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let start = text.find("Build ID: ")? + "Build ID: ".len();
+    let identifier: String = text[start..]
+        .chars()
+        .take_while(|char| matches!(char, '0'..='9' | 'a'..='f'))
+        .collect();
+
+    (!identifier.is_empty()).then_some(identifier)
+}
+
+/// Separate debug info by build id (Nix `debug` output, /usr/lib/debug), else the module.
+fn debug_file(path: &str) -> String {
+    let Some(identifier) = build_id(path) else {
+        return path.to_owned();
+    };
+
+    let mut roots: Vec<String> = Vec::new();
+
+    for variable in ["STILRA_DEBUG_DIRS", "NIX_DEBUG_INFO_DIRS"] {
+        let value = std::env::var(variable).unwrap_or_default();
+        roots.extend(
+            value
+                .split(':')
+                .filter(|root| !root.is_empty())
+                .map(str::to_owned),
+        );
+    }
+
+    roots.push("/usr/lib/debug".into());
+    let (head, tail) = identifier.split_at(identifier.len().min(2));
+
+    roots
+        .iter()
+        .map(|root| {
+            Path::new(root)
+                .join(".build-id")
+                .join(head)
+                .join(format!("{tail}.debug"))
+        })
+        .find(|candidate| candidate.is_file())
+        .map_or_else(
+            || path.to_owned(),
+            |candidate| candidate.to_string_lossy().into_owned(),
+        )
+}
+
+/// Python `Path(path).name`.
+fn file_name(path: &str) -> &str {
+    path.trim_end_matches('/').rsplit('/').next().unwrap_or("")
+}
+
+fn addr2line(path: &str, offsets: &[i128]) -> Option<HashMap<i128, Vec<(String, String)>>> {
+    let mut arguments: Vec<String> = ["-a", "-f", "-C", "-i", "-e"]
+        .iter()
+        .map(|text| (*text).to_owned())
+        .collect();
+    arguments.push(debug_file(path));
+    arguments.extend(offsets.iter().map(|offset| python_hex(*offset)));
+    let output = Command::new("addr2line").args(&arguments).output().ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut resolved: HashMap<i128, Vec<(String, String)>> = HashMap::new();
+    let mut current: Option<i128> = None;
+    let mut pending: Option<String> = None;
+
+    for line in text.lines() {
+        let address = line.strip_prefix("0x").filter(|rest| {
+            !rest.is_empty()
+                && rest
+                    .chars()
+                    .all(|char| matches!(char, '0'..='9' | 'a'..='f'))
+        });
+
+        if let Some(address) = address.and_then(|rest| i128::from_str_radix(rest, 16).ok()) {
+            current = Some(address);
+            resolved.insert(address, Vec::new());
+            pending = None;
+        } else if let Some(address) = current {
+            match pending.take() {
+                None => pending = Some(line.to_owned()),
+                Some(function) => resolved
+                    .entry(address)
+                    .or_default()
+                    .push((function, line.to_owned())),
+            }
+        }
+    }
+
+    Some(resolved)
+}
+
+/// Map runtime return addresses to `[(function, file:line), ...]`; offline, best effort.
+pub fn symbolize(addresses: &[String], modules: &Value) -> Names {
+    let mut bases: Vec<(i128, i128, String)> = modules
+        .items()
+        .iter()
+        .map(|row| {
+            (
+                hex(row["base"].s()).unwrap_or(0),
+                hex(row["end"].s()).unwrap_or(0),
+                row["path"].s().to_owned(),
+            )
+        })
+        .collect();
+    bases.sort();
+    let mut by_module: Vec<(String, Vec<(String, i128)>)> = Vec::new();
+    let mut names = Names::new();
+    let unknown = || vec![("?".to_owned(), "?".to_owned())];
+
+    for text in addresses {
+        let address = hex(text).unwrap_or(0);
+        let index = bases.partition_point(|row| row.0 <= address);
+
+        let Some((base, _, path)) = index
+            .checked_sub(1)
+            .map(|index| &bases[index])
+            .filter(|row| address < row.1)
+        else {
+            names.insert(text.clone(), unknown());
+            continue;
+        };
+
+        // A return address points after the call; look up the call itself.
+        let offset = address - base - 1;
+
+        match by_module.iter_mut().find(|(name, _)| name == path) {
+            Some((_, rows)) => rows.push((text.clone(), offset)),
+            None => by_module.push((path.clone(), vec![(text.clone(), offset)])),
+        }
+
+        names.insert(
+            text.clone(),
+            vec![(
+                format!("{}+{:#x}", file_name(path), address - base),
+                "?".into(),
+            )],
+        );
+    }
+
+    for (path, rows) in by_module {
+        let offsets: Vec<i128> = rows.iter().map(|(_, offset)| *offset).collect();
+        let Some(resolved) = addr2line(&path, &offsets) else {
+            continue;
+        };
+
+        for (text, offset) in rows {
+            let frames: Vec<(String, String)> = resolved
+                .get(&offset)
+                .into_iter()
+                .flatten()
+                .filter(|row| row.0 != "??")
+                .cloned()
+                .collect();
+
+            if !frames.is_empty() {
+                names.insert(text, frames);
+            }
+        }
+    }
+
+    names
+}

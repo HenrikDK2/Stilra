@@ -24,7 +24,6 @@ pub(super) const TOP: &[&str] = &[
     "launcher",
     "bell",
     "bell-flash",
-    "nested-host-key",
     "layout",
     "keybinds",
     "app",
@@ -116,6 +115,7 @@ pub(super) const APP: &[&str] = &[
 ];
 pub(super) const ACTIONS: &[&str] = &[
     "profile-dump",
+    "report",
     "terminal",
     "launcher",
     "focus",

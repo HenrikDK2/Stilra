@@ -21,7 +21,7 @@ const NAMED_KEYS: [&str; 12] = [
 /// Highest function key number accepted in shortcuts.
 const FUNCTION_KEY_COUNT: usize = 24;
 
-const MODIFIER_NAMES: [&str; 5] = ["Mod", "Super", "Alt", "Shift", "Ctrl"];
+use crate::keymap::MOD_NAMES as MODIFIER_NAMES;
 
 /// Finds the `=` separating key and value.
 /// In `keybinds`, a leading `=` or one after `+` is the `=` key itself, not the separator.
@@ -37,12 +37,12 @@ pub(super) fn equals_position(text: &str, in_keybinds: bool) -> Option<usize> {
     text[key_end..].find('=').map(|index| index + key_end)
 }
 
-pub(super) fn combo(word: Word, modifier: u32) -> Result<Combo, Diagnostic> {
+pub(super) fn combo(word: Word, modifier: crate::keymap::Mods) -> Result<Combo, Diagnostic> {
     Combo::parse(word.text, modifier).ok_or_else(|| combo_error(word, modifier))
 }
 
 /// Explains why `word` is not a shortcut, checking its `+`-separated parts left to right.
-fn combo_error(word: Word, modifier: u32) -> Diagnostic {
+fn combo_error(word: Word, modifier: crate::keymap::Mods) -> Diagnostic {
     let mut parts = word.text.split('+').peekable();
     let mut seen_modifiers = BTreeSet::new();
 
@@ -69,14 +69,14 @@ fn combo_error(word: Word, modifier: u32) -> Diagnostic {
 }
 
 /// Lowercase modifier name with `mod` resolved, so `Mod+Super` counts as a repeat.
-fn canonical_modifier(part: &str, modifier: u32) -> String {
+fn canonical_modifier(part: &str, modifier: crate::keymap::Mods) -> String {
     let name = part.to_ascii_lowercase();
 
     if name != "mod" {
         return name;
     }
 
-    let resolved = if modifier == super::super::ALT {
+    let resolved = if modifier == crate::keymap::Mods::ALT {
         "alt"
     } else {
         "super"

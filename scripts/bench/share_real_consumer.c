@@ -1,5 +1,5 @@
 /*
- * Real libpipewire video consumer for `just share-real` (scripts/bench/share-real).
+ * Real libpipewire video consumer for `just share-real` (tools/dev/src/bench/share).
  *
  * Usage: share_real_consumer [--dmabuf] FD TARGET [X,Y ...]
  *

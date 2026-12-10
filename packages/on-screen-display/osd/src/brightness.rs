@@ -22,7 +22,7 @@ impl Brightness {
 }
 
 fn find() -> Option<Backlight> {
-    let root = std::env::var("OSD_BACKLIGHT_ROOT").unwrap_or_else(|_| SYSFS.into());
+    let root = stilra_sys::test_string!("OSD_BACKLIGHT_ROOT").unwrap_or_else(|| SYSFS.into());
     Backlight::builder().requested_level().discover(root)
 }
 

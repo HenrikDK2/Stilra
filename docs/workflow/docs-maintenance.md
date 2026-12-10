@@ -14,5 +14,5 @@ Shared instructions govern safety; roles govern workflow; approved assignments g
 - Compare representative bug/performance/feature tasks on pinned revisions with matching gates/model; measure tokens per accepted task, retries and reads. Report missing telemetry. [Routing budgets](task-routing.md#context-budget).
 
 ## Verification
-- Run `python3 scripts/checks/docs-context.py check` and `just check-docs`.
-- Index/routing: also `python3 scripts/checks/task-context.py check` and `python3 scripts/checks/test-task-context.py`.
+- Run `just tool docs-context check` and `just check-docs`.
+- Index/routing: also `just tool task-context check` and `cargo test -p stilra-dev` (context tests).

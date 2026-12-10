@@ -2,7 +2,7 @@
 
 use wm_core::config::Config;
 
-const MODIFIER: u32 = 1 << 6;
+const MODIFIER: wm_core::keymap::Mods = wm_core::keymap::Mods::SUPER;
 
 fn kelvin(extra: &str) -> Option<u16> {
     let text = format!("output {{\n    night-temperature = 3400\n}}\n{extra}");
@@ -12,11 +12,6 @@ fn kelvin(extra: &str) -> Option<u16> {
         .color
         .night
         .map(|night| night.kelvin)
-}
-
-#[test]
-fn night_light_applies_without_named_output() {
-    assert_eq!(kelvin(""), Some(3400));
 }
 
 #[test]

@@ -56,7 +56,7 @@ impl App {
     pub(super) fn register_flash(
         &mut self,
         runtime: &mut Runtime<'_, Self>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> std::io::Result<()> {
         let wake = Arc::new(EventFd::new(0, false)?);
         runtime.on_readable(wake.clone(), |app, wake| {
             wake.read()?;
@@ -89,7 +89,7 @@ impl App {
                     selected: None,
                     first: 0,
                     step: Step::Pick,
-                    buttons: ConfirmDialog::new().roomy(),
+                    buttons: ConfirmDialog::new(),
                 });
                 self.damage.add(self.layout.list.area());
             }
@@ -189,7 +189,7 @@ impl App {
                 Step::Cancelling => {}
                 Step::Confirm(_) => {
                     dialog.step = Step::Pick;
-                    dialog.buttons = ConfirmDialog::new().roomy();
+                    dialog.buttons = ConfirmDialog::new();
                 }
                 _ => self.flash.dialog = None,
             }
@@ -200,19 +200,19 @@ impl App {
         match &dialog.step {
             Step::Pick if let Some(target) = &dialog.selected => {
                 dialog.step = Step::Confirm(target.clone());
-                dialog.buttons = ConfirmDialog::new().roomy().destructive();
+                dialog.buttons = ConfirmDialog::new().destructive();
                 self.trace.emit(format_args!("files-flash-confirm"));
             }
             Step::Pick => self.trace.emit(format_args!("files-flash-disabled")),
             Step::Confirm(target) if dialog.targets.contains(target) => {
                 dialog.session.flash(target.clone());
                 dialog.step = Step::Active(target.clone(), None);
-                dialog.buttons = ConfirmDialog::new().roomy();
+                dialog.buttons = ConfirmDialog::new();
             }
             Step::Finished(Some(target), _) if dialog.can_eject(target) => {
                 dialog.session.eject(target.clone());
                 dialog.step = Step::Ejecting(target.clone());
-                dialog.buttons = ConfirmDialog::new().roomy();
+                dialog.buttons = ConfirmDialog::new();
             }
             _ => {}
         }
@@ -308,6 +308,6 @@ impl Dialog {
 
         trace.emit(format_args!("files-flash-result {label}"));
         self.step = Step::Finished(target, label);
-        self.buttons = ConfirmDialog::new().roomy();
+        self.buttons = ConfirmDialog::new();
     }
 }

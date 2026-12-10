@@ -96,13 +96,6 @@ pub struct ScriptedPeer {
 }
 
 impl ScriptedPeer {
-    /// Wait for a GetManagedObjects call at this fixture's root and send its current tree.
-    pub fn reply_to_snapshot(&mut self, objects: &FixtureObjects) -> std::io::Result<u32> {
-        let call = self.receive(|message| objects.is_snapshot_call(message));
-
-        self.bus.send(call.reply(vec![objects.snapshot()]))
-    }
-
     /// Connects to `address` and completes the `Hello` handshake.
     pub fn connect(address: &str) -> Self {
         let mut peer = Self {

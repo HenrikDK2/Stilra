@@ -5,7 +5,9 @@ use crate::{
 };
 
 use stilra_notifications::Notifications;
-use stilra_ui::{Rect, Text, text::Style};
+use stilra_ui::{Rect, Text};
+
+pub use stilra_ui::widgets::{NOTICE_APP as APP, NOTICE_TITLE as TITLE};
 
 pub const PAD: i32 = 12;
 pub const GAP: i32 = 8;
@@ -16,8 +18,6 @@ pub const CLOSE: i32 = 24;
 const ROW: i32 = 32;
 /// Card id of the collapsed "+N more" card.
 pub const MORE_ID: u32 = u32::MAX;
-pub const TITLE: Style = Style::new(15, 550);
-pub const APP: Style = Style::new(12, 400);
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum Command {

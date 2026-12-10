@@ -21,7 +21,7 @@ pub(super) fn present_mode(
     enabled: bool,
 ) {
     profile::observe(false, || {
-        let vrr = plan.requested(state);
+        let vrr = plan.requested(super::pacing::vrr_wants(state));
 
         let fallback = if modeset && state.async_flip && !enabled {
             1

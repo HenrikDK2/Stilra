@@ -7,7 +7,6 @@
 
 ```conf
 notifications {
-    backend = native
     do-not-disturb = no
     sound = yes
     position = top-right
@@ -30,7 +29,7 @@ notifications {
 - Bell badge counts unhandled entries, not all history. Actions, reply and dismissal handle entries; expiry does not. Clear all removes history.
 - DND hides cards and silences all arrivals, including critical, while keeping eligible history. Lock/sharing suppress popups and sound. Disabling DND shows future arrivals.
 - Use local images/sounds and theme names; allow safe text markup only. Respect audio volume/mute; redraws, replacements and history actions do not replay sound.
-- `backend = native` or managed `mako` (path/PATH). Managed mode runs on private bus; Stilra owns public delivery, DND, sound and history. Disable mako public activation. `notifications = off` uses unmanaged daemon, without Stilra history/DND integration.
+- Toasts are always drawn by the native renderer (no third-party backend; a `backend` key is ignored). `notifications = off` uses unmanaged daemon, without Stilra history/DND integration.
 
 # OSD
 - `osd volume-up|volume-down|mute|mic-mute|brightness-up|brightness-down` controls default devices; levels step 5%, volume-up unmutes. `osd layout <name>` shows layout. `osd caps [on|off]` reads or shows state. Indicators update in place and dismiss after 1.5 s.
@@ -41,4 +40,5 @@ notifications {
 # Image Viewer
 - Open supported images in Files-embedded viewer when associated and no explicit MIME default; standalone accepts path or single-file picker. Escape restores Files selection and scroll.
 - Browse supported neighbors in directory/view order: Next wraps, Previous stops at first, single image disables navigation.
+- Decoding follows [image decoding](behavior-rendering.md#image-decoding): damaged but recoverable PNG, JPEG and WebP files open with what decodes.
 - Replace only after decode; no blank/resized stage. `image-viewer { transition = none|fade|slide }` (default slide, 220 ms) applies to both viewers and reloads for next image. Reverse when navigating back; discard obsolete decodes and coalesce rapid navigation. Reduced motion swaps immediately.

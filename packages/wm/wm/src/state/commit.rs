@@ -11,10 +11,6 @@ impl State {
     pub(crate) fn apply_commit(&mut self, index: usize) {
         self.occlusion.commits = self.occlusion.commits.wrapping_add(1);
 
-        if self.first_buffer.is_some() {
-            self.import_first_buffer(false);
-        }
-
         self.sync_surface_scale(index);
 
         let bounds = self.bounds();
@@ -77,7 +73,7 @@ impl State {
         // A placed buffer cannot use the unscaled plane or write-through paths.
         let resample = self.surfaces[index].scaling.resample;
         let retain = !resample && self.retain_candidate(index);
-        let direct = self.prepare_import(index, retain).filter(|_| !resample);
+        self.prepare_import(index, retain);
         crate::render::hdr_surface::begin(&mut self.surfaces[index]);
 
         // P010 reconversion writes native words after the SDR mirror is swapped out.
@@ -89,8 +85,8 @@ impl State {
         crate::profile::surfaces::applied(s);
 
         if let Some(serial) = s.xpending.take() {
-            s.xserial = Some(serial);
-            self.xwindows_changed = true;
+            s.x.serial = Some(serial);
+            self.x.windows_changed = true;
         }
 
         let limits_changed =
@@ -149,15 +145,8 @@ impl State {
                 role.configure(self.serial, w as u32, h as u32);
                 s.configured = Some((r.w, r.h, false, false));
             } else if s.top.is_some() {
-                #[cfg(debug_assertions)]
-                let withhold = std::env::var_os("WM_TEST_WITHHOLD_CONFIGURE").is_some();
-                #[cfg(not(debug_assertions))]
-                let withhold = false;
-
-                if !withhold {
-                    s.prefer_size = s.starts_floating(&self.apps, &self.model);
-                    s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
-                }
+                s.prefer_size = s.starts_floating(&self.apps, &self.model);
+                s.queue_initial_toplevel_configure(&self.model, bounds, &self.apps);
             }
         }
 
@@ -188,7 +177,7 @@ impl State {
                     let imported = role && self.import_dma(index, &buf, retain);
 
                     if let Some(attachment) = lease.as_ref().filter(|_| role)
-                        && !self.import_shm(index, attachment, direct, retain)
+                        && !self.import_shm(index, attachment, retain)
                     {
                         return;
                     }
@@ -231,7 +220,10 @@ impl State {
 
                                 if let Some(d) = self.drag.as_mut().filter(|d| d.id == s.id) {
                                     d.geometry.rebase(
-                                        (self.host.position.0 as i32, self.host.position.1 as i32),
+                                        (
+                                            self.hover.position.0 as i32,
+                                            self.hover.position.1 as i32,
+                                        ),
                                         self.model.rect(s.id).unwrap(),
                                     );
                                 }
@@ -251,11 +243,11 @@ impl State {
                             s.log_first_map(&mut self.mapping_log);
                             map_change = true;
 
-                            if s.top.is_some() || (s.xwindow.is_some() && !s.xfloating) {
+                            if s.top.is_some() || (s.x.window.is_some() && !s.x.floating) {
                                 s.map_window(&mut self.model, &self.apps, bounds, &mut self.trace);
                             }
 
-                            if (s.top.is_some() || (s.xwindow.is_some() && !s.xoverride))
+                            if (s.top.is_some() || (s.x.window.is_some() && !s.x.override_redirect))
                                 && !s.traced_map
                             {
                                 self.trace.push(Event::Number("map", s.id.into()));
@@ -282,7 +274,7 @@ impl State {
 
         if self.surfaces[index].held.is_none() {
             let surface = &self.surfaces[index];
-            let needs_color_pixels = (surface.captured || self.output_color.is_some())
+            let needs_color_pixels = (surface.captured || self.render.output_color.is_some())
                 && *surface.current_color() != stilra_color::ColorDescription::default();
 
             if color_changed || needs_color_pixels {
@@ -300,7 +292,7 @@ impl State {
         let s = &mut self.surfaces[index];
         s.commit_feedback(&mut self.trace);
 
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             gpu.damage(s);
         }
 
@@ -353,7 +345,6 @@ impl State {
         {
             // A new region changes what lies under it and what blurs above it.
             self.dirty.add(rect);
-            self.backdrop.damage(id, rect, &mut self.dirty);
         }
 
         if let Some(id) = opened {

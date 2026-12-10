@@ -33,7 +33,7 @@ impl Propagation {
         }
     }
 
-    /// Software frames propagate through effects/cache instead.
+    /// Frames Vulkan does not compose (direct scanout, resized target) drop pending changes.
     pub fn clear(&mut self) {
         self.changes.clear();
     }
@@ -42,13 +42,12 @@ impl Propagation {
     /// above it as damage and stale cache cells, and their own changes to
     /// the surfaces above them.
     pub fn apply(&mut self, state: &mut State, caches: &mut BlurCaches) {
-        let enabled = state.effects_enabled;
+        let enabled = state.render.effects_enabled;
         let scene = Scene {
             surfaces: &state.surfaces,
             model: &state.model,
             bounds: state.bounds(),
             background: state.desktop_pixel(),
-            pixel_pool: None,
         };
 
         let changes = &mut self.changes;
@@ -59,10 +58,11 @@ impl Propagation {
             GeometryMode::Layout
         };
 
-        self.history
-            .update(scene, geometry, &mut state.dirty, |id, area, _| {
-                changes.push((id, area));
-            });
+        self.history.update(
+            scene.ordered().filter_map(|s| s.effect_geometry(geometry)),
+            &mut state.dirty,
+            |id, area, _| changes.push((id, area)),
+        );
 
         let mut next = 0;
 

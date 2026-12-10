@@ -13,7 +13,7 @@ impl Live<'_, '_> {
     pub(super) fn apply_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {
         self.refuse_blind()?;
         let key = self.key(name);
-        let white = self.state.color_control.white();
+        let white = self.state.render.color_control.white();
 
         if let Some(mut parts) = self.kms.take() {
             let content = self

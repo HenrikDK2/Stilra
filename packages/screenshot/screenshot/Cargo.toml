@@ -7,11 +7,13 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
-stilra-app = { workspace = true, features = ["screenshot"] }
+stilra-app.workspace = true
+stilra-screenshot-editor.workspace = true
 stilra-log.workspace = true
 stilra-os.workspace = true
 
 [dev-dependencies]
 stilra-image.workspace = true
 stilra-journey.workspace = true
+# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/test-switches`) resolves.
 stilra-sys.workspace = true

@@ -60,9 +60,9 @@ impl Live<'_, '_> {
     }
 
     pub(super) fn settings(&self) -> Option<Settings> {
-        let mut settings = self.state.color_control.base().cloned()?;
+        let mut settings = self.state.render.color_control.base().cloned()?;
 
-        if let Some(nits) = self.state.color_control.white() {
+        if let Some(nits) = self.state.render.color_control.white() {
             settings.white = Some(nits);
         }
 
@@ -99,9 +99,9 @@ impl Target for Live<'_, '_> {
         let incapable = self.incapable();
         let shared = self.state.per_output_hdr.is_none();
         let settings = self.settings();
-        let runtime = self.state.color_control.white();
+        let runtime = self.state.render.color_control.white();
 
-        let (white, source) = match (&self.state.output_color, &settings, runtime) {
+        let (white, source) = match (&self.state.render.output_color, &settings, runtime) {
             (Some(color), _, held) => (
                 color.description.luminance.reference_white as u16,
                 held.map_or(color.white_source.as_str(), |_| "runtime"),
@@ -116,11 +116,12 @@ impl Target for Live<'_, '_> {
 
         let peak = self
             .state
+            .render
             .output_color
             .as_ref()
             .map(|color| color.description.luminance.max);
         let kms = self.kms_hdr();
-        let color = self.state.output_color.as_deref();
+        let color = self.state.render.output_color.as_deref();
         let gamut = color.map(|color| gamut_text(&color.native));
         let frame_average = color
             .and_then(|color| color.frame_average)
@@ -140,7 +141,7 @@ impl Target for Live<'_, '_> {
                 let hdr = if self.kms.is_some() {
                     kms
                 } else if shared {
-                    self.state.output_color.is_some()
+                    self.state.render.output_color.is_some()
                 } else {
                     output.hdr
                 };
@@ -173,9 +174,10 @@ impl Target for Live<'_, '_> {
         let mut facts = self.facts();
         self.monitor_facts(&mut facts);
 
-        if let Some(color) = self.state.output_color.as_deref() {
+        if let Some(color) = self.state.render.output_color.as_deref() {
             let source = self
                 .state
+                .render
                 .color_control
                 .white()
                 .map_or(color.white_source.as_str(), |_| "runtime");
@@ -196,6 +198,22 @@ impl Target for Live<'_, '_> {
         }
 
         text
+    }
+
+    fn issue_facts(&mut self) -> String {
+        format!(
+            "{}\n{}",
+            crate::profile::issue::facts(self.state),
+            self.report()
+        )
+    }
+
+    fn issue_report(&mut self) -> Result<String, String> {
+        let hdr = self.report();
+
+        crate::profile::issue::write(self.state, Some(hdr))
+            .map(|path| path.display().to_string())
+            .map_err(|error| error.to_string())
     }
 
     fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {

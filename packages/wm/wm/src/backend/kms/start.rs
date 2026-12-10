@@ -1,0 +1,154 @@
+//! State glue of the KMS options (`wm_kms::Options`): starts the planner, scanout and
+//! output color on `State` from a discovered plan, and runs `--dry-run`.
+use super::{Options, Pixels, Plan, plan::Result, scanout::Scanout};
+use crate::{
+    render::output_color::{self, Settings},
+    render::planes::{PlaneModel, Planner},
+    state::State,
+};
+
+use stilra_sys_display::drm::Card;
+use wm_kms::scanout::setup::device_planes;
+
+/// Starts of the root's subsystems from the KMS options; implemented on [`Options`].
+pub(crate) trait Start {
+    /// Starts the planner from `--planes` `model` (with `--kms-fake`: also a fake
+    /// scanout) or, with `--scanout auto`, from the planes of the KMS output `plan`.
+    fn start_planes(
+        &mut self,
+        state: &mut State,
+        model: Option<PlaneModel>,
+        plan: Option<&Plan>,
+    ) -> Result<()>;
+
+    fn start_color(&self, state: &mut State, plan: Option<&Plan>, backend: &str);
+
+    /// Headless color start: the fixture display and its monitor state.
+    fn start_named_color(&self, state: &mut State);
+
+    /// The fake-clock session of `--kms-fake clock`, or `None` without it.
+    fn fake_clock(&self, refresh: u32) -> Option<super::fake_clock::Clock>;
+}
+
+impl Start for Options {
+    fn fake_clock(&self, refresh: u32) -> Option<super::fake_clock::Clock> {
+        super::fake_clock::clock(self, refresh)
+    }
+
+    fn start_planes(
+        &mut self,
+        state: &mut State,
+        model: Option<PlaneModel>,
+        plan: Option<&Plan>,
+    ) -> Result<()> {
+        if let Some(mut model) = model {
+            if let Some(device) = self.fake.take() {
+                super::scanout::kms_like(&mut model);
+                state.scanout = Some(Scanout::fake(device, &model));
+            }
+
+            state.planes = Some(Planner::new(model));
+            return Ok(());
+        }
+
+        let Some(plan) = plan.filter(|_| self.scanout || state.render.gpu.is_some()) else {
+            return Ok(());
+        };
+
+        let device = device_planes(&plan.card, plan.pipe, plan.plane, plan.cursor, &plan.mode)?;
+        state.scanout = Some(Scanout::new(device.planes, plan.crtc, &device.model));
+
+        if self.scanout {
+            state.planes = Some(Planner::new(device.model));
+        }
+
+        Ok(())
+    }
+
+    fn start_color(&self, state: &mut State, plan: Option<&Plan>, backend: &str) {
+        let white = self.tuning.reference_white;
+        let tuning = self.tuning.clone();
+
+        if backend == "headless" {
+            self.start_named_color(state);
+            return;
+        }
+
+        if let Some(h) = plan.and_then(|p| p.color.hdr.as_ref()) {
+            let settings = Settings {
+                white,
+                frame_average: h.frame_average,
+                edid_primaries: h.primaries,
+                peak: h.peak,
+                min: h.min,
+                tuning,
+                monitor: Default::default(),
+            }
+            .with_monitor(
+                output_color::Monitor::load(
+                    Some(&h.identity),
+                    plan.map_or("", |p| p.name.as_str()),
+                )
+                .with_range(h.range),
+            );
+
+            output_color::start_with_target(state, settings, Pixels::Pending);
+        } else {
+            let settings = Settings {
+                white,
+                frame_average: None,
+                edid_primaries: None,
+                peak: None,
+                min: None,
+                tuning,
+                monitor: Default::default(),
+            };
+
+            output_color::start_sdr(state, settings);
+        }
+    }
+
+    fn start_named_color(&self, state: &mut State) {
+        let fixture = output_color::fixture_edid();
+        let settings = Settings {
+            white: self.tuning.reference_white,
+            frame_average: fixture.1,
+            edid_primaries: fixture.0,
+            peak: self.overrides.peak_nits,
+            min: self.overrides.min_nits,
+            tuning: self.tuning.clone(),
+            monitor: Default::default(),
+        }
+        .with_monitor(output_color::Monitor::fixture(
+            state
+                .outputs
+                .first()
+                .map_or("", |output| output.name.as_str()),
+        ));
+
+        state.per_output_hdr = Some(self.hdr);
+        state.set_named_hdr(&self.named, self.hdr_global, &settings);
+
+        if state.render.output_color.is_none() {
+            output_color::start_sdr(state, settings);
+        }
+    }
+}
+
+/// `--dry-run`: prints the plan of the matching connector and the renderer it would
+/// open, or with `--kms-snapshot` the plan of a saved device.
+pub fn dry_run(opts: &Options, renderer: crate::gpu::Selection) -> Result<()> {
+    let Some(dir) = &opts.snapshot else {
+        let plan = Plan::discover(opts, |path| Card::open(path, false))?
+            .ok_or("no matching connected output")?;
+        let size = (plan.mode.hdisplay.into(), plan.mode.vdisplay.into());
+        let gpu = renderer.open("kms", size)?;
+        println!(
+            "renderer={}",
+            if gpu.lavapipe() { "lavapipe" } else { "vulkan" }
+        );
+        return wm_kms::plan::readable_inputs(true);
+    };
+
+    Plan::print_snapshot(dir, opts)
+}

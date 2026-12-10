@@ -146,7 +146,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/session-revision-guard.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" session-revision-guard"
           }
         ]
       },
@@ -155,7 +155,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/message-size-guard.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" message-size-guard"
           }
         ]
       },
@@ -164,15 +164,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/no-heredoc-patch.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" no-heredoc-patch"
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/integration-push-guard.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" integration-push-guard"
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/token-guard.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" token-guard"
           }
         ]
       }
@@ -183,7 +183,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/lead-merge-check.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" lead-merge-check"
           }
         ]
       },
@@ -192,7 +192,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -S \"$(git rev-parse --show-toplevel)/scripts/hooks/result-digest.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" result-digest"
           }
         ]
       }
@@ -202,11 +202,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/worker-stop-guard.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" worker-stop-guard"
           },
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/lead-stop-guard.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" lead-stop-guard"
           }
         ]
       }
@@ -216,7 +216,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/compact-focus.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" compact-focus"
           }
         ]
       }
@@ -226,7 +226,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$(git rev-parse --show-toplevel)/scripts/hooks/reload-instructions.py\""
+            "command": "sh \"$(git rev-parse --show-toplevel)/scripts/hooks/run.sh\" reload-instructions"
           }
         ]
       }

@@ -16,7 +16,6 @@ pub(super) fn windows(state: &State) -> Vec<WindowInfo> {
         model: &state.model,
         bounds: Rect::new(0, 0, state.w, state.h),
         background: [0; 4],
-        pixel_pool: None,
     };
 
     let toplevel = |surface: &&crate::state::Surface| surface.top.is_some() && surface.mapped;
@@ -66,10 +65,10 @@ pub(super) fn focused(state: &State) -> Option<u32> {
 }
 
 pub(super) fn animation(state: &State) -> AnimationState {
-    let running = state.anim.active();
+    let running = state.render.anim.active();
 
     AnimationState {
-        tracks: state.anim.running_tracks().collect(),
+        tracks: state.render.anim.running_tracks().collect(),
         running,
         settled: !running && state.dirty.is_empty(),
     }

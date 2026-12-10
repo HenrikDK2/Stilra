@@ -8,15 +8,12 @@ mod pointer;
 mod remember;
 mod view;
 
-use std::{error::Error, thread};
+use std::thread;
 
-use stilra_app::{
-    LockViews, Mailbox, Runtime,
-    lock_screen::{
-        Painting,
-        sign_in::{AccountMotion, Control, Screen},
-    },
-    lock_views,
+use stilra_app::{LockViews, Mailbox, Runtime, lock_views};
+use stilra_lock_screen::{
+    Painting,
+    sign_in::{AccountMotion, Control, Screen},
 };
 
 use stilra_app::text_field::{Clipboard, ClipboardClient, Credential, Paste};
@@ -26,7 +23,7 @@ use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
 use stilra_wlclient::{OutputId, Seat};
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Stage {
@@ -203,7 +200,7 @@ impl App {
 
 fn greeter_screen_scale(screens: LockViews<App, Screen>) -> LockViews<App, Screen> {
     // Fractional headless captures need the same logical scale as the desktop.
-    if std::env::var_os("WM_TEST_GREETER_SCALE_120").is_some() {
+    if stilra_sys::test_var!("WM_TEST_GREETER_SCALE_120").is_some() {
         screens
     } else {
         screens.native_scale()
@@ -214,7 +211,7 @@ fn run() -> Result<i32> {
     let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
 
     if sessions.is_empty() {
-        return Err("No Wayland sessions found".into());
+        return Err(std::io::Error::other("No Wayland sessions found"));
     }
 
     let (mut runtime, globals) = Runtime::<App>::connect()?;

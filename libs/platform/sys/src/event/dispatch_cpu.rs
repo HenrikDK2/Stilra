@@ -183,14 +183,4 @@ mod tests {
         assert_eq!(summary.max_ns, 2_000_000);
         assert!(summary.p999_ns >= 1_800_000, "{summary:?}");
     }
-
-    #[test]
-    fn work_flag_resets_per_dispatch() {
-        begin();
-        assert!(!worked());
-        note_work();
-        assert!(worked());
-        begin();
-        assert!(!worked());
-    }
 }

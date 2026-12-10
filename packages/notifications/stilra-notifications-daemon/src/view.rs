@@ -241,9 +241,7 @@ impl State {
         let now = monotonic_ns();
         let ticking = service.config.progress_bar && history.counting();
 
-        if service.config.backend.is_some()
-            || (history.toasts().next().is_none() && !self.motion.active(now))
-        {
+        if history.toasts().next().is_none() && !self.motion.active(now) {
             if self.view.is_some() {
                 self.hide();
                 self.motion = Motion::new(self.motion.edge);

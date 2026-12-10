@@ -112,7 +112,7 @@ impl State {
     pub(super) fn sync_surface_scale(&mut self, index: usize) {
         let decoration_scale = self.target_scale(index);
 
-        let scale = if self.surfaces[index].xclient.is_some() {
+        let scale = if self.surfaces[index].x.client.is_some() {
             self.xscale()
         } else {
             decoration_scale
@@ -180,7 +180,6 @@ impl State {
 
         if let Some(rect) = surface.rect {
             self.dirty.add(rect);
-            self.backdrop.damage(surface.id, rect, &mut self.dirty);
         }
 
         let text = format!("surface-scale {} {}", surface.id, scale.label());

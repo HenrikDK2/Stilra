@@ -14,6 +14,7 @@ const WINDOWS_FOCUS_PIXELS: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/state",
         "packages/wm/wm/src/input",
+        "packages/wm/wm-input/src",
         "packages/wm/wm/src/render",
     ],
     clock: Clock::Virtual,
@@ -29,7 +30,11 @@ const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
            swap the master into the stack, layout next/prev does not move and restore the \
            tiles, or Super+d closes another window than the focused one",
     doc: "docs/behavior/behavior-input.md#keybindings",
-    paths: &["packages/wm/wm-core/src", "packages/wm/wm/src/input"],
+    paths: &[
+        "packages/wm/wm-core/src",
+        "packages/wm/wm/src/input",
+        "packages/wm/wm-input/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_focus.py keyboard_focus step 'move keyboard focus \

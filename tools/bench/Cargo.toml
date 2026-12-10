@@ -1,0 +1,17 @@
+[package]
+name = "stilra-bench"
+version.workspace = true
+edition.workspace = true
+description = "Repository benchmark tool: bench reports, stage-2 suites, idle budgets, table generators."
+
+# std only: the tool never pulls the product, and stilra-dev never depends on it.
+[dependencies]
+stilra-tool-common = { path = "../common" }
+regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "stilra-bench"
+path = "src/main.rs"

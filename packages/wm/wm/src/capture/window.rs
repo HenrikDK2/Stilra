@@ -22,8 +22,7 @@ use super::{FrameObject, damage::FrameDamage, exclude::Layout};
 use crate::state::PixelStorage;
 
 pub(super) use composite::Image;
-pub(super) use composite::frame_span;
-use composite::{Canvas, FrameSpan, single_image};
+use composite::{Canvas, single_image};
 use tree::Members;
 use wm_core::layout::Rect;
 
@@ -126,15 +125,14 @@ impl Window {
         surfaces: &[crate::state::Surface],
         tree: &Tree,
         root: usize,
-        span: Option<FrameSpan<'_>>,
         masked: bool,
     ) -> Image {
-        let image = single_image(&surfaces[root], tree.members.as_slice().len(), span);
+        let image = single_image(&surfaces[root], tree.members.as_slice().len());
 
         if !matches!(image, Image::Staging) {
             self.staged = false;
         } else if !masked && (!self.staged || !self.fresh.is_empty()) {
-            self.composite(surfaces, &tree.members, span);
+            self.composite(surfaces, &tree.members);
         }
 
         image
@@ -154,12 +152,7 @@ impl Window {
     }
 
     /// Bring `staging` up to date over `fresh`; the first pass paints the whole window.
-    fn composite(
-        &mut self,
-        surfaces: &[crate::state::Surface],
-        members: &Members,
-        span: Option<FrameSpan<'_>>,
-    ) {
+    fn composite(&mut self, surfaces: &[crate::state::Surface], members: &Members) {
         let bytes = self.bounds.w as usize * self.bounds.h as usize * BYTES_PER_PIXEL;
 
         // Sized once per window size; steady-state frames reuse it.
@@ -183,7 +176,6 @@ impl Window {
             self.fresh.rects(),
             surfaces,
             members.as_slice(),
-            span,
         );
         self.fresh.clear();
     }

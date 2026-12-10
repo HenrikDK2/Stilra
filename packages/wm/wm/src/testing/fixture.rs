@@ -23,6 +23,8 @@ pub struct Options {
     pub refresh: u32,
     /// Compositor config text (the product's syntax).
     pub config: String,
+    /// Headless outputs side by side, each `size`; names `WM-1`, `WM-2`, ...
+    pub outputs: usize,
 }
 
 impl Default for Options {
@@ -31,6 +33,7 @@ impl Default for Options {
             size: (1920, 1080),
             refresh: 120,
             config: "animations {\n enabled = no\n}\n".into(),
+            outputs: 1,
         }
     }
 }
@@ -163,7 +166,7 @@ impl Fixture {
         let s = &mut self.state;
         s.schedule_commits()?;
         s.before_draw(&self.display.handle());
-        let backends = (&mut None, &mut None, &mut self.headless);
+        let backends = (&mut None, &mut self.headless);
         backend::draw(backends, (s, &self.poll), (false, false))?;
         s.schedule_diagnostics();
         s.flush_capture();

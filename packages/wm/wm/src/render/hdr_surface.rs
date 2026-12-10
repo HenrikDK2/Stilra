@@ -84,7 +84,7 @@ pub(crate) fn content_on(s: &State, area: Rect) -> bool {
                 && w.mapped
                 && overlap.w > 0
                 && overlap.h > 0
-                && w.xclient.is_none()
+                && w.x.client.is_none()
                 && hdr_content(s.surface_color(w))
         })
 }
@@ -99,12 +99,12 @@ pub(crate) fn visibility(s: &mut State) {
 pub(crate) fn import(s: &mut State, index: usize) {
     let w = &s.surfaces[index];
 
-    if crate::gpu::dmabuf::samples_current(&s.gpu, w) {
+    if crate::gpu::dmabuf::samples_current(&s.render.gpu, w) {
         return;
     }
 
     // The default sRGB description (Firefox, GTK) is no description: nothing to convert.
-    let default = w.xclient.is_some() || *w.current_color() == ColorDescription::default();
+    let default = w.x.client.is_some() || *w.current_color() == ColorDescription::default();
 
     if w.hdr.is_none() && !w.ten_bit && default {
         return;
@@ -117,7 +117,7 @@ pub(crate) fn import(s: &mut State, index: usize) {
 
     let w = &s.surfaces[index];
 
-    let src = if w.xclient.is_some() {
+    let src = if w.x.client.is_some() {
         ColorDescription::default()
     } else {
         *s.surface_color(w)
@@ -207,7 +207,6 @@ pub(crate) fn plan(s: &mut State) {
         model: &s.model,
         bounds: s.bounds(),
         background: s.desktop_pixel(),
-        pixel_pool: s.pixel_pool.as_ref(),
     };
 
     let mut active = false;
@@ -242,12 +241,12 @@ pub(crate) fn plan(s: &mut State) {
                             }))
                 })
             });
-        let effects_below = s.effects_enabled
+        let effects_below = s.render.effects_enabled
             && scene.ordered().take_while(|w| w.id != surface.id).any(|w| {
                 w.rect.is_some_and(intersects) && (w.effects.blur > 0 || w.effects.frost > 0)
             });
-        let direct = s.output_color.is_some()
-            && !s.anim.overview.visible()
+        let direct = s.render.output_color.is_some()
+            && !s.render.anim.overview.visible()
             && (!s.mixed_hdr()
                 || s.outputs
                     .iter()
@@ -265,7 +264,8 @@ pub(crate) fn plan(s: &mut State) {
             && !over
             && surface.ten_bit
             && s.model.fullscreen(surface.id)
-            && s.output_color
+            && s.render
+                .output_color
                 .as_ref()
                 .is_some_and(|o| o.description == h.source);
         let path = if copy {
@@ -312,6 +312,3 @@ pub(crate) fn plan(s: &mut State) {
 
     s.hdr_active = active;
 }
-
-mod output;
-pub(super) use output::{covers_output, paint};

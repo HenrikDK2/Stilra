@@ -9,9 +9,6 @@ mod relative;
 use crate::handlers::*;
 use crate::state::Surface;
 
-/// Test hook: start without the shortcut inhibit global, as on hosts that lack it.
-const HIDE_INHIBIT: &str = "WM_TEST_NO_SHORTCUTS_INHIBIT";
-
 /// Inhibitors, pointer constraints and relative pointers of all clients.
 #[derive(Default)]
 pub(crate) struct InputLock {
@@ -39,9 +36,7 @@ pub(crate) enum Motion {
 }
 
 pub fn register(display: &DisplayHandle) {
-    if std::env::var_os(HIDE_INHIBIT).is_none() {
-        inhibit::register(display);
-    }
+    inhibit::register(display);
 
     constraints::register(display);
     relative::register(display);
@@ -65,7 +60,7 @@ impl State {
     fn constraint_target(&self) -> Option<wl_surface::WlSurface> {
         constraint_surface(
             self.session_lock.locked(),
-            self.host.over.as_ref(),
+            self.hover.over.as_ref(),
             self.focused.as_ref(),
         )
         .cloned()

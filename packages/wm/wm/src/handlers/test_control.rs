@@ -314,7 +314,7 @@ fn capture_after(state: &mut State, object: &StilraTestControlV1, passes: u32) {
 
     let pixels = match state.dump_gpu() {
         Ok(Some(pixels)) => pixels,
-        Ok(None) => state.shown_frame().to_vec(),
+        Ok(None) => state.frame.to_vec(),
         Err(error) => {
             object.unsupported("capture_frame".into(), format!("readback failed: {error}"));
             return;

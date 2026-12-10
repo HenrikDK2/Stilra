@@ -1,4 +1,4 @@
-use crate::{backend::Backend, config::Config};
+use crate::config::Config;
 use std::{
     io,
     os::fd::{AsFd, BorrowedFd},
@@ -15,11 +15,9 @@ pub struct Service {
     pub bus: Connection,
     pub server: Server,
     pub config: Config,
-    pub backend: Option<Backend>,
     path: Option<PathBuf>,
     sound_child: Option<Child>,
     last_sound: Option<Instant>,
-    backend_key: u32,
 }
 
 impl Service {
@@ -28,35 +26,18 @@ impl Service {
         let mut server = Server::attach(&mut bus)?;
         server.set_policy(config.policy.clone());
         server.set_dnd(config.dnd);
-        let backend = config.backend.as_deref().map(Backend::start).transpose()?;
 
         Ok(Self {
             bus,
             server,
             config,
-            backend,
             path,
             sound_child: None,
             last_sound: None,
-            backend_key: 1,
         })
     }
 
-    pub fn configure(&mut self, mut config: Config) -> io::Result<()> {
-        if self.config.backend != config.backend {
-            match config.backend.as_deref().map(Backend::start).transpose() {
-                Ok(backend) => {
-                    self.backend = backend;
-                    self.backend_key = self.backend_key.wrapping_add(1).max(1);
-                }
-                Err(error) => {
-                    stilra_log::warn!("config", "notification renderer kept: {error}");
-                    config.backend = self.config.backend.clone();
-                    config.policy.inline_reply = self.config.policy.inline_reply;
-                }
-            }
-        }
-
+    pub fn configure(&mut self, config: Config) -> io::Result<()> {
         if !config.sound || config.dnd {
             self.stop_sound();
         }
@@ -64,24 +45,12 @@ impl Service {
         self.server.set_policy(config.policy.clone());
         self.server.set_dnd(config.dnd);
         self.config = config;
-        self.server.publish(&mut self.bus)?;
 
-        self.sync_backend()
+        self.server.publish(&mut self.bus)
     }
 
     pub fn expire(&mut self, now: Instant) -> io::Result<bool> {
-        let changed = self.server.expire(&mut self.bus, now)?;
-        self.sync_backend()?;
-
-        Ok(changed)
-    }
-
-    pub fn sync_backend(&mut self) -> io::Result<()> {
-        if let Some(backend) = &mut self.backend {
-            backend.sync(&self.server)?;
-        }
-
-        Ok(())
+        self.server.expire(&mut self.bus, now)
     }
 
     fn play(&mut self, id: u32) {
@@ -157,15 +126,11 @@ impl Service {
             for change in changes {
                 if let Change::Deliver(id) = change {
                     self.play(id);
-
-                    if let Some(backend) = &mut self.backend {
-                        backend.submit(id);
-                    }
                 }
             }
         }
 
-        self.sync_backend()
+        Ok(())
     }
 
     /// A lost or duplicate claim ends the process cleanly: another daemon has the name and a
@@ -229,26 +194,11 @@ impl EventService for Service {
                 ..Interest::READ
             },
         );
-
-        if let Some(backend) = &self.backend {
-            visit(
-                self.backend_key,
-                backend.as_fd(),
-                Interest {
-                    writable: backend.bus.wants_write(),
-                    ..Interest::READ
-                },
-            );
-        }
     }
 
     fn ready(&mut self, source: u32) -> io::Result<Option<Self::Event>> {
         if source == 0 {
             self.public_ready()?;
-        } else if source == self.backend_key
-            && let Some(backend) = &mut self.backend
-        {
-            backend.ready(&mut self.server, &mut self.bus)?;
         }
 
         Ok(Some(()))

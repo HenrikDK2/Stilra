@@ -2,7 +2,7 @@
 
 use super::{
     F_GET_SEALS, F_SEAL_SHRINK, IoVec, MADV_DONTNEED, MAP_FAILED, MAP_SHARED, PROT_READ,
-    ROWS_PER_COPY, fcntl, getpagesize, madvise, mmap, munmap, scatter,
+    ROWS_PER_COPY, fcntl, madvise, mmap, munmap, scatter,
 };
 
 use std::{
@@ -205,30 +205,6 @@ impl Mapping {
 
         // SAFETY: this live mapping owns the page-aligned address and length.
         unsafe { madvise(self.base as *mut c_void, self.len, MADV_DONTNEED) };
-    }
-
-    /// Discard this process's full pages inside a shared image's byte range.
-    /// Boundary pages can also hold pixels from a different image in the pool.
-    pub fn discard_image_pages(&self, offset: usize, len: usize) {
-        let Some(end) = offset.checked_add(len).filter(|end| *end <= self.len) else {
-            return;
-        };
-
-        // SAFETY: Linux getpagesize has no preconditions and returns a positive size.
-        let page = unsafe { getpagesize() } as usize;
-        let start = offset.div_ceil(page) * page;
-        let end = end / page * page;
-
-        if start < end {
-            // SAFETY: the aligned range lies within this live shared mapping.
-            unsafe {
-                madvise(
-                    (self.base + start) as *mut c_void,
-                    end - start,
-                    MADV_DONTNEED,
-                )
-            };
-        }
     }
 
     /// Copy `rows` rows of `width` bytes from `offset` in the mapping into `dst`.

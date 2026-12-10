@@ -21,7 +21,7 @@ use stilra_raster::IconKind;
 use stilra_ui::text::Style as TextStyle;
 use stilra_ui::{
     interact::{PointerFeedback, State},
-    widgets::{Button, Row as ChoiceRow, Toggle},
+    widgets::{Button, IconDisc, Row as ChoiceRow, Toggle},
 };
 
 /// What the card shows: its geometry and the control it belongs to.
@@ -82,7 +82,7 @@ impl Painter<'_> {
         let standalone = matches!(drawer, crate::drawer::View::Section(_));
 
         if !standalone {
-            self.round(card.rect, 12, content.config.theme.card, 0);
+            self.ui.fill(card.rect, 12, content.config.theme.card);
         }
 
         self.card_heading(content, view, options);
@@ -117,14 +117,12 @@ impl Painter<'_> {
         if view.control == Control::Volume {
             self.audio_tabs(&mut content.text, theme, view, options);
         } else {
-            self.round(icon, icon.width / 2, fill, 0);
-            self.icon(190, glyph, icon, 18, ink);
-            self.brush(&mut content.text, theme).label_left(
-                title,
-                TextStyle::new(15, 400),
-                card.title(),
-                theme.text1,
-            );
+            let mut brush = self.brush(&mut content.text, theme);
+            IconDisc::new(icon, glyph, 190)
+                .fill(fill)
+                .ink(ink)
+                .paint(&mut brush);
+            brush.label_left(title, TextStyle::new(15, 400), card.title(), theme.text1);
         }
 
         if card.has_switch() {

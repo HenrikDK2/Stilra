@@ -1,11 +1,11 @@
 use std::{fs, time::Duration};
 
-pub(crate) fn enabled() -> bool {
+pub fn enabled() -> bool {
     duration(Duration::from_nanos(1_000_000_000)) != 0
 }
 
-pub(crate) fn duration(base: Duration) -> u64 {
-    if std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
+pub fn duration(base: Duration) -> u64 {
+    if stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
         return 0;
     }
 

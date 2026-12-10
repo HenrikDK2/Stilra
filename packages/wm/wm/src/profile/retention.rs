@@ -24,8 +24,6 @@ pub(super) fn priority(name: &str) -> bool {
             | "frame-direct"
             | "frame-atomic"
             | "page-flip"
-            | "nested-presented"
-            | "nested-discarded"
             | "present"
             | "present_kernel_ns"
             | "gpu-done"

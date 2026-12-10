@@ -37,7 +37,7 @@ impl Surface {
     }
 
     pub(crate) fn next_color(&self) -> ColorDescription {
-        if self.xclient.is_some() {
+        if self.x.client.is_some() {
             return *SDR;
         }
 
@@ -75,7 +75,7 @@ impl Surface {
             std::mem::take(&mut c.pending)
         };
 
-        if !change.is_preserved() && self.xclient.is_none() {
+        if !change.is_preserved() && self.x.client.is_none() {
             let old = c.current.unwrap_or(*SDR);
             change.apply(&mut c.current);
             let new = c.current.unwrap_or(*SDR);

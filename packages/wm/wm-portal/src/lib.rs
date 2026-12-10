@@ -18,7 +18,7 @@ mod environment;
 mod frontend;
 #[path = "permissions/grants.rs"]
 pub mod grants;
-pub mod picker;
+pub use wm_portal_picker as picker;
 #[path = "dbus/portal.rs"]
 mod portal;
 #[path = "compositor/protocol.rs"]
@@ -30,8 +30,7 @@ pub mod scope;
 mod screencast;
 mod screenshot;
 mod shortcuts;
-#[path = "capture/slot.rs"]
-mod slot;
+use wm_portal_picker::slot;
 #[path = "capture/stream/mod.rs"]
 mod stream;
 #[path = "capture/streams.rs"]

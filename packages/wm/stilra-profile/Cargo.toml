@@ -1,0 +1,15 @@
+[package]
+name = "stilra-profile"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "stilra-profile"
+path = "src/main.rs"
+
+[dependencies]
+stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
+
+[lints]
+workspace = true

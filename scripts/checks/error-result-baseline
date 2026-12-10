@@ -1,0 +1,12 @@
+# <count> <path>: public fns returning Result<_, String> before the rule. Only down.
+1 libs/platform/display/src/identity.rs
+1 libs/platform/keymap/src/lib.rs
+1 libs/platform/sys-vulkan/src/vk/loader.rs
+1 libs/toolkit/image/src/playlist.rs
+1 packages/on-screen-display/osd/src/command.rs
+1 packages/wm/wm-input/src/layouts.rs
+1 packages/wm/wm-kms/src/persist.rs
+1 packages/wm/wm-kms/src/plan/hdr/select.rs
+1 packages/wm/wm-wallpaper/src/options.rs
+1 packages/wm/wm/src/bin/stilra/report.rs
+1 packages/wm/wm/src/bin/stilra/shortcuts.rs

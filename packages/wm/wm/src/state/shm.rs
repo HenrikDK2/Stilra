@@ -2,7 +2,6 @@ use super::lazy::{DIFF_OFF, DIFF_RETRY};
 use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
 use crate::render::direct::DirectPresent;
-use crate::render::visibility::FrameImage;
 use wayland_server::Resource;
 
 impl State {
@@ -10,13 +9,11 @@ impl State {
         &mut self,
         index: usize,
         attachment: &DirectPresent,
-        direct: Option<FrameImage>,
         retain: bool,
     ) -> bool {
-        let discard =
-            self.gpu.is_some() && direct.is_none() && !retain && !self.surfaces[index].mapped;
+        let discard = !retain && !self.surfaces[index].mapped;
 
-        if !self.import_shm_image(index, attachment, direct, retain) {
+        if !self.import_shm_image(index, attachment, retain) {
             return false;
         }
 
@@ -28,24 +25,12 @@ impl State {
         true
     }
 
-    fn import_shm_image(
-        &mut self,
-        index: usize,
-        attachment: &DirectPresent,
-        direct: Option<FrameImage>,
-        retain: bool,
-    ) -> bool {
+    fn import_shm_image(&mut self, index: usize, attachment: &DirectPresent, retain: bool) -> bool {
         let output = self.bounds();
         let buffer = attachment.shm();
         self.surfaces[index].note_shm_source(attachment.buffer());
-        let deferrable = crate::gpu::lost::absent(&self.gpu, &self.gpu_recovery)
-            && !buffer.alpha
-            && !buffer.ten_bit
-            && !self.effects_enabled
-            && !self.hdr_active;
 
-        if let Some(done) = self.import_without_pixels(index, attachment, direct.is_none(), retain)
-        {
+        if let Some(done) = self.import_without_pixels(index, attachment, retain) {
             return done;
         }
 
@@ -96,16 +81,10 @@ impl State {
             return true;
         }
 
-        // Initial layout decides which pixels can go straight into the output frame.
-        let defer = new_image
-            && deferrable
-            && !surface.scaling.resample
-            && surface.color.is_none()
-            && surface.hdr.is_none();
         let image_bytes = width as usize * height as usize * 4;
         surface.pixels_lost = false;
 
-        if !defer && direct.is_none() && surface.pixels.len() != image_bytes {
+        if surface.pixels.len() != image_bytes {
             surface.pixels = PixelStorage::new(image_bytes);
         }
 
@@ -119,32 +98,13 @@ impl State {
 
         surface.set_shm_image(bounds, buffer);
 
-        if defer {
-            self.first_buffer = Some((surface.id, attachment.clone()));
-            return true;
-        }
-
-        if !self.copy_shm_damage(index, buffer, direct, new_image) {
-            return false;
-        }
-
-        if self.gpu.is_none() && new_image && image_bytes >= 1024 * 1024 {
-            buffer.discard_imported_image(bounds);
-        }
-
-        true
+        self.copy_shm_damage(index, buffer, new_image)
     }
 }
 
 impl State {
     /// Copies the surface's damage from `buffer` into its pixels (or the output frame).
-    fn copy_shm_damage(
-        &mut self,
-        index: usize,
-        buffer: &Buffer,
-        direct: Option<FrameImage>,
-        new_image: bool,
-    ) -> bool {
+    fn copy_shm_damage(&mut self, index: usize, buffer: &Buffer, new_image: bool) -> bool {
         let surface = &mut self.surfaces[index];
         let bounds = Rect::new(0, 0, surface.image_w, surface.image_h);
         let mut copy = surface.commit_copy_span(bounds, 0);
@@ -168,8 +128,7 @@ impl State {
             }
 
             let (y, rows) = (damage.y as usize, damage.h as usize);
-            let diff = direct.is_none()
-                && !new_image
+            let diff = !new_image
                 && surface.diff_score > DIFF_OFF
                 && damage.h >= crate::handlers::DIFF_MIN_ROWS
                 && surface.pixels.len() == bounds.w as usize * bounds.h as usize * 4
@@ -198,24 +157,16 @@ impl State {
             copied_px += area_px(&damage);
             narrowed.get_or_insert_with(Vec::new).push(damage);
 
-            let readable = if let Some(image) = direct {
-                buffer.import(image, damage, &mut self.frame, self.w, &mut surface.pixels)
-            } else {
-                buffer.copy_damage(
-                    damage,
-                    bounds.w as usize,
-                    new_image,
-                    &mut surface.pixels,
-                    &mut surface.solid_rows,
-                    &mut self.row_scratch,
-                )
-            };
+            let readable = buffer.copy_damage(
+                damage,
+                bounds.w as usize,
+                new_image,
+                &mut surface.pixels,
+                &mut surface.solid_rows,
+                &mut self.row_scratch,
+            );
 
             if !readable {
-                if let Some(image) = direct {
-                    self.dirty.add(image.visible);
-                }
-
                 surface.obj.post_error(0u32, "unreadable shm buffer");
                 return false;
             }

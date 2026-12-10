@@ -131,7 +131,7 @@ impl State {
             return None;
         }
 
-        self.anim.preview.shown.filter(|zone| zone.alpha > 0)
+        self.render.anim.preview.shown.filter(|zone| zone.alpha > 0)
     }
 
     pub(crate) fn tile_preview_bounds(&self) -> Option<Rect> {
@@ -141,12 +141,8 @@ impl State {
     pub(crate) fn show_tile_preview(&mut self, target: Option<TileDrop>) {
         let next = target.map(|target| target.rect);
 
-        if self.anim.preview.goal == next {
+        if self.render.anim.preview.goal == next {
             return;
-        }
-
-        if self.anim.preview.shown.is_none() && next.is_some() {
-            self.restore_frame_image();
         }
 
         let dragged = self
@@ -159,11 +155,15 @@ impl State {
             .unwrap_or(DEFAULT_RADIUS);
 
         let now = stilra_sys::time::monotonic_ns();
-        let clock = self.anim.clock(self.anim.settings.retile, now);
-        let changed = self
+        let clock = self
+            .render
             .anim
-            .preview
-            .retarget(next.map(|rect| (rect, radius)), origin, clock);
+            .clock(self.render.anim.settings.retile, now);
+        let changed =
+            self.render
+                .anim
+                .preview
+                .retarget(next.map(|rect| (rect, radius)), origin, clock);
 
         for rect in changed.into_iter().flatten() {
             self.dirty.add(rect);
@@ -172,7 +172,7 @@ impl State {
 
     /// Advances the zone to frame time `now`, damaging what moved.
     pub(super) fn advance_preview(&mut self, now: u64) {
-        for rect in self.anim.preview.step(now).into_iter().flatten() {
+        for rect in self.render.anim.preview.step(now).into_iter().flatten() {
             self.dirty.add(rect);
         }
     }

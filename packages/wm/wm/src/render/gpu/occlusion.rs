@@ -37,7 +37,8 @@ impl Visible {
                 continue;
             }
 
-            let Some(cover) = visibility::occluder(state, surface, damage, state.effects_enabled)
+            let Some(cover) =
+                visibility::occluder(state, surface, damage, state.render.effects_enabled)
             else {
                 continue;
             };

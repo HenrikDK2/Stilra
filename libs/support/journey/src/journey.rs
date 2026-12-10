@@ -31,6 +31,8 @@ pub struct Options {
     /// Compositor animations (fades, previews) on; off by default. Ignored when
     /// `config` has its own `animations` block.
     pub animations: bool,
+    /// Headless outputs side by side, each `size` (`WM-1` leftmost).
+    pub outputs: usize,
 }
 
 impl Default for Options {
@@ -40,6 +42,7 @@ impl Default for Options {
             refresh: 120,
             config: String::new(),
             animations: false,
+            outputs: 1,
         }
     }
 }
@@ -60,6 +63,7 @@ impl Journey {
         let fixture = Fixture::with_options(wm::testing::Options {
             size: options.size,
             refresh: options.refresh,
+            outputs: options.outputs,
             config: if options.config.contains("animations {") {
                 options.config
             } else {
@@ -97,7 +101,16 @@ impl Journey {
 
     /// [`launch`](Self::launch) with extra environment variables for the app.
     pub fn launch_env(&mut self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> usize {
-        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env);
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env, false);
+        self.apps.push(app);
+
+        self.apps.len() - 1
+    }
+
+    /// [`launch_env`](Self::launch_env) with a stdin pipe the case writes through
+    /// [`App::send`].
+    pub fn launch_piped(&mut self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> usize {
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env, true);
         self.apps.push(app);
 
         self.apps.len() - 1

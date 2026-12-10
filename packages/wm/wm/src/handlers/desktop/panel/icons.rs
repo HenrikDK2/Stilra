@@ -75,8 +75,8 @@ impl State {
 
         let eligible = |surface: &&crate::state::Surface| {
             surface.mapped
-                && !surface.xoverride
-                && (surface.top.is_some() || surface.xwindow.is_some())
+                && !surface.x.override_redirect
+                && (surface.top.is_some() || surface.x.window.is_some())
         };
 
         let icons = &mut self.panel.icons;
@@ -107,7 +107,7 @@ impl State {
 
             if previous.is_some_and(|entry| {
                 entry.app_id == app_id
-                    && (surface.xwindow.is_none() || entry.pid == surface.xpid)
+                    && (surface.x.window.is_none() || entry.pid == surface.x.pid)
                     && match (&entry.icon, icon) {
                         (Some(before), Some(now)) => Arc::ptr_eq(before, now),
                         (None, None) => true,
@@ -117,8 +117,8 @@ impl State {
                 continue;
             }
 
-            let pid = if surface.xwindow.is_some() {
-                surface.xpid
+            let pid = if surface.x.window.is_some() {
+                surface.x.pid
             } else {
                 previous.map(|entry| entry.pid).unwrap_or_else(|| {
                     surface

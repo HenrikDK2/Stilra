@@ -46,7 +46,7 @@ pub fn start_one_shot() {
 ///     && std::env::var_os("STILRA_HEAP_SAMPLE_KIB").is_none()
 /// {
 ///     stilra_app::profiling::start_heap_sampler();
-///     assert!(!stilra_sys::heap_profile::enabled());
+///     assert!(!stilra_sys_profiling::heap_profile::enabled());
 /// }
 /// ```
 pub fn start_heap_sampler() {
@@ -62,7 +62,7 @@ pub(crate) fn attach<'a, M: 'static>(
     runtime: &mut crate::Runtime<'a, M>,
     endpoint: Option<stilra_trace::profile::Endpoint>,
     mut sample: impl FnMut(&M) + 'a,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<(), std::io::Error> {
     if let Some(endpoint) = endpoint {
         runtime.on_readable(endpoint, move |model, control| {
             control.dispatch_component_with(|| sample(model))?;

@@ -6,7 +6,7 @@ use super::client::{
     wm_share_v1::Memory,
 };
 
-use stilra_image::Image;
+use crate::pixels::Pixels;
 use stilra_sys::shared_mapping::SharedMapping;
 use wayland_client::{Dispatch, QueueHandle};
 
@@ -38,7 +38,7 @@ pub struct Thumbnail {
     xrgb: bool,
     private: bool,
     visible: bool,
-    image: Image,
+    image: Pixels,
 }
 
 impl Thumbnail {
@@ -51,7 +51,7 @@ impl Thumbnail {
             xrgb: false,
             private: false,
             visible: false,
-            image: Image {
+            image: Pixels {
                 width: 0,
                 height: 0,
                 pixels: Vec::new(),
@@ -59,7 +59,7 @@ impl Thumbnail {
         }
     }
 
-    pub fn image(&self) -> Option<&Image> {
+    pub fn image(&self) -> Option<&Pixels> {
         (self.visible && self.image.width != 0).then_some(&self.image)
     }
 

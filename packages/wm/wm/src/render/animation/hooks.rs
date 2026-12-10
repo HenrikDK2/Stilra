@@ -30,7 +30,7 @@ struct WorkspaceSlide {
 
 /// Toplevels animate; layer, popup and child surfaces do not.
 fn window(surface: &Surface) -> bool {
-    (surface.top.is_some() || surface.xwindow.is_some()) && surface.layer.is_none()
+    (surface.top.is_some() || surface.x.window.is_some()) && surface.layer.is_none()
 }
 
 impl Animations {
@@ -216,10 +216,10 @@ impl Animations {
 impl State {
     /// Drop all desktop visuals before drawing the first locked frame.
     pub(crate) fn cancel_animations_for_lock(&mut self) {
-        self.anim.tracks.clear();
-        self.anim.ghosts.clear();
-        self.anim.fades.clear();
-        self.anim.preview = Default::default();
+        self.render.anim.tracks.clear();
+        self.render.anim.ghosts.clear();
+        self.render.anim.fades.clear();
+        self.render.anim.preview = Default::default();
 
         for surface in &mut self.surfaces {
             surface.visual = None;
@@ -235,7 +235,7 @@ impl State {
 
         let now = stilra_sys::time::monotonic_ns();
 
-        let Some(clock) = self.anim.clock(self.anim.settings.open, now) else {
+        let Some(clock) = self.render.anim.clock(self.render.anim.settings.open, now) else {
             return;
         };
 
@@ -246,7 +246,7 @@ impl State {
             base: None,
         };
 
-        self.anim.start(Track {
+        self.render.anim.start(Track {
             id,
             kind: "open",
             clock,
@@ -261,7 +261,7 @@ impl State {
         let surface = &mut self.surfaces[index];
         let id = surface.id;
 
-        self.anim.tracks.retain(|track| track.id != id);
+        self.render.anim.tracks.retain(|track| track.id != id);
 
         // The closing snapshot owns the pixels. Stop drawing the live surface
         // at its last animated position, even when it closes without a snapshot.
@@ -282,12 +282,13 @@ impl State {
         let now = stilra_sys::time::monotonic_ns();
 
         // Checked first: with animations off nothing reads the pixels back.
-        if self.anim.clock(self.anim.settings.close, now).is_none() {
+        if self
+            .render
+            .anim
+            .clock(self.render.anim.settings.close, now)
+            .is_none()
+        {
             return;
-        }
-
-        if self.frame_image.is_some_and(|image| image.id == id) {
-            self.restore_frame_image();
         }
 
         self.materialize_pixels(index);
@@ -297,7 +298,7 @@ impl State {
         // window's pixels back takes time that must not come out of its close animation.
         let now = stilra_sys::time::monotonic_ns();
 
-        let Some(clock) = self.anim.clock(self.anim.settings.close, now) else {
+        let Some(clock) = self.render.anim.clock(self.render.anim.settings.close, now) else {
             return;
         };
 
@@ -314,7 +315,10 @@ impl State {
             base: Some(base),
         };
 
-        self.anim.ghosts.push(Ghost::take(surface, clock, path));
+        self.render
+            .anim
+            .ghosts
+            .push(Ghost::take(surface, clock, path));
         self.trace.push(Event::Animation("close", id, true));
     }
 }

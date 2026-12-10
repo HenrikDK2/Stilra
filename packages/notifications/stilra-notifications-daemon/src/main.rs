@@ -1,6 +1,5 @@
 #![forbid(unsafe_code)]
 
-mod backend;
 mod bars;
 mod body;
 mod config;
@@ -20,12 +19,12 @@ use stilra_config::WatchedConfig;
 use stilra_sys::event::Signals;
 use view::State;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+type Result<T> = std::io::Result<T>;
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
 #[global_allocator]
-static ALLOCATOR: stilra_sys::heap_profile::SamplingAllocator =
-    stilra_sys::heap_profile::SamplingAllocator;
+static ALLOCATOR: stilra_sys_profiling::heap_profile::SamplingAllocator =
+    stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 fn main() {
     let _logs = stilra_log::init("stilra-notify");
@@ -47,7 +46,7 @@ fn run() -> Result<()> {
             return Ok(());
         }
 
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(error),
     };
 
     let signals = Signals::new()?;

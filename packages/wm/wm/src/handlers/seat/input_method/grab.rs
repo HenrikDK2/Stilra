@@ -114,7 +114,7 @@ impl State {
             return;
         };
 
-        let [depressed, latched, locked, group] = self.mods;
+        let [depressed, latched, locked, group] = self.seat.mods;
         object.modifiers(self.serial, depressed, latched, locked, group);
     }
 

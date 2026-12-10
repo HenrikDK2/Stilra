@@ -17,8 +17,7 @@ pub(super) enum Delay {
 
 /// `WM_TEST_GPU_LATENCY_MS`: render time of each full fake frame, in milliseconds.
 pub(super) fn gpu_latency_from_env() -> Option<std::time::Duration> {
-    std::env::var("WM_TEST_GPU_LATENCY_MS")
-        .ok()
+    stilra_sys::test_string!("WM_TEST_GPU_LATENCY_MS")
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|millis| *millis != 0)
         .map(std::time::Duration::from_millis)
@@ -26,14 +25,14 @@ pub(super) fn gpu_latency_from_env() -> Option<std::time::Duration> {
 
 impl Delay {
     pub(super) fn from_env() -> Option<Self> {
-        match std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() {
-            Ok("client") => Some(Self::Client),
-            Ok("compose") => Some(Self::Compose),
-            Ok("gpu") => Some(Self::Gpu),
-            Ok("busy") => Some(Self::Busy),
-            Ok("scheduling") => Some(Self::Scheduling),
-            Ok("timer") => Some(Self::Timer),
-            Ok("test-only") => Some(Self::TestOnly),
+        match stilra_sys::test_string!("WM_TEST_FRAME_PROFILE_DELAY").as_deref() {
+            Some("client") => Some(Self::Client),
+            Some("compose") => Some(Self::Compose),
+            Some("gpu") => Some(Self::Gpu),
+            Some("busy") => Some(Self::Busy),
+            Some("scheduling") => Some(Self::Scheduling),
+            Some("timer") => Some(Self::Timer),
+            Some("test-only") => Some(Self::TestOnly),
             _ => None,
         }
     }

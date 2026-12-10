@@ -42,7 +42,8 @@ impl State {
         let scale = surface.scale;
         let changed = surface.scaling.commit();
 
-        if surface.pending.is_preserved() && crate::gpu::dmabuf::samples_current(&self.gpu, surface)
+        if surface.pending.is_preserved()
+            && crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
         {
             if changed {
                 return self.restore_dma_placement(index);
@@ -182,12 +183,12 @@ impl State {
             return;
         };
 
-        if crate::gpu::dmabuf::samples_current(&self.gpu, surface) {
+        if crate::gpu::dmabuf::samples_current(&self.render.gpu, surface) {
             surface.project_sampled_damage(placement);
             return;
         }
 
-        if let Some(gpu) = &mut self.gpu
+        if let Some(gpu) = &mut self.render.gpu
             && surface.can_sample_native(placement)
         {
             surface.defer_resample(gpu, placement);
@@ -260,21 +261,16 @@ impl State {
     /// `index` from its buffer-size pixels at the new physical size.
     /// Surfaces without CPU pixels catch up on their next commit.
     pub(super) fn rescale_image(&mut self, index: usize) {
-        if crate::gpu::dmabuf::samples_current(&self.gpu, &self.surfaces[index]) {
+        if crate::gpu::dmabuf::samples_current(&self.render.gpu, &self.surfaces[index]) {
             self.restore_dma_placement(index);
             return;
         }
 
         self.materialize_native(index, false);
-        let first_buffer = self.first_buffer.as_ref().map(|(id, _)| *id);
         let surface = &mut self.surfaces[index];
         let scale = surface.scale;
 
-        if surface.held.is_some()
-            || surface.hdr.is_some()
-            || first_buffer == Some(surface.id)
-            || !surface.has_committed_buffer
-        {
+        if surface.held.is_some() || surface.hdr.is_some() || !surface.has_committed_buffer {
             return;
         }
 
@@ -283,7 +279,7 @@ impl State {
             self.import_solid(index, color);
             let surface = &mut self.surfaces[index];
 
-            if let Some(gpu) = &mut self.gpu {
+            if let Some(gpu) = &mut self.render.gpu {
                 gpu.damage(surface);
             }
 
@@ -329,7 +325,7 @@ impl State {
 
         let surface = &mut self.surfaces[index];
 
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             gpu.damage(surface);
         }
 

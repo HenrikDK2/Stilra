@@ -1,0 +1,248 @@
+//! Asynchronous copies of dma-bufs to host memory: packed RGB, including modifier
+//! metadata planes, and Y'CbCr planes stored one after another.
+use super::{Device, Format, VK_SUCCESS, check, ffi::*, leak};
+use std::io::{Error, Result};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, IntoRawFd, OwnedFd};
+use std::ptr::{from_ref, null, null_mut};
+use std::rc::Rc;
+use stilra_sys::dmabuf::{Access, export_sync_file, import_sync_file};
+
+mod constants;
+use constants::*;
+
+mod host;
+pub use host::HostBuffer;
+
+mod memory;
+
+mod planes;
+
+#[cfg(any(test, feature = "flow-client"))]
+pub mod producer;
+
+mod record;
+
+mod sampled;
+pub(super) use sampled::{FOREIGN_FAMILY, SampledImage};
+
+mod submit;
+pub(super) use submit::import_wait;
+
+/// Dimensions of an image in pixels.
+pub struct ImageSize {
+    pub width: u32,
+    pub height: u32,
+}
+
+/// One modifier memory plane. Packed RGB planes must describe the same dma-buf;
+/// Y'CbCr planes may each have their own.
+pub struct Plane<'a> {
+    pub fd: BorrowedFd<'a>,
+    pub offset: u64,
+    pub stride: u32,
+}
+
+/// Keeps imported resources alive. Dropping pending work waits for its submission.
+pub struct Copy {
+    work: Work,
+    /// sync_file signalled when the device finished writing the host buffer.
+    completion: OwnedFd,
+    /// Bytes per row of the tightly packed host copy.
+    stride: usize,
+    /// Initialized bytes in the host copy: `stride * height`.
+    len: usize,
+}
+
+impl Copy {
+    /// Keep only the host destination for the next submission. Pending copies
+    /// retain all resources until their fence completes.
+    pub fn recycle(mut self) -> Option<HostBuffer> {
+        if !stilra_sys::dmabuf::sync_file_ready(self.completion()).ok()? {
+            return None;
+        }
+
+        Some(HostBuffer {
+            device: self.work.dev.clone(),
+            buffer: std::mem::replace(&mut self.work.buffer, null_mut()),
+            memory: std::mem::replace(&mut self.work.buffer_mem, null_mut()),
+            mapping: self.work.host.take(),
+            destroy: self.work.functions.destroy_buffer,
+            free: self.work.functions.free,
+            len: self.len,
+        })
+    }
+
+    /// Watch for readability with event::Poll.
+    pub fn completion(&self) -> BorrowedFd<'_> {
+        self.completion.as_fd()
+    }
+
+    pub fn stride(&self) -> usize {
+        self.stride
+    }
+
+    /// Returns None while pending. The device never writes the destination again.
+    pub fn pixels(&self) -> Result<Option<&[u8]>> {
+        if !stilra_sys::dmabuf::sync_file_ready(self.completion())? {
+            return Ok(None);
+        }
+
+        let mapping = self.work.host.as_ref().unwrap();
+
+        // SAFETY: the completed copy wrote `len` initialized bytes at `pixels`. The
+        // mapping and the imported allocation live in `self.work` and outlive the borrow.
+        Ok(Some(unsafe {
+            std::slice::from_raw_parts(mapping.pixels.cast(), self.len)
+        }))
+    }
+}
+
+/// Vulkan objects of one copy or export submission.
+///
+/// Handles start null and are filled in step by step. `Drop` releases whatever
+/// exists, after waiting for the fence when `pending` is set, so every partial
+/// initialization and post-submit error path unwinds safely.
+struct Work {
+    dev: Rc<Device>,
+    functions: CopyFns,
+    /// Image bound to the imported or exported dma-buf memory.
+    image: Handle,
+    image_mem: Handle,
+    /// Per-plane memory of a disjoint image, bound instead of `image_mem`.
+    plane_mem: [Handle; 3],
+    /// Transfer buffer bound to `host`.
+    buffer: Handle,
+    buffer_mem: Handle,
+    /// Private anonymous pages imported as `buffer_mem`; outlives that allocation.
+    host: Option<host::Mapping>,
+    cmd: Handle,
+    fence: Handle,
+    /// Temporary import of the producer's implicit write fence.
+    incoming: Handle,
+    /// Exported as the completion sync_file.
+    outgoing: Handle,
+    /// Set once `fence` belongs to a queue submission.
+    pending: bool,
+}
+
+impl Work {
+    fn new(dev: &Rc<Device>) -> Result<Self> {
+        if !dev.copy_supported {
+            return Err(Error::other("external copy unsupported"));
+        }
+
+        Ok(Self {
+            dev: Rc::clone(dev),
+            functions: CopyFns::load(dev.instance.functions.device_proc, dev.device)?,
+            image: null_mut(),
+            image_mem: null_mut(),
+            plane_mem: [null_mut(); 3],
+            buffer: null_mut(),
+            buffer_mem: null_mut(),
+            host: None,
+            cmd: null_mut(),
+            fence: null_mut(),
+            incoming: null_mut(),
+            outgoing: null_mut(),
+            pending: false,
+        })
+    }
+
+    /// Reuse the host allocation of `previous` when it belongs to the same
+    /// device and has `len` bytes; otherwise allocate a fresh transfer destination.
+    fn adopt_host_buffer(&mut self, previous: Option<HostBuffer>, len: usize) -> Result<()> {
+        let reusable = previous.filter(|old| Rc::ptr_eq(&self.dev, &old.device) && old.len == len);
+
+        let Some(mut old) = reusable else {
+            return self.host_buffer(len, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
+        };
+
+        std::mem::swap(&mut self.buffer, &mut old.buffer);
+        std::mem::swap(&mut self.buffer_mem, &mut old.memory);
+        self.host = old.mapping.take();
+
+        Ok(())
+    }
+}
+
+/// First-plane row stride and total byte length of a tightly packed host copy.
+struct HostLayout {
+    stride: usize,
+    len: usize,
+}
+
+impl HostLayout {
+    fn new(size: &ImageSize, format: Format) -> Result<Self> {
+        let invalid = || Error::other("invalid copy dimensions");
+        let shapes = format.planes();
+        let mut len: u64 = 0;
+
+        // Subsampled planes need whole chroma samples.
+        if shapes.iter().any(|shape| {
+            !size.width.is_multiple_of(shape.x_div) || !size.height.is_multiple_of(shape.y_div)
+        }) {
+            return Err(invalid());
+        }
+
+        for shape in shapes {
+            let bytes = shape
+                .row_bytes(size.width)
+                .checked_mul(u64::from(shape.rows(size.height)))
+                .ok_or_else(invalid)?;
+            len = len.checked_add(bytes).ok_or_else(invalid)?;
+        }
+
+        let len = usize::try_from(len)
+            .ok()
+            .filter(|n| *n > 0 && *n <= isize::MAX as usize)
+            .ok_or_else(invalid)?;
+        let stride = shapes[0].row_bytes(size.width) as usize;
+
+        Ok(Self { stride, len })
+    }
+}
+
+impl Device {
+    /// Import the planes of one allocation and publish an implicit read fence.
+    pub fn copy_dmabuf(
+        self: &Rc<Self>,
+        width: u32,
+        height: u32,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+    ) -> Result<Copy> {
+        self.copy_dmabuf_reusing(ImageSize { width, height }, format, modifier, planes, None)
+    }
+
+    /// Reuse a completed copy's host allocation when the device and byte count match.
+    pub fn copy_dmabuf_reusing(
+        self: &Rc<Self>,
+        size: ImageSize,
+        format: Format,
+        modifier: u64,
+        planes: &[Plane<'_>],
+        previous: Option<HostBuffer>,
+    ) -> Result<Copy> {
+        let HostLayout { stride, len } = HostLayout::new(&size, format)?;
+        let ImageSize { width, height } = size;
+
+        let mut work = Work::new(self)?;
+        let (source_fd, producer_fence) = work.import(width, height, format, modifier, planes)?;
+        work.adopt_host_buffer(previous, len)?;
+
+        work.begin()?;
+        work.record_copy(&planes::copy_regions(format, &size));
+        let completion = work.submit(Some(producer_fence))?;
+
+        // Readers of the dma-buf now see this copy as an implicit read fence.
+        import_sync_file(source_fd, Access::Read, completion.as_fd())?;
+
+        Ok(Copy {
+            work,
+            completion,
+            stride,
+            len,
+        })
+    }
+}

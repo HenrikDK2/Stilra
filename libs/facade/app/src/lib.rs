@@ -2,7 +2,7 @@
 //! The app owns its model and may add protocol dispatch to its local driver.
 
 #[cfg(feature = "ui")]
-mod animations;
+pub mod animations;
 mod command_socket;
 mod desktop_shell;
 pub use desktop_shell::DesktopShell;
@@ -69,16 +69,14 @@ mod deadline;
 mod instance;
 mod layer_dispatch;
 mod layers;
-#[cfg(feature = "screenshot")]
-pub mod screenshot;
 pub use instance::{cli, command_cli, log};
 mod lock_loop;
-#[cfg(feature = "lock-screen")]
-pub mod lock_screen;
 mod lock_views;
 #[cfg(feature = "lock-watch")]
 pub mod lock_watch;
 mod named;
+#[cfg(feature = "ui")]
+pub use named::buffer_damage;
 #[cfg(feature = "ui")]
 pub mod overlay;
 #[cfg(feature = "ui")]
@@ -203,7 +201,7 @@ impl PixelCanvas {
 }
 
 /// Report a command failure with the program name and exit with status one.
-pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::Error>>) {
+pub fn command(name: &str, run: impl FnOnce() -> Result<(), std::io::Error>) {
     profiling::start_heap_sampler();
 
     if let Err(error) = run() {
@@ -213,10 +211,7 @@ pub fn command(name: &str, run: impl FnOnce() -> Result<(), Box<dyn std::error::
 }
 
 /// Run a command that determines its own process exit status.
-pub fn command_status(
-    name: &str,
-    run: impl FnOnce() -> Result<i32, Box<dyn std::error::Error>>,
-) -> ! {
+pub fn command_status(name: &str, run: impl FnOnce() -> Result<i32, std::io::Error>) -> ! {
     profiling::start_heap_sampler();
 
     match run() {
@@ -264,12 +259,6 @@ pub enum RoleBuilder<'a> {
 }
 
 impl<'a> App<'a> {
-    /// Fullscreen window with raw key input for keyboard-driven tools.
-    pub fn fullscreen_keyboard(id: &'a str, title: &'a str, fallback: Size) -> Self {
-        let window = Window::builder().app_id(id).title(title).fullscreen();
-        Self::window(window, fallback).raw_keyboard()
-    }
-
     pub fn window(builder: WindowBuilder<'a>, size: Size) -> Self {
         Self {
             role: RoleBuilder::Window(builder),

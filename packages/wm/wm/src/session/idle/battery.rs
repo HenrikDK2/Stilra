@@ -4,16 +4,14 @@ use std::fs;
 
 const SUPPLIES: &str = "/sys/class/power_supply";
 
-/// `WM_TEST_ON_BATTERY=1` or `0` replaces the sysfs reading.
-const OVERRIDE: &str = "WM_TEST_ON_BATTERY";
-
 fn mains_online(supply: &std::path::Path) -> bool {
     fs::read_to_string(supply.join("online")).is_ok_and(|online| online.trim() == "1")
 }
 
 /// True when a battery exists and no mains supply is online.
 pub(super) fn on_battery() -> bool {
-    if let Some(forced) = std::env::var_os(OVERRIDE) {
+    // Test switch: `WM_TEST_ON_BATTERY=1` or `0` replaces the sysfs reading.
+    if let Some(forced) = stilra_sys::test_var!("WM_TEST_ON_BATTERY") {
         return forced == "1";
     }
 

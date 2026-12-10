@@ -1,7 +1,7 @@
 use super::{CardHit, CardView, Content, IconKind, Options, Painter, Rect, Row, State};
 use crate::details::{CardFocus, Kind};
 use stilra_ui::text::Style;
-use stilra_ui::widgets::{Button, Slider};
+use stilra_ui::widgets::{Button, LevelRow, Tab};
 
 const NAME: Style = Style::new(14, 400);
 
@@ -25,12 +25,15 @@ impl Painter<'_> {
         let card = view.card;
 
         let tabs = card.audio_tabs();
-        let underline = tabs[0].bottom() - 1;
-        self.round(
-            Rect::new(tabs[0].x, underline, tabs[1].right() - tabs[0].x, 1),
-            0,
+        let mut brush = self.brush(text, theme);
+        brush.painter.line(
+            Rect::new(
+                tabs[0].x,
+                tabs[0].bottom() - 1,
+                tabs[1].right() - tabs[0].x,
+                1,
+            ),
             theme.border,
-            0,
         );
 
         for (index, (rect, label)) in tabs
@@ -39,31 +42,18 @@ impl Painter<'_> {
             .enumerate()
         {
             let active = options.applications() == (index == 1);
-            let tint = view.tint(CardHit::AudioTab(index == 1));
-            let ink = if active { theme.text1 } else { theme.text2 };
-            let mut brush = self.brush(text, theme);
-            brush.label(
-                label,
-                Style::new(14, 400),
-                rect.offset(0, -2),
-                ink.lerp(theme.text1, tint),
-            );
-            Button::flat_tile(rect).radius(6).focus(
-                &mut brush,
-                State {
-                    focus: active && options.focus == CardFocus::AudioTab,
-                    ..State::default()
-                },
-            );
 
-            if active {
-                self.round(
-                    Rect::new(rect.center().0 - 16, underline - 1, 32, 2),
-                    1,
-                    theme.accent,
-                    0,
+            Tab::new(rect, label)
+                .underline()
+                .pointer_tint(view.tint(CardHit::AudioTab(index == 1)))
+                .paint(
+                    &mut brush,
+                    State {
+                        selected: active,
+                        focus: active && options.focus == CardFocus::AudioTab,
+                        ..State::default()
+                    },
                 );
-            }
         }
     }
 
@@ -157,23 +147,21 @@ impl Painter<'_> {
             (_, false) => IconKind::VolumeHigh,
         };
 
-        Button::glyph(crate::drawer::level_mute(rect), glyph, 300 + index % 24, 14)
-            .pointer_tint(mute)
-            .paint(&mut self.brush(&mut content.text, theme), State::default());
-
-        self.brush(&mut content.text, theme)
-            .label_left(&row.label, NAME, label, theme.text1);
-
-        Slider::new(track, percent)
-            .knob(14)
+        LevelRow::new(track, percent, 14)
             .focused(focused)
-            .pointer_tint(0., 0., track_tint)
+            .track_tint(track_tint)
+            .mute(
+                crate::drawer::level_mute(rect),
+                glyph,
+                300 + index % 24,
+                mute,
+            )
+            .name(&row.label, label, NAME)
+            .reading_right(
+                percent,
+                Rect::new(track.right() + 7, rect.y, 40, rect.height),
+                Style::new(12, 400),
+            )
             .paint(&mut self.brush(&mut content.text, theme));
-        self.brush(&mut content.text, theme).label_right(
-            &format!("{percent}%"),
-            Style::new(12, 400),
-            Rect::new(track.right() + 7, rect.y, 40, rect.height),
-            theme.text2,
-        );
     }
 }

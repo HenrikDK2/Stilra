@@ -6,7 +6,7 @@ edition.workspace = true
 [dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
 stilra-image = { workspace = true }
-stilra-sys = { workspace = true }
+stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-test = { workspace = true }
 wm = { workspace = true, features = ["testing"] }
 wayland-client = "0.31"

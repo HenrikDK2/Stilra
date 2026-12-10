@@ -2,8 +2,8 @@
 use super::{Image, pixels};
 use crate::state::PixelStorage;
 use stilra_color::ColorDescription;
-use stilra_sys::color_hdr::{words, words_mut};
 use stilra_sys::pool::Pool;
+use stilra_sys_pixels::color_hdr::{words, words_mut};
 use wm_core::layout::Rect;
 
 /// Surface buffers and format the SDR shadow is written into.

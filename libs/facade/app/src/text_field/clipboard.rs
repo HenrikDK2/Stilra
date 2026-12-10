@@ -109,7 +109,7 @@ impl Clipboard {
     pub fn watch<D: ClipboardClient + 'static>(
         &self,
         runtime: &mut Runtime<'_, D>,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), std::io::Error> {
         runtime.on_readable(self.readiness(), |model: &mut D, _| {
             while let Some(clipboard) = model.text_clipboard() {
                 let Some(paste) = clipboard.receive()? else {

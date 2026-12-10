@@ -60,6 +60,17 @@ pub fn current_nice() -> i32 {
 
 /// CPU time the calling thread has consumed, in nanoseconds.
 pub fn thread_cpu_ns() -> u64 {
+    const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
+    cpu_clock_ns(CLOCK_THREAD_CPUTIME_ID)
+}
+
+/// CPU time all threads of the calling process have consumed, in nanoseconds.
+pub fn process_cpu_ns() -> u64 {
+    const CLOCK_PROCESS_CPUTIME_ID: i32 = 2;
+    cpu_clock_ns(CLOCK_PROCESS_CPUTIME_ID)
+}
+
+fn cpu_clock_ns(clock: i32) -> u64 {
     #[repr(C)]
     struct Timespec {
         seconds: i64,
@@ -70,14 +81,13 @@ pub fn thread_cpu_ns() -> u64 {
         fn clock_gettime(clock: i32, time: *mut Timespec) -> i32;
     }
 
-    const CLOCK_THREAD_CPUTIME_ID: i32 = 3;
     let mut time = Timespec {
         seconds: 0,
         nanoseconds: 0,
     };
 
     // SAFETY: time is writable storage for the kernel's timespec.
-    if unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut time) } != 0 {
+    if unsafe { clock_gettime(clock, &mut time) } != 0 {
         return 0;
     }
 

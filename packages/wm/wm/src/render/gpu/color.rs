@@ -2,7 +2,7 @@
 use crate::state::State;
 use std::{io::Result, rc::Rc, sync::Arc};
 use stilra_color::IccGrid;
-use stilra_sys::vk::Uploads;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 pub(super) const LUT: u32 = u32::MAX;
@@ -15,10 +15,11 @@ pub(super) struct Textures {
 
 pub(super) fn cube(state: &State) -> Option<&Arc<IccGrid>> {
     state
+        .render
         .sdr_output
         .as_ref()
         .and_then(|output| output.icc_grid())
-        .or_else(|| state.output_color.as_ref()?.icc_grid())
+        .or_else(|| state.render.output_color.as_ref()?.icc_grid())
 }
 
 impl Textures {
@@ -30,7 +31,7 @@ impl Textures {
             let changed = self.cube.as_ref().is_none_or(|old| !Arc::ptr_eq(old, grid));
             let (side, texels) = grid.texels();
             uploads.color_cube(LUT, side, texels, changed)?;
-        } else if let Some(output) = &state.sdr_output
+        } else if let Some(output) = &state.render.sdr_output
             && (uploads.texture(LUT, 256, 1, false)?
                 || self
                     .response

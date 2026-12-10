@@ -132,7 +132,9 @@ impl State {
                         .is_some_and(|hover| hover.serial == serial)
                         && let Ok(bytes) = result
                     {
-                        drop.jobs.send(Job::Preview(serial, bytes))?;
+                        drop.jobs
+                            .send(Job::Preview(serial, bytes))
+                            .map_err(std::io::Error::other)?;
                     }
                 }
             }

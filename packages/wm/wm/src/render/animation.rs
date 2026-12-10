@@ -12,13 +12,12 @@ mod path;
 mod peek;
 mod preview;
 mod workspace_swipe;
-pub(crate) use peek::LIFT_MAX;
 pub(crate) use preview::Zone;
 pub(crate) use workspace_swipe::PreviewEnd;
 
 pub(crate) use ghost::Ghost;
 pub use path::Visual;
-pub(crate) use path::{map, nearest_samples};
+pub(crate) use path::map;
 
 use path::Path;
 use wm_core::config::{Animations as Settings, Curve, Motion};
@@ -83,7 +82,6 @@ pub struct Animations {
     /// Workspace shown at the last arrangement.
     workspace: usize,
     pub(crate) swipe: workspace_swipe::Preview,
-    pub(crate) scratch: crate::render::animated::Scratch,
     pub(crate) overview: crate::render::overview::Overview,
 }
 
@@ -115,7 +113,7 @@ impl Animations {
     /// turns animations off whatever the config says (flows default to it).
     pub fn set_time_scale(&mut self, scale: u32) {
         self.scale = scale.max(1);
-        self.test_off = std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|v| v == "off");
+        self.test_off = stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|v| v == "off");
         self.settings.enabled &= !self.test_off;
     }
 

@@ -35,8 +35,11 @@
 
 mod boot;
 mod client;
+mod clipboard;
 mod clock;
 mod device;
+mod dumb;
+pub(crate) mod emulated;
 mod external;
 mod fixture;
 mod frame;

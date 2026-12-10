@@ -38,8 +38,8 @@ impl Events {
             independent_clocks,
             dump,
             requested: false,
-            record: std::env::var_os("WM_TEST_ANIMATION_FRAMES").map(Into::into),
-            record_pause: std::env::var_os("WM_TEST_ANIMATION_FRAMES_PAUSE").map(Into::into),
+            record: stilra_sys::test_var!("WM_TEST_ANIMATION_FRAMES").map(Into::into),
+            record_pause: stilra_sys::test_var!("WM_TEST_ANIMATION_FRAMES_PAUSE").map(Into::into),
             recorded: 0,
         })
     }
@@ -183,8 +183,8 @@ impl Events {
         }
 
         if self.requested
-            && !state.anim.active()
-            && !state.night.fading()
+            && !state.render.anim.active()
+            && !state.render.night.fading()
             && !state.white_ease_active()
             && !state.idle.veil.fading()
             && !state.gpu_busy()
@@ -193,7 +193,7 @@ impl Events {
                 .clock
                 .as_ref()
                 .is_some_and(fake_clock::Clock::frame_pending)
-            && (state.gpu.is_none() || state.dirty.is_empty())
+            && (state.render.gpu.is_none() || state.dirty.is_empty())
         {
             if let Some(path) = &self.dump {
                 save(path, state);

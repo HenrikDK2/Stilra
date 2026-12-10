@@ -16,6 +16,8 @@ const HDR_IDENTITY: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render",
         "packages/wm/wm/src/session/idle",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

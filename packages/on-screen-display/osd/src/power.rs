@@ -16,7 +16,7 @@ pub fn run() -> Result<()> {
     let (item, compositor) = choose()?;
 
     match item {
-        Some(item) => actions::run(item, compositor).map_err(Into::into),
+        Some(item) => actions::run(item, compositor),
         None => Ok(()),
     }
 }

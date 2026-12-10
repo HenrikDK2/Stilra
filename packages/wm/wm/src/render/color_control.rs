@@ -121,18 +121,18 @@ impl ColorControl {
 
 impl State {
     pub(super) fn retune(&mut self) {
-        let Some(tuning) = self.color_control.tuning() else {
+        let Some(tuning) = self.render.color_control.tuning() else {
             return;
         };
 
-        let Some(mut settings) = self.color_control.base.clone() else {
+        let Some(mut settings) = self.render.color_control.base.clone() else {
             return;
         };
 
         settings.tuning = tuning;
 
-        if self.color_control.white.is_some() {
-            settings.white = self.color_control.white;
+        if self.render.color_control.white.is_some() {
+            settings.white = self.render.color_control.white;
         }
 
         apply(self, settings);
@@ -141,7 +141,7 @@ impl State {
 
     /// Runtime SDR reference white in nits.
     pub(crate) fn set_reference_white(&mut self, nits: u16) {
-        self.color_control.white = Some(nits);
+        self.render.color_control.white = Some(nits);
         self.trace.push(crate::trace::Event::Number(
             "runtime-white",
             u64::from(nits),
@@ -168,7 +168,7 @@ impl State {
             return;
         }
 
-        self.color_control.brightness = Some(percent);
+        self.render.color_control.brightness = Some(percent);
         self.retune();
     }
 
@@ -176,13 +176,14 @@ impl State {
     /// temperature) or off. Out of range temperatures are ignored.
     pub(crate) fn set_night_light(&mut self, on: bool, kelvin: u32) {
         if !on {
-            self.color_control.night = NightOverride::Off;
+            self.render.color_control.night = NightOverride::Off;
             self.retune();
 
             return;
         }
 
         let configured = self
+            .render
             .color_control
             .base
             .as_ref()
@@ -197,7 +198,7 @@ impl State {
             },
         };
 
-        self.color_control.night = NightOverride::On(NightLight {
+        self.render.color_control.night = NightOverride::On(NightLight {
             kelvin,
             schedule: None,
             location: None,

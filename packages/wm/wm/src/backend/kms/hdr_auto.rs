@@ -77,7 +77,7 @@ impl Wake {
 }
 
 /// The monotonic clock the event loop's timers follow, as an `Instant`: under a
-/// journey's virtual clock (`stilra-sys/virtual-time`) holds end in virtual time,
+/// journey's virtual clock (`stilra-sys/test-switches`) holds end in virtual time,
 /// otherwise this is `Instant::now()`.
 pub(crate) fn now() -> Instant {
     static ANCHOR: OnceLock<(Instant, u64)> = OnceLock::new();
@@ -150,7 +150,7 @@ fn connector(
     entry(&mut state.hdr_auto, &name).deadline()
 }
 
-/// Outputs of the backends that switch HDR per output (nested, headless).
+/// Outputs of the backends that switch HDR per output (headless).
 fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
     state.per_output_hdr?;
 
@@ -189,7 +189,7 @@ fn outputs(state: &mut State, now: Instant) -> Option<Instant> {
         due = due.into_iter().chain(auto.deadline()).min();
     }
 
-    if changed && let Some(settings) = state.color_control.base().cloned() {
+    if changed && let Some(settings) = state.render.color_control.base().cloned() {
         state.reapply_hdr(&settings);
     }
 

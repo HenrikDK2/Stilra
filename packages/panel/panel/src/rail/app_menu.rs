@@ -12,8 +12,8 @@ mod submenu;
 use std::path::{Path, PathBuf};
 use stilra_desktop::AppGroup;
 use stilra_ui::{
-    IconKind, Rect, Scale, Text,
-    widgets::{Menu, MenuAction as MenuInput, PopupIcon, PopupItem},
+    IconKind, Scale, Text,
+    widgets::{Menu, MenuAction as MenuInput, MenuRows, MenuStack, PopupIcon, PopupItem},
 };
 
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -104,26 +104,37 @@ pub struct AppMenu {
     /// App key of that tile; a different key at the index closes the menu.
     pub key: Option<String>,
     pub(crate) restore_focus: bool,
+    /// Rows of the top page.
     pub rows: Vec<MenuRow>,
-    pub view: Menu,
-    pub(crate) feedback: stilra_ui::interact::PointerFeedback<usize>,
+    /// Rows of the pages before it.
+    pub(crate) parent_rows: Vec<Vec<MenuRow>>,
+    pub stack: MenuStack,
     /// Seat and serial of the click that opened the menu; the popup grabs with them.
     pub grab: Option<(WlSeat, u32)>,
     pub tray: Option<(stilra_tray::ItemId, Vec<i32>)>,
     pub tray_revision: u64,
-    pub(crate) measured: Option<(i32, i32)>,
-    pub(crate) parent_pages: Vec<MenuPage>,
-    pub(crate) opening: Option<usize>,
-    pub(crate) bounds: Rect,
-    pub(crate) hovered_page: Option<usize>,
 }
 
-pub(crate) struct MenuPage {
-    pub rows: Vec<MenuRow>,
-    pub view: Menu,
-    pub(crate) feedback: stilra_ui::interact::PointerFeedback<usize>,
-    pub bounds: Rect,
-    pub anchor: usize,
+/// The rows of every page of an [`AppMenu`], for the stack.
+pub(crate) struct Pages<'a> {
+    parents: &'a [Vec<MenuRow>],
+    top: &'a [MenuRow],
+}
+
+impl Pages<'_> {
+    fn page(&self, page: usize) -> &[MenuRow] {
+        self.parents.get(page).map_or(self.top, Vec::as_slice)
+    }
+}
+
+impl MenuRows for Pages<'_> {
+    fn count(&self, page: usize) -> usize {
+        self.page(page).len()
+    }
+
+    fn item(&self, page: usize, row: usize) -> PopupItem<'_> {
+        self.page(page)[row].popup()
+    }
 }
 
 impl AppMenu {
@@ -226,16 +237,11 @@ impl AppMenu {
             key: None,
             restore_focus: false,
             rows,
-            view,
+            parent_rows: Vec::new(),
+            stack: MenuStack::new(view),
             grab: None,
             tray: None,
             tray_revision: 0,
-            measured: None,
-            parent_pages: Vec::new(),
-            opening: None,
-            bounds: Rect::default(),
-            hovered_page: None,
-            feedback: Default::default(),
         }
     }
 
@@ -249,49 +255,30 @@ impl AppMenu {
             return (0, 0);
         }
 
-        if let Some(size) = self.measured {
-            return size;
-        }
+        let (stack, rows) = self.split();
 
-        let mut x = 0;
-        let mut y = 0;
-        let mut bottom = 0;
+        stack.size(text, scale, &rows)
+    }
 
-        for page in &mut self.parent_pages {
-            let (width, height) = Menu::popup_size(text, scale, page.rows.len(), |index| {
-                page.rows[index].popup()
-            });
-            page.bounds = Rect::new(x, y, width, height);
-            bottom = bottom.max(page.bounds.bottom());
-            x = page.bounds.right();
-            y = page
-                .view
-                .popup_row(page.bounds, page.anchor, |index| page.rows[index].popup())
-                .y
-                - Menu::POPUP_ROW_INSET;
-        }
-
-        let (width, height) = Menu::popup_size(text, scale, self.rows.len(), |index| {
-            self.rows[index].popup()
-        });
-        self.bounds = Rect::new(x, y, width, height);
-        let size = (self.bounds.right(), bottom.max(self.bounds.bottom()));
-        self.measured = Some(size);
-
-        size
+    /// The stack with the rows of its pages.
+    pub fn split(&mut self) -> (&mut MenuStack, Pages<'_>) {
+        (
+            &mut self.stack,
+            Pages {
+                parents: &self.parent_rows,
+                top: &self.rows,
+            },
+        )
     }
 
     pub fn hit(&self) -> Option<usize> {
-        self.hovered_page.map_or_else(
-            || self.view.hovered_action(),
-            |page| self.parent_pages[page].view.hovered_action(),
-        )
+        self.stack.hit()
     }
 
     pub fn shows_icon(&self, id: &str) -> bool {
         self.rows
             .iter()
-            .chain(self.parent_pages.iter().flat_map(|page| &page.rows))
+            .chain(self.parent_rows.iter().flatten())
             .any(|row| row.shows_icon(id))
     }
 }

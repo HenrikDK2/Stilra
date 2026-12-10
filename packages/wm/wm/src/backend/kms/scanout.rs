@@ -6,15 +6,13 @@
 //! (plane, format, modifier) is never planned again and the frame falls back to
 //! composition. Headless runs use the same code with [`FakeDevice`] (`--kms-fake`) and
 //! trace every request that would be committed.
-pub(crate) mod caps;
+pub(crate) use wm_kms::scanout::{caps, device, request};
 mod composed;
-pub(crate) mod device;
 mod import;
-pub(crate) mod request;
-mod retry;
+mod refusal;
 mod session;
 pub(in crate::backend::kms) use session::apply;
-pub(crate) mod setup;
+use wm_kms::scanout::retry;
 
 mod fake_cursor;
 
@@ -25,7 +23,7 @@ use crate::{
 };
 
 use caps::KmsPlane;
-pub(crate) use device::{CardDevice, Device, FakeDevice};
+pub(crate) use device::{CardDevice, Device, FakeDevice, FbSource};
 use request::{Assignment, Shown};
 use std::os::fd::OwnedFd;
 use wayland_server::Resource;
@@ -147,8 +145,8 @@ impl State {
     pub(super) fn kms_cursor_rect(&self, size: (i32, i32)) -> Rect {
         let hotspot = self.cursor.image().hotspot;
         Rect::new(
-            self.host.position.0 as i32 - hotspot.0 as i32,
-            self.host.position.1 as i32 - hotspot.1 as i32,
+            self.hover.position.0 as i32 - hotspot.0 as i32,
+            self.hover.position.1 as i32 - hotspot.1 as i32,
             size.0,
             size.1,
         )
@@ -295,7 +293,7 @@ impl State {
                 .push(Event::Number("kms-test", scanout.request.len() as u64));
 
             if super::frame_trace::test_planes(device, &scanout.request, self.seq).is_err() {
-                return Err(request::profile_refusal(scanout, self.seq));
+                return Err(refusal::profile_refusal(scanout, self.seq));
             }
 
             scanout.tested = Some(scanout.keys);
@@ -374,29 +372,5 @@ fn key_index(slot: Slot) -> usize {
         Slot::Primary => 0,
         Slot::Overlay(index) => 1 + usize::from(index),
         Slot::Cursor => MAX_PLANES - 1,
-    }
-}
-
-impl Scanout {
-    /// The plane to blame for a refused request: the lowest overlay first, then the
-    /// primary plane; a game on the primary plane outranks windows on overlays.
-    fn culprit(&self) -> Refused {
-        let blamed = self
-            .keys
-            .iter()
-            .flatten()
-            .filter_map(|key| {
-                let plane = self.planes.iter().find(|plane| plane.id == key.plane)?;
-                Some((plane.slot, key.format))
-            })
-            .max_by_key(|(slot, _)| match slot {
-                Slot::Overlay(index) => 2 + u16::from(*index),
-                Slot::Primary => 1,
-                Slot::Cursor => 0,
-            });
-
-        let (slot, format) = blamed.unwrap_or((Slot::Cursor, Format::linear(b"AR24")));
-
-        Refused(slot, format)
     }
 }

@@ -63,7 +63,8 @@ fn pulse(arguments: &[String]) -> std::io::Result<()> {
 }
 
 /// The raw X11 clients: `x11-activate CLASS FIFO`, `x11-buttons CLASS LOG [bare]`,
-/// `x11-cursor CLASS FIFO [bare]`, `x11-dri3 CLASS FIFO RESULT`.
+/// `x11-cursor CLASS FIFO [bare]`, `x11-dri3 CLASS FIFO RESULT`,
+/// `x11-clipboard CLASS FIFO LOG own TEXT|paste`.
 fn x11(client: &str, arguments: &[String]) -> std::io::Result<()> {
     use stilra_fakes::x11_clients as clients;
 
@@ -80,6 +81,16 @@ fn x11(client: &str, arguments: &[String]) -> std::io::Result<()> {
         "x11-activate" => clients::activate(x, label, path(1)),
         "x11-buttons" => clients::buttons(x, label, path(1), bare),
         "x11-cursor" => clients::cursor(x, label, path(1), bare),
+        "x11-clipboard" => match arguments.get(3).map(String::as_str) {
+            Some("own") => stilra_fakes::x11_clipboard::own(
+                x,
+                label,
+                path(1),
+                path(2),
+                arguments.get(4).map_or("", String::as_str),
+            ),
+            _ => stilra_fakes::x11_clipboard::paste(x, label, path(1), path(2)),
+        },
         _ => clients::dri3(x, label, path(1), path(2)),
     }
 }

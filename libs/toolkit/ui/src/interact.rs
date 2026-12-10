@@ -8,6 +8,8 @@ mod focus_ring;
 pub use focus_ring::FocusRing;
 mod pointer_feedback;
 pub use pointer_feedback::{PointerFeedback, PointerHit, ResizeCursor};
+mod pointer_paint;
+pub use pointer_paint::PointerPaint;
 
 /// A hover or focus move: the widgets that lost and gained the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

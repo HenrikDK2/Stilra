@@ -11,9 +11,12 @@ use std::{
 
 use stilra_app::{
     Size,
-    image_view::{Control, FORMATS, ImageLoader, ImageView, Layout, neighbors},
+    image_view::{FORMATS, ImageLoader, neighbors, view_input},
     overlay::Overlay,
-    ui::Rect,
+    ui::{
+        Rect,
+        widgets::{ImageControl as Control, ImageLayout as Layout, ImageView},
+    },
 };
 
 use stilra_desktop::file_picker::{FileType, PendingPicker, PickerOutcome, PickerRequest};
@@ -26,12 +29,12 @@ fn main() {
     stilra_app::command("image-viewer", run);
 }
 
-fn run() -> Result<(), Box<dyn std::error::Error>> {
+fn run() -> std::io::Result<()> {
     let mut args = std::env::args_os().skip(1);
 
     let path = if let Some(path) = args.next() {
         if args.next().is_some() {
-            return Err("Expected one image path".into());
+            return Err(std::io::Error::other("Expected one image path"));
         }
 
         std::env::current_dir()?.join(path)
@@ -52,7 +55,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             |size| Layout::new(Rect::new(0, 0, size.width as i32, size.height as i32), true),
             (
                 |app: &mut Viewer, input, layout: &Layout| {
-                    match app.view.input(layout, &mut app.loader, input) {
+                    match view_input(input)
+                        .and_then(|event| app.view.input(layout, &mut app.loader, event))
+                    {
                         Some(Control::Close) => app.closed = true,
                         Some(Control::Open) => app.choose(),
                         _ => {}
@@ -63,7 +68,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 |_: &Viewer, _: &Layout, _, _| stilra_app::ui::interact::PointerHit::None,
             ),
             Viewer::update,
-            |app, brush, layout, _| app.view.paint(brush, layout),
+            |app, brush, layout, _| app.view.paint(brush, layout, monotonic_ns()),
         )?;
 
     Ok(())

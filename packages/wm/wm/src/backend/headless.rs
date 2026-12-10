@@ -61,51 +61,15 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
                 write_rgb(&mut out, &row, &mut rgb)?;
             }
         }
-    } else if s.output_color.is_some() {
+    } else if s.render.output_color.is_some() {
         write!(out, "P6\n{w} {h}\n1023\n")?;
-
         // The Vulkan renderer keeps its PQ frame on the GPU.
-        if let Some(bytes) = s.dump_gpu()? {
-            let words = bytes.as_chunks::<4>().0.iter();
-            write_codes(&mut out, words.map(|word| u32::from_le_bytes(*word)))?;
-        } else if s.mixed_hdr() {
-            write_mixed(&mut out, s)?;
-        } else if let Some(color) = &s.output_color {
-            if s.veil_active() || !s.capture.indicator.strips.is_empty() || frames_cursor() {
-                let mut pixels: Vec<_> = (&color.pixels).into_iter().copied().collect();
-
-                for (area, alpha) in s.veil_areas(s.bounds()) {
-                    for y in area.y..area.y + area.h {
-                        let start = (y * w + area.x) as usize;
-                        let end = start + area.w as usize;
-                        crate::session::idle::shade_pq(
-                            &mut pixels[start..end],
-                            &s.shown_frame()[start * 4..end * 4],
-                            alpha,
-                            color,
-                        );
-                    }
-                }
-
-                for &strip in &s.capture.indicator.strips {
-                    for (offset, width) in strip.rows(s.bounds(), w) {
-                        pixels[offset..offset + width].fill(strip.pixel(true, true));
-                    }
-                }
-
-                if frames_cursor() {
-                    blend_cursor(s, color, &mut pixels);
-                }
-
-                write_codes(&mut out, pixels.into_iter())?;
-            } else {
-                write_codes(&mut out, (&color.pixels).into_iter().copied())?;
-            }
-        }
+        let bytes = s.dump_gpu()?.ok_or_else(no_frame)?;
+        let words = bytes.as_chunks::<4>().0.iter();
+        write_codes(&mut out, words.map(|word| u32::from_le_bytes(*word)))?;
     } else {
         write!(out, "P6\n{w} {h}\n255\n")?;
-        let displayed = s.dump_gpu()?.or_else(|| shaded_dump(s));
-        let pixels = displayed.as_deref().unwrap_or(s.shown_frame());
+        let pixels = s.dump_gpu()?.ok_or_else(no_frame)?;
 
         for row in pixels.chunks_exact(w as usize * 4) {
             write_rgb(&mut out, row, &mut rgb)?;
@@ -117,48 +81,21 @@ pub fn dump(path: &Path, s: &mut crate::state::State) -> io::Result<()> {
     std::fs::rename(tmp, path)
 }
 
+/// A dump with no frame Vulkan composed: nothing drew the output.
+fn no_frame() -> io::Error {
+    io::Error::other("no Vulkan frame to dump (no renderer)")
+}
+
 /// `WM_TEST_FRAMES_CURSOR`: while this path exists, HDR frame dumps include the pointer,
-/// drawn by the GPU light pass (Vulkan) or blended into the dump (software), as on a
-/// plane-less KMS output.
+/// drawn by the GPU light pass, as on a plane-less KMS output.
 pub(crate) fn frames_cursor() -> bool {
     #[cfg(feature = "testing")]
     if crate::testing::frames_cursor() {
         return true;
     }
 
-    std::env::var_os("WM_TEST_FRAMES_CURSOR")
+    stilra_sys::test_var!("WM_TEST_FRAMES_CURSOR")
         .is_some_and(|path| std::path::Path::new(&path).exists())
-}
-
-/// Blends the pointer sprite over `pixels`, the frame's output codes.
-fn blend_cursor(
-    state: &crate::state::State,
-    color: &crate::render::output_color::OutputColor,
-    pixels: &mut [u32],
-) {
-    use crate::backend::sprite::{blend_sdr_row, blend_xr30_row, sdr_under, sprite_rect};
-
-    let image = state.cursor.image();
-    let (x, y) = state.host.position;
-    let sprite = sprite_rect(wm_core::layout::Rect::new(x as i32, y as i32, 1, 1), image);
-    let shown = sprite.clip(state.bounds());
-    let sdr_under = sdr_under(state, shown);
-    let veil = state.veil_areas(shown).next().map_or(0, |(_, alpha)| alpha);
-    let encode = |from: &[u32], to: &mut [u32]| color.encode(from, to);
-
-    for y in shown.y..shown.y + shown.h {
-        let start = (y * state.w + shown.x) as usize;
-        let end = start + shown.w as usize;
-        let first = (y - sprite.y) as usize * image.width as usize + (shown.x - sprite.x) as usize;
-        let colors = &image.pixels[first..first + shown.w as usize];
-
-        if sdr_under {
-            let under = &state.shown_frame()[start * 4..end * 4];
-            blend_sdr_row(colors, under, veil, &mut pixels[start..end], &encode);
-        } else {
-            blend_xr30_row(colors, &mut pixels[start..end], &encode);
-        }
-    }
 }
 
 fn write_rgb(out: &mut impl Write, bgra: &[u8], rgb: &mut Vec<u8>) -> io::Result<()> {
@@ -174,95 +111,6 @@ fn write_rgb(out: &mut impl Write, bgra: &[u8], rgb: &mut Vec<u8>) -> io::Result
     }
 
     out.write_all(rgb)
-}
-
-fn shaded_dump(state: &crate::state::State) -> Option<Vec<u8>> {
-    if !state.veil_active() && state.capture.indicator.strips.is_empty() {
-        return None;
-    }
-
-    let mut pixels = state.shown_frame().to_vec();
-
-    for (area, alpha) in state.veil_areas(state.bounds()) {
-        for y in area.y..area.y + area.h {
-            let start = ((y * state.w + area.x) * 4) as usize;
-            crate::session::idle::shade_rgb(&mut pixels[start..start + area.w as usize * 4], alpha);
-        }
-    }
-
-    for &strip in &state.capture.indicator.strips {
-        for (offset, width) in strip.rows(state.bounds(), state.w) {
-            for pixel in pixels[offset * 4..(offset + width) * 4]
-                .as_chunks_mut::<4>()
-                .0
-            {
-                *pixel = strip.pixel(false, false).to_le_bytes();
-            }
-        }
-    }
-
-    Some(pixels)
-}
-
-/// A mixed dump uses ten bits per channel. SDR codes keep their transfer
-/// function and are scaled to the PPM range.
-fn write_mixed(out: &mut impl Write, state: &crate::state::State) -> io::Result<()> {
-    let pq = state.output_color.as_ref().unwrap();
-    let mut outputs: Vec<_> = state.outputs.iter().collect();
-    outputs.sort_by_key(|output| output.canvas.x);
-    let shaded_sdr = shaded_dump(state);
-    let sdr = shaded_sdr.as_deref().unwrap_or_else(|| state.shown_frame());
-    let veils: Vec<_> = outputs
-        .iter()
-        .map(|output| {
-            state
-                .veil_areas(output.canvas)
-                .next()
-                .map_or(0, |(_, alpha)| alpha)
-        })
-        .collect();
-    let mut pq_row = Vec::new();
-
-    for y in 0..state.h {
-        for (output, alpha) in outputs.iter().zip(veils.iter().copied()) {
-            let area = output.canvas;
-            let start = (y * state.w + area.x) as usize;
-            let end = start + area.w as usize;
-
-            if y >= area.h {
-                write_codes(out, std::iter::repeat_n(0, area.w as usize))?;
-            } else if output.hdr && alpha == 0 && state.capture.indicator.strips.is_empty() {
-                write_codes(out, pq.pixels[start..end].iter().copied())?;
-            } else if output.hdr {
-                pq_row.clear();
-                pq_row.extend_from_slice(&pq.pixels[start..end]);
-
-                if alpha != 0 {
-                    let frame = &state.shown_frame()[start * 4..end * 4];
-                    crate::session::idle::shade_pq(&mut pq_row, frame, alpha, pq);
-                }
-
-                for &strip in &state.capture.indicator.strips {
-                    let row = wm_core::layout::Rect::new(area.x, y, area.w, 1);
-
-                    for (offset, width) in strip.rows(row, area.w) {
-                        pq_row[offset..offset + width].fill(strip.pixel(true, true));
-                    }
-                }
-
-                write_codes(out, pq_row.iter().copied())?;
-            } else {
-                for pixel in sdr[start * 4..end * 4].as_chunks::<4>().0 {
-                    for code in [pixel[2], pixel[1], pixel[0]] {
-                        let sample = (u16::from(code) * 4) + (u16::from(code) >> 6);
-                        out.write_all(&sample.to_be_bytes())?;
-                    }
-                }
-            }
-        }
-    }
-
-    Ok(())
 }
 
 /// Writes XRGB2101010 words as big-endian 16-bit PPM samples.
@@ -295,13 +143,10 @@ pub fn arm_callbacks(
     Ok(())
 }
 
-pub fn compose(s: &mut crate::state::State, measure: bool) {
+/// A frame whose client buffer presents directly (Vulkan composes nothing): plans the
+/// presentation and records the frame.
+pub fn present_direct(s: &mut crate::state::State, measure: bool) {
     let start = measure.then(stilra_sys::time::monotonic_ns);
-
-    if measure {
-        s.backdrop.build_ns = 0;
-    }
-
     let changed = if s.outputs.len() > 1
         && s.dirty.is_empty()
         && s.scanout.is_none()
@@ -321,16 +166,6 @@ pub fn compose(s: &mut crate::state::State, measure: bool) {
 
     if let Some(start) = start {
         let elapsed = stilra_sys::time::monotonic_ns() - start;
-
-        if s.backdrop.build_ns > 0 {
-            s.trace.push(crate::trace::Event::Number(
-                "blur-bytes",
-                s.backdrop.bytes() as u64,
-            ));
-            s.trace
-                .push(crate::trace::Event::Number("blur-ns", s.backdrop.build_ns));
-        }
-
         s.trace.push(crate::trace::Event::Number(
             if changed {
                 "compose-ns"

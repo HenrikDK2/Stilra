@@ -1,0 +1,183 @@
+//! Display-only PQ codes (DISPLAY), drawn into the encoded output after captures
+//! copied it: the veil and the software pointer, blended on eight-bit SDR codes
+//! before the PQ conversion as the CPU path does. Captures never see them; the
+//! caller damages their rectangles on the next frame so ENCODE rewrites them.
+use super::blur::begin;
+use super::canvas::{Area, Canvas, Paint};
+use super::ffi::{Extent2D, Handle, Offset2D, Rect2D};
+use super::pipelines::{QUAD_VERTEX_COUNT, VK_PIPELINE_BIND_POINT_GRAPHICS};
+use super::texture::{VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL};
+use crate::shaders;
+use std::io::{Error, Result};
+use std::ptr::{from_ref, null};
+
+/// `VK_SHADER_STAGE_FRAGMENT_BIT`.
+const STAGE_FRAGMENT: u32 = 0x10;
+
+/// One display-only draw.
+#[derive(Clone, Copy)]
+pub enum Shown {
+    /// The SDR frame's codes inside `clip`, darkened by `alpha` (0-255) in signal space.
+    Veil { clip: Area, alpha: u8 },
+    /// Premultiplied texture `texture` stretched over `viewport`, clipped to `clip`.
+    /// Over SDR content (`over_codes` false) it blends over the frame's codes
+    /// darkened by `veil`; over HDR content its PQ codes blend over the encoded light.
+    Sprite {
+        texture: u32,
+        viewport: Area,
+        clip: Area,
+        veil: u8,
+        over_codes: bool,
+    },
+}
+
+impl Canvas {
+    /// After captures copied the encoded output into `framebuffer`: draws the
+    /// display-only `shown` codes (`frame` converts the SDR frame) and the
+    /// `overlay` rects in one code pass.
+    pub(super) fn after_capture(
+        &mut self,
+        framebuffer: Handle,
+        extent: Extent2D,
+        (frame, shown): (&shaders::Color, &[Shown]),
+        overlay: impl Iterator<Item = (Area, [f32; 4])>,
+    ) -> Result<()> {
+        let mut overlay = overlay.peekable();
+
+        if overlay.peek().is_none() && shown.is_empty() {
+            return Ok(());
+        }
+
+        let graphics = self.target.graphics.clone();
+        let command = self.slot.command;
+        let image = self.code_image().expect("encoded output");
+        self.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+
+        // DISPLAY samples the SDR frame: the target, or the scene image (in GENERAL).
+        let sampled = !shown.is_empty() && !self.scene_light;
+
+        if sampled {
+            self.transition(
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_GENERAL,
+            );
+        }
+
+        let render_area = Rect2D {
+            offset: Offset2D::default(),
+            extent,
+        };
+
+        begin(self, graphics.hdr.pass, framebuffer, render_area);
+        let mut paint = Paint {
+            canvas: self,
+            extent,
+            origin: (0, 0),
+        };
+
+        if !shown.is_empty() {
+            paint.display(frame, shown)?;
+        }
+
+        for (area, color) in overlay {
+            paint.overwrite(area, color)?;
+        }
+
+        // SAFETY: begin entered exactly one inline code pass.
+        unsafe { (graphics.functions.end_pass)(command) };
+        self.slot.gpu_boundary("gpu-display-overlay");
+
+        if sampled {
+            self.transition(
+                VK_IMAGE_LAYOUT_GENERAL,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            );
+        }
+
+        Ok(())
+    }
+}
+
+impl Paint<'_> {
+    /// Records `shown` inside the active code pass; `transform` converts the SDR frame.
+    pub(super) fn display(&mut self, transform: &shaders::Color, shown: &[Shown]) -> Result<()> {
+        let graphics = self.canvas.target.graphics.clone();
+        let functions = &graphics.functions;
+        let command = self.canvas.slot.command;
+        let stage = self
+            .canvas
+            .hdr
+            .as_ref()
+            .ok_or_else(|| Error::other("display codes without an output stage"))?;
+        let (frame, light) = (stage.frame_set(), stage.light_set());
+
+        // SAFETY: the code pass is active and DISPLAY matches it.
+        unsafe {
+            (functions.bind_pipeline)(
+                command,
+                VK_PIPELINE_BIND_POINT_GRAPHICS,
+                graphics.hdr.display,
+            );
+        }
+
+        for &item in shown {
+            let (viewport, clip, sprite, veil, mode) = match item {
+                Shown::Veil { clip, alpha } => (clip, clip, frame, alpha, 0.),
+                Shown::Sprite {
+                    texture,
+                    viewport,
+                    clip,
+                    veil,
+                    over_codes,
+                } => {
+                    let set = self.texture_set(texture)?;
+                    (viewport, clip, set, veil, if over_codes { 2. } else { 1. })
+                }
+            };
+
+            if clip.width == 0 || clip.height == 0 {
+                continue;
+            }
+
+            let mut push = *transform;
+            push.rows[0][3] = f32::from(veil);
+            push.rows[1][3] = mode;
+            let sets = [frame, light, sprite];
+            self.set_area(viewport, clip)?;
+
+            // SAFETY: the sets sample the canvas target and the light image (both in
+            // GENERAL) and a live texture through completion; the push matches COLOR.
+            unsafe {
+                (functions.bind_set)(
+                    command,
+                    VK_PIPELINE_BIND_POINT_GRAPHICS,
+                    graphics.hdr.display_layout,
+                    0,
+                    3,
+                    sets.as_ptr(),
+                    0,
+                    null(),
+                );
+                (functions.push)(
+                    command,
+                    graphics.hdr.display_layout,
+                    STAGE_FRAGMENT,
+                    0,
+                    size_of::<shaders::Color>() as u32,
+                    from_ref(&push).cast(),
+                );
+                (functions.draw)(command, QUAD_VERTEX_COUNT, 1, 0, 0);
+            }
+        }
+
+        Ok(())
+    }
+
+    fn texture_set(&self, id: u32) -> Result<Handle> {
+        self.canvas
+            .textures
+            .get(&id)
+            .map(|texture| texture.set)
+            .ok_or_else(|| Error::other("unknown texture"))
+    }
+}

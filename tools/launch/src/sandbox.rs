@@ -1,0 +1,259 @@
+//! `stilra-launch sandbox`: run a desktop test in an empty mount, process, network and IPC
+//! namespace (bubblewrap). Port of the former `scripts/dev/sandbox` Python.
+
+use crate::common::{Result, repo, slot};
+use crate::host;
+use crate::sandbox_env::{
+    Args, cargo_registry, environment, gpu, make_profile_dir, nix_binary, shell_bind, which,
+};
+
+use std::ffi::OsString;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+/// Environment variables passed through unchanged.
+const PASS: &[&str] = &[
+    "LD_LIBRARY_PATH",
+    "PKG_CONFIG_PATH",
+    "FONTCONFIG_FILE",
+    "WM_APPS_MESA",
+    "WM_BENCH_REVISION",
+    "WM_BENCH_RENDERER",
+    "WM_BENCH_FOCUS_REDRAW",
+    "WM_BENCH_TIMEOUT",
+    "WM_VK_RENDER_NODE",
+    "WM_BENCH_SLOT_ACTIVE",
+    "WM_MULTIMONITOR_MIXED",
+    "WM_TEST_KMS_DRAG_STALL_MS",
+    "XDG_DESKTOP_PORTAL_LIBEXEC",
+    "GST_PLUGIN_SYSTEM_PATH_1_0",
+    "RUST_TEST_THREADS",
+    "DBUS_TEST_SESSION_CONFIG",
+    "STILRA_ROBUSTNESS_ITERATIONS",
+    "STILRA_BENCH_PROFILE",
+    "STILRA_PROFILE_SAMPLER",
+    "STILRA_SHM_COPY_THREAD",
+    "LANG",
+    "JOURNEY_COMPOSITOR",
+    "JOURNEY_FILES_RUNTIME",
+    "JOURNEY_LOOK",
+    "JOURNEY_RENDERERS",
+    "JOURNEY_TIMEOUT_SCALE",
+    "JOURNEY_WORKERS",
+    "JOURNEY_PICKER_FRAMES",
+    "WM_TEST_TIME_SCALE",
+    "XCURSOR_PATH",
+];
+
+const SETUP: &str = r#"while [ "$1" != -- ]; do
+  if [ -e "$1" ] || [ -L "$1" ]; then echo "sandbox exposed $1" >&2; exit 1; fi
+  shift
+done
+shift
+for card in /dev/dri/card*; do
+  if [ -e "$card" ] || [ -L "$card" ]; then echo "sandbox exposed $card" >&2; exit 1; fi
+done
+mkdir -p "$HOME/Pictures/Screenshots" "$XDG_DATA_HOME/Trash" "$XDG_CONFIG_HOME" \
+  "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$CARGO_HOME" || exit 1
+exec "$@""#;
+
+pub fn run(args: &[String]) -> ExitCode {
+    match launch(args) {
+        Ok(code) => ExitCode::from(code),
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn launch(words: &[String]) -> Result<u8> {
+    let mut rest = words;
+    let bench = rest.first().is_some_and(|a| a == "--bench");
+
+    if bench {
+        rest = &rest[1..];
+    }
+
+    let mut appimage = None;
+
+    if rest.first().is_some_and(|a| a == "--appimage-runtime") && rest.len() > 1 {
+        appimage = Some(host::resolve(Path::new(&rest[1])));
+        rest = &rest[2..];
+    }
+
+    if rest.is_empty() {
+        return Err("usage: sandbox [--bench] [--appimage-runtime PATH] COMMAND [ARG ...]".into());
+    }
+
+    let bwrap = which("bwrap").ok_or("sandbox unavailable: bubblewrap required")?;
+    let repo = repo::root().to_path_buf();
+    let target_env =
+        std::env::var_os("CARGO_TARGET_DIR").map_or(repo.join(".target"), PathBuf::from);
+    let target = host::resolve(&target_env);
+
+    if target != repo.join(".target") {
+        return Err("sandbox requires build output in the worktree .target".into());
+    }
+
+    if appimage
+        .as_ref()
+        .is_some_and(|runtime| !runtime.starts_with(&target))
+    {
+        return Err("sandbox AppImage runtime must be in the worktree .target".into());
+    }
+
+    if bench {
+        slot::claim()?;
+    }
+
+    let user = host::user();
+    let home = user.home.clone();
+
+    for path in host::host_state_paths(&home) {
+        if path.starts_with(&target) || target.starts_with(&path) {
+            return Err(format!(
+                "sandbox build output overlaps host state: {}",
+                path.display()
+            ));
+        }
+    }
+
+    let _ = fs::create_dir(&target);
+    let runtime = format!("/run/user/{}", user.uid);
+    let mut args = base_args(bwrap, &repo, &target, &runtime, appimage.as_deref());
+
+    for path in ["/etc/passwd", "/etc/group", "/etc/os-release"] {
+        args.same("--ro-bind", path);
+    }
+
+    for (path, name) in [("/bin/sh", "bash"), ("/usr/bin/env", "env")] {
+        args.bind("--ro-bind", nix_binary(path, name), path);
+    }
+
+    let fonts = std::env::var_os("JOURNEY_FONTS").ok_or("JOURNEY_FONTS is not set")?;
+    args.bind("--ro-bind", fonts, "/usr/share/fonts");
+    let shell = shell_bind(&mut args, &user);
+    let (cargo_in_box, mounts) = cargo_registry(&mut args, &home, &repo)?;
+    let mut clean = environment(&user, &runtime, &shell, &cargo_in_box);
+    make_profile_dir(&mut args, &mut clean)?;
+
+    for key in PASS {
+        if let Ok(value) = std::env::var(key) {
+            clean.push(((*key).into(), value));
+        }
+    }
+
+    if let Some(index) = slot::ACTIVE_SLOT.get() {
+        clean.retain(|(key, _)| key != "WM_BENCH_SLOT_ACTIVE");
+        clean.push(("WM_BENCH_SLOT_ACTIVE".into(), index.to_string()));
+    }
+
+    let xdg = std::env::var("XDG_DATA_DIRS").unwrap_or_default();
+    clean.push(("XDG_DATA_DIRS".into(), format!("/usr/share:{xdg}")));
+
+    for (key, value) in &clean {
+        args.setenv(key, value);
+    }
+
+    let mut inner: Vec<OsString> = ["/bin/sh", "-ec", SETUP, "sandbox"]
+        .map(OsString::from)
+        .into();
+    inner.extend(host::host_paths(&home, &runtime, &mounts));
+    inner.push("--".into());
+
+    for arg in rest {
+        let path = Path::new(arg);
+        let mapped = path
+            .strip_prefix(&repo)
+            .ok()
+            .map(|rel| Path::new("/workspace").join(rel));
+        inner.push(mapped.map_or_else(|| arg.into(), PathBuf::into_os_string));
+    }
+
+    args.0.push("--".into());
+    args.0.extend(inner);
+    let status = Command::new(&args.0[0]).args(&args.0[1..]).status();
+    let status = status.map_err(|e| format!("bwrap: {e}"))?;
+
+    Ok(exit_byte(&status))
+}
+
+fn exit_byte(status: &std::process::ExitStatus) -> u8 {
+    use std::os::unix::process::ExitStatusExt;
+
+    status.code().map_or_else(
+        || 128 + status.signal().unwrap_or(0) as u8,
+        |code| code as u8,
+    )
+}
+
+/// Namespaces, mounts and tmpfs layout shared by every sandbox run.
+fn base_args(
+    bwrap: PathBuf,
+    repo: &Path,
+    target: &Path,
+    runtime: &str,
+    appimage: Option<&Path>,
+) -> Args {
+    let mut args = Args::default();
+    args.0.push(bwrap.into());
+    args.add(&[
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--cap-drop",
+        "ALL",
+        "--clearenv",
+    ]);
+    args.same("--ro-bind", "/nix/store");
+    args.bind("--ro-bind", repo, "/workspace");
+    args.bind("--bind", target, "/workspace/.target");
+    args.add(&["--proc", "/proc"]);
+    args.bind(
+        "--ro-bind",
+        repo.join("scripts/dev/sandbox"),
+        "/etc/stilra/headless-fixtures",
+    );
+    // Journey frame dumps (6 MB per frame) outgrow the default half-of-RAM tmpfs.
+    args.add(&[
+        "--size",
+        &(12u64 << 30).to_string(),
+        "--tmpfs",
+        "/tmp",
+        "--tmpfs",
+        "/home",
+    ]);
+    args.add(&[
+        "--dir",
+        "/home/journey",
+        "--tmpfs",
+        runtime,
+        "--chmod",
+        "0700",
+        runtime,
+    ]);
+    args.add(&[
+        "--dev",
+        "/dev",
+        "--tmpfs",
+        "/dev/shm",
+        "--chdir",
+        "/workspace",
+    ]);
+
+    if let Some(runtime_file) = &appimage {
+        // Use the gated fixture instead of NixOS's host binfmt interpreter.
+        args.bind("--ro-bind", runtime_file, "/run/binfmt/appimage_type_2");
+    }
+
+    args.bind("--dev-bind-try", "/dev/udmabuf", "/dev/udmabuf");
+    args.bind(
+        "--ro-bind-try",
+        "/sys/devices/virtual/powercap",
+        "/sys/devices/virtual/powercap",
+    );
+    gpu(&mut args);
+    args
+}

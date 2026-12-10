@@ -13,6 +13,12 @@ use std::{
 mod crash_bundle;
 #[path = "stilra-session/exit_cause.rs"]
 mod exit_cause;
+#[path = "../profile/report/mod.rs"]
+#[expect(
+    dead_code,
+    reason = "shared with the compositor; this binary uses only the pruning"
+)]
+mod report;
 #[path = "stilra-session/teardown.rs"]
 mod teardown;
 
@@ -37,6 +43,11 @@ const PROFILE_ENV: &[&str] = &[
 fn main() -> ExitCode {
     let signals = SignalWatch::new();
     let _logs = stilra_log::init_session("stilra-session");
+
+    // Logs live seven days; whatever is older goes before this session writes more.
+    if let Some(dir) = stilra_log::directory() {
+        report::logs::prune(&dir, std::time::SystemTime::now());
+    }
 
     match signals.and_then(launch) {
         Ok((status, killed, crashed)) => {
@@ -92,7 +103,7 @@ fn launch(mut signals: SignalWatch) -> io::Result<(ExitStatus, Option<exit_cause
 }
 
 fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {
-    let backend = match env::var_os("STILRA_SESSION_BACKEND").as_deref() {
+    let backend = match stilra_sys::test_var!("STILRA_SESSION_BACKEND").as_deref() {
         None => "kms",
         Some(value) if value == "kms" => "kms",
         Some(value) if value == "headless" => "headless",
@@ -141,7 +152,7 @@ fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {
         environment.push(("SHELL", shell.as_os_str()));
     }
 
-    let theme = stilra_config::Theme::load(None);
+    let theme = stilra_config::theme::load(None);
     let gtk_default = theme.prefers_dark().then_some("Adwaita:dark");
     let toolkit_overrides = [
         ("GTK_THEME", gtk_default),
@@ -232,19 +243,19 @@ fn run(
         .env("STILRA_SESSION_READY", "1")
         .envs(environment.iter().copied());
     if backend == "headless" {
-        if let Some(renderer) = env::var_os("STILRA_HEADLESS_RENDERER") {
+        if let Some(renderer) = stilra_sys::test_var!("STILRA_HEADLESS_RENDERER") {
             compositor.arg("--renderer").arg(renderer);
         }
 
-        if let Some(size) = env::var_os("STILRA_HEADLESS_SIZE") {
+        if let Some(size) = stilra_sys::test_var!("STILRA_HEADLESS_SIZE") {
             compositor.arg("--size").arg(size);
         }
 
-        if let Some(outputs) = env::var_os("STILRA_HEADLESS_OUTPUTS") {
+        if let Some(outputs) = stilra_sys::test_var!("STILRA_HEADLESS_OUTPUTS") {
             compositor.arg("--outputs").arg(outputs);
         }
 
-        if let Some(trace) = env::var_os("WM_TEST_KMS_TRACE") {
+        if let Some(trace) = stilra_sys::test_var!("WM_TEST_KMS_TRACE") {
             compositor
                 .args([
                     "--planes",

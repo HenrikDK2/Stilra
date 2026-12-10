@@ -73,7 +73,7 @@ fn unavailable() -> io::Error {
 impl System {
     pub fn new() -> io::Result<Self> {
         // Flows point the panel at a private backlight directory.
-        let root = std::env::var_os("WM_PANEL_BACKLIGHT_ROOT");
+        let root = stilra_sys::test_var!("WM_PANEL_BACKLIGHT_ROOT");
         let root = root.as_deref().map_or(Path::new(SYSFS), Path::new);
 
         let mut endpoint = BusEndpoint::new(ServiceBus::System)?;

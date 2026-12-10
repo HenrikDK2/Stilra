@@ -15,7 +15,6 @@ use std::{
 unsafe extern "C" {
     fn memfd_create(name: *const i8, flags: u32) -> i32;
     fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
-    fn getpagesize() -> i32;
     #[cfg(target_env = "gnu")]
     fn malloc_trim(pad: usize) -> i32;
 }
@@ -256,21 +255,17 @@ impl OutputMemory {
     }
 }
 
-mod blend;
 #[cfg(test)]
 mod cached_read_tests;
 mod fade;
 mod mapping;
-mod opaque;
 mod pixels;
 mod resident;
 mod scatter;
 
-pub use blend::blend_argb;
 pub(crate) use mapping::file_system;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};
-pub use opaque::copy_opaque;
 pub use pixels::{PixelLease, PixelMemory, PixelPin, orphaned_pixel_bytes};
 
 /// View initialized packed pixel words in native byte order.

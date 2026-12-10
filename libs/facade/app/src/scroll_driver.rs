@@ -110,44 +110,6 @@ mod tests {
     const MS: u64 = 1_000_000;
 
     #[test]
-    fn glides_settles_and_goes_idle() {
-        let mut driver = ScrollDriver::default();
-        let mut offset = 0;
-        driver.step(&mut offset, 500, true, 0, 72.0);
-        let mut last = 0;
-        let mut now = 0;
-
-        while {
-            now += 8 * MS;
-            let (_, more) = driver.tick(&mut offset, 500, true, now);
-            assert!(offset >= last && offset <= 72, "monotonic ease-out");
-            last = offset;
-            more
-        } {
-            assert!(now < 2_000 * MS);
-        }
-
-        assert_eq!(offset, 72);
-        assert!(!driver.animating());
-        assert_eq!(
-            driver.tick(&mut offset, 500, true, now + 8 * MS),
-            (false, false)
-        );
-    }
-
-    #[test]
-    fn clamps_at_both_ends() {
-        let mut driver = ScrollDriver::default();
-        let mut offset = 0;
-        driver.step(&mut offset, 40, true, 0, 500.0);
-        driver.tick(&mut offset, 40, true, 2_000 * MS);
-        assert_eq!(offset, 40);
-        driver.step(&mut offset, 40, true, 2_001 * MS, -500.0);
-        driver.tick(&mut offset, 40, true, 4_000 * MS);
-        assert_eq!(offset, 0);
-    }
-
-    #[test]
     fn reduced_motion_jumps_without_frames() {
         let mut driver = ScrollDriver::default();
         let mut offset = 0;

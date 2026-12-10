@@ -124,7 +124,7 @@ impl State {
         if self.bell_flash_rect().is_some()
             || self.banner.is_some()
             || self.veil_active()
-            || self.anim.moving()
+            || self.render.anim.moving()
         {
             return None;
         }
@@ -135,7 +135,6 @@ impl State {
             model: &self.model,
             bounds,
             background: self.desktop_pixel(),
-            pixel_pool: self.pixel_pool.as_ref(),
         };
 
         let surface = scene
@@ -155,14 +154,16 @@ impl State {
     }
 
     fn matches_output(&self, surface: &Surface, ten_bit: bool) -> bool {
-        self.sdr_output.is_none()
+        self.render.sdr_output.is_none()
             && self
+                .render
                 .output_color
                 .as_ref()
                 .is_none_or(|output| !output.needs_icc_pass())
-            && ten_bit == self.output_color.is_some()
+            && ten_bit == self.render.output_color.is_some()
             && *self.surface_color(surface)
                 == self
+                    .render
                     .output_color
                     .as_ref()
                     .map(|output| output.description)
@@ -206,14 +207,9 @@ impl State {
             && self.lease_path(buffer) != PresentPath::Compose
     }
 
-    pub(crate) fn prepare_import(
-        &mut self,
-        index: usize,
-        retain: bool,
-    ) -> Option<visibility::FrameImage> {
+    pub(crate) fn prepare_import(&mut self, index: usize, retain: bool) {
         if retain {
-            self.restore_frame_image();
-            return None;
+            return;
         }
 
         // A null attach unmaps: the leased pixels are never shown again, so skip the copy.
@@ -226,14 +222,6 @@ impl State {
             self.surfaces[index].held = None;
         } else if !self.surfaces[index].pending.is_preserved() && self.restore_lease(index) {
             trace_import(&mut self.trace, self.surfaces[index].id);
-        }
-
-        let surface = &self.surfaces[index];
-
-        if self.presented.is_some() || surface.held.is_some() {
-            None
-        } else {
-            self.commit_frame_image(index)
         }
     }
 
@@ -254,6 +242,8 @@ impl State {
     }
 
     pub(crate) fn prepare_present(&mut self) {
+        self.show_renderer_notice();
+
         // Every scene change adds output damage, including a newly held buffer
         // (`State::import_shm`), so a clean frame keeps the last plan.
         let cursor_changed = self
@@ -308,25 +298,11 @@ impl State {
         // A composed frame needs the full image, including newly exposed pixels.
         let bounds = self.bounds();
 
-        let composed_top = (direct_index.is_none() && self.first_buffer.is_none())
-            .then(|| self.top_frame_image())
-            .flatten();
-
         for index in 0..self.surfaces.len() {
             let surface = &self.surfaces[index];
             let leased = surface.held.is_some() && !self.overlay_shows(surface.id);
 
             if Some(index) != direct_index && leased {
-                let surface = &mut self.surfaces[index];
-
-                // The first-buffer import reads shm pools only.
-                if composed_top.is_some_and(|image| image.id == surface.id)
-                    && surface.held.as_ref().is_some_and(DirectPresent::is_shm)
-                {
-                    self.first_buffer = surface.held.take().map(|lease| (surface.id, lease));
-                    continue;
-                }
-
                 if self.restore_lease(index) {
                     trace_import(&mut self.trace, self.surfaces[index].id);
                 }

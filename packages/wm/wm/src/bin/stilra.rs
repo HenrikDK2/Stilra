@@ -3,6 +3,7 @@
 //! ```text
 //! stilra hdr on|auto|off|toggle [OUTPUT] [--persist]
 //! stilra hdr status [OUTPUT]
+//! stilra report [--crash | --profile DIR]   issue-report zip in HOME
 //! stilra shortcuts [manage [APP]]      list apps' global shortcuts; open the trigger editor
 //! ```
 //! The socket is `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY.stilra-ctl`, or `$STILRA_CTL`.
@@ -16,12 +17,24 @@ use std::{
     time::Duration,
 };
 
+#[path = "../profile/report/mod.rs"]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "shared with the compositor; this binary skips log pruning"
+    )
+)]
+mod report;
+#[path = "stilra/report.rs"]
+mod report_command;
 #[path = "stilra/shortcuts.rs"]
 mod shortcuts;
 
 const USAGE: &str = concat!(
     "usage: stilra hdr on|auto|off|toggle [OUTPUT] [--persist]\n",
     "       stilra hdr status [OUTPUT]\n",
+    "       stilra report [--crash | --profile DIR]\n",
     "       stilra shortcuts [manage [APP]]"
 );
 
@@ -70,6 +83,7 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{}", request(&args.join(" "))?);
             Ok(())
         }
+        [word, rest @ ..] if word == "report" => report_command::run(rest, request),
         [word, rest @ ..] if word == "shortcuts" => shortcuts::run(rest),
         _ => Err(USAGE.into()),
     }

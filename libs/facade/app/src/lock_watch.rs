@@ -5,7 +5,6 @@
 //! the lock screen's first acknowledged commit and takes it again after resume.
 
 use std::{
-    error::Error,
     io::{BufRead, BufReader, Read, Write},
     os::{fd::AsFd, unix::net::UnixStream},
     process::{Command, Stdio},
@@ -17,14 +16,14 @@ use stilra_dbus::{Connection, Message};
 use stilra_login::{SessionControl, SessionEvent};
 use stilra_wlclient::Poll;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 
 const TOKEN_BUS: u64 = 1;
 const TOKEN_CHILD: u64 = 2;
 /// How the watcher is configured (`lock { sleep = on|off }`).
 ///
 /// ```no_run
-/// # fn example() -> Result<(), Box<dyn std::error::Error>> {
+/// # fn example() -> std::io::Result<()> {
 /// stilra_app::lock_watch::Options { lock_on_sleep: true }.run()
 /// # }
 /// ```

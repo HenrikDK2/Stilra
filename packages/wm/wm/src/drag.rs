@@ -53,7 +53,7 @@ impl State {
             && let Some(drag) = self.drag
             && self
                 .model
-                .switch_with_move(target, self.output_at(self.host.position), drag.id)
+                .switch_with_move(target, self.output_at(self.hover.position), drag.id)
         {
             return;
         }
@@ -137,7 +137,7 @@ impl State {
             return;
         };
 
-        let (x, y) = (self.host.position.0 as i32, self.host.position.1 as i32);
+        let (x, y) = (self.hover.position.0 as i32, self.hover.position.1 as i32);
         let move_origin = (!resize && button == 272)
             .then(|| self.model.placed_tile(id))
             .flatten();
@@ -225,9 +225,7 @@ impl State {
             let consumed = self.consumed_buttons & mask != 0;
             self.consumed_buttons &= !mask;
 
-            if self.pressed_button.is_some_and(|(_, b, _)| b == button) {
-                self.pressed_button = None;
-            }
+            self.seat.pressed_button.take_if(|(_, b, _)| *b == button);
 
             if self.drag.is_some_and(|d| d.button == button) {
                 self.refresh_tile_preview();
@@ -240,7 +238,7 @@ impl State {
 
                 if d.consumed {
                     self.set_cursor_shape(Shape::Default as u32);
-                    self.repoint(0, self.host.position.0, self.host.position.1);
+                    self.repoint(0, self.hover.position.0, self.hover.position.1);
                 }
 
                 return d.consumed;
@@ -250,14 +248,14 @@ impl State {
         }
 
         let Some(s) = self.surfaces.iter().find(|s| {
-            Some(&s.obj) == self.host.over.as_ref()
-                && (s.top.is_some() || s.xwindow.is_some() && !s.xfloating)
+            Some(&s.obj) == self.hover.over.as_ref()
+                && (s.top.is_some() || s.x.window.is_some() && !s.x.floating)
         }) else {
             return false;
         };
         let id = s.id;
 
-        if self.mods[0] == self.binding_mod && matches!(button, 272 | 273) {
+        if self.seat.mods[0] == self.seat.binding_mod && matches!(button, 272 | 273) {
             self.consumed_buttons |= mask;
 
             if self.drag.is_none() {
@@ -277,7 +275,7 @@ impl State {
             self.arrange();
         }
 
-        self.pressed_button = Some((id, button, self.serial));
+        self.seat.pressed_button = Some((id, button, self.serial));
 
         false
     }
@@ -326,15 +324,15 @@ impl State {
             }
         } else {
             self.panel.dirty = true;
-            self.xwindows_changed |= s.xwindow.is_some();
+            self.x.windows_changed |= s.x.window.is_some();
             let old = s.rect.unwrap();
             let rect = new.unwrap();
 
-            self.dirty.moved(s, old, rect, self.effects_enabled);
+            self.dirty.moved(s, old, rect, self.render.effects_enabled);
 
             s.rect = new;
 
-            if d.resize && !self.effects_enabled && old_buffer == s.buffer_rect() {
+            if d.resize && !self.render.effects_enabled && old_buffer == s.buffer_rect() {
                 // Buffer and backdrop stay fixed in the shared content area.
                 self.dirty.outside(rect, old_content.clip(s.content()));
             } else {

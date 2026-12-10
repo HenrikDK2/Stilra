@@ -34,7 +34,7 @@ Numeric keys occupy `args.arg0`–`arg3` (unspecified zero). Requests scoped to 
 | `cursor-shape` | `<name> size=<w>x<h> hotspot=<x>,<y>` | pointer cursor shape changes |
 | `cursor-surface` | `size=<w>x<h> hotspot=<x>,<y> pixel=<argb hex>` | a client cursor surface became the pointer image (`set_cursor`, or a commit of that surface) |
 | `pointer-cursor` | `shape\|surface\|hidden` | the client under the pointer asked for a cursor: `wp_cursor_shape_v1.set_shape`, or `wl_pointer.set_cursor` with or without surface; every request |
-| `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced for nested tests) |
+| `pointer-hint` | `<x> <y>` | `zwp_locked_pointer_v1.set_cursor_position_hint` (not used by the wm; traced) |
 | `flip` | `vsync\|async` | direct presentation policy changes or first frame |
 | `security-context` | `app=<id> engine=<name> instance=<id> listen\|close` | sandbox listener started on commit, or stopped on close fd hangup |
 | `bell` | `surface=<id\|->` | `xdg_system_bell_v1.ring` |
@@ -50,7 +50,7 @@ Numeric keys occupy `args.arg0`–`arg3` (unspecified zero). Requests scoped to 
 | `syncobj-wait` | surface id | explicit sync commit queued until its acquire point (or its fence) signals on epoll |
 | `dmabuf-lease-import` | surface id | GPU dma-buf left its plane; asynchronous Vulkan import into surface pixels started |
 | `dmabuf-gpu-texture` | surface id | Vulkan renderer imports a client dma-buf for sampling in place |
-| `gpu-device-lost` | frame seq | Vulkan renderer dropped after a lost device; software composes |
+| `gpu-device-lost` | frame seq | Vulkan device lost; the renderer rebuilds on lavapipe |
 | `gpu-restored` | frame seq | Vulkan reopened after the retry delay |
 | `kms-test` | `<assignment count>` | TEST_ONLY of a new plane layout |
 | `kms-reject` | `<plane> <fourcc>:<modifier>` | import or TEST_ONLY refusal, blacklisted |
@@ -83,7 +83,7 @@ Numeric keys occupy `args.arg0`–`arg3` (unspecified zero). Requests scoped to 
 | `gpu-damage-px` | pixels | total area of headless Vulkan paint rectangles, including target catch-up (`WM_BENCH_COMPOSE=1`) |
 | `gpu-compose-stages` | `upload_ns=<n> blur_ns=<n> draw_ns=<n> submit_ns=<n> fence_export_ns=<n> wait_ns=<n> blur_rects=<n>` | CPU stage times and number of refiltered backdrop rectangles for a successful Vulkan compose (`WM_BENCH_COMPOSE_STAGES=1`) |
 | `blur-ns`, `blur-bytes` | ns, bytes | tile construction time and retained tile storage on measured rebuilds |
-| `blur-prewarm-pending` | surface id | a software paint used the solid backdrop while a wallpaper build ran |
+| `blur-prewarm-pending` | surface id | a paint used the solid backdrop while a wallpaper build ran |
 | `blur-prewarm-ns` | ns | snapshot and filter time for a published wallpaper batch |
 | `frame` | frame seq | composed frame handed to backend |
 | `callback-tick` | scheduled CLOCK_MONOTONIC ns | headless callback timer consumed |

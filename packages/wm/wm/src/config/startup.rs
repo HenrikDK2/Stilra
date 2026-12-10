@@ -1,9 +1,9 @@
 //! Applying the initial compositor configuration.
 
 use super::{Config, State, io, source};
-use crate::{args::Options, backend::nested::probe::Host, input::layouts::PreparedLayouts};
+use crate::{args::Options, input::layouts::PreparedLayouts};
 use std::path::{Path, PathBuf};
-use stilra_config::{Theme, WatchedConfig};
+use stilra_config::WatchedConfig;
 
 const GREETER_CONFIG: &str = "workspace-swipe = no
 idle {
@@ -37,10 +37,10 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
     if options.greeter.is_some() {
         let mut config = Config::parse(GREETER_CONFIG, options.modifier)
             .expect("embedded greeter configuration");
-        config.theme = Theme::for_greeter();
+        config.theme = stilra_config::theme::for_greeter();
 
         if options.backend == "headless"
-            && let Ok(scale) = std::env::var("WM_TEST_GREETER_SCALE_120")
+            && let Some(scale) = stilra_sys::test_string!("WM_TEST_GREETER_SCALE_120")
             && let Ok(scale) = scale.parse::<u32>()
             && (60..=480).contains(&scale)
         {
@@ -67,12 +67,6 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
         .filter(|_| watch_enabled)
         .map(WatchedConfig::open)
         .transpose()?;
-
-    // Bindings parse against `Mod`, so the host decides it before the config loads.
-    if options.backend == "nested" && !options.check {
-        (options.modifier, options.size) =
-            Host::startup(options.modifier, options.size, options.size_given)?;
-    }
 
     let Some((loaded, errors)) =
         source::load_startup(path.as_deref(), options.modifier, required, options.check)
@@ -140,13 +134,13 @@ impl State {
             .configure_spawns(&config.keys.commands, &config.keyboard_layouts);
         self.programs.configure_bell(config.bell.as_deref());
         self.configure_bell_flash(config.bell_flash.unwrap_or_default());
-        self.keys = config.keys;
-        self.host.capture.host_key = config.nested_host_key;
+        self.seat.keys = config.keys;
         self.theme = config.theme;
         self.refresh_indicator_colors();
         self.apply_window_settings(config.window, (&self.theme).into(), config.animations);
         self.apply_apps(config.apps, config.screenshare);
-        self.anim
+        self.render
+            .anim
             .indicator
             .machine
             .configure(config.focus_indicator);

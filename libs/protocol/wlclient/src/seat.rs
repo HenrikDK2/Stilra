@@ -286,21 +286,6 @@ impl<K> Default for Seat<K> {
 }
 
 impl<K> Seat<K> {
-    /// Change the cursor on the focused surface if the compositor supports named cursors.
-    pub fn set_text_cursor<D>(
-        &mut self,
-        shapes: Option<&wp_cursor_shape_manager_v1::WpCursorShapeManagerV1>,
-        queue: &QueueHandle<D>,
-        text: bool,
-    ) where
-        D: Dispatch<wp_cursor_shape_device_v1::WpCursorShapeDeviceV1, ()> + 'static,
-    {
-        use wp_cursor_shape_device_v1::Shape;
-
-        let shape = if text { Shape::Text } else { Shape::Default };
-        self.set_pointer_cursor(shapes, queue, shape);
-    }
-
     /// Set a named cursor on the surface that owns pointer focus.
     pub fn set_pointer_cursor<D>(
         &mut self,

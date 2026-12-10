@@ -3,6 +3,8 @@
 //! - `journey-boot pilot [--runs N]`: the pilot, N fresh sandboxes, timings per phase.
 //! - `journey-boot lock-idle [--runs N]`: idle lock and unlock, N fresh sandboxes.
 //! - `journey-boot greeter-login [--runs N]`: greeter login into a session, N fresh sandboxes.
+//! - `journey-boot ram [--pairs N] [--output FILE] [--greeter-only] BASE [CANDIDATE]`: the RAM
+//!   bench (`just bench-ram`), per-process memory at each desktop state.
 //! - `journey-boot flags`: the sandbox flags with their reasons (security review).
 //! - `journey-boot symbols BINARY`: occurrences of the control protocol in a binary (0 expected
 //!   for a build without the `testing` feature).
@@ -14,7 +16,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 use stilra_journey_boot::{
-    agent, appsmisc, flags, gate, greeter_login, host::Host, lock_idle, pilot, proflogs,
+    agent, appsmisc, flags, gate, greeter_login, host::Host, lock_idle, pilot, proflogs, ram_cli,
 };
 
 fn ms(duration: Duration) -> f64 {
@@ -217,13 +219,26 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
         }
         ["gate", rest @ ..] => {
             let full = rest.contains(&"--full");
-            let names: Vec<String> = rest
+            let only_full = rest.contains(&"--full-only");
+            let mut names: Vec<String> = rest
                 .iter()
-                .filter(|arg| **arg != "--full")
+                .filter(|arg| !arg.starts_with("--full"))
                 .map(|arg| (*arg).to_owned())
                 .collect();
 
+            if only_full && names.is_empty() {
+                names = proflogs::FULL_SUITE_ONLY
+                    .iter()
+                    .map(|name| (*name).to_owned())
+                    .collect();
+            }
+
             gate::run(&names, full)
+        }
+        ["ram", rest @ ..] => {
+            let rest: Vec<String> = rest.iter().map(|arg| (*arg).to_owned()).collect();
+
+            ram_cli::run(&rest)
         }
         ["lock-idle"] => lock_idle(1),
         ["lock-idle", "--runs", runs] => lock_idle(runs.parse().map_err(std::io::Error::other)?),
@@ -264,7 +279,8 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             Ok(count == 0)
         }
         _ => Err(std::io::Error::other(
-            "usage: journey-boot gate [--full] [NAME...] | pilot [--runs N] | lock-idle [--runs N] \
+            "usage: journey-boot gate [--full|--full-only] [NAME...] | pilot [--runs N] \
+             | lock-idle [--runs N] \
              | greeter-login [--runs N] | flags | symbols BINARY \
              | agent SOCKET LOGS",
         )),

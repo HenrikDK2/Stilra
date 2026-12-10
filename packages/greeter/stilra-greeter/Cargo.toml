@@ -5,12 +5,14 @@ edition.workspace = true
 
 [dependencies]
 stilra-log.workspace = true
-stilra-app = { workspace = true, features = ["lock-screen"] }
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-lock-screen.workspace = true
 stilra-config.workspace = true
 stilra-desktop.workspace = true
 stilra-greetd.workspace = true
 stilra-login.workspace = true
 stilra-os.workspace = true
+stilra-sys.workspace = true
 stilra-time.workspace = true
 stilra-ui.workspace = true
 stilra-wlclient.workspace = true
@@ -18,7 +20,6 @@ stilra-wlclient.workspace = true
 [dev-dependencies]
 stilra-fakes.workspace = true
 stilra-journey.workspace = true
-stilra-sys.workspace = true
 
 [lints]
 workspace = true

@@ -35,18 +35,12 @@ impl State {
             representation: None,
             held: None,
             has_committed_buffer: false,
-            xclient,
-            xwindow: None,
-            xserial: None,
+            x: crate::xwayland::XSurface {
+                client: xclient,
+                ..Default::default()
+            },
             xpending: None,
             xrole: false,
-            xfloating: false,
-            xtransient_minimized: false,
-            xoverride: false,
-            xextents: None,
-            xowner: 0,
-            xpid: 0,
-            xpressed: [0; 4],
             blur: Default::default(),
             opaque: Default::default(),
             pending_opaque: None,
@@ -117,7 +111,6 @@ impl State {
             timing: Default::default(),
             callbacks: Vec::with_capacity(4),
             output: None,
-            callback_head: 0,
             submitted_callbacks: 0,
             vblank_callbacks: 0,
             completed_callbacks: 0,
@@ -160,7 +153,7 @@ impl State {
         let client = obj
             .client()
             .filter(|client| client.get_data::<crate::xwayland::Peer>().is_some())?;
-        self.xwindows_changed = true;
+        self.x.windows_changed = true;
 
         Some(client.id())
     }
@@ -171,7 +164,7 @@ impl State {
         self.cleanup();
 
         self.surface_mut(obj)
-            .is_some_and(|surface| surface.has_role() || surface.xwindow.is_some())
+            .is_some_and(|surface| surface.has_role() || surface.x.window.is_some())
     }
 
     pub fn prepare(&mut self, obj: &WlSurface) -> Option<&mut Surface> {
@@ -210,15 +203,15 @@ impl State {
         self.animate_close(index);
         let s = &mut self.surfaces[index];
         crate::input::release_window(
-            &mut self.keyboards,
+            &mut self.seat.keyboards,
             s.id,
             &mut self.serial,
-            self.mods,
+            self.seat.mods,
             self.focused.as_ref(),
             &mut self.trace,
         );
         s.mapped = false;
-        s.xtransient_minimized = false;
+        s.x.transient_minimized = false;
 
         if s.layer.is_some() {
             s.pending_layer = layers::LayerLayout {

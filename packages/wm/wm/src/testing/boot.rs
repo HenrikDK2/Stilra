@@ -4,6 +4,7 @@
 
 use super::{Fixture, Options, clock, fixture::Result, hdr, input};
 use crate::{State, backend, gpu, handlers, spawn, trace};
+use backend::kms::Start as _;
 use std::os::fd::AsFd;
 use wayland_server::Display;
 use wm_core::config::Config;
@@ -18,7 +19,7 @@ fn stage(what: &str, error: impl std::fmt::Display) -> Box<dyn std::error::Error
 pub(super) fn boot(options: Options) -> Result<Fixture> {
     clock::ensure_process_env()?;
     let clock = clock::Clock::open().map_err(|e| stage("open the virtual clock", e))?;
-    let modifier = wm_core::keymap::SUPER;
+    let modifier = wm_core::keymap::Mods::SUPER;
     let signals =
         stilra_sys::event::Signals::with_shutdown_deadline(std::time::Duration::from_secs(2))
             .map_err(|e| stage("block signals", e))?;
@@ -41,6 +42,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         "wm-fixture".into(),
         None,
         1,
+        std::sync::Arc::new(spawn::PortalPeer),
     )
     .map_err(|e| stage("programs", e))?;
     let (w, h) = options.size;
@@ -49,17 +51,28 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         h,
         programs,
         trace::Trace::new(None, 1 << 12).map_err(|e| stage("trace", e))?,
-        modifier,
+        modifier.xkb(),
         std::mem::take(&mut config.layouts),
     )
     .map_err(|e| stage("State::new", e))?;
     let refresh_mhz = (options.refresh * 1000) as i32;
-    s.start_outputs(&handle, refresh_mhz, 1, &config, BACKEND);
+    s.start_outputs(
+        &handle,
+        refresh_mhz,
+        options.outputs.max(1),
+        &config,
+        BACKEND,
+    );
     let canvas = (s.w, s.h);
-    gpu::Selection::Vulkan
-        .open_into(&mut s, gpu::lost::Retry::default(), BACKEND, canvas, 1)
-        .map_err(|e| stage("open Vulkan", e))?;
-    s.backdrop.set_prewarm(s.gpu_recovery.is_none());
+    gpu::lost::open_into(
+        gpu::Selection::Vulkan,
+        &mut s,
+        gpu::lost::Retry::default(),
+        BACKEND,
+        canvas,
+        1,
+    )
+    .map_err(|e| stage("open Vulkan", e))?;
     s.pixel_pool = crate::args::pixel_pool(1).map_err(|e| stage("pixel pool", e))?;
     kms_options
         .start_planes(&mut s, None, None)
@@ -68,7 +81,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
     s.idle.suspend_enabled = false;
     s.share.refresh_mhz = refresh_mhz as u32;
     s.set_time_scale(1);
-    kms_options.start_color(&mut s, None, BACKEND, 1);
+    kms_options.start_color(&mut s, None, BACKEND);
     s.apply_startup_config(config, None)
         .map_err(|e| stage("apply config", e))?;
 
@@ -86,7 +99,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         .map_err(|e| stage("headless events", e))?;
     backend::initial_frame(&mut s, None, &mut headless, &poll)
         .map_err(|e| stage("initial frame", e))?;
-    let devices = input::Devices::add(&mut s, (w, h));
+    let devices = input::Devices::add(&mut s, canvas);
     let hdr = hdr::Hooks::new(&poll, kms_options).map_err(|e| stage("hdr auto wake", e))?;
 
     Ok(Fixture {

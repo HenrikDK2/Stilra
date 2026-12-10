@@ -4,11 +4,11 @@ impl State {
     pub(super) fn damage_committed_surface(&mut self, index: usize) {
         let s = &self.surfaces[index];
 
-        if self.anim.overview.visible() && s.rect.is_none() && !s.damage.is_empty() {
+        if self.render.anim.overview.visible() && s.rect.is_none() && !s.damage.is_empty() {
             self.dirty.add(self.bounds());
         }
 
-        if self.effects_enabled {
+        if self.render.effects_enabled {
             if s.rect.is_some() {
                 let buffer = s.buffer_rect();
 
@@ -21,7 +21,6 @@ impl State {
                     )
                     .clip(s.content());
                     self.dirty.add(area);
-                    self.backdrop.damage(s.id, area, &mut self.dirty);
                 }
             }
         } else {

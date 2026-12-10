@@ -1,6 +1,5 @@
 pub mod headless;
 pub mod kms;
-pub mod nested;
 pub(crate) mod sprite;
 
 use crate::State;
@@ -17,9 +16,9 @@ pub(crate) fn initial_frame(
         kms.open_inputs(state)?;
         kms.draw(state)?;
     } else if state.fake_kms_clock
-        && (state.gpu.is_some() || std::env::var_os("WM_TEST_KMS_SEAT").is_some())
+        && (state.render.gpu.is_some() || stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_some())
     {
-        state.copier.prepare(state.gpu.as_ref());
+        state.render.copier.prepare(state.render.gpu.as_ref());
         headless.draw(state, poll, false)?;
     } else {
         crate::render::gpu::initial_frame(state, poll)?;
@@ -33,18 +32,12 @@ pub(crate) fn initial_frame(
 
 /// Draws the next frame on the backend that runs.
 pub(crate) fn draw(
-    (kms, nested, headless): (
-        &mut Option<kms::Session<'_>>,
-        &mut Option<nested::Host>,
-        &mut headless::Events,
-    ),
+    (kms, headless): (&mut Option<kms::Session<'_>>, &mut headless::Events),
     (state, poll): (&mut State, &Poll),
     (kms_device, measure): (bool, bool),
 ) -> Result<(), Box<dyn std::error::Error>> {
     if let Some(kms) = kms {
         kms.draw(state)?
-    } else if let Some(nested) = nested {
-        nested.draw(state)?;
     } else if !kms_device {
         headless.draw(state, poll, measure)?;
     }

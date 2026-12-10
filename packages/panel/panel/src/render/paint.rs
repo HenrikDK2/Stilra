@@ -34,7 +34,7 @@ use stilra_raster::IconKind;
 use stilra_ui::{
     Brush, Rect, Text, Theme,
     interact::State,
-    widgets::{Button, DockMark},
+    widgets::{Badge, Button, DockMark},
 };
 
 /// Rail width in logical pixels; also its exclusive zone.
@@ -127,15 +127,6 @@ impl<'a> Painter<'a> {
         self.ui.widgets(text, theme)
     }
 
-    /// Filled rounded rectangle, or a ring `stroke` pixels wide when positive.
-    fn round(&mut self, rect: Rect, radius: i32, rgba: Rgba, stroke: i32) {
-        if stroke > 0 {
-            self.ui.ring(rect, radius, stroke, rgba);
-        } else {
-            self.ui.fill(rect, radius, rgba);
-        }
-    }
-
     /// Glyph for widget `index`; each widget keeps its rasters across frames.
     fn icon(&mut self, index: usize, kind: IconKind, rect: Rect, size: i32, color: Rgba) {
         self.ui.glyph(index, kind, rect, size, color);
@@ -152,13 +143,12 @@ impl<'a> Painter<'a> {
         let rect = widget.rect;
 
         match widget.kind {
-            Kind::Cell(Workspace::Occupied | Workspace::Urgent) => self.round(
+            Kind::Cell(Workspace::Occupied | Workspace::Urgent) => Badge::dot(
+                &mut self.ui,
                 Rect::new(rect.x + rect.width - 10, rect.y + 6, 4, 4),
-                2,
                 colors.detail,
-                0,
             ),
-            Kind::Cell(Workspace::Empty) => self.round(rect, radius, colors.outline, 1),
+            Kind::Cell(Workspace::Empty) => self.ui.ring(rect, radius, 1, colors.outline),
             Kind::Dock(windows) => DockMark::new(rect, windows.count)
                 .minimized(windows.minimized)
                 .focused(windows.focused)
@@ -187,11 +177,13 @@ impl<'a> Painter<'a> {
         let glass = Rect::new(0, 0, RAIL_WIDTH, self.height);
         self.brush(&mut content.text, theme).rail_glass(glass);
 
+        let mut brush = self.brush(&mut content.text, theme);
+
         if rail.separator.width > 0 {
-            self.round(rail.separator, 0, theme.separator, 0);
+            brush.separator(rail.separator);
         }
 
-        self.round(rail.indicator_line, 0, theme.separator, 0);
+        brush.separator(rail.indicator_line);
 
         for (i, widget) in rail.widgets.iter().enumerate() {
             let mut widget = *widget;

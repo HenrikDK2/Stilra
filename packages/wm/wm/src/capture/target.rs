@@ -1,282 +1,57 @@
-use std::{
-    io,
-    ops::Range,
-    os::fd::{AsFd, BorrowedFd, OwnedFd},
-};
+//! Capture targets over client buffers: wm reads its buffer data into the plain
+//! views of `wm_capture::client`; the target itself lives in `wm_capture`.
 
-use stilra_sys::{dmabuf, shared_mapping::SharedMapping};
+use std::os::fd::{AsFd, BorrowedFd};
+
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
+use wm_capture::client::{ClientBuffer, Dmabuf, Shm};
 use wm_core::layout::Rect;
 
-/// DRM fourcc of output captures: little-endian B, G, R, X bytes, like `State.frame`.
-pub(crate) const XRGB8888: [u8; 4] = *b"XR24";
+pub(crate) use wm_capture::target::*;
 
-/// DRM fourcc of cursor captures: little-endian B, G, R, A bytes.
-pub(crate) const ARGB8888: [u8; 4] = *b"AR24";
+use crate::handlers::{Buffer, linux_dmabuf::Image};
 
-const BYTES_PER_PIXEL: usize = 4;
-
-/// A client buffer that capture copies write into directly.
-///
-/// Created once per buffer and kept with its damage slot, so steady-state
-/// frames neither map nor allocate.
-pub(crate) struct Target {
-    destination: Destination,
-    offset: usize,
-    stride: usize,
-    /// Output pixel shown at the buffer's top-left corner.
-    origin: (i32, i32),
+/// Build a target for `buffer`; see [`Target::new`].
+pub(crate) fn target(
+    buffer: &WlBuffer,
+    crop: Rect,
+    fourcc: [u8; 4],
+    hdr_allowed: bool,
+) -> Result<Target, Refused> {
+    Target::new(view(buffer), crop, fourcc, hdr_allowed)
 }
 
-enum Destination {
-    /// shm pool that may shrink, mapped once; writes run under a fault guard,
-    /// so a client truncating it fails the copy instead of faulting wm.
-    PeerShm(SharedMapping),
-    /// shm pool sealed against shrinking, mapped once.
-    SealedShm(SharedMapping),
-    /// Linear dma-buf, mapped once; CPU access is bracketed by DMA_BUF_IOCTL_SYNC.
-    /// The buffer's own descriptor serves the ioctls, so targets add no descriptors.
-    Dmabuf {
-        map: SharedMapping,
-        buffer: WlBuffer,
-    },
+fn view(buffer: &WlBuffer) -> ClientBuffer<'_> {
+    if let Some(shm) = buffer.data::<Buffer>() {
+        return ClientBuffer::Shm(Shm {
+            file: &shm.file,
+            offset: shm.offset,
+            stride: shm.stride,
+            width: shm.w,
+            height: shm.h,
+            alpha: shm.alpha,
+            ten_bit: shm.ten_bit,
+        });
+    }
+
+    let Some(image) = buffer.data::<Image>() else {
+        return ClientBuffer::Other;
+    };
+
+    ClientBuffer::Dmabuf(Dmabuf {
+        buffer,
+        fd: &image.fd,
+        resolve: dmabuf_fd,
+        format: image.format,
+        modifier: image.modifier,
+        offset: image.offset,
+        stride: image.stride,
+        width: image.width,
+        height: image.height,
+        inverted: image.inverted,
+    })
 }
 
-/// Kind of buffer behind a target, as reported by `capture-format`.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Shm,
-    Dmabuf,
-}
-
-/// Why a buffer cannot receive the capture.
-pub(crate) enum Refused {
-    /// Size or format differs from the advertised constraints.
-    Constraints,
-    /// The buffer could not be mapped.
-    Unusable,
-}
-
-impl Target {
-    /// Build a target for `buffer` if it matches the constraints of `crop` in
-    /// `fourcc`, [`XRGB8888`] or [`ARGB8888`]; `hdr_allowed` also accepts an
-    /// XRGB2101010 shm buffer, which the caller fills with PQ pixels.
-    pub(crate) fn new(
-        buffer: &WlBuffer,
-        crop: Rect,
-        fourcc: [u8; 4],
-        hdr_allowed: bool,
-    ) -> Result<Self, Refused> {
-        let (width, height) = (crop.w, crop.h);
-        let origin = (crop.x, crop.y);
-        let alpha = fourcc == ARGB8888;
-
-        if let Some(shm) = buffer.data::<crate::handlers::Buffer>() {
-            if shm.w != width
-                || shm.h != height
-                || shm.alpha != alpha
-                || (shm.ten_bit && !hdr_allowed)
-            {
-                return Err(Refused::Constraints);
-            }
-
-            let end =
-                shm.offset + shm.stride * (height as usize - 1) + width as usize * BYTES_PER_PIXEL;
-
-            let sealed = stilra_sys::memory::shareable_pool(&shm.file, end);
-            let map = SharedMapping::read_write(&*shm.file, end).map_err(|_| Refused::Unusable)?;
-
-            let destination = if sealed {
-                Destination::SealedShm(map)
-            } else {
-                Destination::PeerShm(map)
-            };
-
-            return Ok(Self {
-                destination,
-                offset: shm.offset,
-                stride: shm.stride,
-                origin,
-            });
-        }
-
-        let Some(image) = buffer.data::<crate::handlers::linux_dmabuf::Image>() else {
-            return Err(Refused::Constraints);
-        };
-
-        if image.width != width
-            || image.height != height
-            || image.format != fourcc
-            || image.modifier != 0
-            || image.inverted
-        {
-            return Err(Refused::Constraints);
-        }
-
-        let end =
-            image.offset + image.stride * (height as usize - 1) + width as usize * BYTES_PER_PIXEL;
-        let map = SharedMapping::read_write(&image.fd, end).map_err(|_| Refused::Unusable)?;
-
-        Ok(Self {
-            destination: Destination::Dmabuf {
-                map,
-                buffer: buffer.clone(),
-            },
-            offset: image.offset,
-            stride: image.stride,
-            origin,
-        })
-    }
-
-    /// Target over a wm-owned sealed memfd mapping (a share ring slot).
-    pub(crate) fn mapped(map: SharedMapping, stride: usize) -> Self {
-        Self {
-            destination: Destination::SealedShm(map),
-            offset: 0,
-            stride,
-            origin: (0, 0),
-        }
-    }
-
-    /// Write `source` at absolute byte `offset` of the buffer.
-    pub(crate) fn write_at(&self, offset: usize, source: &[u8]) -> io::Result<()> {
-        self.write(offset, source)
-    }
-
-    pub(crate) fn kind(&self) -> Kind {
-        match self.destination {
-            Destination::PeerShm(_) | Destination::SealedShm(_) => Kind::Shm,
-            Destination::Dmabuf { .. } => Kind::Dmabuf,
-        }
-    }
-
-    /// A fence to wait for while a consumer still uses the buffer; `None` when writable now.
-    pub(crate) fn busy(&self) -> io::Result<Option<OwnedFd>> {
-        let Some(fd) = self.dmabuf_fd()? else {
-            return Ok(None);
-        };
-
-        let fence = dmabuf::export_sync_file(fd, dmabuf::Access::Write)?;
-
-        if dmabuf::sync_file_ready(fence.as_fd())? {
-            Ok(None)
-        } else {
-            Ok(Some(fence))
-        }
-    }
-
-    /// Open CPU access; call only after `busy` returned `None`, so it never waits.
-    pub(crate) fn begin(&self) -> io::Result<()> {
-        match self.dmabuf_fd()? {
-            Some(fd) => dmabuf::sync_start(fd, dmabuf::Access::Write),
-            None => Ok(()),
-        }
-    }
-
-    pub(crate) fn end(&self) -> io::Result<()> {
-        match self.dmabuf_fd()? {
-            Some(fd) => dmabuf::sync_end(fd, dmabuf::Access::Write),
-            None => Ok(()),
-        }
-    }
-
-    /// Run `writes` against the buffer; on a shrinkable pool under a fault guard.
-    ///
-    /// `Err` when the client truncated the pool meanwhile: the target then
-    /// writes into private pages and must be dropped.
-    pub(crate) fn guarded(&self, writes: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
-        let Destination::PeerShm(map) = &self.destination else {
-            return writes();
-        };
-
-        let guard = map.guard()?;
-        let written = writes();
-
-        guard.finish().and(written)
-    }
-
-    /// Descriptor of a dma-buf target; `None` for shm.
-    ///
-    /// Fails once the client destroyed the buffer.
-    fn dmabuf_fd(&self) -> io::Result<Option<BorrowedFd<'_>>> {
-        let Destination::Dmabuf { buffer, .. } = &self.destination else {
-            return Ok(None);
-        };
-
-        let image = buffer
-            .data::<crate::handlers::linux_dmabuf::Image>()
-            .ok_or_else(|| io::Error::other("capture buffer destroyed"))?;
-
-        Ok(Some(image.fd.as_fd()))
-    }
-
-    /// Write `rows` (relative to `rect.y`) of `rect` from `frame` into the buffer.
-    ///
-    /// `rect` is in output pixels; the buffer shows the output from `origin`.
-    pub(crate) fn write_rows(
-        &self,
-        frame: &[u8],
-        frame_stride: usize,
-        rect: Rect,
-        rows: Range<usize>,
-        shift: usize,
-    ) -> io::Result<()> {
-        let width = rect.w as usize * BYTES_PER_PIXEL;
-        let column = rect.x as usize * BYTES_PER_PIXEL;
-        let first = rect.y as usize + rows.start;
-        let count = rows.len();
-        let to_column = (rect.x - self.origin.0) as usize * BYTES_PER_PIXEL;
-        let to_first = first - self.origin.1 as usize;
-        let base = self.offset + shift;
-
-        // Full-width bands with matching strides are one contiguous run on both sides.
-        if column == 0 && width == frame_stride && self.stride == frame_stride {
-            let source = &frame[first * frame_stride..(first + count) * frame_stride];
-            return self.write(base + to_first * self.stride, source);
-        }
-
-        for y in 0..count {
-            let from = (first + y) * frame_stride + column;
-            let to = base + (to_first + y) * self.stride + to_column;
-            self.write(to, &frame[from..from + width])?;
-        }
-
-        Ok(())
-    }
-
-    /// Write one row of pixels starting at output pixel (`x`, `y`).
-    pub(crate) fn write_span(&self, x: i32, y: i32, pixels: &[u8]) -> io::Result<()> {
-        let row = (y - self.origin.1) as usize * self.stride;
-        let column = (x - self.origin.0) as usize * BYTES_PER_PIXEL;
-
-        self.write(self.offset + row + column, pixels)
-    }
-
-    /// Read one row of pixels starting at output pixel (`x`, `y`) into `pixels`.
-    pub(crate) fn read_span(&self, x: i32, y: i32, pixels: &mut [u8]) -> io::Result<()> {
-        let row = (y - self.origin.1) as usize * self.stride;
-        let column = (x - self.origin.0) as usize * BYTES_PER_PIXEL;
-
-        match &self.destination {
-            Destination::PeerShm(map)
-            | Destination::SealedShm(map)
-            | Destination::Dmabuf { map, .. } => map.read(self.offset + row + column, pixels),
-        }
-    }
-
-    /// Drop wm's resident pages of a client shm pool once the stream idles;
-    /// the next copy faults in only the pages it writes. Dma-bufs keep theirs.
-    pub(crate) fn discard_pages(&self) {
-        if let Destination::PeerShm(map) | Destination::SealedShm(map) = &self.destination {
-            map.discard_resident_pages();
-        }
-    }
-
-    fn write(&self, offset: usize, source: &[u8]) -> io::Result<()> {
-        match &self.destination {
-            Destination::PeerShm(map)
-            | Destination::SealedShm(map)
-            | Destination::Dmabuf { map, .. } => map.write(offset, source),
-        }
-    }
+fn dmabuf_fd(buffer: &WlBuffer) -> Option<BorrowedFd<'_>> {
+    buffer.data::<Image>().map(|image| image.fd.as_fd())
 }

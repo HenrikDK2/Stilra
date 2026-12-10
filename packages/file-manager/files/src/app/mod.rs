@@ -93,8 +93,9 @@ struct Trace {
 impl Trace {
     fn new() -> Self {
         Self {
-            enabled: std::env::var_os("WM_FILES_TRACE").is_some(),
-            archiver_ready: std::env::var_os("WM_FILES_TRACE_ARCHIVER_READY").map(PathBuf::from),
+            enabled: stilra_sys::test_var!("WM_FILES_TRACE").is_some(),
+            archiver_ready: stilra_sys::test_var!("WM_FILES_TRACE_ARCHIVER_READY")
+                .map(PathBuf::from),
             start: monotonic_ns(),
         }
     }
@@ -193,13 +194,13 @@ impl App {
     }
 }
 
-pub fn run(config: PathBuf, path: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+pub fn run(config: PathBuf, path: Option<PathBuf>) -> std::io::Result<()> {
     instance::run(config, path)
 }
 
 pub fn run_picker(
     config: PathBuf,
     request: stilra_desktop::file_picker::PickerRequest,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> std::io::Result<()> {
     instance::run_picker(config, request)
 }

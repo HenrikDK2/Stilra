@@ -42,7 +42,7 @@ impl Surface {
 
         // X11 clients state their shadow as `_GTK_FRAME_EXTENTS`; the
         // window geometry is the image minus those margins.
-        let extents_geometry = self.xextents.map(|[left, right, top, bottom]| {
+        let extents_geometry = self.x.extents.map(|[left, right, top, bottom]| {
             let [left, right, top, bottom] =
                 [left, right, top, bottom].map(|extent| scale.to_physical(extent));
 

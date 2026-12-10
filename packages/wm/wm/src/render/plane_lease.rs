@@ -8,23 +8,11 @@
 use super::direct::DirectPresent;
 use crate::state::State;
 
-use wm_core::layout::Rect;
-
 impl State {
     /// A KMS overlay plane shows surface `id` this frame, so composition skips it.
     pub(crate) fn overlay_shows(&self, id: u32) -> bool {
         self.plane_overlays()
             .any(|overlay| overlay.is_some_and(|layer| layer.id == id))
-    }
-
-    /// `rect` lies inside an opaque overlay plane: nothing composed there is visible.
-    ///
-    /// The planner assigns overlays only above all composed content they overlap, so
-    /// every composed pixel inside an opaque overlay is hidden.
-    pub(crate) fn plane_covers(&self, rect: Rect) -> bool {
-        self.plane_overlays().any(|overlay| {
-            overlay.is_some_and(|layer| layer.opaque && layer.rect.clip(rect) == rect)
-        })
     }
 
     /// The layers of this frame's overlay planes; empty unless KMS shows them.

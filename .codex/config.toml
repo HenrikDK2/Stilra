@@ -23,7 +23,7 @@ matcher = "^compact$"
 
 [[hooks.SessionStart.hooks]]
 type = "command"
-command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/reload-instructions.py"'
+command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" reload-instructions'
 timeout = 3
 
 [[hooks.PreToolUse]]
@@ -31,17 +31,17 @@ matcher = "^Bash$"
 
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/token-guard.py"'
+command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" token-guard'
 timeout = 3
 
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/no-heredoc-patch.py"'
+command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" no-heredoc-patch'
 timeout = 3
 
 [[hooks.PreToolUse.hooks]]
 type = "command"
-command = 'python3 "$(git rev-parse --show-toplevel)/scripts/hooks/integration-push-guard.py"'
+command = 'sh "$(git rev-parse --show-toplevel)/scripts/hooks/run.sh" integration-push-guard'
 timeout = 3
 
 # Dirty worktrees are normal for agents; nix repeats a dirty-tree warning on every call.

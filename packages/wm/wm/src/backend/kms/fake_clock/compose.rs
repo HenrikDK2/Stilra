@@ -42,7 +42,7 @@ impl Clock {
         Ok(())
     }
 
-    /// Compose one frame on the GPU renderer or the software scanout path.
+    /// Compose one frame on the Vulkan renderer.
     fn compose(&self, state: &mut State) -> io::Result<()> {
         // Test-only stall proves the journey still fails on compositor delays.
         if let Some(delay) = self.drag_stall
@@ -52,20 +52,10 @@ impl Clock {
             std::thread::sleep(delay);
         }
 
-        if state.gpu.is_some() {
-            if state.dirty.is_empty() {
-                state.dirty.add(state.bounds());
-            }
-
-            state.headless_compose(&state.dma_poll.clone(), self.measure)?;
-        } else {
-            state.prepare_present();
-            state.scan_out_fake();
-            state.compose();
-            state.seq += 1;
-            state.trace_frame(Some(state.outputs[0].id), state.seq, true);
+        if state.dirty.is_empty() {
+            state.dirty.add(state.bounds());
         }
 
-        Ok(())
+        state.headless_compose(&state.dma_poll.clone(), self.measure)
     }
 }

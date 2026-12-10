@@ -71,11 +71,6 @@ impl Surface {
         std::mem::swap(&mut f.ready, source);
     }
 
-    pub(crate) fn cancel_feedback(&mut self, trace: &mut Trace) {
-        self.timing.submitted = false;
-        discard(&mut self.presentation.submitted, self.id, trace);
-    }
-
     pub fn ready_feedback(&self) -> bool {
         !self.presentation.ready.is_empty()
     }

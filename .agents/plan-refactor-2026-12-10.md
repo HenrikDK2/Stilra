@@ -137,7 +137,7 @@ Levers left under the constraints: fewer calls, smaller fixed prefix, fewer cach
 
 | WP | Work | Acceptance |
 |---|---|---|
-| 2.0 Baseline | `scripts/dev/transcript-stats.py` over Phase 1 sessions: cost, calls, first-call tokens, refusals, cost per merged change, per tier. Carry the still-valid items of the two `.agents` token plans into `docs/workflow` (they are deleted in Phase 3). Research: current Claude Code guidance on prompt caching, tool schema cost, hooks | numbers per tier |
+| 2.0 Baseline | `scripts/dev/transcript-stats` over Phase 1 sessions: cost, calls, first-call tokens, refusals, cost per merged change, per tier. Carry the still-valid items of the two `.agents` token plans into `docs/workflow` (they are deleted in Phase 3). Research: current Claude Code guidance on prompt caching, tool schema cost, hooks | numbers per tier |
 | 2.1 Fixed prefix | Fresh-session check of which tool schemas still load at call 1 and 2; deny what no role uses in `.claude/settings.json`; mandatory docs stay inside the byte budgets enforced by `scripts/checks/check-context-budget.py` | first call < 30K tokens |
 | 2.2 Fewer calls | One verdict verb for workers (build + affected tests + mapped cases, five-line result, logs on disk); token-guard false positives on commit messages and heredoc bodies fixed (`scripts/hooks/token-guard.py`); every refusal names the working alternative; Stop hooks give one precise reason; unused helper mentions removed from `docs/workflow/worker.md` | refusals < 1 per session; median calls per task -20 % |
 | 2.3 Lead bookkeeping | Handoff file committed per milestone, events in an untracked journal pushed with it (removes 290 commits per two days and the top conflict file); one-line wrappers around archive and notification handling; brief template holding task facts only | lead calls per merged change -30 % |
@@ -250,7 +250,7 @@ S14, S15, S16 | S17.
 ## 9. Verification
 - Phase 1: WP 1.14 table against the four targets; known-red empty; 20/20 per case; tracking table complete
   before the Python suite is deleted; planted-violation proof for the new checks.
-- Phase 2: WP 2.5 before/after with `scripts/dev/transcript-stats.py` on pinned tasks.
+- Phase 2: WP 2.5 before/after with `scripts/dev/transcript-stats` on pinned tasks.
 - Phase 3, every merge to `refactor`: lint, affected crate tests, mapped cases. Every stage end and S17: full
   suite including VM tests (package starts, session boots without GPU on lavapipe, release contains no test
   switches), each guard-rail check fails on its planted violation, a `stilra report` case asserts zip name,

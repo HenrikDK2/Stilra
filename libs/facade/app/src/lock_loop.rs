@@ -4,9 +4,9 @@ use crate::{
     wl::{Wake, monotonic_ns},
 };
 
-use std::{error::Error, ops::ControlFlow};
+use std::ops::ControlFlow;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 
 impl<'a, M: 'static> Runtime<'a, M> {
     /// Dispatch pending events before testing exit. Acknowledge the first

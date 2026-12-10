@@ -5,8 +5,8 @@
 //! logical pixels local to the named output. Resolved areas use canvas pixels.
 
 use crate::state::Output;
-use std::fmt;
 use stilra_scale::Scale;
+pub(crate) use wm_capture::trace::Label;
 use wm_core::layout::Rect;
 
 /// Part of a wide output an ultrawide source shows.
@@ -195,22 +195,5 @@ fn ultrawide(output: Rect, part: Part) -> Rect {
         }
         Part::Left => Rect::new(output.x, output.y, half, output.h),
         Part::Right => Rect::new(output.x + half, output.y, output.w - half, output.h),
-    }
-}
-
-/// Source of a `capture-session` trace row.
-pub(crate) enum Label {
-    Output(String),
-    Toplevel(u32),
-    Region(Rect),
-}
-
-impl fmt::Display for Label {
-    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Output(name) => write!(out, "output:{name}"),
-            Self::Toplevel(handle) => write!(out, "toplevel:{handle}"),
-            Self::Region(r) => write!(out, "region:{},{},{},{}", r.x, r.y, r.w, r.h),
-        }
     }
 }

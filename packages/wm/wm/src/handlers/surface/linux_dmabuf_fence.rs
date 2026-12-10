@@ -18,7 +18,7 @@ use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 use stilra_sys::dmabuf::{Access, export_sync_file, sync_file_ready};
 use stilra_sys::event::{Poll, Timer};
-use stilra_sys::vk::external::Copy;
+use stilra_sys_vulkan::vk::external::Copy;
 pub(crate) const TOKEN: u64 = u64::MAX - 1;
 
 #[derive(Default)]
@@ -30,7 +30,7 @@ pub(crate) struct Pending {
     /// `active_copy` imports the current buffer after it left a plane
     /// (`State::import_lease`); later commits queue behind it.
     pub(super) restoring: bool,
-    pub(super) spare: Option<stilra_sys::vk::external::HostBuffer>,
+    pub(super) spare: Option<stilra_sys_vulkan::vk::external::HostBuffer>,
     /// Scratch of the Y'CbCr decode; allocated on the first YCbCr commit.
     pub(super) yuv: Option<super::yuv::Decoding>,
     pub current: Option<WlBuffer>,
@@ -50,7 +50,7 @@ impl Pending {
     pub(crate) fn spare_bytes(&self) -> usize {
         self.spare
             .as_ref()
-            .map_or(0, stilra_sys::vk::external::HostBuffer::bytes)
+            .map_or(0, stilra_sys_vulkan::vk::external::HostBuffer::bytes)
     }
 }
 
@@ -90,9 +90,9 @@ impl State {
             .pending
             .as_set()
             .and_then(|buffer| buffer.data::<Image>());
-        let sdr = self.output_color.is_none();
+        let (sdr, gpu) = (self.render.output_color.is_none(), &mut self.render.gpu);
         let gpu_image = image.filter(|image| {
-            image.map.is_none() && crate::gpu::dmabuf::needs_copy(&mut self.gpu, surface, sdr)
+            image.map.is_none() && crate::gpu::dmabuf::needs_copy(gpu, surface, sdr)
         });
         let idle = !timing_blocked && surface.dma.queue.is_empty() && !surface.dma.restoring;
 
@@ -108,7 +108,7 @@ impl State {
                 && fence.is_none()
                 && surface.mapped
                 && surface.pending.as_set().is_some()
-                && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("acquire")
+                && acquire_delay()
             {
                 test_acquire(&self.dma_poll).map(Some)
             } else {
@@ -142,7 +142,7 @@ impl State {
                     && !surface.dma.placeholder
                     && surface.held.is_none()
                     && surface.next_color() == *surface.current_color()
-                    && !crate::gpu::dmabuf::samples_current(&self.gpu, surface)
+                    && !crate::gpu::dmabuf::samples_current(&self.render.gpu, surface)
                     && surface.damage.is_empty()
                     && (surface.image_w, surface.image_h)
                         == (image.width.min(self.w), image.height.min(self.h))
@@ -153,11 +153,11 @@ impl State {
                 }
 
                 if !explicit_wait {
-                    surface.dma.active_copy = self.copier.start(
+                    surface.dma.active_copy = self.render.copier.start(
                         image,
                         surface.dma.spare.take(),
                         &self.dma_poll,
-                        self.gpu.as_ref(),
+                        self.render.gpu.as_ref(),
                     );
                 }
             }
@@ -236,6 +236,11 @@ impl State {
 
         latch
     }
+}
+
+/// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
+fn acquire_delay() -> bool {
+    stilra_sys::test_var!("WM_TEST_FRAME_PROFILE_DELAY").is_some_and(|v| v == "acquire")
 }
 
 // Use a pollable timer for the fake KMS fixture. The real deferred-commit queue

@@ -60,17 +60,16 @@ impl Content {
 
         Ok(Self {
             text: Text::new(&config.font, &config.mono),
-            icons: stilra_icons::Icons::new(&config.icon_theme),
+            icons: stilra_icons::Icons::with_desktop(
+                &config.icon_theme,
+                stilra_desktop::icon_lookup(),
+            ),
             dock: AppGroups::default(),
             config,
-            clock: if std::env::var_os("WM_TEST_FREEZE_PANEL_CLOCK").is_some() {
-                ClockReading::at(&services.system.clock, std::time::UNIX_EPOCH)
-            } else {
-                timer.start(&services.system.clock)?
-            },
+            clock: timer.start(&services.system.clock)?,
             services,
-            measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
-            profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),
+            measure: stilra_sys::test_var!("WM_PANEL_MEASURE").is_some(),
+            profile: stilra_sys::test_var!("WM_PANEL_PROFILE").is_some(),
             report_icons_idle: false,
         })
     }

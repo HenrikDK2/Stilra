@@ -5,8 +5,8 @@
 use std::error::Error;
 use std::os::fd::{AsFd, BorrowedFd};
 
-use stilra_sys::drm::syncobj::{SyncDevice, Timeline};
 use stilra_sys::event::Poll;
+use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use wayland_client::{
     Dispatch, QueueHandle, delegate_noop, globals::GlobalList, protocol::wl_surface,
 };

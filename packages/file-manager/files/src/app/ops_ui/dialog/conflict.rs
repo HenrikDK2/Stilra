@@ -5,14 +5,14 @@ use stilra_app::ui::{
     Brush, Rect,
     interact::State,
     text::Style,
-    widgets::{Checkbox, DialogCard, Modal},
+    widgets::{Checkbox, Modal},
 };
 
 use super::{checkbox, modal};
 
 pub(super) fn paint_conflict(
     brush: &mut Brush,
-    card: DialogCard,
+    card: Rect,
     details: &Details,
     all: bool,
     tint: f32,

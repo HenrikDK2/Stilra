@@ -16,14 +16,15 @@ fn earliest(next: &mut Option<u64>, due: u64) {
 impl State {
     /// Registers the timers that wake the main loop on their own.
     pub(crate) fn watch_timers(&self, poll: &stilra_sys::event::Poll) -> io::Result<()> {
-        self.night.watch(poll)?;
+        self.render.night.watch(poll)?;
         self.idle.watch(poll)
     }
 
     /// Applies the `idle { }` settings at startup and on reload.
     pub(crate) fn idle_configure(&mut self, config: IdleConfig) {
         // `WM_TEST_IDLE=off`: flows that are not about idle never dim, lock or blank.
-        let stages_off = stilra_os::fixture_var("WM_TEST_IDLE").is_some_and(|value| value == "off");
+        let stages_off =
+            stilra_sys::fixture_var!("WM_TEST_IDLE").is_some_and(|value| value == "off");
 
         self.idle.config = if stages_off {
             IdleConfig {

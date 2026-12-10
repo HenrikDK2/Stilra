@@ -1,6 +1,6 @@
 use super::ThumbnailSubject;
+use crate::pixels::Pixels as Image;
 use std::collections::HashMap;
-use stilra_image::Image;
 
 /// Latest thumbnail for each picker subject.
 ///

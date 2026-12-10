@@ -73,7 +73,12 @@ pub(crate) fn start_x11(
         server.listen(poll)?;
 
         if mode == crate::xwayland::Mode::On {
-            server.start(poll, &state.programs.signals, handle)?;
+            server.start(
+                poll,
+                &state.programs.signals,
+                handle,
+                &crate::xwayland::launch(),
+            )?;
         }
     }
 
@@ -84,7 +89,7 @@ pub(crate) fn start_x11(
 pub(crate) fn suspend_enabled(restricted: bool, backend: &str) -> bool {
     !restricted
         && (backend != "headless"
-            || stilra_os::fixture_var("WM_TEST_LOGIND").is_some()
+            || stilra_sys::fixture_var!("WM_TEST_LOGIND").is_some()
                 && std::env::var_os("DBUS_SYSTEM_BUS_ADDRESS").is_some())
 }
 
@@ -94,7 +99,12 @@ pub(crate) fn xwayland_listener(
     state: &State,
     handle: &mut DisplayHandle,
 ) -> io::Result<()> {
-    if let Err(error) = xserver.start(poll, &state.programs.signals, handle) {
+    if let Err(error) = xserver.start(
+        poll,
+        &state.programs.signals,
+        handle,
+        &crate::xwayland::launch(),
+    ) {
         stilra_log::warn!("app", "Xwayland startup failed: {error}");
         xserver.reject_pending()?;
     }

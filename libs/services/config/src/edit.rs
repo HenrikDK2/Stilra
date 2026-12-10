@@ -202,3 +202,13 @@ impl<V: AsRef<str>> Editor<'_, V> {
         Ok(self.out)
     }
 }
+
+/// For `io::Result` edges: a write failure keeps its kind, a malformed file is invalid data.
+impl From<EditError> for io::Error {
+    fn from(error: EditError) -> Self {
+        match error {
+            EditError::Io(error) => error,
+            error => Self::new(io::ErrorKind::InvalidData, error.to_string()),
+        }
+    }
+}

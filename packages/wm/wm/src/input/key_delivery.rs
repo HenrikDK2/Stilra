@@ -1,11 +1,67 @@
-use crate::state::State;
-use wayland_server::{Resource, protocol::wl_keyboard::KeyState};
+//! Glue to `wm_input::route`: the surface view, the seat context, the Xwayland
+//! sink and key delivery to the focused client.
+
+use crate::{
+    state::{State, Surface},
+    xwayland::FocusDelivery,
+};
+
+use wayland_server::protocol::wl_surface::WlSurface;
+use wm_core::config::Combo;
+use wm_input::{InputContext, InputSink, InputSurface};
+
+impl InputSurface for Surface {
+    fn id(&self) -> u32 {
+        self.id
+    }
+
+    fn obj(&self) -> &WlSurface {
+        &self.obj
+    }
+
+    fn mapped(&self) -> bool {
+        self.mapped
+    }
+
+    fn xwindow(&self) -> Option<u32> {
+        self.x.window
+    }
+
+    fn pass_combos(&self) -> &[Combo] {
+        &self.pass_combos
+    }
+}
+
+/// Keys reach clients through the Xwayland focus handover first. A local wrapper:
+/// the trait and `FocusDelivery` both live in other crates.
+struct XFocus<'a>(&'a mut FocusDelivery);
+
+impl InputSink for XFocus<'_> {
+    fn hold_xkey(&mut self, serial: u32, time: u32, key: u32, down: bool, mods: [u32; 4]) -> bool {
+        self.0.hold(serial, time, key, down, mods)
+    }
+}
+
+/// The seat context borrowed from `State` fields.
+macro_rules! seat_context {
+    ($state:expr) => {
+        wm_input::InputContext {
+            seat: &mut $state.seat,
+            serial: &mut $state.serial,
+            focused: $state.focused.as_ref(),
+            surfaces: &$state.surfaces,
+            trace: &mut $state.trace,
+        }
+    };
+}
+
+pub(crate) use seat_context;
 
 impl State {
     #[cold]
     pub(super) fn profile_dispatch_delay(&self, key: u32, dispatch: &stilra_trace::profile::Span) {
         if self.fake_kms_clock
-            && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("input")
+            && stilra_sys::test_string!("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Some("input")
         {
             let _delay = stilra_trace::profile::span!(
                 "input-dispatch-delay",
@@ -22,59 +78,9 @@ impl State {
         down: bool,
         dispatch: Option<&stilra_trace::profile::Span>,
     ) {
-        let i = key as usize;
-        self.serial = self.serial.wrapping_add(1);
-
-        let held = self.xfocus.hold(self.serial, time, key, down, self.mods);
-
+        let ctx: InputContext<'_, _, Surface, _> = seat_context!(self);
+        let mut sink = XFocus(&mut self.x.focus);
+        let held = wm_input::route::deliver_key(ctx, &mut sink, (time, key, down), dispatch);
         self.record_key_grab(key, down && !held);
-
-        for keyboard in &mut self.keyboards {
-            let k = &keyboard.object;
-            let mask = 1u64 << (i % 64);
-            keyboard.focused_presses[i / 64] &= !mask;
-
-            if self
-                .focused
-                .as_ref()
-                .is_some_and(|s| k.id().same_client_as(&s.id()))
-            {
-                if down {
-                    keyboard.focused_presses[i / 64] |= mask;
-                }
-
-                if held {
-                    continue;
-                }
-
-                k.key(
-                    self.serial,
-                    time,
-                    key,
-                    if down {
-                        KeyState::Pressed
-                    } else {
-                        KeyState::Released
-                    },
-                );
-                stilra_trace::profile::instant!(
-                    "key-delivery-surface",
-                    [
-                        self.focused
-                            .as_ref()
-                            .and_then(|focused| self.surfaces.iter().find(|s| s.obj == *focused))
-                            .map_or(0, |surface| u64::from(surface.id)),
-                        u64::from(key),
-                        u64::from(self.serial),
-                        dispatch.map_or(0, stilra_trace::profile::Span::timestamp_ns),
-                    ]
-                );
-
-                #[cfg(feature = "input-trace")]
-                if down {
-                    self.trace.keyboard_queued(key);
-                }
-            }
-        }
     }
 }

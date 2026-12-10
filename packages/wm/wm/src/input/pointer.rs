@@ -1,8 +1,6 @@
 mod follow;
 mod space;
 
-pub(crate) use follow::PointerFocus;
-
 use crate::handlers::input_lock::Motion;
 use crate::state::{State, Surface};
 use stilra_trace::profile::Span;
@@ -16,8 +14,9 @@ impl State {
             self.cancel_window_drag(drag.id);
         }
 
-        let idle =
-            self.pointer_focus.buttons_held == 0 && self.drag.is_none() && self.drag_drop.is_none();
+        let idle = self.seat.pointer_focus.buttons_held == 0
+            && self.drag.is_none()
+            && self.drag_drop.is_none();
 
         if idle || exclusive && self.drag_drop.is_none() {
             self.route_pointer(0, false);
@@ -47,9 +46,10 @@ impl State {
         }
 
         if down {
-            self.pointer_focus.buttons_held += 1;
+            self.seat.pointer_focus.buttons_held += 1;
         } else {
-            self.pointer_focus.buttons_held = self.pointer_focus.buttons_held.saturating_sub(1);
+            self.seat.pointer_focus.buttons_held =
+                self.seat.pointer_focus.buttons_held.saturating_sub(1);
         }
 
         if self.dnd_button(button, down) {
@@ -72,8 +72,8 @@ impl State {
         }
 
         if value == server_pointer::ButtonState::Pressed {
-            if self.focused != self.host.over
-                && !self.inside_popup_grab(self.host.over.as_ref())
+            if self.focused != self.hover.over
+                && !self.inside_popup_grab(self.hover.over.as_ref())
                 && self.dismiss_popup()
             {
                 return;
@@ -82,7 +82,7 @@ impl State {
             self.focus_clicked_layer();
         }
 
-        if down && let Some(surface) = self.host.over.clone() {
+        if down && let Some(surface) = self.hover.over.clone() {
             self.record_grab(surface, crate::handlers::dnd_grab::Grab::Pointer(button));
         }
 
@@ -115,8 +115,8 @@ impl State {
     }
 
     pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
-        self.pointers.iter().filter(|p| {
-            self.host
+        self.seat.pointers.iter().filter(|p| {
+            self.hover
                 .over
                 .as_ref()
                 .is_some_and(|s| p.id().same_client_as(&s.id()))
@@ -124,7 +124,7 @@ impl State {
     }
 
     pub(crate) fn pointer_leave(&mut self) {
-        if let Some(old) = &self.host.over
+        if let Some(old) = &self.hover.over
             && old.is_alive()
         {
             for p in self.pointer_targets() {
@@ -136,14 +136,14 @@ impl State {
             }
         }
 
-        self.host.over = None;
+        self.hover.over = None;
         self.input_lock_pointer_left();
         self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
     }
 
     /// Real pointer motion: delivers it, then lets keyboard focus follow.
     pub fn motion(&mut self, time: u32, x: f64, y: f64) {
-        let delta = self.logical_delta(self.host.position, (x, y));
+        let delta = self.logical_delta(self.hover.position, (x, y));
         self.motion_with_delta(time, (x, y), delta, delta);
     }
 
@@ -167,7 +167,7 @@ impl State {
             return;
         };
 
-        self.host.position = (x, y);
+        self.hover.position = (x, y);
 
         if self.update_pointer_dnd(time) {
             return;
@@ -184,7 +184,7 @@ impl State {
 
     /// Re-routes the pointer to a synthetic position: no focus decision.
     pub(crate) fn repoint(&mut self, time: u32, x: f64, y: f64) {
-        self.host.position = (x, y);
+        self.hover.position = (x, y);
 
         if !self.update_pointer_dnd(time) && !self.drag_motion(x as i32, y as i32) {
             self.route_pointer(time, true);
@@ -215,7 +215,7 @@ impl State {
             "pointer-dispatch",
             [u64::from(time), u64::from(send_motion), 0, 0]
         );
-        let (x, y) = self.host.position;
+        let (x, y) = self.hover.position;
         let target = self.surface_at((x, y), None).map(|s| {
             (
                 s.obj.clone(),
@@ -226,11 +226,11 @@ impl State {
         });
         let window = target.as_ref().and_then(|(_, _, window, _)| *window);
 
-        if self.host.over.as_ref() != target.as_ref().map(|(s, ..)| s) {
+        if self.hover.over.as_ref() != target.as_ref().map(|(s, ..)| s) {
             self.pointer_leave();
 
             if let Some((obj, r, _, scale)) = target {
-                self.host.over = Some(obj.clone());
+                self.hover.over = Some(obj.clone());
 
                 let (local_x, local_y) = scale.local_point((x, y), (r.x, r.y));
 
@@ -269,7 +269,7 @@ impl State {
 
     fn profile_pointer_delivery(&self, button: u32, dispatch: Option<&Span>) {
         stilra_trace::profile::observe(false, || {
-            let over = self.host.over.as_ref()?;
+            let over = self.hover.over.as_ref()?;
             let surface = self.surfaces.iter().find(|surface| surface.obj == *over)?;
             Some((
                 "pointer-delivery-surface",

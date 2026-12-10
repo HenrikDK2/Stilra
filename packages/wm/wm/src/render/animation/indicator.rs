@@ -127,9 +127,10 @@ impl State {
                     .filter(|&(id, _)| !self.model.minimized(id))
                     .count()
             });
-        let cause = std::mem::take(&mut self.anim.indicator.machine.cause);
+        let cause = std::mem::take(&mut self.render.anim.indicator.machine.cause);
 
-        self.anim
+        self.render
+            .anim
             .indicator
             .machine
             .arranged(monotonic_ns(), focused, areas, cause);
@@ -140,7 +141,7 @@ impl State {
     /// Reflects machine state: arms or disarms the hold timer and reports a
     /// visibility change.
     fn indicator_sync(&mut self) -> bool {
-        let indicator = &mut self.anim.indicator;
+        let indicator = &mut self.render.anim.indicator;
 
         // Touch the timer only when its deadline changes: key events sync often.
         let deadline = indicator.machine.deadline();
@@ -164,11 +165,11 @@ impl State {
 
     /// The hold timer fired.
     pub(crate) fn expire_indicator(&mut self) {
-        if let Some(timer) = &mut self.anim.indicator.timer {
+        if let Some(timer) = &mut self.render.anim.indicator.timer {
             let _ = timer.consume();
         }
 
-        self.anim.indicator.machine.expire(monotonic_ns());
+        self.render.anim.indicator.machine.expire(monotonic_ns());
 
         if self.indicator_sync() {
             self.arrange();
@@ -178,20 +179,21 @@ impl State {
     /// Tracks the WM modifier from the depressed modifier mask.
     pub(crate) fn indicator_modifiers(&mut self, depressed: u32) {
         // Virtual keyboards report the mask; real ones only press the key.
-        let keys = match self.binding_mod {
+        let keys = match self.seat.binding_mod {
             1 => [42, 54],
             4 => [29, 97],
             8 => [56, 100],
             _ => [125, 126],
         };
 
-        let held = depressed & self.binding_mod != 0 || keys.iter().any(|&key| self.pressed[key]);
+        let held = depressed & self.seat.binding_mod != 0
+            || keys.iter().any(|&key| self.seat.pressed[key]);
 
-        if held == self.anim.indicator.machine.modifier_held() {
+        if held == self.render.anim.indicator.machine.modifier_held() {
             return;
         }
 
-        self.anim.indicator.machine.modifier(held);
+        self.render.anim.indicator.machine.modifier(held);
 
         if self.indicator_sync() {
             self.arrange();
@@ -200,7 +202,7 @@ impl State {
 
     /// Applies configuration at startup and on reload.
     pub(crate) fn configure_indicator(&mut self, config: FocusIndicator) {
-        self.anim.indicator.machine.configure(config);
+        self.render.anim.indicator.machine.configure(config);
 
         if self.indicator_sync() {
             self.arrange();
@@ -211,7 +213,7 @@ impl State {
     /// indicator is visible and whether its style is the top-center handle.
     pub(crate) fn indicator_marks(&mut self, focused: Option<u32>) -> (bool, bool) {
         self.indicator_arranged(focused);
-        let style = self.anim.indicator.machine.config.style;
+        let style = self.render.anim.indicator.machine.config.style;
         let handle = style == IndicatorStyle::Handle;
 
         (self.indicator_visible(), handle)
@@ -219,27 +221,27 @@ impl State {
 
     /// Whether the indicator marks the focused window.
     pub(crate) fn indicator_visible(&self) -> bool {
-        self.anim.indicator.applied
+        self.render.anim.indicator.applied
     }
 
     /// Focuses `id` as a pointer-driven change; it shows the indicator like a key.
     pub(crate) fn pointer_focus(&mut self, id: u32) {
-        self.anim.indicator.machine.cause = Cause::Pointer;
+        self.render.anim.indicator.machine.cause = Cause::Pointer;
         self.model.focus(id);
     }
 
     /// Clears the cause once the action that set it finished.
     pub(crate) fn focus_by_other(&mut self) {
-        self.anim.indicator.machine.cause = Cause::Other;
+        self.render.anim.indicator.machine.cause = Cause::Other;
     }
 
     /// Marks the next focus change as pointer-driven (panel click, swipe).
     pub(crate) fn focus_by_pointer(&mut self) {
-        self.anim.indicator.machine.cause = Cause::Pointer;
+        self.render.anim.indicator.machine.cause = Cause::Pointer;
     }
 
     /// Marks the next focus change as keyboard-driven.
     pub(crate) fn focus_by_keyboard(&mut self) {
-        self.anim.indicator.machine.cause = Cause::Keyboard;
+        self.render.anim.indicator.machine.cause = Cause::Keyboard;
     }
 }

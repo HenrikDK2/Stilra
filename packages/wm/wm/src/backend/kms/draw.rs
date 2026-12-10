@@ -1,8 +1,11 @@
 mod cursor;
+mod dumb;
+
+use dumb::paint_dumb;
 
 use super::{Session, cursor::Target, frame_trace, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 impl super::FlipMode {
     fn submit(
@@ -38,38 +41,10 @@ impl super::FlipMode {
 }
 
 impl Session<'_> {
-    fn paint_dumb(&mut self, state: &mut State, software_cursor: bool) -> Result<()> {
-        if state.presented.is_some() || state.output_color.is_none() {
-            for r in state.dirty.iter() {
-                for b in &mut self.buffers {
-                    b.damage.add(r)
-                }
-            }
-        }
-
-        state.compose();
-
-        if let Some(output) = &mut state.output_color
-            && let super::Pixels::Pending(damage) = &mut output.pixels
-        {
-            for r in damage.iter() {
-                for b in &mut self.buffers {
-                    b.damage.add(r);
-                }
-            }
-
-            damage.clear();
-        }
-
-        self.buffers[self.next].paint(state, software_cursor.then_some(self.cursor))?;
-
-        Ok(())
-    }
-
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
     fn fall_back_to_sdr(&mut self, state: &mut State, reason: &str) -> Result<()> {
-        state.output_color.take();
+        state.render.output_color.take();
         stilra_log::warn!(
             "kms",
             "HDR {reason}; retrying SDR with {}",
@@ -124,7 +99,7 @@ impl Session<'_> {
             stilra_log::warn!("hdr", "MaxFALL for the DDC white deferred ({reason})");
         }
 
-        let enabled = self.plan.vrr.enabled(s);
+        let enabled = self.plan.vrr.enabled(super::pacing::vrr_wants(s));
         let changed = enabled != self.enabled;
 
         if self.callback_vblank.is_some()
@@ -134,7 +109,7 @@ impl Session<'_> {
         }
 
         // The seat also moves on pointer warps and survives a VT switch.
-        let position = (s.host.position.0 as i32, s.host.position.1 as i32);
+        let position = (s.hover.position.0 as i32, s.hover.position.1 as i32);
 
         if (self.cursor.x, self.cursor.y) != position {
             (self.cursor.x, self.cursor.y) = position;
@@ -185,10 +160,7 @@ impl Session<'_> {
         s.direct_dmabuf = allow && s.planes.is_some();
         s.prepare_present();
         let gpu = self.scan_out(s, software)?;
-
-        if !gpu {
-            self.paint_dumb(s, software)?;
-        }
+        let vulkan = gpu || paint_dumb(&mut self.buffers, self.next, self.cursor, s, software)?;
 
         drop(compose);
 
@@ -248,7 +220,7 @@ impl Session<'_> {
         // any frame of the failed configuration is committed.
         if self.modeset
             && self.plan.color.hdr.is_some()
-            && s.output_color.is_some()
+            && s.render.output_color.is_some()
             && let Err(e) = req.commit(drm::TEST_ONLY | drm::ALLOW_MODESET, 0)
         {
             return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
@@ -262,7 +234,7 @@ impl Session<'_> {
             };
         s.seq += 1;
         let seq = s.seq;
-        let cpu_cursor = software && !(gpu && s.cursor.pass.is_some());
+        let cpu_cursor = software && !(vulkan && s.cursor.pass.is_some());
         s.cursor.path = match (cpu_cursor, software) {
             (false, true) => "gpu-pass",
             (false, false) => "plane",
@@ -316,7 +288,7 @@ impl Session<'_> {
                 return Err(e.into());
             }
 
-            if s.output_color.is_some() {
+            if s.render.output_color.is_some() {
                 return self.fall_back_to_sdr(s, &format!("modeset rejected ({e})"));
             }
 
@@ -331,10 +303,11 @@ impl Session<'_> {
             self.initial.set(p.id, &p.crtc, 0)?;
             s.direct_target = |_| PresentPath::Compose;
             s.prepare_present();
-            s.compose();
-            b.damage.add(s.bounds());
-            b.paint(s, Some(self.cursor))?;
-            req.set(self.plan.plane, &self.fb, b.fb.id.into())?;
+            s.dirty.add(s.bounds());
+            self.buffers[self.next].damage.add(s.bounds());
+            paint_dumb(&mut self.buffers, self.next, self.cursor, s, true)?;
+            let fb = self.buffers[self.next].fb.id;
+            req.set(self.plan.plane, &self.fb, fb.into())?;
             commit(req)?;
             self.buffers[self.next ^ 1].damage.add(s.bounds());
         }

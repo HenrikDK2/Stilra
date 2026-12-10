@@ -11,7 +11,8 @@ use files_ops::{
     extract::HereMode,
 };
 
-use stilra_app::{image_view::ImageMotion, ui::Look};
+use stilra_app::{image_view::motion_from_config, ui::widgets::ImageMotion};
+use stilra_config::Look;
 use stilra_config::{block_header, uncomment};
 use stilra_os::xdg;
 
@@ -67,7 +68,7 @@ impl Animations {
     }
 
     fn apply_test_override(&mut self) {
-        if env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
+        if stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
             *self = Self::Off;
         }
     }
@@ -102,7 +103,7 @@ impl Settings {
             menu: Default::default(),
             editor: None,
             actions: Vec::new(),
-            image_motion: ImageMotion::from_config(source),
+            image_motion: motion_from_config(source),
         }
     }
 

@@ -1,0 +1,19 @@
+[package]
+name = "wm-capture"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test hooks of the in-process fixture (`wm/testing`); never in product builds.
+testing = ["stilra-sys/test-switches"]
+
+[dependencies]
+stilra-sys = { workspace = true }
+wm-core = { workspace = true }
+wayland-server = "0.31"
+# Capture frames are ext-image-copy-capture (staging) and wlr-screencopy objects.
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }
+wayland-protocols-wlr = { version = "0.3", features = ["server"] }

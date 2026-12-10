@@ -9,9 +9,10 @@ use crate::{
 };
 
 use std::{cell::RefCell, ops::ControlFlow, time::Duration};
+use stilra_config::Look;
 use stilra_sys::time::monotonic_ns;
 use stilra_ui::{
-    IconKind, Look, Rect, Text,
+    IconKind, Rect, Text,
     widgets::{FeedbackCard, Indicator as IndicatorCard},
 };
 
@@ -70,11 +71,6 @@ impl<'a> TimedOverlay<'a> {
             margin: 64,
             centered_glyph: false,
         }
-    }
-
-    pub fn bottom_margin(mut self, margin: i32) -> Self {
-        self.margin = margin;
-        self
     }
 
     /// Show a large feedback card (glyph over caption) centred on the output, fading out.
@@ -157,7 +153,7 @@ impl<R: Card> Popup<R> {
         Self {
             duration,
             visible: None,
-            text: Text::from_look(&look),
+            text: Text::new(&look.font, &look.mono),
             look,
             dirty: false,
             fade_ns: if centered_glyph {

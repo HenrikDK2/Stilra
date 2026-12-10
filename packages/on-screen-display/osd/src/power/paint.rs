@@ -8,11 +8,8 @@ use super::{
 use stilra_app::overlay::PointerPaint;
 use stilra_ui::{
     Brush, IconKind,
-    interact::State,
-    widgets::{Button, Modal},
+    widgets::{Menu as Rows, Modal, PopupItem},
 };
-
-const CARD_RADIUS: i32 = 18;
 
 fn icon(item: Item) -> IconKind {
     match item {
@@ -26,26 +23,25 @@ fn icon(item: Item) -> IconKind {
 
 pub fn paint(menu: &Menu, brush: &mut Brush, layout: &Layout, pointer: PointerPaint<'_>) {
     match menu.view {
-        View::List => {
-            brush.popover(layout.card(View::List), CARD_RADIUS, true);
-            rows(brush, menu, layout, pointer);
-        }
+        View::List => rows(brush, menu, layout, pointer),
         View::Confirm(item) => confirm(brush, item, menu, layout, pointer),
     }
 }
 
 fn rows(brush: &mut Brush, menu: &Menu, layout: &Layout, pointer: PointerPaint<'_>) {
-    for (index, item) in ITEMS.iter().enumerate() {
-        Button::leading_icon(layout.row(index), item.label(), icon(*item), index)
-            .pointer_tint(pointer.amount(index))
-            .paint(
-                brush,
-                State {
-                    focus: menu.focus == index,
-                    ..State::default()
-                },
-            );
+    let tints: [f32; ITEMS.len()] = std::array::from_fn(|index| pointer.amount(index));
+    let mut rows = Rows::popup().quiet_focus();
+
+    // The pointer takes the highlight; the focus row shows while it rests.
+    if tints.iter().all(|&tint| tint == 0.0) {
+        rows.set_focus(menu.focus);
     }
+
+    rows.popup_tints(tints);
+    rows.paint_popup(brush, layout.card(View::List), None, ITEMS.len(), |index| {
+        let item = ITEMS[index];
+        PopupItem::new(item.label()).symbol(icon(item))
+    });
 }
 
 fn confirm(brush: &mut Brush, item: Item, menu: &Menu, layout: &Layout, pointer: PointerPaint<'_>) {

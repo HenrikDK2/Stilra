@@ -1,8 +1,6 @@
 use super::{App, Stage};
-use stilra_app::{
-    lock_screen::sign_in::{Control, Layout, PointerTarget},
-    ui::interact::{PointerFeedback, PointerHit},
-};
+use stilra_app::ui::interact::{PointerFeedback, PointerHit};
+use stilra_lock_screen::sign_in::{self, Control, PointerTarget};
 
 use stilra_wlclient::{
     BUTTON_LEFT, Globals, OutputId, PointerEvent,
@@ -128,7 +126,7 @@ impl App {
     }
 
     fn sign_in_hit(&self, output: OutputId, x: i32, y: i32) -> Option<PointerTarget> {
-        let layout = Layout::new(self.screens.size(output)?, self.suspend);
+        let layout = sign_in::layout(self.screens.size(output)?, self.suspend);
 
         if let Some(picker) = &self.picker {
             return picker

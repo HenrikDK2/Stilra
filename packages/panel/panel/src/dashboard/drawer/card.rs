@@ -2,7 +2,7 @@
 
 use crate::details::{Action, Kind, LevelTarget, Options, Prompt, Row};
 use crate::popup::Control;
-use stilra_ui::Rect;
+use stilra_ui::{Rect, widgets::DialogActions};
 
 #[path = "card/rows.rs"]
 mod rows;
@@ -200,34 +200,26 @@ impl Card {
     pub fn hit(&self, options: &Options, x: i32, y: i32) -> Option<CardHit> {
         if matches!(options.reply, Some((Prompt::Password(_), _))) {
             let entry = self.entry(options)?;
-            return password_buttons(entry)
-                .into_iter()
-                .enumerate()
-                .find_map(|(index, button)| {
+            return entry_buttons(entry, true).into_iter().enumerate().find_map(
+                |(index, button)| {
                     button
                         .contains(x, y)
                         .then_some(CardHit::PasswordAnswer(index == 1))
-                });
+                },
+            );
         }
 
         if let Some((Prompt::Bluetooth(_, kind), _)) = &options.reply {
             let entry = self.entry(options).filter(|entry| entry.contains(x, y))?;
-            let button_width = 48;
+            let submit = !matches!(
+                kind,
+                panel_system::bluetooth::PairingPrompt::DisplayPasskey(_)
+            );
 
-            if x >= entry.x + entry.width - button_width {
-                return Some(CardHit::PairingAnswer(false));
-            }
-
-            if x >= entry.x + entry.width - 2 * button_width
-                && !matches!(
-                    kind,
-                    panel_system::bluetooth::PairingPrompt::DisplayPasskey(_)
-                )
-            {
-                return Some(CardHit::PairingAnswer(true));
-            }
-
-            return None;
+            return entry_buttons(entry, submit)
+                .into_iter()
+                .position(|button| button.contains(x, y))
+                .map(|index| CardHit::PairingAnswer(index == 1));
         }
 
         if self.has_switch() && self.switch().contains(x, y) {
@@ -302,13 +294,10 @@ pub fn level_mute(row: Rect) -> Rect {
     Rect::new(row.x, row.center().1 - 14, 28, 28)
 }
 
-pub fn password_buttons(entry: Rect) -> [Rect; 2] {
-    std::array::from_fn(|index| {
-        Rect::new(
-            entry.right() - 128 + index as i32 * 64,
-            entry.y + 3,
-            60,
-            entry.height - 6,
-        )
-    })
+/// Cancel and primary buttons trailing in an entry row, at the shared Modal widths.
+/// Without a primary the row holds Cancel alone.
+pub fn entry_buttons(entry: Rect, submit: bool) -> [Rect; 2] {
+    let row = Rect::new(entry.x, entry.y + 3, entry.width - 4, entry.height - 6);
+
+    DialogActions::buttons(row, submit)
 }

@@ -14,7 +14,6 @@ use super::{
 };
 
 use crate::state::State;
-use wm_core::layout::Rect;
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -37,56 +36,15 @@ impl Underlay {
     fn release(&mut self) {
         self.pixels = Vec::new();
     }
-
-    /// Save `area` of `frame`, or the background when nothing is drawn there yet.
-    fn save(&mut self, area: Rect, frame: &[u8], width: i32, background: Option<[u8; 4]>) {
-        let stride = width as usize * BYTES_PER_PIXEL;
-        let column = area.x as usize * BYTES_PER_PIXEL;
-        let span = area.w as usize * BYTES_PER_PIXEL;
-
-        for y in area.y..area.y + area.h {
-            let start = y as usize * stride + column;
-            let saved = &mut self.pixels[start..start + span];
-
-            if let Some(background) = background {
-                saved.as_chunks_mut::<4>().0.fill(background);
-            } else {
-                saved.copy_from_slice(&frame[start..start + span]);
-            }
-        }
-    }
 }
 
-impl Capture {
-    /// Called by compose right before it draws surface `id` into `area`.
-    ///
-    /// When supplied, `background` is the solid color used in place of frame pixels.
-    pub(crate) fn stash(
-        &mut self,
-        id: u32,
-        area: Rect,
-        frame: &[u8],
-        width: i32,
-        background: Option<[u8; 4]>,
-    ) {
-        if self.exclude.layout.restored.is_empty() {
-            return;
-        }
+impl Capture {}
 
-        for piece in &self.exclude.layout.restored {
-            let part = piece.rect.clip(area);
-
-            if piece.id == id && !part.is_empty() {
-                self.underlay.save(part, frame, width, background);
-            }
-        }
-    }
-}
-
-/// What captures draw over a copy of `frame`; `None` without exclusions.
+/// What captures draw over a copy of `frame`; `None` without exclusions. A
+/// Vulkan (`gpu`) readback in `frame` already holds the underlay (render/gpu/underlay.rs).
 pub(crate) fn overlay<'a>(
     exclude: &'a Exclusions,
-    underlay: &'a Underlay,
+    (underlay, gpu): (&'a Underlay, bool),
     frame: &'a [u8],
     width: i32,
     mask: [u8; 4],
@@ -96,9 +54,10 @@ pub(crate) fn overlay<'a>(
     }
 
     Some(Overlay {
-        layout: &exclude.layout,
+        restored: &exclude.layout.restored,
+        covered: &exclude.layout.covered,
         mask,
-        underlay: &underlay.pixels,
+        underlay: if gpu { frame } else { &underlay.pixels },
         frame,
         stride: width as usize * BYTES_PER_PIXEL,
     })

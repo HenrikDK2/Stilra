@@ -1,6 +1,5 @@
 use super::{Kind, MenuAction, MenuInput, RailAction, Screen};
 use crate::popup::Detail;
-use stilra_ui::interact::PointerHit;
 use stilra_wlclient::monotonic_ns;
 
 impl Screen {
@@ -47,24 +46,13 @@ impl Screen {
         };
 
         // Hover already opened, or is opening, this row's page.
-        let shown = match menu.hovered_page {
-            Some(index) => {
-                index + 1 == menu.parent_pages.len() && menu.parent_pages[index].anchor == row
-            }
-            None => menu.opening == Some(row),
-        };
-
-        if shown {
+        if menu.stack.shows(row) {
             return;
         }
 
-        if let Some(index) = menu.hovered_page.take() {
-            let page = menu.parent_pages.remove(index);
-            menu.parent_pages.truncate(index);
-            menu.rows = page.rows;
-            menu.view = page.view;
-            menu.feedback = page.feedback;
-            menu.measured = None;
+        if let Some(index) = menu.stack.close_over() {
+            menu.parent_rows.truncate(index + 1);
+            menu.rows = menu.parent_rows.pop().unwrap_or_default();
 
             if let Some((_, parents)) = menu.tray.as_mut() {
                 parents.truncate(index);
@@ -76,7 +64,7 @@ impl Screen {
         };
 
         if let MenuAction::Tray(action) = item.action {
-            menu.opening =
+            menu.stack.opening =
                 matches!(action, crate::tray::MenuAction::Page(_, Some(_))).then_some(row);
             self.tray_commands.push(crate::tray::Command::Menu(action));
 
@@ -104,33 +92,8 @@ impl Screen {
         };
 
         let position = position.map(|(x, y)| (x as i32, y as i32));
-        menu.hovered_page = position.and_then(|(x, y)| {
-            menu.parent_pages
-                .iter()
-                .position(|page| page.bounds.contains(x, y))
-        });
-        let mut changed = menu
-            .view
-            .hover_popup(menu.bounds, position, menu.rows.len(), |index| {
-                menu.rows[index].popup()
-            });
-
-        for page in &mut menu.parent_pages {
-            changed |= page
-                .view
-                .hover_popup(page.bounds, position, page.rows.len(), |index| {
-                    page.rows[index].popup()
-                });
-        }
-
-        let now = monotonic_ns();
-        changed |= menu.feedback.track(menu.view.hovered_action(), now);
-
-        for page in &mut menu.parent_pages {
-            changed |= page.feedback.track(page.view.hovered_action(), now);
-        }
-
-        popup.dirty |= changed;
+        let (stack, rows) = menu.split();
+        popup.dirty |= stack.hover(position, &rows, monotonic_ns());
 
         self.track_menu_submenu(position);
     }
@@ -141,11 +104,7 @@ impl Screen {
             return;
         };
 
-        let hit = menu.hit().map_or(PointerHit::None, PointerHit::Action);
-        let feedback = menu.hovered_page.map_or(&mut menu.feedback, |index| {
-            &mut menu.parent_pages[index].feedback
-        });
-        let (changed, row) = feedback.button(hit, pressed, monotonic_ns());
+        let (changed, row) = menu.stack.button(pressed, monotonic_ns());
 
         if let Some(popup) = &mut self.popup {
             popup.dirty |= changed;
@@ -162,18 +121,13 @@ impl Screen {
             return;
         };
 
-        menu.hovered_page = None;
-        menu.feedback = Default::default();
+        menu.stack.keyboard();
 
-        for page in &mut menu.parent_pages {
-            page.feedback = Default::default();
-        }
-
-        let back = !menu.parent_pages.is_empty() && matches!(key, 1 | 105);
+        let back = menu.stack.parents() > 0 && matches!(key, 1 | 105);
 
         if back {
             let Some((id, _)) = menu.tray else { return };
-            menu.opening = None;
+            menu.stack.opening = None;
             self.tray_commands
                 .push(crate::tray::Command::Menu(crate::tray::MenuAction::Page(
                     id, None,
@@ -181,11 +135,9 @@ impl Screen {
             return;
         }
 
-        match menu
-            .view
-            .key_popup(menu.bounds, key, menu.rows.len(), |index| {
-                menu.rows[index].popup()
-            }) {
+        let (stack, rows) = menu.split();
+
+        match stack.key(key, &rows) {
             MenuInput::Activate(row) => self.run_menu_row(row),
             MenuInput::Close => self.close_app_menu(),
             MenuInput::Redraw => {

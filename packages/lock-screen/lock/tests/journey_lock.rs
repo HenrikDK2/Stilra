@@ -19,7 +19,7 @@ const LOCK_PASSWORD: Meta = Meta {
     doc: "docs/behavior/behavior-session.md#session-lock",
     paths: &[
         "packages/lock-screen/lock",
-        "libs/facade/app/src/lock_screen.rs",
+        "libs/facade/lock-screen/src/lib.rs",
         "libs/facade/app/src/lock_views.rs",
         "packages/wm/wm/src/handlers/session/session_lock.rs",
     ],
@@ -63,6 +63,8 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/render/gpu",
         "packages/wm/wm/src/handlers/session/session_lock.rs",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -77,8 +79,10 @@ const LOCK_KEYBIND: Meta = Meta {
     doc: "docs/behavior/behavior-session.md#session-lock",
     paths: &[
         "packages/wm/wm/src/session/spawn.rs",
+        "packages/wm/wm-session/src/spawn.rs",
         "packages/wm/wm/src/input",
         "packages/wm/wm-core/src/config",
+        "packages/wm/wm-input/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -268,15 +272,15 @@ fn lock_device_loss() {
         let first = journey.until_frame("a mask after the device loss", |frame| {
             frame::max_difference(frame, &empty, WHOLE) > 35
         });
-        assert!(!journey.vulkan(), "composition fell back to software");
+        assert!(journey.gpu_fallback(), "composition fell back to lavapipe");
         journey.text("o");
-        journey.until_frame("a second mask in software", |frame| {
+        journey.until_frame("a second mask on lavapipe", |frame| {
             frame::max_difference(frame, &first, WHOLE) > 35
         });
 
         type_password(journey);
         assert!(journey.until_exit(lock), "the lock exits 0 once PAM grants");
-        // Software draws the window border's anti-aliasing slightly differently: compare
+        // Lavapipe draws the window border's anti-aliasing slightly differently: compare
         // the window's inside.
         let inside = [8, 8, 1264, 784];
         journey.until_frame("the desktop to return after unlock", |frame| {

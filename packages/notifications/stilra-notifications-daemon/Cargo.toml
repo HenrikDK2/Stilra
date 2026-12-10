@@ -17,6 +17,7 @@ stilra-log.workspace = true
 stilra-notifications.workspace = true
 stilra-panel-protocol.workspace = true
 stilra-sys.workspace = true
+stilra-sys-profiling.workspace = true
 stilra-ui.workspace = true
 stilra-wlclient.workspace = true
 wayland-client = "0.31"

@@ -1,8 +1,8 @@
 //! The blurred wallpaper behind the lock screen.
 
 use std::path::{Path, PathBuf};
-use stilra_app::lock_screen::Backdrop;
 use stilra_image::{BackdropBlur, Image, decode};
+use stilra_lock_screen::Backdrop;
 
 /// Opaque `w` x `h` pixels: the blurred wallpaper, or a solid color.
 pub fn blurred(w: usize, h: usize, fallback: u32) -> Backdrop {
@@ -24,7 +24,7 @@ fn load(path: &Path) -> Option<Image> {
 /// `LOCK_WALLPAPER`, else the `path` of the config's `wallpaper { }` block;
 /// a directory yields its first file.
 fn wallpaper_path() -> Option<PathBuf> {
-    let path = std::env::var_os("LOCK_WALLPAPER")
+    let path = stilra_sys::test_var!("LOCK_WALLPAPER")
         .map(PathBuf::from)
         .or_else(|| {
             configured_path(&stilra_config::read_to_string(&stilra_config::default_path()?).ok()?)

@@ -12,7 +12,7 @@ mod interest;
 mod readable;
 mod signal;
 mod timer;
-#[cfg(feature = "virtual-time")]
+#[cfg(feature = "test-switches")]
 mod vclock_park;
 mod wakeups;
 mod watchdog;
@@ -21,8 +21,9 @@ pub use arming::{ArmSite, arm_sites};
 pub use dispatch_cpu::{CpuStats, note_work};
 pub use readable::wait_readable;
 pub(crate) use signal::unblock_termination_in_child;
-pub(crate) use signal::{SignalAction, SignalSet, install_fault_handlers, sigaction, terminating};
+pub use signal::{SignalAction, SignalSet, sigaction};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
+pub use signal::{install_fault_handlers, terminating};
 pub use timer::Timer;
 pub use wakeups::{Dispatch, Stamp, long_dispatches};
 pub use wakeups::{HANDLER_BUCKETS, WakeupSource, handler_done, handler_start};
@@ -116,7 +117,7 @@ impl Poll {
         let mut event = EpollEvent::default();
 
         // Journey builds: a blocking wait parks this loop for the harness virtual clock.
-        #[cfg(feature = "virtual-time")]
+        #[cfg(feature = "test-switches")]
         let _park = (timeout_ms != 0).then(vclock_park::Park::new);
 
         loop {

@@ -1,0 +1,144 @@
+use stilra_font::{Face, Font, Layout};
+
+const FONT: &[u8] = include_bytes!("fixtures/NotoSans.ttf");
+
+/// Largest accepted difference in pixels between shaped widths and the
+/// widths the previous in-house shaper produced for the same strings.
+const TOLERANCE: f32 = 1. / 64.;
+
+fn layout(font: &Font, px: f32, weight: u16, tabular: bool) -> Layout<'_> {
+    Layout::new(vec![Face::new(font, px, weight, tabular).unwrap()]).unwrap()
+}
+
+/// Line widths of the in-house kerning and tabular-digit shaper at the sizes,
+/// weights and feature sets the UI draws, recorded before it was replaced.
+#[test]
+fn widths_match_the_previous_shaper() {
+    let font = Font::parse(FONT).unwrap();
+    let golden = [
+        (14., 400, false, "AVATAR To Ty Yo WAVE", 145.852),
+        (
+            14.,
+            400,
+            false,
+            "Files  Downloads/ report-final (2).pdf",
+            238.742,
+        ),
+        (14., 400, false, "1,234.56 0123456789 1111 8888", 210.616),
+        (
+            14.,
+            400,
+            false,
+            "Wi-Fi 100% — “quoted” it’s … naïve",
+            236.768,
+        ),
+        (14., 400, false, "Привет мир Ελληνικά", 150.08),
+        (14., 400, true, "1,234.56 0123456789 1111 8888", 210.616),
+        (14., 700, true, "AVATAR To Ty Yo WAVE", 154.402),
+        (
+            14.,
+            700,
+            true,
+            "Files  Downloads/ report-final (2).pdf",
+            253.2983,
+        ),
+        (14., 700, true, "1,234.56 0123456789 1111 8888", 211.0336),
+        (
+            14.,
+            700,
+            true,
+            "Wi-Fi 100% — “quoted” it’s … naïve",
+            246.8548,
+        ),
+        (14., 700, true, "Привет мир Ελληνικά", 147.4667),
+        (24., 500, true, "AVATAR To Ty Yo WAVE", 254.3566),
+        (
+            24.,
+            500,
+            true,
+            "Files  Downloads/ report-final (2).pdf",
+            416.6346,
+        ),
+        (24., 500, true, "1,234.56 0123456789 1111 8888", 361.267),
+        (
+            24.,
+            500,
+            true,
+            "Wi-Fi 100% — “quoted” it’s … naïve",
+            410.9898,
+        ),
+        (24., 500, true, "Привет мир Ελληνικά", 255.9582),
+    ];
+
+    for (px, weight, tabular, text, expected) in golden {
+        let width = layout(&font, px, weight, tabular).measure(text);
+        assert!(
+            (width - expected).abs() <= TOLERANCE,
+            "{text:?} at {px}px weight {weight}: {width} vs {expected}"
+        );
+    }
+}
+
+#[test]
+fn kerning_tightens_pairs_and_keeps_one_glyph_per_character() {
+    let font = Font::parse(FONT).unwrap();
+    let layout = layout(&font, 40., 400, false);
+
+    let pair = layout.measure("AV");
+    assert!(pair < layout.measure("A") + layout.measure("V") - 1.);
+
+    let line = layout.line("AVATAR To");
+    assert_eq!(line.glyphs.len(), 9);
+    assert!(line.glyphs.windows(2).all(|pair| pair[0].x < pair[1].x));
+    assert!((line.width - layout.measure("AVATAR To")).abs() < 1e-4);
+}
+
+#[test]
+fn weight_changes_widths_of_the_variable_font() {
+    let font = Font::parse(FONT).unwrap();
+    let regular = layout(&font, 16., 400, false).measure("Downloads");
+    let bold = layout(&font, 16., 700, false).measure("Downloads");
+
+    assert!(bold > regular + 1.);
+}
+
+#[test]
+fn ligatures_and_default_ignorables_keep_a_glyph_per_character() {
+    let font = Font::parse(FONT).unwrap();
+    let layout = layout(&font, 20., 400, false);
+
+    for text in [
+        "office fi fl ffi",
+        "x\u{ad}y",
+        "a\u{200b}b",
+        "e\u{301}x",
+        "ABC日本語DEF",
+    ] {
+        assert_eq!(
+            layout.line(text).glyphs.len(),
+            text.chars().count(),
+            "{text:?}"
+        );
+    }
+
+    // Soft hyphens and zero width spaces take no room.
+    let plain = layout.measure("xy");
+    assert!((layout.measure("x\u{ad}y") - plain).abs() < 1e-3);
+    assert!((layout.measure("x\u{200b}y") - plain).abs() < 1e-3);
+}
+
+#[test]
+fn ellipsis_keeps_the_prefix_within_the_width() {
+    let font = Font::parse(FONT).unwrap();
+    let layout = layout(&font, 14., 400, false);
+    let text = "AVATAR Tower Yoyo — a long file name.tar.gz";
+
+    for width in [20., 55.5, 80., 133., 200.] {
+        let shortened = layout.ellipsize(text, width);
+        assert!(
+            layout.measure(&shortened) <= width + 1e-3,
+            "{width}: {shortened:?}"
+        );
+        assert!(shortened.ends_with('…') || shortened == text);
+    }
+}

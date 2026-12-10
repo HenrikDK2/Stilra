@@ -158,6 +158,11 @@ impl KeyMods {
         Self(self.0 | other.0)
     }
 
+    /// Without the lock state: the flags a shortcut compares.
+    pub const fn held(self) -> Self {
+        Self(self.0 & !Self::CAPS.0)
+    }
+
     pub const fn shift(self) -> bool {
         self.0 & Self::SHIFT.0 != 0
     }

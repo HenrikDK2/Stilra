@@ -23,7 +23,7 @@ const ROOT_MESSAGE_MASK: u32 = 0x180000;
 const CLIENT_MESSAGE: u8 = 33;
 const SOURCE_APPLICATION: u32 = 1;
 
-fn wait_byte(fifo: &Path) -> io::Result<()> {
+pub(crate) fn wait_byte(fifo: &Path) -> io::Result<()> {
     std::fs::File::open(fifo)?.read_exact(&mut [0u8; 1])
 }
 

@@ -7,12 +7,15 @@ use std::{
     os::fd::{AsFd, BorrowedFd, FromRawFd},
     os::unix::process::CommandExt,
     process::Command,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use super::O_CLOEXEC;
-use crate::{device::vt::emergency_restore, syscall::O_NONBLOCK, syscall::check};
+use crate::{syscall::O_NONBLOCK, syscall::check};
 
 mod watch;
 pub use watch::{SignalEvent, SignalWatch};
@@ -89,24 +92,20 @@ const EXIT_STATUS_SIGNAL_BASE: i32 = 128;
 /// glibc `sigset_t`: 1024 signal bits.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
-pub(crate) struct SignalSet([u64; 16]);
+pub struct SignalSet([u64; 16]);
 
 /// glibc x86_64 `struct sigaction`.
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub(crate) struct SignalAction {
-    pub(crate) handler: usize,
-    pub(crate) mask: SignalSet,
-    pub(crate) flags: u32,
-    pub(crate) restorer: usize,
+pub struct SignalAction {
+    pub handler: usize,
+    pub mask: SignalSet,
+    pub flags: u32,
+    pub restorer: usize,
 }
 
 unsafe extern "C" {
-    pub(crate) fn sigaction(
-        signal: i32,
-        action: *const SignalAction,
-        old: *mut SignalAction,
-    ) -> i32;
+    pub fn sigaction(signal: i32, action: *const SignalAction, old: *mut SignalAction) -> i32;
     fn raise(signal: i32) -> i32;
     fn sigwait(set: *const SignalSet, signal: *mut i32) -> i32;
     fn eventfd(initial_value: u32, flags: i32) -> i32;
@@ -162,8 +161,20 @@ extern "C" fn fault(signal: i32) {
     }
 }
 
-/// Restore the console on synchronous faults, then die with the default action.
-pub(crate) fn install_fault_handlers() -> io::Result<()> {
+/// Console restore hook, run on synchronous faults and before shutdown exits.
+/// Registered by the console owner (`stilra-sys-display`); must be async-signal-safe.
+static EMERGENCY_RESTORE: OnceLock<fn()> = OnceLock::new();
+
+fn emergency_restore() {
+    if let Some(restore) = EMERGENCY_RESTORE.get() {
+        restore();
+    }
+}
+
+/// Register `restore` (async-signal-safe) as the console restore hook, then restore the
+/// console on synchronous faults and die with the default action. The first hook stays.
+pub fn install_fault_handlers(restore: fn()) -> io::Result<()> {
+    let _ = EMERGENCY_RESTORE.set(restore);
     let action = SignalAction {
         handler: fault as extern "C" fn(i32) as usize,
         mask: SignalSet::default(),
@@ -183,7 +194,7 @@ pub(crate) fn install_fault_handlers() -> io::Result<()> {
 /// Set once the shutdown thread has received a terminating signal.
 static TERMINATING: AtomicBool = AtomicBool::new(false);
 
-pub(crate) fn terminating() -> bool {
+pub fn terminating() -> bool {
     TERMINATING.load(Ordering::Acquire)
 }
 

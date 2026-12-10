@@ -12,9 +12,10 @@
 ## Top-level settings
 - `panel`, `wallpaper`, `window`, `theme`, `animations`, `idle`, `screenshare`, `files`, `image-viewer`, `input NAME`, `gestures`: see component behavior. Component-owned keys may warn or be ignored by wm.
 - `terminal`, `launcher`, `bell`: argv commands without shell. Terminal/launcher precedence is CLI, environment, config, built-in. Default terminal Alacritty then Foot; launcher Seek when installed. `bell-flash = off` by default.
-- `focus-follows-mouse`, `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `allow-tearing`, `nested-host-key` (Right Ctrl): see input and display behavior.
+- `focus-follows-mouse`, `workspace-swipe`, `keyboard-layouts`, `keyboard-keymap`, `allow-tearing`: see input and display behavior.
 - `focus-indicator = context|always|off` (default context; `@default` is context) and `focus-indicator-style = outline|handle` (default handle): see [windowing](behavior-windowing.md#focus-indicator). Reload applies live.
 - `profile-auto-dump = on|off` (default on); active recordings dump after three misses in 1 s or a frame over four refresh periods; one dump per 5 min, retain 20.
+- Report action: `report` (default Mod+Shift+F11) writes the issue-report zip.
 - Profile actions: the profile toggle action (default Mod+Shift+F12) saves the whole session under STILRA_PROFILE=1, else records 30 s; profile-dump is an alias.
 - `profile-session-max = MiB` (default 2048, 16–1048576): disk cap for the `STILRA_PROFILE=1` session recording in `~/.local/state/stilra/profiles/session-<boot>-<pid>/`; the oldest segments are pruned first and the report shows a marker.
 - `output { }` sets common display settings; `output NAME { }` overrides one output. See [display](behavior-display.md).
@@ -41,7 +42,7 @@
 
 ## Default config reference
 The generated file lists real defaults only; unset keys keep the built-in value and `@default` means unset. Durations: `30s`, `4m`, `150ms`.
-- Top level: `allow-tearing`, `wallpaper` on|off; `focus-follows-mouse` yes|no; `workspace-swipe` yes|no|`@default` (yes); `bell` argv|`@default` (silent); `bell-flash` on|off|`@default` (off); `nested-host-key` key name (Right Ctrl, Escape); `keyboard-layouts` comma-separated XKB names|`@default` (`XKB_DEFAULT_LAYOUT`); `keyboard-keymap` path|`@default` (compile layouts); `panel` on|off|`@default` (start when installed); `terminal`, `launcher` argv.
+- Top level: `allow-tearing`, `wallpaper` on|off; `focus-follows-mouse` yes|no; `workspace-swipe` yes|no|`@default` (yes); `bell` argv|`@default` (silent); `bell-flash` on|off|`@default` (off); `keyboard-layouts` comma-separated XKB names|`@default` (`XKB_DEFAULT_LAYOUT`); `keyboard-keymap` path|`@default` (compile layouts); `panel` on|off|`@default` (start when installed); `terminal`, `launcher` argv.
 - `idle`: `dim` 4m, `lock` 5m, `screen-off` 10m, `suspend` off (positive duration|off); `on-battery` 100% (10%..100% timeout scale); `inhibit-fullscreen` no.
 - `window`: `opacity` 100% (0%..100%); `blur` 0 (0..65535 px); `frost` 0% (0%..100%); `tile-drag-key` Shift (either Shift, or a key other than Escape).
 - `animations`: `enabled` yes; `speed` 1.0 (0.1..10); `open` ease-out 160ms, `close` ease-out 140ms, `retile` ease-out 180ms, `workspace` ease-out 200ms, `focus` ease 150ms. Motion is `off` or `linear|ease|ease-in|ease-out|ease-in-out` plus duration.
@@ -57,3 +58,6 @@ The generated file lists real defaults only; unset keys keep the built-in value 
 - `wm --check-config [file]` (`--check`): 0/1, no startup/writes. Report all errors with file/line/column, offending source and suggested fix.
 - Reload valid saves/replacements without polling; retain layouts by name, fall back if removed. Invalid startup uses embedded defaults; invalid reload retains config and shows notice until corrected.
 - Missing configured commands identify setting, program and config path; unavailable built-in launcher is silent.
+
+## Key files
+- `.desktop` entries, `mimeapps.list`-style associations and icon-theme `index.theme` are read by one lenient scanner of `[Group]` headers and `key=value` lines: the first `=` splits, keys and values are trimmed, CRLF is accepted. Blank lines, `#` comments, unterminated headers and lines without `=` are skipped, never an error.

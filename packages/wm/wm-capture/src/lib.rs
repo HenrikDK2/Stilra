@@ -1,0 +1,20 @@
+//! Capture pixel mechanics below `wm`: client buffer targets ([`target`]) built from
+//! plain buffer views ([`client`]), damage per buffer ([`damage`]), row copies and
+//! box-filter downscales into targets ([`copy`], [`scale`]), excluded-content
+//! overlays ([`overlay`]), share buffer rings ([`ring`]), screencopy frame objects
+//! ([`frame`]) and capture trace rows ([`trace`]). No `wm` types and no `State`: the
+//! root's `capture` module keeps sessions, streams, policy, pacing and the State glue,
+//! and hands these borrowed frames, layouts and buffer views.
+
+#![forbid(unsafe_code)]
+
+pub mod client;
+pub mod copy;
+pub mod cursor;
+pub mod damage;
+pub mod frame;
+pub mod overlay;
+pub mod ring;
+pub mod scale;
+pub mod target;
+pub mod trace;

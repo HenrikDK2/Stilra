@@ -52,7 +52,7 @@ impl Resources {
             }
         })?;
         let mut monitor = Monitor {
-            fixture: std::env::var_os("WM_TEST_PANEL_PROC").map(PathBuf::from),
+            fixture: stilra_sys::test_var!("WM_TEST_PANEL_PROC").map(PathBuf::from),
             time_scale: u64::from(stilra_os::time::scale()),
             ..Monitor::default()
         };
@@ -214,9 +214,11 @@ impl State {
         }
 
         if visible && visibility_changed {
-            changes.send(Activity::Dashboard {
-                generation: view.generation,
-            })?;
+            changes
+                .send(Activity::Dashboard {
+                    generation: view.generation,
+                })
+                .map_err(std::io::Error::other)?;
         } else if !visible && (visibility_changed || approaching_changed) {
             let activity = if approaching {
                 Activity::Tray {
@@ -225,7 +227,7 @@ impl State {
             } else {
                 Activity::Parked
             };
-            changes.send(activity)?;
+            changes.send(activity).map_err(std::io::Error::other)?;
         }
 
         Ok(())

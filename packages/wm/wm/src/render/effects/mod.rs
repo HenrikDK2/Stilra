@@ -1,24 +1,80 @@
-mod area;
-pub use area::{BackgroundBlur, REGION_RADIUS};
-mod geometry;
-pub(crate) use geometry::GeometryMode;
-pub use geometry::History;
-mod sample;
-mod scene;
-mod tile;
-pub use scene::Scene;
-mod region;
-pub use region::Region;
-mod backdrop;
-mod blur;
-pub(crate) use blur::FrameBlur;
-pub use blur::Grid;
-mod cache;
-mod frost;
-use crate::state::State;
-pub use cache::Cache;
-pub(crate) use cache::TOKEN as PREWARM_TOKEN;
-use wm_core::config::Effects;
+//! Effects data lives in `wm-effects`; this module re-exports it at the old
+//! paths and keeps the glue that reads `State` and `Surface`.
+use crate::{
+    render::animated::Placement,
+    state::{State, Surface},
+};
+
+use wm_core::{config::Effects, layout::Rect};
+pub use wm_effects::{
+    BackgroundBlur, Geometry, GeometryMode, Grid, History, REGION_RADIUS, Region, Stacked,
+};
+
+/// The paint order of `State`'s surfaces.
+pub type Scene<'a> = wm_effects::Scene<'a, Surface>;
+
+impl Stacked for Surface {
+    #[inline]
+    fn stack(&self) -> i8 {
+        self.stack
+    }
+
+    #[inline]
+    fn stack_root(&self) -> Option<u32> {
+        self.stack_root
+    }
+
+    #[inline]
+    fn lift(&self) -> u8 {
+        self.lift
+    }
+}
+
+impl Surface {
+    /// Output-space rectangle around the blur region, clipped to the surface.
+    /// Blur samples clamp into it, so what lies beside the region never
+    /// changes what is blurred inside it.
+    pub fn blur_bounds(&self) -> Option<Rect> {
+        self.blur.bounds_at(self.buffer_rect())
+    }
+
+    pub fn blur_limited(&self) -> bool {
+        self.blur.limited()
+    }
+
+    /// Output-space parts of `area` behind which the backdrop is blurred.
+    pub fn blur_pieces(&self, area: Rect) -> impl Iterator<Item = Rect> + '_ {
+        self.blur.pieces_at(self.buffer_rect(), area)
+    }
+
+    /// Whether one blurred piece supplies every pixel of `area`.
+    pub fn blur_covers(&self, area: Rect) -> bool {
+        self.blur.covers_at(self.buffer_rect(), area)
+    }
+
+    /// What this surface contributes to the backdrops above it.
+    pub fn effect_geometry(&self, mode: GeometryMode) -> Option<Geometry> {
+        // Vulkan samples animated placements. Software backdrop sampling uses
+        // layout geometry, even while the output paints animated windows.
+        let (tile, buffer, animation_opacity) = match (mode, self.visual) {
+            (GeometryMode::Animated, Some(visual)) => {
+                let placement = Placement::of(self)?;
+                (placement.tile, placement.image, visual.opacity)
+            }
+            _ => (self.rect?, self.buffer_rect(), 100),
+        };
+
+        Some(Geometry {
+            id: self.id,
+            tile,
+            buffer,
+            border: self.border,
+            opaque: self.force_opaque,
+            animation_opacity,
+            effects: self.effects,
+        })
+    }
+}
 
 impl State {
     pub fn resolve_effects(&mut self) {
@@ -47,7 +103,7 @@ impl State {
                 owner = next;
             }
 
-            let window = owner.top.is_some() || owner.xwindow.is_some();
+            let window = owner.top.is_some() || owner.x.window.is_some();
             let fullscreen = window && self.model.fullscreen(owner.id);
 
             let mut effects = if window && !fullscreen {
@@ -80,52 +136,6 @@ impl State {
                         || surface.buffer_rect().clip(surface.content()) != surface.content());
         }
 
-        if self.effects_enabled && !enabled {
-            self.backdrop.reset();
-        }
-
-        self.effects_enabled = enabled;
+        self.render.effects_enabled = enabled;
     }
-}
-
-pub fn solid_effect_row(
-    s: &crate::state::Surface,
-    y: usize,
-    dest: &mut [u8],
-    background: Option<[u8; 4]>,
-) -> bool {
-    if !s.alpha || (s.full_opacity() && !s.force_opaque) {
-        return false;
-    }
-
-    let Some(mut color) = s.solid_rows[y] else {
-        return false;
-    };
-
-    let dest = dest.as_chunks_mut::<4>().0;
-
-    if s.force_opaque && s.full_opacity() {
-        color[3] = 255;
-        dest.fill(color);
-    } else {
-        let source = [color; blur::TILE as usize];
-
-        let under = background.map_or(
-            stilra_sys::opacity::Backdrop::Frame,
-            stilra_sys::opacity::Backdrop::Solid,
-        );
-
-        for part in dest.chunks_mut(source.len()) {
-            crate::handlers::alpha_modifier::blend(
-                part,
-                &source[..part.len()],
-                under,
-                s.effects.opacity,
-                s.alpha_modifier.current(),
-                !s.force_opaque,
-            );
-        }
-    }
-
-    true
 }

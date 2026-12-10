@@ -43,7 +43,7 @@ impl State {
             .and_then(|drag| drag.target.as_ref())
             .and_then(|target| target.offer.as_ref())
         {
-            DragOffer::modifiers(offer, self.mods[0]);
+            DragOffer::modifiers(offer, self.seat.mods[0]);
         }
 
         self.update_dnd_cursor();
@@ -153,7 +153,7 @@ impl State {
             return true;
         }
 
-        let point = drag.grab.point(self.host.position);
+        let point = drag.grab.point(self.hover.position);
         self.position_drag_icon(drag.icon.as_ref(), Some(point));
         self.move_dnd_toplevel(&mut drag, point);
         let hit = self.drag_hit(point, drag.moving).filter(|(surface, ..)| {

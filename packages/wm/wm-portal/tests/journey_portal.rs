@@ -30,7 +30,7 @@ const ACCESS: Meta = Meta {
     doc: "docs/behavior/behavior-capture.md#screenshots",
     paths: &[
         "packages/wm/wm-portal/src/dbus",
-        "packages/wm/wm-portal/src/picker",
+        "packages/wm/wm-portal-picker/src",
         "packages/wm/wm-portal/src/screenshot",
         "packages/wm/wm/src/handlers/capture",
     ],

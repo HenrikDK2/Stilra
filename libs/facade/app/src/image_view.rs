@@ -1,53 +1,87 @@
-//! Shared image navigation, loading and presentation for embedded and standalone views.
+//! Image decoding and host adaptation for the shared [`stilra_ui::widgets::ImageView`].
 
-mod motion;
-mod paint;
 mod read;
-mod swipe;
 
 use std::{
-    io,
+    fs, io,
     os::fd::AsFd,
     path::{Path, PathBuf},
     sync::{Arc, mpsc},
     thread,
 };
 
-use stilra_image::Image;
 use stilra_sys::{eventfd::EventFd, time::monotonic_ns};
 
-use motion::{Heading, Motion};
+use crate::{
+    motion::MotionPreference,
+    overlay::Input,
+    ui::widgets::{ImageInput, ImageMotion, ImageSource, ImageView, Picture, TransitionStyle},
+    wl::{BUTTON_LEFT, PointerEvent},
+};
 
-pub use motion::{ImageMotion, TransitionStyle};
-pub use paint::Layout;
 pub use read::{FORMATS, neighbors, supported_path};
 
-struct Frame {
-    index: usize,
-    image: Image,
+const DURATION_MS: u64 = 220;
+
+/// The settings in a config text the host already read, such as an explicit `--config`.
+///
+/// ```
+/// use stilra_app::image_view::motion_from_config;
+/// let motion = motion_from_config("image-viewer {\n transition = none\n}\n");
+/// ```
+pub fn motion_from_config(source: &str) -> ImageMotion {
+    motion_from_source(source, &MotionPreference::from_sources([source]))
 }
 
-/// One image sequence and its current view.
-///
-/// ```no_run
-/// # use stilra_app::image_view::{ImageLoader, ImageView};
-/// let mut loader = ImageLoader::new()?;
-/// let view = ImageView::new(vec!["photo.png".into()], 0, &mut loader);
-/// # Ok::<(), std::io::Error>(())
-/// ```
-pub struct ImageView {
-    paths: Vec<PathBuf>,
-    selected: usize,
-    request: Option<(u64, usize)>,
-    base: Option<Frame>,
-    motion: Option<Motion>,
-    heading: Heading,
-    settings: ImageMotion,
-    pending: Option<Frame>,
-    scroll: f64,
-    failed: bool,
-    pointer: Option<(i32, i32)>,
-    focus: Option<Control>,
+/// The session's config at the default path, for hosts without a config of their own.
+pub fn motion_session() -> ImageMotion {
+    let source = stilra_config::default_path()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .unwrap_or_default();
+
+    motion_from_source(&source, &MotionPreference::session())
+}
+
+pub fn motion_from_source(source: &str, motion: &MotionPreference) -> ImageMotion {
+    let style = stilra_config::block_settings(source, "image-viewer")
+        .filter(|(key, _)| *key == "transition")
+        .filter_map(|(_, value)| TransitionStyle::parse(value.trim()))
+        .last()
+        .unwrap_or(TransitionStyle::Slide);
+
+    ImageMotion::new(style, motion.duration_ns(DURATION_MS))
+}
+
+/// A viewer input for the shared view, when it is one the view reads.
+pub fn view_input(input: Input) -> Option<ImageInput> {
+    Some(match input {
+        Input::Key(event) => ImageInput::Key {
+            sym: event.sym,
+            shift: event.mods.shift(),
+            ctrl: event.mods.ctrl(),
+        },
+        Input::Pointer(PointerEvent::Enter { x, y } | PointerEvent::Move { x, y }) => {
+            ImageInput::Move(x, y)
+        }
+        Input::Pointer(PointerEvent::Leave) => ImageInput::Leave,
+        Input::Pointer(PointerEvent::Scroll {
+            vertical,
+            notches,
+            stop,
+            ..
+        }) => ImageInput::Scroll {
+            vertical,
+            notches: notches.1,
+            stop: stop.1,
+        },
+        Input::Pointer(PointerEvent::Button {
+            pressed: true,
+            button: BUTTON_LEFT,
+            x,
+            y,
+        }) => ImageInput::Press(x, y),
+        _ => return None,
+    })
 }
 
 /// The decoded image readiness channel, reusable across view lifetimes.
@@ -59,15 +93,32 @@ pub struct ImageView {
 /// ```
 pub struct ImageLoader {
     commands: mpsc::Sender<(u64, PathBuf)>,
-    replies: mpsc::Receiver<(u64, Option<Image>)>,
+    replies: mpsc::Receiver<(u64, Option<Picture>)>,
     ready: Arc<EventFd>,
     generation: u64,
     settings: ImageMotion,
 }
 
+impl ImageSource for ImageLoader {
+    fn load(&mut self, path: &Path) -> u64 {
+        self.generation = self.generation.wrapping_add(1);
+        let _ = self.commands.send((self.generation, path.to_owned()));
+
+        self.generation
+    }
+
+    fn motion(&self) -> ImageMotion {
+        self.settings
+    }
+
+    fn now(&self) -> u64 {
+        monotonic_ns()
+    }
+}
+
 impl ImageLoader {
     pub fn new() -> io::Result<Self> {
-        Self::with_motion(ImageMotion::session())
+        Self::with_motion(motion_session())
     }
 
     /// A loader whose views use `motion`, for hosts that parsed their own config.
@@ -84,9 +135,13 @@ impl ImageLoader {
                         request = latest;
                     }
 
-                    if results.send((request.0, read::image(&request.1))).is_err()
-                        || signal.signal(1).is_err()
-                    {
+                    let picture = read::image(&request.1).map(|image| Picture {
+                        width: image.width,
+                        height: image.height,
+                        pixels: image.pixels,
+                    });
+
+                    if results.send((request.0, picture)).is_err() || signal.signal(1).is_err() {
                         break;
                     }
                 }
@@ -114,13 +169,6 @@ impl ImageLoader {
         self.ready.clone()
     }
 
-    fn load(&mut self, path: &Path) -> u64 {
-        self.generation = self.generation.wrapping_add(1);
-        let _ = self.commands.send((self.generation, path.to_owned()));
-
-        self.generation
-    }
-
     pub fn receive(&mut self, view: Option<&mut ImageView>) -> io::Result<bool> {
         self.ready.read()?;
         let Some(view) = view else {
@@ -131,132 +179,9 @@ impl ImageLoader {
         let mut changed = false;
 
         for (generation, image) in self.replies.try_iter() {
-            if let Some((expected, index)) = view.request
-                && generation == expected
-            {
-                view.request = None;
-                view.decoded(index, image);
-                changed = true;
-            }
+            changed |= view.receive(generation, image, monotonic_ns());
         }
 
         Ok(changed)
-    }
-}
-
-/// A control routed back to the host window.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Control {
-    Open,
-    Close,
-    Previous,
-    Next,
-}
-
-impl ImageView {
-    pub fn new(paths: Vec<PathBuf>, selected: usize, loader: &mut ImageLoader) -> Self {
-        let request = paths
-            .get(selected)
-            .map(|path| (loader.load(path), selected));
-        Self {
-            paths,
-            selected,
-            request,
-            base: None,
-            motion: None,
-            heading: Heading::Next,
-            settings: loader.settings,
-            pending: None,
-            scroll: 0.0,
-            failed: false,
-            pointer: None,
-            focus: None,
-        }
-    }
-
-    pub fn focus_open(&mut self) {
-        self.focus = Some(Control::Open);
-    }
-
-    fn step_target(&self, control: Control) -> Option<usize> {
-        let count = self.paths.len();
-
-        match control {
-            Control::Previous if self.selected < count => self.selected.checked_sub(1),
-            Control::Next if count > 1 && self.selected < count => {
-                let next = self.selected + 1;
-                Some(if next < count { next } else { 0 })
-            }
-            _ => None,
-        }
-    }
-
-    fn select(&mut self, index: usize, heading: Heading, loader: &mut ImageLoader) {
-        self.selected = index;
-        self.heading = heading;
-        self.pending = None;
-        self.request = None;
-        self.failed = false;
-        let base = self.base.as_ref().is_some_and(|frame| frame.index == index);
-
-        if let Some(motion) = &mut self.motion {
-            if base || motion.frame.index == index {
-                motion.direct(monotonic_ns(), !base);
-                return;
-            }
-        } else if base {
-            return;
-        }
-
-        self.request = Some((loader.load(&self.paths[index]), index));
-    }
-
-    fn decoded(&mut self, index: usize, image: Option<Image>) {
-        let Some(image) = image else {
-            self.failed = true;
-            return;
-        };
-
-        let frame = Frame { index, image };
-
-        // The opening image enters like any other, over the empty stage.
-        if self.settings.style == TransitionStyle::None {
-            self.base = Some(frame);
-        } else if self.motion.is_some() {
-            self.pending = Some(frame);
-        } else {
-            self.begin_motion(frame, monotonic_ns());
-        }
-    }
-
-    fn begin_motion(&mut self, frame: Frame, now: u64) {
-        self.motion = Some(Motion::new(
-            frame,
-            self.heading,
-            now,
-            self.settings.duration,
-        ));
-    }
-
-    pub fn animating(&self) -> bool {
-        self.motion.is_some()
-    }
-
-    pub fn advance(&mut self, now: u64) {
-        if self
-            .motion
-            .as_ref()
-            .is_some_and(|motion| motion.finished(now))
-        {
-            let motion = self.motion.take().expect("active motion");
-
-            if motion.forward() {
-                self.base = Some(motion.frame);
-            }
-
-            if let Some(frame) = self.pending.take() {
-                self.begin_motion(frame, now);
-            }
-        }
     }
 }

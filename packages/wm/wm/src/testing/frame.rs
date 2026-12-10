@@ -30,7 +30,10 @@ impl Frame {
 /// the CPU frame); panics on HDR or a
 /// rotated output, which no case reads yet.
 pub(super) fn read(state: &mut State) -> Frame {
-    assert!(state.output_color.is_none(), "HDR frames are not read yet");
+    assert!(
+        state.render.output_color.is_none(),
+        "HDR frames are not read yet"
+    );
     assert!(
         state
             .outputs
@@ -45,7 +48,7 @@ pub(super) fn read(state: &mut State) -> Frame {
         None => state
             .dump_gpu()
             .expect("read back the GPU frame")
-            .unwrap_or_else(|| state.shown_frame().to_vec()),
+            .unwrap_or_else(|| state.frame.to_vec()),
     };
 
     assert_eq!(bgra.len(), width * height * 4, "frame size");

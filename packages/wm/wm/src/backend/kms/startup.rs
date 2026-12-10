@@ -7,10 +7,8 @@ use std::{
     time::Duration,
 };
 
-use stilra_sys::{
-    device::DrmMonitor,
-    event::{Poll, Signals},
-};
+use stilra_sys::event::{Poll, Signals};
+use stilra_sys_display::device::DrmMonitor;
 
 use super::{Options, Plan, devices::Devices, plan::Result};
 

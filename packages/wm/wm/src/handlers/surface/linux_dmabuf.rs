@@ -1,7 +1,7 @@
 use crate::handlers::*;
 use std::fs::File;
 use std::io::{self, Write};
-use std::os::{fd::AsFd, unix::fs::MetadataExt};
+use std::os::fd::AsFd;
 use wayland_protocols::wp::linux_dmabuf::zv1::server::{
     zwp_linux_buffer_params_v1 as params, zwp_linux_dmabuf_feedback_v1 as feedback,
     zwp_linux_dmabuf_v1 as manager,
@@ -83,17 +83,7 @@ impl Feedback {
     }
 }
 
-pub(crate) fn device_number() -> io::Result<u64> {
-    if std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
-        return Ok(0);
-    }
-
-    match std::fs::metadata("/dev/dri/renderD128") {
-        Ok(meta) => Ok(meta.rdev()),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(0),
-        Err(e) => Err(e),
-    }
-}
+pub(crate) use wm_gpu::options::device_number;
 
 pub(in crate::handlers) fn register(d: &DisplayHandle) -> io::Result<()> {
     let data = Feedback::with_formats(FORMATS.to_vec())?;
@@ -112,7 +102,11 @@ impl GlobalDispatch<manager::ZwpLinuxDmabufV1, Shared> for State {
         data: &Shared,
         init: &mut DataInit<'_, Self>,
     ) {
-        state.copier.linear.get_or_insert_with(|| data.clone());
+        state
+            .render
+            .copier
+            .linear
+            .get_or_insert_with(|| data.clone());
         let mut accounts = data.accounts.lock().unwrap();
         accounts.retain(|_, a| a.strong_count() > 0);
         let entry = accounts.entry(client.id()).or_default();
@@ -137,19 +131,20 @@ requests!(
     |s, _obj, req, data, init| {
         match req {
             manager::Request::CreateParams { params_id } => {
-                s.copier.prepare(s.gpu.as_ref());
+                s.render.copier.prepare(s.render.gpu.as_ref());
                 init.init(params_id, parameters::Planes::new(data.1.clone()));
             }
             manager::Request::GetDefaultFeedback { id }
             | manager::Request::GetSurfaceFeedback { id, .. } => {
                 let obj = init.init(id, ());
                 // Mesa allocates its EGL swapchain from the initial feedback.
-                s.copier.prepare(s.gpu.as_ref());
-                s.copier
+                s.render.copier.prepare(s.render.gpu.as_ref());
+                s.render
+                    .copier
                     .available_feedback()
                     .unwrap_or(&data.0)
                     .send(obj.clone());
-                s.copier.listeners.push(obj);
+                s.render.copier.listeners.push(obj);
             }
             _ => {}
         }
@@ -173,7 +168,7 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
         obj: &feedback::ZwpLinuxDmabufFeedbackV1,
         _: &(),
     ) {
-        state.copier.listeners.retain(|item| item != obj);
+        state.render.copier.listeners.retain(|item| item != obj);
     }
 }
 
@@ -184,7 +179,7 @@ pub(crate) struct Release {
     /// Shm buffers a frame copies on the GPU; dropping one releases it.
     next_shm: Vec<crate::render::direct::DirectPresent>,
     submitted_shm: Vec<crate::render::direct::DirectPresent>,
-    orphans: Vec<(stilra_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
+    orphans: Vec<(stilra_sys_vulkan::vk::external::Copy, wl_buffer::WlBuffer)>,
     pub(crate) syncobj: super::linux_drm_syncobj::Releases,
 }
 

@@ -81,7 +81,7 @@ impl Surface {
         self.drag_icon
             || self.top.is_some()
             || self.xrole
-            || self.xwindow.is_some()
+            || self.x.window.is_some()
             || self.layer.is_some()
             || self.lock.is_some()
             || self.sub.is_some()
@@ -157,7 +157,7 @@ impl Surface {
 
 impl State {
     pub(crate) fn minimized(&self, surface: &Surface) -> bool {
-        surface.xtransient_minimized || self.model.minimized(surface.id)
+        surface.x.transient_minimized || self.model.minimized(surface.id)
     }
 
     fn change_minimized(&mut self, id: u32, minimized: bool) -> bool {
@@ -165,16 +165,16 @@ impl State {
             return false;
         };
 
-        if !surface.mapped || surface.xoverride {
+        if !surface.mapped || surface.x.override_redirect {
             return false;
         }
 
-        if surface.xfloating {
-            if surface.xtransient_minimized == minimized {
+        if surface.x.floating {
+            if surface.x.transient_minimized == minimized {
                 return false;
             }
 
-            surface.xtransient_minimized = minimized;
+            surface.x.transient_minimized = minimized;
             return true;
         }
 

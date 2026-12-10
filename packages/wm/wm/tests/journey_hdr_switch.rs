@@ -10,10 +10,7 @@ const HDR_SWITCH: Meta = Meta {
            word or unknown output changes state, an `hdr-metadata` value drops HDR, or a \
            runtime switch rewrites the user config",
     doc: "docs/behavior/behavior-display.md#hdr",
-    paths: &[
-        "packages/wm/wm/src/ctl",
-        "packages/wm/wm/src/backend/kms/plan",
-    ],
+    paths: &["packages/wm/wm/src/ctl", "packages/wm/wm-kms/src/plan"],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey hdr_cases.py switch (case hdr-switch) and \

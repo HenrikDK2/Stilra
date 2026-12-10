@@ -1,11 +1,7 @@
 //! Answer buttons with an eased keyboard focus ring.
 
 use files_ops::fileops::Answer;
-use stilra_app::ui::{
-    Brush,
-    interact::State,
-    widgets::{Button, DialogCard},
-};
+use stilra_app::ui::{Brush, Rect, interact::State, widgets::Button};
 
 use stilra_ui::widgets::Decision;
 
@@ -40,7 +36,7 @@ impl Operations {
     pub(super) fn paint_answers(
         &self,
         brush: &mut Brush,
-        card: DialogCard,
+        card: Rect,
         tint: &impl Fn(Target) -> f32,
     ) {
         let Some(dialog) = self.visible_dialog() else {

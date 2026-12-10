@@ -10,7 +10,8 @@ use crate::{
     trace::Event,
 };
 
-use stilra_sys::{dmabuf::sync_file_ready, vk::external::Copy};
+use stilra_sys::dmabuf::sync_file_ready;
+use stilra_sys_vulkan::vk::external::Copy;
 use wayland_server::{Resource, protocol::wl_buffer::WlBuffer};
 
 impl State {
@@ -40,8 +41,9 @@ impl State {
 
         let spare = surface.dma.spare.take();
         surface.dma.active_copy =
-            self.copier
-                .start(image, spare, &self.dma_poll, self.gpu.as_ref());
+            self.render
+                .copier
+                .start(image, spare, &self.dma_poll, self.render.gpu.as_ref());
         surface.dma.restoring = surface.dma.active_copy.is_some();
 
         let id = surface.id.into();
@@ -58,7 +60,10 @@ impl State {
     pub(crate) fn read_lease(&mut self, buffer: &WlBuffer) -> Option<Vec<u8>> {
         let image = buffer.data::<Image>()?;
         let poll = stilra_sys::event::Poll::new().ok()?;
-        let copy = self.copier.start(image, None, &poll, self.gpu.as_ref())?;
+        let copy = self
+            .render
+            .copier
+            .start(image, None, &poll, self.render.gpu.as_ref())?;
         poll.wait().ok()?;
 
         Some(copy.pixels().ok()??.to_vec())
@@ -80,7 +85,7 @@ impl State {
                     let _ = self.dma_poll.unwatch(copy.completion());
                 }
                 Err(_) => {
-                    self.copier.lost();
+                    self.render.copier.lost();
                     surface.dma.active_copy = None;
                 }
             }
@@ -117,7 +122,7 @@ impl State {
 
         surface.dma.spare = surface.dma.active_copy.take().and_then(Copy::recycle);
 
-        crate::gpu::dmabuf::stop_sampling(&mut self.gpu, surface.id);
+        crate::gpu::dmabuf::stop_sampling(&mut self.render.gpu, surface.id);
         self.finish_scaled_import(index);
         let surface = &mut self.surfaces[index];
         surface.refresh_geometry();
@@ -126,7 +131,7 @@ impl State {
             self.dirty.add(rect);
         }
 
-        if let Some(gpu) = &mut self.gpu {
+        if let Some(gpu) = &mut self.render.gpu {
             gpu.damage(&self.surfaces[index]);
         }
 

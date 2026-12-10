@@ -21,6 +21,8 @@ use wayland_protocols::ext::image_copy_capture::v1::server::{
 use wayland_server::Resource;
 use wm_core::layout::Rect;
 
+pub(crate) use wm_capture::cursor::Drawn;
+
 const BYTES_PER_PIXEL: usize = 4;
 
 /// The pointer image placed on a source.
@@ -49,13 +51,6 @@ impl Placed {
             generation: self.generation,
         }
     }
-}
-
-/// What a buffer shows of the pointer: a rectangle and the image version.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Drawn {
-    pub(crate) rect: Rect,
-    pub(crate) generation: u64,
 }
 
 /// A sprite draw decided on the main thread.
@@ -308,8 +303,9 @@ impl State {
                 super::Source::Toplevel {
                     surface,
                     generation,
-                } => find_toplevel(&self.surfaces, (surface, generation))
-                    .and_then(|toplevel| window_sprite(self.host.position, toplevel, &self.cursor)),
+                } => find_toplevel(&self.surfaces, (surface, generation)).and_then(|toplevel| {
+                    window_sprite(self.hover.position, toplevel, &self.cursor)
+                }),
             };
 
             self.capture.cursors[index].report(placed.as_ref());

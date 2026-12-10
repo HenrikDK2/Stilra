@@ -11,7 +11,7 @@ use crate::effects::{Grid, Scene};
 use crate::state::{State, Surface};
 use std::collections::{HashMap, HashSet};
 use std::io::{Error, Result};
-use stilra_sys::vk::{BlurSpec, Blurred, Uploads};
+use stilra_sys_vulkan::vk::{BlurSpec, Blurred, Uploads};
 use wm_core::layout::Rect;
 
 /// Stale rects kept per cache before they merge into their bounding box.
@@ -59,7 +59,6 @@ pub(super) fn scene(state: &State) -> Scene<'_> {
         model: &state.model,
         bounds: state.bounds(),
         background: state.desktop_pixel(),
-        pixel_pool: None,
     }
 }
 
@@ -107,7 +106,7 @@ impl BlurCaches {
     }
 
     /// Forgets every cache, so each one is filtered again in full. Changes
-    /// on software frames do not reach the caches.
+    /// on frames Vulkan does not compose do not reach the caches.
     pub fn clear(&mut self) {
         self.entries.clear();
     }
@@ -130,7 +129,7 @@ pub(super) fn prepare(
     caches: &mut BlurCaches,
 ) -> Result<(Backdrops, usize)> {
     let scene = scene(state);
-    let enabled = state.effects_enabled;
+    let enabled = state.render.effects_enabled;
     let live: HashSet<u32> = scene
         .ordered()
         .filter(|s| filtered(enabled, s))
@@ -150,7 +149,7 @@ pub(super) fn prepare(
     };
 
     if live.is_empty() {
-        if !state.anim.overview.visible() {
+        if !state.render.anim.overview.visible() {
             frame.uploads.release_effects();
         }
 
@@ -186,7 +185,7 @@ impl Frame<'_, '_, '_> {
             .ordered()
             .take_while(|s| target.is_none_or(|target| s.id != target.id));
 
-        for surface in lower.filter(|s| filtered(self.state.effects_enabled, s)) {
+        for surface in lower.filter(|s| filtered(self.state.render.effects_enabled, s)) {
             let clip = surface.rect.unwrap().clip(area);
 
             if pieces(surface, clip).next().is_some() {

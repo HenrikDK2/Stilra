@@ -14,7 +14,7 @@ use wayland_protocols::xdg::shell::client::{
 };
 
 use super::{XdgData, XdgHandler};
-use crate::{LayerSurface, Size};
+use crate::Size;
 
 /// Rectangle on the parent surface the popup is anchored to, in logical pixels.
 #[derive(Clone, Copy)]
@@ -24,20 +24,13 @@ struct AnchorRect {
     size: Size,
 }
 
-/// What a popup is attached to.
-#[derive(Clone, Copy)]
-enum Parent<'a> {
-    Xdg(&'a xdg_surface::XdgSurface),
-    Layer(&'a LayerSurface),
-}
-
 /// Placement and parent of a new popup; see [`Popup`] for an example.
 ///
 /// Defaults: anchored to the center of a 1x1 rectangle at the parent's
 /// origin, growing from its center, no constraint adjustment, no offset,
 /// no grab.
 pub struct PopupBuilder<'a> {
-    parent: Parent<'a>,
+    parent: &'a xdg_surface::XdgSurface,
     size: Size,
     anchor_rect: AnchorRect,
     anchor: Anchor,
@@ -105,17 +98,8 @@ impl<'a> PopupBuilder<'a> {
         let role_data = data.share();
         let xdg = wm_base.get_xdg_surface(&surface, queue, data);
 
-        let parent_xdg = match self.parent {
-            Parent::Xdg(parent) => Some(parent),
-            Parent::Layer(_) => None,
-        };
-
-        let popup = xdg.get_popup(parent_xdg, &positioner, queue, role_data);
+        let popup = xdg.get_popup(Some(self.parent), &positioner, queue, role_data);
         positioner.destroy();
-
-        if let Parent::Layer(layer) = self.parent {
-            layer.role().get_popup(&popup);
-        }
 
         if let Some((seat, serial)) = self.grab {
             popup.grab(seat, serial);
@@ -209,15 +193,6 @@ pub struct Popup {
 impl Popup {
     /// A popup of `size` on an xdg window or popup.
     pub fn builder(parent: &xdg_surface::XdgSurface, size: Size) -> PopupBuilder<'_> {
-        Self::with_parent(Parent::Xdg(parent), size)
-    }
-
-    /// A popup of `size` on a layer surface, such as a panel menu.
-    pub fn builder_on_layer(parent: &LayerSurface, size: Size) -> PopupBuilder<'_> {
-        Self::with_parent(Parent::Layer(parent), size)
-    }
-
-    fn with_parent(parent: Parent<'_>, size: Size) -> PopupBuilder<'_> {
         PopupBuilder {
             parent,
             size,

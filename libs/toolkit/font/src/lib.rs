@@ -5,7 +5,6 @@ mod glyph_cache;
 mod gvar;
 mod layout;
 mod outline;
-mod positioning;
 mod read;
 mod variation;
 
@@ -13,6 +12,12 @@ pub use bitmap::Bitmap;
 pub use discovery::FontIndex;
 pub use glyph_cache::GlyphCache;
 pub use layout::{Face, Glyph, Layout, Line};
+
+/// Body font family used when the config names none.
+pub const DEFAULT_FONT: &str = "Inter";
+
+/// Monospace font family used when the config names none.
+pub const DEFAULT_MONO: &str = "Noto Sans Mono";
 
 use read::{Read, table};
 use std::sync::Arc;
@@ -42,9 +47,6 @@ const CMAP_GROUP_SIZE: usize = 12;
 const HEAD_UNITS_PER_EM: usize = 18;
 
 // Byte offsets of `hhea` fields.
-const HHEA_ASCENDER: usize = 4;
-const HHEA_DESCENDER: usize = 6;
-const HHEA_LINE_GAP: usize = 8;
 const HHEA_NUMBER_OF_H_METRICS: usize = 34;
 
 /// Byte offset of `numGlyphs` in the `maxp` table.
@@ -58,10 +60,19 @@ pub struct Font {
     cmap: usize,
     /// Design units per em; never zero.
     units: u16,
-    /// Number of horizontal metrics in `hmtx`; between 1 and `count`.
-    metrics: u16,
     /// Number of glyphs in the font.
     count: u16,
+    /// The same bytes in the shaping library, at the default weight.
+    shaper: harfrust::Font,
+}
+
+/// Font file bytes shared with the shaping library.
+struct Bytes(Arc<[u8]>);
+
+impl AsRef<[u8]> for Bytes {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
 }
 
 impl Font {
@@ -89,33 +100,20 @@ impl Font {
 
         let valid = units > 0 && metrics > 0 && metrics <= count;
 
+        let bytes: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(Bytes(data.clone()));
+        let shaper = harfrust::Font::new(bytes, 0)?;
+
         valid.then_some(Self {
             data,
+            shaper,
             cmap,
             units,
-            metrics,
             count,
         })
     }
 
     pub(crate) fn table(&self, tag: &[u8; 4]) -> Option<&[u8]> {
         table(&self.data, tag)
-    }
-
-    pub fn units_per_em(&self) -> u16 {
-        self.units
-    }
-
-    /// Ascender, signed descender, and line gap in pixels.
-    pub fn line_metrics(&self, px: f32) -> (f32, f32, f32) {
-        let table = self.table(b"hhea").unwrap_or_default();
-        let scale = px / self.units as f32;
-
-        (
-            table.i16(HHEA_ASCENDER).unwrap_or(0) as f32 * scale,
-            table.i16(HHEA_DESCENDER).unwrap_or(0) as f32 * scale,
-            table.i16(HHEA_LINE_GAP).unwrap_or(0) as f32 * scale,
-        )
     }
 
     pub fn glyph(&self, ch: char) -> Option<u16> {

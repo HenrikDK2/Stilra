@@ -10,7 +10,7 @@ use crate::{
 use wayland_server::Resource;
 
 use stilra_color::{ChromaOffset, ChromaSiting, YCbCrCoefficients, YCbCrRange, YuvFormat};
-use stilra_sys::vk::{ChromaSite, Ycbcr, YcbcrModel};
+use stilra_sys_vulkan::vk::{ChromaSite, Ycbcr, YcbcrModel};
 
 /// Largest height decoded with BT.601 when the client set no matrix; taller
 /// buffers are assumed to be HD video (BT.709).
@@ -157,7 +157,7 @@ impl State {
             self.dirty.add(rect);
         }
 
-        if crate::gpu::dmabuf::sampled(&mut self.gpu, surface, &buffer) {
+        if crate::gpu::dmabuf::sampled(&mut self.render.gpu, surface, &buffer) {
             return;
         }
 

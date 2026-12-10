@@ -83,6 +83,14 @@ impl Rgba {
         }
     }
 
+    /// Like [`Self::parse_hex`] without the `#rgb` shorthand: `#rrggbb` or `#rrggbbaa`.
+    pub fn parse_hex_full(text: &str) -> Option<Self> {
+        match text.strip_prefix('#')?.len() {
+            6 | 8 => Self::parse_hex(text),
+            _ => None,
+        }
+    }
+
     /// Premultiplied ARGB, alpha in the top byte.
     pub fn premultiplied_argb(self) -> u32 {
         premultiply(self, u32::from(self.alpha))

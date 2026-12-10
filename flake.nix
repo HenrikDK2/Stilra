@@ -18,10 +18,15 @@
           "wm" "wallpaper" "wm-portal" "panel" "notifications" "lock" "osd" "files" "polkit" "desktop" "stilra-greeter" "screenshot" "image-viewer"
         ];
       };
-      packagesFor = pkgs: pkgs.callPackage ./nix/packages.nix {
+      packagesAt = revision: buildType: pkgs: pkgs.callPackage ./nix/packages.nix {
         rust = (rust-overlay.lib.mkRustBin {} pkgs).fromRustupToolchainFile ./nix/rust-toolchain.toml;
-        revision = self.rev or self.dirtyRev or "unknown";
+        inherit revision buildType;
       };
+      packagesFor = packagesAt (self.rev or self.dirtyRev or "unknown") "release";
+      # The VM test builds with a fixed revision and the vmtest profile (no fat LTO): a commit
+      # hash would rebuild every derivation per commit, and fat-LTO release builds take about
+      # 17 min on 4 vCPUs. Shipped release binaries stay covered by `just check` and `just build`.
+      testPackages = (packagesAt "vm-test" "vmtest" pkgs).packages;
       inherit (packagesFor pkgs) rust libraries buildInputs packages;
       inherit (packages) desktop compositor;
 
@@ -30,13 +35,6 @@
         _module.args.stilraPackages = pkgs.stilraPackages or (packagesFor pkgs).packages;
       };
 
-      # `nix run .#nested`: the whole desktop nested in a window on the current session.
-      # wm finds panel on PATH; wallpaper and wm-portal sit next to it.
-      nested = pkgs.writeShellScriptBin "stilra-nested" ''
-        export PATH=${desktop}/bin:${pkgs.dbus}/bin:$PATH
-        export XDG_DATA_DIRS="${desktop}/share:''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-        exec ${pkgs.python3}/bin/python3 ${./scripts/dev/desktop} --wm ${desktop}/bin/wm "$@"
-      '';
     in {
       devShells.${system}.default = let
         flowClippy = pkgs.writeShellScriptBin "cargo-clippy" ''
@@ -67,18 +65,17 @@
         packages = with pkgs; [
           rust bubblewrap pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
-          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
+          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest git python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation
           dwarfs # DwarFS AppImages: Files icons and journey fixtures
           mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
-          libnotify mako pulseaudio sound-theme-freedesktop
+          libnotify pulseaudio sound-theme-freedesktop
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-          python3Packages.jeepney python3Packages.cryptography
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
@@ -89,6 +86,14 @@
         FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.inter pkgs.noto-fonts ]; };
         XCURSOR_PATH = "${packages.sunity-cursors}/share/icons";
         WM_APPS_MESA = "${pkgs.mesa}";
+        # `stilra-bench tables`: sources of the checked-in keysym and filename-fold tables. The UCD
+        # is pinned to the Unicode version of libs/platform/os/src/filename-fold.bin.
+        STILRA_XKBCOMMON_SRC = "${pkgs.libxkbcommon.src}";
+        STILRA_UCD = "${pkgs.fetchzip {
+          url = "https://www.unicode.org/Public/16.0.0/ucd/UCD.zip";
+          sha256 = "1v0nf7mppsbm37xwr9zfpl16ha7dcaxdj70b079igizbwa61h08s";
+          stripRoot = false;
+        }}";
         XDG_DESKTOP_PORTAL_LIBEXEC = "${pkgs.xdg-desktop-portal}/libexec";
         # gst-launch-1.0 finds pipewiresrc and the base elements only through this path.
         GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPath "lib/gstreamer-1.0" [
@@ -98,14 +103,14 @@
         shellHook = ''
           export PATH=${flowClippy}/bin:$PATH
           # A seeded target can have profile directories without a cache tag.
-          if [ -f scripts/dev/seed-target.py ] && [ ! -e .target/CACHEDIR.TAG ] &&
+          if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
              [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
-            python3 scripts/dev/seed-target.py
+            scripts/dev/seed-target
           elif [ -f .git ] && [ -d .target/flow/build ]; then
             IFS= read -r worktree_gitdir < .git
             worktree_gitdir=''${worktree_gitdir#gitdir: }
             if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
-              python3 scripts/dev/seed-target.py
+              scripts/dev/seed-target
             fi
           fi
         '';
@@ -120,8 +125,12 @@
 
       checks.${system} = {
         session = import ./nix/tests/session.nix {
-          inherit pkgs packages;
-          module = self.nixosModules.stilra;
+          inherit pkgs;
+          packages = testPackages;
+          module = { ... }: {
+            imports = [ ./nix/nixos.nix ];
+            _module.args.stilraPackages = testPackages;
+          };
         };
         files-archiver = pkgs.runCommand "files-archiver-check" { } ''
           # Compress and Extract probe the archiver on PATH; the installed wrapper must supply it.
@@ -134,12 +143,6 @@
           module = mkModule ./nix/nixos.nix;
           inherit packages;
         };
-      };
-
-      apps.${system}.nested = {
-        type = "app";
-        program = "${nested}/bin/stilra-nested";
-        meta.description = "Run the Stilra desktop nested in a window";
       };
     };
 }

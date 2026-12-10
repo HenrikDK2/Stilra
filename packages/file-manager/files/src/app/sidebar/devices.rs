@@ -5,7 +5,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use files_ops::devices::Drive;
 use stilra_app::ui::{
-    Brush, IconKind, Rect,
+    Brush, IconKind, Rect, Rgba,
     interact::State,
     text::Style,
     widgets::{Button, SectionList, capacity_bar, capacity_outline},
@@ -227,7 +227,11 @@ pub(super) fn paint(
     if unmounted {
         capacity_outline(brush, bar);
     } else {
-        gauge(brush, bar, space);
+        capacity_bar(
+            brush,
+            bar,
+            space.map(|space| (space.available, space.total)),
+        );
     }
 
     let label = space.map_or_else(
@@ -258,21 +262,12 @@ pub(super) fn paint(
 
         if error.terminal.is_some() {
             let terminal = terminal_rect(area);
-            brush.tint(terminal, 5, brush.theme.text1, tint(terminal));
-            brush.label_left(
-                "Open in terminal",
-                Style::new(12, 550),
-                terminal,
-                brush.theme.accent,
-            );
+            Button::inline(terminal, "Open in terminal", Style::new(12, 550))
+                .radius(5)
+                .fill(Rgba::default())
+                .ink_color(brush.theme.accent)
+                .pointer_tint(tint(terminal))
+                .paint(brush, State::default());
         }
     }
-}
-
-pub(in super::super) fn gauge(brush: &mut Brush, area: Rect, space: Option<Space>) {
-    capacity_bar(
-        brush,
-        area,
-        space.map(|space| (space.available, space.total)),
-    );
 }

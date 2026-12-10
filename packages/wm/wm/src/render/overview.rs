@@ -3,10 +3,8 @@
 mod chrome;
 mod input;
 mod scene;
-mod software;
 
 pub(super) use scene::Scene;
-pub(super) use software::paint;
 
 pub(super) const SCRIM: f32 = 0.23;
 
@@ -114,7 +112,6 @@ pub(crate) struct Overview {
     press: [Fade; WORKSPACES],
     now: u64,
     chrome: chrome::Chrome,
-    software: software::Scratch,
 }
 
 impl Overview {

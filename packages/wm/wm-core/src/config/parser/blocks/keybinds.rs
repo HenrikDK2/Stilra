@@ -12,7 +12,7 @@ impl Block<'_> {
         key: Word<'_>,
         value: Word<'_>,
         config: &mut Config,
-        modifier: u32,
+        modifier: crate::keymap::Mods,
         errors: &mut Vec<Diagnostic>,
     ) {
         let combo = combo(key, modifier)

@@ -77,7 +77,7 @@ impl<'a, M: 'static> Runtime<'a, M> {
         watch: Option<stilra_config::WatchedConfig>,
         mut load: impl FnMut(&Path) -> T + 'a,
         mut apply: impl FnMut(&mut M, T) + 'a,
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    ) -> Result<(), std::io::Error> {
         let Some(watch) = watch else {
             return Ok(());
         };

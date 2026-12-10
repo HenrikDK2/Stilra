@@ -3,10 +3,9 @@ use wayland_server::backend::{ClientId, DisconnectReason};
 
 mod frames;
 mod mapping;
-mod phase;
 pub(crate) use frames::{Frames, VulkanStages};
 pub(crate) use mapping::{MAP_TIMEOUT, Mapping, SurfaceLog};
-pub(crate) use phase::phase;
+pub(crate) use wm_core::phase::phase;
 
 pub(crate) fn session(name: &str, backend: &str) {
     stilra_log::info!(
@@ -87,7 +86,7 @@ pub(crate) fn outputs(state: &crate::State) {
             height = height,
             refresh_mhz = output.refresh_mhz,
             scale_120 = output.scale.units_120(),
-            hdr = output.hdr || state.output_color.is_some(),
+            hdr = output.hdr || state.render.output_color.is_some(),
             "output ready"
         );
     }
@@ -95,9 +94,9 @@ pub(crate) fn outputs(state: &crate::State) {
 
 #[cfg(debug_assertions)]
 pub(crate) fn test_logging() {
-    match std::env::var("WM_TEST_LOG").as_deref() {
-        Ok("panic") => panic!("test logging panic"),
-        Ok("rotate") if stilra_log::enabled(stilra_log::Level::Debug, "test") => {
+    match stilra_sys::test_string!("WM_TEST_LOG").as_deref() {
+        Some("panic") => panic!("test logging panic"),
+        Some("rotate") if stilra_log::enabled(stilra_log::Level::Debug, "test") => {
             let payload = "x".repeat(7800);
 
             for index in 0..900 {

@@ -1,0 +1,14 @@
+[package]
+name = "stilra-sys-vulkan"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-sys = { workspace = true }
+
+[features]
+# GPU buffer producer for test and bench clients (vk::external::producer).
+flow-client = []

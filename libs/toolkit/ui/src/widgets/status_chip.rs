@@ -38,7 +38,7 @@ impl<'a> StatusChip<'a> {
         let caption = Rect::new(area.x, area.y + 24, area.width, 14);
         let count = Rect::new(area.right() - SIZE - 3, area.y + 2, SIZE, SIZE);
 
-        brush.painter.fill(dot, 5, ink);
+        Badge::dot(brush.painter, dot, ink);
         brush.label(self.label, LABEL, caption, ink);
         Badge::new(count, &self.count.to_string())
             .style(LABEL)

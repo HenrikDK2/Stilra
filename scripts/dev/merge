@@ -1,11 +1,3 @@
-#!/usr/bin/env python3
-"""Squash-merge a worker branch, gate, push and record it (see lead_merge.py)."""
-
-from pathlib import Path
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from lead_merge import main
-
-main()
+#!/usr/bin/env bash
+# The process keeps this script's name: the lead Stop hook recognizes a running merge by it.
+STILRA_DEV_ARGV0=$0 exec "$(dirname "${BASH_SOURCE[0]}")/stilra-dev" merge "$@"

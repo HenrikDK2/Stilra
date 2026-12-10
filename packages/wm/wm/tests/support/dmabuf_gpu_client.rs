@@ -1,6 +1,6 @@
 use super::*;
 use std::{os::fd::OwnedFd, rc::Rc};
-use stilra_sys::vk::{
+use stilra_sys_vulkan::vk::{
     Device, Format, Modifier,
     external::producer::{Content, export_image, export_image_as},
 };

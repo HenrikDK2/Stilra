@@ -1,7 +1,7 @@
 [workspace]
-members = ["packages/*/*", "libs/*/*"]
+members = ["packages/*/*", "libs/*/*", "tools/*"]
 # Non-Rust components and registration files.
-exclude = ["libs/support/profile", "packages/wm/stilra-profile", "packages/wm/wm-portal/data"]
+exclude = ["packages/wm/wm-portal/data"]
 resolver = "3"
 
 [workspace.package]
@@ -13,6 +13,8 @@ edition = "2024"
 files-core = { path = "packages/file-manager/files-core" }
 files-ops = { path = "packages/file-manager/files-ops" }
 stilra-app = { path = "libs/facade/app" }
+stilra-lock-screen = { path = "libs/facade/lock-screen" }
+stilra-screenshot-editor = { path = "packages/screenshot/editor" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }
 stilra-dbus = { path = "libs/protocol/dbus" }
@@ -34,6 +36,7 @@ stilra-disk-image = { path = "libs/platform/disk-image" }
 stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
 stilra-log = { path = "libs/support/log" }
+stilra-keyfile = { path = "libs/support/keyfile" }
 stilra-journey = { path = "libs/support/journey" }
 stilra-fakes = { path = "libs/support/fakes" }
 stilra-greetd = { path = "libs/services/greetd" }
@@ -47,15 +50,28 @@ stilra-scale = { path = "libs/platform/scale" }
 stilra-share-protocol ={ path = "libs/protocol/share-protocol" }
 stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }
+stilra-sys-display = { path = "libs/platform/sys-display" }
+stilra-sys-pixels = { path = "libs/platform/sys-pixels" }
+stilra-sys-profiling = { path = "libs/platform/sys-profiling" }
+stilra-sys-vulkan = { path = "libs/platform/sys-vulkan" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }
 stilra-ui = { path = "libs/toolkit/ui" }
 stilra-wlclient = { path = "libs/protocol/wlclient" }
-stilra-wlserver = { path = "libs/protocol/wlserver" }
 panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
+wm-output = { path = "packages/wm/wm-output" }
+wm-effects = { path = "packages/wm/wm-effects" }
+wm-gpu = { path = "packages/wm/wm-gpu" }
+wm-kms = { path = "packages/wm/wm-kms" }
+wm-capture = { path = "packages/wm/wm-capture" }
+wm-session = { path = "packages/wm/wm-session" }
+wm-input = { path = "packages/wm/wm-input" }
+wm-profile-probe = { path = "packages/wm/wm-profile-probe" }
+wm-xwayland = { path = "packages/wm/wm-xwayland" }
+wm-portal-picker = { path = "packages/wm/wm-portal-picker" }
 wm = { path = "packages/wm/wm" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }
@@ -81,8 +97,21 @@ allow_attributes = "deny"
 debug = "line-tables-only"
 codegen-units = 32
 
+# The dev tool (tools/dev) runs unoptimized; its regex engine must not make lint slow.
+[profile.dev.package.regex-lite]
+opt-level = 2
+
+# `ctx` derives its index on every call (parsed facts cached in `.target/ctx/facts.bin`): a warm
+# call takes about 0.15 s at opt-level 2 (unoptimized 0.5 s; without the cache 2.0 s and 0.5 s).
+# Level 1 is 0.2 s; level 3 is no faster. Cold build of the crate: 9 s -> 26 s (level 2).
+[profile.dev.package.stilra-tool-common]
+opt-level = 2
+
+[profile.dev.package.stilra-dev]
+opt-level = 2
+
 [profile.release]
-opt-level = 3
+opt-level = 2
 lto = "fat"
 codegen-units = 1
 panic = "abort"
@@ -97,6 +126,14 @@ inherits = "release"
 lto = "off"
 codegen-units = 16
 incremental = true
+debug = "line-tables-only"
+
+# VM test build in nix (nix/tests): optimized, no LTO. A name without a hyphen, which the
+# nixpkgs cargo hook cannot export as an environment variable.
+[profile.vmtest]
+inherits = "release"
+lto = "off"
+codegen-units = 16
 debug = "line-tables-only"
 
 [profile.profiling]

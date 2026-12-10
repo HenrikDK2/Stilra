@@ -84,7 +84,7 @@ impl MotionPreference {
     }
 
     fn test_off() -> bool {
-        std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off")
+        stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off")
     }
 
     pub fn duration_ns(&self, millis: u64) -> u64 {

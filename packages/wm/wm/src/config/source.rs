@@ -43,7 +43,7 @@ impl Reload {
         }))
     }
 
-    pub fn saved(&mut self, modifier: u32) -> io::Result<()> {
+    pub fn saved(&mut self, modifier: wm_core::keymap::Mods) -> io::Result<()> {
         if let Some(path) = self.watch.on_ready(Path::to_path_buf)? {
             if self.running {
                 self.pending = Some(path);
@@ -55,7 +55,7 @@ impl Reload {
         Ok(())
     }
 
-    pub fn ready(&mut self, modifier: u32) -> Option<ReloadResult> {
+    pub fn ready(&mut self, modifier: wm_core::keymap::Mods) -> Option<ReloadResult> {
         self.worker.finished(&mut self.finished);
         let result = self.finished.pop()?;
         self.running = false;
@@ -68,7 +68,7 @@ impl Reload {
         Some(result)
     }
 
-    fn submit(&mut self, path: PathBuf, modifier: u32) {
+    fn submit(&mut self, path: PathBuf, modifier: wm_core::keymap::Mods) {
         self.running = true;
         self.worker.spawn(move || {
             let result = read_config(Some(&path), modifier, true);
@@ -111,14 +111,17 @@ pub(crate) struct Loaded {
     pub keyboard: Option<PreparedLayouts>,
 }
 
-fn with_fallback(loaded: Result<Loaded, Vec<String>>, modifier: u32) -> (Loaded, Vec<String>) {
+fn with_fallback(
+    loaded: Result<Loaded, Vec<String>>,
+    modifier: wm_core::keymap::Mods,
+) -> (Loaded, Vec<String>) {
     match loaded {
         Ok(config) => (config, Vec::new()),
         Err(errors) => (defaults(modifier), errors),
     }
 }
 
-pub(super) fn defaults(modifier: u32) -> Loaded {
+pub(super) fn defaults(modifier: wm_core::keymap::Mods) -> Loaded {
     let mut config = Config::parse(DEFAULT_CONFIG, modifier).expect("embedded configuration");
     let keyboard = PreparedLayouts::load(&mut config, None).unwrap_or_else(|_| {
         config.keyboard_layouts.clear();
@@ -130,7 +133,7 @@ pub(super) fn defaults(modifier: u32) -> Loaded {
 
 pub(crate) fn read_config(
     path: Option<&Path>,
-    modifier: u32,
+    modifier: wm_core::keymap::Mods,
     required: bool,
 ) -> Result<Loaded, Vec<String>> {
     let parse = |source: &str| Config::parse(source, modifier);
@@ -162,7 +165,7 @@ pub(crate) fn read_config(
 /// Loads startup settings or validates them and exits before opening a display.
 pub fn load_startup(
     path: Option<&Path>,
-    modifier: u32,
+    modifier: wm_core::keymap::Mods,
     required: bool,
     check: bool,
 ) -> Option<(Loaded, Vec<String>)> {

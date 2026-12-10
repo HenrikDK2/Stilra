@@ -12,7 +12,7 @@ use stilra_input::{
     touchscreen::Range,
 };
 
-use stilra_sys::evdev::{self, Kind};
+use stilra_sys_display::evdev::{self, Kind};
 use wayland_server::protocol::wl_pointer::ButtonState;
 
 const ABS_MT_POSITION_X: usize = 0x35;
@@ -191,9 +191,9 @@ impl Session<'_> {
         state.cancel_touch_device(id);
         state.cancel_device_swipe(id, time);
         state.serial = state.serial.wrapping_add(1);
-        state.tablets.remove(id, state.serial, time);
+        state.seat.handlers.tablets.remove(id, state.serial, time);
 
-        for code in state.devices.remove(id) {
+        for code in state.seat.devices.remove(id) {
             state.pointer_button(time, u32::from(code), ButtonState::Released);
         }
     }

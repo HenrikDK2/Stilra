@@ -7,13 +7,13 @@ const SHADOW_DEPTH: i32 = 14;
 /// Borrows the theme and retained caches for painting one or more regions.
 ///
 /// ```
-/// use stilra_ui::{Look, Rect, Scale, Shapes, Text, Widgets};
+/// use stilra_ui::{Theme, Rect, Scale, Shapes, Text, Widgets};
 ///
-/// let look = Look::default();
-/// let mut text = Text::from_look(&look);
+/// let theme = Theme::default();
+/// let mut text = Text::new("Inter", "Noto Sans Mono");
 /// let mut shapes = Shapes::default();
 /// let mut pixels = [0; 32 * 32];
-/// Widgets::new(&mut text, &look.theme, &mut shapes)
+/// Widgets::new(&mut text, &theme, &mut shapes)
 ///     .draw(&mut pixels, Rect::new(0, 0, 32, 32), Scale::default(), |brush| {
 ///         brush.popover(Rect::new(0, 0, 32, 32), 8, true);
 ///     });
@@ -60,15 +60,15 @@ impl<'a> Widgets<'a> {
 /// the theme tokens. Borrows only; build one per frame or per widget group.
 ///
 /// ```text
-/// use stilra_ui::{Look, Painter, Shapes, Text};
+/// use stilra_ui::{Theme, Painter, Shapes, Text};
 ///
-/// let look = Look::parse("");
-/// let mut text = Text::from_look(&look);
+/// let theme = Theme::default();
+/// let mut text = Text::new("Inter", "Noto Sans Mono");
 /// let mut shapes = Shapes::default();
 /// let mut pixels = vec![0; 16 * 16];
 /// let mut painter = Painter::new(&mut pixels, (16, 16), 1, &mut shapes);
-/// let brush = painter.widgets(&mut text, &look.theme);
-/// assert_eq!(brush.theme.accent, look.theme.accent);
+/// let brush = painter.widgets(&mut text, &theme);
+/// assert_eq!(brush.theme.accent, theme.accent);
 /// ```
 pub struct Brush<'a, 'p> {
     pub painter: &'a mut Painter<'p>,
@@ -192,14 +192,6 @@ impl<'a, 'p> Brush<'a, 'p> {
         self.glass_surface(area, radius, self.theme.popover, border, false);
     }
 
-    /// Paint a notification with its summary and body on themed glass.
-    pub fn notification(&mut self, area: Rect, summary: &str, body: &str) {
-        self.popover(area, 8, false);
-        let line = |top| Rect::new(area.x + 12, area.y + top, area.width - 24, 22);
-        self.label_left(summary, Style::new(13, 600), line(6), self.theme.text1);
-        self.label_left(body, Style::new(12, 400), line(28), self.theme.text2);
-    }
-
     /// Paint panel glass, optionally with a one-pixel theme border.
     pub fn panel_glass(&mut self, area: Rect, border: bool) {
         self.glass_surface(area, 0, self.theme.glass, border, false);
@@ -305,6 +297,11 @@ impl<'a, 'p> Brush<'a, 'p> {
         if let Some(border) = border {
             self.painter.ring(area, radius, 1, border);
         }
+    }
+
+    /// One-pixel rule in the theme separator colour; `area` is the 1 px strip.
+    pub fn separator(&mut self, area: Rect) {
+        self.painter.line(area, self.theme.separator);
     }
 
     /// Selected choice with neutral tint and an accent along its leading edge.

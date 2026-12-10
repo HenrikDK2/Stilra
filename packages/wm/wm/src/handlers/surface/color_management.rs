@@ -200,7 +200,7 @@ impl State {
 
     fn sdr_description(&self, id: Option<u32>) -> bool {
         self.per_output_hdr.is_some()
-            && self.output_color.is_some()
+            && self.render.output_color.is_some()
             && id
                 .and_then(|id| self.output_by_id(id))
                 .is_some_and(|output| !output.hdr)

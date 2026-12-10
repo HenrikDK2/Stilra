@@ -36,7 +36,7 @@ pub(super) fn kernel(
 pub(super) fn try_kernel(white: u16, options: Options) -> Option<SdrPqRows> {
     sdr_transform(white, options)
         .sdr_pq_rows()
-        .map(|rows| rows.with_kernel(stilra_sys::color::sdr))
+        .map(|rows| rows.with_kernel(stilra_sys_pixels::color::sdr))
 }
 
 /// SDR frame at reference white `white` to the BT.2020 PQ output signal.

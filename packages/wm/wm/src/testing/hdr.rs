@@ -162,7 +162,7 @@ impl Fixture {
         let s = &mut self.state;
         let path = Self::config_path();
 
-        let errors = match config::read_config(Some(&path), s.binding_mod, true) {
+        let errors = match config::read_config(Some(&path), s.seat.binding(), true) {
             Ok(loaded) => {
                 s.configure_keyboard_layouts(loaded.keyboard)
                     .expect("keyboard layouts");
@@ -180,7 +180,7 @@ impl Fixture {
 
     /// Whether the output signals HDR (its frames are PQ codes).
     pub fn signals_hdr(&self) -> bool {
-        self.state.output_color.is_some()
+        self.state.render.output_color.is_some()
     }
 
     /// The latest presented frame as output codes. On HDR with the Vulkan renderer this

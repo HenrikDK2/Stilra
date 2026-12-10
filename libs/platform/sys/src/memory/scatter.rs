@@ -170,41 +170,6 @@ impl Mapping {
         true
     }
 
-    /// Copy packed source bytes into contiguous destination bands in source order.
-    pub fn copy_packed_bands(
-        &self,
-        fd: impl AsFd,
-        offset: usize,
-        bands: [&mut [u8]; SLICES_PER_ROW],
-    ) -> bool {
-        let total = bands.iter().map(|band| band.len()).sum::<usize>();
-
-        if offset.checked_add(total).is_none_or(|end| end > self.len) {
-            return false;
-        }
-
-        if total == 0 {
-            return true;
-        }
-
-        self.note_read();
-        let target = bands.map(|band| IoVec {
-            ptr: band.as_mut_ptr().cast(),
-            len: band.len(),
-        });
-        let source = IoVec {
-            ptr: (self.base + offset) as *mut _,
-            len: total,
-        };
-
-        // SAFETY: the source is checked against the mapping. The vectors write only to
-        // live, disjoint slices exclusively borrowed through this synchronous copy.
-        unsafe {
-            self.read_cached(fd.as_fd().as_raw_fd(), &target, offset, total)
-                || copy_vectors(&[source], &target, total)
-        }
-    }
-
     /// Read cached file data into `targets` without waiting for storage. False when the
     /// read is short or fails; a file that does not support `RWF_NOWAIT` (memfd and
     /// tmpfs on current kernels) is asked once and never again.

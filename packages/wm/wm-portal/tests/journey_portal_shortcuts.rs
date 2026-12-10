@@ -12,7 +12,7 @@ const KEY: Meta = Meta {
     doc: "docs/behavior/behavior-capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/shortcuts",
-        "packages/wm/wm-portal/src/picker/bind_ui",
+        "packages/wm/wm-portal-picker/src/bind_ui",
         "packages/wm/wm/src/handlers/capture",
     ],
     clock: Clock::Virtual,
@@ -30,7 +30,7 @@ const BUTTON: Meta = Meta {
     doc: "docs/behavior/behavior-capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/shortcuts",
-        "packages/wm/wm-portal/src/picker/bind_ui",
+        "packages/wm/wm-portal-picker/src/bind_ui",
         "packages/wm/wm/src/handlers/capture",
     ],
     clock: Clock::Virtual,

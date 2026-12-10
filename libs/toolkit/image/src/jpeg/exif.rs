@@ -197,11 +197,6 @@ impl<'a> Tiff<'a> {
     }
 }
 
-/// Returns the orientation (1 to 8) from the first image file directory, if present and valid.
-pub(super) fn orientation(segment: &[u8]) -> Option<u8> {
-    tiff_orientation(segment.strip_prefix(EXIF_HEADER)?)
-}
-
 pub(crate) fn tiff_orientation(bytes: &[u8]) -> Option<u8> {
     let tiff = Tiff::from_tiff(bytes.strip_prefix(EXIF_HEADER).unwrap_or(bytes))?;
     tiff.orientation(tiff.offset(4)?)

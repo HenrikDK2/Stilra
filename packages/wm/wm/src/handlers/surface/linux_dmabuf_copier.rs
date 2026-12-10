@@ -1,6 +1,6 @@
 use super::{FORMATS, Feedback, Image, feedback};
 use std::{io, os::fd::AsFd, rc::Rc};
-use stilra_sys::vk::{
+use stilra_sys_vulkan::vk::{
     Device, Format,
     external::{Copy, HostBuffer, ImageSize, Plane},
 };
@@ -54,7 +54,7 @@ impl Copier {
     /// copy would open it; the copier stays their fallback.
     pub(crate) fn prepare(&mut self, gpu: Option<&crate::gpu::Renderer>) {
         if !self.tried {
-            let _ = self.open(gpu.map(|g| g.device().clone()));
+            let _ = self.open(gpu.map(|g| g.core.device().clone()));
         }
     }
 
@@ -116,7 +116,7 @@ impl Copier {
         gpu: Option<&crate::gpu::Renderer>,
     ) -> io::Result<Copy> {
         if !self.tried {
-            self.open(gpu.map(|g| g.device().clone()))?;
+            self.open(gpu.map(|g| g.core.device().clone()))?;
         }
 
         let device = self

@@ -2,10 +2,11 @@
 //!
 //! The kernel (perf) or a per-thread CPU-time timer signal handler (fallback when perf is
 //! forbidden; `STILRA_PROFILE_SAMPLER=timer` forces it) walks frame pointers
-//! (`stilra_sys::perf`); the status line names the mode and why. This module drains the rings on a
-//! thread that sleeps in `poll` until a ring fills (no timer while idle apart from a slow
-//! thread-set refresh), deduplicates stacks, tags each sample with the event-loop source whose
-//! handler was running, and exports addresses plus the module map for offline symbolization.
+//! (`stilra_sys_profiling::perf`); the status line names the mode and why. This module drains
+//! the rings on a thread that sleeps in `poll` until a ring fills (no timer while idle apart
+//! from a slow thread-set refresh), deduplicates stacks, tags each sample with the event-loop
+//! source whose handler was running, and exports addresses plus the module map for offline
+//! symbolization.
 use std::{
     collections::HashMap,
     io,
@@ -21,11 +22,8 @@ use std::{
 mod export;
 
 pub use export::write_samples;
-use stilra_sys::{
-    eventfd::EventFd,
-    perf::{CpuSampler, SamplerMode},
-    time::monotonic_ns,
-};
+use stilra_sys::{eventfd::EventFd, time::monotonic_ns};
+use stilra_sys_profiling::perf::{CpuSampler, SamplerMode};
 
 const DEFAULT_HZ: u64 = 199;
 const RING_PAGES_LOG2: u32 = 4;
@@ -198,7 +196,7 @@ fn set_status(status: String, lost: u64, uncovered: u32) {
     }
 }
 
-fn absorb(batch: &mut Vec<stilra_sys::perf::CpuSample>, lost: u64, uncovered: u32) {
+fn absorb(batch: &mut Vec<stilra_sys_profiling::perf::CpuSample>, lost: u64, uncovered: u32) {
     let dispatches = if batch.is_empty() {
         Vec::new()
     } else {

@@ -1,0 +1,215 @@
+//! Idle budget: CPU by function and wakeup source, wakeups with arming sites, profiler cost
+//! (idle_budget.py).
+//!
+//! Inputs are `*.cpu.json` (raw addresses, module map, source-tagged samples; see
+//! `libs/support/trace/src/profile/cpu.rs`) and `*.wakeups.json`. Every CPU row names a function
+//! and `file:line` when split debug info matching the mapped build-id is available; otherwise the
+//! row says why not. Memory parts of this section belong to the memory report.
+
+mod cpu;
+mod markdown;
+
+pub use markdown::markdown;
+
+use crate::idle_dispatch;
+use crate::json::{self, Value};
+use crate::obj;
+use crate::py::round;
+use crate::spanmap;
+use crate::tally::{Ordered, key_of};
+use cpu::{TOP, summarize_cpu};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+fn load(path: &Path) -> Value {
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| json::parse(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn label(component: &str, source: &Value) -> String {
+    spanmap::source_label(
+        component,
+        source["name"].s(),
+        source["token"].as_i128().unwrap_or(0),
+    )
+}
+
+fn summarize_wakeups(data: &Value, duration_s: f64) -> Value {
+    let component = data["component"].s();
+    let mut timers: Ordered<Vec<&Value>> = Ordered::new();
+
+    for timer in data["timers"].items() {
+        timers.entry(timer["token"].clone(), Vec::new).push(timer);
+    }
+
+    let per_second = |total: &Value| {
+        if duration_s != 0.0 {
+            Value::Float(round(total.f() / duration_s, 2))
+        } else {
+            Value::Null
+        }
+    };
+
+    let sources: Vec<Value> = data["sources"]
+        .items()
+        .iter()
+        .take(TOP)
+        .map(|source| {
+            let armed: Vec<Value> = timers
+                .get(&source["token"])
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .take(4)
+                .map(|timer| {
+                    obj! {
+                        "file" => &timer["file"],
+                        "line" => &timer["line"],
+                        "arms" => &timer["arms"],
+                        "min_delay_ms" => round(timer["min_delay_ns"].f() / 1e6, 3),
+                    }
+                })
+                .collect();
+            obj! {
+                "name" => label(component, source),
+                "per_s" => per_second(&source["total"]),
+                "total" => &source["total"],
+                "busy_ms" => round(source["busy_ns"].f() / 1e6, 2),
+                "dispatch" => idle_dispatch::summarize(source),
+                "armed_at" => armed,
+            }
+        })
+        .collect();
+    let unattached: Vec<Value> = timers
+        .iter()
+        .filter(|(token, _)| !token.truthy())
+        .flat_map(|(_, rows)| rows.iter().map(|timer| (*timer).clone()))
+        .take(TOP)
+        .collect();
+
+    obj! {
+        "component" => component,
+        "pid" => &data["pid"],
+        "sources" => sources,
+        "unattached_timers" => unattached,
+        "profiler" => &data["profiler"],
+    }
+}
+
+fn source_names(data: &Value) -> HashMap<String, String> {
+    let component = data["component"].s();
+    let sources = data["sources"]
+        .items()
+        .iter()
+        .filter(|source| source["token"].truthy());
+
+    sources
+        .map(|source| (key_of(&source["token"]), label(component, source)))
+        .collect()
+}
+
+fn percent(numerator: f64, window: f64) -> Value {
+    if window != 0.0 {
+        Value::Float(round(100.0 * numerator / window, 4))
+    } else {
+        Value::Null
+    }
+}
+
+fn self_cost(cpu_rows: &[Value], wakeup_rows: &[Value], duration_s: f64) -> Vec<Value> {
+    wakeup_rows
+        .iter()
+        .map(|wake| {
+            let profiler = &wake["profiler"];
+            let sampler = &profiler["sampler"];
+            let cpu = cpu_rows
+                .iter()
+                .find(|row| key_of(&row["pid"]) == key_of(&wake["pid"]));
+            let drain = cpu.map_or(0.0, |cpu| cpu["drain_cpu_ns"].f());
+            let elapsed = &sampler["elapsed_ns"];
+
+            let window = if elapsed.truthy() {
+                elapsed.f()
+            } else {
+                duration_s * 1e9
+            };
+            obj! {
+                "component" => &wake["component"],
+                "pid" => &wake["pid"],
+                "resource_sampler_cpu_percent" => percent(sampler["cpu_ns"].f(), window),
+                "cpu_drain_cpu_percent" => percent(drain, window),
+                "ring_bytes_reserved" => &profiler["ring_bytes_reserved"],
+                "ring_bytes_resident" => &profiler["ring_bytes_resident"],
+                "cpu_store_bytes" => cpu.map_or(Value::Null, |cpu| cpu["store_bytes"].clone()),
+            }
+        })
+        .collect()
+}
+
+fn glob(directory: &Path, suffix: &str) -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().ends_with(suffix))
+        .map(|entry| entry.path())
+        .collect();
+    paths.sort();
+
+    paths
+}
+
+/// The Idle budget data, or `None` without CPU or wakeup evidence.
+pub fn summarize(directory: &Path, seconds: f64) -> Value {
+    let mut problems = Vec::new();
+    let cpu_files = glob(directory, ".cpu.json");
+    let wake_files = glob(directory, ".wakeups.json");
+
+    if cpu_files.is_empty() && wake_files.is_empty() {
+        return Value::Null;
+    }
+
+    let wakes: Vec<Value> = wake_files.iter().map(|path| load(path)).collect();
+    let mut names: HashMap<String, HashMap<String, String>> = HashMap::new();
+
+    for data in &wakes {
+        names.insert(data["component"].s().to_owned(), source_names(data));
+    }
+
+    let raw: Vec<Value> = cpu_files.iter().map(|path| load(path)).collect();
+    let empty = HashMap::new();
+    let cpu: Vec<Value> = raw
+        .iter()
+        .map(|data| {
+            summarize_cpu(
+                data,
+                names.get(data["component"].s()).unwrap_or(&empty),
+                seconds,
+                &mut problems,
+            )
+        })
+        .collect();
+    let wake: Vec<Value> = wakes
+        .iter()
+        .map(|data| summarize_wakeups(data, seconds))
+        .collect();
+    let costs = self_cost(&raw, &wake, seconds);
+    let session = load(&directory.join("session.recording.json"));
+    problems.sort();
+    problems.dedup();
+    problems.truncate(10);
+
+    obj! {
+        "session" => if session.truthy() && session["enabled"].truthy() {
+            session
+        } else {
+            Value::Null
+        },
+        "duration_s" => seconds,
+        "cpu" => cpu,
+        "wakeups" => wake,
+        "profiler_cost" => costs,
+        "problems" => problems,
+    }
+}

@@ -6,8 +6,7 @@
 #[path = "grants/file.rs"]
 mod file;
 pub(crate) use file::{escape, state_file, unescape, write_atomic};
-#[path = "grants/source.rs"]
-pub mod source;
+pub use wm_portal_picker::source;
 
 use source::Selection;
 use std::{

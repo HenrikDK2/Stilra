@@ -10,7 +10,12 @@ const WINDOWS_OVERVIEW_OPENING: Meta = Meta {
     risk: "Super+W jumps straight to the finished overview with no opening frame, or \
            releasing Super during the opening leaves a blurred or dimmed desktop behind",
     doc: "docs/behavior/behavior-input.md#keybindings",
-    paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-gpu/src",
+        "packages/wm/wm-effects/src",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey window_overview.py step 'release Super during the opening fade \

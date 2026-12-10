@@ -26,21 +26,7 @@ pub enum MenuExit {
 }
 
 /// Shared menu feedback sampled at the frame's presentation time.
-/// ```
-/// use stilra_app::overlay::PointerPaint;
-/// let tint = |sample: PointerPaint<'_>| sample.amount(0);
-/// ```
-#[derive(Clone, Copy)]
-pub struct PointerPaint<'a> {
-    feedback: &'a PointerFeedback<usize>,
-    now: u64,
-}
-
-impl PointerPaint<'_> {
-    pub fn amount(self, action: usize) -> f32 {
-        self.feedback.amount(action, self.now)
-    }
-}
+pub type PointerPaint<'a> = stilra_ui::interact::PointerPaint<'a, usize>;
 
 impl Overlay {
     /// Configure a fullscreen keyboard menu with a transparent background.
@@ -201,7 +187,7 @@ impl<'a> Menu<'a> {
             Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_, B>>>,
         ),
     ) -> Result<(Option<stilra_sys::peercred::PeerProcess>, Option<String>)> {
-        let look = stilra_ui::Look::load();
+        let look = stilra_config::Look::load();
         let background = (self.background)(&look.theme).premultiplied_argb();
         let mut session = Overlay::open_with_wake(
             self.role(),
@@ -214,7 +200,7 @@ impl<'a> Menu<'a> {
         crate::profiling::milestone("service:overlay-menu-ready", [0; 3]);
         session.window.background = background;
         let compositor = session.compositor.take();
-        let mut text = stilra_ui::Text::from_look(&look);
+        let mut text = stilra_ui::Text::new(&look.font, &look.mono);
         let mut had_focus = false;
         let mut feedback = PointerFeedback::default();
         let mut token_deadline = None;
@@ -299,10 +285,7 @@ impl<'a> Menu<'a> {
                     &mut painter.widgets(&mut text, &look.theme),
                     &layout,
                     focused,
-                    PointerPaint {
-                        feedback: &feedback,
-                        now: pointer_sample,
-                    },
+                    PointerPaint::new(&feedback, pointer_sample),
                 )
             })?;
             Ok(ControlFlow::Continue(

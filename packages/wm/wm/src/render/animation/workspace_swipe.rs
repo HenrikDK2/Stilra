@@ -54,13 +54,12 @@ impl State {
         let offset = (delta * output.scale.factor()).round() as i32;
         let offset = offset.clamp(-clip.w, clip.w);
         let current = self.model.active_workspace();
-        let preview = &self.anim.swipe;
+        let preview = &self.render.anim.swipe;
 
         if preview.target != Some(target) || preview.clip != Some(clip) {
             self.end_workspace_preview(PreviewEnd::Restore);
-            self.restore_frame_image();
             let entrance = if target > current { clip.w } else { -clip.w };
-            let preview = &mut self.anim.swipe;
+            let preview = &mut self.render.anim.swipe;
             preview.clip = Some(clip);
             preview.target = Some(target);
             preview.offset = 0;
@@ -89,14 +88,15 @@ impl State {
                 }
             }
 
-            self.anim
+            self.render
+                .anim
                 .tracks
                 .retain(|track| !preview.tiles.iter().any(|tile| tile.id == track.id));
         } else if preview.offset == offset {
             return;
         }
 
-        let preview = &mut self.anim.swipe;
+        let preview = &mut self.render.anim.swipe;
         preview.offset = offset;
 
         for tile in &preview.tiles {
@@ -117,36 +117,36 @@ impl State {
             if surface.visual != visual {
                 let old = surface.visual.map(|old| old.visible()).or(surface.rect);
                 let next = visual.map(|next| next.visible());
-                damage_slide(&mut self.dirty, old, next, self.gpu.is_some());
+                damage_slide(&mut self.dirty, old, next, self.render.gpu.is_some());
                 surface.visual = visual;
             }
         }
     }
 
     pub(crate) fn end_workspace_preview(&mut self, end: PreviewEnd) {
-        let Some(clip) = self.anim.swipe.clip.take() else {
+        let Some(clip) = self.render.anim.swipe.clip.take() else {
             return;
         };
 
-        let offset = self.anim.swipe.offset;
-        self.anim.swipe.commit = (end == PreviewEnd::Commit).then_some((offset, clip));
-        self.anim.swipe.target = None;
+        let offset = self.render.anim.swipe.offset;
+        self.render.anim.swipe.commit = (end == PreviewEnd::Commit).then_some((offset, clip));
+        self.render.anim.swipe.target = None;
         let clock = (end == PreviewEnd::AnimateBack)
             .then(|| {
-                self.anim.clock(
-                    self.anim.settings.workspace,
+                self.render.anim.clock(
+                    self.render.anim.settings.workspace,
                     stilra_sys::time::monotonic_ns(),
                 )
             })
             .flatten();
 
-        for tile in self.anim.swipe.tiles.drain(..) {
+        for tile in self.render.anim.swipe.tiles.drain(..) {
             let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == tile.id) else {
                 continue;
             };
 
             if let Some(clock) = clock {
-                self.anim.tracks.push(Track {
+                self.render.anim.tracks.push(Track {
                     id: tile.id,
                     kind: "workspace",
                     clock,

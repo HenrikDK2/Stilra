@@ -50,39 +50,37 @@ pub(crate) struct Clock {
     gpu_latency: Option<Duration>,
 }
 
-impl Options {
-    pub(crate) fn fake_clock(&self, refresh: u32) -> Option<Clock> {
-        if !self.fake.as_ref().is_some_and(|device| device.clock) {
-            return None;
-        }
-
-        let refresh_mhz = refresh as i32 * 1000;
-
-        Some(Clock {
-            timing: timing::Timing::new(refresh_mhz),
-            phase: Phase::Active,
-            seat: None,
-            controls: None,
-            vrr: vrr::Plan::fake(self),
-            enabled: false,
-            refresh_mhz,
-            wake: None,
-            callback_timer: None,
-            callback_at: None,
-            last_vblank: None,
-            sequence: 0,
-            cursor: None,
-            cursor_generation: 0,
-            measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
-            drag_stall: std::env::var("WM_TEST_KMS_DRAG_STALL_MS")
-                .ok()
-                .and_then(|value| value.parse::<u64>().ok())
-                .filter(|millis| *millis != 0)
-                .map(Duration::from_millis),
-            profile_test: profile_test::Delay::from_env(),
-            gpu_latency: profile_test::gpu_latency_from_env(),
-        })
+/// The fake-clock session of `--kms-fake clock`, or `None` without it.
+pub(super) fn clock(options: &Options, refresh: u32) -> Option<Clock> {
+    if !options.fake.as_ref().is_some_and(|device| device.clock) {
+        return None;
     }
+
+    let refresh_mhz = refresh as i32 * 1000;
+
+    Some(Clock {
+        timing: timing::Timing::new(refresh_mhz),
+        phase: Phase::Active,
+        seat: None,
+        controls: None,
+        vrr: vrr::Plan::fake(options),
+        enabled: false,
+        refresh_mhz,
+        wake: None,
+        callback_timer: None,
+        callback_at: None,
+        last_vblank: None,
+        sequence: 0,
+        cursor: None,
+        cursor_generation: 0,
+        measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
+        drag_stall: stilra_sys::test_string!("WM_TEST_KMS_DRAG_STALL_MS")
+            .and_then(|value| value.parse::<u64>().ok())
+            .filter(|millis| *millis != 0)
+            .map(Duration::from_millis),
+        profile_test: profile_test::Delay::from_env(),
+        gpu_latency: profile_test::gpu_latency_from_env(),
+    })
 }
 
 impl Clock {
@@ -102,7 +100,7 @@ impl Clock {
         self.seat = seat::Fixture::start(poll)?;
         self.callback_timer = Some(Timer::registered(poll, CALLBACK_VBLANK)?);
 
-        if let Some(directory) = std::env::var_os("WM_TEST_KMS_NODES") {
+        if let Some(directory) = stilra_sys::test_var!("WM_TEST_KMS_NODES") {
             self.controls = Some(controls::Controls::new(directory.into(), poll)?);
         }
 
@@ -140,14 +138,10 @@ impl Clock {
             stilra_trace::profile::instant!("frame-gpu-fence", [state.seq, 0, 0, 0]);
 
             // The fake loop sees the render fence here, where a KMS loop sees `CAPTURE`.
-            if state.gpu.is_some() {
+            if state.render.gpu.is_some() {
                 let now = monotonic_ns();
                 stilra_trace::profile::instant!("frame-fence-signalled", [state.seq, now, 0, 0]);
                 self.timing.gpu_done(now);
-            }
-
-            if state.gpu.is_none() {
-                crate::backend::headless::compose(state, self.measure);
             }
 
             return self.commit_flip(state.seq, timer, true);
@@ -157,7 +151,7 @@ impl Clock {
             return Ok(());
         }
 
-        let enabled = self.vrr.enabled(state);
+        let enabled = self.vrr.enabled(super::pacing::vrr_wants(state));
         let flip = enabled != self.enabled
             || !state.dirty.is_empty()
             || self.cursor_generation != state.cursor.generation()
@@ -248,7 +242,7 @@ impl Clock {
             return Ok(());
         }
 
-        if full_frame && state.gpu.is_some() {
+        if full_frame && state.render.gpu.is_some() {
             // The renderer finished inside compose (lavapipe): the fence was already signalled
             // when first observed, which is now.
             let now = monotonic_ns();
@@ -261,7 +255,7 @@ impl Clock {
         // faking a second one here hung the vulkan fake clock.
         if let Some(latency) = self.gpu_latency
             && full_frame
-            && state.gpu.is_none()
+            && state.render.gpu.is_none()
         {
             // Like a real GPU frame: demand is recorded when the render fence signals.
             let now = monotonic_ns();
@@ -309,7 +303,12 @@ impl Clock {
                     self.timing.next_vblank(at)
                 });
                 state.trace.push(Event::Number("kms-repaint-deadline", at));
-                self.submit(state, timer, true, self.vrr.enabled(state))?;
+                self.submit(
+                    state,
+                    timer,
+                    true,
+                    self.vrr.enabled(super::pacing::vrr_wants(state)),
+                )?;
             }
             Some(Wake::TestGpu(sequence)) => self.test_gpu_ready(sequence, timer)?,
             Some(Wake::Complete { at, flip, .. }) => {

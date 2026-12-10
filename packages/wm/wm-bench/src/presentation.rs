@@ -44,7 +44,7 @@ impl Presentation {
             self.callback = None;
             self.frame = None;
             let fence = self.render_fence.take().expect("requested feedback");
-            let done = stilra_sys::vk::fence_signal_ns(fence.as_fd()).unwrap_or(0);
+            let done = stilra_sys_vulkan::vk::fence_signal_ns(fence.as_fd()).unwrap_or(0);
             println!(
                 "callback {callback} {stamp} {sequence} {} {done}\nshown",
                 u8::from(direct)

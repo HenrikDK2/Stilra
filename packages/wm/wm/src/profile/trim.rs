@@ -2,7 +2,7 @@
 
 use std::{fs, io};
 
-use stilra_sys::heap_profile::{self, AllocatorStats};
+use stilra_sys_profiling::heap_profile::{self, AllocatorStats};
 
 const MIB: f64 = 1024.0 * 1024.0;
 

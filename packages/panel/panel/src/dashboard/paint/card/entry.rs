@@ -1,6 +1,6 @@
-use super::{CardHit, CardView, Content, Options, Painter, Rect, State, Style};
+use super::{CardHit, CardView, Content, Options, Painter, Rect, Style};
 use crate::details::Prompt;
-use stilra_ui::widgets::{Button, TextField};
+use stilra_ui::widgets::{DialogActions, Modal, TextField};
 
 impl Painter<'_> {
     /// Password or reply field: masked password, typed reply or a placeholder.
@@ -25,25 +25,16 @@ impl Painter<'_> {
         }
 
         if matches!(prompt, Prompt::Password(_)) {
+            let buttons = crate::drawer::entry_buttons(rect, true);
             TextField::authentication(rect, false)
-                .reserve_right(128)
+                .reserve_right(rect.right() - buttons[0].x + Modal::BUTTON_GAP)
                 .paint(&mut brush, typed, options.reply_focused);
-            for (index, (rect, label)) in crate::drawer::password_buttons(rect)
-                .into_iter()
-                .zip(["Cancel", "Connect"])
-                .enumerate()
-            {
-                let submit = index == 1;
-                Button::inline(rect, label, Style::Caption)
-                    .pointer_tint(view.tint(CardHit::PasswordAnswer(submit)))
-                    .paint(
-                        &mut brush,
-                        State {
-                            disabled: submit && typed.is_empty(),
-                            ..State::default()
-                        },
-                    );
-            }
+            DialogActions::new("Connect")
+                .enabled(!typed.is_empty())
+                .pointer_tint(
+                    [false, true].map(|submit| view.tint(CardHit::PasswordAnswer(submit))),
+                )
+                .paint_in(&mut brush, buttons);
         } else {
             TextField::new(rect)
                 .rounded(10, 12)
@@ -65,7 +56,15 @@ impl Painter<'_> {
 
         let theme = &content.config.theme;
 
-        let label = Rect::new(rect.x + 12, rect.y, rect.width - 108, rect.height);
+        let buttons =
+            crate::drawer::entry_buttons(rect, !matches!(kind, PairingPrompt::DisplayPasskey(_)));
+        let reserve = rect.right() - buttons[0].x + Modal::BUTTON_GAP;
+        let label = Rect::new(
+            rect.x + 12,
+            rect.y,
+            (rect.width - 12 - reserve).max(0),
+            rect.height,
+        );
         let mut brush = self.brush(&mut content.text, theme);
 
         match kind {
@@ -93,27 +92,15 @@ impl Painter<'_> {
                 };
                 TextField::new(rect)
                     .rounded(10, 12)
-                    .reserve_right(96)
+                    .reserve_right(reserve)
                     .style(Style::Caption.into())
                     .placeholder(placeholder)
                     .paint(&mut brush, typed, focused);
             }
         }
 
-        for (index, text) in ["OK", "Cancel"].into_iter().enumerate() {
-            if index == 0 && matches!(kind, PairingPrompt::DisplayPasskey(_)) {
-                continue;
-            }
-
-            let button = Rect::new(
-                rect.x + rect.width - 96 + index as i32 * 48,
-                rect.y + 3,
-                44,
-                rect.height - 6,
-            );
-            Button::inline(button, text, Style::Caption)
-                .pointer_tint(view.tint(CardHit::PairingAnswer(index == 0)))
-                .paint(&mut brush, State::default());
-        }
+        DialogActions::new("OK")
+            .pointer_tint([false, true].map(|accept| view.tint(CardHit::PairingAnswer(accept))))
+            .paint_in(&mut brush, buttons);
     }
 }

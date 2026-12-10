@@ -11,12 +11,11 @@ use super::{
 
 use wm_core::config::HdrMode;
 
+use super::Start as _;
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
-use stilra_sys::{
-    drm,
-    event::{Poll, StallWatchdog},
-};
+use stilra_sys::event::{Poll, StallWatchdog};
+use stilra_sys_display::drm;
 
 pub(crate) struct Parts<'a, 'k> {
     pub devices: &'k RefCell<Devices>,
@@ -124,11 +123,11 @@ fn start(
         .start_planes(state, None, Some(&plan))
         .map_err(|error| error.to_string())?;
 
-    if state.output_color.take().is_some() {
+    if state.render.output_color.take().is_some() {
         state.set_output_color(Default::default());
     }
 
-    options.start_color(state, Some(&plan), "kms", 1);
+    options.start_color(state, Some(&plan), "kms");
     let mut session = Session::new(plan, parts.devices, parts.poll, parts.watchdog)
         .map_err(|error| error.to_string())?;
 

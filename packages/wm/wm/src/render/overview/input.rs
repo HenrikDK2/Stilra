@@ -19,7 +19,7 @@ impl State {
             return false;
         }
 
-        if self.anim.overview.session.is_some() {
+        if self.render.anim.overview.session.is_some() {
             if down && key == ESCAPE {
                 self.finish_overview(true);
                 return true;
@@ -31,7 +31,7 @@ impl State {
             }
         } else if down
             && key == KEY_TAB
-            && (self.mods[0] == SHIFT || self.mods[0] == SHIFT | SUPER)
+            && (self.seat.mods[0] == SHIFT || self.seat.mods[0] == SHIFT | SUPER)
             && self.holding_window_move()
             && !self.shortcuts_inhibited()
         {
@@ -45,6 +45,7 @@ impl State {
     /// Switches to the selection once a modifier held at opening is released.
     pub(crate) fn overview_modifiers(&mut self, before: u32, after: u32) {
         let Some(hold) = self
+            .render
             .anim
             .overview
             .session
@@ -79,29 +80,28 @@ impl State {
 
         let now = monotonic_ns();
 
-        if self.anim.overview.session.is_none() {
+        if self.render.anim.overview.session.is_none() {
             // Shift starts tile placement during a move. Once Tab resolves the
             // chord as a workspace switch, keep the carried window floating.
             self.cancel_tile_preview();
             let monitor = self.model.focused_monitor();
-            let enabled = self.drag.is_none() && self.pointer_focus.buttons_held == 0;
+            let enabled = self.drag.is_none() && self.seat.pointer_focus.buttons_held == 0;
 
             if self.outputs.get(monitor).is_none() {
                 return;
             }
 
-            let overview = &mut self.anim.overview;
+            let overview = &mut self.render.anim.overview;
             overview.output = Some(monitor);
             overview.session = Some(Session {
                 origin: current,
                 enabled,
-                hold: self.mods[0],
+                hold: self.seat.mods[0],
             });
             overview.enabled = enabled;
             overview.selection = [Fade::default(); WORKSPACES];
             overview.selection[current].target(1.0, now, 0);
             self.overview_fade(1.0, now);
-            self.restore_frame_image();
             self.advance_overview(now);
             self.dirty.add(self.bounds());
 
@@ -122,8 +122,8 @@ impl State {
             return;
         }
 
-        let duration = self.anim.overview_duration(135);
-        let overview = &mut self.anim.overview;
+        let duration = self.render.anim.overview_duration(135);
+        let overview = &mut self.render.anim.overview;
         overview.selection[previous].target(0.0, now, duration);
         overview.selection[workspace].target(1.0, now, duration);
 
@@ -147,7 +147,7 @@ impl State {
     }
 
     pub(crate) fn finish_overview(&mut self, cancel: bool) {
-        let Some(session) = self.anim.overview.session.take() else {
+        let Some(session) = self.render.anim.overview.session.take() else {
             return;
         };
 
@@ -158,8 +158,8 @@ impl State {
         }
 
         let monitor = self.model.focused_monitor();
-        self.anim.overview.cards = self.overview_cards(monitor);
-        self.anim.overview.output = Some(monitor);
+        self.render.anim.overview.cards = self.overview_cards(monitor);
+        self.render.anim.overview.output = Some(monitor);
         self.overview_fade(0.0, now);
         self.overview_hit(None);
         self.advance_overview(now);
@@ -172,10 +172,10 @@ impl State {
     }
 
     pub(crate) fn overview_resume_pointer(&mut self) {
-        let overview = &mut self.anim.overview;
+        let overview = &mut self.render.anim.overview;
 
         if self.drag.is_none()
-            && self.pointer_focus.buttons_held == 0
+            && self.seat.pointer_focus.buttons_held == 0
             && let Some(session) = &mut overview.session
             && !session.enabled
         {
@@ -188,13 +188,17 @@ impl State {
     }
 
     fn overview_fade(&mut self, target: f32, now: u64) {
-        let distance = (self.anim.overview.entry.value(now) - target).abs();
-        let duration = (self.anim.overview_duration(200) as f32 * distance).round() as u64;
-        self.anim.overview.entry.target(target, now, duration);
+        let distance = (self.render.anim.overview.entry.value(now) - target).abs();
+        let duration = (self.render.anim.overview_duration(200) as f32 * distance).round() as u64;
+        self.render
+            .anim
+            .overview
+            .entry
+            .target(target, now, duration);
     }
 
     pub(crate) fn advance_overview(&mut self, now: u64) {
-        let overview = &mut self.anim.overview;
+        let overview = &mut self.render.anim.overview;
 
         if !overview.visible() && !overview.animating() {
             return;
@@ -231,13 +235,13 @@ impl State {
     }
 
     pub(super) fn sync_overview_cards(&mut self) {
-        if self.anim.overview.session.is_none() {
+        if self.render.anim.overview.session.is_none() {
             return;
         }
 
         let monitor = self.model.focused_monitor();
         let cards = self.overview_cards(monitor);
-        let overview = &mut self.anim.overview;
+        let overview = &mut self.render.anim.overview;
 
         if overview.cards == cards && overview.output == Some(monitor) {
             return;
@@ -248,7 +252,7 @@ impl State {
 
         // A held click belongs to the layout that received the press.
         self.overview_hit(None);
-        let pointer = &mut self.anim.overview.pointer;
+        let pointer = &mut self.render.anim.overview.pointer;
 
         if let Some(id) = pointer.pressed() {
             pointer.forget(id);
@@ -262,13 +266,13 @@ impl State {
     }
 
     pub(crate) fn overview_pointer(&mut self) -> bool {
-        let overview = &self.anim.overview;
+        let overview = &self.render.anim.overview;
 
         if self.session_lock.locked() || !overview.session.is_some_and(|session| session.enabled) {
             return false;
         }
 
-        let (x, y) = self.host.position;
+        let (x, y) = self.hover.position;
         let hit = overview
             .cards
             .and_then(|cards| cards.hit((x as i32, y as i32)));
@@ -278,8 +282,8 @@ impl State {
     }
 
     fn overview_hit(&mut self, hit: Option<usize>) {
-        let duration = self.anim.overview_duration(135);
-        let overview = &mut self.anim.overview;
+        let duration = self.render.anim.overview_duration(135);
+        let overview = &mut self.render.anim.overview;
 
         if let Some(change) = overview.pointer.hover(hit) {
             let now = monotonic_ns();
@@ -304,8 +308,8 @@ impl State {
     pub(crate) fn overview_button(&mut self, button: u32, down: bool) -> bool {
         self.sync_overview_cards();
         let mask = 1u16.checked_shl(button.wrapping_sub(LEFT)).unwrap_or(0);
-        let duration = self.anim.overview_duration(90);
-        let overview = &mut self.anim.overview;
+        let duration = self.render.anim.overview_duration(90);
+        let overview = &mut self.render.anim.overview;
         let owned = overview.buttons & mask != 0;
 
         if !owned
@@ -343,7 +347,7 @@ impl State {
             self.dirty.add(self.bounds());
         }
 
-        if !down && self.anim.overview.session.is_none() {
+        if !down && self.render.anim.overview.session.is_none() {
             self.layer_pointer_mapped(false);
         }
 

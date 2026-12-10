@@ -1,0 +1,79 @@
+//! Procfs counters of a compositor process: scheduler runtime and one memory/switch sample.
+
+use crate::common::Result;
+use std::fs;
+
+/// Total scheduler runtime of every thread of `pid`, in nanoseconds.
+pub fn cpu_time(pid: u32) -> Result<u64> {
+    let tasks = fs::read_dir(format!("/proc/{pid}/task")).map_err(|e| format!("task list: {e}"))?;
+    let mut total = 0;
+
+    for task in tasks.flatten() {
+        // A thread can exit between listing and reading; it no longer costs CPU.
+        let Ok(text) = fs::read_to_string(task.path().join("schedstat")) else {
+            continue;
+        };
+
+        total += text
+            .split_whitespace()
+            .next()
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0);
+    }
+
+    Ok(total)
+}
+
+/// Memory and context-switch counters of one process.
+pub struct Sample {
+    pub pss_kib: i64,
+    pub rss_kib: i64,
+    pub voluntary: i64,
+}
+
+fn field(text: &str, key: &str) -> Option<i64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix(':'))
+        .and_then(|rest| rest.split_whitespace().next()?.parse().ok())
+}
+
+/// PSS from `smaps_rollup` and voluntary switches summed over all threads.
+pub fn sample(pid: u32) -> Result<Sample> {
+    let rollup =
+        fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).map_err(|e| e.to_string())?;
+    let tasks = fs::read_dir(format!("/proc/{pid}/task")).map_err(|e| e.to_string())?;
+    let mut voluntary = 0;
+
+    for task in tasks.flatten() {
+        let Ok(status) = fs::read_to_string(task.path().join("status")) else {
+            continue;
+        };
+
+        voluntary += field(&status, "voluntary_ctxt_switches").unwrap_or(0);
+    }
+
+    Ok(Sample {
+        pss_kib: field(&rollup, "Pss").ok_or("smaps_rollup has no Pss")?,
+        rss_kib: field(&rollup, "Rss").ok_or("smaps_rollup has no Rss")?,
+        voluntary,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn field_reads_kib_lines() {
+        assert_eq!(field("Rss:   12 kB\nPss:   7 kB\n", "Pss"), Some(7));
+        let status = "nonvoluntary_ctxt_switches:\t3\nvoluntary_ctxt_switches:\t5\n";
+        assert_eq!(field(status, "voluntary_ctxt_switches"), Some(5));
+    }
+
+    #[test]
+    fn own_process_has_counters() {
+        let pid = std::process::id();
+        assert!(cpu_time(pid).is_ok());
+        assert!(sample(pid).unwrap().pss_kib > 0);
+    }
+}

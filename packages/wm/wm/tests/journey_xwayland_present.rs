@@ -18,6 +18,7 @@ const XWAYLAND_CURSOR: Meta = Meta {
     paths: &[
         "packages/wm/wm/src/xwayland",
         "packages/wm/wm/src/handlers/seat",
+        "packages/wm/wm-xwayland/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -30,7 +31,7 @@ const XWAYLAND_DRI3: Meta = Meta {
     risk: "an X11 window presents no pixels, or Xwayland advertises DRI3 without a render \
            node (or hides it with one)",
     doc: "docs/behavior/behavior-windowing.md#xwayland",
-    paths: &["packages/wm/wm/src/xwayland"],
+    paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm-xwayland/src"],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey xwayland_dri3.py xwayland_dri3 (case xwayland-dri3)",
@@ -41,7 +42,7 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
     risk: "a glamor Xwayland that fails to start drops the first X11 client instead of \
            restarting once with -shm",
     doc: "docs/behavior/behavior-windowing.md#xwayland",
-    paths: &["packages/wm/wm/src/xwayland"],
+    paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm-xwayland/src"],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey xwayland_dri3.py xwayland_glamor_fallback (case \

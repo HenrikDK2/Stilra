@@ -7,6 +7,7 @@ use std::{
     },
 };
 
+use stilra_os::private_socket::Capped;
 use stilra_sys::event::Timer;
 
 const LISTENER: u32 = 0;
@@ -25,7 +26,7 @@ pub struct CommandSocket {
     deadline: Timer,
     peer: Option<UnixStream>,
     generation: u32,
-    buffer: Vec<u8>,
+    buffer: Capped,
 }
 
 impl CommandSocket {
@@ -53,7 +54,7 @@ impl CommandSocket {
             deadline: Timer::new()?,
             peer: None,
             generation: DEADLINE,
-            buffer: Vec::new(),
+            buffer: Capped::default(),
         })
     }
 
@@ -88,14 +89,14 @@ impl EventService for CommandSocket {
 
     fn ready(&mut self, key: u32) -> io::Result<Option<String>> {
         if key == LISTENER && self.peer.is_none() {
-            match self.listener.accept() {
-                Ok((peer, _)) => {
+            match stilra_os::private_socket::accept_owner(&self.listener) {
+                Ok(Some(peer)) => {
                     peer.set_nonblocking(true)?;
                     self.deadline.set(READ_TIMEOUT_NS)?;
                     self.generation = self.generation.wrapping_add(1).max(DEADLINE + 1);
                     self.peer = Some(peer);
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+                Ok(None) => {}
                 Err(error) => return Err(error),
             }
         } else if key == DEADLINE && self.peer.is_some() {
@@ -112,13 +113,11 @@ impl EventService for CommandSocket {
             loop {
                 match peer.read(&mut chunk) {
                     Ok(0) => {
-                        let command = std::str::from_utf8(&self.buffer).ok().map(str::to_owned);
+                        let command = self.buffer.text();
                         self.finish()?;
                         return Ok(command);
                     }
-                    Ok(count) if self.buffer.len() + count <= MAX_BYTES => {
-                        self.buffer.extend_from_slice(&chunk[..count]);
-                    }
+                    Ok(count) if self.buffer.push(&chunk[..count], MAX_BYTES) => {}
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                     Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                     _ => {

@@ -9,7 +9,7 @@ use stilra_ui::{
     IconKind, Rect,
     interact::PointerHit,
     text::Style,
-    widgets::{DialogActions, DialogCard, DialogHeading, LabeledInput, Modal},
+    widgets::{CredentialDialog, DialogActions, DialogHeading, LabeledInput, Modal},
 };
 
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
@@ -132,10 +132,10 @@ fn run() -> Option<()> {
                 |dialog, brush, size: &Size, focused, pointer| {
                     let width = size.width as i32;
                     let height = size.height as i32;
-                    DialogCard::within(Rect::new(0, 0, width, height), height)
-                        .paint_bordered(brush);
+                    let panel = CredentialDialog::new(Rect::new(0, 0, width, height), height);
                     let inset = Modal::INSET;
-                    let row = |y, h| Rect::new(inset, y, width - 2 * inset, h);
+                    let row = |y, h| panel.row(y, h);
+                    panel.paint(brush);
                     DialogHeading::new(IconKind::Lock, title, "").paint(brush, row(inset, 44));
                     let mut top = 72;
                     let style = Style::new(13, 500);

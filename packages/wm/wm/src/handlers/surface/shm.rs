@@ -17,7 +17,6 @@ pub struct Buffer {
     )]
     pub(crate) lease: budget::BufferLease,
     pub(crate) file: Arc<File>,
-    pub(crate) host_shareable: std::sync::atomic::AtomicBool,
     pub(crate) uses: std::sync::atomic::AtomicUsize,
     pub map: Arc<Mapping>,
     pub offset: usize,
@@ -46,7 +45,9 @@ impl Buffer {
         solid_rows: &mut [Option<[u8; 4]>],
         scratch: &mut [u8],
     ) -> bool {
-        let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Shm);
+        let _tag = stilra_sys_profiling::heap_profile::Tag::new(
+            stilra_sys_profiling::heap_profile::Subsystem::Shm,
+        );
 
         let x = rect.x as usize * 4;
         let y = rect.y as usize;
@@ -204,33 +205,6 @@ fn band(rect: Rect, start: usize, end: usize) -> Rect {
 impl Buffer {
     pub(crate) fn image_span(&self, image: Rect) -> usize {
         (image.h as usize - 1) * self.stride + image.w as usize * 4
-    }
-
-    /// The copied pixels own the image. Keep nearby images in the pool warm.
-    pub(crate) fn discard_imported_image(&self, image: Rect) {
-        self.map
-            .discard_image_pages(self.offset, self.image_span(image));
-    }
-
-    pub(crate) fn import(
-        &self,
-        image: crate::render::visibility::FrameImage,
-        damage: Rect,
-        frame: &mut [u8],
-        output_width: i32,
-        shadow: &mut [u8],
-    ) -> bool {
-        let source = self.offset + damage.y as usize * self.stride + damage.x as usize * 4;
-
-        if self.stride == damage.w as usize * 4
-            && let Some(bands) = image.packed_destinations(damage, frame, output_width, shadow)
-        {
-            return self.map.copy_packed_bands(&self.file, source, bands);
-        }
-
-        let rows = image.destinations(damage, frame, output_width, shadow);
-        self.map
-            .scatter_rows(&self.file, source, self.stride, damage.w as usize * 4, rows)
     }
 }
 

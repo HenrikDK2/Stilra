@@ -47,6 +47,15 @@ impl SettingsPopover {
     }
 
     /// Align row labels with content inset by the same amount from the trigger edge.
+    /// Panel over a fixed area for callers laying out their own rows.
+    pub fn panel(area: Rect) -> Self {
+        Self {
+            area,
+            label_inset: Self::PAD + 14,
+            row_feedback: None,
+        }
+    }
+
     pub fn label_inset(mut self, inset: i32) -> Self {
         self.label_inset = inset.max(4);
         self

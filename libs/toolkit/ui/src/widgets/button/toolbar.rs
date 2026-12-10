@@ -22,6 +22,12 @@ impl<'a> Button<'a> {
         self.toolbar_feedback(amount, 0.0)
     }
 
+    /// Sampled tint that only grows with the press: no darkening dip (glass and card tiles).
+    pub fn eased_tint(mut self, amount: f32) -> Self {
+        self.press_dip = false;
+        self.pointer_tint(amount)
+    }
+
     /// Natural width of a labeled toolbar icon, including equal side insets.
     pub fn toolbar_icon_width(text: &mut Text, label: &str) -> i32 {
         TOOL_ICON + CAPTION_GAP + caption_width(text, label, Scale::ONE) + 2 * CAPTION_INSET

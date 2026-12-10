@@ -1,7 +1,7 @@
 //! Screen veil: darkens the composed frame for the dim stage and blanks it while the output
 //! is powered off.
 
-use crate::{render::output_color::OutputColor, state::State};
+use crate::state::State;
 use wm_core::layout::Rect;
 
 /// Darkness of the dim stage out of 255.
@@ -10,7 +10,7 @@ const DIM_ALPHA: u8 = 160;
 /// Darkness the dim stage fades to: `DIM_ALPHA`, or the number in the file named by the
 /// fixture variable `WM_TEST_DIM_ALPHA`, so journeys can hold the veil at any level.
 pub(super) fn dim_alpha() -> u8 {
-    stilra_os::fixture_var("WM_TEST_DIM_ALPHA")
+    stilra_sys::fixture_var!("WM_TEST_DIM_ALPHA")
         .and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(DIM_ALPHA)
@@ -120,27 +120,6 @@ pub(crate) fn shade_rgb(pixels: &mut [u8], alpha: u8) {
         for channel in &mut pixel[..3] {
             *channel = ((u32::from(*channel) * keep + 127) / 255) as u8;
         }
-    }
-}
-
-/// Veils HDR output `codes` the way SDR mode veils: shades the composed SDR pixels `frame`
-/// (XRGB8888 bytes, one per code) in signal space, then encodes them as frame pixels are.
-/// While a veil shows, every HDR surface paints from its SDR shadow, so `frame` holds the
-/// whole picture.
-pub(crate) fn shade_pq(codes: &mut [u32], frame: &[u8], alpha: u8, output: &OutputColor) {
-    const SPAN: usize = 64;
-    let keep = 255 - u32::from(alpha);
-    let dim = |channel: u8| (u32::from(channel) * keep + 127) / 255;
-    let mut shaded = [0u32; SPAN];
-
-    for (codes, frame) in codes.chunks_mut(SPAN).zip(frame.chunks(SPAN * 4)) {
-        let shaded = &mut shaded[..codes.len()];
-
-        for (word, &[blue, green, red, _]) in shaded.iter_mut().zip(frame.as_chunks::<4>().0) {
-            *word = dim(red) << 16 | dim(green) << 8 | dim(blue);
-        }
-
-        output.encode(shaded, codes);
     }
 }
 

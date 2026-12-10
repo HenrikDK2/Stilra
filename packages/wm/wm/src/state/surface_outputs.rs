@@ -48,7 +48,7 @@ impl State {
 
             if surface.output != primary
                 && self.per_output_hdr.is_some()
-                && self.output_color.is_some()
+                && self.render.output_color.is_some()
             {
                 let sdr = |id| {
                     self.outputs

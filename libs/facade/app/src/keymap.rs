@@ -1,6 +1,6 @@
 //! Shortcut parsing and declarative defaults for Wayland app models.
 
-use crate::wl::KeyEvent;
+use crate::wl::{KeyEvent, KeyMods};
 
 /// A normalized keysym and its active shortcut modifiers.
 ///
@@ -11,13 +11,14 @@ use crate::wl::KeyEvent;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Binding {
     sym: u32,
-    mods: u8,
+    mods: KeyMods,
 }
 
-pub const CTRL: u8 = 1;
-pub const ALT: u8 = 2;
-pub const SHIFT: u8 = 4;
-pub const SUPER: u8 = 8;
+pub const NONE: KeyMods = KeyMods::NONE;
+pub const CTRL: KeyMods = KeyMods::CTRL;
+pub const ALT: KeyMods = KeyMods::ALT;
+pub const SHIFT: KeyMods = KeyMods::SHIFT;
+pub const SUPER: KeyMods = KeyMods::LOGO;
 
 pub const BACKSPACE: u32 = 0xff08;
 pub const TAB: u32 = 0xff09;
@@ -35,11 +36,11 @@ pub const F5: u32 = 0xffc2;
 pub const F6: u32 = 0xffc3;
 pub const F2: u32 = 0xffbf;
 pub const DELETE: u32 = 0xffff;
-pub const CTRL_SHIFT: u8 = CTRL | SHIFT;
+pub const CTRL_SHIFT: KeyMods = CTRL.with(SHIFT);
 
 impl Binding {
     pub fn parse(name: &str) -> Option<Self> {
-        let mut mods = 0;
+        let mut mods = NONE;
         let mut parts = name.split('+').peekable();
 
         while let Some(part) = parts.next() {
@@ -50,23 +51,21 @@ impl Binding {
                 });
             }
 
-            mods |= match part {
+            mods = mods.with(match part {
                 "Ctrl" => CTRL,
                 "Alt" => ALT,
                 "Shift" => SHIFT,
                 "Super" => SUPER,
                 _ => return None,
-            };
+            });
         }
 
         None
     }
 
     pub fn event(event: KeyEvent) -> Self {
-        let mods = (u8::from(event.mods.ctrl()) * CTRL)
-            | (u8::from(event.mods.alt()) * ALT)
-            | (u8::from(event.mods.shift()) * SHIFT)
-            | (u8::from(event.mods.logo()) * SUPER);
+        let mods = event.mods.held();
+
         let sym = match event.sym {
             65..=90 => event.sym + 32,
             0xfe20 => TAB,
@@ -76,7 +75,7 @@ impl Binding {
         Self { sym, mods }
     }
 
-    pub fn parts(self) -> (u8, u32) {
+    pub fn parts(self) -> (KeyMods, u32) {
         (self.mods, self.sym)
     }
 

@@ -5,7 +5,7 @@ use crate::{
     state::State,
 };
 
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 /// Adds the plane request to `out`, after the primary framebuffer was set, so a client
 /// framebuffer replaces the composed one.
@@ -32,12 +32,10 @@ impl Session<'_> {
         // A plane-only request cannot be validated on an inactive CRTC.
         // Use the initial modeset request and its composed buffer first.
         if self.modeset {
-            state.kms_software_frame();
             return Ok(false);
         }
 
         let Some(scanout) = &state.scanout else {
-            state.kms_software_frame();
             return Ok(false);
         };
 

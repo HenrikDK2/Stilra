@@ -4,19 +4,20 @@ mod seat;
 
 use crate::auth::{Auth, Verdict};
 
-use std::{error::Error, ops::ControlFlow};
+use std::ops::ControlFlow;
 
-use stilra_app::lock_screen::{Identity, Painting, Screen, View, shake};
 use stilra_app::{
     LockViews, Runtime, lock_views,
     text_field::{self, Clipboard, ClipboardClient, Credential, Paste},
 };
 
+use stilra_lock_screen::{Identity, Painting, Screen, View, shake};
+
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;
 use stilra_wlclient::{KeyEvent, OutputId, Seat, monotonic_ns};
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::io::Result<T>;
 
 const PASSWORD_CAPACITY: usize = 16 * 1024;
 

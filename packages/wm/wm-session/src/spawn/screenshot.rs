@@ -1,0 +1,56 @@
+use std::{ffi::OsString, io, os::unix::net::UnixStream, path::PathBuf};
+
+use stilra_desktop::{executable, is_executable};
+use stilra_sys::inherit::descriptor;
+
+use super::Programs;
+
+pub(super) struct Screenshot {
+    binary: Option<PathBuf>,
+    request: Option<bool>,
+}
+
+impl Screenshot {
+    pub(super) fn new() -> Self {
+        let binary = std::env::current_exe()
+            .ok()
+            .map(|path| path.with_file_name("screenshot"))
+            .filter(|path| is_executable(path))
+            .or_else(|| executable("screenshot"));
+        Self {
+            binary,
+            request: None,
+        }
+    }
+}
+
+impl Programs {
+    pub fn request_screenshot(&mut self, full: bool) {
+        if self.screenshot.binary.is_some() {
+            self.screenshot.request = Some(full);
+        }
+    }
+
+    /// The pending screenshot request, `Some(full)` once per `request_screenshot`.
+    pub fn take_screenshot_request(&mut self) -> Option<bool> {
+        self.screenshot.request.take()
+    }
+
+    /// Start the screenshot tool with `args`, `client` as its Wayland connection.
+    ///
+    /// Call only after `take_screenshot_request` returned a request: a request
+    /// is recorded only when the binary resolved.
+    pub fn spawn_screenshot(&mut self, args: Vec<OsString>, client: UnixStream) -> io::Result<()> {
+        let binary = self
+            .screenshot
+            .binary
+            .as_ref()
+            .expect("resolved screenshot");
+        let mut launch = self.session_command(binary.as_os_str(), args, &self.socket);
+        let fd = descriptor(launch.command_mut(), client)?;
+        launch.command_mut().env("WAYLAND_SOCKET", fd.to_string());
+        self.children.spawn(&mut launch)?;
+
+        Ok(())
+    }
+}

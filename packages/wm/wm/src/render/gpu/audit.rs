@@ -3,7 +3,7 @@
 //! One line per frame is appended: `ok <seq>` or `bad <seq> image <i> px <n> bbox x,y,w,h`.
 use crate::state::State;
 use std::io::Write;
-use stilra_sys::vk::Canvas;
+use stilra_sys_vulkan::vk::Canvas;
 use wm_core::layout::Rect;
 
 fn words(bytes: Vec<u8>, mask: u32) -> Vec<u32> {
@@ -22,7 +22,7 @@ impl State {
     fn dump_image(&self, canvas: &mut Canvas, index: usize) -> Option<Vec<u32>> {
         canvas.select(index);
 
-        if self.output_color.is_some() {
+        if self.render.output_color.is_some() {
             let bytes = canvas.dump_chain_codes(index).ok().flatten();
 
             bytes.map(|bytes| words(bytes, 0x3fff_ffff))
@@ -68,7 +68,7 @@ impl State {
     }
 
     pub(super) fn audit_images(&mut self, canvas: &mut Canvas) {
-        let Some(path) = std::env::var_os("WM_TEST_IMAGE_AUDIT") else {
+        let Some(path) = stilra_sys::test_var!("WM_TEST_IMAGE_AUDIT") else {
             return;
         };
 

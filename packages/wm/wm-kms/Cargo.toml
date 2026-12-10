@@ -1,0 +1,26 @@
+[package]
+name = "wm-kms"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test hooks of the in-process fixture (`wm/testing`); never in product builds.
+testing = ["stilra-sys/test-switches"]
+
+[dependencies]
+stilra-color = { workspace = true }
+stilra-display = { workspace = true }
+stilra-log.workspace = true
+stilra-os = { workspace = true }
+stilra-scale.workspace = true
+stilra-sys = { workspace = true }
+stilra-sys-display = { workspace = true }
+stilra-sys-vulkan = { workspace = true }
+stilra-trace.workspace = true
+wm-core = { workspace = true }
+wm-output = { workspace = true }
+# Plane YCbCr encoding and range use the color-representation protocol enums.
+wayland-protocols = { version = "0.32", features = ["server", "staging"] }

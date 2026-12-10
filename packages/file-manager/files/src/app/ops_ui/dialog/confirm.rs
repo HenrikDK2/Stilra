@@ -41,7 +41,7 @@ impl Dialog {
         Self::Elevate {
             batch,
             count,
-            confirm: ConfirmDialog::new().destructive().roomy(),
+            confirm: ConfirmDialog::new().destructive(),
         }
     }
 

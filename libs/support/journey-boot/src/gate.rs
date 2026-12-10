@@ -78,3 +78,42 @@ pub fn run(requested: &[String], full: bool) -> io::Result<bool> {
 
     Ok(failed == 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn anchors(text: &str) -> Vec<String> {
+        text.lines()
+            .filter(|line| line.starts_with('#'))
+            .map(|line| {
+                line.trim_start_matches('#')
+                    .trim()
+                    .to_lowercase()
+                    .chars()
+                    .filter(|c| c.is_alphanumeric() || *c == ' ' || *c == '-')
+                    .map(|c| if c == ' ' { '-' } else { c })
+                    .collect()
+            })
+            .collect()
+    }
+
+    // Risk: a renamed behaviour-doc heading leaves a tier-2 case pointing at nothing, so the
+    // case no longer says which documented behaviour it guards.
+    #[test]
+    fn every_case_names_an_existing_behavior_section() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+
+        for case in CASES {
+            let (file, heading) = case.doc.split_once('#').expect("doc is file#heading");
+            let text = std::fs::read_to_string(root.join(file))
+                .unwrap_or_else(|error| panic!("{}: {file}: {error}", case.name));
+
+            assert!(
+                anchors(&text).iter().any(|anchor| anchor == heading),
+                "{}: no heading #{heading} in {file}",
+                case.name
+            );
+        }
+    }
+}

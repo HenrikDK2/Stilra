@@ -28,7 +28,7 @@ pub struct Auth {
 impl Auth {
     /// Resolve the session user and packaged helper, with overrides in private fixtures.
     pub fn from_env() -> Self {
-        let helper = stilra_os::fixture_var("LOCK_HELPER")
+        let helper = stilra_sys::fixture_var!("LOCK_HELPER")
             .map(PathBuf::from)
             .or_else(|| {
                 let configured = ["/etc/pam.d/stilra-lock", "/usr/lib/pam.d/stilra-lock"]
@@ -108,7 +108,8 @@ fn run_helper(helper: Option<PathBuf>, user: &str, mut password: TextEdit<Creden
 
 /// Resolve the caller's UID through the system account database.
 fn user_name() -> String {
-    let fixture = stilra_os::fixture_var("LOCK_USER").or_else(|| stilra_os::fixture_var("USER"));
+    let fixture =
+        stilra_sys::fixture_var!("LOCK_USER").or_else(|| stilra_sys::fixture_var!("USER"));
 
     if let Some(user) = fixture {
         return user.into_string().unwrap_or_default();

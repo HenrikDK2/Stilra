@@ -5,7 +5,7 @@
 //! copy instead of a second CPU copy into staging.
 use crate::state::Surface;
 use std::io::Result;
-use stilra_sys::vk::Uploads;
+use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 /// Importing pages costs a kernel page-table setup: only worth it for large surfaces.

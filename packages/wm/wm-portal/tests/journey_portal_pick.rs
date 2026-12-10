@@ -12,7 +12,7 @@ const PICK: Meta = Meta {
     doc: "docs/behavior/behavior-capture.md#screen-sharing",
     paths: &[
         "packages/wm/wm-portal/src/screenshot",
-        "packages/wm/wm-portal/src/picker",
+        "packages/wm/wm-portal-picker/src",
         "packages/wm/wm/src/handlers/capture",
     ],
     clock: Clock::Virtual,

@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use stilra_fakes::pulse::{Pulse, PulseConfig};
 
+mod ext;
+
 /// What a case sets up before boot.
 pub struct Options {
     /// Case directory name under `.target/journey-boot`.
@@ -188,18 +190,8 @@ impl Desktop {
 
     /// Run `argv` in the sandbox as `name`; its stdout lines. Fails on a non-zero exit.
     pub fn run_command(&mut self, name: &str, argv: &[&str]) -> io::Result<String> {
-        let runtime = flags::runtime_dir(self.host.uid);
-        let display = fs::read_dir(&self.dir.runtime)?
-            .flatten()
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .find(|name| name.starts_with("wayland-stilra-") && !name.contains('.'))
-            .ok_or_else(|| io::Error::other("no session display to run a command against"))?;
+        self.spawn_client(name, &[], argv)?;
         let agent = self.agent();
-        agent.spawn(
-            name,
-            &[("WAYLAND_DISPLAY", &display), ("XDG_RUNTIME_DIR", &runtime)],
-            argv,
-        )?;
         let mut out = String::new();
 
         loop {

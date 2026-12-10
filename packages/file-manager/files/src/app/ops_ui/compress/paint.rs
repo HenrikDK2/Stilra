@@ -126,7 +126,7 @@ impl Operations {
         let theme = brush.theme;
 
         if layer.scrim() {
-            brush.painter.fill(geometry.list, 0, theme.shadow);
+            Modal::paint_scrim(brush, geometry.list);
         }
 
         if !layer.card() {

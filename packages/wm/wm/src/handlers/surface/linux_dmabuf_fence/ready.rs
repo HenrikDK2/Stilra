@@ -6,7 +6,7 @@ use super::*;
 impl State {
     pub(crate) fn ready_dma(&mut self) {
         self.dma_release.reap_copies();
-        self.shm_copies.collect(self.gpu.as_mut());
+        self.shm_copies.collect(self.render.gpu.as_mut());
 
         for surface in &mut self.surfaces {
             // A later fence may wake epoll before the head of the queue.
@@ -145,11 +145,11 @@ impl State {
                 .as_set()
                 .and_then(|buffer| buffer.data::<Image>())
                 .expect("queued GPU image");
-            surface.dma.active_copy = self.copier.start(
+            surface.dma.active_copy = self.render.copier.start(
                 image,
                 surface.dma.spare.take(),
                 &self.dma_poll,
-                self.gpu.as_ref(),
+                self.render.gpu.as_ref(),
             );
         }
 
@@ -164,7 +164,7 @@ impl State {
                     let _ = self.dma_poll.unwatch(copy.completion());
                 }
                 Err(_) => {
-                    self.copier.lost();
+                    self.render.copier.lost();
                     surface.dma.active_copy = None;
                 }
             }
@@ -205,7 +205,7 @@ impl State {
         self.apply_commit(index);
 
         if let Some((_, copy)) = self.applying_copy.take() {
-            self.shm_copies.forget(&copy, self.gpu.as_mut());
+            self.shm_copies.forget(&copy, self.render.gpu.as_mut());
         }
 
         let surface = &mut self.surfaces[index];

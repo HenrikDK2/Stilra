@@ -3,7 +3,7 @@ mod smaps;
 
 pub(in crate::profile) use kernel::{ProcessMaps, write_process};
 
-use stilra_sys::heap_profile::SamplingAllocator;
+use stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
 #[global_allocator]
@@ -26,12 +26,7 @@ pub(super) fn sample(state: &State) {
         0,
         size,
     );
-    profile::memory(
-        "memory:Software blur backdrops",
-        state.backdrop.bytes(),
-        0,
-        size,
-    );
+
     state.capture.sample_memory();
     profile::memory(
         "memory:Toplevel icons",
@@ -40,8 +35,8 @@ pub(super) fn sample(state: &State) {
         size,
     );
 
-    if let Some(renderer) = &state.gpu {
-        renderer.sample_memory(size);
+    if let Some(renderer) = &state.render.gpu {
+        renderer.core.sample_memory(size);
     }
 
     output_buffers(state, size);
@@ -94,7 +89,12 @@ fn output_buffers(state: &State, size: (i32, i32)) {
     let painted = DUMB_PAINTED_BYTES.load(Relaxed);
     profile::memory("memory:KMS dumb buffers painted", painted, 0, size);
 
-    let hdr = match state.output_color.as_ref().map(|color| &color.pixels) {
+    let hdr = match state
+        .render
+        .output_color
+        .as_ref()
+        .map(|color| &color.pixels)
+    {
         Some(Pixels::Memory(words)) => words.len() * 4,
         _ => 0,
     };

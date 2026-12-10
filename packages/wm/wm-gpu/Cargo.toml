@@ -1,0 +1,19 @@
+[package]
+name = "wm-gpu"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Test hooks of the in-process fixture (`wm/testing`); never in product builds.
+testing = ["stilra-sys/test-switches"]
+
+[dependencies]
+stilra-log.workspace = true
+stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-sys-vulkan = { workspace = true }
+stilra-trace.workspace = true
+wm-core = { workspace = true }

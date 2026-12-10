@@ -88,7 +88,7 @@ pub fn allowed(bus: &mut Connection, sender: &str, pending: &mut VecDeque<Messag
     }
 
     // Headless fixtures play the keyring from a test process.
-    if stilra_os::fixture_var("STILRA_KEYRING_ANY_CALLER").is_some() {
+    if stilra_sys::fixture_var!("STILRA_KEYRING_ANY_CALLER").is_some() {
         return true;
     }
 

@@ -15,5 +15,6 @@ workspace = true
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
+# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/test-switches`) resolves.
 stilra-sys = { workspace = true }
 stilra-test = { workspace = true }

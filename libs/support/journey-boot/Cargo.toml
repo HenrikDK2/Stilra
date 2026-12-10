@@ -9,9 +9,9 @@ path = "src/main.rs"
 
 [dependencies]
 stilra-fakes.workspace = true
-# Direct edge so `just test-crates` (which enables stilra-sys/virtual-time) can select this crate;
+# Direct edge so `just test-crates` (which enables stilra-sys/test-switches) can select this crate;
 # already linked through stilra-fakes.
-stilra-sys.workspace = true
+stilra-sys = { workspace = true, features = ["test-switches"] }
 # D-Bus client for the notification cases (workspace crate, no new third-party code).
 stilra-dbus = { workspace = true, features = ["test-support"] }
 # The control protocol's client side; same versions wm already locks (no new crates).

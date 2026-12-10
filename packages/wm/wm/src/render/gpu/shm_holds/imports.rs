@@ -4,7 +4,7 @@ use crate::render::gpu::shm_import::ShmImport;
 use std::collections::HashMap;
 use std::os::fd::AsFd;
 use stilra_sys::shm_dmabuf::{self, Budget, CLIENT_PIN_LIMIT, Layout, Limits, TOTAL_PIN_LIMIT};
-use stilra_sys::vk::{Canvas, ShmSource};
+use stilra_sys_vulkan::vk::{Canvas, ShmSource};
 use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_buffer::WlBuffer;

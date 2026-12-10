@@ -257,47 +257,6 @@ impl<'a> Painter<'a> {
         );
     }
 
-    /// Dashed one pixel border along the edges of `rect`.
-    pub fn dashed(&mut self, rect: Rect, rgba: Rgba) {
-        let rect = rect.scaled(self.scale);
-        let color = Color::from(rgba);
-        let (dash, gap) = (self.scale.physical(5), self.scale.physical(3));
-
-        for at in (0..rect.width.max(0)).step_by((dash + gap) as usize) {
-            let length = dash.min(rect.width - at) as u32;
-
-            self.canvas
-                .hairline(rect.x + at, rect.y, length, false, color);
-            self.canvas
-                .hairline(rect.x + at, rect.bottom() - 1, length, false, color);
-        }
-
-        for at in (0..rect.height.max(0)).step_by((dash + gap) as usize) {
-            let length = dash.min(rect.height - at) as u32;
-
-            self.canvas
-                .hairline(rect.x, rect.y + at, length, true, color);
-            self.canvas
-                .hairline(rect.right() - 1, rect.y + at, length, true, color);
-        }
-    }
-
-    /// Diagonal stripes over `rect`, marking excluded or unavailable content.
-    pub fn hatch(&mut self, rect: Rect, rgba: Rgba) {
-        let rect = rect.scaled(self.scale);
-        let color = Color::from(rgba);
-        let step = self.scale.physical(8);
-
-        for y in 0..rect.height {
-            let first = (step - y % step) % step;
-
-            for x in (first..rect.width).step_by(step as usize) {
-                self.canvas
-                    .hairline(rect.x + x, rect.y + y, 1, false, color);
-            }
-        }
-    }
-
     /// Built-in glyph `kind`, a `size` square centered in `rect` (shrunk to fit).
     /// `slot` names the widget drawing it, so its raster survives across frames.
     pub fn glyph(&mut self, slot: usize, kind: IconKind, rect: Rect, size: i32, rgba: Rgba) {
@@ -389,5 +348,22 @@ pub fn wash(pixels: &mut [u32], rgba: Rgba) {
         }
 
         *pixel = blended;
+    }
+}
+
+/// Writes straight RGBA `rgba` into every pixel of a cleared buffer `width`
+/// pixels wide outside `hole`: a scrim with a see-through selection.
+pub fn wash_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: Rgba) {
+    let Color(color) = Color::from(rgba);
+    let hole = hole.unwrap_or_default();
+
+    for (row, line) in pixels.chunks_exact_mut(width.max(1) as usize).enumerate() {
+        let y = row as i32;
+
+        for (column, pixel) in line.iter_mut().enumerate() {
+            if !hole.contains(column as i32, y) {
+                *pixel = color;
+            }
+        }
     }
 }

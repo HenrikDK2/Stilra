@@ -1,5 +1,5 @@
 //! Event loops report to the harness virtual clock whether they are inside a dispatch
-//! (feature `virtual-time`, journey builds only).
+//! (feature `test-switches`, journey builds only).
 use std::cell::Cell;
 
 /// Whether this thread's loop returned from a blocking wait and is dispatching; a thread

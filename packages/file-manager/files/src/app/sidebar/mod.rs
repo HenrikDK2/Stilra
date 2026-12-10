@@ -5,8 +5,6 @@ mod input;
 mod places;
 mod selection;
 
-pub(super) use devices::gauge;
-
 pub(super) const DEFAULT_WIDTH: i32 = 240;
 /// Saved sidebar widths, in logical pixels.
 pub(super) const WIDTHS: std::ops::RangeInclusive<i32> = 160..=480;
@@ -285,10 +283,7 @@ impl Sidebar {
         self.paint_ghost(brush, area);
 
         // The outline runs from the heading row to the footer rule.
-        brush.painter.line(
-            Rect::new(area.right() - 1, area.y, 1, area.height),
-            brush.theme.separator,
-        );
+        brush.separator(Rect::new(area.right() - 1, area.y, 1, area.height));
     }
 
     pub fn current_space(&self, path: &Path) -> Option<(&str, Space)> {

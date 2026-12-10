@@ -2,7 +2,7 @@
 use std::ffi::c_long;
 
 /// `CLOCK_MONOTONIC` from linux/time.h.
-pub(crate) const CLOCK_MONOTONIC: i32 = 1;
+pub const CLOCK_MONOTONIC: i32 = 1;
 
 pub(crate) const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
 
@@ -23,7 +23,7 @@ pub fn monotonic_ns() -> u64 {
     let real = real_monotonic_ns();
 
     // Journey builds only: a session under the harness's virtual clock reads skipped time too.
-    #[cfg(feature = "virtual-time")]
+    #[cfg(feature = "test-switches")]
     if let Some(clock) = crate::vclock::get() {
         return clock.virtual_ns(real);
     }
@@ -47,7 +47,7 @@ pub(crate) fn real_monotonic_ns() -> u64 {
 pub fn instant() -> std::time::Instant {
     let now = std::time::Instant::now();
 
-    #[cfg(feature = "virtual-time")]
+    #[cfg(feature = "test-switches")]
     if let Some(clock) = crate::vclock::get() {
         let mut time = Timespec::default();
 

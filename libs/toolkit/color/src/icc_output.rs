@@ -2,7 +2,7 @@
 
 use crate::{IccProfile, Transfer, Transform, pq_decode, pq_encode};
 use std::sync::Arc;
-use stilra_sys::color_lut::{Grid, SdrMatrix};
+use stilra_sys_pixels::color_lut::{Grid, SdrMatrix};
 
 const PQ_CODES: usize = 1024;
 const ENCODE_SIZE: usize = 16_384;

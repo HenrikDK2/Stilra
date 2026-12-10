@@ -214,7 +214,7 @@ impl State {
             .serial
             .is_some_and(|serial| self.serial.wrapping_sub(serial) < RECENT_SERIALS);
 
-        recent && (has_keyboard || owns(self.host.over.as_ref()))
+        recent && (has_keyboard || owns(self.hover.over.as_ref()))
     }
 
     fn activate_with(&mut self, name: &str, surface: &wl_surface::WlSurface) {

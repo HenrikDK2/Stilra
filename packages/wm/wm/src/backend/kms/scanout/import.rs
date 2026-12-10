@@ -1,6 +1,6 @@
 //! Client dma-bufs imported as KMS framebuffers, and their acquire fences.
 use super::{
-    Device,
+    Device, FbSource,
     request::{Assignment, Prop},
 };
 
@@ -40,7 +40,7 @@ impl Imports {
 
         self.sweep(device);
 
-        let fb = device.add_fb(image)?;
+        let fb = device.add_fb(&fb_source(image))?;
         self.entries.push((buffer.clone(), fb));
 
         Ok(fb)
@@ -113,5 +113,22 @@ pub(super) fn acquire_fence(
     match sync_file_ready(fence.as_fd()) {
         Ok(true) => None,
         _ => Some(fence),
+    }
+}
+
+/// The framebuffer import view of a client dma-buf.
+fn fb_source(image: &Image) -> FbSource<'_> {
+    let mut planes = [None; 4];
+
+    for (slot, plane) in planes.iter_mut().zip(image.memory_planes()) {
+        *slot = Some(plane);
+    }
+
+    FbSource {
+        width: image.width as u32,
+        height: image.height as u32,
+        format: image.format,
+        modifier: image.modifier,
+        planes,
     }
 }

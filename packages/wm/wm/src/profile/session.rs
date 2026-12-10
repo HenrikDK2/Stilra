@@ -8,7 +8,7 @@ pub(super) fn metadata(
     state: &State,
     recording: &profile::Pending,
 ) -> io::Result<()> {
-    let renderer = if state.gpu.is_some() {
+    let renderer = if state.render.gpu.is_some() {
         "vulkan"
     } else {
         "software"
@@ -19,9 +19,9 @@ pub(super) fn metadata(
         recording.dropped(),
         recording.overwritten()
     )?;
-    let shm_import = state.gpu.as_ref().map_or_else(
+    let shm_import = state.render.gpu.as_ref().map_or_else(
         || "copy (software renderer)".into(),
-        crate::gpu::Renderer::shm_import_report,
+        |gpu: &crate::gpu::Renderer| gpu.core.shm_import_report(),
     );
     out.write_all(br#""shm_import":"#)?;
     profile::json_string(out, &shm_import)?;
@@ -46,7 +46,7 @@ pub(super) fn metadata(
 
     out.write_all(b"]")?;
 
-    if let Some(color) = &state.output_color {
+    if let Some(color) = &state.render.output_color {
         write!(
             out,
             r#","output_color":{{"white":{},"white_source":"{}"}}"#,

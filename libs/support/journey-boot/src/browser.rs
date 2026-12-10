@@ -19,6 +19,7 @@ const WAIT: Duration = Duration::from_secs(25);
 
 pub const CASE: Case = Case {
     name: "firefox",
+    doc: "docs/behavior/behavior-display.md#shm-buffers",
     risk: "a real Firefox maps but its content stays black or misses the page colour (shm \
            buffer presentation, damage or colour path broken for a browser)",
     run,

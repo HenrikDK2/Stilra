@@ -2,7 +2,7 @@ use files_core::Column;
 use files_ops::apps::Choices;
 use stilra_app::ui::{
     IconKind,
-    widgets::{MenuItem, PopupItem},
+    widgets::{MenuItem, MenuRows, PopupItem},
 };
 
 use super::{MenuKind, commands::Choice};
@@ -27,6 +27,16 @@ pub(super) struct Rows<'a> {
     applications: Option<&'a Choices>,
     excluded: Option<usize>,
     other: bool,
+}
+
+impl MenuRows for Rows<'_> {
+    fn count(&self, _page: usize) -> usize {
+        self.len()
+    }
+
+    fn item(&self, _page: usize, row: usize) -> PopupItem<'_> {
+        self.at(row).1
+    }
 }
 
 impl<'a> Rows<'a> {

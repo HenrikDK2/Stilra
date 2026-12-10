@@ -1,7 +1,7 @@
 use stilra_app::ui::{
     Brush,
     interact::State,
-    widgets::{Button, Modal, option_row_feedback, progress_bar},
+    widgets::{Button, Modal, Row, progress_bar},
 };
 
 use stilra_udisks::flash::{Progress, Target};
@@ -28,9 +28,7 @@ impl Flash {
         };
 
         if layer.scrim() {
-            brush
-                .painter
-                .fill(layout.list.area(), 0, brush.theme.shadow);
+            Modal::paint_scrim(brush, layout.list.area());
         }
 
         if !layer.card() {
@@ -120,18 +118,17 @@ impl Dialog {
                     target.device.display()
                 )
             };
-            option_row_feedback(
-                brush,
-                row,
-                [drive_name(target), &details],
-                selected,
-                enabled,
-                if enabled {
-                    tint(TargetHit::Drive(self.first + index))
-                } else {
-                    0.0
-                },
-            );
+
+            let hover = if enabled {
+                tint(TargetHit::Drive(self.first + index))
+            } else {
+                0.0
+            };
+            Row::option(row, [drive_name(target), &details])
+                .active(selected)
+                .enabled(enabled)
+                .pointer_tint(hover)
+                .paint(brush, State::default());
         }
     }
 

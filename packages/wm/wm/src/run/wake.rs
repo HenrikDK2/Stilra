@@ -1,7 +1,7 @@
 //! Wakeups that only `State` handles: shared by the product loop and the in-process
 //! test fixture, so both serve these tokens the same way.
 
-use crate::{State, capture, diagnostics, effects, gpu, handlers, render, session};
+use crate::{State, capture, diagnostics, gpu, handlers, render, session};
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.
@@ -13,7 +13,6 @@ pub(crate) fn owned(token: u64) -> bool {
             | diagnostics::MAP_TIMEOUT
             | capture::TOKEN
             | capture::IDLE_PAGES..=handlers::shm_warm::TOKEN
-            | effects::PREWARM_TOKEN
             | gpu::COMPLETE..=gpu::STAGING_IDLE
             | render::animation::indicator::TOKEN
             | gpu::SHM_HOLD
@@ -38,7 +37,6 @@ pub(crate) fn serve(
         diagnostics::MAP_TIMEOUT => state.map_timeout()?,
         capture::TOKEN => state.capture_fence_ready(),
         token @ capture::IDLE_PAGES..=handlers::shm_warm::TOKEN => state.idle_pages(token)?,
-        effects::PREWARM_TOKEN => state.backdrop.prewarm_ready(&mut state.dirty),
         token @ gpu::COMPLETE..=gpu::STAGING_IDLE => state.gpu_wake(token, poll, refresh)?,
         render::animation::indicator::TOKEN => state.expire_indicator(),
         gpu::SHM_HOLD => state.expire_shm_holds(),

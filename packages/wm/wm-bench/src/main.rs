@@ -5,6 +5,10 @@ mod damage;
 mod gpu;
 mod keyboard;
 mod pointer;
+mod portal;
+mod portal_cli;
+#[cfg(test)]
+mod portal_tests;
 mod presentation;
 mod slot_buffers;
 mod surface;
@@ -49,33 +53,19 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 key [tap:|down:|up:]COMBO...\n\
     \x20 stream\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
-    \x20 surface [still|animate|progress [FRAMES]|gated [FRAMES]|commits|step|\
-    keys|ready-keys|ready-motion|key-frames|pacing-frames|click-frames|cursor-frames]\n\
+    \x20 surface [still|animate|gated [FRAMES]|commits|step|\
+    keys|ready-keys|ready-motion|key-frames|pacing-frames]\n\
     \x20 xsurface PID keys|properties COUNT\n\
     \x20 busy\n\
-    \x20 latency --scenario focus|launch|drag|drag-over-tile|resize-visible-edge\n\
-    \x20   --iterations N [--load]\n\
+    \x20 portal wait-owner ADDRESS NAME... | cast ADDRESS -- PROGRAM ARGS... | agents ADDRESS\n\
+    \x20 latency --scenario focus|launch|drag|drag-over-tile|drag-tile-preview|\
+    resize-visible-edge\n\
+    \x20   --iterations N [--load] [--smoke]\n\
     \x20 resources\n\
-    \x20 xwayland [--iterations N] [--maps N] [--sessions N] [--properties N] [--windows N]\n\
     \n\
-    latency, resources and xwayland also take [--size WxH] [--output PATH]";
-
-/// Runs the embedded Python drivers: the helper modules named below become importable,
-/// then `driver.py` runs as `__main__`.
-/// `sys.argv` carries the module sources first, then the driver command line.
-const PYTHON_BOOTSTRAP: &str = r#"import sys, types
-for name in (
-    "bench_proc",
-    "bench_session",
-    "bench_xwayland",
-    "bench_drag",
-    "driver_latency",
-    "driver_resources",
-):
-    module = types.ModuleType(name)
-    sys.modules[name] = module
-    exec(compile(sys.argv.pop(1), name + ".py", "exec"), module.__dict__)
-exec(compile(sys.argv.pop(1), "driver.py", "exec"))"#;
+    latency and resources run `stilra-bench bench-driver` (WM_BENCH_DEV overrides the tool);\n\
+    callers may run `stilra-bench bench-driver` directly with WM_BENCH_EXE set.\n\
+    latency and resources also take [--size WxH] [--output PATH]";
 
 /// Wayland dispatch state for clients that only bind globals and send requests.
 struct State;
@@ -118,23 +108,19 @@ fn make_wallpaper(args: &[String]) -> Result<()> {
     Ok(())
 }
 
-/// Replace this process with the Python driver for `latency`, `resources` or `xwayland`.
-fn exec_python_driver(args: &[String]) -> Result<()> {
-    let error = Command::new("python3")
-        .arg("-c")
-        .arg(PYTHON_BOOTSTRAP)
-        .args([
-            include_str!("bench_proc.py"),
-            include_str!("bench_session.py"),
-            include_str!("bench_xwayland.py"),
-            include_str!("bench_drag.py"),
-            include_str!("driver_latency.py"),
-            include_str!("driver_resources.py"),
-            include_str!("driver.py"),
-        ])
+/// Replace this process with `stilra-bench bench-driver` for `latency` or `resources`.
+/// The bench tool comes from `WM_BENCH_DEV`, `STILRA_BENCH_BIN` or `scripts/dev/stilra-bench`.
+fn exec_dev_driver(args: &[String]) -> Result<()> {
+    let tool = ["WM_BENCH_DEV", "STILRA_BENCH_BIN"]
+        .iter()
+        .find_map(env::var_os)
+        .unwrap_or_else(|| "scripts/dev/stilra-bench".into());
+    let error = Command::new(tool)
+        .arg("bench-driver")
         .args(args)
         .env("WM_BENCH_EXE", env::current_exe()?)
         .exec();
+
     Err(error.into())
 }
 
@@ -153,7 +139,8 @@ fn main() -> Result<()> {
         Some("surface-callbacks") => surface_probe::pending_callbacks(),
         Some("surface") => surface::run(command_args),
         Some("stream") => keyboard::run(&[], true),
-        Some("latency" | "resources" | "xwayland") => exec_python_driver(&args),
+        Some("portal") => std::process::exit(portal_cli::main(command_args)?),
+        Some("latency" | "resources") => exec_dev_driver(&args),
         _ => {
             eprintln!("{USAGE}");
             std::process::exit(2);

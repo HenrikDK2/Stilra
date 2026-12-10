@@ -3,10 +3,15 @@ use std::path::Path;
 use files_core::Kind;
 use stilra_app::{
     Runtime,
-    image_view::{Control, ImageLoader, ImageMotion, ImageView, Layout, supported_path},
+    image_view::{ImageLoader, supported_path, view_input},
     overlay::Input,
-    ui::{Brush, Rect},
+    ui::{
+        Brush, Rect,
+        widgets::{ImageControl as Control, ImageLayout as Layout, ImageMotion, ImageView},
+    },
 };
+
+use stilra_sys::time::monotonic_ns;
 
 use super::App;
 
@@ -17,7 +22,7 @@ pub(super) struct Embedded {
 
 pub(super) fn paint(viewer: Option<&Embedded>, brush: &mut Brush, bounds: Rect) {
     if let Some(view) = viewer.and_then(|viewer| viewer.view.as_ref()) {
-        view.paint(brush, &Layout::new(bounds, false));
+        view.paint(brush, &Layout::new(bounds, false), monotonic_ns());
     }
 }
 
@@ -25,7 +30,7 @@ impl Embedded {
     pub fn attach(
         runtime: &mut Runtime<'static, App>,
         motion: ImageMotion,
-    ) -> Result<Option<Self>, Box<dyn std::error::Error>> {
+    ) -> std::io::Result<Option<Self>> {
         if stilra_desktop::executable("image-viewer").is_none() {
             return Ok(None);
         }
@@ -100,11 +105,13 @@ impl App {
             return false;
         };
 
-        if view.input(
-            &Layout::new(self.layout.full, false),
-            &mut viewer.loader,
-            input,
-        ) == Some(Control::Close)
+        if view_input(input).and_then(|event| {
+            view.input(
+                &Layout::new(self.layout.full, false),
+                &mut viewer.loader,
+                event,
+            )
+        }) == Some(Control::Close)
         {
             viewer.view = None;
             self.trace.emit(format_args!("files-viewer-closed"));

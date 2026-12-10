@@ -5,7 +5,8 @@ edition.workspace = true
 
 [dependencies]
 stilra-os = { workspace = true }
-stilra-sys = { workspace = true }
+stilra-sys = { workspace = true, features = ["test-switches"] }
+stilra-sys-profiling = { workspace = true }
 
 [lints]
 workspace = true

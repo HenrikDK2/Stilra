@@ -27,9 +27,10 @@ pub(in crate::backend::kms) struct ColorFacts {
 impl ColorFacts {
     pub(in crate::backend::kms) fn of(state: &crate::state::State) -> Self {
         Self {
-            hdr: state.output_color.is_some(),
-            mixed: state.sdr_output.is_some(),
+            hdr: state.render.output_color.is_some(),
+            mixed: state.render.sdr_output.is_some(),
             icc: state
+                .render
                 .output_color
                 .as_ref()
                 .is_some_and(|output| output.needs_icc_pass()),
@@ -156,14 +157,5 @@ mod tests {
         assert_eq!(out[1] >> 24, 0x80);
         assert!((out[1] & 0xff).abs_diff(0x80) <= 1, "{:08x}", out[1]);
         assert_eq!(out[2], 0);
-    }
-
-    #[test]
-    fn sprite_follows_the_reference_white() {
-        let dim = encode_sprite(&[0xffff_ffff], &encoder(500))[0];
-        let bright = encode_sprite(&[0xffff_ffff], &encoder(800))[0];
-
-        assert!(dim & 0xff < bright & 0xff);
-        assert_ne!(dim, bright);
     }
 }

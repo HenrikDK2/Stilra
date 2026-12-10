@@ -4,17 +4,17 @@ use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;
 use wm_core::config::{NamedOutput, XwaylandScale};
+use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
 
 impl State {
     /// X root units use one scale across the packed canvas.
     pub fn xscale(&self) -> Scale {
-        if self.xnative { Scale::ONE } else { self.scale }
+        self.scaling.xscale(self.scale)
     }
 
-    /// Sets each output's scale (`output NAME { scale }`, else `output { scale }`,
-    /// else the host scale) and logical position (`output NAME { position }`). A change
-    /// re-places the outputs, resends output state, and moves every surface
-    /// to its output's scale on the next arrange.
+    /// Applies each output's configured scale, position and transform (see
+    /// [`apply_scales`]). A change re-places the outputs, resends output state,
+    /// and moves every surface to its output's scale on the next arrange.
     pub fn set_output_scales(
         &mut self,
         scale_120: Option<u32>,
@@ -22,53 +22,23 @@ impl State {
         xwayland: XwaylandScale,
         startup: bool,
     ) {
-        let native = xwayland == XwaylandScale::Native;
-        let mut changed = native != self.xnative;
-        self.xnative = native;
-
-        let fallback = self.host.output_scale();
-        let nested = self.host.has_windows();
         let scope_damage = !startup && !self.presentation_clock && self.outputs.len() > 1;
         let prior_canvas = self.bounds();
-        let mut previous = Vec::new();
 
-        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
-            let settings = named.iter().find(|o| o.name == output.name);
-            let units = settings.and_then(|o| o.scale_120).or(scale_120);
-            let scale = units.map_or(fallback, Scale::from_120);
-            let position = settings.and_then(|o| o.position);
+        let context = ScaleContext {
+            policy: &mut self.scaling,
+            outputs: &mut self.outputs,
+            unplugged: &mut self.unplugged,
+        };
 
-            let transform = if self.output_transforms {
-                settings.map_or_default(|o| o.transform)
-            } else {
-                stilra_scale::Transform::Normal
-            };
+        let request = ScaleRequest {
+            scale_120,
+            named,
+            xwayland,
+            record_previous: scope_damage,
+        };
 
-            let output_changed = scale != output.scale
-                || position != output.configured_position
-                || transform != output.transform;
-            changed |= output_changed;
-
-            if scope_damage && output.global.is_some() {
-                previous.push((output.id, output.canvas, output_changed));
-            }
-
-            output.scale = scale;
-            output.configured_position = position;
-
-            if nested {
-                // The host window is sized in displayed coordinates.
-                output.transform = transform;
-            } else {
-                output.set_transform(transform);
-            }
-        }
-
-        self.configured_scale = named
-            .iter()
-            .find(|output| output.name == self.outputs[0].name)
-            .and_then(|output| output.scale_120)
-            .or(scale_120);
+        let Applied { changed, previous } = apply_scales(context, &request);
 
         if !changed && !startup {
             return;
@@ -183,10 +153,10 @@ impl State {
             }
         }
 
-        let has_stage = self.output_color.is_some();
+        let has_stage = self.render.output_color.is_some();
         self.sync_per_output_hdr(settings);
 
-        if changed && has_stage && self.output_color.is_some() {
+        if changed && has_stage && self.render.output_color.is_some() {
             self.announce_output_color();
         }
     }
@@ -199,12 +169,12 @@ impl State {
         }
 
         if self.outputs.iter().any(|output| output.hdr) {
-            if self.output_color.is_none() {
+            if self.render.output_color.is_none() {
                 let pixels =
                     crate::backend::kms::Pixels::Memory(vec![0; self.frame_bytes() / 4].into());
                 start_with_target(self, settings.clone(), pixels);
             }
-        } else if self.output_color.take().is_some() {
+        } else if self.render.output_color.take().is_some() {
             self.set_output_color(Default::default());
             output_color::start_sdr(self, settings.clone());
             self.dirty.add(self.bounds());
@@ -213,37 +183,8 @@ impl State {
 
     pub(crate) fn mixed_hdr(&self) -> bool {
         self.per_output_hdr.is_some()
-            && self.output_color.is_some()
+            && self.render.output_color.is_some()
             && self.outputs.iter().any(|output| !output.hdr)
-    }
-
-    /// Apply host size and scale together before announcing the output geometry.
-    pub(crate) fn resize_nested_output(&mut self, (width, height): (i32, i32)) {
-        let scale = self
-            .configured_scale
-            .map_or(self.host.output_scale(), Scale::from_120);
-        let primary = &mut self.outputs[0];
-        let resized = (width, height) != (primary.canvas.w, primary.canvas.h);
-        let scale_changed = primary.scale != scale;
-
-        if !resized && !scale_changed {
-            return;
-        }
-
-        primary.canvas.w = width;
-        primary.canvas.h = height;
-        primary.scale = scale;
-        self.repack_outputs();
-
-        if scale_changed {
-            self.trace_scale();
-        }
-
-        if resized {
-            self.trace_output_size();
-        }
-
-        self.outputs_changed();
     }
 
     fn trace_scale(&mut self) {
@@ -261,7 +202,7 @@ impl State {
 
     /// Loads cursor images for the scale of the output under the pointer.
     pub(crate) fn follow_cursor_scale(&mut self) {
-        let index = self.output_at(self.host.position);
+        let index = self.output_at(self.hover.position);
         let scale = self.outputs[index].scale;
 
         if scale == self.cursor.scale() {

@@ -1,7 +1,7 @@
 use stilra_app::ui::{
     Brush, Rect,
     interact::State,
-    widgets::{Button, DestinationDialog, Kind},
+    widgets::{Button, DestinationDialog, Kind, Modal},
 };
 
 use super::{Layout, Operations};
@@ -79,9 +79,7 @@ impl Operations {
         };
 
         if layer.scrim() {
-            brush
-                .painter
-                .fill(layout.list.area(), 0, brush.theme.shadow);
+            Modal::paint_scrim(brush, layout.list.area());
         }
 
         if !layer.card() {

@@ -24,7 +24,7 @@ impl State {
         self.advance_idle(now);
         self.advance_overview(now);
 
-        if !self.anim.active() {
+        if !self.render.anim.active() {
             return;
         }
 
@@ -38,13 +38,13 @@ impl State {
     fn advance_tracks(&mut self, now: u64) {
         let mut i = 0;
 
-        while i < self.anim.tracks.len() {
-            let track = &self.anim.tracks[i];
+        while i < self.render.anim.tracks.len() {
+            let track = &self.render.anim.tracks[i];
             let (t, done) = track.clock.progress(now);
             let (id, kind, path) = (track.id, track.kind, track.path);
 
             let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
-                self.anim.tracks.swap_remove(i);
+                self.render.anim.tracks.swap_remove(i);
                 continue;
             };
 
@@ -68,7 +68,7 @@ impl State {
             }
 
             if finished {
-                self.anim.tracks.swap_remove(i);
+                self.render.anim.tracks.swap_remove(i);
                 self.trace.push(Event::Animation(kind, id, false));
             } else {
                 i += 1;
@@ -79,8 +79,8 @@ impl State {
     fn advance_ghosts(&mut self, now: u64) {
         let mut i = 0;
 
-        while i < self.anim.ghosts.len() {
-            let ghost = &mut self.anim.ghosts[i];
+        while i < self.render.anim.ghosts.len() {
+            let ghost = &mut self.render.anim.ghosts[i];
             let (t, done) = ghost.clock.progress(now);
 
             let visual = if done {
@@ -99,7 +99,7 @@ impl State {
 
             if done {
                 let id = ghost.id;
-                self.anim.ghosts.swap_remove(i);
+                self.render.anim.ghosts.swap_remove(i);
                 self.trace.push(Event::Animation("close", id, false));
             } else {
                 i += 1;
@@ -110,13 +110,13 @@ impl State {
     fn advance_fades(&mut self, now: u64) {
         let mut i = 0;
 
-        while i < self.anim.fades.len() {
-            let fade = &self.anim.fades[i];
+        while i < self.render.anim.fades.len() {
+            let fade = &self.render.anim.fades[i];
             let (t, done) = fade.clock.progress(now);
             let (id, from, to) = (fade.id, fade.from, fade.to);
 
             let Some(surface) = self.surfaces.iter_mut().find(|s| s.id == id) else {
-                self.anim.fades.swap_remove(i);
+                self.render.anim.fades.swap_remove(i);
                 continue;
             };
 
@@ -145,7 +145,7 @@ impl State {
             }
 
             if done {
-                self.anim.fades.swap_remove(i);
+                self.render.anim.fades.swap_remove(i);
                 self.trace.push(Event::Animation("focus", id, false));
             } else {
                 i += 1;

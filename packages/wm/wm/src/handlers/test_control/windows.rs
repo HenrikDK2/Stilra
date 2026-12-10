@@ -5,7 +5,8 @@ use crate::state::{State, Surface};
 
 /// Mapped toplevels: the same filter the foreign-toplevel lists use.
 fn listed(surface: &Surface) -> bool {
-    surface.mapped && (surface.top.is_some() || surface.xwindow.is_some() && !surface.xoverride)
+    surface.mapped
+        && (surface.top.is_some() || surface.x.window.is_some() && !surface.x.override_redirect)
 }
 
 /// One window as the protocol reports it, in logical pixels.
@@ -101,8 +102,8 @@ impl Watch {
 
 /// Nothing animating, fading, drawing or awaiting the GPU: the frame recorder's settled check.
 pub fn settled(state: &State) -> bool {
-    !state.anim.active()
-        && !state.night.fading()
+    !state.render.anim.active()
+        && !state.render.night.fading()
         && !state.white_ease_active()
         && !state.idle.veil.fading()
         && !state.gpu_busy()

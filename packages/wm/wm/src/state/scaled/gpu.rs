@@ -66,19 +66,6 @@ impl State {
 
         true
     }
-
-    #[inline]
-    pub(crate) fn materialize_visible_scaled_pixels(&mut self) {
-        let _scale = stilra_trace::profile::span!("scale");
-
-        let overview = self.anim.overview.visible();
-
-        for surface in &mut self.surfaces {
-            if surface.rect.is_some() || surface.visual.is_some() || overview && surface.mapped {
-                surface.materialize_scaled_pixels();
-            }
-        }
-    }
 }
 
 impl Surface {
@@ -121,7 +108,7 @@ impl Surface {
 
     pub(super) fn defer_resample(&mut self, gpu: &mut Renderer, placement: Placement) {
         let size = (self.image_w, self.image_h);
-        gpu.upload_damage(self.id, size, &self.damage);
+        gpu.core.upload_damage(self.id, size, &self.damage);
         let areas: Vec<_> = self
             .damage
             .iter()

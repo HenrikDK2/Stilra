@@ -3,7 +3,7 @@ use super::*;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use stilra_sys::dmabuf::Udmabuf;
 use stilra_sys::memory::OutputMemory;
-use stilra_sys::vk::{
+use stilra_sys_vulkan::vk::{
     Device, Format,
     external::producer::{Content, export_image},
 };
@@ -30,7 +30,7 @@ pub(super) enum Memory {
     Gpu(
         manager::ZwpLinuxDmabufV1,
         std::rc::Rc<Device>,
-        stilra_sys::vk::Modifier,
+        stilra_sys_vulkan::vk::Modifier,
     ),
 }
 

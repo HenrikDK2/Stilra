@@ -2,8 +2,8 @@
 
 use crate::{Error, Image};
 
-/// JPEG sample density. Reduced modes transform fewer DCT coefficients and
-/// produce dimensions rounded up to the nearest output sample.
+/// JPEG sample density. Reduced modes produce dimensions rounded up to the
+/// nearest output sample.
 ///
 /// ```text
 /// assert_eq!(stilra_image::JpegScale::default(), stilra_image::JpegScale::Full);
@@ -18,40 +18,26 @@ pub enum JpegScale {
 }
 
 impl JpegScale {
-    pub(super) fn side(self) -> usize {
+    /// Source pixels per output pixel along each axis.
+    pub(super) fn divisor(self) -> usize {
         match self {
-            Self::Full => 8,
-            Self::Half => 4,
-            Self::Quarter => 2,
-            Self::Eighth => 1,
-        }
-    }
-
-    pub(super) fn block(
-        self,
-        block: &[i32; 64],
-        quant: &[u16; 64],
-        matrix: &[[f64; 8]; 8],
-        output: &mut [u8],
-    ) {
-        match self {
-            Self::Full => output.copy_from_slice(&super::pixels::idct(block, quant, matrix)),
-            Self::Half => super::reduced::idct::<4>(block, quant, matrix, output),
-            Self::Quarter => super::reduced::idct::<2>(block, quant, matrix, output),
-            Self::Eighth => super::reduced::idct::<1>(block, quant, matrix, output),
+            Self::Full => 1,
+            Self::Half => 2,
+            Self::Quarter => 4,
+            Self::Eighth => 8,
         }
     }
 }
 
-/// Decodes JPEG with the given DCT sample density and maximum total workers.
-/// A cap of one (or zero) keeps all work on the calling thread.
+/// Decodes JPEG with the given sample density. `workers` is accepted for
+/// compatibility; decoding runs on the calling thread.
 ///
 /// ```text
 /// use stilra_image::{JpegScale, decode_jpeg};
 /// let bytes = include_bytes!("../../tests/images/2x2-progressive.jpg");
 /// let preview = decode_jpeg(bytes, JpegScale::Eighth, 1)?;
-/// assert_eq!((preview.width, preview.height), (5, 3));
+/// assert_eq!((preview.width, preview.height), (1, 1));
 /// ```
 pub fn decode_jpeg(source: &[u8], scale: JpegScale, workers: usize) -> Result<Image, Error> {
-    super::decode_with(source, scale, workers)
+    super::decode_oriented(source, scale, workers, None)
 }

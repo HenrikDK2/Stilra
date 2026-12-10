@@ -70,7 +70,7 @@ pub struct Capture {
 impl Capture {
     pub fn new() -> Self {
         Self {
-            test_tick_on_press: std::env::var_os("WM_TEST_PANEL_CLOCK_ON_PRESS").is_some(),
+            test_tick_on_press: stilra_sys::test_var!("WM_TEST_PANEL_CLOCK_ON_PRESS").is_some(),
             ..Self::default()
         }
     }

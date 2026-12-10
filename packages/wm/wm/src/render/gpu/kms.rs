@@ -1,46 +1,20 @@
 //! KMS owns presentation timing. The render fence travels with the plane request.
-use super::{lost, scene};
+use super::lost;
 use crate::backend::kms::scanout::{CursorImage, Device};
 use crate::state::State;
 use std::os::fd::AsFd;
 
 impl State {
-    /// CPU blur tiles exist only for software frames: drop them and stop warming
-    /// more once Vulkan composes again, resume warming when software returns.
-    pub(super) fn software_backdrops(&mut self, software: bool) {
-        if !software {
-            self.backdrop.reset();
-        }
-
-        self.backdrop
-            .set_prewarm(software && self.gpu_recovery.is_none());
-    }
-
-    /// A frame composed on the CPU while a GPU renderer exists: the modeset frame
-    /// (`Session::scan_out` plans no planes for it) has to prepare like any other.
-    pub(crate) fn kms_software_frame(&mut self) {
-        if let Some(mut gpu) = self.gpu.take() {
-            self.enter_software_frame(&mut gpu, false);
-            self.gpu = Some(gpu);
-        }
-    }
-
-    fn enter_software_frame(&mut self, gpu: &mut crate::gpu::Renderer, client: bool) {
-        if !gpu.software {
+    /// A client buffer scans out directly: Vulkan composes nothing this frame, and its
+    /// caches no longer describe the target, which repaints whole on return.
+    fn enter_direct_frame(&mut self, gpu: &mut crate::gpu::Renderer) {
+        if !gpu.core.direct {
             self.dirty.add(self.bounds());
             gpu.caches.clear();
             gpu.propagation.clear();
         }
 
-        gpu.software = true;
-        self.software_backdrops(true);
-
-        if !client {
-            // Software frames paint from surface pixels: textured-only surfaces
-            // (banner, mixed HDR, veiled capture, modeset) need theirs back first.
-            gpu.materialize_all(self);
-            gpu.imports.restore_pixels(self, true);
-        }
+        gpu.core.direct = true;
     }
 
     /// Returns (client primary, GPU primary). Otherwise the dumb buffer is needed.
@@ -50,26 +24,26 @@ impl State {
         cursor: Option<CursorImage>,
         software_cursor: bool,
     ) -> (bool, bool) {
-        let Some(mut gpu) = self.gpu.take() else {
+        let Some(mut gpu) = self.render.gpu.take() else {
             return (self.scan_out(device, cursor).is_some(), false);
         };
 
         gpu.imports.begin_compose(&mut self.trace);
-        // Without a plane an HDR output draws the pointer in the GPU light pass; the
-        // plane's raw ARGB sprite would bypass the SDR to PQ transform.
-        let in_pass = software_cursor && self.output_color.is_some() && self.sdr_output.is_none();
-        let eligible = (!software_cursor || in_pass)
-            && !scene::software(self)
-            && self.presented.is_none()
-            && !gpu.imports.lost;
+        // Without a plane an HDR output draws the pointer in the GPU light pass (the
+        // plane's raw ARGB sprite would bypass the SDR to PQ transform); an SDR output
+        // blits the oversized sprite in its display pass.
+        let in_pass = software_cursor
+            && (self.render.output_color.is_none() || self.render.sdr_output.is_none());
+        let eligible =
+            (!software_cursor || in_pass) && self.presented.is_none() && !gpu.imports.lost;
         let client = if eligible {
-            self.gpu_scan_out(device, &mut gpu.canvas, cursor)
+            self.gpu_scan_out(device, &mut gpu.core.canvas, cursor)
         } else {
             self.scan_out(device, cursor).is_some()
         };
 
         if eligible && !client && self.has_gpu_target() {
-            if gpu.software {
+            if gpu.core.direct {
                 self.dirty.add(self.bounds());
             }
 
@@ -84,24 +58,20 @@ impl State {
 
                     if self.has_gpu_target() {
                         // Watched only for a capture; the flip reads the signal time.
-                        if let Err(error) = gpu.capture.hold(fence, &self.dma_poll) {
+                        if let Err(error) = gpu.core.capture.hold(fence, &self.dma_poll) {
                             self.gpu_lost(gpu, error, &self.dma_poll.clone());
                             return (false, true);
                         }
 
-                        if gpu.software {
-                            self.software_backdrops(false);
-                        }
-
-                        gpu.software = false;
+                        gpu.core.direct = false;
                         self.dirty.clear();
-                        self.gpu = Some(gpu);
+                        self.render.gpu = Some(gpu);
                         let submit_id = self.gpu_profile_submit_id().unwrap_or(0);
 
-                        if let Some(gpu) = &mut self.gpu {
-                            gpu.profile_fence = stilra_trace::profile::span!(
+                        if let Some(gpu) = &mut self.render.gpu {
+                            gpu.core.profile_fence = stilra_trace::profile::span!(
                                 "fence",
-                                [gpu.profile_frame.unwrap_or(0), submit_id, 0, 0]
+                                [gpu.core.profile_frame.unwrap_or(0), submit_id, 0, 0]
                             );
                         }
 
@@ -119,11 +89,19 @@ impl State {
 
         self.cancel_gpu_frame();
 
+        // No GPU target: Vulkan composes into the dumb buffer through its mirror.
+        let dumb = !client && self.presented.is_none();
+
+        if dumb && !gpu.imports.lost {
+            self.render.gpu = Some(gpu);
+            return (false, false);
+        }
+
         if gpu.imports.lost {
             self.gpu_lost(gpu, lost::import_error(), &self.dma_poll.clone());
         } else {
-            self.enter_software_frame(&mut gpu, client);
-            self.gpu = Some(gpu);
+            self.enter_direct_frame(&mut gpu);
+            self.render.gpu = Some(gpu);
         }
 
         (client, false)

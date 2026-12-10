@@ -1,0 +1,6 @@
+# <crate dir> <cap> <slack> <reason>
+# Ceiling: 25000 lines of Rust under src/ per crate. A crate over it is listed here with a cap
+# it may not exceed; once it is more than <slack> lines under the cap, lower the cap (ratchet).
+packages/wm/wm 67000 1000 compositor root still being split into wm-* crates (S6); cap follows each extraction
+tools/bench 32500 1000 benchmark runtime, stage runners and report layer; split further later
+packages/wm/stilra-profile 27000 1000 S12E 1:1 port of 10.3k Python lines: ~1.8k test-only evaluate corpus, ~1.3k std JSON (no serde_json in lockfile), rest analysis modules; no dropped feature remains
