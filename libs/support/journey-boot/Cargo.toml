@@ -1,0 +1,18 @@
+[package]
+name = "stilra-journey-boot"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "journey-boot"
+path = "src/main.rs"
+
+[dependencies]
+stilra-fakes.workspace = true
+# The control protocol's client side; same versions wm already locks (no new crates).
+wayland-backend = "0.3"
+wayland-client = "0.31"
+wayland-scanner = "0.31"
+
+[lints]
+workspace = true

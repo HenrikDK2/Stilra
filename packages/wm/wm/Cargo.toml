@@ -9,6 +9,8 @@ workspace = true
 
 [features]
 input-trace = []
+# Tier-2 journey control global (src/test_control.rs); never in product builds.
+testing = []
 
 [dependencies]
 stilra-log.workspace = true

@@ -1,0 +1,26 @@
+//! Tier-2 journey harness: a handful of cases that boot the real binaries in a fresh bwrap
+//! sandbox per case (boot, session, crash and restart, D-Bus services, real apps).
+//!
+//! Layers, bottom up:
+//! - [`flags`]: the bwrap command line, each flag with its reason (`journey-boot flags`).
+//! - [`sandbox`]: one sandbox per case, its host directories, and a teardown that proves no
+//!   process of the case's pid namespace survives.
+//! - [`agent`] / [`agent_client`]: the sandbox's first process, starting and signalling case
+//!   processes for the harness, with per-process logs.
+//! - [`session`]: private session and system buses, fakes, direct `stilra-session` boot on
+//!   lavapipe, compositor crash and session restart.
+//! - [`control`]: client of the compositor's test-only `stilra_test_control_v1` global.
+//! - [`pilot`]: the pilot case.
+//!
+//! Cases run from the `journey-boot` binary on the host (dev shell), not under `cargo test`:
+//! the crate test sandbox (`scripts/dev/sandbox`) drops every capability, so a nested bwrap
+//! cannot create its namespaces there.
+
+pub mod agent;
+pub mod agent_client;
+pub mod control;
+pub mod flags;
+pub mod host;
+pub mod pilot;
+pub mod sandbox;
+pub mod session;

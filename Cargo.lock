@@ -630,6 +630,16 @@ name = "stilra-input"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-journey-boot"
+version = "0.1.0"
+dependencies = [
+ "stilra-fakes",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-scanner",
+]
+
+[[package]]
 name = "stilra-keymap"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,241 @@
+//! Tier-2 journey control (`stilra_test_control_v1`), compiled only with the `testing` feature.
+//!
+//! Gating, both required: the build has the feature, and the compositor starts with
+//! `STILRA_TEST_CONTROL_SECRET` naming a file that holds the run's secret (at least 32
+//! characters). The file is read once at startup and unlinked; without it no global exists.
+//! The global is hidden from security-context (sandboxed) clients, and a bound object answers
+//! nothing but `authenticate` until the secret matched; a wrong secret is a protocol error that
+//! disconnects the client.
+
+use crate::state::State;
+use ::wayland_server;
+use std::io::Write;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use wayland_server::protocol::wl_pointer::ButtonState;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+
+// Rebuild the bindings when the XML changes (the scanner does not track it).
+const _: &[u8] = include_bytes!("test_control/stilra-test-control-v1.xml");
+
+mod __interfaces {
+    wayland_scanner::generate_interfaces!("src/test_control/stilra-test-control-v1.xml");
+}
+
+use __interfaces::*;
+wayland_scanner::generate_server_code!("src/test_control/stilra-test-control-v1.xml");
+use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
+
+#[path = "test_control/windows.rs"]
+mod windows;
+
+pub const SECRET_VARIABLE: &str = "STILRA_TEST_CONTROL_SECRET";
+const MIN_SECRET: usize = 32;
+
+/// Per-object state: whether this client presented the secret.
+#[derive(Default)]
+pub struct Session {
+    authenticated: AtomicBool,
+}
+
+struct Control {
+    secret: Vec<u8>,
+    clients: Vec<StilraTestControlV1>,
+    windows: windows::Watch,
+}
+
+static CONTROL: Mutex<Option<Control>> = Mutex::new(None);
+
+fn control() -> std::sync::MutexGuard<'static, Option<Control>> {
+    CONTROL.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+/// Create the global when the run's secret file is present; consume the file.
+pub fn register(display: &DisplayHandle) {
+    let Some(path) = std::env::var_os(SECRET_VARIABLE) else {
+        return;
+    };
+
+    let secret = match std::fs::read(&path) {
+        Ok(bytes) => bytes.trim_ascii().to_vec(),
+        Err(error) => {
+            stilra_log::warn!("test-control", "secret unreadable, control disabled: {error}");
+            return;
+        }
+    };
+
+    // Unlink first: the path then leads nowhere for any later process of the session.
+    let _ = std::fs::remove_file(&path);
+
+    if secret.len() < MIN_SECRET {
+        stilra_log::warn!("test-control", "secret shorter than {MIN_SECRET} bytes, control disabled");
+        return;
+    }
+
+    *control() = Some(Control {
+        secret,
+        clients: Vec::new(),
+        windows: windows::Watch::default(),
+    });
+    display.create_global::<State, StilraTestControlV1, _>(1, ());
+    stilra_log::info!("test-control", "test control global registered");
+}
+
+/// Once per main-loop pass: tell authenticated clients when the window list changed.
+pub fn flush(state: &State) {
+    let mut guard = control();
+    let Some(control) = guard.as_mut() else { return };
+    control.clients.retain(Resource::is_alive);
+
+    if let Some(generation) = control.windows.changed(state) {
+        for client in &control.clients {
+            client.windows_changed(generation);
+        }
+    }
+}
+
+/// Constant-time comparison: the time taken leaks no prefix length.
+fn matches(secret: &[u8], offered: &[u8]) -> bool {
+    secret.len() == offered.len()
+        && secret.iter().zip(offered).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+impl GlobalDispatch<StilraTestControlV1, ()> for State {
+    fn bind(
+        _: &mut Self,
+        _: &DisplayHandle,
+        _: &Client,
+        new: New<StilraTestControlV1>,
+        _: &(),
+        init: &mut DataInit<'_, Self>,
+    ) {
+        init.init(new, Session::default());
+    }
+
+    fn can_view(client: Client, _: &()) -> bool {
+        crate::handlers::security_context::unrestricted(&client)
+    }
+}
+
+impl Dispatch<StilraTestControlV1, Session> for State {
+    fn request(
+        state: &mut Self,
+        _: &Client,
+        object: &StilraTestControlV1,
+        request: Request,
+        session: &Session,
+        _: &DisplayHandle,
+        _: &mut DataInit<'_, Self>,
+    ) {
+        if let Request::Authenticate { secret } = request {
+            authenticate(object, session, &secret);
+            return;
+        }
+
+        if !session.authenticated.load(Ordering::Acquire) {
+            object.post_error(Error::Unauthenticated, "authenticate first");
+            return;
+        }
+
+        serve(state, object, request);
+    }
+}
+
+fn authenticate(object: &StilraTestControlV1, session: &Session, offered: &str) {
+    let mut guard = control();
+    let Some(control) = guard.as_mut() else { return };
+
+    if !matches(&control.secret, offered.as_bytes()) {
+        stilra_log::warn!("test-control", "rejected a client with a wrong secret");
+        object.post_error(Error::BadSecret, "wrong secret");
+        return;
+    }
+
+    session.authenticated.store(true, Ordering::Release);
+    control.clients.push(object.clone());
+    object.authenticated();
+}
+
+fn now_ms() -> u32 {
+    (stilra_sys::time::monotonic_ns() / 1_000_000) as u32
+}
+
+fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
+    match request {
+        Request::ListWindows => {
+            let generation = control().as_ref().map_or(0, |control| control.windows.generation());
+            windows::send(state, object, generation);
+        }
+        Request::Focus { id } => {
+            if windows::find(state, id).is_none() {
+                object.post_error(Error::BadWindow, format!("no window {id}"));
+                return;
+            }
+
+            state.activate_toplevel(id);
+        }
+        Request::PointerMotion { x, y } => {
+            state.serial = state.serial.wrapping_add(1);
+            let (x, y) = state.logical_to_canvas((x, y));
+            state.motion(now_ms(), x, y);
+        }
+        Request::PointerButton { button, pressed } => {
+            state.serial = state.serial.wrapping_add(1);
+            let value = if pressed != 0 { ButtonState::Pressed } else { ButtonState::Released };
+            state.pointer_button(now_ms(), button, value);
+        }
+        Request::Key { keycode, pressed } => state.key(now_ms(), keycode, pressed != 0),
+        Request::CaptureFrame => capture(state, object),
+        Request::QueryIdle => object.idle(windows::settled(state).into()),
+        Request::AdvanceClock { .. } => object.unsupported(
+            "advance_clock".into(),
+            "the virtual clock page belongs to the tier-1 vclock owner; not wired in this build"
+                .into(),
+        ),
+        Request::Authenticate { .. } => {}
+    }
+}
+
+/// The shown frame of the headless output as XRGB8888 in a sealed memfd.
+fn capture(state: &mut State, object: &StilraTestControlV1) {
+    let (width, height) = (state.w.max(0) as u32, state.h.max(0) as u32);
+    let pixels = match state.dump_gpu() {
+        Ok(Some(pixels)) => pixels,
+        Ok(None) => state.shown_frame().to_vec(),
+        Err(error) => {
+            object.unsupported("capture_frame".into(), format!("readback failed: {error}"));
+            return;
+        }
+    };
+
+    let sent = stilra_sys::memory::anonymous_file().and_then(|mut file| {
+        file.write_all(&pixels)?;
+        stilra_sys::memory::seal(&file)?;
+        Ok(file)
+    });
+
+    match sent {
+        Ok(file) if pixels.len() == (width * height * 4) as usize => {
+            use std::os::fd::AsFd;
+            // wl_shm format 1: XRGB8888.
+            object.frame(file.as_fd(), width, height, width * 4, 1);
+        }
+        Ok(_) => object.unsupported("capture_frame".into(), "frame size mismatch".into()),
+        Err(error) => object.unsupported("capture_frame".into(), error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::matches;
+
+    // Risk: a prefix or empty secret unlocking the control global.
+    #[test]
+    fn secret_must_match_exactly() {
+        let secret = b"0123456789abcdef0123456789abcdef";
+        assert!(matches(secret, secret));
+        assert!(!matches(secret, b"0123456789abcdef"));
+        assert!(!matches(secret, b""));
+        assert!(!matches(secret, b"0123456789abcdef0123456789abcdeX"));
+    }
+}
