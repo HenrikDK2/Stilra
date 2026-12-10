@@ -1,8 +1,8 @@
 //! Dragging a pinned dock tile into the empty rail below the last pin moves it to the
 //! end of the pin list and the panel saves the new order.
 
-use stilra_journey::frame::{self, Rect};
-use stilra_journey::panel::{panel_control, xdg};
+use stilra_journey::Pixels;
+use stilra_journey::panel::{panel_control, png, xdg};
 use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
 
 const DOCK_DRAG: Meta = Meta {
@@ -20,7 +20,13 @@ const DOCK_DRAG: Meta = Meta {
 
 const TILES: [(i32, i32); 3] = [(36, 102), (36, 150), (36, 198)];
 const BLANK: (i32, i32) = (57, 250);
-const RAIL_TILES: Rect = [0, 90, 72, 150];
+
+/// Whether the tile at `(x, y)` shows an icon of `color`.
+fn shows(frame: &stilra_journey::Frame, (x, y): (i32, i32), color: [u8; 3]) -> bool {
+    frame
+        .pixels([x - 12, y - 10, 24, 20])
+        .any(|(_, _, pixel): (i32, i32, [u8; 3])| stilra_journey::frame::distance(pixel, color) < 8)
+}
 
 fn pointer(journey: &mut Journey, (x, y): (i32, i32)) {
     journey.input(Input::PointerTo {
@@ -51,11 +57,16 @@ fn dock_drag() {
         let entries = xdg("XDG_DATA_HOME").join("applications");
         std::fs::create_dir_all(&entries).expect("create the applications directory");
 
-        for name in ["dd-a", "dd-b", "dd-c"] {
+        let colors = [[255, 0, 255], [0, 170, 255], [0, 220, 100]];
+
+        for (name, color) in ["dd-a", "dd-b", "dd-c"].into_iter().zip(colors) {
+            let icon = entries.join(format!("{name}.png"));
+            png(&icon, 16, 16, &[color]);
             std::fs::write(
                 entries.join(format!("{name}.desktop")),
                 format!(
-                    "[Desktop Entry]\nType=Application\nName={name}\nExec=true\nIcon=system-run\n"
+                    "[Desktop Entry]\nType=Application\nName={name}\nExec=true\nIcon={}\n",
+                    icon.display()
                 ),
             )
             .expect("write a desktop entry");
@@ -68,10 +79,11 @@ fn dock_drag() {
 
         let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
         journey.until("the panel", |j| j.layer("panel").is_some());
-        let rest = journey.until_frame("three dock tiles", |f| {
+        journey.until_frame("three dock tiles in order", |f| {
             TILES
                 .iter()
-                .all(|&(x, y)| f.rgb(x as usize - 14, y as usize) != f.rgb(3, y as usize))
+                .zip(colors)
+                .all(|(&tile, color)| shows(f, tile, color))
         });
 
         // Press the first tile and pull it out: it follows the pointer into the blank rail.
@@ -89,10 +101,12 @@ fn dock_drag() {
         // The panel starts the drag when it handles the motion, after the pointer has
         // moved on: nudge until the drag target shows its gap.
         let mut nudge = 0;
-        journey.until("the drag target to open a gap", |j| {
+        journey.until("the tile below to move up into the freed slot", |j| {
             nudge = 1 - nudge;
             pointer(j, (BLANK.0, BLANK.1 + nudge));
-            frame::max_difference(&j.frame(), &rest, RAIL_TILES) > 30
+            let f = j.frame();
+
+            shows(&f, TILES[0], colors[1]) && shows(&f, TILES[1], colors[2])
         });
         journey.shot("dragging");
         assert_eq!(
