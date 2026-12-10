@@ -1062,6 +1062,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-display",
  "stilra-input",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-login",

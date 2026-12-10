@@ -108,7 +108,12 @@ impl Journey {
 
             if start.elapsed() > WAIT_LIMIT {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
-                panic!("waiting for {what}: timed out after {WAIT_LIMIT:?}\n{}", apps.join("\n"));
+                let shot = self.shot("timeout");
+                panic!(
+                    "waiting for {what}: timed out after {WAIT_LIMIT:?}; last frame {}\n{}",
+                    shot.display(),
+                    apps.join("\n")
+                );
             }
 
             let busy = !self.apps.is_empty()

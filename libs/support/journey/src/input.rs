@@ -3,7 +3,8 @@
 pub(crate) const LEFTCTRL: u32 = 29;
 pub(crate) const LEFTSHIFT: u32 = 42;
 pub(crate) const LEFTALT: u32 = 56;
-pub(crate) const LEFTMETA: u32 = 125;
+/// evdev KEY_LEFTMETA, the default WM modifier.
+pub const LEFTMETA: u32 = 125;
 
 /// Left pointer button.
 pub const BUTTON_LEFT: u32 = 272;

@@ -44,6 +44,7 @@ wayland-protocols-wlr = { version = "0.3", features = ["server","client"] }
 [dev-dependencies]
 wm = { path = ".", features = ["testing"] }
 stilra-test = { workspace = true }
+stilra-journey = { workspace = true }
 stilra-share-protocol = { workspace = true, features = ["client"] }
 stilra-panel-protocol = { workspace = true }
 stilra-sys = { workspace = true, features = ["flow-client"] }
