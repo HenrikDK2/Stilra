@@ -63,7 +63,7 @@ def save(file, entries):
     os.replace(tmp, file)
 
 
-def enqueue(branches, tags, note="", message=None):
+def enqueue(branches, tags, note="", message=None, skips=()):
     """Append pending entries; return the queue after the append. `message` (one branch only)
     is the squash commit message, used instead of the one built from the worker commits."""
     file, qlock, _ = paths()
@@ -76,6 +76,7 @@ def enqueue(branches, tags, note="", message=None):
             if branch not in known:
                 tag = tags[i] if i < len(tags) else branch.split("/")[-1]
                 entry = {"branch": branch, "tag": tag, "note": note, "state": "pending"}
+                entry.update({"skip": list(skips)} if skips else {})
                 entries.append({**entry, "detail": "", **({"message": message} if message else {})})
 
         save(file, entries)
@@ -144,6 +145,10 @@ def attempt(entry, current, work):
 
     cmd = [sys.executable, str(SCRIPT), branch, "--tag", entry["tag"], "--message-file", f.name]
     cmd += ["--note", entry["note"]] if entry["note"] else []
+
+    for skip in entry.get("skip", []):
+        cmd += ["--skip", skip]
+
     done = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     os.unlink(f.name)
     out = (done.stdout + done.stderr).strip().splitlines()
@@ -206,9 +211,9 @@ def drain():
         raise
 
 
-def run(branches, tags, note, message=None):
+def run(branches, tags, note, message=None, skips=()):
     """`merge --queue`: append, then drain unless another runner already does."""
-    enqueue(branches, tags, note, message)
+    enqueue(branches, tags, note, message, skips)
 
     if not drain():
         print("queued behind the active runner")
