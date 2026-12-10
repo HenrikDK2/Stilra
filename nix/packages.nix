@@ -42,8 +42,14 @@ let
     export XCURSOR_SIZE="''${XCURSOR_SIZE:-24}"
     if [ -z "''${XCURSOR_PATH:-}" ]; then
       cursorDataDirs="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
-      export XCURSOR_PATH="''${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:''${cursorDataDirs//:/\/icons:}/icons:/usr/share/pixmaps:${sunity-cursors}/share/icons"
+      export XCURSOR_PATH="''${XDG_DATA_HOME:-$HOME/.local/share}/icons:$HOME/.icons:''${cursorDataDirs//:/\/icons:}/icons:/usr/share/pixmaps"
     fi
+    # The bundled default theme is always the last root: a sourced profile (greetd's
+    # greeter user) sets XCURSOR_PATH to profiles that do not carry it.
+    case ":$XCURSOR_PATH:" in
+      *":${sunity-cursors}/share/icons:"*) ;;
+      *) export XCURSOR_PATH="$XCURSOR_PATH:${sunity-cursors}/share/icons" ;;
+    esac
   '';
   # Lavapipe composes whenever no GPU renderer opens (docs/behavior/behavior-backends.md).
   # The compositor loads it from the system ICD directories; without one there, the
