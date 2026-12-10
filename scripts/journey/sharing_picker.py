@@ -13,6 +13,7 @@ from portal_cases import PortalError, next_overlay
 from portal_feedback import SCALE, click, portal_button, portal_disabled, region_controls
 from share_real_portal import TIMEOUT, Cast
 from visuals import deadline
+from captures import capture
 
 ACCENT = (245, 165, 36)
 FOCUS = bytes((247, 181, 74))
@@ -99,6 +100,8 @@ def single_source(desktop, source):
 
     with deadline("source picker did not paint a whole selected tile"):
         frame = desktop.until_frame(selected)
+
+    capture(frame, f"dialog-picker-{source}", (340, 310, 1240, 480))
 
     if shot and shot.state == "picker":
         shot.save(frame, (340, 310, 1240, 480), left_aligned=True)
@@ -349,8 +352,8 @@ def cancel_picker(desktop, bus):
 
         with prompt(desktop, cast) as result:
             desktop.until_frame(lambda frame: accent(frame, 440, 384))
-            portal_button(desktop, 1210, 644)
-            click(desktop, 1221, 643)
+            portal_button(desktop, 1140, 644)
+            click(desktop, 1148, 643)
 
             try:
                 result.result()

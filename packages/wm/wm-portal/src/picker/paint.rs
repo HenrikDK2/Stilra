@@ -15,7 +15,7 @@ use stilra_ui::{
     IconKind,
     interact::PointerFeedback,
     text::Style,
-    widgets::{Button, Tab as TabButton, TextField},
+    widgets::{Button, Modal, Tab as TabButton, TextField},
 };
 
 pub struct View<'a> {
@@ -85,7 +85,7 @@ fn header(painter: &mut Painter<'_>, view: &View<'_>) {
     let ink = painter.theme.text1;
     painter
         .brush()
-        .label_left(&title, Style::new(24, 400), layout.title, ink);
+        .label_left(&title, Modal::TITLE, layout.title, ink);
 
     for (index, tab) in Tab::ALL.into_iter().enumerate() {
         if let Some(area) = layout.tabs[index] {

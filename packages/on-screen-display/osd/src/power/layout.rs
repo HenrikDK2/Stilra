@@ -3,15 +3,13 @@
 use super::menu::{ITEMS, View};
 use stilra_ui::{
     Rect,
-    widgets::{ConfirmDialog, Decision},
+    widgets::{ConfirmDialog, Decision, Modal},
 };
 
 const CARD_WIDTH: i32 = 320;
 const PADDING: i32 = 12;
 const ROW_HEIGHT: i32 = 48;
 const ROW_GAP: i32 = 4;
-const CONFIRM_HEIGHT: i32 = 160;
-const BUTTON_HEIGHT: i32 = 36;
 
 /// What a pointer position is over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,12 +37,19 @@ impl Layout {
 
     /// The card, centered in the window.
     pub fn card(&self, view: View) -> Rect {
-        let height = match view {
-            View::List => 2 * PADDING + ITEMS.len() as i32 * (ROW_HEIGHT + ROW_GAP) - ROW_GAP,
-            View::Confirm(_) => CONFIRM_HEIGHT,
-        };
+        match view {
+            View::List => {
+                let height = 2 * PADDING + ITEMS.len() as i32 * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
 
-        self.window.place(CARD_WIDTH, height, 0.5, 0.5)
+                self.window.place(CARD_WIDTH, height, 0.5, 0.5)
+            }
+            View::Confirm(_) => self.modal().bounds(),
+        }
+    }
+
+    /// The confirm step: the shared dialog shell with one title line and one warning line.
+    pub fn modal(&self) -> Modal {
+        Modal::new(self.window, Modal::WIDTH, 1, Modal::BODY_LINE)
     }
 
     /// List row `index`.
@@ -55,29 +60,6 @@ impl Layout {
         Rect::new(card.x + PADDING, top, card.width - 2 * PADDING, ROW_HEIGHT)
     }
 
-    pub fn footer(&self, view: View) -> Rect {
-        let card = self.card(view);
-
-        Rect::new(
-            card.x + PADDING,
-            card.bottom() - PADDING - BUTTON_HEIGHT,
-            card.width - 2 * PADDING,
-            BUTTON_HEIGHT,
-        )
-    }
-
-    /// Title and warning area of the confirm view.
-    pub fn message(&self, view: View) -> Rect {
-        let card = self.card(view);
-
-        Rect::new(
-            card.x + PADDING,
-            card.y + PADDING,
-            card.width - 2 * PADDING,
-            card.height - 3 * PADDING - BUTTON_HEIGHT,
-        )
-    }
-
     pub fn target(&self, view: View, confirm: ConfirmDialog, x: f64, y: f64) -> Target {
         let (x, y) = (x as i32, y as i32);
 
@@ -85,7 +67,9 @@ impl Layout {
             View::List => (0..ITEMS.len())
                 .find(|&index| self.row(index).contains(x, y))
                 .map(Target::Row),
-            View::Confirm(_) => confirm.hit(x, y, self.footer(view)).map(Target::Confirm),
+            View::Confirm(_) => confirm
+                .hit(x, y, self.modal().actions())
+                .map(Target::Confirm),
         };
 
         control.unwrap_or_else(|| {

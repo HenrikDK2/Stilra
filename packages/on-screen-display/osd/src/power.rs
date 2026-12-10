@@ -30,9 +30,10 @@ fn choose() -> Result<(
     let compositor = Overlay::menu("osd-power")
         .background(|theme| theme.overlay_scrim)
         .bounds(|size| {
-            Layout::new(size.width as i32, size.height as i32)
-                .card(menu::View::List)
-                .inset(-8)
+            let layout = Layout::new(size.width as i32, size.height as i32);
+            let confirm = layout.card(menu::View::Confirm(menu::Item::PowerOff));
+
+            layout.card(menu::View::List).union(confirm).inset(-8)
         })
         .run(
             &mut menu,
