@@ -134,8 +134,19 @@ impl Dispatch<method_object::ZwpInputMethodV2, ()> for State {
     ) {
         use method_object::Request::*;
 
-        // The refused second input method never acts.
+        // The refused second input method never acts; objects it creates must still be
+        // initialised, and stay inert: no popup role, no key events.
         if !state.ime.is_method(object) {
+            match request {
+                GetInputPopupSurface { id, .. } => {
+                    init.init(id, ());
+                }
+                GrabKeyboard { keyboard } => {
+                    init.init(keyboard, ());
+                }
+                _ => {}
+            }
+
             return;
         }
 

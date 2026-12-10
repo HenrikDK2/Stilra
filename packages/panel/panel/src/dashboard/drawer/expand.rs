@@ -8,8 +8,19 @@ pub const POPOVER_SHADOW: i32 = 3;
 pub const POPOVER_RADIUS: i32 = 12;
 const REVEAL: i32 = 1000;
 
-/// Time the card takes to open or close at time scale 1.
-const DURATION: Duration = Duration::from_millis(180);
+/// Time the card takes to open or close at time scale 1 and motion speed 1.
+const DURATION_MS: u64 = 180;
+
+/// The card's open/close time under the session's motion speed (`STILRA_MOTION_SPEED`).
+fn duration() -> Duration {
+    static BASE: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+
+    *BASE.get_or_init(|| {
+        let nanos = stilra_app::motion::MotionPreference::session().duration_ns(DURATION_MS);
+
+        Duration::from_nanos(nanos)
+    })
+}
 
 /// The card that is open or closing, and its animated height.
 #[derive(Default)]
@@ -77,7 +88,7 @@ impl Expand {
             return false;
         };
 
-        let duration = DURATION / stilra_os::time::scale();
+        let duration = duration() / stilra_os::time::scale();
         let elapsed = now.saturating_duration_since(start);
 
         if !animate || elapsed >= duration {

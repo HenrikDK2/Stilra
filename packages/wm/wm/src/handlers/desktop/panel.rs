@@ -277,7 +277,10 @@ impl Dispatch<WmPanelV1, ()> for State {
                     .panel_allowed(origin, state.programs.panel_pid())
             });
 
-        if !trusted {
+        // Preview creates a session object that must be initialised even when refused, so it
+        // always reaches `preview_window`: that admits only the launched panel and stops every
+        // other session at once.
+        if !trusted && !matches!(req, wm_panel_v1::Request::Preview { .. }) {
             return;
         }
 

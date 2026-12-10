@@ -1,8 +1,10 @@
 """Drive the StatusNotifier protocol through the panel on the private bus."""
 
+import os
 from contextlib import closing, nullcontext
 
-from jeepney import DBusAddress, HeaderFields, new_method_call, new_method_return
+from jeepney import DBusAddress, HeaderFields, MatchRule, new_method_call, new_method_return
+from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
 from files_cases import click
@@ -50,7 +52,54 @@ def icon_position(frame, color=MAGENTA, scale=lambda pixels: pixels):
     )
 
 
+def watcher_alive(connection):
+    """Whether a running process owns the watcher name on the bus."""
+    reply = connection.send_and_get_reply(message_bus.NameHasOwner(WATCHER), timeout=5)
+
+    if not reply.body[0]:
+        return False
+
+    owner = DBusAddress("/org/freedesktop/DBus", "org.freedesktop.DBus", "org.freedesktop.DBus")
+    pid = connection.send_and_get_reply(
+        new_method_call(owner, "GetConnectionUnixProcessID", "s", (WATCHER,)), timeout=5
+    ).body[0]
+
+    try:
+        os.close(os.pidfd_open(pid))
+    except ProcessLookupError:
+        return False
+
+    return True
+
+
+def await_watcher(connection):
+    """Wait until the panel took over the watcher name from a predecessor still on the bus.
+
+    A restarted panel maps before its tray service owns the name: the bus may still list the
+    dead predecessor, and the new panel claims the name only after it sees that owner leave.
+    """
+    if watcher_alive(connection):
+        return
+
+    rule = MatchRule(
+        type="signal",
+        interface="org.freedesktop.DBus",
+        member="NameOwnerChanged",
+        sender="org.freedesktop.DBus",
+    )
+    rule.add_arg_condition(0, WATCHER)
+    connection.send_and_get_reply(message_bus.AddMatch(rule), timeout=5)
+
+    try:
+        with deadline("the panel did not own the StatusNotifierWatcher name", seconds=8):
+            while not watcher_alive(connection):
+                connection.receive(timeout=8)
+    finally:
+        connection.send_and_get_reply(message_bus.RemoveMatch(rule), timeout=5)
+
+
 def register(connection, item=ITEM, properties=PROPERTIES):
+    await_watcher(connection)
     watcher = DBusAddress("/StatusNotifierWatcher", WATCHER, WATCHER)
     reply = connection.send_and_get_reply(
         new_method_call(watcher, "RegisterStatusNotifierItem", "s", (item,)), timeout=5
