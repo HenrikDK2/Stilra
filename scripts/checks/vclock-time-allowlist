@@ -18,6 +18,11 @@ libs/services/network/src/secret_agent/restart.rs
 libs/services/notifications/src/expiry.rs
 libs/services/notifications/src/protocol.rs
 libs/services/notifications/src/server.rs
+libs/support/journey-boot/src/agent_client.rs
+libs/support/journey-boot/src/control.rs
+libs/support/journey-boot/src/pilot.rs
+libs/support/journey-boot/src/sandbox.rs
+libs/support/journey-boot/src/session.rs
 packages/file-manager/files-ops/src/archiver.rs
 packages/file-manager/files-ops/src/archiver_progress.rs
 packages/file-manager/files-ops/src/properties/details.rs

@@ -16,14 +16,19 @@ use wayland_server::protocol::wl_pointer::ButtonState;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
 
 // Rebuild the bindings when the XML changes (the scanner does not track it).
-const _: &[u8] = include_bytes!("test_control/stilra-test-control-v1.xml");
+const _: &[u8] =
+    include_bytes!("../../../../../libs/support/journey-boot/protocols/stilra-test-control-v1.xml");
 
 mod __interfaces {
-    wayland_scanner::generate_interfaces!("src/test_control/stilra-test-control-v1.xml");
+    wayland_scanner::generate_interfaces!(
+        "../../../libs/support/journey-boot/protocols/stilra-test-control-v1.xml"
+    );
 }
 
 use __interfaces::*;
-wayland_scanner::generate_server_code!("src/test_control/stilra-test-control-v1.xml");
+wayland_scanner::generate_server_code!(
+    "../../../libs/support/journey-boot/protocols/stilra-test-control-v1.xml"
+);
 use stilra_test_control_v1::{Error, Request, StilraTestControlV1};
 
 #[path = "test_control/windows.rs"]
@@ -59,7 +64,10 @@ pub fn register(display: &DisplayHandle) {
     let secret = match std::fs::read(&path) {
         Ok(bytes) => bytes.trim_ascii().to_vec(),
         Err(error) => {
-            stilra_log::warn!("test-control", "secret unreadable, control disabled: {error}");
+            stilra_log::warn!(
+                "test-control",
+                "secret unreadable, control disabled: {error}"
+            );
             return;
         }
     };
@@ -68,7 +76,10 @@ pub fn register(display: &DisplayHandle) {
     let _ = std::fs::remove_file(&path);
 
     if secret.len() < MIN_SECRET {
-        stilra_log::warn!("test-control", "secret shorter than {MIN_SECRET} bytes, control disabled");
+        stilra_log::warn!(
+            "test-control",
+            "secret shorter than {MIN_SECRET} bytes, control disabled"
+        );
         return;
     }
 
@@ -84,7 +95,10 @@ pub fn register(display: &DisplayHandle) {
 /// Once per main-loop pass: tell authenticated clients when the window list changed.
 pub fn flush(state: &State) {
     let mut guard = control();
-    let Some(control) = guard.as_mut() else { return };
+    let Some(control) = guard.as_mut() else {
+        return;
+    };
+
     control.clients.retain(Resource::is_alive);
 
     if let Some(generation) = control.windows.changed(state) {
@@ -97,7 +111,11 @@ pub fn flush(state: &State) {
 /// Constant-time comparison: the time taken leaks no prefix length.
 fn matches(secret: &[u8], offered: &[u8]) -> bool {
     secret.len() == offered.len()
-        && secret.iter().zip(offered).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+        && secret
+            .iter()
+            .zip(offered)
+            .fold(0u8, |acc, (a, b)| acc | (a ^ b))
+            == 0
 }
 
 impl GlobalDispatch<StilraTestControlV1, ()> for State {
@@ -143,7 +161,9 @@ impl Dispatch<StilraTestControlV1, Session> for State {
 
 fn authenticate(object: &StilraTestControlV1, session: &Session, offered: &str) {
     let mut guard = control();
-    let Some(control) = guard.as_mut() else { return };
+    let Some(control) = guard.as_mut() else {
+        return;
+    };
 
     if !matches(&control.secret, offered.as_bytes()) {
         stilra_log::warn!("test-control", "rejected a client with a wrong secret");
@@ -163,7 +183,9 @@ fn now_ms() -> u32 {
 fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
     match request {
         Request::ListWindows => {
-            let generation = control().as_ref().map_or(0, |control| control.windows.generation());
+            let generation = control()
+                .as_ref()
+                .map_or(0, |control| control.windows.generation());
             windows::send(state, object, generation);
         }
         Request::Focus { id } => {
@@ -181,7 +203,12 @@ fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
         }
         Request::PointerButton { button, pressed } => {
             state.serial = state.serial.wrapping_add(1);
-            let value = if pressed != 0 { ButtonState::Pressed } else { ButtonState::Released };
+
+            let value = if pressed != 0 {
+                ButtonState::Pressed
+            } else {
+                ButtonState::Released
+            };
             state.pointer_button(now_ms(), button, value);
         }
         Request::Key { keycode, pressed } => state.key(now_ms(), keycode, pressed != 0),
@@ -199,6 +226,7 @@ fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
 /// The shown frame of the headless output as XRGB8888 in a sealed memfd.
 fn capture(state: &mut State, object: &StilraTestControlV1) {
     let (width, height) = (state.w.max(0) as u32, state.h.max(0) as u32);
+
     let pixels = match state.dump_gpu() {
         Ok(Some(pixels)) => pixels,
         Ok(None) => state.shown_frame().to_vec(),

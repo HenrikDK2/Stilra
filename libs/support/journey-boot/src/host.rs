@@ -26,7 +26,13 @@ pub struct Host {
     pub env: PathBuf,
 }
 
-const PASSTHROUGH: &[&str] = &["LD_LIBRARY_PATH", "FONTCONFIG_FILE", "XDG_DATA_DIRS", "XCURSOR_PATH", "LANG"];
+const PASSTHROUGH: &[&str] = &[
+    "LD_LIBRARY_PATH",
+    "FONTCONFIG_FILE",
+    "XDG_DATA_DIRS",
+    "XCURSOR_PATH",
+    "LANG",
+];
 
 fn nix_binary(path: &str, name: &str) -> io::Result<PathBuf> {
     path.split(':')
@@ -53,7 +59,13 @@ impl Host {
         let uid = fs::metadata("/proc/self")?.uid();
         let user = var("USER")
             .and_then(|user| user.into_string().ok())
-            .unwrap_or_else(|| if uid == 0 { "root".into() } else { uid.to_string() });
+            .unwrap_or_else(|| {
+                if uid == 0 {
+                    "root".into()
+                } else {
+                    uid.to_string()
+                }
+            });
 
         Ok(Self {
             repo: repo.to_owned(),
@@ -80,10 +92,14 @@ impl Host {
             .flatten()
             .flatten()
             .map(|entry| entry.path())
-            .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("lvp_icd")))
+            .filter(|path| {
+                path.file_name()
+                    .is_some_and(|name| name.to_string_lossy().starts_with("lvp_icd"))
+            })
             .map(|path| path.to_string_lossy().into_owned())
             .collect();
         found.sort();
+
         found.join(":")
     }
 }
@@ -121,6 +137,7 @@ impl CaseDir {
         }
 
         fs::set_permissions(&dir.runtime, fs::Permissions::from_mode(0o700))?;
+
         Ok(dir)
     }
 
@@ -130,6 +147,7 @@ impl CaseDir {
         fs::create_dir_all(&directory)?;
         let path = directory.join(name);
         fs::write(&path, script)?;
+
         fs::set_permissions(&path, fs::Permissions::from_mode(0o700))
     }
 }
@@ -139,5 +157,6 @@ pub fn secret() -> io::Result<String> {
     use std::io::Read;
     let mut bytes = [0u8; 32];
     fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }

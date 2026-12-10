@@ -27,10 +27,22 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
         match pilot::run(&host, index) {
             Ok(run) => {
                 println!(
-                    "run {index:2} ok total {:6.0} ms | sandbox {:4.0} buses {:4.0} boot {:5.0} app {:5.0} \
-                     crash {:4.0} reboot {:5.0} reapp {:5.0} teardown {:4.0} | leftovers {}",
-                    ms(run.total), ms(run.sandbox), ms(run.buses), ms(run.boot), ms(run.app),
-                    ms(run.crash), ms(run.reboot), ms(run.reapp), ms(run.teardown), run.leftovers,
+                    concat!(
+                        "run {:2} ok total {:6.0} ms | sandbox {:4.0} buses {:4.0} boot {:5.0} ",
+                        "app {:5.0} crash {:4.0} reboot {:5.0} reapp {:5.0} teardown {:4.0} | ",
+                        "leftovers {}"
+                    ),
+                    index,
+                    ms(run.total),
+                    ms(run.sandbox),
+                    ms(run.buses),
+                    ms(run.boot),
+                    ms(run.app),
+                    ms(run.crash),
+                    ms(run.reboot),
+                    ms(run.reapp),
+                    ms(run.teardown),
+                    run.leftovers,
                 );
                 done.push(run);
             }
@@ -45,10 +57,14 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
         let mean = |field: fn(&pilot::Run) -> Duration| {
             ms(done.iter().map(field).sum::<Duration>()) / done.len() as f64
         };
+
         let total = mean(|run| run.total);
         let share = |value: f64| 100.0 * value / total;
         let sandbox = mean(|run| run.sandbox) + mean(|run| run.teardown);
-        let boot = mean(|run| run.buses) + mean(|run| run.boot) + mean(|run| run.reboot) + mean(|run| run.crash);
+        let boot = mean(|run| run.buses)
+            + mean(|run| run.boot)
+            + mean(|run| run.reboot)
+            + mean(|run| run.crash);
         let app = mean(|run| run.app) + mean(|run| run.reapp);
         let max = done.iter().map(|run| ms(run.total)).fold(0.0, f64::max);
         println!(
@@ -68,11 +84,20 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
 fn symbols(binary: &Path) -> std::io::Result<usize> {
     let bytes = std::fs::read(binary)?;
     let needle = b"stilra_test_control";
-    Ok(bytes.windows(needle.len()).filter(|window| window == needle).count())
+
+    Ok(bytes
+        .windows(needle.len())
+        .filter(|window| window == needle)
+        .count())
 }
 
 fn run(arguments: &[String]) -> std::io::Result<bool> {
-    match arguments.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+    match arguments
+        .iter()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
         ["agent", socket, logs] => agent::serve(Path::new(socket), Path::new(logs)).map(|()| true),
         ["pilot"] => pilot(1),
         ["pilot", "--runs", runs] => pilot(runs.parse().map_err(std::io::Error::other)?),
@@ -89,7 +114,11 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             };
 
             for flag in flags::flags(&mounts, 1000) {
-                let args: Vec<String> = flag.args.iter().map(|arg| arg.to_string_lossy().into_owned()).collect();
+                let args: Vec<String> = flag
+                    .args
+                    .iter()
+                    .map(|arg| arg.to_string_lossy().into_owned())
+                    .collect();
                 println!("{:<60} {}", args.join(" "), flag.reason);
             }
 

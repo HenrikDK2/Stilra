@@ -66,31 +66,73 @@ pub fn flags(mounts: &Mounts, uid: u32) -> Vec<Flag> {
             &[&"--new-session"],
             "a new terminal session: no TIOCSTI injection into the caller's terminal",
         ),
-        flag(&[&"--cap-drop", &"ALL"], "no capabilities, also when the harness runs as root"),
-        flag(&[&"--clearenv"], "no host variable leaks; the case sets each one explicitly"),
+        flag(
+            &[&"--cap-drop", &"ALL"],
+            "no capabilities, also when the harness runs as root",
+        ),
+        flag(
+            &[&"--clearenv"],
+            "no host variable leaks; the case sets each one explicitly",
+        ),
         flag(
             &[&"--ro-bind", &"/nix/store", &"/nix/store"],
             "toolchain, Mesa/lavapipe and libraries, read-only",
         ),
-        flag(&[&"--ro-bind", &mounts.binaries, &BIN], "the binaries under test, read-only"),
-        flag(&[&"--ro-bind", &mounts.agent, &AGENT], "the in-sandbox agent, read-only"),
-        flag(&[&"--proc", &"/proc"], "a procfs of the new pid namespace only"),
-        flag(&[&"--dev", &"/dev"], "a minimal /dev (null, zero, random, tty, shm); no GPU or input"),
-        flag(&[&"--dev-bind-try", &"/dev/udmabuf", &"/dev/udmabuf"], "shm import as on the host, when present"),
+        flag(
+            &[&"--ro-bind", &mounts.binaries, &BIN],
+            "the binaries under test, read-only",
+        ),
+        flag(
+            &[&"--ro-bind", &mounts.agent, &AGENT],
+            "the in-sandbox agent, read-only",
+        ),
+        flag(
+            &[&"--proc", &"/proc"],
+            "a procfs of the new pid namespace only",
+        ),
+        flag(
+            &[&"--dev", &"/dev"],
+            "a minimal /dev (null, zero, random, tty, shm); no GPU or input",
+        ),
+        flag(
+            &[&"--dev-bind-try", &"/dev/udmabuf", &"/dev/udmabuf"],
+            "shm import as on the host, when present",
+        ),
         flag(&[&"--tmpfs", &"/tmp"], "private /tmp"),
         flag(&[&"--tmpfs", &"/home"], "no host home"),
-        flag(&[&"--bind", &mounts.home, &HOME], "the case's own home (config, state, data)"),
+        flag(
+            &[&"--bind", &mounts.home, &HOME],
+            "the case's own home (config, state, data)",
+        ),
         flag(&[&"--tmpfs", &"/run"], "no host runtime state"),
-        flag(&[&"--bind", &mounts.runtime, &runtime], "the case's runtime dir: buses, Wayland socket"),
-        flag(&[&"--chmod", &"0700", &runtime], "runtime dir private as XDG requires"),
-        flag(&[&"--bind", &mounts.logs, &LOGS], "process logs, readable by the harness"),
-        flag(&[&"--ro-bind", &"/etc/passwd", &"/etc/passwd"], "user name and home lookup"),
-        flag(&[&"--ro-bind", &"/etc/group", &"/etc/group"], "group lookup"),
+        flag(
+            &[&"--bind", &mounts.runtime, &runtime],
+            "the case's runtime dir: buses, Wayland socket",
+        ),
+        flag(
+            &[&"--chmod", &"0700", &runtime],
+            "runtime dir private as XDG requires",
+        ),
+        flag(
+            &[&"--bind", &mounts.logs, &LOGS],
+            "process logs, readable by the harness",
+        ),
+        flag(
+            &[&"--ro-bind", &"/etc/passwd", &"/etc/passwd"],
+            "user name and home lookup",
+        ),
+        flag(
+            &[&"--ro-bind", &"/etc/group", &"/etc/group"],
+            "group lookup",
+        ),
         flag(
             &[&"--ro-bind", &mounts.shell, &"/bin/sh"],
             "a Nix-store shell: an FHS host /bin/sh cannot load without the host's libraries",
         ),
-        flag(&[&"--ro-bind", &mounts.env, &"/usr/bin/env"], "same for env, used by shebangs"),
+        flag(
+            &[&"--ro-bind", &mounts.env, &"/usr/bin/env"],
+            "same for env, used by shebangs",
+        ),
         flag(&[&"--chdir", &HOME], "start in the case home"),
     ];
 
@@ -106,12 +148,17 @@ pub fn flags(mounts: &Mounts, uid: u32) -> Vec<Flag> {
 
 /// The flags flattened into arguments.
 pub fn arguments(flags: &[Flag]) -> Vec<OsString> {
-    flags.iter().flat_map(|flag| flag.args.iter().cloned()).collect()
+    flags
+        .iter()
+        .flat_map(|flag| flag.args.iter().cloned())
+        .collect()
 }
 
 /// Whether a host path is exposed by any flag (for tests and the review list).
 pub fn exposes(flags: &[Flag], host: &Path) -> bool {
-    flags.iter().any(|flag| flag.args.iter().any(|arg| Path::new(arg) == host))
+    flags
+        .iter()
+        .any(|flag| flag.args.iter().any(|arg| Path::new(arg) == host))
 }
 
 #[cfg(test)]
@@ -138,11 +185,23 @@ mod tests {
         let flags = flags(&mounts(), 1000);
         let args = arguments(&flags);
 
-        for host in ["/root", "/home/user", "/run/user/1000/bus", "/dev/dri", "/sys", "/dev/kvm"] {
+        for host in [
+            "/root",
+            "/home/user",
+            "/run/user/1000/bus",
+            "/dev/dri",
+            "/sys",
+            "/dev/kvm",
+        ] {
             assert!(!exposes(&flags, Path::new(host)), "{host} exposed");
         }
 
-        for required in ["--unshare-all", "--die-with-parent", "--clearenv", "--new-session"] {
+        for required in [
+            "--unshare-all",
+            "--die-with-parent",
+            "--clearenv",
+            "--new-session",
+        ] {
             assert!(args.iter().any(|arg| arg == required), "{required} missing");
         }
 

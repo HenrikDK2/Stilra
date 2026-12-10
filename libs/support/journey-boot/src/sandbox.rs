@@ -26,7 +26,9 @@ pub struct Sandbox {
 
 /// Every host pid in pid namespace `inode`.
 pub fn processes_in(inode: u64) -> Vec<u32> {
-    let Ok(entries) = fs::read_dir("/proc") else { return Vec::new() };
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return Vec::new();
+    };
 
     entries
         .flatten()
@@ -38,6 +40,7 @@ pub fn processes_in(inode: u64) -> Vec<u32> {
 fn namespace_of(pid: u32) -> Option<u64> {
     let link = fs::read_link(format!("/proc/{pid}/ns/pid")).ok()?;
     let text = link.to_str()?;
+
     text.strip_prefix("pid:[")?.strip_suffix(']')?.parse().ok()
 }
 
@@ -55,7 +58,10 @@ pub fn environment(host: &Host, extra: &[(&str, String)]) -> Vec<(String, OsStri
     let home = flags::HOME;
     let mut env: Vec<(String, OsString)> = host.passthrough.clone();
     let mut set = |key: &str, value: String| env.push((key.to_owned(), value.into()));
-    set("PATH", format!("{runtime}/shims:{}:{}", flags::BIN, host.path));
+    set(
+        "PATH",
+        format!("{runtime}/shims:{}:{}", flags::BIN, host.path),
+    );
     set("HOME", home.into());
     set("USER", host.user.clone());
     set("LOGNAME", host.user.clone());
@@ -70,8 +76,14 @@ pub fn environment(host: &Host, extra: &[(&str, String)]) -> Vec<(String, OsStri
         set(key, format!("{home}/{sub}"));
     }
 
-    set("DBUS_SESSION_BUS_ADDRESS", format!("unix:path={runtime}/bus"));
-    set("DBUS_SYSTEM_BUS_ADDRESS", format!("unix:path={runtime}/system-bus"));
+    set(
+        "DBUS_SESSION_BUS_ADDRESS",
+        format!("unix:path={runtime}/bus"),
+    );
+    set(
+        "DBUS_SYSTEM_BUS_ADDRESS",
+        format!("unix:path={runtime}/system-bus"),
+    );
     set("TMPDIR", "/tmp".into());
 
     for (key, value) in extra {
@@ -95,6 +107,7 @@ impl Sandbox {
             shell: host.shell.clone(),
             env: host.env.clone(),
         };
+
         let mut command = Command::new("bwrap");
         command.args(flags::arguments(&flags::flags(&mounts, host.uid)));
 
@@ -109,7 +122,10 @@ impl Sandbox {
             .stdout(Stdio::piped())
             .stderr(fs::File::create(dir.logs.join("sandbox.log"))?);
         let mut bwrap = command.spawn()?;
-        let stdout = bwrap.stdout.take().ok_or_else(|| io::Error::other("no stdout"))?;
+        let stdout = bwrap
+            .stdout
+            .take()
+            .ok_or_else(|| io::Error::other("no stdout"))?;
         let mut line = String::new();
         BufReader::new(stdout).read_line(&mut line)?;
 
@@ -129,7 +145,12 @@ impl Sandbox {
             return Err(io::Error::other("sandbox shares the harness pid namespace"));
         }
 
-        Ok(Self { bwrap, init, namespace, startup: started.elapsed() })
+        Ok(Self {
+            bwrap,
+            init,
+            namespace,
+            startup: started.elapsed(),
+        })
     }
 
     pub fn namespace(&self) -> u64 {
@@ -141,7 +162,8 @@ impl Sandbox {
         processes_in(self.namespace)
             .into_iter()
             .filter(|pid| {
-                fs::read_to_string(format!("/proc/{pid}/comm")).is_ok_and(|text| text.trim() == comm)
+                fs::read_to_string(format!("/proc/{pid}/comm"))
+                    .is_ok_and(|text| text.trim() == comm)
             })
             .collect()
     }
@@ -158,6 +180,7 @@ impl Sandbox {
         }
 
         self.bwrap.wait()?;
+
         Ok(processes_in(self.namespace))
     }
 }

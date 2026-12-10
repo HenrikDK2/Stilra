@@ -12,8 +12,6 @@ mod profile;
 mod render;
 mod session;
 mod state;
-#[cfg(feature = "testing")]
-mod test_control;
 mod trace;
 mod xwayland;
 use backend::kms::hdr_switch::Parts;

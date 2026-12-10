@@ -26,10 +26,8 @@ fn facts(state: &State) -> Vec<Fact> {
         .map(|surface| {
             let rect = surface.rect.map_or([0; 4], |rect| {
                 let (x0, y0) = state.canvas_to_logical((f64::from(rect.x), f64::from(rect.y)));
-                let (x1, y1) = state.canvas_to_logical((
-                    f64::from(rect.x + rect.w),
-                    f64::from(rect.y + rect.h),
-                ));
+                let (x1, y1) = state
+                    .canvas_to_logical((f64::from(rect.x + rect.w), f64::from(rect.y + rect.h)));
                 [
                     x0.round() as i32,
                     y0.round() as i32,
@@ -50,13 +48,25 @@ fn facts(state: &State) -> Vec<Fact> {
 }
 
 pub fn find(state: &State, id: u32) -> Option<&Surface> {
-    state.surfaces.iter().find(|surface| surface.id == id && listed(surface))
+    state
+        .surfaces
+        .iter()
+        .find(|surface| surface.id == id && listed(surface))
 }
 
 pub fn send(state: &State, object: &StilraTestControlV1, generation: u32) {
     for fact in facts(state) {
         let [x, y, width, height] = fact.rect;
-        object.window(fact.id, fact.app_id, fact.title, x, y, width, height, fact.focused.into());
+        object.window(
+            fact.id,
+            fact.app_id,
+            fact.title,
+            x,
+            y,
+            width,
+            height,
+            fact.focused.into(),
+        );
     }
 
     object.windows_done(generation);
@@ -84,6 +94,7 @@ impl Watch {
 
         self.last = now;
         self.generation = self.generation.wrapping_add(1);
+
         Some(self.generation)
     }
 }

@@ -634,6 +634,7 @@ name = "stilra-journey-boot"
 version = "0.1.0"
 dependencies = [
  "stilra-fakes",
+ "stilra-sys",
  "wayland-backend",
  "wayland-client",
  "wayland-scanner",

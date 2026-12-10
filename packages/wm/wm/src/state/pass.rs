@@ -28,7 +28,7 @@ impl State {
 
         self.flush_configures();
         #[cfg(feature = "testing")]
-        crate::test_control::flush(self);
+        crate::handlers::test_control::flush(self);
         self.flush_foreign(display);
         self.start_screenshot(display);
         self.flush_panel();

@@ -65,7 +65,10 @@ fn session_env(host: &Host, runtime: &str) -> Vec<(&'static str, String)> {
         ("LP_NUM_THREADS", "2".into()),
         ("LIBGL_ALWAYS_SOFTWARE", "1".into()),
         ("LIBGL_DRIVERS_PATH", format!("{mesa}/lib/dri")),
-        ("__EGL_VENDOR_LIBRARY_FILENAMES", format!("{mesa}/share/glvnd/egl_vendor.d/50_mesa.json")),
+        (
+            "__EGL_VENDOR_LIBRARY_FILENAMES",
+            format!("{mesa}/share/glvnd/egl_vendor.d/50_mesa.json"),
+        ),
         ("WM_TEST_ANIMATIONS", "off".into()),
         ("GDK_BACKEND", "wayland".into()),
         ("PULSE_SERVER", format!("unix:{runtime}/pulse")),
@@ -80,8 +83,13 @@ impl Desktop {
         fs::write(dir.home.join("config/stilra/config"), &options.config)?;
 
         for entry in &options.desktop_entries {
-            let name = entry.file_name().ok_or_else(|| io::Error::other("entry without name"))?;
-            fs::copy(host.repo.join(entry), dir.home.join("data/applications").join(name))?;
+            let name = entry
+                .file_name()
+                .ok_or_else(|| io::Error::other("entry without name"))?;
+            fs::copy(
+                host.repo.join(entry),
+                dir.home.join("data/applications").join(name),
+            )?;
         }
 
         for name in ["systemctl", "dbus-update-activation-environment"] {
@@ -89,7 +97,9 @@ impl Desktop {
         }
 
         for (kind, socket) in [("session", "bus"), ("system", "system-bus")] {
-            let config = BUS_CONFIG.replace("TYPE", kind).replace("PATH", &format!("{runtime}/{socket}"));
+            let config = BUS_CONFIG
+                .replace("TYPE", kind)
+                .replace("PATH", &format!("{runtime}/{socket}"));
             fs::write(dir.runtime.join(format!("{kind}.conf")), config)?;
         }
 
@@ -97,7 +107,11 @@ impl Desktop {
         extra.extend(options.env.iter().cloned());
         let env = sandbox::environment(host, &extra);
         let sandbox = Sandbox::start(host, &dir, &env)?;
-        let mut timings = Timings { sandbox: sandbox.startup, ..Timings::default() };
+        let mut timings = Timings {
+            sandbox: sandbox.startup,
+            ..Timings::default()
+        };
+
         let mut agent = Agent::connect(&dir.runtime.join("agent.sock"))?;
 
         let buses = Instant::now();
@@ -105,15 +119,23 @@ impl Desktop {
         for kind in ["session", "system"] {
             let config = format!("--config-file={runtime}/{kind}.conf");
             let name = format!("{kind}-bus");
-            agent.spawn(&name, &[], &["dbus-daemon", &config, "--nofork", "--print-address"])?;
+            agent.spawn(
+                &name,
+                &[],
+                &["dbus-daemon", &config, "--nofork", "--print-address"],
+            )?;
             // The address is printed once the daemon listens.
             agent.first_line(&name, Duration::from_secs(5))?;
         }
 
         timings.buses = buses.elapsed();
         // Fakes run in the harness and serve sockets inside the case's runtime directory.
-        let pulse = Pulse::start(&dir.runtime.join("pulse"), PulseConfig::from_env(false, false, false), false)
-            .map_err(|error| io::Error::other(format!("pulse fake: {error}")))?;
+        let pulse = Pulse::start(
+            &dir.runtime.join("pulse"),
+            PulseConfig::from_env(false, false, false),
+            false,
+        )
+        .map_err(|error| io::Error::other(format!("pulse fake: {error}")))?;
 
         Ok(Self {
             dir,
@@ -146,21 +168,34 @@ impl Desktop {
         fs::set_permissions(&secret_file, fs::Permissions::from_mode(0o600))?;
         let inside = format!("{}/control-secret", flags::runtime_dir(self.host.uid));
         let agent = self.agent();
-        agent.spawn(&name, &[("STILRA_TEST_CONTROL_SECRET", &inside)], &["stilra-session"])?;
+        agent.spawn(
+            &name,
+            &[("STILRA_TEST_CONTROL_SECRET", &inside)],
+            &["stilra-session"],
+        )?;
         let display = agent.first_line(&name, Duration::from_secs(20))?;
 
         if !display.starts_with("wayland-stilra-") {
-            return Err(io::Error::other(format!("session printed {display:?}, not a display")));
+            return Err(io::Error::other(format!(
+                "session printed {display:?}, not a display"
+            )));
         }
 
-        let control = Control::connect(&self.dir.runtime.join(&display), &secret, Duration::from_secs(5))?;
+        let control = Control::connect(
+            &self.dir.runtime.join(&display),
+            &secret,
+            Duration::from_secs(5),
+        )?;
 
         if secret_file.exists() {
-            return Err(io::Error::other("compositor left the control secret file in place"));
+            return Err(io::Error::other(
+                "compositor left the control secret file in place",
+            ));
         }
 
         self.control = Some(control);
         self.timings.session = started.elapsed();
+
         Ok(())
     }
 
@@ -170,7 +205,9 @@ impl Desktop {
 
     /// Host pids of the sandbox processes named `comm`.
     pub fn processes(&self, comm: &str) -> Vec<u32> {
-        self.sandbox.as_ref().map_or_else(Vec::new, |sandbox| sandbox.find(comm))
+        self.sandbox
+            .as_ref()
+            .map_or_else(Vec::new, |sandbox| sandbox.find(comm))
     }
 
     /// Kill the compositor with `signal` (a crash) and wait for the session to end.
@@ -180,7 +217,9 @@ impl Desktop {
         let killed = self.agent().kill(signal, "wm")?;
 
         if killed != 1 {
-            return Err(io::Error::other(format!("{killed} compositors signalled, expected 1")));
+            return Err(io::Error::other(format!(
+                "{killed} compositors signalled, expected 1"
+            )));
         }
 
         self.agent().exit(&name, Duration::from_secs(10))
@@ -188,10 +227,19 @@ impl Desktop {
 
     /// The tail of a log under the case's log directory or the session's stilra logs.
     pub fn log_tail(&self, relative: &str, bytes: usize) -> String {
-        let candidates = [self.dir.logs.join(relative), self.dir.home.join("state/stilra/logs").join(relative)];
-        let text = candidates.iter().find_map(|path| fs::read_to_string(path).ok()).unwrap_or_default();
+        let candidates = [
+            self.dir.logs.join(relative),
+            self.dir.home.join("state/stilra/logs").join(relative),
+        ];
+        let text = candidates
+            .iter()
+            .find_map(|path| fs::read_to_string(path).ok())
+            .unwrap_or_default();
         let start = text.len().saturating_sub(bytes);
-        let start = (start..text.len()).find(|index| text.is_char_boundary(*index)).unwrap_or(text.len());
+        let start = (start..text.len())
+            .find(|index| text.is_char_boundary(*index))
+            .unwrap_or(text.len());
+
         text[start..].to_owned()
     }
 
@@ -199,8 +247,12 @@ impl Desktop {
     pub fn teardown(mut self) -> io::Result<Vec<u32>> {
         self.control = None;
         self.agent = None;
-        let leftovers = self.sandbox.take().map_or_else(|| Ok(Vec::new()), Sandbox::teardown)?;
+        let leftovers = self
+            .sandbox
+            .take()
+            .map_or_else(|| Ok(Vec::new()), Sandbox::teardown)?;
         self._pulse = None;
+
         Ok(leftovers)
     }
 }

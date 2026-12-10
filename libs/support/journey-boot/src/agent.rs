@@ -79,13 +79,18 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
         .stderr(file.try_clone()?);
 
     for pair in env {
-        let (key, value) = pair.split_once('=').ok_or_else(|| io::Error::other("bad env"))?;
+        let (key, value) = pair
+            .split_once('=')
+            .ok_or_else(|| io::Error::other("bad env"))?;
         command.env(key, value);
     }
 
     let mut child = command.spawn()?;
     send(out, &["spawned", name, &child.id().to_string()]);
-    let stdout = child.stdout.take().ok_or_else(|| io::Error::other("no stdout"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("no stdout"))?;
     let (out, name) = (out.clone(), name.to_owned());
     thread::spawn(move || forward(&out, &name, stdout, file, child));
 
@@ -94,7 +99,13 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
 
 /// Copy stdout to the log (first line also to the harness) on a thread of its own, and report
 /// the exit here: descendants inherit stdout and may hold it open after the child ended.
-fn forward(out: &Out, name: &str, stdout: impl io::Read + Send + 'static, mut log: fs::File, mut child: Child) {
+fn forward(
+    out: &Out,
+    name: &str,
+    stdout: impl io::Read + Send + 'static,
+    mut log: fs::File,
+    mut child: Child,
+) {
     let (lines_out, lines_name) = (out.clone(), name.to_owned());
     thread::spawn(move || {
         let mut first = true;
@@ -128,7 +139,10 @@ pub fn log_path(logs: &Path, name: &str) -> PathBuf {
 /// Signal every process in this pid namespace whose `comm` is `comm`; return how many.
 fn kill_comm(signal: &str, comm: &str) -> usize {
     let own = std::process::id().to_string();
-    let Ok(entries) = fs::read_dir("/proc") else { return 0 };
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return 0;
+    };
+
     let pids: Vec<String> = entries
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
@@ -143,8 +157,16 @@ fn kill_comm(signal: &str, comm: &str) -> usize {
     }
 
     // `kill` from the Nix store: signalling needs no unsafe code here.
-    let sent = Command::new("kill").arg("-s").arg(signal).args(&pids).output();
+    let sent = Command::new("kill")
+        .arg("-s")
+        .arg(signal)
+        .args(&pids)
+        .output();
     eprintln!("agent: kill -s {signal} {pids:?}: {sent:?}");
 
-    if sent.is_ok_and(|output| output.status.success()) { pids.len() } else { 0 }
+    if sent.is_ok_and(|output| output.status.success()) {
+        pids.len()
+    } else {
+        0
+    }
 }

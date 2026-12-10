@@ -19,21 +19,40 @@ pub enum Event {
     Failed { what: String, reason: String },
 }
 
+fn number<T: std::str::FromStr>(fields: &[&str], index: usize) -> Option<T> {
+    fields.get(index)?.parse().ok()
+}
+
 impl Event {
     fn parse(line: &str) -> Option<Self> {
         let fields: Vec<&str> = line.split('\t').collect();
         let name = |index: usize| fields.get(index).map(|field| (*field).to_owned());
-        fn number<T: std::str::FromStr>(fields: &[&str], index: usize) -> Option<T> {
-            fields.get(index)?.parse().ok()
-        }
 
-        Some(match fields.first()? {
-            &"spawned" => Self::Spawned { name: name(1)?, pid: number(&fields, 2)? },
-            &"line" => Self::Line { name: name(1)?, text: name(2).unwrap_or_default() },
-            &"exited" => Self::Exited { name: name(1)?, code: number(&fields, 2)? },
-            &"signaled" => Self::Signaled { name: name(1)?, signal: number(&fields, 2)? },
-            &"killed" => Self::Killed { comm: name(1)?, count: number(&fields, 2)? },
-            &"failed" => Self::Failed { what: name(1)?, reason: fields[2..].join("\t") },
+        Some(match *fields.first()? {
+            "spawned" => Self::Spawned {
+                name: name(1)?,
+                pid: number(&fields, 2)?,
+            },
+            "line" => Self::Line {
+                name: name(1)?,
+                text: name(2).unwrap_or_default(),
+            },
+            "exited" => Self::Exited {
+                name: name(1)?,
+                code: number(&fields, 2)?,
+            },
+            "signaled" => Self::Signaled {
+                name: name(1)?,
+                signal: number(&fields, 2)?,
+            },
+            "killed" => Self::Killed {
+                comm: name(1)?,
+                count: number(&fields, 2)?,
+            },
+            "failed" => Self::Failed {
+                what: name(1)?,
+                reason: fields[2..].join("\t"),
+            },
             _ => return None,
         })
     }
@@ -71,7 +90,10 @@ impl Agent {
         let (sender, events) = mpsc::channel();
         thread::spawn(move || {
             for line in reader.lines().map_while(Result::ok) {
-                if std::env::var_os("JOURNEY_BOOT_DEBUG").is_some() { eprintln!("agent: {line}"); }
+                if std::env::var_os("JOURNEY_BOOT_DEBUG").is_some() {
+                    eprintln!("agent: {line}");
+                }
+
                 if let Some(event) = Event::parse(&line)
                     && sender.send(event).is_err()
                 {
@@ -80,16 +102,23 @@ impl Agent {
             }
         });
 
-        Ok(Self { stream, events, backlog: VecDeque::new() })
+        Ok(Self {
+            stream,
+            events,
+            backlog: VecDeque::new(),
+        })
     }
 
     fn request(&mut self, fields: &[&str]) -> io::Result<()> {
         if fields.iter().any(|field| field.contains(['\t', '\n'])) {
-            return Err(io::Error::other("agent fields must not contain tabs or newlines"));
+            return Err(io::Error::other(
+                "agent fields must not contain tabs or newlines",
+            ));
         }
 
         let mut line = fields.join("\t");
         line.push('\n');
+
         self.stream.write_all(line.as_bytes())
     }
 
@@ -107,10 +136,14 @@ impl Agent {
 
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
+
             let event = match self.events.recv_timeout(left) {
                 Ok(event) => event,
                 Err(RecvTimeoutError::Timeout) => {
-                    return Err(io::Error::new(io::ErrorKind::TimedOut, "agent event timed out"));
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        "agent event timed out",
+                    ));
                 }
                 Err(RecvTimeoutError::Disconnected) => {
                     return Err(io::Error::new(io::ErrorKind::BrokenPipe, "agent gone"));
@@ -127,7 +160,10 @@ impl Agent {
 
     /// Start `argv` as `name` with extra `env`; return its pid inside the sandbox.
     pub fn spawn(&mut self, name: &str, env: &[(&str, &str)], argv: &[&str]) -> io::Result<u32> {
-        let pairs: Vec<String> = env.iter().map(|(key, value)| format!("{key}={value}")).collect();
+        let pairs: Vec<String> = env
+            .iter()
+            .map(|(key, value)| format!("{key}={value}"))
+            .collect();
         let mut fields = vec!["spawn", name];
         fields.extend(pairs.iter().map(String::as_str));
         fields.push("--");
@@ -148,7 +184,9 @@ impl Agent {
             event.name() == name && !matches!(event, Event::Spawned { .. })
         })? {
             Event::Line { text, .. } => Ok(text),
-            other => Err(io::Error::other(format!("{name} printed nothing: {other:?}"))),
+            other => Err(io::Error::other(format!(
+                "{name} printed nothing: {other:?}"
+            ))),
         }
     }
 
@@ -167,9 +205,10 @@ impl Agent {
     pub fn kill(&mut self, signal: &str, comm: &str) -> io::Result<usize> {
         self.request(&["kill", signal, comm])?;
 
-        match self.wait(Duration::from_secs(5), |event| {
-            matches!(event, Event::Killed { comm: name, .. } if name == comm)
-        })? {
+        match self.wait(
+            Duration::from_secs(5),
+            |event| matches!(event, Event::Killed { comm: name, .. } if name == comm),
+        )? {
             Event::Killed { count, .. } => Ok(count),
             _ => unreachable!("filtered above"),
         }
@@ -185,11 +224,17 @@ mod tests {
     fn parses_exits_and_signals() {
         assert_eq!(
             Event::parse("signaled\tsession\t11"),
-            Some(Event::Signaled { name: "session".into(), signal: 11 })
+            Some(Event::Signaled {
+                name: "session".into(),
+                signal: 11
+            })
         );
         assert_eq!(
             Event::parse("exited\tbus\t0"),
-            Some(Event::Exited { name: "bus".into(), code: 0 })
+            Some(Event::Exited {
+                name: "bus".into(),
+                code: 0
+            })
         );
         assert_eq!(Event::parse("spawned\tx\tnot-a-pid"), None);
     }

@@ -43,19 +43,30 @@ fn options(index: usize) -> Options {
 /// Wait until exactly one Files window is mapped; return how long it took.
 fn files_window(desktop: &mut Desktop) -> io::Result<Duration> {
     let started = Instant::now();
-    let windows = desktop
-        .control()
-        .wait_windows(MAP_TIMEOUT, |windows| windows.iter().any(|window| window.app_id == "files"))?;
-    let files = windows.iter().filter(|window| window.app_id == "files").count();
+    let windows = desktop.control().wait_windows(MAP_TIMEOUT, |windows| {
+        windows.iter().any(|window| window.app_id == "files")
+    })?;
+    let files = windows
+        .iter()
+        .filter(|window| window.app_id == "files")
+        .count();
 
     if files != 1 {
-        return Err(io::Error::other(format!("{files} Files windows, expected 1: {windows:?}")));
+        return Err(io::Error::other(format!(
+            "{files} Files windows, expected 1: {windows:?}"
+        )));
     }
 
-    let [_, _, width, height] = windows.iter().find(|window| window.app_id == "files").expect("counted").rect;
+    let [_, _, width, height] = windows
+        .iter()
+        .find(|window| window.app_id == "files")
+        .expect("counted")
+        .rect;
 
     if width <= 0 || height <= 0 {
-        return Err(io::Error::other(format!("Files window has no area: {windows:?}")));
+        return Err(io::Error::other(format!(
+            "Files window has no area: {windows:?}"
+        )));
     }
 
     Ok(started.elapsed())
@@ -74,7 +85,9 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
 
     // stilra-session exits with 128 + signal for a compositor killed by a signal.
     if exit != Exit::Code(128 + 9) {
-        return Err(io::Error::other(format!("session ended {exit:?}, expected code 137")));
+        return Err(io::Error::other(format!(
+            "session ended {exit:?}, expected code 137"
+        )));
     }
 
     if !desktop.processes("wm").is_empty() {
@@ -82,7 +95,10 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
     }
 
     // behavior-session.md: SIGKILL without a shutdown request logs a cause hint.
-    if !desktop.log_tail("stilra-session.log", 4096).contains("compositor ended by SIGKILL without a shutdown request") {
+    if !desktop
+        .log_tail("stilra-session.log", 4096)
+        .contains("compositor ended by SIGKILL without a shutdown request")
+    {
         return Err(io::Error::other("stilra-session logged no SIGKILL cause"));
     }
 
@@ -90,14 +106,19 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
     desktop.start_session()?;
     run.reboot = desktop.timings.session;
     run.reapp = files_window(desktop).map_err(|error| {
-        io::Error::new(error.kind(), format!("restart did not restore the Files window: {error}"))
+        io::Error::new(
+            error.kind(),
+            format!("restart did not restore the Files window: {error}"),
+        )
     })?;
 
     // The first session's Files died with its compositor: one Files process, not two.
     let files = desktop.processes("files").len();
 
     if files != 1 {
-        return Err(io::Error::other(format!("{files} Files processes after restart, expected 1")));
+        return Err(io::Error::other(format!(
+            "{files} Files processes after restart, expected 1"
+        )));
     }
 
     Ok(())
@@ -107,7 +128,12 @@ fn steps(desktop: &mut Desktop, run: &mut Run) -> io::Result<()> {
 pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     let started = Instant::now();
     let mut desktop = Desktop::prepare(host, &options(index))?;
-    let mut run = Run { sandbox: desktop.timings.sandbox, buses: desktop.timings.buses, ..Run::default() };
+    let mut run = Run {
+        sandbox: desktop.timings.sandbox,
+        buses: desktop.timings.buses,
+        ..Run::default()
+    };
+
     let result = steps(&mut desktop, &mut run);
 
     if let Err(error) = result {
@@ -127,7 +153,10 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
     run.total = started.elapsed();
 
     if run.leftovers != 0 {
-        return Err(io::Error::other(format!("{} processes outlived the sandbox", run.leftovers)));
+        return Err(io::Error::other(format!(
+            "{} processes outlived the sandbox",
+            run.leftovers
+        )));
     }
 
     Ok(run)
