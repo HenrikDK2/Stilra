@@ -52,7 +52,8 @@ mod menu;
 mod modal;
 mod notification;
 pub use menu::{
-    HoverClock, Menu, MenuAction, MenuItem, OpenSubmenu, PopupIcon, PopupItem, SubmenuIntent,
+    HoverClock, Menu, MenuAction, MenuItem, MenuPage, MenuRows, MenuStack, OpenSubmenu, PopupIcon,
+    PopupItem, SubmenuIntent,
 };
 
 mod picker;

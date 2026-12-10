@@ -280,10 +280,11 @@ impl Popup {
                 }
                 Detail::AppMenu(_) => {
                     if let Some(menu) = data.menu {
-                        let feedback = std::iter::once(&menu.feedback)
-                            .chain(menu.parent_pages.iter().map(|page| &page.feedback))
+                        let top = &menu.stack.top().feedback;
+                        let feedback = std::iter::once(top)
+                            .chain(menu.stack.feedbacks())
                             .find(|feedback| feedback.moving(sample, |_| true))
-                            .unwrap_or(&menu.feedback);
+                            .unwrap_or(top);
                         self.pointer_motion
                             .present(feedback, sample, surface, queue);
                     }

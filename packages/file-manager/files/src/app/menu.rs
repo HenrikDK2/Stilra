@@ -24,7 +24,7 @@ use stilra_app::{
     DamageSurface, Size,
     ui::{
         Damage, Rect, Shapes,
-        widgets::{Menu, MenuAction, MenuItem},
+        widgets::{Menu, MenuAction, MenuItem, MenuStack},
     },
     wl::{
         KeyEvent, Popup,
@@ -42,8 +42,8 @@ pub(super) struct PopupMenu {
     pub focus_child: bool,
     pub area: Rect,
     pub data: MenuData,
-    pub model: Menu,
-    feedback: stilra_app::ui::interact::PointerFeedback<usize>,
+    /// One page: each submenu has a surface of its own.
+    pub stack: MenuStack,
     motion: stilra_app::pointer::Motion,
     /// Wheel and touchpad state for a menu taller than its surface.
     scroll: paint::MenuScroll,
@@ -192,12 +192,12 @@ impl PopupMenu {
             focus_child: false,
             area,
             data,
-            model: if matches!(kind, MenuKind::OpenWith) {
+            stack: MenuStack::new(if matches!(kind, MenuKind::OpenWith) {
                 Menu::default()
             } else {
                 Menu::popup().quiet_focus()
-            },
-            feedback: Default::default(),
+            })
+            .bounded(area),
             motion: Default::default(),
             scroll: Default::default(),
             token,
@@ -213,41 +213,44 @@ impl PopupMenu {
     }
 
     pub fn key(&mut self, event: KeyEvent, hidden: bool) -> MenuAction {
-        self.model
+        self.stack
+            .view()
             .set_frame(stilra_sys::time::monotonic_ns(), self.scroll.animate);
 
         if matches!(self.data.kind, MenuKind::OpenWith) {
             if self.open_with.edit(event) {
-                self.model = Menu::default();
+                *self.stack.view() = Menu::default();
                 return MenuAction::Redraw;
             }
 
-            return self.model.key(
-                event.key,
-                &self.open_with.items(self.keyboard_focus.is_some()),
-            );
+            let items = self.open_with.items(self.keyboard_focus.is_some());
+
+            return self.stack.view().key(event.key, &items);
         }
 
         let rows = self.data.declaration(hidden).rows();
 
-        self.model
-            .key_popup(self.area, event.key, rows.len(), |index| rows.at(index).1)
+        let area = self.area;
+
+        self.stack
+            .view()
+            .key_popup(area, event.key, rows.len(), |index| rows.at(index).1)
     }
 
     pub fn click(&mut self, x: i32, y: i32, hidden: bool) -> MenuAction {
         if matches!(self.data.kind, MenuKind::OpenWith) {
-            return self.model.click(
+            let (area, items) = (
                 self.rows(),
-                &self.open_with.items(self.keyboard_focus.is_some()),
-                x,
-                y,
+                self.open_with.items(self.keyboard_focus.is_some()),
             );
+
+            return self.stack.view().click(area, &items, x, y);
         }
 
         self.hover(Some((x, y)), hidden);
 
-        self.model
-            .hovered_action()
+        self.stack
+            .hit()
             .map_or(MenuAction::Keep, MenuAction::Activate)
     }
 
@@ -277,7 +280,9 @@ impl PopupMenu {
             _ => 0,
         };
 
-        self.model
+        self.stack
+            .top()
+            .view
             .popup_row(self.area, index, |index| rows.at(index).1)
             .y
             - Menu::POPUP_ROW_INSET

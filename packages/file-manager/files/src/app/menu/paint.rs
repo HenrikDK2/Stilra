@@ -25,7 +25,7 @@ impl PopupMenu {
         }
 
         self.hover(event.position().map(|(x, y)| (x as i32, y as i32)), hidden);
-        let target = self.model.hovered_action().filter(|&index| {
+        let target = self.stack.hit().filter(|&index| {
             !matches!(self.data.kind, MenuKind::OpenWith) || self.open_with.row_is_action(index)
         });
         let hit = target.map_or(PointerHit::None, PointerHit::Action);
@@ -37,9 +37,9 @@ impl PopupMenu {
             ..
         } = event
         {
-            self.feedback.button(hit, pressed, now)
+            self.stack.top_mut().feedback.button(hit, pressed, now)
         } else {
-            (self.feedback.track(target, now), None)
+            (self.stack.top_mut().feedback.track(target, now), None)
         };
 
         if changed {
@@ -52,7 +52,8 @@ impl PopupMenu {
     /// Wheel or touchpad frame over a menu taller than its surface. The glide starts at the
     /// next paint, which this requests by damaging the menu.
     fn scroll(&mut self, event: PointerEvent, hidden: bool) {
-        self.model
+        self.stack
+            .view()
             .set_frame(stilra_sys::time::monotonic_ns(), self.scroll.animate);
         let feed = &mut self.scroll.feed;
         let apply = |scroller: &mut stilra_app::ui::scroll::Scroller| {
@@ -61,25 +62,31 @@ impl PopupMenu {
 
         let moved = if matches!(self.data.kind, MenuKind::OpenWith) {
             let count = self.open_with.items(self.keyboard_focus.is_some()).len();
-            self.model
+            self.stack
+                .view()
                 .scroll_list(self.area.inset(Menu::POPUP_ROW_INSET), count, apply)
         } else {
             let rows = self.data.declaration(hidden).rows();
-            self.model
+            self.stack
+                .view()
                 .scroll_popup(self.area, rows.len(), |index| rows.at(index).1, apply)
         };
 
-        if moved || self.model.scroll_animating() {
+        if moved || self.stack.view().scroll_animating() {
             self.damage.add(self.area);
         }
     }
 
     pub fn hover(&mut self, at: Option<(i32, i32)>, hidden: bool) {
         let changed = if matches!(self.data.kind, MenuKind::OpenWith) {
-            self.model.hover_item(self.rows(), at)
+            {
+                let area = self.rows();
+                self.stack.view().hover_item(area, at)
+            }
         } else {
             let rows = self.data.declaration(hidden).rows();
-            self.model
+            self.stack
+                .view()
                 .hover_popup(self.area, at, rows.len(), |index| rows.at(index).1)
         };
 
@@ -105,8 +112,8 @@ impl PopupMenu {
 
         let now = stilra_sys::time::monotonic_ns();
         self.scroll.animate = settings.animations == super::super::theme::Animations::On;
-        self.model.set_frame(now, self.scroll.animate);
-        let (scrolled, scrolling) = self.model.scroll_tick();
+        self.stack.view().set_frame(now, self.scroll.animate);
+        let (scrolled, scrolling) = self.stack.view().scroll_tick();
 
         if scrolled {
             self.damage.add(self.area);
@@ -115,8 +122,10 @@ impl PopupMenu {
         if self.configured && !self.damage.is_empty() {
             let area = self.area;
             let size = Size::new(area.width as u32, area.height as u32);
-            let model = &mut self.model;
-            model.pointer_feedback(self.feedback, self.motion.sample(now));
+            let sample = self.motion.sample(now);
+            let stack = &mut self.stack;
+            let feedback = stack.top().feedback;
+            stack.view().pointer_feedback(feedback, sample);
             let chooser = matches!(self.data.kind, MenuKind::OpenWith)
                 .then(|| self.open_with.items(self.keyboard_focus.is_some()));
             let rows = self.data.declaration(settings.hidden).rows();
@@ -130,7 +139,7 @@ impl PopupMenu {
                 (&window.frost, &mut self.frost_region),
                 |brush| {
                     self.motion.present(
-                        &self.feedback,
+                        &stack.top().feedback,
                         now,
                         self.role.surface(),
                         &window.shell.queue,
@@ -140,11 +149,11 @@ impl PopupMenu {
                         .keep(scrolling, self.role.surface(), &window.shell.queue);
 
                     if let Some(chooser) = chooser.as_deref() {
-                        model.paint_context(brush, area, chooser, Some(icons));
+                        stack
+                            .view()
+                            .paint_context(brush, area, chooser, Some(icons));
                     } else {
-                        model.paint_popup(brush, area, Some(icons), rows.len(), |index| {
-                            rows.at(index).1
-                        });
+                        stack.paint(brush, area, Some(icons), &rows, sample);
                     }
                 },
             )?;

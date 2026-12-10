@@ -21,12 +21,13 @@ const OSD_POWER_MENU: Meta = Meta {
 };
 
 const OSD: &str = env!("CARGO_BIN_EXE_osd");
-/// Card geometry for the 1280x800 output (power/layout.rs): 320 wide, centered.
+/// Card geometry for the 1280x800 output (power/layout.rs): 232x184 popup card, centered,
+/// 32 px rows from y = 320.
 const CENTER: (i32, i32) = (640, 400);
 const AWAY: (i32, i32) = (100, 100);
 
 fn row_point(index: i32) -> (i32, i32) {
-    (CENTER.0, 272 + 24 + 52 * index)
+    (CENTER.0, 320 + 16 + 32 * index)
 }
 
 fn area((x, y): (i32, i32)) -> Rect {
@@ -91,13 +92,21 @@ fn osd_power_menu() {
             let menu = journey.until_frame("the scrim and card", |f| {
                 frame::changed(f, &before, 8).is_some()
             });
-            let card = [480, 260, 320, 280];
+            let card = [520, 304, 240, 192];
             assert!(
                 region_differs(&menu, &before, card, 8),
                 "the card is drawn centered"
             );
 
+            // The focused row shows the hover look, so move the focus off the row under test.
+            let mut focus = 0;
+
             for row in 0..5 {
+                if focus == row {
+                    journey.key("Down");
+                    focus = (focus + 1) % 5;
+                }
+
                 button_feedback(journey, row_point(row));
             }
 

@@ -3,13 +3,11 @@
 use super::menu::{ITEMS, View};
 use stilra_ui::{
     Rect,
-    widgets::{ConfirmDialog, Decision, Modal},
+    widgets::{ConfirmDialog, Decision, Menu as Rows, Modal},
 };
 
-const CARD_WIDTH: i32 = 320;
-const PADDING: i32 = 12;
-const ROW_HEIGHT: i32 = 48;
-const ROW_GAP: i32 = 4;
+/// Card width with its shadow margin: the shared menu surface, wide enough for the labels.
+const CARD_WIDTH: i32 = 232;
 
 /// What a pointer position is over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,7 +37,8 @@ impl Layout {
     pub fn card(&self, view: View) -> Rect {
         match view {
             View::List => {
-                let height = 2 * PADDING + ITEMS.len() as i32 * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
+                let height =
+                    Rows::POPUP_ROW_HEIGHT * ITEMS.len() as i32 + 2 * Rows::POPUP_ROW_INSET;
 
                 self.window.place(CARD_WIDTH, height, 0.5, 0.5)
             }
@@ -55,9 +54,15 @@ impl Layout {
     /// List row `index`.
     pub fn row(&self, index: usize) -> Rect {
         let card = self.card(View::List);
-        let top = card.y + PADDING + index as i32 * (ROW_HEIGHT + ROW_GAP);
+        let inner = card.inset(Rows::POPUP_ROW_INSET);
+        let height = Rows::POPUP_ROW_HEIGHT;
 
-        Rect::new(card.x + PADDING, top, card.width - 2 * PADDING, ROW_HEIGHT)
+        Rect::new(
+            inner.x,
+            inner.y + index as i32 * height,
+            inner.width,
+            height,
+        )
     }
 
     pub fn target(&self, view: View, confirm: ConfirmDialog, x: f64, y: f64) -> Target {

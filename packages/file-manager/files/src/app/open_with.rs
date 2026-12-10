@@ -216,7 +216,7 @@ impl App {
         );
         popup.open_with.choices = Some(choices);
         popup.open_with.filter();
-        popup.model = Menu::default();
+        *popup.stack.view() = Menu::default();
         self.menu = Some(popup);
     }
 

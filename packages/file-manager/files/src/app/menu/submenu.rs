@@ -29,7 +29,7 @@ impl App {
             _ => 0,
         };
 
-        let keyboard = !hover && parent.model.keyed();
+        let keyboard = !hover && parent.stack.top().view.keyed();
 
         if parent.child.is_some() && parent.open == Some((row, top)) {
             if !hover {
@@ -166,7 +166,8 @@ impl PopupMenu {
         if let Some(child) = self.child.as_mut().filter(|_| keyboard) {
             let rows = child.data.declaration(hidden).rows();
             child
-                .model
+                .stack
+                .view()
                 .focus_first(rows.len(), |index| rows.at(index).1);
             child.damage.add(child.area);
         }
@@ -184,7 +185,7 @@ impl App {
         if root.token != token {
             // The pointer reached the submenu, which takes the keyboard.
             if at.is_some() {
-                root.model.submenu_cancel();
+                root.stack.view().submenu_cancel();
 
                 if !std::mem::replace(&mut root.focus_child, true) {
                     self.trace.emit(format_args!("files-submenu-enter"));
@@ -200,16 +201,15 @@ impl App {
 
         let open = root.open_submenu();
         let rows = root.data.declaration(hidden).rows();
-        root.model.submenu_hover(
-            HoverClock {
-                now: stilra_sys::time::monotonic_ns(),
-                time_scale: stilra_os::time::scale(),
-            },
-            at.map(|(x, y)| (x as i32, y as i32)),
-            rows.len(),
-            |index| rows.at(index).1,
-            open,
-        );
+        let clock = HoverClock {
+            now: stilra_sys::time::monotonic_ns(),
+            time_scale: stilra_os::time::scale(),
+        };
+
+        let at = at.map(|(x, y)| (x as i32, y as i32));
+        root.stack
+            .view()
+            .submenu_hover(clock, at, rows.len(), |index| rows.at(index).1, open);
     }
 
     /// Apply a due hover decision; returns the next deadline.
@@ -217,7 +217,7 @@ impl App {
         let hidden = self.settings.hidden;
         let root = self.menu.as_mut()?;
 
-        match root.model.submenu_due(now) {
+        match root.stack.submenu_due(now).map(|(_, intent)| intent) {
             Some(SubmenuIntent::Open(row)) => {
                 let action = MenuAction::Activate(row);
                 let command = root.data.command(action, hidden);
@@ -235,6 +235,6 @@ impl App {
             None => {}
         }
 
-        self.menu.as_ref()?.model.submenu_deadline()
+        self.menu.as_ref()?.stack.submenu_deadline()
     }
 }

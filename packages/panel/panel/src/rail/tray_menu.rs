@@ -39,21 +39,14 @@ impl Screen {
             && revision != menu.tray_revision
         {
             menu.tray_revision = revision;
-            menu.measured = None;
 
-            if let Some(anchor) = menu.opening.take() {
-                menu.parent_pages.push(crate::app_menu::MenuPage {
-                    rows: std::mem::take(&mut menu.rows),
-                    view: std::mem::take(&mut menu.view),
-                    feedback: std::mem::take(&mut menu.feedback),
-                    bounds: menu.bounds,
-                    anchor,
-                });
+            if let Some(anchor) = menu.stack.opening.take() {
+                menu.stack.open(anchor, Default::default());
+                menu.parent_rows.push(std::mem::take(&mut menu.rows));
             }
 
-            menu.parent_pages.truncate(parents.len());
-            menu.hovered_page = None;
-            menu.feedback = Default::default();
+            menu.stack.truncate_parents(parents.len());
+            menu.parent_rows.truncate(parents.len());
             menu.rows.clear();
 
             if !parents.is_empty() {
@@ -94,7 +87,7 @@ impl Screen {
                 });
             }
 
-            menu.view = menu_view(&menu.rows);
+            menu.stack.replace(menu_view(&menu.rows));
 
             if let Some(popup) = &mut self.popup {
                 popup.dirty = true;

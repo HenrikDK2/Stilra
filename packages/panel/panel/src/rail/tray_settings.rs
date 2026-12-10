@@ -52,9 +52,7 @@ impl Screen {
         };
 
         menu.rows = rows(content, page);
-        menu.view = menu_view(&menu.rows);
-        menu.measured = None;
-        menu.feedback = Default::default();
+        menu.stack.replace(menu_view(&menu.rows));
 
         if let Some(popup) = &mut self.popup {
             popup.dirty = true;
