@@ -1,108 +1,27 @@
-use super::window_state::configure_managed;
-use super::*;
-impl Manager {
-    pub fn sync(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
-        self.publish_settings(s)?;
+//! Pairs Xwayland surfaces with tracked X windows and places them: tiling, transients,
+//! urgency, frame extents, class rules. The X side configures what this reports.
 
-        let Some(a) = &self.atoms else {
-            return self.flush(poll);
-        };
+use wayland_server::Resource;
+use wm_core::layout::Rect;
+use wm_xwayland::{Managed, Placement, Reconcile, Window};
 
-        self.selection.writes(s, poll);
+use crate::state::{State, Surface};
 
-        if std::mem::take(&mut s.clipboard.native_changed) {
-            let native = s.clipboard.native_text().is_some();
-
-            if native || self.selection.remote == self.owner {
-                self.selection.remote = if native { self.owner } else { 0 };
-                self.conn.set_selection_owner(
-                    if native { self.owner } else { 0 },
-                    a.clipboard,
-                    0,
-                )?;
-            }
-        }
-
-        let focus = if s.x.windows_changed {
-            let focus = self.reconcile(s)?;
-            s.foreign.changed();
-            s.x.windows_changed = false;
-            focus
-        } else {
-            self.focused
-        };
-        let a = self.atoms.as_ref().unwrap();
-
-        for key in s.x.events.drain(..) {
-            let mut event = [0; 32];
-            event[0] = if key.down { 2 } else { 3 };
-            event[1] = key.key;
-            event[4..8].copy_from_slice(&key.time.to_le_bytes());
-            event[8..12].copy_from_slice(&self.root.to_le_bytes());
-            event[12..16].copy_from_slice(&key.window.to_le_bytes());
-            event[28..30].copy_from_slice(&key.mods.to_le_bytes());
-            event[30] = 1;
-            self.conn
-                .send_event(key.window, if key.down { 1 } else { 2 }, &event)?;
-        }
-
-        if focus != self.focused {
-            self.focused = focus;
-            self.conn.set_input_focus(
-                if focus == 0
-                    || self
-                        .windows
-                        .get(&focus)
-                        .is_some_and(|w| w.accepts_focus == Some(false))
-                {
-                    1
-                } else {
-                    focus
-                },
-                0,
-            )?;
-
-            if self.windows.get(&focus).is_some_and(|w| w.take_focus) {
-                a.take_focus(&mut self.conn, focus, 0)?;
-            }
-
-            a.set_active(&mut self.conn, self.root, focus)?;
-        }
-
-        if s.x.focus.window == Some(focus) && self.focus_reply.is_none_or(|(_, w)| w != focus) {
-            let seq = self.conn.get_input_focus()?;
-            self.focus_reply = Some((seq, focus));
-            self.replies.insert(seq, Reply::Focus(focus));
-        }
-
-        for id in s.x.close.drain(..) {
-            let Some(w) = self.windows.get(&id) else {
-                continue;
-            };
-
-            if w.delete {
-                a.delete_window(&mut self.conn, id, 0)?;
-            } else {
-                self.conn.kill_client(id)?;
-            }
-        }
-
-        self.flush(poll)
-    }
-
+impl State {
     #[expect(
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
     )]
-    fn reconcile(&mut self, s: &mut State) -> io::Result<u32> {
-        let a = self.atoms.as_ref().unwrap();
+    pub(super) fn reconcile_x(&mut self, view: Reconcile<'_>) -> Placement {
+        let s = self;
+        let windows = view.windows;
         let mut mapped = false;
         let bounds = s.bounds();
 
         for surf in &mut s.surfaces {
             if surf.x.window.is_none()
-                && surf.x.client.as_ref() == Some(&self.peer)
-                && let Some((&id, w)) = self.windows.iter_mut().find(|(_, w)| {
+                && surf.x.client.as_ref() == Some(view.peer)
+                && let Some((&id, w)) = windows.iter_mut().find(|(_, w)| {
                     (w.serial.is_some() && w.serial == surf.x.serial)
                         || w.legacy == Some(surf.obj.id().protocol_id())
                 })
@@ -114,7 +33,7 @@ impl Manager {
                     .ok()
                     .filter(|id| !id.is_empty())
                     .map(str::to_owned);
-                surf.x.owner = id & !self.conn.setup().unwrap().resource_mask;
+                surf.x.owner = id & !view.resource_mask;
                 crate::profile::surfaces::xwayland_identity(surf);
                 surf.x.override_redirect = w.override_redirect;
                 surf.x.floating = w.override_redirect || w.parent.is_some() || w.dialog;
@@ -135,8 +54,8 @@ impl Manager {
             }
 
             if surf.mapped
-                && let Some(w) = surf.x.window.and_then(|id| self.windows.get_mut(&id))
-                && let Some(on) = super::properties::mapped(w, &mut s.panel, surf)
+                && let Some(w) = surf.x.window.and_then(|id| windows.get_mut(&id))
+                && let Some(on) = first_map(w, &mut s.panel, surf)
             {
                 s.model.set_fullscreen(surf.id, on);
                 mapped = true;
@@ -154,7 +73,7 @@ impl Manager {
                 continue;
             }
 
-            let Some(w) = s.surfaces[i].x.window.and_then(|id| self.windows.get(&id)) else {
+            let Some(w) = s.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
                 continue;
             };
 
@@ -232,11 +151,11 @@ impl Manager {
         }
 
         let mut focus = 0;
-        let xscale = s.xscale();
+        let mut managed = Vec::new();
 
         for surf in &mut s.surfaces {
             let Some(id) = surf.x.window else { continue };
-            let Some(w) = self.windows.get_mut(&id) else {
+            let Some(w) = windows.get_mut(&id) else {
                 continue;
             };
 
@@ -276,43 +195,47 @@ impl Manager {
                 focus = id;
             }
 
-            configure_managed(&mut self.conn, id, w, surf, xscale)?;
-
-            if surf.mapped && !surf.x.override_redirect {
+            let state = (surf.mapped && !surf.x.override_redirect).then(|| {
                 let iconic = surf.x.transient_minimized || s.model.minimized(surf.id);
-                let full = s.model.fullscreen(surf.id);
-                let maximized = w.maximized.map(|old| {
-                    if iconic {
-                        old
-                    } else {
-                        !s.model.floating(surf.id)
-                    }
-                });
-
-                if w.iconic != Some(iconic) {
-                    a.set_iconic(&mut self.conn, id, iconic)?;
-                }
-
-                if w.update_states(a, iconic, full, maximized) {
-                    a.set_window_states(&mut self.conn, id, &w.states, &mut self.scratch)?;
-                }
-            }
+                (
+                    iconic,
+                    s.model.fullscreen(surf.id),
+                    s.model.floating(surf.id),
+                )
+            });
+            managed.push(Managed {
+                window: id,
+                content: surf.rect.map(|_| surf.content()),
+                state,
+            });
         }
 
         s.resolve_effects();
+        s.foreign.changed();
 
-        Ok(focus)
+        Placement { focus, managed }
     }
+}
+
+/// First sight of a mapped window: consume its startup token and fullscreen request.
+fn first_map(
+    window: &mut Window,
+    panel: &mut crate::handlers::panel::Panel,
+    surface: &Surface,
+) -> Option<bool> {
+    if !surface.x.override_redirect
+        && let Some(token) = window.startup_id.take()
+    {
+        panel.launch_token_used(&token, surface.id, true, surface.app_id.as_deref());
+    }
+
+    window.requested_full.take()
 }
 
 /// Copies changed frame extents to the surface so its window
 /// geometry (border, hit test, layout) excludes the client-drawn shadow, and
 /// forces the X window to be configured again with the margins added.
-fn apply_extents(
-    window: &mut Window,
-    surface: &mut crate::state::Surface,
-    dirty: &mut crate::render::Damage,
-) {
+fn apply_extents(window: &mut Window, surface: &mut Surface, dirty: &mut crate::render::Damage) {
     if !std::mem::take(&mut window.extents_changed) {
         return;
     }

@@ -1,0 +1,26 @@
+//! Xwayland: the X server process, its X11 window manager connection, clipboard bridge and
+//! settings. Compositor state is reached only through [`XwmHost`].
+
+mod acceleration;
+mod host;
+mod keys;
+mod manager;
+mod ready;
+mod selection;
+mod server;
+mod state;
+mod titles;
+
+pub use acceleration::set as set_acceleration;
+pub use host::{CursorImage, Launch, Managed, Placement, Reconcile, XwmHost};
+pub use keys::{FocusDelivery, Keys, Mode, RoutedKey, SeatKey};
+pub use manager::{WIRE, Window};
+pub use selection::FIRST as TRANSFER;
+pub use server::Server;
+pub use state::{XState, XSurface};
+pub use titles::XTitles;
+
+/// Poll token of the X display listeners.
+pub const LISTENER: u64 = 1 << 62;
+/// Poll token of the `-displayfd` readiness pipe.
+pub const READY: u64 = LISTENER + 1;

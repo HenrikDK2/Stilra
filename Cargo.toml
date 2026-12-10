@@ -58,6 +58,7 @@ panel-media = { path = "packages/panel/panel-media" }
 panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
 wm-output = { path = "packages/wm/wm-output" }
+wm-xwayland = { path = "packages/wm/wm-xwayland" }
 wm = { path = "packages/wm/wm" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }

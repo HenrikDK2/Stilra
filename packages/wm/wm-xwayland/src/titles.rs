@@ -1,5 +1,8 @@
-use crate::state::State;
+//! WM_NAME and _NET_WM_NAME of an X11 window; the UTF-8 name wins.
+
 use stilra_x11::wm::Metadata;
+
+use crate::XwmHost;
 
 #[derive(Default)]
 pub struct XTitles {
@@ -19,7 +22,7 @@ impl XTitles {
         &mut self,
         modern: bool,
         value: Option<Metadata<'_>>,
-        state: &mut State,
+        host: &mut impl XwmHost,
         window: u32,
     ) {
         let title = match value {
@@ -41,14 +44,6 @@ impl XTitles {
             self.legacy = title;
         }
 
-        if let Some(surface) = state
-            .surfaces
-            .iter_mut()
-            .find(|surface| surface.x.window == Some(window))
-            && surface.title != self.current()
-        {
-            self.current().clone_into(&mut surface.title);
-            state.foreign.changed();
-        }
+        host.title_changed(window, self.current());
     }
 }

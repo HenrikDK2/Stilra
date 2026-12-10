@@ -73,7 +73,12 @@ pub(crate) fn start_x11(
         server.listen(poll)?;
 
         if mode == crate::xwayland::Mode::On {
-            server.start(poll, &state.programs.signals, handle)?;
+            server.start(
+                poll,
+                &state.programs.signals,
+                handle,
+                &crate::xwayland::launch(),
+            )?;
         }
     }
 
@@ -94,7 +99,12 @@ pub(crate) fn xwayland_listener(
     state: &State,
     handle: &mut DisplayHandle,
 ) -> io::Result<()> {
-    if let Err(error) = xserver.start(poll, &state.programs.signals, handle) {
+    if let Err(error) = xserver.start(
+        poll,
+        &state.programs.signals,
+        handle,
+        &crate::xwayland::launch(),
+    ) {
         stilra_log::warn!("app", "Xwayland startup failed: {error}");
         xserver.reject_pending()?;
     }

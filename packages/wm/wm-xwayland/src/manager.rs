@@ -1,4 +1,6 @@
-use crate::state::State;
+//! The X11 window manager connection: setup, replies, events and tracked windows.
+
+use crate::XwmHost;
 use std::{
     collections::HashMap,
     io,
@@ -11,10 +13,9 @@ use stilra_x11::{
     wm::{Atoms, Metadata},
 };
 
-use wayland_server::Resource;
 use wm_core::layout::Rect;
 
-pub const WIRE: u64 = super::LISTENER + 2;
+pub const WIRE: u64 = crate::LISTENER + 2;
 
 /// `UrgencyHint` bit of the WM_HINTS flags.
 const URGENCY_HINT: u32 = 1 << 8;
@@ -36,38 +37,41 @@ enum Reply {
     clippy::struct_excessive_bools,
     reason = "quality backlog: group state flags"
 )]
-struct Window {
-    pid: u32,
-    serial: Option<u64>,
-    legacy: Option<u32>,
-    rect: Option<Rect>,
-    override_redirect: bool,
-    requested: Rect,
-    parent: Option<u32>,
-    dialog: bool,
-    delete: bool,
-    take_focus: bool,
-    fullscreen: bool,
-    iconic: Option<bool>,
-    maximized: Option<bool>,
-    requested_full: Option<bool>,
-    accepts_focus: Option<bool>,
-    states: Vec<u32>,
-    titles: crate::handlers::foreign_toplevel::XTitles,
-    class: Vec<u8>,
-    startup_id: Option<String>,
-    class_changed: bool,
+/// A tracked top-level X window: what its properties and requests said.
+pub struct Window {
+    pub pid: u32,
+    pub serial: Option<u64>,
+    pub legacy: Option<u32>,
+    /// Last configured geometry, X units.
+    pub rect: Option<Rect>,
+    pub override_redirect: bool,
+    pub requested: Rect,
+    pub parent: Option<u32>,
+    pub dialog: bool,
+    pub delete: bool,
+    pub take_focus: bool,
+    pub fullscreen: bool,
+    pub iconic: Option<bool>,
+    pub maximized: Option<bool>,
+    pub requested_full: Option<bool>,
+    pub accepts_focus: Option<bool>,
+    pub states: Vec<u32>,
+    pub titles: crate::XTitles,
+    pub class: Vec<u8>,
+    pub startup_id: Option<String>,
+    pub class_changed: bool,
     /// WM_HINTS asks for attention.
-    urgent: bool,
-    urgent_changed: bool,
+    pub urgent: bool,
+    pub urgent_changed: bool,
     /// X units (left, right, top, bottom).
-    gtk_extents: Option<[i32; 4]>,
-    net_extents: Option<[i32; 4]>,
-    extents_changed: bool,
+    pub gtk_extents: Option<[i32; 4]>,
+    pub net_extents: Option<[i32; 4]>,
+    pub extents_changed: bool,
 }
 
 impl Window {
-    fn extents(&self) -> Option<[i32; 4]> {
+    /// Client-drawn frame (shadow) extents, X units (left, right, top, bottom).
+    pub fn extents(&self) -> Option<[i32; 4]> {
         self.gtk_extents.or(self.net_extents)
     }
 }
@@ -97,6 +101,7 @@ impl Manager {
         poll: &Poll,
         peer: wayland_server::backend::ClientId,
         cookie: &[u8],
+        cursor: (String, u32),
     ) -> io::Result<Self> {
         let conn = Connection::new(stream, Some(cookie))?;
         poll.watch(conn.as_fd(), WIRE)?;
@@ -115,7 +120,7 @@ impl Manager {
             writable: false,
             early_events: Vec::new(),
             scratch: Vec::new(),
-            settings: dpi::Settings::new(),
+            settings: dpi::Settings::new(cursor),
             root_cursor: Default::default(),
         };
 
@@ -143,7 +148,7 @@ impl Manager {
         clippy::too_many_lines,
         reason = "quality backlog: extract named steps"
     )]
-    pub fn dispatch(&mut self, s: &mut State, poll: &Poll) -> io::Result<()> {
+    pub fn dispatch(&mut self, host: &mut impl XwmHost, poll: &Poll) -> io::Result<()> {
         match self.conn.read() {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
             result => result?,
@@ -218,10 +223,10 @@ impl Manager {
                             self.replies
                                 .insert(self.conn.query_extension(b"XFIXES")?, Reply::Fixes);
                             self.atoms = Some(a);
-                            self.publish_settings(s)?;
+                            self.publish_settings(host)?;
 
                             for e in std::mem::take(&mut self.early_events) {
-                                self.event(e, s, poll)?;
+                                self.event(e, host, poll)?;
                             }
                         }
                     }
@@ -231,7 +236,7 @@ impl Manager {
                     }
                     Some(Reply::Formats(extension)) => {
                         let format = stilra_x11::argb32_format(r.bytes());
-                        self.formats_found(extension, format, root_cursor::cursor_units(s))?;
+                        self.formats_found(extension, format, host.cursor_units(), host)?;
                     }
                     Some(Reply::Fixes) => {
                         let ext = r.extension().ok_or(io::ErrorKind::Unsupported)?;
@@ -239,9 +244,7 @@ impl Manager {
                         let a = self.atoms.as_ref().unwrap();
                         self.conn
                             .xfixes_select_selection_input(ext, self.owner, a.clipboard, 7)?;
-                        if s.clipboard.native_text().is_some() {
-                            s.clipboard.native_changed = true;
-                        }
+                        host.announce_native_text();
                     }
                     Some(Reply::Text(owner, time))
                         if owner == self.selection.remote && time == self.selection.timestamp =>
@@ -252,7 +255,7 @@ impl Manager {
                             && p.format == 8
                             && p.remaining == 0
                         {
-                            s.set_x_text(Some(p.data.into()));
+                            host.set_x_text(Some(p.data.into()));
                         }
                     }
 
@@ -266,7 +269,7 @@ impl Manager {
                     Some(Reply::Focus(window)) => {
                         if self.focus_reply == Some((r.sequence, window)) {
                             self.focus_reply = None;
-                            s.finish_xfocus(window);
+                            host.finish_focus(window);
                         }
                     }
                     Some(Reply::Owner) => {
@@ -287,12 +290,12 @@ impl Manager {
                     }
                     Some(Reply::Property(w, atom)) => {
                         let a = self.atoms.as_ref().unwrap();
-                        properties::apply_property(&mut self.windows, a, s, (w, atom), &r)?
+                        properties::apply_property(&mut self.windows, a, host, (w, atom), &r)?
                     }
                     None => {}
                 },
                 Packet::Event(event) if self.atoms.is_none() => self.early_events.push(event),
-                Packet::Event(event) => self.event(event, s, poll)?,
+                Packet::Event(event) => self.event(event, host, poll)?,
             }
         }
 

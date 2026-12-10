@@ -129,8 +129,14 @@ pub(super) fn serve(fixture: &mut Fixture, token: u64) -> Result<bool> {
         x::LISTENER => {
             let signals = &fixture.state.programs.signals;
 
-            if let Err(error) = server.start(&fixture.poll, signals, &mut fixture.display.handle())
-            {
+            let launch = x::launch();
+
+            if let Err(error) = server.start(
+                &fixture.poll,
+                signals,
+                &mut fixture.display.handle(),
+                &launch,
+            ) {
                 stilra_log::warn!("app", "Xwayland startup failed: {error}");
                 server.reject_pending()?;
             }

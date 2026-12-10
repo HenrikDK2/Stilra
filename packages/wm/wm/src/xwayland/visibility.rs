@@ -1,86 +1,52 @@
-use super::*;
+//! X11 requests that change compositor windows: visibility, activation, unmap and destroy.
 
-impl Window {
-    pub(super) fn update_states(
-        &mut self,
-        atoms: &Atoms,
-        iconic: bool,
-        fullscreen: bool,
-        maximized: Option<bool>,
-    ) -> bool {
-        let changed = self.iconic != Some(iconic)
-            || self.fullscreen != fullscreen
-            || self.maximized != maximized;
+use stilra_x11::{Event, wm::Atoms};
 
-        if !changed {
-            return false;
+use crate::state::State;
+
+impl State {
+    /// `window` was unmapped (`unmap`) or destroyed: releases keys routed to it and its surface.
+    pub(super) fn x_window_gone(&mut self, window: u32, unmap: bool) {
+        let s = self;
+
+        if let Some(surf) = s
+            .surfaces
+            .iter_mut()
+            .find(|surf| surf.x.window == Some(window))
+        {
+            for (word, bits) in std::mem::take(&mut surf.x.pressed).into_iter().enumerate() {
+                let mut bits = bits;
+
+                while bits != 0 {
+                    let key = word * 64 + bits.trailing_zeros() as usize;
+                    bits &= bits - 1;
+
+                    if unmap {
+                        s.x.events.push(crate::xwayland::RoutedKey {
+                            window,
+                            key: (key + 8) as u8,
+                            mods: s.seat.mods[0] as u16,
+                            time: 0,
+                            down: false,
+                        });
+                    }
+                }
+            }
+
+            let id = surf.id;
+            surf.x.window = None;
+            surf.x.transient_minimized = false;
+            s.model.remove(surf.id);
+
+            if let Some(r) = surf.rect.take() {
+                s.dirty.add(r);
+            }
+
+            surf.mapped = false;
+            s.cancel_window_drag(id);
+            s.arrange();
         }
-
-        self.iconic = Some(iconic);
-        self.fullscreen = fullscreen;
-        self.maximized = maximized;
-        self.states.retain(|atom| {
-            *atom != atoms.hidden
-                && *atom != atoms.fullscreen
-                && (maximized.is_none() || (*atom != atoms.max_horz && *atom != atoms.max_vert))
-        });
-
-        if iconic {
-            self.states.push(atoms.hidden);
-        }
-
-        if fullscreen {
-            self.states.push(atoms.fullscreen);
-        }
-
-        if maximized == Some(true) {
-            self.states.extend([atoms.max_horz, atoms.max_vert]);
-        }
-
-        true
     }
-}
-
-pub(super) fn configure_managed(
-    conn: &mut Connection,
-    id: u32,
-    window: &mut Window,
-    surface: &crate::state::Surface,
-    scale: crate::scale::Scale,
-) -> io::Result<()> {
-    if window.override_redirect || surface.rect.is_none() {
-        return Ok(());
-    }
-
-    let content = surface.content();
-    let (left, top, width, height) =
-        scale.rect_to_logical((content.x, content.y, content.w, content.h));
-    let [shadow_left, shadow_right, shadow_top, shadow_bottom] =
-        window.extents().unwrap_or_default();
-    let rect = Rect::new(
-        left - shadow_left,
-        top - shadow_top,
-        (width + shadow_left + shadow_right).max(1),
-        (height + shadow_top + shadow_bottom).max(1),
-    );
-
-    // Keep the cache in X units for synthetic ConfigureNotify and scale reloads.
-    if window.rect != Some(rect) {
-        conn.configure_window(
-            id,
-            31,
-            &[
-                rect.x as u32,
-                rect.y as u32,
-                rect.w as u32,
-                rect.h as u32,
-                0,
-            ],
-        )?;
-        window.rect = Some(rect);
-    }
-
-    Ok(())
 }
 
 /// Applies X11 client messages that change a managed window's visibility.

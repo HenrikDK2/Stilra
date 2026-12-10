@@ -1,4 +1,3 @@
-use crate::State;
 use std::{
     collections::HashMap,
     fs::File,
@@ -9,6 +8,8 @@ use std::{
 
 use stilra_sys::event::Poll;
 use stilra_x11::{Connection, Event, wm::Atoms};
+
+use crate::XwmHost;
 
 pub const FIRST: u64 = 1 << 63;
 pub const LIMIT: usize = 240 * 1024;
@@ -71,10 +72,10 @@ impl Selection {
             .count()
     }
 
-    pub fn writes(&mut self, s: &mut State, poll: &Poll) {
+    pub fn writes(&mut self, host: &mut impl XwmHost, poll: &Poll) {
         self.expire(stilra_sys::time::monotonic_ns());
 
-        for (mut file, text) in s.clipboard.writes.drain(..) {
+        for (mut file, text) in host.clipboard_writes() {
             if self.count(false) >= MAX_PER_DIRECTION
                 || stilra_sys::inherit::nonblocking(&file).is_err()
             {
@@ -103,10 +104,10 @@ impl Selection {
 
     pub fn request(
         &mut self,
-        c: &mut Connection,
-        a: &Atoms,
+        conn: &mut Connection,
+        atoms: &Atoms,
         event: Event,
-        s: &State,
+        host: &mut impl XwmHost,
         poll: &Poll,
     ) -> io::Result<()> {
         let Event::SelectionRequest {
@@ -132,28 +133,28 @@ impl Selection {
                 ..
             } = expired
             {
-                c.selection_notify(requestor, selection, target, 0, time)?;
+                conn.selection_notify(requestor, selection, target, 0, time)?;
             }
         }
 
         if self.count(true) >= MAX_PER_DIRECTION {
-            c.selection_notify(requestor, selection, target, 0, time)?;
+            conn.selection_notify(requestor, selection, target, 0, time)?;
             return Ok(());
         }
 
-        if let Some((source, mime)) = s.clipboard.native_text() {
-            if target == a.targets {
+        if host.has_native_text() {
+            if target == atoms.targets {
                 let mut bytes = [0; 8];
-                bytes[..4].copy_from_slice(&a.targets.to_le_bytes());
-                bytes[4..].copy_from_slice(&a.utf8.to_le_bytes());
-                c.change_property(requestor, property, 4, 32, &bytes)?;
+                bytes[..4].copy_from_slice(&atoms.targets.to_le_bytes());
+                bytes[4..].copy_from_slice(&atoms.utf8.to_le_bytes());
+                conn.change_property(requestor, property, 4, 32, &bytes)?;
                 accepted = property;
-            } else if target == a.utf8 {
+            } else if target == atoms.utf8 {
                 let (socket, out) = UnixStream::pair()?;
                 socket.set_nonblocking(true)?;
                 let token = self.token();
                 poll.watch(socket.as_fd(), token)?;
-                source.send(mime, out.as_fd());
+                host.send_native_text(out.as_fd());
                 self.transfers.insert(
                     token,
                     (
@@ -169,11 +170,11 @@ impl Selection {
             }
         }
 
-        c.selection_notify(requestor, selection, target, accepted, time)?;
+        conn.selection_notify(requestor, selection, target, accepted, time)?;
         Ok(())
     }
 
-    pub fn service(&mut self, c: &mut Connection, token: u64) -> io::Result<()> {
+    pub fn service(&mut self, conn: &mut Connection, token: u64) -> io::Result<()> {
         let Some((_, transfer)) = self.transfers.get_mut(&token) else {
             return Ok(());
         };
@@ -211,10 +212,10 @@ impl Selection {
                 let prop = if *property == 0 { *target } else { *property };
 
                 if ok {
-                    c.change_property(*requestor, prop, *target, 8, bytes)?;
+                    conn.change_property(*requestor, prop, *target, 8, bytes)?;
                 }
 
-                c.selection_notify(
+                conn.selection_notify(
                     *requestor,
                     *selection,
                     *target,

@@ -13,10 +13,6 @@ use wayland_protocols_wlr::foreign_toplevel::v1::server::{
 mod events;
 use events::Entry;
 
-#[path = "foreign_toplevel_x11.rs"]
-mod x11;
-pub use x11::XTitles;
-
 type Key = (u32, u64);
 type ExtHandle = ext_handle::ExtForeignToplevelHandleV1;
 type WlrHandle = wlr_handle::ZwlrForeignToplevelHandleV1;

@@ -1,43 +1,7 @@
-use super::Peer;
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum Mode {
-    Off,
-    On,
-    #[default]
-    Lazy,
-}
+//! Key routing to X11 windows: `--xwayland-keys all` seat keys, per-rule combos and keys
+//! held until Xwayland applies a focus change.
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum Keys {
-    None,
-    #[default]
-    Rules,
-    All,
-}
-
-impl std::str::FromStr for Mode {
-    type Err = &'static str;
-    fn from_str(v: &str) -> Result<Self, Self::Err> {
-        match v {
-            "off" => Ok(Self::Off),
-            "on" => Ok(Self::On),
-            "lazy" => Ok(Self::Lazy),
-            _ => Err("expected off, on or lazy"),
-        }
-    }
-}
-
-impl std::str::FromStr for Keys {
-    type Err = &'static str;
-    fn from_str(v: &str) -> Result<Self, Self::Err> {
-        match v {
-            "none" => Ok(Self::None),
-            "rules" => Ok(Self::Rules),
-            "all" => Ok(Self::All),
-            _ => Err("expected none, rules or all"),
-        }
-    }
-}
+use super::{Keys, Peer, RoutedKey};
 
 impl crate::State {
     pub fn pass_xkey(&mut self, time: u32, key: u32, down: bool) {
@@ -72,14 +36,6 @@ impl crate::State {
             }
         }
     }
-}
-
-pub struct RoutedKey {
-    pub window: u32,
-    pub time: u32,
-    pub key: u8,
-    pub mods: u16,
-    pub down: bool,
 }
 
 impl crate::State {
@@ -148,49 +104,6 @@ impl crate::State {
             self.trace
                 .push(crate::trace::Event::Number("pass", s.id.into()));
         }
-    }
-}
-
-/// X focus and seat input travel over independent sockets. Hold early keys
-/// until Xwayland has processed the focus request for the entered surface.
-#[derive(Default)]
-pub struct FocusDelivery {
-    pub window: Option<u32>,
-    keys: Vec<SeatKey>,
-}
-
-struct SeatKey {
-    serial: u32,
-    time: u32,
-    key: u32,
-    down: bool,
-    mods: [u32; 4],
-}
-
-impl FocusDelivery {
-    pub fn reserve(&mut self) {
-        self.keys.reserve(16);
-    }
-
-    pub fn change(&mut self, window: Option<u32>) {
-        self.window = window;
-        self.keys.clear();
-    }
-
-    pub fn hold(&mut self, serial: u32, time: u32, key: u32, down: bool, mods: [u32; 4]) -> bool {
-        if self.window.is_none() {
-            return false;
-        }
-
-        self.keys.push(SeatKey {
-            serial,
-            time,
-            key,
-            down,
-            mods,
-        });
-
-        true
     }
 }
 

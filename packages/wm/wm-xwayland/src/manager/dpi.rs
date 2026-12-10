@@ -26,7 +26,7 @@ pub(super) struct Settings {
     pub(super) owner: u32,
     theme: String,
     cursor_size: u32,
-    cursor_scale: crate::scale::Scale,
+    cursor_scale: wm_output::scale::Scale,
     units: u32,
     serial: u32,
     integers: [u32; INTEGER_SETTINGS.len()],
@@ -35,14 +35,12 @@ pub(super) struct Settings {
 }
 
 impl Settings {
-    pub(super) fn new() -> Self {
-        let (theme, cursor_size) = crate::cursor_theme::Theme::selection();
-
+    pub(super) fn new((theme, cursor_size): (String, u32)) -> Self {
         Self {
             owner: 0,
             theme,
             cursor_size,
-            cursor_scale: crate::scale::Scale::ONE,
+            cursor_scale: wm_output::scale::Scale::ONE,
             units: 0,
             serial: 0,
             integers: [0; INTEGER_SETTINGS.len()],
@@ -97,9 +95,9 @@ impl Manager {
         Ok(())
     }
 
-    pub(super) fn publish_settings(&mut self, state: &mut State) -> io::Result<()> {
-        let units = super::root_cursor::cursor_units(state);
-        self.apply_root_cursor(units)?;
+    pub(super) fn publish_settings(&mut self, state: &mut impl XwmHost) -> io::Result<()> {
+        let units = state.cursor_units();
+        self.apply_root_cursor(&*state, units)?;
 
         let Some(atoms) = &self.atoms else {
             return Ok(());

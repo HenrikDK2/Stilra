@@ -4,8 +4,6 @@
 use super::*;
 use stilra_x11::Extension;
 
-/// Xcursor names of the default arrow, as for Wayland clients' `default` shape.
-const ARROW: &[&str] = &["default", "left_ptr"];
 /// `left_ptr` in the core `cursor` font.
 const LEFT_PTR_GLYPH: u16 = 68;
 
@@ -36,15 +34,6 @@ impl RootCursor {
     }
 }
 
-/// X pixels per nominal cursor pixel, in 120ths: what `Xcursor.size` is scaled by.
-pub(super) fn cursor_units(state: &State) -> u32 {
-    if state.scaling.xnative {
-        state.scale.units_120()
-    } else {
-        120
-    }
-}
-
 impl Manager {
     pub(super) fn query_root_render(&mut self) -> io::Result<()> {
         self.replies
@@ -70,6 +59,7 @@ impl Manager {
         extension: Extension,
         format: Option<u32>,
         units: u32,
+        host: &impl XwmHost,
     ) -> io::Result<()> {
         let Some(format) = format else {
             return self.glyph_fallback("no ARGB32 picture format");
@@ -77,22 +67,22 @@ impl Manager {
 
         self.root_cursor.source = Source::Argb(extension, format);
 
-        self.apply_root_cursor(units)
+        self.apply_root_cursor(host, units)
     }
 
     /// Sets the themed arrow when RENDER is ready and theme, size or units changed.
-    pub(super) fn apply_root_cursor(&mut self, units: u32) -> io::Result<()> {
+    pub(super) fn apply_root_cursor(&mut self, host: &impl XwmHost, units: u32) -> io::Result<()> {
         let Source::Argb(extension, format) = self.root_cursor.source else {
             return Ok(());
         };
 
-        let (theme, size) = crate::cursor_theme::Theme::selection();
+        let (theme, size) = host.cursor_theme();
 
         if self.root_cursor.applied.as_ref() == Some(&(theme.clone(), size, units)) {
             return Ok(());
         }
 
-        if let Err(error) = self.upload_arrow(extension, format, units) {
+        if let Err(error) = self.upload_arrow(host, extension, format, units) {
             return self.glyph_fallback(&error.to_string());
         }
 
@@ -101,10 +91,15 @@ impl Manager {
         Ok(())
     }
 
-    fn upload_arrow(&mut self, extension: Extension, format: u32, units: u32) -> io::Result<()> {
-        let image = crate::cursor_theme::Theme::from_env()
-            .scaled(units)
-            .load(ARROW)
+    fn upload_arrow(
+        &mut self,
+        host: &impl XwmHost,
+        extension: Extension,
+        format: u32,
+        units: u32,
+    ) -> io::Result<()> {
+        let image = host
+            .arrow_cursor(units)
             .ok_or_else(|| io::Error::other("theme has no arrow"))?;
         let [pixmap, gc, picture, cursor] = [(); 4].map(|()| self.conn.allocate_id());
         let [Some(pixmap), Some(gc), Some(picture), Some(cursor)] = [pixmap, gc, picture, cursor]

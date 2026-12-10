@@ -31,6 +31,7 @@ packages/<component>/<crate>/
     wm-core/         lib `wm-core`: pure WM model (no I/O, no deps, no unsafe)
       src/focus/minimized.rs  hidden window placement & slot restoration
     wm-output/       lib `wm-output`: output list, scale, surface placement & resampling, scale apply
+    wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; `XwmHost` reaches the compositor
     wm-bench/        bin `wm-bench`: key & pointer injection, delivery & fake KMS flip latency, resource metrics
       src/xsurface/display.rs  private X11 benchmark display discovery & auth
       src/desktop_component_frames.py  editor, calibration, power menu & lock workloads

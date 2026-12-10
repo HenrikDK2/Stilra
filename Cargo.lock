@@ -1149,6 +1149,7 @@ dependencies = [
  "wm",
  "wm-core",
  "wm-output",
+ "wm-xwayland",
 ]
 
 [[package]]
@@ -1229,6 +1230,18 @@ dependencies = [
  "stilra-sys",
  "stilra-sys-profiling",
  "stilra-wlclient",
+]
+
+[[package]]
+name = "wm-xwayland"
+version = "0.1.0"
+dependencies = [
+ "stilra-log",
+ "stilra-sys",
+ "stilra-x11",
+ "wayland-server",
+ "wm-core",
+ "wm-output",
 ]
 
 [[package]]
