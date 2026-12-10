@@ -356,6 +356,7 @@ scripts/journey/timing_table.py
 scripts/journey/frame_prune.py
 scripts/dev/cloud-nix-prep
 scripts/dev/test_cloud_nix_prep.py
+scripts/dev/test_sandbox_paths.py
 scripts/bench/idle-desktop
 scripts/bench/owner-idle
 packages/wm/wm-bench/src/idle_desktop.py

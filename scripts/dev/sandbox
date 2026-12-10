@@ -11,10 +11,41 @@ from pathlib import Path
 from urllib.parse import unquote
 
 
-def host_paths(home, runtime):
+def unmounted(home, mounted):
+    """Host home, or its entries other than the ancestors of paths mounted inside it.
+
+    The cargo registry is mounted at its host path (see `cargo_in_box`), which may sit under
+    the home directory; the home directory then exists in the sandbox but must hold nothing else.
+    """
+    inside = [path for path in mounted if path.is_relative_to(home)]
+
+    if not inside:
+        return [home]
+
+    found, pending = [], [home]
+
+    while pending:
+        directory = pending.pop()
+
+        if not directory.is_dir():
+            continue
+
+        for entry in sorted(directory.iterdir()):
+            if any(path == entry for path in inside):
+                continue
+
+            if any(path.is_relative_to(entry) for path in inside):
+                pending.append(entry)
+            else:
+                found.append(entry)
+
+    return found or [home / ".stilra-no-such-entry"]
+
+
+def host_paths(home, runtime, mounted=()):
     host_runtime = Path(os.environ.get("XDG_RUNTIME_DIR", runtime))
     paths = [
-        home,
+        *unmounted(home, list(mounted)),
         host_runtime / "bus",
         host_runtime / os.environ.get("WAYLAND_DISPLAY", "wayland-0"),
     ]
@@ -213,13 +244,19 @@ def run():
         args.extend(("--ro-bind", source, shell))
 
     cargo = Path(os.environ.get("CARGO_HOME", home / ".cargo"))
+    # Same path as on the host: cargo fingerprints registry crates by source path, so a
+    # different CARGO_HOME here would rebuild every dependency on each host/sandbox switch.
+    cargo_in_box = cargo.resolve()
     prefetch_registry(repo)
+
+    mounts = []
 
     for component in ("src", "cache", "index"):
         cache = cargo / "registry" / component
 
         if cache.is_dir():
-            args.extend(("--ro-bind", cache, "/tmp/cargo/registry/" + component))
+            mounts.append(cargo_in_box / "registry" / component)
+            args.extend(("--ro-bind", cache, f"{cargo_in_box}/registry/{component}"))
 
     clean = {
         "HOME": "/home/journey",
@@ -231,7 +268,7 @@ def run():
         "XDG_STATE_HOME": "/home/journey/.local/state",
         "XDG_CACHE_HOME": "/home/journey/.cache",
         "XDG_PICTURES_DIR": "/home/journey/Pictures",
-        "CARGO_HOME": "/tmp/cargo",
+        "CARGO_HOME": str(cargo_in_box),
         "CARGO_NET_OFFLINE": "true",
         "CARGO_TARGET_DIR": "/workspace/.target",
         "PATH": ":".join(p for p in os.environ["PATH"].split(":") if p.startswith("/nix/store/")),
@@ -322,7 +359,7 @@ def run():
         "-ec",
         setup,
         "sandbox",
-        *host_paths(home, runtime),
+        *host_paths(home, runtime, mounts),
         "--",
         *(
             str(Path("/workspace") / Path(arg).relative_to(repo))

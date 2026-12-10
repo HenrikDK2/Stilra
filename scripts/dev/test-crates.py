@@ -21,6 +21,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/checks"))
 
+# Same feature set as `cargo flow-build`; a different one rebuilds sys and its dependents.
+FEATURES = ["--features", "stilra-sys/virtual-time"]
 LINKER = ["--config", "target.x86_64-unknown-linux-gnu.linker='mold-linker'"]
 DOC_EXAMPLE = re.compile(r"^\s*//[/!].*```", re.MULTILINE)
 CACHE = ROOT / ".target/dev-env/packages.json"
@@ -182,7 +184,7 @@ def main():
     timeout = os.environ.get("FLOW_TEST_TIMEOUT", "1800")
     threads = os.environ.get("RUST_TEST_THREADS", "2")
     nextest = [
-        "cargo", "nextest", "run", "--cargo-profile", "flow", *LINKER, "--locked",
+        "cargo", "nextest", "run", "--cargo-profile", "flow", *FEATURES, *LINKER, "--locked",
         "--no-fail-fast", "--test-threads", threads, "--status-level", "fail",
         "--final-status-level", "fail", *scope, *filters, *positional,
         *(["--", *flags] if flags else []),
