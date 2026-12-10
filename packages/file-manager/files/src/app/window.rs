@@ -154,35 +154,7 @@ impl XdgHandler for App {
             return;
         }
 
-        let previous = (
-            self.view_size,
-            self.window.maximized,
-            self.window.first_frame,
-        );
-
-        if configure.size.width > 0 {
-            self.view_size.width = configure.size.width;
-        }
-
-        self.window.maximized = configure.states.contains(wl::xdg::State::Maximized);
-
-        if configure.size.height > 0 {
-            self.view_size.height = configure.size.height;
-        }
-
-        self.window.first_frame = self.window.first_frame.max(FirstFrame::Configured);
-
-        // Focus changes configure only the activated state, which the window does not
-        // draw: a relayout would repaint the whole window for nothing.
-        if previous
-            != (
-                self.view_size,
-                self.window.maximized,
-                self.window.first_frame,
-            )
-        {
-            self.relayout();
-        }
+        self.configure_main(&configure);
     }
 
     fn xdg_close(&mut self, role: Role) {
