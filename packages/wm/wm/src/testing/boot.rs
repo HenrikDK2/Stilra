@@ -54,7 +54,13 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
     )
     .map_err(|e| stage("State::new", e))?;
     let refresh_mhz = (options.refresh * 1000) as i32;
-    s.start_outputs(&handle, refresh_mhz, 1, &config, BACKEND);
+    s.start_outputs(
+        &handle,
+        refresh_mhz,
+        options.outputs.max(1),
+        &config,
+        BACKEND,
+    );
     let canvas = (s.w, s.h);
     gpu::Selection::Vulkan
         .open_into(&mut s, gpu::lost::Retry::default(), BACKEND, canvas, 1)
@@ -86,7 +92,7 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         .map_err(|e| stage("headless events", e))?;
     backend::initial_frame(&mut s, None, &mut headless, &poll)
         .map_err(|e| stage("initial frame", e))?;
-    let devices = input::Devices::add(&mut s, (w, h));
+    let devices = input::Devices::add(&mut s, canvas);
     let hdr = hdr::Hooks::new(&poll, kms_options).map_err(|e| stage("hdr auto wake", e))?;
 
     Ok(Fixture {

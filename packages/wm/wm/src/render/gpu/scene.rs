@@ -47,9 +47,10 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
-/// Mixed HDR needs per-output conversion; capture may need the unveiled scene and underlays.
+/// What Vulkan cannot compose yet: parts of mixed HDR, and a capture that may need
+/// the unveiled scene and underlays.
 pub(super) fn software(state: &State) -> bool {
-    state.mixed_hdr()
+    super::hdr::mixed_on_cpu(state)
         || (state.capture.reads_frame()
             && (state.veil_active() || !state.capture.exclude.layout.restored.is_empty()))
 }

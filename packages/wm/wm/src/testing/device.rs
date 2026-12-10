@@ -23,6 +23,11 @@ impl Fixture {
     pub fn vulkan(&self) -> bool {
         self.state.gpu.is_some()
     }
+
+    /// The latest frame was composed by Vulkan, not by the CPU path beside it.
+    pub fn composed_on_gpu(&self) -> bool {
+        self.state.gpu_composed()
+    }
 }
 
 /// The trigger file the hook consumes when it strikes; one per test process.

@@ -144,8 +144,31 @@ pub(super) fn shader(transform: &Transform, opaque: bool) -> Color {
     }
 }
 
+/// Mixed HDR the CPU path still composes: SDR tuning, a frame capture, a capture
+/// indicator or the pointer in the light pass (their passes write one encoding for
+/// every output).
+pub(super) fn mixed_on_cpu(state: &State) -> bool {
+    state.mixed_hdr()
+        && (state.sdr_output.is_some()
+            || state.capture.reads_frame()
+            || !state.capture.indicator.strips.is_empty()
+            || state.cursor.pass.is_some())
+}
+
+/// Where the frame is PQ: every HDR output when outputs mix, else the whole canvas.
+pub(super) fn pq_areas(state: &State) -> Vec<Rect> {
+    if !state.mixed_hdr() {
+        return vec![state.bounds()];
+    }
+
+    let heads = state.outputs.iter().filter(|output| output.hdr);
+
+    heads.map(|output| output.canvas).collect()
+}
+
 /// Submits the painted SDR frame; on an HDR output first converts every
-/// damaged rect into output light and PQ codes.
+/// damaged rect into output light and PQ codes. With mixed outputs only HDR
+/// outputs convert: SDR outputs keep the SDR frame, the CPU path's per-output split.
 pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     let Some(output) = &state.output_color else {
         return paint.submit_with_overlay(super::scene::indicator(state, false));
@@ -154,14 +177,16 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     let mut light = paint.light()?;
     let frame = shader(&output.frame_transform(), true);
     let scene = super::effects::scene(state);
+    let areas = pq_areas(state);
+    let pq: Vec<Rect> = state
+        .dirty
+        .iter()
+        .flat_map(|damage| areas.iter().map(move |area| damage.clip(*area)))
+        .map(|damage| damage.clip(scene.bounds))
+        .filter(|damage| visible(*damage))
+        .collect();
 
-    for damage in state.dirty.iter() {
-        let damage = damage.clip(scene.bounds);
-
-        if !visible(damage) {
-            continue;
-        }
-
+    for &damage in &pq {
         light.frame(area(damage), &frame)?;
 
         // Bottom to top, so translucent images blend over lower ones once.
@@ -203,13 +228,39 @@ pub(super) fn submit(state: &State, paint: Paint<'_>) -> Result<OwnedFd> {
     });
 
     light.submit(
-        state
-            .dirty
-            .iter()
-            .map(|damage| damage.clip(scene.bounds))
-            .filter(|damage| visible(*damage))
-            .map(area),
+        pq.iter().copied().map(area),
         icc.as_ref().map(|params| (super::color::LUT, params)),
         super::scene::indicator(state, true),
     )
+}
+
+/// Mixed outputs: the dump shows SDR outputs from the SDR target, each 8-bit code
+/// widened to ten bits as the CPU path's mixed dump does.
+pub(super) fn widen_sdr_outputs(state: &State, codes: &mut [u8], sdr: &[u8]) {
+    let width = state.w as usize;
+    let wide = |code: u8| u32::from(code) * 4 + (u32::from(code) >> 6);
+
+    for output in state.outputs.iter().filter(|output| !output.hdr) {
+        let area = output.canvas.clip(state.bounds());
+
+        for y in area.y..area.y + area.h {
+            let start = (y as usize * width + area.x as usize) * 4;
+            let end = start + area.w as usize * 4;
+            let (Some(words), Some(pixels)) = (codes.get_mut(start..end), sdr.get(start..end))
+            else {
+                continue;
+            };
+
+            for (word, pixel) in words
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(pixels.as_chunks::<4>().0)
+            {
+                let [blue, green, red, _] = *pixel;
+                let packed = wide(red) << 20 | wide(green) << 10 | wide(blue);
+                *word = packed.to_le_bytes();
+            }
+        }
+    }
 }

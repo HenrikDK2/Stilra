@@ -31,6 +31,8 @@ pub struct Options {
     /// Compositor animations (fades, previews) on; off by default. Ignored when
     /// `config` has its own `animations` block.
     pub animations: bool,
+    /// Headless outputs side by side, each `size` (`WM-1` leftmost).
+    pub outputs: usize,
 }
 
 impl Default for Options {
@@ -40,6 +42,7 @@ impl Default for Options {
             refresh: 120,
             config: String::new(),
             animations: false,
+            outputs: 1,
         }
     }
 }
@@ -60,6 +63,7 @@ impl Journey {
         let fixture = Fixture::with_options(wm::testing::Options {
             size: options.size,
             refresh: options.refresh,
+            outputs: options.outputs,
             config: if options.config.contains("animations {") {
                 options.config
             } else {

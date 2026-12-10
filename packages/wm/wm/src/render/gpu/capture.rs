@@ -97,7 +97,12 @@ impl State {
     }
 
     pub(crate) fn gpu_captured_hdr(&self) -> bool {
-        self.gpu.as_ref().is_some_and(|gpu| !gpu.software) && self.output_color.is_some()
+        self.gpu_composed() && self.output_color.is_some()
+    }
+
+    /// Vulkan composed the latest frame, not the CPU path beside it.
+    pub(crate) fn gpu_composed(&self) -> bool {
+        self.gpu.as_ref().is_some_and(|gpu| !gpu.software)
     }
 
     /// When the render fence of the last KMS frame signalled, once; for pacing.
