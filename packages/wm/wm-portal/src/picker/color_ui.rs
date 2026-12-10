@@ -4,14 +4,16 @@ use super::{
     keys::Reply,
     ui::{
         input::{Key, Pointer},
-        loupe::{self, CELLS},
         painter::Painter,
     },
 };
 
 use stilra_image::Image;
 use stilra_keymap::keysyms::ESCAPE;
-use stilra_ui::Rgba;
+use stilra_ui::{
+    Rgba,
+    widgets::{CELLS, Loupe},
+};
 
 pub struct ColorUi {
     /// The output as it was when the pick opened; `None` until wm delivered it.
@@ -99,9 +101,9 @@ impl ColorUi {
         };
 
         let grid = self.grid(x, y);
-        let at = loupe::place((x, y), (self.width, self.height));
+        let at = Loupe::place((x, y), (self.width, self.height));
 
-        painter.loupe(at, &grid, &center.to_string(), center);
+        Loupe::new(at, &grid, &center.to_string(), center).paint(&mut painter.brush());
     }
 
     /// `CELLS` x `CELLS` frame pixels around the cursor; outside the frame is black.

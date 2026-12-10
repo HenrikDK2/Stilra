@@ -2,7 +2,7 @@
 //! every picker widget reads. Shapes, lines and clipping come from
 //! [`stilra_ui::Painter`] through `Deref`.
 use std::ops::{Deref, DerefMut};
-use stilra_ui::{Brush, Rect, Rgba, Scale, Shapes, Text, Theme, text::Style};
+use stilra_ui::{Brush, Rgba, Scale, Shapes, Text, Theme, text::Style};
 
 pub struct Painter<'a> {
     pub ui: stilra_ui::Painter<'a>,
@@ -49,20 +49,7 @@ impl<'a> Painter<'a> {
         self.ui.widgets(self.text, self.theme)
     }
 
-    // Inherent so callers may pass `self.theme` colors while borrowing `self`.
-    pub fn fill(&mut self, rect: Rect, radius: i32, rgba: Rgba) {
-        self.ui.fill(rect, radius, rgba);
-    }
-
-    pub fn ring(&mut self, rect: Rect, radius: i32, width: i32, rgba: Rgba) {
-        self.ui.ring(rect, radius, width, rgba);
-    }
-
     pub fn label(&mut self, text: &str, style: Style, x: i32, y: i32, rgba: Rgba) {
         self.brush().label_at(text, style, x, y, rgba);
-    }
-
-    pub fn label_centered(&mut self, text: &str, style: Style, area: Rect, rgba: Rgba) {
-        self.brush().caption(text, style, area, rgba);
     }
 }

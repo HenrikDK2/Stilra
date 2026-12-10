@@ -1,8 +1,7 @@
-//! Picker text styles and the toolkit widgets drawn through the picker painter,
-//! plus chips used by the region overlay.
+//! Picker text styles and the toolkit widgets drawn through the picker painter.
 use super::painter::Painter;
 use stilra_ui::{
-    Rect, Rgba,
+    Rect,
     interact::State,
     text::Style,
     widgets::{Button, Toggle},
@@ -30,11 +29,5 @@ impl Painter<'_> {
     /// Switch with a knob; 36x20.
     pub fn toggle(&mut self, rect: Rect, on: bool, state: State) {
         Toggle::new(rect, on).paint(&mut self.brush(), state);
-    }
-
-    /// Solid glass pill with text (state tags, size readouts, notices).
-    pub fn chip(&mut self, rect: Rect, label: &str, ink: Rgba) {
-        self.brush().popover(rect, rect.height / 2, true);
-        self.label_centered(label, SMALL, rect, ink);
     }
 }

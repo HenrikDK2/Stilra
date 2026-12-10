@@ -47,6 +47,7 @@ mod indicator;
 mod insert_gap;
 mod key_hint;
 mod level_row;
+mod loupe;
 mod menu;
 mod modal;
 mod notification;
@@ -99,6 +100,7 @@ pub use drag_feedback::insert_ghost;
 pub use drag_feedback::{drag_icon, drop_highlight, selection_marquee};
 pub use dropdown::{Dropdown, DropdownSearch};
 pub use form::{FormNotice, LabeledInput, OperationProgress};
+pub use loupe::{CELLS, Loupe};
 
 pub use modal::Modal;
 

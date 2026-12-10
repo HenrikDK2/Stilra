@@ -350,3 +350,20 @@ pub fn wash(pixels: &mut [u32], rgba: Rgba) {
         *pixel = blended;
     }
 }
+
+/// Writes straight RGBA `rgba` into every pixel of a cleared buffer `width`
+/// pixels wide outside `hole`: a scrim with a see-through selection.
+pub fn wash_outside(pixels: &mut [u32], width: i32, hole: Option<Rect>, rgba: Rgba) {
+    let Color(color) = Color::from(rgba);
+    let hole = hole.unwrap_or_default();
+
+    for (row, line) in pixels.chunks_exact_mut(width.max(1) as usize).enumerate() {
+        let y = row as i32;
+
+        for (column, pixel) in line.iter_mut().enumerate() {
+            if !hole.contains(column as i32, y) {
+                *pixel = color;
+            }
+        }
+    }
+}

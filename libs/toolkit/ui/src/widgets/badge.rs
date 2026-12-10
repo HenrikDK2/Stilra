@@ -84,6 +84,12 @@ impl<'a> Badge<'a> {
         self
     }
 
+    /// Override the label color.
+    pub fn ink(mut self, ink: Rgba) -> Self {
+        self.ink = Some(ink);
+        self
+    }
+
     pub fn glass(mut self) -> Self {
         self.surface = Surface::Glass;
         self.ink = None;

@@ -4,7 +4,6 @@ use super::{
     ui::{
         input::{Key, Pointer},
         painter::{Painter, State},
-        region::{MIN_SIZE, scrim_outside},
         widgets::{Kind, SMALL},
     },
 };
@@ -13,11 +12,15 @@ use stilra_ui::{
     Rect, RegionSelection, Rgba, Scale,
     interact::{PointerFeedback, PointerHit},
     text::Style,
+    widgets::{Badge, CropFrame},
 };
 
 use stilra_keymap::keysyms::{DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, UP};
 
 const NOTICE: Style = Style::new(12, 600);
+
+/// Smallest shareable region edge.
+pub const MIN_SIZE: i32 = 64;
 
 pub struct RegionUi {
     pub tool: RegionSelection,
@@ -162,27 +165,35 @@ impl RegionUi {
     pub fn paint_scrim(&self, pixels: &mut [u32], scale: Scale, scrim: Rgba) {
         let hole = self.tool.rect().map(|rect| rect.scaled(scale));
 
-        scrim_outside(pixels, scale.physical(self.width), hole, scrim);
+        stilra_ui::wash_outside(pixels, scale.physical(self.width), hole, scrim);
     }
 
     /// Draws the tool and toolbar over the scrim.
     pub fn paint(&self, painter: &mut Painter<'_>, now: u64) {
-        let readout = match self.tool.rect() {
-            Some(rect) => format!("{} × {}", rect.width, rect.height),
-            None => "Drag to select".into(),
-        };
-
         let small = self.tool.rect().is_some() && self.tool.too_small(MIN_SIZE);
         let theme = painter.theme;
 
-        painter.region(&self.tool, &readout);
+        if let Some(rect) = self.tool.rect() {
+            let bounds = Rect::new(0, 0, self.width, self.height);
+
+            CropFrame::new(bounds, rect)
+                .resizable(true)
+                .thirds(self.tool.dragging())
+                .color(small.then_some(theme.danger))
+                .readout(rect, None)
+                .paint(&mut painter.brush());
+        }
 
         if small {
             let notice = format!("Too small · min {MIN_SIZE} × {MIN_SIZE}");
             let width = painter.text.measure(&notice, NOTICE) + 24;
             let at = Rect::new(0, 0, self.width, self.height).place(width, 28, 0.5, 0.05);
 
-            painter.chip(at, &notice, theme.danger);
+            Badge::new(at, &notice)
+                .glass()
+                .ink(theme.danger)
+                .style(SMALL)
+                .paint(&mut painter.brush());
         }
 
         let bar = self.toolbar();

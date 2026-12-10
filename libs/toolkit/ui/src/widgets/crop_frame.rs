@@ -18,6 +18,8 @@ pub struct CropFrame<'a> {
     readout: Option<(Rect, Option<&'a str>)>,
     readout_obstruction: Option<Rect>,
     mark: Option<Rect>,
+    thirds: bool,
+    color: Option<Rgba>,
 }
 
 impl<'a> CropFrame<'a> {
@@ -30,6 +32,8 @@ impl<'a> CropFrame<'a> {
             readout: None,
             readout_obstruction: None,
             mark: None,
+            thirds: false,
+            color: None,
         }
     }
 
@@ -61,16 +65,33 @@ impl<'a> CropFrame<'a> {
         self
     }
 
+    /// Rule-of-thirds guides inside the outline, for a drag in progress.
+    pub fn thirds(mut self, thirds: bool) -> Self {
+        self.thirds = thirds;
+        self
+    }
+
+    /// Draw outline, handles and readout in `color` instead of the accent
+    /// (a selection that is too small).
+    pub fn color(mut self, color: Option<Rgba>) -> Self {
+        self.color = color;
+        self
+    }
+
     pub fn paint(self, brush: &mut Brush) {
+        let accent = self.color.unwrap_or(brush.theme.accent);
+
         if self.fixed_target {
             self.paint_fixed_outline(brush);
         } else {
-            brush
-                .painter
-                .ring(self.area, 0, OUTLINE_WIDTH, brush.theme.accent);
+            brush.painter.ring(self.area, 0, OUTLINE_WIDTH, accent);
+
+            if self.thirds {
+                self.paint_thirds(brush);
+            }
 
             if self.resizable {
-                self.paint_handles(brush);
+                self.paint_handles(brush, accent);
             }
         }
 
@@ -113,10 +134,26 @@ impl<'a> CropFrame<'a> {
             .ring_pixels(outline, 0, width, brush.theme.accent);
     }
 
-    fn paint_handles(&self, brush: &mut Brush) {
+    fn paint_thirds(&self, brush: &mut Brush) {
+        let rect = self.area;
+        let guide = brush.theme.region_guides;
+
+        for third in 1..3 {
+            let x = rect.x + rect.width * third / 3;
+            let y = rect.y + rect.height * third / 3;
+
+            brush
+                .painter
+                .line(Rect::new(x, rect.y, 1, rect.height), guide);
+            brush
+                .painter
+                .line(Rect::new(rect.x, y, rect.width, 1), guide);
+        }
+    }
+
+    fn paint_handles(&self, brush: &mut Brush, accent: Rgba) {
         let rect = self.area;
         let (middle_x, middle_y) = rect.center();
-        let accent = brush.theme.accent;
 
         for (x, y) in [
             (rect.x, rect.y),
@@ -172,10 +209,14 @@ impl<'a> CropFrame<'a> {
             };
             Rect::new(x, top.min(bounds.bottom() - height), width, height)
         });
-        Badge::new(rect, &label)
+        let badge = Badge::new(rect, &label)
             .glass()
             .radius(5)
-            .style(Style::mono(12))
-            .paint(brush);
+            .style(Style::mono(12));
+
+        match self.color {
+            Some(color) => badge.ink(color).paint(brush),
+            None => badge.paint(brush),
+        }
     }
 }
