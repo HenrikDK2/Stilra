@@ -7,6 +7,7 @@
 
 use super::args::Args;
 use super::gate_cache::{GateCache, LINT_COMMAND};
+use super::gate_full;
 use super::gate_run::{Cpus, pinned, run_logged};
 use super::gate_summary::{Stage, render};
 use super::scope::branch_changes;
@@ -17,9 +18,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
 
-const BOOT_PREFIXES: [&str; 12] = [
+const BOOT_PREFIXES: [&str; 11] = [
     "libs/support/journey-boot/",
-    "libs/support/profile/",
     "libs/platform/",
     "packages/wm/",
     "packages/greeter/",
@@ -176,9 +176,35 @@ fn run_plan(plan: &Plan, cache: &GateCache) -> Vec<(String, Stage)> {
         .collect()
 }
 
+/// Stages after a green normal gate, one at a time: full-only journeys, then the VM test.
+fn run_full_stages() -> Vec<(String, Stage)> {
+    gate_full::stages()
+        .into_iter()
+        .map(|(name, command)| {
+            let (code, seconds, log) = execute(name, &command, &None);
+            let reduced = (name == "vm-test" && code == 0)
+                .then(|| gate_full::reduced_line(&log))
+                .flatten();
+            let stage = Stage {
+                code,
+                seconds,
+                log: Some(log),
+                note: reduced.unwrap_or_default(),
+            };
+
+            (name.to_string(), stage)
+        })
+        .collect()
+}
+
 fn gate(args: &[String]) -> Result<i32> {
-    let parsed = Args::parse(args, &["--skip"], &["--changed", "--no-cache"])?;
+    let parsed = Args::parse(args, &["--skip"], &["--changed", "--no-cache", "--full"])?;
     let (narrow, skip) = (parsed.flag("--changed"), parsed.values("--skip"));
+    let full = parsed.flag("--full");
+
+    if full && narrow {
+        return Err("--full runs everything: drop --changed".into());
+    }
 
     if let Some(bad) = skip
         .iter()
@@ -190,7 +216,12 @@ fn gate(args: &[String]) -> Result<i32> {
     let start = Instant::now();
     let plan = build_plan(narrow, &skip)?;
     let cache = GateCache::new(target_dir().join("gate-cache"), !parsed.flag("--no-cache"));
-    let ordered = run_plan(&plan, &cache);
+    let mut ordered = run_plan(&plan, &cache);
+
+    if full && ordered.iter().all(|(_, stage)| stage.code == 0) {
+        ordered.extend(run_full_stages());
+    }
+
     let status = ordered
         .iter()
         .map(|(_, s)| s.code)
@@ -202,7 +233,16 @@ fn gate(args: &[String]) -> Result<i32> {
         .collect();
     let details = logs_dir().join("gate-summary.log");
     let verdict = if status == 0 { "ok" } else { "FAILED" };
-    let scope = if narrow { "changed" } else { "full" };
+    let reduced = ordered
+        .iter()
+        .any(|(_, stage)| stage.note.starts_with(gate_full::REDUCED_MARK));
+    let scope = match (narrow, full, reduced) {
+        (true, ..) => "changed",
+        (_, true, true) => "full; vm-test REDUCED, not a full pass",
+        (_, true, false) => "full+vm",
+        _ => "full",
+    };
+
     let seconds = start.elapsed().as_secs_f64();
     let (lines, detail) = render(verdict, scope, seconds, &skipped, &ordered, &details);
     let mut all = lines.clone();

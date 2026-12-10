@@ -30,7 +30,6 @@ pub mod gate;
 pub mod greeter_login;
 pub mod host;
 pub mod lock_idle;
-pub mod mako;
 pub mod minijson;
 pub mod pilot;
 pub mod profgpu;

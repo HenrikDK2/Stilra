@@ -18,7 +18,6 @@ pub struct Config {
     pub dnd: bool,
     pub sound: bool,
     pub progress_bar: bool,
-    pub backend: Option<PathBuf>,
 }
 
 impl Config {
@@ -50,7 +49,6 @@ impl Config {
                 .any(|(key, value)| key == "do-not-disturb" && value == "yes"),
             sound: true,
             progress_bar: true,
-            backend: None,
         };
 
         for (key, value) in block_settings(&source, "notifications") {
@@ -92,20 +90,12 @@ impl Config {
                 "do-not-disturb" => config.dnd = flag(value).ok_or_else(invalid)?,
                 "exclude" => config.policy.exclude = identities(value),
                 "mute" => config.policy.mute = identities(value),
-                "backend" => {
-                    config.backend = match value {
-                        "native" => None,
-                        "mako" => Some(value.into()),
-                        path if Path::new(path).is_absolute() => Some(path.into()),
-                        _ => return Err(invalid()),
-                    };
-                }
                 _ => {}
             }
         }
 
         config.policy.sound = config.sound && stilra_desktop::executable("paplay").is_some();
-        config.policy.inline_reply = config.backend.is_none();
+        config.policy.inline_reply = true;
 
         Ok(config)
     }

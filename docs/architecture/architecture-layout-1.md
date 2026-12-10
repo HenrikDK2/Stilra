@@ -53,7 +53,7 @@ packages/<component>/<crate>/
       src/host_cursor.rs  cursor routing for portal picker & consent surfaces
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   notifications/
-    stilra-notifications-daemon/  bin `stilra-notify`: session notification service, native toasts & isolated mako delivery
+    stilra-notifications-daemon/  bin `stilra-notify`: session notification service, native toasts
   panel/
     panel/           bin `panel`: layer-shell panel
       src/dashboard/resources.rs  on-demand sampling & refresh policy for the full dashboard

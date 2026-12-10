@@ -6,8 +6,9 @@
 //! the crates affected by the working tree against main. Doctests run in a second pass only for
 //! library crates whose sources contain examples; `--no-doc` skips that pass.
 
-use super::scope::affected_set;
+use super::scope::{affected_by, branch_changes};
 use super::test_packages::{packages, resolve};
+use super::verdict_base::changes_since_green;
 use crate::common::cargo::Package;
 use crate::common::repo;
 use std::process::{Command, ExitCode};
@@ -20,7 +21,7 @@ fn parse(arguments: &[String]) -> (Vec<String>, bool, Vec<String>) {
     let mut iterator = arguments.iter();
 
     while let Some(argument) = iterator.next() {
-        if argument == "--changed" {
+        if argument == "--since-green" || argument == "--changed" {
             changed = true;
         } else if argument == "-p" || argument == "--package" {
             names.push(iterator.next().cloned().unwrap_or_default());
@@ -170,7 +171,21 @@ pub fn run(arguments: &[String]) -> ExitCode {
     }
 
     if changed && names.is_empty() {
-        match affected_set(&packages) {
+        // `--since-green` (the verdict loop): only what changed since the last green verdict.
+        let since = arguments.iter().any(|a| a == "--since-green");
+
+        let known = if since {
+            changes_since_green().map(|(_, changes)| changes)
+        } else {
+            None
+        };
+
+        let selection = match known {
+            Some(list) => affected_by(&list, &packages),
+            None => branch_changes().and_then(|changes| affected_by(&changes, &packages)),
+        };
+
+        match selection {
             Some(crates) if crates.is_empty() => {
                 println!("test-crates: no affected crates");
                 return ExitCode::SUCCESS;

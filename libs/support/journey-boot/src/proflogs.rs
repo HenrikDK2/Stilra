@@ -38,7 +38,6 @@ pub const CASES: &[Case] = &[
     crate::profperf::MOTION,
     crate::profperf::IDLE,
     crate::profgpu::GPU,
-    crate::mako::CASE,
     Case {
         name: "reload",
         doc: "docs/behavior/behavior-config.md#validation-and-reload",

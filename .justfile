@@ -79,6 +79,10 @@ verdict:
 gate *args:
     @scripts/dev/stilra-dev gate "$@"
 
+# The whole suite: the normal gate, then the full-only journeys, then vm-test (one at a time). A vm-test without /dev/kvm ends REDUCED and the summary says so.
+full:
+    @scripts/dev/stilra-dev gate --full --no-cache
+
 # Verify formatting, lints, tests and release compilation.
 check:
     @scripts/dev/stilra-dev check
@@ -128,8 +132,12 @@ vm-test *cases:
     output=$(mktemp -d)
     trap 'rm -rf "$output"' EXIT
     # Keep the caller's CPU affinity for the VM.
+    code=0
     env -u DISPLAY -u WAYLAND_DISPLAY XDG_RUNTIME_DIR="$output" LOGFILE=/dev/null \
-        STILRA_VM_JOURNEY_CASES="$*" scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output"
+        STILRA_VM_JOURNEY_CASES="$*" scripts/dev/run vm-test -- "$driver/bin/nixos-test-driver" -o "$output" || code=$?
+    # Without /dev/kvm only the boot proof runs and the exit code is still 0: say so after the digest.
+    grep -h "vm-test REDUCED" "${CARGO_TARGET_DIR:-.target}/logs/vm-test.log" || true
+    exit "$code"
 
 # Show direct workspace users of a crate without building.
 [positional-arguments]

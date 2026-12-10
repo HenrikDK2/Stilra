@@ -3,6 +3,7 @@
 //! The header and the stage rows keep the format `merge` reads (the last token of a row is its
 //! log). One trailing line names what failed in every failed stage.
 
+use super::gate_full::REDUCED_MARK;
 use regex_lite::Regex;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -139,10 +140,14 @@ pub fn render(
         format!("; no {}", skipped.join(", "))
     };
     let mut lines = vec![format!("gate {verdict} ({scope}): {seconds:.1} s{skip}")];
-    let (mut detail, mut failures) = (Vec::new(), Vec::new());
+    let (mut detail, mut failures, mut tails) = (Vec::new(), Vec::new(), Vec::new());
 
     for (name, stage) in results {
-        let state = if !stage.note.is_empty() {
+        let reduced = stage.note.starts_with(REDUCED_MARK);
+
+        let state = if reduced {
+            "REDUCED".to_string()
+        } else if !stage.note.is_empty() {
             stage.note.split(' ').next().unwrap_or("").to_string()
         } else if stage.code == 0 {
             "ok".to_string()
@@ -152,7 +157,12 @@ pub fn render(
         let log = stage
             .log
             .as_ref()
-            .map_or(stage.note.clone(), |l| l.display().to_string());
+            .map_or_else(|| stage.note.clone(), |log| log.display().to_string());
+
+        if reduced {
+            tails.push(format!("  {}", stage.note));
+        }
+
         lines.push(format!(
             "  {name:8} {state:14} {:7.1} s  {log}",
             stage.seconds
@@ -173,6 +183,8 @@ pub fn render(
             details.display()
         ));
     }
+
+    lines.extend(tails);
 
     (lines, detail)
 }
@@ -219,5 +231,24 @@ mod tests {
             "  failed: tests 1: a::b; journey 2: lock-idle, other; excerpts d.log"
         );
         assert_eq!(detail.len(), 5);
+    }
+
+    #[test]
+    fn reduced_vm_test_is_named_in_the_tail() {
+        let reduced = Stage {
+            code: 0,
+            seconds: 100.0,
+            log: Some(PathBuf::from("vm.log")),
+            note: "vm-test REDUCED (no /dev/kvm): only the boot proof ran".into(),
+        };
+
+        let rows = vec![("vm-test".to_string(), reduced)];
+        let (lines, _) = render("ok", "full", 1.0, &[], &rows, Path::new("d.log"));
+
+        assert!(lines[1].contains("REDUCED"), "{lines:?}");
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("  vm-test REDUCED (no /dev/kvm): only the boot proof ran")
+        );
     }
 }

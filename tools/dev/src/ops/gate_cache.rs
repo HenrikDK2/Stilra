@@ -27,7 +27,7 @@ const ENV_PREFIXES: [&str; 14] = [
     "FLOW_",
 ];
 
-pub const LINT_COMMAND: [&str; 2] = ["scripts/dev/stilra-dev", "lint"];
+pub const LINT_COMMAND: [&str; 3] = ["scripts/dev/stilra-dev", "lint", "lint"];
 
 fn git(args: &[&str]) -> Option<String> {
     let out = Command::new("git").args(args).output().ok()?;

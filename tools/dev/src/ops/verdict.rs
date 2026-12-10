@@ -5,7 +5,8 @@
 //! the doc checks; anything else runs `test-crates --changed`.
 
 use super::scope::branch_changes;
-use super::util::target_dir;
+use super::util::{allowed_cpus, target_dir};
+use super::verdict_base::{changes_since_green, record_green, working_tree};
 use crate::common::repo;
 use regex_lite::Regex;
 use std::path::PathBuf;
@@ -32,6 +33,12 @@ fn run(command: &[String], log: &PathBuf) -> (i32, String) {
     let code = match out.and_then(|o| Ok((o.try_clone()?, o))) {
         Ok((err, out)) => Command::new(&command[0])
             .args(&command[1..])
+            // The loop uses every allowed CPU for tests (the gate keeps 2: stage slots share them).
+            .env(
+                "RUST_TEST_THREADS",
+                std::env::var("RUST_TEST_THREADS")
+                    .unwrap_or_else(|_| allowed_cpus().len().max(2).to_string()),
+            )
             .current_dir(root())
             .stdin(Stdio::null())
             .stdout(out)
@@ -57,11 +64,18 @@ fn run(command: &[String], log: &PathBuf) -> (i32, String) {
     (code, text)
 }
 
-fn plan() -> (String, Option<Vec<String>>) {
-    let changes = branch_changes();
+/// What to run: label, command (None: nothing to run) and the tree to record when it passes.
+type Plan = (String, Option<Vec<String>>, Option<String>);
+
+fn plan() -> Plan {
     let exe =
         std::env::current_exe().map_or_else(|_| "stilra-dev".into(), |p| p.display().to_string());
     let tests = vec![exe, "test-crates".to_string(), "--no-doc".to_string()];
+
+    let (changes, flag, record) = match changes_since_green() {
+        Some((now, changes)) => (Some(changes), "--since-green", Some(now)),
+        None => (branch_changes(), "--changed", working_tree()),
+    };
 
     let Some(changes) = changes else {
         let git = |args: &[&str]| {
@@ -77,11 +91,21 @@ fn plan() -> (String, Option<Vec<String>>) {
         let differs = git(&["diff", "--quiet", "main"]).is_none_or(|o| !o.status.success());
 
         if !dirty && !differs {
-            return ("nothing (no diff against main)".into(), None);
+            return ("nothing (no diff against main)".into(), None, None);
         }
 
-        return ("build+tests --workspace (diff unknown)".into(), Some(tests));
+        let label = "build+tests --workspace (diff unknown)".to_string();
+
+        return (label, Some(tests), record);
     };
+
+    if changes.is_empty() {
+        return (
+            "nothing (no change since the last green verdict)".into(),
+            None,
+            record,
+        );
+    }
 
     if changes.iter().all(|path| path.ends_with(".md")) {
         let lint = ["scripts/dev/stilra-dev", "lint", "docs"];
@@ -89,13 +113,15 @@ fn plan() -> (String, Option<Vec<String>>) {
         return (
             format!("check-docs ({} md)", changes.len()),
             Some(lint.iter().map(|s| s.to_string()).collect()),
+            record,
         );
     }
 
     let mut scoped = tests;
-    scoped.push("--changed".into());
+    scoped.push(flag.into());
+    let label = format!("build+tests {flag} ({} files)", changes.len());
 
-    ("build+tests --changed".into(), Some(scoped))
+    (label, Some(scoped), record)
 }
 
 fn counts(text: &str, code: i32) -> String {
@@ -175,10 +201,15 @@ fn first_failure(text: &str, code: i32) -> String {
 pub fn run_verdict(_args: &[String]) -> ExitCode {
     let start = Instant::now();
     let log = target_dir().join("logs/verdict.log");
-    let (label, command) = plan();
+    let (label, command, record) = plan();
     let (code, text) = command
         .as_ref()
         .map_or((0, String::new()), |c| run(c, &log));
+    // Record only when nothing was edited while the tests ran.
+    if code == 0 && record.is_some() && working_tree() == record {
+        record.iter().for_each(|tree| record_green(tree));
+    }
+
     let verdict = if code == 0 {
         "ok".to_string()
     } else {

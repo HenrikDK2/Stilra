@@ -25,6 +25,7 @@ mod docs;
 mod explore;
 mod gate;
 mod gate_cache;
+mod gate_full;
 mod gate_run;
 mod gate_summary;
 mod journal;
@@ -73,6 +74,7 @@ mod transcript_stats;
 mod transcript_table;
 mod util;
 mod verdict;
+mod verdict_base;
 mod watch;
 
 use crate::Command;

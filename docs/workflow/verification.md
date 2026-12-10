@@ -14,7 +14,8 @@
 - `check-packages` builds `wm` without `testing`, so a gated module cannot break the product build unnoticed.
 
 ## Assigned gates
-- Assigned gates: `just gate --changed` (lint, affected tests incl. Rust journey cases, tier-2 `journey-boot gate` when session code changed; drop `--changed` for everything; `just gate` is the default gate and its full stage adds the full-only journeys and `just vm-test`) <!-- verify at S17 -->, docs-only `just check-docs`, `just check` as assigned. Guest/session changes: `just vm-test` before push. [Docs gates](docs-maintenance.md#verification).
+- `just verdict` tests only what changed since the last green verdict (`.target/verdict-green`); manifest, lockfile, build script, nix, tooling or unknown-file changes run all.
+- Assigned gates: `just gate --changed` (lint, affected tests incl. Rust journey cases, tier-2 `journey-boot gate` when session code changed; drop `--changed` for everything), docs-only `just check-docs`, `just check` as assigned. `just full` = the normal gate, then full-only journeys (`journey-boot gate --full-only`), then `vm-test`, one at a time; without `/dev/kvm` vm-test runs only the boot proof and the summary says `REDUCED ... not a full pass` (exit stays 0: read the line). Guest/session changes: `just vm-test` before push (prints the same REDUCED line). [Docs gates](docs-maintenance.md#verification).
 - Reuse evidence only when revision and conditions match. Report command, outcome, SHA, evidence, unverified gates, blockers and approvals.
 
 ## Build profile

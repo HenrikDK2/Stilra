@@ -97,7 +97,6 @@ in {
           icon-theme = text "Freedesktop icon theme name.";
         })) "Panel settings or a top-level panel switch.";
         notifications = optional (types.either (types.either types.bool (enum [ "on" "off" "@default" ])) (block {
-          backend = optional (types.either types.path types.str) "Native renderer or an absolute path to mako.";
           do-not-disturb = optional types.bool "Silence notifications and retain missed entries.";
           sound = optional types.bool "Play eligible notification sounds.";
           position = optional (enum [ "top-left" "top-center" "top-right" "bottom-left" "bottom-center" "bottom-right" ]) "Native toast anchor.";

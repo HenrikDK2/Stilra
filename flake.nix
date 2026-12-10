@@ -65,18 +65,17 @@
         packages = with pkgs; [
           rust bubblewrap pkg-config mold foot just hyperfine perf strace bpftrace heaptrack glslang spirv-tools
           (writeShellScriptBin "mold-linker" (builtins.readFile ./scripts/dev/mold-linker))
-          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest python3 ruff
+          dbus libxkbcommon wayland-utils wlr-randr grim wtype weston cage cargo-bloat cargo-nextest git python3 ruff
           libarchive  # bsdtar: files archive extract and compress flows
           glibc.getent # Files ownership choices
           squashfs-tools # Files AppImage icons and journey fixture preparation
           dwarfs # DwarFS AppImages: Files icons and journey fixtures
           mesa alacritty chromium firefox zenity kdePackages.kdialog fuzzel wl-clipboard xwayland
-          libnotify mako pulseaudio sound-theme-freedesktop
+          libnotify pulseaudio sound-theme-freedesktop
           papirus-icon-theme  # panel app icons (GPL-3.0): installed theme on XDG_DATA_DIRS, never vendored
           shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-          python3Packages.jeepney python3Packages.cryptography
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
