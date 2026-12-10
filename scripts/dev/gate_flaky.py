@@ -1,24 +1,25 @@
 """Load-flake recovery for the gate's journey stage.
 
-A case that failed in the parallel run is re-run alone once. Passing alone = FLAKY (named in
-the summary, the handoff and the squash body); failing alone = FAILED. The stage log gets one
-`FLAKY case ...` line per recovered case, which `known_red.failures` then ignores.
+A tier-2 case that failed in the parallel run is re-run alone once. Passing alone = FLAKY
+(named in the summary, the handoff and the squash body); failing alone = FAILED. The stage log
+gets one `FLAKY case ...` line per recovered case. Tier-1 cases get the same treatment from
+nextest's `--retries 1` (see test-crates.py).
 """
 
 import os
+import re
 import subprocess
-
-import known_red
 
 RERUN = ["just", "journey"]
 MARK = "FLAKY"
+FAILED = re.compile(r"^journey-boot: (\S+) FAILED\b")
 
 
 def failed_cases(log):
     """Distinct failed case names in a journey stage log, in order."""
-    text = log.read_text(errors="replace")
+    lines = log.read_text(errors="replace").splitlines()
 
-    return list(dict.fromkeys(item["case"] for item in known_red.failures(text)))
+    return list(dict.fromkeys(m[1] for line in lines if (m := FAILED.match(line))))
 
 
 def run_alone(case, logs, cpus, cwd):

@@ -10,7 +10,7 @@
 | Virtio input reaches compositor and Files (evdev-classification) | virtio pointer and keyboard |
 | Foot survives Files stop; scope ends at logout | keep a Files terminal after stopping its launcher service |
 | Real PolicyKit cancel and PAM authorize root command (polkit-prompt) | cancel and authenticate pkexec |
-| Virtio feedback after unchanged commit | present without surface damage |
 | Lock takes focus; password unlocks | lock and unlock session |
 | Logout restores user-manager environment; greeter starts Weston (session-teardown) | start Weston after logout |
-| Private headless software/Vulkan with lavapipe | shared desktop cases |
+
+The VM no longer runs the shared desktop cases or the presentation-feedback check: tier-1/tier-2 Rust cases cover the headless desktop.

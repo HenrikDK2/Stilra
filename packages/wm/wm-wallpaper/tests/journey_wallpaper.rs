@@ -13,7 +13,7 @@ const WALLPAPER_SLIDESHOW: Meta = Meta {
     paths: &["packages/wm/wm-wallpaper", "libs/toolkit/image"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/visuals.py wallpaper (case wallpaper, slideshow slide and cut \
+    replaces: "python journey visuals.py wallpaper (case wallpaper, slideshow slide and cut \
                steps; the mixed-scale second output stays tier 2)",
 };
 
@@ -30,7 +30,7 @@ const WALLPAPER_DEFAULT: Meta = Meta {
     paths: &["packages/wm/wm-wallpaper", "packages/wm/wm/src"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/wallpaper_default.py (case wallpaper-default; the HDR step stays \
+    replaces: "python journey wallpaper_default.py (case wallpaper-default; the HDR step stays \
                tier 2)",
 };
 

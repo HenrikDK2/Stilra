@@ -21,7 +21,7 @@ const XWAYLAND_CURSOR: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/xwayland_cursor.py (case xwayland-cursor; the grim cursor \
+    replaces: "python journey xwayland_cursor.py (case xwayland-cursor; the grim cursor \
                capture replaced by the compositor's pointer image)",
 };
 
@@ -33,7 +33,7 @@ const XWAYLAND_DRI3: Meta = Meta {
     paths: &["packages/wm/wm/src/xwayland"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/xwayland_dri3.py xwayland_dri3 (case xwayland-dri3)",
+    replaces: "python journey xwayland_dri3.py xwayland_dri3 (case xwayland-dri3)",
 };
 
 const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
@@ -44,7 +44,7 @@ const XWAYLAND_GLAMOR_FALLBACK: Meta = Meta {
     paths: &["packages/wm/wm/src/xwayland"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/xwayland_dri3.py xwayland_glamor_fallback (case \
+    replaces: "python journey xwayland_dri3.py xwayland_glamor_fallback (case \
                xwayland-glamor-fallback; the PATH stand-in replaced by the fixture's \
                glamor stub, the same script)",
 };
@@ -146,9 +146,12 @@ fn xwayland_dri3() {
 #[test]
 fn xwayland_glamor_fallback() {
     stilra_journey::run(&XWAYLAND_GLAMOR_FALLBACK, Options::default(), |journey| {
-        let stub = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../scripts/journey");
-        let stub = std::path::Path::new(stub).join("xwayland_glamor_fake/Xwayland");
-        journey.force_glamor(&stub);
+        let stub = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/xwayland/glamor_fake/Xwayland"
+        );
+        let stub = std::path::Path::new(stub);
+        journey.force_glamor(stub);
         assert_eq!(present(journey, "x11-glamor-fallback"), "dri3=0");
         let argv = std::fs::read_to_string(journey.home().join("xwayland-argv")).unwrap();
         let starts: Vec<_> = argv.lines().collect();

@@ -163,8 +163,9 @@ def nextest_command(selected, filters, positional, flags, threads):
 
     return [
         "cargo", "nextest", "run", "--cargo-profile", "flow", *FEATURES, *LINKER, "--locked",
-        "--no-fail-fast", "--no-tests", "pass", "--test-threads", threads, "--status-level",
-        "fail", "--final-status-level", "fail", *scope, *extra, *filters, *positional,
+        "--no-fail-fast", "--retries", "1", "--no-tests", "pass", "--test-threads", threads,
+        "--status-level", "retry", "--final-status-level", "fail", *scope, *extra, *filters,
+        *positional,
         *(["--", *flags] if flags else []),
     ]  # fmt: skip
 

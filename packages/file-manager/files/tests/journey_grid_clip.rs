@@ -10,7 +10,7 @@ const GRID_CLIP: Meta = Meta {
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_grid_clip.py (case files-grid-clip)",
+    replaces: "python journey files_grid_clip.py (case files-grid-clip)",
 };
 
 const NAMES: [&str; 2] = [

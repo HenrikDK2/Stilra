@@ -80,12 +80,10 @@ def preflight(cache, mode, rules):
             for path in formatted:
                 cache.digests.pop(path, None)
 
-    rules.run("journey surface map", import_module("check-journey").main)
     rules.run("context budget", import_module("check-context-budget").main)
     rules.run("attribution", import_module("check-attribution").main, cache)
     rules.run("perf doc", import_module("check-perf-doc").main, cache)
     rules.run("virtual clock time", import_module("check-vclock-time").main)
-    rules.run("journey path map", import_module("check-journey-paths").main)
     rules.run("line limit", import_module("check-lines").check, cache, code)
 
     if metadata is not None:

@@ -14,7 +14,7 @@ const PANEL_CALENDAR: Meta = Meta {
     paths: &["packages/panel/panel"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/panel_calendar.py (navigation, wheel, keyboard and dismissal; \
+    replaces: "python journey panel_calendar.py (navigation, wheel, keyboard and dismissal; \
                 frost and week-numbering reload not ported)",
 };
 

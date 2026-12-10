@@ -18,7 +18,7 @@ const PANEL_RAIL: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/panel_cases.py panel_flush, window_after_panel, \
+    replaces: "python journey panel_cases.py panel_flush, window_after_panel, \
                 workspace_labels, dock menu open/Escape (panel-dashboard)",
 };
 

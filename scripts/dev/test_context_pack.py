@@ -57,7 +57,6 @@ class PackTest(unittest.TestCase):
         text = buffer.getvalue()
         self.assertEqual(code, 0)
         self.assertIn("def classify_command(command):", text)
-        self.assertIn("journey selection", text)
         self.assertIn("classify_command:", text)
         self.assertLessEqual(len(text), 6144 + 100)
 

@@ -57,26 +57,6 @@ const BUS_CONFIG: &str = "<busconfig><type>TYPE</type><listen>unix:path=PATH</li
 const CLOCK_PAGE_SIZE: usize = 8192;
 const SHIM: &str = "#!/bin/sh\nprintf '%s %s\\n' \"${0##*/}\" \"$*\" >> \"$HOME/activation\"\n";
 
-fn session_env(host: &Host, runtime: &str) -> Vec<(&'static str, String)> {
-    let mesa = host.mesa.display();
-    vec![
-        ("STILRA_SESSION_BACKEND", "headless".into()),
-        ("STILRA_HEADLESS_RENDERER", "vulkan".into()),
-        ("WM_VK_RENDER_NODE", "0".into()),
-        ("VK_DRIVER_FILES", host.lavapipe_icd()),
-        ("LP_NUM_THREADS", "2".into()),
-        ("LIBGL_ALWAYS_SOFTWARE", "1".into()),
-        ("LIBGL_DRIVERS_PATH", format!("{mesa}/lib/dri")),
-        (
-            "__EGL_VENDOR_LIBRARY_FILENAMES",
-            format!("{mesa}/share/glvnd/egl_vendor.d/50_mesa.json"),
-        ),
-        ("WM_TEST_ANIMATIONS", "off".into()),
-        ("GDK_BACKEND", "wayland".into()),
-        ("PULSE_SERVER", format!("unix:{runtime}/pulse")),
-    ]
-}
-
 impl Desktop {
     /// Sandbox, buses and fakes; no session yet ([`Self::start_session`]).
     pub fn prepare(host: &Host, options: &Options) -> io::Result<Self> {
@@ -105,7 +85,7 @@ impl Desktop {
             fs::write(dir.runtime.join(format!("{kind}.conf")), config)?;
         }
 
-        let mut extra = session_env(host, &runtime);
+        let mut extra = crate::session_env::session_env(host, &runtime);
         extra.extend(options.env.iter().cloned());
         let env = sandbox::environment(host, &extra);
         let sandbox = Sandbox::start(host, &dir, &env)?;
@@ -204,6 +184,41 @@ impl Desktop {
         self.timings.session = started.elapsed();
 
         Ok(())
+    }
+
+    /// Run `argv` in the sandbox as `name`; its stdout lines. Fails on a non-zero exit.
+    pub fn run_command(&mut self, name: &str, argv: &[&str]) -> io::Result<String> {
+        let runtime = flags::runtime_dir(self.host.uid);
+        let display = fs::read_dir(&self.dir.runtime)?
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .find(|name| name.starts_with("wayland-stilra-") && !name.contains('.'))
+            .ok_or_else(|| io::Error::other("no session display to run a command against"))?;
+        let agent = self.agent();
+        agent.spawn(
+            name,
+            &[("WAYLAND_DISPLAY", &display), ("XDG_RUNTIME_DIR", &runtime)],
+            argv,
+        )?;
+        let mut out = String::new();
+
+        loop {
+            let event = agent.wait(Duration::from_secs(60), |event| {
+                event.name() == name && !matches!(event, Event::Spawned { .. })
+            })?;
+
+            match event {
+                Event::Line { text, .. } => {
+                    out.push_str(&text);
+                    out.push('\n');
+                }
+                Event::Exited { code: 0, .. } => return Ok(out),
+                Event::Exited { code, .. } => {
+                    return Err(io::Error::other(format!("{name} exited {code}: {out}")));
+                }
+                other => return Err(io::Error::other(format!("{name} {argv:?}: {other:?}"))),
+            }
+        }
     }
 
     pub fn control(&mut self) -> &mut Control {

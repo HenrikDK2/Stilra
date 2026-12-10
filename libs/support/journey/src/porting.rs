@@ -1,4 +1,4 @@
-//! How to port a Python journey case to this harness.
+//! How to write a journey case in this harness (the Python suite is retired).
 //!
 //! The three pilots are the reference: `packages/launcher/stilra-seek/tests/
 //! journey_placement.rs` (an app child process, layer surface, typing, exit),
@@ -20,7 +20,7 @@
 //!     paths: &["packages/launcher/stilra-seek", "libs/toolkit/ui"], // checked: exist
 //!     clock: Clock::Virtual,
 //!     full_suite_only: false,
-//!     replaces: "scripts/journey/seek.py placement (case launcher)",
+//!     replaces: "python journey seek.py placement (case launcher)",
 //! };
 //! stilra_journey::catalog!(SEEK_PLACEMENT);
 //! ```
@@ -45,7 +45,7 @@
 //! ```
 //!
 //! Never sleep and never read real time: wait with `until`/`until_frame` on the state
-//! or pixels the Python case polled for. A wait fails after 4 s of virtual time with
+//! or pixels the behaviour produces. A wait fails after 4 s of virtual time with
 //! a `timeout` shot under `<target>/journey-shots/<case>/`; `journey.shot(name)` adds
 //! more. Python `pixel()` checks map to [`Pixels`](crate::Pixels) (`mean`, `count`,
 //! `uniform`, `rows_with_run`) and [`frame`](crate::frame) (`changed`,
@@ -53,9 +53,7 @@
 //! unrelated chrome in the same colour cannot match.
 //!
 //! # 3. Planted-fault rule
-//! A port is accepted only when it fails on a planted product fault that its Python
-//! original also catches: break the behaviour in product code (not the test), show
-//! the Rust case failing with its own assertion message, show the Python case failing
-//! via `just break-check <case> -- <patch>`, then revert. Record both in the commit
-//! body together with 20/20 passes (`--stress-count 20`) and the per-case ms.
-//! Keep the Python case until the lead retires it.
+//! A case is accepted only when it fails on a planted product fault: break the behaviour
+//! in product code (not the test), show the case failing with its own assertion message,
+//! then revert. Record it in the commit body together with 20/20 passes
+//! (`--stress-count 20`) and the per-case ms.

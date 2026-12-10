@@ -1,4 +1,4 @@
-//! Tier-2 cases ported from `scripts/journey` for TC3 (logs, reload, notifications-mako) and
+//! Tier-2 cases ported from the retired Python journey suite (logs, reload) and
 //! the helpers they share: fifo rendezvous with a process inside the sandbox (no polling, no
 //! sleeps), evdev key taps on the compositor control, and the per-case runner behind
 //! `journey-boot case NAME`.
@@ -7,11 +7,9 @@ use crate::control::Control;
 use crate::host::Host;
 use crate::session::{Desktop, Options};
 use std::fs;
-use std::io::{self, Read, Write};
+use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,6 +31,11 @@ pub struct Case {
 pub const CASES: &[Case] = &[
     crate::profkey::CASE,
     crate::profkey::SESSION,
+    crate::browser::CASE,
+    crate::dmabuf::CASE,
+    crate::profperf::MOTION,
+    crate::profperf::IDLE,
+    crate::profgpu::GPU,
     crate::mako::CASE,
     Case {
         name: "reload",
@@ -44,6 +47,16 @@ pub const CASES: &[Case] = &[
         risk: "a handler Files opened loses its stderr once Files exits (log tied to the opener)",
         run: logs,
     },
+];
+
+/// Cases for the full suite only, never per merge: real browsers, real-time perf sampling, and
+/// the DMA-BUF variant that needs `/dev/udmabuf`.
+pub const FULL_SUITE_ONLY: &[&str] = &[
+    "firefox",
+    "dmabuf-rgba",
+    "profile-motion",
+    "profile-idle",
+    "profile-gpu",
 ];
 
 /// Run `name` once in a fresh sandbox; return its wall time.
@@ -93,53 +106,7 @@ pub fn with_desktop<T>(
     Ok(())
 }
 
-/// A named pipe the harness and a sandbox process rendezvous on.
-pub struct Fifo(PathBuf);
-
-impl Fifo {
-    pub fn create(path: &Path) -> io::Result<Self> {
-        let status = Command::new("mkfifo").arg(path).status()?;
-
-        if !status.success() {
-            return Err(io::Error::other(format!("mkfifo {}", path.display())));
-        }
-
-        Ok(Self(path.to_owned()))
-    }
-
-    /// Block until the other side writes; its text. Fails after `STEP`.
-    pub fn read(&self) -> io::Result<String> {
-        let path = self.0.clone();
-        let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || {
-            let mut text = String::new();
-            let result = fs::File::open(path).and_then(|mut file| file.read_to_string(&mut text));
-            let _ = sender.send(result.map(|_| text));
-        });
-
-        receiver
-            .recv_timeout(STEP)
-            .map_err(|_| io::Error::other(format!("nothing written to {}", self.0.display())))?
-    }
-
-    /// Block until the other side reads, then write `text`. Fails after `STEP`.
-    pub fn write(&self, text: &str) -> io::Result<()> {
-        let path = self.0.clone();
-        let text = text.to_owned();
-        let (sender, receiver) = mpsc::channel();
-        thread::spawn(move || {
-            let result = fs::OpenOptions::new()
-                .write(true)
-                .open(path)
-                .and_then(|mut file| file.write_all(text.as_bytes()));
-            let _ = sender.send(result);
-        });
-
-        receiver
-            .recv_timeout(STEP)
-            .map_err(|_| io::Error::other(format!("nobody read {}", self.0.display())))?
-    }
-}
+pub use crate::fifo::Fifo;
 
 /// An executable script in the case home (visible at `/home/journey/NAME`).
 pub fn script(desktop: &Desktop, name: &str, body: &str) -> io::Result<()> {

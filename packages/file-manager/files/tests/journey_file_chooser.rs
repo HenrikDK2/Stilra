@@ -24,7 +24,7 @@ const DIRECTORY: Meta = Meta {
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/file_chooser.py steam_directory (case file-chooser, step \
+    replaces: "python journey file_chooser.py steam_directory (case file-chooser, step \
                'activate Files through the public Steam library directory request')",
 };
 
@@ -36,7 +36,7 @@ const FILTERS: Meta = Meta {
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/file_chooser.py filtered_open (case file-chooser, step \
+    replaces: "python journey file_chooser.py filtered_open (case file-chooser, step \
                'return all eligible files through the public chooser')",
 };
 
@@ -48,7 +48,7 @@ const DIRECTORIES: Meta = Meta {
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/file_chooser.py multiple_directories (case file-chooser, \
+    replaces: "python journey file_chooser.py multiple_directories (case file-chooser, \
                step 'return multiple selected directories through the public chooser')",
 };
 
@@ -61,7 +61,7 @@ const SAVE: Meta = Meta {
     paths: PATHS,
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/file_chooser.py download (case file-chooser, step 'save a \
+    replaces: "python journey file_chooser.py download (case file-chooser, step 'save a \
                real Firefox document through native Files'); the test makes the frontend \
                call Firefox would cause, real Firefox stays in the full suite",
 };

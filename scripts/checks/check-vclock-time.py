@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fail when a session-crate source reads real time outside the allowlist.
 
-Journeys on the virtual clock (scripts/journey/vclock.py) advance only time read through
+Journeys on the virtual clock (the Rust journey harness) advance only time read through
 stilra-sys monotonic_ns and Timer. `Instant::now` or `thread::sleep` in code that runs in a
 journey session keeps real time and stalls or races a skip, so new callers must use the
 stilra-sys clock or be listed in scripts/checks/vclock-time-allowlist. Listed files that no

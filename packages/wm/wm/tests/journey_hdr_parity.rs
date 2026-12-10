@@ -14,7 +14,7 @@ const HDR_PARITY: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/output"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \
+    replaces: "python journey hdr_parity.py tagged and tuning (case hdr-parity), Vulkan; the \
                desktop background stands in for the solid wallpaper client",
 };
 

@@ -1,21 +1,17 @@
 # Desktop journey
 
 ## Overview
-Use real interactions and observable outcomes; consult case notes for specific coverage.
+Use real interactions and observable outcomes; consult case notes for specific coverage. The Python suite is retired: every case is a Rust test.
 
 ## Agent quick reference
-- `just journey [case...]`: both renderers. `just journey-list [hint]`: list coverage without building.
-- `just journey --captures <dir> <case...>`: named frames at default scale and 1/2 for `SCALE_READY`; failures save a diagnostic crop.
-- `just frame <ppm|png> [x y w h] [--scale N] [--find RRGGBB] [--out PATH]`: inspect/crop pixels.
-- `just break-check <case...> -- <patch>...`: apply/revert product patches; only a journey assertion failure proves regression coverage. Setup failures and panics do not count.
-- Runs share locked slots (`JOURNEY_WORKERS`); `JOURNEY_TIMING=N` reports slow steps. Wait for actual interaction, not unrelated timeout-driven frames.
-- `scripts/checks/check-journey.py` validates every surface mapping against existing journey steps.
+- Tier 1: `<package>/tests/journey_*.rs` on `libs/support/journey` (private compositor, virtual clock). Run through nextest: `scripts/dev/dev scripts/dev/test-crates.py -p PACKAGE -- journey_NAME`; `just gate --changed` runs the cases of every changed crate and its reverse dependencies. How to write one: `libs/support/journey/src/porting.rs`.
+- Tier 2: `libs/support/journey-boot` runs a real session (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf). `just journey [CASE...]` builds with `wm/testing` and runs `journey-boot gate` (per-merge set); `journey-boot gate --full` adds the slow cases (`firefox`, `dmabuf-rgba`, `profile-motion`, `profile-idle`, `profile-gpu`); `journey-boot case NAME` runs one.
+- `just gate --changed` runs the tier-2 stage only when session code (wm, platform, greeter, lock, notifications, panel, files, profile, journey-boot) changed. A failed case re-runs alone once: passing = FLAKY (named in the summary), failing = FAILED. No tolerated-red list exists.
+- Failing-first: plant the product fault by hand; only the intended assertion failure counts, not setup failure or panic. Frames: `journey.shot(name)` writes under `<target>/journey-shots/<case>/`.
+- Wait for actual interaction (`until`, `until_frame`), never real time or unrelated timeout-driven frames.
 
 ## Case notes
-- [Part 1](journey-case-notes-1.md), [part 2](journey-case-notes-2.md).
-
-## Coverage map
-- [Part 1](journey-coverage-map-1.md), [part 2](journey-coverage-map-2.md), [part 3](journey-coverage-map-3.md).
+- [Part 1](journey-case-notes-1.md), [part 2](journey-case-notes-2.md); case names are historical Python names, each now a Rust case (`replaces:` in its `Meta`).
 
 ## NixOS VM
 - [NixOS VM](journey-nixos-vm.md)

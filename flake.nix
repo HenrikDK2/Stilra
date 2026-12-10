@@ -24,13 +24,6 @@
       };
       inherit (packagesFor pkgs) rust libraries buildInputs packages;
       inherit (packages) desktop compositor;
-      journeyGtk = pkgs.runCommandCC "journey-minimize" {
-        nativeBuildInputs = [ pkgs.pkg-config ];
-        buildInputs = [ pkgs.gtk4 ];
-      } ''
-        mkdir -p "$out/bin"
-        $CC ${./scripts/journey/minimize_client.c} -o "$out/bin/journey-minimize" $(pkg-config --cflags --libs gtk4)
-      '';
 
       mkModule = file: { pkgs, ... }: {
         imports = [ file ];
@@ -85,7 +78,7 @@
           shared-mime-info  # MIME globs Files resolves; packaged Files wraps the same database
           # `just share-real`: private PipeWire, portal frontend and real stream consumers.
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
-          python3Packages.jeepney python3Packages.cryptography journeyGtk
+          python3Packages.jeepney python3Packages.cryptography
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
@@ -129,11 +122,6 @@
         session = import ./nix/tests/session.nix {
           inherit pkgs packages;
           module = self.nixosModules.stilra;
-          suite = import ./nix/tests/journey.nix {
-            inherit pkgs rust buildInputs libraries journeyGtk compositor;
-            filesRuntime = packages.files-runtime;
-            cursors = packages.sunity-cursors;
-          };
         };
         files-archiver = pkgs.runCommand "files-archiver-check" { } ''
           # Compress and Extract probe the archiver on PATH; the installed wrapper must supply it.

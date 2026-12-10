@@ -15,7 +15,7 @@ const PANEL_TRAY: Meta = Meta {
     paths: &["packages/panel/panel", "libs/services/tray"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/panel_tray.py (registration, passive hiding and disconnect; \
+    replaces: "python journey panel_tray.py (registration, passive hiding and disconnect; \
                 column layouts, tooltips, menus and tray order not yet ported)",
 };
 

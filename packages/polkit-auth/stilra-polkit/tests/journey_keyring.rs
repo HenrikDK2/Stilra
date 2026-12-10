@@ -28,7 +28,7 @@ const KEYRING_PROMPT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/keyring_prompt.py (case polkit)",
+    replaces: "python journey keyring_prompt.py (case polkit)",
 };
 
 const WHOLE: Rect = [0, 0, 1280, 800];

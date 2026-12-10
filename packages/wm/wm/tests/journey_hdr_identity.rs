@@ -19,8 +19,8 @@ const HDR_IDENTITY: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_identity.py identity and unusable_native (case hdr-identity) \
-               and scripts/journey/hdr_banner.py (case hdr-banner); Vulkan only",
+    replaces: "python journey hdr_identity.py identity and unusable_native (case hdr-identity) \
+               and python journey hdr_banner.py (case hdr-banner); Vulkan only",
 };
 
 /// Opaque and translucent (premultiplied ARGB) windows, untagged and sRGB-tagged.

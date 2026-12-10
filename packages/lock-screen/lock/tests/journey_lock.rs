@@ -25,7 +25,7 @@ const LOCK_PASSWORD: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/shell_cases.py lock (steps 'show a masked character on the \
+    replaces: "python journey shell_cases.py lock (steps 'show a masked character on the \
                fractional-scale lock screen', 'keep the password selection cursor until \
                release outside the field', password unlock)",
 };
@@ -38,7 +38,7 @@ const LOCK_FINGERPRINT: Meta = Meta {
     paths: &["packages/lock-screen/lock/src/auth.rs"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/lock_policy.py check_fingerprint (case lock)",
+    replaces: "python journey lock_policy.py check_fingerprint (case lock)",
 };
 
 const LOCK_TAKEOVER: Meta = Meta {
@@ -52,7 +52,7 @@ const LOCK_TAKEOVER: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/lock_policy.py helper_lifetime (case lock)",
+    replaces: "python journey lock_policy.py helper_lifetime (case lock)",
 };
 
 const LOCK_DEVICE_LOSS: Meta = Meta {
@@ -66,7 +66,7 @@ const LOCK_DEVICE_LOSS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/shell_cases.py lock (step 'show a masked character after \
+    replaces: "python journey shell_cases.py lock (step 'show a masked character after \
                Vulkan device loss'; WM_TEST_DEVICE_LOST by the fixture's device-loss hook)",
 };
 
@@ -82,7 +82,7 @@ const LOCK_KEYBIND: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/shell_cases.py lock (step 'lock with Super+L', spawn part; \
+    replaces: "python journey shell_cases.py lock (step 'lock with Super+L', spawn part; \
                the started lock's own connection needs a listening socket: tier 2)",
 };
 

@@ -14,7 +14,7 @@ const DOCK_DRAG: Meta = Meta {
     paths: &["packages/panel/panel"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/dock_drag.py 'reorder a pinned app by dropping into blank rail \
+    replaces: "python journey dock_drag.py 'reorder a pinned app by dropping into blank rail \
                 space' (drags of Files and browser offers need a data-source client, tier 2)",
 };
 

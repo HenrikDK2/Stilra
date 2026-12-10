@@ -12,7 +12,7 @@ const DEVICE_LOSS_FOREIGN: Meta = Meta {
     paths: &["packages/wm/wm/src/render/gpu", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/device_loss_foreign.py (case device-loss-foreign; wm-bench \
+    replaces: "python journey device_loss_foreign.py (case device-loss-foreign; wm-bench \
                surface step replaced by stilra_journey::compositor::Painter, \
                WM_TEST_DEVICE_LOST by the fixture's testing-feature hook)",
 };

@@ -10,7 +10,7 @@ Procedure for wm CPU, wake and memory work. Rules: [performance](performance.md)
 4. Research: techniques for this cost and how comparable projects solve it (pinned commit, file); choose the best fit for the measured cost and record rejected candidates with the reason.
 5. Freeze it: a gate script that fails on the base (`scripts/bench/bench-shm-pool-rss` is the model: one number, both renderers, base and candidate in the same run).
 6. Fix; rerun the gate; report what the fix costs (wakes, faults, latency) next to what it saves.
-7. Regression checks: `just lint`, crate tests, journeys `windows profile-gpu hdr-identity hdr-cursor` on both renderers, `scripts/bench/bench-idle`.
+7. Regression checks: `just lint`, crate tests, Rust journey cases `windows`, `hdr_identity`, `hdr_cursor` (nextest) and `just journey profile-gpu`, `scripts/bench/bench-idle`.
 8. Report per finding: sources consulted, fixed, not done and why, settled as not a wm cost, listed below threshold, unverified on hardware.
 
 ## Attribution

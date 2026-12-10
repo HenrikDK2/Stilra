@@ -3,12 +3,10 @@
 Symbol: its definitions, then every reference site resolved to the enclosing item, split into
 code and tests and restricted to crates that can see the definition (the defining crate and its
 reverse dependencies). File: the names it defines that other files use, its reverse crate
-dependencies and git co-change partners. Both end with the crates to test and the journey cases
-`scripts/journey/journey_paths.py` selects for the touched paths.
+dependencies and git co-change partners. Both end with the crates to test.
 """
 
 import re
-import subprocess
 import sys
 
 from ctx_cmds import enclosing, qualified, read_lines, short
@@ -69,45 +67,12 @@ def sites(view, name, def_fids):
     return found
 
 
-def start_journeys(view, paths):
-    """Start journey selection in the background (it costs ~200 ms); pass to `journeys`."""
-    script = view.root / "scripts/journey/journey_paths.py"
-
-    if not script.exists() or not paths:
-        return None
-
-    command = [sys.executable, str(script), *sorted(paths)]
-
-    try:
-        return subprocess.Popen(
-            command, cwd=view.root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
-        )
-    except OSError:
-        return None
-
-
-def journeys(process):
-    try:
-        out, _ = process.communicate(timeout=60)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        return "journeys: unavailable"
-
-    cases = out.split()
-    shown = " ".join(cases[:12]) + (f" +{len(cases) - 12}" if len(cases) > 12 else "")
-
-    return f"journeys ({len(cases)}): {shown or 'none'}"
-
-
-def checks(view, paths, process):
+def checks(view, paths):
     crates = sorted({view.crate_of(p) for p in paths} - {None})
     out = []
 
     if crates:
         out.append("test-crates " + " ".join(f"-p {c}" for c in crates))
-
-    if process is not None:
-        out.append(journeys(process))
 
     return out
 
@@ -125,8 +90,6 @@ def symbol_impact(view, name):
         item = view.items(fid)[index]
         out.append(f"  {view.paths[fid]}:{item[3]} {short(item[6], 96)}")
 
-    # Journey selection follows reverse dependencies itself, so the definitions suffice.
-    process = start_journeys(view, {view.paths[fid] for fid, _ in defs})
     found = sites(view, leaf, {fid for fid, _ in defs})
     groups = {"callers": {}, "tests": {}}
 
@@ -149,14 +112,13 @@ def symbol_impact(view, name):
 
     touched = {view.paths[fid] for fid, _ in defs} | {path for path, _, _ in found}
 
-    return out + checks(view, touched, process)
+    return out + checks(view, touched)
 
 
 def file_impact(view, path, history=None):
     fid = view.fid[path]
     crate = view.crate_of(path)
     out = [f"{path} {view.lines(fid)}L {crate or ''}".rstrip()]
-    process = start_journeys(view, {path})
     users = {}
     # A Python module is used only where its module name appears; a Rust file only from
     # crates that can see it.
@@ -195,7 +157,7 @@ def file_impact(view, path, history=None):
         partners = [f"{p} {c:.0%}" for p, c in history.neighbours(path, 8) if p in view.fid]
         out.append("co-changes with: " + (", ".join(partners) or "none"))
 
-    return out + checks(view, {path}, process)
+    return out + checks(view, {path})
 
 
 def impact(view, target, history=None):

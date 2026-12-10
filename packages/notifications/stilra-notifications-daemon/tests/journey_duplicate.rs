@@ -17,7 +17,7 @@ const NOTIFICATION_DUPLICATE: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_duplicate.py (case notification-duplicate)",
+    replaces: "python journey notification_duplicate.py (case notification-duplicate)",
 };
 
 #[test]

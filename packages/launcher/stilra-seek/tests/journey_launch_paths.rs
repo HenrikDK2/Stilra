@@ -15,7 +15,7 @@ const SEEK_LAUNCH_PATHS: Meta = Meta {
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/seek.py launch_paths (typo + icon, artwork + default app)",
+    replaces: "python journey seek.py launch_paths (typo + icon, artwork + default app)",
 };
 
 const SEEK_EXE: &str = env!("CARGO_BIN_EXE_stilra-seek");

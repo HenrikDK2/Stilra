@@ -22,7 +22,7 @@ const HDR_MONITOR: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_monitor.py hdr_monitor (case hdr-monitor; the reload \
+    replaces: "python journey hdr_monitor.py hdr_monitor (case hdr-monitor; the reload \
                leaves the config file alone is moot: the fixture has no config file)",
 };
 
@@ -41,7 +41,7 @@ const HDR_BRIGHTNESS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_brightness.py hdr_brightness (case hdr-brightness; the \
+    replaces: "python journey hdr_brightness.py hdr_brightness (case hdr-brightness; the \
                preferred image description check stays in Python)",
 };
 

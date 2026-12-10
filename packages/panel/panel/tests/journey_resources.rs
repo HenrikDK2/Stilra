@@ -14,7 +14,7 @@ const PANEL_RESOURCES: Meta = Meta {
     paths: &["packages/panel/panel", "packages/panel/panel-system"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/panel_resources.py (CPU and RAM readings; battery states and \
+    replaces: "python journey panel_resources.py (CPU and RAM readings; battery states and \
                 tray service switches need the system-bus fixtures, not ported)",
 };
 

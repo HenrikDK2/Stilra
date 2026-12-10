@@ -12,7 +12,7 @@ const WINDOWS_FOCUS_PIXELS: Meta = Meta {
     paths: &["packages/wm/wm/src/state", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_focus.py focus_pixels (case windows; coloured foot \
+    replaces: "python journey window_focus.py focus_pixels (case windows; coloured foot \
                terminals replaced by in-process test clients)",
 };
 
@@ -25,7 +25,7 @@ const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
     paths: &["packages/wm/wm-core/src", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_focus.py keyboard_focus step 'move keyboard focus \
+    replaces: "python journey window_focus.py keyboard_focus step 'move keyboard focus \
                left, right, up and down between real windows' (case windows; GTK4 and Qt6 \
                clients replaced by in-process test clients, their float/retile stays tier 2)",
 };

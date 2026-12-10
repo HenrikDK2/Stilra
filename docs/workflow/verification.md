@@ -6,10 +6,10 @@
 ## Interactions and regressions
 - Verify affected real interactions, renderers, scales and journeys; synthetic clients only for inaccessible paths.
 - Behavior is tested by journey flows: real user interactions end to end (input → visible result) in [journeys](../testing/journey.md). Unit tests exist only for what no interaction can reach (hostile/malformed input, overflow, limits, races, error paths), and must test edge cases, not restate current behavior. No synthetic checks of layout, constants or values (e.g. "padding is symmetric", "arrow points left"); verify visuals with shots.
-- For observable behavior changes, freeze a test-only checkpoint against the assigned base before product edits; verify red then green with identical approved tests. Use `just break-check` for failing-first coverage: only the intended journey assertion failure counts, not setup failure or panic. See [journey commands](../testing/journey.md#agent-quick-reference).
+- For observable behavior changes, freeze a test-only checkpoint against the assigned base before product edits; verify red then green with identical approved tests. Plant the product fault by hand for failing-first coverage: only the intended journey assertion failure counts, not setup failure or panic. See [journey commands](../testing/journey.md#agent-quick-reference).
 
 ## Assigned gates
-- Assigned gates: `just gate --changed` (lint, affected tests and journeys; drop `--changed` for everything), docs-only `just check-docs`, `just check` as assigned. Guest/session changes: `just vm-test` before push. [Docs gates](docs-maintenance.md#verification).
+- Assigned gates: `just gate --changed` (lint, affected tests incl. Rust journey cases, tier-2 `journey-boot gate` when session code changed; drop `--changed` for everything), docs-only `just check-docs`, `just check` as assigned. Guest/session changes: `just vm-test` before push. [Docs gates](docs-maintenance.md#verification).
 - Reuse evidence only when revision and conditions match. Report command, outcome, SHA, evidence, unverified gates, blockers and approvals.
 
 ## Build profile

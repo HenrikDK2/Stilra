@@ -13,7 +13,7 @@ const WINDOWS_OPACITY: Meta = Meta {
     paths: &["packages/wm/wm/src/render"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/windows.py step 'change foot opacity and check the wallpaper \
+    replaces: "python journey windows.py step 'change foot opacity and check the wallpaper \
                behind it' (case windows; the live config edit is replaced by the config at \
                start, config reload is the config cases' concern)",
 };
@@ -29,7 +29,7 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/windows.py step 'watch foot fade out with the configured close \
+    replaces: "python journey windows.py step 'watch foot fade out with the configured close \
                animation' (case windows; foot replaced by an in-process test client)",
 };
 

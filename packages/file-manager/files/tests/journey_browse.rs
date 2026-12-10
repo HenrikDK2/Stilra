@@ -22,7 +22,7 @@ const BROWSE: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_sidebar.py browse and inspect_sidebar (case files-sidebar)",
+    replaces: "python journey files_sidebar.py browse and inspect_sidebar (case files-sidebar)",
 };
 
 /// The thumbnail's colour (`solid_png(0xeb15a1)`).

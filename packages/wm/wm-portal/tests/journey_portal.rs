@@ -18,7 +18,7 @@ const SETTINGS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/portal_cases.py portal_requests (case portal, steps 'read dark \
+    replaces: "python journey portal_cases.py portal_requests (case portal, steps 'read dark \
                appearance through the Settings portal', 'hold and release the portal idle \
                inhibitor')",
 };
@@ -36,7 +36,7 @@ const ACCESS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/portal_cases.py portal_requests (case portal, steps 'deny a \
+    replaces: "python journey portal_cases.py portal_requests (case portal, steps 'deny a \
                Firefox-style screenshot, then grant it for a different app', 'repeat the \
                screenshot using the remembered app grant')",
 };

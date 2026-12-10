@@ -16,7 +16,7 @@ const SEEK_FOLDERS: Meta = Meta {
     paths: &["packages/launcher/stilra-seek", "libs/services/desktop"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/seek_folders.py open_result and hidden-tree steps",
+    replaces: "python journey seek_folders.py open_result and hidden-tree steps",
 };
 
 const SEEK_EXE: &str = env!("CARGO_BIN_EXE_stilra-seek");

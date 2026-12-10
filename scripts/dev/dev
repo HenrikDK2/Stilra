@@ -21,7 +21,7 @@ fi
 
 cd "$root"
 dir=.target/dev-env
-inputs=(flake.nix flake.lock scripts/dev/mold-linker scripts/journey/minimize_client.c)
+inputs=(flake.nix flake.lock scripts/dev/mold-linker)
 key=$( { cat "${inputs[@]}"; find nix -type f | LC_ALL=C sort | xargs cat; } | sha256sum | cut -c1-16)
 file=$dir/$key.sh
 

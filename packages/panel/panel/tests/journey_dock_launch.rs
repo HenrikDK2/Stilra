@@ -13,7 +13,7 @@ const DOCK_LAUNCH: Meta = Meta {
     paths: &["packages/panel/panel/src/session/desktop"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/dock_launch.py no-window launch (the real foot launch held at \
+    replaces: "python journey dock_launch.py no-window launch (the real foot launch held at \
                 its map gate, the icon lift and the running indicator stay tier 2: they need a \
                 client that maps on cue)",
 };

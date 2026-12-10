@@ -19,7 +19,7 @@ const HDR_AUTO: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_auto.py auto and runtime (case hdr-auto); content leaves \
+    replaces: "python journey hdr_auto.py auto and runtime (case hdr-auto); content leaves \
                by a workspace switch instead of a client exit, `stilra` CLI replaced by the \
                control line protocol",
 };

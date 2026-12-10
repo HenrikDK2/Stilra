@@ -18,7 +18,7 @@ const CAPTURE_REGION: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/screenshot.py first_drags (case screenshot-region, step 'send \
+    replaces: "python journey screenshot.py first_drags (case screenshot-region, step 'send \
                first press and drag immediately after each screenshot map')",
 };
 

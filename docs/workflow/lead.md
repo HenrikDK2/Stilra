@@ -34,7 +34,7 @@ Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base
 - Acceptance: journey flows and shots, not synthetic unit tests ([test rule](verification.md#interactions-and-regressions)); numbers reachable together; on conflict say which wins.
 - Evidence: a check failing at base precedes the fix, else "not reproduced" plus attempts; label reasoning-only hardening.
 - Artefacts: name what is test-only and what needs owner hardware.
-- Gates: exact crates and journeys (`just journey --list` names, incl. the covering one; docs-only: `just check-docs`).
+- Gates: exact crates and journeys (nextest case names incl. the covering journey; docs-only: `just check-docs`).
 - Forks: pre-decide foreseeable ones ("if X, do Y"); owner decisions go to the owner.
 - Report: findings first, ranked, with the measuring command.
 
@@ -49,10 +49,10 @@ Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base
 - Workers message only for decisions; status comes from branch trailers via the digest.
 
 ## Merge
-- Review report, diff; `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each), `run_in_background: true`: persistent FIFO, one at a time (a second call appends; `--status`). Per branch: pre-flight (conflict, `journey-paths.toml` entry, Perf-doc; failure skips it), message from all commits, scratch squash, `gate --changed`, push gated only; `known-red.toml` journeys pass. Plain `merge BRANCH...`: one gate for several, bisect on failure.
+- Review report, diff; `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each), `run_in_background: true`: persistent FIFO, one at a time (a second call appends; `--status`). Per branch: pre-flight (conflict, Perf-doc; failure skips it), message from all commits, scratch squash, `gate --changed`, push gated only; a failed stage blocks (case passing alone = FLAKY). Plain `merge BRANCH...`: one gate for several, bisect on failure.
 - A failed case re-runs alone once: pass = `FLAKY`, named in summary, handoff, squash. Main moved: disjoint files rebase + lint; overlap refuses.
 - Acceptance/security: [independent acceptance](verification.md#independent-acceptance).
-- `python-format-files` conflicts: keep both. One journey run per checkout.
+- `python-format-files` conflicts: keep both. One tier-2 `just journey` run per checkout.
 - Verify the deployed SHA before reporting shipped; owner controls settings.
 
 ## Review

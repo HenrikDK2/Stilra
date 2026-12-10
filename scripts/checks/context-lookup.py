@@ -16,7 +16,7 @@ def kind(path):
     if n.startswith("architecture-layout-"):
         return "layout"
 
-    if n.startswith("journey-coverage-map-") or n.startswith("journey-case-notes-"):
+    if n.startswith("journey-case-notes-"):
         return "journey"
 
     if n.startswith("trace-"):

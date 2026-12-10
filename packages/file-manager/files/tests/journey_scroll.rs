@@ -11,7 +11,7 @@ const SCROLL_RETAINED: Meta = Meta {
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_scroll.py scroll_retained_rows (case files-scroll)",
+    replaces: "python journey files_scroll.py scroll_retained_rows (case files-scroll)",
 };
 
 const SCROLL_BURST: Meta = Meta {
@@ -22,7 +22,7 @@ const SCROLL_BURST: Meta = Meta {
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_scroll_feel.py wheel burst at scale 1 (case files-scroll)",
+    replaces: "python journey files_scroll_feel.py wheel burst at scale 1 (case files-scroll)",
 };
 
 const NOTCH: i64 = 72;

@@ -20,7 +20,7 @@ const OPEN_DEFAULT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_launch.py verify_default launch half (case files-launch)",
+    replaces: "python journey files_launch.py verify_default launch half (case files-launch)",
 };
 
 const BUTTON_RIGHT: u32 = 273;

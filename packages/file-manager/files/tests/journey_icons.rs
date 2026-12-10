@@ -12,7 +12,7 @@ const PE_ICON: Meta = Meta {
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/image"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_pe_icon.py (case files-pe-icon)",
+    replaces: "python journey files_pe_icon.py (case files-pe-icon)",
 };
 
 const PNG_RGB: u32 = 0xeb15a1;

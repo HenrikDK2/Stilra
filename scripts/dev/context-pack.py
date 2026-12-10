@@ -15,7 +15,6 @@ The lead pastes the output into the brief (`.agents/p2-analysis.md` section 8: P
 import argparse
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -72,17 +71,6 @@ def crate_of(path):
     return None
 
 
-def journeys(paths):
-    """Selection summary plus the selected case names (journey_paths.py: summary on stderr)."""
-    command = [sys.executable, str(REPO / "scripts/journey/journey_paths.py"), *paths]
-    result = subprocess.run(command, cwd=REPO, capture_output=True, text=True, check=False)
-    summary = [line for line in result.stderr.splitlines() if line.startswith("journey selection")]
-    cases = result.stdout.split()
-    shown = " ".join(cases[:12]) + (f" +{len(cases) - 12}" if len(cases) > 12 else "")
-
-    return f"{(summary or ['journey selection: unavailable'])[0][:240]}: {shown}"
-
-
 def callers(symbol, view):
     """Definitions plus word-hit counts per file naming SYMBOL (index-backed, no grep)."""
     word = re.compile(r"\b%s\b" % re.escape(symbol.rsplit("::", 1)[-1]))
@@ -131,8 +119,6 @@ def pack(paths, symbols, task=None, limit=6144):
 
         if crates:
             lines.append("test-crates " + " ".join(f"-p {name}" for name in sorted(crates)))
-
-        lines.append(journeys(paths))
 
     view = ctx_index.ensure(REPO).view if symbols or task else None
 

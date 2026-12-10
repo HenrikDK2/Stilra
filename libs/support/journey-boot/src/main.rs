@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 use stilra_journey_boot::{
-    agent, appsmisc, flags, greeter_login, host::Host, lock_idle, pilot, proflogs,
+    agent, appsmisc, flags, gate, greeter_login, host::Host, lock_idle, pilot, proflogs,
 };
 
 fn ms(duration: Duration) -> f64 {
@@ -215,6 +215,16 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
         ["case", name, "--runs", runs] => {
             ported(name, runs.parse().map_err(std::io::Error::other)?)
         }
+        ["gate", rest @ ..] => {
+            let full = rest.contains(&"--full");
+            let names: Vec<String> = rest
+                .iter()
+                .filter(|arg| **arg != "--full")
+                .map(|arg| (*arg).to_owned())
+                .collect();
+
+            gate::run(&names, full)
+        }
         ["lock-idle"] => lock_idle(1),
         ["lock-idle", "--runs", runs] => lock_idle(runs.parse().map_err(std::io::Error::other)?),
         ["greeter-login"] => greeter_login(1),
@@ -254,7 +264,7 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             Ok(count == 0)
         }
         _ => Err(std::io::Error::other(
-            "usage: journey-boot pilot [--runs N] | lock-idle [--runs N] \
+            "usage: journey-boot gate [--full] [NAME...] | pilot [--runs N] | lock-idle [--runs N] \
              | greeter-login [--runs N] | flags | symbols BINARY \
              | agent SOCKET LOGS",
         )),

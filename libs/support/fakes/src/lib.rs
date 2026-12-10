@@ -1,6 +1,6 @@
 //! Service fakes for journeys and integration tests, replacing the Python peers.
 //!
-//! | Python (`scripts/journey`) | Module | Cases |
+//! | Python (the retired Python journey suite) | Module | Cases |
 //! |---|---|---|
 //! | `files_udisks_peer.py` | [`udisks`] | files-removable |
 //! | `pulse_case.py` | [`pulse`] | volume keys, microphone, panel-dashboard, dock |

@@ -12,7 +12,7 @@ const WINDOWS_WORKSPACE_SWITCH: Meta = Meta {
     paths: &["packages/wm/wm/src/render", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/window_tiling.py workspace_switch_geometry (case windows; \
+    replaces: "python journey window_tiling.py workspace_switch_geometry (case windows; \
                foot replaced by in-process test clients)",
 };
 

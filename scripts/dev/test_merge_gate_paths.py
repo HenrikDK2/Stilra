@@ -8,7 +8,6 @@ import unittest
 from lead_test_support import DEV, Sandbox, git
 
 sys.path.insert(0, str(DEV))
-import known_red  # noqa: E402
 
 
 class MovedMainTest(Sandbox):
@@ -80,9 +79,7 @@ class FlakyTest(Sandbox):
         import gate_flaky
 
         log = self.tmp / "gate-journey.log"
-        log.write_text(
-            "".join(f"vulkan {c} FAILED (exit 1), full output j-{c}.log\n" for c in failing)
-        )
+        log.write_text("".join(f"journey-boot: {c} FAILED: assertion\n" for c in failing))
         script = self.tmp / "rerun.sh"
         script.write_text(f"#!/bin/sh\n{rerun}\n")
         script.chmod(0o755)
@@ -93,12 +90,11 @@ class FlakyTest(Sandbox):
 
         return gate_flaky.recover(log, logs, None, self.tmp), log
 
-    def test_passes_alone_is_flaky_and_hidden_from_known_red(self):
+    def test_passes_alone_is_flaky(self):
         (passed, flaky, failing), log = self.run_gate("exit 0")
 
         self.assertEqual((passed, flaky, failing), (True, ["hdr-brightness"], []))
         self.assertIn("FLAKY hdr-brightness (failed in the parallel run", log.read_text())
-        self.assertEqual(known_red.failures(log.read_text()), [])
 
     def test_fails_alone_stays_failed(self):
         (passed, flaky, failing), log = self.run_gate(
@@ -106,7 +102,7 @@ class FlakyTest(Sandbox):
         )
 
         self.assertEqual((passed, flaky, failing), (False, ["hdr-brightness"], ["windows"]))
-        self.assertEqual([i["case"] for i in known_red.failures(log.read_text())], ["windows"])
+        self.assertIn("windows failed alone again", log.read_text())
 
     def test_summary_names_flaky_and_merge_records_it_in_squash_and_handoff(self):
         script = self.tmp / "gate.sh"

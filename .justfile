@@ -122,62 +122,11 @@ robustness target="" iterations="20000":
     STILRA_ROBUSTNESS_ITERATIONS={{iterations}} \
         scripts/dev/sandbox cargo flow-test --quiet $packages --test robustness ${filter:-}
 
-# Capture a current default-theme surface in the private headless session.
-[positional-arguments]
-shot *args:
-    @python3 scripts/journey/shot.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
-
-# Drive the greeter and desktop on both headless renderers.
+# Tier-2 journey cases: a real session in a private sandbox (`journey-boot gate [--full] [CASE...]`); tier-1 cases run with `just test`/nextest.
 [positional-arguments]
 journey *cases:
-    @args=$(python3 scripts/journey/changed_cases.py "$@") || exit; set -- $args; \
-    if [ "$*" = "--none" ]; then echo "journey: no cases affected by the changes"; exit 0; fi; \
-    if [ "$*" = "--done" ]; then exit 0; fi; \
-    build_start=$(date +%s); \
-    cargo flow-build --quiet --locked --workspace --bins --example panel-fixtures --example flow-client || exit; \
-    consumer="${CARGO_TARGET_DIR:-.target}/flow/share-consumer"; \
-    if [ ! -e "$consumer" ] || [ scripts/bench/share_real_consumer.c -nt "$consumer" ]; then \
-      cc scripts/bench/share_real_consumer.c -o "$consumer" $(pkg-config --cflags --libs libpipewire-0.3) || exit; \
-    fi; \
-    case " $* " in "  "|*" launcher "*) \
-      JOURNEY_LOOK="$(scripts/dev/nix-out look)" && export JOURNEY_LOOK || \
-        echo "look placement will skip: nix build .#look unavailable" >&2;; \
-    esac; \
-    case " $* " in "  "|*" files-compress "*) \
-      JOURNEY_FILES_RUNTIME="${JOURNEY_FILES_RUNTIME:-$(scripts/dev/nix-out files-runtime)}" || exit; \
-      export JOURNEY_FILES_RUNTIME;; \
-    esac; \
-    case " $* " in "  "|*" greeter-login "*) \
-      JOURNEY_COMPOSITOR="${JOURNEY_COMPOSITOR:-$(scripts/dev/nix-out compositor)}" || exit; \
-      export JOURNEY_COMPOSITOR;; \
-    esac; \
-    JOURNEY_BUILD_SECONDS=$(( $(date +%s) - build_start )); export JOURNEY_BUILD_SECONDS; \
-    echo "journey build phase: $JOURNEY_BUILD_SECONDS s"; \
-    python3 scripts/journey/host.py "${CARGO_TARGET_DIR:-.target}/flow" "$@"
-
-# Crop a PPM or PNG frame and locate a color without throwaway probe scripts.
-[positional-arguments]
-frame *args:
-    @python3 scripts/journey/frame_tool.py "$@"
-
-# Apply each product-breaking patch, require a journey assertion failure, revert.
-[positional-arguments]
-break-check *args:
-    @python3 scripts/journey/break_check.py "$@"
-
-# Real-time smoke subset: every virtual-clock case (vclock.CASES) on wall-clock time, so pacing
-# the skips hide still runs before merge. Unconverted cases always run on real time.
-journey-realtime:
-    @JOURNEY_VCLOCK=0 just journey $(cd scripts/journey && python3 -c 'import vclock; print(*sorted(vclock.CASES))')
-
-# Journey cases changed paths need (default: the branch since origin/main), for merge and gate:
-# one case per line, `--all` for the full suite, `--none` for nothing. `--all` forces the suite.
-[positional-arguments]
-journey-select *args:
-    @python3 scripts/journey/journey_paths.py "$@"
-
-journey-list hint="":
-    @python3 scripts/checks/check-journey.py --list "{{hint}}"
+    @cargo flow-build --quiet --locked --workspace --bins --example panel-fixtures --example flow-client --features wm/testing || exit; \
+    "${CARGO_TARGET_DIR:-.target}/flow/journey-boot" gate "$@"
 
 # Run the guest with real greetd and PAM before pushing.
 [positional-arguments]

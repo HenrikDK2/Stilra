@@ -17,7 +17,7 @@ const NOTICE_CARD: Meta = Meta {
     paths: &["packages/panel/panel", "packages/panel/panel-media"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_tray.py (entry card; switch alignment not ported)",
+    replaces: "python journey notification_tray.py (entry card; switch alignment not ported)",
 };
 
 const MAGENTA: [u8; 3] = [255, 0, 255];

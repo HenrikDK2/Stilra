@@ -18,7 +18,7 @@ const NOTIFICATION_TIMER: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_wakes.py timer (case notification-timer): bar \
+    replaces: "python journey notification_wakes.py timer (case notification-timer): bar \
                steps and hover pause; wake counts and CPU stay in the profile suite",
 };
 

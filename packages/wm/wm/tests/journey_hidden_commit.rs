@@ -11,7 +11,7 @@ const HIDDEN_COMMIT: Meta = Meta {
     paths: &["packages/wm/wm/src/render/gpu", "packages/wm/wm/src/state"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hidden_commit.py (case hidden-commit; wm-bench surface step \
+    replaces: "python journey hidden_commit.py (case hidden-commit; wm-bench surface step \
                replaced by the in-process stilra_journey::compositor::Painter)",
 };
 

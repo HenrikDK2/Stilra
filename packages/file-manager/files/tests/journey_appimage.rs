@@ -12,7 +12,7 @@ const APPIMAGE_ICONS: Meta = Meta {
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/image"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_appimage_icons.py (case files-appimage-icons)",
+    replaces: "python journey files_appimage_icons.py (case files-appimage-icons)",
 };
 
 /// An icon is a solid block of its colour, far longer than any glyph stroke.

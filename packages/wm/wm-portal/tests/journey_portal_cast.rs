@@ -22,7 +22,7 @@ const CAST: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/sharing_picker.py cancel_picker and prompt's Escape \
+    replaces: "python journey sharing_picker.py cancel_picker and prompt's Escape \
                fallback (case webrtc-share, step 'cancel a fresh picker from its footer')",
 };
 stilra_journey::catalog!(CAST);

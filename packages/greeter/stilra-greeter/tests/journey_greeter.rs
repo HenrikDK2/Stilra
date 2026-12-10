@@ -31,7 +31,7 @@ const GREETER_CHOICES: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/greeter_cases.py greeter_choices (case greeter-choices)",
+    replaces: "python journey greeter_cases.py greeter_choices (case greeter-choices)",
 };
 
 const USER: &str = "journey";

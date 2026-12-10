@@ -16,7 +16,7 @@ const OSD_POWER_MENU: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/shell_cases.py osd 'open and cancel power menu' + \
+    replaces: "python journey shell_cases.py osd 'open and cancel power menu' + \
                pointer_feedback.check_power_menu_feedback (pointer cursor shape not ported)",
 };
 

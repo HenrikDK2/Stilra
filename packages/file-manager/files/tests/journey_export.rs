@@ -15,7 +15,7 @@ const CLIPBOARD_EXPORT: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_cases.py operate (case files-ops): the two wl-paste \
+    replaces: "python journey files_cases.py operate (case files-ops): the two wl-paste \
                text/uri-list reads after Ctrl+c and Ctrl+x",
 };
 

@@ -17,7 +17,7 @@ const HDR_SDR_MATCH: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/hdr_sdr_match.py and hdr_report.py check (case hdr-sdr-match); \
+    replaces: "python journey hdr_sdr_match.py and hdr_report.py check (case hdr-sdr-match); \
                the desktop background stands in for the solid wallpaper client; the bundle \
                and crash zips (Python bundler, crash script) are tier 2",
 };

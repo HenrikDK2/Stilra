@@ -39,7 +39,7 @@ const NETWORK_SECRETS: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/network_secrets.py and vpn_prompt.py unavailable_keyring \
+    replaces: "python journey network_secrets.py and vpn_prompt.py unavailable_keyring \
                (case polkit) for plain secrets: register, stored secret, SaveSecrets, locked \
                keyring, duplicate/system-only/Escape, reauthentication cancel, missing \
                keyring, re-register; OpenVPN steps (vpn_form, denied identity, reuse, \

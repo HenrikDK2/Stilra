@@ -13,7 +13,7 @@ macro_rules! meta {
             paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
             clock: Clock::Virtual,
             full_suite_only: false,
-            replaces: "scripts/journey/files_picker.py (case files-picker)",
+            replaces: "python journey files_picker.py (case files-picker)",
         };
     };
 }

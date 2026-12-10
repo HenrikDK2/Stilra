@@ -10,7 +10,7 @@ const GRID_NAMES: Meta = Meta {
     paths: &["packages/file-manager/files/src/app", "libs/toolkit/ui"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/files_grid_names.py grid_names up to the rename (case \
+    replaces: "python journey files_grid_names.py grid_names up to the rename (case \
                files-trash, step 'show a long grid name in full when selected')",
 };
 

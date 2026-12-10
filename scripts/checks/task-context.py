@@ -231,9 +231,7 @@ def layout_rows(root):
 
 def journey_rows(root):
     for path in sorted((root / "docs/testing").glob("journey-*.md")):
-        if not path.name.startswith(
-            ("journey-coverage-map-", "journey-case-notes-", "journey-nixos-vm")
-        ):
+        if not path.name.startswith(("journey-case-notes-", "journey-nixos-vm")):
             continue
 
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):

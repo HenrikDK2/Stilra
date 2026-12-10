@@ -17,7 +17,7 @@ const XWAYLAND_BUTTONS: Meta = Meta {
     paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/xwayland_buttons.py step 'an X11 raw-event listener sees \
+    replaces: "python journey xwayland_buttons.py step 'an X11 raw-event listener sees \
                side buttons pressed over a native window' (case xwayland-buttons; foot \
                replaced by an in-process test client, the app-rule start by a stand-in \
                thread)",
@@ -31,7 +31,7 @@ const XWAYLAND_BUTTONS_HOOK: Meta = Meta {
     paths: &["packages/wm/wm/src/xwayland", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/xwayland_buttons.py hook_only (case xwayland-buttons)",
+    replaces: "python journey xwayland_buttons.py hook_only (case xwayland-buttons)",
 };
 
 const BTN_RIGHT: u32 = 0x111;

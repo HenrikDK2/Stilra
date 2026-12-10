@@ -19,7 +19,7 @@ const NOTIFICATIONS_DELIVERY: Meta = Meta {
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_cases.py exercise (case notifications, history and \
+    replaces: "python journey notification_cases.py exercise (case notifications, history and \
                Do Not Disturb steps)",
 };
 
@@ -31,7 +31,7 @@ const NOTIFICATIONS_RELOAD: Meta = Meta {
     paths: &["packages/notifications", "libs/services/notifications"],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "scripts/journey/notification_cases.py exclusions (case notifications)",
+    replaces: "python journey notification_cases.py exclusions (case notifications)",
 };
 
 const DAEMON: &str = env!("CARGO_BIN_EXE_stilra-notify");
