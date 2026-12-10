@@ -143,6 +143,32 @@ pub fn cursor_shapes(app: &App) -> Vec<u32> {
     app.log().lines().filter_map(shape).collect()
 }
 
+/// The pointer cursor (a button under the pointer).
+pub const SHAPE_POINTER: u32 = 4;
+
+/// Reads an app's `set_shape` requests forward, like `greeter_cases.py` `cursor`: each
+/// [`Shapes::next`] consumes requests up to and including the first one of `shape`.
+#[derive(Default)]
+pub struct Shapes {
+    seen: usize,
+}
+
+impl Shapes {
+    /// Whether `shape` was requested since the last match; never blocks.
+    pub fn next(&mut self, app: &App, shape: u32) -> bool {
+        let shapes = cursor_shapes(app);
+        let found = shapes[self.seen.min(shapes.len())..]
+            .iter()
+            .position(|&set| set == shape);
+
+        if let Some(offset) = found {
+            self.seen += offset + 1;
+        }
+
+        found.is_some()
+    }
+}
+
 /// Around the last left-button press in a `WAYLAND_DEBUG` log: the shapes set between it
 /// and its release, and those set after the release; `None` before the release arrived.
 pub fn shapes_around_release(log: &str) -> Option<(Vec<u32>, Vec<u32>)> {
