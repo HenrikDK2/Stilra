@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Warm a cloud container so the first test verdict of a session is a no-op build.
+#
+# Owner pastes this one line into the cloud environment's setup script (it runs at every
+# boot, after the clone, before the agent starts, with network but without the agent proxy CA):
+#
+#     cd /home/user/Stilra && { bash scripts/dev/cloud-setup || true; }
+#
+# Steps, each timed and fail-soft (a failing step logs and the rest still run, exit is always 0):
+#   prep     cloud-nix-prep: no-op while the proxy CA is absent (boot), real work when present
+#   mtimes   fresh clone only: set tracked-file mtimes to the HEAD commit time so prebuilt
+#            artifacts (newer) stay fresh; checkout time would make every crate rebuild
+#   devenv   scripts/dev/dev: realise the dev shell once
+#   fetch    cargo fetch --locked (stamp shared with scripts/dev/sandbox)
+#   build    flow-build of the workspace (journey binaries) and flow-test --no-run (all test
+#            binaries), inside the sandbox because the build path is part of the fingerprints
+#   verdict  just test-crates -p wm: warms nextest, metadata cache and the wm test binary
+#   nixconf  last: trust the proxy CA for later Nix calls (written after the steps, because
+#            a CA path that does not exist yet breaks Nix at boot)
+# Safe to rerun: every step is idempotent and a warm rerun takes a few seconds.
+# Logs: .target/logs/cloud-setup.log. Per-step seconds go to stdout.
+set -u
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$root" || exit 0
+mkdir -p .target/logs .target/dev-env
+log=$root/.target/logs/cloud-setup.log
+: >"$log"
+total_start=$EPOCHREALTIME
+
+secs() { awk -v a="$EPOCHREALTIME" -v b="$1" 'BEGIN { printf "%.1f", a - b }'; }
+
+step() {
+  local name=$1 limit=$2 start=$EPOCHREALTIME rc
+  shift 2
+  echo "== $name: $*" >>"$log"
+  # timeout cannot run shell functions: hand those to a child bash.
+  if [ "$(type -t "$1")" = function ]; then
+    export -f "$1"
+    set -- bash -c "$1"
+  fi
+  timeout -k 10 "$limit" "$@" >>"$log" 2>&1
+  rc=$?
+  printf 'cloud-setup %-8s %s %ss\n' "$name" "$([ $rc = 0 ] && echo ok || echo "FAIL($rc)")" "$(secs "$start")"
+}
+
+mtimes() {
+  local stamp=.target/dev-env/mtimes.stamp
+  # Once per .target, only on an untouched checkout: later runs must not hide real edits.
+  [ -e "$stamp" ] && return 0
+  [ -z "$(git status --porcelain)" ] || return 0
+  git ls-files -z | xargs -0 touch -h -d "@$(git log -1 --format=%ct)" -- && git rev-parse HEAD >"$stamp"
+}
+
+fetch() {
+  scripts/dev/dev cargo fetch --locked --quiet && touch .target/dev-env/cargo-fetch.stamp
+}
+
+build() {
+  scripts/dev/dev scripts/dev/sandbox env cargo flow-build --quiet --locked --workspace &&
+    scripts/dev/dev scripts/dev/sandbox env cargo flow-test --quiet --locked --workspace --no-run
+}
+
+step prep 600 scripts/dev/cloud-nix-prep
+step mtimes 120 mtimes
+step devenv 600 scripts/dev/dev true
+step fetch 600 fetch
+step build 1500 build
+step verdict 600 scripts/dev/dev just test-crates -p wm
+step nixconf 60 scripts/dev/cloud-nix-prep --configure-only
+printf 'cloud-setup total    %ss (log .target/logs/cloud-setup.log)\n' "$(secs "$total_start")"
+exit 0
