@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CA = Path("/root/.ccr/ca-bundle.crt")
@@ -92,6 +93,7 @@ def add_from_git(owner, repo, rev, name, expected=None):
 
 def flake_inputs():
     lock = json.loads((ROOT / "flake.lock").read_text())
+    missing = []
 
     for node in lock["nodes"].values():
         locked = node.get("locked", {})
@@ -99,14 +101,21 @@ def flake_inputs():
         if locked.get("type") != "github":
             continue
 
-        nar = locked["narHash"]
         # A flake input lives at the "source" fixed-output path of its narHash.
-        path = store_path_for_nar("source", nar)
+        path = store_path_for_nar("source", locked["narHash"])
 
-        if path and store_valid(path):
-            continue
+        if not (path and store_valid(path)):
+            missing.append((locked, path))
 
-        add_from_git(locked["owner"], locked["repo"], locked["rev"], "source", path)
+    # Clones are network-bound and independent: fetch the missing inputs concurrently.
+    with ThreadPoolExecutor(max_workers=max(1, len(missing))) as pool:
+        futures = [
+            pool.submit(add_from_git, l["owner"], l["repo"], l["rev"], "source", path)
+            for l, path in missing
+        ]
+
+        for future in futures:
+            future.result()
 
 
 def store_path_for_nar(name, nar_hash):
