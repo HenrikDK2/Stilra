@@ -30,6 +30,7 @@ stilra-scale.workspace = true
 stilra-share-protocol.workspace = true
 stilra-x11 = { workspace = true }
 wm-core = { workspace = true }
+wm-output = { workspace = true }
 stilra-display = { workspace = true }
 stilra-sys = { workspace = true }
 stilra-sys-display = { workspace = true }

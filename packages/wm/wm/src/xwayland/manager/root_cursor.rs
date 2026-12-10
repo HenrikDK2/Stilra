@@ -38,7 +38,7 @@ impl RootCursor {
 
 /// X pixels per nominal cursor pixel, in 120ths: what `Xcursor.size` is scaled by.
 pub(super) fn cursor_units(state: &State) -> u32 {
-    if state.xnative {
+    if state.scaling.xnative {
         state.scale.units_120()
     } else {
         120

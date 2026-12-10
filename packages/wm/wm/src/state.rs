@@ -87,8 +87,6 @@ pub struct State {
     pub xkeys: crate::xwayland::Keys,
     /// Non-primary buttons (bit = code - 274) pressed over a native window and sent to Xwayland.
     pub xbuttons: u8,
-    /// X11 clients draw at output pixels (`output { xwayland-scale native }`).
-    pub xnative: bool,
     pub clipboard: crate::handlers::Clipboard,
     pub(crate) cursor: crate::handlers::cursor_shape::Cursor,
     pub(crate) activation: crate::handlers::activation::Activation,
@@ -98,8 +96,6 @@ pub struct State {
     pub(crate) ime: crate::handlers::input_method::InputMethod,
     /// Pointer position and the surface under it.
     pub hover: crate::input::hover::Hover,
-    /// Live KMS scanout uses native orientation. Rotation there is planned offline.
-    pub(crate) output_transforms: bool,
     pub w: i32,
     pub h: i32,
     pub hdr_active: bool,
@@ -168,7 +164,10 @@ pub struct State {
     pub(crate) xdg_outputs: Vec<crate::handlers::output::XdgOutput>,
     /// Output scale; layout and clients use `w`, `h` divided by it.
     pub scale: crate::scale::Scale,
-    pub(crate) configured_scale: Option<u32>,
+    /// Scale policy of the loaded config: X11 scale mode, transforms, primary
+    /// scale. Live KMS scanout uses native orientation; rotation there is
+    /// planned offline, so `output_transforms` is off on KMS.
+    pub scaling: wm_output::apply::ScalePolicy,
     pub(crate) per_output_hdr: Option<bool>,
     /// `output NAME { hdr }` of the loaded config, kept for runtime re-evaluation.
     pub(crate) named_hdr: Vec<(String, wm_core::config::HdrMode)>,

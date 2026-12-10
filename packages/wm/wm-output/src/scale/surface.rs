@@ -5,7 +5,7 @@ use super::Scale;
 use wm_core::layout::Rect;
 
 /// Damage covering any buffer; importers clip it to the buffer size.
-pub(crate) const WHOLE_BUFFER: Rect = Rect {
+pub const WHOLE_BUFFER: Rect = Rect {
     x: 0,
     y: 0,
     w: 1 << 16,
@@ -90,7 +90,7 @@ pub enum Invalid {
 }
 
 /// Largest viewport destination side in logical units.
-pub(crate) const MAX_DESTINATION: i32 = 1 << 14;
+pub const MAX_DESTINATION: i32 = 1 << 14;
 
 /// Largest physical side a placed surface may cover.
 const MAX_PHYSICAL: i32 = 1 << 15;

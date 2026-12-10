@@ -4,17 +4,17 @@ use crate::scale::Scale;
 use crate::state::State;
 use crate::trace::Event;
 use wm_core::config::{NamedOutput, XwaylandScale};
+use wm_output::apply::{Applied, ScaleContext, ScaleRequest, apply_scales};
 
 impl State {
     /// X root units use one scale across the packed canvas.
     pub fn xscale(&self) -> Scale {
-        if self.xnative { Scale::ONE } else { self.scale }
+        self.scaling.xscale(self.scale)
     }
 
-    /// Sets each output's scale (`output NAME { scale }`, else `output { scale }`,
-    /// else the host scale) and logical position (`output NAME { position }`). A change
-    /// re-places the outputs, resends output state, and moves every surface
-    /// to its output's scale on the next arrange.
+    /// Applies each output's configured scale, position and transform (see
+    /// [`apply_scales`]). A change re-places the outputs, resends output state,
+    /// and moves every surface to its output's scale on the next arrange.
     pub fn set_output_scales(
         &mut self,
         scale_120: Option<u32>,
@@ -22,47 +22,23 @@ impl State {
         xwayland: XwaylandScale,
         startup: bool,
     ) {
-        let native = xwayland == XwaylandScale::Native;
-        let mut changed = native != self.xnative;
-        self.xnative = native;
-
-        let fallback = Scale::ONE;
         let scope_damage = !startup && !self.presentation_clock && self.outputs.len() > 1;
         let prior_canvas = self.bounds();
-        let mut previous = Vec::new();
 
-        for output in self.outputs.iter_mut().chain(&mut self.unplugged) {
-            let settings = named.iter().find(|o| o.name == output.name);
-            let units = settings.and_then(|o| o.scale_120).or(scale_120);
-            let scale = units.map_or(fallback, Scale::from_120);
-            let position = settings.and_then(|o| o.position);
+        let context = ScaleContext {
+            policy: &mut self.scaling,
+            outputs: &mut self.outputs,
+            unplugged: &mut self.unplugged,
+        };
 
-            let transform = if self.output_transforms {
-                settings.map_or_default(|o| o.transform)
-            } else {
-                stilra_scale::Transform::Normal
-            };
+        let request = ScaleRequest {
+            scale_120,
+            named,
+            xwayland,
+            record_previous: scope_damage,
+        };
 
-            let output_changed = scale != output.scale
-                || position != output.configured_position
-                || transform != output.transform;
-            changed |= output_changed;
-
-            if scope_damage && output.global.is_some() {
-                previous.push((output.id, output.canvas, output_changed));
-            }
-
-            output.scale = scale;
-            output.configured_position = position;
-
-            output.set_transform(transform);
-        }
-
-        self.configured_scale = named
-            .iter()
-            .find(|output| output.name == self.outputs[0].name)
-            .and_then(|output| output.scale_120)
-            .or(scale_120);
+        let Applied { changed, previous } = apply_scales(context, &request);
 
         if !changed && !startup {
             return;

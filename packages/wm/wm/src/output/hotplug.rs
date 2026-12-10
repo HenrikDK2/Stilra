@@ -36,7 +36,7 @@ impl State {
             self.arrange();
         }
 
-        self.output_transforms = backend != "kms";
+        self.scaling.output_transforms = backend != "kms";
         crate::xwayland::set_acceleration(config.xwayland_acceleration);
         self.set_output_scales(
             config.scale_120,

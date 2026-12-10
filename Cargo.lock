@@ -1148,6 +1148,7 @@ dependencies = [
  "wayland-server",
  "wm",
  "wm-core",
+ "wm-output",
 ]
 
 [[package]]
@@ -1174,6 +1175,16 @@ dependencies = [
  "stilra-log",
  "stilra-scale",
  "stilra-test",
+]
+
+[[package]]
+name = "wm-output"
+version = "0.1.0"
+dependencies = [
+ "stilra-scale",
+ "stilra-sys",
+ "wayland-backend",
+ "wm-core",
 ]
 
 [[package]]

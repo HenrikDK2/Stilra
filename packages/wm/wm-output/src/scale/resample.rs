@@ -14,7 +14,7 @@ pub struct Source<'a> {
 
 impl Source<'_> {
     /// Sample one physical pixel without allocating a destination image.
-    pub(crate) fn sample(&self, placement: &Placement, (x, y): (i32, i32)) -> [u8; 4] {
+    pub fn sample(&self, placement: &Placement, (x, y): (i32, i32)) -> [u8; 4] {
         let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
         let across = position(x, placement.physical.0, crop_x, crop_w);
         let down = position(y, placement.physical.1, crop_y, crop_h);

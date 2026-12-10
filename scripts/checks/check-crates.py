@@ -8,6 +8,7 @@ Rules (AGENTS.md "Modular"):
 - A component crate depends on crates of its own group and libs crates.
 - A libs crate depends on libs crates of its own layer or a lower one. Layer order, lowest
   first: platform < support < protocol < toolkit < services < facade (packages count as facade).
+- Inside a component, crates listed in COMPONENT_TIERS depend only on lower tiers.
 - Dev-dependencies follow the same rules unless listed in TEST_ONLY.
 - File includes (`include_str!`, `#[path]`) must not reach into another component.
 - Only the low-level crates in UNSAFE_CRATES may opt out of the workspace `unsafe_code` lint;
@@ -35,6 +36,13 @@ COMPONENTS = {
     "polkit-auth",
     "screenshot",
     "wm",
+}
+
+# Crates split out of a component, lowest tier first. A listed crate depends only on listed
+# crates of a lower tier in its component; unlisted crates of the component (the composition
+# root and tools) sit on top. Keeps extracted compositor crates from reaching back into `wm`.
+COMPONENT_TIERS = {
+    "wm": ["wm-core", "wm-output"],
 }
 
 # Dev-dependency edges allowed for tests only: (crate, dependency) -> reason. They may break
@@ -102,7 +110,15 @@ def allowed(groups, layers, owner, dependency):
     if groups[dependency] == LIBS:
         return groups[owner] != LIBS or layers[dependency] <= layers[owner]
 
-    return groups[owner] != LIBS and groups[owner] == groups[dependency]
+    if groups[owner] == LIBS or groups[owner] != groups[dependency]:
+        return False
+
+    tiers = COMPONENT_TIERS.get(groups[owner], [])
+
+    if owner not in tiers:
+        return True
+
+    return dependency in tiers and tiers.index(dependency) < tiers.index(owner)
 
 
 def dev_only(packages, harness):
@@ -123,7 +139,10 @@ def where(groups, layers, name):
     if groups[name] == LIBS:
         return f"libs/{LAYERS[layers[name]]}"
 
-    return f"package {groups[name]}"
+    tiers = COMPONENT_TIERS.get(groups[name], [])
+    tier = f" tier {tiers.index(name)}" if name in tiers else ""
+
+    return f"package {groups[name]}{tier}"
 
 
 def dependency_problems(packages, groups, layers):
