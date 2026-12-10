@@ -167,7 +167,7 @@ pub fn from_environment() -> Box<dyn Picker> {
             finished: Vec::new(),
             views: Vec::new(),
             picked: Vec::new(),
-            bind: bind::BindScript::new(std::env::var("WM_TEST_PORTAL_BIND").ok()),
+            bind: bind::BindScript::default(),
         }),
         None => Box::new(host_wm::Real(host::Host::new())),
     }

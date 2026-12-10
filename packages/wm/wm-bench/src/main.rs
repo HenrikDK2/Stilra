@@ -49,8 +49,8 @@ const USAGE: &str = "usage: wm-bench COMMAND\n\
     \x20 key [tap:|down:|up:]COMBO...\n\
     \x20 stream\n\
     \x20 pointer [move X Y | button left|right down|up | scroll DY | drag left|right X Y]\n\
-    \x20 surface [still|animate|progress [FRAMES]|gated [FRAMES]|commits|step|\
-    keys|ready-keys|ready-motion|key-frames|pacing-frames|click-frames|cursor-frames]\n\
+    \x20 surface [still|animate|gated [FRAMES]|commits|step|\
+    keys|ready-keys|ready-motion|key-frames|pacing-frames]\n\
     \x20 xsurface PID keys|properties COUNT\n\
     \x20 busy\n\
     \x20 latency --scenario focus|launch|drag|drag-over-tile|resize-visible-edge\n\

@@ -63,11 +63,7 @@ impl Content {
             icons: stilra_icons::Icons::new(&config.icon_theme),
             dock: AppGroups::default(),
             config,
-            clock: if std::env::var_os("WM_TEST_FREEZE_PANEL_CLOCK").is_some() {
-                ClockReading::at(&services.system.clock, std::time::UNIX_EPOCH)
-            } else {
-                timer.start(&services.system.clock)?
-            },
+            clock: timer.start(&services.system.clock)?,
             services,
             measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
             profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),

@@ -3,11 +3,10 @@
 //! Start replies only once `StreamEvent::Started` carries the node's bound
 //! global id and `object.serial`. The real producer (`crate::stream`) needs
 //! wm's private connection; without it `Unavailable` fails every start
-//! (Start response 2). `WM_TEST_PORTAL_STREAMS=1` answers every start at
-//! once with fake nodes `100 + ticket`, serial `1000 + ticket`, for flows.
+//! (Start response 2).
 use crate::{
     capture::{CaptureEvent, Key, WmRequest},
-    grants::source::{Selection, Source},
+    grants::source::Selection,
     stream::Producer,
 };
 
@@ -76,13 +75,8 @@ pub trait Streams {
     fn ready(&mut self, _token: u64) {}
 }
 
-/// The real producer when wm's private connection is up; the flow fake on
-/// request; else none.
+/// The real producer when wm's private connection is up; else none.
 pub fn from_environment(wm_connected: bool) -> Box<dyn Streams> {
-    if stilra_os::fixture_var("WM_TEST_PORTAL_STREAMS").is_some() {
-        return Box::new(Fake::default());
-    }
-
     if !wm_connected {
         return Box::new(Unavailable::default());
     }
@@ -115,49 +109,5 @@ impl Streams for Unavailable {
         let failed = self.failed.drain(..);
 
         events.extend(failed.map(|ticket| StreamEvent::Failed { ticket }));
-    }
-}
-
-/// Test hook: every start succeeds at once with one fake node.
-#[derive(Default)]
-struct Fake {
-    started: Vec<StreamRequest>,
-}
-
-const FAKE_NODE_BASE: u32 = 100;
-const FAKE_SERIAL_BASE: u64 = 1000;
-const FAKE_OUTPUT_SIZE: (i32, i32) = (1920, 1080);
-
-impl Streams for Fake {
-    fn start(&mut self, request: StreamRequest) {
-        self.started.push(request);
-    }
-
-    fn stop(&mut self, ticket: u64) {
-        self.started.retain(|request| request.ticket != ticket);
-    }
-
-    fn take_events(&mut self, events: &mut Vec<StreamEvent>) {
-        for request in self.started.drain(..) {
-            let source = &request.selection.source;
-
-            let size = match source {
-                Source::Region { rect, .. } => (rect.width as i32, rect.height as i32),
-                _ => FAKE_OUTPUT_SIZE,
-            };
-
-            let stream = StreamInfo {
-                node_id: FAKE_NODE_BASE + request.ticket as u32,
-                serial: FAKE_SERIAL_BASE + request.ticket,
-                position: (0, 0),
-                size,
-                source_type: source.source_type(),
-            };
-
-            events.push(StreamEvent::Started {
-                ticket: request.ticket,
-                streams: vec![stream],
-            });
-        }
     }
 }

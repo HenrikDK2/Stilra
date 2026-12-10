@@ -42,9 +42,6 @@ const CMAP_GROUP_SIZE: usize = 12;
 const HEAD_UNITS_PER_EM: usize = 18;
 
 // Byte offsets of `hhea` fields.
-const HHEA_ASCENDER: usize = 4;
-const HHEA_DESCENDER: usize = 6;
-const HHEA_LINE_GAP: usize = 8;
 const HHEA_NUMBER_OF_H_METRICS: usize = 34;
 
 /// Byte offset of `numGlyphs` in the `maxp` table.
@@ -100,22 +97,6 @@ impl Font {
 
     pub(crate) fn table(&self, tag: &[u8; 4]) -> Option<&[u8]> {
         table(&self.data, tag)
-    }
-
-    pub fn units_per_em(&self) -> u16 {
-        self.units
-    }
-
-    /// Ascender, signed descender, and line gap in pixels.
-    pub fn line_metrics(&self, px: f32) -> (f32, f32, f32) {
-        let table = self.table(b"hhea").unwrap_or_default();
-        let scale = px / self.units as f32;
-
-        (
-            table.i16(HHEA_ASCENDER).unwrap_or(0) as f32 * scale,
-            table.i16(HHEA_DESCENDER).unwrap_or(0) as f32 * scale,
-            table.i16(HHEA_LINE_GAP).unwrap_or(0) as f32 * scale,
-        )
     }
 
     pub fn glyph(&self, ch: char) -> Option<u16> {

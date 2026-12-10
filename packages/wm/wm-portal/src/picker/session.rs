@@ -139,13 +139,9 @@ impl Dispatch<WlRegistry, ()> for State {
                 globals.frost = Some((manager, supported));
             }
             "wl_shm" => globals.shm = Some(registry.bind(name, 1, queue, ())),
-            "wp_fractional_scale_manager_v1"
-                if std::env::var_os("WM_TEST_PORTAL_INTEGER_SCALE").is_none() =>
-            {
-                globals
-                    .scaling
-                    .set_fractional_manager(registry.bind(name, 1, queue, ()))
-            }
+            "wp_fractional_scale_manager_v1" => globals
+                .scaling
+                .set_fractional_manager(registry.bind(name, 1, queue, ())),
             "wp_viewporter" => {
                 let viewport: WpViewporter = registry.bind(name, 1, queue, ());
                 globals.scaling.set_viewporter(viewport.clone());

@@ -264,12 +264,6 @@ pub enum RoleBuilder<'a> {
 }
 
 impl<'a> App<'a> {
-    /// Fullscreen window with raw key input for keyboard-driven tools.
-    pub fn fullscreen_keyboard(id: &'a str, title: &'a str, fallback: Size) -> Self {
-        let window = Window::builder().app_id(id).title(title).fullscreen();
-        Self::window(window, fallback).raw_keyboard()
-    }
-
     pub fn window(builder: WindowBuilder<'a>, size: Size) -> Self {
         Self {
             role: RoleBuilder::Window(builder),

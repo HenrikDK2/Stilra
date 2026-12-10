@@ -72,11 +72,6 @@ impl<'a> TimedOverlay<'a> {
         }
     }
 
-    pub fn bottom_margin(mut self, margin: i32) -> Self {
-        self.margin = margin;
-        self
-    }
-
     /// Show a large feedback card (glyph over caption) centred on the output, fading out.
     pub fn centered_glyph(mut self) -> Self {
         self.centered_glyph = true;

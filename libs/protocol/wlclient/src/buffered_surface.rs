@@ -143,11 +143,6 @@ impl<T: Default> BufferedSurface<T> {
         }
     }
 
-    /// Start tracking preferred scale and viewport for the role's surface.
-    pub fn set_surface_scale(&mut self, scale: SurfaceScale) {
-        self.scaling = Some(scale);
-    }
-
     /// Access the role's scale before attaching an externally managed buffer.
     pub fn surface_scale_mut(&mut self) -> Option<&mut SurfaceScale> {
         self.scaling.as_mut()
@@ -304,17 +299,6 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
 
     pub fn present(self, damage: SurfaceDamage) {
         self.present_with(damage, false, |_| {});
-    }
-
-    /// Commit the entire buffer, using logical damage on older surfaces.
-    pub fn present_full_buffer(self) {
-        let size = self.size();
-        self.present(SurfaceDamage::Buffer {
-            x: 0,
-            y: 0,
-            width: size.width as i32,
-            height: size.height as i32,
-        });
     }
 
     /// Optionally pace the next frame and issue app-specific requests before commit.

@@ -9,7 +9,7 @@ use wayland_client::{
     protocol::{wl_compositor::WlCompositor, wl_pointer, wl_seat, wl_surface::WlSurface},
 };
 
-/// Frame count reported by `progress` and `gated` modes when none is given.
+/// Frame count reported by `gated` mode when none is given.
 const DEFAULT_PROGRESS_FRAMES: u32 = 512;
 
 /// Behavior of the benchmark surface, chosen by the first argument after `surface`.
@@ -23,9 +23,8 @@ pub(crate) enum Mode {
     ResizeFrames,
     /// Commit a new frame on every frame callback.
     Animate,
-    /// Animate and print the frame count once `progress_frames` callbacks arrived.
-    Progress,
-    /// Like `Progress`, but wait for a `start` line on stdin after the first frame.
+    /// Animate, wait for a `start` line on stdin after the first frame, and print the frame
+    /// count once `progress_frames` callbacks arrived.
     Gated,
     /// Animate and print a timestamp before every commit.
     Commits,
@@ -41,10 +40,6 @@ pub(crate) enum Mode {
     KeyFrames,
     /// Request a callback with A, perform a control sync with B, or redraw with C.
     PacingFrames,
-    /// Redraw on each pointer press and report the resulting frame callback.
-    ClickFrames,
-    /// Ask for a frame callback on motion without attaching a new buffer.
-    CursorFrames,
     /// Redraw the whole surface whenever the xdg `activated` state changes, like a toolkit
     /// that restyles its window chrome; prints `redraw` per commit.
     ActivateFrames,
@@ -62,10 +57,7 @@ pub(crate) enum Mode {
 
 impl Mode {
     pub(crate) fn bind_seat(self, seat: &wl_seat::WlSeat, queue: &QueueHandle<Surface>) {
-        if matches!(
-            self,
-            Self::ReadyMotion | Self::ClickFrames | Self::CursorFrames
-        ) {
+        if self == Self::ReadyMotion {
             seat.get_pointer(queue, ());
         } else {
             seat.get_keyboard(queue, ());
@@ -76,19 +68,12 @@ impl Mode {
     pub(crate) fn report_driven_frame(self) -> bool {
         if !matches!(
             self,
-            Self::ResizeFrames
-                | Self::KeyFrames
-                | Self::PacingFrames
-                | Self::ClickFrames
-                | Self::CursorFrames
+            Self::ResizeFrames | Self::KeyFrames | Self::PacingFrames
         ) {
             return false;
         }
 
-        if matches!(
-            self,
-            Self::KeyFrames | Self::PacingFrames | Self::ClickFrames
-        ) {
+        if matches!(self, Self::KeyFrames | Self::PacingFrames) {
             println!("callback {}", stilra_sys::time::monotonic_ns());
         }
 
@@ -101,7 +86,6 @@ impl Mode {
         match name {
             Some("animate") => Self::Animate,
             Some("resize-frames") => Self::ResizeFrames,
-            Some("progress") => Self::Progress,
             Some("gated") => Self::Gated,
             Some("commits") => Self::Commits,
             Some("step") => Self::Step,
@@ -110,8 +94,6 @@ impl Mode {
             Some("ready-motion") => Self::ReadyMotion,
             Some("key-frames") => Self::KeyFrames,
             Some("pacing-frames") => Self::PacingFrames,
-            Some("click-frames") => Self::ClickFrames,
-            Some("cursor-frames") => Self::CursorFrames,
             Some("activate-frames") => Self::ActivateFrames,
             Some("subsurface-frames") => Self::SubsurfaceFrames,
             Some("callback-loop") => Self::CallbackLoop,
@@ -124,13 +106,11 @@ impl Mode {
         matches!(
             self,
             Self::Animate
-                | Self::Progress
                 | Self::Gated
                 | Self::Commits
                 | Self::Step
                 | Self::KeyFrames
                 | Self::PacingFrames
-                | Self::ClickFrames
                 | Self::Burst
         )
     }
@@ -141,7 +121,7 @@ impl Mode {
     }
 
     pub(crate) fn counts_progress(self) -> bool {
-        matches!(self, Self::Progress | Self::Gated)
+        self == Self::Gated
     }
 
     pub(crate) fn stamps_keys(self) -> bool {
@@ -151,7 +131,7 @@ impl Mode {
     /// One-shot work the next frame callback performs instead of committing.
     pub(crate) fn first_callback_action(self) -> FirstCallback {
         match self {
-            Self::ReadyKeys | Self::ReadyMotion | Self::CursorFrames => FirstCallback::ReportShown,
+            Self::ReadyKeys | Self::ReadyMotion => FirstCallback::ReportShown,
             Self::Gated => FirstCallback::WaitForStart,
             _ => FirstCallback::Commit,
         }
@@ -178,21 +158,13 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Surface {
         event: wl_pointer::Event,
         _: &(),
         _: &Connection,
-        queue: &QueueHandle<Self>,
+        _: &QueueHandle<Self>,
     ) {
         match event {
             wl_pointer::Event::Enter { .. } => println!("pointer-enter"),
-            wl_pointer::Event::Motion { .. } if state.mode == Mode::CursorFrames => {
-                state.surface.frame(queue, ());
-                state.surface.commit();
-            }
             wl_pointer::Event::Motion { .. } if state.mode == Mode::ReadyMotion => {
                 println!("motion {}", stilra_sys::time::monotonic_ns());
             }
-            wl_pointer::Event::Button {
-                state: wayland_client::WEnum::Value(wl_pointer::ButtonState::Pressed),
-                ..
-            } if state.mode == Mode::ClickFrames => state.input_frame(queue),
             _ => {}
         }
     }
@@ -266,7 +238,7 @@ pub(crate) fn scaled_surface(
     surface
 }
 
-/// Frame count after which `progress` and `gated` modes print their report.
+/// Frame count after which `gated` mode prints its report.
 pub(crate) fn requested_progress_frames(mode: Mode, argument: Option<&String>) -> Result<u32> {
     if !mode.counts_progress() {
         return Ok(DEFAULT_PROGRESS_FRAMES);

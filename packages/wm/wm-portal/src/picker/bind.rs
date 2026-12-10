@@ -1,9 +1,5 @@
 //! The GlobalShortcuts approval seam: what the dialog shows, what the user
-//! answers, and the scripted answer flows use (`WM_TEST_PORTAL_BIND`).
-//!
-//! Script words: `allow` (remember), `forget` (allow, do not remember),
-//! `deny`, `hold` (never answers), `edit <id>=<trigger>...` (allow with
-//! those triggers; a dialog the portal reopens for the same call is denied).
+//! answers, and the scripted answer the headless pick flows use.
 
 /// One shortcut the dialog lists.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,42 +33,25 @@ pub enum BindOutcome {
     Deny,
 }
 
-/// Test hook answering every dialog at once.
+/// Test hook answering every dialog at once: allow and remember, except a
+/// dialog the portal reopens for the same call, which is denied.
+#[derive(Default)]
 pub struct BindScript {
-    script: String,
     answers: Vec<(u64, BindOutcome)>,
     /// Tickets answered once already.
     seen: Vec<u64>,
 }
 
 impl BindScript {
-    pub fn new(script: Option<String>) -> Self {
-        Self {
-            script: script.unwrap_or_else(|| "allow".into()),
-            answers: Vec::new(),
-            seen: Vec::new(),
-        }
-    }
-
     pub fn open(&mut self, request: &BindRequest) {
         let again = self.seen.contains(&request.ticket);
 
         self.seen.push(request.ticket);
 
-        let mut words = self.script.split(' ');
-        let verb = words.next().unwrap_or("");
-
-        let outcome = match verb {
-            "hold" => return,
-            "deny" => BindOutcome::Deny,
-            _ if again => BindOutcome::Deny,
-            "forget" => allow(request, &[], false),
-            "edit" => {
-                let edits: Vec<(&str, &str)> = words.filter_map(|w| w.split_once('=')).collect();
-
-                allow(request, &edits, true)
-            }
-            _ => allow(request, &[], true),
+        let outcome = if again {
+            BindOutcome::Deny
+        } else {
+            allow(request)
         };
 
         self.answers.push((request.ticket, outcome));
@@ -87,17 +66,15 @@ impl BindScript {
     }
 }
 
-fn allow(request: &BindRequest, edits: &[(&str, &str)], remember: bool) -> BindOutcome {
+fn allow(request: &BindRequest) -> BindOutcome {
     let triggers = request
         .items
         .iter()
-        .map(|item| {
-            let edited = edits.iter().find(|(id, _)| *id == item.id);
-            let trigger = edited.map_or(item.trigger.as_str(), |(_, trigger)| trigger);
-
-            (item.id.clone(), trigger.to_owned())
-        })
+        .map(|item| (item.id.clone(), item.trigger.clone()))
         .collect();
 
-    BindOutcome::Allow { triggers, remember }
+    BindOutcome::Allow {
+        triggers,
+        remember: true,
+    }
 }
