@@ -4,14 +4,12 @@
 ref, or nothing changed, which is main itself) or the set of affected package names.
 """
 
-import contextlib
 from importlib import import_module
-import io
 from pathlib import Path
 import os
 import subprocess
 
-from lint_cache import LintCache
+import devtool
 from lint_rust import affected_crates, crate_directories
 
 
@@ -55,14 +53,9 @@ def affected_set(metadata=None, changes=None):
     if metadata is None:
         metadata = import_module("check-deps").metadata()
 
-    cache = LintCache()
-
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            references = import_module("check-crates").check(cache, metadata)
-    except SystemExit:
+        references = devtool.crate_references(quiet=True)
+    except subprocess.CalledProcessError:
         return None
-    finally:
-        cache.flush()
 
     return affected_crates(changes, crate_directories(metadata), references)

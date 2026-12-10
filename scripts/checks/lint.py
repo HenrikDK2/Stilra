@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
+import devtool
 from lint_cache import LintCache
 from lint_rust import changed_files, crate_directories, run_clippy, run_format
 from quality_sources import source_files, working_files
@@ -86,7 +87,7 @@ def preflight(cache, mode, rules):
     rules.run("virtual clock time", import_module("check-vclock-time").main)
     rules.run("test switches", import_module("check-test-switches").main, [])
     rules.run("ui home", import_module("check-ui-home").main, cache)
-    rules.run("line limit", import_module("check-lines").check, cache, code)
+    rules.run("line limit", devtool.run, "check-lines")
 
     if metadata is not None:
         rules.run("dependency policy", import_module("check-deps").check, metadata, cache)
@@ -107,8 +108,7 @@ def preflight(cache, mode, rules):
     references = None
 
     if metadata is not None:
-        crates = import_module("check-crates")
-        _, references = rules.run("crate graph", crates.check, cache, metadata)
+        _, references = rules.run("crate graph", devtool.crate_references)
 
     if mode != "docs":
         rules.run("shaders", run_shaders)

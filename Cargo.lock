@@ -764,6 +764,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-dev"
+version = "0.1.0"
+
+[[package]]
 name = "stilra-disk-image"
 version = "0.1.0"
 dependencies = [

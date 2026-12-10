@@ -1,5 +1,5 @@
 [workspace]
-members = ["packages/*/*", "libs/*/*"]
+members = ["packages/*/*", "libs/*/*", "tools/dev"]
 # Non-Rust components and registration files.
 exclude = ["libs/support/profile", "packages/wm/stilra-profile", "packages/wm/wm-portal/data"]
 resolver = "3"

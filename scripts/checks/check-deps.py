@@ -173,6 +173,8 @@ if __name__ == "__main__":
     check(meta, cache)
 
     if args.crate_graph:
-        import_module("check-crates").check(cache, meta)
+        import devtool
+
+        devtool.run("check-crates")
 
     cache.flush()

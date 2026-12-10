@@ -1,0 +1,15 @@
+[package]
+name = "stilra-dev"
+version.workspace = true
+edition.workspace = true
+description = "Repository dev tool: checks, gate, merge, watch, handoff tools, benchmarks, table generators."
+
+# std only, and no workspace crate: the tool builds in seconds and never pulls the product.
+[dependencies]
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "stilra-dev"
+path = "src/main.rs"
