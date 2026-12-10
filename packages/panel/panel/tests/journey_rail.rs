@@ -12,7 +12,10 @@ const PANEL_RAIL: Meta = Meta {
            workspace pill shows no digit or does not select its workspace on a click, or \
            the dock menu does not open or stays after Escape",
     doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
-    paths: &["packages/panel/panel", "packages/wm/wm/src/handlers/desktop/panel"],
+    paths: &[
+        "packages/panel/panel",
+        "packages/wm/wm/src/handlers/desktop/panel",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/panel_cases.py panel_flush, window_after_panel, \
@@ -43,7 +46,11 @@ fn digit_ink(frame: &Frame, row: usize, active: bool) -> usize {
     frame
         .pixels(area)
         .filter(|&(_, _, [r, g, b]): &(i32, i32, [u8; 3])| {
-            if active { r.max(g).max(b) < 100 } else { r.min(g).min(b) > 120 }
+            if active {
+                r.max(g).max(b) < 100
+            } else {
+                r.min(g).min(b) > 120
+            }
         })
         .count()
 }
@@ -57,21 +64,31 @@ fn panel_rail() {
 
     stilra_journey::run(&PANEL_RAIL, options, |journey: &mut Journey| {
         let panel = journey.launch(env!("CARGO_BIN_EXE_panel"), &[]);
-        let layer = journey
-            .until_frame("the pills", |f| selected(f, 0))
-            .width;
+        let layer = journey.until_frame("the pills", |f| selected(f, 0)).width;
         assert!(layer > 0);
 
         // Flush on the edge, full height; tiled windows start right after it.
         let rail = journey.layer("panel").expect("the panel layer").rect;
-        assert_eq!(rail, Some([0, 0, RAIL, 800]), "the rail is flush and full height");
+        assert_eq!(
+            rail,
+            Some([0, 0, RAIL, 800]),
+            "the rail is flush and full height"
+        );
         let client = journey.add_client();
-        journey.client(client).create_window("rail-tile", 0x30_70_a0);
+        journey
+            .client(client)
+            .create_window("rail-tile", 0x30_70_a0);
         journey.until("the window to tile", |j| j.windows().len() == 1);
         let tile = journey.window("rail-tile").rect.expect("laid out");
-        assert_eq!(tile[0], RAIL, "the tile starts right after the rail, with no gap");
+        assert_eq!(
+            tile[0], RAIL,
+            "the tile starts right after the rail, with no gap"
+        );
         let content = journey.window("rail-tile").content.expect("laid out");
-        assert!(content[0] >= RAIL, "the window content stays out of the rail");
+        assert!(
+            content[0] >= RAIL,
+            "the window content stays out of the rail"
+        );
 
         // Both pills show their digit.
         let frame = journey.until_frame("digits in both pills", |f| {
@@ -107,7 +124,10 @@ fn panel_rail() {
         journey.until_frame("the dock menu to close", |f| {
             frame::max_difference(f, &closed, menu) <= 2
         });
-        assert!(journey.app(panel).exited().is_none(), "the panel keeps running");
+        assert!(
+            journey.app(panel).exited().is_none(),
+            "the panel keeps running"
+        );
     });
 }
 

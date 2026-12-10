@@ -12,7 +12,10 @@ const DOCK_PEEK: Meta = Meta {
            fading, flashes a cover back during a cross-fade, leaves a window faded or \
            lifted after the pointer left, or a click on a card jumps the stacking",
     doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
-    paths: &["packages/panel/panel", "packages/wm/wm/src/handlers/desktop/panel"],
+    paths: &[
+        "packages/panel/panel",
+        "packages/wm/wm/src/handlers/desktop/panel",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/dock_peek.py (real foot windows replaced by test clients; \
@@ -38,7 +41,13 @@ fn pointer(journey: &mut Journey, (x, y): (i32, i32)) {
 fn opacities(journey: &Journey, ids: &[u32; 4]) -> [u8; 4] {
     let windows = journey.windows();
 
-    ids.map(|id| windows.iter().find(|w| w.id == id).expect("a mapped window").opacity)
+    ids.map(|id| {
+        windows
+            .iter()
+            .find(|w| w.id == id)
+            .expect("a mapped window")
+            .opacity
+    })
 }
 
 /// Samples the opacities every frame after `trigger` until `done` holds.
@@ -95,7 +104,9 @@ fn dock_peek() {
         for (app, color) in [("a", 0), ("a", 1), ("b", 2), ("c", 3)] {
             let [r, g, b] = COLORS[color];
             let rgb = u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b);
-            journey.client(client).create_window(&format!("journey-peek-{app}"), rgb);
+            journey
+                .client(client)
+                .create_window(&format!("journey-peek-{app}"), rgb);
             journey.until("the window to map", |j| j.windows().len() == color + 1);
         }
 
@@ -114,7 +125,10 @@ fn dock_peek() {
             |j| pointer(j, cards[0]),
             |s| s[3] <= FADED && s[2] <= FADED && s[1] <= FADED,
         );
-        assert!(samples.iter().all(|s| s[0] == 100), "the peeked window stays opaque");
+        assert!(
+            samples.iter().all(|s| s[0] == 100),
+            "the peeked window stays opaque"
+        );
         assert!(
             samples.windows(2).all(|w| w[1][3] <= w[0][3]),
             "the cover fades monotonically: {samples:?}"
@@ -153,39 +167,71 @@ fn dock_peek() {
         let cards = open_popup(journey, TILE_C, 1);
         pointer(journey, cards[0]);
         journey.frames(30);
-        assert_eq!(opacities(journey, &ids), rest, "hovering the top window fades nothing");
+        assert_eq!(
+            opacities(journey, &ids),
+            rest,
+            "hovering the top window fades nothing"
+        );
         pointer(journey, (1100, 700));
         journey.until("the popup to close", |j| j.animation().settled);
 
-        // A fast sweep leaves nothing faded.
-        let cards = open_popup(journey, TILE_A, 2);
-        pointer(journey, cards[0]);
-        journey.frames(1);
-        pointer(journey, cards[1]);
-        journey.frames(1);
-        pointer(journey, (1100, 700));
-        trace(journey, &ids, "the sweep to leave nothing", |_| {}, |s| s == rest);
-        assert_eq!(stacking(journey), order, "the sweep restacked nothing");
-
-        // Clicking a card raises its window without a jump.
-        let cards = open_popup(journey, TILE_A, 2);
-        pointer(journey, cards[0]);
-        journey.until("the peek", |j| opacities(j, &ids)[3] <= FADED);
-        let samples = trace(
-            journey,
-            &ids,
-            "the raised window to settle",
-            |j| {
-                j.input(Input::Button { code: BUTTON_LEFT, down: true });
-                j.input(Input::Button { code: BUTTON_LEFT, down: false });
-            },
-            |s| s == rest,
+        sweep(journey, &ids, rest, &order);
+        click_raises(journey, &ids, rest);
+        assert!(
+            journey.app(panel).exited().is_none(),
+            "the panel keeps running"
         );
-        assert!(samples.iter().all(|s| s[0] == 100), "the raised window flashed: {samples:?}");
-        let raised = stacking(journey);
-        assert_eq!(raised.last(), Some(&ids[0]), "the clicked card's window is on top");
-        assert!(journey.app(panel).exited().is_none(), "the panel keeps running");
     });
+}
+
+/// A fast sweep over the cards leaves nothing faded.
+fn sweep(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4], order: &[u32]) {
+    let cards = open_popup(journey, TILE_A, 2);
+    pointer(journey, cards[0]);
+    journey.frames(1);
+    pointer(journey, cards[1]);
+    journey.frames(1);
+    pointer(journey, (1100, 700));
+    trace(
+        journey,
+        ids,
+        "the sweep to leave nothing",
+        |_| {},
+        |s| s == rest,
+    );
+    assert_eq!(stacking(journey), order, "the sweep restacked nothing");
+}
+
+/// Clicking a card raises its window without a jump.
+fn click_raises(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4]) {
+    let cards = open_popup(journey, TILE_A, 2);
+    pointer(journey, cards[0]);
+    journey.until("the peek", |j| opacities(j, ids)[3] <= FADED);
+    let samples = trace(
+        journey,
+        ids,
+        "the raised window to settle",
+        |j| {
+            j.input(Input::Button {
+                code: BUTTON_LEFT,
+                down: true,
+            });
+            j.input(Input::Button {
+                code: BUTTON_LEFT,
+                down: false,
+            });
+        },
+        |s| s == rest,
+    );
+    assert!(
+        samples.iter().all(|s| s[0] == 100),
+        "the raised window flashed: {samples:?}"
+    );
+    assert_eq!(
+        stacking(journey).last(),
+        Some(&ids[0]),
+        "the clicked card's window is on top"
+    );
 }
 
 stilra_journey::catalog!(DOCK_PEEK);
