@@ -240,7 +240,9 @@ impl<'a> Block<'a> {
                 config.gaps.inner = self.gaps.inner.filter(|gap| *gap != 0);
                 config.gaps.outer = self.gaps.outer.filter(|gap| *gap != 0);
             }
-            BlockKind::Output => {
+            // Named output blocks carry no night light keys; only the shared
+            // block sets it, so a later `output NAME { }` must not clear it.
+            BlockKind::Output if !self.named => {
                 self.fields
                     .retain(|key, value| !super::output::is_unset(key, value.text));
                 config.color.night = super::night::parse(&self.fields, errors);

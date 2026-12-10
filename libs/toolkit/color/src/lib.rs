@@ -92,13 +92,27 @@ impl Transform {
             normalize_rows(&mut matrix);
         }
 
-        let gains = options
-            .temperature
-            .map_or([1.; 3], |kelvin| temperature::gains(kelvin, dst.primaries));
+        // The panel's SDR mode shows the SDR stage's codes, night-shifted in the
+        // source primaries, on its own primaries: a native gamut takes those gains
+        // in panel space, before its conversion. Otherwise the output channels
+        // (the ICC display's, else the destination's) take gains for their own
+        // primaries, as the SDR stage does with the profile primaries.
+        let gains = options.temperature.map_or([1.; 3], |kelvin| {
+            let channels = options.display.unwrap_or(dst.primaries);
 
-        // One gain per destination channel scales its matrix row.
-        for (row, gain) in matrix.iter_mut().zip(gains) {
-            *row = row.map(|value| value * gain);
+            temperature::gains(kelvin, native.map_or(channels, |_| src.primaries))
+        });
+
+        if native.is_some() {
+            // One gain per panel channel scales its matrix column.
+            for row in &mut matrix {
+                *row = std::array::from_fn(|channel| row[channel] * gains[channel]);
+            }
+        } else {
+            // One gain per destination channel scales its matrix row.
+            for (row, gain) in matrix.iter_mut().zip(gains) {
+                *row = row.map(|value| value * gain);
+            }
         }
 
         // The panel's SDR mode shows sRGB-tagged codes through its own gamma 2.2.

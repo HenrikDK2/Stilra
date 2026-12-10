@@ -146,7 +146,7 @@ def icc_profile():
     return bytes(profile)
 
 
-def tuning(desktop, extra, label):
+def tuning(desktop, extra, label, native=False):
     desktop.step(f"brightness and night light on HDR match the SDR-mode codes ({label})")
     colors = [(46, 46, 46), (128, 128, 128), (220, 220, 220)]
     codes = {False: {}, True: {}}
@@ -166,8 +166,19 @@ def tuning(desktop, extra, label):
                 quiet_frame(desktop, "", 0, 1.0)
                 codes[on][color] = desktop.until_frame(lambda _: True).pixel(120, 120)
 
+    # Night light tints the gray: undo the panel-to-BT.2020 matrix of the native gamut,
+    # as SDR mode shows its codes on the panel primaries.
+    if native:
+        from hdr_decode import decoder
+
+        decode = decoder(True)
+    else:
+
+        def decode(codes):
+            return tuple(round(255 * (pq_nits(c) / WHITE) ** (1 / 2.2)) for c in codes)
+
     for color in colors:
-        scaled = tuple(round(255 * (pq_nits(c) / WHITE) ** (1 / 2.2)) for c in codes[True][color])
+        scaled = decode(codes[True][color])
         sdr = codes[False][color]
         assert near(scaled, sdr, 3), (
             f"{label} {color}: HDR {codes[True][color]} -> {scaled}, SDR {sdr}"
@@ -180,7 +191,7 @@ def parity(desktop):
             tagged(desktop)
 
         base = " brightness = 60\n night-temperature = 4200\n"
-        tuning(desktop, base + " sdr-gamut = native\n", "native gamut")
+        tuning(desktop, base + " sdr-gamut = native\n", "native gamut", native=True)
         profile = desktop.home / "panel.icc"
         profile.write_bytes(icc_profile())
         tuning(desktop, base + f" icc = {profile}\n", "icc profile")
