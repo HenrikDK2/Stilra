@@ -9,7 +9,7 @@ use stilra_ui::{
     IconKind, Rect,
     interact::PointerHit,
     text::Style,
-    widgets::{DialogActions, DialogCard, DialogHeading, LabeledInput},
+    widgets::{DialogActions, DialogCard, DialogHeading, LabeledInput, Modal},
 };
 
 use stilra_wlclient::{BUTTON_LEFT, PointerEvent};
@@ -99,7 +99,7 @@ fn run() -> Option<()> {
         return None;
     }
 
-    let height = 140 + rows as u32 * 24 + if confirm { 0 } else { 64 };
+    let height = 144 + rows as u32 * 24 + if confirm { 0 } else { 64 };
     let mut model = Dialog {
         field: Credential::field(2048),
         focus: usize::from(confirm),
@@ -134,13 +134,14 @@ fn run() -> Option<()> {
                     let height = size.height as i32;
                     DialogCard::within(Rect::new(0, 0, width, height), height)
                         .paint_bordered(brush);
-                    let row = |y, h| Rect::new(20, y, width - 40, h);
-                    DialogHeading::new(IconKind::Lock, title, "").paint(brush, row(20, 44));
-                    let mut top = 68;
+                    let inset = Modal::INSET;
+                    let row = |y, h| Rect::new(inset, y, width - 2 * inset, h);
+                    DialogHeading::new(IconKind::Lock, title, "").paint(brush, row(inset, 44));
+                    let mut top = 72;
                     let style = Style::new(13, 500);
 
                     for line in &lines {
-                        for text in brush.text.wrap(line, style, width - 40, 20).to_vec() {
+                        for text in brush.text.wrap(line, style, width - 2 * inset, 20).to_vec() {
                             brush.label_left(&text, style, row(top, 20), brush.theme.text2);
                             top += 20;
                         }
@@ -164,7 +165,7 @@ fn run() -> Option<()> {
                         DialogActions::new(if confirm { "Confirm" } else { "Submit" })
                             .focus(dialog.focus.checked_sub(1))
                             .pointer_tint([pointer.amount(1), pointer.amount(2)])
-                            .paint(brush, row(height - 56, 36));
+                            .paint(brush, row(height - 56, Modal::ACTIONS));
                     dialog.controls.set([input, cancel, submit]);
                 },
                 |dialog, _| (!confirm).then_some((&mut dialog.field, dialog.focus == 0, false)),
