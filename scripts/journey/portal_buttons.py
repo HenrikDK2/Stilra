@@ -4,8 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 SHORTCUTS = "org.freedesktop.portal.GlobalShortcuts"
 BTN_EXTRA = 276
-ALLOW = (1147, 657)
-TRIGGER = (1100, 534)
+# One shortcut, search hidden: trigger 867-1027 x 437-469, Allow 903-1027 x 525-557 (logical).
+ALLOW = (1110, 622)
+TRIGGER = (1089, 521)
 
 
 def bind_button_shortcut(desktop, bus):

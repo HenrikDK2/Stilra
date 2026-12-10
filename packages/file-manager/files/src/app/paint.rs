@@ -1,11 +1,19 @@
 use stilra_app::{
-    ui::{Brush, Rect, Widgets},
+    ui::{Brush, Rect, Text, Theme, Widgets},
     wl::Error,
 };
 
 use stilra_sys::time::monotonic_ns;
 
-use super::{App, input::paint_header};
+use super::{
+    App,
+    flash::{Flash, TargetHit},
+    input::paint_header,
+    layout::Layout,
+    ops_ui::{self, Layer, Operations},
+    picker::{self, Picker},
+    window::Window,
+};
 
 mod footer;
 
@@ -85,8 +93,11 @@ impl App {
             self.scroll_paint.copying(drop_highlight.or(marquee)),
         )?;
 
-        let separate_dialog =
-            window.paint_confirmations(&self.ops, layout, text, theme, &operation_tint)?;
+        let (ops, flash) = (&self.ops, &self.flash);
+        let tints = (&operation_tint, &flash_tint, &picker_tint);
+        let modals = (ops, flash, self.picker.as_ref());
+        let (separate_dialog, overlay_layer) =
+            paint_glass(window, (layout, text, theme), modals, tints)?;
 
         let result = window.target.paint_frosted_widgets(
             (window.role.surface(), self.view_size),
@@ -134,13 +145,9 @@ impl App {
 
                 paint_list_feedback(brush, body_drop, marquee);
 
-                self.ops
-                    .paint(brush, layout, list.scroll, separate_dialog, &operation_tint);
-                self.flash.paint(brush, layout, &flash_tint);
-
-                if let Some(picker) = &mut self.picker {
-                    picker.paint_modal(brush, layout.full, &picker_tint);
-                }
+                ops.paint(brush, layout, list.scroll, separate_dialog, &operation_tint);
+                let modals = (ops, flash, self.picker.as_ref());
+                paint_modals(brush, (layout, overlay_layer), modals, tints);
 
                 super::viewer::paint(self.viewer.as_ref(), brush, layout.full);
             },
@@ -271,4 +278,47 @@ fn paint_list_feedback(brush: &mut Brush, drop: Option<Rect>, marquee: Option<Re
     if let Some(area) = marquee {
         stilra_app::ui::widgets::selection_marquee(brush, area);
     }
+}
+
+/// Modals outside the operation sheet: Extract to folder, Compress, Flash to
+/// drive and the picker's Replace prompt.
+type Modals<'a> = (&'a Operations, &'a Flash, Option<&'a Picker>);
+type Tints<'a, O, D, C> = (&'a O, &'a D, &'a C);
+
+fn paint_modals<O, D, C>(
+    brush: &mut Brush,
+    (layout, layer): (Layout, Layer),
+    (ops, flash, picker): Modals<'_>,
+    (operation, drive, chooser): Tints<'_, O, D, C>,
+) where
+    O: Fn(ops_ui::Target) -> f32,
+    D: Fn(TargetHit) -> f32,
+    C: Fn(picker::Target) -> f32,
+{
+    ops.paint_overlay(brush, layout, layer, operation);
+    flash.paint(brush, layout, layer, drive);
+
+    if let Some(picker) = picker {
+        picker.paint_modal(brush, layout.full, layer, chooser);
+    }
+}
+
+/// Paint the operation sheet, else the open modals' cards, on the glass layer.
+fn paint_glass<O, D, C>(
+    window: &mut Window,
+    (layout, text, theme): (Layout, &mut Text, &Theme),
+    modals: Modals<'_>,
+    tints: Tints<'_, O, D, C>,
+) -> Result<(bool, Layer), Error>
+where
+    O: Fn(ops_ui::Target) -> f32,
+    D: Fn(TargetHit) -> f32,
+    C: Fn(picker::Target) -> f32,
+{
+    let (ops, flash, picker) = modals;
+    let open = ops.overlay() || flash.open() || picker.is_some_and(Picker::modal);
+    let draw = |brush: &mut Brush| paint_modals(brush, (layout, Layer::Card), modals, tints);
+    let draw: Option<&dyn Fn(&mut Brush)> = open.then_some(&draw);
+
+    window.paint_confirmations(ops, layout, (text, theme), (tints.0, draw))
 }

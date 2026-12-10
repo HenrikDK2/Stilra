@@ -14,7 +14,7 @@ from launch_survival import launched_foot
 from files_custom import verify_custom_menu
 from files_drag_trash import click, open_path
 from files_fixture import save_preview
-from files_viewer_motion import verify_image_viewer_wrap
+from files_viewer_motion import verify_broken_image, verify_image_viewer_wrap
 from files_views import ACCENT, CARD
 from visuals import deadline
 
@@ -171,6 +171,7 @@ def verify_image_viewer(desktop, listed, trace, config, base):
         trace(b"files-config-reloaded")
 
     verify_image_viewer_wrap(desktop, listed, trace, reconfigure)
+    verify_broken_image(desktop, listed, trace)
 
 
 def verify_default(desktop, image, trace, config, listed):

@@ -24,12 +24,6 @@ impl Painter<'_> {
     ) {
         let card = view.card;
 
-        if let Some(rect) = card.close_audio() {
-            Button::glyph(rect, IconKind::ChevronUp, 191, 16)
-                .pointer_tint(view.tint(CardHit::CloseAudio))
-                .paint(&mut self.brush(text, theme), State::default());
-        }
-
         let tabs = card.audio_tabs();
         let underline = tabs[0].bottom() - 1;
         self.round(

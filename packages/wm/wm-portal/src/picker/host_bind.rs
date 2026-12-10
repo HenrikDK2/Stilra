@@ -71,6 +71,7 @@ impl Host {
             ui: BindUi::new(request.app_id, request.items, request.manage),
             motion: stilra_app::pointer::Motion::new(),
             surface,
+            frost: stilra_app::FrostRegion::default(),
         });
 
         let _ = link.connection.flush();

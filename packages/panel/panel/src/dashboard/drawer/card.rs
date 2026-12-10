@@ -41,7 +41,6 @@ pub fn trust(row: &Row) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CardHit {
     AudioTab(bool),
-    CloseAudio,
     PasswordAnswer(bool),
     /// The header switch.
     Switch,
@@ -75,11 +74,9 @@ impl CardHit {
     /// The list row this part belongs to.
     pub fn row(self) -> Option<usize> {
         match self {
-            Self::Switch
-            | Self::PairingAnswer(_)
-            | Self::AudioTab(_)
-            | Self::CloseAudio
-            | Self::PasswordAnswer(_) => None,
+            Self::Switch | Self::PairingAnswer(_) | Self::AudioTab(_) | Self::PasswordAnswer(_) => {
+                None
+            }
             Self::Row(row) | Self::Level { row, .. } | Self::Mute { row, .. } => Some(row),
         }
     }
@@ -168,17 +165,12 @@ impl Card {
 
         if self.standalone {
             tab.x += 12;
-            tab.width -= 58;
+            tab.width -= 24;
         }
 
         tab.width = (tab.width - GAP) / 2;
 
         [tab, tab.offset(tab.width + GAP, 0)]
-    }
-
-    pub fn close_audio(&self) -> Option<Rect> {
-        self.standalone
-            .then(|| Rect::new(self.rect.right() - 44, self.rect.y + 12, 32, 32))
     }
 
     /// The line under the header that says the list is empty.
@@ -243,10 +235,6 @@ impl Card {
         }
 
         if self.control == Some(Control::Volume) {
-            if self.close_audio().is_some_and(|rect| rect.contains(x, y)) {
-                return Some(CardHit::CloseAudio);
-            }
-
             for (index, rect) in self.audio_tabs().into_iter().enumerate() {
                 if rect.contains(x, y) {
                     return Some(CardHit::AudioTab(index == 1));

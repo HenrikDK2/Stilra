@@ -42,9 +42,9 @@
 | Dashboard volume and brightness keep the horizontal cursor off the track until release and write through to the audio and backlight services. | panel-dashboard |
 | LIVE chip, per-session Stop and Stop All show hover and held tint, cancel on drag-off and activate on matching release at 115% with animations off. | webrtc-share |
 | `portal/GlobalShortcuts` | portal |
-| GlobalShortcuts pointer feedback: Search I-beam, Trigger, Remember, Cancel, Allow and Remove hand and tint, drag-off cancellation, disabled Remove, shortcut activation and removal | portal |
+| GlobalShortcuts pointer feedback: Search I-beam (after Ctrl+F), Trigger, Remember, Deny, Allow and Remove hand and tint, drag-off cancellation, disabled Remove, shortcut activation and removal | portal |
 | `portal/Access` | portal |
-| Access pointer feedback: Deny and Grant hand and tint, drag-off cancellation and request outcome | portal |
+| Access pointer feedback: Deny and Allow hand and tint, drag-off cancellation and request outcome | portal |
 | `portal/direct-capture-consent` Deny, armed Allow and three remember choices hand and tint, drag-off cancellation and denied frame | portal |
 | `portal/Inhibit` | portal |
 | `portal/PickColor` | portal |

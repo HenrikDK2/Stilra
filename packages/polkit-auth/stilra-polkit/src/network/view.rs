@@ -4,7 +4,9 @@ use stilra_ui::{
     Brush, Rect,
     interact::{PointerHit, State},
     text::Style,
-    widgets::{Checkbox, DialogActions, DialogCard, DialogHeading, FormNotice, LabeledInput},
+    widgets::{
+        Checkbox, DialogActions, DialogCard, DialogHeading, FormNotice, LabeledInput, Modal,
+    },
 };
 
 impl Dialog {
@@ -33,11 +35,14 @@ impl Dialog {
     }
 
     pub(super) fn heading(size: Size) -> Rect {
-        Rect::new(20, 20, (size.width as i32 - 40).max(0), 44)
+        let inset = Modal::INSET;
+
+        Rect::new(inset, inset, (size.width as i32 - 2 * inset).max(0), 44)
     }
 
     pub(super) fn size(&self) -> Size {
-        let height = 152
+        // Inset, heading, field rows, the action gap, actions and the inset again.
+        let height = 156
             + FIELD_HEIGHT * self.edit_count() as i32
             + 48 * i32::from(self.challenge.is_some())
             + 32 * i32::from(self.remember.is_some())
@@ -58,11 +63,13 @@ impl Dialog {
             size.height as i32,
         );
         panel.paint_bordered(brush);
-        let row = |top, height| Rect::new(20, top, (size.width as i32 - 40).max(0), height);
+        let inset = Modal::INSET;
+        let row =
+            |top, height| Rect::new(inset, top, (size.width as i32 - 2 * inset).max(0), height);
         let theme = brush.theme;
         DialogHeading::new(self.icon, self.title, &self.connection)
             .paint(brush, Self::heading(size));
-        let mut top = 72;
+        let mut top = 76;
         let mut index = 0;
         let mut controls = self.controls.borrow_mut();
 
@@ -134,7 +141,7 @@ impl Dialog {
         }
 
         let gap = if self.reserve_error { 32 } else { 24 };
-        let [cancel, submit] = actions.paint(brush, row(top + gap, 36));
+        let [cancel, submit] = actions.paint(brush, row(top + gap, Modal::ACTIONS));
         controls[self.cancel_index()] = cancel;
         controls[self.cancel_index() + 1] = submit;
     }

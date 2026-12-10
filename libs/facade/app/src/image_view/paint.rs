@@ -1,7 +1,10 @@
 use crate::{
     overlay::Input,
     ui::{
-        Brush, IconKind, Rect, Rgba, image_bounds, interact::State, text::Style, widgets::Button,
+        Brush, IconKind, Rect, Rgba, image_bounds,
+        interact::State,
+        text::Style,
+        widgets::{Button, Modal},
     },
     wl::{BUTTON_LEFT, PointerEvent},
 };
@@ -226,8 +229,9 @@ impl ImageView {
                 0.5,
                 if self.base.is_some() { 1.0 } else { 0.5 },
             );
-            brush.painter.fill(area, 8, brush.theme.popover);
-            brush.label(label, Style::new(13, 500), area, brush.theme.text1);
+            let (fill, border) = (brush.theme.popover, brush.theme.border);
+            brush.frame(area, 8, fill, Some(border));
+            brush.label(label, Modal::BODY, area, brush.theme.text1);
         }
 
         for (control, area) in layout.buttons {

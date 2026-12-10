@@ -199,6 +199,7 @@ scripts/journey/files_custom.py
 scripts/journey/files_launch.py
 scripts/journey/files_menu_restart.py
 scripts/journey/files_marquee.py
+scripts/journey/files_modal.py
 scripts/journey/files_picker.py
 scripts/journey/files_pin_drag.py
 scripts/journey/files_pe_icon.py
@@ -248,6 +249,7 @@ scripts/journey/polkit_cases.py
 scripts/journey/pointer_feedback.py
 scripts/journey/portal_buttons.py
 scripts/journey/portal_cases.py
+scripts/journey/portal_consent.py
 scripts/journey/portal_feedback.py
 scripts/journey/portal_rerecord.py
 scripts/journey/profile_stacks.py

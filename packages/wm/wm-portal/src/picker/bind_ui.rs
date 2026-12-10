@@ -2,34 +2,36 @@
 //! editable trigger (press Enter or click, then the keys), Remember, Allow
 //! and Deny. Rows start focused, so a stray Enter edits instead of allowing.
 mod paint;
+mod pointer;
 mod search;
 
 use super::{
     bind::{BindItem, BindOutcome},
     bind_keys,
     keys::Reply,
-    ui::{
-        dialog,
-        input::{Key, Pointer},
-    },
+    ui::input::Key,
 };
 
 use crate::shortcuts::trigger::recordable_button;
 
-use stilra_ui::{
-    Rect,
-    interact::{PointerFeedback, PointerHit},
-};
+use std::cell::Cell;
+use stilra_ui::{Rect, interact::PointerFeedback, widgets::Modal};
 
 use stilra_keymap::keysyms::{
     BACKSPACE, DELETE, DOWN, ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB, UP,
 };
 
-const WIDTH: i32 = 560;
-const ROW: i32 = 48;
-const HEADER: i32 = 118;
-const FOOTER: i32 = 124;
+const ROW: i32 = 40;
+const SEARCH: i32 = 32;
+const REMEMBER: i32 = 24;
+const GAP: i32 = 8;
+const TRIGGER: i32 = 160;
+const MANAGED_TRIGGER: i32 = 112;
+const REMOVE: i32 = 80;
 const MAX_ROWS: usize = 6;
+/// Card chrome without rows: insets, one heading line, gaps and actions.
+const CHROME: i32 = 128;
+const MARGIN: i32 = 32;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Zone {
@@ -68,11 +70,14 @@ pub struct BindUi {
     zone: Zone,
     remember: bool,
     pub feedback: PointerFeedback<Hit>,
+    /// Card as last painted; hits follow what the user saw.
+    modal: Cell<Option<Modal>>,
 }
 
 struct Areas {
-    dialog: Rect,
-    search: Rect,
+    content: Rect,
+    search: Option<Rect>,
+    rows: Rect,
     remember: Rect,
     deny: Rect,
     allow: Rect,
@@ -93,43 +98,78 @@ impl BindUi {
             zone: Zone::Rows,
             remember: true,
             feedback: PointerFeedback::default(),
+            modal: Cell::new(None),
         }
     }
 
     pub fn resize(&mut self, height: i32) {
-        let room = height - 32 - HEADER - FOOTER;
+        let room = height - MARGIN - CHROME - self.extras();
         self.rows = (room / ROW).clamp(1, MAX_ROWS as i32) as usize;
         self.focus_row(self.row);
     }
 
-    fn areas(&self, width: i32, height: i32) -> Areas {
-        let rows = self.items.len().clamp(1, self.rows) as i32;
-        let wanted = (WIDTH, HEADER + ROW * rows + FOOTER);
-        let dialog = dialog::frame(width, height, wanted, 16);
-        let buttons = dialog.bottom() - 62;
+    /// Search only earns its space on a long list, or once the user asks for it.
+    fn search_shown(&self) -> bool {
+        self.items.len() > MAX_ROWS || self.edit == Edit::Search || !self.query.value().is_empty()
+    }
 
-        Areas {
-            dialog,
-            search: Rect::new(dialog.x + 24, dialog.y + 75, dialog.width - 48, 32),
-            remember: Rect::new(dialog.x + 24, buttons - 4, 36, 20),
-            deny: Rect::new(dialog.right() - 24 - 110 - 12 - 110, buttons, 110, 40),
-            allow: Rect::new(dialog.right() - 24 - 110, buttons, 110, 40),
+    /// Height of the search field and remember row around the shortcut rows.
+    fn extras(&self) -> i32 {
+        let search = if self.search_shown() { SEARCH + GAP } else { 0 };
+        let remember = if self.manage { 0 } else { GAP + REMEMBER };
+
+        search + remember
+    }
+
+    fn title(&self) -> String {
+        if self.manage {
+            format!("Shortcuts for {}", self.app_id)
+        } else {
+            format!("Allow {} to set shortcuts?", self.app_id)
         }
     }
 
-    /// Trigger button of visible row `index`.
+    fn content_height(&self) -> i32 {
+        ROW * self.items.len().clamp(1, self.rows) as i32 + self.extras()
+    }
+
+    fn areas(&self) -> Option<Areas> {
+        let modal = self.modal.get()?;
+        let content = modal.content();
+        let search = self
+            .search_shown()
+            .then(|| Rect::new(content.x, content.y, content.width, SEARCH));
+        let top = search.map_or(content.y, |search| search.bottom() + GAP);
+        let rows = ROW * self.items.len().clamp(1, self.rows) as i32;
+        let rows = Rect::new(content.x, top, content.width, rows);
+        let [deny, allow] = modal.buttons();
+
+        Some(Areas {
+            content,
+            search,
+            rows,
+            remember: Rect::new(content.x, rows.bottom() + GAP, content.width, REMEMBER),
+            deny,
+            allow,
+        })
+    }
+
+    /// Trigger button of visible row `index`, in one column at the trailing edge.
     fn trigger_area(&self, areas: &Areas, index: usize) -> Rect {
-        let top = areas.dialog.y + HEADER + ROW * (index) as i32;
+        let top = areas.rows.y + ROW * index as i32 + (ROW - 32) / 2;
 
-        let width = if self.manage { 112 } else { 200 };
-
-        Rect::new(areas.dialog.right() - 24 - 200, top + 6, width, 32)
+        if self.manage {
+            let right = areas.content.right() - REMOVE - GAP;
+            Rect::new(right - MANAGED_TRIGGER, top, MANAGED_TRIGGER, 32)
+        } else {
+            Rect::new(areas.content.right() - TRIGGER, top, TRIGGER, 32)
+        }
     }
 
     fn remove_area(&self, areas: &Areas, index: usize) -> Rect {
         let trigger = self.trigger_area(areas, index);
 
-        Rect::new(trigger.right() + 8, trigger.y, 80, trigger.height)
+        Rect::new(trigger.right() + GAP, trigger.y, REMOVE, trigger.height)
     }
 
     pub fn key(&mut self, key: &Key) -> (Reply, Option<BindOutcome>) {
@@ -243,112 +283,6 @@ impl BindUi {
             .enumerate()
             .skip(self.first)
             .take(self.rows)
-    }
-
-    fn remember_area(areas: &Areas) -> Rect {
-        Rect::new(areas.remember.x, areas.remember.y, 240, 20)
-    }
-
-    pub fn pointer_hit(&self, width: i32, height: i32, x: i32, y: i32) -> PointerHit<Hit> {
-        let areas = self.areas(width, height);
-
-        if self.query.pointer_dragging() || areas.search.contains(x, y) {
-            return PointerHit::Text;
-        }
-
-        let hit = self
-            .visible()
-            .find(|(row, _)| self.trigger_area(&areas, row - self.first).contains(x, y))
-            .map(|(row, _)| Hit::Trigger(row))
-            .or_else(|| {
-                self.manage
-                    .then(|| {
-                        self.visible().find(|(row, index)| {
-                            !self.items[*index].trigger.is_empty()
-                                && self.remove_area(&areas, row - self.first).contains(x, y)
-                        })
-                    })
-                    .flatten()
-                    .map(|(row, _)| Hit::Remove(row))
-            })
-            .or_else(|| areas.deny.contains(x, y).then_some(Hit::Deny))
-            .or_else(|| areas.allow.contains(x, y).then_some(Hit::Allow))
-            .or_else(|| {
-                (!self.manage && Self::remember_area(&areas).contains(x, y))
-                    .then_some(Hit::Remember)
-            });
-
-        hit.map_or(PointerHit::None, PointerHit::Action)
-    }
-
-    pub fn pointer(
-        &mut self,
-        width: i32,
-        height: i32,
-        event: Pointer,
-    ) -> (Reply, Option<BindOutcome>) {
-        let mut feedback = self.feedback;
-        let (changed, action) =
-            event.feedback(&mut feedback, |x, y| self.pointer_hit(width, height, x, y));
-        self.feedback = feedback;
-
-        if let Some(action) = action {
-            return (Reply::Redraw, self.click(action));
-        }
-
-        match event {
-            Pointer::Down(x, y) if self.pointer_hit(width, height, x, y) == PointerHit::Text => {
-                self.focus_search();
-                (Reply::Redraw, None)
-            }
-            Pointer::Scroll(_) if event.scroll_step() != 0 => {
-                let last = self.matches.len().saturating_sub(self.rows);
-                self.first = self
-                    .first
-                    .saturating_add_signed(event.scroll_step() as isize)
-                    .min(last);
-                self.row = self.row.clamp(self.first, self.first + self.rows - 1);
-
-                if self.edit == Edit::Trigger {
-                    self.edit = Edit::None;
-                }
-
-                self.feedback = PointerFeedback::default();
-
-                (Reply::Redraw, None)
-            }
-            _ if changed => (Reply::Redraw, None),
-            _ => (Reply::None, None),
-        }
-    }
-
-    fn click(&mut self, hit: Hit) -> Option<BindOutcome> {
-        self.edit = Edit::None;
-
-        match hit {
-            Hit::Remove(row) => {
-                self.focus_row(row);
-                self.zone = Zone::Rows;
-                self.set_trigger(String::new());
-                self.feedback.track(None, stilra_wlclient::monotonic_ns());
-
-                None
-            }
-            Hit::Trigger(index) => {
-                self.row = index;
-                self.zone = Zone::Rows;
-                self.edit = Edit::Trigger;
-
-                None
-            }
-            Hit::Remember => {
-                self.remember = !self.remember;
-
-                None
-            }
-            Hit::Deny => Some(BindOutcome::Deny),
-            Hit::Allow => Some(self.allow()),
-        }
     }
 }
 

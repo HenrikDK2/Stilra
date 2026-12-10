@@ -7,9 +7,7 @@ use crate::{
     shortcuts::trigger::Trigger,
 };
 
-use stilra_ui::text::Style;
-
-const TITLE: Style = Style::new(17, 650);
+use stilra_ui::{Rect, widgets::Modal};
 
 impl BindUi {
     pub fn paint(
@@ -20,29 +18,20 @@ impl BindUi {
         keyboard: bool,
         now: u64,
     ) {
-        let areas = self.areas(width, height);
-        let theme = painter.theme;
-        let dialog = areas.dialog;
+        let backdrop = Rect::new(0, 0, width, height);
+        let title = self.title();
+        let modal = Modal::fit(painter.text, backdrop, &title, self.content_height());
+        self.modal.set(Some(modal));
+        modal.paint(&mut painter.brush(), &title);
 
-        painter.dialog(dialog);
-
-        let title = if self.manage {
-            format!("Shortcuts for {}", self.app_id)
-        } else {
-            format!("{} wants to set shortcuts", self.app_id)
+        let Some(areas) = self.areas() else {
+            return;
         };
-        let title = painter.text.ellipsize(&title, TITLE, dialog.width - 48);
 
-        painter.label(&title, TITLE, dialog.x + 24, dialog.y + 22, theme.text1);
-        painter.label(
-            "Enter or click a shortcut, then press a key or mouse button. Delete clears.",
-            SMALL,
-            dialog.x + 24,
-            dialog.y + 54,
-            theme.text3,
-        );
+        if let Some(search) = areas.search {
+            self.paint_search(painter, search, keyboard);
+        }
 
-        self.paint_search(painter, &areas, keyboard);
         self.paint_rows(painter, &areas, now);
 
         if !self.manage {
@@ -52,11 +41,11 @@ impl BindUi {
         self.paint_buttons(painter, &areas, now);
     }
 
-    fn paint_search(&self, painter: &mut Painter<'_>, areas: &Areas, keyboard: bool) {
-        stilra_ui::widgets::TextField::new(areas.search)
+    fn paint_search(&self, painter: &mut Painter<'_>, search: Rect, keyboard: bool) {
+        stilra_ui::widgets::TextField::new(search)
             .rounded(8, 12)
             .style(SMALL)
-            .placeholder("Search shortcuts (Ctrl+F)")
+            .placeholder("Search shortcuts")
             .paint(
                 &mut painter.brush(),
                 &self.query,
@@ -65,18 +54,17 @@ impl BindUi {
     }
 
     fn paint_remember(&self, painter: &mut Painter<'_>, areas: &Areas, now: u64) {
-        let area = Self::remember_area(areas);
+        // List row: label leading, switch on the trigger column's edge.
+        let area = areas.remember;
         let tint = self.feedback.amount(Hit::Remember, now);
         let fill = painter.theme.card;
         painter.brush().tint(area.inset(-2), 7, fill, tint);
-        painter.toggle(areas.remember, self.remember, State::default());
-        painter.label(
-            "Remember my choice (R)",
-            SMALL,
-            areas.remember.right() + 12,
-            areas.remember.y + 2,
-            painter.theme.text2,
-        );
+        let toggle = Rect::new(area.right() - 36, area.y + (area.height - 20) / 2, 36, 20);
+        painter.toggle(toggle, self.remember, State::default());
+        let text2 = painter.theme.text2;
+        painter
+            .brush()
+            .label_left("Remember this choice", Modal::BODY, area, text2);
     }
 
     fn paint_buttons(&self, painter: &mut Painter<'_>, areas: &Areas, now: u64) {
@@ -113,8 +101,8 @@ impl BindUi {
             painter.label(
                 "No shortcuts found",
                 SMALL,
-                areas.dialog.x + 24,
-                areas.search.bottom() + 12,
+                areas.rows.x,
+                areas.rows.y + 12,
                 theme.text2,
             );
         }
@@ -122,19 +110,20 @@ impl BindUi {
         for (row, index) in self.visible() {
             let item = &self.items[index];
             let area = self.trigger_area(areas, row - self.first);
-            let text_width = area.x - areas.dialog.x - 40;
-            let label = painter.text.ellipsize(&item.description, SMALL, text_width);
-
-            painter.label(&label, SMALL, areas.dialog.x + 24, area.y + 2, theme.text1);
+            let text_width = area.x - areas.rows.x - 16;
+            let label = painter
+                .text
+                .ellipsize(&item.description, Modal::BODY, text_width);
+            let cell = Rect::new(areas.rows.x, area.y - 4, text_width, 40);
+            let line = |top| Rect::new(cell.x, cell.y + top, cell.width, 18);
+            let mut brush = painter.brush();
 
             if item.conflict {
-                painter.label(
-                    "Taken by wm or another app",
-                    SMALL,
-                    areas.dialog.x + 24,
-                    area.y + 18,
-                    theme.danger,
-                );
+                brush.label_left(&label, Modal::BODY, line(2), theme.text1);
+                let taken = "Taken by wm or another app";
+                brush.label_left(taken, SMALL, line(20), theme.danger);
+            } else {
+                brush.label_left(&label, Modal::BODY, cell, theme.text1);
             }
 
             let focused = row == self.row && self.zone == Zone::Rows;

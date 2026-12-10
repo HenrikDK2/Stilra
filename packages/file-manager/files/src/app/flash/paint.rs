@@ -1,27 +1,41 @@
 use stilra_app::ui::{
     Brush,
     interact::State,
-    text::Style,
-    widgets::{Button, DialogCard, option_row_feedback, progress_bar},
+    widgets::{Button, Modal, option_row_feedback, progress_bar},
 };
 
 use stilra_udisks::flash::{Progress, Target};
 
-use super::{Decision, Dialog, Flash, Layout, ROWS, Step, TargetHit, card, target_row};
-use crate::app::list::bytes;
+use super::{
+    Decision, Dialog, Flash, Layout, ROWS, Step, TargetHit, card,
+    sheet::{BODY, LINE, STATUS, Sheet},
+    target_row,
+};
 
-const LABEL: Style = Style::new(13, 500);
+use crate::app::list::bytes;
+use crate::app::ops_ui::Layer;
 
 impl Flash {
     pub(in crate::app) fn paint(
         &self,
         brush: &mut Brush,
         layout: Layout,
+        layer: Layer,
         tint: &impl Fn(TargetHit) -> f32,
     ) {
         let Some(dialog) = &self.dialog else {
             return;
         };
+
+        if layer.scrim() {
+            brush
+                .painter
+                .fill(layout.list.area(), 0, brush.theme.shadow);
+        }
+
+        if !layer.card() {
+            return;
+        }
 
         let card = card(layout);
 
@@ -30,21 +44,22 @@ impl Flash {
             _ => "Flash to drive",
         };
 
-        card.paint(brush, title);
+        card.modal().paint(brush, title);
 
         let image = match dialog.size {
             Some(size) => format!("{} · {}", dialog.name, bytes(size)),
             None => dialog.name.clone(),
         };
 
-        brush.label_left(&image, LABEL, card.row(45, 28), brush.theme.text1);
+        let line = card.line(0, LINE);
+        brush.label_left(&image, Modal::BODY, line, brush.theme.text1);
         dialog.paint_content(brush, card, tint);
         dialog.paint_buttons(brush, card, tint);
     }
 }
 
 impl Dialog {
-    fn paint_content(&self, brush: &mut Brush, card: DialogCard, tint: &impl Fn(TargetHit) -> f32) {
+    fn paint_content(&self, brush: &mut Brush, card: Sheet, tint: &impl Fn(TargetHit) -> f32) {
         let label = match &self.step {
             Step::Pick if self.size.is_none() => "Preparing image…".into(),
             Step::Pick => {
@@ -66,8 +81,8 @@ impl Dialog {
             Step::Confirm(target) => {
                 brush.label_left(
                     &description(target),
-                    LABEL,
-                    card.row(112, 30),
+                    Modal::BODY,
+                    card.line(BODY, 30),
                     brush.theme.text1,
                 );
                 "All data on this drive will be erased.".into()
@@ -82,10 +97,15 @@ impl Dialog {
             Step::Ejecting(_) => "Ejecting drive…".into(),
         };
 
-        brush.label_left(&label, LABEL, card.row(74, 26), brush.theme.text2);
+        brush.label_left(
+            &label,
+            Modal::BODY,
+            card.line(STATUS, LINE),
+            brush.theme.text2,
+        );
     }
 
-    fn paint_targets(&self, brush: &mut Brush, card: DialogCard, tint: &impl Fn(TargetHit) -> f32) {
+    fn paint_targets(&self, brush: &mut Brush, card: Sheet, tint: &impl Fn(TargetHit) -> f32) {
         for (index, target) in self.targets.iter().skip(self.first).take(ROWS).enumerate() {
             let row = target_row(card, index);
             let enabled = self.fits(target);
@@ -115,7 +135,7 @@ impl Dialog {
         }
     }
 
-    fn paint_buttons(&self, brush: &mut Brush, card: DialogCard, tint: &impl Fn(TargetHit) -> f32) {
+    fn paint_buttons(&self, brush: &mut Brush, card: Sheet, tint: &impl Fn(TargetHit) -> f32) {
         let (labels, enabled, key): (_, _, fn(Decision) -> TargetHit) = match &self.step {
             Step::Pick => (
                 ["Cancel", "Flash"],
@@ -133,7 +153,9 @@ impl Dialog {
                 TargetHit::Done,
             ),
             Step::Active(..) | Step::Ejecting(_) | Step::Cancelling => {
-                Button::new(card.footer(), "Cancel")
+                Button::new(card.cancel(), "Cancel")
+                    .radius(8)
+                    .focus_gap(0)
                     .pointer_tint(tint(TargetHit::Cancel))
                     .paint(
                         brush,
@@ -167,7 +189,7 @@ fn description(target: &Target) -> String {
     format!("{} · {}", drive_name(target), target.device.display())
 }
 
-fn paint_progress(brush: &mut Brush, card: DialogCard, progress: Progress) {
+fn paint_progress(brush: &mut Brush, card: Sheet, progress: Progress) {
     let phase = if progress.verifying {
         "Verifying"
     } else {
@@ -181,10 +203,15 @@ fn paint_progress(brush: &mut Brush, card: DialogCard, progress: Progress) {
     } else {
         format!("{phase}…")
     };
-    brush.label_left(&label, LABEL, card.row(94, 30), brush.theme.text2);
+    brush.label_left(
+        &label,
+        Modal::BODY,
+        card.line(BODY, LINE),
+        brush.theme.text2,
+    );
     progress_bar(
         brush,
-        card.row(138, 8),
+        card.line(BODY + LINE + 12, 8),
         progress.bytes as f64 / progress.total as f64,
     );
 }

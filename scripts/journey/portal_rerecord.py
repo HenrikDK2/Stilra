@@ -9,8 +9,8 @@ import shutil
 
 SHORTCUTS = "org.freedesktop.portal.GlobalShortcuts"
 APP = "org.stilra.JourneyCapture"
-ALLOW = (1147, 657)
-SAVE = (1191, 713)
+# One shortcut, search hidden: Allow 903-1027 x 525-557 (logical, 1.15 scale).
+ALLOW = (1110, 622)
 CLIENT = (250, 140)
 BUTTONS = ((275, "BTN_SIDE", "Side Button"), (276, "BTN_EXTRA", "Extra Button"))
 UNBOUND = 274  # BTN_MIDDLE: no shortcut, the client must still receive it.
@@ -38,6 +38,17 @@ def drain(out, wanted, seconds=1.5):
                 seen.append(row)
     except queue.Empty:
         return seen
+
+
+def save_point(listing):
+    """Physical centre of Save in the filtered Manage editor.
+
+    One row, search hidden: Save 903-1027 x 497-529 logical. The card keeps its height for
+    every row of the app while filtering; the search field and each row add 40 px to a
+    vertically centred card, moving Save down by 20.
+    """
+    rows = min(sum(row.startswith(APP) for row in listing.splitlines()), 6)
+    return round(965 * 1.15), round((513 + 20 * rows) * 1.15)
 
 
 def stilra(desktop, *argv):
@@ -98,8 +109,10 @@ def rerecord_as_buttons(desktop, bus):
             for step in steps:
                 step()
 
+            save = save_point(stilra(desktop))
+
             with signals(bus, SHORTCUTS, "ShortcutsChanged") as changed:
-                desktop.pointer(f"move {SAVE[0]} {SAVE[1]}", "button left down", "button left up")
+                desktop.pointer(f"move {save[0]} {save[1]}", "button left down", "button left up")
                 return changed()
 
         # wm refuses a button another shortcut holds: clear BTN_EXTRA off push-to-talk.

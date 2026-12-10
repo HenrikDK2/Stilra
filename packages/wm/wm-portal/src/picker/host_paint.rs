@@ -8,7 +8,7 @@ use super::{
     ui::painter::Painter,
 };
 
-use stilra_app::{PixelCanvas, RegionBackdrop};
+use stilra_app::{Frost, FrostRegion, PixelCanvas, RegionBackdrop};
 use stilra_ui::{Look, Rect, Scale, Shapes, Text};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
@@ -26,6 +26,7 @@ impl Host {
             return;
         };
 
+        let frost = link.state.frost();
         let mut paint = OverlayPaint {
             shm,
             queue: &link.queue,
@@ -33,6 +34,7 @@ impl Host {
             text: &mut self.text,
             shapes: &mut self.shapes,
             canvas: &mut self.canvas,
+            frost: frost.as_ref(),
             redraw,
             committed: false,
         };
@@ -51,7 +53,7 @@ impl Host {
                 // Capture needs the output behind the transparent color overlay.
                 let committed = paint.view(
                     surface,
-                    None,
+                    (None, None),
                     |pixels, _, _| pixels.fill(0),
                     |painter, _, _| color.paint(painter),
                 );
@@ -90,12 +92,19 @@ impl Host {
             ]
             .map(|choice| dialog.feedback.amount(choice, sample));
             let root = dialog.surface.surface().clone();
-            paint.view(&mut dialog.surface, None, dim, |painter, width, height| {
-                dialog
-                    .motion
-                    .present(&dialog.feedback, now, &root, &link.queue.handle());
-                super::access::AccessDialog::paint(request, confirm, tint, painter, width, height);
-            });
+            let frost = Some(&mut dialog.frost);
+            paint.view(
+                &mut dialog.surface,
+                (None, frost),
+                dim,
+                |painter, width, height| {
+                    dialog
+                        .motion
+                        .present(&dialog.feedback, now, &root, &link.queue.handle());
+                    let parts = (request, confirm, &dialog.modal);
+                    super::access::AccessDialog::paint(parts, tint, painter, (width, height));
+                },
+            );
         }
 
         if paint.committed {
@@ -111,6 +120,7 @@ struct OverlayPaint<'a> {
     text: &'a mut Option<Text>,
     shapes: &'a mut Shapes,
     canvas: &'a mut PixelCanvas,
+    frost: Option<&'a Frost>,
     redraw: bool,
     committed: bool,
 }
@@ -134,7 +144,7 @@ impl OverlayPaint<'_> {
                 let sample = active.motion.sample(now);
                 let root = surface.surface().clone();
                 let queue = self.queue.handle();
-                self.view(surface, Some(bounds), dim, |painter, _, _| {
+                self.view(surface, (Some(bounds), None), dim, |painter, _, _| {
                     active
                         .motion
                         .present(&active.pointer.feedback, now, &root, &queue);
@@ -165,10 +175,16 @@ impl OverlayPaint<'_> {
         let now = stilra_wlclient::monotonic_ns();
         let sample = bind.motion.sample(now);
         let root = bind.surface.surface().clone();
-        self.view(&mut bind.surface, None, dim, |painter, width, height| {
-            bind.motion.present(&bind.ui.feedback, now, &root, &queue);
-            bind.ui.paint(painter, width, height, keyboard, sample);
-        });
+        let frost = Some(&mut bind.frost);
+        self.view(
+            &mut bind.surface,
+            (None, frost),
+            dim,
+            |painter, width, height| {
+                bind.motion.present(&bind.ui.feedback, now, &root, &queue);
+                bind.ui.paint(painter, width, height, keyboard, sample);
+            },
+        );
     }
 
     fn consent(&mut self, consent: &mut ActiveConsent) {
@@ -180,12 +196,18 @@ impl OverlayPaint<'_> {
         let sample = consent.motion.sample(now);
         let root = consent.surface.surface().clone();
         let queue = self.queue.handle();
-        self.view(&mut consent.surface, None, dim, |painter, width, height| {
-            consent
-                .motion
-                .present(&consent.consent.feedback, now, &root, &queue);
-            consent.consent.paint(painter, width, height, sample);
-        });
+        let frost = Some(&mut consent.frost);
+        self.view(
+            &mut consent.surface,
+            (None, frost),
+            dim,
+            |painter, width, height| {
+                consent
+                    .motion
+                    .present(&consent.consent.feedback, now, &root, &queue);
+                consent.consent.paint(painter, width, height, sample);
+            },
+        );
     }
 
     fn region(
@@ -205,7 +227,7 @@ impl OverlayPaint<'_> {
 
         self.view(
             surface,
-            None,
+            (None, None),
             |pixels, scale, look| {
                 pixels.fill(0);
                 region.paint_scrim(pixels, scale, look.theme.region_scrim);
@@ -220,7 +242,7 @@ impl OverlayPaint<'_> {
     fn view(
         &mut self,
         surface: &mut Surface,
-        bounds: Option<Rect>,
+        (bounds, frost): (Option<Rect>, Option<&mut FrostRegion>),
         backdrop: impl FnOnce(&mut [u32], Scale, &Look),
         draw: impl FnOnce(&mut Painter<'_>, i32, i32),
     ) -> bool {
@@ -241,6 +263,7 @@ impl OverlayPaint<'_> {
             .text
             .get_or_insert_with(|| Text::from_look(look).without_fallback_discovery());
         let queue = self.queue.handle();
+        let root = surface.surface().clone();
 
         let committed = if let Some(bounds) = bounds {
             surface.paint_region(
@@ -252,6 +275,7 @@ impl OverlayPaint<'_> {
                     color: look.theme.overlay_scrim.premultiplied_argb(),
                 },
                 |pixels| {
+                    self.shapes.begin_frost(false);
                     let mut painter = Painter {
                         ui: stilra_ui::Painter::in_region(pixels, bounds, scale, self.shapes),
                         text,
@@ -266,15 +290,24 @@ impl OverlayPaint<'_> {
                 self.canvas.paint(physical, memory, |pixels| {
                     backdrop(pixels, scale, look);
 
-                    let mut painter = Painter::new(
-                        pixels,
-                        ((width, height), scale),
-                        self.shapes,
-                        text,
-                        &look.theme,
-                    );
+                    let paint = |shapes: &mut Shapes| {
+                        let size = ((width, height), scale);
+                        let mut painter = Painter::new(pixels, size, shapes, text, &look.theme);
 
-                    draw(&mut painter, width, height);
+                        draw(&mut painter, width, height);
+                    };
+
+                    // Dialog cards are glass: publish their silhouettes for blur.
+                    match (self.frost, frost) {
+                        (Some(frost), Some(region)) => {
+                            let target = (region, &root, &queue);
+                            frost.paint(target, self.shapes, true, paint);
+                        }
+                        _ => {
+                            self.shapes.begin_frost(false);
+                            paint(self.shapes);
+                        }
+                    }
                 });
             })
         }

@@ -6,21 +6,16 @@ from types import SimpleNamespace
 import captures
 from directory_events import CREATE, DELETE, MOVED_FROM, MOVED_TO, DirectoryEvents
 from files_artwork import inspect_appimage_properties
-from files_breadcrumb import check_mouse_history
-from files_breadcrumb import edit_path, expand_path_field, inspect_breadcrumb, seed_path_expansion
+from files_breadcrumb import (
+    check_mouse_history,
+    edit_path,
+    expand_path_field,
+    inspect_breadcrumb,
+    seed_path_expansion,
+)
 from files_capture_tour import tour
-from files_grid_names import grid_names
 from files_create import create_file
 from files_details import inspect_details, resize_details, resize_sidebar
-from files_feedback import (
-    capture_archive_progress,
-    capture_conflict,
-    check_extract_feedback,
-    check_operation_error,
-    cursor_capture,
-    discard_old_frames,
-    hover_and_cancel,
-)
 from files_drag_trash import (
     FOCUS,
     click,
@@ -30,6 +25,15 @@ from files_drag_trash import (
     seed_trash,
     trash_button,
     trash_cases,
+)
+from files_feedback import (
+    capture_archive_progress,
+    capture_conflict,
+    check_extract_feedback,
+    check_operation_error,
+    cursor_capture,
+    discard_old_frames,
+    hover_and_cancel,
 )
 from files_fixture import (
     companion_conflict,
@@ -45,6 +49,7 @@ from files_fixture import (
 )
 from files_folder_sizes import inspect_folder_sizes
 from files_grid_caption import inspect_caption
+from files_grid_names import grid_names
 from files_launch import (
     file_window,
     install_mime_apps,
@@ -54,16 +59,19 @@ from files_launch import (
     verify_default,
     verify_image_viewer,
 )
+from files_modal import above, buttons, card_frame, content, logical
 from files_open import open_home_folder, open_row, open_screenshots
 from files_properties import inspect_properties
 from files_removable import capture_removable
 from files_scroll import scroll_retained_rows
 from files_sidebar import (
     browse,
-    inspect_sidebar_empty,
     inspect_shipped_sidebar,
+    inspect_sidebar_empty,
 )
 from files_submenu import inspect_submenu_hover
+from files_video_thumbnail import inspect_video_thumbnail
+from files_viewer_restart import verify_restarts
 from files_views import (
     context_menu,
     inspect_grid_pitch,
@@ -71,11 +79,8 @@ from files_views import (
     inspect_views,
     rename_text,
 )
-from files_viewer_restart import verify_restarts
-from files_video_thumbnail import inspect_video_thumbnail
 from files_zoom import inspect_zoom
 from shell_cases import changed
-
 
 DIALOG = (650, 310, 620, 420)
 ROW = (600, 113)
@@ -181,11 +186,16 @@ def archives(desktop, folder, isolated, broken, gate, listed, trace):
     desktop.key("End", "Return")
     trace(b"files-compress-dialog")
     changed(desktop, DIALOG, before)
+    shown, card = card_frame(desktop, "Compress dialog did not open")
+    captures.capture(shown, "dialog-compress")
+    away = above(card)
+    # Summary 20, gap 12, then the 32 px name row ending in the 96 px suffix.
+    field = content(card, 32, 32)
+    hover_and_cancel(desktop, (field[0] + field[2] - logical(48), field[1] + field[3] // 2), away)
+    cancel, create = buttons(card, ["Cancel", "Compress"])
 
-    hover_and_cancel(desktop, (1307, 560), (1100, 480))
-
-    for x in (1188, 1303):
-        hover_and_cancel(desktop, (x, 647), (1100, 480))
+    for point in (cancel, create):
+        hover_and_cancel(desktop, point, away)
 
     desktop.key("Ctrl+a")
     desktop.text("bundle")
@@ -194,7 +204,7 @@ def archives(desktop, folder, isolated, broken, gate, listed, trace):
     with DirectoryEvents(folder, MOVED_TO) as events:
         with hold_archive(gate) as archive_opened:
             frame = desktop.until_frame(lambda _: True)
-            click(desktop, 1303, 647)
+            click(desktop, *create)
             archive_opened()
             capture_archive_progress(desktop, frame)
 

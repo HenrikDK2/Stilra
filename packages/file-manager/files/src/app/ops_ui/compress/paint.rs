@@ -5,11 +5,11 @@ use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
     text::Style,
-    widgets::{Button, ButtonStrip, DialogCard, Dropdown, Kind, TextField},
+    widgets::{Button, Dropdown, Kind, Modal, TextField},
 };
 
 use super::{
-    super::{super::layout::Layout, Operations, Target},
+    super::{super::layout::Layout, Layer, Operations, Target},
     CompressEdit, Focus,
 };
 
@@ -19,34 +19,46 @@ const LABEL: i32 = 64;
 const SUFFIX: i32 = 96;
 const NOTE: Style = Style::new(12, 450);
 
+/// Summary line, gap, name row, gap and the reserved note line.
+const SUMMARY: i32 = 20;
+const FIELD_TOP: i32 = SUMMARY + 12;
+const FIELD: i32 = 32;
+const NOTE_TOP: i32 = FIELD_TOP + FIELD + 4;
+const CONTENT: i32 = NOTE_TOP + 16;
+
 /// Row positions shared by painting and hit testing.
 pub(super) struct Geometry {
-    card: DialogCard,
+    modal: Modal,
     pub name: Rect,
     pub suffix: Rect,
     note: Rect,
-    pub actions: ButtonStrip,
+    /// Cancel, then the trailing primary Compress.
+    pub actions: [Rect; 2],
     list: Rect,
 }
 
 impl Geometry {
     pub fn new(layout: Layout) -> Self {
         let list = layout.list.area();
-        let card = DialogCard::centered(list, 420, 184);
+        let modal = Modal::new(list, Modal::WIDTH, 1, CONTENT);
+        let content = modal.content();
         let control = |offset, height| {
-            let row = card.row(offset, height);
-
-            Rect::new(row.x + LABEL + 8, row.y, row.width - LABEL - 8, row.height)
+            Rect::new(
+                content.x + LABEL + 8,
+                content.y + offset,
+                content.width - LABEL - 8,
+                height,
+            )
         };
 
-        let row = control(72, 32);
+        let row = control(FIELD_TOP, FIELD);
 
         Self {
-            card,
+            modal,
             name: Rect::new(row.x, row.y, row.width - SUFFIX - 4, row.height),
             suffix: Rect::new(row.right() - SUFFIX, row.y, SUFFIX, row.height),
-            note: control(108, 16),
-            actions: ButtonStrip::new(card.footer(), 2).trailing(96),
+            note: control(NOTE_TOP, 16),
+            actions: modal.buttons(),
             list,
         }
     }
@@ -88,7 +100,8 @@ impl Operations {
 
         geometry
             .actions
-            .hit(x, y)
+            .iter()
+            .position(|area| area.contains(x, y))
             .map(Target::CompressAction)
             .or_else(|| {
                 geometry
@@ -102,6 +115,7 @@ impl Operations {
         &self,
         brush: &mut Brush,
         layout: Layout,
+        layer: Layer,
         tint: &impl Fn(Target) -> f32,
     ) {
         let Some(edit) = &self.compress else {
@@ -109,24 +123,29 @@ impl Operations {
         };
 
         let geometry = Geometry::new(layout);
-        let card = geometry.card;
         let theme = brush.theme;
-        card.paint_scrim(brush);
-        card.paint_bordered(brush);
 
-        let title = card.row(12, 24);
-        brush.label_left("Compress", Style::new(16, 650), title, theme.text1);
-        let detail = card.row(40, 18);
-        brush.label_left(&edit.summary, Style::new(13, 450), detail, theme.text2);
+        if layer.scrim() {
+            brush.painter.fill(geometry.list, 0, theme.shadow);
+        }
+
+        if !layer.card() {
+            return;
+        }
+
+        geometry.modal.paint(brush, "Compress");
+        let content = geometry.modal.content();
+        let detail = Rect::new(content.x, content.y, content.width, SUMMARY);
+        brush.label_left(&edit.summary, Modal::BODY, detail, theme.text2);
 
         let label = |brush: &mut Brush, control: Rect, text: &str, ink| {
             let area = Rect::new(control.x - LABEL - 8, control.y, LABEL, control.height);
-            brush.label_left(text, Style::new(13, 450), area, ink);
+            brush.label_left(text, Modal::BODY, area, ink);
         };
 
         label(brush, geometry.name, "Name", theme.text2);
         TextField::new(geometry.name)
-            .style(Style::new(14, 500))
+            .style(Style::new(14, 400))
             .paint(brush, &edit.name, edit.focus == Focus::Name);
         paint_note(brush, geometry.note, edit);
 
@@ -159,8 +178,10 @@ impl Operations {
         .into_iter()
         .enumerate()
         {
-            Button::new(geometry.actions.button(index), text)
+            Button::new(geometry.actions[index], text)
                 .kind(kind)
+                .radius(8)
+                .focus_gap(0)
                 .focus_amount(edit.ring[focus as usize].amount(now))
                 .pointer_tint(tint(Target::CompressAction(index)))
                 .paint(brush, state);

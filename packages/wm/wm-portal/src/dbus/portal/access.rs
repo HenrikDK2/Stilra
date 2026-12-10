@@ -103,7 +103,7 @@ impl Portal {
                     subtitle: subtitle.clone(),
                     body: body.clone(),
                     deny: label("deny_label", "Deny"),
-                    grant: label("grant_label", "Grant"),
+                    grant: label("grant_label", "Allow"),
                 };
 
                 if !self.picker.open_access(request) {

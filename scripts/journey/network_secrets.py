@@ -15,6 +15,7 @@ from jeepney import (
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
+from captures import capture
 from keyring_mock import search, store, stored_identity, stored_password
 from polkit_cases import call_from, response
 from pointer_feedback import assert_cursor, check_button_feedback
@@ -32,16 +33,20 @@ def prompt_frame(desktop, before, height, *, frost=False):
     # Allow for the compositor border and rounding at 1.15 scale.
     top = 540 - round(height * 1.15 / 2) - 5
     bottom = 1080 - top
+    # The card is Modal::WIDTH (432) logical px wide.
+    left = 960 - round(432 * 1.15 / 2) - 5
+    right = 1920 - left
     footer = (760, bottom - 45, 400, 18)
     idle = before.crop(*CENTER)
     frame = desktop.until_frame(lambda shot: shot.crop(*CENTER).max_difference(idle) > 20)
+    capture(frame, f"dialog-network-{height}", crop=(600, 240, 720, 560))
     assert frame.crop(*footer).max_difference(before.crop(*footer)) > 20, "Expected the full form"
 
     for outside in (
-        (736, 0, 448, top),
-        (736, bottom, 448, 1080 - bottom),
-        (700, top, 33, bottom - top),
-        (1187, top, 33, bottom - top),
+        (left, 0, right - left, top),
+        (left, bottom, right - left, 1080 - bottom),
+        (left - 33, top, 33, bottom - top),
+        (right + 1, top, 33, bottom - top),
     ):
         assert frame.crop(*outside).max_difference(before.crop(*outside)) <= 2, outside
 
@@ -149,7 +154,7 @@ def denied_identity(desktop, connection, agent, before):
     desktop.step("keep the VPN form open when profile authorization is denied")
     serial = get(connection, agent, "missing", 1, openvpn=True)
     search(connection, "missing", [])
-    prompt_frame(desktop, before, 308)
+    prompt_frame(desktop, before, 312)
     desktop.key("Ctrl+a")
     desktop.text("typed-user")
     desktop.key("Tab")
@@ -263,7 +268,7 @@ def exercise(desktop, connection, baseline):
     with frost_backdrop(desktop) as striped:
         serial = get(connection, agent, "stored", 5, hints=hints, openvpn=True)
         stored_password(connection, serial)
-        prompt_frame(desktop, striped, 262, frost=True)
+        prompt_frame(desktop, striped, 266, frost=True)
         desktop.text("123456")
         desktop.key("Return")
         expected = {"password": "stored-secret", "challenge-response": "123456"}
@@ -275,13 +280,13 @@ def exercise(desktop, connection, baseline):
     desktop.step("submit the VPN password and challenge response together")
     serial = get(connection, agent, "missing", 1, hints=("password", *hints), openvpn=True)
     search(connection, "missing", [])
-    prompt_frame(desktop, before, 356)
+    prompt_frame(desktop, before, 360)
     desktop.pointer("move 960 526")
     assert_cursor(desktop, 960, 526, "text")
     desktop.pointer("move 960 597")
     assert_cursor(desktop, 960, 597, "text")
     check_button_feedback(desktop, (960, 629), (750, 540))
-    remember = (768, 625, 9, 9)
+    remember = (745, 627, 9, 9)
     checked = desktop.until_frame(lambda _: True).crop(*remember)
 
     with deadline("Remember password did not toggle"):

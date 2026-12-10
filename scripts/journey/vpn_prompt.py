@@ -99,7 +99,8 @@ def movable_vpn(desktop, connection, agent):
             for y in (top, bottom):
                 assert prompt_frame_before_drag.pixel(x, y) == before_prompt.pixel(x, y), (x, y)
 
-        click(desktop, moved[2] - 160, bottom - 46)
+        # Cancel: 88 px, then 8 px and the 124 px primary inside the 24 px inset (logical).
+        click(desktop, moved[2] - 230, bottom - 46)
         active_path = activations(connection)
         canceled = AGENT + ".UserCanceled"
         assert response(connection, serial).header.fields[HeaderFields.error_name] == canceled
@@ -136,7 +137,7 @@ def vpn_form(desktop, connection, agent, before):
         desktop.shot.save(frame, (650, 310, 620, 460))
         return
 
-    prompt_frame(desktop, before, 276)
+    prompt_frame(desktop, before, 280)
     desktop.pointer("move 960 518")
     assert_cursor(desktop, 960, 518, "text")
     desktop.pointer("move 1105 651")

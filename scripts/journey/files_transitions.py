@@ -2,7 +2,8 @@
 
 import time
 
-from files_compress import SCALE, card_point
+from captures import scale
+from files_compress import card_point
 from visuals import deadline
 
 
@@ -16,8 +17,8 @@ def press_ease(desktop):
 
     The release happens outside the button, so the press is cancelled and nothing activates.
     """
-    x, y = (round(v) for v in card_point(356, 157))
-    probe = tuple(round(v) for v in card_point(330, 148))
+    x, y = (round(v) for v in card_point(346, 172))
+    probe = tuple(round(v) for v in card_point(296, 162))
     desktop.pointer(f"move {x} {y}")
     time.sleep(0.6)
     rest = level(desktop.until_frame(lambda _: True), *probe)
@@ -45,11 +46,11 @@ def size_fade(desktop, folder):
     The size cell is watched from the moment the file is created; a fade shows at least
     four distinct renderings (nothing, bare row, partial strengths, final), a pop only three.
     """
-    from files_compress import FACTOR, PITCH, ROW
+    from files_compress import factor, first_row, pitch
 
-    x = round(1010 * FACTOR)
-    y = ROW[1] + PITCH * 2 + round(10 * FACTOR) - round(18 * FACTOR)
-    zone = (x, y, round(70 * FACTOR), round(36 * FACTOR))
+    x = round(1010 * factor())
+    y = first_row()[1] + pitch() * 2 + round(10 * factor()) - round(18 * factor())
+    zone = (x, y, round(70 * factor()), round(36 * factor()))
     blank = desktop.until_frame(lambda _: True).crop(*zone)
     seen = []
 
@@ -98,7 +99,7 @@ def watch_level(desktop, zone, trigger, what):
 def checkbox_ease(desktop, left, top, x, y):
     """Click the checkbox at dialog point (x, y): its fill passes through at least three
     in-between renderings."""
-    x, y = left + round(x * SCALE), top + round(y * SCALE)
+    x, y = left + round(x * scale()), top + round(y * scale())
     desktop.pointer(f"move {x} {y}")
     time.sleep(0.6)
     watch_level(
@@ -120,10 +121,10 @@ def dialog_origin(frame):
 
 def properties_ease(desktop, trace, row):
     """Toggle the Permissions checkbox of the folder in `row` and see it ease; then close."""
-    from files_compress import ROW
+    from files_compress import first_row
     from files_properties_window import open_properties
 
-    desktop.pointer(f"move {ROW[0]} {row}", "button left down", "button left up")
+    desktop.pointer(f"move {first_row()[0]} {row}", "button left down", "button left up")
     open_properties(desktop)
     desktop.key("Ctrl+Tab")
     trace(b"files-properties-frame tab=Permissions")
@@ -140,9 +141,9 @@ def properties_ease(desktop, trace, row):
 
 def dropdown_ease(desktop):
     """Open and close the compress suffix list: the trigger's fill eases both ways."""
-    x, y = (round(v) for v in card_point(420 - 16 - 48, 88))
-    left, top = (round(v) for v in card_point(310, 76))
-    zone = (left, top, round(36 * SCALE), round(24 * SCALE))
+    x, y = (round(v) for v in card_point(360, 100))
+    left, top = (round(v) for v in card_point(344, 88))
+    zone = (left, top, round(36 * scale()), round(24 * scale()))
     pointer = lambda: desktop.pointer(f"move {x} {y}", "button left down", "button left up")
     watch_level(desktop, zone, pointer, "dropdown open fill")
     leave = lambda: (desktop.pointer(f"move {x} {y - 200}"), desktop.key("Escape"))
@@ -175,11 +176,11 @@ def navigation_ease(desktop):
 
     The pointer stays on the list so hover tints never enter the watched zones.
     """
-    from files_compress import PITCH, ROW, SCALE
+    from files_compress import first_row, pitch
 
     left = 82
-    sidebar = (left, round(52 * SCALE), round(240 * SCALE), round(300 * SCALE))
-    back = (left + round(8 * SCALE), round(8 * SCALE), round(36 * SCALE), round(36 * SCALE))
-    desktop.pointer(f"move {ROW[0]} {ROW[1] + PITCH * 4}")
+    sidebar = (left, round(52 * scale()), round(240 * scale()), round(300 * scale()))
+    back = (left + round(8 * scale()), round(8 * scale()), round(36 * scale()), round(36 * scale()))
+    desktop.pointer(f"move {first_row()[0]} {first_row()[1] + pitch() * 4}")
     time.sleep(0.4)
     distinct_renderings(desktop, (sidebar, back), lambda: desktop.key("alt+Up"))

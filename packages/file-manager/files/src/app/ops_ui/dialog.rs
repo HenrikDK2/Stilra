@@ -1,19 +1,20 @@
 mod choices;
 mod confirm;
+mod conflict;
+mod human;
+mod modal;
 mod paint;
 mod pointer;
 mod ring;
 
+pub(in crate::app) use modal::{Layer, checkbox};
 pub(in crate::app) use pointer::Target;
 
 use std::path::PathBuf;
 
 use files_ops::fileops::{Answer, Details, Job, Kind};
 use stilra_app::{
-    ui::{
-        Rect, Text,
-        widgets::{ButtonStrip, ConfirmDialog, Decision, DialogCard},
-    },
+    ui::widgets::{ConfirmDialog, Decision, DialogCard},
     wl::KeyEvent,
 };
 
@@ -33,6 +34,8 @@ pub(super) enum Dialog {
         focus: usize,
     },
     Error {
+        /// Plain-language summary; `message` is the raw path and system text.
+        human: String,
         message: String,
         history: bool,
         focus: usize,
@@ -55,7 +58,11 @@ impl Dialog {
     }
 
     pub fn delete(paths: Vec<PathBuf>) -> Self {
-        Self::Delete(Kind::Delete, paths, ConfirmDialog::new().destructive())
+        Self::Delete(
+            Kind::Delete,
+            paths,
+            ConfirmDialog::new().destructive().roomy(),
+        )
     }
 
     pub fn empty_trash() -> Self {
@@ -84,14 +91,30 @@ impl Dialog {
         }
     }
 
-    pub fn error(message: String, history: bool, elevate: Option<Kind>) -> Self {
-        Self::Error {
+    pub fn error(kind: Kind, message: String, history: bool, elevate: Option<Kind>) -> Self {
+        let mut dialog = Self::Error {
+            human: human::summary(kind, &message),
             message,
             history,
             focus: 0,
             elevate,
             all: false,
+        };
+
+        // Retry stays the default answer; the administrator action never is.
+        let retry = dialog
+            .choices()
+            .iter()
+            .position(|&(a, _)| a == Answer::Retry);
+
+        if elevate.is_none()
+            && let Some(index) = retry
+            && let Self::Error { focus, .. } = &mut dialog
+        {
+            *focus = index;
         }
+
+        dialog
     }
 
     fn all(&self) -> Option<bool> {
@@ -126,45 +149,6 @@ impl Dialog {
 
 pub(super) fn sheet(layout: Layout) -> DialogCard {
     DialogCard::centered(layout.list.area(), 600, 210)
-}
-
-impl Operations {
-    pub(in crate::app) fn dialog_card(
-        &self,
-        layout: Layout,
-        text: &mut Text,
-    ) -> Option<DialogCard> {
-        if !self.sheet {
-            return None;
-        }
-
-        match self.visible_dialog()? {
-            dialog @ (Dialog::Delete(..) | Dialog::Elevate { .. }) => {
-                let (confirm, title, body, _) = dialog.confirmation()?;
-                Some(confirm.card(text, layout.list.area(), title, &body))
-            }
-            Dialog::Conflict { .. } => Some(DialogCard::centered(layout.list.area(), 420, 210)),
-            // Four actions, one with a long label, need a wider card.
-            Dialog::Error {
-                elevate: Some(_), ..
-            } => Some(DialogCard::centered(layout.list.area(), 860, 210)),
-            _ => None,
-        }
-    }
-}
-
-fn actions(card: DialogCard, dialog: &Dialog) -> ButtonStrip {
-    let buttons = ButtonStrip::new(card.footer(), dialog.choices().len());
-
-    if matches!(dialog, Dialog::Conflict { .. }) {
-        buttons.trailing(114)
-    } else {
-        buttons
-    }
-}
-
-fn checkbox(card: DialogCard) -> Rect {
-    card.row(120, 30)
 }
 
 impl App {
@@ -295,14 +279,17 @@ impl App {
 
             Some(dialog) => {
                 let choices = dialog.choices();
+                let hit = modal::answers(card, dialog)
+                    .iter()
+                    .position(|rect| rect.contains(x, y));
 
-                if let Some(index) = actions(card, dialog).hit(x, y) {
+                if let Some(index) = hit {
                     let answer = choices[index].0;
                     let all = dialog.all();
                     self.resume_operation(answer, all);
                 }
             }
-            None if card.footer().contains(x, y)
+            None if modal::cancel_progress(card).contains(x, y)
                 && let Some(active) = &self.ops.active =>
             {
                 active.progress.cancel();

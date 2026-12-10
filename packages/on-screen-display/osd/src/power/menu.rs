@@ -102,7 +102,7 @@ impl Menu {
         Self {
             view: View::List,
             focus: 0,
-            confirm: ConfirmDialog::new().destructive(),
+            confirm: ConfirmDialog::new().destructive().roomy(),
             outcome: Outcome::Open,
             dirty: true,
         }

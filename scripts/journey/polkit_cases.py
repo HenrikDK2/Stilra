@@ -8,6 +8,7 @@ from jeepney import DBusAddress, HeaderFields, MessageType, new_method_call, new
 from jeepney.bus_messages import message_bus
 from jeepney.io.blocking import open_dbus_connection
 
+from captures import capture
 from pointer_feedback import allow_cursor_capture, assert_cursor, check_button_feedback
 from shell_cases import CENTER, changed, wallpaper_pixel
 from visuals import config_edit, deadline, field_caret
@@ -18,6 +19,8 @@ LOGIN = "org.freedesktop.login1"
 AGENT = AUTHORITY + ".AuthenticationAgent"
 PATH = "/org/stilra/PolicyKit1/AuthenticationAgent"
 SELECTION = bytes((43, 82, 125))
+# The whole 432 logical px card (Modal::WIDTH) at 1.15: the field starts left of CENTER.
+CARD = (700, 340, 520, 360)
 
 
 def selection_theme(config):
@@ -64,6 +67,7 @@ def challenge(desktop, connection, agent, cookie, baseline):
     serial = request_challenge(connection, agent, cookie)
     changed(desktop, CENTER, baseline.crop(*CENTER))
     prompt = desktop.until_frame(lambda _: True)
+    capture(prompt, f"dialog-polkit-{cookie}", crop=(600, 240, 720, 560))
 
     for outside in ((760, 336, 400, 12), (760, 736, 400, 12)):
         assert prompt.crop(*outside).max_difference(baseline.crop(*outside)) <= 2, outside
@@ -99,9 +103,9 @@ def response(connection, serial):
 
 
 def complete_footer(frame, resting, baseline):
-    # Sample inside the rounded buttons near both ends of their 36 logical pixels.
+    # Sample inside the rounded buttons near both ends of their 32 logical px (Modal::ACTIONS).
     # The outer samples must still show card, with wallpaper below the card.
-    top = 637 if resting else 660
+    top = 641 if resting else 664
 
     def contrast(first, second):
         return max(abs(a - b) for a, b in zip(first, second, strict=True))
@@ -116,7 +120,7 @@ def complete_footer(frame, resting, baseline):
         if contrast(above, below) > 2:
             return False
 
-        if any(contrast(frame.pixel(x, y), above) < 6 for y in (top + 4, top + 36)):
+        if any(contrast(frame.pixel(x, y), above) < 6 for y in (top + 4, top + 32)):
             return False
 
     bottom = top + 66
@@ -144,6 +148,7 @@ def ssh_askpass(desktop, baseline):
         ) as process:
             try:
                 changed(desktop, CENTER, baseline)
+                capture(desktop, f"dialog-askpass-{len(prompt)}", crop=(600, 240, 720, 560))
 
                 if answer.startswith(b"fixture") or keys == ["Escape"]:
                     desktop.text("fixture")
@@ -285,12 +290,11 @@ def polkit(desktop):
 
                 with deadline("The polkit password caret must move after typing"):
                     empty = field_caret(
-                        desktop.region(CENTER, lambda frame: field_caret(frame) is not None)
+                        desktop.region(CARD, lambda frame: field_caret(frame) is not None)
                     )
                     desktop.until_frame(
                         lambda frame: (
-                            (caret := field_caret(frame.crop(*CENTER))) is not None
-                            and caret > empty
+                            (caret := field_caret(frame.crop(*CARD))) is not None and caret > empty
                         ),
                         trigger=lambda: desktop.key("s"),
                     )
@@ -299,7 +303,7 @@ def polkit(desktop):
 
                 with deadline("the polkit selection did not appear"):
                     desktop.until_frame(
-                        lambda frame: SELECTION * 24 in frame.crop(*CENTER).data,
+                        lambda frame: SELECTION * 24 in frame.crop(*CARD).data,
                         trigger=lambda: desktop.key("Shift+Home"),
                     )
 

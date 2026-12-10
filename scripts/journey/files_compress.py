@@ -18,10 +18,23 @@ from files_launch import file_window
 from visuals import deadline
 
 BASE = 1.15
-FACTOR = scale() / BASE
-ROW = (round(600 * FACTOR), round(113 * FACTOR))
-PITCH = round(48 * FACTOR)
-SCALE = scale()
+
+
+# The runner sets the output scale after this module is imported, so geometry is read
+# per call rather than frozen at import.
+
+
+def factor():
+    return scale() / BASE
+
+
+def first_row():
+    """Pointer point on the first list row."""
+    return round(600 * factor()), round(113 * factor())
+
+
+def pitch():
+    return round(48 * factor())
 
 
 def runtime_bin(desktop):
@@ -42,13 +55,16 @@ def click_at(desktop, x, y):
     time.sleep(0.5)
 
 
-# Dialog origin in window pixels at 1.15 and 1x; the card is 420 logical px wide.
-ORIGIN = (893, 459) if SCALE > 1.1 else (875, 468)
-
-
 def card_point(x, y):
-    """A dialog-relative point in logical px, as window pixels."""
-    return ORIGIN[0] + x * SCALE, ORIGIN[1] + y * SCALE
+    """A dialog-relative point in logical px, as frame pixels.
+
+    Read the scale per call: the runner sets it after this module is imported.
+    """
+    factor = scale()
+    # Measured card origin; the shared modal is 432 x 212 logical px.
+    left, top = (890, 448) if factor > 1.1 else (900, 460)
+
+    return left + x * factor, top + y * factor
 
 
 def assert_menu_matches_trigger(trace):
@@ -60,30 +76,31 @@ def assert_menu_matches_trigger(trace):
 
 def choose_format(desktop, trace, slot):
     """Open the suffix dropdown with the pointer and click the format in `slot`."""
-    click_at(desktop, *card_point(420 - 16 - 48, 88))
+    # The suffix trigger is the last 96 px of the name row (content top 52, row at +32).
+    click_at(desktop, *card_point(360, 100))
     assert_menu_matches_trigger(trace)
-    click_at(desktop, *card_point(420 - 16 - 48, 122.5 + 21 * slot))
+    click_at(desktop, *card_point(360, 134.5 + 21 * slot))
 
 
 def compress(
     desktop, trace, folder, row, expected, bsdtar, name, states=(), cancel=False, pick=None
 ):
     """Open the menu on a row, check Compress is drawn enabled, activate it, create the archive."""
-    x, y = ROW[0], ROW[1] + PITCH * row
-    bounds = tuple(round(v * FACTOR) for v in (12, 14, 312, 180))
+    x, y = first_row()[0], first_row()[1] + pitch() * row
+    bounds = tuple(round(v * factor()) for v in (12, 14, 312, 180))
     bounds = (x + bounds[0], y + bounds[1], bounds[2], bounds[3])
     baseline = desktop.until_frame(lambda _: True).crop(*bounds)
     click(desktop, x, y, "right")
     line = trace(b"files-menu-ready")
     height = int(line.split(b"height=")[1].split()[0])
     # Compress is the last row; the menu opens at the pointer with 8px padding and 32px rows.
-    last = (x + round(60 * FACTOR), y + round((height - 16) * SCALE))
+    last = (x + round(60 * factor()), y + round((height - 16) * scale()))
     desktop.until_frame(lambda frame: frame.crop(*bounds).max_difference(baseline) > 20)
     zone = (
-        last[0] - round(40 * FACTOR),
-        last[1] - round(12 * FACTOR),
-        round(80 * FACTOR),
-        round(24 * FACTOR),
+        last[0] - round(40 * factor()),
+        last[1] - round(12 * factor()),
+        round(80 * factor()),
+        round(24 * factor()),
     )
     before = desktop.until_frame(lambda _: True).crop(*zone)
 
@@ -177,11 +194,12 @@ def exercise(desktop):
             desktop, trace, folder, 0, ["d", "d/inner.txt"], bsdtar, "d.zip", (("default", (), ""),)
         )
         desktop.step("compress a selection of a folder and a file")
-        desktop.pointer(f"move {ROW[0]} {ROW[1]}", "button left down", "button left up")
+        x, y = first_row()
+        desktop.pointer(f"move {x} {y}", "button left down", "button left up")
         desktop.key("Shift+Down")
         compress(desktop, trace, folder, 1, ["a.txt", "d", "d/inner.txt"], bsdtar, "Compress.zip")
         desktop.step("compress one file")
-        desktop.pointer(f"move {ROW[0]} {ROW[1] + PITCH}", "button left down", "button left up")
+        desktop.pointer(f"move {x} {y + pitch()}", "button left down", "button left up")
         compress(desktop, trace, folder, 1, ["a.txt"], bsdtar, "a.zip")
         desktop.step("compress a folder whose archive name is taken")
         compress(
@@ -253,7 +271,7 @@ def exercise(desktop):
             pick=lambda desktop: (press_ease(desktop), dropdown_ease(desktop)),
         )
         desktop.step("toggle a Properties checkbox and see it ease")
-        properties_ease(desktop, trace, ROW[1])
+        properties_ease(desktop, trace, first_row()[1])
         desktop.step("see a new file's size fade in")
         size_fade(desktop, eased)
         desktop.step("see the sidebar selection and Back button ease after going up")

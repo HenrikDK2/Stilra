@@ -9,6 +9,7 @@ from pathlib import Path
 from apps import application
 from frame_pixels import Frame
 from visuals import deadline
+from captures import capture
 
 
 def allow_cursor_capture(config, *clients):
@@ -233,14 +234,16 @@ def check_power_menu_feedback(desktop):
     for y in (428, 488, 548, 608, 668):
         check_button_feedback(desktop, (960, y), (780, 540))
 
+    capture(desktop, "dialog-osd-power-list", (575, 270, 520, 400))
     desktop.step("open the confirmation with a pointer click and use its Cancel button")
-    title = (820, 473, 280, 36)
+    title = (735, 478, 300, 36)
     before = desktop.until_frame(lambda _: True).crop(*title)
     desktop.pointer("move 960 488", "button left down", "button left up")
     confirmed = desktop.region(title, lambda row: row.max_difference(before) > 45)
+    capture(desktop, "dialog-osd-power-confirm", (575, 330, 520, 280))
 
-    for x in (876, 1044):
-        check_button_feedback(desktop, (x, 590), (780, 540))
+    for x in (977, 1109):
+        check_button_feedback(desktop, (x, 578), (780, 540))
 
-    desktop.pointer("move 876 590", "button left down", "button left up")
+    desktop.pointer("move 977 578", "button left down", "button left up")
     desktop.region(title, lambda row: row.max_difference(confirmed) > 45)

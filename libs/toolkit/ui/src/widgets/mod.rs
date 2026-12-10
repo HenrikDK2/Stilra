@@ -43,6 +43,7 @@ mod form;
 mod indicator;
 mod insert_gap;
 mod menu;
+mod modal;
 pub use menu::{
     HoverClock, Menu, MenuAction, MenuItem, OpenSubmenu, PopupIcon, PopupItem, SubmenuIntent,
 };
@@ -95,6 +96,8 @@ pub use form::{
     ButtonStrip, FormNotice, LabeledInput, OperationProgress, SuffixField, option_row,
     option_row_feedback,
 };
+
+pub use modal::Modal;
 
 pub use feedback::FeedbackCard;
 pub use indicator::Indicator;
