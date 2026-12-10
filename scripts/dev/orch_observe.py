@@ -16,7 +16,8 @@ import re
 import subprocess
 
 TRAILER = re.compile(r"(?im)^Worker-(Status|Gates|Ask):[ \t]*(.*?)[ \t]*$")
-PASS = {"0", "pass", "ok", "passed", "green"}
+PASS = {"0", "pass", "ok", "passed", "green", "clean"}
+FULL = re.compile(r"(\d+)/\1")  # `stress=20/20`: a count that all passed
 STATES = {"working", "done", "blocked", "waiting"}
 LEGACY_DONE = re.compile(r"(?im)^(?:done\b|gates?\b)")
 LEGACY_BLOCKED = re.compile(r"(?im)^blocked:[ \t]*(.*)$")
@@ -50,7 +51,7 @@ def parse_status(body):
         else:
             status = "done" if LEGACY_DONE.search(body) else None
 
-    failed = sorted(k for k, v in gates.items() if v.lower() not in PASS)
+    failed = sorted(k for k, v in gates.items() if v.lower() not in PASS and not FULL.fullmatch(v))
 
     return {"status": status, "gates": gates, "failed": failed, "ask": found.get("ask", "")}
 
