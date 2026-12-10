@@ -22,12 +22,18 @@
 //! Porting a Python case: see [`porting`].
 
 mod app;
+pub mod capture;
 pub mod catalog;
 pub mod compositor;
 mod env;
+pub mod files_a;
+pub mod files_b;
 pub mod frame;
+pub mod hdr;
 mod input;
 mod journey;
+pub mod notify;
+pub mod panel;
 pub mod porting;
 mod shot;
 
@@ -36,6 +42,7 @@ pub use catalog::{Clock, Meta};
 pub use frame::{Frame, Pixels, Rect};
 pub use input::{BUTTON_LEFT, LEFTMETA as KEY_LEFTMETA};
 pub use journey::{Journey, Options};
+pub use wm::testing::Codes;
 pub use wm::testing::{AnimationState, Control, Fixture, Input, LayerInfo, WindowInfo};
 
 /// Watchdog for a whole case: waits fail on their own well before it.

@@ -40,6 +40,7 @@ mod device;
 mod external;
 mod fixture;
 mod frame;
+mod hdr;
 mod input;
 mod query;
 
@@ -47,6 +48,8 @@ pub use client::{Client, Window, WindowId};
 pub use external::LayerInfo;
 pub use fixture::{ClientId, Fixture, Options};
 pub use frame::Frame;
+pub use hdr::Codes;
+pub(crate) use hdr::frames_cursor;
 
 use std::time::Duration;
 
@@ -148,6 +151,10 @@ pub enum Input {
     Button {
         code: u32,
         down: bool,
+    },
+    /// Wheel notches on the pointer (evdev `REL_WHEEL`: positive scrolls up).
+    Wheel {
+        notches: i32,
     },
     TouchDown {
         slot: u32,

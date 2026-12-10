@@ -8,7 +8,7 @@ use stilra_input::{
     Raw,
     codes::{
         ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_SLOT, ABS_MT_TRACKING_ID, ABS_X, ABS_Y,
-        EV_ABS, EV_KEY, EV_SYN, SYN_REPORT,
+        EV_ABS, EV_KEY, EV_REL, EV_SYN, REL_WHEEL, SYN_REPORT,
     },
     touchscreen::Range,
 };
@@ -56,6 +56,7 @@ impl Devices {
                 self.pointer,
                 &[(EV_ABS, ABS_X, pixel(x)), (EV_ABS, ABS_Y, pixel(y))],
             ),
+            Input::Wheel { notches } => (self.pointer, &[(EV_REL, REL_WHEEL, notches)]),
             Input::TouchDown { slot, x, y } => (
                 self.touch,
                 &[

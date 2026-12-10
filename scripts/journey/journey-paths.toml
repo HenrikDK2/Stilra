@@ -45,6 +45,9 @@ inert = ["docs/*", ".agents/*", ".claude/*", ".codex/*", "integration/*", "*.md"
 "packages/wm/stilra.desktop" = "all"
 "packages/wm/stilra-profile/" = ["profile-*"]
 "libs/support/profile/stilra_profile/" = ["profile-*"]
+# Rust journey harness: proven by its own crate tests and the Rust cases built on it.
+"libs/support/journey/" = []
+"libs/support/journey-boot/" = []
 
 # Tooling that never runs inside a journey session.
 "scripts/dev/" = []
@@ -59,6 +62,8 @@ inert = ["docs/*", ".agents/*", ".claude/*", ".codex/*", "integration/*", "*.md"
 # Binary package -> cases that boot it. Order of cargo package names, not binary names.
 [boot]
 "wm-bench" = ["*"]
+# Tier-2 harness: runs on the host, outside any journey session.
+stilra-journey-boot = []
 stilra-fakes = ["files-ops", "osd-power", "panel-dashboard"]
 files = [
     "files-*", "file-chooser", "portal", "lock", "panel-*", "dock-*", "polkit",
@@ -124,6 +129,9 @@ wm-wallpaper = ["wallpaper", "wallpaper-default", "profile-session"]
     "reload", "logs", "windows", "window-*", "panel-*", "dock-*", "launcher", "hidden-commit",
     "osd-power", "hdr-*", "lock",
 ]
+# Test-control global: built only with feature `testing`, which journey builds leave off.
+"packages/wm/wm/src/handlers/test_control/" = []
+"packages/wm/wm/src/handlers/test_control.rs" = []
 "packages/wm/wm/src/diagnostics/" = ["logs", "reload", "profile-*", "device-loss-foreign"]
 "packages/wm/wm/src/diagnostics.rs" = ["logs", "reload", "profile-*", "device-loss-foreign"]
 "packages/wm/wm/src/profile/" = ["profile-*", "logs"]

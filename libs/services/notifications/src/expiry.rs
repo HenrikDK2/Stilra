@@ -21,7 +21,7 @@ pub enum Sticky {
 /// How long a popup with `deadline` was set to live, measured from now.
 pub(crate) fn lifetime(deadline: Option<std::time::Instant>) -> std::time::Duration {
     deadline.map_or(std::time::Duration::ZERO, |at| {
-        at.saturating_duration_since(std::time::Instant::now())
+        at.saturating_duration_since(stilra_sys::time::instant())
     })
 }
 

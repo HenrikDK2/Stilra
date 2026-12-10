@@ -27,6 +27,9 @@ pub struct Options {
     /// Compositor config text, appended to the harness default (animations off,
     /// unless the text has its own `animations` block).
     pub config: String,
+    /// Compositor animations (fades, previews) on; off by default. Ignored when
+    /// `config` has its own `animations` block.
+    pub animations: bool,
 }
 
 impl Default for Options {
@@ -35,6 +38,7 @@ impl Default for Options {
             size: (1280, 800),
             refresh: 120,
             config: String::new(),
+            animations: false,
         }
     }
 }
@@ -58,7 +62,11 @@ impl Journey {
             config: if options.config.contains("animations {") {
                 options.config
             } else {
-                format!("animations {{\n enabled = no\n}}\n{}", options.config)
+                format!(
+                    "animations {{\n enabled = {}\n}}\n{}",
+                    if options.animations { "yes" } else { "no" },
+                    options.config
+                )
             },
         });
 
@@ -71,6 +79,11 @@ impl Journey {
         }
     }
 
+    /// The case's private root (HOME and the XDG directories live below it).
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
     /// The case's private HOME.
     pub fn home(&self) -> PathBuf {
         self.root.join("home")
@@ -78,7 +91,12 @@ impl Journey {
 
     /// Starts app binary `exe` (use `env!("CARGO_BIN_EXE_<name>")`) as a client.
     pub fn launch(&mut self, exe: &str, args: &[&str]) -> usize {
-        let app = App::spawn(&mut self.fixture, &self.root, exe, args);
+        self.launch_env(exe, args, &[])
+    }
+
+    /// [`launch`](Self::launch) with extra environment variables for the app.
+    pub fn launch_env(&mut self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> usize {
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env);
         self.apps.push(app);
 
         self.apps.len() - 1
@@ -108,7 +126,7 @@ impl Journey {
             if let Some(app) = self
                 .apps
                 .iter_mut()
-                .find_map(|app| app.exited().is_some().then_some(app))
+                .find_map(|app| (!app.retired && app.exited().is_some()).then_some(app))
             {
                 panic!("waiting for {what}: app exited: {}", app.report());
             }
@@ -139,6 +157,8 @@ impl Journey {
             status = journey.apps[index].exited();
             status.is_some()
         });
+
+        self.apps[index].retired = true;
 
         status.is_some_and(|status| status.success())
     }

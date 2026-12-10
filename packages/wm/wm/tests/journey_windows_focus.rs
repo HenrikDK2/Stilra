@@ -78,6 +78,14 @@ fn check(
     assert_eq!(seen, colors, "{step}: pixels at {points:?}");
 }
 
+/// Moves the pointer to `(x, y)`.
+fn hover(journey: &mut Journey, (x, y): (i32, i32)) {
+    journey.input(Input::PointerTo {
+        x: f64::from(x),
+        y: f64::from(y),
+    });
+}
+
 #[test]
 fn windows_focus_pixels() {
     stilra_journey::run(&WINDOWS_FOCUS_PIXELS, Options::default(), |journey| {
@@ -116,13 +124,6 @@ fn windows_focus_pixels() {
             &points,
             &[red, blue, blue],
         );
-
-        let hover = |journey: &mut Journey, (x, y): (i32, i32)| {
-            journey.input(Input::PointerTo {
-                x: f64::from(x),
-                y: f64::from(y),
-            });
-        };
 
         hover(journey, red_side);
         check(
