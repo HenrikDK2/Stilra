@@ -56,6 +56,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - S1E running worker/s1e-inventory-portal - owner=session_018eWcZ7dfh2KXadkgXNy7nL
 - S1F running worker/s1f-inventory-notify - owner=session_018eWcZ9MyB1k1ko11xtf75X
 - S1G running worker/s1g-inventory-tools - owner=session_018eWcZ8UZmqGLHt4aN558qH
+- PI landing FAILED 5x on dialog_ease alone (consistent in the lead gate, not 1/3). STOP retrying. Plan: DE branch = PI tip 1a5b6ed4 + fix, so land worker/de-dialog-ease (message .target/lead/pi-msg.txt + DE note, --skip journey: journeys ran on PI tip) as the single PI landing once DE is done; then refactor branch.
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
