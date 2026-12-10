@@ -48,6 +48,24 @@ pub fn write(dir: &Path, name: &str, body: &str) -> PathBuf {
     path
 }
 
+/// Writes a `width`x`height` PNG of equal-width vertical stripes of `colors`.
+pub fn png(path: &Path, width: usize, height: usize, colors: &[[u8; 3]]) {
+    let stripe = width / colors.len();
+    let pixels = (0..width * height)
+        .map(|at| {
+            let [r, g, b] = colors[(at % width / stripe).min(colors.len() - 1)];
+            0xFF00_0000 | u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
+        })
+        .collect();
+    let bytes = stilra_image::Png::encode(&stilra_image::Image {
+        width,
+        height,
+        pixels,
+    })
+    .expect("encode the fixture PNG");
+    std::fs::write(path, bytes).expect("write the fixture PNG");
+}
+
 /// The case environment's directory `variable` (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, ...).
 pub fn xdg(variable: &str) -> PathBuf {
     std::env::var_os(variable)
