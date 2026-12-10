@@ -42,13 +42,13 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- R11 failed worker/r11-zero-red 5087a2fc owner=session_018eWcZ6m4AYZgMspzXHwK85
+- P112 running worker/p112-fit-8min - owner=lead
 - S11B running worker/s11b-tests-wm - owner=lead
 - S12A running worker/s12a-devtool-checks b5135d6f owner=lead
-- S12B running worker/s12b-devtool-ops 4b247b74 owner=lead
+- S12B running worker/s12b-devtool-ops c3edebab owner=lead
 - S12D running worker/s12d-devtool-hooks 56179cbd owner=lead
-- S12E running worker/s12e-profile-analyzer 34b19aff owner=lead
-- S12F running worker/s12f-idle-tables - owner=lead
+- S12E running worker/s12e-profile-analyzer 381f9a21 owner=lead
+- S12F running worker/s12f-idle-tables 3fa2dafb owner=lead
 - S12G running worker/s12g-bench-suite - owner=lead
 - S6F running worker/s6f-kms-capture-session - owner=lead
 
