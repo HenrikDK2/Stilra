@@ -1,45 +1,18 @@
 //! The ctx index: per-file facts of the working tree and the inverted postings derived from them.
 //!
-//! Every call lists the files (`git ls-files -co --exclude-standard`), parses the indexable ones
-//! in parallel and derives compact postings, so edits and new files are seen immediately and no
-//! cache can go stale.
+//! Every call lists the files (`git ls-files -co --exclude-standard`), reuses the cached facts of
+//! files whose mtime and size are unchanged (`ctx_cache`), parses the rest in parallel and derives
+//! compact postings, so edits and new files are seen immediately and no cache can go stale.
 
-use super::ctx_parse::{Fact, facts, indexable};
-use super::ctx_terms::{Terms, add, split};
+use super::ctx_cache::{self, Stamp, stamp_of};
+use super::ctx_parse::{Fact, MAX_ITEMS, facts, indexable};
+
+use super::ctx_shards::Shards;
+use super::ctx_terms::split;
 use super::ctx_walk::Item;
 use crate::common::{Result, process};
 use std::collections::HashMap;
-use std::hash::{BuildHasherDefault, Hasher};
 use std::path::{Path, PathBuf};
-
-const W_NAME: f32 = 3.0;
-const MAX_ITEMS: usize = (1 << 12) - 1;
-
-/// FNV-1a: term and identifier keys are short, and SipHash dominated the derive step.
-#[derive(Default)]
-pub struct Fnv(u64);
-
-impl Hasher for Fnv {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        let mut hash = if self.0 == 0 {
-            0xcbf2_9ce4_8422_2325
-        } else {
-            self.0
-        };
-
-        for byte in bytes {
-            hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
-        }
-
-        self.0 = hash;
-    }
-}
-
-type Map<V> = HashMap<String, V, BuildHasherDefault<Fnv>>;
 
 pub struct Crate {
     pub name: String,
@@ -55,35 +28,11 @@ pub struct View {
     pub avg: f64,
     pub slen: f64,
     pub crates: Vec<Crate>,
-    post: Map<Vec<(usize, f32)>>,
-    spost: Map<Vec<(usize, usize, f32)>>,
+    post: Shards<(usize, f32)>,
+    spost: Shards<(usize, usize, f32)>,
     items: Vec<Vec<Item>>,
-    ids: Map<Vec<usize>>,
+    ids: Shards<usize>,
     line_counts: Vec<usize>,
-}
-
-/// Append to a posting list, cloning the key only for its first entry.
-fn push<T>(map: &mut Map<Vec<T>>, key: &str, value: T) {
-    match map.get_mut(key) {
-        Some(list) => list.push(value),
-        None => {
-            map.insert(key.to_string(), vec![value]);
-        }
-    }
-}
-
-fn symbol_terms(item: &Item) -> Terms {
-    let mut terms = Terms::new();
-
-    for (words, weight) in [
-        (split(&item.name), W_NAME),
-        (split(&item.parent), 1.0),
-        (split(&item.doc), 1.0),
-    ] {
-        add(&mut terms, &words, weight);
-    }
-
-    terms
 }
 
 fn crate_graph(facts: &[(String, Fact)]) -> Vec<Crate> {
@@ -123,14 +72,25 @@ impl View {
             avg: 0.0,
             slen: 0.0,
             crates,
-            post: Map::default(),
-            spost: Map::default(),
+            post: Shards::build(&facts, |fid, fact, put| {
+                fact.terms.iter().for_each(|(term, w)| put(term, (fid, *w)));
+            }),
+            spost: Shards::build(&facts, |fid, fact, put| {
+                for (index, terms) in fact.sterms.iter().enumerate() {
+                    terms
+                        .iter()
+                        .for_each(|(term, w)| put(term, (fid, index, *w)));
+                }
+            }),
             items: Vec::new(),
-            ids: Map::default(),
+            ids: Shards::build(&facts, |fid, fact, put| {
+                fact.ids.iter().for_each(|ident| put(ident, fid));
+            }),
             line_counts: Vec::new(),
         };
 
         let (mut slen_sum, mut slen_count) = (0.0_f64, 0_usize);
+        let mut spent = Vec::new();
 
         for (fid, (path, fact)) in facts.into_iter().enumerate() {
             view.fid.insert(path.clone(), fid);
@@ -138,29 +98,20 @@ impl View {
             view.lens.push(fact.terms.values().sum());
             view.line_counts.push(fact.lines);
 
-            for (term, weight) in &fact.terms {
-                push(&mut view.post, term, (fid, *weight));
-            }
-
-            for ident in &fact.ids {
-                push(&mut view.ids, ident, fid);
-            }
-
             let mut listed = fact.items;
             listed.truncate(MAX_ITEMS);
 
-            for (index, item) in listed.iter().enumerate() {
-                let terms = symbol_terms(item);
+            for terms in &fact.sterms {
                 slen_sum += terms.values().map(|w| f64::from(*w)).sum::<f64>();
                 slen_count += 1;
-
-                for (term, weight) in terms {
-                    push(&mut view.spost, &term, (fid, index, weight));
-                }
             }
 
             view.items.push(listed);
+            spent.push((fact.terms, fact.sterms, fact.ids));
         }
+
+        // Freeing the term tables takes as long as deriving from them: not on the critical path.
+        std::thread::spawn(move || drop(spent));
 
         let total: f64 = view.lens.iter().map(|l| f64::from(*l)).sum();
         view.avg = total / view.lens.len().max(1) as f64;
@@ -170,11 +121,11 @@ impl View {
     }
 
     pub fn postings(&self, term: &str) -> &[(usize, f32)] {
-        self.post.get(term).map_or(&[], Vec::as_slice)
+        self.post.get(term)
     }
 
     pub fn spostings(&self, term: &str) -> &[(usize, usize, f32)] {
-        self.spost.get(term).map_or(&[], Vec::as_slice)
+        self.spost.get(term)
     }
 
     pub fn items(&self, fid: usize) -> &[Item] {
@@ -183,7 +134,7 @@ impl View {
 
     /// File ids whose text names `ident` exactly.
     pub fn referencing(&self, ident: &str) -> &[usize] {
-        self.ids.get(ident).map_or(&[], Vec::as_slice)
+        self.ids.get(ident)
     }
 
     pub fn lines(&self, fid: usize) -> usize {
@@ -273,14 +224,16 @@ fn listed(root: &Path) -> Result<Vec<String>> {
     Ok(paths)
 }
 
-/// Build the index of ROOT's working tree; the second value is the number of parsed files.
-pub fn ensure(root: &Path) -> Result<(View, usize)> {
-    let paths = listed(root)?;
+type Entry = (String, Stamp, Fact);
+
+/// Parse the files in parallel; the stamp is read before the file so a racing edit re-parses.
+fn parse_all(root: &Path, paths: &[String]) -> Vec<Entry> {
     let workers = std::thread::available_parallelism()
         .map_or(1, usize::from)
         .min(8);
     let size = paths.len().div_ceil(workers).max(1);
-    let mut parsed: Vec<(String, Fact)> = std::thread::scope(|scope| {
+
+    std::thread::scope(|scope| {
         let handles: Vec<_> = paths
             .chunks(size)
             .map(|chunk| {
@@ -288,10 +241,11 @@ pub fn ensure(root: &Path) -> Result<(View, usize)> {
                     chunk
                         .iter()
                         .filter_map(|path| {
+                            let stamp = stamp_of(&root.join(path))?;
                             let bytes = std::fs::read(root.join(path)).ok()?;
                             let text = String::from_utf8_lossy(&bytes);
 
-                            Some((path.clone(), facts(path, &text)))
+                            Some((path.clone(), stamp, facts(path, &text)))
                         })
                         .collect::<Vec<_>>()
                 })
@@ -302,9 +256,37 @@ pub fn ensure(root: &Path) -> Result<(View, usize)> {
             .into_iter()
             .flat_map(|h| h.join().unwrap_or_default())
             .collect()
-    });
-    parsed.sort_by(|a, b| a.0.cmp(&b.0));
-    let count = parsed.len();
+    })
+}
+
+/// Build the index of ROOT's working tree; the second value is the number of parsed files.
+pub fn ensure(root: &Path) -> Result<(View, usize)> {
+    let paths = listed(root)?;
+    let mut cached = ctx_cache::load(root);
+    let (mut entries, mut missing) = (Vec::<Entry>::new(), Vec::<String>::new());
+
+    for path in paths {
+        match (stamp_of(&root.join(&path)), cached.remove(&path)) {
+            (Some(now), Some((then, fact))) if now == then => entries.push((path, now, fact)),
+            _ => missing.push(path),
+        }
+    }
+
+    let count = missing.len();
+    let fresh = parse_all(root, &missing);
+    entries.extend(fresh);
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    if count > 0 || !cached.is_empty() {
+        let refs: Vec<_> = entries.iter().map(|(p, s, f)| (p.clone(), *s, f)).collect();
+
+        ctx_cache::store(root, &refs);
+    }
+
+    let parsed = entries
+        .into_iter()
+        .map(|(path, _, fact)| (path, fact))
+        .collect();
 
     Ok((View::derive(root.to_path_buf(), parsed), count))
 }

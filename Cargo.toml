@@ -97,15 +97,16 @@ codegen-units = 32
 
 # The dev tool (tools/dev) runs unoptimized; its regex engine must not make lint slow.
 [profile.dev.package.regex-lite]
-opt-level = 3
+opt-level = 2
 
-# `ctx` rebuilds its index on every call: unoptimized it takes 2.0 s, at opt-level 2 about 0.5 s
-# (level 1: 0.63 s). Cold build of the crate: 9 s -> 26 s (level 2).
+# `ctx` derives its index on every call (parsed facts cached in `.target/ctx/facts.bin`): a warm
+# call takes about 0.15 s at opt-level 2 (unoptimized 0.5 s; without the cache 2.0 s and 0.5 s).
+# Level 1 is 0.2 s; level 3 is no faster. Cold build of the crate: 9 s -> 26 s (level 2).
 [profile.dev.package.stilra-dev]
 opt-level = 2
 
 [profile.release]
-opt-level = 3
+opt-level = 2
 lto = "fat"
 codegen-units = 1
 panic = "abort"

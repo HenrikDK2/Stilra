@@ -9,7 +9,10 @@ use super::ctx_terms::{Terms, add, split};
 use super::ctx_walk::{Item, items};
 use std::collections::{BTreeSet, HashMap};
 
+const W_NAME: f32 = 3.0;
 const W_PATH: f32 = 4.0;
+/// Items beyond this many per file are not indexed.
+pub const MAX_ITEMS: usize = (1 << 12) - 1;
 const W_SYMBOL: f32 = 2.0;
 pub const W_DOC: f32 = 1.0;
 pub const W_BODY: f32 = 0.3;
@@ -24,6 +27,23 @@ pub struct Fact {
     pub ids: Vec<String>,
     /// Cargo.toml only: package name and dependency names.
     pub pkg: Option<(String, Vec<String>)>,
+    /// Symbol-field terms of each indexed item (the first `MAX_ITEMS`), parallel to `items`.
+    pub sterms: Vec<Terms>,
+}
+
+/// Terms of one item for the symbol postings: name, parent and doc words.
+pub fn symbol_terms(item: &Item) -> Terms {
+    let mut terms = Terms::new();
+
+    for (words, weight) in [
+        (split(&item.name), W_NAME),
+        (split(&item.parent), 1.0),
+        (split(&item.doc), 1.0),
+    ] {
+        add(&mut terms, &words, weight);
+    }
+
+    terms
 }
 
 fn suffix_of(path: &str) -> &str {
@@ -273,7 +293,10 @@ pub fn facts(path: &str, text: &str) -> Fact {
         .collect();
     let newlines = text.matches('\n').count();
 
+    let sterms = found.iter().take(MAX_ITEMS).map(symbol_terms).collect();
+
     Fact {
+        sterms,
         lines: newlines + usize::from(!text.is_empty() && !text.ends_with('\n')),
         items: found,
         terms,

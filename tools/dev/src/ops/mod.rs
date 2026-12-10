@@ -6,6 +6,7 @@ mod check_cache;
 mod check_gate;
 mod clock;
 mod ctx;
+mod ctx_cache;
 mod ctx_cmds;
 mod ctx_history;
 mod ctx_impact;
@@ -15,6 +16,7 @@ mod ctx_parse;
 mod ctx_pyfacts;
 mod ctx_rank;
 mod ctx_rust;
+mod ctx_shards;
 mod ctx_terms;
 #[cfg(test)]
 mod ctx_tests;

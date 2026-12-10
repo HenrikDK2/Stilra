@@ -84,7 +84,7 @@ fn plan() -> (String, Option<Vec<String>>) {
     };
 
     if changes.iter().all(|path| path.ends_with(".md")) {
-        let lint = ["python3", "scripts/checks/lint.py", "docs"];
+        let lint = ["scripts/dev/stilra-dev", "lint", "docs"];
 
         return (
             format!("check-docs ({} md)", changes.len()),
