@@ -16,6 +16,11 @@ libs/services/desktop/src/appimage_run.rs
 libs/services/login/src/seat.rs
 libs/services/mpris/src/player.rs
 libs/services/network/src/secret_agent/restart.rs
+libs/support/journey-boot/src/agent_client.rs
+libs/support/journey-boot/src/control.rs
+libs/support/journey-boot/src/pilot.rs
+libs/support/journey-boot/src/sandbox.rs
+libs/support/journey-boot/src/session.rs
 packages/file-manager/files-ops/src/archiver.rs
 packages/file-manager/files-ops/src/archiver_progress.rs
 packages/file-manager/files-ops/src/properties/details.rs

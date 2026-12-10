@@ -43,6 +43,7 @@ const OTHER_DATA: &[&str] = &[
     "Planes",
     "PoolData",
     "RegionData",
+    "Session",
     "SessionData",
     "Sessions",
     "ShareSource",
