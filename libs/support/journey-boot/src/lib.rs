@@ -11,6 +11,8 @@
 //!   lavapipe, compositor crash and session restart.
 //! - [`control`]: client of the compositor's test-only `stilra_test_control_v1` global.
 //! - [`pilot`]: the pilot case.
+//! - [`lock_idle`]: the compositor's idle lock and password unlock.
+//! - [`greeter_login`]: greeter compositor, greetd login, session boot.
 //!
 //! Cases run from the `journey-boot` binary on the host (dev shell), not under `cargo test`:
 //! the crate test sandbox (`scripts/dev/sandbox`) drops every capability, so a nested bwrap
@@ -20,7 +22,9 @@ pub mod agent;
 pub mod agent_client;
 pub mod control;
 pub mod flags;
+pub mod greeter_login;
 pub mod host;
+pub mod lock_idle;
 pub mod pilot;
 pub mod sandbox;
 pub mod session;

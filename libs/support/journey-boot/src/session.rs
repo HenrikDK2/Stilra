@@ -4,7 +4,7 @@
 //! The harness plays greetd's part after login: it starts `stilra-session` directly (no greeter)
 //! and starts it again when the session ends, as greetd does after a session exits.
 
-use crate::agent_client::{Agent, Exit};
+use crate::agent_client::{Agent, Event, Exit};
 use crate::control::Control;
 use crate::flags;
 use crate::host::{self, CaseDir, Host};
@@ -155,7 +155,8 @@ impl Desktop {
         self.agent.as_mut().expect("agent lives until teardown")
     }
 
-    fn session_name(&self) -> String {
+    /// Agent name of the current session (`session-N`).
+    pub fn session_name(&self) -> String {
         format!("session-{}", self.sessions)
     }
 
@@ -207,6 +208,59 @@ impl Desktop {
 
     pub fn control(&mut self) -> &mut Control {
         self.control.as_mut().expect("a session is running")
+    }
+
+    /// Start the greeter as greetd does (`wm --greeter stilra-greeter`, headless, 800x600) with
+    /// `env` added. A greeter compositor listens on no socket, so no control client: input goes
+    /// through the `WM_TEST_EVDEV` fixture devices.
+    pub fn start_greeter(&mut self, env: &[(&str, &str)]) -> io::Result<()> {
+        let clock = self.clock_page()?;
+        let greeter = format!("{}/stilra-greeter", flags::BIN);
+        let mut vars = vec![("STILRA_VCLOCK", clock.as_str())];
+        vars.extend_from_slice(env);
+        let agent = self.agent();
+        agent.spawn(
+            "greeter",
+            &vars,
+            &[
+                "wm",
+                "--backend",
+                "headless",
+                "--socket",
+                "journey-greeter",
+                "--size",
+                "800x600",
+                "--renderer",
+                "vulkan",
+                "--greeter",
+                &greeter,
+            ],
+        )?;
+        let display = agent.first_line("greeter", Duration::from_secs(20))?;
+
+        if display != "journey-greeter" {
+            return Err(io::Error::other(format!(
+                "greeter compositor printed {display:?}, not its name"
+            )));
+        }
+
+        Ok(())
+    }
+
+    /// Wait until process `name` (or a descendant sharing its stdout) prints the line `text`.
+    /// `drawn`: a lock client (lock screen, greeter) painted its first frame.
+    pub fn wait_line(&mut self, name: &str, text: &str, timeout: Duration) -> io::Result<()> {
+        self.agent()
+            .wait(timeout, |event| {
+                matches!(event, Event::Line { name: from, text: line } if from == name && line == text)
+            })
+            .map(drop)
+            .map_err(|error| io::Error::new(error.kind(), format!("{name} never printed {text:?}: {error}")))
+    }
+
+    /// Wait for the greeter compositor to exit (after `start_session`, greetd runs the session).
+    pub fn greeter_exit(&mut self, timeout: Duration) -> io::Result<Exit> {
+        self.agent().exit("greeter", timeout)
     }
 
     /// Host pids of the sandbox processes named `comm`.

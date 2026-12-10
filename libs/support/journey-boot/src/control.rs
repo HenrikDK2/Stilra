@@ -5,7 +5,7 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -298,8 +298,9 @@ impl Control {
         else {
             unreachable!("filtered above")
         };
-        let mut pixels = Vec::new();
-        File::from(fd).read_to_end(&mut pixels)?;
+        // The descriptor shares the sender's file offset, which its write left at the end.
+        let mut pixels = vec![0; stride as usize * height as usize];
+        std::os::unix::fs::FileExt::read_exact_at(&File::from(fd), &mut pixels, 0)?;
 
         Ok(Frame {
             width,

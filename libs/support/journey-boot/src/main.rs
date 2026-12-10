@@ -1,6 +1,8 @@
 //! `journey-boot` runs tier-2 cases on the host (inside `scripts/dev/dev`):
 //!
 //! - `journey-boot pilot [--runs N]`: the pilot, N fresh sandboxes, timings per phase.
+//! - `journey-boot lock-idle [--runs N]`: idle lock and unlock, N fresh sandboxes.
+//! - `journey-boot greeter-login [--runs N]`: greeter login into a session, N fresh sandboxes.
 //! - `journey-boot flags`: the sandbox flags with their reasons (security review).
 //! - `journey-boot symbols BINARY`: occurrences of the control protocol in a binary (0 expected
 //!   for a build without the `testing` feature).
@@ -11,7 +13,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
-use stilra_journey_boot::{agent, flags, host::Host, pilot};
+use stilra_journey_boot::{agent, flags, greeter_login, host::Host, lock_idle, pilot};
 
 fn ms(duration: Duration) -> f64 {
     duration.as_secs_f64() * 1000.0
@@ -81,6 +83,72 @@ fn pilot(runs: usize) -> std::io::Result<bool> {
     Ok(failures == 0)
 }
 
+/// Run a case `runs` times in fresh sandboxes; `phases` formats one run's timings.
+fn case<R>(
+    name: &str,
+    runs: usize,
+    run: impl Fn(&Host, usize) -> std::io::Result<R>,
+    total: impl Fn(&R) -> Duration,
+    phases: impl Fn(&R) -> String,
+) -> std::io::Result<bool> {
+    let host = Host::from_env(&std::env::current_dir()?)?;
+    let mut passed = 0;
+    let mut max = 0.0f64;
+
+    for index in 0..runs {
+        match run(&host, index) {
+            Ok(done) => {
+                passed += 1;
+                max = max.max(ms(total(&done)));
+                println!(
+                    "run {index:2} ok total {:6.0} ms | {}",
+                    ms(total(&done)),
+                    phases(&done)
+                );
+            }
+            Err(error) => println!("run {index:2} FAILED: {error}"),
+        }
+    }
+
+    println!("{name} {passed}/{runs} passed; max {max:.0} ms");
+
+    Ok(passed == runs)
+}
+
+fn lock_idle(runs: usize) -> std::io::Result<bool> {
+    case(
+        "lock-idle",
+        runs,
+        lock_idle::run,
+        |run| run.total,
+        |run| {
+            format!(
+                "boot {:5.0} lock {:5.0} unlock {:5.0}",
+                ms(run.boot),
+                ms(run.lock),
+                ms(run.unlock)
+            )
+        },
+    )
+}
+
+fn greeter_login(runs: usize) -> std::io::Result<bool> {
+    case(
+        "greeter-login",
+        runs,
+        greeter_login::run,
+        |run| run.total,
+        |run| {
+            format!(
+                "greeter {:5.0} login {:5.0} session {:5.0}",
+                ms(run.greeter),
+                ms(run.login),
+                ms(run.session)
+            )
+        },
+    )
+}
+
 fn symbols(binary: &Path) -> std::io::Result<usize> {
     let bytes = std::fs::read(binary)?;
     let needle = b"stilra_test_control";
@@ -101,6 +169,12 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
         ["agent", socket, logs] => agent::serve(Path::new(socket), Path::new(logs)).map(|()| true),
         ["pilot"] => pilot(1),
         ["pilot", "--runs", runs] => pilot(runs.parse().map_err(std::io::Error::other)?),
+        ["lock-idle"] => lock_idle(1),
+        ["lock-idle", "--runs", runs] => lock_idle(runs.parse().map_err(std::io::Error::other)?),
+        ["greeter-login"] => greeter_login(1),
+        ["greeter-login", "--runs", runs] => {
+            greeter_login(runs.parse().map_err(std::io::Error::other)?)
+        }
         ["flags"] => {
             let mounts = flags::Mounts {
                 binaries: ".target/flow".into(),
@@ -130,7 +204,8 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             Ok(count == 0)
         }
         _ => Err(std::io::Error::other(
-            "usage: journey-boot pilot [--runs N] | flags | symbols BINARY | agent SOCKET LOGS",
+            "usage: journey-boot pilot [--runs N] | lock-idle [--runs N] | greeter-login [--runs N] | flags | symbols BINARY \
+             | agent SOCKET LOGS",
         )),
     }
 }
