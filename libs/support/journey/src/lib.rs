@@ -23,6 +23,7 @@
 
 mod app;
 pub mod catalog;
+pub mod compositor;
 mod env;
 pub mod files_a;
 pub mod files_b;

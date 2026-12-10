@@ -24,9 +24,11 @@ const WAIT_LIMIT: Duration = Duration::from_secs(4);
 pub struct Options {
     pub size: (i32, i32),
     pub refresh: u32,
-    /// Compositor config text, appended to the harness default (animations off).
+    /// Compositor config text, appended to the harness default (animations off,
+    /// unless the text has its own `animations` block).
     pub config: String,
-    /// Compositor animations (fades, previews) on; off by default.
+    /// Compositor animations (fades, previews) on; off by default. Ignored when
+    /// `config` has its own `animations` block.
     pub animations: bool,
 }
 
@@ -57,11 +59,15 @@ impl Journey {
         let fixture = Fixture::with_options(wm::testing::Options {
             size: options.size,
             refresh: options.refresh,
-            config: format!(
-                "animations {{\n enabled = {}\n}}\n{}",
-                if options.animations { "yes" } else { "no" },
+            config: if options.config.contains("animations {") {
                 options.config
-            ),
+            } else {
+                format!(
+                    "animations {{\n enabled = {}\n}}\n{}",
+                    if options.animations { "yes" } else { "no" },
+                    options.config
+                )
+            },
         });
 
         Self {

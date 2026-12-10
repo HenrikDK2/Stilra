@@ -36,6 +36,7 @@
 mod boot;
 mod client;
 mod clock;
+mod device;
 mod external;
 mod fixture;
 mod frame;
