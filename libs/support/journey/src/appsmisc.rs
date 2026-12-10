@@ -147,6 +147,55 @@ pub fn appimages(folder: &Path, scratch: &Path) {
     }
 }
 
+/// A private `dbus-daemon` that allows everything, killed on drop. The case environment drops
+/// `DBUS_TEST_SESSION_CONFIG`, so the daemon gets its own config like the tier-2 buses.
+pub struct Bus {
+    child: std::process::Child,
+    pub address: String,
+}
+
+impl Bus {
+    /// Starts the daemon with its socket in `dir`; returns once it listens.
+    pub fn start(dir: &Path) -> Self {
+        use std::io::{BufRead, BufReader};
+        use std::process::Stdio;
+
+        std::fs::create_dir_all(dir).expect("bus dir");
+        let socket = dir.join("bus");
+        let config = dir.join("bus.conf");
+        let text = format!(
+            "<busconfig><type>system</type><listen>unix:path={}</listen><auth>EXTERNAL</auth>\
+             <policy context=\"default\"><allow send_destination=\"*\"/>\
+             <allow receive_sender=\"*\"/><allow own=\"*\"/></policy></busconfig>",
+            socket.display()
+        );
+        std::fs::write(&config, text).expect("bus config");
+        let mut child = Command::new("dbus-daemon")
+            .arg(format!("--config-file={}", config.display()))
+            .args(["--nofork", "--print-address"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("start dbus-daemon");
+        let mut line = String::new();
+        BufReader::new(child.stdout.as_mut().expect("stdout"))
+            .read_line(&mut line)
+            .expect("bus address");
+        assert!(line.starts_with("unix:"), "dbus-daemon said {line:?}");
+
+        Self {
+            child,
+            address: line.trim().to_owned(),
+        }
+    }
+}
+
+impl Drop for Bus {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 /// Pointer and dialog helpers for Files list rows (1280x800 output, list view, scale 1).
 pub mod rows {
     use crate::files_b::settled;
