@@ -95,6 +95,13 @@ fn notification_expiry() {
                 x: f64::from(x + width / 2),
                 y: f64::from(y + height / 2),
             });
+            // Flush the pointer enter, then a bus round trip: the daemon has seen the
+            // pointer before the clock jumps (under load it otherwise expired first).
+            journey.frames(1);
+            assert!(
+                open(&mut desk, journey, paused),
+                "the hovered popup is open"
+            );
             journey.advance(ms(NORMAL_MS * 2));
             assert!(open(&mut desk, journey, paused), "hover holds the popup");
             journey.input(Input::PointerTo { x: 200.0, y: 600.0 });
