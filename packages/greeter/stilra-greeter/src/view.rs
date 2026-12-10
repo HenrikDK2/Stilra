@@ -4,7 +4,7 @@ use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
 use stilra_app::lock_screen::{
     Identity,
-    sign_in::{Account, AccountRow, Answer, Control, Layout, PointerPaint, Surface, View},
+    sign_in::{self, Account, AccountRow, Answer, Control, PointerPaint, Surface, View},
     wallpaper::Wallpaper,
 };
 
@@ -183,7 +183,7 @@ impl App {
             self.time = LocalTime::now();
             let remaining_minute_ns = (60 - u64::from(self.time.second)) * 1_000_000_000;
             self.clock_deadline_monotonic_ns = monotonic_now_ns + remaining_minute_ns;
-            self.screens.invalidate_regions(Layout::clock_region);
+            self.screens.invalidate_regions(sign_in::clock_region);
         }
     }
 
@@ -245,8 +245,10 @@ impl App {
         } else {
             None
         };
+        let [clock, date] = sign_in::reading(&self.time);
         let mut view = View {
-            time: &self.time,
+            time: &clock,
+            date: &date,
             user: user.map_or("Sign in", |user| &user.label),
             session: &self.session_labels[self.session],
             sessions: &self.session_labels,

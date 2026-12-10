@@ -1,13 +1,11 @@
-use crate::Size;
-use crate::text_field::Credential;
-use stilra_ui::{Rect, TextEdit};
+use crate::{Rect, TextEdit, TextStorage};
 
 const SESSION_ROWS: usize = 6;
 
 /// Controls shared by painting and hit testing.
 ///
 /// ```text
-/// use stilra_app::lock_screen::sign_in::Control;
+/// use stilra_ui::widgets::sign_in::Control;
 /// assert!(Control::ALL.contains(&Control::User));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,20 +34,17 @@ impl Control {
 /// Text shown in the answer field.
 ///
 /// ```
-/// use stilra_app::lock_screen::sign_in::Answer;
-/// let edit = stilra_app::text_field::Credential::field(2048);
+/// use stilra_ui::{TextEdit, widgets::sign_in::Answer};
+/// let edit = TextEdit::<String>::default();
 /// let answer = Answer::Secret { edit: &edit, caps: false };
 /// ```
-pub enum Answer<'a> {
-    Secret {
-        edit: &'a TextEdit<Credential>,
-        caps: bool,
-    },
-    Visible(&'a TextEdit<Credential>),
+pub enum Answer<'a, S: TextStorage> {
+    Secret { edit: &'a TextEdit<S>, caps: bool },
+    Visible(&'a TextEdit<S>),
     Hidden,
 }
 
-impl Answer<'_> {
+impl<S: TextStorage> Answer<'_, S> {
     /// Whether a credential has text to submit, or the prompt needs acknowledgement.
     pub fn submit_visible(&self) -> bool {
         match self {
@@ -63,8 +58,8 @@ impl Answer<'_> {
 /// A sign-in frame and its hit test share the same control bounds.
 ///
 /// ```text
-/// use stilra_app::{Size, lock_screen::sign_in::Layout};
-/// assert!(Layout::new(Size::new(800, 600), true).hit(0, 0, false).is_none());
+/// use stilra_ui::widgets::sign_in::Layout;
+/// assert!(Layout::new(800, 600, true).hit(0, 0, false).is_none());
 /// ```
 pub struct Layout {
     pub(super) clock: Rect,
@@ -88,19 +83,12 @@ pub struct Layout {
 impl Layout {
     /// The clock and date sit above the card. Include space for glyphs whose
     /// ink extends beyond their line box.
-    pub fn clock_region(size: Size) -> Rect {
-        let layout = Self::new(size, false);
-        Rect::new(
-            0,
-            0,
-            size.width as i32,
-            layout.date.bottom() + layout.clock.height,
-        )
+    pub fn clock_region(width: i32, height: i32) -> Rect {
+        let layout = Self::new(width, height, false);
+        Rect::new(0, 0, width, layout.date.bottom() + layout.clock.height)
     }
 
-    pub fn new(size: Size, sleep: bool) -> Self {
-        let width = size.width as i32;
-        let height = size.height as i32;
+    pub fn new(width: i32, height: i32, sleep: bool) -> Self {
         let unit = height.min(1800);
         let px = |value: i32| (unit * value / 1000_i32).max(1);
         let centered = |y, w: i32, h| Rect::new((width - w.min(width)) / 2, y, w.min(width), h);

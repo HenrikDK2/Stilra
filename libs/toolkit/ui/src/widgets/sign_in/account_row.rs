@@ -1,14 +1,18 @@
 //! Geometry, painting, and hit testing for the visible accounts.
 
-use super::{Layout, blend_avatar};
-use crate::wl::Scale;
+use super::Layout;
+use crate::{
+    Rect, Scale,
+    text::Style,
+    widgets::{Avatar, Brush, avatar::fade},
+};
+
 use std::ops::Range;
-use stilra_ui::{Brush, Rect, Rgba, text::Style};
 
 /// One account in the sign-in row.
 ///
 /// ```
-/// use stilra_app::lock_screen::sign_in::Account;
+/// use stilra_ui::widgets::sign_in::Account;
 /// let account = Account { name: "Ada", picture: None };
 /// ```
 #[derive(Clone, Copy, Default)]
@@ -20,18 +24,23 @@ pub struct Account<'a> {
 /// A bounded window of accounts and the fractional account index at its centre.
 ///
 /// ```
-/// use stilra_app::lock_screen::sign_in::{Account, AccountRow};
+/// use stilra_ui::widgets::sign_in::{Account, AccountRow};
 /// let accounts = [Account { name: "Ada", picture: None }];
 /// let row = AccountRow::new(0.0, 1, &accounts);
 /// ```
 pub struct AccountRow<'a> {
-    pub(super) position: f32,
+    position: f32,
     count: usize,
     accounts: &'a [Account<'a>],
 }
 
 impl<'a> AccountRow<'a> {
     pub const CAPACITY: usize = 5;
+
+    /// Fractional account index at the row centre.
+    pub fn position(&self) -> f32 {
+        self.position
+    }
 
     pub fn new(position: f32, count: usize, accounts: &'a [Account<'a>]) -> Self {
         Self {
@@ -64,11 +73,11 @@ impl<'a> AccountRow<'a> {
             })
     }
 
-    pub(super) fn paint(
+    pub(super) fn paint<O: Copy + Eq>(
         &self,
         brush: &mut Brush,
         layout: &Layout,
-        pointer: Option<super::PointerPaint<'_>>,
+        pointer: Option<super::PointerPaint<'_, O>>,
     ) {
         for (index, (account, tile)) in
             Self::visible(self.position, self.count).zip(self.entries(layout))
@@ -78,7 +87,9 @@ impl<'a> AccountRow<'a> {
             brush.tint(tile.name, layout.px(8), brush.theme.hover, amount);
 
             if account.picture.is_none() {
-                paint_placeholder(brush, tile.avatar, tile.opacity);
+                Avatar::new(tile.avatar)
+                    .opacity(tile.opacity)
+                    .paint_placeholder(brush);
             }
 
             brush.label_ellipsized(
@@ -88,7 +99,7 @@ impl<'a> AccountRow<'a> {
                     650,
                 ),
                 tile.name,
-                opacity(brush.theme.text1, tile.opacity),
+                fade(brush.theme.text1, tile.opacity),
             );
         }
     }
@@ -96,11 +107,12 @@ impl<'a> AccountRow<'a> {
     pub(super) fn blend(&self, pixels: &mut [u32], area: Rect, scale: Scale, layout: &Layout) {
         for (account, tile) in self.entries(layout) {
             if let Some(picture) = account.picture {
-                blend_avatar(
+                Avatar::blend(
                     pixels,
                     area.width as usize,
                     tile.avatar.scaled(scale).offset(-area.x, -area.y),
                     picture,
+                    super::PICTURE_SIDE,
                     tile.opacity,
                 );
             }
@@ -146,29 +158,4 @@ impl Layout {
             emphasis,
         }
     }
-}
-
-pub(super) fn paint_placeholder(brush: &mut Brush, tile: Rect, alpha: f32) {
-    let theme = brush.theme;
-    let radius = tile.width / 2;
-    let stroke = (tile.width / 42).max(1);
-    brush
-        .painter
-        .fill(tile, radius, opacity(theme.highlight, alpha));
-    brush
-        .painter
-        .ring(tile, radius, stroke, opacity(theme.border, alpha));
-    let head_side = (tile.width * 22 / 100).max(1);
-    let head = tile.place(head_side, head_side, 0.5, 0.33);
-    let shoulders = tile.place((tile.width * 40 / 100).max(1), head_side, 0.5, 0.69);
-    let ink = opacity(theme.text2, alpha);
-    brush.painter.ring(head, head.width / 2, stroke, ink);
-    brush
-        .painter
-        .ring(shoulders, shoulders.height / 2, stroke, ink);
-}
-
-fn opacity(mut color: Rgba, alpha: f32) -> Rgba {
-    color.alpha = (color.alpha as f32 * alpha).round() as u8;
-    color
 }

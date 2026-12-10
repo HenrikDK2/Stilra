@@ -77,8 +77,9 @@ impl Screen {
             wash(samples, painting.look.theme.lock_scrim);
         }
 
-        let view = view.sign_in();
-        let layout = sign_in::Layout::new(size, view.sleep);
+        let reading = sign_in::reading(view.time);
+        let view = view.sign_in(&reading);
+        let layout = sign_in::layout(size, view.sleep);
         self.pixels
             .resize(height.min(BAND_ROWS) as usize * width, 0);
 

@@ -1,14 +1,14 @@
 //! One frame of the lock screen: scrim, clock, date, avatar, name, password field.
 
 use super::{
-    identity::{AVATAR, Identity},
+    identity::Identity,
     sign_in::{self, Answer, Control},
 };
 
 use crate::text_field::Credential;
 use stilra_config::Look;
 use stilra_time::LocalTime;
-use stilra_ui::{Rect, Shapes, Text, TextEdit};
+use stilra_ui::{Shapes, Text, TextEdit};
 
 /// One frame of lock-screen content.
 ///
@@ -32,9 +32,10 @@ pub struct View<'a> {
 }
 
 impl View<'_> {
-    pub(super) fn sign_in(&self) -> sign_in::View<'_> {
+    pub(super) fn sign_in<'a>(&'a self, reading: &'a [String; 2]) -> sign_in::View<'a> {
         sign_in::View {
-            time: self.time,
+            time: &reading[0],
+            date: &reading[1],
             user: &self.identity.name,
             picture: self.identity.picture.as_deref(),
             session: "",
@@ -117,63 +118,4 @@ impl Painting {
     ) -> bool {
         crate::text_field::pointer(edit, &mut self.text, event)
     }
-}
-
-/// Resample the account picture into a physical-pixel rounded tile.
-pub(super) fn blend_avatar(
-    pixels: &mut [u32],
-    stride: usize,
-    rect: Rect,
-    picture: &[u32],
-    opacity: f32,
-) {
-    if stride == 0 || rect.is_empty() || picture.len() != AVATAR * AVATAR {
-        return;
-    }
-
-    let output = Rect::new(0, 0, stride as i32, (pixels.len() / stride) as i32);
-    let clip = rect.intersection(output);
-    let radius = rect.width.min(rect.height) as f32 / 2.0;
-    let inside = (radius - 0.5).powi(2);
-    let outside = (radius + 0.5).powi(2);
-
-    for row in clip.y..clip.bottom() {
-        let y = row - rect.y;
-        let source_y = y as usize * AVATAR / rect.height as usize;
-        let dy = (radius - y.min(rect.height - 1 - y) as f32 - 0.5)
-            .max(0.0)
-            .powi(2);
-        let row_start = row as usize * stride;
-
-        for column in clip.x..clip.right() {
-            let x = column - rect.x;
-            let source_x = x as usize * AVATAR / rect.width as usize;
-            let dx = (radius - x.min(rect.width - 1 - x) as f32 - 0.5).max(0.0);
-            let distance = dx * dx + dy;
-
-            if distance < outside {
-                let top = picture[source_y * AVATAR + source_x];
-                let below = &mut pixels[row_start + column as usize];
-                *below = if distance <= inside && opacity == 1.0 {
-                    top
-                } else if distance <= inside {
-                    mix(*below, top, opacity)
-                } else {
-                    mix(*below, top, (radius + 0.5 - distance.sqrt()) * opacity)
-                };
-            }
-        }
-    }
-}
-
-/// `top` over `bottom` by `cover`, both opaque.
-fn mix(bottom: u32, top: u32, cover: f32) -> u32 {
-    let channel = |shift: u32| {
-        let over = (top >> shift & 255) as f32;
-        let under = (bottom >> shift & 255) as f32;
-
-        ((over * cover + under * (1.0 - cover)) as u32) << shift
-    };
-
-    0xff00_0000 | channel(16) | channel(8) | channel(0)
 }

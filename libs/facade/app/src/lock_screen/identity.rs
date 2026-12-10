@@ -4,7 +4,7 @@ use std::path::Path;
 use stilra_image::{Mode, decode, render};
 
 /// Side of the normalized avatar image in pixels.
-pub const AVATAR: usize = 192;
+pub const AVATAR: usize = stilra_ui::widgets::sign_in::PICTURE_SIDE;
 
 /// Name shown under the avatar and the picture, when the account has one.
 ///

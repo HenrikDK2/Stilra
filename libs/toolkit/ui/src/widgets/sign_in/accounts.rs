@@ -1,11 +1,27 @@
-use stilra_ui::{Brush, Rect, TextEdit, text::Style, widgets::TextField};
+use crate::{
+    Rect, Rgba, TextEdit,
+    interact::State,
+    text::Style,
+    widgets::{Avatar, Brush, Button, Kind, TextField},
+};
 
-use super::{Layout, tile};
+use super::Layout;
+
+/// Bordered tile of `fill` with an eased hover tint, painted in the usual button order.
+fn tile(brush: &mut Brush, bounds: Rect, radius: i32, fill: Rgba, tint: f32) {
+    let button = Button::new(bounds, "")
+        .kind(Kind::Secondary)
+        .radius(radius)
+        .fill(fill)
+        .eased_tint(tint);
+    button.backdrop(brush, State::default());
+    button.hover(brush, State::default());
+}
 
 /// Content and selection for a sign-in account picker.
 ///
 /// ```
-/// use stilra_app::lock_screen::sign_in::AccountsMenu;
+/// use stilra_ui::widgets::sign_in::AccountsMenu;
 /// let name = stilra_ui::TextEdit::default();
 /// let menu = AccountsMenu::Manual { name: &name };
 /// ```
@@ -65,25 +81,22 @@ impl AccountsMenu<'_> {
         }
     }
 
-    pub(super) fn paint(
+    pub(super) fn paint<O: Copy + Eq>(
         &self,
         brush: &mut Brush,
         layout: &Layout,
         focused: bool,
-        pointer: Option<super::PointerPaint<'_>>,
+        pointer: Option<super::PointerPaint<'_, O>>,
     ) {
         let panel = Panel::new(layout);
         let theme = brush.theme;
         let label = Style::new(layout.px(16).max(10), 500);
-        let tint = |brush: &mut Brush, bounds, action| {
-            let amount =
-                super::PointerPaint::amount_in(pointer, super::PointerTarget::Account(action));
-            brush.tint(bounds, layout.px(8), theme.hover, amount);
-        };
+        let amount =
+            |action| super::PointerPaint::amount_in(pointer, super::PointerTarget::Account(action));
 
         brush.prefiltered_glass(panel.frame, layout.px(17), theme.popover, true);
-        tile(brush, panel.back, layout.px(8), theme.card);
-        tint(brush, panel.back, AccountAction::Back);
+        let back = amount(AccountAction::Back);
+        tile(brush, panel.back, layout.px(8), theme.card, back);
         brush.caption("Back", label, panel.back, theme.text2);
 
         let heading = match self {
@@ -117,18 +130,16 @@ impl AccountsMenu<'_> {
                     let name = &labels[matches[index]];
 
                     if index == *cursor {
-                        tile(brush, row, layout.px(8), theme.hover);
+                        brush.frame(row, layout.px(8), theme.hover, Some(theme.border));
                         brush.painter.ring(row, layout.px(8), 1, theme.focus);
                     }
 
-                    tint(brush, row, AccountAction::Select(matches[index]));
+                    let hover = amount(AccountAction::Select(matches[index]));
+                    brush.tint(row, layout.px(8), theme.hover, hover);
                     let side = row.height * 3 / 4;
                     let avatar = Rect::new(row.x + panel.padding / 2, row.y, side, row.height)
                         .place(side, side, 0.5, 0.5);
-                    let mut initial = [0; 4];
-                    let letter = name.chars().next().unwrap_or('?').encode_utf8(&mut initial);
-                    brush.painter.fill(avatar, side / 2, theme.highlight);
-                    brush.caption(letter, label, avatar, theme.text1);
+                    Avatar::new(avatar).paint_initial(brush, name, label);
                     let text = Rect::from_edges(
                         avatar.right() + panel.padding / 2,
                         row.y,
@@ -138,8 +149,8 @@ impl AccountsMenu<'_> {
                     brush.label_left(name, label, text, theme.text1);
                 }
 
-                tile(brush, panel.other, layout.px(8), theme.card);
-                tint(brush, panel.other, AccountAction::Other);
+                let other = amount(AccountAction::Other);
+                tile(brush, panel.other, layout.px(8), theme.card, other);
 
                 if *cursor == matches.len() {
                     brush
@@ -151,11 +162,13 @@ impl AccountsMenu<'_> {
             }
             Self::Manual { name } => {
                 field.placeholder("Username").paint(brush, name, focused);
-                tile(brush, panel.other, layout.px(8), theme.card);
 
-                if !name.is_empty() {
-                    tint(brush, panel.other, AccountAction::Continue);
-                }
+                let proceed = if name.is_empty() {
+                    0.0
+                } else {
+                    amount(AccountAction::Continue)
+                };
+                tile(brush, panel.other, layout.px(8), theme.card, proceed);
 
                 brush.caption(
                     "Continue",

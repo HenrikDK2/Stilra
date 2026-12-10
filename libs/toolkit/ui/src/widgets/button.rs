@@ -1,6 +1,7 @@
 use super::Brush;
 use crate::{IconKind, Rect, Rgba, interact::State, text::Style};
 
+mod feedback;
 mod toolbar;
 
 /// Caption style of buttons and tabs.
@@ -23,6 +24,8 @@ pub enum Kind {
     Secondary,
     /// Fill and ink chosen by the caller ([`Button::fill`]); no border.
     Plain,
+    /// Prefiltered glass over a wallpaper (lock screen, greeter); no card fill.
+    Glass,
 }
 
 /// Rounded button with a caption, hover tint and focus ring.
@@ -51,6 +54,7 @@ pub struct Button<'a> {
     gap: i32,
     face: Face,
     toolbar_feedback: Option<[f32; 2]>,
+    press_dip: bool,
     danger_ink: bool,
     ink: Option<Rgba>,
     focus_amount: Option<f32>,
@@ -96,6 +100,7 @@ impl<'a> Button<'a> {
             gap: 4,
             face: Face::Caption,
             toolbar_feedback: None,
+            press_dip: true,
             danger_ink: false,
             ink: None,
             focus_amount: None,
@@ -312,11 +317,17 @@ impl<'a> Button<'a> {
     pub fn backdrop(&self, brush: &mut Brush, state: State) {
         let theme = brush.theme;
 
+        if self.kind == Kind::Glass {
+            let fill = self.fill.unwrap_or(theme.glass);
+            brush.prefiltered_glass(self.rect, self.radius, fill, true);
+            return;
+        }
+
         let fill = match (self.kind, state.disabled) {
             (_, true) => theme.off,
             (Kind::Primary, false) => theme.accent,
             (Kind::Secondary | Kind::Destructive, false) => theme.card,
-            (Kind::Plain, false) => Rgba::default(),
+            (Kind::Plain | Kind::Glass, false) => Rgba::default(),
         };
 
         brush
@@ -325,23 +336,6 @@ impl<'a> Button<'a> {
 
         if self.kind == Kind::Secondary {
             brush.painter.ring(self.rect, self.radius, 1, theme.border);
-        }
-    }
-
-    /// Tint while hovered or pressed.
-    pub fn hover(&self, brush: &mut Brush, state: State) {
-        if state.disabled {
-            return;
-        }
-
-        if let Some([amount, _]) = self.toolbar_feedback {
-            brush.tint(self.rect, self.radius, brush.theme.hover, amount);
-
-            // Past the hover plateau (0.65) the press deepens the tint: a visible, eased dip.
-            let press = ((amount - 0.65) / 0.35).clamp(0.0, 1.0);
-            brush.tint(self.rect, self.radius, Rgba::new(0, 0, 0, 48), press);
-        } else if state.hover || state.pressed {
-            brush.painter.hover(self.rect, self.radius, brush.theme);
         }
     }
 

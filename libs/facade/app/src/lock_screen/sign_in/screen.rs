@@ -1,6 +1,6 @@
 //! Per-output greeter buffers and blurred wallpaper.
 
-use super::{Layout, Painting, View};
+use super::{Painting, View};
 use crate::{OutputMemory, Size, lock_screen::wallpaper::Wallpaper, wl::Scale};
 use std::ops::Range;
 use stilra_image::BackdropBlur;
@@ -64,7 +64,10 @@ impl Screen {
         view: &View,
         backdrop: (u64, Option<&mut Wallpaper>),
     ) {
-        self.account_position = view.row.as_ref().map(|row| row.position);
+        self.account_position = view
+            .row
+            .as_ref()
+            .map(stilra_ui::widgets::sign_in::AccountRow::position);
         let (Surface { size, scale }, rows) = target;
         let physical = Size::new(
             scale.physical(size.width as i32) as u32,
@@ -101,7 +104,7 @@ impl Screen {
             return;
         };
 
-        let layout = Layout::new(size, view.sleep);
+        let layout = super::layout(size, view.sleep);
         let width = physical.width as usize;
         let height = size.height as i32;
 

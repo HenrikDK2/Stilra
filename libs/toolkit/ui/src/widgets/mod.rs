@@ -19,6 +19,7 @@
 //! Toggle::new(Rect::new(8, 56, 36, 20), true).paint(&mut brush, State::default());
 //! ```
 
+mod avatar;
 mod badge;
 mod banner;
 mod breadcrumb;
@@ -28,6 +29,7 @@ mod calendar_day;
 mod capacity;
 mod checkbox;
 mod choice;
+mod clock;
 mod confirm;
 mod credential;
 mod crop_frame;
@@ -68,6 +70,7 @@ mod section_list;
 mod settings_group;
 mod settings_popover;
 mod settings_tile;
+pub mod sign_in;
 mod slider;
 mod status_chip;
 mod text_field;
@@ -80,6 +83,7 @@ mod window_previews;
 mod workspace_overview;
 mod workspace_preview;
 
+pub use avatar::Avatar;
 pub use badge::Badge;
 pub use banner::{Banner, BannerColors, BannerLayout, BannerLine, Tone};
 pub use breadcrumb::{Breadcrumb, Crumb};
@@ -89,6 +93,7 @@ pub use calendar_day::CalendarDay;
 pub use capacity::{capacity_bar, capacity_outline};
 pub use checkbox::Checkbox;
 pub use choice::{Segmented, Tab, Tabs, segments};
+pub use clock::Clock;
 pub use confirm::{ConfirmDialog, Decision};
 pub use credential::CredentialDialog;
 pub use crop_frame::CropFrame;
