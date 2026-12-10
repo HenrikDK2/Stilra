@@ -46,8 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Lead rules: merges in background with `timeout 7200000`, one journey run at a time; clone not shallow; new crates/wm files need journey-paths.toml entries on main first; strip worker attribution trailers (`--message-file`); keep this file < 12000 B or every merge lint fails (context budget); a gate failing on a Python case: run it alone on main AND on the branch before blaming load (files-viewer was a real TC regression).
 
 ## Workers
-- CD running worker/cd-consent-dialogs 19b8e01 owner=session_018eWcZ9L1rEco7pN7e1fevb
-- PI running worker/pi-port-integrate 9dc0a339 owner=session_018eWcZAjsavJQSontj3WQrs
+- PI running worker/pi-port-integrate f74c9241 owner=session_018eWcZAjsavJQSontj3WQrs
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
