@@ -8,7 +8,7 @@ use std::{
 };
 
 /// Logs older than this are deleted at session start and never enter a report.
-pub(crate) const RETENTION: Duration = Duration::from_secs(7 * 24 * 3600);
+pub const RETENTION: Duration = Duration::from_secs(7 * 24 * 3600);
 /// Per file; the newest rows win. Keeps a report small enough to mail.
 const FILE_CAP: u64 = 4 << 20;
 /// Without a session start marker the report covers this much.
@@ -28,8 +28,10 @@ fn content(row: &str) -> &str {
     row.splitn(4, ' ').nth(3).unwrap_or(row)
 }
 
-/// Wall second of the newest `stilra-session` start: the report covers this session.
-pub(crate) fn session_start(dir: &Path, now: u64) -> u64 {
+/// Wall second of the newest `stilra-session` start at or before `now`: the report
+/// covers this session. A crash report passes the crash instant, so a session started
+/// while the report settles does not hide the session that crashed.
+pub fn session_start(dir: &Path, now: u64) -> u64 {
     let mut newest = None;
 
     for name in [
@@ -43,7 +45,7 @@ pub(crate) fn session_start(dir: &Path, now: u64) -> u64 {
 
         for row in text.lines() {
             if row.contains("component=stilra-session") && row.ends_with("msg=starting") {
-                newest = wall(row).or(newest);
+                newest = wall(row).filter(|&start| start <= now).or(newest);
             }
         }
     }
@@ -51,8 +53,8 @@ pub(crate) fn session_start(dir: &Path, now: u64) -> u64 {
     newest.unwrap_or_else(|| now.saturating_sub(FALLBACK_WINDOW))
 }
 
-/// `version=… commit=…` of the newest compositor start in the logs.
-pub(crate) fn build(dir: &Path) -> String {
+/// `version=… commit=…` of the newest compositor start at or before `now`.
+pub fn build(dir: &Path, now: u64) -> String {
     let mut found = String::from("unknown");
 
     for name in ["wm.log.2", "wm.log.1", "wm.log"] {
@@ -60,7 +62,11 @@ pub(crate) fn build(dir: &Path) -> String {
             continue;
         };
 
-        for row in text.lines().filter(|row| row.ends_with("msg=starting")) {
+        let started = |row: &&str| {
+            row.ends_with("msg=starting") && wall(row).is_none_or(|start| start <= now)
+        };
+
+        for row in text.lines().filter(started) {
             let pick = |key: &str| row.split(' ').find(|word| word.starts_with(key));
 
             if let (Some(version), Some(commit)) = (pick("version="), pick("commit=")) {
@@ -95,7 +101,7 @@ fn tail(path: &Path) -> io::Result<String> {
 
 /// Rows of one file at or after `since`, identical records (same text, only stamps differ)
 /// kept once with a closing count. Rows without a stamp follow their predecessor.
-pub(crate) fn session_rows(text: &str, since: u64) -> String {
+pub fn session_rows(text: &str, since: u64) -> String {
     let mut out = String::new();
     let mut seen: HashMap<&str, usize> = HashMap::new();
     let mut order = Vec::new();
@@ -138,7 +144,7 @@ pub(crate) fn session_rows(text: &str, since: u64) -> String {
 
 /// `(archive name, text)` for the session's logs. Crash logs are included when written
 /// during the session; per-app output is not (it can carry anything a program prints).
-pub(crate) fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
+pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
     let Ok(read) = fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -185,7 +191,7 @@ pub(crate) fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
 }
 
 /// Deletes logs not written for [`RETENTION`] before `now`; returns how many went.
-pub(crate) fn prune(dir: &Path, now: SystemTime) -> usize {
+pub fn prune(dir: &Path, now: SystemTime) -> usize {
     let mut removed = 0;
 
     for folder in [dir.to_owned(), dir.join("apps")] {

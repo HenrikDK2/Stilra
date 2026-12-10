@@ -63,7 +63,7 @@ fn gpus() -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn system() -> String {
+pub fn system() -> String {
     let mut out = String::new();
     let cpu = fs::read_to_string("/proc/cpuinfo").unwrap_or_default();
     let memory = fs::read_to_string("/proc/meminfo").unwrap_or_default();

@@ -17,15 +17,6 @@ use std::{
     time::Duration,
 };
 
-#[path = "../profile/report/mod.rs"]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "shared with the compositor; this binary skips log pruning"
-    )
-)]
-mod report;
 #[path = "stilra/report.rs"]
 mod report_command;
 #[path = "stilra/shortcuts.rs"]

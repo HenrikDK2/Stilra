@@ -7,7 +7,7 @@
 - `wm --default-config` prints defaults; `@default` delegates to backend/base palette where supported.
 
 ## Syntax
-`name = value`; `name [label] { ... }`; one setting per line. `#` starts comments outside quotes and color literals. Unknown names are errors unless documented otherwise.
+`name = value`; `name [label] { ... }`; one setting per line. `#` starts comments outside quotes and color literals. Unknown names are errors unless documented otherwise; removed top-level settings (`nested-host-key`) are ignored so older generated configs keep loading. Problems name file and line, the expected kind of setting and a spelling suggestion; `config.managed` problems point to the Nix settings it is generated from.
 
 ## Top-level settings
 - `panel`, `wallpaper`, `window`, `theme`, `animations`, `idle`, `screenshare`, `files`, `image-viewer`, `input NAME`, `gestures`: see component behavior. Component-owned keys may warn or be ignored by wm.

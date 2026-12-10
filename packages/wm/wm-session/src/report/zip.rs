@@ -193,7 +193,7 @@ impl<W: Write> Zip<W> {
 
 /// Member names and contents of an archive made here; how the tests open a report.
 #[cfg(test)]
-pub(crate) fn read_all(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
+pub(super) fn read_all(bytes: &[u8]) -> Vec<(String, Vec<u8>)> {
     let end = bytes.len() - 22;
     let count = usize::from(u16::from_le_bytes([bytes[end + 10], bytes[end + 11]]));
     let mut at = u32::from_le_bytes(bytes[end + 16..end + 20].try_into().unwrap()) as usize;

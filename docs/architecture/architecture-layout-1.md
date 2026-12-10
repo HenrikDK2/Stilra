@@ -37,7 +37,7 @@ packages/<component>/<crate>/
       src/profile_probe.rs  Private headless GPU profile perturbations
     wm-kms/          lib `wm-kms`: KMS plan & options, plane planner, scanout requests/retry/caps, flip timing, color persistence
     wm-capture/      lib `wm-capture`: capture targets (client-buffer views, fd resolver by function pointer), damage, copies, downscale, exclusion overlays, share rings, frame objects, trace rows
-    wm-session/      lib `wm-session`: session programs (commands, companions, polkit agent, wm-portal, screenshot tool): resolve, spawn, respawn, reap
+    wm-session/      lib `wm-session`: session programs (commands, companions, polkit agent, wm-portal, screenshot tool): resolve, spawn, respawn, reap; `report`: the one issue-report zip writer (session logs, facts, config), std only
     wm-input/        lib `wm-input`: seat state, key routes & delivery, modifiers, layouts, touch, pointer space, cursor themes
     wm-profile-probe/  lib `wm-profile-probe`: profiler probe sink (motion, surface, app-id instants; no State)
     wm-xwayland/     lib `wm-xwayland`: Xwayland process, X11 WM connection, clipboard bridge; `XwmHost` (src/host.rs, 25 methods) reaches the compositor

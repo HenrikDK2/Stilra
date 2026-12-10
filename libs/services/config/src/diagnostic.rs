@@ -9,7 +9,7 @@
 /// let problem = Word { line, text: &line.source[7..10] }.unknown("a mode", &["fill", "fit"]);
 /// let text = problem.format("config");
 /// assert!(text.starts_with("config:2:8: 'fil' is not a mode."));
-/// assert!(text.ends_with("did you mean 'fill'?"));
+/// assert!(text.contains("Did you mean 'fill'?"));
 /// ```
 #[derive(Debug)]
 pub struct Diagnostic {
@@ -44,7 +44,7 @@ impl Diagnostic {
         let suggestion = self
             .suggestion
             .as_ref()
-            .map(|s| format!("\ndid you mean '{s}'?"))
+            .map(|s| format!("\nDid you mean '{s}'?"))
             .unwrap_or_default();
         let indent: String = self
             .source
@@ -54,13 +54,13 @@ impl Diagnostic {
             .collect();
 
         format!(
-            "{file}:{}:{}: {}\n{}\n{indent}{}\nexpected {}{suggestion}",
+            "{file}:{}:{}: {}\n{}\n{indent}{}{suggestion}\nExpected: {}.",
             self.line,
             self.column,
             self.message,
             self.source,
             "^".repeat(self.width),
-            self.expected
+            self.expected.trim_end_matches('.')
         )
     }
 }

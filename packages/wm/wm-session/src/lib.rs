@@ -7,4 +7,5 @@
 
 #![forbid(unsafe_code)]
 
+pub mod report;
 pub mod spawn;

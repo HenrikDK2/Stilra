@@ -13,12 +13,6 @@ use std::{
 mod crash_bundle;
 #[path = "stilra-session/exit_cause.rs"]
 mod exit_cause;
-#[path = "../profile/report/mod.rs"]
-#[expect(
-    dead_code,
-    reason = "shared with the compositor; this binary uses only the pruning"
-)]
-mod report;
 #[path = "stilra-session/teardown.rs"]
 mod teardown;
 
@@ -46,7 +40,7 @@ fn main() -> ExitCode {
 
     // Logs live seven days; whatever is older goes before this session writes more.
     if let Some(dir) = stilra_log::directory() {
-        report::logs::prune(&dir, std::time::SystemTime::now());
+        wm_session::report::logs::prune(&dir, std::time::SystemTime::now());
     }
 
     match signals.and_then(launch) {

@@ -10,6 +10,10 @@ pub(super) const TOP_ACCEPTS_DEFAULT: &[&str] = &[
     "keyboard-keymap",
 ];
 
+/// Top-level settings of earlier releases whose feature is gone. They are ignored so an
+/// old line (often generated from Nix settings) does not reject the whole config.
+pub(super) const REMOVED_TOP: &[&str] = &["nested-host-key"];
+
 pub(super) const TOP: &[&str] = &[
     "profile-auto-dump",
     "profile-session-max",

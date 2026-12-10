@@ -99,19 +99,20 @@ fn lines(errors: &[String], message: Option<&str>) -> Vec<BannerLine> {
     let summary = message.map_or_else(
         || {
             format!(
-                "Config has {n} problem{plural}. wm keeps the last working config. Fix and save."
+                "Config has {n} problem{plural}. Stilra keeps using the last config that \
+                 worked until you fix and save it."
             )
         },
         str::to_owned,
     );
     let mut lines = vec![BannerLine::new(summary, Tone::Text)];
+    let mut managed = false;
 
     for error in errors.iter().take(SHOWN) {
         let mut parts = error.lines();
         let header = parts.next().unwrap_or_default();
-        let header = header.split_once(": ").map_or(header, |(loc, _)| {
-            &header[loc.rfind('/').map_or(0, |pos| pos + 1)..]
-        });
+        let (header, file) = readable_header(header);
+        managed |= file == Some(MANAGED);
         lines.push(BannerLine::new(header, Tone::Text));
 
         if let Some(source) = parts.next() {
@@ -127,7 +128,39 @@ fn lines(errors: &[String], message: Option<&str>) -> Vec<BannerLine> {
         lines.push(BannerLine::new(format!("+{} more", n - SHOWN), Tone::Text));
     }
 
+    if managed {
+        lines.push(BannerLine::new(
+            "config.managed is generated from your Nix settings (programs.stilra.settings): \
+             change them there and rebuild.",
+            Tone::Text,
+        ));
+    }
+
     lines
+}
+
+/// File written by the Home Manager module; edits to it are lost on the next rebuild.
+const MANAGED: &str = "config.managed";
+
+/// "/path/config:47:1: message" as "config, line 47: message", with the file name.
+fn readable_header(header: &str) -> (String, Option<&str>) {
+    let Some((location, message)) = header.split_once(": ") else {
+        return (header.to_owned(), None);
+    };
+
+    let mut fields = location.rsplitn(3, ':');
+    let (_column, line, path) = (fields.next(), fields.next(), fields.next());
+
+    match (line.filter(|line| line.parse::<usize>().is_ok()), path) {
+        (Some(line), Some(path)) => {
+            let file = path.rsplit('/').next().unwrap_or(path);
+            (format!("{file}, line {line}: {message}"), Some(file))
+        }
+        _ => {
+            let file = location.rsplit('/').next().unwrap_or(location);
+            (format!("{file}: {message}"), Some(file))
+        }
+    }
 }
 
 #[cfg(test)]

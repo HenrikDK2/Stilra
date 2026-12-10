@@ -75,3 +75,74 @@ fn detection_reads_only_the_probe_blocks() {
         }
     }
 }
+
+/// A probe block sampled from its `buffer_region` alone matches sampling the whole
+/// buffer through a fractional-scale placement.
+#[test]
+fn placed_region_samples_like_the_whole_buffer() {
+    use super::{Placement, Source, buffer_region};
+    use crate::output::scale::surface::Transform;
+
+    let (buffer_w, buffer_h) = (800, 520);
+    let bounds = Rect::new(0, 0, buffer_w, buffer_h);
+    let alpha = rounded(Rect::new(20, 14, 760, 490), 10);
+    let mut pixels = vec![0u8; (buffer_w * buffer_h * 4) as usize];
+
+    for row in 0..buffer_h {
+        for column in 0..buffer_w {
+            let offset = ((row * buffer_w + column) * 4) as usize;
+            pixels[offset + 3] = alpha(column, row);
+            pixels[offset] = (column * 7 + row * 3) as u8;
+        }
+    }
+
+    let whole = Source {
+        pixels: &pixels,
+        width: buffer_w,
+        height: buffer_h,
+        ten_bit: false,
+    };
+
+    for crop in [(0, 0, buffer_w, buffer_h), (6, 4, 780, 500)] {
+        let placement = Placement {
+            logical: (crop.2, crop.3),
+            physical: (crop.2 * 115 / 100, crop.3 * 115 / 100),
+            crop,
+            transform: Transform::default(),
+        };
+
+        let geometry = Rect::new(0, 0, placement.physical.0, placement.physical.1);
+
+        for probe in Corners::probe_blocks(geometry, 36) {
+            let region = buffer_region(probe, &placement).clip(bounds);
+            let mut copy = Vec::new();
+
+            for row in region.y..region.y + region.h {
+                let start = ((row * buffer_w + region.x) * 4) as usize;
+                copy.extend_from_slice(&pixels[start..start + region.w as usize * 4]);
+            }
+
+            let part = Source {
+                pixels: &copy,
+                width: region.w,
+                height: region.h,
+                ten_bit: false,
+            };
+
+            let shifted = Placement {
+                crop: (crop.0 - region.x, crop.1 - region.y, crop.2, crop.3),
+                ..placement
+            };
+
+            for row in probe.y..probe.y + probe.h {
+                for column in probe.x..probe.x + probe.w {
+                    assert_eq!(
+                        part.sample(&shifted, (column, row)),
+                        whole.sample(&placement, (column, row)),
+                        "crop {crop:?} at ({column}, {row})"
+                    );
+                }
+            }
+        }
+    }
+}

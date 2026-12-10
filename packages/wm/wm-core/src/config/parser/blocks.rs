@@ -172,7 +172,7 @@ impl<'a> Block<'a> {
         errors: &mut Vec<Diagnostic>,
     ) {
         if self.kind == BlockKind::Layout && !LAYOUT.contains(&key.text) {
-            let diagnostic = key.unknown(SETTING, LAYOUT);
+            let diagnostic = key.unknown("a layout setting", LAYOUT);
             self.suggested_columns |= diagnostic.suggestion.as_deref() == Some("columns");
             errors.push(diagnostic);
             return;
@@ -290,19 +290,19 @@ impl<'a> Block<'a> {
             BlockKind::Wallpaper => super::wallpaper::setting(key, errors),
             BlockKind::Keybinds => self.keybind_entry(key, value, config, modifier, errors),
             BlockKind::Window if !WINDOW.contains(&key.text) => {
-                errors.push(key.unknown(SETTING, WINDOW));
+                errors.push(key.unknown("a window setting", WINDOW));
             }
             BlockKind::Animations if !ANIMATIONS.contains(&key.text) => {
-                errors.push(key.unknown(SETTING, ANIMATIONS));
+                errors.push(key.unknown("an animations setting", ANIMATIONS));
             }
             BlockKind::Input if !INPUT.contains(&key.text) => {
-                errors.push(key.unknown(SETTING, INPUT));
+                errors.push(key.unknown("an input setting", INPUT));
             }
             BlockKind::Idle if !IDLE.contains(&key.text) => {
-                errors.push(key.unknown(SETTING, IDLE));
+                errors.push(key.unknown("an idle setting", IDLE));
             }
             BlockKind::Exclude if !EXCLUDE.contains(&key.text) => {
-                errors.push(key.unknown(SETTING, EXCLUDE));
+                errors.push(key.unknown("an exclude setting", EXCLUDE));
             }
             BlockKind::App => self.app_entry(key, value, config, modifier, errors),
             BlockKind::Screenshare => self.screenshare_entry(key, value, config, errors),
@@ -315,7 +315,7 @@ impl<'a> Block<'a> {
             "inner" => &mut self.gaps.inner,
             "outer" => &mut self.gaps.outer,
             _ => {
-                errors.push(key.unknown(SETTING, &["inner", "outer"]));
+                errors.push(key.unknown("a gaps setting", &["inner", "outer"]));
                 return;
             }
         };

@@ -57,10 +57,26 @@ impl<'a> Word<'a> {
     /// `kind` completes the message "'x' is not {kind}."
     pub fn unknown(self, kind: &str, names: &[&str]) -> Diagnostic {
         let message = format!("'{}' is not {kind}.", self.text);
-        let mut diagnostic = self.error(message, names.join(", "));
+        let mut diagnostic = self.error(message, choices(names));
         diagnostic.suggestion = closest(self.text, names);
 
         diagnostic
+    }
+}
+
+/// Longest list of names spelled out in a diagnostic.
+const CHOICES_SHOWN: usize = 6;
+
+/// The names as a sentence for a short list; a long one reads as a wall of words, so
+/// it is summed up instead and the suggestion carries the likely fix.
+fn choices(names: &[&str]) -> String {
+    match names {
+        [] => "a known name".to_owned(),
+        [one] => (*one).to_owned(),
+        [rest @ .., last] if names.len() <= CHOICES_SHOWN => {
+            format!("{} or {last}", rest.join(", "))
+        }
+        _ => format!("one of {} known names; check the spelling", names.len()),
     }
 }
 

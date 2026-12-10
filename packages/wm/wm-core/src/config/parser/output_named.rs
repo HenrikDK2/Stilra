@@ -67,7 +67,7 @@ pub(super) fn named_setting(
         },
         "position" => position(value).map(|position| output.position = Some(position)),
         "mode" => mode(value).map(|mode| output.mode = Some(mode)),
-        _ => Err(key.unknown(SETTING, NAMED_OUTPUT_SETTINGS)),
+        _ => Err(key.unknown("an output setting", NAMED_OUTPUT_SETTINGS)),
     };
 
     if let Err(problem) = result {

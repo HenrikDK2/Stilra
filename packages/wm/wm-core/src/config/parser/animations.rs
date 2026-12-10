@@ -116,6 +116,7 @@ impl Parser<'_> {
                     "megabytes of disk, 16 to 1048576",
                 )),
             },
+            removed if REMOVED_TOP.contains(&removed) => {}
             _ => self.errors.push(key.unknown(SETTING, TOP)),
         }
     }

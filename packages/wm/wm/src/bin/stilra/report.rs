@@ -3,7 +3,6 @@
 //! Plain: the compositor writes it (`issue-report`). `--crash` (run by `stilra-session`
 //! after an abnormal exit) and `--profile DIR` (run by `stilra-profile`) write it here
 //! with the same writer, facts taken from the compositor when it still answers.
-use crate::report::{self, Kind, Request};
 use std::{
     env, fs,
     os::unix::fs::MetadataExt,
@@ -11,6 +10,8 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, SystemTime},
 };
+
+use wm_session::report::{self, Kind, Request};
 
 pub const USAGE: &str = "usage: stilra report [--crash | --profile DIR]";
 
@@ -42,7 +43,13 @@ fn notify(message: &str) {
 }
 
 /// Writes with the shared writer; `facts` are the compositor's, or the last it saved.
-fn write(kind: Kind, recording: Option<&Path>, facts: Option<String>) -> Result<PathBuf, String> {
+/// `now` is the report's instant: for a crash, when it was noticed.
+fn write(
+    kind: Kind,
+    recording: Option<&Path>,
+    facts: Option<String>,
+    now: SystemTime,
+) -> Result<PathBuf, String> {
     let home = directory("HOME", "").ok_or("HOME is not set")?;
     let logs = stilra_log::directory().ok_or("no log directory")?;
     let config = directory("XDG_CONFIG_HOME", ".config").ok_or("no config directory")?;
@@ -56,7 +63,7 @@ fn write(kind: Kind, recording: Option<&Path>, facts: Option<String>) -> Result<
         home: &home,
         logs: &logs,
         config: &config.join("stilra"),
-        now: SystemTime::now(),
+        now,
         stamp: &stamp(),
         live: &live,
         recording,
@@ -96,7 +103,7 @@ pub fn run(args: &[String], request: fn(&str) -> Result<String, String>) -> Resu
                     eprintln!(
                         "stilra: compositor did not write the report ({error}); writing without it"
                     );
-                    write(Kind::Manual, None, None)?
+                    write(Kind::Manual, None, None, SystemTime::now())?
                 }
             };
 
@@ -113,12 +120,13 @@ pub fn run(args: &[String], request: fn(&str) -> Result<String, String>) -> Resu
                 return Ok(());
             }
 
+            let crashed = SystemTime::now();
             // Let the rest of a crash burst reach the logs first.
             let settle = env::var("STILRA_CRASH_SETTLE")
                 .ok()
                 .and_then(|v| v.parse().ok());
             std::thread::sleep(Duration::from_secs(settle.unwrap_or(30)));
-            let path = write(Kind::Crash, None, request("issue-facts").ok())?;
+            let path = write(Kind::Crash, None, request("issue-facts").ok(), crashed)?;
             println!("{}", path.display());
             notify(&format!("Crash report saved: {}", path.display()));
             Ok(())
@@ -128,6 +136,7 @@ pub fn run(args: &[String], request: fn(&str) -> Result<String, String>) -> Resu
                 Kind::Profile,
                 Some(Path::new(dir)),
                 request("issue-facts").ok(),
+                SystemTime::now(),
             )?;
             println!("{}", path.display());
             notify(&format!("Profile zip: {}", path.display()));

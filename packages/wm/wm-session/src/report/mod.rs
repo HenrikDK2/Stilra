@@ -1,14 +1,14 @@
 //! The one issue-report writer: `stilra-report-YYYY-MM-DD-HH.MM.zip` in HOME.
 //!
 //! Hotkey, `stilra report`, the crash path and the profiler's zip all end in [`write`];
-//! only what they add differs (`Kind`). Standard library only, so the compositor and the
-//! small binaries share this file.
+//! only what they add differs (`Kind`). Standard library only, shared by the compositor
+//! and the `stilra` and `stilra-session` binaries.
 //!
 //! Content: the current session's logs (deduplicated), system and compositor facts, the
 //! config. Never: screenshots, traces, prompts, clipboard, keys, tokens, older logs.
 
 mod facts;
-pub(crate) mod logs;
+pub mod logs;
 mod zip;
 
 use std::{
@@ -20,19 +20,20 @@ use std::{
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Kind {
+pub enum Kind {
     Manual,
     Crash,
     /// Adds the profiler's recording directory under `recording/`.
     Profile,
 }
 
-pub(crate) struct Request<'a> {
+pub struct Request<'a> {
     pub kind: Kind,
     pub home: &'a Path,
     pub logs: &'a Path,
     /// `$XDG_CONFIG_HOME/stilra`.
     pub config: &'a Path,
+    /// The report's instant; for a crash report the crash, not when it is written.
     pub now: SystemTime,
     /// `2026-12-10-14.32`, local time.
     pub stamp: &'a str,
@@ -77,7 +78,7 @@ fn text(request: &Request) -> String {
         "stilra issue report\nkind: {kind}\ntime: {}\nbuild: {}\n\n\
          == system\n{}\n== compositor\n{}\n",
         request.stamp,
-        logs::build(request.logs),
+        logs::build(request.logs, seconds(request.now)),
         facts::system(),
         request.live.trim_end(),
     );
@@ -131,7 +132,7 @@ fn target(home: &Path, stamp: &str) -> io::Result<PathBuf> {
 }
 
 /// Writes the report atomically (private file, renamed when complete) and returns its path.
-pub(crate) fn write(request: &Request) -> io::Result<PathBuf> {
+pub fn write(request: &Request) -> io::Result<PathBuf> {
     let path = target(request.home, request.stamp)?;
     let partial = path.with_extension("zip.part");
     let file = fs::OpenOptions::new()
@@ -293,5 +294,29 @@ mod tests {
         assert!(!logs.join("wm.log.1").exists() && !logs.join("apps/old.log").exists());
         assert!(logs.join("wm.log").exists() && logs.join("crash-wm-1-2.log").exists());
         assert!(logs.join("notes.txt").exists(), "only logs are pruned");
+    }
+
+    /// A session started while a crash report settles does not replace the crashed one.
+    #[test]
+    fn crash_report_covers_the_session_that_crashed() {
+        let root = scratch("crashed-session");
+        let logs = root.join("logs");
+        fs::create_dir_all(&logs).unwrap();
+        let start = |wall: u64, commit: &str| {
+            format!(
+                "wall={wall}.5 mono_ns=0 pid=1 level=Info component=stilra-session \
+                 category=startup version=\"0.1.0\" commit=\"{commit}\" msg=starting\n"
+            )
+        };
+
+        fs::write(logs.join("stilra-session.log.1"), start(100, "old")).unwrap();
+        fs::write(logs.join("stilra-session.log"), start(200, "new")).unwrap();
+        fs::write(logs.join("wm.log.1"), start(101, "old")).unwrap();
+        fs::write(logs.join("wm.log"), start(201, "new")).unwrap();
+
+        assert_eq!(logs::session_start(&logs, 150), 100);
+        assert_eq!(logs::session_start(&logs, 250), 200);
+        assert!(logs::build(&logs, 150).contains("\"old\""));
+        assert!(logs::build(&logs, 250).contains("\"new\""));
     }
 }

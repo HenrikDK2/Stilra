@@ -14,7 +14,7 @@ const FIELDS: [&str; 7] = [
 
 pub(super) fn setting(key: Word, errors: &mut Vec<Diagnostic>) {
     if !FIELDS.contains(&key.text) {
-        errors.push(key.unknown(SETTING, &FIELDS));
+        errors.push(key.unknown("a wallpaper setting", &FIELDS));
     }
 }
 

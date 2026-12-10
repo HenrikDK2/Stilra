@@ -18,7 +18,7 @@ impl Block<'_> {
         errors: &mut Vec<Diagnostic>,
     ) {
         if !APP.contains(&key.text) {
-            errors.push(key.unknown(SETTING, APP));
+            errors.push(key.unknown("an app setting", APP));
             return;
         }
 

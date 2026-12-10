@@ -12,6 +12,7 @@ use super::Rect;
 use super::outline::Corners;
 use crate::handlers::Buffer;
 use crate::output::scale::surface::Placement;
+use crate::scale::resample::Source;
 use crate::state::{PixelStorage, State, Surface};
 
 /// Inputs of one corner detection.
@@ -230,11 +231,15 @@ impl State {
 }
 
 /// Detection on the corner blocks of the commit's shm buffer, which holds the whole
-/// committed image; None when the buffer is not the surface's unplaced 8-bit image.
+/// committed image. A placed buffer (viewport, fractional scale) is sampled through its
+/// placement as the native-scaled readback would be. None when the buffer cannot stand
+/// in for the image: a transform, 10-bit pixels, or an unplaced size mismatch.
 fn buffer_corners(surface: &Surface, buffer: &Buffer) -> Option<Corners> {
-    if surface.scaling.placement.is_some()
-        || buffer.ten_bit
-        || (buffer.w, buffer.h) != (surface.image_w, surface.image_h)
+    let placement = surface.scaling.placement;
+
+    if buffer.ten_bit
+        || placement.is_some_and(|placement| !placement.transform.is_normal())
+        || (placement.is_none() && (buffer.w, buffer.h) != (surface.image_w, surface.image_h))
     {
         return None;
     }
@@ -243,46 +248,96 @@ fn buffer_corners(surface: &Surface, buffer: &Buffer) -> Option<Corners> {
         return Some(Corners::default());
     };
 
-    let image = Rect::new(0, 0, buffer.w, buffer.h);
+    let bounds = Rect::new(0, 0, buffer.w, buffer.h);
     let mut blocks = Vec::with_capacity(4);
 
-    for block in Corners::probe_blocks(geometry, limit) {
-        let block = block.clip(image);
+    for probe in Corners::probe_blocks(geometry, limit) {
+        let region = placement
+            .map_or(probe, |placement| buffer_region(probe, &placement))
+            .clip(bounds);
 
-        if block.is_empty() {
+        if region.is_empty() {
             continue;
         }
 
-        let width = block.w as usize * 4;
-        let mut pixels = vec![0; width * block.h as usize];
-        let source = buffer.offset + block.y as usize * buffer.stride + block.x as usize * 4;
+        blocks.push((probe, region, copy_region(buffer, region)?));
+    }
 
-        if !buffer.map.copy_rows(
+    Some(Corners::detect(geometry, limit, |column, row| {
+        let Some((_, region, pixels)) = blocks.iter().find(|(probe, ..)| {
+            (probe.x..probe.x + probe.w).contains(&column)
+                && (probe.y..probe.y + probe.h).contains(&row)
+        }) else {
+            return 0;
+        };
+
+        let Some(placement) = placement else {
+            let inside = (region.x..region.x + region.w).contains(&column)
+                && (region.y..region.y + region.h).contains(&row);
+            let offset = ((row - region.y) * region.w + (column - region.x)) as usize * 4;
+
+            return if inside { pixels[offset + 3] } else { 0 };
+        };
+
+        // The region stands in for the whole buffer: shift the crop into it.
+        let (x, y, w, h) = placement.crop;
+        let shifted = Placement {
+            crop: (x - region.x, y - region.y, w, h),
+            ..placement
+        };
+
+        let source = Source {
+            pixels,
+            width: region.w,
+            height: region.h,
+            ten_bit: false,
+        };
+
+        source.sample(&shifted, (column, row))[3]
+    }))
+}
+
+/// Buffer pixels the samples of physical `probe` read through `placement`: the mapped
+/// span plus margin for rounding and the bilinear taps.
+fn buffer_region(probe: Rect, placement: &Placement) -> Rect {
+    const MARGIN: i64 = 2;
+    let (crop_x, crop_y, crop_w, crop_h) = placement.crop;
+    let (width, height) = placement.physical;
+    let map = |value: i32, start: i32, length: i32, target: i32| {
+        i64::from(start) + i64::from(value) * i64::from(length) / i64::from(target.max(1))
+    };
+
+    let left = map(probe.x, crop_x, crop_w, width) - MARGIN;
+    let top = map(probe.y, crop_y, crop_h, height) - MARGIN;
+    let right = map(probe.x + probe.w, crop_x, crop_w, width) + MARGIN;
+    let bottom = map(probe.y + probe.h, crop_y, crop_h, height) + MARGIN;
+    let clamp = |value: i64| value.clamp(i64::from(i32::MIN / 2), i64::from(i32::MAX / 2)) as i32;
+
+    Rect::new(
+        clamp(left),
+        clamp(top),
+        clamp(right - left),
+        clamp(bottom - top),
+    )
+}
+
+/// Packed copy of `region` (inside the buffer) of the client's pixels.
+fn copy_region(buffer: &Buffer, region: Rect) -> Option<Vec<u8>> {
+    let width = region.w as usize * 4;
+    let mut pixels = vec![0; width * region.h as usize];
+    let source = buffer.offset + region.y as usize * buffer.stride + region.x as usize * 4;
+
+    buffer
+        .map
+        .copy_rows(
             source,
             buffer.stride,
             &mut pixels,
             width,
             width,
-            block.h as usize,
-        ) {
-            return None;
-        }
-
-        blocks.push((block, pixels));
-    }
-
-    Some(Corners::detect(geometry, limit, |column, row| {
-        blocks
-            .iter()
-            .find(|(block, _)| {
-                (block.x..block.x + block.w).contains(&column)
-                    && (block.y..block.y + block.h).contains(&row)
-            })
-            .map_or(0, |(block, pixels)| {
-                let offset = ((row - block.y) * block.w + (column - block.x)) as usize * 4;
-                pixels[offset + 3]
-            })
-    }))
+            region.h as usize,
+        )
+        .then_some(pixels)
 }
 
 #[cfg(test)]

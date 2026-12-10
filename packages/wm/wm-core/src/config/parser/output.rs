@@ -173,7 +173,7 @@ pub(super) fn setting(key: Word, value: Word, config: &mut Config, errors: &mut 
         "peak" => &mut config.peak_nits,
         "min" => &mut config.min_nits,
         _ => {
-            errors.push(key.unknown(SETTING, OUTPUT_SETTINGS));
+            errors.push(key.unknown("an output setting", OUTPUT_SETTINGS));
             return;
         }
     };

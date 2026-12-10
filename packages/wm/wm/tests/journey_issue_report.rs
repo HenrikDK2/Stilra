@@ -13,7 +13,7 @@ const ISSUE_REPORT: Meta = Meta {
            secret-bearing file",
     doc: "docs/behavior/behavior-diagnostics.md#issue-report",
     paths: &[
-        "packages/wm/wm/src/profile/report",
+        "packages/wm/wm-session/src/report",
         "packages/wm/wm/src/profile/issue.rs",
         "packages/wm/wm/src/ctl",
         "packages/wm/wm-profile-probe/src",
