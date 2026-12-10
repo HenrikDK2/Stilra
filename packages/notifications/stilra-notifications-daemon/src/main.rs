@@ -107,7 +107,7 @@ fn run() -> Result<()> {
                 state.changed = true;
             }
 
-            let now = Instant::now();
+            let now = stilra_sys::time::instant();
             state.changed |= service.expire(now)?;
             Ok(service
                 .server

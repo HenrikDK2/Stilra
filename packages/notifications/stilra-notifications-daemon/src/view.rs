@@ -7,7 +7,6 @@ use crate::{
     toast::{Card, Command, Stack},
 };
 
-use std::time::Instant;
 use stilra_wlclient::{FrameClock, monotonic_ns};
 
 #[path = "view_handlers.rs"]
@@ -279,7 +278,7 @@ impl State {
             self.repaint();
         }
 
-        let instant = Instant::now();
+        let instant = stilra_sys::time::instant();
         let fills = self.stack.timer_fills(history, instant);
 
         // The countdown alone steps on its own timer, never from a callback loop.

@@ -66,6 +66,11 @@ impl Journey {
         }
     }
 
+    /// The case's private root (HOME and the XDG directories live below it).
+    pub fn root(&self) -> &std::path::Path {
+        &self.root
+    }
+
     /// The case's private HOME.
     pub fn home(&self) -> PathBuf {
         self.root.join("home")

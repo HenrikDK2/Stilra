@@ -122,7 +122,7 @@ impl Service {
             .stdout(Stdio::null());
 
         if let Ok(child) = stilra_sys::inherit::spawn_bound(command) {
-            self.last_sound = Some(Instant::now());
+            self.last_sound = Some(stilra_sys::time::instant());
             self.sound_child = Some(child);
         }
     }

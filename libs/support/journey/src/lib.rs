@@ -29,6 +29,7 @@ pub mod files_b;
 pub mod frame;
 mod input;
 mod journey;
+pub mod notify;
 pub mod porting;
 mod shot;
 
