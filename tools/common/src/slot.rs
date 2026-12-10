@@ -6,7 +6,7 @@
 //! that no earlier request needs. Lock and queue file names match the Python runner so old and
 //! new runners coexist.
 
-use crate::common::Result;
+use crate::Result;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::process::Command;

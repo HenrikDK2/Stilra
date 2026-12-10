@@ -915,6 +915,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-launch"
+version = "0.1.0"
+dependencies = [
+ "stilra-tool-common",
+]
+
+[[package]]
 name = "stilra-lock-screen"
 version = "0.1.0"
 dependencies = [

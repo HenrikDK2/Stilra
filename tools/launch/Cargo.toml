@@ -1,0 +1,16 @@
+[package]
+name = "stilra-launch"
+version.workspace = true
+edition.workspace = true
+description = "Launchers: private headless wm session, test sandbox, worktree build-cache seeding."
+
+# std only: a launcher must start in a worktree whose target is still empty.
+[dependencies]
+stilra-tool-common = { path = "../common" }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "stilra-launch"
+path = "src/main.rs"

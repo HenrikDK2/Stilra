@@ -67,7 +67,7 @@ in pkgs.testers.nixosTest {
   extraPythonPackages = python: [
     (python.toPythonModule (pkgs.runCommand "journey-log-guard" { } ''
       install -Dm644 ${./log_guard.py} "$out/${python.python.sitePackages}/log_guard.py"
-      install -Dm644 ${../../scripts/lib/directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
+      install -Dm644 ${./directory_events.py} "$out/${python.python.sitePackages}/directory_events.py"
     ''))
   ];
   nodes.machine = { config, lib, ... }: {

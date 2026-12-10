@@ -15,6 +15,7 @@ pub mod rx;
 pub mod scan;
 pub mod sha256;
 pub mod shlex;
+pub mod slot;
 pub mod toml;
 
 /// Command failure: the message goes to stderr, the exit code is 1.

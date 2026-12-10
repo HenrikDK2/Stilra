@@ -198,17 +198,15 @@ let
     '';
   };
 
-  stilra-profile = pkgs.runCommand "stilra-profile-${version}" {
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    meta = { inherit license; };
-  } ''
-    mkdir -p "$out/bin" "$out/lib/stilra-profile"
-    cp -r ${../libs/support/profile}/stilra_profile "$out/lib/stilra-profile/"
-    install -m644 ${../packages/wm/stilra-profile/cli.py} "$out/lib/stilra-profile/cli.py"
-    makeWrapper ${pkgs.python3}/bin/python3 "$out/bin/stilra-profile" \
-      --add-flags "$out/lib/stilra-profile/cli.py" \
-      --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
-  '';
+  stilra-profile = component {
+    pname = "stilra-profile";
+    crates = [ "stilra-profile" ];
+    # perf records and binutils symbolizes; nothing else, no scripting runtime.
+    postInstall = ''
+      wrapProgram $out/bin/stilra-profile \
+        --suffix PATH : ${pkgs.lib.makeBinPath [ pkgs.binutils pkgs.linuxPackages.perf ]}
+    '';
+  };
 
   notifications = component {
     pname = "notifications";

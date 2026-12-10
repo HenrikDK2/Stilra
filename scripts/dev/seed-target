@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Seed an empty worktree .target from other local Cargo caches (stilra-launch seed-target).
+# The tool is built outside the worktree .target: building into it would make it non-empty
+# and defeat the seed. Never fails the caller; a missing toolchain only skips the seed.
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+tools=${STILRA_TOOLS_TARGET:-${XDG_CACHE_HOME:-$HOME/.cache}/stilra-tools}
+bin=${STILRA_LAUNCH_BIN:-$tools/debug/stilra-launch}
+
+if [ -z "${STILRA_LAUNCH_BIN:-}" ]; then
+  (cd "$root" && CARGO_TARGET_DIR=$tools cargo build --quiet --locked -p stilra-launch) >&2 || {
+    echo "Cargo cache seed skipped: stilra-launch did not build" >&2
+    exit 0
+  }
+fi
+
+exec "$bin" seed-target "$@"

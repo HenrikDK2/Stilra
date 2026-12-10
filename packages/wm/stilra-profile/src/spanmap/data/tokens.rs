@@ -56,7 +56,7 @@ pub const TOKENS: &[(u64, &str, &str, Option<&str>)] = &[
     (
         13,
         "portal spawn",
-        "packages/wm/wm/src/session/spawn/portal.rs",
+        "packages/wm/wm-session/src/spawn/portal.rs",
         Some("TOKEN"),
     ),
     (

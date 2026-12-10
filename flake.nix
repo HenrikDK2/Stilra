@@ -104,14 +104,14 @@
         shellHook = ''
           export PATH=${flowClippy}/bin:$PATH
           # A seeded target can have profile directories without a cache tag.
-          if [ -f scripts/dev/seed-target.py ] && [ ! -e .target/CACHEDIR.TAG ] &&
+          if [ -x scripts/dev/seed-target ] && [ ! -e .target/CACHEDIR.TAG ] &&
              [ ! -e .target/flow ] && [ ! -e .target/debug ]; then
-            python3 scripts/dev/seed-target.py
+            scripts/dev/seed-target
           elif [ -f .git ] && [ -d .target/flow/build ]; then
             IFS= read -r worktree_gitdir < .git
             worktree_gitdir=''${worktree_gitdir#gitdir: }
             if [ "$worktree_gitdir/HEAD" -nt .target/.seed-head ]; then
-              python3 scripts/dev/seed-target.py
+              scripts/dev/seed-target
             fi
           fi
         '';

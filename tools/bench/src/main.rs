@@ -32,7 +32,7 @@ mod report;
 mod screenshot;
 mod session;
 mod share;
-mod slot;
+pub use stilra_tool_common::slot;
 mod stage;
 mod stats;
 mod steps;
