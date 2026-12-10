@@ -35,6 +35,9 @@ impl App {
         let output = File::create(&log).expect("create the app log");
         command
             .env("WAYLAND_SOCKET", number.to_string())
+            // Apps skip their own motion, as in the Python suite's sessions; the
+            // compositor follows its config (animations off unless a case enables them).
+            .env("WM_TEST_ANIMATIONS", "off")
             .stdin(Stdio::null())
             .stdout(output.try_clone().expect("duplicate the app log"))
             .stderr(output);
