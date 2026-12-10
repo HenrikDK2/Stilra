@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - CPU MERGED 7ed9ffff (journey: run each case once on Vulkan; small software set; LP_NUM_THRE); gate ok
 - 04:14 CPU landed 7ed9ffff: its 3 gate-failed cases (windows, webrtc-share, hdr-brightness) pass alone on its tip (4 runs, 92 s), then merge with --skip journey (lint + tests ok). Session archived. IP gate running, FK next.
 - 04:19 OWNER: 'Speed this up' + 'Always use as many agents as you want'. Wave dispatched (each -> '<TAG> done <sha>'): MP session_018eWcZ793FUzipn91fX9guc mp-merge-pipeline (1.4; base e402ab53) | TC (Opus) session_018eWcZ6LYWmiX6pfsFvrS7h tc-test-control (1.7 tier 1 + futex/vclock; base IP 1df39e33) | HC (Opus) session_018eWcZ8GsKWAVBrHJtEQeWY hc-harness-core (1.8 tier 1, crate libs/support/journey, 3 pilots; base IP).
+- 04:19 wave cont.: T2 (Opus) session_018eWcZ7Gs3ag85T31jVL3Uq t2-boot-harness (tier 2, crate libs/support/journey-boot, gated Wayland test global; base FK 7b82f4d0; needs lead security review) | SI session_018eWcZAmGgAXnCApwFtozX4 si-standins (1.9 rest; base FK; lead decision: RustCrypto crates + bignum for sx-aes-1, test fake only) | CI (Haiku) session_018eWcZAksrjnvomEbe6P6SQ ci-case-inventory (1.10 table, read-only).
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
