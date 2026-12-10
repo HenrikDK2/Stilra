@@ -53,6 +53,10 @@ lint-preflight:
 check-docs:
     python3 scripts/checks/lint.py docs
 
+# Print the shared UI components (generated from libs/toolkit/ui widgets/mod.rs docs; nothing is committed).
+ui-catalog:
+    python3 scripts/checks/check-ui-home.py --catalog
+
 [private]
 lint-format:
     @cargo fmt --all -- --check
