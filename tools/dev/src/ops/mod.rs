@@ -28,6 +28,22 @@ mod gate_summary;
 mod journal;
 mod lead_event;
 mod lead_git;
+mod ledger;
+mod ledger_audit;
+mod ledger_codex;
+#[cfg(test)]
+mod ledger_fixtures;
+mod ledger_guard;
+mod ledger_load;
+mod ledger_replay;
+mod ledger_row;
+mod ledger_sha1;
+mod ledger_source;
+mod ledger_summary;
+#[cfg(test)]
+mod ledger_tests;
+mod ledger_tsv;
+mod ledger_walk;
 mod merge;
 mod merge_cli;
 mod merge_stack;
@@ -134,6 +150,11 @@ pub const COMMANDS: &[Command] = &[
         name: "ctx",
         help: "code retrieval: find, show, outline, impact, pack",
         run: ctx::run,
+    },
+    Command {
+        name: "token-ledger",
+        help: "content-free per-call ledger of agent sessions: ledger, summary, audit, replay",
+        run: ledger::run,
     },
     Command {
         name: "transcript-stats",
