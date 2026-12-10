@@ -1,6 +1,6 @@
 """Squash-merge a worker branch, gate it, push and record it: one background call.
 
-    scripts/dev/merge BRANCH [--tag TAG] [--note TEXT] [--message-file F] [--skip STAGE]...
+    scripts/dev/merge BRANCH [--tag TAG...] [--note TEXT] [--message-file F] [--skip STAGE]...
                             [--in-place]
 
 Fetches and squash-commits `origin/BRANCH` onto the lead branch tip in a scratch worktree
@@ -111,7 +111,7 @@ def commit(work, text):
     return wgit(work, "rev-parse", "HEAD")
 
 
-def land(sha, base):
+def land(sha, base, work=None, entries=()):
     """Bring the gated squash stack `base..sha` onto the lead branch."""
     if git("status", "--porcelain", "--untracked-files=no"):
         sys.exit(f"lead tree has tracked changes; gated squash kept as {sha[:9]} (cherry-pick it)")
@@ -124,13 +124,44 @@ def land(sha, base):
         return
 
     moved = git("diff", "--name-only", base, head).split()
+    other = [path for path in moved if not path.startswith(".agents/")]
 
-    if any(not path.startswith(".agents/") for path in moved):
-        sys.exit(f"lead branch moved beyond handoff commits ({moved[0]}); re-run, gated {sha[:9]}")
+    if other:
+        touched = set(git("diff", "--name-only", base, sha).split())
+
+        if work is None or touched & set(moved):
+            sys.exit(
+                f"lead branch moved beyond handoff commits ({other[0]}); re-run, gated {sha[:9]}"
+            )
+
+        land(rebased(work, base, head, sha, entries), head)
+
+        return
 
     if run(ROOT, "cherry-pick", f"{base}..{sha}").returncode:
         run(ROOT, "cherry-pick", "--abort")
         sys.exit(f"cherry-pick of gated {sha[:9]} onto moved lead branch failed; aborted")
+
+
+def rebased(work, base, head, sha, entries):
+    """Main moved by commits that leave the squash's files alone: replay it, re-run lint only."""
+    wgit(work, "checkout", "-q", "-f", "--detach", head)
+
+    if run(work, "cherry-pick", f"{base}..{sha}").returncode:
+        run(work, "cherry-pick", "--abort")
+        sys.exit(f"rebase of gated {sha[:9]} onto moved lead branch failed; re-run")
+
+    new = wgit(work, "rev-parse", "HEAD")
+    code, output = gate(work, ["tests", "journey"])
+    passes, report, _ = verdict(code, output, entries, work)
+
+    if not passes:
+        print("\n".join(report))
+        sys.exit(f"lint failed on {sha[:9]} rebased onto {head[:9]}; nothing landed ({new[:9]})")
+
+    print(f"main moved ({base[:9]}..{head[:9]}): rebased {sha[:9]} -> {new[:9]}, lint ok")
+
+    return new
 
 
 def gate(work, skips):
@@ -183,8 +214,9 @@ def verdict(code, text, entries, work=ROOT, today=None):
     if not code:
         stale = known_red.judge([], entries, today)[2] if state in ("ok", "cached") else []
         report = [header] + ([stale_line(stale)] if stale else [])
+        flaky = flaky_note(text)
 
-        return True, report, ""
+        return True, report + ([flaky] if flaky else []), flaky
 
     log = work / path if path and (work / path).exists() else None
     found = known_red.failures(log.read_text(errors="replace") if log else text)
@@ -204,6 +236,13 @@ def verdict(code, text, entries, work=ROOT, today=None):
     return not unlisted, report[:30], f"known-red: {names}" if listed else ""
 
 
+def flaky_note(text):
+    """`flaky (passed alone): a, b` when the gate recovered cases by re-running them alone."""
+    found = re.search(r"(?m)^\s*flaky \(.*?passed alone\): journey (.*)$", text)
+
+    return f"flaky (passed alone): {found[1]}" if found else ""
+
+
 def stale_line(stale):
     return "STALE (passed; remove from known-red.toml): " + ", ".join(map(known_red.name, stale))
 
@@ -211,7 +250,9 @@ def stale_line(stale):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("branches", nargs="+", metavar="BRANCH")
-    parser.add_argument("--tag", action="append", default=[], help="per branch, in order")
+    parser.add_argument(
+        "--tag", action="extend", nargs="+", default=[], help="one per branch, in order"
+    )
     parser.add_argument("--note", default="")
     parser.add_argument("--message-file", help="commit message instead of the tip commit's")
     parser.add_argument("--skip", action="append", default=[], choices=["lint", "tests", "journey"])
@@ -220,6 +261,12 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     branches = [name.removeprefix("origin/") for name in args.branches]
+
+    if args.tag and len(args.tag) != len(branches):
+        sys.exit(
+            f"{len(branches)} branches, {len(args.tag)} tags: pass one --tag per branch, "
+            "in order (`BRANCH_A BRANCH_B --tag TAG_A TAG_B`), or none"
+        )
 
     if len(branches) > 1 and (args.in_place or args.message_file):
         sys.exit("several branches: no --in-place or --message-file")
