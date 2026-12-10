@@ -85,57 +85,6 @@ impl<'a> LabeledInput<'a> {
     }
 }
 
-pub fn option_row_feedback(
-    brush: &mut Brush,
-    row: Rect,
-    [title, detail]: [&str; 2],
-    selected: bool,
-    enabled: bool,
-    tint: f32,
-) {
-    let fill = if selected {
-        brush.theme.soft
-    } else {
-        brush.theme.card
-    };
-
-    let ink = if enabled {
-        brush.theme.text1
-    } else {
-        brush.theme.text3
-    };
-    brush.painter.fill(row, 8, fill);
-
-    if enabled {
-        brush.tint(row, 8, brush.theme.text1, tint);
-    }
-
-    if selected {
-        brush.painter.ring(row, 8, 1, brush.theme.accent);
-    }
-
-    let inner = row.inset(8);
-    brush.label_left(
-        title,
-        Style::new(13, 500),
-        Rect {
-            height: 14,
-            ..inner
-        },
-        ink,
-    );
-    brush.label_left(
-        detail,
-        Style::new(12, 450),
-        Rect {
-            y: inner.y + 15,
-            height: 14,
-            ..inner
-        },
-        ink,
-    );
-}
-
 /// A labeled task, integral progress bar and action row.
 ///
 /// ```

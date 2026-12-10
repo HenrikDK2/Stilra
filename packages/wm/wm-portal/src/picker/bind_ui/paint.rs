@@ -7,7 +7,11 @@ use crate::{
     shortcuts::trigger::Trigger,
 };
 
-use stilra_ui::{Rect, widgets::Modal};
+use stilra_ui::{
+    Rect,
+    interact::State as RowState,
+    widgets::{Modal, Row as UiRow},
+};
 
 impl BindUi {
     pub fn paint(
@@ -111,19 +115,22 @@ impl BindUi {
             let item = &self.items[index];
             let area = self.trigger_area(areas, row - self.first);
             let text_width = area.x - areas.rows.x - 16;
-            let label = painter
-                .text
-                .ellipsize(&item.description, Modal::BODY, text_width);
-            let cell = Rect::new(areas.rows.x, area.y - 4, text_width, 40);
-            let line = |top| Rect::new(cell.x, cell.y + top, cell.width, 18);
+            let cell = Rect::new(areas.rows.x - 2, area.y - 4, text_width + 2, 40);
             let mut brush = painter.brush();
 
+            let entry = UiRow::new(cell, &item.description).style(Modal::BODY);
+
             if item.conflict {
-                brush.label_left(&label, Modal::BODY, line(2), theme.text1);
+                let lines = Rect::new(cell.x, cell.y + 2, cell.width, 36);
                 let taken = "Taken by wm or another app";
-                brush.label_left(taken, SMALL, line(20), theme.danger);
+                let conflict = UiRow::new(lines, &item.description)
+                    .style(Modal::BODY)
+                    .detail(taken)
+                    .detail_style(SMALL)
+                    .detail_ink(theme.danger);
+                conflict.paint(&mut brush, RowState::default());
             } else {
-                brush.label_left(&label, Modal::BODY, cell, theme.text1);
+                entry.paint(&mut brush, RowState::default());
             }
 
             let focused = row == self.row && self.zone == Zone::Rows;

@@ -4,9 +4,9 @@ use stilra_app::{
     result_artwork::{Artwork, Source},
     ui::{
         Brush, IconKind, Rect, TextEdit, ViewportGrid,
-        interact::PointerHit,
+        interact::{PointerHit, State},
         text::Style,
-        widgets::{ItemSelection, ListView, TextField},
+        widgets::{ItemSelection, KeyHint, Leading, ListView, Row as UiRow, TextField},
     },
 };
 
@@ -18,6 +18,7 @@ const INSET: i32 = 12;
 
 const MAX_ROWS: usize = 3;
 const COPY: usize = 31;
+const HINT_WIDTH: i32 = 76;
 
 pub struct Layout {
     width: i32,
@@ -223,9 +224,9 @@ fn field(
             Rect::new(edge, entry.y + 18, 1, entry.height - 36),
             brush.theme.separator,
         );
-        let area = copy_area(entry);
-        tint(brush, area.inset(6), hover);
-        action(brush, area, "Copy");
+        let pill = copy_area(entry).place(HINT_WIDTH, KeyHint::HEIGHT, 0.5, 0.5);
+        brush.tint(pill, 12, brush.theme.hover, hover);
+        KeyHint::new(pill, "↵", "Copy").paint(brush);
     }
 }
 
@@ -237,88 +238,36 @@ fn row(
     selected: bool,
     hover: f32,
 ) {
-    tint(brush, rect.inset(4), hover);
+    let area = rect.inset(4);
 
-    if let Some(artwork) = artwork {
-        let frame = Rect::new(rect.x + 11, rect.y + 11, 30, 32);
-        let (size, pixels) = artwork.pixels();
+    let leading = match artwork {
+        Some(artwork) => {
+            let (size, pixels) = artwork.pixels();
 
-        let radius = if matches!(artwork, Artwork::Preview(_)) {
-            3
-        } else {
-            0
-        };
-        brush.painter.image_fit(frame, radius, size, pixels);
-    } else {
-        let icon = match result.artwork {
+            let radius = if matches!(artwork, Artwork::Preview(_)) {
+                3
+            } else {
+                0
+            };
+            Leading::Image(size, pixels, radius)
+        }
+        None => Leading::Icon(match result.artwork {
             Some(Source::App { .. }) => IconKind::GridLauncher,
             Some(Source::File(_)) => IconKind::File,
             None => IconKind::Folder,
-        };
-
-        brush.painter.glyph(
-            1,
-            icon,
-            Rect::new(rect.x + 14, rect.y, 24, rect.height),
-            21,
-            brush.theme.text2,
-        );
-    }
-
-    let detail = &result.detail;
-    let x = rect.x + 46;
-    let width = rect.width - if selected { 156 } else { 64 };
-
-    let (top, height) = if detail.is_empty() {
-        (0, ROW_HEIGHT)
-    } else {
-        (5, 23)
+        }),
     };
-    brush.label_left(
-        &result.title,
-        Style::new(16, 500),
-        Rect::new(x, rect.y + top, width, height),
-        brush.theme.text1,
-    );
 
-    if !detail.is_empty() {
-        brush.label_left(
-            detail,
-            Style::new(13, 400),
-            Rect::new(x, rect.y + 27, width, 20),
-            brush.theme.text2,
-        );
-    }
+    UiRow::new(area, &result.title)
+        .style(Style::new(16, 500))
+        .detail(&result.detail)
+        .leading(leading)
+        .reserve_right(if selected { 104 } else { 12 })
+        .pointer_tint(hover)
+        .paint(brush, State::default());
 
     if selected {
-        let tick = Rect::new(rect.x + 7, rect.y + 17, 3, 20);
-        brush.painter.fill(tick, 1, brush.theme.accent);
-        action(
-            brush,
-            Rect::new(rect.right() - 105, rect.y, 87, rect.height),
-            "Open",
-        );
+        let pill = Rect::new(rect.right() - 94, rect.y + 15, HINT_WIDTH, KeyHint::HEIGHT);
+        KeyHint::new(pill, "↵", "Open").paint(brush);
     }
-}
-
-fn tint(brush: &mut Brush, area: Rect, amount: f32) {
-    if amount > 0.0 {
-        let color = stilra_app::ui::Rgba::TRANSPARENT.lerp(brush.theme.hover, amount);
-        brush.painter.fill(area, 8, color);
-    }
-}
-
-fn action(brush: &mut Brush, area: Rect, verb: &str) {
-    brush.label_left(
-        "↵",
-        Style::new(16, 500),
-        Rect::new(area.x + 9, area.y, 22, area.height),
-        brush.theme.text1,
-    );
-    brush.label_left(
-        verb,
-        Style::new(13, 500),
-        Rect::new(area.x + 34, area.y, area.width - 34, area.height),
-        brush.theme.text2,
-    );
 }

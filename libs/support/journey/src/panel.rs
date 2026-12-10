@@ -25,11 +25,11 @@ pub fn card_pixel(frame: &Frame, point: (i32, i32)) -> [u8; 3] {
     frame.rgb(x as usize, y as usize)
 }
 
-/// Whether result row `row` carries Seek's selection mark (a warm accent at its left).
+/// Whether result row `row` is selected (the warm selection backing at its left).
 pub fn mark(frame: &Frame, row: i32) -> bool {
     let [r, _, b] = card_pixel(frame, (20, 98 + 54 * row));
 
-    r > 145 && i32::from(r) > i32::from(b) + 50
+    r > 45 && i32::from(r) > i32::from(b) + 15
 }
 
 /// Whether the card area `(x, y, w, h)` (card coordinates) is flat `color`.
