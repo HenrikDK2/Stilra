@@ -152,6 +152,7 @@ dependencies = [
  "stilra-config",
  "stilra-dbus",
  "stilra-desktop",
+ "stilra-fakes",
  "stilra-journey",
  "stilra-log",
  "stilra-os",

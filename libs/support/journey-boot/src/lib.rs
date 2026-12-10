@@ -18,6 +18,7 @@
 
 pub mod agent;
 pub mod agent_client;
+pub mod appsmisc;
 pub mod control;
 pub mod flags;
 pub mod host;

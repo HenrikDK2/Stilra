@@ -22,6 +22,7 @@
 //! Porting a Python case: see [`porting`].
 
 mod app;
+pub mod appsmisc;
 pub mod capture;
 pub mod catalog;
 pub mod compositor;

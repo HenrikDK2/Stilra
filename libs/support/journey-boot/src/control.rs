@@ -5,8 +5,9 @@
 
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -298,8 +299,10 @@ impl Control {
         else {
             unreachable!("filtered above")
         };
-        let mut pixels = Vec::new();
-        File::from(fd).read_to_end(&mut pixels)?;
+        // The compositor wrote through its own offset; read from the start.
+        let file = File::from(fd);
+        let mut pixels = vec![0; stride as usize * height as usize];
+        file.read_exact_at(&mut pixels, 0)?;
 
         Ok(Frame {
             width,
