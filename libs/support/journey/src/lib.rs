@@ -32,6 +32,7 @@ pub mod frame;
 pub mod hdr;
 mod input;
 mod journey;
+pub mod lockgreet;
 pub mod notify;
 pub mod panel;
 pub mod porting;

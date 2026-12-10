@@ -60,7 +60,7 @@ fn polkit_registers_an_agent_and_collects_its_answer() {
             string("unix-session"),
             properties([("session-id", string("journey"))]),
         ]);
-        let body = vec![subject, string("en"), path(polkit::AGENT_PATH)];
+        let body = vec![subject, string("en"), string(polkit::AGENT_PATH)];
         ask(
             &mut peer,
             polkit::AUTHORITY,

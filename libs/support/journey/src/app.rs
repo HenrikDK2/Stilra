@@ -17,7 +17,7 @@ use wm::testing::Fixture;
 pub struct App {
     pub name: String,
     child: Child,
-    /// Exited on purpose (`until_exit`): later waits no longer treat it as a crash.
+    /// Exited on purpose (`until_exit`, `kill`): later waits no longer treat it as a crash.
     pub(crate) retired: bool,
     log: PathBuf,
 }
@@ -77,6 +77,22 @@ impl App {
     /// [`log`](Self::log) as raw bytes (output need not be UTF-8).
     pub fn log_bytes(&self) -> Vec<u8> {
         std::fs::read(&self.log).unwrap_or_default()
+    }
+
+    /// Kills the app (SIGKILL, no cleanup) and reaps it; later waits no longer fail on it.
+    pub fn kill(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        self.retired = true;
+    }
+
+    /// Sends SIGTERM, as a session teardown does; wait with `Journey::until_exit`.
+    pub fn terminate(&self) {
+        let sent = Command::new("kill")
+            .args(["-TERM", &self.child.id().to_string()])
+            .status()
+            .expect("run kill");
+        assert!(sent.success(), "signal {}", self.name);
     }
 
     /// A failure message naming the app, its status and its output.

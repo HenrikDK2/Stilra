@@ -68,7 +68,8 @@ impl Authority {
             properties([("session-id", string(session_id))]),
         ]);
         assert_eq!(register.body.first(), Some(&subject));
-        assert_eq!(register.body.last(), Some(&path(AGENT_PATH)));
+        // polkit declares the agent object path as a string: (sa{sv})ss.
+        assert_eq!(register.body.last(), Some(&string(AGENT_PATH)));
         self.peer.send(register.reply(vec![]))?;
 
         Ok(Agent {

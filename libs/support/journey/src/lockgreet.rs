@@ -1,0 +1,193 @@
+//! What the lock, polkit and greeter cases share: private PAM/polkit helper fixtures, a
+//! listener a helper reports to, and protocol-log cursor shapes.
+//!
+//! ```text
+//! let helper = lockgreet::lock_helper(&journey.home());
+//! let lock = journey.launch_env(env!("CARGO_BIN_EXE_lock"), &[], &lockgreet::lock_env(&helper));
+//! journey.until("the lock to cover the output", |j| ..);
+//! ```
+
+use crate::{App, Journey};
+use std::{
+    fs,
+    io::Read,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::mpsc::{self, Receiver},
+};
+
+/// The PAM conversation the lock runs (`lock_policy.py` `write_helper`): one transaction of
+/// both PAM operations for service `stilra-lock`. Grants password `journey`, or an empty
+/// answer when `finger-match` exists beside it; `account-denied` fails account management.
+const LOCK_HELPER: &str = "#!/bin/sh\n\
+[ $# = 4 ] && [ \"$1\" = stilra-lock ] && [ \"$3 $4\" = 'authenticate acct_mgmt' ] || exit 2\n\
+home=${0%/*}\n\
+if IFS= read -r answer; then\n\
+  [ \"$answer\" = journey ] && [ -z \"$(cat)\" ] || exit 1\n\
+elif [ -n \"$answer\" ] || [ ! -e \"$home/finger-match\" ]; then\n\
+  exit 1\n\
+fi\n\
+[ ! -e \"$home/account-denied\" ]\n";
+
+/// A helper that never answers: it reads the password, opens the `pending-auth` FIFO beside
+/// it for writing and blocks holding it (`sleep` inherits the descriptor), so the reader sees
+/// end-of-file only once the helper is gone.
+const PENDING_HELPER: &str = "#!/bin/sh\n\
+cat > /dev/null\n\
+exec 3> \"${0%/*}/pending-auth\"\n\
+exec sleep 3600\n";
+
+/// Writes `script` to `path`, mode 0700.
+pub fn executable(path: &Path, script: &str) -> PathBuf {
+    fs::write(path, script).expect("write a helper fixture");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).expect("make it executable");
+
+    path.to_owned()
+}
+
+/// Writes the lock's PAM helper into `home`.
+pub fn lock_helper(home: &Path) -> PathBuf {
+    executable(&home.join("check-journey-password"), LOCK_HELPER)
+}
+
+/// Environment of a lock client: its PAM helper, the account, the protocol log on stderr.
+pub fn lock_env(helper: &Path) -> Vec<(&'static str, String)> {
+    vec![
+        ("LOCK_HELPER", helper.display().to_string()),
+        ("LOCK_USER", "journey".into()),
+        ("WAYLAND_DEBUG", "client".into()),
+    ]
+}
+
+/// [`Journey::launch_env`] with owned values.
+pub fn launch(journey: &mut Journey, exe: &str, env: &[(&'static str, String)]) -> usize {
+    let env: Vec<(&str, &str)> = env
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect();
+
+    journey.launch_env(exe, &[], &env)
+}
+
+/// A helper that holds authentication open until it is killed, and a reader of its FIFO.
+pub struct Pending {
+    pub helper: PathBuf,
+    events: Receiver<()>,
+    connected: bool,
+}
+
+impl Pending {
+    pub fn new(home: &Path) -> Self {
+        let fifo = home.join("pending-auth");
+        let made = Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("run mkfifo");
+        assert!(made.success(), "mkfifo pending-auth");
+        let (sender, events) = mpsc::channel();
+
+        // Opening blocks until the helper opens its end; reading ends at its last close.
+        std::thread::spawn(move || {
+            let mut reader = fs::File::open(&fifo).expect("open pending-auth");
+            let _ = sender.send(());
+            let mut rest = Vec::new();
+            let _ = reader.read_to_end(&mut rest);
+            let _ = sender.send(());
+        });
+
+        Self {
+            helper: executable(&home.join("wait-for-lock-owner"), PENDING_HELPER),
+            events,
+            connected: false,
+        }
+    }
+
+    /// Whether the helper holds its end (authentication is in progress); never blocks.
+    pub fn connected(&mut self) -> bool {
+        if !self.connected {
+            self.connected = self.events.try_recv().is_ok();
+        }
+
+        self.connected
+    }
+
+    /// Whether the connected helper is gone (end-of-file); never blocks.
+    pub fn ended(&mut self) -> bool {
+        assert!(self.connected, "the helper connected first");
+
+        self.events.try_recv().is_ok()
+    }
+}
+
+/// `wp_cursor_shape_device_v1` shapes: the arrow and the text cursor.
+pub const SHAPE_DEFAULT: u32 = 1;
+pub const SHAPE_TEXT: u32 = 9;
+
+/// The shape a `WAYLAND_DEBUG` line sets, if it is a `set_shape` request.
+fn shape(line: &str) -> Option<u32> {
+    let call = line.split("wp_cursor_shape_device_v1@").nth(1)?;
+    let arguments = call.trim_start_matches(|c: char| c.is_ascii_digit());
+    let arguments = arguments.strip_prefix(".set_shape(")?;
+
+    arguments
+        .split(", ")
+        .nth(1)?
+        .trim_end_matches(')')
+        .parse()
+        .ok()
+}
+
+/// The cursor shapes in an app's `WAYLAND_DEBUG` log, in order.
+pub fn cursor_shapes(app: &App) -> Vec<u32> {
+    app.log().lines().filter_map(shape).collect()
+}
+
+/// The pointer cursor (a button under the pointer).
+pub const SHAPE_POINTER: u32 = 4;
+
+/// Reads an app's `set_shape` requests forward, like `greeter_cases.py` `cursor`: each
+/// [`Shapes::next`] consumes requests up to and including the first one of `shape`.
+#[derive(Default)]
+pub struct Shapes {
+    seen: usize,
+}
+
+impl Shapes {
+    /// Whether `shape` was requested since the last match; never blocks.
+    pub fn next(&mut self, app: &App, shape: u32) -> bool {
+        let shapes = cursor_shapes(app);
+        let found = shapes[self.seen.min(shapes.len())..]
+            .iter()
+            .position(|&set| set == shape);
+
+        if let Some(offset) = found {
+            self.seen += offset + 1;
+        }
+
+        found.is_some()
+    }
+}
+
+/// Around the last left-button press in a `WAYLAND_DEBUG` log: the shapes set between it
+/// and its release, and those set after the release; `None` before the release arrived.
+pub fn shapes_around_release(log: &str) -> Option<(Vec<u32>, Vec<u32>)> {
+    let lines: Vec<&str> = log.lines().collect();
+    let button = |line: &str, state: &str| {
+        line.contains("wl_pointer@") && line.contains(".button, ") && line.ends_with(state)
+    };
+
+    let press = lines.iter().rposition(|line| button(line, "272, 1)"))?;
+    let release = press
+        + lines[press..]
+            .iter()
+            .position(|line| button(line, "272, 0)"))?;
+    let shapes = |range: &[&str]| range.iter().copied().filter_map(shape).collect();
+
+    Some((shapes(&lines[press..release]), shapes(&lines[release..])))
+}
+
+/// Lines an app printed on stdout that equal `line` exactly (its log mixes stderr in).
+pub fn printed(app: &App, line: &str) -> usize {
+    app.log().lines().filter(|row| *row == line).count()
+}

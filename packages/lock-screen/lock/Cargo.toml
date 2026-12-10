@@ -16,3 +16,7 @@ stilra-sys = { workspace = true }
 stilra-time = { workspace = true }
 stilra-ui = { workspace = true }
 stilra-wlclient = { workspace = true }
+
+[dev-dependencies]
+stilra-journey.workspace = true
+stilra-sys.workspace = true
