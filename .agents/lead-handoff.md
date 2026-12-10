@@ -44,6 +44,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 02:33 RB-FC2 done, archived: FC2 already on main (d5b5ea1c4, clip fix present; files-grid-clip passes); nothing to land.
 - 02:35 BA done 575afa646 (archived; table in commit body of worker/ba-branch-audit): 85 worker/* branches. p3, pa, dp, nt, np LANDED; ar SUPERSEDED; 33 'PARTIAL' are mostly merged-then-rewritten work (line heuristic, e.g. removed HDR tools), not open work. Only real candidates: c7-notify-timer-spin 9ed6f4b0 (frame-callback pacing in notifications view, expiry cache; P3 countdown pacing landed later, likely supersedes) and tk .agents/handoff-draft.md (Phase 2 input). No rebase workers for the rest; all worker/* deleted after Phase 1 landing per owner rule.
 - CS MERGED e8cb9162 (cold start: cloud-setup warm-up script; cloud-nix-prep --configure-onl); gate ok
+- 02:40 CS merged e8cb9162, archived. OWNER saved the new environment setup script (runs scripts/dev/cloud-setup at boot, falls back to cloud-nix-prep on old checkouts). Briefs no longer start with cloud-nix-prep / git branch -f main. CS2 (Haiku) session_018eWcZA137qXuMbuKUFxeoQ: fresh-session timing vs < 120 s target, read-only -> 'CS2 done'.
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
