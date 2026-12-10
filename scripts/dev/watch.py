@@ -9,22 +9,26 @@ and not yet merged (patch-equivalent) are listed when the handoff Workers sectio
 One line of at most 160 B per branch: tip sha, commits ahead, tip age, state, diffstat summary
 and tip subject; a `done` branch that conflicts with main reads `done CONFLICT`. A last line
 shows pending queue entries (`merge --queue`).
-State: `blocked` when the tip body carries `blocked:`, `done` when it carries
-a handoff `done` marker or a `gates` line (the worker report), else `working` (age > 30 min:
-`idle?`). The lead needs `get_session` only for branches that read `idle?` or have no commits.
+State: the tip's `Worker-Status` trailer (`orch_observe.py`; `done GATE-FAIL` when a
+`Worker-Gates` entry failed), else `blocked` for a `blocked:` line, `done` for a `done` marker or
+`gates` line, else `working` (age > 30 min: `idle?`). `orchestrate` runs this sweep without the
+lead; the lead needs `get_session` only for branches that read `idle?` or have no commits.
 """
 
 import json
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from orch_observe import parse_status  # noqa: E402
+
 IDLE_SECONDS = 30 * 60
 RECENT_SECONDS = 3 * 3600
 LINE_BYTES = 160
-DONE = re.compile(r"(?im)^(?:done\b|gates?\b)")
-BLOCKED = re.compile(r"(?im)^blocked:")
 
 
 def git(*args):
@@ -61,11 +65,15 @@ def age(seconds):
 
 
 def state(body, seconds):
-    if BLOCKED.search(body):
-        return "blocked"
+    """`Worker-Status` trailer (`orch_observe.py`), else the legacy body markers; a done tip with
+    a failing `Worker-Gates` entry reads `done GATE-FAIL`."""
+    found = parse_status(body)
 
-    if DONE.search(body):
-        return "done"
+    if found["status"] == "done" and found["failed"]:
+        return "done GATE-FAIL"
+
+    if found["status"] in ("blocked", "waiting", "done"):
+        return found["status"]
 
     return "idle?" if seconds > IDLE_SECONDS else "working"
 

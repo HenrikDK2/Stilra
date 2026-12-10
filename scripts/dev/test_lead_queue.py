@@ -168,6 +168,21 @@ class QueueTest(MessageTest):
         self.assertTrue((self.lead / "f0.txt").exists())
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
 
+    def test_queue_uses_message_file_and_never_grows_the_handoff(self):
+        self.branch("worker/rs", ["tip subject"])
+        handoff = (self.lead / ".agents/lead-handoff.md").read_bytes()
+        message = self.tmp / "msg.txt"
+        message.write_text("RS: chosen subject\n\nchosen body\n")
+        done = self.queue("--queue", "worker/rs", "--tag", "RS", "--message-file", str(message))
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(git(self.lead, "log", "-1", "--format=%s"), "RS: chosen subject")
+        self.assertEqual((self.lead / ".agents/lead-handoff.md").read_bytes(), handoff)
+        self.assertIn("RS MERGED", (self.lead / lead_journal.PATH).read_text())
+        self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
+        several = self.queue("--queue", "worker/a", "worker/b", "--message-file", str(message))
+        self.assertIn("several branches", several.stderr)
+
     def test_second_queue_call_only_appends_while_a_runner_holds_the_lock(self):
         self.branch("worker/a", ["a work"])
         _, _, runner = self.paths()

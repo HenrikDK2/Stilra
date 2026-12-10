@@ -54,7 +54,7 @@ class TagTest(Sandbox):
         self.worker("worker/a", "a.txt", "x\n", "fix a")
         self.worker("worker/b", "b.txt", "y\n", "fix b")
         done = self.run_tool("merge", "worker/a", "worker/b", "--tag", "TA", "TB")
-        notes = (self.lead / ".agents/lead-handoff.md").read_text()
+        notes = (self.lead / ".target/lead/journal.md").read_text()
 
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
         self.assertIn("TA MERGED", notes)
@@ -122,7 +122,7 @@ class FlakyTest(Sandbox):
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
         self.assertIn("flaky (passed alone): windows, polkit", done.stdout)
         self.assertIn("gate: flaky (passed alone): windows, polkit", git(self.lead, "log", "-2"))
-        notes = (self.lead / ".agents/lead-handoff.md").read_text()
+        notes = (self.lead / ".target/lead/journal.md").read_text()
         self.assertIn("flaky (passed alone): windows, polkit", notes)
 
     def test_summary_render_has_flaky_line(self):

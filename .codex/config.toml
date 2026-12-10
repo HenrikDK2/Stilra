@@ -14,6 +14,10 @@ apps = false
 [agents]
 enabled = false
 
+# Bundled system skills (skill creator/installer) add listing tokens to every turn; unused here.
+[skills.bundled]
+enabled = false
+
 [[hooks.SessionStart]]
 matcher = "^compact$"
 

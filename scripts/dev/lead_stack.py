@@ -7,7 +7,8 @@ and conflicting branches are reported; nothing ungated is landed or pushed.
 
 import sys
 
-from lead_handoff import git, record
+from lead_handoff import ROOT, git
+import lead_journal
 from lead_merge import commit, gate, land, open_work, squash, verdict, wgit
 
 
@@ -98,7 +99,7 @@ def stack(branches, texts, base, skips, entries, tags, note):
     for branch, sha in landed:
         subject = texts[branch].splitlines()[0][:70]
         tag = tags.get(branch) or branch.split("/")[-1]
-        record("Workers", f"{tag} MERGED {sha} ({subject}); gate ok{suffix}", push=False)
+        lead_journal.merged(ROOT, tag, f"{tag} MERGED {sha} ({subject}); gate ok{suffix}")
 
     if landed:
         git("push", "-q", "origin", "HEAD")

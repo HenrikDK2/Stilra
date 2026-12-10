@@ -22,13 +22,15 @@ import re
 
 # USD per million tokens: input, output, cache read, cache write (1 h TTL). Opus and Sonnet
 # reproduce get_session cost_usd of all Phase 1 sessions within 2 %; Haiku is the published
-# ratio, unverified (Phase 1 Haiku costs did not fit any price vector).
+# ratio, unverified (Phase 1 Haiku costs did not fit any price vector). Fable is assumed equal to
+# Opus, unverified; without the entry Fable sessions were priced as Sonnet.
 PRICES = {
     "opus": (4.0, 20.0, 0.20, 8.0),
     "sonnet": (2.0, 10.0, 0.10, 4.0),
     "haiku": (1.0, 5.0, 0.10, 2.0),
+    "fable": (4.0, 20.0, 0.20, 8.0),
 }
-BYTES_PER_TOKEN = 3.7
+BYTES_PER_TOKEN = 3.7  # prose; tool results fit 2.0-3.0 (token_ledger.py validate)
 
 # Heads of command segments (split at ; & | ( and newlines, wrappers stripped).
 READ_VERBS = re.compile(

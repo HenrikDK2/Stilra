@@ -3,6 +3,8 @@
     "NIX_CONFIG": "warn-dirty = false",
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "300000"
   },
+  "includeGitInstructions": false,
+  "bashOutputMaxChars": 16000,
   "permissions": {
     "allow": [
       "mcp__claude-code-remote__create_session",
@@ -52,6 +54,14 @@
       "mcp__claude-code-remote__unsubscribe_pr_activity",
       "mcp__claude-code-remote__unarchive_session",
       "mcp__claude-code-remote__set_session_title",
+      "DesignSync",
+      "EnterWorktree",
+      "ExitWorktree",
+      "ListPlugins",
+      "SearchSkills",
+      "Agent(statusline-setup)",
+      "Agent(claude-code-guide)",
+      "Agent(Plan)",
       "ScheduleWakeup",
       "ReportFindings",
       "NotebookEdit",

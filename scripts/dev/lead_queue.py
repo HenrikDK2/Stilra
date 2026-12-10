@@ -1,13 +1,13 @@
 """Persistent FIFO merge queue: one merge at a time, survives restarts.
 
-    scripts/dev/merge --queue BRANCH... [--tag TAG...] [--note TEXT]
+    scripts/dev/merge --queue BRANCH... [--tag TAG...] [--note TEXT] [--message-file F (one branch)]
     scripts/dev/merge --status
 
 State is `.target/lead/queue.json`. `qlock` guards edits; `runner.lock` (flock) is held by the one
 process draining the queue, so a second `--queue` only appends and returns. The runner takes the
 oldest pending entry, fetches, pre-flights it (`lead_preflight`), then runs the normal single-branch
-`merge` in a child process with the built message, and records the outcome. Entries left `running`
-by a dead runner return to `pending`. Run it with run_in_background: true.
+`merge` in a child process with the built (or `--message-file`) message, and records the outcome.
+Entries left `running` by a dead runner return to `pending`. Run it with run_in_background: true.
 """
 
 import fcntl
@@ -63,8 +63,9 @@ def save(file, entries):
     os.replace(tmp, file)
 
 
-def enqueue(branches, tags, note=""):
-    """Append pending entries; return the queue after the append."""
+def enqueue(branches, tags, note="", message=None):
+    """Append pending entries; return the queue after the append. `message` (one branch only)
+    is the squash commit message, used instead of the one built from the worker commits."""
     file, qlock, _ = paths()
 
     with Locked(qlock):
@@ -74,9 +75,8 @@ def enqueue(branches, tags, note=""):
         for i, branch in enumerate(branches):
             if branch not in known:
                 tag = tags[i] if i < len(tags) else branch.split("/")[-1]
-                entries.append(
-                    {"branch": branch, "tag": tag, "note": note, "state": "pending", "detail": ""}
-                )
+                entry = {"branch": branch, "tag": tag, "note": note, "state": "pending"}
+                entries.append({**entry, "detail": "", **({"message": message} if message else {})})
 
         save(file, entries)
 
@@ -133,7 +133,7 @@ def attempt(entry, current, work):
     """Pre-flight then merge one entry; return (state, detail)."""
     branch = entry["branch"]
     git("fetch", "--quiet", "origin", branch, current)
-    text = lead_preflight.squash_message(branch, current)
+    text = entry.get("message") or lead_preflight.squash_message(branch, current)
     found = lead_preflight.problems(branch, current, text, work)
 
     if found:
@@ -206,9 +206,9 @@ def drain():
         raise
 
 
-def run(branches, tags, note):
+def run(branches, tags, note, message=None):
     """`merge --queue`: append, then drain unless another runner already does."""
-    enqueue(branches, tags, note)
+    enqueue(branches, tags, note, message)
 
     if not drain():
         print("queued behind the active runner")

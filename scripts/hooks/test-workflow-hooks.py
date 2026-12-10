@@ -249,6 +249,7 @@ class DispatchGuard(Repo):
             "outcome_branch": "worker/x",
             "model": "vendor-tier-latest",
             "permission_mode": "auto",
+            "effort": "medium",
             "tags": ["stilra-perf"],
             "prompt": "goal: g\nacceptance: [a]\n",
         }
@@ -276,6 +277,11 @@ class DispatchGuard(Repo):
 
     def test_model_not_resolved_in_handoff_is_refused(self):
         self.assertIn("`- Models` line", self.reason(model="vendor-tier-older"))
+
+    def test_effort_other_than_medium_is_refused(self):
+        self.assertIn("effort", self.reason(effort="high"))
+        self.assertIn("effort", self.reason(effort=None))
+        self.assertIn("effort", self.reason(effort="low"))
 
     def test_missing_outcome_branch_is_refused(self):
         self.assertIn("outcome_branch", self.reason(outcome_branch=""))
