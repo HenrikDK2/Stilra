@@ -74,7 +74,8 @@ def hdr_monitor(desktop):
         assert field(text, "state") == "white = 250; gamut = native", text
 
         state.write_text("white = 250\ngamut = srgb\n")
-        assert field(reload(desktop), "gamut") == "srgb (default)"
+        # The default gamut is native; a state `srgb` does not select sRGB.
+        assert field(reload(desktop), "gamut") == "native"
         assert digest(config) == before, "a reload rewrote the config"
 
         desktop.step(

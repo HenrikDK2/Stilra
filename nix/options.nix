@@ -48,7 +48,7 @@ in {
           peak = optional (types.either types.number types.str) "HDR peak luminance in nits; unset uses the EDID, else 1000.";
           min = optional (types.either types.number types.str) "HDR minimum luminance in nits; unset uses the EDID, else 0.005.";
           sdr-gamut = optional (enum [ "native" "srgb" ])
-            "Gamut of SDR content on an HDR output: colorimetric sRGB (default) or the panel's EDID primaries.";
+            "Gamut of SDR content on an HDR output: the panel's EDID primaries (native, default) or colorimetric sRGB.";
           hdr = optional (types.either types.bool (enum [ "on" "auto" "off" ]))
             "Default HDR signalling of outputs without their own hdr: on (yes), off (no) or auto (HDR only while a visible surface has HDR content); unset enables HDR when the display reports it.";
           hdr-metadata = optional (enum [ "average" "content" "none" ])

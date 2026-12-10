@@ -116,8 +116,11 @@ fn hdr_monitor() {
         );
         assert_eq!(field(&text, "state"), "white = 250; gamut = native");
 
+        // The default gamut is native; only the config selects sRGB, a state `srgb` does not.
         std::fs::write(&state, "white = 250\ngamut = srgb\n").unwrap();
-        assert_eq!(field(&report(journey, &hdr), "gamut"), "srgb (default)");
+        assert_eq!(field(&report(journey, &hdr), "gamut"), "native");
+        let srgb = capture::hdr_config(true, " sdr-gamut = srgb\n");
+        assert_eq!(field(&report(journey, &srgb), "gamut"), "srgb (config)");
 
         // A corrupt state file is ignored with one log line per file and process.
         std::fs::write(&state, "white = 250\ngarbage\n").unwrap();

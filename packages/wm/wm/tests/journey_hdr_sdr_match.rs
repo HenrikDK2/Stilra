@@ -101,7 +101,7 @@ fn report(journey: &mut Journey) {
         ("gamut-validation", "ok".to_owned()),
         ("framebuffer-format", "-".to_owned()),
         ("white", "400 nits (source edid)".to_owned()),
-        ("gamut", "srgb (default)".to_owned()),
+        ("gamut", "native".to_owned()),
         ("metadata-mode", "Average".to_owned()),
         ("decision", "HDR".to_owned()),
         ("fallback-reason", "-".to_owned()),

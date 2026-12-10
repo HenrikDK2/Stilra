@@ -1,7 +1,8 @@
 //! HDR identity: a desktop scene rendered in HDR mode and decoded back (PQ -> nits ->
 //! / white -> inverse SDR-to-BT.2020 matrix -> gamma 2.2) equals the same scene in SDR
-//! mode pixel for pixel, in both SDR gamuts, with and without the dim veil and with the
-//! config-error banner; a native gamut the kernel cannot take falls back to sRGB.
+//! mode pixel for pixel, in both SDR gamuts and the default (native), with and without
+//! the dim veil and with the config-error banner; a native gamut the kernel cannot take
+//! falls back to sRGB.
 
 use std::time::Duration;
 use stilra_journey::{Clock, Control, Frame, Input, Journey, Meta, Options, hdr, hdr::Comparison};
@@ -44,7 +45,15 @@ fn text(mode: &str, gamut: &str, idle: &str, broken: bool) -> String {
     };
     let extra = format!("idle {{\n{idle}}}\n{error}");
 
-    hdr::config(Some(mode), &format!(" sdr-gamut = {gamut}\n"), &extra)
+    // An empty gamut leaves `sdr-gamut` unset: the default, native. The comment keeps
+    // the line count, so the banner names the same broken line.
+    let output = if gamut.is_empty() {
+        " # sdr-gamut unset\n".to_owned()
+    } else {
+        format!(" sdr-gamut = {gamut}\n")
+    };
+
+    hdr::config(Some(mode), &output, &extra)
 }
 
 /// Applies `config` (a broken one keeps the running config and shows the banner)
@@ -63,7 +72,8 @@ fn banner_pixels(frame: &Frame) -> usize {
     frame.count(top, BANNER, 0)
 }
 
-/// SDR shot, HDR shots in both gamuts, SDR shot again: the scene must not change.
+/// SDR shot, HDR shots in both gamuts and the default, SDR shot again: the scene must
+/// not change.
 /// `broken` shows the banner: the HDR config only reaches the compositor before the
 /// broken line is appended, so each mode is applied clean first.
 fn identity(journey: &mut Journey, idle: &str, broken: bool) -> Vec<(String, Comparison)> {
@@ -79,10 +89,11 @@ fn identity(journey: &mut Journey, idle: &str, broken: bool) -> Vec<(String, Com
     let sdr = journey.frame();
     let mut results = Vec::new();
 
-    for (native, gamut) in [(true, "native"), (false, "srgb")] {
+    for (native, gamut) in [(true, "native"), (true, ""), (false, "srgb")] {
         shoot(journey, "yes", gamut);
         let codes = journey.codes();
-        results.push((gamut.to_owned(), hdr::compare(&codes, &sdr, native)));
+        let label = if gamut.is_empty() { "default" } else { gamut };
+        results.push((label.to_owned(), hdr::compare(&codes, &sdr, native)));
     }
 
     shoot(journey, "no", "srgb");

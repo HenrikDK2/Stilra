@@ -42,10 +42,13 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- DE running worker/de-dialog-ease 976c6103 owner=session_018eWcZ6twgEZsecGbx5ER4d
-- PI failed worker/pi-port-integrate 1a5b6ed4 owner=session_018eWcZAjsavJQSontj3WQrs
-- S2A running worker/s2a-delete-evidence-benches - owner=session_018eWcZAPrpFGoaHaZvob9qv
-- UI1 running worker/ui1-component-inventory - owner=session_018eWcZ7o7DreVWe5ZjrzGFk
+- HF queued worker/hf-hdr-findings 4c0416ad owner=session_018eWcZ7rdo2uL4zN116dLES
+- JX running worker/jx-python-suite-removal bac0dccd owner=session_018eWcZ7UEA7mB9eF9o98pVk
+- S13 running worker/s13-issue-report - owner=session_018eWcZ8Hv4hZ1pd3oM78WRR
+- S32 running worker/s3-2-capture-pointer-gpu - owner=session_018eWcZ8jQz7NvMeGQXC8SSs
+- S5 running worker/s5-layers - owner=session_018eWcZ9NgLjSjP4fFLqy5AG
+- U4 running worker/u4-ui-rows-seek - owner=session_018eWcZ7BLfT1ufeQpuKbtuW
+- U5 running worker/u5-ui-portal-lift - owner=session_018eWcZ6imVtAFdiL6zhvZwc
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
@@ -62,5 +65,4 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Lead disk: allowance ~70 GB; full at 05:35 (builds failed 'No space left', first bisect void). Freed 21 GB by deleting .target/flow/incremental and .target/lead/gate-wt/.target/flow/incremental; scratch worktrees each cost a full target dir: remove them after use, run them with CARGO_INCREMENTAL=0, check df before gates.
 
 ## Next actions
-- 10:50 branch refactor CREATED+pushed at 32559165 (= main). S2A (Sonnet) lands on REFACTOR (scripts/dev/merge targets main: land by hand = squash onto refactor, lint, push). UI1 (Opus) = read-only .agents/inventory/ui.md + merge/move list, never merged. After PI/DE lands on main: merge main into refactor; dispatch S2B nested backend + stilra-nested + desktop script + approved S1 leftovers (re-verify vs PI tree), S3 renderer (Opus), S4 sys split (Opus). NOTE lead-event --commit --sync DROPS the text: use --sync alone.
-- DE done -> land worker/de-dialog-ease (= PI 1a5b6ed4 + fix) on main with .target/lead/pi-msg.txt --skip journey; then archive PI + idle port workers, 'HF2 go' to HF. S1 inventories in .target/lead/inventory (7 files). 1.11-1.14 on main; CD before/after shots owed to owner.
+- 11:40 refactor = c3153b22 (hand-landed in .target/lead/refactor-wt: squash, lint, push; S32 built it). Running on refactor: S32 (S3 items 2+3 + SDR-tuning delta, may add API in sys/vk; then items 4..8), U4, U5 (left: U6 after U5, U8 after U4, U7 after U4+U6, U11 last; .target/lead/inventory/ui.md J), S5 layers, S13 report. Deferred to after S3 item 7: rest of S4 (sys-pixels, sys-vulkan, 6 stale deps; map in 0e48b714 message). Not started: S6..S12, S14..S17. On main: JX; HF in merge queue (requeue --skip journey only if polkit alone is red). Then 1.11-1.14. UI changes unshot.
