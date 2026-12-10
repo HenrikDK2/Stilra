@@ -66,8 +66,7 @@ def preflight(cache, mode, rules):
     directories = metadata = None
 
     if metadata_needed:
-        deps = import_module("check-deps")
-        ok, metadata = rules.run("cargo metadata", deps.metadata)
+        ok, metadata = rules.run("cargo metadata", devtool.metadata)
         directories = crate_directories(metadata) if ok else None
 
     if mode == "lint" and directories is not None:
@@ -82,15 +81,15 @@ def preflight(cache, mode, rules):
                 cache.digests.pop(path, None)
 
     rules.run("context budget", import_module("check-context-budget").main)
-    rules.run("attribution", import_module("check-attribution").main, cache)
+    rules.run("attribution", devtool.run, "check-attribution")
     rules.run("perf doc", import_module("check-perf-doc").main, cache)
-    rules.run("virtual clock time", import_module("check-vclock-time").main)
+    rules.run("virtual clock time", devtool.run, "check-vclock")
     rules.run("test switches", import_module("check-test-switches").main, [])
     rules.run("ui home", import_module("check-ui-home").main, cache)
     rules.run("line limit", devtool.run, "check-lines")
 
     if metadata is not None:
-        rules.run("dependency policy", import_module("check-deps").check, metadata, cache)
+        rules.run("dependency policy", devtool.run, "check-deps")
 
     if mode == "lint":
         for path in sorted(set(paths).intersection(changes)):
@@ -98,7 +97,7 @@ def preflight(cache, mode, rules):
                 quality.inspect(path, True)
                 cache.digests.pop(path, None)
 
-    rules.run("python style", import_module("check-python").check, cache, paths)
+    rules.run("python style", devtool.run, "check-python")
     rules.run("context index", import_module("task-context").check_index)
 
     if mode != "docs":

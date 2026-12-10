@@ -97,6 +97,8 @@ dependency = [
   { name = "zerofrom-derive", use = "transitive", by = ["zerofrom"], reason = "derive macros of zerofrom (build time only)", verdict = "keep" },
   { name = "stable_deref_trait", use = "transitive", by = ["yoke"], reason = "stable pointer marker trait of yoke", verdict = "keep" },
   { name = "synstructure", use = "transitive", by = ["yoke-derive", "zerofrom-derive"], reason = "derive helper of yoke-derive and zerofrom-derive (build time only)", verdict = "keep" },
+  # Dev tool (tools/dev): exact-pinned by check-deps EXCEPTIONS, stilra-dev is its only user.
+  { name = "regex-lite", use = "direct", by = ["stilra-dev"], reason = "dev tool only, pattern checks; never linked into product crates", verdict = "keep" },
 ]
 
 # Own implementation areas. Numbers: median of >= 3 interleaved repeats of 11 runs, this container

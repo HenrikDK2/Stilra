@@ -10,6 +10,7 @@ pub mod json;
 pub mod process;
 pub mod repo;
 pub mod scan;
+pub mod toml;
 
 /// Command failure: the message goes to stderr, the exit code is 1.
 pub type Result<T> = std::result::Result<T, String>;

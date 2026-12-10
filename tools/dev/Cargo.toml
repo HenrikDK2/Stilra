@@ -6,6 +6,8 @@ description = "Repository dev tool: checks, gate, merge, watch, handoff tools, b
 
 # std only, and no workspace crate: the tool builds in seconds and never pulls the product.
 [dependencies]
+# Pattern checks only; never linked into product crates (dependency register).
+regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
 
 [lints]
 workspace = true

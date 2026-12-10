@@ -51,7 +51,7 @@ def affected_set(metadata=None, changes=None):
         return None
 
     if metadata is None:
-        metadata = import_module("check-deps").metadata()
+        metadata = devtool.metadata()
 
     try:
         references = devtool.crate_references(quiet=True)

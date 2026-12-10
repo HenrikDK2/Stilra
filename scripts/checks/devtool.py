@@ -8,10 +8,25 @@ import tempfile
 BINARY = Path(".target/debug/stilra-dev")
 
 
+_built = False
+
+
 def build():
-    subprocess.run(["cargo", "build", "--quiet", "--locked", "-p", "stilra-dev"], check=True)
+    global _built
+
+    if not _built:
+        subprocess.run(["cargo", "build", "--quiet", "--locked", "-p", "stilra-dev"], check=True)
+        _built = True
 
     return BINARY
+
+
+def metadata():
+    return json.loads(
+        subprocess.check_output(
+            ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked"]
+        )
+    )
 
 
 def run(*args):
