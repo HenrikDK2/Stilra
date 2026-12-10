@@ -18,5 +18,6 @@ stilra-ui = { workspace = true }
 stilra-wlclient = { workspace = true }
 
 [dev-dependencies]
+stilra-fakes.workspace = true
 stilra-journey.workspace = true
 stilra-sys.workspace = true

@@ -149,6 +149,29 @@ impl Journey {
         }
     }
 
+    /// Serves the compositor with the clock frozen until `ready` holds or the apps
+    /// stay silent for `rounds` waits of one frame each. Returns whether `ready` held.
+    pub fn until_still(&mut self, rounds: u32, mut ready: impl FnMut(&mut Self) -> bool) -> bool {
+        let mut waited = 0;
+        self.fixture.advance(Duration::ZERO);
+
+        while !ready(self) {
+            if waited >= rounds {
+                return false;
+            }
+
+            if !self.apps.is_empty() {
+                wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
+            }
+
+            waited += 1;
+
+            self.fixture.advance(Duration::ZERO);
+        }
+
+        true
+    }
+
     /// Waits until app `index` exits; returns whether it exited successfully.
     pub fn until_exit(&mut self, index: usize) -> bool {
         let name = self.apps[index].name.clone();
