@@ -24,6 +24,7 @@
 mod app;
 pub mod catalog;
 mod env;
+pub mod appsmisc;
 pub mod files_b;
 pub mod frame;
 mod input;
