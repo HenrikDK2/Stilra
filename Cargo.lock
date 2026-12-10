@@ -642,6 +642,7 @@ version = "0.1.0"
 name = "stilra-journey"
 version = "0.1.0"
 dependencies = [
+ "stilra-dbus",
  "stilra-image",
  "stilra-sys",
  "stilra-test",
@@ -1153,6 +1154,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-font",
  "stilra-image",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-os",

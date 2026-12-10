@@ -27,6 +27,7 @@ mod env;
 pub mod frame;
 mod input;
 mod journey;
+pub mod portalshare;
 pub mod porting;
 mod shot;
 

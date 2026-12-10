@@ -58,3 +58,18 @@ impl Fixture {
         layers
     }
 }
+
+impl Fixture {
+    /// Inserts the private `wm-portal` connection, as wm does when it spawns the portal:
+    /// the one client that sees `wm_share_v1` (scope requests, grant mirror, captures,
+    /// consent, shortcuts). Returns the child's end for `WAYLAND_SOCKET`.
+    pub fn connect_portal(&mut self) -> UnixStream {
+        let (server, client) = UnixStream::pair().expect("socket pair");
+        self.display
+            .handle()
+            .insert_client(server, Arc::new(crate::spawn::PortalPeer))
+            .expect("insert the portal client");
+
+        client
+    }
+}
