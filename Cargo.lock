@@ -1071,6 +1071,7 @@ dependencies = [
  "wayland-protocols-wlr",
  "wayland-scanner",
  "wayland-server",
+ "wm",
  "wm-core",
 ]
 
