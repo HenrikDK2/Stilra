@@ -134,7 +134,11 @@ def sound_controls(desktop):
     # Reopen from the icon for a fresh card focus, as the old collapse and expand did.
     from panel_sections import open_tray_section
 
-    desktop.key("Escape")
+    with deadline("Escape did not close Sound"):
+        desktop.until_frame(
+            lambda frame: frame.pixel(*edge) == WALLPAPER,
+            trigger=lambda: desktop.key("Escape"),
+        )
 
     with deadline("Sound did not reopen Devices"):
         open_tray_section(desktop, 22, 168)

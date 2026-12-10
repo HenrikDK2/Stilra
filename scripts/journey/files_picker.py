@@ -94,7 +94,10 @@ def files_picker(desktop):
             )
 
         desktop.step("see the file type filter button respond to pointer input")
-        filter_button = (idle.width - 285, idle.height - 30)
+        # The type dropdown trails Cancel and narrows toward its right edge when a
+        # shorter type is chosen; Cancel and the primary keep the Modal
+        # minimum widths (88 and 124 px logical), so probe just inside that edge.
+        filter_button = (idle.width - 300, idle.height - 30)
         hover_and_cancel(desktop, filter_button, (165, 100))
         desktop.step("cancel a press on every file type and then choose JPEG")
         filter_rows = [(filter_button[0], idle.height - offset) for offset in (116, 92, 68)]
