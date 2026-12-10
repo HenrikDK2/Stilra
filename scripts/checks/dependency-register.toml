@@ -1,0 +1,89 @@
+# Dependency register (S9). Read by scripts/checks/check-deps.py.
+#
+# Rule: a third-party crate is allowed only where own code is not and cannot be faster. The lead
+# decides and records it here. check-deps fails when Cargo.lock holds a third-party crate that
+# has no [dependency] entry, when an entry names a crate that is no longer locked, and when an
+# entry lacks reason or verdict.
+#
+# dependency.verdict: keep | replace-with-own
+# own.verdict:        keep-own | replace-candidate | undecided
+# Measurements: bench/dependency-bench at base aaf70da1348bd3295373a5a271b50612c2678b10
+# Re-run: bench/dependency-bench/{gen-inputs,run-all,repeat,build-sizes}.sh; the measurements are in the commit body.
+
+dependency = [
+  # Wayland protocol stack: wire protocol and generated bindings; no own code competes.
+  { name = "wayland-client", use = "direct", by = ["panel", "stilra-app", "stilra-wlclient", "wm", "wm-portal"], reason = "client side Wayland object model and dispatch; own wlclient sits on top", verdict = "keep" },
+  { name = "wayland-server", use = "direct", by = ["wm", "wm-portal", "stilra-share-protocol", "stilra-fakes"], reason = "compositor side Wayland object model and dispatch", verdict = "keep" },
+  { name = "wayland-backend", use = "direct", by = ["wm", "wm-portal", "stilra-panel-protocol", "stilra-share-protocol", "stilra-journey-boot"], reason = "wire transport shared by wayland-client and wayland-server", verdict = "keep" },
+  { name = "wayland-protocols", use = "direct", by = ["wm", "panel", "stilra-wlclient", "stilra-panel-protocol"], reason = "generated bindings of the stable and staging protocols", verdict = "keep" },
+  { name = "wayland-protocols-misc", use = "direct", by = ["wm", "wm-bench"], reason = "generated bindings of misc protocols", verdict = "keep" },
+  { name = "wayland-protocols-wlr", use = "direct", by = ["wm", "panel", "stilra-wlclient"], reason = "generated bindings of wlr protocols", verdict = "keep" },
+  { name = "wayland-scanner", use = "direct", by = ["wm", "wm-portal", "stilra-panel-protocol", "stilra-share-protocol", "stilra-journey-boot"], reason = "generates bindings of the own protocol XML at build time", verdict = "keep" },
+  { name = "wayland-sys", use = "transitive", by = ["wayland-backend"], reason = "libwayland FFI of wayland-backend", verdict = "keep" },
+  { name = "quick-xml", use = "transitive", by = ["wayland-scanner"], reason = "XML reader of the scanner; build time only. RUSTSEC-2026-0194/0195 patched, 0.41.0 unaffected", verdict = "keep" },
+  { name = "downcast-rs", use = "transitive", by = ["wayland-backend", "wayland-server"], reason = "trait object downcasts in wayland-backend", verdict = "keep" },
+  { name = "smallvec", use = "transitive", by = ["wayland-backend"], reason = "small vectors in wayland-backend", verdict = "keep" },
+  { name = "pkg-config", use = "transitive", by = ["wayland-sys"], reason = "build script probe for libwayland", verdict = "keep" },
+  { name = "cc", use = "transitive", by = ["wayland-backend"], reason = "build script C compiler driver of wayland-backend", verdict = "keep" },
+  { name = "find-msvc-tools", use = "transitive", by = ["cc"], reason = "MSVC discovery of cc, unused on Linux", verdict = "keep" },
+  { name = "shlex", use = "transitive", by = ["cc"], reason = "flag splitting of cc", verdict = "keep" },
+  { name = "rustix", use = "transitive", by = ["wayland-backend", "wayland-client", "wayland-server"], reason = "syscall layer of the wayland crates. RUSTSEC-2026-0486 (xattr) patched in 1.1.6, locked 1.1.6", verdict = "keep" },
+  { name = "linux-raw-sys", use = "transitive", by = ["rustix"], reason = "raw Linux ABI of rustix", verdict = "keep" },
+  { name = "errno", use = "transitive", by = ["rustix"], reason = "errno access of rustix", verdict = "keep" },
+  { name = "libc", use = "transitive", by = ["errno", "rustix", "cpufeatures"], reason = "libc declarations of rustix, errno, cpufeatures", verdict = "keep" },
+  { name = "bitflags", use = "transitive", by = ["rustix", "wayland-client", "wayland-server", "wayland-protocols"], reason = "flag types of the wayland crates and rustix", verdict = "keep" },
+  { name = "windows-sys", use = "transitive", by = ["errno", "rustix"], reason = "locked for completeness of errno and rustix; never built on Linux", verdict = "keep" },
+  { name = "windows-link", use = "transitive", by = ["windows-sys"], reason = "locked only, never built on Linux", verdict = "keep" },
+
+  # Keyring prompter of stilra-polkit (exact-pinned by check-deps EXCEPTIONS): gcr secret exchange.
+  { name = "aes", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "AES-128 of the gcr secret exchange; no own cipher by decision", verdict = "keep" },
+  { name = "cbc", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "CBC mode of the gcr secret exchange", verdict = "keep" },
+  { name = "hkdf", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "HKDF of the gcr secret exchange", verdict = "keep" },
+  { name = "sha2", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "SHA-256 of the gcr secret exchange. RUSTSEC-2021-0100 concerns 0.9.7 only", verdict = "keep" },
+  { name = "crypto-bigint", use = "direct", by = ["stilra-polkit", "stilra-fakes"], reason = "Diffie-Hellman arithmetic of the gcr exchange. FINDING: locked 0.6.1 is affected by RUSTSEC-2026-0387 (secret-dependent branches in constant-time operations, patched >=0.7.6); lead to decide the bump", verdict = "keep" },
+  { name = "zeroize", use = "direct", by = ["stilra-polkit"], reason = "wipes secret buffers of the prompter", verdict = "keep" },
+  { name = "hmac", use = "transitive", by = ["hkdf"], reason = "MAC inside hkdf", verdict = "keep" },
+  { name = "digest", use = "transitive", by = ["hmac", "sha2"], reason = "hash traits of RustCrypto", verdict = "keep" },
+  { name = "block-buffer", use = "transitive", by = ["digest"], reason = "block buffering of digest", verdict = "keep" },
+  { name = "block-padding", use = "transitive", by = ["inout"], reason = "padding of cbc through inout", verdict = "keep" },
+  { name = "cipher", use = "transitive", by = ["aes", "cbc"], reason = "block cipher traits", verdict = "keep" },
+  { name = "inout", use = "transitive", by = ["cipher"], reason = "in-place buffers of cipher", verdict = "keep" },
+  { name = "crypto-common", use = "transitive", by = ["cipher", "digest"], reason = "shared RustCrypto traits", verdict = "keep" },
+  { name = "generic-array", use = "transitive", by = ["crypto-common", "block-buffer", "inout"], reason = "array lengths of RustCrypto 0.10", verdict = "keep" },
+  { name = "typenum", use = "transitive", by = ["generic-array", "crypto-common"], reason = "type level numbers of generic-array", verdict = "keep" },
+  { name = "version_check", use = "transitive", by = ["generic-array"], reason = "build probe of generic-array", verdict = "keep" },
+  { name = "cpufeatures", use = "transitive", by = ["aes", "sha2"], reason = "CPU feature detection of aes and sha2", verdict = "keep" },
+  { name = "cfg-if", use = "transitive", by = ["aes", "sha2"], reason = "cfg macro of aes and sha2", verdict = "keep" },
+  { name = "subtle", use = "transitive", by = ["crypto-bigint", "digest"], reason = "constant-time primitives", verdict = "keep" },
+  { name = "num-traits", use = "transitive", by = ["crypto-bigint"], reason = "numeric traits of crypto-bigint", verdict = "keep" },
+  { name = "autocfg", use = "transitive", by = ["num-traits"], reason = "build probe of num-traits", verdict = "keep" },
+  { name = "serdect", use = "transitive", by = ["crypto-bigint"], reason = "serde helpers of crypto-bigint", verdict = "keep" },
+  { name = "base16ct", use = "transitive", by = ["serdect"], reason = "constant-time hex of serdect", verdict = "keep" },
+  { name = "serde", use = "transitive", by = ["serdect"], reason = "serialization traits of serdect", verdict = "keep" },
+  { name = "serde_core", use = "transitive", by = ["serde"], reason = "core of serde", verdict = "keep" },
+  { name = "serde_derive", use = "transitive", by = ["serde_core"], reason = "derive macro of serde", verdict = "keep" },
+  { name = "syn", use = "transitive", by = ["serde_derive"], reason = "macro parser of serde_derive", verdict = "keep" },
+  { name = "quote", use = "transitive", by = ["serde_derive", "syn", "wayland-scanner"], reason = "macro token builder", verdict = "keep" },
+  { name = "proc-macro2", use = "transitive", by = ["quote", "syn", "serde_derive", "wayland-scanner"], reason = "proc macro token API", verdict = "keep" },
+  { name = "unicode-ident", use = "transitive", by = ["proc-macro2", "syn"], reason = "identifier tables of proc-macro2", verdict = "keep" },
+  { name = "memchr", use = "transitive", by = ["quick-xml"], reason = "byte search of quick-xml", verdict = "keep" },
+]
+
+# Own implementation areas. Numbers: median of >= 3 interleaved repeats of 11 runs, this container
+# (4 vCPU, noisy: +-30 % between repeats), release profile without LTO, same inputs for both sides.
+# Lines = non-blank non-comment lines under src. Candidates are bench-only (bench/dependency-bench).
+own = [
+  { area = "png-decode", crate = "stilra-image", lines = 1052, unsafe = 0, candidate = "png 0.18.1 (+fdeflate, miniz_oxide) MIT/Apache-2.0, 10 crates, released 2026-02-14, no RustSec advisory", measured = "photo 1920x1080: own 145 ms vs lib 80 ms; wallpaper 5120x1440: own 135 ms vs lib 73 ms; peak RSS own 33-35 MB vs lib 46-62 MB; clean build own image crate 9.0 s (all formats) vs png 3.5 s", reason = "library is 1.8x faster, uses more memory; behavior parity (limits, preview.rs png_size, error strings) untested", verdict = "replace-candidate" },
+  { area = "jpeg-decode", crate = "stilra-image", lines = 1205, unsafe = 0, candidate = "zune-jpeg 0.5.15 MIT/Apache-2.0/Zlib, 2 crates, released 2026-03-26, no advisory (jpeg-decoder 0.3.2 last release 2025-06, no advisory)", measured = "baseline 1920x1080: own 47 ms vs zune 19 ms vs jpeg-decoder 11-19 ms; progressive: own 54 ms vs zune 36 ms vs jpeg-decoder 31-56 ms; peak RSS own 14-17 MB vs zune 19-25 MB", reason = "library 1.5-2.4x faster; own scaled (reduced DCT) decode and EXIF code have no equivalent in the library and stay unless thumbnails accept full decode", verdict = "replace-candidate" },
+  { area = "webp-decode", crate = "stilra-image", lines = 1833, unsafe = 0, candidate = "image-webp 0.2.5 MIT/Apache-2.0, 3 crates, released 2026-12-02, no advisory", measured = "1024x576 lossy: own 22 ms vs lib 17 ms; lossless: own 35 ms vs lib 23 ms; peak RSS own 13 MB vs lib 6.5-7.4 MB", reason = "library faster and smaller in memory; largest own decoder", verdict = "replace-candidate" },
+  { area = "gif-decode", crate = "stilra-image", lines = 213, unsafe = 0, candidate = "gif 0.14.2 MIT/Apache-2.0, 3 crates, released 2026-04-09, no advisory", measured = "256x256: own 0.6 ms vs lib 1.05 ms", reason = "own is faster", verdict = "keep-own" },
+  { area = "bmp-ico-tiff-pnm-decode", crate = "stilra-image", lines = 1085, unsafe = 0, candidate = "tiff 0.11.3 MIT, bmp/ico/pnm have no maintained single-purpose crate", measured = "not measured: no representative inputs; rare formats", reason = "no measurement, nothing replaced", verdict = "undecided" },
+  { area = "encode-scale-thumbnail-effects", crate = "stilra-image", lines = 2585, unsafe = 0, candidate = "none compared", measured = "not measured", reason = "own pipeline (parallel encode, scaler, blur, transitions); outside the decoder comparison", verdict = "keep-own" },
+  { area = "svg", crate = "stilra-svg", lines = 1813, unsafe = 0, candidate = "resvg 0.51.0 (usvg, tiny-skia) Apache-2.0/MIT, 37 crates, released 2026-12-07, no advisory", measured = "300 theme icons: 24 px own 38 ms vs lib 53 ms; 64 px own 52 ms vs lib 62-97 ms; 256 px own 361-385 ms vs lib 388-576 ms; both render 300/300; clean build own 6.6 s vs lib 14.2 s; binary own +203 KB vs lib +1.32 MB over empty; peak RSS equal (5-7 MB)", reason = "own is not slower, builds faster, far smaller; library supports more SVG (filters, masks, text) which icons here do not need", verdict = "keep-own" },
+  { area = "font-shaping", crate = "stilra-font", lines = 419, unsafe = 0, candidate = "harfrust 0.16.2 MIT, 19 crates incl. proc-macros, released 2026-11-27, no advisory (rustybuzz 0.20.1 and ttf-parser 0.25.1 are flagged unmaintained RUSTSEC-2026-0206/0192, last release 2024)", measured = "400 lines at 14 px: own 3.1-5.5 ms vs harfrust 1.6-1.7 ms vs rustybuzz 4.2-6.5 ms; clean build own 7.3 s vs harfrust 21.4 s; binary own +159 KB vs harfrust +1.26 MB", reason = "own does kern and tnum only; harfrust is 2-3x faster with full OpenType shaping; rustybuzz is not faster and unmaintained", verdict = "replace-candidate" },
+  { area = "font-rasterise-and-variations", crate = "stilra-font", lines = 1744, unsafe = 0, candidate = "fontdue 0.9.5 MIT/Apache-2.0/Zlib, released 2026-10-19, no advisory", measured = "43 unique glyphs at 14 px: own 0.73-0.89 ms vs fontdue 0.023 ms; fontdue has no variable-font axes", reason = "own handles gvar weight axis and sits on stilra-raster (7 dependents); fontdue 35x faster but cannot do variable weight, so replacing needs skrifa outlines plus own raster; not replaced", verdict = "keep-own" },
+  { area = "keymap", crate = "stilra-keymap", lines = 1690, unsafe = 0, candidate = "xkbcommon 0.9.0 MIT, binds C libxkbcommon (dynamic), 4 crates, released 2025-08-09, no advisory", measured = "lookup 1M keys: own 6.7 ms vs lib 27-47 ms; parse us-de: own 0.54-0.68 ms vs lib 0.93-1.07 ms; clean build own 1.4 s vs 2.1 s", reason = "own is 4-7x faster and needs no C library or unsafe FFI; xkbcli stays the compiler for layout names", verdict = "keep-own" },
+  { area = "dbus", crate = "stilra-dbus", lines = 3196, unsafe = 0, candidate = "zbus 6.6.0 MIT, 32 crates (zvariant, tracing, serde, async traits), released 2026-11-30; zvariant is flagged unmaintained RUSTSEC-2026-0370", measured = "marshalling only, x10000: encode Notify own 33-64 ms vs lib 35-61 ms; decode Notify own 32-35 ms vs lib 16-18 ms; encode GetAll(50) own 135-143 ms vs lib 121-209 ms; decode GetAll(50) own 151-202 ms vs lib 146-221 ms; clean build own 5.3 s vs lib 26.0 s; binary own +109 KB vs lib +484 KB. Socket round trip, object server and reconnect not compared", reason = "mixed result (lib 2x faster on small decode, equal elsewhere); 23 dependent crates and own poll-based object server; zvariant advisory;", verdict = "keep-own" },
+  { area = "x11-client", crate = "stilra-x11", lines = 1686, unsafe = 0, candidate = "x11rb 0.14.0 MIT/Apache-2.0, 6 crates on Linux, released 2026-07-16, no advisory", measured = "Xvfb, 20000 GetInputFocus round trips: own 335-387 ms vs lib 664-726 ms; 200 pipelined batches of 100 GetGeometry: own 23-29 ms vs lib 14-15 ms; connect/setup repeat not measurable (Xvfb resets rapid reconnects); clean build own 1.1 s vs lib 6.7 s", reason = "latency path (wm focus and property calls) 2x faster in own; library wins only on bulk pipelining which wm does not use", verdict = "keep-own" },
+  { area = "pipewire", crate = "stilra-pipewire", lines = 6467, unsafe = 0, candidate = "pipewire 0.10.1 MIT (libpipewire C binding, needs libpipewire-dev and clang, not installed here) or pipewire-native 0.2.0 MIT (pure Rust, 1.7k recent downloads, released 2026-09-30); no advisories", measured = "not measured (separate hard task): facts only. Own: 6467 code lines, 1045 test lines, 0 unsafe, one dependent (wm-portal), speaks the native protocol over the unix socket", reason = "facts only", verdict = "undecided" },
+]
