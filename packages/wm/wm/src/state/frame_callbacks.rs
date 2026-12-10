@@ -1,5 +1,6 @@
 use super::{State, Surface};
 use std::cell::{Cell, RefCell};
+use wayland_server::protocol::wl_surface::WlSurface;
 use wm_core::layout::Rect;
 
 /// The occluded surfaces of the last frame, keyed by what they depend on.
@@ -42,8 +43,15 @@ impl Occlusion {
 }
 
 impl State {
+    /// The role-less surface the pointer shows. It has no rect, but its frame callbacks
+    /// complete each frame as on KMS: Xwayland commits a new cursor only after one.
+    fn cursor_surface(&self) -> Option<WlSurface> {
+        self.cursor.source.as_ref()?.surface.clone()
+    }
+
     pub fn pending_callbacks(&self) -> bool {
         let hidden = self.occluded_ids();
+        let cursor = self.cursor_surface();
         let pending = self.dma_release.pending()
             // Running animations advance on the frame clock.
             || self.anim.active()
@@ -59,9 +67,9 @@ impl State {
                             || surface.committed_callbacks > 0 && !hidden.contains(&surface.id)
                             || surface.ready_feedback()
                     } else {
-                        self.anim.overview.visible()
-                            && surface.mapped
-                            && surface.committed_callbacks > 0
+                        surface.committed_callbacks > 0
+                            && (self.anim.overview.visible() && surface.mapped
+                                || cursor.as_ref() == Some(&surface.obj))
                     }
                 });
         self.occlusion.recycle(hidden);
@@ -261,11 +269,13 @@ impl State {
         }
 
         let hidden = self.occluded_ids();
+        let cursor = self.cursor_surface();
 
         for s in &mut self.surfaces {
             frame.complete_on(s, &self.wl_outputs, s.output, &mut self.trace);
+            let pointer = cursor.as_ref() == Some(&s.obj);
 
-            if (s.rect.is_some() && !hidden.contains(&s.id)) || overview && s.mapped {
+            if (s.rect.is_some() && !hidden.contains(&s.id)) || overview && s.mapped || pointer {
                 for cb in s
                     .callbacks
                     .drain(..std::mem::take(&mut s.committed_callbacks))

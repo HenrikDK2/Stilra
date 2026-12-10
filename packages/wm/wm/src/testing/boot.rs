@@ -99,5 +99,6 @@ pub(super) fn boot(options: Options) -> Result<Fixture> {
         refresh: options.refresh,
         clients: Vec::new(),
         hdr,
+        xserver: None,
     })
 }
