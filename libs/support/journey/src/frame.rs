@@ -155,11 +155,16 @@ pub fn changed(before: &Frame, after: &Frame, tolerance: u8) -> Option<Rect> {
         (after.width, after.height),
         "frame sizes differ"
     );
-    let full = [0, 0, before.width as i32, before.height as i32];
     let mut bounds: Option<[i32; 4]> = None;
+    let (first, _) = before.bgra.as_chunks::<4>();
+    let (second, _) = after.bgra.as_chunks::<4>();
 
-    for ((x, y, first), (_, _, second)) in before.pixels(full).zip(after.pixels(full)) {
-        if distance(first, second) > tolerance {
+    // Plain loop over the BGRA buffers: see `rows_with_run`.
+    for (index, (old, new)) in first.iter().zip(second).enumerate() {
+        let differs = (0..3).any(|channel| old[channel].abs_diff(new[channel]) > tolerance);
+
+        if differs {
+            let (x, y) = ((index % before.width) as i32, (index / before.width) as i32);
             let [left, top, right, bottom] = bounds.get_or_insert([x, y, x, y]);
             *left = (*left).min(x);
             *top = (*top).min(y);
