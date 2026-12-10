@@ -41,6 +41,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - NP MERGED ff1085c4 (cloud-nix-prep: fetch missing flake inputs concurrently; add tests); gate ok
 - 00:16 NP merged ff1085c4, archived. Finding: boot-time 'cargo flow-build -p wm' (outside sandbox paths) is not reused by test-crates (27-41 recompiles, 24-47 s); OWNER action: in env setup script replace the flow-build line with 'scripts/dev/dev just test-crates -p wm || true'; then re-verify with a Haiku session.
 - 00:11 OWNER updated setup script (test-crates -p wm). SV3 session_018eWcZ9huEo4LKmFrKU1EWh (Haiku, read-only) measures a fresh session -> 'SV3: ...'; archive after reply.
+- 00:13 UD wiring 8bf7601 delivered (GPU path unverified in cloud; row-diff commits stay on CPU). UDR session_018eWcZ6Wxq3yAwBe7PcMdo9 (Opus, read-only security review of 8bf7601) -> 'UDR <verdict>'. Merge UD only after UDR accept; UD session waits.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
