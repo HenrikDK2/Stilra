@@ -2,10 +2,10 @@
 //! `keysym-utf.c` table and the rules around it (`xkb_keysym_to_utf32`), so no library call.
 //! Rows whose Unicode value the rule in `keysym.rs` derives, or that have none, omit it.
 
-use crate::common::Result;
 use regex_lite::Regex;
 use std::collections::HashMap;
 use std::fs;
+use stilra_tool_common::Result;
 
 pub fn generate(header: &str, utf_source: &str) -> Result<String> {
     let header = fs::read_to_string(header).map_err(|e| format!("{header}: {e}"))?;

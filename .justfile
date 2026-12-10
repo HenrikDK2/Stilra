@@ -195,8 +195,8 @@ bench-ram-snapshot dir:
 
 # Regenerate or check a checked-in table from data files (dev shell supplies the sources): keysyms | filename-fold [--check].
 tables *args:
-    @cargo build --quiet --locked -p stilra-bench
-    @.target/debug/stilra-bench tables {{args}}
+    @cargo build --quiet --locked -p stilra-tables
+    @.target/debug/stilra-tables {{args}}
 
 # Idle budget (RSS/PSS split, CPU, wakes/s; SDR/HDR, 0/5 windows, profiler on/off, pointer motion) plus the
 # owner-desktop scenarios at scale 1.15 on the fake-clock KMS path; fails above thresholds and idle_limits.json.
@@ -205,6 +205,14 @@ bench-idle *args:
     @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p stilra-notifications-daemon --bins --example flow-client
     @cargo build --quiet --locked -p stilra-bench
     @scripts/dev/run --tail 40 bench-idle -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-idle "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
+
+# Agent stress run: ~100 windows (Firefox, Files, foot, fillers) at 5120x1440 scale 1.15, mouse focus, reorder,
+# send to workspace, toggles; prints lag/CPU per phase and the profile's "At a glance". Reports in .target/stress.
+[positional-arguments]
+bench-stress *args:
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p files -p stilra-profile --bins
+    @cargo build --quiet --locked -p stilra-bench
+    @scripts/dev/run --tail 40 bench-stress -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-stress "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
 
 # Per-process memory of the real desktop at each state in a private sandbox (`journey-boot ram`): BASE [CANDIDATE] directories
 # from bench-ram-snapshot (default: a fresh build), --pairs N, --output FILE (JSON lines), --greeter-only. Lists states NOT MEASURED.

@@ -29,6 +29,7 @@ const EXCEPTIONS: &[(&str, &[&str])] = &[
     ("stilra-bench", &["regex-lite"]),
     ("stilra-dev", &["regex-lite"]),
     ("stilra-tool-common", &["regex-lite"]),
+    ("stilra-tables", &["regex-lite"]),
 ];
 /// Crates only tests may link: a normal (non-dev) dependency on one is a violation, except
 /// between test-only crates (the tier-2 harness binary runs the fakes).

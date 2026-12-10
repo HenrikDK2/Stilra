@@ -2,112 +2,13 @@
 //! checked pixel for pixel against the wallpaper photo.
 
 use super::{advance, client, copied, costly_readback, dump, exited, frame};
-use crate::common::{Result, repo};
-use crate::env::base_env;
+use crate::collector::Collector;
+use crate::common::Result;
 use crate::proc::sample;
 use crate::session::Session;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
-
-/// The collector (`stilra-profile`, still Python) with the session's environment.
-struct Collector {
-    command: Vec<String>,
-    env: Vec<(String, Option<String>)>,
-    folder: PathBuf,
-    stopped: bool,
-}
-
-impl Collector {
-    fn run(&self, verb: &[&str]) -> Command {
-        let mut command = Command::new(&self.command[0]);
-        command.args(&self.command[1..]).args(verb);
-
-        for (name, value) in &self.env {
-            match value {
-                Some(value) => command.env(name, value),
-                None => command.env_remove(name),
-            };
-        }
-
-        command
-    }
-
-    fn start(session: &Session, extra: &[(&str, &str)]) -> Result<Self> {
-        let root = repo::root();
-        let cli = profile_cli(root)?;
-        let mut env = base_env(&session.path);
-        env.extend(
-            extra
-                .iter()
-                .map(|(k, v)| ((*k).to_owned(), Some((*v).to_owned()))),
-        );
-        let mut collector = Self {
-            command: vec![cli.display().to_string()],
-            env,
-            folder: PathBuf::new(),
-            stopped: false,
-        };
-
-        // stderr stays inherited: the collector's worker keeps it open after `start` exits.
-        let output = collector
-            .run(&["start", "--no-perf"])
-            .stderr(Stdio::inherit())
-            .output()
-            .map_err(|e| e.to_string())?;
-
-        if !output.status.success() {
-            return Err("profile start failed".into());
-        }
-
-        collector.folder = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
-
-        Ok(collector)
-    }
-
-    fn stop(&mut self) -> Result<()> {
-        self.stopped = true;
-        let status = self
-            .run(&["stop"])
-            .stdout(Stdio::null())
-            .status()
-            .map_err(|e| e.to_string())?;
-
-        status
-            .success()
-            .then_some(())
-            .ok_or_else(|| "profile stop failed".into())
-    }
-}
-
-impl Drop for Collector {
-    fn drop(&mut self) {
-        if !self.stopped {
-            let _ = self
-                .run(&["stop"])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
-    }
-}
-
-/// The Rust `stilra-profile` collector CLI (STILRA_PROFILE_BIN, else the cargo target dir).
-fn profile_cli(root: &Path) -> Result<PathBuf> {
-    let target = std::env::var_os("CARGO_TARGET_DIR").map_or(root.join("target"), PathBuf::from);
-    let cli = std::env::var_os("STILRA_PROFILE_BIN")
-        .map_or(target.join("debug/stilra-profile"), PathBuf::from);
-
-    if cli.is_file() {
-        return Ok(cli);
-    }
-
-    Err(format!(
-        "stilra-profile not found at {}; build it (cargo build -p stilra-profile) \
-         or set STILRA_PROFILE_BIN",
-        cli.display()
-    ))
-}
 
 pub fn run(bin: &Path, env: &[(&str, &str)], width: usize, height: usize) -> Result<()> {
     let size = format!("{width}x{height}");
@@ -145,7 +46,7 @@ pub fn run(bin: &Path, env: &[(&str, &str)], width: usize, height: usize) -> Res
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
-    let mut collector = Collector::start(&s, &extra)?;
+    let mut collector = Collector::start(&s, &extra, false, None)?;
     let mut p = client(&mut s, "dma-gpu-profile", &copy_env)?;
     frame(&s, &mut p)?;
     let verify = |selected: bool| -> Result<()> {

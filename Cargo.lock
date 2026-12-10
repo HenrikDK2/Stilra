@@ -1164,6 +1164,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "stilra-tables"
+version = "0.1.0"
+dependencies = [
+ "regex-lite",
+ "stilra-tool-common",
+]
+
+[[package]]
 name = "stilra-test"
 version = "0.1.0"
 dependencies = [

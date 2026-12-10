@@ -98,7 +98,7 @@ dependency = [
   { name = "stable_deref_trait", use = "transitive", by = ["yoke"], reason = "stable pointer marker trait of yoke", verdict = "keep" },
   { name = "synstructure", use = "transitive", by = ["yoke-derive", "zerofrom-derive"], reason = "derive helper of yoke-derive and zerofrom-derive (build time only)", verdict = "keep" },
   # Repository tools (tools/*): exact-pinned by check-deps EXCEPTIONS; no product crate uses it.
-  { name = "regex-lite", use = "direct", by = ["stilra-bench", "stilra-dev", "stilra-tool-common"], reason = "repository tools only, pattern checks; never linked into product crates", verdict = "keep" },
+  { name = "regex-lite", use = "direct", by = ["stilra-bench", "stilra-dev", "stilra-tables", "stilra-tool-common"], reason = "repository tools only, pattern checks; never linked into product crates", verdict = "keep" },
 ]
 
 # Own implementation areas. Numbers: median of >= 3 interleaved repeats of 11 runs, this container

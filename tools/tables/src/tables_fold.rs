@@ -3,8 +3,8 @@
 //! `NFC(drop marks(NFD(casefold(c))))`, from the Unicode data files.
 
 use super::unicode::Ucd;
-use crate::common::Result;
 use std::path::Path;
+use stilra_tool_common::Result;
 
 pub fn generate(dir: &str) -> Result<(Vec<u8>, String)> {
     let ucd = Ucd::load(Path::new(dir))?;

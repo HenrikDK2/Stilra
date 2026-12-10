@@ -1,10 +1,10 @@
 //! Unicode data for the filename fold: full case folding, canonical decomposition and
 //! composition (NFD/NFC), general category, read from the UCD text files.
 
-use crate::common::Result;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use stilra_tool_common::Result;
 
 const S_BASE: u32 = 0xAC00;
 const L_BASE: u32 = 0x1100;

@@ -1,0 +1,17 @@
+[package]
+name = "stilra-tables"
+version.workspace = true
+edition.workspace = true
+description = "Repository table generators: regenerate checked-in lookup tables (keysyms, filename fold) from data files."
+
+# std only: the tool never pulls the product.
+[dependencies]
+stilra-tool-common = { path = "../common" }
+regex-lite = { version = "=0.1.9", default-features = false, features = ["std", "string"] }
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "stilra-tables"
+path = "src/main.rs"

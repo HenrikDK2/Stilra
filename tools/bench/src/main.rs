@@ -4,6 +4,7 @@
 mod capture;
 mod capture_run;
 mod client;
+mod collector;
 mod compare;
 mod dmabuf_gpu;
 mod driver;
@@ -36,7 +37,8 @@ pub use stilra_tool_common::slot;
 mod stage;
 mod stats;
 mod steps;
-mod tables;
+mod stress;
+mod stress_load;
 mod tearing;
 mod umbrella;
 
@@ -154,6 +156,16 @@ pub const COMMANDS: &[Command] = &[
         run: dmabuf_gpu::run,
     },
     Command {
+        name: "bench-stress",
+        help: concat!(
+            "~100-window desktop at scale 1.15 with mouse focus, reorder, send and toggles; ",
+            "lag, CPU and the profile report: BIN_DIR [--windows N] [--firefox N] [--files N] ",
+            "[--terminals N] [--workspaces N] [--rounds N] [--size WxH] [--scale S] [--no-perf] ",
+            "[--out DIR]"
+        ),
+        run: stress::run,
+    },
+    Command {
         name: "bench-idle",
         help: concat!(
             "idle budget (memory, CPU, wakes) per case and owner-desktop scenario: ",
@@ -182,11 +194,6 @@ pub const COMMANDS: &[Command] = &[
             "BIN_DIR [--bench] | BIN_DIR --suite SIZE RENDERER COUNT"
         ),
         run: share::run,
-    },
-    Command {
-        name: "tables",
-        help: "regenerate checked-in tables: keysyms|filename-fold [DIR] [--check]",
-        run: tables::run,
     },
     Command {
         name: "bench-desktop-rows",

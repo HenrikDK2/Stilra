@@ -2,7 +2,7 @@
 //!
 //! `keysyms.txt` lists every libxkbcommon keysym name with its value and, when
 //! the direct rule in [`to_char`] does not cover it, its code point.
-//! Regenerate it with `stilra-bench tables keysyms`. The tables are built once per process on
+//! Regenerate it with `stilra-tables keysyms`. The tables are built once per process on
 //! first use (keymap parsing); key lookups never touch them.
 
 use std::collections::HashMap;

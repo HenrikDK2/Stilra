@@ -2,7 +2,7 @@
 name = "stilra-bench"
 version.workspace = true
 edition.workspace = true
-description = "Repository benchmark tool: bench reports, stage-2 suites, idle budgets, table generators."
+description = "Repository benchmark tool: bench reports, stage-2 suites, idle budgets, stress runs."
 
 # std only: the tool never pulls the product, and stilra-dev never depends on it.
 [dependencies]
