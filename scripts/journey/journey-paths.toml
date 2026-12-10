@@ -179,12 +179,6 @@ wm-wallpaper = ["wallpaper", "wallpaper-default", "profile-session"]
 "packages/wm/wm/src/state" = "all"
 "packages/wm/wm/src/args.rs" = "all"
 "packages/wm/wm/src/main.rs" = "all"
-# The product loop, moved out of main.rs with the lib target.
-"packages/wm/wm/src/lib.rs" = "all"
-"packages/wm/wm/src/run.rs" = "all"
-"packages/wm/wm/src/run/" = "all"
-# In-process test fixture (feature `testing`), never in a product build or journey session.
-"packages/wm/wm/src/testing/" = []
 "packages/wm/wm/src/config.rs" = "all"
 "packages/wm/wm/src/input.rs" = "all"
 "packages/wm/wm/src/state.rs" = "all"
