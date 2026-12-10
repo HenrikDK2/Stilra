@@ -43,7 +43,6 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 
 ## Workers
 - M1 running worker/m1-mpv-luminance -
-- P113 conflict worker/p113-flakes-gate 38156d5c
 - V1 stalled worker/v1-churn-textures 2f52b639 owner=lead
 
 ## Queued
