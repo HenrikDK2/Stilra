@@ -484,3 +484,11 @@ scripts/journey/crate_graph.py
 scripts/journey/crate_symbols.py
 scripts/dev/verdict.py
 scripts/hooks/test-guard-advice.py
+scripts/dev/orchestrate
+scripts/dev/state
+scripts/dev/orch_state.py
+scripts/dev/orch_observe.py
+scripts/dev/orch_core.py
+scripts/dev/orch_loop.py
+scripts/dev/orch_replay.py
+scripts/dev/test_orchestrate.py

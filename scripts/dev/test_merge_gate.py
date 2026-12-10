@@ -22,7 +22,7 @@ class MergeTest(Sandbox):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("root cause x", log)
         self.assertNotIn(trailer, log)
-        self.assertIn("FA MERGED", (self.lead / ".agents/lead-handoff.md").read_text())
+        self.assertIn("FA MERGED", (self.lead / ".target/lead/journal.md").read_text())
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
         self.assertFalse((self.lead / ".target/lead/gating").exists())
 
@@ -61,7 +61,7 @@ class MergeTest(Sandbox):
         self.assertTrue(seen[1].startswith("handoff"), seen)  # status output absent: tree clean
         text = (self.lead / ".agents/lead-handoff.md").read_text()
         self.assertIn("mid-gate", text)
-        self.assertIn("a MERGED", text)
+        self.assertIn("a MERGED", (self.lead / ".target/lead/journal.md").read_text())
         self.assertEqual(git(self.lead, "status", "--porcelain", "--untracked-files=no"), "")
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
         self.assertEqual((self.lead / "a.txt").read_text(), "x\n")
@@ -171,7 +171,7 @@ class KnownRedTest(Sandbox):
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
         self.assertIn("known-red failed (2): lock/sw, lock/vk", done.stdout)
         self.assertIn(
-            "known-red: lock/sw, lock/vk", (self.lead / ".agents/lead-handoff.md").read_text()
+            "known-red: lock/sw, lock/vk", (self.lead / ".target/lead/journal.md").read_text()
         )
         self.assertEqual(git(self.lead, "rev-parse", "HEAD"), git(self.origin, "rev-parse", "main"))
 
@@ -252,7 +252,7 @@ class BatchTest(Sandbox):
 
     def test_three_branches_one_gate_run_three_commits(self):
         done, runs = self.batch("a", "c", "d")
-        notes = (self.lead / ".agents/lead-handoff.md").read_text()
+        notes = (self.lead / ".target/lead/journal.md").read_text()
 
         self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
         self.assertEqual(runs, 1)
@@ -310,7 +310,7 @@ class BatchTest(Sandbox):
 
     def test_tags_per_branch_in_order(self):
         done, _ = self.batch("a", "c", extra=("--tag", "AA", "--tag", "CC"))
-        notes = (self.lead / ".agents/lead-handoff.md").read_text()
+        notes = (self.lead / ".target/lead/journal.md").read_text()
 
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("AA MERGED", notes)

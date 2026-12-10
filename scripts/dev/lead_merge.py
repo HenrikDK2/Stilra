@@ -11,7 +11,8 @@ tree stays clean and handoff commits can land during the gate. It runs `just gat
 there, with this process as the lead gating PID (the Stop hook lets the turn end while it
 lives). On success it lands the
 squash in the lead tree (fast-forward; cherry-pick when only `.agents/` commits arrived meanwhile),
-pushes and appends `TAG MERGED <sha> ...` to the handoff Workers section. The commit message is
+pushes and journals `TAG MERGED <sha> ...` (`.target/lead/journal.md`, state task -> merged; never
+the tracked handoff). The commit message is
 built from all worker commits (`lead_preflight.squash_message`: trailers dropped, merge commits
 skipped; or `--message-file`). On a
 conflict nothing changes; on a gate failure nothing is landed or pushed and the squash commit
@@ -33,7 +34,8 @@ import subprocess
 import sys
 
 import known_red
-from lead_handoff import ROOT, git, record
+from lead_handoff import ROOT, git
+import lead_journal
 from lead_preflight import squash_message
 
 SCRATCH = ".target/lead/gate-wt"
@@ -273,7 +275,12 @@ def main(argv=None):
     if args.queue:
         import lead_queue
 
-        return lead_queue.run(branches, args.tag, args.note)
+        if args.message_file and len(branches) > 1:
+            sys.exit("several branches: no --message-file")
+
+        message = Path(args.message_file).read_text(encoding="utf-8") if args.message_file else None
+
+        return lead_queue.run(branches, args.tag, args.note, message)
 
     if args.tag and len(args.tag) != len(branches):
         sys.exit(
@@ -348,9 +355,9 @@ def main(argv=None):
     subject = text.splitlines()[0][:70]
     note = "; ".join(part for part in (args.note, red) if part)
     note = f"; {note}" if note else ""
-    handoff = record("Workers", f"{tag} MERGED {sha} ({subject}); gate ok{note}", push=False)
+    lead_journal.merged(ROOT, tag, f"{tag} MERGED {sha} ({subject}); gate ok{note}")
     git("push", "-q", "origin", "HEAD")
-    print(f"merged {sha}, handoff {handoff}, pushed {current}")
+    print(f"merged {sha}, journaled, pushed {current}")
 
 
 if __name__ == "__main__":
