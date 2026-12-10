@@ -20,7 +20,7 @@ Cost = sum over calls of resident context (cache read ~62 %, cache write ~23 %, 
 - Hook refusals cost a full-context turn: refusal text names the allowed command first and stays short. Heredoc file writes recur; use Write/Edit.
 - Messages between sessions stay resident for the rest of the cycle: ≤600 B, content in the commit body. Each notification also carries ~3 KB of harness wrapper; `crossSessionInbound: hold` delays delivery until read. Lead 12-08..10: notification-started turns were 42 % of lead cost (478 turns, ~4.6 calls each, $0.28 per turn at 208K mean context); 342 of 471 came within 5 min of the previous one.
 - Lead context occupancy is the largest term (mean 208K per call). Owner rule: no handoff, session rotation or compaction before the 300K window; cut what enters context instead (fewer turns, smaller results, smaller prefix).
-- Compaction: window 300 K is owner-set and must not be lowered; no setting changes. Compact at task boundaries with instructions that keep decisions, branch/SHA and open asks (`compact-focus.py`).
+- Compaction: window 300 K is owner-set and must not be lowered; no setting changes. Compact at task boundaries with instructions that keep decisions, branch/SHA and open asks (`stilra-dev hook compact-focus`).
 - Delegate high-volume reads to a Sonnet subagent only when the digest is far smaller than the reads (a 10-call read at 60 K context costs less than at 220 K); acceptance checks stay with the lead.
 - Thinking is ~75 % of output and ~10 % of spend; keep effort at the default, no low-effort classes without a gate-equality A/B.
 

@@ -5,12 +5,12 @@ Procedure for wm CPU, wake and memory work. Rules: [performance](performance.md)
 ## Procedure
 
 1. Pin: `git fetch origin main`, record the base SHA; every number carries SHA, renderer, build profile and scenario.
-2. Measure before reading code: `scripts/bench/bench-pw-probe BIN_DIR SCENARIO --tool smaps|strace|perf` on a `bench-idle` scenario (`empty`, `scale2-shm-30hz`, `callback-loop`, `desktop`); interactions with `scripts/bench/bench-pw-interactions` (frames, damage % of output, full-output frames, PSS delta per action).
+2. Measure before reading code: the bench suite's idle and interaction probes (`just bench-idle`, `just bench`; tools in `tools/bench` <!-- verify at S17 -->) on a `bench-idle` scenario (`empty`, `scale2-shm-30hz`, `callback-loop`, `desktop`) with smaps, strace or perf; interactions report frames, damage % of output, full-output frames and PSS delta per action. Tools that did not survive the port are listed in [migration](../migration-2026-12.md#c-dropped-benches-and-analysis).
 3. Attribute each cost to an owner before proposing a fix; see the table.
 4. Research: techniques for this cost and how comparable projects solve it (pinned commit, file); choose the best fit for the measured cost and record rejected candidates with the reason.
-5. Freeze it: a gate script that fails on the base (`scripts/bench/bench-shm-pool-rss` is the model: one number, both renderers, base and candidate in the same run).
+5. Freeze it: a gate that fails on the base (one number, base and candidate in the same run; a journey case or a bench-suite gate).
 6. Fix; rerun the gate; report what the fix costs (wakes, faults, latency) next to what it saves.
-7. Regression checks: `just lint`, crate tests, Rust journey cases `windows`, `hdr_identity`, `hdr_cursor` (nextest) and `just journey profile-gpu`, `scripts/bench/bench-idle`.
+7. Regression checks: `just lint`, crate tests, Rust journey cases `windows`, `hdr_identity`, `hdr_cursor` (nextest) and `just journey profile-gpu`, `just bench-idle`.
 8. Report per finding: sources consulted, fixed, not done and why, settled as not a wm cost, listed below threshold, unverified on hardware.
 
 ## Attribution

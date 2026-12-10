@@ -13,8 +13,9 @@ You can install the desktop as a bundle or install its packages individually.
 
 - The Nix flake targets x86_64 Linux. Enable Nix's `nix-command` and `flakes` features.
 - Stilra runs as a login session on a KMS display with a working graphics driver.
-  It uses software rendering by default, which works without Vulkan. Optional
-  Vulkan rendering needs a working Vulkan driver and a usable render device.
+  Every frame is drawn with Vulkan: on your GPU when it opens, otherwise on
+  lavapipe (Mesa's processor-based Vulkan driver, shipped with the Nix packages),
+  which is slow. The compositor does not start when neither is available.
 - Install a terminal and an app launcher if you want to use those shortcuts. The
   terminal defaults to `alacritty` with `foot` as a fallback. The launcher defaults to `lookapp`.
 
@@ -202,8 +203,10 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
   then on `PATH`. If a shortcut reports a missing app, install the program or
   change the command in the config.
 - **Black screen or GPU error:** Start the installed compositor with
-  `--renderer software`. If a running Vulkan device is lost, Stilra logs the
-  reason and switches to software rendering.
+  `--renderer software` to draw on lavapipe instead of the GPU. If a running
+  Vulkan device is lost, Stilra logs the reason and repaints on lavapipe. If the
+  compositor reports no Vulkan driver, install Mesa's lavapipe or point
+  `VK_ADD_DRIVER_FILES` at its `lvp_icd` manifest.
 
 ## For developers
 

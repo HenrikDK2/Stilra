@@ -1216,7 +1216,7 @@
     "architecture.ownership": {
       "kind": "policy",
       "file": "docs/architecture/architecture.md",
-      "heading": "Ownership"
+      "heading": "Conventions"
     },
     "architecture.layout": {
       "kind": "policy",

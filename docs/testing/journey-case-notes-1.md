@@ -2,7 +2,7 @@
 
 - `greeter-login`: import environment before graphical target; real portal/XWayland, private D-Bus, shortcut/autostart paths; clear X11 environment and stop target on logout.
 - `greeter-choices`: authentication, restart, session selection without portal/PipeWire; reduced-motion controls and cursor feedback.
-- `terminal`: Vulkan blur, completion, surface commit rates and memory ownership; avoid startup software canvas and retain no excess staging. Real shortcut IDs, timed/rolling/deep capture, build-ID rejection, automatic stall dumps/cooldown, cadence, input response, phase markers and scale restoration. Profile gate covers clean/regressed/invalid pairs, mismatched clocks/scale and loss.
+- `terminal`: Vulkan blur, completion, surface commit rates and memory ownership; retain no excess staging. Real shortcut IDs, timed/rolling/deep capture, build-ID rejection, automatic stall dumps/cooldown, cadence, input response, phase markers and scale restoration. Profile gate covers clean/regressed/invalid pairs, mismatched clocks/scale and loss.
 - `profile-gpu`: fractional-scale foot with one perturbation per run; verify submit site, dependency, pass, cold pipeline and allocation evidence; software reports unavailable GPU evidence.
 - `windows`: ring overwrite retains dispatch evidence without residency growth; minimized tile under stationary pointer; workspace drags preserve offset; overview previews, cycling/cancel/selection and full-desktop blur at fractional scale.
 - `wallpaper`: correct primary/secondary pixels when enabling and removing fractional-scale 60 Hz output.

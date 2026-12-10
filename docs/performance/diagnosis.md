@@ -1,6 +1,6 @@
 # Diagnosis
 
-`report.md` opens with **At a glance**: ranked findings, each with symptom, numbers, culprit (process, surface, app, pid, exe), root-cause class, code entry points and fix direction. **Episodes** and **Missing evidence** follow. `report.json` carries the same under `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code lives in `stilra_profile/{spanmap,diag_stats,episodes,rules,rules_global,glance}.py`.
+`report.md` opens with **At a glance**: ranked findings, each with symptom, numbers, culprit (process, surface, app, pid, exe), root-cause class, code entry points and fix direction. **Episodes** and **Missing evidence** follow. `report.json` carries the same under `diagnosis` (`findings`, `episodes`, `missing_evidence`, `stage_legend`). Code lives in `the stilra-profile crate (`packages/wm/stilra-profile/src`)`.
 
 - Entry points come from the span source map in [trace-contract](trace-contract.md#span-source-map). `cargo test -p stilra-profile evaluate` checks the map against Rust source and this page, then runs the defect corpus.
 - Rank: tier (3 deadline misses, 2 CPU cost, 1 waste or memory, 0 measurement quality), then cost in main-thread ms. An episode-scoped finding replaces the whole-capture one when it holds at least half its cost.
@@ -74,4 +74,4 @@ Thresholds are starting points; change a value in code and here together, the ch
 Each unknown names the flag or event that provides it: empty `samples.jsonl` (use `stilra-profile record`), absent `exe`, `focus-change`, `window-grab`, `frame-paint-area`, `commit-copy` events (absent from older wm builds; see the span source map), `record --perf` stacks, `STILRA_PROFILE_RING_MIB` after ring overwrite, incomplete frame coverage.
 
 ## Evaluation corpus
-`scripts/profile/{corpus,cases}.py` synthesize captures with one injected defect each, using the real trace names and argument layouts. The top finding must carry the expected rule, entry point and culprit surface; `fence-wait` (async wait only) and `clean-typing` must yield none. Add a case with every new rule or diagnosis fix; replace a case with a live-session capture when a client can reproduce the defect.
+`packages/wm/stilra-profile/src/evaluate/{corpus,cases}.rs` (run by `cargo test -p stilra-profile evaluate`) synthesize captures with one injected defect each, using the real trace names and argument layouts. The top finding must carry the expected rule, entry point and culprit surface; `fence-wait` (async wait only) and `clean-typing` must yield none. Add a case with every new rule or diagnosis fix; replace a case with a live-session capture when a client can reproduce the defect.

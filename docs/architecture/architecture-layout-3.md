@@ -30,8 +30,7 @@
   facade/
     lock-screen/     lib `stilra-lock-screen`: lock and greeter wallpaper, identity, paint & sign-in screen on stilra-app
     app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery
-      src/image_view.rs  shared standalone & embedded viewer state & decode worker
-      src/image_view/motion.rs  `image-viewer` transition setting & reversible slide or fade progress
+      src/image_view.rs  decode worker & input adaptor of the shared standalone & embedded viewer (state, layout & paint are `stilra-ui` widgets)
       src/profiling.rs  component milestones, worker request keys & toolkit owner counters
       src/drag_icon.rs  Wayland drag icon surface & repaint
       src/overlay.rs   Shared layer menu & window dialog presentation
@@ -55,35 +54,16 @@
       src/profile/contract.rs  versioned profiler evidence fields
       src/profile/exit.rs  bounded short-lived process exit spool
     test/            lib `stilra-test` (dev only): sandbox, process cleanup, fd waits, capture fixtures, parser robustness
-    profile/         Python stdlib profile library: live & sandbox capture, rolling dumps, guided capture, live bisect, procfs & AMD DRM sampling, Perfetto merge, frame miss attribution, GPU/client analysis
-      stilra_profile/contract.py  profiler evidence reader & coverage predicate
-      stilra_profile/compare.py  paired profile diff & gate
-      stilra_profile/evidence.py  capture identity & exit spool ingestion
-      stilra_profile/frame_evidence.py  collector registration & coverage for frame attribution
-      stilra_profile/memory.py  procfs mapping attribution & retained allocation ranking
-      stilra_profile/gpu_jobs.py  Joined queue, pass, dependency & budget records
-      stilra_profile/perf.py  opt-in perf subprocesses & build-ID-checked callchain decoding
-      stilra_profile/perf_symbols.py  mapped file offsets & split DWARF inline symbol lookup
-      stilra_profile/repaint.py  repaint wait coverage, deadline evidence & surface paths
-      stilra_profile/stack_windows.py  stack window joins & exclusive CPU attribution
-      stilra_profile/stacks.py  stack report & retained heap evidence
-      stilra_profile/services.py  observed service stages & process, request & surface joins
-scripts/             entry points behind `just` recipes, grouped by purpose
-  journey/           private host & guest logins, app interactions & frame assertions
-    focus_geometry.py  focus marks & floating outlines in recorded frames
-    panel_sections.py  Quick Settings section & full dashboard interactions
-    panel_calendar.py  Calendar input, frost & reversible reveal interactions
-    panel_resources.py  Quick Settings resource readings & private kernel counters
-    vpn_prompt.py    VPN activation cancellation & movable dialog interactions
-    sharing_picker.py  ScreenCast picker input & frame checks in the WebRTC journey
-    portal_feedback.py  Portal action, disabled state & region cursor & frame assertions
-    shot.py, shot_surfaces.py  default-theme capture command & surface states
-    screenshot_destination.py  screenshot journey export & Files picker probes
-    launch_survival.py  app lifetime across Files & panel exits
-    dock_launch.py   dock launch pulse, restart survival, Do Not Disturb restoration & no-window expiry
-    dock_drag.py     dock drop negotiation, insertion frames, saved order & launch
-    dock_drag_fixture.py  Files drag input & dock app artwork fixtures
-    dock_menu_pin.py  running portable & installed app menu pins across panel restarts
-    dock_preview_grid.py  live overflow thumbnails, keyboard focus & scrolling
-    apps.py          terminal, launcher, browser & app logs
+    keyfile/         lib `stilra-keyfile`: the one key-file (ini) parser behind desktop entries, config & mime data
+    fakes/           lib & bin `stilra-fakes` (dev only): fake session-bus services (NetworkManager, UDisks, polkit, keyring, Pulse, greetd, file chooser) & X11 clients for journeys
+    journey/         lib `stilra-journey` (dev only): tier-1 Rust journey harness on a private compositor with a virtual clock; `src/porting.rs` explains how to write a case
+    journey-boot/    lib & bin `journey-boot` (dev only): tier-2 real-session cases (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf), `gate`, `ram`
+tools/
+  dev/               bin `stilra-dev`: repository tool; depends on no workspace crate
+    src/checks/      lint rules & guard rails (`check-*`, `lint`), context index (`docs-context`, `task-context`)
+    src/ops/         `read`, `explore`, `section`, `layout`, `ctx`, `gate`, `verdict`, `test-crates`, `merge`, `orchestrate`, `state`, `lead-event`, `token-ledger`, `transcript-stats`, `watch`, `start`
+    src/hooks/       agent & git hooks (`stilra-dev hook NAME`), result digests, token & push guards
+    src/common/      shared helpers (cargo, git, JSON, TOML, regex-lite, process)
+    tests/           hook & launcher tests
+  bench/             bin `stilra-bench`: the bench suite and analysis (`just bench` areas); `stilra-dev` never depends on it <!-- verify at S17 -->
 ```

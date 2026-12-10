@@ -1,6 +1,6 @@
 # Hooks
 
-Every hook is `stilra-dev hook <name>` (`tools/dev/src/hooks/`), called through `scripts/hooks/run.sh <name>` from `.claude/settings.json` and `.codex/config.toml`. The launcher rebuilds the tool when stale. If it cannot build, it enforces only the push guard (rule copied from the hook) and warns on every other hook. Tests: `just test-hooks`.
+Every hook is Rust: `stilra-dev hook <name>` (`tools/dev/src/hooks/`; names: `token-guard`, `no-heredoc-patch`, `integration-push-guard`, `message-size-guard`, `session-revision-guard`, `result-digest`, `lead-merge-check`, `lead-stop-guard`, `worker-stop-guard`, `compact-focus`, `reload-instructions`), called through `scripts/hooks/run.sh <name>` from `.claude/settings.json` and `.codex/config.toml`. The launcher rebuilds the tool when stale. If it cannot build, it enforces only the push guard (rule copied from the hook) and warns on every other hook. Tests: `just test-hooks`.
 
 | Rule | Test (`tools/dev/tests/`) |
 |---|---|

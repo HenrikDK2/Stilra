@@ -21,5 +21,5 @@ Start with assigned contracts/gates; pass pointers, not copies. Never load the w
 Resolve stale routing against canonical docs and source; never omit required invariants.
 
 ## Context budget
-- Mandatory instructions per role are capped by `scripts/checks/context-budget.py` (lint). Expand for correctness, not speculation.
+- Mandatory instructions per role are capped by `stilra-dev check-budget` (lint). Expand for correctness, not speculation.
 - Read relevant ranges, not whole files; never truncate invariants or schemas. Keep raw logs local; return bounded errors, metrics and evidence paths. Levers and measurement: [token usage](token-usage.md).
