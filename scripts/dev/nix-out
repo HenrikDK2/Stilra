@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Print the store path of a flake package without evaluating the flake when nothing changed.
+#
+#     scripts/dev/nix-out look|files-runtime|compositor
+#
+# `nix build .#X` costs 1.5 s of evaluation even when the output exists, and much more when
+# the flake inputs must be fetched or built again. The result is kept as a GC-rooted out-link
+# `.target/dev-env/nix-out/<name>-<key>`; a later call with the same key only reads that link.
+# Key: look depends on the flake files only; compositor and files-runtime also on the tracked
+# sources (HEAD tree plus the working-tree diff). Stat and git only, about 50 ms.
+# Exit 1 with no output when the build fails (callers decide whether that is fatal).
+set -euo pipefail
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$root"
+name=${1:?usage: nix-out NAME}
+dir=.target/dev-env/nix-out
+mkdir -p "$dir"
+
+key=$( {
+  cat flake.nix flake.lock
+  find nix -type f | LC_ALL=C sort | xargs cat
+  if [ "$name" != look ]; then
+    git rev-parse 'HEAD^{tree}'
+    git diff HEAD
+  fi
+} | sha256sum | cut -c1-16)
+link=$dir/$name-$key
+
+if [ -L "$link" ] && [ -e "$link" ]; then
+  readlink "$link"
+  exit 0
+fi
+
+rm -f "$dir/$name"-*
+nix build --out-link "$link" ".#$name" 2>/dev/null || exit 1
+readlink "$link"

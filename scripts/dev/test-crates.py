@@ -7,7 +7,9 @@ NAME is a package name (`stilra-wlclient`), a short name (`wlclient`: `stilra-` 
 optional) or a crate directory (`libs/protocol/wlclient`). An unknown name fails before
 cargo starts and lists the nearest matches. `--changed` tests the crates affected by the
 working tree against main, with lint's workspace fallback rules. Doctests (which nextest
-cannot run) run in a second pass only for library crates whose sources contain examples.
+cannot run) run in a second pass only for library crates whose sources contain examples;
+`--no-doc` skips that pass (`just test-crates` passes it: the worker loop leaves doctests to
+the gate, merge and `just test`), a later `--doc` restores it.
 """
 
 import difflib
@@ -158,7 +160,13 @@ def sandboxed(name, command, timeout):
 
 
 def main():
-    names, changed, rest = parse(sys.argv[1:])
+    arguments = sys.argv[1:]
+    run_docs = True
+
+    for flag in [a for a in arguments if a in {"--doc", "--no-doc"}]:
+        run_docs = flag == "--doc"
+
+    names, changed, rest = parse([a for a in arguments if a not in {"--doc", "--no-doc"}])
     data = metadata()
     packages = data["packages"]
     selected, errors = resolve(names, packages)
@@ -198,7 +206,7 @@ def main():
         if (not selected or package["name"] in selected) and has_doctests(package)
     ]
 
-    if docs and not positional:
+    if run_docs and docs and not positional:
         doc_scope = [arg for name in docs for arg in ("-p", name)]
         doc = ["cargo", "flow-test", "--quiet", "--locked", "--doc", *doc_scope, *tail]
         code = sandboxed("test-crates-doc", doc, timeout) or code

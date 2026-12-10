@@ -27,9 +27,23 @@ HOST = Path(__file__).with_name("host.py")
 TIMING = int(os.environ.get("JOURNEY_TIMING", "0"))
 
 
+# Cases that still run on the software renderer beside Vulkan: what only the CPU compose path
+# does today. It is deleted in Phase 3; these go with it or move to Vulkan.
+SOFTWARE_CASES = {
+    "hdr-identity": "veiled capture frames and the translucent HDR pointer",
+    "hdr-parity": "mixed HDR and SDR outputs",
+    "wallpaper": "fallback boot: a session without usable Vulkan",
+}
+
+
 def default_workers():
     """One sandboxed desktop per two CPUs, shared machine-wide by every journey invocation."""
     return max(2, len(os.sched_getaffinity(0)) // 2)
+
+
+def lavapipe_threads():
+    """Lavapipe rasterizer threads per desktop: JOURNEY_LP_THREADS, else the sweep's choice."""
+    return os.environ.get("JOURNEY_LP_THREADS", "2")
 
 
 def workers():
@@ -122,7 +136,7 @@ def suite(binaries, cases):
         sys.exit(f"unknown journey cases: {sorted(missing)}")
 
     target = binaries.parent
-    renderers = os.environ.get("JOURNEY_RENDERERS", "software,vulkan").split(",")
+    renderers = os.environ.get("JOURNEY_RENDERERS", "vulkan").split(",")
 
     if set(renderers) - {"software", "vulkan"}:
         sys.exit(f"unknown renderers: {renderers}")
@@ -143,6 +157,8 @@ def suite(binaries, cases):
         argv = [
             "scripts/dev/sandbox",
             *sandbox_options,
+            "env",
+            f"LP_NUM_THREADS={lavapipe_threads()}",
             sys.executable,
             HOST,
             "--worker",
@@ -215,6 +231,10 @@ def suite(binaries, cases):
     phases = {}
 
     plan = [(case, renderer) for case in cases for renderer in renderers]
+
+    if "software" not in renderers:
+        plan.extend((case, "software") for case in SOFTWARE_CASES if case in cases)
+
     plan.extend(output_variants.parallel(cases, renderers))
     plan.extend(request.variants(cases, renderers))
     plan *= measured.repeat

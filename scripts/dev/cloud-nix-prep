@@ -15,6 +15,9 @@ Run once per container before the first `nix develop`. Idempotent; a
 no-op on hosts without the proxy CA. Usage:
 
     scripts/dev/cloud-nix-prep [installable]   # default: the dev shell
+    scripts/dev/cloud-nix-prep --configure-only  # only write nix.conf (boot, CA not there yet)
+
+`scripts/dev/dev` runs this by itself when Nix fails to download, so agents never call it first.
 """
 
 import hashlib
@@ -185,6 +188,12 @@ def github_sources(installable):
 
 
 def main():
+    # Boot-time setup: the proxy CA file appears only after the setup script, so write the
+    # config for the later session without checking for it (Nix is not called here).
+    if sys.argv[1:] == ["--configure-only"]:
+        configure_nix()
+        return
+
     if not CA.exists():
         print("no proxy CA; nothing to do")
         return

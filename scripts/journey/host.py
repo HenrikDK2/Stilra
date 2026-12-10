@@ -64,6 +64,9 @@ def run(
             else environment(root, binaries, renderer, scale=scale, cases=cases, lavapipe=lavapipe)
         )
 
+        if threads := os.environ.get("LP_NUM_THREADS"):
+            env["LP_NUM_THREADS"] = threads
+
         if "terminal" in cases:
             env["WM_TEST_PROFILE_STALL_NS"] = "250000000"
 

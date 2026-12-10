@@ -3,38 +3,6 @@
 # Remove an entry when its journey is green (the gate reports stale ones).
 
 [[red]]
-journey = "lock"
-renderer = "sw"
-sha = "3922a13"
-reason = "base-red in cloud (LK/DL)"
-owner = "LK"
-expires = "2026-12-16"
-
-[[red]]
-journey = "lock"
-renderer = "vk"
-sha = "3922a13"
-reason = "base-red in cloud (LK/DL)"
-owner = "LK"
-expires = "2026-12-16"
-
-[[red]]
-journey = "terminal"
-renderer = "sw"
-sha = "3922a13"
-reason = "base-red in cloud (TR)"
-owner = "TR"
-expires = "2026-12-16"
-
-[[red]]
-journey = "terminal"
-renderer = "vk"
-sha = "3922a13"
-reason = "base-red in cloud (TR)"
-owner = "TR"
-expires = "2026-12-16"
-
-[[red]]
 journey = "panel-dashboard"
 renderer = "vk"
 sha = "3922a13"
@@ -44,16 +12,8 @@ expires = "2026-12-16"
 
 [[red]]
 journey = "hdr-banner"
-renderer = "sw"
-sha = "f523456"
-reason = "base-red (HT4)"
-owner = "HT"
-expires = "2026-12-16"
-
-[[red]]
-journey = "hdr-banner"
 renderer = "vk"
 sha = "f523456"
-reason = "base-red (HT4)"
+reason = "flaky 1/3 alone: banner box differs from SDR, max 219 over 196 px (HT4)"
 owner = "HT"
 expires = "2026-12-16"
