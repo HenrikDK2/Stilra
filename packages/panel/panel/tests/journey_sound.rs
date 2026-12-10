@@ -12,7 +12,7 @@ const PANEL_SOUND: Meta = Meta {
     name: "panel_sound",
     risk: "the Sound slider writes the wrong volume, the device list does not select the \
            microphone, or an application's volume or mute never reaches Pulse",
-    doc: "docs/behavior/behavior-panel.md#dashboard",
+    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
     paths: &["packages/panel/panel", "libs/services/pulse"],
     clock: Clock::Virtual,
     full_suite_only: false,

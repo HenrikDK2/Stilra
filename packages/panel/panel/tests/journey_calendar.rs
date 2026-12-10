@@ -10,7 +10,7 @@ const PANEL_CALENDAR: Meta = Meta {
     risk: "the clock does not open the calendar, the calendar crosses the rail gap, an arrow \
            moves the wrong month, Home does not return to this month, or the calendar stays \
            open after a click outside or Escape",
-    doc: "docs/behavior/behavior-panel.md#calendar",
+    doc: "docs/behavior/behavior-panel.md#dashboard-and-system-popovers",
     paths: &["packages/panel/panel"],
     clock: Clock::Virtual,
     full_suite_only: false,
