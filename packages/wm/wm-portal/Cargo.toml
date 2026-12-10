@@ -28,6 +28,7 @@ stilra-raster = { workspace = true }
 stilra-ui = { workspace = true }
 stilra-font = { workspace = true }
 stilra-keymap = { workspace = true }
+wm-portal-picker.workspace = true
 stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
 wayland-client = "0.31"
 wayland-backend = "0.3"

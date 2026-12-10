@@ -6,11 +6,12 @@ use crate::auth::{Auth, Verdict};
 
 use std::{error::Error, ops::ControlFlow};
 
-use stilra_app::lock_screen::{Identity, Painting, Screen, View, shake};
 use stilra_app::{
     LockViews, Runtime, lock_views,
     text_field::{self, Clipboard, ClipboardClient, Credential, Paste},
 };
+
+use stilra_lock_screen::{Identity, Painting, Screen, View, shake};
 
 use stilra_time::LocalTime;
 use stilra_ui::TextEdit;

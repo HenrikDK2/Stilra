@@ -28,7 +28,8 @@
       src/managed.rs   Home Manager defaults & writable setting overlays
     pulse/           lib `stilra-pulse`: Pulse native sinks, sources & playback streams; source_mute confirms default-source toggles after write acknowledgement
   facade/
-    app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery & the screenshot editor
+    lock-screen/     lib `stilra-lock-screen`: lock and greeter wallpaper, identity, paint & sign-in screen on stilra-app
+    app/             lib `stilra-app`: shell views, rounded background effects, shared runtime, service subscriptions, worker delivery
       src/image_view.rs  shared standalone & embedded viewer state & decode worker
       src/image_view/motion.rs  `image-viewer` transition setting & reversible slide or fade progress
       src/profiling.rs  component milestones, worker request keys & toolkit owner counters

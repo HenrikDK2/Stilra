@@ -13,6 +13,8 @@ edition = "2024"
 files-core = { path = "packages/file-manager/files-core" }
 files-ops = { path = "packages/file-manager/files-ops" }
 stilra-app = { path = "libs/facade/app" }
+stilra-lock-screen = { path = "libs/facade/lock-screen" }
+stilra-screenshot-editor = { path = "packages/screenshot/editor" }
 stilra-color = { path = "libs/toolkit/color" }
 stilra-config = { path = "libs/services/config" }
 stilra-dbus = { path = "libs/protocol/dbus" }
@@ -59,6 +61,7 @@ panel-system = { path = "packages/panel/panel-system" }
 wm-core = { path = "packages/wm/wm-core" }
 wm-output = { path = "packages/wm/wm-output" }
 wm-xwayland = { path = "packages/wm/wm-xwayland" }
+wm-portal-picker = { path = "packages/wm/wm-portal-picker" }
 wm = { path = "packages/wm/wm" }
 stilra-display = { path = "libs/platform/display" }
 stilra-x11 = { path = "libs/protocol/x11" }

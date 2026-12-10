@@ -13,4 +13,4 @@ packages/panel/panel/src/rail/paint/clock.rs|text|3|rail clock ink-digit layout 
 packages/panel/panel/src/rail/paint/dock_icon.rs|primitive|1|dock badge glyph placed by hand
 packages/panel/panel/src/render/paint.rs|primitive|2|rail tile painting through the panel-local Painter
 packages/panel/panel/src/render/paint.rs|shadow|1|panel-local Painter wrapper type around the ui painter
-packages/wm/wm-portal/src/picker/ui/painter.rs|shadow|1|picker-local Painter wrapper around the ui painter (text cache plus theme)
+packages/wm/wm-portal-picker/src/ui/painter.rs|shadow|1|picker-local Painter wrapper around the ui painter (text cache plus theme)

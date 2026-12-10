@@ -7,6 +7,7 @@ use crate::{
 };
 
 use stilra_share_protocol::picker::{Output, OutputMode};
+use wm_portal_picker::glob::glob_matches;
 
 /// `wm_share_v1.cursor_mode` bits (same as ScreenCast).
 const CURSOR_HIDDEN: u32 = 1;
@@ -246,56 +247,4 @@ fn fit_inside(size: (u32, u32), bound: (u32, u32)) -> (u32, u32) {
         let width = u64::from(size.0) * u64::from(bound.1) / u64::from(size.1);
         ((width as u32).max(1), bound.1)
     }
-}
-
-/// Shell-style glob: `*` any run, `?` one character, everything else
-/// literal. Empty pattern matches any title.
-pub fn glob_matches(pattern: &str, text: &str) -> bool {
-    if pattern.is_empty() {
-        return true;
-    }
-
-    let mut chars = pattern.chars();
-    let mut pattern = Vec::new();
-
-    while let Some(ch) = chars.next() {
-        pattern.push(if ch == '\\' {
-            (chars.next().unwrap_or(ch), true)
-        } else {
-            (ch, false)
-        });
-    }
-
-    let text: Vec<char> = text.chars().collect();
-
-    // Greedy match with backtracking to the last star.
-    let (mut p, mut t) = (0, 0);
-    let mut star: Option<(usize, usize)> = None;
-
-    while t < text.len() {
-        match pattern.get(p) {
-            Some(('*', false)) => {
-                star = Some((p, t));
-                p += 1;
-            }
-            Some(('?', false)) => {
-                p += 1;
-                t += 1;
-            }
-            Some((literal, _)) if *literal == text[t] => {
-                p += 1;
-                t += 1;
-            }
-            _ => match star {
-                Some((star_p, star_t)) => {
-                    p = star_p + 1;
-                    t = star_t + 1;
-                    star = Some((star_p, star_t + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-
-    pattern[p..].iter().all(|c| *c == ('*', false))
 }

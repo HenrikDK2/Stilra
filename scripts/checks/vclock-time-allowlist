@@ -47,9 +47,9 @@ packages/panel/panel/src/session/desktop/launch.rs
 packages/polkit-auth/stilra-polkit/src/keyring/lifetime.rs
 packages/wm/wm-bench/src/pointer.rs
 packages/wm/wm-bench/src/surface_mode.rs
-packages/wm/wm-portal/src/picker/host_field.rs
-packages/wm/wm-portal/src/picker/host_timers.rs
-packages/wm/wm-portal/src/picker/host_wm.rs
+packages/wm/wm-portal-picker/src/host_field.rs
+packages/wm/wm-portal-picker/src/host_timers.rs
+packages/wm/wm-portal-picker/src/host_wm.rs
 packages/wm/wm/src/backend/kms/fake_clock/compose.rs
 packages/wm/wm/src/backend/kms/hdr_auto.rs
 packages/wm/wm/src/backend/kms/plan/hdr/auto.rs

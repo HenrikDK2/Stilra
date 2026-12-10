@@ -1,9 +1,9 @@
 //! Keyboard traversal, pointer hit testing, and answers to PAM prompts.
 
 use super::{App, Stage, auth};
-use stilra_app::lock_screen::sign_in::Control;
 use stilra_app::text_field::{self, Credential};
 use stilra_greetd::Prompt;
+use stilra_lock_screen::sign_in::Control;
 use stilra_login::PowerAction;
 use stilra_wlclient::{
     KeyEvent, KeyMods, OutputId, PointerEvent, Seat, SeatHandler,

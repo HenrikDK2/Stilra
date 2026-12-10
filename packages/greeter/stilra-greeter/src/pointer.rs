@@ -1,8 +1,6 @@
 use super::{App, Stage};
-use stilra_app::{
-    lock_screen::sign_in::{self, Control, PointerTarget},
-    ui::interact::{PointerFeedback, PointerHit},
-};
+use stilra_app::ui::interact::{PointerFeedback, PointerHit};
+use stilra_lock_screen::sign_in::{self, Control, PointerTarget};
 
 use stilra_wlclient::{
     BUTTON_LEFT, Globals, OutputId, PointerEvent,

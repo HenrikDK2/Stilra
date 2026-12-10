@@ -13,7 +13,7 @@ mod bind;
 mod manage;
 mod request;
 mod store;
-pub(crate) mod trigger;
+pub(crate) use wm_portal_picker::trigger;
 
 use crate::{
     bus::Bus,

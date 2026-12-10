@@ -104,7 +104,7 @@ pub fn serve() -> io::Result<()> {
     };
 
     if let Some(wm) = &portal.wm {
-        portal.picker.attach(wm);
+        portal.picker.attach(wm.connection(), wm.share());
     }
 
     portal.run()

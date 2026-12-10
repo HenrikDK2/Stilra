@@ -26,7 +26,7 @@ mod damage;
 #[cfg(feature = "ui")]
 mod region;
 #[cfg(feature = "ui")]
-pub(crate) use damage::buffer_damage;
+pub use damage::buffer_damage;
 
 /// A role accepted by a named view. Pass the role directly to `new`.
 pub enum ViewRole {

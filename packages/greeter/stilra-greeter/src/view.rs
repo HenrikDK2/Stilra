@@ -2,7 +2,7 @@
 
 use super::{App, Result, Stage};
 use std::{ops::ControlFlow, path::PathBuf, thread};
-use stilra_app::lock_screen::{
+use stilra_lock_screen::{
     Identity,
     sign_in::{self, Account, AccountRow, Answer, Control, PointerPaint, Surface, View},
     wallpaper::Wallpaper,

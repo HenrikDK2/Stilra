@@ -15,7 +15,7 @@ const CONSENT: Meta = Meta {
            arms grants capture, or Allow does not let the capture through",
     doc: "docs/behavior/behavior-capture.md#screen-sharing",
     paths: &[
-        "packages/wm/wm-portal/src/picker/consent.rs",
+        "packages/wm/wm-portal-picker/src/consent.rs",
         "packages/wm/wm-portal/src/compositor",
         "packages/wm/wm/src/handlers/capture",
         "packages/wm/wm/src/capture",

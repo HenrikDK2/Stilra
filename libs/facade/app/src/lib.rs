@@ -2,7 +2,7 @@
 //! The app owns its model and may add protocol dispatch to its local driver.
 
 #[cfg(feature = "ui")]
-mod animations;
+pub mod animations;
 mod command_socket;
 mod desktop_shell;
 pub use desktop_shell::DesktopShell;
@@ -69,16 +69,13 @@ mod deadline;
 mod instance;
 mod layer_dispatch;
 mod layers;
-#[cfg(feature = "screenshot")]
-pub mod screenshot;
 pub use instance::{cli, command_cli, log};
 mod lock_loop;
-#[cfg(feature = "lock-screen")]
-pub mod lock_screen;
 mod lock_views;
 #[cfg(feature = "lock-watch")]
 pub mod lock_watch;
 mod named;
+pub use named::buffer_damage;
 #[cfg(feature = "ui")]
 pub mod overlay;
 #[cfg(feature = "ui")]

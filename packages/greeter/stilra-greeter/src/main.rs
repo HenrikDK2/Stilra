@@ -10,13 +10,10 @@ mod view;
 
 use std::{error::Error, thread};
 
-use stilra_app::{
-    LockViews, Mailbox, Runtime,
-    lock_screen::{
-        Painting,
-        sign_in::{AccountMotion, Control, Screen},
-    },
-    lock_views,
+use stilra_app::{LockViews, Mailbox, Runtime, lock_views};
+use stilra_lock_screen::{
+    Painting,
+    sign_in::{AccountMotion, Control, Screen},
 };
 
 use stilra_app::text_field::{Clipboard, ClipboardClient, Credential, Paste};

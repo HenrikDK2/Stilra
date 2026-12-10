@@ -6,8 +6,9 @@ use super::{
     input::{DOWN, ENTER, ESCAPE, KEYPAD_ENTER, TAB, UP, cycle},
 };
 
+use stilra_lock_screen::sign_in::{AccountAction, AccountRow, AccountsMenu, Control};
+
 use stilra_app::{
-    lock_screen::sign_in::{AccountAction, AccountRow, AccountsMenu, Control},
     text_field::{self, Paste},
     ui::TextEdit,
     wl::monotonic_ns,

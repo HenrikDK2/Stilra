@@ -1,0 +1,23 @@
+[package]
+name = "wm-portal-picker"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+stilra-log.workspace = true
+stilra-app = { workspace = true, features = ["ui"] }
+stilra-color = { workspace = true }
+stilra-config = { workspace = true }
+stilra-image = { workspace = true }
+stilra-os = { workspace = true }
+stilra-wlclient = { workspace = true }
+stilra-sys = { workspace = true }
+stilra-ui = { workspace = true }
+stilra-font = { workspace = true }
+stilra-keymap = { workspace = true }
+stilra-raster = { workspace = true }
+stilra-share-protocol = { workspace = true, features = ["client", "thumbnails"] }
+wayland-client = "0.31"

@@ -18,7 +18,7 @@ const CAST: Meta = Meta {
     paths: &[
         "packages/wm/wm-portal/src/screencast",
         "packages/wm/wm-portal/src/screencast.rs",
-        "packages/wm/wm-portal/src/picker",
+        "packages/wm/wm-portal-picker/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,

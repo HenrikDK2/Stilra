@@ -261,6 +261,7 @@ dependencies = [
  "stilra-config",
  "stilra-image",
  "stilra-journey",
+ "stilra-lock-screen",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -417,6 +418,7 @@ dependencies = [
  "stilra-journey",
  "stilra-log",
  "stilra-os",
+ "stilra-screenshot-editor",
  "stilra-sys",
 ]
 
@@ -497,7 +499,6 @@ dependencies = [
  "stilra-network",
  "stilra-os",
  "stilra-pulse",
- "stilra-raster",
  "stilra-sys",
  "stilra-sys-profiling",
  "stilra-time",
@@ -619,6 +620,7 @@ dependencies = [
  "stilra-fakes",
  "stilra-greetd",
  "stilra-journey",
+ "stilra-lock-screen",
  "stilra-log",
  "stilra-login",
  "stilra-os",
@@ -685,6 +687,21 @@ name = "stilra-keymap"
 version = "0.1.0"
 dependencies = [
  "stilra-test",
+]
+
+[[package]]
+name = "stilra-lock-screen"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-image",
+ "stilra-log",
+ "stilra-login",
+ "stilra-os",
+ "stilra-time",
+ "stilra-ui",
+ "stilra-wlclient",
 ]
 
 [[package]]
@@ -828,6 +845,24 @@ dependencies = [
 [[package]]
 name = "stilra-scale"
 version = "0.1.0"
+
+[[package]]
+name = "stilra-screenshot-editor"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-config",
+ "stilra-dbus",
+ "stilra-desktop",
+ "stilra-image",
+ "stilra-log",
+ "stilra-os",
+ "stilra-raster",
+ "stilra-sys",
+ "stilra-time",
+ "stilra-ui",
+ "stilra-wlclient",
+]
 
 [[package]]
 name = "stilra-seek"
@@ -1216,6 +1251,27 @@ dependencies = [
  "wayland-client",
  "wayland-scanner",
  "wayland-server",
+ "wm-portal-picker",
+]
+
+[[package]]
+name = "wm-portal-picker"
+version = "0.1.0"
+dependencies = [
+ "stilra-app",
+ "stilra-color",
+ "stilra-config",
+ "stilra-font",
+ "stilra-image",
+ "stilra-keymap",
+ "stilra-log",
+ "stilra-os",
+ "stilra-raster",
+ "stilra-share-protocol",
+ "stilra-sys",
+ "stilra-ui",
+ "stilra-wlclient",
+ "wayland-client",
 ]
 
 [[package]]

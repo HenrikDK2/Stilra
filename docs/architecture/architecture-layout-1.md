@@ -43,8 +43,9 @@ packages/<component>/<crate>/
     stilra-profile/  bin `stilra-profile`: desktop capture & offline report command
     wm-portal/       bin `wm-portal`: xdg-desktop-portal backend (Access, ScreenCast, Screenshot, GlobalShortcuts, Settings), grants, PipeWire stream producer, picker
       src/dbus/portal/settings.rs  appearance snapshot for the Settings portal
-      src/picker/host_configure.rs  picker surface configure handling
-      src/picker/host_cursor.rs  cursor routing for portal picker & consent surfaces
+    wm-portal-picker/  lib `wm-portal-picker`: portal picker, consent and bind-shortcut overlays; also owns grant `source` types, `SlotPixels`, trigger parsing & title globs that wm-portal re-exports
+      src/host_configure.rs  picker surface configure handling
+      src/host_cursor.rs  cursor routing for portal picker & consent surfaces
     wm-wallpaper/    bin `wallpaper` (crate `wm-wallpaper`): layer-shell background client, slideshow, transitions
   notifications/
     stilra-notifications-daemon/  bin `stilra-notify`: session notification service, native toasts & isolated mako delivery
@@ -76,6 +77,7 @@ packages/<component>/<crate>/
                      PAM owns unlock authentication and account validation
   screenshot/
     screenshot/      bin `screenshot`: standalone still capture & annotation client
+    editor/          lib `stilra-screenshot-editor`: capture editor, annotations, toolbar & export on stilra-app
   image-viewer/
     image-viewer/    bin `image-viewer`: standalone still image viewing & Files picker client
   file-manager/

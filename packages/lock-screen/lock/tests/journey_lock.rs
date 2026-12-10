@@ -19,7 +19,7 @@ const LOCK_PASSWORD: Meta = Meta {
     doc: "docs/behavior/behavior-session.md#session-lock",
     paths: &[
         "packages/lock-screen/lock",
-        "libs/facade/app/src/lock_screen.rs",
+        "libs/facade/lock-screen/src/lib.rs",
         "libs/facade/app/src/lock_views.rs",
         "packages/wm/wm/src/handlers/session/session_lock.rs",
     ],

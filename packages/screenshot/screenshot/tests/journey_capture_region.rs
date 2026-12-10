@@ -14,7 +14,7 @@ const CAPTURE_REGION: Meta = Meta {
     doc: "docs/behavior/behavior-capture.md#screenshots",
     paths: &[
         "packages/screenshot/screenshot",
-        "libs/facade/app/src/screenshot",
+        "packages/screenshot/editor/src",
     ],
     clock: Clock::Virtual,
     full_suite_only: false,
