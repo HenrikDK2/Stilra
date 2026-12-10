@@ -406,8 +406,11 @@ name = "screenshot"
 version = "0.1.0"
 dependencies = [
  "stilra-app",
+ "stilra-image",
+ "stilra-journey",
  "stilra-log",
  "stilra-os",
+ "stilra-sys",
 ]
 
 [[package]]

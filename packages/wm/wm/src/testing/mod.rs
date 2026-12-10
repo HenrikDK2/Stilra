@@ -49,6 +49,7 @@ pub use external::LayerInfo;
 pub use fixture::{ClientId, Fixture, Options};
 pub use frame::Frame;
 pub use hdr::Codes;
+pub(crate) use hdr::frames_cursor;
 
 use std::time::Duration;
 

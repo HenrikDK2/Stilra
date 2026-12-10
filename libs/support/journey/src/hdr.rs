@@ -7,7 +7,10 @@
 //! computed here the way the compositor converts (sRGB 2.2 -> linear -> SDR-to-BT.2020
 //! matrix -> nits -> PQ), never stored.
 
+mod color;
+
 use crate::{Frame, Journey};
+use color::{Matrix, apply, invert, matrix};
 use std::{collections::HashMap, path::PathBuf};
 use wm::testing::Control;
 
@@ -15,7 +18,6 @@ pub use wm::testing::Codes;
 
 /// `[[x, y]; 4]`: red, green, blue, white chromaticities.
 pub type Primaries = [[f64; 2]; 4];
-type Matrix = [[f64; 3]; 3];
 
 /// The fixture panel, 10-bit xy as in its EDID.
 pub const PRIMARIES: Primaries = [
@@ -24,13 +26,6 @@ pub const PRIMARIES: Primaries = [
     [0.150, 0.060],
     [0.3127, 0.3290],
 ];
-const BT2020: Primaries = [
-    [0.708, 0.292],
-    [0.170, 0.797],
-    [0.131, 0.046],
-    [0.3127, 0.3290],
-];
-const SRGB: Primaries = [[0.64, 0.33], [0.30, 0.60], [0.15, 0.06], [0.3127, 0.3290]];
 /// SDR white in HDR mode on the fixture: its EDID frame-average, 50 * 2^(96/32) nits.
 pub const WHITE: f64 = 400.0;
 const FRAME_AVERAGE_CODE: u8 = 96;
@@ -104,12 +99,17 @@ pub fn config(hdr: Option<&str>, output: &str, extra: &str) -> String {
     format!("{BASE}output {{\n{output}}}\n{mode}{extra}")
 }
 
-/// PQ code (10 bit) of `nits`.
-pub fn pq_code(nits: f64) -> u16 {
+/// Unrounded PQ signal of `nits`, times 1023.
+pub fn pq_exact(nits: f64) -> f64 {
     let (m1, m2, c1, c2, c3) = PQ;
     let power = (nits.max(0.0) / 10000.0).powf(m1);
 
-    (1023.0 * ((c1 + c2 * power) / (1.0 + c3 * power)).powf(m2)).round() as u16
+    1023.0 * ((c1 + c2 * power) / (1.0 + c3 * power)).powf(m2)
+}
+
+/// PQ code (10 bit) of `nits`.
+pub fn pq_code(nits: f64) -> u16 {
+    pq_exact(nits).round() as u16
 }
 
 /// Nits of PQ `code`.
@@ -128,76 +128,23 @@ const PQ: (f64, f64, f64, f64, f64) = (
     2392.0 / 4096.0 * 32.0,
 );
 
-fn mul(left: &Matrix, right: &Matrix) -> Matrix {
-    std::array::from_fn(|row| {
-        std::array::from_fn(|col| (0..3).map(|k| left[row][k] * right[k][col]).sum())
-    })
-}
-
-fn apply(matrix: &Matrix, vector: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|row| (0..3).map(|k| matrix[row][k] * vector[k]).sum())
-}
-
-fn cross(first: [f64; 3], second: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|k| {
-        let (next, last) = ((k + 1) % 3, (k + 2) % 3);
-        first[next] * second[last] - first[last] * second[next]
-    })
-}
-
-/// Inverse by the adjugate: column `k` is the cross product of the other two rows.
-fn invert(matrix: &Matrix) -> Matrix {
-    let [top, middle, bottom] = *matrix;
-    let columns = [
-        cross(middle, bottom),
-        cross(bottom, top),
-        cross(top, middle),
-    ];
-    let det: f64 = (0..3).map(|k| top[k] * columns[0][k]).sum();
-
-    std::array::from_fn(|row| std::array::from_fn(|col| columns[col][row] / det))
-}
-
-/// Linear RGB of `primaries` to XYZ.
-fn basis(primaries: &Primaries) -> Matrix {
-    let xyz = primaries.map(|[x, y]| [x / y, 1.0, (1.0 - x - y) / y]);
-    let columns: Matrix = std::array::from_fn(|r| std::array::from_fn(|c| xyz[c][r]));
-    let scale = apply(&invert(&columns), xyz[3]);
-
-    std::array::from_fn(|r| std::array::from_fn(|c| columns[r][c] * scale[c]))
-}
-
-/// Linear SDR RGB to linear BT.2020, the way the compositor builds it: `native` maps
-/// sRGB codes onto the panel gamut (negative lobes clipped, near-unit rows normalised).
-fn matrix(native: bool) -> Matrix {
-    let panel = PRIMARIES.map(|point| point.map(|v| (v * 1024.0).round() / 1024.0));
-    let source = basis(if native { &panel } else { &SRGB });
-    let m = mul(&invert(&basis(&BT2020)), &source);
-
-    if !native {
-        return m;
-    }
-
-    m.map(|row| {
-        let row = row.map(|v| v.max(0.0));
-        let sum: f64 = row.iter().sum();
-
-        if (sum - 1.0).abs() < 0.02 {
-            row.map(|v| v / sum)
-        } else {
-            row
-        }
-    })
-}
-
 /// PQ codes of SDR `rgb` on the fixture in HDR mode at SDR white `white` nits.
 pub fn encode(rgb: [u8; 3], native: bool, white: f64) -> [u16; 3] {
-    encode_light(rgb.map(|c| (f64::from(c) / 255.0).powf(2.2)), native, white)
+    ideal(rgb, native, white).map(|code| code.round() as u16)
+}
+
+/// Exact (unrounded) PQ codes of SDR `rgb` at SDR white `white` nits.
+pub fn ideal(rgb: [u8; 3], native: bool, white: f64) -> [f64; 3] {
+    exact(rgb.map(|c| (f64::from(c) / 255.0).powf(2.2)), native, white)
 }
 
 /// PQ codes of relative sRGB-primaries `light` (0..=1 of SDR white) in HDR mode.
 pub fn encode_light(light: [f64; 3], native: bool, white: f64) -> [u16; 3] {
-    apply(&matrix(native), light).map(|channel| pq_code(white * channel))
+    exact(light, native, white).map(|code| code.round() as u16)
+}
+
+fn exact(light: [f64; 3], native: bool, white: f64) -> [f64; 3] {
+    apply(&matrix(native), light).map(|channel| pq_exact(white * channel))
 }
 
 /// PQ codes back to the SDR codes they encode (gamma 2.2, 8 bit) at white 400.
@@ -313,9 +260,7 @@ pub fn brightest(codes: &Codes, grid: usize) -> u16 {
 impl Journey {
     /// Installs `edid` as the fixture display; the next reload reads it.
     pub fn fixture_edid(&mut self, edid: &[u8]) {
-        let path = wm::testing::Fixture::config_path().with_file_name("fixture.edid");
-        std::fs::create_dir_all(path.parent().expect("config dir")).expect("config dir");
-        std::fs::write(path, edid).expect("write fixture.edid");
+        install_edid(edid);
     }
 
     /// Writes `text` as the user config and reloads it; returns the config errors.
@@ -399,6 +344,13 @@ impl Journey {
 
         self.launch(link.to_str().expect("utf-8 path"), args)
     }
+}
+
+/// Writes `edid` as the fixture display the headless backend reads (boot and reload).
+pub fn install_edid(edid: &[u8]) {
+    let path = wm::testing::Fixture::config_path().with_file_name("fixture.edid");
+    std::fs::create_dir_all(path.parent().expect("config dir")).expect("config dir");
+    std::fs::write(path, edid).expect("write fixture.edid");
 }
 
 /// `<target>/<profile>/examples/flow-client`, built with wm's tests.

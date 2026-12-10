@@ -1,16 +1,34 @@
 //! HDR hooks of the in-process compositor, as `run::run` wires them on a headless
 //! session: the `hdr = auto` wake timer, the control-socket line protocol behind
-//! `stilra hdr`, config reload from the user config file, and the encoded PQ frame.
+//! `stilra hdr`, config reload from the user config file, the presented frame as output
+//! codes, and the pointer drawn into HDR frames.
 
-use super::Fixture;
+use super::{Control, Fixture};
 use crate::{
-    backend::kms::{self, hdr_auto},
+    backend::{
+        self,
+        kms::{self, hdr_auto},
+    },
     config, ctl,
     state::State,
 };
 
-use std::{io, path::PathBuf};
+use std::{
+    io,
+    path::PathBuf,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+
 use stilra_sys::event::Poll;
+
+/// While set, HDR frames include the pointer, as `WM_TEST_FRAMES_CURSOR` does for a
+/// session (a plane-less output: the light pass draws it).
+static FRAMES_CURSOR: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn frames_cursor() -> bool {
+    FRAMES_CURSOR.load(Ordering::Relaxed)
+}
 
 /// The `hdr = auto` wake and the output options the control target switches.
 pub(super) struct Hooks {
@@ -42,11 +60,14 @@ impl Hooks {
     }
 }
 
-/// One presented HDR frame as the 10-bit codes the output encodes (PQ, BT.2020).
+/// One presented frame as the codes the output encodes: 10-bit PQ (BT.2020) on an HDR
+/// output, 8-bit otherwise.
 pub struct Codes {
     pub width: usize,
     pub height: usize,
-    /// `[red, green, blue]` per pixel, row-major, each 0..=1023.
+    /// 1023 on an HDR output (PQ codes), 255 otherwise.
+    pub maxval: u16,
+    /// `[red, green, blue]` per pixel, row-major.
     pub rgb: Vec<[u16; 3]>,
 }
 
@@ -55,10 +76,63 @@ impl Codes {
     pub fn at(&self, column: usize, row: usize) -> [u16; 3] {
         assert!(
             column < self.width && row < self.height,
-            "pixel ({column}, {row}) outside frame"
+            "pixel ({column}, {row}) outside frame {}x{}",
+            self.width,
+            self.height
         );
 
         self.rgb[row * self.width + column]
+    }
+
+    /// The `[x, y, w, h]` area, row by row.
+    pub fn area(&self, [x, y, w, h]: [usize; 4]) -> Vec<[u16; 3]> {
+        (y..y + h)
+            .flat_map(|row| (x..x + w).map(move |column| (column, row)))
+            .map(|(column, row)| self.at(column, row))
+            .collect()
+    }
+
+    /// A headless dump (`P6`, 8- or 16-bit samples).
+    fn parse(bytes: &[u8]) -> Self {
+        let mut fields = Vec::new();
+        let mut at = 0;
+
+        while fields.len() < 4 {
+            while bytes[at].is_ascii_whitespace() {
+                at += 1;
+            }
+
+            let start = at;
+
+            while !bytes[at].is_ascii_whitespace() {
+                at += 1;
+            }
+
+            fields.push(std::str::from_utf8(&bytes[start..at]).expect("PPM header"));
+        }
+
+        assert_eq!(fields[0], "P6", "headless dump format");
+        let number = |index: usize| fields[index].parse::<usize>().expect("PPM number");
+        let (width, height, maxval) = (number(1), number(2), number(3));
+        let body = &bytes[at + 1..];
+        let sample = |index: usize| {
+            if maxval > 255 {
+                u16::from_be_bytes([body[2 * index], body[2 * index + 1]])
+            } else {
+                u16::from(body[index])
+            }
+        };
+
+        let rgb = (0..width * height)
+            .map(|pixel| [0, 1, 2].map(|channel| sample(pixel * 3 + channel)))
+            .collect();
+
+        Self {
+            width,
+            height,
+            maxval: maxval as u16,
+            rgb,
+        }
     }
 }
 
@@ -109,27 +183,47 @@ impl Fixture {
         self.state.output_color.is_some()
     }
 
-    /// The latest presented HDR frame as output codes, read back from the GPU; panics
-    /// in SDR mode or without a GPU frame (the Vulkan renderer keeps the PQ frame).
+    /// The latest presented frame as output codes. On HDR with the Vulkan renderer this
+    /// reads the PQ frame back from the GPU directly; otherwise it goes through the
+    /// product's headless dump (`stilra frame`), which composes the same codes.
     pub fn codes(&mut self) -> Codes {
-        assert!(self.signals_hdr(), "the output signals SDR");
         let (width, height) = (self.state.w as usize, self.state.h as usize);
-        let bytes = self
-            .state
-            .dump_gpu()
-            .expect("read back the GPU frame")
-            .expect("the Vulkan renderer holds the PQ frame");
-        let rgb: Vec<[u16; 3]> = bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|word| {
-                let word = u32::from_le_bytes(*word);
-                [20, 10, 0].map(|shift| ((word >> shift) & 1023) as u16)
-            })
-            .collect();
-        assert_eq!(rgb.len(), width * height, "frame size");
 
-        Codes { width, height, rgb }
+        if self.signals_hdr()
+            && let Some(bytes) = self.state.dump_gpu().expect("read back the GPU frame")
+        {
+            let rgb: Vec<[u16; 3]> = bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|word| {
+                    let word = u32::from_le_bytes(*word);
+                    [20, 10, 0].map(|shift| ((word >> shift) & 1023) as u16)
+                })
+                .collect();
+            assert_eq!(rgb.len(), width * height, "frame size");
+
+            return Codes {
+                width,
+                height,
+                maxval: 1023,
+                rgb,
+            };
+        }
+
+        let dir = std::env::var_os("XDG_RUNTIME_DIR").map_or_else(std::env::temp_dir, Into::into);
+        let path = dir.join(format!("wm-fixture-frame-{}.ppm", std::process::id()));
+        backend::headless::dump(&path, &mut self.state).expect("dump the presented frame");
+        let bytes = std::fs::read(&path).expect("read the frame dump");
+        let _ = std::fs::remove_file(&path);
+
+        Codes::parse(&bytes)
+    }
+
+    /// Draws the pointer into HDR frames (`true`) or leaves it to the plane path.
+    pub fn set_frames_cursor(&mut self, on: bool) {
+        FRAMES_CURSOR.store(on, Ordering::Relaxed);
+        self.state.dirty = crate::render::Damage::full(self.state.w, self.state.h);
+        self.advance(Duration::ZERO);
     }
 }
