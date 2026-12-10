@@ -1174,6 +1174,7 @@ dependencies = [
  "stilra-desktop",
  "stilra-font",
  "stilra-image",
+ "stilra-journey",
  "stilra-keymap",
  "stilra-log",
  "stilra-os",

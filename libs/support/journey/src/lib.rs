@@ -36,6 +36,7 @@ mod journey;
 pub mod lockgreet;
 pub mod notify;
 pub mod panel;
+pub mod portalshare;
 pub mod porting;
 mod shot;
 
