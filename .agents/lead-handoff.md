@@ -43,6 +43,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - CPU facts (worker-run): suite vk-only except hdr-identity, hdr-parity, wallpaper on software; runs 144->76, wall 916->536 s; LP_NUM_THREADS=2; known-red left: panel-dashboard, hdr-banner vk (2/3 alone).
 - MERGE STATE 04:06: full gates take 15-21 min and fail every time on vk load flakes (webrtc-share, hdr-brightness 3 of 3 gates; windows 2 of 3; also panel-dock, panel-dashboard, files-scroll, hdr-banner, polkit once). FK gate #1 failed (lint path map, fixed), CPU gate #1 failed (3 flakes), IP gate #1 killed by the 30 min background limit.
 - RUNNING: `.target/lead/land-wave.sh` (2 h limit, log `.target/lead/land-wave.log`): CPU's 3 cases alone on its tip -> if pass merge CPU `--skip journey`; then IP, then FK full gates. Merges: always `timeout 7200000`, one branch per call (`--tag` takes one value). A failed gate with only listed flakes: rerun those alone on the squash in `.target/lead/gate-wt`, then cherry-pick + lint + push.
+- CPU MERGED 7ed9ffff (journey: run each case once on Vulkan; small software set; LP_NUM_THRE); gate ok
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
