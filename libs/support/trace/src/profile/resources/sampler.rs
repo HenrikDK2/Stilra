@@ -1,7 +1,7 @@
 //! The sampler thread: one wake per tick, no per-tick heap growth after warm-up.
 use super::{
-    CLIENTS, COMPONENTS, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS, LIGHT_CPU_NS, RING, ROWS, RUNNING, Row,
-    Source, TICKS,
+    CLIENTS, COMPONENTS, CPU_NS, HEAVY_CPU_NS, HEAVY_TICKS, IDLE_CPU_NS, IDLE_ELAPSED_NS,
+    LIGHT_CPU_NS, RING, ROWS, RUNNING, Row, Source, TICKS,
     procfs::{self, Stat, Tag, thread_cpu_ns},
 };
 
@@ -57,6 +57,8 @@ pub(super) fn run(hz: u64) {
 
     while RUNNING.load(Relaxed) {
         let now = monotonic_ns();
+        // The wait before this tick was at the idle cadence: count the tick toward the idle cost.
+        let idle_tick = period == SECOND && fast != SECOND;
         let heavy = since_heavy >= heavy_every;
         since_heavy = if heavy { 1 } else { since_heavy + 1 };
         heavy_n += u64::from(heavy);
@@ -83,6 +85,11 @@ pub(super) fn run(hz: u64) {
             HEAVY_CPU_NS.fetch_add(cost, Relaxed);
         } else {
             LIGHT_CPU_NS.fetch_add(cost, Relaxed);
+        }
+
+        if idle_tick {
+            IDLE_CPU_NS.fetch_add(cost, Relaxed);
+            IDLE_ELAPSED_NS.fetch_add(SECOND, Relaxed);
         }
 
         TICKS.fetch_add(1, Relaxed);

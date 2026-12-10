@@ -160,9 +160,16 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
     let mut nested = if backend == "nested" {
         use backend::nested::Host;
 
-        Some(Host::start(&mut s, outputs, &kms_options, &poll)?)
+        let host = Host::start(&mut s, outputs, &kms_options, &poll)?;
+        // The nested host draws on its own schedule: captures are served as they come.
+        #[cfg(feature = "testing")]
+        crate::handlers::test_control::first_frame(&mut s);
+
+        Some(host)
     } else {
         backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
+        // Captures that waited for the initial frame were answered with it.
+        State::flush_wayland(&mut d)?;
         None
     };
     diagnostics::phase("initial-frame");

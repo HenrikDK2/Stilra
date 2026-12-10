@@ -186,7 +186,11 @@ fn kib(rollup: &str, key: &str) -> Option<u64> {
 }
 
 /// `memory.snapshot.json`: the latest tracked allocation counters plus heap totals.
-pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io::Result<()> {
+pub(super) fn memory_snapshot(
+    out: &mut impl Write,
+    recording: &Snapshot,
+    maps: &super::memory::ProcessMaps,
+) -> io::Result<()> {
     let samples = recording.samples();
     let mut marks = samples
         .iter()
@@ -271,7 +275,7 @@ pub(super) fn memory_snapshot(out: &mut impl Write, recording: &Snapshot) -> io:
     }
 
     out.write_all(b"]")?;
-    super::memory::write_process(out)?;
+    super::memory::write_process(out, maps)?;
 
     out.write_all(b"}\n")
 }

@@ -1,6 +1,6 @@
 //! The rail sits flush on the screen edge and reserves its strip for tiled windows,
 //! its workspace pills show digits and switch the workspace on a click, and the dock
-//! menu opens over the desktop and closes on Escape.
+//! menu opens over the desktop, is opaque, and closes on Escape.
 
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control};
@@ -10,7 +10,8 @@ const PANEL_RAIL: Meta = Meta {
     name: "panel_rail",
     risk: "the rail is not flush with the screen edge or leaves a gap before tiled windows, a \
            workspace pill shows no digit or does not select its workspace on a click, or \
-           the dock menu does not open or stays after Escape",
+           the dock menu does not open, lets the backdrop show through or stays after \
+           Escape",
     doc: "docs/behavior/behavior-panel.md#configuration-and-dock",
     paths: &[
         "packages/panel/panel",
@@ -19,7 +20,8 @@ const PANEL_RAIL: Meta = Meta {
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey panel_cases.py panel_flush, window_after_panel, \
-                workspace_labels, dock menu open/Escape (panel-dashboard)",
+                workspace_labels, dock menu open/Escape and assert_opaque_menu (backdrop \
+                swap instead of a striped wallpaper) (panel-dashboard)",
 };
 
 const RAIL: i32 = 72;
@@ -28,6 +30,25 @@ const ACCENT: [u8; 3] = [245, 165, 36];
 const PILLS: [(i32, i32); 2] = [(35, 24), (35, 52)];
 /// The first pinned tile.
 const TILE: (i32, i32) = (36, 102);
+/// Inside the dock menu body, clear of its rounded corners and edge.
+const BODY: Rect = [RAIL + 20, TILE.1, 100, 30];
+
+/// Waits until the frame stops changing for three vsyncs and returns it.
+fn still(journey: &mut Journey) -> Frame {
+    let mut last: Option<Frame> = None;
+    let mut same = 0;
+    journey.until("the screen to settle", |j| {
+        let frame = j.frame();
+        same = match &last {
+            Some(before) if before.bgra == frame.bgra => same + 1,
+            _ => 0,
+        };
+        last = Some(frame);
+        same >= 3
+    });
+
+    last.expect("a frame")
+}
 
 /// Whether pill `row` is the filled accent one, with the other not.
 fn selected(frame: &Frame, row: usize) -> bool {
@@ -120,9 +141,35 @@ fn panel_rail() {
             frame::max_difference(&opened, &closed, [RAIL + 300, 300, 200, 200]) <= 2,
             "the menu stays beside the dock"
         );
+        let over_window = still(journey);
         journey.key("Escape");
         journey.until_frame("the dock menu to close", |f| {
             frame::max_difference(f, &closed, menu) <= 2
+        });
+
+        // Menus are opaque: with the window floated off it, over the bare desktop, the body
+        // shows exactly what it showed before.
+        journey.key("Super+t");
+        journey.until("the window to float off the menu", |j| {
+            j.window("rail-tile").floating && j.animation().settled
+        });
+        let bare = still(journey);
+        assert!(
+            frame::max_difference(&bare, &closed, BODY) > 30,
+            "the backdrop behind the menu changed"
+        );
+        click(journey, TILE, 273);
+        journey.until_frame("the dock menu over the desktop", |f| {
+            frame::max_difference(f, &bare, menu) > 30
+        });
+        let over_desktop = still(journey);
+        assert!(
+            frame::max_difference(&over_desktop, &over_window, BODY) <= 2,
+            "the backdrop shows through the dock menu"
+        );
+        journey.key("Escape");
+        journey.until_frame("the dock menu to close again", |f| {
+            frame::max_difference(f, &bare, menu) <= 2
         });
         assert!(
             journey.app(panel).exited().is_none(),

@@ -100,12 +100,17 @@ fn armed(journey: &mut Journey, desk: &mut Desk) -> Frame {
     })
 }
 
-/// Clicks column `x` on the card's action row and waits for the card to go.
+/// Clicks column `x` on the card's action row and waits for that card to go. The portal
+/// may map the next hold's card within the same round, so "no card" is never seen: the
+/// answered card is told from the next by its surface id.
 fn answer(journey: &mut Journey, desk: &mut Desk, x: i32) {
+    let card = journey.layer("wm-share").expect("a consent card").id;
     let at = button(&journey.frame(), x);
     portalshare::click(journey, at.0, at.1);
     desk.until(journey, "the card to close", |journey, _| {
-        journey.layer("wm-share").is_none()
+        journey
+            .layer("wm-share")
+            .is_none_or(|layer| layer.id != card)
     });
 }
 

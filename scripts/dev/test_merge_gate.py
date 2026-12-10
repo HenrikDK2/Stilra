@@ -234,7 +234,7 @@ class BatchTest(Sandbox):
         self.assertIn("CC MERGED", notes)
 
 
-from test_merge_gate_paths import FlakyTest, MovedMainTest, TagTest  # noqa: E402,F401
+from test_merge_gate_paths import MovedMainTest, NoToleranceTest, TagTest  # noqa: E402,F401
 
 
 if __name__ == "__main__":

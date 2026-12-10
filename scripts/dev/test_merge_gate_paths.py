@@ -1,6 +1,5 @@
-"""Merge gate tests: moved main, tags and flaky recovery (run through test_merge_gate.py)."""
+"""Merge gate tests: moved main, tags and no-tolerance (run through test_merge_gate.py)."""
 
-import os
 from pathlib import Path
 import sys
 import unittest
@@ -70,62 +69,33 @@ class TagTest(Sandbox):
         self.assertEqual(git(self.lead, "log", "--format=%s", "-1"), "base")
 
 
-class FlakyTest(Sandbox):
-    """A case failing in the parallel run is re-run alone: pass = FLAKY, fail = FAILED."""
+class NoToleranceTest(Sandbox):
+    """A failed journey case fails the gate: no re-run alone, no FLAKY pass, nothing landed."""
 
-    def run_gate(self, rerun, failing=("hdr-brightness",)):
-        """Run gate_flaky.recover over a journey log with `failing` cases; rerun = shell body."""
-        sys.path.insert(0, str(DEV))
-        import gate_flaky
+    def test_gate_has_no_rerun_path(self):
+        self.assertFalse((DEV / "gate_flaky.py").exists())
+        self.assertNotIn("recover", (DEV / "gate.py").read_text())
 
-        log = self.tmp / "gate-journey.log"
-        log.write_text("".join(f"journey-boot: {c} FAILED: assertion\n" for c in failing))
-        script = self.tmp / "rerun.sh"
-        script.write_text(f"#!/bin/sh\n{rerun}\n")
-        script.chmod(0o755)
-        os.environ["STILRA_GATE_RERUN"] = str(script)
-        self.addCleanup(os.environ.pop, "STILRA_GATE_RERUN")
-        logs = self.tmp / "logs"
-        logs.mkdir(exist_ok=True)
-
-        return gate_flaky.recover(log, logs, None, self.tmp), log
-
-    def test_passes_alone_is_flaky(self):
-        (passed, flaky, failing), log = self.run_gate("exit 0")
-
-        self.assertEqual((passed, flaky, failing), (True, ["hdr-brightness"], []))
-        self.assertIn("FLAKY hdr-brightness (failed in the parallel run", log.read_text())
-
-    def test_fails_alone_stays_failed(self):
-        (passed, flaky, failing), log = self.run_gate(
-            'test "$1" != windows', failing=("windows", "hdr-brightness")
-        )
-
-        self.assertEqual((passed, flaky, failing), (False, ["hdr-brightness"], ["windows"]))
-        self.assertIn("windows failed alone again", log.read_text())
-
-    def test_summary_names_flaky_and_merge_records_it_in_squash_and_handoff(self):
+    def test_failed_journey_blocks_merge(self):
         script = self.tmp / "gate.sh"
         script.write_text(
-            "#!/bin/sh\necho 'gate ok (changed): 9.0 s'\n"
-            "echo '  journey  FLAKY          5.0 s  j.log'\n"
-            "echo '  flaky (failed in the parallel run, passed alone): journey windows, polkit'\n"
+            "#!/bin/sh\necho 'gate FAILED (changed): 9.0 s'\n"
+            "echo '  journey  FAILED exit 1   5.0 s  j.log'\nexit 1\n"
         )
         script.chmod(0o755)
         self.worker("worker/a", "a.txt", "x\n", "fix a")
         done = self.run_tool("merge", "worker/a", gate=str(script))
 
-        self.assertEqual(done.returncode, 0, done.stderr + done.stdout)
-        self.assertIn("flaky (passed alone): windows, polkit", done.stdout)
-        self.assertIn("gate: flaky (passed alone): windows, polkit", git(self.lead, "log", "-2"))
-        notes = (self.lead / ".target/lead/journal.md").read_text()
-        self.assertIn("flaky (passed alone): windows, polkit", notes)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(git(self.lead, "log", "--format=%s", "-1"), "base")
 
-    def test_summary_render_has_flaky_line(self):
+    def test_summary_render_marks_failed_journey(self):
         import gate_summary
 
-        rows = {"journey": (0, 5.0, Path("j.log"), "FLAKY windows")}
-        lines, _ = gate_summary.render("ok", "changed", 9.0, [], rows, Path("d.log"))
+        log = self.tmp / "j.log"
+        log.write_text("journey-boot: windows FAILED: assertion\n")
+        rows = {"journey": (1, 5.0, log, "")}
+        lines, _ = gate_summary.render("FAILED", "changed", 9.0, [], rows, Path("d.log"))
 
-        self.assertEqual(lines[1].split()[:2], ["journey", "FLAKY"])
-        self.assertIn("passed alone): journey windows", lines[2])
+        self.assertEqual(lines[1].split()[:2], ["journey", "FAILED"])
+        self.assertFalse(any("flaky" in line for line in lines))

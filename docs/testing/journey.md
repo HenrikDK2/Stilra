@@ -6,7 +6,7 @@ Use real interactions and observable outcomes; consult case notes for specific c
 ## Agent quick reference
 - Tier 1: `<package>/tests/journey_*.rs` on `libs/support/journey` (private compositor, virtual clock). Run through nextest: `scripts/dev/dev scripts/dev/test-crates.py -p PACKAGE -- journey_NAME`; `just gate --changed` runs the cases of every changed crate and its reverse dependencies. How to write one: `libs/support/journey/src/porting.rs`.
 - Tier 2: `libs/support/journey-boot` runs a real session (greeter, lock, terminal, notifications, profiler, Firefox, dmabuf). `just journey [CASE...]` builds with `wm/testing` and runs `journey-boot gate` (per-merge set); `journey-boot gate --full` adds the slow cases (`firefox`, `dmabuf-rgba`, `profile-motion`, `profile-idle`, `profile-gpu`); `journey-boot case NAME` runs one.
-- `just gate --changed` runs the tier-2 stage only when session code (wm, platform, greeter, lock, notifications, panel, files, profile, journey-boot) changed. A failed case re-runs alone once: passing = FLAKY (named in the summary), failing = FAILED. No tolerated-red list exists.
+- `just gate --changed` runs the tier-2 stage only when session code (wm, platform, greeter, lock, notifications, panel, files, profile, journey-boot) changed. A failed case fails the gate: no re-run, no nextest retry, no tolerated-red list.
 - Failing-first: plant the product fault by hand; only the intended assertion failure counts, not setup failure or panic. Frames: `journey.shot(name)` writes under `<target>/journey-shots/<case>/`.
 - Wait for actual interaction (`until`, `until_frame`), never real time or unrelated timeout-driven frames.
 

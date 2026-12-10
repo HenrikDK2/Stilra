@@ -105,6 +105,21 @@
         "app rules share-direct share-dmabuf autostart slots"
       ]
     },
+    "config.defaults": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-config.md",
+      "heading": "Default config reference",
+      "requires": [
+        "config.sources",
+        "config.syntax"
+      ],
+      "related": [
+        "config.settings"
+      ],
+      "aliases": [
+        "default values generated config @default"
+      ]
+    },
     "config.reload": {
       "kind": "spec",
       "file": "docs/behavior/behavior-config.md",
@@ -132,18 +147,6 @@
       ],
       "aliases": [
         "HDR brightness night light tone mapping"
-      ]
-    },
-    "display.calibration": {
-      "kind": "spec",
-      "file": "docs/behavior/behavior-display.md",
-      "heading": "Calibration",
-      "requires": [
-        "display.hdr",
-        "config.sources"
-      ],
-      "related": [
-        "display.color"
       ]
     },
     "display.color": {
@@ -241,6 +244,18 @@
       ],
       "aliases": [
         "dma-buf import modifiers planes"
+      ]
+    },
+    "display.shm": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-display.md",
+      "heading": "SHM buffers",
+      "related": [
+        "display.dmabuf",
+        "backend.renderer"
+      ],
+      "aliases": [
+        "udmabuf shm import release"
       ]
     },
     "input.keybindings": {
@@ -788,6 +803,14 @@
         "calendar wifi bluetooth battery sound media"
       ]
     },
+    "panel.tooltips": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-panel.md",
+      "heading": "Tooltips",
+      "requires": [
+        "panel.base"
+      ]
+    },
     "files.base": {
       "kind": "spec",
       "file": "docs/behavior/behavior-files.md",
@@ -979,6 +1002,38 @@
       "related": [
         "trace.services",
         "trace.evidence"
+      ]
+    },
+    "files.file-icons": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "File icons",
+      "requires": [
+        "files.base"
+      ]
+    },
+    "files.program-icons": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "Program icons",
+      "requires": [
+        "files.base"
+      ]
+    },
+    "files.video-thumbnails": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "Video thumbnails",
+      "requires": [
+        "files.base"
+      ]
+    },
+    "files.footer": {
+      "kind": "spec",
+      "file": "docs/behavior/behavior-files.md",
+      "heading": "Footer",
+      "requires": [
+        "files.base"
       ]
     },
     "surface.notifications": {
@@ -1174,7 +1229,7 @@
     "coding.commands": {
       "kind": "policy",
       "file": "docs/architecture/coding-guidance.md",
-      "heading": "Commands \u2014 lookup only"
+      "heading": "Commands — lookup only"
     },
     "architecture.ownership": {
       "kind": "policy",
@@ -1363,11 +1418,6 @@
       "kind": "reference",
       "file": "docs/testing/journey.md",
       "heading": "Case notes"
-    },
-    "journey.coverage": {
-      "kind": "reference",
-      "file": "docs/testing/journey.md",
-      "heading": "Coverage map"
     },
     "journey.vm": {
       "kind": "reference",

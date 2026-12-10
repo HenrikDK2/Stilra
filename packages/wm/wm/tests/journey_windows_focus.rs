@@ -1,19 +1,26 @@
 //! Focus moves between windows by key, pointer and Alt+Tab without changing what they
-//! draw, raises the window it lands on, and close acts on the focused window only.
+//! draw, raises the window it lands on, and close acts on the focused window only. With
+//! `focus-indicator = always`, only the focused tile wears the active outline.
 
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options, frame};
+use stilra_journey::{Clock, Control, Input, Journey, Meta, Options, Pixels, frame};
 
 const WINDOWS_FOCUS_PIXELS: Meta = Meta {
     name: "windows_focus_pixels",
-    risk: "a focus change repaints a window's content, hovering an exposed side of an \
+    risk: "a focus change repaints a window's content, the always-on active outline misses a \
+           side of the focused tile or stays on the unfocused one, hovering an exposed side of an \
            overlapped floating window does not raise it, Alt+Tab does not cycle the \
            floating windows, or Super+d closes the wrong one",
     doc: "docs/behavior/behavior-windowing.md#floating",
-    paths: &["packages/wm/wm/src/state", "packages/wm/wm/src/input"],
+    paths: &[
+        "packages/wm/wm/src/state",
+        "packages/wm/wm/src/input",
+        "packages/wm/wm/src/render",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "python journey window_focus.py focus_pixels (case windows; coloured foot \
-               terminals replaced by in-process test clients)",
+    replaces: "python journey window_focus.py focus_pixels, its OUTLINE/DIVIDER border checks \
+               included (case windows; coloured foot terminals replaced by in-process test \
+               clients)",
 };
 
 const WINDOWS_FOCUS_DIRECTIONS: Meta = Meta {
@@ -78,6 +85,33 @@ fn check(
     assert_eq!(seen, colors, "{step}: pixels at {points:?}");
 }
 
+/// The active outline colour, used by nothing else on screen.
+const MARK: u32 = 0xfd13b7;
+
+/// The 2 px border strokes of window `app_id`, 16 px short of the rounded corners.
+fn strokes(journey: &Journey, app_id: &str) -> [[i32; 4]; 4] {
+    let [x, y, w, h] = rect(journey, app_id);
+
+    [
+        [x + 16, y, w - 32, 2],
+        [x + 16, y + h - 2, w - 32, 2],
+        [x, y + 16, 2, h - 32],
+        [x + w - 2, y + 16, 2, h - 32],
+    ]
+}
+
+/// After `step`, every side of `focused`'s border is the active outline and no pixel of
+/// `other`'s border is.
+fn rims(journey: &mut Journey, step: &str, focused: &str, other: &str) {
+    let (lit, unlit) = (strokes(journey, focused), strokes(journey, other));
+    let mark = frame::rgb(MARK);
+    journey.until(&format!("{step}: the outline on {focused} only"), |j| {
+        let shot = j.frame();
+        lit.iter().all(|&side| shot.uniform(side, mark, 0))
+            && unlit.iter().all(|&side| shot.count(side, mark, 0) == 0)
+    });
+}
+
 /// Moves the pointer to `(x, y)`.
 fn hover(journey: &mut Journey, (x, y): (i32, i32)) {
     journey.input(Input::PointerTo {
@@ -88,7 +122,15 @@ fn hover(journey: &mut Journey, (x, y): (i32, i32)) {
 
 #[test]
 fn windows_focus_pixels() {
-    stilra_journey::run(&WINDOWS_FOCUS_PIXELS, Options::default(), |journey| {
+    // The bench setting of Python's windows case: the focused window keeps its outline.
+    let options = Options {
+        config: "theme {\n outline-active = #fd13b7\n}\nfocus-indicator = always\n\
+                 focus-indicator-style = outline\n"
+            .into(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&WINDOWS_FOCUS_PIXELS, options, |journey| {
         journey.frames(1);
         let empty = journey.frame();
         let client = journey.add_client();
@@ -102,10 +144,13 @@ fn windows_focus_pixels() {
             center(rect(journey, "focus-blue")),
         ];
         check(journey, "opening", "focus-blue", &points, &[red, blue]);
+        rims(journey, "opening", "focus-blue", "focus-red");
         journey.key("Super+Right");
         check(journey, "Super+Right", "focus-red", &points, &[red, blue]);
+        rims(journey, "Super+Right", "focus-red", "focus-blue");
         journey.key("Super+Left");
         check(journey, "Super+Left", "focus-blue", &points, &[red, blue]);
+        rims(journey, "Super+Left", "focus-blue", "focus-red");
         journey.key("Super+Right");
         check(
             journey,

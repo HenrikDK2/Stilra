@@ -91,8 +91,7 @@ impl Timer {
             };
             clock.note(self.0.as_raw_fd(), deadline, rearm);
 
-            // Test builds: a frozen clock fires a timer only once a skip makes it due.
-            #[cfg(feature = "virtual-time-control")]
+            // A frozen clock fires a timer only once a skip makes it due.
             if clock.frozen_base().is_some() {
                 return self.set_time(clock.real_deadline(deadline), TFD_TIMER_ABSTIME);
             }

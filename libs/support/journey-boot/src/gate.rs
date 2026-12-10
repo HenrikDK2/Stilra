@@ -1,6 +1,6 @@
 //! `journey-boot gate [--full] [NAME...]`: the tier-2 cases the merge gate runs, one fresh
 //! sandbox each. Without names: every per-merge case (`--full` adds the full-suite-only ones).
-//! A failure prints `journey-boot: NAME FAILED: <first line>` (the gate re-runs it alone once).
+//! A failure prints `journey-boot: NAME FAILED: <first line>`.
 
 use crate::host::Host;
 use crate::proflogs::{CASES, FULL_SUITE_ONLY};
@@ -35,7 +35,8 @@ fn run_one(host: &Host, name: &str) -> io::Result<Duration> {
 
 /// Run `requested` (or the default set); true when every case passed.
 pub fn run(requested: &[String], full: bool) -> io::Result<bool> {
-    let host = Host::from_env(&std::env::current_dir()?)?;
+    let mut host = Host::from_env(&std::env::current_dir()?)?;
+    let _snapshot = host.snapshot_binaries()?;
     let known = names(true);
 
     let list: Vec<String> = if requested.is_empty() {

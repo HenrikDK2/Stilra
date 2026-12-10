@@ -107,6 +107,13 @@ impl Journey {
         &mut self.apps[index]
     }
 
+    /// Freezes (`true`) or releases the apps' clocks. Apps otherwise read real time plus
+    /// skips, so on a loaded machine their motion runs ahead of the stepped frames; frozen,
+    /// only [`Self::frames`] moves it. A frozen app's timers fire only on such a skip.
+    pub fn freeze_apps(&mut self, frozen: bool) {
+        stilra_sys::vclock_control::freeze_shared(frozen).expect("freeze the apps' clocks");
+    }
+
     /// Advances the virtual clock by whole frames; each returns idle-acknowledged.
     pub fn frames(&mut self, count: u32) {
         for _ in 0..count {

@@ -127,18 +127,35 @@ struct Totals {
     swap: u64,
 }
 
+/// `/proc/self/smaps` and the region tables, read on the loop thread right after the gauges.
+/// The dump worker formats them later; read there, a surface buffer made or freed meanwhile
+/// counted on the kernel side only and opened a pixel-ledger gap the gauges never had.
+pub(in crate::profile) struct ProcessMaps {
+    smaps: String,
+    named: Vec<(usize, usize, &'static str)>,
+    owners: Vec<(u64, u32)>,
+}
+
+impl ProcessMaps {
+    pub(in crate::profile) fn read() -> Self {
+        Self {
+            smaps: std::fs::read_to_string("/proc/self/smaps").unwrap_or_default(),
+            named: stilra_sys::vma::regions(),
+            owners: stilra_sys::vma::pool_owners(),
+        }
+    }
+}
+
 /// `"kernel":{...}`: Rss/Pss per mapping class plus the largest unattributed anonymous
 /// mappings, which a reader can match against the sampled call sites.
-fn write_kernel(out: &mut impl Write) -> io::Result<()> {
-    let text = std::fs::read_to_string("/proc/self/smaps").unwrap_or_default();
-    let vmas = parse(&text);
-    let named = stilra_sys::vma::regions();
-    let owners = stilra_sys::vma::pool_owners();
+fn write_kernel(out: &mut impl Write, maps: &ProcessMaps) -> io::Result<()> {
+    let vmas = parse(&maps.smaps);
+    let (named, owners) = (&maps.named, &maps.owners);
     let mut classes: BTreeMap<String, Totals> = BTreeMap::new();
     let mut plain: Vec<&Vma> = Vec::new();
 
     for (index, vma) in vmas.iter().enumerate() {
-        let name = class(&vmas, index, &named, &owners);
+        let name = class(&vmas, index, named, owners);
 
         if name == "anon:plain" {
             plain.push(vma);
@@ -315,9 +332,12 @@ fn write_sites(out: &mut impl Write) -> io::Result<()> {
 }
 
 /// Appends `,"kernel":…,"allocator":…,"heap_sites":…` members to an open JSON object.
-pub(in crate::profile) fn write_process(out: &mut impl Write) -> io::Result<()> {
+pub(in crate::profile) fn write_process(
+    out: &mut impl Write,
+    maps: &ProcessMaps,
+) -> io::Result<()> {
     out.write_all(b",")?;
-    write_kernel(out)?;
+    write_kernel(out, maps)?;
     out.write_all(b",")?;
     write_allocator(out)?;
     out.write_all(b",")?;

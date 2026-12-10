@@ -261,6 +261,39 @@ fn portal_screenshot_access() {
             frame.rgb(px, py),
             "screenshot pixel at {px},{py} differs from the output"
         );
+
+        // A repeated screenshot (portal_cases.py repeat): no dialog, a new file, the first
+        // one left as it was.
+        let again = Desk::impl_call(
+            SCREENSHOT_IMPL,
+            "Screenshot",
+            vec![
+                handle("shot_again"),
+                s("org.stilra.JourneyCapture"),
+                s(""),
+                options(vec![("interactive", Value::Bool(false))]),
+            ],
+        );
+        let serial = desk.send(again);
+        let reply = desk.reply(journey, serial);
+        assert!(journey.layer("wm-access").is_none(), "a repeat asked again");
+        let (code, results) = response(&reply);
+        assert_eq!(code, 0, "repeat screenshot failed: {reply:?}");
+        let Some(Value::String(second)) = results.get("uri") else {
+            panic!("no uri in {results:?}");
+        };
+
+        assert_ne!(second, uri, "the repeat overwrote the first screenshot");
+        let second = stilra_os::file_uri::decode(second).expect("a file URI");
+        assert!(
+            std::fs::read(&second).is_ok_and(|b| b.starts_with(b"\x89PNG\r\n\x1a\n")),
+            "the repeat wrote no PNG"
+        );
+        assert_eq!(
+            std::fs::read(&path).expect("first screenshot"),
+            bytes,
+            "the repeat changed the first screenshot"
+        );
     });
 }
 

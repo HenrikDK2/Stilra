@@ -299,7 +299,6 @@ scripts/hooks/test-workflow-hooks.py
 scripts/hooks/message-size-guard.py
 scripts/hooks/test-worker-guards.py
 scripts/checks/check-vclock-time.py
-scripts/dev/gate_flaky.py
 scripts/dev/gate_summary.py
 scripts/dev/verdict.py
 scripts/hooks/test-guard-advice.py

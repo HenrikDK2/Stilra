@@ -84,6 +84,55 @@ impl Host {
         })
     }
 
+    /// Copy the built executables (top level and `examples/`) to `.target/journey-boot/bin-PID`
+    /// and run from there until the returned guard drops. The tier-1 test build shares
+    /// `.target/flow` with other features and relinks `wm`, `panel` and the rest while a gate
+    /// runs; a case would then boot a binary of another build, or a profile could not symbolize
+    /// its deleted executable. Copies left by gates that died are removed first.
+    pub fn snapshot_binaries(&mut self) -> io::Result<BinarySnapshot> {
+        let parent = self.repo.join(".target/journey-boot");
+        fs::create_dir_all(&parent)?;
+
+        for entry in fs::read_dir(&parent)?.flatten() {
+            let name = entry.file_name();
+            let stale = name
+                .to_str()
+                .and_then(|name| name.strip_prefix("bin-"))
+                .is_some_and(|pid| !Path::new("/proc").join(pid).exists());
+
+            if stale {
+                fs::remove_dir_all(entry.path())?;
+            }
+        }
+
+        let snapshot = parent.join(format!("bin-{}", std::process::id()));
+        let guard = BinarySnapshot(snapshot.clone());
+
+        for sub in ["", "examples"] {
+            let from = self.binaries.join(sub);
+            let to = snapshot.join(sub);
+            fs::create_dir_all(&to)?;
+
+            for entry in fs::read_dir(&from)? {
+                let entry = entry?;
+                let meta = entry.metadata()?;
+
+                if meta.is_file() && meta.permissions().mode() & 0o111 != 0 {
+                    fs::copy(entry.path(), to.join(entry.file_name()))?;
+                }
+            }
+        }
+
+        self.binaries = snapshot;
+
+        Ok(guard)
+    }
+
+    /// The journey-boot executable the sandbox runs as its agent.
+    pub fn agent(&self) -> PathBuf {
+        self.binaries.join("journey-boot")
+    }
+
     /// The lavapipe ICD manifest(s) of the dev shell's Mesa.
     pub fn lavapipe_icd(&self) -> String {
         let drivers = self.mesa.join("share/vulkan/icd.d");
@@ -101,6 +150,15 @@ impl Host {
         found.sort();
 
         found.join(":")
+    }
+}
+
+/// The private copy of the binaries one gate runs; removed when it drops.
+pub struct BinarySnapshot(PathBuf);
+
+impl Drop for BinarySnapshot {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

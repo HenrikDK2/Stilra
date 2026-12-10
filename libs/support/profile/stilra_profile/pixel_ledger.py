@@ -3,7 +3,8 @@
 Every `PixelStorage` (`stilra_sys::memory::PixelMemory`) is an anonymous mapping named
 `stilra:pixels`; the gauges below are the ones `packages/wm/wm/src/profile/memory.rs` emits for
 such storage (mapped length). A gap beyond `LIMIT` means a holder has no gauge yet (transient
-close-animation ghosts and window-capture staging are the known ungauged ones), or mapped pages
+close-animation ghosts and window-capture staging are the known ungauged ones; pages a replaced
+surface left pinned for an upload in flight are gauged as pinned pixels), or mapped pages
 were never touched (tracked above PSS, bounded by the class's mapped size).
 """
 
@@ -15,8 +16,10 @@ GAUGES = (
     "memory:SHM row-diff scratch",
     "memory:Software canvas",
     "memory:HDR output buffer",
+    "memory:Pinned pixels awaiting the GPU",
 )
 LIMIT = 0.05
+PAGE = 4096
 
 
 def reconcile(snapshot):
@@ -31,11 +34,14 @@ def reconcile(snapshot):
 
     for gauge in snapshot.get("categories", ()):
         if gauge["name"] in GAUGES and gauge.get("bytes"):
-            entry = rows.setdefault(gauge["name"], {"bytes": 0, "count": 0})
+            entry = rows.setdefault(gauge["name"], {"bytes": 0, "count": 0, "pages": 0})
             entry["bytes"] += gauge["bytes"]
             entry["count"] += 1
+            entry["pages"] += -(-gauge["bytes"] // PAGE)
 
-    tracked = sum(entry["bytes"] for entry in rows.values()) // 1024
+    # Each gauge is one mapping of whole pages: count it as the kernel does. Byte totals left a
+    # 116 KiB scratch at 114 KiB (-1.7%), one stray page from the limit.
+    tracked = sum(entry["pages"] for entry in rows.values()) * PAGE // 1024
     pss = row["pss_kib"] if row else 0
     size = row["size_kib"] if row else 0
     gap = (tracked - pss) / pss if pss else (0.0 if not tracked else None)

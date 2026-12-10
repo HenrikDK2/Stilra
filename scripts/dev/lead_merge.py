@@ -18,7 +18,7 @@ skipped; or `--message-file`). On a
 conflict nothing changes; on a gate failure nothing is landed or pushed and the squash commit
 stays in the worktree. `--in-place` gates the staged squash in the lead tree instead (it stays
 staged on failure).
-Any gate failure blocks; a Rust case that failed in the parallel run and passed alone is FLAKY.
+Any gate failure blocks; failed cases are never re-run or tolerated.
 Run it with run_in_background: true and read the one summary it prints.
 """
 
@@ -148,7 +148,7 @@ def rebased(work, base, head, sha):
 
     new = wgit(work, "rev-parse", "HEAD")
     code, output = gate(work, ["tests", "journey"])
-    passes, report, _ = verdict(code, output)
+    passes, report = verdict(code, output)
 
     if not passes:
         print("\n".join(report))
@@ -197,21 +197,11 @@ def tail(text, count=30):
 
 
 def verdict(code, text):
-    """Judge a gate run: (passes, report lines, handoff note). Any failed stage blocks."""
+    """Judge a gate run: (passes, report lines). Any failed stage blocks."""
     if code:
-        return False, tail(text) or ["gate FAILED, no output"], ""
+        return False, tail(text) or ["gate FAILED, no output"]
 
-    header = text.splitlines()[0] if text else "gate: no output"
-    flaky = flaky_note(text)
-
-    return True, [header] + ([flaky] if flaky else []), flaky
-
-
-def flaky_note(text):
-    """`flaky (passed alone): a, b` when the gate recovered cases by re-running them alone."""
-    found = re.search(r"(?m)^\s*flaky \(.*?passed alone\): (?:journey )?(.*)$", text)
-
-    return f"flaky (passed alone): {found[1]}" if found else ""
+    return True, [text.splitlines()[0] if text else "gate: no output"]
 
 
 def main(argv=None):
@@ -300,7 +290,7 @@ def main(argv=None):
     # In place the gate sees the staged squash (a commit on the lead branch would diff main
     # against itself).
     code, output = gate(ROOT, args.skip)
-    passes, report, red = verdict(code, output)
+    passes, report = verdict(code, output)
     print("\n".join(report))
 
     if not passes:
@@ -312,8 +302,7 @@ def main(argv=None):
     sha = git("rev-parse", "--short", "HEAD")
     tag = (args.tag or [branch.split("/")[-1]])[0]
     subject = text.splitlines()[0][:70]
-    note = "; ".join(part for part in (args.note, red) if part)
-    note = f"; {note}" if note else ""
+    note = f"; {args.note}" if args.note else ""
     lead_journal.merged(ROOT, tag, f"{tag} MERGED {sha} ({subject}); gate ok{note}")
     git("push", "-q", "origin", "HEAD")
     print(f"merged {sha}, journaled, pushed {current}")

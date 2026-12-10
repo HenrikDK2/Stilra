@@ -30,7 +30,7 @@ meta!(
     EMPTY,
     "trash_empty",
     "Empty Trash deletes on cancel, leaves entries with corrupt or missing metadata behind, \
-     or keeps offering Empty at Trash (0)"
+     keeps offering Empty at Trash (0), or the Trash view still lists the removed entries"
 );
 stilra_journey::catalog!(DELETE, EMPTY);
 
@@ -162,6 +162,14 @@ fn trash_empty() {
     stilra_journey::run(&EMPTY, Options::default(), |journey: &mut Journey| {
         let (window, trash, button) = open_trash(journey);
         let [x, y, _, _] = window.content;
+        // The first listing rows, right of the sidebar and above the centred empty caption.
+        let rows: Rect = [x + 260, y + 90, 500, 100];
+        let blank = |f: &Frame| {
+            let corner = f.pixels([rows[0], rows[1], 1, 1]).next().expect("pixel").2;
+            f.uniform(rows, corner, 2)
+        };
+
+        assert!(!blank(&journey.frame()), "the Trash view lists its entries");
         let (bx, by) = confirmed(journey, &window, "Empty Trash to ask", |j| {
             files_a::click(j, button.0, button.1);
         });
@@ -193,5 +201,6 @@ fn trash_empty() {
         journey.until_frame("Empty to disappear at Trash (0)", |f| {
             files_a::first_run(f, sidebar, rgb(EMPTY_BUTTON), 16).is_none()
         });
+        journey.until_frame("the Trash view to drop its rows", blank);
     });
 }

@@ -1,15 +1,19 @@
 //! A removable drive in the Files sidebar through a private system bus with a fake UDisks:
-//! it is listed, a click mounts it and opens it, and Flash writes an image to it and ejects.
+//! it is listed, a click mounts it and opens it, its unmount control unmounts it, and Flash
+//! writes an image to it and ejects.
 
 use stilra_fakes::udisks::Udisks;
 use stilra_journey::appsmisc::{Bus, rows};
 use stilra_journey::files_b::settled;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{
+    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, Meta, Options, Pixels, Rect,
+};
 
 const REMOVABLE: Meta = Meta {
     name: "removable_drive",
     risk: "a plugged-in USB drive is missing from the sidebar, clicking it does not mount and \
-           open it, or Flash writes the wrong bytes to it or never ejects it",
+           open it, its unmount control does not unmount it or stays shown, or Flash writes \
+           the wrong bytes to it or never ejects it",
     doc: "docs/behavior/behavior-files.md#navigation-and-devices",
     paths: &[
         "packages/file-manager/files/src/app",
@@ -18,7 +22,8 @@ const REMOVABLE: Meta = Meta {
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "python journey files_removable.py capture_removable (case files-ops): device \
-               rows, mount, Flash write and eject; hover tints and focus rings are not ported",
+               rows, mount, sidebar unmount, Flash write and eject; hover tints and focus \
+               rings are not ported",
 };
 
 fn point(journey: &mut Journey, x: f64, y: f64) {
@@ -102,8 +107,8 @@ fn removable_drive() {
             j.app(files).log().matches("files-listed n=1 ").count() >= 3
         });
         settled(journey);
-        rows::click(journey, rows::ROW_Y[0], rows::BUTTON_RIGHT);
-        settled(journey);
+        unmount(journey, files, &fake);
+        context_menu(journey, files);
         journey.key("End");
         journey.key("Return");
         journey.until("the Flash dialog to find the image and the drive", |j| {
@@ -137,6 +142,53 @@ fn removable_drive() {
         );
         eject(journey, files, &fake);
     });
+}
+
+/// Right-clicks the first row and waits for its menu: it opens once its choices load, and
+/// keys sent before then go to the list.
+fn context_menu(journey: &mut Journey, files: usize) {
+    let menus = journey.app(files).log().matches("files-menu-ready").count();
+    rows::click(journey, rows::ROW_Y[0], rows::BUTTON_RIGHT);
+    journey.until("the context menu to open", |j| {
+        j.app(files).log().matches("files-menu-ready").count() > menus
+    });
+    settled(journey);
+}
+
+/// The mounted drive row's unmount control, left of eject.
+const UNMOUNT: (f64, f64) = (185.0, 286.0);
+const UNMOUNT_SLOT: Rect = [179, 281, 13, 11];
+
+/// Whether the unmount control's glyph shows: its slot is not one flat fill.
+fn unmount_shown(frame: &Frame) -> bool {
+    let [x, y, _, _] = UNMOUNT_SLOT;
+    let fill = frame.pixels([x, y, 1, 1]).next().expect("pixel").2;
+
+    !frame.uniform(UNMOUNT_SLOT, fill, 8)
+}
+
+/// The sidebar unmount click unmounts the drive through UDisks and the control goes away;
+/// the row stays, now not mounted.
+fn unmount(journey: &mut Journey, files: usize, fake: &Udisks) {
+    journey.until_frame("the mounted drive's unmount control", unmount_shown);
+    point(journey, UNMOUNT.0, UNMOUNT.1);
+    click(journey);
+    fake.expect_call("Unmount");
+    journey.until("UDisks to unmount the drive", |_| !fake.mounted());
+    journey.until("Files to finish the unmount", |j| {
+        j.app(files).log().contains("files-device-complete drive=")
+    });
+    journey.until_frame("the unmount control to go", |f| !unmount_shown(f));
+    let log = journey.app(files).log();
+    let last = log.lines().rfind(|l| l.starts_with("files-devices rows="));
+    assert_eq!(
+        last,
+        Some("files-devices rows=2 managed=1"),
+        "the unmounted drive keeps its row"
+    );
+    // Off the sidebar again for the Flash steps.
+    point(journey, 640.0, 400.0);
+    settled(journey);
 }
 
 /// Eject powers the drive off through UDisks.

@@ -2,9 +2,9 @@
 //! it in place; moving to another card cross-fades; leaving restores everything;
 //! clicking a card raises its window; an uncovered window changes nothing.
 
-use stilra_journey::frame::Rect;
+use stilra_journey::frame::{self, Frame, Rect};
 use stilra_journey::panel::panel_control;
-use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options, Pixels};
 
 const DOCK_PEEK: Meta = Meta {
     name: "dock_peek",
@@ -29,6 +29,52 @@ const GRID: Rect = [84, 80, 460, 230];
 /// Dock tile of app `a` (first running app below the pinned two).
 const TILE_A: (i32, i32) = (36, 198);
 const TILE_C: (i32, i32) = (36, 294);
+/// Where the pointer rests between steps, and the output area beside the dock and its
+/// popup (above the resting pointer) that a finished peek must leave as it was.
+const AWAY: (i32, i32) = (1100, 700);
+const OUTSIDE: Rect = [560, 0, 720, 680];
+
+fn pixel(frame: &Frame, (x, y): (i32, i32)) -> [u8; 3] {
+    frame
+        .pixels([x, y, 1, 1])
+        .next()
+        .expect("a pixel in the frame")
+        .2
+}
+
+/// A point of window `a1` outside the rail and the popup grid, covered by another window
+/// at rest: the peek must show `a1` there.
+fn covered_point(journey: &Journey, a1: u32, rest: &Frame) -> (i32, i32) {
+    let windows = journey.windows();
+    let [x, y, w, h] = windows
+        .iter()
+        .find(|window| window.id == a1)
+        .and_then(|window| window.content)
+        .expect("a1 laid out");
+    let inside = |(px, py): (i32, i32), [gx, gy, gw, gh]: Rect| {
+        px >= gx && px < gx + gw && py >= gy && py < gy + gh
+    };
+
+    (0..8)
+        .flat_map(|i| (0..8).map(move |j| (x + w * (2 * i + 1) / 16, y + h * (2 * j + 1) / 16)))
+        .find(|&point| {
+            point.0 > GRID[0]
+                && !inside(point, GRID)
+                && frame::distance(pixel(rest, point), COLORS[0]) > 60
+        })
+        .expect("a covered point of a1 beside the popup")
+}
+
+/// After a finished step the area beside the dock shows exactly the rest frame.
+fn outside_unchanged(journey: &mut Journey, rest: &Frame, what: &str) {
+    journey.until("the animations to end", |j| j.animation().settled);
+    let now = journey.frame();
+    let difference = frame::max_difference(rest, &now, OUTSIDE);
+    assert!(
+        difference <= 2,
+        "{what}: the desktop beside the dock changed by {difference}"
+    );
+}
 
 fn pointer(journey: &mut Journey, (x, y): (i32, i32)) {
     journey.input(Input::PointerTo {
@@ -115,6 +161,10 @@ fn dock_peek() {
         let rest = opacities(journey, &ids);
         assert_eq!(rest, [100; 4], "no window starts faded");
         let order = stacking(journey);
+        pointer(journey, AWAY);
+        journey.until("the animations to end", |j| j.animation().settled);
+        let rest_frame = journey.frame();
+        let point = covered_point(journey, ids[0], &rest_frame);
 
         // Peek the covered window from its preview.
         let cards = open_popup(journey, TILE_A, 2);
@@ -138,6 +188,12 @@ fn dock_peek() {
             "the cover fades through steps instead of snapping: {samples:?}"
         );
         assert_eq!(stacking(journey), order, "peeking does not restack");
+        journey.until("the peek to settle", |j| j.animation().settled);
+        let shown = pixel(&journey.frame(), point);
+        assert!(
+            frame::distance(shown, COLORS[0]) <= 24,
+            "the peeked window shows through its faded covers at {point:?}: {shown:?}"
+        );
 
         // The next card cross-fades without a cover flashing back.
         let samples = trace(
@@ -157,10 +213,10 @@ fn dock_peek() {
             journey,
             &ids,
             "the peek to end",
-            |j| pointer(j, (1100, 700)),
+            |j| pointer(j, AWAY),
             |s| s == rest,
         );
-        journey.until("the animations to end", |j| j.animation().settled);
+        outside_unchanged(journey, &rest_frame, "leaving the popup");
         assert_eq!(stacking(journey), order, "leaving restores the stacking");
 
         // An uncovered window: nothing fades.
@@ -172,10 +228,12 @@ fn dock_peek() {
             rest,
             "hovering the top window fades nothing"
         );
-        pointer(journey, (1100, 700));
+        pointer(journey, AWAY);
         journey.until("the popup to close", |j| j.animation().settled);
+        outside_unchanged(journey, &rest_frame, "hovering the top window");
 
         sweep(journey, &ids, rest, &order);
+        outside_unchanged(journey, &rest_frame, "the fast sweep");
         click_raises(journey, &ids, rest);
         assert!(
             journey.app(panel).exited().is_none(),
@@ -191,7 +249,7 @@ fn sweep(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4], order: &[u32]) {
     journey.frames(1);
     pointer(journey, cards[1]);
     journey.frames(1);
-    pointer(journey, (1100, 700));
+    pointer(journey, AWAY);
     trace(
         journey,
         ids,
@@ -226,6 +284,10 @@ fn click_raises(journey: &mut Journey, ids: &[u32; 4], rest: [u8; 4]) {
     assert!(
         samples.iter().all(|s| s[0] == 100),
         "the raised window flashed: {samples:?}"
+    );
+    assert!(
+        samples.windows(2).all(|w| w[1][3] >= w[0][3]),
+        "the cover returns monotonically after the click: {samples:?}"
     );
     assert_eq!(
         stacking(journey).last(),
