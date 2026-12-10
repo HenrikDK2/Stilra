@@ -66,3 +66,4 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 
 ## Next actions
 - 18:25 HANDOVER. main=08331e4b7+handoff; refactor=f2150fbed (landed: all S6, S11B, S12A/B/D/E/I, S15, P112). Running workers (lead session_018eWcZ7SzVT8fcuTtC9RKHL): S12N session_018eWcZ993ogkenqMnarrvvJ worker/s12n-share-real (share-real, replaces S12K D-Bus client; relay its READY sha to S12M); S12M session_018eWcZ69KbB1LpshWCmtM3F worker/s12m-bench-union (merges S12L 5d8765cce + S12N + V1, splits bench to tools/bench, deletes last Python).
+- 18:25 cont. V1 session_018eWcZ6erMLKkToVedWGxf6 worker/v1-churn-textures (verdict: not a regression; now fixing churn checks + PSS +50 MB attribution; S12M merges its tip); P113 session_018eWcZ6bp3TNDLSiH3SyDLB worker/p113-flakes-gate (flakes power_menu + mako, gate full stage, warm verdict <60 s); S16 session_018eWcZAYeQFcUvkwjWRPSGC worker/s16-docs (docs + docs/migration-2026-12.md; check its three verify-at-S17 sentences).
