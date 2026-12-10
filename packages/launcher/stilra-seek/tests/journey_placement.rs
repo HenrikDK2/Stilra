@@ -1,6 +1,6 @@
 //! Seek opens a quarter down the output, answers arithmetic, and Escape dismisses it.
 
-use stilra_journey::{Clock, Frame, Journey, Meta, Options, Pixels, frame};
+use stilra_journey::{Clock, Control, Frame, Journey, Meta, Options, Pixels, frame};
 
 const SEEK_PLACEMENT: Meta = Meta {
     name: "seek_placement",

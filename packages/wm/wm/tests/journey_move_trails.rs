@@ -1,7 +1,7 @@
 //! Super+drag a focused floating window: no frame keeps a trail of old border edges.
 
 use stilra_journey::{
-    BUTTON_LEFT, Clock, Frame, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
+    BUTTON_LEFT, Clock, Control, Frame, Input, Journey, KEY_LEFTMETA, Meta, Options, Pixels, frame,
 };
 
 const MOVE_TRAILS: Meta = Meta {
@@ -51,11 +51,8 @@ fn move_trails() {
     };
 
     stilra_journey::run(&MOVE_TRAILS, options, |journey: &mut Journey| {
-        let client = journey.client();
-        journey
-            .fixture()
-            .client(client)
-            .create_window("trails", CLIENT);
+        let client = journey.add_client();
+        journey.client(client).create_window("trails", CLIENT);
         journey.until("the window to map", |journey| !journey.windows().is_empty());
         journey.key("Super+t");
         journey.until("Super+T to float the window", |journey| {
@@ -69,16 +66,25 @@ fn move_trails() {
             "the focus outline is not visible before the drag"
         );
 
-        let [left, top, width, height] = journey.window("trails").rect;
+        let [left, top, width, height] = journey.window("trails").rect.expect("laid out");
         let (mut x, mut y) = (left + width / 2, top + height / 2);
         journey.send_key(KEY_LEFTMETA, true);
-        journey.pointer_to((f64::from(x), f64::from(y)));
-        journey.button(BUTTON_LEFT, true);
+        journey.input(Input::PointerTo {
+            x: f64::from(x),
+            y: f64::from(y),
+        });
+        journey.input(Input::Button {
+            code: BUTTON_LEFT,
+            down: true,
+        });
         let mut stale = Vec::new();
 
         for (dx, dy) in steps() {
             (x, y) = (x + dx, y + dy);
-            journey.pointer_to((f64::from(x), f64::from(y)));
+            journey.input(Input::PointerTo {
+                x: f64::from(x),
+                y: f64::from(y),
+            });
             journey.frames(1);
             let found = bands(&journey.frame());
 
@@ -87,10 +93,13 @@ fn move_trails() {
             }
         }
 
-        journey.button(BUTTON_LEFT, false);
+        journey.input(Input::Button {
+            code: BUTTON_LEFT,
+            down: false,
+        });
         journey.send_key(KEY_LEFTMETA, false);
         journey.frames(2);
-        let moved = journey.window("trails").rect;
+        let moved = journey.window("trails").rect.expect("laid out");
         let delta = steps()
             .iter()
             .fold([0, 0], |[x, y], (dx, dy)| [x + dx, y + dy]);

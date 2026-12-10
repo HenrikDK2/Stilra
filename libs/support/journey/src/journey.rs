@@ -1,9 +1,19 @@
 //! One case: the in-process compositor, its clients and apps, input, waits, frames.
+//!
+//! Compositor state and raw input come from [`wm::testing::Control`], reached through
+//! `Deref` to the [`Fixture`]: `journey.window("files")`, `journey.focused()`,
+//! `journey.animation()`, `journey.input(Input::Button { .. })`. This type adds only
+//! what a case needs on top: apps, waits, key combos and text, layers and shots.
 
-use crate::{App, Frame, Meta, input, shot, wait};
-use std::{path::PathBuf, time::Duration};
+use crate::{App, Frame, Meta, input, shot};
+use std::{
+    ops::{Deref, DerefMut},
+    path::PathBuf,
+    time::Duration,
+};
 
-use wm::testing::{ClientId, Fixture, LayerInfo, WindowInfo};
+use stilra_sys::event::wait_readable;
+use wm::testing::{Control, Fixture, Input, LayerInfo};
 
 /// Virtual time a single wait may advance before the case fails. An idle wait
 /// advances at most one frame per frame of real time, so this also bounds the wall
@@ -36,8 +46,6 @@ pub struct Journey {
     root: PathBuf,
     /// One output refresh: what an idle wait advances the clock by.
     frame: Duration,
-    /// Input timestamp in milliseconds, advanced per event.
-    time_ms: u32,
 }
 
 impl Journey {
@@ -55,23 +63,12 @@ impl Journey {
             apps: Vec::new(),
             root,
             frame,
-            time_ms: 1_000,
         }
-    }
-
-    /// The compositor fixture, for queries and in-process test clients.
-    pub fn fixture(&mut self) -> &mut Fixture {
-        &mut self.fixture
     }
 
     /// The case's private HOME.
     pub fn home(&self) -> PathBuf {
         self.root.join("home")
-    }
-
-    /// An in-process test client (`Fixture::add_client`).
-    pub fn client(&mut self) -> ClientId {
-        self.fixture.add_client()
     }
 
     /// Starts app binary `exe` (use `env!("CARGO_BIN_EXE_<name>")`) as a client.
@@ -86,20 +83,21 @@ impl Journey {
         &mut self.apps[index]
     }
 
-    /// Advances the virtual clock by whole frames, serving everything in between.
+    /// Advances the virtual clock by whole frames; each returns idle-acknowledged.
     pub fn frames(&mut self, count: u32) {
         for _ in 0..count {
-            self.fixture.step(self.frame);
+            self.fixture.advance(self.frame);
         }
     }
 
-    /// Serves the compositor until `ready` holds. Ready wakeups are served at once;
-    /// while nothing is ready the clock advances one frame per frame of real time,
-    /// so child processes get the time they need. Fails after [`WAIT_LIMIT`] of
-    /// virtual time, or when an app exits while waited on.
+    /// Serves the compositor until `ready` holds. The clock stays frozen while a
+    /// wakeup is ready (child processes are talking); when the compositor is idle it
+    /// advances one frame, after at most one frame of real time, so child processes
+    /// get the time they need. Fails after [`WAIT_LIMIT`] of virtual time, or when an
+    /// app exits while waited on.
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
         let mut waited = Duration::ZERO;
-        self.fixture.step(Duration::ZERO);
+        self.fixture.advance(Duration::ZERO);
 
         while !ready(self) {
             if let Some(app) = self
@@ -121,10 +119,10 @@ impl Journey {
             }
 
             let busy = !self.apps.is_empty()
-                && wait::readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
+                && wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
             let step = if busy { Duration::ZERO } else { self.frame };
             waited += step;
-            self.fixture.step(step);
+            self.fixture.advance(step);
         }
     }
 
@@ -140,14 +138,6 @@ impl Journey {
         status.is_some_and(|status| status.success())
     }
 
-    pub fn windows(&self) -> Vec<WindowInfo> {
-        self.fixture.windows()
-    }
-
-    pub fn window(&self, app_id: &str) -> WindowInfo {
-        self.fixture.window(app_id)
-    }
-
     /// The mapped layer surface with `namespace`, if any.
     pub fn layer(&self, namespace: &str) -> Option<LayerInfo> {
         self.fixture
@@ -156,61 +146,26 @@ impl Journey {
             .find(|layer| layer.namespace == namespace)
     }
 
-    /// Presses and releases a combination such as `Super+t` or `Ctrl+2`.
+    /// Presses and releases a combination such as `Super+t` or `Ctrl+2`, then settles.
     pub fn key(&mut self, combo: &str) {
         let (modifiers, key) = input::combo(combo);
-        self.chord(&modifiers, key);
+        self.fixture.chord(&modifiers, key);
+        self.fixture.advance(Duration::ZERO);
     }
 
-    /// Types `text` key by key (US layout).
+    /// Types `text` key by key (US layout), settling after each key.
     pub fn text(&mut self, text: &str) {
         for c in text.chars() {
             let (shift, key) = input::character(c).unwrap_or_else(|| panic!("no key types {c:?}"));
-
-            let modifiers = if shift {
-                vec![input::LEFTSHIFT]
-            } else {
-                vec![]
-            };
-            self.chord(&modifiers, key);
+            let modifiers: &[u32] = if shift { &[input::LEFTSHIFT] } else { &[] };
+            self.fixture.chord(modifiers, key);
+            self.fixture.advance(Duration::ZERO);
         }
     }
 
-    fn chord(&mut self, modifiers: &[u32], key: u32) {
-        for &modifier in modifiers {
-            self.send_key(modifier, true);
-        }
-
-        self.send_key(key, true);
-        self.send_key(key, false);
-
-        for &modifier in modifiers.iter().rev() {
-            self.send_key(modifier, false);
-        }
-
-        self.fixture.step(Duration::ZERO);
-    }
-
-    /// One key transition; leaves the clock where it is.
-    pub fn send_key(&mut self, key: u32, down: bool) {
-        self.time_ms += 1;
-        self.fixture.key(self.time_ms, key, down);
-    }
-
-    /// Absolute pointer motion to output pixel `at`.
-    pub fn pointer_to(&mut self, at: (f64, f64)) {
-        self.time_ms += 1;
-        self.fixture.pointer_to(self.time_ms, at);
-    }
-
-    pub fn button(&mut self, button: u32, down: bool) {
-        self.time_ms += 1;
-        self.fixture.button(self.time_ms, button, down);
-    }
-
-    /// The latest presented frame, read from memory.
-    pub fn frame(&mut self) -> Frame {
-        self.fixture.frame()
+    /// One key transition (evdev code); leaves the clock where it is.
+    pub fn send_key(&mut self, code: u32, down: bool) {
+        self.fixture.input(Input::Key { code, down });
     }
 
     /// Serves until a presented frame satisfies `ready`, and returns it.
@@ -228,11 +183,25 @@ impl Journey {
 
     /// Writes the current frame to `<target>/journey-shots/<case>/<name>.png`.
     pub fn shot(&mut self, name: &str) -> PathBuf {
-        let frame = self.frame();
+        let frame = self.fixture.frame();
         let path = shot::write(self.meta.name, name, &frame);
         eprintln!("journey shot: {}", path.display());
 
         path
+    }
+}
+
+impl Deref for Journey {
+    type Target = Fixture;
+
+    fn deref(&self) -> &Fixture {
+        &self.fixture
+    }
+}
+
+impl DerefMut for Journey {
+    fn deref_mut(&mut self) -> &mut Fixture {
+        &mut self.fixture
     }
 }
 

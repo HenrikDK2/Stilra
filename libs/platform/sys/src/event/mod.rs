@@ -9,6 +9,7 @@ use crate::syscall::check;
 mod arming;
 mod dispatch_cpu;
 mod interest;
+mod readable;
 mod signal;
 mod timer;
 #[cfg(feature = "virtual-time")]
@@ -18,6 +19,7 @@ mod watchdog;
 
 pub use arming::{ArmSite, arm_sites};
 pub use dispatch_cpu::{CpuStats, note_work};
+pub use readable::wait_readable;
 pub(crate) use signal::unblock_termination_in_child;
 pub(crate) use signal::{SignalAction, SignalSet, install_fault_handlers, sigaction, terminating};
 pub use signal::{SignalEvent, SignalWatch, Signals, spawn_signal_blocked};
