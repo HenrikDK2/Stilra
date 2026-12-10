@@ -134,18 +134,6 @@
         "HDR brightness night light tone mapping"
       ]
     },
-    "display.calibration": {
-      "kind": "spec",
-      "file": "docs/behavior/behavior-display.md",
-      "heading": "Calibration",
-      "requires": [
-        "display.hdr",
-        "config.sources"
-      ],
-      "related": [
-        "display.color"
-      ]
-    },
     "display.color": {
       "kind": "spec",
       "file": "docs/behavior/behavior-display.md",
@@ -1345,11 +1333,6 @@
       "kind": "reference",
       "file": "docs/testing/journey.md",
       "heading": "Case notes"
-    },
-    "journey.coverage": {
-      "kind": "reference",
-      "file": "docs/testing/journey.md",
-      "heading": "Coverage map"
     },
     "journey.vm": {
       "kind": "reference",

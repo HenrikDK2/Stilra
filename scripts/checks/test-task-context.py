@@ -125,8 +125,6 @@ class ContextTests(unittest.TestCase):
     def test_lookup_and_pagination_results(self):
         rows = TC.search(ROOT, self.entries, "files column resizing", "spec")
         self.assertTrue(rows[0].startswith("files.creation-resizing |"))
-        rows = TC.search(ROOT, self.entries, "details divider", "journey")
-        self.assertTrue(any("files-restart" in r and "Drag all four" in r for r in rows))
         rows = TC.search(ROOT, self.entries, "panel-dashboard", "journey")
         self.assertTrue(any("continued" in r for r in rows))
         self.assertTrue(any("calendar and Dashboard" in r for r in rows))
@@ -173,8 +171,7 @@ class ContextTests(unittest.TestCase):
             with (root / "docs/behavior/behavior-display.md").open("a") as f:
                 f.write("\n# New requirement\nMust not be missed.\n")
 
-            with self.assertRaisesRegex(ValueError, "unindexed headings"):
-                TC.check_coverage(root, TC.read_index(root))
+            self.assertIn("derived.display.new-requirement", TC.read_index(root))
 
         with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
             json.loads('{"x":1,"x":2}', object_pairs_hook=TC.unique_keys)

@@ -9,7 +9,10 @@ import sys
 from lint_cache import LintCache, executable
 from quality_sources import source_files, working_files
 
-FORMAT_LIST = Path("scripts/checks/python-format-files")
+# Format exclusions, each with its reason. Every other Python source is format-checked.
+FORMAT_EXCLUDED = {
+    "scripts/fixtures/wallpaper_flow.py": "legacy layout; reformat when rewritten",
+}
 
 
 def run_ruff(cache, paths, arguments, version):
@@ -23,19 +26,7 @@ def run_ruff(cache, paths, arguments, version):
 
 def check(cache, paths):
     files = {str(path) for path in paths if path.suffix != ".rs"}
-    enabled = set()
-    legacy = set()
-
-    for entry in FORMAT_LIST.read_text().splitlines():
-        if entry.startswith("legacy "):
-            legacy.add(entry.removeprefix("legacy "))
-        else:
-            enabled.add(entry)
-
-    missing = files - enabled - legacy
-
-    if missing:
-        sys.exit(f"Add new files to {FORMAT_LIST}: {', '.join(sorted(missing))}")
+    enabled = files - FORMAT_EXCLUDED.keys()
 
     config_names = {"ruff.toml", ".ruff.toml", "pyproject.toml"}
     configs = {}

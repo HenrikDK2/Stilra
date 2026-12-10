@@ -96,7 +96,8 @@ def preflight(cache, mode, rules):
                 quality.inspect(path, True)
                 cache.digests.pop(path, None)
 
-    rules.run("python format list", import_module("check-python").check, cache, paths)
+    rules.run("python style", import_module("check-python").check, cache, paths)
+    rules.run("context index", import_module("task-context").check_index)
 
     if mode != "docs":
         rules.run("code quality", quality.check, cache, paths)

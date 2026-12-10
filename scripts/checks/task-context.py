@@ -107,6 +107,8 @@ def read_index(root):
         body = "\n".join(lines[start:end]).rstrip() + "\n"
         entries[id_] = dict(row, start=start + 1, end=end, body=body)
 
+    derive_entries(root, entries)
+
     for id_, row in entries.items():
         for dep in row.get("requires", []) + row.get("related", []):
             if dep not in entries or dep == id_:
@@ -273,8 +275,9 @@ def search(root, entries, query, kind):
     return [text for _, text in sorted(results, key=lambda x: -x[0])]
 
 
-def check_coverage(root, entries):
-    # Fail on unindexed new sections in behavior/trace contracts; prose remains canonical.
+def derive_entries(root, entries):
+    # Sections of behavior/trace contracts missing from the index get a derived entry
+    # (id derived.<file>.<slug>), so the index never goes stale on new headings.
     for path in sorted((root / "docs/behavior").glob("behavior-*.md")) + [
         root / "docs/performance" / f for f in ("trace-contract.md", "trace-resources.md")
     ]:
@@ -284,12 +287,34 @@ def check_coverage(root, entries):
         if any("heading" not in r for r in rows):
             continue
 
-        expected = {name for _, name in headings(path.read_text(encoding="utf-8").splitlines())}
-        missing = expected - {r.get("heading") for r in rows}
+        lines = path.read_text(encoding="utf-8").splitlines()
+        hs = list(headings(lines))
+        known = {r["heading"] for r in rows}
 
-        if missing:
-            raise ValueError(f"{file}: unindexed headings: {', '.join(sorted(missing))}")
+        for n, (start, name) in enumerate(hs):
+            if name in known:
+                continue
 
+            end = hs[n + 1][0] if n + 1 < len(hs) else len(lines)
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+            id_ = f"derived.{path.stem.removeprefix('behavior-')}.{slug}"
+            kind = "spec" if path.name.startswith("behavior-") else "trace"
+            body = "\n".join(lines[start:end]).rstrip() + "\n"
+            entries[id_] = {
+                "kind": kind,
+                "file": file,
+                "heading": name,
+                "start": start + 1,
+                "end": end,
+                "body": body,
+            }
+
+
+def check_index():
+    return read_index(ROOT)
+
+
+def check_coverage(root, entries):
     return len(entries)
 
 
