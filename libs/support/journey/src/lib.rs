@@ -51,7 +51,9 @@ pub use wm::testing::{AnimationState, Control, Fixture, Input, LayerInfo, Window
 const CASE_LIMIT: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Runs `case` against a freshly booted compositor in this process's private
-/// case environment. Case wall time is nextest's per-test duration.
+/// case environment. Case wall time is nextest's per-test duration. Start processes
+/// and other resources inside `case`: entering the environment re-execs the test, so
+/// anything made before `run` is orphaned without its `Drop`.
 pub fn run(meta: &'static Meta, options: Options, case: impl FnOnce(&mut Journey)) {
     let root = env::ensure(meta.name);
     let _watchdog = stilra_test::Watchdog::start(meta.name, CASE_LIMIT);

@@ -100,10 +100,10 @@ fn panel_tray() {
         ..Options::default()
     };
 
-    let bus = TestBus::start().expect("the tray case needs dbus-daemon");
-    let address = bus.address().to_owned();
-
     stilra_journey::run(&PANEL_TRAY, options, |journey: &mut Journey| {
+        // Inside the case: `run` re-execs the test, which would orphan a bus started before it.
+        let bus = TestBus::start().expect("the tray case needs dbus-daemon");
+        let address = bus.address().to_owned();
         journey.launch_env(
             env!("CARGO_BIN_EXE_panel"),
             &[],
