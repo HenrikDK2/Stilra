@@ -95,6 +95,8 @@ fn notification_timer() {
             journey.frames(1);
             desk.snapshot(journey);
             journey.advance(ms(500));
+            // Clock frozen, let a commit drawn before the enter land before sampling.
+            journey.until_still(10, |_| false);
             let held = journey.frame();
 
             for _ in 0..HELD_FRAMES {

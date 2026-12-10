@@ -15,9 +15,10 @@ use std::{
 use stilra_sys::event::wait_readable;
 use wm::testing::{Control, Fixture, Input, LayerInfo};
 
-/// Virtual time a single wait may advance before the case fails. An idle wait
-/// advances at most one frame per frame of real time, so this also bounds the wall
-/// time of a wait on apps; the case watchdog catches a wait that never goes idle.
+/// Virtual time of quiet frames (no wakeup, no app CPU time) a single wait may
+/// advance before the case fails. Counted in steps, not wall time, so load does not
+/// fail a wait on a starved app; the case watchdog catches a wait that never goes
+/// quiet.
 const WAIT_LIMIT: Duration = Duration::from_secs(4);
 
 /// Boot settings for one case.
@@ -116,10 +117,12 @@ impl Journey {
     /// Serves the compositor until `ready` holds. The clock stays frozen while a
     /// wakeup is ready (child processes are talking); when the compositor is idle it
     /// advances one frame, after at most one frame of real time, so child processes
-    /// get the time they need. Fails after [`WAIT_LIMIT`] of virtual time, or when an
-    /// app exits while waited on.
+    /// get the time they need. Fails after [`WAIT_LIMIT`] worth of quiet frames (no
+    /// wakeup and no app CPU time: a starved app under load does not use up the
+    /// budget), after three times that in all, or when an app exits while waited on.
     pub fn until(&mut self, what: &str, mut ready: impl FnMut(&mut Self) -> bool) {
-        let mut waited = Duration::ZERO;
+        let (mut waited, mut total) = (Duration::ZERO, Duration::ZERO);
+        let mut cpu = self.cpu_ticks();
         self.fixture.advance(Duration::ZERO);
 
         while !ready(self) {
@@ -131,11 +134,12 @@ impl Journey {
                 panic!("waiting for {what}: app exited: {}", app.report());
             }
 
-            if waited > WAIT_LIMIT {
+            if waited > WAIT_LIMIT || total > 3 * WAIT_LIMIT {
                 let apps: Vec<_> = self.apps.iter_mut().map(App::report).collect();
                 let shot = self.shot("timeout");
                 panic!(
-                    "waiting for {what}: timed out after {WAIT_LIMIT:?}; last frame {}\n{}",
+                    "waiting for {what}: timed out after {waited:?} quiet, {total:?} in all; \
+                     last frame {}\n{}",
                     shot.display(),
                     apps.join("\n")
                 );
@@ -144,9 +148,21 @@ impl Journey {
             let busy = !self.apps.is_empty()
                 && wait_readable(self.fixture.wakeups(), self.frame).expect("wait for wakeups");
             let step = if busy { Duration::ZERO } else { self.frame };
-            waited += step;
+            let used = self.cpu_ticks();
+
+            if used == cpu {
+                waited += step;
+            }
+
+            total += step;
+            cpu = used;
             self.fixture.advance(step);
         }
+    }
+
+    /// CPU ticks used by all running apps, to see whether any made progress.
+    fn cpu_ticks(&self) -> u64 {
+        self.apps.iter().map(App::cpu_ticks).sum()
     }
 
     /// Serves the compositor with the clock frozen until `ready` holds or the apps
