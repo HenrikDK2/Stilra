@@ -80,12 +80,15 @@ def stack(branches, texts, base, skips, entries, tags, note):
     landed = []
 
     if good:
+        if passed[1]:
+            texts = {**texts, **{b: f"{texts[b].rstrip()}\n\ngate: {passed[1]}\n" for b in good}}
+
         stacked, _ = build(work, base, good, texts)
 
         if wgit(work, "rev-parse", "HEAD^{tree}") != passed[0]:
             sys.exit("internal: rebuilt stack differs from the gated tree; nothing landed")
 
-        land(stacked[-1][1], base)
+        land(stacked[-1][1], base, work, entries)
         shas = git("rev-list", "--reverse", "-n", str(len(good)), "HEAD").split()
         landed = [(branch, git("rev-parse", "--short", sha)) for branch, sha in zip(good, shas)]
 

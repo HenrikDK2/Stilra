@@ -48,10 +48,11 @@ Optional: `known` (`path:line` facts read; hypotheses ranked, unproven), `plan`/
 - Every call re-reads the whole lead context: compact window 300K, tool output ≤2 KB, one call per event (`lead-event`, `merge`, `watch.py`), search/read bursts in one `explore.py` or `read.py FILE:A-B FILE2:C-D` call.
 
 ## Merge
-- Review the handoff commit body (the worker report), diff and evidence. Then `scripts/dev/merge BRANCH... --tag TAG...` with `run_in_background: true`: squash per branch in a scratch worktree, one `gate --changed` (gating PID), bisect by branch on failure, push gated commits only; `known-red.toml` journeys pass. Hold failures, pending approvals.
-- Acceptance and security review: [independent acceptance](verification.md#independent-acceptance).
-- `python-format-files` conflicts: keep both sides. One journey run at a time on the lead checkout.
-- Verify the deployed SHA before reporting shipped. Owner controls settings.
+- Review report and diff; `scripts/dev/merge BRANCH... --tag TAG...` (one tag each), `run_in_background: true`: scratch squashes, one `gate --changed`, bisect on failure, push gated only; `known-red.toml` journeys pass.
+- A failed case re-runs alone once: pass = `FLAKY`, named in summary, handoff, squash. Main moved: disjoint files rebase + lint; overlap refuses
+- Acceptance/security: [independent acceptance](verification.md#independent-acceptance).
+- `python-format-files` conflicts: keep both sides. One journey run per checkout.
+- Verify the deployed SHA before reporting shipped; owner controls settings.
 
 ## Review
 - Inspect visual artifacts personally at native scale and edge cases; return defects and recheck replacements. Owner approves new designs.
