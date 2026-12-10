@@ -187,7 +187,65 @@ pub fn shapes_around_release(log: &str) -> Option<(Vec<u32>, Vec<u32>)> {
     Some((shapes(&lines[press..release]), shapes(&lines[release..])))
 }
 
+/// Whether an app's surface got keyboard focus (`WAYLAND_DEBUG` `wl_keyboard.enter`):
+/// typing before it is lost.
+pub fn keyboard_entered(app: &App) -> bool {
+    app.log()
+        .lines()
+        .any(|line| line.contains("<- wl_keyboard@") && line.contains(".enter, "))
+}
+
 /// Lines an app printed on stdout that equal `line` exactly (its log mixes stderr in).
 pub fn printed(app: &App, line: &str) -> usize {
     app.log().lines().filter(|row| *row == line).count()
+}
+
+type Job<S> = Box<dyn FnOnce(&mut S) -> std::io::Result<u32> + Send>;
+
+/// A blocking bus fake `S` on its own thread, so the test keeps serving the compositor
+/// while the fake waits on the bus. Each job runs there in order and hands back a number
+/// (typically a call serial); a failed job ends the thread and the waiting test panics.
+pub struct Worker<S> {
+    jobs: mpsc::Sender<Job<S>>,
+    done: Receiver<u32>,
+}
+
+impl<S: Send + 'static> Worker<S> {
+    pub fn start(mut state: S) -> Self {
+        let (jobs, queue) = mpsc::channel::<Job<S>>();
+        let (results, done) = mpsc::channel();
+
+        std::thread::spawn(move || {
+            for job in queue {
+                let value = job(&mut state).expect("the fake's bus exchange");
+
+                if results.send(value).is_err() {
+                    break;
+                }
+            }
+        });
+
+        Self { jobs, done }
+    }
+
+    /// Run `job` on the fake's thread and wait, on the journey clock, for its result.
+    pub fn run(
+        &self,
+        journey: &mut Journey,
+        what: &str,
+        job: impl FnOnce(&mut S) -> std::io::Result<u32> + Send + 'static,
+    ) -> u32 {
+        self.jobs.send(Box::new(job)).expect("the fake runs");
+        let mut value = None;
+        journey.until(what, |_| match self.done.try_recv() {
+            Ok(result) => {
+                value = Some(result);
+                true
+            }
+            Err(mpsc::TryRecvError::Empty) => false,
+            Err(mpsc::TryRecvError::Disconnected) => panic!("the fake failed: {what}"),
+        });
+
+        value.expect("answered")
+    }
 }
