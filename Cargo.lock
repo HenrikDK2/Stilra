@@ -565,6 +565,15 @@ name = "stilra-display"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-fakes"
+version = "0.1.0"
+dependencies = [
+ "stilra-dbus",
+ "stilra-sys",
+ "stilra-test",
+]
+
+[[package]]
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
