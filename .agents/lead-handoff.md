@@ -42,9 +42,9 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- JX running worker/jx-python-suite-removal bac0dccd owner=session_018eWcZ7UEA7mB9eF9o98pVk
-- S13 running worker/s13-issue-report 57d07376 owner=session_018eWcZ8Hv4hZ1pd3oM78WRR
-- S32 running worker/s3-2-capture-pointer-gpu e860a6da owner=session_018eWcZ8jQz7NvMeGQXC8SSs
+- R11 running worker/r11-zero-red - owner=session_018eWcZ6m4AYZgMspzXHwK85
+- S13 running worker/s13-issue-report 4089ec98 owner=session_018eWcZ8Hv4hZ1pd3oM78WRR
+- S32 waiting worker/s3-2-capture-pointer-gpu 0071e4c6 owner=session_018eWcZ8jQz7NvMeGQXC8SSs
 - S6A running worker/s6a-wm-split-map - owner=session_018eWcZ8UEC4aMxmUXdyKPs4
 - S9A running worker/s9a-dependency-register - owner=session_018eWcZ7KERNzZTcGBhWLynV
 - U6 running worker/u6-ui-app-strays - owner=session_018eWcZ99eWg4bmcDTQ76cUh
