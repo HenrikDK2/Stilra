@@ -51,9 +51,7 @@ def parse_status(body):
         else:
             status = "done" if LEGACY_DONE.search(body) else None
 
-    failed = sorted(
-        k for k, v in gates.items() if v.lower() not in PASS and not FULL.fullmatch(v)
-    )
+    failed = sorted(k for k, v in gates.items() if v.lower() not in PASS and not FULL.fullmatch(v))
 
     return {"status": status, "gates": gates, "failed": failed, "ask": found.get("ask", "")}
 
