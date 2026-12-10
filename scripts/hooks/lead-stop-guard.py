@@ -74,14 +74,18 @@ def refusal():
     if gating(root) or merging():
         return None
 
-    if git("status", "--porcelain", "--", HANDOFF):
+    if git("status", "--porcelain", "--", f":/{HANDOFF}"):
         return f"Commit and push the edited {HANDOFF}."
 
-    last = git("log", "-1", "--format=%H", "--", HANDOFF)
+    last = git("log", "-1", "--format=%H", "--", f":/{HANDOFF}")
     later = git("rev-list", "--count", f"{last}..HEAD") if last else "1"
 
     # Commits that only touch .agents/ (plans, handoff itself) carry no state to record.
-    outside = git("diff", "--name-only", last, "HEAD", "--", ".", ":!.agents") if last else "x"
+    outside = (
+        git("diff", "--name-only", last, "HEAD", "--", ":/", ":(top,exclude).agents")
+        if last
+        else "x"
+    )
 
     if later != "0" and not outside:
         later = "0"
