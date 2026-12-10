@@ -13,6 +13,9 @@ svg = ["dep:stilra-svg"]
 
 [dependencies]
 stilra-trace.workspace = true
+image-webp = { version = "=0.2.5", default-features = false }
+png = { version = "=0.18.1", default-features = false }
+zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std", "x86", "neon"] }
 stilra-svg = { workspace = true, optional = true }
 stilra-os = { workspace = true, optional = true }
 stilra-sys = { workspace = true, optional = true }

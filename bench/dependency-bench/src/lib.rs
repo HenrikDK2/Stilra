@@ -25,9 +25,15 @@ fn cpu_ms() -> u64 {
     ticks * 10
 }
 
+/// Whether `BENCH_CASE` selects this case; callers skip reading inputs of unselected cases.
+pub fn wanted(name: &str) -> bool {
+    std::env::var("BENCH_CASE").is_ok_and(|c| name.contains(&c))
+        || std::env::var("BENCH_CASE").is_err()
+}
+
 /// `BENCH_CASE` keeps only cases whose name contains it (one case per process for memory).
 pub fn run<T>(name: &str, mut work: impl FnMut() -> T) {
-    if std::env::var("BENCH_CASE").is_ok_and(|c| !name.contains(&c)) {
+    if !wanted(name) {
         return;
     }
     let runs: usize = std::env::var("BENCH_RUNS")

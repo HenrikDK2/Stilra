@@ -1,9 +1,8 @@
-//! Still WebP container and alpha plane decoding.
+//! Still WebP decoding through `image-webp`, plus the EXIF orientation it does not apply.
 
 use crate::{Error, Image, dimensions};
-
-mod lossless;
-mod lossy;
+use image_webp::WebPDecoder;
+use std::io::Cursor;
 
 const INVALID: Error = "invalid WebP bitstream";
 
@@ -12,98 +11,51 @@ pub(crate) fn matches(bytes: &[u8]) -> bool {
 }
 
 pub(crate) struct Frame<'a> {
-    data: &'a [u8],
-    alpha: Option<&'a [u8]>,
-    lossless: bool,
+    decoder: WebPDecoder<Cursor<&'a [u8]>>,
     orientation: u8,
     pub(crate) size: (usize, usize),
 }
 
 impl<'a> Frame<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Result<Self, Error> {
-        let length = usize::try_from(u32::from_le_bytes(
-            bytes
-                .get(4..8)
-                .ok_or(INVALID)?
-                .try_into()
-                .map_err(|_| INVALID)?,
-        ))
-        .map_err(|_| INVALID)?;
-        let end = length.checked_add(8).ok_or(INVALID)?;
-        let mut chunks = bytes.get(12..end).ok_or(INVALID)?;
-        let mut alpha = None;
-        let mut image = None;
-        let mut canvas = None;
-        let mut orientation = None;
+        let mut decoder = WebPDecoder::new(Cursor::new(bytes)).map_err(|_| INVALID)?;
+        decoder.set_memory_limit(bytes.len().max(1 << 16));
 
-        while !chunks.is_empty() {
-            let header = chunks.get(..8).ok_or(INVALID)?;
-            let length = u32::from_le_bytes(header[4..8].try_into().map_err(|_| INVALID)?) as usize;
-            chunks = &chunks[8..];
-            let data = chunks.get(..length).ok_or(INVALID)?;
-            chunks = chunks
-                .get(length.checked_add(length % 2).ok_or(INVALID)?..)
-                .ok_or(INVALID)?;
-
-            match &header[..4] {
-                b"VP8 " | b"VP8L" if image.is_none() => {
-                    image = Some((data, &header[..4] == b"VP8L"));
-                }
-                b"ALPH" if alpha.is_none() && image.is_none() => alpha = Some(data),
-                b"VP8X" if canvas.is_none() && image.is_none() && data.len() == 10 => {
-                    if data[0] & 2 != 0 {
-                        return Err("animated WebP is unsupported");
-                    }
-
-                    canvas = Some((uint24(&data[4..7]) + 1, uint24(&data[7..10]) + 1));
-                }
-                b"ANIM" | b"ANMF" | b"VP8X" | b"ALPH" | b"VP8 " | b"VP8L" => return Err(INVALID),
-                b"EXIF" if orientation.is_none() => {
-                    orientation = crate::jpeg::tiff_orientation(data)
-                }
-                _ => {}
-            }
+        if decoder.is_animated() {
+            return Err("animated WebP is unsupported");
         }
 
-        let (data, lossless) = image.ok_or(INVALID)?;
-
-        let size = if lossless {
-            if alpha.is_some() {
-                return Err(INVALID);
-            }
-
-            lossless::size(data)?
-        } else {
-            lossy::size(data)?
-        };
-
+        let (width, height) = decoder.dimensions();
+        let size = (width as usize, height as usize);
         dimensions(size.0, size.1)?;
-
-        if canvas.is_some_and(|canvas| canvas != size) {
-            return Err(INVALID);
-        }
+        let orientation = decoder
+            .exif_metadata()
+            .ok()
+            .flatten()
+            .and_then(|exif| crate::jpeg::tiff_orientation(&exif))
+            .unwrap_or(1);
 
         Ok(Self {
-            data,
-            alpha,
-            lossless,
+            decoder,
+            orientation,
             size,
-            orientation: orientation.unwrap_or(1),
         })
     }
 
-    pub(crate) fn decode(self) -> Result<Image, Error> {
+    pub(crate) fn decode(mut self) -> Result<Image, Error> {
         let (width, height) = self.size;
+        let alpha = self.decoder.has_alpha();
+        let mut raw = vec![0; self.decoder.output_buffer_size().ok_or(INVALID)?];
+        self.decoder.read_image(&mut raw).map_err(|_| INVALID)?;
 
-        let pixels = if self.lossless {
-            lossless::decode(&self.data[5..], width, height)?
-        } else {
-            let alpha = self
-                .alpha
-                .map(|bytes| decode_alpha(bytes, width, height))
-                .transpose()?;
-            lossy::decode(self.data, width, height, alpha.as_deref())?
+        let channels = if alpha { 4 } else { 3 };
+        let pack = |p: &[u8]| {
+            let a = if alpha { u32::from(p[3]) } else { 0xff };
+            a << 24 | u32::from(p[0]) << 16 | u32::from(p[1]) << 8 | u32::from(p[2])
         };
+
+        let pixels: Vec<u32> = raw.chunks_exact(channels).map(pack).collect();
+        drop(raw);
 
         if self.orientation == 1 {
             return Ok(Image {
@@ -137,48 +89,4 @@ impl<'a> Frame<'a> {
             pixels: output,
         })
     }
-}
-
-fn uint24(bytes: &[u8]) -> usize {
-    usize::from(bytes[0]) | (usize::from(bytes[1]) << 8) | (usize::from(bytes[2]) << 16)
-}
-
-fn decode_alpha(bytes: &[u8], width: usize, height: usize) -> Result<Vec<u8>, Error> {
-    let (&header, bytes) = bytes.split_first().ok_or(INVALID)?;
-
-    if header >> 4 > 1 {
-        return Err(INVALID);
-    }
-
-    let mut alpha = match header & 3 {
-        0 if bytes.len() == width * height => bytes.to_vec(),
-        1 => lossless::decode(bytes, width, height)?
-            .into_iter()
-            .map(|pixel| (pixel >> 8) as u8)
-            .collect(),
-        _ => return Err(INVALID),
-    };
-
-    let filter = (header >> 2) & 3;
-
-    if filter != 0 {
-        for index in 1..alpha.len() {
-            let predictor = if index < width {
-                alpha[index - 1]
-            } else if index % width == 0 || filter == 2 {
-                alpha[index - width]
-            } else if filter == 1 {
-                alpha[index - 1]
-            } else {
-                let left = i32::from(alpha[index - 1]);
-                let top = i32::from(alpha[index - width]);
-                let corner = i32::from(alpha[index - width - 1]);
-                (left + top - corner).clamp(0, 255) as u8
-            };
-
-            alpha[index] = alpha[index].wrapping_add(predictor);
-        }
-    }
-
-    Ok(alpha)
 }

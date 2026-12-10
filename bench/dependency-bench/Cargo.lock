@@ -791,6 +791,7 @@ dependencies = [
 name = "stilra-font"
 version = "0.1.0"
 dependencies = [
+ "harfrust",
  "stilra-os",
  "stilra-raster",
 ]
@@ -799,7 +800,10 @@ dependencies = [
 name = "stilra-image"
 version = "0.1.0"
 dependencies = [
+ "image-webp",
+ "png",
  "stilra-trace",
+ "zune-jpeg",
 ]
 
 [[package]]

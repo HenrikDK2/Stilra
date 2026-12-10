@@ -70,7 +70,7 @@ def violations(meta):
 REGISTER = Path("scripts/checks/dependency-register.toml")
 LOCK = Path("Cargo.lock")
 DEPENDENCY_VERDICTS = {"keep", "replace-with-own"}
-OWN_VERDICTS = {"keep-own", "replace-candidate", "undecided"}
+OWN_VERDICTS = {"keep-own", "replace-candidate", "replaced", "undecided"}
 DEPENDENCY_FIELDS = ("reason", "use")
 OWN_FIELDS = ("reason", "crate", "candidate", "measured")
 

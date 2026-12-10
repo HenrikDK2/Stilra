@@ -129,7 +129,7 @@ impl Exchange {
 
         Ok(BoxedMontyForm::new(
             BoxedUint::from_be_slice(&bytes, BITS).map_err(|_| invalid("base"))?,
-            params.clone(),
+            params,
         )
         .pow(exponent)
         .retrieve()
@@ -204,7 +204,7 @@ impl Exchange {
         bytes[BYTES - peer.len()..].copy_from_slice(peer);
         let shared = BoxedMontyForm::new(
             BoxedUint::from_be_slice(&bytes, BITS).map_err(|_| invalid("public"))?,
-            self.params.clone(),
+            &self.params,
         )
         .pow(&self.private)
         .retrieve()

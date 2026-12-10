@@ -9,6 +9,7 @@ workspace = true
 [dependencies]
 stilra-os = { workspace = true }
 stilra-raster = { workspace = true }
+harfrust = { version = "=0.16.2", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 stilra-test = { workspace = true }
