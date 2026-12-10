@@ -7,7 +7,7 @@
 //! fire at once on the real clock, the rest stay disarmed until a later skip.
 use std::{io, sync::atomic::Ordering, time::Duration};
 
-use super::{Clock, GENERATION, OFFSET, get};
+use super::{Clock, GENERATION, OFFSET, SHARED_FROZEN, get};
 
 fn clock() -> io::Result<&'static Clock> {
     get().ok_or_else(|| io::Error::other("no virtual clock page (STILRA_VCLOCK)"))
@@ -22,6 +22,25 @@ pub fn freeze() -> io::Result<()> {
         .compare_exchange(0, real.max(1), Ordering::AcqRel, Ordering::Acquire);
 
     Ok(())
+}
+
+/// Freezes (`true`) or releases the clocks of the other processes sharing the page: while
+/// frozen, their virtual now moves only by skips, so real time a loaded machine spends
+/// between two steps does not advance their animations. Freezing starts at their current
+/// virtual now and releasing lets real time back in; virtual time never goes back.
+pub fn freeze_shared(frozen: bool) -> io::Result<()> {
+    let clock = clock()?;
+
+    let base = if frozen {
+        crate::time::real_monotonic_ns().max(1)
+    } else {
+        0
+    };
+    clock.double(SHARED_FROZEN).store(base, Ordering::Release);
+    // Their helpers re-arm every timer against the new rule.
+    clock.word(GENERATION).fetch_add(1, Ordering::AcqRel);
+
+    clock.wake_all(GENERATION)
 }
 
 /// Skips `dt` of virtual time. Returns once this process's timers are armed against the

@@ -50,6 +50,13 @@ struct Control {
     windows: windows::Watch,
     /// Clients owed `clock_advanced`: sent once no timer of this process is due.
     clock_acks: Vec<StilraTestControlV1>,
+    /// Whether the initial frame is drawn. Clients are served early, before it exists.
+    drawn: bool,
+    /// `capture_frame` requests that arrived before the initial frame, answered with it.
+    early_captures: Vec<StilraTestControlV1>,
+    /// Captures that met a frame of another size (a resize cleared it); retried after
+    /// each draw with the passes they have waited.
+    resized_captures: Vec<(StilraTestControlV1, u32)>,
 }
 
 static CONTROL: Mutex<Option<Control>> = Mutex::new(None);
@@ -90,10 +97,56 @@ pub fn register(display: &DisplayHandle) {
         secret,
         clients: Vec::new(),
         clock_acks: Vec::new(),
+        drawn: false,
+        early_captures: Vec::new(),
+        resized_captures: Vec::new(),
         windows: windows::Watch::default(),
     });
     display.create_global::<State, StilraTestControlV1, _>(1, ());
     stilra_log::info!("test-control", "test control global registered");
+}
+
+/// The initial frame is drawn: answer the captures that waited for it.
+pub fn first_frame(state: &mut State) {
+    let early = match control().as_mut() {
+        Some(control) => {
+            control.drawn = true;
+            std::mem::take(&mut control.early_captures)
+        }
+        None => return,
+    };
+
+    for object in early.iter().filter(|object| object.is_alive()) {
+        capture(state, object);
+    }
+}
+
+/// Draws after which a capture still meeting a frame of another size is refused.
+const RESIZE_PASSES: u32 = 240;
+
+/// A frame was drawn: retry the captures that met a frame cleared by a resize.
+pub fn after_draw(state: &mut State) {
+    let waiting = match control().as_mut() {
+        Some(control) if !control.resized_captures.is_empty() => {
+            std::mem::take(&mut control.resized_captures)
+        }
+        _ => return,
+    };
+
+    for (object, passes) in waiting.into_iter().filter(|(object, _)| object.is_alive()) {
+        capture_after(state, &object, passes + 1);
+    }
+}
+
+/// Defers a capture that arrived before the initial frame; true when deferred.
+fn defer_capture(object: &StilraTestControlV1) -> bool {
+    control().as_mut().is_some_and(|control| {
+        if !control.drawn {
+            control.early_captures.push(object.clone());
+        }
+
+        !control.drawn
+    })
 }
 
 /// Once per main-loop pass: tell authenticated clients when the window list changed.
@@ -226,6 +279,7 @@ fn serve(state: &mut State, object: &StilraTestControlV1, request: Request) {
             state.pointer_button(now_ms(), button, value);
         }
         Request::Key { keycode, pressed } => state.key(now_ms(), keycode, pressed != 0),
+        Request::CaptureFrame if defer_capture(object) => {}
         Request::CaptureFrame => capture(state, object),
         Request::QueryIdle => object.idle(windows::settled(state).into()),
         Request::AdvanceClock { ns_hi, ns_lo } => advance_clock(object, ns_hi, ns_lo),
@@ -251,6 +305,11 @@ fn advance_clock(object: &StilraTestControlV1, ns_hi: u32, ns_lo: u32) {
 
 /// The shown frame of the headless output as XRGB8888 in a sealed memfd.
 fn capture(state: &mut State, object: &StilraTestControlV1) {
+    capture_after(state, object, 0);
+}
+
+/// Captures after `passes` draws of waiting for a frame of the output's size.
+fn capture_after(state: &mut State, object: &StilraTestControlV1, passes: u32) {
     let (width, height) = (state.w.max(0) as u32, state.h.max(0) as u32);
 
     let pixels = match state.dump_gpu() {
@@ -261,6 +320,15 @@ fn capture(state: &mut State, object: &StilraTestControlV1) {
             return;
         }
     };
+
+    // A resize clears the frame until the next draw refills it at the new size.
+    if pixels.len() != (width * height * 4) as usize
+        && passes < RESIZE_PASSES
+        && let Some(control) = control().as_mut()
+    {
+        control.resized_captures.push((object.clone(), passes));
+        return;
+    }
 
     let sent = stilra_sys::memory::anonymous_file().and_then(|mut file| {
         file.write_all(&pixels)?;

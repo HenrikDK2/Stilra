@@ -125,6 +125,8 @@ class ContextTests(unittest.TestCase):
     def test_lookup_and_pagination_results(self):
         rows = TC.search(ROOT, self.entries, "files column resizing", "spec")
         self.assertTrue(rows[0].startswith("files.creation-resizing |"))
+        rows = TC.search(ROOT, self.entries, "details header", "journey")
+        self.assertTrue(any("files-trash" in r and "details-header-hover" in r for r in rows))
         rows = TC.search(ROOT, self.entries, "panel-dashboard", "journey")
         self.assertTrue(any("continued" in r for r in rows))
         self.assertTrue(any("calendar and Dashboard" in r for r in rows))

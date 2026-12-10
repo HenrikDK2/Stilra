@@ -24,6 +24,9 @@ pub(crate) fn initial_frame(
         crate::render::gpu::initial_frame(state, poll)?;
     }
 
+    #[cfg(feature = "testing")]
+    crate::handlers::test_control::first_frame(state);
+
     Ok(())
 }
 
@@ -38,6 +41,9 @@ pub(crate) fn draw(
     } else if !kms_device {
         headless.draw(state, poll, measure)?;
     }
+
+    #[cfg(feature = "testing")]
+    crate::handlers::test_control::after_draw(state);
 
     Ok(())
 }

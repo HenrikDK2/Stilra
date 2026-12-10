@@ -10,7 +10,7 @@ tier-2 cases run. A clean tree that already passed a stage with the same inputs 
 `gate_cache.py`); `--no-cache` forces every stage. Output is at most five lines
 (`gate_summary.py`); failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
 `.target/logs/gate-*.log`, seconds to `.target/logs/timings.tsv`. Exit 0 only when every
-stage passed.
+stage passed; a failed case fails the gate (no re-run, no retry, no tolerated-red list).
 """
 
 import argparse
@@ -27,7 +27,6 @@ sys.path.insert(0, str(ROOT / "scripts/checks"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gate_cache import LINT_COMMAND, GateCache
-from gate_flaky import recover
 from gate_journeys import journey_needed
 from gate_summary import render
 from run_timing import record
@@ -119,20 +118,11 @@ def main():
     def work(name):
         cpus = slots.get(name, others)
         code, seconds, log = execute(name, runnable[name], cpus)
-        note = ""
 
-        if code and name == "journey":
-            start = time.monotonic()
-            passed, flaky, _ = recover(log, LOGS, cpus, ROOT)
-            seconds += time.monotonic() - start
-
-            if passed:
-                code, note = 0, f"FLAKY {', '.join(flaky)}"
-
-        if not code and not note:
+        if not code:
             cache.record(name, plan[name], seconds)
 
-        return name, (code, seconds, log, note)
+        return name, (code, seconds, log, "")
 
     # Sequential on small hosts: pinned journeys need quiet CPUs.
     with ThreadPoolExecutor(max_workers=max(1, len(runnable)) if split else 1) as pool:

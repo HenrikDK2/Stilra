@@ -1,5 +1,6 @@
 //! Files operations through the keyboard: trash and undo, rename, copy and paste into a
-//! folder, a name conflict that Skip must leave alone, and cut-and-paste as a move.
+//! folder, a name conflict that Skip must leave alone, a second conflict in the same
+//! session that asks again and keeps both, and cut-and-paste as a move.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -11,7 +12,8 @@ const FILE_OPS: Meta = Meta {
     name: "file_ops",
     risk: "Delete or Undo loses the file or its permissions, rename or paste puts the file under \
            the wrong name or place, a paste over a taken name replaces it without asking or \
-           Skip still overwrites, or a cut-and-paste leaves the source behind",
+           Skip still overwrites, a second conflict in the session does not ask again or \
+           Keep both loses a copy, or a cut-and-paste leaves the source behind",
     doc: "docs/behavior/behavior-files.md#trash-and-drag-operations",
     paths: &[
         "packages/file-manager/files/src/app",
@@ -54,6 +56,52 @@ fn text(path: &Path) -> String {
     std::fs::read_to_string(path).expect("readable file")
 }
 
+/// Waits until Files logged `line` at least `count` times.
+fn logged(journey: &mut Journey, app: usize, line: &str, count: usize) {
+    journey.until(&format!("Files to log {line:?} {count} times"), |j| {
+        j.app(app).log().matches(line).count() >= count
+    });
+}
+
+/// A taken name asks, and Skip keeps what is there; asked again, Keep both copies
+/// beside it. Starts in dest after the first copy; ends back in dest.
+fn name_conflicts(journey: &mut Journey, app: usize, dest: &std::path::Path) {
+    // A taken name asks, and Skip keeps what is there. Back in Shots, copy second.png
+    // (Incoming) into dest, which holds second.png (Existing).
+    settled(journey);
+    journey.key("BackSpace");
+    settled(journey);
+    select(journey, 2);
+    keys(journey, &["Ctrl+c", "Home", "Return"]);
+    settled(journey);
+    let before = journey.frame();
+    journey.key("Ctrl+v");
+    redraw(journey, "the name conflict dialog to open", &before);
+    logged(journey, app, "files-op-conflict", 1);
+    journey.key("s");
+
+    // Skip resolved the copy: it left the existing file and made no second one.
+    logged(journey, app, "files-op-done kind=copy", 2);
+    assert_eq!(
+        text(&dest.join("second.png")),
+        "Existing",
+        "Skip replaced the file"
+    );
+    assert!(!dest.join("second (2).png").exists(), "Skip kept both");
+
+    // The same paste again: the dialog asks a second time, and Keep both copies
+    // Incoming beside Existing. Rows become renamed.png, second (2).png, second.png.
+    settled(journey);
+    let before = journey.frame();
+    journey.key("Ctrl+v");
+    redraw(journey, "the second name conflict dialog to open", &before);
+    logged(journey, app, "files-op-conflict", 2);
+    journey.key("k");
+    let kept = dest.join("second (2).png");
+    wait_for(journey, "Keep both to copy beside", || kept.exists());
+    logged(journey, app, "files-op-done kind=copy", 3);
+}
+
 #[test]
 fn file_ops() {
     stilra_journey::run(&FILE_OPS, Options::default(), |journey: &mut Journey| {
@@ -77,7 +125,11 @@ fn file_ops() {
             config.to_str().expect("utf-8"),
             folder.to_str().expect("utf-8"),
         );
-        journey.launch(env!("CARGO_BIN_EXE_files"), &["--config", config, dir]);
+        let app = journey.launch_env(
+            env!("CARGO_BIN_EXE_files"),
+            &["--config", config, dir],
+            &[("WM_FILES_TRACE", "1")],
+        );
         journey.until("Files to map its window", |j| {
             j.windows()
                 .iter()
@@ -124,18 +176,7 @@ fn file_ops() {
         assert_eq!(std::fs::read(&copied).expect("copy"), png, "copy content");
         assert!(renamed.exists(), "copy removed the source");
 
-        // A taken name asks, and Skip keeps what is there. Back in Shots, copy second.png
-        // (Incoming) into dest, which holds second.png (Existing).
-        settled(journey);
-        journey.key("BackSpace");
-        settled(journey);
-        select(journey, 2);
-        keys(journey, &["Ctrl+c", "Home", "Return"]);
-        settled(journey);
-        let before = journey.frame();
-        journey.key("Ctrl+v");
-        redraw(journey, "the name conflict dialog to open", &before);
-        journey.key("s");
+        name_conflicts(journey, app, &dest);
 
         // Move: cut dest/renamed.png, free the name above, paste there.
         select(journey, 0);
@@ -153,13 +194,21 @@ fn file_ops() {
             "moved content"
         );
 
-        // Everything queued has run: Skip left the existing file and made no second one.
+        // Everything queued has run: Keep both left the existing file and kept the copy.
         assert_eq!(
             text(&dest.join("second.png")),
             "Existing",
-            "Skip replaced the file"
+            "Keep both replaced the file"
         );
-        assert!(!dest.join("second (2).png").exists(), "Skip kept both");
+        assert_eq!(
+            text(&dest.join("second (2).png")),
+            "Incoming",
+            "Keep both copy content"
+        );
+        assert!(
+            !dest.join("second (3).png").exists(),
+            "Keep both copied twice"
+        );
     });
 }
 

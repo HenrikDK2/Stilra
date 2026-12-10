@@ -12,6 +12,16 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+/// Bytes of pixel mappings whose owner was dropped or replaced while a [`PixelPin`] (a GPU
+/// upload in flight) keeps them mapped.
+pub(super) static ORPHANED: AtomicUsize = AtomicUsize::new(0);
+
+/// Mapped bytes of pixel storage no owner holds any more, kept only by pins: the pages
+/// still count as `stilra:pixels` in the kernel's maps but in no owner's gauge.
+pub fn orphaned_pixel_bytes() -> usize {
+    ORPHANED.load(Ordering::Relaxed)
+}
+
 const READ_WRITE: i32 = 3;
 const MAP_PRIVATE: i32 = 2;
 const MAP_ANONYMOUS: i32 = 0x20;
@@ -94,6 +104,7 @@ impl PixelMemory {
                 sealed: false,
                 read: Default::default(),
                 uncached: Default::default(),
+                orphaned: Default::default(),
             })),
             leases: Arc::default(),
         }
@@ -236,6 +247,15 @@ impl Drop for PixelMemory {
     /// Unmapping waits for every lease, so no reader outlives the pages.
     fn drop(&mut self) {
         self.reclaim();
+
+        // Pins exist only through this owner, so none appears after the check. A pin that
+        // drops right after it leaves this drop to free the pages, which subtracts again.
+        if let Some(map) = &self.map
+            && Arc::strong_count(map) > 1
+        {
+            ORPHANED.fetch_add(map.len, Ordering::Relaxed);
+            map.orphaned.store(true, Ordering::Release);
+        }
     }
 }
 
@@ -325,5 +345,27 @@ impl PixelPin {
     /// The owner released the pages and no other pin remains but this one.
     pub fn is_orphaned(&self) -> bool {
         Arc::strong_count(&self.map) == 1
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PixelMemory, orphaned_pixel_bytes};
+
+    /// Only this test orphans pins in this test binary, so the counter is exact here.
+    #[test]
+    fn orphaned_pins_count_until_they_drop() {
+        let pixels = PixelMemory::new(3 * 4096);
+        let pin = pixels.pin().unwrap();
+        assert_eq!(orphaned_pixel_bytes(), 0);
+        drop(pixels);
+        assert_eq!(orphaned_pixel_bytes(), 3 * 4096);
+        drop(pin);
+        assert_eq!(orphaned_pixel_bytes(), 0);
+
+        let pixels = PixelMemory::new(4096);
+        drop(pixels.pin());
+        drop(pixels);
+        assert_eq!(orphaned_pixel_bytes(), 0);
     }
 }

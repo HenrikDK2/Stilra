@@ -109,7 +109,7 @@ impl App {
     /// CPU time the app has used so far, in clock ticks (user + system, from
     /// `/proc`); 0 once it is gone. A wait uses it to tell a starved app from an
     /// idle one.
-    pub(crate) fn cpu_ticks(&self) -> u64 {
+    pub fn cpu_ticks(&self) -> u64 {
         let stat =
             std::fs::read_to_string(format!("/proc/{}/stat", self.child.id())).unwrap_or_default();
         // Fields after the parenthesised command name; utime and stime are 14 and 15.

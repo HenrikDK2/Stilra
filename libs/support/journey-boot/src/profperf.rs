@@ -169,8 +169,13 @@ fn motion_checks(directory: &std::path::Path) -> io::Result<()> {
             .unwrap_or(-1.0)
     };
 
-    need(positive("motion_events"), || {
-        "no motion events counted".into()
+    // Every injected motion is one wm `pointer-motion` stamp: a dropped or double-counted
+    // event changes the per-event budget the report divides by.
+    need(totals("motion_events") == BURST_EVENTS as f64, || {
+        format!(
+            "motion events {} != {BURST_EVENTS} injected",
+            totals("motion_events")
+        )
     })?;
     let windows = data.items("idle_motion.windows");
     let busy: Vec<&Json> = windows
@@ -289,14 +294,54 @@ fn idle_checks(directory: &std::path::Path, trim: &str) -> io::Result<()> {
         }),
         || format!("per-dispatch numbers inconsistent: {handled:?}"),
     )?;
+    // An idle wm wakes for the harness (its clock steps and profile requests) and a few
+    // follow-up timers: about 10 other dispatches in the window. A periodic idle wakeup of
+    // 2 Hz or more breaks the bound; the CPU budget above alone missed a 20 Hz no-op timer.
+    let harness = ["wayland clients", "profile control"];
+    let idle_wakes: f64 = handled
+        .iter()
+        .filter(|source| !harness.contains(&source.text("name").unwrap_or("")))
+        .map(|source| source.num("dispatches").unwrap_or(0.0))
+        .sum();
+    need(idle_wakes <= 2.0 * IDLE_SECONDS as f64, || {
+        let counts: Vec<String> = handled
+            .iter()
+            .map(|source| {
+                let name = source.text("name").unwrap_or("?");
+                format!("{name}={}", source.num("dispatches").unwrap_or(0.0))
+            })
+            .collect();
+        format!("{idle_wakes} non-harness dispatches in a {IDLE_SECONDS} s idle window: {counts:?}")
+    })?;
     need(text.contains("CPU per dispatch"), || {
         "report.md lacks CPU per dispatch".into()
     })?;
-    let cpu_ns = wakeups.num("profiler.sampler.cpu_ns").unwrap_or(f64::MAX);
-    let elapsed = wakeups.num("profiler.sampler.elapsed_ns").unwrap_or(1.0);
-    let cost = 100.0 * cpu_ns / elapsed;
+    // The budget is for idle (docs/performance/profiling.md): ticks at the idle cadence only.
+    // The whole-run figure also holds the busy session start at full rate, and its CPU time
+    // grew past 0.05% (0.052%) when other jobs shared the host. Not bounded here: the full-rate
+    // cost while the session is busy.
+    let cpu_ns = wakeups
+        .num("profiler.sampler.idle_cpu_ns")
+        .unwrap_or(f64::MAX);
+    let elapsed = wakeups
+        .num("profiler.sampler.idle_elapsed_ns")
+        .unwrap_or(0.0);
+    need(elapsed >= 5e9, || {
+        format!("the sampler spent {elapsed} ns at its idle cadence in a {IDLE_SECONDS} s window")
+    })?;
+    // An idle heavy tick comes once per 30 s (`IDLE_HEAVY_EVERY`) and may miss the window:
+    // charge its mean cost over that period on top, counting one twice when it did not.
+    let heavy_ticks = wakeups.num("profiler.sampler.heavy_ticks").unwrap_or(0.0);
+    let heavy_ns = wakeups.num("profiler.sampler.heavy_cpu_ns").unwrap_or(0.0);
+
+    let heavy = if heavy_ticks > 0.0 {
+        heavy_ns / heavy_ticks / 30e9
+    } else {
+        0.0
+    };
+    let cost = 100.0 * (cpu_ns / elapsed + heavy);
 
     need(cost < 0.05, || {
-        format!("resource sampler used {cost:.3}% of a core")
+        format!("resource sampler used {cost:.3}% of a core while idle")
     })
 }

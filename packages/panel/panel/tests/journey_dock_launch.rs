@@ -1,5 +1,6 @@
 //! Launching an app from the dock that opens no window: the tile glows at once and
-//! settles back when the launch times out.
+//! settles back when the launch times out. Launched again with a window that maps on cue,
+//! the tile shows its running indicator until the window closes.
 
 use stilra_journey::frame::{self, Rect};
 use stilra_journey::panel::{click, panel_control, xdg};
@@ -8,19 +9,25 @@ use stilra_journey::{BUTTON_LEFT, Clock, Control, Input, Journey, Meta, Options}
 const DOCK_LAUNCH: Meta = Meta {
     name: "dock_launch",
     risk: "a dock launch of an app that opens no window gives no feedback on its tile, or the \
-           tile keeps its glow once the launch ended",
+           tile keeps its glow once the launch ended, or the running indicator does not \
+           appear beside the tile of the mapped app or stays after its window closed",
     doc: "docs/behavior/behavior-panel.md#window-previews-and-launch-feedback",
-    paths: &["packages/panel/panel/src/session/desktop"],
+    paths: &[
+        "packages/panel/panel/src/session/desktop",
+        "packages/panel/panel/src/rail",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
-    replaces: "python journey dock_launch.py no-window launch (the real foot launch held at \
-                its map gate, the icon lift and the running indicator stay tier 2: they need a \
-                client that maps on cue)",
+    replaces: "python journey dock_launch.py no-window launch and the running indicator \
+                (foot replaced by an in-process test client that maps on cue; the real foot \
+                launch held at its map gate and the icon lift stay tier 2)",
 };
 
 const TILE: (i32, i32) = (36, 102);
 /// The tile's fill, well inside the rounded corners.
 const FILL: Rect = [16, 92, 4, 24];
+/// The rail edge beside the tile, where its running indicator sits.
+const EDGE: Rect = [0, 82, 8, 40];
 
 fn hover(journey: &mut Journey) {
     journey.input(Input::PointerTo {
@@ -83,6 +90,27 @@ fn dock_launch() {
             }
 
             seen > last + 30
+        });
+
+        // Launched again, the app maps a window on cue: the running indicator appears at
+        // the rail edge beside its tile and clears once the window closes.
+        click(journey, TILE, BUTTON_LEFT);
+        journey.until_frame("the second launch pulse", |f| {
+            frame::max_difference(f, &resting, FILL) > 8
+        });
+        journey.input(Input::PointerTo { x: 640.0, y: 400.0 });
+        let client = journey.add_client();
+        journey
+            .client(client)
+            .create_window("launch-no-window", 0x30_70_a0);
+        journey.until("the launched window to map", |j| j.windows().len() == 1);
+        journey.until_frame("the running indicator", |f| {
+            frame::max_difference(f, &idle, EDGE) > 25
+        });
+        journey.key("Super+d");
+        journey.until("the window to close", |j| j.windows().is_empty());
+        journey.until_frame("the running indicator to clear", |f| {
+            frame::max_difference(f, &idle, EDGE) <= 2
         });
         assert!(
             journey.app(panel).exited().is_none(),

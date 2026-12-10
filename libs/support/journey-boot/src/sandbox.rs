@@ -99,7 +99,7 @@ impl Sandbox {
         let started = Instant::now();
         let mounts = Mounts {
             binaries: host.binaries.clone(),
-            agent: std::env::current_exe()?,
+            agent: host.agent(),
             home: dir.home.clone(),
             runtime: dir.runtime.clone(),
             logs: dir.logs.clone(),

@@ -42,12 +42,15 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- JX running worker/jx-python-suite-removal bac0dccd owner=session_018eWcZ7UEA7mB9eF9o98pVk
-- S13 running worker/s13-issue-report 57d07376 owner=session_018eWcZ8Hv4hZ1pd3oM78WRR
-- S32 running worker/s3-2-capture-pointer-gpu e860a6da owner=session_018eWcZ8jQz7NvMeGQXC8SSs
-- S6A running worker/s6a-wm-split-map - owner=session_018eWcZ8UEC4aMxmUXdyKPs4
-- S9A running worker/s9a-dependency-register - owner=session_018eWcZ7KERNzZTcGBhWLynV
-- U6 running worker/u6-ui-app-strays - owner=session_018eWcZ99eWg4bmcDTQ76cUh
+- R11 failed worker/r11-zero-red 5087a2fc owner=session_018eWcZ6m4AYZgMspzXHwK85
+- S11B running worker/s11b-tests-wm - owner=lead
+- S12A running worker/s12a-devtool-checks b5135d6f owner=lead
+- S12B running worker/s12b-devtool-ops 4b247b74 owner=lead
+- S12D running worker/s12d-devtool-hooks 56179cbd owner=lead
+- S12E running worker/s12e-profile-analyzer 34b19aff owner=lead
+- S12F running worker/s12f-idle-tables - owner=lead
+- S12G running worker/s12g-bench-suite - owner=lead
+- S6F running worker/s6f-kms-capture-session - owner=lead
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
@@ -64,4 +67,4 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Lead disk: allowance ~70 GB; full at 05:35 (builds failed 'No space left', first bisect void). Freed 21 GB by deleting .target/flow/incremental and .target/lead/gate-wt/.target/flow/incremental; scratch worktrees each cost a full target dir: remove them after use, run them with CARGO_INCREMENTAL=0, check df before gates.
 
 ## Next actions
-- 12:00 main = 94ed5863. refactor = aaf70da1 (hand-landed in .target/lead/refactor-wt; S5 + U8 in; ui/lib.rs conflict resolved unbuilt, U6 asked to build-check). Running on refactor: S32 (S3 items 2+3 + SDR delta, owns sys/vk + shaders; then items 4..8), U6 (then U7, U11 last; .target/lead/inventory/ui.md J), S13 report, S6A (Opus: wm split map + output-scaling extraction, time-boxed), S9A (measure-only dependency register). Deferred to after S3 item 7: rest of S4. Not started: S7, S8, S10, S11, S12, S14..S17. On main: JX, then 1.11-1.14.
+- 15:50 main = cf1b5747 (R11 in merge gate). refactor = bf42a0be; DONE there: S2-S5, S7-S10, S13, S14, UI, S11A, S6 through gpu, S12A steps 1-2. Running: S6F (kms/capture/session), S11B (wm tests, X11 clipboard, socket perms), S12A (checks), S12B (scripts/dev), S12D (hooks), S12E (profile analyzer), S12F (idle, dmabuf-gpu, tables), S12G (just bench suite; from S12C tip, not landed). Then: 1.12-1.14 on main, S15 (add product-build check), S16 docs, S17 switch. Lead compile-checks wm at each landing.

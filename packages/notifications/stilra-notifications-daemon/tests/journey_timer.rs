@@ -25,11 +25,11 @@ const NOTIFICATION_TIMER: Meta = Meta {
 const TIMEOUT_MS: u64 = 5000;
 /// A 5 s bar of ~300 px moves ~60 px/s: one step is ~2 px (3-4 px of changed columns).
 const MAX_STEP_PX: i32 = 6;
-/// Child processes read the clock at real speed between advances, so a second of frames
-/// holds up to ~2 s of bar time: paced steps stay under 30 a second of that, far below
-/// the 120 frames a repaint-every-frame bar would change.
+/// The daemon's clock is frozen while the second is sampled, so it holds exactly one
+/// second of bar time: paced steps stay at most 30 (one more where the second starts
+/// mid-step), far below the 120 frames a repaint-every-frame bar would change.
 const MIN_STEPS: usize = 10;
-const MAX_STEPS: usize = 70;
+const MAX_STEPS: usize = 31;
 const HELD_FRAMES: usize = 60;
 /// Frames in one second at the default 120 Hz.
 const REFRESH: usize = 120;
@@ -61,6 +61,9 @@ fn notification_timer() {
             journey.advance(ms(1000));
             journey.frames(8);
             let mut steps = Vec::new();
+            // Real time a loaded machine spends between frames would otherwise move the bar.
+            journey.freeze_apps(true);
+            journey.frames(1);
             let mut before = journey.frame();
 
             for _ in 0..REFRESH {
@@ -73,6 +76,8 @@ fn notification_timer() {
 
                 before = after;
             }
+
+            journey.freeze_apps(false);
 
             assert!(
                 (MIN_STEPS..=MAX_STEPS).contains(&steps.len()),

@@ -49,8 +49,8 @@ Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base
 - Workers message only for decisions; status comes from branch trailers via the digest.
 
 ## Merge
-- Review report, diff; `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each), `run_in_background: true`: persistent FIFO, one at a time (a second call appends; `--status`). Per branch: pre-flight (conflict, Perf-doc; failure skips it), message from all commits, scratch squash, `gate --changed`, push gated only; a failed stage blocks (case passing alone = FLAKY). Plain `merge BRANCH...`: one gate for several, bisect on failure.
-- A failed case re-runs alone once: pass = `FLAKY`, named in summary, handoff, squash. Main moved: disjoint files rebase + lint; overlap refuses.
+- Review report, diff; `scripts/dev/merge --queue BRANCH... --tag TAG...` (one tag each), `run_in_background: true`: persistent FIFO, one at a time (a second call appends; `--status`). Per branch: pre-flight (conflict, Perf-doc; failure skips it), message from all commits, scratch squash, `gate --changed`, push gated only; a failed stage blocks. Plain `merge BRANCH...`: one gate for several, bisect on failure.
+- A failed case is never re-run or tolerated. Main moved: disjoint files rebase + lint; overlap refuses.
 - Acceptance/security: [independent acceptance](verification.md#independent-acceptance).
 - One tier-2 `just journey` run per checkout.
 - Verify the deployed SHA before reporting shipped; owner controls settings.

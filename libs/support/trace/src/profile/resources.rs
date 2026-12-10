@@ -35,6 +35,9 @@ static CPU_NS: AtomicU64 = AtomicU64::new(0);
 static HEAVY_TICKS: AtomicU64 = AtomicU64::new(0);
 static HEAVY_CPU_NS: AtomicU64 = AtomicU64::new(0);
 static LIGHT_CPU_NS: AtomicU64 = AtomicU64::new(0);
+/// Cost and length of the ticks taken at the idle cadence, the state the idle budget is for.
+static IDLE_CPU_NS: AtomicU64 = AtomicU64::new(0);
+static IDLE_ELAPSED_NS: AtomicU64 = AtomicU64::new(0);
 static STARTED_NS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
@@ -130,6 +133,8 @@ pub fn start() {
         &HEAVY_TICKS,
         &HEAVY_CPU_NS,
         &LIGHT_CPU_NS,
+        &IDLE_CPU_NS,
+        &IDLE_ELAPSED_NS,
     ]
     .iter()
     .for_each(|counter| counter.store(0, Relaxed));
@@ -175,6 +180,9 @@ pub struct Overhead {
     pub heavy_cpu_ns: u64,
     pub light_cpu_ns: u64,
     pub elapsed_ns: u64,
+    /// Cost of the ticks at the idle cadence and the time they cover (busy start excluded).
+    pub idle_cpu_ns: u64,
+    pub idle_elapsed_ns: u64,
     pub ring_reserved: usize,
     pub ring_resident: usize,
 }
@@ -192,6 +200,8 @@ pub fn overhead() -> Overhead {
         heavy_cpu_ns: HEAVY_CPU_NS.load(Relaxed),
         light_cpu_ns: LIGHT_CPU_NS.load(Relaxed),
         elapsed_ns: stilra_sys::time::monotonic_ns().saturating_sub(STARTED_NS.load(Relaxed)),
+        idle_cpu_ns: IDLE_CPU_NS.load(Relaxed),
+        idle_elapsed_ns: IDLE_ELAPSED_NS.load(Relaxed),
         ring_reserved: ring.cap * size,
         ring_resident: ring.rows.len() * size,
     }

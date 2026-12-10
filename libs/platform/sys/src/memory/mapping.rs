@@ -53,6 +53,9 @@ pub struct Mapping {
     pub(super) read: AtomicBool,
     /// The file refused `RWF_NOWAIT` reads; see `read_cached`.
     pub(super) uncached: AtomicBool,
+    /// Pixel storage only: the owner let go while a pin kept the pages, which count in
+    /// [`super::orphaned_pixel_bytes`] until this drops.
+    pub(super) orphaned: AtomicBool,
 }
 
 #[repr(C)]
@@ -307,6 +310,7 @@ pub(super) fn map_shared(fd: RawFd, len: usize, protection: i32) -> io::Result<M
         sealed: false,
         read: AtomicBool::new(false),
         uncached: AtomicBool::new(false),
+        orphaned: AtomicBool::new(false),
     })
 }
 
@@ -326,6 +330,10 @@ fn size_sealed(fd: BorrowedFd<'_>, len: usize) -> bool {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
+        if self.orphaned.load(std::sync::atomic::Ordering::Acquire) {
+            super::pixels::ORPHANED.fetch_sub(self.len, Relaxed);
+        }
+
         crate::vma::unname(self.base as *const _);
 
         // SAFETY: this object uniquely owns this entire mmap range.

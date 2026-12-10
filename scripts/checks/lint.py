@@ -52,6 +52,12 @@ def run_shaders():
     subprocess.run(["./scripts/checks/shaders"], check=True)
 
 
+def run_context_index():
+    """docs/context-index.json names existing headings and covers every behavior section."""
+    command = [sys.executable, "scripts/checks/task-context.py", "check"]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+
+
 def manifests_changed(changes):
     return changes is None or any(path.name in MANIFESTS for path in changes)
 
@@ -104,6 +110,7 @@ def preflight(cache, mode, rules):
         rules.run("code quality", quality.check, cache, paths)
 
     rules.run("docs", import_module("check-docs").check, cache, names)
+    rules.run("context index", run_context_index)
     references = None
 
     if metadata is not None:

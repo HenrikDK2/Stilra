@@ -1,7 +1,7 @@
 mod kernel;
 mod smaps;
 
-pub(in crate::profile) use kernel::write_process;
+pub(in crate::profile) use kernel::{ProcessMaps, write_process};
 
 use stilra_sys_profiling::heap_profile::SamplingAllocator;
 
@@ -102,6 +102,9 @@ fn output_buffers(state: &State, size: (i32, i32)) {
     profile::memory("memory:HDR output buffer", hdr, 0, size);
     let scratch = state.row_scratch_bytes();
     profile::memory("memory:SHM row-diff scratch", scratch, 0, (0, 0));
+    // Surface pixels a replaced or closed surface left to an upload still reading them.
+    let pinned = stilra_sys::memory::orphaned_pixel_bytes();
+    profile::memory("memory:Pinned pixels awaiting the GPU", pinned, 0, (0, 0));
 }
 
 /// Per-surface CPU images, each a `stilra:pixels` mapping except the readback host buffer.

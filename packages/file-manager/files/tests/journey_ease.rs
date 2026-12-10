@@ -54,22 +54,26 @@ fn paints(journey: &mut Journey, app: usize) -> usize {
 /// compositor holds that commit, or the app stays quiet (nothing to draw). Unlike
 /// `files_a::tick`, an idle trace line from an unrelated wakeup does not end the wait:
 /// the app would then paint while the next vsync is already running, so its frame
-/// callback, and every eased paint, would come a step late. The app's clock is real time
-/// plus skips, so the time between two paints is what the ease advances by: this keeps
-/// that to one vsync plus one paint.
+/// callback, and every eased paint, would come a step late. A starved app (still using
+/// CPU) is waited for: the ease advances one vsync per step, so a step it misses is a
+/// rendering the case never sees.
 fn step(journey: &mut Journey, app: usize) -> usize {
     let before = paints(journey, app);
     journey.frames(1);
     let mut quiet = 0;
+    let mut cpu = journey.app(app).cpu_ticks();
 
-    // Rounds with a wakeup (the app or a helper still talking) do not count as quiet.
+    // Rounds with a wakeup (the app or a helper still talking) or app CPU time do not
+    // count as quiet.
     for _ in 0..PAINT_ROUNDS * 20 {
         if paints(journey, app) != before || quiet >= PAINT_ROUNDS {
             break;
         }
 
         let busy = journey.serve();
-        quiet = if busy { 0 } else { quiet + 1 };
+        let used = journey.app(app).cpu_ticks();
+        quiet = if busy || used != cpu { 0 } else { quiet + 1 };
+        cpu = used;
     }
 
     // Serve the commit that came with the paint.
@@ -80,7 +84,9 @@ fn step(journey: &mut Journey, app: usize) -> usize {
 
 /// Runs `trigger`, then steps the frozen clock one vsync at a time (the app paints each
 /// while it eases) until the app stops painting with the region on a level other than
-/// where it began. Returns the level per step, the rest level first.
+/// where it began. Returns the level per step, the rest level first. The app's clock is
+/// frozen meanwhile: real time a loaded machine spends between steps would otherwise
+/// finish the ease before its first paint.
 fn eased(
     journey: &mut Journey,
     app: usize,
@@ -88,6 +94,7 @@ fn eased(
     rect: [i32; 4],
     trigger: impl FnOnce(&mut Journey),
 ) -> Vec<u64> {
+    journey.freeze_apps(true);
     let mut seen = vec![level(&journey.frame(), rect)];
     let mut painted = vec![paints(journey, app)];
     trigger(journey);
@@ -110,6 +117,7 @@ fn eased(
         }
     }
 
+    journey.freeze_apps(false);
     let (start, finish) = (seen[0], *seen.last().expect("levels"));
     // Renderings that are neither the rest nor the settled look (a hover tint on the way
     // may overshoot either end, so no ordering is assumed).

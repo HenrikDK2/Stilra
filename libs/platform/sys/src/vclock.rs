@@ -8,7 +8,8 @@
 //! this process's timerfds against the new offset so the timers due fire at once.
 //!
 //! Page layout (native endian): 0 magic u32, 4 generation u32 (futex word), 8 offset u64,
-//! 16 harness deadline u64, 24 harness epoch u64 (controller only), then from 64 one
+//! 16 harness deadline u64, 24 harness epoch u64 (controller only), 32 shared frozen base
+//! u64 (non-zero: every process's virtual now is it plus `offset`), then from 64 one
 //! 16-byte slot per process: pid u32, event loops
 //! inside a dispatch u32,
 //! earliest deadline u64 (0 = none).
@@ -37,6 +38,7 @@ pub(crate) const MAGIC: u32 = u32::from_be_bytes(*b"VCLK");
 pub(crate) const PAGE_SIZE: usize = 8192;
 const GENERATION: usize = 4;
 const OFFSET: usize = 8;
+const SHARED_FROZEN: usize = 32;
 const SLOTS: usize = 64;
 const SLOT_SIZE: usize = 16;
 const SLOT_COUNT: usize = (PAGE_SIZE - SLOTS) / SLOT_SIZE;
@@ -146,7 +148,6 @@ impl Clock {
 
     /// Virtual monotonic nanoseconds for a real CLOCK_MONOTONIC reading.
     pub(crate) fn virtual_ns(&self, real_ns: u64) -> u64 {
-        #[cfg(feature = "virtual-time-control")]
         if let Some(base) = self.frozen_base() {
             return base + self.offset();
         }
@@ -157,7 +158,6 @@ impl Clock {
     /// Real CLOCK_MONOTONIC deadline for virtual `deadline`, at least 1 ns. A frozen clock
     /// arms a due deadline at 1 ns (fires at once) and disarms (0) a future or zero one.
     pub(crate) fn real_deadline(&self, deadline: u64) -> u64 {
-        #[cfg(feature = "virtual-time-control")]
         if self.frozen_base().is_some() {
             return u64::from(deadline != 0 && deadline <= crate::time::monotonic_ns());
         }
@@ -165,8 +165,21 @@ impl Clock {
         deadline.saturating_sub(self.offset()).max(1)
     }
 
-    #[cfg(feature = "virtual-time-control")]
+    /// The frozen virtual base: this process's own, else the one shared by the page.
     pub(crate) fn frozen_base(&self) -> Option<u64> {
+        #[cfg(feature = "virtual-time-control")]
+        if let Some(base) = self.frozen_here() {
+            return Some(base);
+        }
+
+        let base = self.double(SHARED_FROZEN).load(Ordering::Acquire);
+
+        (base != 0).then_some(base)
+    }
+
+    /// The base this process froze its own clock at ([`control::freeze`]).
+    #[cfg(feature = "virtual-time-control")]
+    fn frozen_here(&self) -> Option<u64> {
         let base = self.frozen.load(Ordering::Acquire);
 
         (base != 0).then_some(base)
@@ -288,7 +301,7 @@ impl Clock {
             // A frozen clock's skipper re-arms synchronously; re-arming here as well
             // could re-fire a timer it already consumed.
             #[cfg(feature = "virtual-time-control")]
-            if self.frozen_base().is_some() {
+            if self.frozen_here().is_some() {
                 continue;
             }
 

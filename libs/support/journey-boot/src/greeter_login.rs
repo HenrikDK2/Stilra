@@ -196,6 +196,25 @@ fn steps(desktop: &mut Desktop, host: &Host, run: &mut Run) -> io::Result<()> {
 
     run.session = session.elapsed();
 
+    activation_checks(desktop)
+}
+
+/// The session exported its environment to D-Bus activation and started its systemd target
+/// (`x11_login_cases.py`): the sandbox shims record both calls in `$HOME/activation`.
+fn activation_checks(desktop: &Desktop) -> io::Result<()> {
+    let text = fs::read_to_string(desktop.dir.home.join("activation")).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    let exported = lines
+        .first()
+        .is_some_and(|line| line.starts_with("dbus-update-activation-environment --systemd "));
+
+    if !exported || lines[1..] != ["systemctl --user start stilra-session.target"] {
+        return Err(io::Error::other(format!(
+            "session activation calls {lines:?}, expected the environment export then \
+             `systemctl --user start stilra-session.target`"
+        )));
+    }
+
     Ok(())
 }
 

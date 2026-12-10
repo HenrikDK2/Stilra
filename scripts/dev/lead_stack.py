@@ -31,22 +31,22 @@ def build(work, base, branches, texts):
 
 
 def probe(work, base, branches, texts, skips):
-    """Build and gate a stack: (passes, report lines, flaky note, tree, skipped)."""
+    """Build and gate a stack: (passes, report lines, tree, skipped)."""
     stacked, skipped = build(work, base, branches, texts)
     code, output = gate(work, skips)
-    passes, report, red = verdict(code, output)
+    passes, report = verdict(code, output)
     tree = wgit(work, "rev-parse", "HEAD^{tree}")
     names = ",".join(branch.split("/")[-1] for branch, _ in stacked)
     print(f"gate [{names}]: {'ok' if passes else 'FAILED'}", flush=True)
 
-    return passes, report, red, tree, skipped
+    return passes, report, tree, skipped
 
 
 def stack(branches, texts, base, skips, tags, note):
     """Gate, bisect, land and record `branches`; exit non-zero when any branch did not land."""
     work = open_work(base, False)
     good, failed, pending = [], {}, list(branches)
-    passed = (None, "", [])
+    passed = (None, [])
 
     while pending:
         # Branches that conflict with the stack so far drop out before any gate runs.
@@ -57,20 +57,20 @@ def stack(branches, texts, base, skips, tags, note):
         if not pending:
             break
 
-        ok, report, red, tree, _ = probe(work, base, good + pending, texts, skips)
+        ok, report, tree, _ = probe(work, base, good + pending, texts, skips)
 
         if ok:
-            good, pending, passed = good + pending, [], (tree, red, report)
+            good, pending, passed = good + pending, [], (tree, report)
             break
 
         low, high = 0, len(pending)
 
         while high - low > 1:
             mid = (low + high) // 2
-            ok, found, red, tree, _ = probe(work, base, good + pending[:mid], texts, skips)
+            ok, found, tree, _ = probe(work, base, good + pending[:mid], texts, skips)
 
             if ok:
-                low, passed = mid, (tree, red, found)
+                low, passed = mid, (tree, found)
             else:
                 high, report = mid, found
 
@@ -81,9 +81,6 @@ def stack(branches, texts, base, skips, tags, note):
     landed = []
 
     if good:
-        if passed[1]:
-            texts = {**texts, **{b: f"{texts[b].rstrip()}\n\ngate: {passed[1]}\n" for b in good}}
-
         stacked, _ = build(work, base, good, texts)
 
         if wgit(work, "rev-parse", "HEAD^{tree}") != passed[0]:
@@ -94,7 +91,6 @@ def stack(branches, texts, base, skips, tags, note):
         landed = [(branch, git("rev-parse", "--short", sha)) for branch, sha in zip(good, shas)]
 
     suffix = f"; {note}" if note else ""
-    suffix += f"; {passed[1]}" if passed[1] else ""
 
     for branch, sha in landed:
         subject = texts[branch].splitlines()[0][:70]
@@ -104,7 +100,7 @@ def stack(branches, texts, base, skips, tags, note):
     if landed:
         git("push", "-q", "origin", "HEAD")
         print("merged " + ", ".join(f"{branch.split('/')[-1]} {sha}" for branch, sha in landed))
-        print("\n".join(passed[2][1:]))
+        print("\n".join(passed[1][1:]))
 
     for branch, report in failed.items():
         print(f"FAILED {branch}:")

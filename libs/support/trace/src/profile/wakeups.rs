@@ -22,7 +22,8 @@ pub fn write_wakeups(
         concat!(
             r#","window_s":{},"profiler":{{"ring_bytes_reserved":{},"ring_bytes_resident":{},"#,
             r#""ring_bytes_occupied":{},"sampler":{{"hz":{},"ticks":{},"cpu_ns":{},"#,
-            r#""heavy_ticks":{},"heavy_cpu_ns":{},"light_cpu_ns":{},"elapsed_ns":{}}}}},"#,
+            r#""heavy_ticks":{},"heavy_cpu_ns":{},"light_cpu_ns":{},"elapsed_ns":{},"#,
+            r#""idle_cpu_ns":{},"idle_elapsed_ns":{}}}}},"#,
             r#""sources":["#
         ),
         WINDOW_S,
@@ -35,7 +36,9 @@ pub fn write_wakeups(
         cost.heavy_ticks,
         cost.heavy_cpu_ns,
         cost.light_cpu_ns,
-        cost.elapsed_ns
+        cost.elapsed_ns,
+        cost.idle_cpu_ns,
+        cost.idle_elapsed_ns
     )?;
 
     for (index, source) in stilra_sys::event::wakeup_sources().iter().enumerate() {
