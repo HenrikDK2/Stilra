@@ -1,6 +1,7 @@
 //! Key-file parsing shared by `index.theme` and `.desktop` files.
 
 use super::Locale;
+use stilra_keyfile::{self as keyfile, Line};
 
 /// One `[Name]` group with its `key=value` lines in file order.
 ///
@@ -40,25 +41,17 @@ impl Section {
 pub fn parse(text: &str) -> Vec<Section> {
     let mut sections: Vec<Section> = Vec::new();
 
-    for line in text.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-
-        if let Some(name) = line
-            .strip_prefix('[')
-            .and_then(|rest| rest.strip_suffix(']'))
-        {
-            sections.push(Section {
+    for line in keyfile::lines(text) {
+        match line {
+            Line::Group(name) => sections.push(Section {
                 name: name.to_owned(),
                 entries: Vec::new(),
-            });
-        } else if let (Some(section), Some((key, value))) =
-            (sections.last_mut(), line.split_once('='))
-        {
-            section
-                .entries
-                .push((key.trim().to_owned(), value.trim().to_owned()));
+            }),
+            Line::Entry { key, value } => {
+                if let Some(section) = sections.last_mut() {
+                    section.entries.push((key.to_owned(), value.to_owned()));
+                }
+            }
         }
     }
 
@@ -70,32 +63,26 @@ pub fn parse(text: &str) -> Vec<Section> {
 pub(crate) fn parse_group(text: &str, group: &str, keep: impl Fn(&str) -> bool) -> Option<Section> {
     let mut found: Option<Section> = None;
 
-    for line in text.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
+    for line in keyfile::lines(text) {
+        match line {
+            Line::Group(name) => {
+                if found.is_some() {
+                    break;
+                }
 
-        if let Some(name) = line
-            .strip_prefix('[')
-            .and_then(|rest| rest.strip_suffix(']'))
-        {
-            if found.is_some() {
-                break;
+                if name == group {
+                    found = Some(Section {
+                        name: name.to_owned(),
+                        entries: Vec::new(),
+                    });
+                }
             }
-
-            if name == group {
-                found = Some(Section {
-                    name: name.to_owned(),
-                    entries: Vec::new(),
-                });
-            }
-        } else if let (Some(section), Some((key, value))) = (found.as_mut(), line.split_once('=')) {
-            let key = key.trim();
-
-            if keep(key) {
-                section
-                    .entries
-                    .push((key.to_owned(), value.trim().to_owned()));
+            Line::Entry { key, value } => {
+                if let Some(section) = found.as_mut()
+                    && keep(key)
+                {
+                    section.entries.push((key.to_owned(), value.to_owned()));
+                }
             }
         }
     }

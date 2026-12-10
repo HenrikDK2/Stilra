@@ -755,6 +755,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-dbus",
  "stilra-icons",
+ "stilra-keyfile",
  "stilra-log",
  "stilra-os",
  "stilra-sys",
@@ -828,6 +829,7 @@ name = "stilra-icons"
 version = "0.1.0"
 dependencies = [
  "stilra-image",
+ "stilra-keyfile",
  "stilra-log",
  "stilra-os",
  "stilra-raster",
@@ -877,6 +879,10 @@ dependencies = [
  "wayland-client",
  "wayland-scanner",
 ]
+
+[[package]]
+name = "stilra-keyfile"
+version = "0.1.0"
 
 [[package]]
 name = "stilra-keymap"

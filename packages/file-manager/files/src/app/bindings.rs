@@ -1,9 +1,11 @@
-use stilra_app::keymap::{ALT, CTRL, CTRL_SHIFT, DELETE, F2, F5, F6, SHIFT};
+use stilra_app::keymap::{ALT, CTRL, CTRL_SHIFT, DELETE, F2, F5, F6, NONE, SHIFT};
 pub(super) use stilra_app::keymap::{
     BACKSPACE, Binding, DOWN, END, ENTER, ESC, HOME, LEFT, PAGE_DOWN, PAGE_UP, RIGHT, TAB, UP,
 };
 
-const CTRL_ALT: u8 = CTRL | ALT;
+use stilra_app::wl::KeyMods;
+
+const CTRL_ALT: KeyMods = CTRL.with(ALT);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Action {
@@ -46,10 +48,10 @@ pub(super) enum Action {
 
 stilra_app::app_keymap! {
     Action {
-        Open: "open", [(0, ENTER)],
+        Open: "open", [(NONE, ENTER)],
         Properties: "properties", [(ALT, ENTER)],
         ExtractTo: "extract-to", [(SHIFT, ENTER)],
-        Back: "back", [(0, BACKSPACE), (ALT, LEFT)],
+        Back: "back", [(NONE, BACKSPACE), (ALT, LEFT)],
         Forward: "forward", [(ALT, RIGHT)],
         Parent: "parent", [(ALT, UP)],
         Home: "home", [(ALT, HOME)],
@@ -59,17 +61,17 @@ stilra_app::app_keymap! {
         All: "select-all", [(CTRL, 97)],
         Invert: "invert", [(CTRL, 105)],
         Terminal: "terminal", [(CTRL_ALT, 116)],
-        Reload: "reload", [(0, F5), (CTRL, 114)],
-        Focus: "focus-next", [(0, F6 | TAB)],
+        Reload: "reload", [(NONE, F5), (CTRL, 114)],
+        Focus: "focus-next", [(NONE, F6 | TAB)],
         NewWindow: "new-window", [(CTRL, 110)],
         Close: "close-window", [(CTRL, 119)],
         Copy: "copy", [(CTRL, 99)],
         Cut: "cut", [(CTRL, 120)],
         Paste: "paste", [(CTRL, 118)],
-        Rename: "rename", [(0, F2)],
+        Rename: "rename", [(NONE, F2)],
         NewFolder: "new-folder", [(CTRL_SHIFT, 110)],
         NewFile: "new-file", [],
-        Trash: "trash", [(0, DELETE)],
+        Trash: "trash", [(NONE, DELETE)],
         Delete: "delete", [(SHIFT, DELETE)],
         Undo: "undo", [(CTRL, 122)],
         Redo: "redo", [(CTRL_SHIFT, 122)],

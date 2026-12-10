@@ -146,7 +146,7 @@ impl Theme {
                 continue;
             }
 
-            let Some(color) = parse_color(value) else {
+            let Some(color) = Rgba::parse_hex_full(value) else {
                 invalid(key, value);
                 continue;
             };
@@ -174,13 +174,5 @@ impl Theme {
         if let Some(color) = outline.or(accent) {
             self.outline_active = color;
         }
-    }
-}
-
-/// `#rrggbb` or `#rrggbbaa`; no shorthand.
-fn parse_color(text: &str) -> Option<Rgba> {
-    match text.strip_prefix('#')?.len() {
-        6 | 8 => Rgba::parse_hex(text),
-        _ => None,
     }
 }

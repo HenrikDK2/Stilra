@@ -1,6 +1,7 @@
 //! Streaming `index.theme` reader: only the keys icon lookup needs, no per-key allocation.
 
 use std::collections::HashMap;
+use stilra_keyfile::{self as keyfile, Line};
 
 /// Keys of one directory section.
 #[derive(Default)]
@@ -31,26 +32,20 @@ pub fn parse(text: &str) -> Option<Index<'_>> {
     let mut has_header = false;
     let mut section = None;
 
-    for line in text.lines().map(str::trim) {
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
+    for line in keyfile::lines(text) {
+        let (key, value) = match line {
+            Line::Group(name) => {
+                has_header |= name == HEADER;
+                section = Some(name);
 
-        if let Some(name) = line
-            .strip_prefix('[')
-            .and_then(|rest| rest.strip_suffix(']'))
-        {
-            has_header |= name == HEADER;
-            section = Some(name);
-
-            continue;
-        }
-
-        let (Some(name), Some((key, value))) = (section, line.split_once('=')) else {
-            continue;
+                continue;
+            }
+            Line::Entry { key, value } => (key, value),
         };
 
-        let (key, value) = (key.trim(), value.trim());
+        let Some(name) = section else {
+            continue;
+        };
 
         if name == HEADER {
             match key {

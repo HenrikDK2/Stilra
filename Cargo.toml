@@ -36,6 +36,7 @@ stilra-disk-image = { path = "libs/platform/disk-image" }
 stilra-polkit-agent = { path = "libs/services/polkit" }
 stilra-login = { path = "libs/services/login" }
 stilra-log = { path = "libs/support/log" }
+stilra-keyfile = { path = "libs/support/keyfile" }
 stilra-journey = { path = "libs/support/journey" }
 stilra-fakes = { path = "libs/support/fakes" }
 stilra-greetd = { path = "libs/services/greetd" }
