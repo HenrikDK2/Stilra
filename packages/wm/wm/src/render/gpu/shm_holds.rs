@@ -1,0 +1,231 @@
+//! Shm commits the GPU copies straight from the client's own pages.
+//!
+//! A commit that qualifies is not copied when it applies: the surface holds the
+//! `wl_buffer` (`Pending`) and the next frame records one GPU copy of the damage
+//! from the buffer's udmabuf import into the surface texture. The buffer is released
+//! when that frame completes, with the client dma-bufs (`Release::retire_shm`).
+//!
+//! What clients can make the compositor pin is bounded (`LIMITS`): bytes and imports
+//! per client and overall, imports started per second, and per buffer the kernel's
+//! udmabuf size limit. A buffer is imported on its second commit, so one that is
+//! used once costs nothing, and only where its pool already holds every page
+//! (`shm_dmabuf::populated`). Anything refused copies on the CPU as before, per
+//! buffer. Imports are cached per `wl_buffer` and dropped, with their pin, when it
+//! is destroyed or when a client within its reserved share needs the room.
+//!
+//! A held buffer never waits for a frame that does not come: after `DEADLINE_NS`
+//! its damage is copied on the CPU and it is released. Anything that reads or
+//! replaces the texture's pending commits copies or drops the hold first.
+use super::scene;
+use crate::render::direct::DirectPresent;
+use std::collections::HashMap;
+use std::io::Result;
+use stilra_sys::event::Timer;
+use stilra_sys::shm_dmabuf::Pending;
+use stilra_sys::vk::{Canvas, ShmSource, Uploads};
+use wayland_server::Resource;
+use wayland_server::backend::ObjectId;
+use wm_core::layout::Rect;
+
+mod hooks;
+mod imports;
+use imports::Imports;
+#[cfg(test)]
+mod tests;
+
+/// Poll token of the timer that hands overdue holds to the CPU copy.
+pub(crate) const TOKEN: u64 = (1 << 57) + 19;
+/// How long a held buffer waits for the frame that copies it.
+const DEADLINE_NS: u64 = 100_000_000;
+/// Damage rects of one hold before they merge into their bounding rect.
+const DAMAGE_LIMIT: usize = 32;
+
+/// A client buffer and the import the frame copies from.
+struct Held {
+    attachment: DirectPresent,
+    source: ShmSource,
+    /// Byte offset of the buffer's first pixel in `source`.
+    offset: usize,
+    stride: usize,
+}
+
+impl PartialEq for Held {
+    fn eq(&self, other: &Self) -> bool {
+        self.attachment.buffer() == other.attachment.buffer()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Holds {
+    imports: Imports,
+    pending: HashMap<u32, Pending<Held, Rect>>,
+    /// Buffers the frame being recorded copies from.
+    copied: Vec<DirectPresent>,
+    timer: Option<Timer>,
+    armed: bool,
+}
+
+impl Holds {
+    fn hold(&mut self, id: u32, held: Held, damage: Vec<Rect>, bounds: Rect, now: u64) {
+        let pending = self.pending.entry(id).or_default();
+
+        // A replaced buffer is released unread: the new one holds the whole image.
+        drop(pending.commit(held, damage, now));
+
+        bound_damage(pending.damage_mut(), bounds);
+    }
+
+    /// Records the GPU copy of texture `id`'s held damage, after its staged commits:
+    /// those are older than the hold.
+    pub(super) fn record(&mut self, uploads: &mut Uploads<'_>, id: u32) -> Result<()> {
+        let Some((held, damage)) = self.pending.remove(&id).and_then(|mut hold| hold.take()) else {
+            return Ok(());
+        };
+
+        let mut wrote = false;
+        let mut outcome = Ok(true);
+
+        for rect in &damage {
+            outcome = uploads.write_shm(
+                id,
+                scene::area(*rect),
+                &held.source,
+                held.offset,
+                held.stride,
+            );
+
+            if !matches!(outcome, Ok(true)) {
+                break;
+            }
+
+            wrote = true;
+        }
+
+        if matches!(outcome, Ok(true)) {
+            self.copied.push(held.attachment);
+
+            return Ok(());
+        }
+
+        // A rect the frame reads keeps the buffer until the frame completes.
+        if wrote {
+            self.copied.push(held.attachment.clone());
+        }
+
+        // The texture no longer fits the buffer, or the device failed: the hold and
+        // all its damage stay, overdue at once, so the timer copies them on the CPU
+        // after whatever this frame wrote.
+        drop(self.pending.entry(id).or_default().commit(held, damage, 0));
+
+        outcome.map(drop)
+    }
+
+    pub(super) fn holds(&self, id: u32) -> bool {
+        self.pending.contains_key(&id)
+    }
+
+    /// Copies texture `id`'s held damage into staging on the CPU and releases the buffer.
+    fn flush(&mut self, canvas: &mut Canvas, id: u32) {
+        if let Some((held, damage)) = self.pending.remove(&id).and_then(|mut hold| hold.take()) {
+            copy_on_cpu(canvas, id, &held, &damage);
+        }
+    }
+
+    /// Flushes the holds that waited `DEADLINE_NS` for a frame; returns their textures.
+    fn expire(&mut self, canvas: &mut Canvas, now: u64) -> Vec<u32> {
+        let mut flushed = Vec::new();
+
+        self.pending
+            .retain(|id, hold| match hold.expired(now, DEADLINE_NS) {
+                Some((held, damage)) => {
+                    copy_on_cpu(canvas, *id, &held, &damage);
+                    flushed.push(*id);
+
+                    false
+                }
+                None => hold.is_held(),
+            });
+
+        flushed
+    }
+
+    /// `buffer` was destroyed: its held damage is copied, its import and pin dropped.
+    fn forget_buffer(&mut self, canvas: &mut Canvas, buffer: &ObjectId) {
+        let held = |hold: &Pending<Held, Rect>| {
+            hold.held()
+                .is_some_and(|held| held.attachment.buffer().id() == *buffer)
+        };
+
+        let ids: Vec<u32> = self
+            .pending
+            .iter()
+            .filter(|(_, hold)| held(hold))
+            .map(|(id, _)| *id)
+            .collect();
+
+        for id in ids {
+            self.flush(canvas, id);
+        }
+
+        self.imports.forget(buffer);
+    }
+
+    /// Arms the deadline timer for the oldest hold, or disarms it with none left. A
+    /// timer armed for an older hold stays: it re-arms when it fires early.
+    fn sync_timer(&mut self) {
+        let oldest = self.pending.values().filter_map(Pending::since_ns).min();
+
+        if oldest.is_some() == self.armed {
+            return;
+        }
+
+        // Holds exist only with a timer (`Renderer::hold_shm`).
+        let Some(timer) = &self.timer else {
+            return;
+        };
+
+        let deadline = oldest.map_or(0, |since| since.saturating_add(DEADLINE_NS).max(1));
+
+        if timer.set_at(deadline).is_ok() {
+            self.armed = oldest.is_some();
+        }
+    }
+}
+
+/// Keeps a hold's damage list short: past `DAMAGE_LIMIT` rects it becomes their
+/// bounding rect within `bounds`, so a client cannot grow one frame's copy list.
+fn bound_damage(damage: &mut Vec<Rect>, bounds: Rect) {
+    if damage.len() > DAMAGE_LIMIT
+        && let Some(merged) = damage.iter().copied().reduce(Rect::union)
+    {
+        *damage = vec![merged.clip(bounds)];
+    }
+}
+
+/// Copies `damage` of `held`'s buffer into the staging of texture `id`, as a commit
+/// on the copy path does. An unreadable buffer is a client error.
+fn copy_on_cpu(canvas: &mut Canvas, id: u32, held: &Held, damage: &[Rect]) {
+    let buffer = held.attachment.shm();
+
+    for rect in damage {
+        let row = rect.w as usize * 4;
+        let source = buffer.offset + rect.y as usize * buffer.stride + rect.x as usize * 4;
+        // No staging: the texture went with its surface, or the device is failing.
+        let Ok(rows) = canvas.commit_reserve(id, scene::area(*rect)) else {
+            return;
+        };
+
+        let rows = rows
+            .chunks_exact_mut(row)
+            .map(|row| [row, Default::default(), Default::default()]);
+
+        if !buffer
+            .map
+            .scatter_rows(&*buffer.file, source, buffer.stride, row, rows)
+        {
+            held.attachment.fault();
+
+            return;
+        }
+    }
+}

@@ -44,7 +44,8 @@ impl State {
             && !self.effects_enabled
             && !self.hdr_active;
 
-        if let Some(done) = self.import_without_pixels(index, buffer, direct.is_none(), retain) {
+        if let Some(done) = self.import_without_pixels(index, attachment, direct.is_none(), retain)
+        {
             return done;
         }
 

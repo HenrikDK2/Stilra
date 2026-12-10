@@ -1,5 +1,5 @@
 //! Every reason a client buffer keeps the CPU copy path.
-use super::{CLIENT_PIN_LIMIT, Layout, Pins, admit, wrap_image};
+use super::{Layout, admit, wrap_image};
 use crate::dmabuf::Udmabuf;
 use crate::memory::anonymous_file;
 use crate::syscall::fcntl;
@@ -52,36 +52,6 @@ fn images_past_the_size_limit_are_refused_before_any_system_call() {
 }
 
 #[test]
-fn a_client_pins_at_most_its_limit() {
-    let mut pins = Pins::new(CLIENT_PIN_LIMIT);
-    let window = 43_687_936;
-
-    // Six scale-2 Firefox buffers fit 256 MiB; the seventh copies.
-    for _ in 0..6 {
-        assert!(pins.charge("firefox", window));
-    }
-
-    assert!(!pins.charge("firefox", window));
-    assert_eq!(pins.used(&"firefox"), 6 * window);
-
-    // Other clients have their own budget.
-    assert!(pins.charge("thunderbird", window));
-
-    // Destroying a buffer returns its bytes.
-    pins.release(&"firefox", window);
-    assert!(pins.charge("firefox", window));
-
-    for _ in 0..6 {
-        pins.release(&"firefox", window);
-    }
-
-    assert_eq!(pins.used(&"firefox"), 0);
-    pins.release(&"firefox", window);
-    assert_eq!(pins.used(&"firefox"), 0);
-    assert!(!pins.charge("huge", u64::MAX));
-}
-
-#[test]
 fn an_unsealed_pool_is_refused_and_its_seals_stay_untouched() {
     let Ok(device) = Udmabuf::open() else {
         eprintln!("skipped: /dev/udmabuf does not open");
@@ -90,6 +60,8 @@ fn an_unsealed_pool_is_refused_and_its_seals_stay_untouched() {
 
     let pool = anonymous_file().unwrap();
     pool.set_len(8192).unwrap();
+    // Written pages: a hole is its own refusal (`backing`).
+    std::os::unix::fs::FileExt::write_all_at(&pool, &[7; 8192], 0).unwrap();
 
     assert!(wrap_image(&device, pool.as_fd(), &layout(0, 16, 4, 4), 64 << 20).is_err());
 

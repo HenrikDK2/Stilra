@@ -4,7 +4,8 @@
 //! inside a page is covered from the page boundary below it; the image then starts
 //! `Range::offset` bytes into the dma-buf. The kernel is the judge of what qualifies
 //! (shmem memfd, `F_SEAL_SHRINK` set, no write seal, at most `size_limit_mb`): any
-//! refusal is an error here and the caller keeps copying that buffer.
+//! refusal is an error here and the caller keeps copying that buffer. Hugetlb pools
+//! and ranges with holes are refused before the kernel is asked (`backing`).
 //!
 //! The dma-buf pins its pages until it is closed. Punching a hole in the pool leaves
 //! the dma-buf on the old pages, so it shows stale pixels of the same client and
@@ -13,7 +14,11 @@ use crate::dmabuf::Udmabuf;
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
 
+mod backing;
+mod budget;
 mod pending;
+pub use backing::populated;
+pub use budget::{Budget, Limits};
 pub use pending::Pending;
 
 const PAGE: u64 = 4096;
@@ -52,6 +57,9 @@ pub fn wrap(device: &Udmabuf, pool: BorrowedFd<'_>, offset: u64, span: u64) -> i
 /// punched in a pool leaves each dma-buf on its own old pages, so the bound counts
 /// dma-buf bytes, not pool bytes.
 pub const CLIENT_PIN_LIMIT: u64 = 256 << 20;
+/// Unswappable bytes all clients together may keep pinned. Clients are connections
+/// and one program can open many, so this is the bound on the compositor's memory.
+pub const TOTAL_PIN_LIMIT: u64 = 512 << 20;
 
 /// The kernel's `size_limit_mb` when its parameter cannot be read.
 const DEFAULT_SIZE_LIMIT: u64 = 64 << 20;
@@ -114,9 +122,10 @@ pub fn admit(layout: &Layout, limit: u64) -> io::Result<(u64, u64)> {
     Ok((span, len))
 }
 
-/// Wraps the image at `layout` of `pool` when [`admit`] allows it. The returned range
-/// holds every byte of the image, so copies bounded by `Range::len` stay inside the
-/// client's own pages. Never changes the pool's seals.
+/// Wraps the image at `layout` of `pool` when [`admit`] allows it and the pool holds
+/// every page already ([`populated`]). The returned range holds every byte of the
+/// image, so copies bounded by `Range::len` stay inside the client's own pages. Never
+/// changes the pool's seals or its file offset.
 pub fn wrap_image(
     device: &Udmabuf,
     pool: BorrowedFd<'_>,
@@ -124,56 +133,11 @@ pub fn wrap_image(
     limit: u64,
 ) -> io::Result<Range> {
     let (span, _) = admit(layout, limit)?;
+    let (start, len) = pages(layout.offset, span)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "range overflows"))?;
 
+    populated(pool, start, len)?;
     wrap(device, pool, layout.offset, span)
-}
-
-/// Pinned bytes per client, each capped at a limit.
-pub struct Pins<K> {
-    limit: u64,
-    used: std::collections::HashMap<K, u64>,
-}
-
-impl<K: std::hash::Hash + Eq> Pins<K> {
-    pub fn new(limit: u64) -> Self {
-        Self {
-            limit,
-            used: std::collections::HashMap::new(),
-        }
-    }
-
-    /// Whether `client` may pin `len` more bytes.
-    pub fn allows(&self, client: &K, len: u64) -> bool {
-        self.used(client)
-            .checked_add(len)
-            .is_some_and(|total| total <= self.limit)
-    }
-
-    /// Charges `len` bytes to `client`; false, charging nothing, past the limit.
-    pub fn charge(&mut self, client: K, len: u64) -> bool {
-        if !self.allows(&client, len) {
-            return false;
-        }
-
-        *self.used.entry(client).or_default() += len;
-
-        true
-    }
-
-    /// Returns `len` bytes charged to `client`.
-    pub fn release(&mut self, client: &K, len: u64) {
-        if let Some(used) = self.used.get_mut(client) {
-            *used = used.saturating_sub(len);
-
-            if *used == 0 {
-                self.used.remove(client);
-            }
-        }
-    }
-
-    pub fn used(&self, client: &K) -> u64 {
-        self.used.get(client).copied().unwrap_or(0)
-    }
 }
 
 #[cfg(test)]

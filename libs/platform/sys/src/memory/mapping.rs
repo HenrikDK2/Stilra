@@ -80,6 +80,21 @@ const LOCAL_FILE_SYSTEMS: [i64; 10] = [
     0xca45_1a4e,
 ];
 
+/// The `f_type` magic of the filesystem that holds `fd`.
+pub(crate) fn file_system(fd: std::os::fd::BorrowedFd<'_>) -> std::io::Result<i64> {
+    let mut status = FileSystemStatus {
+        kind: 0,
+        rest: [0; 14],
+    };
+
+    // SAFETY: fd is live and status is writable storage for a Linux statfs.
+    if unsafe { fstatfs(fd.as_raw_fd(), &mut status) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+
+    Ok(status.kind)
+}
+
 /// Whether `fd` is a regular file or memfd on a filesystem that cannot stall a
 /// reader on another process (FUSE, NFS and pipes are refused).
 ///

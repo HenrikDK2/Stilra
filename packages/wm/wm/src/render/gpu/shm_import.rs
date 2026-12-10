@@ -14,13 +14,7 @@ const SWITCH: &str = "STILRA_SHM_IMPORT";
 
 pub(crate) enum ShmImport {
     /// The device copied a probe pattern from a udmabuf; `Udmabuf` wraps client buffers.
-    Udmabuf(
-        #[expect(
-            dead_code,
-            reason = "wraps client buffers once commits are wired (UD step 2)"
-        )]
-        Udmabuf,
-    ),
+    Udmabuf(Udmabuf),
     /// Commits copy on the CPU, for this reason.
     Copy(String),
 }

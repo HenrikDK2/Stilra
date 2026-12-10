@@ -126,7 +126,7 @@ Maintained in `stilra_profile/spanmap.py`; `scripts/profile/evaluate.py` fails w
 | `surface-client` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-applied` | marker | evidence | `profile/surfaces.rs::applied` |
 | `surface-commit` | marker | evidence | `profile/surfaces.rs::committed` |
-| `commit-copy` | cpu | client-commit | `state/shm.rs::copy_shm_damage`, `state/lazy.rs::commit_lazily` |
+| `commit-copy` | cpu | client-commit | `state/shm.rs::copy_shm_damage`, `state/lazy.rs::commit_lazily`, `state/shm_gpu.rs::commit_from_client_pages` |
 | `surface-owner` | marker | evidence | `trace.rs::trace_frame` |
 
 Emitted each composed frame: `frame-paint-area` instant: arg0 frame id, arg1 painted pixels (background plus surface draws after occlusion), arg2 damaged pixels, arg3 output id (0 for the single composed output).
@@ -137,4 +137,4 @@ Optional events used when a wm build emits them, otherwise listed as missing evi
 
 - `focus-change`: arg0 previous surface, arg1 new surface, arg2 cause (0 keyboard, 1 pointer, 2 other)
 - `window-grab`: span: arg0 window id, arg1 mode (0 move, 1 resize), arg2 surface; covers the drag
-- `commit-copy`: span: arg0 surface, arg1 bytes written to the retained copy or staging after row-diff and commit merging (row-diff still reads every declared row once), arg2 declared damage pixels, arg3 path (0 shm, 1 dmabuf)
+- `commit-copy`: span: arg0 surface, arg1 bytes written to the retained copy or staging after row-diff and commit merging (row-diff still reads every declared row once), arg2 declared damage pixels, arg3 path (0 shm, 1 dmabuf, 2 rows copied off the loop, 3 shm held for the frame's GPU copy from the client's pages: arg1 0)

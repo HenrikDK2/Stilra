@@ -227,6 +227,7 @@ fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::Error>> {
             effects::PREWARM_TOKEN => s.backdrop.prewarm_ready(&mut s.dirty),
             token @ gpu::COMPLETE..=gpu::STAGING_IDLE => s.gpu_wake(token, &poll, refresh)?,
             render::animation::indicator::TOKEN => s.expire_indicator(),
+            gpu::SHM_HOLD => s.expire_shm_holds(),
             token @ (10 | handlers::system_bell::TOKEN) => s.expire_overlay(token)?,
             autostart::TOKEN => starts.fired(&mut s, name)?,
             render::night_light::TOKEN => s.night_fired()?,

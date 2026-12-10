@@ -1,0 +1,132 @@
+//! Where the renderer and the compositor state reach the holds.
+use super::{Held, TOKEN};
+use crate::render::direct::DirectPresent;
+use crate::render::gpu::{Renderer, shm_import::ShmImport};
+use crate::state::State;
+use stilra_sys::event::{Poll, Timer};
+use stilra_sys::time::monotonic_ns;
+use wayland_server::backend::ObjectId;
+use wayland_server::protocol::wl_buffer::WlBuffer;
+use wm_core::layout::Rect;
+
+impl Renderer {
+    /// Holds `attachment` for a GPU copy of `damage` into texture `id` in the next
+    /// frame. False when the buffer copies on the CPU.
+    pub(crate) fn hold_shm(
+        &mut self,
+        id: u32,
+        attachment: &DirectPresent,
+        damage: Vec<Rect>,
+        bounds: Rect,
+        poll: &Poll,
+    ) -> bool {
+        // Software frames read every surface's pixels.
+        if self.software || !self.copies_shm() {
+            return false;
+        }
+
+        // No hold without the timer that bounds its wait.
+        if self.shm_holds.timer.is_none() {
+            self.shm_holds.timer = Timer::registered(poll, TOKEN).ok();
+        }
+
+        if self.shm_holds.timer.is_none() {
+            return false;
+        }
+
+        let Some((source, offset)) = self.shm_holds.imports.source(
+            &self.shm_import,
+            &self.canvas,
+            attachment.buffer(),
+            monotonic_ns(),
+        ) else {
+            return false;
+        };
+
+        let held = Held {
+            attachment: attachment.clone(),
+            source,
+            offset,
+            stride: attachment.shm().stride,
+        };
+
+        self.shm_holds
+            .hold(id, held, damage, bounds, monotonic_ns());
+        self.shm_holds.sync_timer();
+
+        true
+    }
+
+    /// Whether shm buffers are imported at all. False leaves every commit on the
+    /// copy path, untouched.
+    pub(crate) fn copies_shm(&self) -> bool {
+        matches!(self.shm_import, ShmImport::Udmabuf(_))
+    }
+
+    /// Whether a commit of shm buffer `resource` would be held for a GPU copy.
+    pub(crate) fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
+        !self.software && self.copies_shm() && self.shm_holds.imports.expects(resource)
+    }
+
+    /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit
+    /// needs it in staging.
+    pub(crate) fn flush_shm_hold(&mut self, id: u32) {
+        // Every CPU commit and reader asks; most surfaces hold nothing.
+        if !self.shm_holds.holds(id) {
+            return;
+        }
+
+        self.shm_holds.flush(&mut self.canvas, id);
+        self.shm_holds.sync_timer();
+    }
+
+    /// Texture `id` is replaced or gone: its held buffer is released uncopied.
+    pub(in crate::render::gpu) fn drop_shm_hold(&mut self, id: u32) {
+        self.shm_holds.pending.remove(&id);
+    }
+}
+
+impl State {
+    /// A shm `wl_buffer` was destroyed.
+    pub(crate) fn forget_shm_import(&mut self, buffer: &ObjectId) {
+        if let Some(gpu) = &mut self.gpu {
+            gpu.shm_holds.forget_buffer(&mut gpu.canvas, buffer);
+            gpu.shm_holds.sync_timer();
+        }
+    }
+
+    /// The buffers a recorded frame copies from stay held until it completes.
+    pub(in crate::render::gpu) fn retire_shm_copies(&mut self, gpu: &mut Renderer) {
+        for attachment in gpu.shm_holds.copied.drain(..) {
+            self.dma_release.retire_shm(attachment);
+        }
+
+        gpu.shm_holds.sync_timer();
+    }
+
+    /// The deadline timer fired: holds no frame copied go to the CPU copy.
+    pub(crate) fn expire_shm_holds(&mut self) {
+        let Some(gpu) = &mut self.gpu else {
+            return;
+        };
+
+        if let Some(timer) = &mut gpu.shm_holds.timer {
+            let _ = timer.consume();
+        }
+
+        gpu.shm_holds.armed = false;
+
+        let flushed = gpu.shm_holds.expire(&mut gpu.canvas, monotonic_ns());
+
+        gpu.shm_holds.sync_timer();
+
+        // The staged rows need a frame.
+        for surface in &self.surfaces {
+            if flushed.contains(&surface.id)
+                && let Some(rect) = surface.rect
+            {
+                self.dirty.add(rect);
+            }
+        }
+    }
+}

@@ -70,6 +70,21 @@ impl<B: PartialEq, R> Pending<B, R> {
     pub fn is_held(&self) -> bool {
         self.held.is_some()
     }
+
+    /// The held buffer.
+    pub fn held(&self) -> Option<&B> {
+        self.held.as_ref()
+    }
+
+    /// When the oldest pending damage was committed, while a buffer is held.
+    pub fn since_ns(&self) -> Option<u64> {
+        self.held.as_ref().map(|_| self.since_ns)
+    }
+
+    /// The pending damage, for callers that bound the list by merging rects.
+    pub fn damage_mut(&mut self) -> &mut Vec<R> {
+        &mut self.damage
+    }
 }
 
 #[cfg(test)]
@@ -141,6 +156,24 @@ mod tests {
         pending.commit('c', [3], 60);
         assert_eq!(pending.expired(100, DEADLINE), None);
         assert_eq!(pending.expired(110, DEADLINE), Some(('c', vec![3])));
+    }
+
+    #[test]
+    fn the_hold_reports_its_buffer_and_the_start_of_its_wait() {
+        let mut pending = Pending::default();
+
+        assert_eq!(pending.held(), None);
+        assert_eq!(pending.since_ns(), None);
+
+        pending.commit('a', [1, 2, 3], 7);
+        pending.commit('b', [4], 9);
+        assert_eq!(pending.held(), Some(&'b'));
+        assert_eq!(pending.since_ns(), Some(7), "the oldest damage's commit");
+
+        // A caller may shorten the list; the frame gets what it left.
+        *pending.damage_mut() = vec![10];
+        assert_eq!(pending.take(), Some(('b', vec![10])));
+        assert_eq!(pending.since_ns(), None, "nothing waits after the frame");
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use super::lazy::upload_commits;
 use super::profile_jobs::{self, Job};
 use super::profile_probe::Probe;
 use super::{
@@ -109,6 +110,7 @@ impl Renderer {
 
         if result.is_ok() {
             state.release_uploaded_pixels(self);
+            state.retire_shm_copies(self);
         }
 
         if result.is_ok() && self.canvas.has_transient_uploads() {
@@ -179,7 +181,7 @@ impl Renderer {
                 // A textured-only surface has no pixels to defer with: its commits go to
                 // the texture now, so staging does not hold them while it is hidden.
                 if surf.lazy && surf.mapped && !super::lazy::without_texture(surf) {
-                    super::lazy::upload_commits(&mut uploads, &mut self.damage, surf.id)?;
+                    upload_commits(&mut uploads, &mut self.damage, &mut self.shm_holds, surf.id)?;
                 }
 
                 continue;
@@ -212,7 +214,7 @@ impl Renderer {
             let pixels = native.map_or(&surf.pixels, |image| &image.pixels);
 
             if surf.lazy {
-                super::lazy::upload_commits(&mut uploads, &mut self.damage, surf.id)?;
+                upload_commits(&mut uploads, &mut self.damage, &mut self.shm_holds, surf.id)?;
                 continue;
             }
 

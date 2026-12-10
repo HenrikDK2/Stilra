@@ -47,6 +47,7 @@ pub(super) fn name_wakeups() {
         (crate::render::gpu::lost::RETRY, "gpu retry timer"),
         (crate::render::gpu::CAPTURE, "gpu frame fence"),
         (crate::render::gpu::STAGING_IDLE, "gpu staging idle"),
+        (crate::render::gpu::SHM_HOLD, "shm hold deadline"),
         (crate::xwayland::WIRE, "xwayland wire"),
         (8, "config saved"),
         (10, "overlay timer"),

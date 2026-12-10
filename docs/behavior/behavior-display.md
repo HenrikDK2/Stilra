@@ -47,3 +47,6 @@
 # Linux DMA-BUF
 - `zwp_linux_dmabuf_v1` v4 advertises LINEAR XR24/AR24/XB24/AB24/XR30/AR30 and NV12/P010/YUYV/YU12, plus supported tiled modifiers. Validate even YCbCr dimensions, planes, offsets, stride and descriptor limits (256 per client).
 - Advertise real import/scanout capabilities. Preserve fences/lifetime; prefer in-place GPU sampling or scanout, else synchronized CPU/GPU copy. Safely fall back for unsupported/lost devices. A lost device takes the texture-only copies of client images: each such client is sent its current configure again and Stilra clients repaint on it; other clients repaint if their toolkit does, else on their next commit, and show nothing until then.
+
+# SHM buffers
+- Vulkan, with `/dev/udmabuf` usable: a large SHM buffer is released when the frame showing its commit completes instead of at commit, at most 100 ms later when no frame shows it. This starts with a buffer's second commit. Buffers past 256 MiB per client or 512 MiB overall, hugetlb pools, pool ranges the client never wrote and any buffer the device refuses are copied at commit as before; `STILRA_SHM_IMPORT=0` restores that for all.

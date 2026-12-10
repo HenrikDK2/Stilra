@@ -26,9 +26,11 @@ mod profile_jobs;
 mod profile_probe;
 mod propagation;
 mod scene;
+mod shm_holds;
 mod shm_import;
 mod staging;
 use crate::{render::Damage, state::State, trace::Event};
+pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) use staging::STAGING_IDLE;
 
 pub use options::Selection;
@@ -56,6 +58,8 @@ pub struct Renderer {
     imports: dmabuf::Imports,
     /// How shm commits reach textures, decided once for this device.
     shm_import: shm_import::ShmImport,
+    /// Client buffers held for a GPU copy, and their imports.
+    shm_holds: shm_holds::Holds,
     native: hdr::NativeImages,
     cursor: cursor::Sprite,
     banner: banner::Texture,
@@ -94,6 +98,7 @@ impl Renderer {
             merged: Vec::new(),
             imports: dmabuf::Imports::default(),
             shm_import,
+            shm_holds: shm_holds::Holds::default(),
             native: hdr::NativeImages::default(),
             cursor: cursor::Sprite::default(),
             banner: banner::Texture::default(),
@@ -117,6 +122,7 @@ impl Renderer {
 
     pub fn forget(&mut self, id: u32) {
         self.damage.remove(&id);
+        self.drop_shm_hold(id);
         self.canvas.commit_discard(id);
         self.imports.forget(id);
     }

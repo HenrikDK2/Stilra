@@ -26,5 +26,10 @@ Inspect `--dry-run --hdr on` properties, XR30/PQ and restore values. Live verify
 - Exercise cursor, popup, VT, modifier refusal and return to composition; no tearing, stale/black frames or fence stalls.
 - `WM_BENCH_BUFFER=udmabuf WM_BENCH_CONTENT=video wm-bench surface commits fullscreen`: expect `kms primary=client`, latch per commit, no unnecessary import. Verify tiled primary/overlay acquire fences and lazy import only on composition; closing skips import.
 
+## SHM GPU copy (unverified on hardware)
+- `getfacl /dev/udmabuf` lists the session user (udev `uaccess`, from systemd or the owner's configuration; Stilra installs no rule); the log has no `shm import off:` line and diagnostics report `shm import = udmabuf-buffer`. With `STILRA_SHM_IMPORT=0`: `copy (STILRA_SHM_IMPORT=0)`, behavior as before.
+- Scroll a large SHM window (terminal, editor) under `stilra-profile`: `commit-copy` path 3 with 0 bytes, `surface-upload-path` pinned bytes equal to the damage, lower `commit-copy` and upload staging time; no tearing, stale rows or black frames, also while resizing, minimizing, capturing and after output off/on.
+- A hidden or occluded window that keeps committing gets its buffers back within 100 ms (no client stall); closing clients returns `Unevictable`/`Shmem` in `/proc/meminfo` to the baseline. Many SHM clients together pin at most 512 MiB.
+
 ## GPU scanout targets (unverified on hardware)
 Run `--renderer vulkan`; verify exported target modifiers, cycling framebuffer IDs and render `IN_FENCE_FD`, or safe dumb-buffer fallback. Exercise small damage and sustained load without stale frames.

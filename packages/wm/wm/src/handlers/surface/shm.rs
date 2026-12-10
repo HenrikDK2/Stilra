@@ -253,9 +253,10 @@ impl Dispatch<wl_buffer::WlBuffer, Buffer> for State {
     fn destroyed(
         state: &mut Self,
         _: wayland_server::backend::ClientId,
-        _: &wl_buffer::WlBuffer,
+        resource: &wl_buffer::WlBuffer,
         buffer: &Buffer,
     ) {
+        state.forget_shm_import(&resource.id());
         state.shm_retirement.stage(buffer);
     }
 }

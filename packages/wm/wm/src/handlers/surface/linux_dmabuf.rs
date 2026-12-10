@@ -181,6 +181,9 @@ impl Dispatch<feedback::ZwpLinuxDmabufFeedbackV1, ()> for State {
 pub(crate) struct Release {
     next: Vec<wl_buffer::WlBuffer>,
     submitted: Vec<wl_buffer::WlBuffer>,
+    /// Shm buffers a frame copies on the GPU; dropping one releases it.
+    next_shm: Vec<crate::render::direct::DirectPresent>,
+    submitted_shm: Vec<crate::render::direct::DirectPresent>,
     orphans: Vec<(stilra_sys::vk::external::Copy, wl_buffer::WlBuffer)>,
     pub(crate) syncobj: super::linux_drm_syncobj::Releases,
 }
@@ -203,7 +206,12 @@ impl Release {
     }
 
     pub(crate) fn pending(&self) -> bool {
-        !self.next.is_empty()
+        !self.next.is_empty() || !self.next_shm.is_empty()
+    }
+
+    /// Keeps a shm buffer held until the frame that copies from its pages completes.
+    pub(crate) fn retire_shm(&mut self, buffer: crate::render::direct::DirectPresent) {
+        self.next_shm.push(buffer);
     }
 
     pub(crate) fn retire(&mut self, b: Option<wl_buffer::WlBuffer>) {
@@ -223,7 +231,8 @@ impl Release {
     }
 
     pub(crate) fn submit(&mut self) {
-        std::mem::swap(&mut self.next, &mut self.submitted)
+        std::mem::swap(&mut self.next, &mut self.submitted);
+        std::mem::swap(&mut self.next_shm, &mut self.submitted_shm);
     }
 }
 
@@ -243,6 +252,7 @@ impl State {
             }
         }
 
+        self.dma_release.submitted_shm.clear();
         self.signal_release_points();
     }
 }

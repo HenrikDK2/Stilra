@@ -6,6 +6,7 @@
 use super::shm_copy::Prepared;
 use super::{PixelStorage, Rect, State, Surface};
 use crate::handlers::Buffer;
+use crate::render::direct::DirectPresent;
 use wayland_server::Resource;
 
 /// `Surface::diff_score` at or below which the row diff stays off for the surface.
@@ -310,12 +311,14 @@ impl State {
     pub(super) fn import_without_pixels(
         &mut self,
         index: usize,
-        buffer: &Buffer,
+        attachment: &DirectPresent,
         plain: bool,
         retain: bool,
     ) -> Option<bool> {
+        let buffer = attachment.shm();
+
         if !retain && plain && self.lazy_commit_ok(index, buffer) {
-            return Some(self.import_shm_lazily(index, buffer));
+            return Some(self.import_shm_lazily(index, attachment));
         }
 
         self.leave_lazy(index, buffer);
@@ -323,11 +326,15 @@ impl State {
     }
 
     /// Commit of `buffer` that bypasses `Surface::pixels`; see `lazy_commit_ok`.
-    pub(super) fn import_shm_lazily(&mut self, index: usize, buffer: &Buffer) -> bool {
+    pub(super) fn import_shm_lazily(&mut self, index: usize, attachment: &DirectPresent) -> bool {
+        let buffer = attachment.shm();
         let bounds = Rect::new(0, 0, buffer.w, buffer.h);
         self.surfaces[index].set_shm_image(bounds, buffer);
 
-        if self.commit_lazily(index, buffer, bounds) {
+        // The GPU copies the damage from the client's pages when it can.
+        if self.commit_from_client_pages(index, attachment, bounds)
+            || self.commit_lazily(index, buffer, bounds)
+        {
             return true;
         }
 

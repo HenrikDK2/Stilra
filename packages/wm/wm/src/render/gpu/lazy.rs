@@ -31,6 +31,7 @@ impl Renderer {
 
     /// The surface keeps CPU pixels again: free the staging kept for its commits.
     pub(crate) fn release_commits(&mut self, id: u32) {
+        self.drop_shm_hold(id);
         self.canvas.commit_release(id);
     }
 
@@ -77,6 +78,8 @@ impl Renderer {
 
     /// Reads texture `id` and its pending commits into `out`.
     pub(crate) fn read_pixels(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
+        // A buffer held for a GPU copy is a pending commit too.
+        self.flush_shm_hold(id);
         self.canvas.read_texture(id, out)
     }
 
@@ -96,9 +99,30 @@ impl Renderer {
 pub(super) fn upload_commits(
     uploads: &mut Uploads<'_>,
     damage: &mut std::collections::HashMap<u32, ((i32, i32), crate::render::Damage)>,
+    holds: &mut super::shm_holds::Holds,
     id: u32,
 ) -> Result<()> {
     let stats = uploads.commit_stats_take(id);
+
+    if holds.holds(id) {
+        let mut upload = crate::profile::surfaces::upload(id, false);
+        crate::profile::surfaces::upload_stats(
+            upload.as_mut(),
+            stats.bytes,
+            stats.rects,
+            stats.pool_hits,
+            stats.pool_misses,
+        );
+        uploads.gpu_upload_boundary(0);
+        // Staged commits are older than the held buffer.
+        uploads.apply_commits(id)?;
+        holds.record(uploads, id)?;
+        crate::profile::surfaces::upload_routes(&mut upload, uploads, id);
+        uploads.gpu_upload_boundary(id);
+        damage.remove(&id);
+
+        return Ok(());
+    }
 
     // No commit since the last frame: nothing to upload and no upload to report.
     if stats.rects == 0 {

@@ -25,6 +25,12 @@ impl State {
             return None;
         }
 
+        // The GPU copies this commit from the client's pages: no CPU copy to move.
+        if self.gpu_copy_expected(index, &resource, bounds) {
+            return None;
+        }
+
+        let surface = &self.surfaces[index];
         let id = surface.id;
         // Finished copies leave the per-surface bound before it is checked.
         self.shm_copies.collect(self.gpu.as_mut());

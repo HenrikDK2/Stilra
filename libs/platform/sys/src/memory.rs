@@ -267,6 +267,7 @@ mod resident;
 mod scatter;
 
 pub use blend::blend_argb;
+pub(crate) use mapping::file_system;
 pub use mapping::{Mapping, mappable_pool_file, take_pool_read};
 use mapping::{map_shared, rectangle_span};
 pub use opaque::copy_opaque;
