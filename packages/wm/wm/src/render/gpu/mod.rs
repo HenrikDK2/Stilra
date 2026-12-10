@@ -123,7 +123,7 @@ impl Renderer {
             profile_deep: (std::env::var("STILRA_PROFILE_GPU").as_deref() == Ok("1"))
                 .then_some(profile_jobs::Deep),
             profile_probe: None,
-            trace_stages: std::env::var_os("WM_BENCH_COMPOSE_STAGES").is_some(),
+            trace_stages: stilra_sys::test_var!("WM_BENCH_COMPOSE_STAGES").is_some(),
             mirror: dumb::Mirroring::default(),
         }
     }

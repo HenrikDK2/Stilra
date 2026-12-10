@@ -95,9 +95,9 @@ pub(crate) fn outputs(state: &crate::State) {
 
 #[cfg(debug_assertions)]
 pub(crate) fn test_logging() {
-    match std::env::var("WM_TEST_LOG").as_deref() {
-        Ok("panic") => panic!("test logging panic"),
-        Ok("rotate") if stilra_log::enabled(stilra_log::Level::Debug, "test") => {
+    match stilra_sys::test_string!("WM_TEST_LOG").as_deref() {
+        Some("panic") => panic!("test logging panic"),
+        Some("rotate") if stilra_log::enabled(stilra_log::Level::Debug, "test") => {
             let payload = "x".repeat(7800);
 
             for index in 0..900 {

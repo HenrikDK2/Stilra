@@ -32,7 +32,7 @@ impl Planner {
             composed_above: Vec::new(),
             current: None,
             cursor_generation: 0,
-            measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
+            measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
         })
     }
 

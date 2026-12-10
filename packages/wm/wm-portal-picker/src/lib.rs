@@ -167,7 +167,8 @@ pub trait Picker {
 }
 
 pub fn from_environment() -> Box<dyn Picker> {
-    match stilra_os::fixture_var("WM_TEST_PORTAL_PICK").and_then(|value| value.into_string().ok()) {
+    match stilra_sys::fixture_var!("WM_TEST_PORTAL_PICK").and_then(|value| value.into_string().ok())
+    {
         Some(script) => Box::new(Scripted {
             script,
             finished: Vec::new(),

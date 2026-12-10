@@ -108,7 +108,7 @@ impl State {
                 && fence.is_none()
                 && surface.mapped
                 && surface.pending.as_set().is_some()
-                && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("acquire")
+                && acquire_delay()
             {
                 test_acquire(&self.dma_poll).map(Some)
             } else {
@@ -236,6 +236,11 @@ impl State {
 
         latch
     }
+}
+
+/// Test switch `WM_TEST_FRAME_PROFILE_DELAY=acquire`: fake-KMS profiles delay the acquire.
+fn acquire_delay() -> bool {
+    stilra_sys::test_var!("WM_TEST_FRAME_PROFILE_DELAY").is_some_and(|v| v == "acquire")
 }
 
 // Use a pollable timer for the fake KMS fixture. The real deferred-commit queue

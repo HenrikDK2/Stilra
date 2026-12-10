@@ -1,4 +1,4 @@
-//! Virtual monotonic clock for journey runs: feature `virtual-time`, never in release builds.
+//! Virtual monotonic clock for journey runs: feature `test-switches`, never in release builds.
 //!
 //! The harness maps one shared page (path in `STILRA_VCLOCK`) into every Stilra process of a
 //! session. Virtual time is CLOCK_MONOTONIC plus `offset`, which only grows: time runs at real

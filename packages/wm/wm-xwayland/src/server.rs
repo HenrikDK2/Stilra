@@ -64,7 +64,7 @@ impl Server {
         // The flow runner shares one directory scan across its fresh sessions.
         // The hint can go stale, so still try every display under the normal locks.
         let first = headless
-            .then(|| std::env::var("WM_TEST_X11_DISPLAY_START").ok())
+            .then(|| stilra_sys::test_string!("WM_TEST_X11_DISPLAY_START"))
             .flatten()
             .and_then(|value| value.parse::<std::num::NonZeroU16>().ok())
             .map_or(1, std::num::NonZeroU16::get);

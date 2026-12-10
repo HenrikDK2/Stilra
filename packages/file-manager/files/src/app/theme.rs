@@ -68,7 +68,7 @@ impl Animations {
     }
 
     fn apply_test_override(&mut self) {
-        if env::var_os("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
+        if stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|value| value == "off") {
             *self = Self::Off;
         }
     }

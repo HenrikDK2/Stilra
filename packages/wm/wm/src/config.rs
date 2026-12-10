@@ -295,7 +295,7 @@ fn default_launcher() -> String {
 
 /// Flows set `WM_TEST_COMPANIONS=off` so default-started companions stay away.
 fn companions_off() -> bool {
-    std::env::var_os("WM_TEST_COMPANIONS").is_some_and(|v| v == "off")
+    stilra_sys::test_var!("WM_TEST_COMPANIONS").is_some_and(|v| v == "off")
 }
 
 impl State {

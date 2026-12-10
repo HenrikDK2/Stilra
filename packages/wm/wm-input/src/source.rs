@@ -60,7 +60,7 @@ impl FakeDevices {
     /// Opens the devices named by `WM_TEST_EVDEV`, if set; `add` registers each
     /// device and returns its id.
     pub fn open(poll: &Poll, mut add: impl FnMut(&str, Spec) -> usize) -> io::Result<Option<Self>> {
-        let Some(spec) = stilra_os::fixture_var("WM_TEST_EVDEV") else {
+        let Some(spec) = stilra_sys::fixture_var!("WM_TEST_EVDEV") else {
             return Ok(None);
         };
 

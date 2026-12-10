@@ -68,8 +68,8 @@ impl Content {
             config,
             clock: timer.start(&services.system.clock)?,
             services,
-            measure: std::env::var_os("WM_PANEL_MEASURE").is_some(),
-            profile: std::env::var_os("WM_PANEL_PROFILE").is_some(),
+            measure: stilra_sys::test_var!("WM_PANEL_MEASURE").is_some(),
+            profile: stilra_sys::test_var!("WM_PANEL_PROFILE").is_some(),
             report_icons_idle: false,
         })
     }

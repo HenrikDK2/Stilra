@@ -24,7 +24,7 @@ fn load(path: &Path) -> Option<Image> {
 /// `LOCK_WALLPAPER`, else the `path` of the config's `wallpaper { }` block;
 /// a directory yields its first file.
 fn wallpaper_path() -> Option<PathBuf> {
-    let path = std::env::var_os("LOCK_WALLPAPER")
+    let path = stilra_sys::test_var!("LOCK_WALLPAPER")
         .map(PathBuf::from)
         .or_else(|| {
             configured_path(&stilra_config::read_to_string(&stilra_config::default_path()?).ok()?)

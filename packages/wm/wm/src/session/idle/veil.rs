@@ -10,7 +10,7 @@ const DIM_ALPHA: u8 = 160;
 /// Darkness the dim stage fades to: `DIM_ALPHA`, or the number in the file named by the
 /// fixture variable `WM_TEST_DIM_ALPHA`, so journeys can hold the veil at any level.
 pub(super) fn dim_alpha() -> u8 {
-    stilra_os::fixture_var("WM_TEST_DIM_ALPHA")
+    stilra_sys::fixture_var!("WM_TEST_DIM_ALPHA")
         .and_then(|path| std::fs::read_to_string(path).ok())
         .and_then(|text| text.trim().parse().ok())
         .unwrap_or(DIM_ALPHA)

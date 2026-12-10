@@ -247,7 +247,7 @@ fn run(options: Options) -> Result<()> {
 
     let mut state = State {
         options,
-        measure: std::env::var_os("WM_WALLPAPER_MEASURE").is_some(),
+        measure: stilra_sys::test_var!("WM_WALLPAPER_MEASURE").is_some(),
         screens: LayerViews::bind(&globals, &queue)?,
         jobs,
     };

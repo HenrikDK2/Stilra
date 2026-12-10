@@ -9,7 +9,7 @@
 //! # 1. File and metadata
 //! One case per `#[test]` in `<package>/tests/journey_<topic>.rs`, the package being
 //! the one the case protects. Add `stilra-journey` (and `stilra-sys`, so
-//! `--features stilra-sys/virtual-time` resolves) as dev-dependencies. Declare a
+//! `--features stilra-sys/test-switches` resolves) as dev-dependencies. Declare a
 //! [`Meta`](crate::Meta) const and list it in `catalog!`:
 //!
 //! ```text

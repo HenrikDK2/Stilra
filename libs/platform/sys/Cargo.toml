@@ -7,7 +7,9 @@ edition.workspace = true
 workspace = true
 
 [features]
-# Journey-only virtual clock (python journey vclock.py); enabled by `cargo flow-build`.
-virtual-time = []
+# Every test-only environment switch (`test_var!`, `fixture_var!`, `test_only!`) and the journey
+# virtual clock. Enabled by `cargo flow-build`/`flow-test`, `just test-crates` and the harness
+# crates; never in a shipped package, whose binaries carry none of the switch names.
+test-switches = []
 # In-process control of the virtual clock (freeze, synchronous skips): wm `testing` only.
-virtual-time-control = ["virtual-time"]
+virtual-time-control = ["test-switches"]

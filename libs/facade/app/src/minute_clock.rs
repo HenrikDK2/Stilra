@@ -77,8 +77,7 @@ impl MinuteClock {
 
     /// Read the current display text and arm the next local minute boundary.
     pub fn start(&self, zone: &TimeZone) -> io::Result<ClockReading> {
-        let cap = std::env::var("WM_TEST_PANEL_CLOCK_FIRST_NS")
-            .ok()
+        let cap = stilra_sys::test_string!("WM_TEST_PANEL_CLOCK_FIRST_NS")
             .and_then(|value| value.parse::<u64>().ok());
         self.arm(zone, cap)
     }

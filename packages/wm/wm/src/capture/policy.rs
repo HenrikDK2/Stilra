@@ -27,9 +27,6 @@ use wm_core::config::{App, Direct};
 /// A toplevel list global resource.
 pub(crate) type ExtList = foreign::ext_foreign_toplevel_list_v1::ExtForeignToplevelListV1;
 
-/// Test override: `ask`, `allow` or `deny` replaces `screenshare.direct` when the config omits it.
-const DEFAULT_ENV: &str = "WM_TEST_SHARE_DIRECT";
-
 /// What a new direct capture request needs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verdict {
@@ -177,7 +174,8 @@ pub(crate) struct Policy {
 
 impl Policy {
     pub(crate) fn load() -> Self {
-        let fallback = stilra_os::fixture_var(DEFAULT_ENV)
+        // Test switch: `ask`, `allow` or `deny` when the config omits `screenshare.direct`.
+        let fallback = stilra_sys::fixture_var!("WM_TEST_SHARE_DIRECT")
             .and_then(|value| value.into_string().ok())
             .and_then(|word| Direct::parse(&word))
             .unwrap_or(Direct::Ask);

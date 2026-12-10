@@ -82,7 +82,7 @@ impl Timer {
     pub fn set(&self, ns: u64) -> io::Result<()> {
         arming::record(Location::caller(), ns, self.1.load(Relaxed));
 
-        #[cfg(feature = "virtual-time")]
+        #[cfg(feature = "test-switches")]
         if let Some(clock) = crate::vclock::get() {
             let deadline = if ns == 0 {
                 0
@@ -111,7 +111,7 @@ impl Timer {
         );
 
         // The timerfd runs on the real clock: arm it where the virtual deadline falls now.
-        #[cfg(feature = "virtual-time")]
+        #[cfg(feature = "test-switches")]
         if let Some(clock) = crate::vclock::get() {
             clock.note(self.0.as_raw_fd(), ns, rearm);
 
@@ -151,14 +151,14 @@ impl Timer {
             // A virtual-clock skip re-arms the timerfd, which discards a pending expiration
             // that a poll wakeup already announced. Journey runs only (a clock is
             // installed); elsewhere callers still see `WouldBlock` for spurious wakeups.
-            #[cfg(feature = "virtual-time")]
+            #[cfg(feature = "test-switches")]
             Err(error)
                 if error.kind() == io::ErrorKind::WouldBlock && crate::vclock::get().is_some() => {}
             Err(error) => return Err(error),
         }
 
         // An expired one-shot timer has no deadline left for the virtual clock to skip to.
-        #[cfg(feature = "virtual-time")]
+        #[cfg(feature = "test-switches")]
         if let Some(clock) = crate::vclock::get() {
             clock.expired(self.0.as_raw_fd());
         }
@@ -167,7 +167,7 @@ impl Timer {
     }
 }
 
-#[cfg(feature = "virtual-time")]
+#[cfg(feature = "test-switches")]
 impl Drop for Timer {
     fn drop(&mut self) {
         if let Some(clock) = crate::vclock::get() {
@@ -177,7 +177,7 @@ impl Drop for Timer {
 }
 
 /// Re-arm timerfd `fd` at the real CLOCK_MONOTONIC deadline `real_ns` after a virtual skip.
-#[cfg(feature = "virtual-time")]
+#[cfg(feature = "test-switches")]
 fn rearm(fd: i32, real_ns: u64) {
     let spec = TimerSpec {
         interval: Timespec::default(),

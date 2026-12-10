@@ -94,7 +94,7 @@ pub(crate) fn frames_cursor() -> bool {
         return true;
     }
 
-    std::env::var_os("WM_TEST_FRAMES_CURSOR")
+    stilra_sys::test_var!("WM_TEST_FRAMES_CURSOR")
         .is_some_and(|path| std::path::Path::new(&path).exists())
 }
 

@@ -113,7 +113,7 @@ impl Animations {
     /// turns animations off whatever the config says (flows default to it).
     pub fn set_time_scale(&mut self, scale: u32) {
         self.scale = scale.max(1);
-        self.test_off = std::env::var_os("WM_TEST_ANIMATIONS").is_some_and(|v| v == "off");
+        self.test_off = stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_some_and(|v| v == "off");
         self.settings.enabled &= !self.test_off;
     }
 

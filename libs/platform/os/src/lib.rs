@@ -25,11 +25,3 @@ pub mod usage;
 pub mod xdg;
 
 pub use atomic::{AtomicWrite, PreparedWrite};
-
-/// Read a fixture override only inside a system provisioned for headless tests.
-pub fn fixture_var(name: &str) -> Option<std::ffi::OsString> {
-    let value = std::env::var_os(name)?;
-    std::path::Path::new("/etc/stilra/headless-fixtures")
-        .is_file()
-        .then_some(value)
-}

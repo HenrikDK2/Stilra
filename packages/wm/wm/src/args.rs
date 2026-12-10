@@ -40,7 +40,7 @@ pub fn stall_watchdog(
 ) -> std::io::Result<Option<stilra_sys::event::StallWatchdog>> {
     let micros = match backend {
         "kms" => 10_000_000,
-        "headless" if std::env::var_os("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
+        "headless" if stilra_sys::test_var!("WM_TEST_STALL_WATCHDOG").is_some() => 1_000_000,
         _ => return Ok(None),
     };
 

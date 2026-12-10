@@ -15,7 +15,7 @@ crypto-bigint = { version = "=0.7.12", default-features = false, features = ["al
 hkdf = { version = "=0.12.4", default-features = false }
 sha2 = { version = "=0.10.9", default-features = false }
 stilra-dbus = { workspace = true, features = ["test-support"] }
-stilra-sys.workspace = true
+stilra-sys = { workspace = true, features = ["test-switches"] }
 stilra-wlclient.workspace = true
 stilra-test.workspace = true
 

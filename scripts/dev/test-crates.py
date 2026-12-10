@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/checks"))
 
 # Same feature set as `cargo flow-build`; a different one rebuilds sys and its dependents.
-FEATURES = ["--features", "stilra-sys/virtual-time"]
+FEATURES = ["--features", "stilra-sys/test-switches"]
 FEATURE_PACKAGE = "stilra-sys"
 LINKER = ["--config", "target.x86_64-unknown-linux-gnu.linker='mold-linker'"]
 DOC_EXAMPLE = re.compile(r"^\s*//[/!].*```", re.MULTILINE)

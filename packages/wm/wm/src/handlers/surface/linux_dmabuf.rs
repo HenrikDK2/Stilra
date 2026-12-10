@@ -84,7 +84,7 @@ impl Feedback {
 }
 
 pub(crate) fn device_number() -> io::Result<u64> {
-    if std::env::var_os("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
+    if stilra_sys::test_var!("WM_COPY_FLOW_NODE").as_deref() == Some("0".as_ref()) {
         return Ok(0);
     }
 

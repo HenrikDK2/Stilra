@@ -9,6 +9,7 @@ stilra-dbus = { workspace = true }
 stilra-login = { workspace = true }
 stilra-network = { workspace = true }
 stilra-os = { workspace = true }
+stilra-sys = { workspace = true }
 stilra-bluetooth = { workspace = true }
 stilra-upower = { workspace = true }
 stilra-time = { workspace = true }
@@ -18,5 +19,3 @@ workspace = true
 
 [dev-dependencies]
 stilra-dbus = { workspace = true, features = ["test-support"] }
-# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/virtual-time`) resolves.
-stilra-sys = { workspace = true }

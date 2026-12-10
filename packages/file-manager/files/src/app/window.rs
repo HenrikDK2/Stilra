@@ -69,7 +69,7 @@ impl Window {
             .title("Files")
             .min_size(Size::new(640, 420));
         let (role, scale) = shell.window(builder, Role::Main);
-        let mode = std::env::var_os("WM_FILES_SCROLL");
+        let mode = stilra_sys::test_var!("WM_FILES_SCROLL");
         let viewport = mode
             .as_ref()
             .is_none_or(|mode| mode == "viewport")

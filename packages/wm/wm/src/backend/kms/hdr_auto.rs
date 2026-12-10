@@ -77,7 +77,7 @@ impl Wake {
 }
 
 /// The monotonic clock the event loop's timers follow, as an `Instant`: under a
-/// journey's virtual clock (`stilra-sys/virtual-time`) holds end in virtual time,
+/// journey's virtual clock (`stilra-sys/test-switches`) holds end in virtual time,
 /// otherwise this is `Instant::now()`.
 pub(crate) fn now() -> Instant {
     static ANCHOR: OnceLock<(Instant, u64)> = OnceLock::new();

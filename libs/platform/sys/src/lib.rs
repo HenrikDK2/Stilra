@@ -29,8 +29,9 @@ pub mod secret;
 pub mod shared_mapping;
 pub mod shm_dmabuf;
 pub mod syscall;
+pub mod test_switch;
 pub mod time;
-#[cfg(feature = "virtual-time")]
+#[cfg(feature = "test-switches")]
 mod vclock;
 #[cfg(feature = "virtual-time-control")]
 pub use vclock::control as vclock_control;

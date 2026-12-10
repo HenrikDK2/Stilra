@@ -12,7 +12,7 @@ mod interest;
 mod readable;
 mod signal;
 mod timer;
-#[cfg(feature = "virtual-time")]
+#[cfg(feature = "test-switches")]
 mod vclock_park;
 mod wakeups;
 mod watchdog;
@@ -117,7 +117,7 @@ impl Poll {
         let mut event = EpollEvent::default();
 
         // Journey builds: a blocking wait parks this loop for the harness virtual clock.
-        #[cfg(feature = "virtual-time")]
+        #[cfg(feature = "test-switches")]
         let _park = (timeout_ms != 0).then(vclock_park::Park::new);
 
         loop {

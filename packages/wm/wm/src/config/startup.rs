@@ -40,7 +40,7 @@ pub(crate) fn load(options: &mut Options) -> Result<Option<Startup>, Box<dyn std
         config.theme = stilra_config::theme::for_greeter();
 
         if options.backend == "headless"
-            && let Ok(scale) = std::env::var("WM_TEST_GREETER_SCALE_120")
+            && let Some(scale) = stilra_sys::test_string!("WM_TEST_GREETER_SCALE_120")
             && let Ok(scale) = scale.parse::<u32>()
             && (60..=480).contains(&scale)
         {

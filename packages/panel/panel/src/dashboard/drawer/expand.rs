@@ -130,5 +130,11 @@ impl Expand {
 pub fn animated() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
-    *ON.get_or_init(|| std::env::var_os("WM_TEST_ANIMATIONS").is_none_or(|value| value != "off"))
+    if !stilra_sys::test_switch::ENABLED {
+        return true;
+    }
+
+    *ON.get_or_init(|| {
+        stilra_sys::test_var!("WM_TEST_ANIMATIONS").is_none_or(|value| value != "off")
+    })
 }

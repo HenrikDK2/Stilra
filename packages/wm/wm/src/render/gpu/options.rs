@@ -140,8 +140,8 @@ impl Selection {
     }
 
     pub(super) fn open_node(node: u64, backend: &str, size: (i32, i32)) -> Result<Renderer> {
-        let probes =
-            backend == "headless" && std::env::var("WM_TEST_GPU_PROFILE").as_deref() == Ok("1");
+        let probes = backend == "headless"
+            && stilra_sys::test_string!("WM_TEST_GPU_PROFILE").as_deref() == Some("1");
         let device = Rc::new(Device::open_with_profile_wait(node, probes)?);
         stilra_log::info!(
             "renderer",

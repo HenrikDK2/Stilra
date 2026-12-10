@@ -200,7 +200,7 @@ impl App {
 
 fn greeter_screen_scale(screens: LockViews<App, Screen>) -> LockViews<App, Screen> {
     // Fractional headless captures need the same logical scale as the desktop.
-    if std::env::var_os("WM_TEST_GREETER_SCALE_120").is_some() {
+    if stilra_sys::test_var!("WM_TEST_GREETER_SCALE_120").is_some() {
         screens
     } else {
         screens.native_scale()

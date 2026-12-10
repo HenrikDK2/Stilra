@@ -6,9 +6,9 @@ set quiet := true
 export STILRA_BENCH_PROFILE := env("STILRA_BENCH_PROFILE", "bench-fast")
 bench_profile := STILRA_BENCH_PROFILE
 
-# Build the stripped release binary.
+# Build the release binaries; harness and bench crates stay out so no test switch unifies in.
 build:
-    @cargo build --quiet --locked --release
+    @cargo build --quiet --locked --release --workspace --exclude stilra-journey --exclude stilra-journey-boot --exclude stilra-fakes --exclude stilra-test --exclude wm-bench
 
 # Build the iteration profile (STILRA_BENCH_PROFILE, default bench-fast).
 [private]
@@ -85,7 +85,7 @@ check-preflight: lint-preflight lint-format check-packages
 # Start or operate a private headless compositor.
 [positional-arguments]
 session *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm
+    @cargo build --quiet --locked --profile {{bench_profile}} -p wm --features stilra-sys/test-switches
     scripts/dev/sandbox scripts/dev/session "$@"
 
 # Long mutation run of parser robustness tests. Target: config, wm-config, dbus, pipewire, keymap, icc, image, webp or svg; empty runs all.

@@ -52,7 +52,7 @@ impl Resources {
             }
         })?;
         let mut monitor = Monitor {
-            fixture: std::env::var_os("WM_TEST_PANEL_PROC").map(PathBuf::from),
+            fixture: stilra_sys::test_var!("WM_TEST_PANEL_PROC").map(PathBuf::from),
             time_scale: u64::from(stilra_os::time::scale()),
             ..Monitor::default()
         };

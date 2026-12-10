@@ -12,6 +12,7 @@ stilra-desktop.workspace = true
 stilra-greetd.workspace = true
 stilra-login.workspace = true
 stilra-os.workspace = true
+stilra-sys.workspace = true
 stilra-time.workspace = true
 stilra-ui.workspace = true
 stilra-wlclient.workspace = true
@@ -19,8 +20,6 @@ stilra-wlclient.workspace = true
 [dev-dependencies]
 stilra-fakes.workspace = true
 stilra-journey.workspace = true
-# Direct edge so `cargo flow-test -p <crate>` (`--features stilra-sys/virtual-time`) resolves.
-stilra-sys.workspace = true
 
 [lints]
 workspace = true

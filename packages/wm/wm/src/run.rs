@@ -166,7 +166,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
         &s.programs.signals,
     )?;
     let mut latency = session::ready(name, xserver.as_ref())?;
-    let measure_compose = std::env::var_os("WM_BENCH_COMPOSE").is_some();
+    let measure_compose = stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some();
 
     starts.configure(&s)?;
 

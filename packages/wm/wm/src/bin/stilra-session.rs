@@ -103,7 +103,7 @@ fn launch(mut signals: SignalWatch) -> io::Result<(ExitStatus, Option<exit_cause
 }
 
 fn launch_session(signals: &mut SignalWatch) -> io::Result<ExitStatus> {
-    let backend = match env::var_os("STILRA_SESSION_BACKEND").as_deref() {
+    let backend = match stilra_sys::test_var!("STILRA_SESSION_BACKEND").as_deref() {
         None => "kms",
         Some(value) if value == "kms" => "kms",
         Some(value) if value == "headless" => "headless",
@@ -243,19 +243,19 @@ fn run(
         .env("STILRA_SESSION_READY", "1")
         .envs(environment.iter().copied());
     if backend == "headless" {
-        if let Some(renderer) = env::var_os("STILRA_HEADLESS_RENDERER") {
+        if let Some(renderer) = stilra_sys::test_var!("STILRA_HEADLESS_RENDERER") {
             compositor.arg("--renderer").arg(renderer);
         }
 
-        if let Some(size) = env::var_os("STILRA_HEADLESS_SIZE") {
+        if let Some(size) = stilra_sys::test_var!("STILRA_HEADLESS_SIZE") {
             compositor.arg("--size").arg(size);
         }
 
-        if let Some(outputs) = env::var_os("STILRA_HEADLESS_OUTPUTS") {
+        if let Some(outputs) = stilra_sys::test_var!("STILRA_HEADLESS_OUTPUTS") {
             compositor.arg("--outputs").arg(outputs);
         }
 
-        if let Some(trace) = env::var_os("WM_TEST_KMS_TRACE") {
+        if let Some(trace) = stilra_sys::test_var!("WM_TEST_KMS_TRACE") {
             compositor
                 .args([
                     "--planes",

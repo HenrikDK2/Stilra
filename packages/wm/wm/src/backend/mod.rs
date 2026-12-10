@@ -16,7 +16,7 @@ pub(crate) fn initial_frame(
         kms.open_inputs(state)?;
         kms.draw(state)?;
     } else if state.fake_kms_clock
-        && (state.render.gpu.is_some() || std::env::var_os("WM_TEST_KMS_SEAT").is_some())
+        && (state.render.gpu.is_some() || stilra_sys::test_var!("WM_TEST_KMS_SEAT").is_some())
     {
         state.render.copier.prepare(state.render.gpu.as_ref());
         headless.draw(state, poll, false)?;

@@ -16,7 +16,7 @@ From another VT/SSH, `loginctl terminate-session ID`; choose Plasma. Collect `st
 - Compare VRR off/on/auto plans and live game fullscreen behavior; verify cadence/refresh, no idle frames and safe fallback.
 - Check `flow-client 75 presentation kms`, frame/present IDs and kernel timestamps against mode interval. Verify callback-only presentation and repaint deadlines.
 - Hotplug input while modifiers/buttons held; ensure state clears and replug works. Switch VT under load; verify pause/resume, no frames while away, restored input/color/cursor.
-- Inject Vulkan loss with `WM_TEST_DEVICE_LOST=submit:<private trigger path>` and `--gpu-retry 1:5`; verify one loss, software fallback and successful recovery where possible.
+- Inject Vulkan loss (test-switches build: `cargo flow-build`) with `WM_TEST_DEVICE_LOST=submit:<private trigger path>` and `--gpu-retry 1:5`; verify one loss, software fallback and successful recovery where possible.
 
 ## HDR scanout (unverified on hardware)
 Inspect `--dry-run --hdr on` properties, XR30/PQ and restore values. Live verify calibration, HDR/VRR and SDR fallback on refusal; restore connector state on VT/exit.

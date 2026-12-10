@@ -11,6 +11,6 @@ codegen-units = 32
 # Scope mold to development commands so normal release builds keep their linker.
 [alias]
 dev-build = "build --config target.x86_64-unknown-linux-gnu.linker='mold-linker'"
-# Journey binaries carry the harness virtual clock (off unless STILRA_VCLOCK is set).
-flow-build = "build --profile flow --features stilra-sys/virtual-time --config target.x86_64-unknown-linux-gnu.linker='mold-linker'"
-flow-test = "test --profile flow --features stilra-sys/virtual-time --config target.x86_64-unknown-linux-gnu.linker='mold-linker'"
+# Journey binaries carry the test switches and the harness virtual clock (stilra-sys `test-switches`).
+flow-build = "build --profile flow --features stilra-sys/test-switches --config target.x86_64-unknown-linux-gnu.linker='mold-linker'"
+flow-test = "test --profile flow --features stilra-sys/test-switches --config target.x86_64-unknown-linux-gnu.linker='mold-linker'"

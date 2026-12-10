@@ -68,7 +68,7 @@ impl State {
     }
 
     pub(super) fn audit_images(&mut self, canvas: &mut Canvas) {
-        let Some(path) = std::env::var_os("WM_TEST_IMAGE_AUDIT") else {
+        let Some(path) = stilra_sys::test_var!("WM_TEST_IMAGE_AUDIT") else {
             return;
         };
 

@@ -38,8 +38,8 @@ impl Events {
             independent_clocks,
             dump,
             requested: false,
-            record: std::env::var_os("WM_TEST_ANIMATION_FRAMES").map(Into::into),
-            record_pause: std::env::var_os("WM_TEST_ANIMATION_FRAMES_PAUSE").map(Into::into),
+            record: stilra_sys::test_var!("WM_TEST_ANIMATION_FRAMES").map(Into::into),
+            record_pause: stilra_sys::test_var!("WM_TEST_ANIMATION_FRAMES_PAUSE").map(Into::into),
             recorded: 0,
         })
     }

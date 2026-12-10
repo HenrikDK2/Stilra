@@ -73,9 +73,8 @@ impl Options {
             sequence: 0,
             cursor: None,
             cursor_generation: 0,
-            measure: std::env::var_os("WM_BENCH_COMPOSE").is_some(),
-            drag_stall: std::env::var("WM_TEST_KMS_DRAG_STALL_MS")
-                .ok()
+            measure: stilra_sys::test_var!("WM_BENCH_COMPOSE").is_some(),
+            drag_stall: stilra_sys::test_string!("WM_TEST_KMS_DRAG_STALL_MS")
                 .and_then(|value| value.parse::<u64>().ok())
                 .filter(|millis| *millis != 0)
                 .map(Duration::from_millis),
@@ -102,7 +101,7 @@ impl Clock {
         self.seat = seat::Fixture::start(poll)?;
         self.callback_timer = Some(Timer::registered(poll, CALLBACK_VBLANK)?);
 
-        if let Some(directory) = std::env::var_os("WM_TEST_KMS_NODES") {
+        if let Some(directory) = stilra_sys::test_var!("WM_TEST_KMS_NODES") {
             self.controls = Some(controls::Controls::new(directory.into(), poll)?);
         }
 

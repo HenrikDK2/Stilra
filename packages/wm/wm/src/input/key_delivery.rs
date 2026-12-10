@@ -61,7 +61,7 @@ impl State {
     #[cold]
     pub(super) fn profile_dispatch_delay(&self, key: u32, dispatch: &stilra_trace::profile::Span) {
         if self.fake_kms_clock
-            && std::env::var("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Ok("input")
+            && stilra_sys::test_string!("WM_TEST_FRAME_PROFILE_DELAY").as_deref() == Some("input")
         {
             let _delay = stilra_trace::profile::span!(
                 "input-dispatch-delay",
