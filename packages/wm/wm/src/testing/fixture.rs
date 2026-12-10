@@ -2,7 +2,7 @@
 //! serves them. Nothing blocks except a due timer the kernel is about to fire.
 
 use super::{AnimationState, Client, Control, Frame, Input, WindowInfo};
-use super::{boot, clock, frame, input, query};
+use super::{boot, clock, frame, hdr, input, query};
 use crate::{State, backend, run::wake};
 use std::{io, rc::Rc, time::Duration};
 use stilra_sys::event::Poll;
@@ -48,6 +48,7 @@ pub struct Fixture {
     pub(super) devices: input::Devices,
     pub(super) refresh: u32,
     pub(super) clients: Vec<Client>,
+    pub(super) hdr: hdr::Hooks,
 }
 
 impl Fixture {
@@ -137,6 +138,7 @@ impl Fixture {
         match token {
             token if wake::owned(token) => wake::serve(s, token, &self.poll, self.refresh)?,
             5 => self.headless.tick(s, self.refresh)?,
+            token if hdr::Hooks::owns(token) => self.hdr.fired()?,
             2 => {
                 self.display.dispatch_clients(s)?;
                 s.cleanup();
@@ -152,6 +154,7 @@ impl Fixture {
     /// The product loop's tail after each wakeup (and injected input): commits, draw,
     /// flush.
     pub(super) fn after_wakeup(&mut self) -> Result<()> {
+        self.hdr.step(&mut self.state, &self.poll);
         let s = &mut self.state;
         s.schedule_commits()?;
         s.before_draw(&self.display.handle());

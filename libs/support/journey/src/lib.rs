@@ -28,6 +28,7 @@ mod env;
 pub mod files_a;
 pub mod files_b;
 pub mod frame;
+pub mod hdr;
 mod input;
 mod journey;
 pub mod notify;

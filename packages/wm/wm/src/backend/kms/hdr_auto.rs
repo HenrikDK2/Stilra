@@ -15,7 +15,8 @@ use crate::{render::hdr_surface::content_on, state::State};
 use std::{
     cell::{Cell, RefCell},
     io,
-    time::Instant,
+    sync::OnceLock,
+    time::{Duration, Instant},
 };
 
 use stilra_sys::event::{Poll, StallWatchdog, Timer};
@@ -56,7 +57,7 @@ impl Wake {
         (devices, session, poll, watchdog): Kms<'_, 'k>,
         (options, state): (&mut Options, &mut State),
     ) {
-        let now = Instant::now();
+        let now = now();
         let kms = Parts::new(devices.as_ref(), session, poll, watchdog.as_ref());
         let next = step(kms, options, state, now);
 
@@ -73,6 +74,17 @@ impl Wake {
             Err(error) => stilra_log::warn!("kms", "hdr auto timer: {error}"),
         }
     }
+}
+
+/// The monotonic clock the event loop's timers follow, as an `Instant`: under a
+/// journey's virtual clock (`stilra-sys/virtual-time`) holds end in virtual time,
+/// otherwise this is `Instant::now()`.
+pub(crate) fn now() -> Instant {
+    static ANCHOR: OnceLock<(Instant, u64)> = OnceLock::new();
+    let (instant, nanos) =
+        *ANCHOR.get_or_init(|| (Instant::now(), stilra_sys::time::monotonic_ns()));
+
+    instant + Duration::from_nanos(stilra_sys::time::monotonic_ns().saturating_sub(nanos))
 }
 
 fn entry<'a>(held: &'a mut Vec<(String, Auto)>, name: &str) -> &'a mut Auto {
