@@ -5,7 +5,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 BUDGETS = {
-    "worker": (5000, ["AGENTS.md", "docs/workflow/worker.md"]),
+    "worker": (4300, ["AGENTS.md", "docs/workflow/worker.md"]),
     "lead": (7500, ["AGENTS.md", "docs/workflow/lead.md"]),
 }
 HANDOFF = ".agents/lead-handoff.md"
