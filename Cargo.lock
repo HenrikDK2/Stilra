@@ -1150,6 +1150,7 @@ dependencies = [
  "stilra-app",
  "stilra-config",
  "stilra-image",
+ "stilra-journey",
  "stilra-log",
  "stilra-sys",
  "stilra-wlclient",

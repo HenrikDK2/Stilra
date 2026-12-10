@@ -11,6 +11,10 @@ path = "src/main.rs"
 [lints]
 workspace = true
 
+[dev-dependencies]
+stilra-journey.workspace = true
+stilra-sys.workspace = true
+
 [dependencies]
 stilra-log.workspace = true
 stilra-app.workspace = true
