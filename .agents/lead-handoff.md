@@ -42,13 +42,12 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- HF queued worker/hf-hdr-findings 4c0416ad owner=session_018eWcZ7rdo2uL4zN116dLES
 - JX running worker/jx-python-suite-removal bac0dccd owner=session_018eWcZ7UEA7mB9eF9o98pVk
 - S13 running worker/s13-issue-report - owner=session_018eWcZ8Hv4hZ1pd3oM78WRR
-- S32 running worker/s3-2-capture-pointer-gpu - owner=session_018eWcZ8jQz7NvMeGQXC8SSs
+- S32 running worker/s3-2-capture-pointer-gpu e860a6da owner=session_018eWcZ8jQz7NvMeGQXC8SSs
 - S5 running worker/s5-layers - owner=session_018eWcZ9NgLjSjP4fFLqy5AG
-- U4 running worker/u4-ui-rows-seek - owner=session_018eWcZ7BLfT1ufeQpuKbtuW
-- U5 running worker/u5-ui-portal-lift - owner=session_018eWcZ6imVtAFdiL6zhvZwc
+- U6 running worker/u6-ui-app-strays - owner=session_018eWcZ99eWg4bmcDTQ76cUh
+- U8 running worker/u8-ui-menus - owner=session_018eWcZ7fS6UiLeLF2TnofSz
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
