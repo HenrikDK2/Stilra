@@ -47,7 +47,6 @@ stilra-scale = { path = "libs/platform/scale" }
 stilra-share-protocol ={ path = "libs/protocol/share-protocol" }
 stilra-svg = { path = "libs/toolkit/svg" }
 stilra-sys = { path = "libs/platform/sys" }
-stilra-fakes = { path = "libs/support/fakes" }
 stilra-test = { path = "libs/support/test" }
 stilra-time = { path = "libs/platform/time" }
 stilra-trace = { path = "libs/support/trace" }
