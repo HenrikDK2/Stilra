@@ -1,7 +1,7 @@
 //! Helpers the PPD port cases share: Seek's card geometry and result rows, and the
 //! desktop-entry stand-ins that record what an app was asked to open.
 
-use crate::{Control, Frame, Journey, Pixels, frame};
+use crate::{Control, Frame, Input, Journey, Pixels, frame};
 use std::path::{Path, PathBuf};
 
 /// Seek's layer namespace.
@@ -64,6 +64,22 @@ pub fn png(path: &Path, width: usize, height: usize, colors: &[[u8; 3]]) {
     })
     .expect("encode the fixture PNG");
     std::fs::write(path, bytes).expect("write the fixture PNG");
+}
+
+/// Moves the pointer to `(x, y)` and presses and releases `button` (evdev code).
+pub fn click(journey: &mut Journey, (x, y): (i32, i32), button: u32) {
+    journey.input(Input::PointerTo {
+        x: f64::from(x),
+        y: f64::from(y),
+    });
+    journey.input(Input::Button {
+        code: button,
+        down: true,
+    });
+    journey.input(Input::Button {
+        code: button,
+        down: false,
+    });
 }
 
 /// Config text letting the real panel act as the launched panel. Test apps connect
