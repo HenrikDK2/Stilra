@@ -49,6 +49,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - P23 MERGED 1ace6ad2 (lead: test fixture avoids attribution lint); gate ok
 - P21 MERGED 6f566c04 (context budget: tighten worker chain cap to 4300 B); gate ok
 - HF MERGED 77a60e82 (color: night light on HDR tints as the SDR stage does (native, ICC)); gate ok
+- P25 MERGED 49657923 (Merge remote-tracking branch 'origin/main' into worker/p25-token-analy); gate ok
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
