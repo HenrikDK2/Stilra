@@ -23,6 +23,7 @@ pub mod flags;
 pub mod host;
 pub mod mako;
 pub mod pilot;
+pub mod profkey;
 pub mod proflogs;
 pub mod sandbox;
 pub mod session;
