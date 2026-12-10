@@ -4,12 +4,14 @@ use crate::{backend::kms::plan::hdr::HdrPlan, state::State};
 use stilra_display::MonitorId;
 
 /// Time the white takes to move to the requested value.
-const EASE_NS: u64 = 300_000_000;
+pub(super) const EASE_NS: u64 = 300_000_000;
 
 pub(super) struct Ease {
     pub(super) from: f64,
     pub(super) to: f64,
     pub(super) start_ns: u64,
+    /// `EASE_NS` over the configured animation speed.
+    pub(super) duration_ns: u64,
     /// Whole nits last handed to the renderer; `None` before the first step.
     pub(super) shown: Option<u16>,
     /// The panel brightness request that drives this ease: its percentage is stored at the end.
@@ -48,7 +50,7 @@ impl State {
             return;
         };
 
-        let progress = (now.saturating_sub(ease.start_ns) as f64 / EASE_NS as f64).min(1.);
+        let progress = (now.saturating_sub(ease.start_ns) as f64 / ease.duration_ns as f64).min(1.);
         let nits = ease.from + (ease.to - ease.from) * progress;
         let step = nits.round().clamp(1., f64::from(u16::MAX)) as u16;
         let (shown, brightness) = (ease.shown, ease.brightness);

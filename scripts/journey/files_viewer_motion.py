@@ -4,6 +4,9 @@ from files_drag_trash import click, open_path
 from files_fixture import VIEWER_COLORS, fixture_png
 from visuals import deadline
 
+# Frames are sparse when the machine is loaded: a quarter speed keeps the slide on screen for
+# many of them, so the intermediate frames the checks look for always exist.
+SLOW = "animations = on\nanimations {\n speed = 0.25\n}\n"
 ABSENT = (1, 2, 3)
 STAGE = (24, 24, 24)
 
@@ -107,12 +110,8 @@ def verify_slide(desktop, colors, stage, controls, show, trace, reconfigure=None
         return any(blended for _, blended in seen)
 
     desktop.step("restore a configured fade, then none, for the opening image")
-    assert opening("animations = on\nimage-viewer {\n transition = fade\n}\n"), (
-        f"fade did not blend: {log}"
-    )
-    assert not opening("animations = on\nimage-viewer {\n transition = none\n}\n"), (
-        "none still animated"
-    )
+    assert opening(SLOW + "image-viewer {\n transition = fade\n}\n"), f"fade did not blend: {log}"
+    assert not opening(SLOW + "image-viewer {\n transition = none\n}\n"), "none still animated"
     reconfigure("")
 
 
@@ -121,7 +120,7 @@ def verify_image_viewer_wrap(desktop, listed, trace, reconfigure=None):
     folder.mkdir()
     colors = VIEWER_COLORS
     # Journey configs disable animations; the viewer steps need them.
-    reconfigure("animations = on\n")
+    reconfigure(SLOW)
 
     for index, color in enumerate(colors, start=1):
         (folder / f"{index}.png").write_bytes(fixture_png(color))

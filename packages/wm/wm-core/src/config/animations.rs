@@ -200,12 +200,17 @@ impl Animations {
             return Duration::ZERO;
         }
 
+        self.scaled(motion.duration)
+    }
+
+    /// `duration` divided by the configured `speed`, whether or not animations are enabled.
+    pub fn scaled(&self, duration: Duration) -> Duration {
         let speed = if self.speed.is_nan() {
             1.0
         } else {
             self.speed.clamp(*SPEED_RANGE.start(), *SPEED_RANGE.end())
         };
 
-        motion.duration.div_f32(speed)
+        duration.div_f32(speed)
     }
 }
