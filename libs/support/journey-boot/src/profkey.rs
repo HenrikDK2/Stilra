@@ -67,7 +67,8 @@ fn install_profiler(host: &Host, desktop: &Desktop) -> io::Result<()> {
     desktop.dir.shim(
         "stilra-profile",
         &format!(
-            "#!/bin/sh\nexport PYTHONPATH=/home/journey/profiler\nexec {} /home/journey/profiler/cli.py \"$@\"\n",
+            "#!/bin/sh\nexport PYTHONPATH=/home/journey/profiler\n\
+             exec {} /home/journey/profiler/cli.py \"$@\"\n",
             python.display()
         ),
     )
@@ -135,7 +136,9 @@ fn banner_check(archive: &Path, work: &Path) -> io::Result<()> {
     });
 
     if gated {
-        return Err(io::Error::other("profiling showed a banner (lazy gate bit 16)"));
+        return Err(io::Error::other(
+            "profiling showed a banner (lazy gate bit 16)",
+        ));
     }
 
     if events
@@ -152,12 +155,14 @@ fn steps(desktop: &mut Desktop) -> io::Result<()> {
     let home = desktop.dir.home.clone();
     let control = desktop.control();
     chord(control, &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
-    let log = |desktop: &Desktop, needle: &str| desktop.log_tail("wm.log", 1 << 20).contains(needle);
+    let log =
+        |desktop: &Desktop, needle: &str| desktop.log_tail("wm.log", 1 << 20).contains(needle);
     until("the 30 s recording notice", || {
         log(desktop, "Profiling for 30 s").then_some(())
     })?;
     desktop.control().advance_clock(31_000_000_000)?;
     let archive = until("the profile zip", || archives(&home).pop())?;
+
     banner_check(&archive, &home)
 }
 
@@ -199,7 +204,11 @@ fn member(archive: &Path, suffix: &str) -> io::Result<String> {
         .lines()
         .find(|name| name.ends_with(suffix))
         .ok_or_else(|| io::Error::other(format!("no {suffix} in the profile zip")))?;
-    let out = Command::new("unzip").arg("-p").arg(archive).arg(name).output()?;
+    let out = Command::new("unzip")
+        .arg("-p")
+        .arg(archive)
+        .arg(name)
+        .output()?;
 
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -207,19 +216,28 @@ fn member(archive: &Path, suffix: &str) -> io::Result<String> {
 fn session_steps(desktop: &mut Desktop) -> io::Result<()> {
     let home = desktop.dir.home.clone();
     desktop.control().wait_windows(STEP, |windows| {
-        windows.iter().any(|window| window.app_id == "profile-session")
+        windows
+            .iter()
+            .any(|window| window.app_id == "profile-session")
     })?;
     // The terminal repaints without pause; the recorder drains a segment each time a sample
     // lane fills (volume, not time), so the first one appears after real repaints.
-    until("a session segment on the disk", || segments(&home).then_some(()))?;
+    until("a session segment on the disk", || {
+        segments(&home).then_some(())
+    })?;
 
     chord(desktop.control(), &[KEY_SUPER, KEY_LEFTSHIFT, KEY_F12])?;
     let archive = until("the whole-session profile zip", || archives(&home).pop())?;
     let index = member(&archive, "session-segments/index.json")?;
     let status = member(&archive, "/session.recording.json")?;
 
-    if !index.contains("first_ns") || !status.contains("\"enabled\":true") || status.contains("\"segments\":0,") {
-        return Err(io::Error::other(format!("session zip incomplete: {status}")));
+    if !index.contains("first_ns")
+        || !status.contains("\"enabled\":true")
+        || status.contains("\"segments\":0,")
+    {
+        return Err(io::Error::other(format!(
+            "session zip incomplete: {status}"
+        )));
     }
 
     banner_check(&archive, &home)
@@ -228,7 +246,8 @@ fn session_steps(desktop: &mut Desktop) -> io::Result<()> {
 fn run_session(host: &Host, index: usize) -> io::Result<()> {
     let options = Options {
         name: format!("profile-session-{index}"),
-        config: "app term {\n start = foot -a profile-session sh -c \"yes 0123456789abcdefghijklmnopqrstuvwxyz\"\n}\n".into(),
+        config: "app term {\n start = foot -a profile-session sh -c \"yes 0123456789abcdef\"\n}\n"
+            .into(),
         desktop_entries: Vec::new(),
         env: vec![("STILRA_PROFILE", "1".into())],
     };

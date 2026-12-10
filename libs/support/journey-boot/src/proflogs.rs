@@ -30,15 +30,21 @@ pub struct Case {
     pub run: fn(&Host, usize) -> io::Result<()>,
 }
 
-pub const CASES: &[Case] = &[crate::profkey::CASE, crate::profkey::SESSION, crate::mako::CASE, Case {
-    name: "reload",
-    risk: "a config change (override replace, managed symlink swap) is not applied live",
-    run: reload,
-}, Case {
-    name: "logs",
-    risk: "a handler Files opened loses its stderr once Files exits (log fd tied to the opener)",
-    run: logs,
-}];
+pub const CASES: &[Case] = &[
+    crate::profkey::CASE,
+    crate::profkey::SESSION,
+    crate::mako::CASE,
+    Case {
+        name: "reload",
+        risk: "a config change (override replace, managed symlink swap) is not applied live",
+        run: reload,
+    },
+    Case {
+        name: "logs",
+        risk: "a handler Files opened loses its stderr once Files exits (log tied to the opener)",
+        run: logs,
+    },
+];
 
 /// Run `name` once in a fresh sandbox; return its wall time.
 pub fn run(host: &Host, name: &str, index: usize) -> io::Result<Duration> {
@@ -188,6 +194,7 @@ fn logs(host: &Host, index: usize) -> io::Result<()> {
         desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
         env: Vec::new(),
     };
+
     let marker = "journey stderr after Files exited";
 
     with_desktop(
@@ -251,7 +258,8 @@ pub const KEY_SPACE: u32 = 57;
 pub const KEY_ALT: u32 = 56;
 pub const KEY_F4: u32 = 62;
 
-/// RGB at (120, 120) of the last composited frame (bare wallpaper, as the Python case samples); `None` before the first frame.
+/// RGB at (120, 120) of the last composited frame (bare wallpaper, as the Python case
+/// samples); `None` before the first frame.
 pub fn pixel(control: &mut Control) -> io::Result<Option<[u8; 3]>> {
     let frame = control.frame()?;
     let at = 120 * frame.stride as usize + 120 * 4;
@@ -326,7 +334,10 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
             let managed = home.join("managed-generation");
             fs::write(&managed, wallpaper("#be3024"))?;
             fs::set_permissions(&managed, fs::Permissions::from_mode(0o444))?;
-            std::os::unix::fs::symlink(format!("{HOME}/managed-generation"), config.join("config.managed"))?;
+            std::os::unix::fs::symlink(
+                format!("{HOME}/managed-generation"),
+                config.join("config.managed"),
+            )?;
             fs::write(config.join("config.embedded"), &baseline)?;
             fs::write(config.join("config"), baseline + "\nlauncher = lookapp\n")
         },
@@ -339,16 +350,26 @@ fn reload(host: &Host, index: usize) -> io::Result<()> {
             has_window(control, "files", true)?;
             chord(control, &[KEY_ALT, KEY_F4])?;
             has_window(control, "files", false)?;
-            fs::write(config.join("override.tmp"), "wallpaper {\n mode = solid\n}\n")?;
+            fs::write(
+                config.join("override.tmp"),
+                "wallpaper {\n mode = solid\n}\n",
+            )?;
             fs::rename(config.join("override.tmp"), config.join("config.local"))?;
             until_color(control, "writable override", [190, 48, 36])?;
             let next = home.join("managed-generation-next");
             fs::write(&next, wallpaper("#246c36"))?;
             fs::set_permissions(&next, fs::Permissions::from_mode(0o444))?;
-            std::os::unix::fs::symlink(format!("{HOME}/managed-generation-next"), config.join("managed.tmp"))?;
+            std::os::unix::fs::symlink(
+                format!("{HOME}/managed-generation-next"),
+                config.join("managed.tmp"),
+            )?;
             fs::rename(config.join("managed.tmp"), config.join("config.managed"))?;
 
-            until_color(control, "new managed generation under the override", [36, 108, 54])
+            until_color(
+                control,
+                "new managed generation under the override",
+                [36, 108, 54],
+            )
         },
     )
 }
