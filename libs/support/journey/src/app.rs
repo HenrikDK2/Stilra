@@ -38,6 +38,10 @@ impl App {
         let mut command = Command::new(exe);
         command
             .args(args)
+            // Apps skip their own motion, as in the Python suite's sessions, unless the
+            // case's `env` says otherwise. Not set for this process: the compositor's
+            // motion follows the case's config.
+            .env("WM_TEST_ANIMATIONS", "off")
             .envs(env.iter().copied())
             .current_dir(root.join("home"));
         let number = stilra_sys::inherit::descriptor(&mut command, &socket)

@@ -30,6 +30,7 @@ pub mod frame;
 mod input;
 mod journey;
 pub mod notify;
+pub mod panel;
 pub mod porting;
 mod shot;
 
