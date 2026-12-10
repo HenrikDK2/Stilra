@@ -17,6 +17,7 @@ libs/services/login/src/seat.rs
 libs/services/mpris/src/player.rs
 libs/services/network/src/secret_agent/restart.rs
 libs/support/journey-boot/src/agent_client.rs
+libs/support/journey-boot/src/appsmisc.rs
 libs/support/journey-boot/src/control.rs
 libs/support/journey-boot/src/pilot.rs
 libs/support/journey-boot/src/sandbox.rs
