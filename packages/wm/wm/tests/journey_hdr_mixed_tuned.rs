@@ -1,0 +1,188 @@
+//! One HDR and one SDR output side by side, with SDR tuning (brightness and night
+//! light) or under the dim veil: Vulkan composes every frame, the SDR output shows
+//! tuned or veiled codes, a frame capture the plain scene, and the shown frame and
+//! the captured buffer match the CPU path's.
+
+use stilra_journey::{Clock, Control, Journey, Meta, Options, hdr, hdr::Codes};
+
+const HDR_MIXED_TUNED: Meta = Meta {
+    name: "hdr_mixed_tuned",
+    risk: "SDR tuning beside an HDR output, or a capture under the veil, sends the frame \
+           to the CPU path, or the Vulkan frame differs from it: the SDR output untuned or \
+           tuned twice, tuning or veil leaking into captures, or the veil missing from the \
+           display",
+    doc: "docs/behavior/behavior-display.md#hdr",
+    paths: &[
+        "packages/wm/wm/src/render",
+        "packages/wm/wm/src/output",
+        "libs/platform/sys/src/vk",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "none (SDR tuning beside an HDR output ran only on the software renderer)",
+};
+
+/// Each output; WM-1 (HDR) is left of WM-2 (SDR).
+const SIZE: (i32, i32) = (320, 240);
+const BACKGROUND: [u8; 3] = [46, 46, 46];
+const WINDOW: [u8; 3] = [200, 40, 90];
+const TUNING: &str = " brightness = 60\n night-temperature = 4200\n sdr-gamut = native\n";
+const NATIVE: &str = " sdr-gamut = native\n";
+const IDLE: &str = "idle {\n dim = 1s\n lock = off\n screen-off = off\n}\n";
+/// Fades (night light) are over once nothing changes for this long.
+const QUIET: std::time::Duration = std::time::Duration::from_millis(250);
+
+fn config(output: &str, idle: &str) -> String {
+    let [r, g, b] = BACKGROUND;
+    let outputs = "output WM-1 {\n hdr = yes\n}\noutput WM-2 {\n hdr = no\n}\n";
+    let theme = format!("theme {{\n desktop-background = #{r:02x}{g:02x}{b:02x}\n}}\n");
+    let share = "screenshare {\n direct = allow\n}\n";
+
+    hdr::config(None, output, &format!("{outputs}{theme}{share}{idle}"))
+}
+
+fn rgb([r, g, b]: [u8; 3]) -> u32 {
+    u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)
+}
+
+/// An SDR code in the ten-bit frame of an SDR output (8-bit scaled, as KMS widens it).
+fn widened(color: [u8; 3]) -> [u16; 3] {
+    color.map(|c| u16::from(c) * 4 + (u16::from(c) >> 6))
+}
+
+/// Sends a capture request to client `app` and waits for capture number `seq`.
+fn capture(journey: &mut Journey, app: usize, seq: u32) {
+    journey.app(app).send("c");
+    let done = format!("captured {seq} ");
+    journey.until(&format!("capture {seq}"), |j| {
+        j.app(app).log().contains(&done)
+    });
+}
+
+/// Pixels of `columns` where `gpu` and `cpu` differ by more than `tolerance`.
+fn differing(
+    (gpu, cpu): (&Codes, &Codes),
+    columns: std::ops::Range<usize>,
+    tolerance: u16,
+) -> Vec<String> {
+    let mut off = Vec::new();
+
+    for y in 0..gpu.height {
+        for x in columns.clone() {
+            let (got, want) = (gpu.at(x, y), cpu.at(x, y));
+
+            if got.iter().zip(want).any(|(g, w)| g.abs_diff(w) > tolerance) {
+                off.push(format!("({x}, {y}): {got:?} vs {want:?}"));
+            }
+        }
+    }
+
+    off
+}
+
+/// `veil`: the dim stage veils the display (only) before the captures.
+fn mixed(output: &str, veil: bool) {
+    let options = Options {
+        size: SIZE,
+        outputs: 2,
+        ..Options::default()
+    };
+
+    stilra_journey::run(&HDR_MIXED_TUNED, options, |journey| {
+        journey.fixture_edid(&hdr::edid(&hdr::PRIMARIES));
+        let idle = if veil { IDLE } else { "" };
+        assert_eq!(
+            journey.configure(&config(output, idle)),
+            Vec::<String>::new()
+        );
+        let client = journey.add_client();
+        journey.client(client).create_window("left", rgb(WINDOW));
+        journey.client(client).create_window("right", rgb(WINDOW));
+        journey.until("both windows to map", |j| j.windows().len() == 2);
+        journey.until_quiet(QUIET);
+
+        let out = journey.root().join("capture.raw");
+        let path = out.to_str().expect("utf-8").to_owned();
+        let app = journey.flow_piped(
+            &["screencopy-shm", &path],
+            &[("WM_TEST_CAPTURE_OUTPUT", "1")],
+        );
+        journey.until("the capture to start", |j| {
+            j.app(app).log().contains("capture ready")
+        });
+        journey.frames(2);
+
+        if veil {
+            journey.advance(std::time::Duration::from_secs(3));
+            journey.until_quiet(std::time::Duration::from_millis(100));
+        }
+
+        capture(journey, app, 1);
+        assert!(
+            journey.composed_on_gpu(),
+            "the mixed frame (tuned or veiled) was composed by the CPU path, not Vulkan"
+        );
+        let shown = journey.codes();
+        let captured = std::fs::read(&out).expect("read the capture");
+
+        journey.compose_on_cpu(true);
+        journey.frames(2);
+        capture(journey, app, 2);
+        assert!(
+            !journey.composed_on_gpu(),
+            "the oracle frame is the CPU path's"
+        );
+        let oracle = journey.codes();
+        let oracle_capture = std::fs::read(&out).expect("read the capture");
+        journey.compose_on_cpu(false);
+
+        let (w, h) = (SIZE.0 as usize, SIZE.1 as usize);
+        assert_eq!((shown.width, shown.height), (2 * w, h));
+        let off = differing((&shown, &oracle), 0..w, u16::from(hdr::TOLERANCE));
+        assert!(
+            off.is_empty(),
+            "HDR output: {} pixels differ from the CPU path, first {:?}",
+            off.len(),
+            &off[..off.len().min(6)]
+        );
+        // Tuned on Vulkan as on the CPU path, code for code.
+        let off = differing((&shown, &oracle), w..2 * w, 0);
+        assert!(
+            off.is_empty(),
+            "SDR output: {} pixels differ from the CPU path, first {:?}",
+            off.len(),
+            &off[..off.len().min(6)]
+        );
+        assert_ne!(
+            shown.at(w + 8, h - 8),
+            widened(BACKGROUND),
+            "the SDR output is tuned or veiled"
+        );
+
+        assert_eq!(captured.len(), oracle_capture.len(), "capture sizes");
+        let off = captured
+            .iter()
+            .zip(&oracle_capture)
+            .filter(|(got, want)| got != want)
+            .count();
+        assert_eq!(off, 0, "capture bytes differ from the CPU path");
+        let corner = (h - 8) * w * 3;
+        assert_eq!(
+            captured[corner..corner + 3],
+            BACKGROUND,
+            "the capture of the SDR output is neither tuned nor veiled"
+        );
+    });
+}
+
+#[test]
+fn hdr_mixed_tuned() {
+    mixed(TUNING, false);
+}
+
+#[test]
+fn hdr_mixed_veil() {
+    mixed(NATIVE, true);
+}
+
+stilra_journey::catalog!(HDR_MIXED_TUNED);

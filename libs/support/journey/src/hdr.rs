@@ -335,6 +335,20 @@ impl Journey {
     /// Starts the bench client (`examples/flow-client` of wm) with `args`, through a
     /// link named `flow-<mode>-<n>` so each instance keeps a log of its own.
     pub fn flow(&mut self, args: &[&str]) -> usize {
+        let link = self.flow_link(args);
+
+        self.launch(&link, args)
+    }
+
+    /// [`flow`](Self::flow) with `env` and a stdin pipe for the client's line commands
+    /// ([`App::send`](crate::App::send)).
+    pub fn flow_piped(&mut self, args: &[&str], env: &[(&str, &str)]) -> usize {
+        let link = self.flow_link(args);
+
+        self.launch_piped(&link, args, env)
+    }
+
+    fn flow_link(&self, args: &[&str]) -> String {
         let bin = self.home().with_file_name("bin");
         std::fs::create_dir_all(&bin).expect("bin dir");
         let count = std::fs::read_dir(&bin).expect("bin dir").count();
@@ -342,7 +356,7 @@ impl Journey {
         let link = bin.join(format!("flow-{mode}-{count}"));
         std::os::unix::fs::symlink(flow_client(), &link).expect("link flow-client");
 
-        self.launch(link.to_str().expect("utf-8 path"), args)
+        link.to_str().expect("utf-8 path").to_owned()
     }
 }
 

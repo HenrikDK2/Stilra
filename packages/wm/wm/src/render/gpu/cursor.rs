@@ -1,13 +1,15 @@
-//! Pointer sprite of HDR outputs. It never touches the SDR canvas: the light pass
-//! draws it over the converted frame through the same transform as SDR content
-//! (decode, native gamut, reference white), so it looks as it does in SDR mode and
-//! the CPU never composes the frame for it. Moving the pointer damages the old and
-//! new sprite rectangles; the light pass redraws them from the canvas first.
+//! Pointer sprite of HDR outputs. It never touches the SDR canvas or the light: after
+//! captures copied the frame, DISPLAY blends it over the frame's SDR codes in signal
+//! space and converts the blend through the frame transform (or over HDR content
+//! code by code), as the CPU path does, so it looks as it does in SDR mode. Moving
+//! the pointer damages the old and new sprite rectangles, and while a capture reads
+//! the frame the sprite rectangle is damaged every frame, so ENCODE rewrites it
+//! without the sprite before the copy.
 use super::scene::{area, visible};
-use crate::backend::sprite::sprite_rect;
+use crate::backend::sprite::{sdr_under, sprite_rect};
 use crate::state::State;
 use std::io::Result;
-use stilra_sys::vk::{Format, Light, Uploads};
+use stilra_sys::vk::{Format, Shown, Uploads};
 use wm_core::layout::Rect;
 
 /// Texture id of the sprite; below the overview chrome, above surface ids.
@@ -41,7 +43,9 @@ impl Sprite {
         let changed = now != self.drawn
             || (now.is_some() && self.uploaded != Some(state.cursor.generation()));
 
-        if changed {
+        let redrawn = now.is_some() && state.capture.reads_frame() && !state.dirty.is_empty();
+
+        if changed || redrawn {
             for rect in [self.drawn, now].into_iter().flatten() {
                 state.dirty.add(rect);
             }
@@ -76,27 +80,28 @@ impl Sprite {
     }
 }
 
-/// Draws the sprite inside `damage`, over light the frame transform just wrote.
-pub(super) fn draw(
-    light: &mut Light<'_>,
-    state: &State,
-    damage: Rect,
-    frame: &stilra_sys::shaders::Color,
-) -> Result<()> {
+/// The sprite's display-only draws inside each of `damage` (ENCODE rewrote those codes
+/// without it): over the SDR frame darkened by `veil` in signal space, or over HDR
+/// content code by code, as the CPU path blends it.
+pub(super) fn shown(state: &State, damage: &[Rect], veil: u8, out: &mut Vec<Shown>) {
     let Some(pointer) = state.cursor.pass else {
-        return Ok(());
+        return;
     };
 
     let sprite = sprite_rect(pointer, state.cursor.image());
-    let clip = sprite.clip(damage);
+    let over_codes = !sdr_under(state, sprite.clip(state.bounds()));
 
-    if !visible(clip) {
-        return Ok(());
+    for &damage in damage {
+        let clip = sprite.clip(damage);
+
+        if visible(clip) {
+            out.push(Shown::Sprite {
+                texture: TEXTURE,
+                viewport: area(sprite),
+                clip: area(clip),
+                veil,
+                over_codes,
+            });
+        }
     }
-
-    // Premultiplied texels: the shader un-premultiplies, converts and blends by coverage.
-    let mut transform = *frame;
-    transform.src_tf &= !super::hdr::OPAQUE;
-
-    light.texture(TEXTURE, area(sprite), area(clip), &transform)
 }

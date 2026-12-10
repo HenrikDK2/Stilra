@@ -258,6 +258,8 @@ impl Renderer {
             *prepared = (uploaded, monotonic_ns());
         }
 
+        super::underlay::patch(state, &mut uploads, &backdrops, self.capture.area())?;
+
         Ok((
             record_and_submit(state, uploads, &backdrops, probe, job)?,
             refiltered,
@@ -317,7 +319,7 @@ fn record_and_submit(
 ) -> Result<OwnedFd> {
     let overview = overview::prepare(state, &mut uploads, backdrops)?;
 
-    if let Some(output) = &state.sdr_output {
+    if let Some(output) = state.sdr_output.as_ref().filter(|_| !state.mixed_hdr()) {
         let damage = state
             .dirty
             .iter()
@@ -326,8 +328,7 @@ fn record_and_submit(
             .map(scene::area);
         let _submit = stilra_trace::profile::span!("submit", [state.seq.wrapping_add(1), 0, 0, 0]);
         return uploads.tuned_output(
-            color::LUT,
-            &hdr::shader(&output.transform, true),
+            (color::LUT, &hdr::shader(&output.transform, true)),
             damage,
             |paint| {
                 let _record = stilra_trace::profile::span!("record");
@@ -336,11 +337,17 @@ fn record_and_submit(
                 probe.before_submit(job);
                 lost::check(lost::Point::Submit)
             },
+            &super::display::sdr_shade(state),
             scene::indicator(state, false),
         );
     }
 
-    let mut paint = uploads.paint();
+    // Beside an HDR output, SDR tuning reads the untuned scene image after the light pass.
+    let mut paint = if state.sdr_output.is_some() {
+        uploads.scene()?
+    } else {
+        uploads.paint()
+    };
     let record = stilra_trace::profile::span!("record");
     overview.paint(state, &mut paint, backdrops)?;
     probe.backdrop(&mut paint, scene::area(state.bounds()))?;

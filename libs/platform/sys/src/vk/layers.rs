@@ -74,8 +74,9 @@ impl Kind {
         let drawn = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
         match self {
-            Self::Layer | Self::Float => drawn,
-            Self::Pq | Self::Sdr => drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+            Self::Float => drawn,
+            // Layers patch capture readbacks (capture_patch.rs).
+            Self::Layer | Self::Pq | Self::Sdr => drawn | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
         }
     }
 
@@ -96,7 +97,7 @@ pub(super) struct EffectImage {
     graphics: Rc<QuadPipelines>,
     pub(super) image: Handle,
     memory: Handle,
-    view: Handle,
+    pub(super) view: Handle,
     pub(super) framebuffer: Handle,
     pool: Handle,
     pub(super) set: Handle,

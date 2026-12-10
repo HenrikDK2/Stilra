@@ -83,6 +83,12 @@ pub struct Canvas {
     pub(super) capture_ready: bool,
     pub(super) capture_codes: Option<Staging>,
     pub(super) capture_codes_area: Option<Area>,
+    /// Layers copied over the capture readback after the frame copy.
+    pub(super) capture_patches: Vec<super::LayerImage>,
+    /// The scene pass painted the scene image, which the light pass samples (sdr.rs).
+    pub(super) scene_light: bool,
+    /// SDR tuning the light pass runs after its code pass.
+    pub(super) tune: Option<super::sdr::Tune>,
 }
 
 impl Canvas {
@@ -117,6 +123,9 @@ impl Canvas {
             capture_ready: false,
             capture_codes: None,
             capture_codes_area: None,
+            capture_patches: Vec::new(),
+            scene_light: false,
+            tune: None,
         })
     }
 
@@ -173,6 +182,9 @@ impl Canvas {
         self.capture_area = None;
         self.capture_ready = false;
         self.capture_codes_area = None;
+        self.capture_patches.clear();
+        self.scene_light = false;
+        self.tune = None;
 
         for id in self.created.drain(..) {
             self.textures.remove(&id);

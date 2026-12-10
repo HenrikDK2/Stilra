@@ -120,3 +120,12 @@ impl Selection {
         Ok(renderer)
     }
 }
+
+/// Whether a test pinned composition to the CPU path, to compare it with Vulkan.
+pub(super) fn cpu_pinned() -> bool {
+    #[cfg(feature = "testing")]
+    return crate::testing::cpu_compose();
+
+    #[cfg(not(feature = "testing"))]
+    false
+}

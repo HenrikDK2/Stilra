@@ -160,6 +160,7 @@ impl Canvas {
         if let (Some(staging), Some(area)) = (&self.capture, self.capture_area) {
             if let Some(scene) = &self.sdr {
                 self.record_codes(scene.image, staging, area);
+                self.record_capture_patches(staging, area);
                 self.record_host_read_barrier();
                 self.slot.gpu_boundary("gpu-capture-readback");
                 return;
@@ -179,6 +180,7 @@ impl Canvas {
                 VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
             );
+            self.record_capture_patches(staging, area);
             self.record_host_read_barrier();
             self.slot.gpu_boundary("gpu-capture-readback");
         }

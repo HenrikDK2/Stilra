@@ -86,7 +86,7 @@ impl State {
         } else {
             underlay::overlay(
                 &self.capture.exclude,
-                &self.capture.underlay,
+                (&self.capture.underlay, self.gpu_composed()),
                 &self.frame,
                 self.w,
                 self.desktop_pixel(),

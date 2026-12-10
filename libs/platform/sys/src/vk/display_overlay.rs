@@ -80,15 +80,17 @@ impl Paint<'_> {
         };
     }
 
-    /// Submit and draw display decorations after recording the clean scene.
+    /// Submit and draw display decorations after recording the clean scene: `shade`
+    /// fills blend premultiplied colors over it, then `overlay` rects overwrite it.
     /// The caller must repaint all previously decorated pixels before submitting.
     pub fn submit_with_overlay(
         self,
+        shade: &[(Area, [f32; 4])],
         overlay: impl Iterator<Item = (Area, [f32; 4])>,
     ) -> Result<std::os::fd::OwnedFd> {
         let mut overlay = overlay.peekable();
 
-        if overlay.peek().is_none() {
+        if overlay.peek().is_none() && shade.is_empty() {
             return self.submit();
         }
 
@@ -98,7 +100,11 @@ impl Paint<'_> {
         unsafe { (canvas.target.graphics.functions.end_pass)(canvas.slot.command) };
         canvas.slot.gpu_boundary("gpu-scene");
         canvas.record_capture();
-        let paint = canvas.begin_pass();
+        let mut paint = canvas.begin_pass();
+
+        for &(area, color) in shade {
+            paint.fill(area, color)?;
+        }
 
         while let Some((area, color)) = overlay.next() {
             let mut rects = [paint.clear_rect(area)?; 8];

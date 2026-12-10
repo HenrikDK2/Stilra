@@ -101,7 +101,16 @@ impl Journey {
 
     /// [`launch`](Self::launch) with extra environment variables for the app.
     pub fn launch_env(&mut self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> usize {
-        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env);
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env, false);
+        self.apps.push(app);
+
+        self.apps.len() - 1
+    }
+
+    /// [`launch_env`](Self::launch_env) with a stdin pipe the case writes through
+    /// [`App::send`].
+    pub fn launch_piped(&mut self, exe: &str, args: &[&str], env: &[(&str, &str)]) -> usize {
+        let app = App::spawn(&mut self.fixture, &self.root, exe, args, env, true);
         self.apps.push(app);
 
         self.apps.len() - 1

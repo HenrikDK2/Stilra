@@ -83,10 +83,11 @@ impl Capture {
     }
 }
 
-/// What captures draw over a copy of `frame`; `None` without exclusions.
+/// What captures draw over a copy of `frame`; `None` without exclusions. A
+/// Vulkan (`gpu`) readback in `frame` already holds the underlay (render/gpu/underlay.rs).
 pub(crate) fn overlay<'a>(
     exclude: &'a Exclusions,
-    underlay: &'a Underlay,
+    (underlay, gpu): (&'a Underlay, bool),
     frame: &'a [u8],
     width: i32,
     mask: [u8; 4],
@@ -98,7 +99,7 @@ pub(crate) fn overlay<'a>(
     Some(Overlay {
         layout: &exclude.layout,
         mask,
-        underlay: &underlay.pixels,
+        underlay: if gpu { frame } else { &underlay.pixels },
         frame,
         stride: width as usize * BYTES_PER_PIXEL,
     })

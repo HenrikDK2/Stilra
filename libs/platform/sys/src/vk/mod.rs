@@ -5,6 +5,7 @@
 mod blur;
 mod blur_passes;
 mod canvas;
+mod capture_patch;
 mod command;
 mod commit_copy;
 mod commit_detach;
@@ -23,6 +24,8 @@ mod shm_probe;
 pub use shm_probe::ProbeFailure;
 mod shm_source;
 pub use shm_source::ShmSource;
+mod display_codes;
+pub use display_codes::Shown;
 mod output_stage;
 pub use output_stage::Light;
 mod staging;

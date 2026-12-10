@@ -64,6 +64,16 @@ impl OutputStage {
         Ok(stage)
     }
 
+    /// The set sampling the canvas target (in `GENERAL` while sampled).
+    pub(super) fn frame_set(&self) -> Handle {
+        self.frame
+    }
+
+    /// The set sampling the light image.
+    pub(super) fn light_set(&self) -> Handle {
+        self.light.set
+    }
+
     /// Barrier before a pass into one of the images: discard until written once.
     fn before(&self) -> Stage {
         if self.written {
@@ -91,7 +101,7 @@ impl Drop for OutputStage {
 /// Recording into the light image of the HDR output stage. Convert the SDR
 /// frame under every damaged rect first, then draw HDR surfaces bottom to top.
 pub struct Light<'a> {
-    paint: Paint<'a>,
+    pub(super) paint: Paint<'a>,
 }
 
 impl<'a> Paint<'a> {
@@ -100,15 +110,23 @@ impl<'a> Paint<'a> {
         let canvas = self.canvas;
         let command = canvas.slot.command;
 
-        // SAFETY: the canvas pass began exactly one inline subpass.
-        unsafe { (canvas.target.graphics.functions.end_pass)(command) };
-        canvas.slot.gpu_boundary("gpu-hdr-scene");
+        if canvas.scene_light {
+            canvas.end_scene();
+        } else {
+            // SAFETY: the canvas pass began exactly one inline subpass.
+            unsafe { (canvas.target.graphics.functions.end_pass)(command) };
+            canvas.slot.gpu_boundary("gpu-hdr-scene");
+        }
 
         if canvas.hdr.is_none() {
             canvas.hdr = Some(OutputStage::new(canvas)?);
         }
 
-        let view = canvas.target.view;
+        let view = match &canvas.sdr {
+            Some(scene) if canvas.scene_light => scene.view,
+            _ => canvas.target.view,
+        };
+
         let stage = canvas.hdr.as_mut().unwrap();
 
         if stage.frame_view != view {
@@ -117,10 +135,13 @@ impl<'a> Paint<'a> {
             stage.frame_view = view;
         }
 
-        canvas.transition(
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-            VK_IMAGE_LAYOUT_GENERAL,
-        );
+        // The scene image stays in GENERAL; the target was not drawn this frame.
+        if !canvas.scene_light {
+            canvas.transition(
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                VK_IMAGE_LAYOUT_GENERAL,
+            );
+        }
 
         let graphics = canvas.target.graphics.clone();
         let stage = canvas.hdr.as_ref().unwrap();
@@ -224,11 +245,14 @@ impl Light<'_> {
         Ok(())
     }
 
-    /// Ends the light pass, PQ-encodes `damage` and submits the frame.
+    /// Ends the light pass, PQ-encodes `damage`, records captures, draws the
+    /// display-only `shown` codes (`frame` converts the SDR frame) and the
+    /// `overlay` rects, and submits the frame.
     pub fn submit(
         self,
         damage: impl IntoIterator<Item = Area>,
         icc: Option<(u32, &shaders::Color)>,
+        (frame, shown): (&shaders::Color, &[super::Shown]),
         overlay: impl Iterator<Item = (Area, [f32; 4])>,
     ) -> Result<OwnedFd> {
         let Paint { canvas, extent, .. } = self.paint;
@@ -320,36 +344,23 @@ impl Light<'_> {
         // SAFETY: the code pass began above as exactly one inline subpass.
         unsafe { (functions.end_pass)(command) };
         canvas.slot.gpu_boundary("gpu-hdr-code");
-        canvas.transition(
-            VK_IMAGE_LAYOUT_GENERAL,
-            VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-        );
-        canvas.hdr.as_mut().unwrap().written = true;
-        canvas.record_capture_codes()?;
-        let mut overlay = overlay.peekable();
 
-        if overlay.peek().is_some() {
-            let image = canvas.code_image().expect("encoded output");
-            canvas.transition_image(image, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
-            begin(canvas, graphics.hdr.pass, framebuffer, render_area);
-            let mut paint = Paint {
-                canvas,
-                extent,
-                origin: (0, 0),
-            };
-
-            for (area, color) in overlay {
-                paint.overwrite(area, color)?;
-            }
-
-            // SAFETY: begin entered exactly one inline code pass.
-            unsafe { (functions.end_pass)(command) };
-            canvas.slot.gpu_boundary("gpu-display-overlay");
+        if !canvas.scene_light {
+            canvas.transition(
+                VK_IMAGE_LAYOUT_GENERAL,
+                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+            );
         }
 
+        canvas.hdr.as_mut().unwrap().written = true;
+        canvas.record_capture_codes()?;
+        canvas.after_capture(framebuffer, extent, (frame, shown), overlay)?;
         canvas.release_pq();
 
-        canvas.submit_frame()
+        match canvas.tune.take() {
+            Some(tune) => canvas.submit_tuned(tune),
+            None => canvas.submit_frame(),
+        }
     }
 }
 

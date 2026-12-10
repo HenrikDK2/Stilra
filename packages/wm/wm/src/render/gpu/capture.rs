@@ -41,6 +41,11 @@ fn at_flip(watched: bool, signal: impl FnOnce() -> Option<u64>) -> AtFlip {
 }
 
 impl Readback {
+    /// What this frame's capture readback copies, once `prepare` ran.
+    pub fn area(&self) -> Option<Rect> {
+        self.damage
+    }
+
     /// Capture follows scene damage. Scanout image repair and erasing the
     /// display-only ring are independent of changes to the captured pixels.
     pub fn record(&mut self, state: &mut State) {

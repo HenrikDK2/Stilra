@@ -47,12 +47,12 @@ pub(super) fn visible(rect: Rect) -> bool {
     rect.w > 0 && rect.h > 0
 }
 
-/// What Vulkan cannot compose yet: parts of mixed HDR, and a capture that may need
-/// the unveiled scene and underlays.
+/// What Vulkan does not compose: a frame capture under the veil with SDR tuning
+/// beside an HDR output, where the CPU path shades HDR outputs from the tuned copy.
 pub(super) fn software(state: &State) -> bool {
-    super::hdr::mixed_on_cpu(state)
-        || (state.capture.reads_frame()
-            && (state.veil_active() || !state.capture.exclude.layout.restored.is_empty()))
+    let veil = state.veil_active() && state.mixed_hdr() && state.sdr_output.is_some();
+
+    super::options::cpu_pinned() || (state.capture.reads_frame() && veil)
 }
 
 pub(super) fn paint(state: &State, frame: &mut Paint<'_>, backdrops: &Backdrops) -> Result<()> {
@@ -181,7 +181,7 @@ fn paint_rects(
             )?;
         }
 
-        if state.veil_active() {
+        if state.veil_active() && !super::display::veil_after_capture(state) {
             for (shade, alpha) in state.veil_areas(damage) {
                 frame.fill(area(shade), [0., 0., 0., f32::from(alpha) / 255.])?;
             }
@@ -219,7 +219,7 @@ pub(super) fn paint_below(
     Ok(())
 }
 
-fn draw(
+pub(super) fn draw(
     state: &State,
     frame: &mut Paint<'_>,
     surface: &Surface,

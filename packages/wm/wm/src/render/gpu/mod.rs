@@ -8,6 +8,7 @@ mod color;
 mod compose;
 mod cursor;
 mod damage;
+mod display;
 pub(crate) mod dmabuf;
 mod effects;
 mod ghost;
@@ -28,6 +29,7 @@ mod scene;
 mod shm_holds;
 mod shm_import;
 mod staging;
+mod underlay;
 use crate::{render::Damage, state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;
 pub(crate) use staging::STAGING_IDLE;
@@ -226,6 +228,7 @@ impl State {
         if let Some(mut gpu) = self.gpu.take() {
             let drawn = crate::backend::headless::frames_cursor() && self.output_color.is_some();
             gpu.cursor.sync(self, drawn);
+            display::damage(self);
             self.gpu = Some(gpu);
         }
 

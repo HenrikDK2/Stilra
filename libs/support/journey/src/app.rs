@@ -7,8 +7,9 @@
 
 use std::{
     fs::File,
+    io::Write,
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Child, ChildStdin, Command, ExitStatus, Stdio},
 };
 
 use wm::testing::Fixture;
@@ -17,6 +18,8 @@ use wm::testing::Fixture;
 pub struct App {
     pub name: String,
     child: Child,
+    /// The app's stdin, when launched with one (`Journey::launch_piped`).
+    stdin: Option<ChildStdin>,
     /// Exited on purpose (`until_exit`, `kill`): later waits no longer treat it as a crash.
     pub(crate) retired: bool,
     log: PathBuf,
@@ -29,6 +32,7 @@ impl App {
         exe: &str,
         args: &[&str],
         env: &[(&str, &str)],
+        piped: bool,
     ) -> Self {
         let name = Path::new(exe).file_name().map_or_else(
             || exe.to_owned(),
@@ -50,14 +54,15 @@ impl App {
         let output = File::create(&log).expect("create the app log");
         command
             .env("WAYLAND_SOCKET", number.to_string())
-            .stdin(Stdio::null())
+            .stdin(if piped { Stdio::piped() } else { Stdio::null() })
             .stdout(output.try_clone().expect("duplicate the app log"))
             .stderr(output);
-        let child = stilra_sys::inherit::spawn_bound(command)
+        let mut child = stilra_sys::inherit::spawn_bound(command)
             .unwrap_or_else(|error| panic!("start {exe}: {error}"));
 
         Self {
             name,
+            stdin: child.stdin.take(),
             child,
             log,
             retired: false,
@@ -67,6 +72,12 @@ impl App {
     /// The exit status once the app ended, without blocking.
     pub fn exited(&mut self) -> Option<ExitStatus> {
         self.child.try_wait().expect("poll the app process")
+    }
+
+    /// Writes `line` and a newline to the app's stdin (`Journey::launch_piped`).
+    pub fn send(&mut self, line: &str) {
+        let stdin = self.stdin.as_mut().expect("app launched with a stdin pipe");
+        writeln!(stdin, "{line}").expect("write to the app's stdin");
     }
 
     /// Everything the app wrote to stdout and stderr so far.

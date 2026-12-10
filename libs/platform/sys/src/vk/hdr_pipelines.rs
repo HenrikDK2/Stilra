@@ -22,6 +22,10 @@ pub(in crate::vk) struct HdrPipelines {
     pub(super) sdr_layout: Handle,
     pub(super) icc_sdr: Handle,
     pub(super) icc_pq: Handle,
+    /// Three sampled sets (frame, light, sprite) and the COLOR push.
+    pub(super) display_layout: Handle,
+    /// DISPLAY on `pass`: display-only codes after the capture copy.
+    pub(super) display: Handle,
 }
 
 impl Default for HdrPipelines {
@@ -34,6 +38,8 @@ impl Default for HdrPipelines {
             sdr_layout: null_mut(),
             icc_sdr: null_mut(),
             icc_pq: null_mut(),
+            display_layout: null_mut(),
+            display: null_mut(),
         }
     }
 }
@@ -52,6 +58,8 @@ impl HdrPipelines {
             (functions.destroy_pipeline)(device, self.sdr, null());
             (functions.destroy_pipeline)(device, self.icc_sdr, null());
             (functions.destroy_pipeline)(device, self.icc_pq, null());
+            (functions.destroy_pipeline)(device, self.display, null());
+            (functions.destroy_layout)(device, self.display_layout, null());
             (functions.destroy_layout)(device, self.sdr_layout, null());
             (functions.destroy_pass)(device, self.pass, null());
         }
@@ -97,6 +105,16 @@ impl QuadPipelines {
         self.hdr.icc_sdr = sdr.as_ref().copied().unwrap_or(null_mut());
         self.hdr.icc_pq = pq?;
         sdr?;
+
+        let set = self.set_layout;
+        self.hdr.display_layout = self.pipeline_layout_sets(&[set, set, set])?;
+        let display = self.module(shaders::DISPLAY)?;
+        let layout = self.hdr.display_layout;
+        let result = self.build_pipeline(vertex, display, self.hdr.pass, layout, false);
+
+        // SAFETY: pipeline creation has returned.
+        unsafe { (self.functions.destroy_shader)(self.device.device, display, null()) };
+        self.hdr.display = result?;
 
         Ok(())
     }
