@@ -16,10 +16,28 @@ pub(super) struct ActiveDrag {
     pub accepted: bool,
     /// Escape pressed: no target accepts the rest of this drag, so releasing drops nowhere.
     pub escaped: bool,
+    /// Pointer input is back on this window: the drag has ended, Escape is no longer its.
+    pub dropped: bool,
 }
 
 impl App {
+    /// Pointer motion or buttons reach the source window only once its drag is over.
+    fn end_drag_on_pointer(&mut self, event: &PointerEvent) {
+        if matches!(
+            event,
+            PointerEvent::Button { .. } | PointerEvent::Move { .. }
+        ) && let Some(drag) = self
+            .wayland_clipboard
+            .as_mut()
+            .and_then(|c| c.drag.as_mut())
+        {
+            drag.dropped = true;
+        }
+    }
+
     pub(in crate::app) fn file_drag_pointer(&mut self, event: PointerEvent) -> bool {
+        self.end_drag_on_pointer(&event);
+
         let Some(clipboard) = &mut self.wayland_clipboard else {
             return false;
         };
@@ -123,6 +141,7 @@ impl App {
             action: DndAction::empty(),
             accepted: false,
             escaped: false,
+            dropped: false,
         }) {
             previous.source.destroy();
         }
@@ -137,7 +156,7 @@ impl App {
             .wayland_clipboard
             .as_mut()
             .and_then(|clipboard| clipboard.drag.as_mut())
-            .filter(|drag| !drag.escaped)
+            .filter(|drag| !drag.escaped && !drag.dropped)
         else {
             return false;
         };
