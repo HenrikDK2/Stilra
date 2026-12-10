@@ -18,8 +18,5 @@ def journey_cases(changes):
     if changes is None:
         return None
 
-    chosen, reason = journey_paths.select(map(str, changes), changed_cases.case_names())
-    count = "all" if chosen is None else len(chosen)
-    print(f"gate --changed: journeys {count}; {reason}", file=sys.stderr)
-
-    return chosen
+    # The reason stays out of the five-line gate summary: `just journey-select` prints it.
+    return journey_paths.select(map(str, changes), changed_cases.case_names())[0]

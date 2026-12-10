@@ -6,8 +6,10 @@
 `--changed` limits tests to crates the branch affects and journeys to the cases
 `gate_journeys.journey_cases` selects; without it the whole workspace and the full journey
 suite run. A clean tree that already passed a stage with the same inputs skips it (see
-`gate_cache.py`); `--no-cache` forces every stage. Stage logs: `.target/logs/gate-*.log`;
-seconds also land in `.target/logs/timings.tsv`. Exit 0 only when every stage passed.
+`gate_cache.py`); `--no-cache` forces every stage. Output is at most five lines
+(`gate_summary.py`); failure excerpts go to `.target/logs/gate-summary.log`, stage logs to
+`.target/logs/gate-*.log`, seconds to `.target/logs/timings.tsv`. Exit 0 only when every
+stage passed.
 """
 
 import argparse
@@ -15,7 +17,6 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib.machinery import SourceFileLoader
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import time
@@ -26,11 +27,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from gate_cache import LINT_COMMAND, GateCache
 from gate_journeys import journey_cases
+from gate_summary import render
 from run_timing import record
 
 TARGET = Path(os.environ.get("CARGO_TARGET_DIR") or ".target")
 LOGS = TARGET / "logs"
-FAILURE = re.compile(r"(?i)\b(?:FAIL|FAILED|error|panicked|SIGABRT|TIMEOUT)\b")
 
 
 def cpu_split():
@@ -62,17 +63,6 @@ def execute(name, command, cpus):
     record(TARGET, f"gate-{name}", seconds, code)
 
     return code, seconds, log
-
-
-def failure_lines(log, limit=12):
-    lines = log.read_text(errors="replace").splitlines()
-
-    if len(lines) <= limit:
-        return lines
-
-    hits = [line.rstrip()[:160] for line in lines if FAILURE.search(line)]
-
-    return (hits or lines)[-limit:]
 
 
 def stages(args, changes):
@@ -130,26 +120,16 @@ def main():
     with ThreadPoolExecutor(max_workers=max(1, len(runnable)) if split else 1) as pool:
         results.update(pool.map(work, runnable))
 
-    status = 0
-    rows = []
-
-    for name in plan:
-        code, seconds, log, note = results[name]
-        status = status or code
-        state = note.split(" ")[0] if note else ("ok" if not code else f"FAILED exit {code}")
-        rows.append(f"  {name:8} {state:14} {seconds:7.1f} s  {log or note}")
-
-        if code:
-            rows.extend(f"      {line}" for line in failure_lines(log))
-
+    ordered = {name: results[name] for name in plan}
+    status = next((code for code, *_ in ordered.values() if code), 0)
     scope = "changed" if args.changed else "full"
     skipped = [name for name in ("lint", "tests", "journey") if name not in plan]
     verdict = "ok" if not status else "FAILED"
-    print(
-        f"gate {verdict} ({scope}): {time.monotonic() - start:.1f} s"
-        + (f"; no {', '.join(skipped)}" if skipped else "")
-    )
-    print("\n".join(rows))
+    details = LOGS / "gate-summary.log"
+    lines, detail = render(verdict, scope, time.monotonic() - start, skipped, ordered, details)
+    LOGS.mkdir(parents=True, exist_ok=True)
+    details.write_text("\n".join([*lines, *detail]) + "\n")
+    print("\n".join(lines))
 
     return status
 

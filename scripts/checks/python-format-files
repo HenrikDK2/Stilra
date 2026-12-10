@@ -458,3 +458,4 @@ scripts/hooks/test-worker-guards.py
 scripts/checks/check-vclock-time.py
 scripts/journey/journey_paths.py
 scripts/checks/check-journey-paths.py
+scripts/dev/gate_summary.py

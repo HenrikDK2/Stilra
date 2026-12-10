@@ -65,8 +65,9 @@ lint-clippy:
 check-packages:
     @python3 scripts/checks/check-packages.py --scoped
 
-# One gate: lint + tests + journeys in parallel with one summary. `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
+# One gate: lint + tests + journeys in parallel, a summary of at most five lines (logs in .target/logs). `--changed` runs only what the branch touches; `--no-cache` ignores earlier passes of an identical clean tree.
 [positional-arguments]
+[no-exit-message]
 gate *args:
     @python3 scripts/dev/gate.py "$@"
 
