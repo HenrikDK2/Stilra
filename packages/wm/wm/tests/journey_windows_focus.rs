@@ -78,14 +78,6 @@ fn check(
     assert_eq!(seen, colors, "{step}: pixels at {points:?}");
 }
 
-/// Moves the pointer to `(x, y)`.
-fn hover(journey: &mut Journey, (x, y): (i32, i32)) {
-    journey.input(Input::PointerTo {
-        x: f64::from(x),
-        y: f64::from(y),
-    });
-}
-
 #[test]
 fn windows_focus_pixels() {
     stilra_journey::run(&WINDOWS_FOCUS_PIXELS, Options::default(), |journey| {
@@ -115,40 +107,8 @@ fn windows_focus_pixels() {
             &[red, blue],
         );
 
-        journey.key("Super+t");
-        journey.frames(1);
-        let red_float = rect(journey, "focus-red");
-        journey.key("Alt+Tab");
-        journey.frames(1);
-        assert_eq!(
-            focused(journey),
-            "focus-blue",
-            "Alt+Tab focuses the tiled window"
-        );
-        journey.key("Super+t");
-        journey.frames(1);
-        let centered = rect(journey, "focus-blue");
-        assert_eq!(centered[2], red_float[2], "both float at the same size");
-        journey.key("Super+Shift+Right");
-        journey.frames(1);
-        let blue_float = rect(journey, "focus-blue");
-        assert!(
-            blue_float[0] > centered[0],
-            "Super+Shift+Right moves the float right"
-        );
-
-        let y = red_float[1] + red_float[3] / 2;
-        let red_side = (red_float[0] + 20, y);
-        let blue_side = (blue_float[0] + blue_float[2] - 20, y);
-        let overlap = ((blue_float[0] + red_float[0] + red_float[2]) / 2, y);
-        assert!(
-            red_side.0 < blue_float[0] + 2
-                && blue_float[0] + 2 < overlap.0
-                && overlap.0 < red_float[0] + red_float[2] - 2
-                && red_float[0] + red_float[2] - 2 < blue_side.0,
-            "the floats overlap in the middle: {red_float:?} {blue_float:?}"
-        );
-        let points = [red_side, overlap, blue_side];
+        let points = float_both(journey);
+        let [red_side, _, blue_side] = points;
         check(
             journey,
             "the moved float",
@@ -156,6 +116,13 @@ fn windows_focus_pixels() {
             &points,
             &[red, blue, blue],
         );
+
+        let hover = |journey: &mut Journey, (x, y): (i32, i32)| {
+            journey.input(Input::PointerTo {
+                x: f64::from(x),
+                y: f64::from(y),
+            });
+        };
 
         hover(journey, red_side);
         check(
@@ -269,6 +236,46 @@ fn windows_focus_directions() {
             "Super+d closed the focused window: {left:?}"
         );
     });
+}
+
+/// Floats both windows, moves blue right of red, and returns points on red's exposed
+/// side, the overlap and blue's exposed side.
+fn float_both(journey: &mut Journey) -> [(i32, i32); 3] {
+    journey.key("Super+t");
+    journey.frames(1);
+    let red_float = rect(journey, "focus-red");
+    journey.key("Alt+Tab");
+    journey.frames(1);
+    assert_eq!(
+        focused(journey),
+        "focus-blue",
+        "Alt+Tab focuses the tiled window"
+    );
+    journey.key("Super+t");
+    journey.frames(1);
+    let centered = rect(journey, "focus-blue");
+    assert_eq!(centered[2], red_float[2], "both float at the same size");
+    journey.key("Super+Shift+Right");
+    journey.frames(1);
+    let blue_float = rect(journey, "focus-blue");
+    assert!(
+        blue_float[0] > centered[0],
+        "Super+Shift+Right moves the float right"
+    );
+
+    let y = red_float[1] + red_float[3] / 2;
+    let red_side = (red_float[0] + 20, y);
+    let blue_side = (blue_float[0] + blue_float[2] - 20, y);
+    let overlap = ((blue_float[0] + red_float[0] + red_float[2]) / 2, y);
+    assert!(
+        red_side.0 < blue_float[0] + 2
+            && blue_float[0] + 2 < overlap.0
+            && overlap.0 < red_float[0] + red_float[2] - 2
+            && red_float[0] + red_float[2] - 2 < blue_side.0,
+        "the floats overlap in the middle: {red_float:?} {blue_float:?}"
+    );
+
+    [red_side, overlap, blue_side]
 }
 
 stilra_journey::catalog!(WINDOWS_FOCUS_PIXELS, WINDOWS_FOCUS_DIRECTIONS);

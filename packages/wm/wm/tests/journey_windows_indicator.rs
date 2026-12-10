@@ -88,8 +88,18 @@ fn appears(journey: &mut Journey, what: &str) -> String {
     shown.remove(0)
 }
 
+/// Samples every 100 ms of virtual time, for at most 4 s: a frame readback costs more
+/// than the frames between samples.
 fn fades(journey: &mut Journey, what: &str) {
-    journey.until(what, |journey| marked(journey).is_empty());
+    for _ in 0..40 {
+        if marked(journey).is_empty() {
+            return;
+        }
+
+        journey.frames(6);
+    }
+
+    panic!("waiting for {what}: still shows the indicator after 4 s");
 }
 
 fn stays_hidden(journey: &mut Journey, what: &str) {
