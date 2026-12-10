@@ -60,6 +60,10 @@ Phase 3
   disk and never enter a report; crashes write the same zip. Profile key writes the same slim content plus the
   recording, same naming.
 - Structure protected afterwards by automated checks; a violating change needs owner approval.
+- Every UI component lives in one shared crate (`stilra_ui`); none in `stilra_app` or app crates. Design work reuses
+  existing components before adding new ones. Phase 3: one agent goes through all UI components across the DE,
+  moves the strays into `stilra_ui`, merges those that can be merged into one, and leaves a documented component
+  library every surface reuses; then a check forbids components elsewhere.
 
 ## 3. Facts the plan rests on (measured; sources in commit bodies, timings.tsv, surveys of 12-10)
 Speed
