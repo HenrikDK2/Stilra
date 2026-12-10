@@ -42,8 +42,9 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - LEAD 10:50 UI consolidation (owner delegated): plan = origin/worker/ui1-component-inventory:.agents/inventory/ui.md (copy .target/lead/inventory/ui.md), slices U1..U11 section J (order: U1 | U2 + U3 | U4 + U5 | U6, U8, U9, U10 | U7 | U11; ui crate files are the contention point, max 3 workers). Lead picks: scrim = theme.overlay_scrim (I.1); notification card look = toast leads (I.5); all other visible merges accepted with shared Modal look as default. Shots of U7 sign-in and U9 notifications go to owner as info, not for approval.
 
 ## Workers
-- P113 conflict worker/p113-flakes-gate c95677cb
-- V1 running worker/v1-churn-textures 2f52b639 owner=lead
+- M1 running worker/m1-mpv-luminance -
+- P113 conflict worker/p113-flakes-gate 38156d5c
+- V1 stalled worker/v1-churn-textures 2f52b639 owner=lead
 
 ## Queued
 - OWNER 12-10 19:00 FUTURE WORK, start only after the refactor is merged into main (do not start earlier):
