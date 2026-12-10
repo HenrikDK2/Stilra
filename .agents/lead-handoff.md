@@ -45,10 +45,10 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - NEXT: (1) land PI checkpoint, relay tips, archive idle workers; (2) HF fix, HF2 go; land GB, P21, P23, P25, P22, CD; (3) WP 1.11-1.14: known-red empty, delete Python suite + worker/* branches, full suite in 8 min, test policy, re-measure; (4) Phase 1 result to owner (two lines), continue on own recommendation; Phase 2 WP 2.4 rules, 2.5 proof, gate; (5) watchdog every 20 min.
 
 ## Workers
-- Live only; branch worker/<name>; verify with `scripts/dev/watch.py`. Briefs need the lead.md YAML keys (hook checks `acceptance:`), full SHA, no shared-rule repeats.
-- Lead rules: merges in background with `timeout 7200000`, one journey run at a time; clone not shallow; new crates/wm files need journey-paths.toml entries on main first; strip worker attribution trailers (`--message-file`); keep this file < 12000 B or every merge lint fails (context budget); a gate failing on a Python case: run it alone on main AND on the branch before blaming load (files-viewer was a real TC regression).
-- Newer state: .target/lead/journal.md.
-- P2R wave 08:20 base 64c45fce, Opus medium, tag p2r: AU session_018eWcZA2PUy9XuBahqP9Sb4 worker/au-token-audit | RS session_018eWcZ6cdeYzfz34UMbSTyF worker/rs-provider-adapters | RX session_018eWcZ7JzXTN8sLgs7oJKyP worker/rx-code-retrieval | OB session_018eWcZ9aNZ5rb97TiGjYxXF worker/ob-orchestrator. Phase 1 still live: PI session_018eWcZAjsavJQSontj3WQrs (viewer_slide proof -> checkpoint -> merge TC3 PWM3 TA2 TB PFB3), CD session_018eWcZ9L1rEco7pN7e1fevb.
+- CD running worker/cd-consent-dialogs a9d3aea6 owner=session_018eWcZ9L1rEco7pN7e1fevb
+- PI running worker/pi-port-integrate dbf110ee owner=session_018eWcZAjsavJQSontj3WQrs
+- RX running worker/rx-code-retrieval - owner=session_018eWcZ7JzXTN8sLgs7oJKyP
+- TR running worker/tr-result-digests - owner=session_018eWcZACqn3dxnTsKnC5Nry
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
