@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - CS MERGED e8cb9162 (cold start: cloud-setup warm-up script; cloud-nix-prep --configure-onl); gate ok
 - 02:40 CS merged e8cb9162, archived. OWNER saved the new environment setup script (runs scripts/dev/cloud-setup at boot, falls back to cloud-nix-prep on old checkouts). Briefs no longer start with cloud-nix-prep / git branch -f main. CS2 (Haiku) session_018eWcZA137qXuMbuKUFxeoQ: fresh-session timing vs < 120 s target, read-only -> 'CS2 done'.
 - SEL MERGED 388599a0 (journey: select cases by crate reverse dependencies, name reach and co); gate ok
+- 02:44 SEL merged 388599a0 (archived). CS2 done (archived): fresh session with boot prebuild: first verdict 6.4 s after first command (target < 120 s MET; start 1.1 s, test-crates -p wm 0.9 s, 0 Compiling); journey launcher 78 s of which recipe build phase 65 s with 0 Compiling -> sent to BS (nix outputs in journey recipe).
 
 ## Queued
 - Phase 1 waves: 1.0 baseline+research | 1.1 build + 1.2 selection + 1.3 cold start | 1.5 open branches + 1.6 tests off CPU path, then 1.7 control channel + 1.4 merge pipeline | 1.8 harness core/pilot + 1.9 fakes | 1.10 port (3 areas) + 1.11 red/flaky | 1.12 fit 8 min, 1.13 policy, 1.14 re-measure.
