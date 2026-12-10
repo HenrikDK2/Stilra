@@ -11,10 +11,12 @@ use wayland_client::{
         wl_buffer, wl_compositor, wl_pointer, wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_surface,
     },
 };
+
 use wayland_protocols::wp::cursor_shape::v1::client::{
     wp_cursor_shape_device_v1::{self as device, WpCursorShapeDeviceV1},
     wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
 };
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 pub type Paint = Box<dyn Fn(i32, i32) -> Vec<u32>>;
@@ -70,11 +72,13 @@ impl Window {
             paint,
             shape,
         };
+
         let mut window = Self {
             connection,
             queue,
             state,
         };
+
         window.pump(journey);
         window.pump(journey);
         let qh = window.queue.handle();
@@ -233,10 +237,12 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for State {
         };
 
         xdg.ack_configure(serial);
+
         let size = match state.pending.take() {
             Some((w, h)) if w > 0 && h > 0 => (w, h),
             _ => state.drawn.unwrap_or((400, 300)),
         };
+
         let surface = state.surface.clone().expect("surface");
 
         if state.drawn != Some(size) {

@@ -111,7 +111,8 @@ pub fn hdr_config(hdr: bool, output: &str) -> String {
     let hdr = if hdr { "yes" } else { "no" };
 
     format!(
-        "animations {{\n enabled = no\n}}\noutput {{\n{output}}}\noutput WM-1 {{\n hdr = {hdr}\n}}\n"
+        "animations {{\n enabled = no\n}}\noutput {{\n{output}}}\n\
+         output WM-1 {{\n hdr = {hdr}\n}}\n"
     )
 }
 
@@ -144,20 +145,19 @@ fn mul(left: &Matrix, right: &Matrix) -> Matrix {
     })
 }
 
-fn invert(m: &Matrix) -> Matrix {
-    let [[a, b, c], [d, e, f], [g, h, i]] = *m;
-    let det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-    let cof = [
-        [e * i - f * h, c * h - b * i, b * f - c * e],
-        [f * g - d * i, a * i - c * g, c * d - a * f],
-        [d * h - e * g, b * g - a * h, a * e - b * d],
-    ];
+fn invert(matrix: &Matrix) -> Matrix {
+    let cofactor = |row: usize, col: usize| {
+        let at = |dr: usize, dc: usize| matrix[(row + dr) % 3][(col + dc) % 3];
+        at(1, 1) * at(2, 2) - at(1, 2) * at(2, 1)
+    };
 
-    cof.map(|row| row.map(|value| value / det))
+    let det: f64 = (0..3).map(|col| matrix[0][col] * cofactor(0, col)).sum();
+
+    std::array::from_fn(|row| std::array::from_fn(|col| cofactor(col, row) / det))
 }
 
-fn apply(m: &Matrix, v: [f64; 3]) -> [f64; 3] {
-    std::array::from_fn(|row| (0..3).map(|k| m[row][k] * v[k]).sum())
+fn apply(matrix: &Matrix, vector: [f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|row| (0..3).map(|k| matrix[row][k] * vector[k]).sum())
 }
 
 fn basis(primaries: &[[f64; 2]; 4]) -> Matrix {
@@ -247,10 +247,10 @@ pub fn sprites(names: &[&str]) -> Vec<Sprite> {
         let opaque = (0..width * height)
             .filter_map(|pixel| {
                 let argb = word(at + size + 4 * pixel as usize);
-                let [b, g, r, a] = argb.to_le_bytes();
-                let (x, y) = ((pixel % width) as i32, (pixel / width) as i32);
+                let [blue, green, red, alpha] = argb.to_le_bytes();
+                let (col, row) = ((pixel % width) as i32, (pixel / width) as i32);
 
-                (a == 255).then_some((x - hot_x, y - hot_y, [r, g, b]))
+                (alpha == 255).then_some((col - hot_x, row - hot_y, [red, green, blue]))
             })
             .collect();
         sprites.push(Sprite {

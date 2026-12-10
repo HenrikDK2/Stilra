@@ -56,6 +56,7 @@ fn hits(codes: &Codes, sprite: &Sprite, x: i32, y: i32) -> f64 {
     let inside = |px: i32, py: i32| {
         (0..codes.width as i32).contains(&px) && (0..codes.height as i32).contains(&py)
     };
+
     let hit = sprite
         .opaque
         .iter()
@@ -107,7 +108,8 @@ fn assert_sprite(
     }
 
     panic!(
-        "HDR pointer {shape:?} never matched its SDR transform at ({x}, {y}): scores (hit, best rival) {:?}",
+        "HDR pointer {shape:?} never matched its SDR transform at ({x}, {y}): \
+         scores (hit, best rival) {:?}",
         &seen[seen.len() - 3..]
     );
 }
@@ -250,6 +252,7 @@ fn gradient(journey: &mut Journey, label: &str, native: bool) -> Codes {
             .collect();
         row.repeat(h as usize)
     };
+
     let card = Window::open(journey, "gradient", true, None, Box::new(paint));
     let (w, h) = DITHER_SIZE;
     assert_eq!(card.state.drawn, Some((w, h)), "the gradient is fullscreen");

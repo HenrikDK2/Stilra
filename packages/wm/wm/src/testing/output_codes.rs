@@ -77,6 +77,7 @@ impl Codes {
                 u16::from(body[index])
             }
         };
+
         let codes = (0..width * height)
             .map(|pixel| [0, 1, 2].map(|channel| sample(pixel * 3 + channel)))
             .collect();
@@ -112,7 +113,7 @@ impl Fixture {
     }
 
     /// Runs one control socket line (`report`, `hdr status`) and returns its reply text.
-    pub fn command(&mut self, line: &str) -> Result<String, String> {
+    pub fn command(&mut self, request: &str) -> Result<String, String> {
         let empty = wm_core::config::Config::parse("", self.state.binding_mod)
             .expect("parse the empty config");
         let mut options = backend::kms::Options::default();
@@ -121,7 +122,7 @@ impl Fixture {
             .expect("headless output options");
         let mut live = crate::ctl::Live::new(&mut self.state, &mut options, None, None);
 
-        crate::ctl::run(&mut live, line)
+        crate::ctl::run(&mut live, request)
     }
 
     /// Draws the pointer into HDR frames (`true`) or leaves it to the plane path.
