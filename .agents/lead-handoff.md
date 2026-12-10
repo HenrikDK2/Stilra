@@ -44,6 +44,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 ## Workers
 - P113 running worker/p113-flakes-gate -
 - S12N running worker/s12n-share-real 877b430c owner=lead
+- S12P running worker/s12p-last-python -
 - S16 review worker/s16-docs 8731070d
 - V1 review worker/v1-churn-textures 5b0c8898 owner=lead
 
