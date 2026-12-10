@@ -137,6 +137,7 @@ scripts/dev/known_red.py
 scripts/dev/lead_stack.py
 scripts/dev/lead_test_support.py
 scripts/dev/test_merge_gate.py
+scripts/dev/test_merge_gate_paths.py
 scripts/fixtures/panel_fixture.py
 scripts/fixtures/private_bus.py
 scripts/fixtures/lock_flow.py
@@ -458,6 +459,7 @@ scripts/hooks/test-worker-guards.py
 scripts/checks/check-vclock-time.py
 scripts/journey/journey_paths.py
 scripts/checks/check-journey-paths.py
+scripts/dev/gate_flaky.py
 scripts/dev/gate_summary.py
 scripts/dev/test_journey_select.py
 scripts/journey/crate_graph.py

@@ -70,15 +70,22 @@ def render(verdict, scope, seconds, skipped, results, details):
     lines = [f"gate {verdict} ({scope}): {seconds:.1f} s{skip}"]
     detail = []
     failures = []
+    flaky = []
 
     for name, (code, stage_seconds, log, note) in results.items():
         state = note.split(" ")[0] if note else ("ok" if not code else f"FAILED exit {code}")
         lines.append(f"  {name:8} {state:14} {stage_seconds:7.1f} s  {log or note}")
 
+        if note.startswith("FLAKY"):
+            flaky.append(f"{name} {note.removeprefix('FLAKY ')}")
+
         if code:
             failures.append(failed(name, log))
             detail.append(f"{name}: {log}")
             detail.extend(f"    {line}" for line in excerpt(log))
+
+    if flaky:
+        lines.append(f"  flaky (failed in the parallel run, passed alone): {'; '.join(flaky)}")
 
     if failures:
         lines.append(f"  failed: {'; '.join(failures)}; excerpts {details}")

@@ -117,8 +117,20 @@ def bound_modules(name):
     return {key: module for key, module in bound.items() if locate(module)}
 
 
+def core_modules():
+    """Runner core: the entry points, what they import directly and the shared helpers beyond.
+
+    A case module the entry points only reach through another case module selects its own
+    cases (by_case); a direct import of the entry points can be session setup, so it runs all.
+    """
+    owned = set().union(*case_roots().values())
+    direct = set(CORE) | {name for module in ("host", "suite") for name in imports(module)}
+
+    return closure(direct, stop=owned | {"desktop"}) - (owned - direct)
+
+
 def select(paths, cases):
-    core = closure(CORE, stop={"desktop"})
+    core = core_modules()
     by_case = {name: closure(roots, stop={"desktop"}) for name, roots in case_roots().items()}
     selected = set()
 
