@@ -15,12 +15,17 @@
 //!
 //! [`connect_external`]: wm::testing::Fixture::connect_external
 
+mod pattern;
+
+pub use pattern::{pattern, shows};
+
 use crate::Journey;
 use std::{
     io::{self, Write},
     os::fd::AsFd,
     time::Duration,
 };
+
 use stilra_sys::event::wait_readable;
 use wm::testing::Control;
 
@@ -33,6 +38,7 @@ use wayland_client::{
         wl_shm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
     },
 };
+
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 /// Round trips one settle may take before the painter calls the compositor stuck.
@@ -86,6 +92,7 @@ impl Painter {
             },
             syncs: 0,
         };
+
         painter.settle(journey);
 
         let qh = painter.queue.handle();
@@ -209,34 +216,6 @@ fn flush(connection: &Connection) -> io::Result<()> {
     }
 }
 
-/// XRGB pixel at `(x, y)` for `seed`: diagonal colour ramps, so no row or column is
-/// uniform and seeds differ by far more than filtering moves a channel.
-pub fn pattern(x: i32, y: i32, seed: u8) -> u32 {
-    let seed = i32::from(seed) * 85;
-    let red = (x + seed) & 0xff;
-    let green = (y * 2 + seed) & 0xff;
-    let blue = (x + y + seed * 2) & 0xff;
-
-    (red << 16 | green << 8 | blue) as u32
-}
-
-/// Share (0.0-1.0) of the pixels in the middle half of `content` (a window's
-/// content rect) that show [`pattern`] `seed` within `tolerance` per channel.
-pub fn shows(frame: &crate::Frame, content: [i32; 4], seed: u8, tolerance: u8) -> f64 {
-    use crate::Pixels;
-    let [x, y, w, h] = content;
-    let area = [x + w / 4, y + h / 4, w / 2, h / 2];
-    let (mut matching, mut total) = (0usize, 0usize);
-
-    for (column, row, pixel) in frame.pixels(area) {
-        let expected = crate::frame::rgb(pattern(column - x, row - y, seed));
-        matching += usize::from(crate::frame::distance(pixel, expected) <= tolerance);
-        total += 1;
-    }
-
-    matching as f64 / total.max(1) as f64
-}
-
 impl State {
     /// Attaches a pattern buffer when the size changed (or a paint cleared it) and
     /// commits; a configure of unchanged size only commits, without drawing.
@@ -245,6 +224,7 @@ impl State {
             (0, _) | (_, 0) => (400, 300),
             size => size,
         };
+
         let surface = self.surface.as_ref().expect("painter surface");
 
         if self.size != Some(size) {

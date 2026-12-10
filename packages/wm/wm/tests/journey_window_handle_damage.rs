@@ -105,6 +105,7 @@ fn resize(journey: &mut Journey, expected: usize, (mut x, mut y): (i32, i32)) {
         x: f64::from(x),
         y: f64::from(y),
     };
+
     journey.send_key(KEY_LEFTMETA, true);
     journey.input(point(x, y));
     journey.input(Input::Button {

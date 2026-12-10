@@ -9,7 +9,7 @@ const WINDOWS_OPACITY: Meta = Meta {
     name: "windows_opacity",
     risk: "a window configured to 50% opacity draws opaque or invisible instead of an even \
            blend with the wallpaper behind it",
-    doc: "docs/behavior/behavior-windowing.md",
+    doc: "docs/behavior/behavior-rendering.md#translucency-blur-frost",
     paths: &["packages/wm/wm/src/render"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -22,8 +22,11 @@ const WINDOWS_CLOSE_FADE: Meta = Meta {
     name: "windows_close_fade",
     risk: "a closing window vanishes in one frame instead of fading out over the configured \
            close animation, or its ghost stays behind",
-    doc: "docs/behavior/behavior-windowing.md",
-    paths: &["packages/wm/wm/src/render/animation", "packages/wm/wm/src/state"],
+    doc: "docs/behavior/behavior-rendering.md#animations",
+    paths: &[
+        "packages/wm/wm/src/render/animation",
+        "packages/wm/wm/src/state",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/windows.py step 'watch foot fade out with the configured close \
@@ -81,9 +84,10 @@ fn windows_opacity() {
     });
 }
 
-/// Whether `value` lies strictly between `a` and `b` with `margin` on both sides.
-fn between(value: u8, a: u8, b: u8, margin: u8) -> bool {
-    a.min(b).saturating_add(margin) < value && value < a.max(b).saturating_sub(margin)
+/// Whether `value` lies strictly between `first` and `second` with `margin` on both sides.
+fn between(value: u8, first: u8, second: u8, margin: u8) -> bool {
+    first.min(second).saturating_add(margin) < value
+        && value < first.max(second).saturating_sub(margin)
 }
 
 #[test]

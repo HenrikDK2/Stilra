@@ -12,8 +12,11 @@ const WINDOWS_SEND: Meta = Meta {
     name: "windows_send",
     risk: "Super+Shift+digit sends the focused window to the wrong workspace, or it does \
            not come back to its tile when the user follows it there",
-    doc: "docs/behavior/behavior-windowing.md",
-    paths: &["packages/wm/wm/src/state", "packages/wm/wm-core/src/keymap.rs"],
+    doc: "docs/behavior/behavior-input.md#keybindings",
+    paths: &[
+        "packages/wm/wm/src/state",
+        "packages/wm/wm-core/src/keymap.rs",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/windows.py step 'send the focused foot window through every \
@@ -25,7 +28,7 @@ const WINDOWS_MOVE_RESIZE: Meta = Meta {
     risk: "float, Super-drag move, Super-right-drag resize, retile or fullscreen leaves the \
            window in the wrong place: it does not shrink, follow the pointer, grow, return to \
            its tile or fill the output",
-    doc: "docs/behavior/behavior-windowing.md",
+    doc: "docs/behavior/behavior-windowing.md#floating",
     paths: &["packages/wm/wm/src/state", "packages/wm/wm/src/input"],
     clock: Clock::Virtual,
     full_suite_only: false,
@@ -52,29 +55,37 @@ fn open(journey: &mut Journey) -> [i32; 4] {
 
 #[test]
 fn windows_send() {
-    stilra_journey::run(&WINDOWS_SEND, Options::default(), |journey: &mut Journey| {
-        let tiled = open(journey);
+    stilra_journey::run(
+        &WINDOWS_SEND,
+        Options::default(),
+        |journey: &mut Journey| {
+            let tiled = open(journey);
 
-        for digit in "2345678901".chars() {
-            let target = (digit.to_digit(10).expect("digit") as usize + 9) % 10;
-            let from = journey.workspace();
-            journey.key(&format!("Super+Shift+{digit}"));
-            journey.frames(1);
-            let sent = journey.window("journey-a");
-            assert_eq!(journey.workspace(), from, "sending stays on workspace {from}");
-            assert_eq!(sent.workspace, Some(target), "Super+Shift+{digit} target");
-            assert!(sent.rect.is_none(), "the sent window left workspace {from}");
+            for digit in "2345678901".chars() {
+                let target = (digit.to_digit(10).expect("digit") as usize + 9) % 10;
+                let from = journey.workspace();
+                journey.key(&format!("Super+Shift+{digit}"));
+                journey.frames(1);
+                let sent = journey.window("journey-a");
+                assert_eq!(
+                    journey.workspace(),
+                    from,
+                    "sending stays on workspace {from}"
+                );
+                assert_eq!(sent.workspace, Some(target), "Super+Shift+{digit} target");
+                assert!(sent.rect.is_none(), "the sent window left workspace {from}");
 
-            journey.key(&format!("Super+{digit}"));
-            journey.frames(1);
-            assert_eq!(journey.workspace(), target, "Super+{digit} followed");
-            assert_eq!(
-                journey.window("journey-a").rect,
-                Some(tiled),
-                "workspace {target} shows the sent window in its tile"
-            );
-        }
-    });
+                journey.key(&format!("Super+{digit}"));
+                journey.frames(1);
+                assert_eq!(journey.workspace(), target, "Super+{digit} followed");
+                assert_eq!(
+                    journey.window("journey-a").rect,
+                    Some(tiled),
+                    "workspace {target} shows the sent window in its tile"
+                );
+            }
+        },
+    );
 }
 
 /// Holds Super and drags `button` from `from` through `path`, one frame per step.
@@ -83,6 +94,7 @@ fn drag(journey: &mut Journey, button: u32, from: (i32, i32), path: &[(i32, i32)
         x: f64::from(x),
         y: f64::from(y),
     };
+
     journey.send_key(KEY_LEFTMETA, true);
     journey.input(point(from));
     journey.input(Input::Button {
@@ -116,7 +128,10 @@ fn windows_move_resize() {
         journey.frames(1);
         let floating = rect(journey);
         assert!(journey.window("journey-a").floating, "Super+t floats");
-        assert!(floating[2] < tiled[2], "float shrinks {tiled:?} to {floating:?}");
+        assert!(
+            floating[2] < tiled[2],
+            "float shrinks {tiled:?} to {floating:?}"
+        );
 
         let [left, top, width, height] = floating;
         let center = (left + width / 2, top + height / 2);
@@ -134,7 +149,12 @@ fn windows_move_resize() {
         );
 
         let corner = (moved[0] + moved[2] - 20, moved[1] + moved[3] - 20);
-        drag(journey, BUTTON_RIGHT, corner, &[(corner.0 + 90, corner.1 + 45)]);
+        drag(
+            journey,
+            BUTTON_RIGHT,
+            corner,
+            &[(corner.0 + 90, corner.1 + 45)],
+        );
         let resized = rect(journey);
         assert!(
             resized[2] >= width + 50 && resized[3] >= height + 25,
