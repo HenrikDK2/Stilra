@@ -14,7 +14,7 @@ use stilra_app::{
     },
 };
 
-use super::App;
+use super::{App, ops_ui::Layer};
 use wl::cursor_shapes::{
     wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
     wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -41,6 +41,9 @@ pub(super) struct Window {
     pub dialog_surface: Option<CroppedSurface>,
     pub dialog_shapes: Shapes,
     pub dialog_card: Option<DialogCard>,
+    /// What the last paint drew of the open modals on the main surface: `Scrim` when their
+    /// cards went to the glass layer.
+    pub overlay_layer: Layer,
     pub activation: Option<wl::activation::Activation<App>>,
     pub cursor_shapes: Option<WpCursorShapeManagerV1>,
     pub frost: stilra_app::Frost,
@@ -92,6 +95,7 @@ impl Window {
             ),
             dialog_shapes: Shapes::default(),
             dialog_card: None,
+            overlay_layer: Layer::All,
             activation,
             cursor_shapes,
             frost: stilra_app::Frost::bind(globals, &shell.compositor, &shell.queue),

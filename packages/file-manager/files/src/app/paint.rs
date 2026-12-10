@@ -1,5 +1,5 @@
 use stilra_app::{
-    ui::{Brush, Rect, Text, Theme, Widgets},
+    ui::{Brush, Damage, Rect, Text, Theme, Widgets},
     wl::Error,
 };
 
@@ -96,8 +96,8 @@ impl App {
         let (ops, flash) = (&self.ops, &self.flash);
         let tints = (&operation_tint, &flash_tint, &picker_tint);
         let modals = (ops, flash, self.picker.as_ref());
-        let (separate_dialog, overlay_layer) =
-            paint_glass(window, (layout, text, theme), modals, tints)?;
+        let glass = (layout, &mut *text, theme, &mut self.damage);
+        let (separate_dialog, overlay_layer) = paint_glass(window, glass, modals, tints)?;
 
         let result = window.target.paint_frosted_widgets(
             (window.role.surface(), self.view_size),
@@ -183,7 +183,7 @@ impl App {
         }
 
         if self.input.header_feedback.overlay_needs_frame || self.ops.overlay_easing(now) {
-            self.damage.add(self.layout.full);
+            self.damage.add(self.overlay_damage());
         }
 
         if self.input.header_feedback.sidebar_needs_frame {
@@ -215,6 +215,23 @@ impl App {
         }
 
         !self.damage.is_empty() || matches!(self.scroll_paint, ScrollPaint::Copy { pending: true })
+    }
+
+    /// Main-surface damage for an eased modal frame. Cards on the glass layer repaint
+    /// there, and the glass layer is a synchronized child: the main surface only has to
+    /// commit to present it, so one pixel of unchanged scrim stands in for a full repaint.
+    /// The picker's footer and the extract folder buttons sit on the main surface.
+    fn overlay_damage(&self) -> Rect {
+        let full = self.layout.full;
+
+        if self.window.overlay_layer == Layer::Scrim
+            && self.picker.is_none()
+            && !self.ops.picking_extract_folder()
+        {
+            Rect::new(full.x, full.y, 1, 1)
+        } else {
+            full
+        }
     }
 
     fn pathbar_sample(&mut self, now: u64) -> u64 {
@@ -306,7 +323,7 @@ fn paint_modals<O, D, C>(
 /// Paint the operation sheet, else the open modals' cards, on the glass layer.
 fn paint_glass<O, D, C>(
     window: &mut Window,
-    (layout, text, theme): (Layout, &mut Text, &Theme),
+    (layout, text, theme, damage): (Layout, &mut Text, &Theme, &mut Damage),
     modals: Modals<'_>,
     tints: Tints<'_, O, D, C>,
 ) -> Result<(bool, Layer), Error>
@@ -320,5 +337,14 @@ where
     let draw = |brush: &mut Brush| paint_modals(brush, (layout, Layer::Card), modals, tints);
     let draw: Option<&dyn Fn(&mut Brush)> = open.then_some(&draw);
 
-    window.paint_confirmations(ops, layout, (text, theme), (tints.0, draw))
+    let before = window.overlay_layer;
+    let painted = window.paint_confirmations(ops, layout, (text, theme), (tints.0, draw))?;
+
+    // A card that fell back to the main surface (no free glass buffer) after a
+    // one-pixel commit frame needs the whole surface again.
+    if before == Layer::Scrim && painted.1 != Layer::Scrim {
+        damage.add(layout.full);
+    }
+
+    Ok(painted)
 }

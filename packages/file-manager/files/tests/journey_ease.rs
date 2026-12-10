@@ -74,6 +74,7 @@ fn step(journey: &mut Journey, app: usize) -> usize {
 
     // Serve the commit that came with the paint.
     journey.until_still(0, |_| false);
+
     paints(journey, app)
 }
 
@@ -97,8 +98,12 @@ fn eased(
         let end = seen.len();
 
         if end > QUIET_STEPS
-            && painted[end - QUIET_STEPS..].iter().all(|&n| n == painted[end - 1])
-            && seen[end - QUIET_STEPS..].iter().all(|&v| v == seen[end - 1])
+            && painted[end - QUIET_STEPS..]
+                .iter()
+                .all(|&n| n == painted[end - 1])
+            && seen[end - QUIET_STEPS..]
+                .iter()
+                .all(|&v| v == seen[end - 1])
             && seen[end - 1] != seen[0]
         {
             break;
