@@ -113,9 +113,11 @@ impl State {
         // surface without one has, so only another description blocks.
         let color = *surface.current_color() != stilra_color::ColorDescription::default();
         let checks = [
-            // Hidden workspaces defer uploads, and dock previews and overview cards read
-            // a hidden window's pixels: a commit while hidden brings the pixels back.
-            (!surface.mapped || !shown, gate::HIDDEN),
+            // A hidden surface that is already textured-only stays so: the frame uploads
+            // its commits (`gpu::compose`) and readers read the texture back. One with
+            // pixels keeps them until it shows, because hidden workspaces defer the
+            // upload of pixel damage.
+            (!surface.mapped || (!shown && !surface.lazy), gate::HIDDEN),
             (surface.ten_bit, gate::TEN_BIT),
             (surface.pixels_lost, gate::PIXELS_LOST),
             (surface.captured, gate::CAPTURED),

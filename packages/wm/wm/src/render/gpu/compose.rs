@@ -176,6 +176,12 @@ impl Renderer {
                 || (state.anim.overview.visible() && surf.mapped);
 
             if !shown || state.overlay_shows(surf.id) || super::lazy::without_texture(surf) {
+                // A textured-only surface has no pixels to defer with: its commits go to
+                // the texture now, so staging does not hold them while it is hidden.
+                if surf.lazy && surf.mapped && !super::lazy::without_texture(surf) {
+                    super::lazy::upload_commits(&mut uploads, &mut self.damage, surf.id)?;
+                }
+
                 continue;
             }
 

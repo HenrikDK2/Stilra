@@ -15,8 +15,8 @@ toplevel on 5120x1440 scale 1.15 committing full damage at 30 Hz (`idle_scenario
                expired, so its cost includes whatever a commit after a pause allocates
   quiet        xrgb with every row changing (full uploads), then QUIET_SECONDS without a
                commit: the upload staging kept for the window must be gone (F9)
-  hidden       argb-static, then its workspace is left and it commits once more; only
-               with --cases: a commit while hidden still brings the pixels back
+  hidden       argb-static, then its workspace is left and it commits once more: the
+               hidden commit goes to the texture and brings no pixels back
 Read from one profiled run per case: the `Surface pixel copy` and `Surface parked unscaled
 pixels` gauges of the dump snapshot, and the surface's last `surface-lazy-gate` mask.
 Fails when a case holds more than LIMIT_MIB of CPU pixels, a visible case ends gated, or
@@ -176,8 +176,7 @@ def option(args, name, default):
 
 def main():
     args = sys.argv[2:]
-    default = ",".join(case for case in CASES if case != "hidden")
-    cases = option(args, "--cases", default).split(",")
+    cases = option(args, "--cases", ",".join(CASES)).split(",")
     seconds = float(option(args, "--seconds", "3"))
     base = option(args, "--base", None)
     builds = ([("base", Path(base).resolve() / "wm")] if base else []) + [("candidate", BIN / "wm")]
@@ -212,7 +211,7 @@ def main():
             if limit is not None and row["staging"] > limit:
                 failures.append(f"{case}: {row['staging']:.1f} MiB of upload staging kept")
 
-            if case != "hidden" and row["last"]:
+            if row["last"]:
                 failures.append(f"{case}: not textured-only at the end ({names(row['last'])})")
 
     for failure in failures:
