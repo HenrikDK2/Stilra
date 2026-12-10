@@ -12,7 +12,6 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - ACTIVE PROGRAMME (approved 2026-12-10 02:00Z): `.agents/plan-refactor-2026-12-10.md` = binding owner decisions (section 2), facts, work packages. Strict order Phase 1 speed -> Phase 2 tokens -> Phase 3 refactor. Each phase gate: two-line result + next-phase question round; continue only after owner answers. New owner requests are queued unless blocking.
 - Reports to owner: milestones and decisions only. Old "owner checks pending" list is dropped by the owner.
 - OWNER 08:15: Phase 2 REOPENED = research-grade first-principles optimisation of the whole agent architecture, Anthropic + OpenAI (retrieval, memory, orchestration, tokens, tools, caching, provider-specific, deterministic execution; baselines; implement + benchmark; iterate; 300K stays). Effort ONLY medium (hook). No measurement-only reruns (08:02). Lead side ~1.36 B cache-read over ~12.4K calls (worker/p2-ledger 89f964b).
-- OWNER 08:27: CD design auto-accepted, no owner approval; lead reviews and merges.
 - OWNER 08:50 (repeat): NO handoff, rotation or compaction before 300K, lead or workers; never propose it. Docs fixed.
 
 ## Decisions
