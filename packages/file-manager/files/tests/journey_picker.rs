@@ -220,7 +220,8 @@ fn picker_replace() {
         let confirm = journey.until_frame("the replace confirmation", |f| {
             frame::max_difference(&before, f, area) > 40
         });
-        let (accept, cancel) = ((cx + 153, cy + 35), (cx + 67, cy + 35));
+        // The shared modal (432x148, centred) trails Cancel (88) then the primary Replace (124).
+        let (accept, cancel) = ((cx + 130, cy + 34), (cx + 16, cy + 34));
 
         files_a::click(journey, cancel.0, cancel.1);
         journey.until_frame("the confirmation to close", |f| {

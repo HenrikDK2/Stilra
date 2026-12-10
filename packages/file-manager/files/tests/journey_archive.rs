@@ -129,8 +129,9 @@ fn archive_extract() {
         journey.until_frame("the error dialog to open", |now| {
             frame::max_difference(&before, now, card) > 20
         });
-        // Cancel (right answer) closes it and the queue goes on.
-        let cancel = Input::PointerTo { x: 900.0, y: 499.0 };
+        // The shared modal (432x190 at 544,332) leads with Cancel and ends with the primary
+        // Retry; Cancel closes it and the queue goes on.
+        let cancel = Input::PointerTo { x: 776.0, y: 482.0 };
         journey.input(cancel);
 
         for down in [true, false] {
