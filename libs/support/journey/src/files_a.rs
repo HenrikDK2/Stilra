@@ -17,8 +17,8 @@ pub fn launch(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> u
 }
 
 /// [`launch`] with the app's own motion on (scroll glide, flywheel).
-pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path) -> usize {
-    start(journey, exe, folder, "", "on")
+pub fn launch_animated(journey: &mut Journey, exe: &str, folder: &Path, extra: &str) -> usize {
+    start(journey, exe, folder, extra, "on")
 }
 
 fn start(journey: &mut Journey, exe: &str, folder: &Path, config: &str, motion: &str) -> usize {
@@ -26,7 +26,13 @@ fn start(journey: &mut Journey, exe: &str, folder: &Path, config: &str, motion: 
     std::fs::write(&path, format!("{config}{THEME}")).expect("config");
     let (config, folder) = (path.to_str().expect("utf-8"), folder.to_str().expect("utf-8"));
     let args = ["--config", config, folder];
-    let env = [("WM_FILES_TRACE", "1"), ("WM_TEST_ANIMATIONS", motion)];
+    let mut env = vec![("WM_FILES_TRACE", "1"), ("WM_TEST_ANIMATIONS", motion)];
+    let bin = if motion == "on" { viewer_path(journey) } else { String::new() };
+
+    if motion == "on" {
+        env.push(("PATH", bin.as_str()));
+    }
+
     let app = journey.launch_env(exe, &args, &env);
     journey.until("Files to map its window", |journey| {
         journey
@@ -36,6 +42,27 @@ fn start(journey: &mut Journey, exe: &str, folder: &Path, config: &str, motion: 
     });
 
     app
+}
+
+/// Makes the Image Viewer an installed handler (its desktop entry in the private data
+/// home, a stub `image-viewer` on PATH) so Files opens images in its embedded viewer;
+/// returns the PATH for the app.
+fn viewer_path(journey: &Journey) -> String {
+    use std::os::unix::fs::PermissionsExt;
+
+    let data = std::env::var_os("XDG_DATA_HOME").expect("case data home");
+    let apps = Path::new(&data).join("applications");
+    std::fs::create_dir_all(&apps).expect("applications dir");
+    let entry = include_str!("../../../../packages/image-viewer/image-viewer/data/image-viewer.desktop");
+    std::fs::write(apps.join("image-viewer.desktop"), entry).expect("desktop entry");
+    let bin = journey.home().join(".bin");
+    std::fs::create_dir_all(&bin).expect("bin dir");
+    let stub = bin.join("image-viewer");
+    std::fs::write(&stub, "#!/bin/sh\nexit 0\n").expect("stub");
+    std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    let path = std::env::var("PATH").unwrap_or_default();
+
+    format!("{}:{path}", bin.display())
 }
 
 /// Creates `names` as one-byte files in a new folder `name` under HOME.
@@ -190,6 +217,92 @@ pub fn same(a: &Frame, rect: Rect, b: &Frame, shifted: Rect) -> bool {
     a.pixels(rect)
         .map(|(_, _, p)| p)
         .eq(b.pixels(shifted).map(|(_, _, p)| p))
+}
+
+/// A 24x24 solid-colour PNG (stored deflate), what the viewer cases open.
+pub fn png(color: [u8; 3]) -> Vec<u8> {
+    fn crc(bytes: &[u8]) -> u32 {
+        let mut crc = !0u32;
+
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+
+            for _ in 0..8 {
+                crc = if crc & 1 == 1 { crc >> 1 ^ 0xedb8_8320 } else { crc >> 1 };
+            }
+        }
+
+        !crc
+    }
+
+    fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+        out.extend((data.len() as u32).to_be_bytes());
+        let body: Vec<u8> = kind.iter().chain(data).copied().collect();
+        out.extend(&body);
+        out.extend(crc(&body).to_be_bytes());
+    }
+
+    let raw: Vec<u8> = (0..24).flat_map(|_| std::iter::once(0).chain(color.repeat(24))).collect();
+    let (mut a, mut b) = (1u32, 0u32);
+
+    for &byte in &raw {
+        a = (a + u32::from(byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+
+    let mut zlib = vec![0x78, 0x01, 1];
+    zlib.extend((raw.len() as u16).to_le_bytes());
+    zlib.extend((!(raw.len() as u16)).to_le_bytes());
+    zlib.extend(&raw);
+    zlib.extend((b << 16 | a).to_be_bytes());
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let header = [0, 0, 0, 24, 0, 0, 0, 24, 8, 2, 0, 0, 0];
+    chunk(&mut out, b"IHDR", &header);
+    chunk(&mut out, b"IDAT", &zlib);
+    chunk(&mut out, b"IEND", &[]);
+
+    out
+}
+
+/// One vsync, waiting for the app's frame when it draws one (`files-frame` trace).
+pub fn tick(journey: &mut Journey, app: usize) {
+    let frames = |j: &mut Journey| scrolls(&j.app(app).log()).len();
+    let before = frames(journey);
+    let mut calls = 0;
+    journey.until("a Files frame", |j| {
+        calls += 1;
+        frames(j) > before || calls > 3
+    });
+}
+
+/// Like `until_frame`, one vsync at a time with the app answering each (for motion).
+pub fn until_motion(journey: &mut Journey, app: usize, what: &str, mut ready: impl FnMut(&Frame) -> bool) -> Frame {
+    for _ in 0..600 {
+        let frame = journey.frame();
+
+        if ready(&frame) {
+            return frame;
+        }
+
+        tick(journey, app);
+    }
+
+    journey.shot("timeout");
+    panic!("waiting for {what}: not reached in 600 vsyncs");
+}
+
+/// The pixel at `(x, y)`.
+pub fn pixel(frame: &Frame, x: i32, y: i32) -> [u8; 3] {
+    frame.pixels([x, y, 1, 1]).next().map_or([0; 3], |(_, _, p)| p)
+}
+
+/// First x and one past the last x of `color` on row `y`.
+pub fn span(frame: &Frame, y: i32, color: [u8; 3]) -> Option<(i32, i32)> {
+    let width = frame.width as i32;
+    let mut hits = frame.pixels([0, y, width, 1]).filter(|&(_, _, p)| p == color).map(|(x, _, _)| x);
+    let first = hits.next()?;
+
+    Some((first, hits.last().unwrap_or(first) + 1))
 }
 
 /// Rows of `area` holding the caption pill, and the pill's column span on them.

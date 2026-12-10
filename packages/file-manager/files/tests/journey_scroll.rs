@@ -73,7 +73,7 @@ fn scroll_retained() {
 fn scroll_burst() {
     stilra_journey::run(&SCROLL_BURST, Options::default(), |journey: &mut Journey| {
         let folder = items(journey, "feel", "feel-item", 400);
-        let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder);
+        let app = files_a::launch_animated(journey, env!("CARGO_BIN_EXE_files"), &folder, "");
         let [x, y, _, _] = journey.window("files").content.expect("laid out");
         journey.input(Input::PointerTo { x: f64::from(x + 340), y: f64::from(y + 340) });
         journey.until("Files to paint", |j| !files_a::scrolls(&j.app(app).log()).is_empty());
