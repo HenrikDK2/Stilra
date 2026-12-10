@@ -16,9 +16,9 @@ use wm::testing::Fixture;
 /// A running app; killed when dropped.
 pub struct App {
     pub name: String,
-    /// Its exit was waited for: later waits do not treat it as a crash.
-    pub(crate) reaped: bool,
     child: Child,
+    /// Exited on purpose (`until_exit`): later waits no longer treat it as a crash.
+    pub(crate) retired: bool,
     log: PathBuf,
 }
 
@@ -28,7 +28,7 @@ impl App {
         root: &Path,
         exe: &str,
         args: &[&str],
-        env: &[(&str, String)],
+        env: &[(&str, &str)],
     ) -> Self {
         let name = Path::new(exe).file_name().map_or_else(
             || exe.to_owned(),
@@ -36,17 +36,20 @@ impl App {
         );
         let socket = fixture.connect_external();
         let mut command = Command::new(exe);
-        command.args(args).current_dir(root.join("home"));
+        command
+            .args(args)
+            // Apps skip their own motion, as in the Python suite's sessions, unless the
+            // case's `env` says otherwise. Not set for this process: the compositor's
+            // motion follows the case's config.
+            .env("WM_TEST_ANIMATIONS", "off")
+            .envs(env.iter().copied())
+            .current_dir(root.join("home"));
         let number = stilra_sys::inherit::descriptor(&mut command, &socket)
             .expect("pass the Wayland socket");
         let log = root.join(format!("{name}.log"));
         let output = File::create(&log).expect("create the app log");
         command
             .env("WAYLAND_SOCKET", number.to_string())
-            // Apps skip their own motion, as in the Python suite's sessions. Not set
-            // for this process: the compositor's motion follows the case's config.
-            .env("WM_TEST_ANIMATIONS", "off")
-            .envs(env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::null())
             .stdout(output.try_clone().expect("duplicate the app log"))
             .stderr(output);
@@ -55,9 +58,9 @@ impl App {
 
         Self {
             name,
-            reaped: false,
             child,
             log,
+            retired: false,
         }
     }
 
@@ -69,6 +72,11 @@ impl App {
     /// Everything the app wrote to stdout and stderr so far.
     pub fn log(&self) -> String {
         std::fs::read_to_string(&self.log).unwrap_or_default()
+    }
+
+    /// [`log`](Self::log) as raw bytes (output need not be UTF-8).
+    pub fn log_bytes(&self) -> Vec<u8> {
+        std::fs::read(&self.log).unwrap_or_default()
     }
 
     /// A failure message naming the app, its status and its output.

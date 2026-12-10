@@ -35,6 +35,7 @@ const KEEP: &[&str] = &[
     "XCURSOR_PATH",
     "TMPDIR",
     "LP_NUM_THREADS",
+    "DBUS_TEST_SESSION_CONFIG",
     "RUST_BACKTRACE",
     "RUST_LOG",
     "CARGO_TARGET_DIR",

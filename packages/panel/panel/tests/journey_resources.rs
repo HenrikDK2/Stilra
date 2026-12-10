@@ -79,13 +79,13 @@ fn panel_resources() {
         std::fs::create_dir_all(&directory).expect("create the counter directory");
         cpu(&directory, 0, 100);
         memory(&directory, 99);
-        let panel = journey.launch_with(
+        let panel = journey.launch_env(
             env!("CARGO_BIN_EXE_panel"),
             &[],
             &[
-                ("WM_TEST_PANEL_PROC", directory.display().to_string()),
+                ("WM_TEST_PANEL_PROC", &directory.display().to_string()),
                 // Product timeouts divided: the one-second refresh runs in 100 ms.
-                ("WM_TEST_TIME_SCALE", "10".to_owned()),
+                ("WM_TEST_TIME_SCALE", "10"),
             ],
         );
         journey.until("the panel", |j| j.layer("panel").is_some());

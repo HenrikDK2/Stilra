@@ -197,7 +197,7 @@ impl Server {
 
     pub fn hold(&mut self, privacy: bool, interactive: bool) {
         self.history
-            .hold_toasts(privacy, interactive, Instant::now());
+            .hold_toasts(privacy, interactive, stilra_sys::time::instant());
     }
 
     pub fn expire(&mut self, bus: &mut Connection, now: Instant) -> io::Result<bool> {

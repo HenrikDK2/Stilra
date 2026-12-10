@@ -148,6 +148,10 @@ pub enum Input {
         code: u32,
         down: bool,
     },
+    /// Wheel notches on the pointer (evdev `REL_WHEEL`: positive scrolls up).
+    Wheel {
+        notches: i32,
+    },
     TouchDown {
         slot: u32,
         x: f64,
