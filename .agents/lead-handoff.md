@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Live only; branch worker/<name>; verify with `scripts/dev/watch.py`. Briefs need the lead.md YAML keys (hook checks `acceptance:`), full SHA, no shared-rule repeats.
 - Lead rules: merges in background with `timeout 7200000`, one journey run at a time; clone not shallow; new crates/wm files need journey-paths.toml entries on main first; strip worker attribution trailers (`--message-file`); keep this file < 12000 B or every merge lint fails (context budget); a gate failing on a Python case: run it alone on main AND on the branch before blaming load (files-viewer was a real TC regression).
 - GB MERGED 9f33c5ab (gate: journeys use every CPU; fix test-crates --changed; stop nix-shel); gate ok
+- P23 MERGED 1ace6ad2 (lead: test fixture avoids attribution lint); gate ok
 
 ## Queued
 - JS leftovers -> 1.11: profile_case.py sleep(5); vclock windows re-add; P3R panic digest lost.
