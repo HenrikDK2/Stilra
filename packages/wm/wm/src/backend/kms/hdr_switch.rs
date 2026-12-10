@@ -13,10 +13,8 @@ use wm_core::config::HdrMode;
 
 use crate::state::State;
 use std::{cell::RefCell, os::fd::AsFd};
-use stilra_sys::{
-    drm,
-    event::{Poll, StallWatchdog},
-};
+use stilra_sys::event::{Poll, StallWatchdog};
+use stilra_sys_display::drm;
 
 pub(crate) struct Parts<'a, 'k> {
     pub devices: &'k RefCell<Devices>,

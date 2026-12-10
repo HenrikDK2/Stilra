@@ -2,7 +2,7 @@ mod cursor;
 
 use super::{Session, cursor::Target, frame_trace, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 impl super::FlipMode {
     fn submit(

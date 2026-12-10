@@ -2,7 +2,7 @@
 use std::ffi::c_long;
 
 /// `CLOCK_MONOTONIC` from linux/time.h.
-pub(crate) const CLOCK_MONOTONIC: i32 = 1;
+pub const CLOCK_MONOTONIC: i32 = 1;
 
 pub(crate) const NANOSECONDS_PER_SECOND: u64 = 1_000_000_000;
 

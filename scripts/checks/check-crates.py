@@ -9,6 +9,8 @@ Rules (AGENTS.md "Modular"):
 - A libs crate depends on libs crates only.
 - Dev-dependencies follow the same rules unless listed in TEST_ONLY.
 - File includes (`include_str!`, `#[path]`) must not reach into another component.
+- Only the low-level crates in UNSAFE_CRATES may opt out of the workspace `unsafe_code` lint;
+  other files need an UNSAFE_FILES entry with a reason.
 """
 
 import argparse
@@ -40,6 +42,14 @@ TEST_ONLY = {}
 HARNESS = {
     ("stilra-journey", "wm"): "tier-1 journey harness drives the in-process compositor fixture",
 }
+
+# Low-level crates that own the safe wrappers over system interfaces (coding-guidance.md).
+UNSAFE_CRATES = {"stilra-sys", "stilra-sys-display", "stilra-sys-profiling"}
+# Files outside UNSAFE_CRATES allowed to opt out of `unsafe_code`: path -> reason.
+UNSAFE_FILES = {
+    "libs/support/trace/tests/session_disk.rs": "test sets the environment before threads start",
+}
+UNSAFE_OPT_OUT = re.compile(r"#!?\[(?:allow|expect)\(\s*unsafe_code\b")
 
 INCLUDE = re.compile(
     r'(?:include_str|include_bytes|include)!\(\s*"([^"]+)"'
@@ -133,6 +143,14 @@ def scan(packages, groups, sources, probes):
 
     for name, crate_dir, source in sources:
         text = probes.read(source)
+        relative = str(source.relative_to(root))
+
+        if (
+            name not in UNSAFE_CRATES
+            and relative not in UNSAFE_FILES
+            and UNSAFE_OPT_OUT.search(text)
+        ):
+            problems.append(f"{relative}: unsafe_code outside UNSAFE_CRATES; use a sys crate")
 
         if re.search(r"\.symlink_metadata\(\)\s*\.is_ok\(\)", text):
             problems.append(

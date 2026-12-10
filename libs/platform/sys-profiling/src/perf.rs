@@ -14,7 +14,7 @@ use std::{io, os::fd::RawFd};
 /// One CPU sample: where a thread was while burning CPU.
 #[derive(Clone, Debug, Default)]
 pub struct CpuSample {
-    /// `CLOCK_MONOTONIC` ns, the same clock as [`crate::time::monotonic_ns`].
+    /// `CLOCK_MONOTONIC` ns, the same clock as [`stilra_sys::time::monotonic_ns`].
     pub time_ns: u64,
     pub tid: u32,
     /// Innermost user address first; frame-pointer walk of the sampled thread.

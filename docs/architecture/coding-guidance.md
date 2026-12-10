@@ -3,7 +3,7 @@
 ## Code style
 - Prefer clear names, typed identities, explicit outcomes and cohesive functions.
 - Model ownership, units, lifecycle and failure explicitly; validate before publication.
-- Share invariants behind safe APIs; avoid unnecessary abstraction and duplication. Use workspace/`wayland-*` crates; isolate unsafe code in `libs/platform/sys/` behind safe wrappers.
+- Share invariants behind safe APIs; avoid unnecessary abstraction and duplication. Use workspace/`wayland-*` crates; isolate unsafe code in the `libs/platform/sys*` crates (`UNSAFE_CRATES` in `scripts/checks/check-crates.py`) behind safe wrappers.
 - Document non-obvious invariants. Use `scripts/checks/check-quality.py --fix <changed files>` for scoped formatting.
 
 ## Preferences

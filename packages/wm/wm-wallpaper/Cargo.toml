@@ -22,3 +22,4 @@ stilra-config = { workspace = true }
 stilra-image = { workspace = true, features = ["slideshow"] }
 stilra-wlclient = { workspace = true }
 stilra-sys = { workspace = true }
+stilra-sys-profiling = { workspace = true }

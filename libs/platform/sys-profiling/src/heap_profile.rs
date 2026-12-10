@@ -13,11 +13,11 @@
 //! costs resident memory only for the pages actually used.
 //!
 //! ```text
-//! use stilra_sys::heap_profile::SamplingAllocator;
+//! use stilra_sys_profiling::heap_profile::SamplingAllocator;
 //!
 //! #[global_allocator]
 //! static ALLOCATOR: SamplingAllocator = SamplingAllocator;
-//! stilra_sys::heap_profile::enable(512 * 1024);
+//! stilra_sys_profiling::heap_profile::enable(512 * 1024);
 //! ```
 mod snapshot;
 mod stack;
@@ -140,7 +140,7 @@ pub fn enable_from_env() {
 /// not tracked, so they never show as live.
 pub fn enable(mean_bytes: usize) {
     MEAN.store(mean_bytes.clamp(4096, 1 << 30) as u64, Relaxed);
-    STARTED_NS.store(crate::time::monotonic_ns(), Relaxed);
+    STARTED_NS.store(stilra_sys::time::monotonic_ns(), Relaxed);
     ENABLED.store(true, Relaxed);
 }
 
@@ -159,7 +159,7 @@ fn next_interval() -> i64 {
 
     if state == 0 {
         let marker = 0u8;
-        state = crate::time::monotonic_ns() ^ ((&raw const marker).addr() as u64) | 1;
+        state = stilra_sys::time::monotonic_ns() ^ ((&raw const marker).addr() as u64) | 1;
     }
 
     state ^= state << 13;
@@ -205,7 +205,7 @@ fn sample(pointer: *mut u8, size: usize) {
     let depth = capture(&mut frames);
     let mean = MEAN.load(Relaxed) as f64;
     let weight = size as f64 / (1.0 - (-(size as f64) / mean).exp());
-    let at_ns = crate::time::monotonic_ns();
+    let at_ns = stilra_sys::time::monotonic_ns();
     let stored = locked(|tables| {
         store(
             tables,

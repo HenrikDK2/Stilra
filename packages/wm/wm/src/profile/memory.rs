@@ -3,7 +3,7 @@ mod smaps;
 
 pub(in crate::profile) use kernel::write_process;
 
-use stilra_sys::heap_profile::SamplingAllocator;
+use stilra_sys_profiling::heap_profile::SamplingAllocator;
 
 /// Off, this is the system allocator plus one relaxed load; profiling turns sampling on.
 #[global_allocator]

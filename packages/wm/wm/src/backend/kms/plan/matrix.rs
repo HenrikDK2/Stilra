@@ -3,7 +3,7 @@
 use super::{Options, gamma};
 use crate::render::{output_icc::read_profile, sdr_output};
 use std::fmt::Write as _;
-use stilra_sys::drm::{Properties, Property};
+use stilra_sys_display::drm::{Properties, Property};
 
 const MAX_LUT_SIZE: u64 = 65_536;
 const S31_32_SCALE: f64 = 4_294_967_296.;

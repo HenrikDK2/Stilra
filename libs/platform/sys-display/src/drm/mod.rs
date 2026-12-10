@@ -1,5 +1,4 @@
 //! Linux DRM/KMS primary-node interface (x86_64).
-use crate::syscall::{O_NONBLOCK, check, io_none, io_read_write, io_write, ioctl};
 use std::{
     fs::{File, OpenOptions},
     io,
@@ -8,6 +7,8 @@ use std::{
     path::Path,
     sync::Arc,
 };
+
+use stilra_sys::syscall::{O_NONBLOCK, check, io_none, io_read_write, io_write, ioctl};
 
 /// drm/drm.h `DRM_IOCTL_BASE`: the ioctl type byte of every DRM request.
 const DRM_IOCTL_BASE: u8 = b'd';
@@ -180,7 +181,7 @@ impl Card {
 
     /// Adopt a DRM file description leased by the session manager.
     pub fn from_file(file: File) -> io::Result<Self> {
-        crate::inherit::nonblocking(&file)?;
+        stilra_sys::inherit::nonblocking(&file)?;
         super::device::check_node(&file, DRM_MAJOR)?;
 
         Ok(Self {

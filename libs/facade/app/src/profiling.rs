@@ -46,7 +46,7 @@ pub fn start_one_shot() {
 ///     && std::env::var_os("STILRA_HEAP_SAMPLE_KIB").is_none()
 /// {
 ///     stilra_app::profiling::start_heap_sampler();
-///     assert!(!stilra_sys::heap_profile::enabled());
+///     assert!(!stilra_sys_profiling::heap_profile::enabled());
 /// }
 /// ```
 pub fn start_heap_sampler() {

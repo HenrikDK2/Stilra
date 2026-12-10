@@ -1,6 +1,6 @@
 use super::{FORMAT, Options, Plan, Result, connector_name, select};
 use std::io;
-use stilra_sys::{
+use stilra_sys_display::{
     device,
     drm::{self, Card, Properties},
 };

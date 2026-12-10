@@ -1,6 +1,6 @@
 //! Frame-pointer stack walk bounded by the thread's own stack mapping.
 use super::{DEPTH, STACK};
-use crate::syscall::IoVec;
+use stilra_sys::syscall::IoVec;
 
 #[cfg(target_env = "gnu")]
 unsafe extern "C" {

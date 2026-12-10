@@ -2,7 +2,7 @@
 use crate::handlers::color_representation::{Coefficients, Range};
 use crate::render::planes::VideoColor;
 use crate::render::planes::{Format, LINEAR, MAX_OVERLAYS, PlaneCaps, PlaneModel, Slot};
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 /// drm/drm_fourcc.h `DRM_FORMAT_MOD_INVALID`: no explicit modifier.
 const MOD_INVALID: u64 = 0x00ff_ffff_ffff_ffff;

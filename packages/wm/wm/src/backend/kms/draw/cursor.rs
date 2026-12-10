@@ -2,7 +2,7 @@ use crate::backend::kms::cursor::{ColorFacts, Target};
 use crate::backend::kms::{FlipMode, Session, frame_trace, pacing, plan::Result, timing};
 use crate::profile::motion::{self, Refusal};
 use crate::state::State;
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 impl Session<'_> {
     /// The initial request attaches the cursor plane with the built-in arrow: `place`

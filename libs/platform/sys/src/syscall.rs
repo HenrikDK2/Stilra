@@ -4,9 +4,9 @@
 use std::{ffi::c_void, io};
 
 unsafe extern "C" {
-    pub(crate) fn ioctl(fd: i32, request: usize, ...) -> i32;
-    pub(crate) fn fcntl(fd: i32, command: i32, ...) -> i32;
-    pub(crate) fn mmap(
+    pub fn ioctl(fd: i32, request: usize, ...) -> i32;
+    pub fn fcntl(fd: i32, command: i32, ...) -> i32;
+    pub fn mmap(
         address: *mut c_void,
         len: usize,
         protection: i32,
@@ -14,16 +14,16 @@ unsafe extern "C" {
         fd: i32,
         offset: i64,
     ) -> *mut c_void;
-    pub(crate) fn munmap(address: *mut c_void, len: usize) -> i32;
-    pub(crate) fn setsid() -> i32;
+    pub fn munmap(address: *mut c_void, len: usize) -> i32;
+    pub fn setsid() -> i32;
 }
 
 /// One `struct iovec` for vectored reads and cross-process copies.
 #[repr(C)]
 #[derive(Copy, Clone)]
-pub(crate) struct IoVec {
-    pub(crate) ptr: *mut c_void,
-    pub(crate) len: usize,
+pub struct IoVec {
+    pub ptr: *mut c_void,
+    pub len: usize,
 }
 
 impl Default for IoVec {
@@ -36,7 +36,7 @@ impl Default for IoVec {
 }
 
 /// Map a negative libc return value to the current `errno`.
-pub(crate) fn check(result: i32) -> io::Result<i32> {
+pub fn check(result: i32) -> io::Result<i32> {
     if result < 0 {
         Err(io::Error::last_os_error())
     } else {
@@ -62,48 +62,48 @@ const fn ioc(direction: usize, kind: u8, number: usize, size: usize) -> usize {
 }
 
 /// `_IO(kind, number)`: no argument payload.
-pub(crate) const fn io_none(kind: u8, number: usize) -> usize {
+pub const fn io_none(kind: u8, number: usize) -> usize {
     ioc(IOC_NONE, kind, number, 0)
 }
 
 /// `_IOR(kind, number, size)`: the kernel writes `size` bytes to the argument.
-pub(crate) const fn io_read(kind: u8, number: usize, size: usize) -> usize {
+pub const fn io_read(kind: u8, number: usize, size: usize) -> usize {
     ioc(IOC_READ, kind, number, size)
 }
 
 /// `_IOW(kind, number, size)`: the kernel reads `size` bytes from the argument.
-pub(crate) const fn io_write(kind: u8, number: usize, size: usize) -> usize {
+pub const fn io_write(kind: u8, number: usize, size: usize) -> usize {
     ioc(IOC_WRITE, kind, number, size)
 }
 
 /// `_IOWR(kind, number, size)`: the kernel reads and writes `size` bytes.
-pub(crate) const fn io_read_write(kind: u8, number: usize, size: usize) -> usize {
+pub const fn io_read_write(kind: u8, number: usize, size: usize) -> usize {
     ioc(IOC_READ | IOC_WRITE, kind, number, size)
 }
 
 // asm-generic/fcntl.h commands and flags.
-pub(crate) const F_SETFD: i32 = 2;
-pub(crate) const F_GETFL: i32 = 3;
-pub(crate) const F_SETFL: i32 = 4;
-pub(crate) const F_ADD_SEALS: i32 = 1033;
-pub(crate) const O_NONBLOCK: i32 = 0o4000;
+pub const F_SETFD: i32 = 2;
+pub const F_GETFL: i32 = 3;
+pub const F_SETFL: i32 = 4;
+pub const F_ADD_SEALS: i32 = 1033;
+pub const O_NONBLOCK: i32 = 0o4000;
 
 // linux/fcntl.h memfd seals.
-pub(crate) const F_SEAL_SEAL: i32 = 0x01;
-pub(crate) const F_SEAL_SHRINK: i32 = 0x02;
-pub(crate) const F_SEAL_GROW: i32 = 0x04;
-pub(crate) const F_SEAL_WRITE: i32 = 0x08;
-pub(crate) const F_SEAL_FUTURE_WRITE: i32 = 0x10;
+pub const F_SEAL_SEAL: i32 = 0x01;
+pub const F_SEAL_SHRINK: i32 = 0x02;
+pub const F_SEAL_GROW: i32 = 0x04;
+pub const F_SEAL_WRITE: i32 = 0x08;
+pub const F_SEAL_FUTURE_WRITE: i32 = 0x10;
 
 // asm-generic/mman-common.h protections and mapping flags.
-pub(crate) const PROT_READ: i32 = 0x1;
-pub(crate) const PROT_WRITE: i32 = 0x2;
-pub(crate) const MAP_SHARED: i32 = 0x01;
-pub(crate) const MAP_PRIVATE: i32 = 0x02;
-pub(crate) const MAP_ANONYMOUS: i32 = 0x20;
+pub const PROT_READ: i32 = 0x1;
+pub const PROT_WRITE: i32 = 0x2;
+pub const MAP_SHARED: i32 = 0x01;
+pub const MAP_PRIVATE: i32 = 0x02;
+pub const MAP_ANONYMOUS: i32 = 0x20;
 
 /// `MAP_FAILED` as an address.
-pub(crate) const MAP_FAILED: usize = usize::MAX;
+pub const MAP_FAILED: usize = usize::MAX;
 
 // Spot-check the encoding against request numbers from the kernel headers.
 const _: () = {

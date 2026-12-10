@@ -2,7 +2,7 @@
 
 use super::Options;
 use stilra_scale::Transform;
-use stilra_sys::drm::Property;
+use stilra_sys_display::drm::Property;
 
 pub(super) fn configured(options: &Options, name: &str) -> Transform {
     options

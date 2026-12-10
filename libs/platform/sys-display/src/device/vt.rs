@@ -12,7 +12,7 @@ use std::{
     },
 };
 
-use crate::syscall::{check, io_none, ioctl};
+use stilra_sys::syscall::{check, io_none, ioctl};
 
 // linux/vt.h console requests.
 const VT_GETMODE: usize = 0x5601;
@@ -228,7 +228,7 @@ impl Console {
             .map_err(|_| io::Error::other("console already initialized"))?;
         let console = Self(SAVED.get().unwrap());
 
-        crate::event::install_fault_handlers()?;
+        stilra_sys::event::install_fault_handlers(emergency_restore)?;
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             emergency_restore();
@@ -236,7 +236,7 @@ impl Console {
         }));
         ARMED.store(true, Ordering::Release);
 
-        if crate::event::terminating() {
+        if stilra_sys::event::terminating() {
             return Err(io::Error::other("shutdown during console entry"));
         }
 
@@ -249,7 +249,7 @@ impl Console {
         console.0.set_scalar(KDSKBMODE, K_OFF)?;
         console.0.set_scalar(KDSETMODE, KD_GRAPHICS)?;
 
-        if crate::event::terminating() {
+        if stilra_sys::event::terminating() {
             return Err(io::Error::other("shutdown during console entry"));
         }
 

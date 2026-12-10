@@ -5,7 +5,7 @@ use std::{
     io::{self, Write},
 };
 
-use stilra_sys::heap_profile;
+use stilra_sys_profiling::heap_profile;
 use stilra_trace::profile::json_string;
 
 use super::smaps::{Vma, parse};

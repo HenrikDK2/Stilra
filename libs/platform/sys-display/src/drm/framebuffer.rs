@@ -1,6 +1,6 @@
 use super::{Card, invalid};
-use crate::syscall::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, mmap, munmap};
 use std::{ffi::c_void, io, os::fd::AsRawFd};
+use stilra_sys::syscall::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, mmap, munmap};
 
 // drm/drm.h request numbers passed to `Card::rw`.
 const DRM_IOCTL_MODE_RMFB_NR: usize = 0xaf;

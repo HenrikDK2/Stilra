@@ -1,6 +1,6 @@
 use super::{Options, Result};
 use crate::{handlers::content_type::Kind, state::State};
-use stilra_sys::drm::{self, Properties};
+use stilra_sys_display::drm::{self, Properties};
 use wm_core::config::Vrr;
 
 #[derive(Clone, Copy)]

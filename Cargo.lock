@@ -157,6 +157,7 @@ dependencies = [
  "stilra-log",
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-profiling",
  "stilra-time",
  "stilra-udisks",
  "stilra-ui",
@@ -324,6 +325,7 @@ dependencies = [
  "stilra-raster",
  "stilra-share-protocol",
  "stilra-sys",
+ "stilra-sys-profiling",
  "stilra-tray",
  "stilra-ui",
  "stilra-wlclient",
@@ -497,6 +499,7 @@ dependencies = [
  "stilra-pulse",
  "stilra-raster",
  "stilra-sys",
+ "stilra-sys-profiling",
  "stilra-time",
  "stilra-trace",
  "stilra-ui",
@@ -741,6 +744,7 @@ dependencies = [
  "stilra-notifications",
  "stilra-panel-protocol",
  "stilra-sys",
+ "stilra-sys-profiling",
  "stilra-ui",
  "stilra-wlclient",
  "wayland-client",
@@ -861,11 +865,26 @@ name = "stilra-sys"
 version = "0.1.0"
 
 [[package]]
+name = "stilra-sys-display"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
+name = "stilra-sys-profiling"
+version = "0.1.0"
+dependencies = [
+ "stilra-sys",
+]
+
+[[package]]
 name = "stilra-test"
 version = "0.1.0"
 dependencies = [
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-profiling",
 ]
 
 [[package]]
@@ -878,6 +897,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-os",
  "stilra-sys",
+ "stilra-sys-profiling",
 ]
 
 [[package]]
@@ -1119,6 +1139,8 @@ dependencies = [
  "stilra-scale",
  "stilra-share-protocol",
  "stilra-sys",
+ "stilra-sys-display",
+ "stilra-sys-profiling",
  "stilra-test",
  "stilra-time",
  "stilra-trace",
@@ -1143,6 +1165,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-keymap",
  "stilra-sys",
+ "stilra-sys-display",
  "stilra-wlclient",
  "stilra-x11",
  "wayland-client",
@@ -1181,6 +1204,7 @@ dependencies = [
  "stilra-raster",
  "stilra-share-protocol",
  "stilra-sys",
+ "stilra-sys-profiling",
  "stilra-time",
  "stilra-ui",
  "stilra-wlclient",
@@ -1200,6 +1224,7 @@ dependencies = [
  "stilra-journey",
  "stilra-log",
  "stilra-sys",
+ "stilra-sys-profiling",
  "stilra-wlclient",
 ]
 

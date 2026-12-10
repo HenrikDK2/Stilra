@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-use stilra_sys::drm::DumbMapping;
+use stilra_sys_display::drm::DumbMapping;
 
 pub(crate) enum Pixels {
     Memory(Arc<Vec<u32>>),

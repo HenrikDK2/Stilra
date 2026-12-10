@@ -6,9 +6,9 @@
 use super::*;
 use std::rc::Rc;
 
-use stilra_sys::drm::syncobj::{SyncDevice, Timeline};
 use stilra_sys::event::Poll;
 use stilra_sys::vk::{Device, Format, external::producer::Content};
+use stilra_sys_display::drm::syncobj::{SyncDevice, Timeline};
 use wayland_protocols::wp::linux_drm_syncobj::v1::client::{
     wp_linux_drm_syncobj_manager_v1 as syncobj, wp_linux_drm_syncobj_surface_v1 as sync_surface,
     wp_linux_drm_syncobj_timeline_v1 as timeline,

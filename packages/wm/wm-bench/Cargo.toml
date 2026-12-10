@@ -7,6 +7,7 @@ edition.workspace = true
 stilra-x11 = { workspace = true }
 # GPU client buffers (`WM_BENCH_BUFFER=gpu`) export device images like a game.
 stilra-sys = { workspace = true, features = ["flow-client"] }
+stilra-sys-display = { workspace = true }
 stilra-keymap = { workspace = true }
 stilra-wlclient.workspace = true
 wayland-client = "0.31"

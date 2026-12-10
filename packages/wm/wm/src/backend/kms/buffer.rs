@@ -7,7 +7,7 @@ use crate::{
 use crate::backend::sprite::{blend_row, blend_xr30_row, expand_xr30, sprite_rect};
 use crate::backend::sprite::{blend_sdr_row, sdr_under};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 
 /// Removes this framebuffer when its scanout allocation leaves the session.

@@ -15,7 +15,7 @@ mod snapshot;
 pub(super) mod vrr;
 pub(super) use inputs::{ReadableInput, open_new_inputs, readable_inputs};
 use std::path::PathBuf;
-use stilra_sys::drm::{Card, Connector, Mode};
+use stilra_sys_display::drm::{Card, Connector, Mode};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub const FORMAT: u32 = u32::from_le_bytes(*b"XR24");
 #[derive(Default)]
@@ -246,7 +246,7 @@ fn connector_name(c: &Connector) -> String {
     )
 }
 
-fn print_dpms(active: Option<&stilra_sys::drm::Property>) {
+fn print_dpms(active: Option<&stilra_sys_display::drm::Property>) {
     if let Some(active) = active {
         println!(
             "DPMS dry-run: ACTIVE id={} off=0 on=1 restore={}",

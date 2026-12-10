@@ -10,7 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use stilra_sys::{evdev, event::Poll, inotify::DirectoryWatch};
+use stilra_sys::{event::Poll, inotify::DirectoryWatch};
+use stilra_sys_display::evdev;
 
 pub(super) const TOKEN: u64 = 1 << 55;
 const DIRECTORY: &str = "/dev/input";

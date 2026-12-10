@@ -108,7 +108,7 @@ pub fn snapshot() -> Snapshot {
         }
     });
 
-    let now = crate::time::monotonic_ns();
+    let now = stilra_sys::time::monotonic_ns();
     let mut wanted: Vec<u32> = copy.iter().map(|entry| entry.stack).collect();
     wanted.sort_unstable();
     wanted.dedup();

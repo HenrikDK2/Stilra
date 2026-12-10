@@ -5,12 +5,13 @@
 //! as a sync_file for KMS or Vulkan, wakes through an eventfd once a point signals, and
 //! signals release points from the CPU or from a GPU fence.
 use super::Card;
-use crate::{event::Poll, eventfd::EventFd};
 use std::{
     io,
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     path::Path,
 };
+
+use stilra_sys::{event::Poll, eventfd::EventFd};
 
 // drm/drm.h request numbers passed to `Card::rw`, which adds `_IOWR('d', nr, T)`.
 const DRM_IOCTL_SYNCOBJ_CREATE_NR: usize = 0xbf;

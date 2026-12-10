@@ -36,7 +36,7 @@ impl Plan {
             .transpose()?;
         let result = (|| {
             for p in &self.color.settings {
-                let value = if p.key == stilra_sys::drm::HDR_OUTPUT_METADATA {
+                let value = if p.key == stilra_sys_display::drm::HDR_OUTPUT_METADATA {
                     blob.unwrap_or(0).into()
                 } else {
                     p.previous
@@ -44,7 +44,7 @@ impl Plan {
                 request.set(self.connector, &self.card.scalar_property(p.id)?, value)?;
             }
 
-            request.commit(stilra_sys::drm::ALLOW_MODESET, 0)
+            request.commit(stilra_sys_display::drm::ALLOW_MODESET, 0)
         })();
 
         if let Some(id) = blob {

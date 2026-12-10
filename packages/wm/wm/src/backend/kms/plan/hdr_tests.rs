@@ -7,7 +7,7 @@ use super::{
 
 use std::collections::BTreeMap;
 use stilra_display::{Capabilities, Overrides};
-use stilra_sys::drm::{self, Properties, Property};
+use stilra_sys_display::drm::{self, Properties, Property};
 
 const BT2020_RGB: u64 = 9;
 

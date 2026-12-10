@@ -1,5 +1,5 @@
 use crate::{handlers::presentation::Frame, state::State, trace::Event};
-use stilra_sys::drm::FlipEvent;
+use stilra_sys_display::drm::FlipEvent;
 
 const INITIAL_LEAD_NS: u64 = 4_000_000;
 const MIN_LEAD_NS: u64 = 2_000_000;

@@ -158,7 +158,9 @@ requests!(
 
 /// Copy a square shm buffer's pixels.
 fn read_image(buffer: &wl_buffer::WlBuffer, scale: i32) -> Option<IconImage> {
-    let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Icons);
+    let _tag = stilra_sys_profiling::heap_profile::Tag::new(
+        stilra_sys_profiling::heap_profile::Subsystem::Icons,
+    );
 
     let shm = buffer.data::<Buffer>()?;
     let size = shm.w;

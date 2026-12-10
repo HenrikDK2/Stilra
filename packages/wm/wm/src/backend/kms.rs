@@ -26,10 +26,8 @@ use plan::Result;
 pub use plan::{Options, Plan};
 use routed::Routed;
 use std::{cell::RefCell, io, os::fd::AsFd};
-use stilra_sys::{
-    drm, evdev,
-    event::{Poll, StallWatchdog, Timer},
-};
+use stilra_sys::event::{Poll, StallWatchdog, Timer};
+use stilra_sys_display::{drm, evdev};
 
 pub(crate) use buffer::{DUMB_BYTES, DUMB_PAINTED_BYTES};
 pub(crate) use target::Pixels;

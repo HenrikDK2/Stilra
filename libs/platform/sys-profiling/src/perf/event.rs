@@ -1,7 +1,6 @@
 //! `perf_event_open(2)` backend: one task-clock event and mmap ring per thread.
 
 use super::CpuSample;
-use crate::syscall::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, mmap, munmap};
 use std::{
     ffi::{c_long, c_void},
     fs, io,
@@ -9,6 +8,8 @@ use std::{
     ptr,
     sync::atomic::{AtomicU64, Ordering::*},
 };
+
+use stilra_sys::syscall::{MAP_FAILED, MAP_SHARED, PROT_READ, PROT_WRITE, mmap, munmap};
 
 const SYS_PERF_EVENT_OPEN: c_long = 298;
 const PERF_TYPE_SOFTWARE: u32 = 1;

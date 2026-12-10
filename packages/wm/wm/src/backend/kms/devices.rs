@@ -10,13 +10,13 @@ use std::{
 };
 
 use stilra_login::{DeviceEvent, DeviceId, Seat};
-use stilra_sys::{drm::Card, evdev::Device};
+use stilra_sys_display::{drm::Card, evdev::Device};
 
 pub(crate) const TOKEN: u64 = (1 << 55) + 3;
 
 pub(crate) struct Devices {
     pub seat: Seat,
-    _console: stilra_sys::device::vt::ManagedConsole,
+    _console: stilra_sys_display::device::vt::ManagedConsole,
     card: Option<DeviceId>,
     inputs: HashMap<DeviceId, Option<OwnedFd>>,
 }
@@ -34,7 +34,7 @@ impl Devices {
     pub fn new() -> io::Result<Self> {
         let mut seat = Seat::acquire()?;
         seat.set_timeout(LOGIND_LOOP_TIMEOUT_NS);
-        let console = stilra_sys::device::vt::ManagedConsole::guard(&seat)?;
+        let console = stilra_sys_display::device::vt::ManagedConsole::guard(&seat)?;
         stilra_log::info!("logind", "seat acquired and VT console guarded");
 
         Ok(Self {

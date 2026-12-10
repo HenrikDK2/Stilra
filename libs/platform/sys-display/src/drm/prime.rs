@@ -1,12 +1,13 @@
 //! PRIME imports share GEM handles within one DRM open file description.
 use super::{Card, DRM_IOCTL_BASE, Framebuffer};
-use crate::syscall::io_write;
 use std::{
     collections::HashMap,
     io,
     os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
     sync::{Arc, Mutex},
 };
+
+use stilra_sys::syscall::io_write;
 
 /// Import count per GEM handle, shared by all clones of a `Card`.
 ///

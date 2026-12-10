@@ -1,6 +1,6 @@
 use super::Result;
 use std::path::PathBuf;
-use stilra_sys::{
+use stilra_sys_display::{
     device,
     evdev::{Capabilities, Device, Kind},
 };

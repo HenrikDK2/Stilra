@@ -14,7 +14,7 @@ thread_local! {
 /// each thread since the last [`AllocationProbe::reset`].
 ///
 /// ```text
-/// use stilra_sys::allocation_probe::AllocationProbe;
+/// use stilra_sys_profiling::allocation_probe::AllocationProbe;
 ///
 /// #[global_allocator]
 /// static ALLOCATOR: AllocationProbe = AllocationProbe;

@@ -22,7 +22,9 @@ pub fn apply_saved(
         &mut crate::backend::kms::Options,
     ),
 ) -> io::Result<()> {
-    let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Config);
+    let _tag = stilra_sys_profiling::heap_profile::Tag::new(
+        stilra_sys_profiling::heap_profile::Subsystem::Config,
+    );
 
     let Some((path, result)) = reload.ready(s.binding_mod) else {
         return Ok(());

@@ -12,7 +12,7 @@ use stilra_input::{
     touchscreen::Range,
 };
 
-use stilra_sys::evdev::{self, Kind};
+use stilra_sys_display::evdev::{self, Kind};
 use wayland_server::protocol::wl_pointer::ButtonState;
 
 const ABS_MT_POSITION_X: usize = 0x35;

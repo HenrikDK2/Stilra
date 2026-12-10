@@ -230,7 +230,9 @@ fn swap_red_blue(row: &mut [u8]) {
 impl State {
     /// `retain` keeps the buffer as a direct-present lease instead of copying its pixels.
     pub(crate) fn import_dma(&mut self, index: usize, buffer: &WlBuffer, retain: bool) -> bool {
-        let _tag = stilra_sys::heap_profile::Tag::new(stilra_sys::heap_profile::Subsystem::Dmabuf);
+        let _tag = stilra_sys_profiling::heap_profile::Tag::new(
+            stilra_sys_profiling::heap_profile::Subsystem::Dmabuf,
+        );
 
         let Some(image) = buffer.data::<Image>() else {
             return false;

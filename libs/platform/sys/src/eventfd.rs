@@ -48,7 +48,7 @@ impl EventFd {
         Ok(Self(self.0.try_clone()?))
     }
 
-    pub(crate) fn into_fd(self) -> OwnedFd {
+    pub fn into_fd(self) -> OwnedFd {
         OwnedFd::from(self.0)
     }
 

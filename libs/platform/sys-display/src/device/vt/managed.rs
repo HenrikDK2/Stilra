@@ -13,7 +13,7 @@ pub struct ManagedConsole(());
 
 impl ManagedConsole {
     pub fn guard(controller: impl AsFd) -> io::Result<Self> {
-        crate::event::install_fault_handlers()?;
+        stilra_sys::event::install_fault_handlers(super::emergency_restore)?;
         let socket = UnixStream::from(controller.as_fd().try_clone_to_owned()?);
         CONTROL
             .set((std::process::id(), socket))

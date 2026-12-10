@@ -1,6 +1,6 @@
 //! The HDR decision of one connector: EDID gate, connector properties, InfoFrame.
 use stilra_display::{Capabilities, Overrides, WhiteSource};
-use stilra_sys::drm::{self, Properties};
+use stilra_sys_display::drm::{self, Properties};
 
 /// Peak and minimum the renderer assumes when the EDID reports none; the
 /// InfoFrame carries the same values so the panel and the renderer agree.

@@ -1,7 +1,7 @@
 //! Device-free dry run using a saved EDID and primary-plane/connector properties.
 use super::{Options, Result, hdr::ConnectorPlan};
 use std::path::Path;
-use stilra_sys::drm::{self, Property};
+use stilra_sys_display::drm::{self, Property};
 
 type Loaded = (stilra_display::Capabilities, drm::Properties, Vec<u32>);
 

@@ -1,8 +1,6 @@
 //! Linux evdev input records and capability discovery.
-use crate::{
-    device::INPUT_MAJOR,
-    syscall::{O_NONBLOCK, check, io_read, io_write, ioctl},
-};
+use crate::device::INPUT_MAJOR;
+use stilra_sys::syscall::{O_NONBLOCK, check, io_read, io_write, ioctl};
 
 mod kind;
 
@@ -112,10 +110,10 @@ impl Device {
     /// Adopt an evdev file description leased by the session manager.
     pub fn from_file(file: File) -> io::Result<Self> {
         const SET_CLOCK: usize = io_write(EVDEV_IOCTL_TYPE, 0xa0, size_of::<i32>());
-        crate::inherit::nonblocking(&file)?;
+        stilra_sys::inherit::nonblocking(&file)?;
         super::device::check_node(&file, INPUT_MAJOR)?;
 
-        let clock = crate::time::CLOCK_MONOTONIC;
+        let clock = stilra_sys::time::CLOCK_MONOTONIC;
         // SAFETY: EVIOCSCLOCKID reads one initialized clock id from this pointer.
         let monotonic = unsafe { ioctl(file.as_raw_fd(), SET_CLOCK, &clock) } == 0;
 

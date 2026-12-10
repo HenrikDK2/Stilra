@@ -2,7 +2,7 @@
 
 use super::Session;
 use crate::ctl::report::{Facts, hex};
-use stilra_sys::drm::{self, Properties};
+use stilra_sys_display::drm::{self, Properties};
 
 fn rows(card: &drm::Card, props: &Properties) -> Vec<String> {
     props

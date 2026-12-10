@@ -7,7 +7,7 @@ use std::{
     io::{self, Write},
 };
 
-use stilra_sys::heap_profile;
+use stilra_sys_profiling::heap_profile;
 
 use super::json_string;
 

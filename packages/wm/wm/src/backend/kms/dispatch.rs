@@ -6,7 +6,7 @@ use wayland_server::{
     protocol::wl_pointer::{Axis, ButtonState},
 };
 
-use stilra_sys::evdev;
+use stilra_sys_display::evdev;
 
 mod chord;
 mod noop;

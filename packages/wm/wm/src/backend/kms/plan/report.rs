@@ -1,7 +1,7 @@
 //! The `--dry-run` report of a discovered connector. A live re-plan never prints.
 use super::{hz, vrr};
 use stilra_display::Capabilities;
-use stilra_sys::drm::Mode;
+use stilra_sys_display::drm::Mode;
 
 pub(super) fn print_mode(
     node: &std::path::Path,

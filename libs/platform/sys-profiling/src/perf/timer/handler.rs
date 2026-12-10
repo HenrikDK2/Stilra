@@ -1,6 +1,6 @@
 //! Process-global state of the timer sampler: slot table, probe pipe, wake eventfd and the
 //! async-signal-safe `SIGURG` handler that records frame-pointer stacks.
-use crate::{
+use stilra_sys::{
     event::{SignalAction, SignalSet, sigaction},
     syscall::{MAP_ANONYMOUS, MAP_FAILED, MAP_PRIVATE, PROT_READ, PROT_WRITE, mmap},
     time::monotonic_ns,

@@ -25,6 +25,7 @@ stilra-upower = { workspace = true, optional = true }
 stilra-config = { workspace = true, optional = true }
 stilra-wlclient.workspace = true
 stilra-sys.workspace = true
+stilra-sys-profiling.workspace = true
 wayland-client = "0.31"
 
 [features]

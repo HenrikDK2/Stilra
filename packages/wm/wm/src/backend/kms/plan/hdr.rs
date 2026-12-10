@@ -5,7 +5,7 @@ pub use auto::{Auto, Engaged};
 pub use select::HdrPlan;
 
 use stilra_display::{Capabilities, Overrides};
-use stilra_sys::drm::{self, Properties};
+use stilra_sys_display::drm::{self, Properties};
 
 /// Values used by the initial atomic request and by its restore request.
 pub struct Setting {

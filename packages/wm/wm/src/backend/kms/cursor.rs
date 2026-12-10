@@ -16,7 +16,7 @@ use crate::handlers::cursor_shape::Cursor;
 use crate::render::output_color::OutputColor;
 pub(super) use color::ColorFacts;
 use color::{PROBES, encode_sprite, probes};
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 use wm_core::layout::Rect;
 
 /// Plane buffer size when the driver reports no cursor capability.

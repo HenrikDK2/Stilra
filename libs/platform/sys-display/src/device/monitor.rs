@@ -4,7 +4,7 @@ use std::{
     os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd},
 };
 
-use crate::syscall::check;
+use stilra_sys::syscall::check;
 
 const AF_NETLINK: u16 = 16;
 const SOCK_RAW: i32 = 3;
@@ -43,14 +43,15 @@ unsafe extern "C" {
 ///
 /// ```no_run
 /// use std::os::fd::AsFd;
-/// use stilra_sys::{device::DrmMonitor, event::Poll};
+/// use stilra_sys::event::Poll;
+/// use stilra_sys_display::device::DrmMonitor;
 ///
 /// let monitor = DrmMonitor::subscribe()?;
 /// let poll = Poll::new()?;
 /// poll.watch(monitor.as_fd(), 0)?;
-/// let mut cards = stilra_sys::device::cards()?;
+/// let mut cards = stilra_sys_display::device::cards()?;
 /// if poll.wait()? == 0 && monitor.changed()? {
-///     cards = stilra_sys::device::cards()?;
+///     cards = stilra_sys_display::device::cards()?;
 /// }
 /// println!("{} DRM cards", cards.len());
 /// # Ok::<(), std::io::Error>(())

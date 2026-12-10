@@ -5,7 +5,7 @@ use crate::{
     state::State,
 };
 
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 /// Adds the plane request to `out`, after the primary framebuffer was set, so a client
 /// framebuffer replaces the composed one.

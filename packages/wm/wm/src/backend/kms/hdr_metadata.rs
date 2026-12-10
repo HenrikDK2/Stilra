@@ -1,7 +1,7 @@
 //! Runtime MaxFALL: a brightness change re-commits `HDR_OUTPUT_METADATA` without a modeset.
 
 use super::Session;
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 impl Session<'_> {
     /// Re-commits the InfoFrame at SDR white `white` nits (times the brightness

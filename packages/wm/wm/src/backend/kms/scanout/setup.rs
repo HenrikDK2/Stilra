@@ -7,7 +7,7 @@ use crate::{
     state::State,
 };
 
-use stilra_sys::drm;
+use stilra_sys_display::drm;
 
 /// Reads every plane of `card` and models those of the CRTC at `pipe`.
 pub(crate) fn device_planes(

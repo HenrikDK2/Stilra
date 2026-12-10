@@ -1,7 +1,7 @@
 use crate::mutation::{Rng, mutate};
 use std::panic::{self, AssertUnwindSafe};
 use std::time::{Duration, Instant};
-use stilra_sys::allocation_probe::AllocationProbe;
+use stilra_sys_profiling::allocation_probe::AllocationProbe;
 
 /// Mutated inputs per sample in a normal test run.
 const DEFAULT_ITERATIONS: u64 = 150;
@@ -13,7 +13,7 @@ const SLOW_INPUT: Duration = Duration::from_secs(2);
 /// length plus `floor`.
 ///
 /// The check only runs in test binaries that install
-/// [`AllocationProbe`](stilra_sys::allocation_probe::AllocationProbe) as the
+/// [`AllocationProbe`](stilra_sys_profiling::allocation_probe::AllocationProbe) as the
 /// `#[global_allocator]`; without it the cap is ignored.
 #[derive(Clone, Copy, Debug)]
 pub struct AllocationCap {

@@ -1,4 +1,4 @@
-use stilra_sys::evdev;
+use stilra_sys_display::evdev;
 
 /// Zero-valued relative axes and MSC noise framed by SYN reports: nothing to deliver.
 /// A lone SYN stays, since it ends a frame split across reads or a SYN_DROPPED resync.
