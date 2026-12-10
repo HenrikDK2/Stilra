@@ -140,6 +140,7 @@ pub fn scan(graph: &Graph, problems: &mut Vec<String>) -> BTreeMap<String, Vec<S
             let Ok(text) = std::fs::read_to_string(&source) else {
                 continue;
             };
+
             let relative = repo::relative(&source)
                 .unwrap_or(&source)
                 .display()

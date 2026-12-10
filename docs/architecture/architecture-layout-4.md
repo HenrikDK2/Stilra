@@ -42,8 +42,7 @@
     bench_startup.py  private cache & first frame metrics for app launches
     bench_startup_desktop.py  greeter, login, desktop frame & session service metrics
   lib/               script helpers
-  checks/            lint policies & caches
-    check-packages.py  isolated Cargo checks for binary crates & libraries, run by `just check`
+  checks/            lint data (baselines, allowlists, dependency register); the checks are `tools/dev` (`stilra-dev lint`, `check-packages`)
   hooks/             agent & git hooks
   dev/               development, review, merge & session helpers
 ```

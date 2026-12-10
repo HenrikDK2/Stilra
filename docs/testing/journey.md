@@ -9,7 +9,7 @@ Use real interactions and observable outcomes; consult case notes for specific c
 - `just gate --changed` runs the tier-2 stage only when session code (wm, platform, greeter, lock, notifications, panel, files, profile, journey-boot) changed. A failed case fails the gate: no re-run, no nextest retry, no tolerated-red list.
 - Failing-first: plant the product fault by hand; only the intended assertion failure counts, not setup failure or panic. Frames: `journey.shot(name)` writes under `<target>/journey-shots/<case>/`.
 - Wait for actual interaction (`until`, `until_frame`), never real time or unrelated timeout-driven frames.
-- Test switches (`WM_TEST_*`, fixture overrides, virtual clock) exist only with stilra-sys feature `test-switches` (flow builds, `test-crates`, harness crates); read them with `stilra_sys::test_var!`/`fixture_var!`. `scripts/checks/check-test-switches.py --release` proves shipped binaries carry none.
+- Test switches (`WM_TEST_*`, fixture overrides, virtual clock) exist only with stilra-sys feature `test-switches` (flow builds, `test-crates`, harness crates); read them with `stilra_sys::test_var!`/`fixture_var!`. `stilra-dev check-test-switches --release` proves shipped binaries carry none.
 
 ## Case notes
 - [Part 1](journey-case-notes-1.md), [part 2](journey-case-notes-2.md); case names are historical Python names, each now a Rust case (`replaces:` in its `Meta`).

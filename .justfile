@@ -38,19 +38,24 @@ workspace-test-artifacts:
 
 # Fix spacing and Rust format in changed files, then check policy and scoped Clippy.
 lint:
-    python3 scripts/checks/lint.py lint
+    cargo run -q --locked -p stilra-dev -- lint lint
 
 [private]
 lint-preflight:
-    python3 scripts/checks/lint.py preflight
+    cargo run -q --locked -p stilra-dev -- lint preflight
 
 # Check a docs-only change (Markdown files only): doc links and policy, no tests or builds.
 check-docs:
-    python3 scripts/checks/lint.py docs
+    cargo run -q --locked -p stilra-dev -- lint docs
 
 # Print the shared UI components (generated from libs/toolkit/ui widgets/mod.rs docs; nothing is committed).
 ui-catalog:
-    python3 scripts/checks/check-ui-home.py --catalog
+    cargo run -q --locked -p stilra-dev -- check-ui-home --catalog
+
+# The repository dev tool (tools/dev): `just tool task-context show ID...`; `just tool` lists its commands.
+[positional-arguments]
+tool *args:
+    @cargo run -q --locked -p stilra-dev -- "$@"
 
 [private]
 lint-format:
@@ -58,11 +63,11 @@ lint-format:
 
 [private]
 lint-clippy:
-    @python3 scripts/checks/clippy-scoped.py
+    @cargo run -q --locked -p stilra-dev -- clippy-scoped
 
 # Check each affected workspace binary and library crate with its own default features (all on main).
 check-packages:
-    @python3 scripts/checks/check-packages.py --scoped
+    @cargo run -q --locked -p stilra-dev -- check-packages --scoped
 
 # The loop command: build + affected tests (Rust journey cases included) for the current diff; five lines, log .target/logs/verdict.log, exit code = verdict.
 verdict:

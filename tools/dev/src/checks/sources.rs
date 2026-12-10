@@ -9,6 +9,7 @@ fn has_python_shebang(path: &Path) -> bool {
     let Ok(file) = std::fs::File::open(path) else {
         return false;
     };
+
     let mut first = Vec::new();
 
     BufReader::new(file).read_until(b'\n', &mut first).is_ok()

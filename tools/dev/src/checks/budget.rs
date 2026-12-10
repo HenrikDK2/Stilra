@@ -35,6 +35,7 @@ fn problems() -> Result<Vec<String>> {
     let Ok(text) = std::fs::read_to_string(root.join(HANDOFF)) else {
         return Ok(found);
     };
+
     let lines: Vec<&str> = text.lines().collect();
     let longest = lines.iter().map(|line| line.len()).max().unwrap_or(0);
 

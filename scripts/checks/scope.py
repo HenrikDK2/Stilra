@@ -1,61 +1,36 @@
-"""Crates affected by this branch, with the workspace fallback rules of lint_rust.
+"""Compatibility shim over `stilra-dev scope`: branch changes and the crates they affect.
 
-`affected_set()` returns None for the whole workspace (global files, unowned Rust, no main
-ref, or nothing changed, which is main itself) or the set of affected package names.
+`affected_set()` returns None for the whole workspace or unknown scope, else a set of crate names.
+Used by scripts/dev until part B moves it into the binary.
 """
 
-from importlib import import_module
 from pathlib import Path
 import os
 import subprocess
 
-import devtool
-from lint_rust import affected_crates, crate_directories
+COMMAND = ["cargo", "run", "-q", "--locked", "-p", "stilra-dev", "--", "scope"]
 
 
-def git(*args):
-    return subprocess.run(["git", *args], capture_output=True, text=True)
+def _scope(what):
+    done = subprocess.run([*COMMAND, what], capture_output=True, check=False)
+
+    if done.returncode == 3:
+        return None
+
+    if done.returncode:
+        raise subprocess.CalledProcessError(done.returncode, COMMAND, done.stdout, done.stderr)
+
+    return done.stdout
 
 
 def branch_changes():
     """Paths changed since the merge base with main, plus the working tree. None: unknown."""
-    for ref in ("main", "origin/main"):
-        base = git("merge-base", ref, "HEAD")
+    out = _scope("changes")
 
-        if base.returncode:
-            continue
-
-        tracked = subprocess.check_output(
-            [
-                "git",
-                "diff",
-                "--no-ext-diff",
-                "--no-renames",
-                "--name-only",
-                "-z",
-                base.stdout.strip(),
-            ]
-        )
-        untracked = subprocess.check_output(["git", "ls-files", "-z", "-o", "--exclude-standard"])
-        paths = {Path(os.fsdecode(p)) for p in (tracked + untracked).split(b"\0") if p}
-
-        return paths or None
-
-    return None
+    return None if out is None else {Path(os.fsdecode(p)) for p in out.split(b"\0") if p} or None
 
 
 def affected_set(metadata=None, changes=None):
-    changes = branch_changes() if changes is None else changes
+    out = _scope("affected")
 
-    if changes is None:
-        return None
-
-    if metadata is None:
-        metadata = devtool.metadata()
-
-    try:
-        references = devtool.crate_references(quiet=True)
-    except subprocess.CalledProcessError:
-        return None
-
-    return affected_crates(changes, crate_directories(metadata), references)
+    return None if out is None else set(out.decode().split())

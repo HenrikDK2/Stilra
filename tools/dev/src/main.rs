@@ -37,6 +37,8 @@ fn usage() -> ExitCode {
 }
 
 fn main() -> ExitCode {
+    // Every command works with repo-relative paths.
+    let _ = std::env::set_current_dir(common::repo::root());
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some((name, rest)) = args.split_first() else {
         return usage();

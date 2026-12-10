@@ -94,6 +94,10 @@ allow_attributes = "deny"
 debug = "line-tables-only"
 codegen-units = 32
 
+# The dev tool (tools/dev) runs unoptimized; its regex engine must not make lint slow.
+[profile.dev.package.regex-lite]
+opt-level = 3
+
 [profile.release]
 opt-level = 3
 lto = "fat"

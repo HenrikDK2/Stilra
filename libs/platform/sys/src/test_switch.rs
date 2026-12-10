@@ -4,7 +4,7 @@
 //! reaches a shipped binary: without the feature [`test_var!`] and [`fixture_var!`] expand to
 //! `None` and [`test_only!`] to nothing, whatever crate invokes them. Journeys, `flow-test`,
 //! `just test-crates`, benches and the harness crates enable the feature; nix packages do not
-//! (`scripts/checks/check-test-switches.py` proves the release binaries hold no switch name).
+//! (`stilra-dev check-test-switches` proves the release binaries hold no switch name).
 
 /// Whether this build carries the test switches.
 pub const ENABLED: bool = cfg!(feature = "test-switches");

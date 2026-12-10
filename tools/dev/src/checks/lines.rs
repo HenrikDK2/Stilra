@@ -15,6 +15,7 @@ const ROOTS: &[&str] = &["packages", "libs", "scripts", "tools"];
 /// Code lines: non-blank, not starting with a comment marker. None for non-UTF-8 files.
 fn count(path: &Path) -> Option<usize> {
     let source = std::fs::read_to_string(path).ok()?;
+
     let comment = if path.extension().is_some_and(|e| e == "rs") {
         "//"
     } else {
@@ -85,6 +86,7 @@ fn check() -> Result<()> {
         let Some(lines) = count(Path::new(name)) else {
             continue;
         };
+
         let cap = exempt.get(name).copied().unwrap_or(LIMIT);
 
         if lines > cap {

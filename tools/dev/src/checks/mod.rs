@@ -2,12 +2,33 @@
 
 mod attribution;
 mod budget;
+mod cargo_runs;
+mod context;
+mod context_cli;
+mod context_derive;
+mod context_search;
+mod context_show;
+#[cfg(test)]
+mod context_tests;
 mod crates;
 mod crates_scan;
 mod deps;
+mod doccontext;
+mod docs;
 mod lines;
+mod lint;
+mod perfdoc;
 mod pystyle;
+mod quality;
+mod quality_api;
+mod quality_mask;
+mod quality_spacing;
+mod rustfmt;
+mod scope;
 mod sources;
+mod switches;
+mod switches_bin;
+mod uihome;
 mod vclock;
 
 use crate::Command;
@@ -44,8 +65,63 @@ pub const COMMANDS: &[Command] = &[
         run: deps::run,
     },
     Command {
+        name: "check-docs",
+        help: "docs reachability, dangling docs paths, broken links, provenance tags",
+        run: docs::run,
+    },
+    Command {
+        name: "check-perf-doc",
+        help: "performance rules stay short; measured commits update them",
+        run: perfdoc::run,
+    },
+    Command {
+        name: "check-ui-home",
+        help: "UI components live in libs/toolkit/ui [--catalog]",
+        run: uihome::run,
+    },
+    Command {
+        name: "check-test-switches",
+        help: "test switches stay out of shipped binaries [--release|--binaries F...|--self-test]",
+        run: switches::run,
+    },
+    Command {
+        name: "check-quality",
+        help: "readability rules per file against the baseline [--baseline|--update|--fix [FILES]]",
+        run: quality::run,
+    },
+    Command {
+        name: "task-context",
+        help: "context index lookup: check|list|search|show|gates",
+        run: context_cli::run,
+    },
+    Command {
+        name: "docs-context",
+        help: "docs headings and budget audit: find QUERY | check [--strict-size]",
+        run: doccontext::run,
+    },
+    Command {
         name: "check-python",
         help: "ruff check and format check of Python sources",
         run: pystyle::run,
+    },
+    Command {
+        name: "lint",
+        help: "every repository rule in one run: lint|preflight|docs",
+        run: lint::run,
+    },
+    Command {
+        name: "check-packages",
+        help: "cargo check each library and binary crate [--scoped]",
+        run: cargo_runs::run_packages,
+    },
+    Command {
+        name: "clippy-scoped",
+        help: "clippy over the crates the branch affects",
+        run: cargo_runs::run_clippy,
+    },
+    Command {
+        name: "scope",
+        help: "branch scope for scripts: changes|affected (exit 3: whole workspace)",
+        run: scope::run,
     },
 ];

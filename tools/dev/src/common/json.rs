@@ -20,6 +20,7 @@ impl Json {
             bytes: text.as_bytes(),
             at: 0,
         };
+
         let value = parser.value()?;
         parser.space();
 
@@ -273,6 +274,7 @@ impl Parser<'_> {
             let Some(&byte) = self.bytes.get(self.at) else {
                 return Err(self.error("unterminated string"));
             };
+
             self.at += 1;
 
             match byte {
@@ -287,7 +289,9 @@ impl Parser<'_> {
         let Some(&byte) = self.bytes.get(self.at) else {
             return Err(self.error("bad escape"));
         };
+
         self.at += 1;
+
         let plain = match byte {
             b'n' => b'\n',
             b'r' => b'\r',
@@ -297,6 +301,7 @@ impl Parser<'_> {
             b'u' => return self.unicode(out),
             other => other,
         };
+
         out.push(plain);
 
         Ok(())

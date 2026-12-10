@@ -1,4 +1,4 @@
-# UI code left outside libs/toolkit/ui after slices U1-U10, checked by check-ui-home.py.
+# UI code left outside libs/toolkit/ui after slices U1-U10, checked by stilra-dev check-ui-home.
 # Format: path|kind|count|reason. May only shrink: a new entry or larger count fails, a stale
 # entry (count dropped) fails. Remove an entry when its code moves into stilra_ui::widgets.
 packages/file-manager/files/src/app/list.rs|primitive|1|marks rows being renamed or created with a hand-filled wash; belongs in ui ListView row state

@@ -248,6 +248,7 @@ impl Graph {
             }
 
             let key = format!("{name} -> {target}");
+
             let exception = if dep.kind == "dev" {
                 TEST_ONLY
                     .iter()
@@ -311,9 +312,8 @@ fn check(args: &[String]) -> Result<()> {
         [flag, path] if flag == "--references" => Some(path),
         _ => return Err("usage: check-crates [--references FILE]".to_string()),
     };
-    let graph = Graph::new(cargo::packages()?)?;
-    let mut problems = graph.dependency_problems();
-    let found = crates_scan::scan(&graph, &mut problems);
+
+    let found = verify()?;
 
     if let Some(path) = references {
         let object = found
@@ -328,6 +328,22 @@ fn check(args: &[String]) -> Result<()> {
         std::fs::write(path, Json::Obj(object).write()).map_err(|e| format!("{path}: {e}"))?;
     }
 
+    Ok(())
+}
+
+/// Include file -> crates that read it, from every workspace source; problems are dropped.
+pub fn references(list: Vec<Package>) -> Result<BTreeMap<String, Vec<String>>> {
+    let graph = Graph::new(list)?;
+
+    Ok(crates_scan::scan(&graph, &mut Vec::new()))
+}
+
+/// Check the graph and print the summary. Returns the include references.
+pub fn verify() -> Result<BTreeMap<String, Vec<String>>> {
+    let graph = Graph::new(cargo::packages()?)?;
+    let mut problems = graph.dependency_problems();
+    let found = crates_scan::scan(&graph, &mut problems);
+
     if !problems.is_empty() {
         return Err(format!(
             "crate graph violations:\n  {}",
@@ -337,5 +353,5 @@ fn check(args: &[String]) -> Result<()> {
 
     println!("crate graph ok ({} workspace crates)", graph.packages.len());
 
-    Ok(())
+    Ok(found)
 }
