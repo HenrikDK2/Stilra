@@ -208,6 +208,7 @@ pub fn run(host: &Host, index: usize) -> io::Result<Run> {
         desktop_entries: vec!["packages/file-manager/files/data/files.desktop".into()],
         env: Vec::new(),
     };
+
     let mut desktop = Desktop::prepare(host, &options)?;
     let mut run = Run::default();
 

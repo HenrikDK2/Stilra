@@ -204,7 +204,8 @@ fn run(arguments: &[String]) -> std::io::Result<bool> {
             Ok(count == 0)
         }
         _ => Err(std::io::Error::other(
-            "usage: journey-boot pilot [--runs N] | lock-idle [--runs N] | greeter-login [--runs N] | flags | symbols BINARY \
+            "usage: journey-boot pilot [--runs N] | lock-idle [--runs N] \
+             | greeter-login [--runs N] | flags | symbols BINARY \
              | agent SOCKET LOGS",
         )),
     }

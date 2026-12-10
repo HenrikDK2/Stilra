@@ -252,10 +252,16 @@ impl Desktop {
     pub fn wait_line(&mut self, name: &str, text: &str, timeout: Duration) -> io::Result<()> {
         self.agent()
             .wait(timeout, |event| {
-                matches!(event, Event::Line { name: from, text: line } if from == name && line == text)
+                matches!(
+                    event,
+                    Event::Line { name: from, text: line } if from == name && line == text
+                )
             })
             .map(drop)
-            .map_err(|error| io::Error::new(error.kind(), format!("{name} never printed {text:?}: {error}")))
+            .map_err(|error| {
+                let what = format!("{name} never printed {text:?}: {error}");
+                io::Error::new(error.kind(), what)
+            })
     }
 
     /// Wait for the greeter compositor to exit (after `start_session`, greetd runs the session).
