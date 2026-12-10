@@ -38,7 +38,7 @@ let
     text = ''
       [Desktop Entry]
       Name=Stilra
-      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server VK_DRIVER_FILES=/dev/null ${packages.compositor}/bin/stilra-session
+      Exec=${pkgs.systemd}/bin/systemd-cat --identifier=stilra-session ${pkgs.coreutils}/bin/env WAYLAND_DEBUG=server ${packages.compositor}/bin/stilra-session
       DesktopNames=wm
       Type=Application
     '';
@@ -170,22 +170,22 @@ in pkgs.testers.nixosTest {
                         "| grep -Fq false")
         machine.succeed(run + "${vpnSecret} " + command, timeout=timedelta(seconds=30))
 
-    kms_software = (
+    kms_lavapipe = (
         "renderer",
-        r"Vulkan initialization failed: no matching Vulkan 1\.2 device with dma-buf and external semaphore fd support for dev_t \d+; using software",
-        "The guest's virtio display exposes KMS without Vulkan device sharing",
+        r"GPU Vulkan initialization failed: no matching Vulkan 1\.2 device with dma-buf and external semaphore fd support for dev_t \d+; composing on lavapipe",
+        "The guest's virtio display has no GPU Vulkan device; the compositor draws on lavapipe",
     )
-    session_software = (
-        "renderer",
-        r"Vulkan initialization failed: vkCreateInstance: VkResult -9; using software",
-        "The virtio KMS session starts without probing Vulkan ICDs; shared cases test lavapipe",
+    lavapipe_notice = (
+        "config",
+        r"No graphics card is available, so the screen is drawn by the processor\. Animations and video may be slow\.",
+        "The once-per-session lavapipe notice of a GPU-less display",
     )
     guest_frame_budget = (
         "frame",
         "compose time exceeded refresh budget",
         "The emulated KMS display has a real refresh budget even under QEMU TCG",
     )
-    kms_rules = [kms_software, session_software, guest_frame_budget]
+    kms_rules = [kms_lavapipe, lavapipe_notice, guest_frame_budget]
     logs = machine.shared_dir / "guest"
     guard = LogGuard(logs)
     with guard:

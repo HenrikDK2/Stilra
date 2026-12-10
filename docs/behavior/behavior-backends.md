@@ -3,9 +3,9 @@
 `--backend headless [--size WxH]` renders to memory with virtual input for tests and benchmarks.
 
 ## Renderer selection and recovery
-- `--renderer software|vulkan|auto` defaults to Vulkan on KMS and software on headless. Log fallback reasons. `WM_VK_RENDER_NODE` chooses a render node or `0` for lavapipe.
-- Preserve equivalent SDR/HDR, effects and capture across renderers; use software when GPU paths are unavailable. Publish capture only after its fence completes.
-- Vulkan loss: log/trace once, release GPU resources, repaint in software. Preserve available client pixels (failed imports may be black); continue capture. Retry `--gpu-retry COUNT[:SECONDS]` (default `1:5`; `0` disables); restore supported modifiers and repaint on recovery.
+- Every frame composes on Vulkan; there is no CPU compositor. `--renderer vulkan|auto|software`: `auto` (default) tries the GPU on KMS and uses lavapipe (Mesa's CPU Vulkan driver) on headless; `vulkan` tries the GPU everywhere; `software` means lavapipe. A GPU that fails to open falls back to lavapipe with a logged reason and a once-per-session notice on a display. Without lavapipe the compositor fails to start with an error naming the missing driver. `WM_VK_RENDER_NODE` chooses a render node or `0` for lavapipe. Nix packages ship Mesa's lavapipe and the NixOS module enables `hardware.graphics`.
+- Preserve equivalent SDR/HDR, effects and capture on GPU and lavapipe. Publish capture only after its fence completes.
+- Vulkan loss: log/trace once, release GPU resources, repaint on lavapipe; a lavapipe that cannot open is fatal. Preserve available client pixels (failed imports may be black); continue capture. Retry `--gpu-retry COUNT[:SECONDS]` (default `1:5`; `0` disables); restore supported modifiers and repaint on recovery.
 - Headless fault injection: `WM_TEST_DEVICE_LOST=<submit|fence|import|copy>:<file>`; optional `WM_TEST_DEVICE_LOST_EVENTS=<socket>`.
 
 ## Scanout planning and test controls

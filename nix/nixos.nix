@@ -22,6 +22,8 @@ in {
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
         (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
     fonts.packages = [ pkgs.inter ];
+    # Mesa in /run/opengl-driver carries lavapipe, the renderer without a usable GPU.
+    hardware.graphics.enable = lib.mkDefault true;
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];

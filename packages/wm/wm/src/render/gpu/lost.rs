@@ -329,6 +329,7 @@ impl State {
 }
 
 /// Whether the renderer is the lavapipe fallback of a lost device.
+#[cfg(feature = "testing")]
 pub(crate) fn fallback(recovery: &Option<Recovery>) -> bool {
     recovery.as_ref().is_some_and(|r| r.fallback)
 }

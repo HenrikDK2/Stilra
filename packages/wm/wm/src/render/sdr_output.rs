@@ -1,9 +1,8 @@
 //! SDR output stage: brightness, night light and ICC profile on outputs that
 //! show plain 8-bit sRGB (headless, KMS without hardware LUTs).
 //!
-//! The composed frame stays untouched, so captures see the untuned image. The
-//! stage converts damaged rows into `frame`, which backends present instead of
-//! the composed one. Vividness stretches sRGB toward the display gamut, so it
+//! Vulkan applies the stage in the display pass; captures read the untuned
+//! composed image. Vividness stretches sRGB toward the display gamut, so it
 //! acts only together with an ICC profile of a wider display.
 
 use super::output_icc::read_profile;
@@ -26,8 +25,6 @@ pub(crate) struct SdrOutput {
     /// Per channel remap from converted codes to device codes (ICC tone response).
     correction: Option<[[u8; 256]; 3]>,
     codes: Option<[[u8; 4]; 256]>,
-    /// Tuned copy of the composed frame, XRGB8888 little endian.
-    pub(crate) frame: Vec<u8>,
 }
 
 /// The stage changes pixels: dimmed, night shifted or profiled.
@@ -97,7 +94,6 @@ impl SdrOutput {
             tuning,
             profile,
             temperature,
-            frame: Vec::new(),
         }
     }
 
@@ -118,16 +114,6 @@ fn independent_codes(rows: &Rows, correction: Option<&[[u8; 256]; 3]>) -> Option
     }
 
     Some(codes)
-}
-
-impl State {
-    /// The frame backends present: the tuned copy while the SDR stage runs.
-    pub fn shown_frame(&self) -> &[u8] {
-        match &self.render.sdr_output {
-            Some(output) if output.frame.len() == self.frame.len() => &output.frame,
-            _ => &self.frame,
-        }
-    }
 }
 
 /// Starts, updates or stops the stage for `tuning`; PQ outputs never use it.

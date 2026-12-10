@@ -183,6 +183,7 @@ impl Selection {
 pub(crate) fn no_renderer(error: Error) -> Error {
     Error::other(format!(
         "no renderer: lavapipe (Mesa's software Vulkan driver) failed to open: {error}; \
-         install Mesa's Vulkan drivers (lavapipe) or point VK_ICD_FILENAMES at its ICD"
+         install Mesa's Vulkan drivers (lavapipe) \
+         or add its lvp_icd manifest to VK_ADD_DRIVER_FILES"
     ))
 }
