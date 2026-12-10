@@ -3,6 +3,7 @@
 Read first after any context loss. Record events with `scripts/dev/lead-event "<line>"`. Caps: 80 lines, 12000 B, 600 B per line. Merge history = `git log` (commit body = worker report); only live state here.
 
 ## Base
+- 12-10 23:50: main 25acfb3df = 7de8477fd (focus lag: placed shm corner detection from buffer blocks; readable config errors; crash report covers crashed session; report writer moved to wm-session) + 25acfb3df (`just bench-stress`; tables moved to tools/tables). Gate --changed ok on both.
 - Branch `main` (lead works on main) = refactor merged (a8ec70aba, 2026-12-10). All three phases done; owner may install. Tooling is Rust: stilra-dev, stilra-bench, stilra-launch, stilra-profile; hooks via scripts/hooks/run.sh. Branch `refactor` is merged and no longer used.
 - Models (resolved 2026-12-10): basic `claude-haiku-5-5`, worker `claude-sonnet-5-5`, hard `claude-opus-5-5` / `claude-fable-5-2`.
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script = `scripts/dev/cloud-setup`, saved by owner). Workers report "env dead" on nix 403.
@@ -63,11 +64,13 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 ## Known failures
 - Full gate green on 4a127a059 (lead, 1168.8 s); vm-test REDUCED in cloud (no KVM): boot proof only.
 - Unverified, owner hardware (list: docs/migration-2026-12.md section d): real GPU/KMS, KVM VM test, mpv vaapi + HDR journeys, most bench areas, churn rows 10/10 + planted leak, session in sandbox launcher, nix build of profiler package.
-- Open: software-row wm PSS +50 MB vs old main (cause unconfirmed, expected lavapipe); bench-idle notification turns/s 89.6->60.3; nix VM cold build 12.4 min; tools/bench 32430 lines over the 25000 ceiling (cap 32500, split later).
+- Open: software-row wm PSS +50 MB vs old main (cause unconfirmed, expected lavapipe); bench-idle notification turns/s 89.6->60.3; nix VM cold build 12.4 min; tools/bench near cap 32500 (tables split out 12-10).
+- 12-10: notification_expiry failed once under parallel test load, passed alone and in the next gate (flaky?). bench-stress not yet run end to end (first smoke failed: stilra-profile path, fixed). Owner focus-lag fix unverified on hardware. Crash 22.51 undiagnosable (report held next session logs).
 - Deviation: colour management does not raise the protocol v1 max_cll/max_fall range error (mpv compatibility).
 - Lead disk: allowance ~70 GB; full runs fill it. Free .target/lead/gate-wt/.target and .target/flow first.
 
 ## Next actions
+- ACTIVE (owner 12-10 23:30): run `just bench-stress` (100 windows, scale 1.15), profile, optimize wm, merge each gated improvement to main; no waiting for owner tests.
 - 21:20 SWITCH DONE: refactor 4a127a059 merged into main a8ec70aba (normal merge), pushed. No workers running; all sessions archived (V1 without final report).
 - Owner next: hardware checks from docs/migration-2026-12.md; then the Queued future work items 1-5 (not started).
 - Owner asked 21:15: workers push only their assigned branch (worker.md); lead deletes landed worker branches when archiving (lead.md). 310 branches on origin (198 worker/*, 102 claude/*, 8 proof/*, refactor): deletion offered, NOT done, waits for the owner to name the groups.
