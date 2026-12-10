@@ -12,7 +12,10 @@ const SETTINGS: Meta = Meta {
            Qt apps render light against the dark desktop; or the idle inhibitor request \
            cannot be closed",
     doc: "docs/behavior/behavior-capture.md#screenshots",
-    paths: &["packages/wm/wm-portal/src/dbus", "libs/services/config/src/theme.rs"],
+    paths: &[
+        "packages/wm/wm-portal/src/dbus",
+        "libs/services/config/src/theme.rs",
+    ],
     clock: Clock::Virtual,
     full_suite_only: false,
     replaces: "scripts/journey/portal_cases.py portal_requests (case portal, steps 'read dark \
