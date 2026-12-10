@@ -43,6 +43,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 00:11 OWNER updated setup script (test-crates -p wm). SV3 session_018eWcZ9huEo4LKmFrKU1EWh (Haiku, read-only) measures a fresh session -> 'SV3: ...'; archive after reply.
 - 00:13 UD wiring 8bf7601 delivered (GPU path unverified in cloud; row-diff commits stay on CPU). UDR session_018eWcZ6Wxq3yAwBe7PcMdo9 (Opus, read-only security review of 8bf7601) -> 'UDR <verdict>'. Merge UD only after UDR accept; UD session waits.
 - 00:15 SV3 (Haiku, $0.01 vs $0.17 Sonnet): test-crates -p wm 0.6 s 0 Compiling (warm), flow-build -p wm 50.8 s 40 Compiling (now cold: different build), prep 25 s. Archived. Recommend to owner: keep BOTH lines in setup (flow-build + test-crates). Prep 25 s remains per session (no proxy CA during setup).
+- 00:16 owner setup script now has flow-build + test-crates. SV4 session_018eWcZAVJVGGQT7TUu7d7kT (Haiku) verifies -> 'SV4: ...'; archive after reply.
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
