@@ -103,5 +103,11 @@ pub(crate) fn run(target: &mut impl hdr::Target, line: &str) -> Result<String, S
         return Ok(target.report());
     }
 
+    match line {
+        "issue-facts" => return Ok(target.issue_facts()),
+        "issue-report" => return target.issue_report(),
+        _ => {}
+    }
+
     hdr::handle(target, &command::parse(line)?)
 }

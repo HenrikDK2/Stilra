@@ -61,3 +61,4 @@ packages/wm/wm/src/profile/offload.rs
 packages/wm/wm/src/render/damage.rs
 packages/wm/wm/src/session/autostart.rs
 packages/wm/wm/src/session/spawn.rs
+packages/wm/wm/src/bin/stilra/report.rs

@@ -198,6 +198,22 @@ impl Target for Live<'_, '_> {
         text
     }
 
+    fn issue_facts(&mut self) -> String {
+        format!(
+            "{}\n{}",
+            crate::profile::issue::facts(self.state),
+            self.report()
+        )
+    }
+
+    fn issue_report(&mut self) -> Result<String, String> {
+        let hdr = self.report();
+
+        crate::profile::issue::write(self.state, Some(hdr))
+            .map(|path| path.display().to_string())
+            .map_err(|error| error.to_string())
+    }
+
     fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String> {
         self.apply_mode(name, mode)
     }

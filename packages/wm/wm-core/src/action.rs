@@ -41,6 +41,8 @@ pub enum Action {
     Exit,
     ProfileToggle,
     ProfileDump,
+    /// Write the issue-report zip into HOME.
+    IssueReport,
     /// Toggle private mode: every capture stream shows the private card.
     SharePrivate,
     /// Stop every capture session.
@@ -74,6 +76,7 @@ impl Action {
             Self::Exit => "exit",
             Self::ProfileToggle => "profile toggle",
             Self::ProfileDump => "profile-dump",
+            Self::IssueReport => "report",
             Self::SharePrivate => "share private",
             Self::ShareStop => "share stop",
         }

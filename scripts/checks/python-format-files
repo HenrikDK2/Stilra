@@ -309,3 +309,4 @@ scripts/hooks/test-result-digest.py
 scripts/hooks/result_digest_fixtures.py
 nix/tests/log_guard.py
 scripts/checks/check-ui-home.py
+nix/tests/problems.py

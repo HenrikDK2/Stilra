@@ -231,6 +231,7 @@ fn action(args: &[&str]) -> Option<Action> {
         ["exit"] => Action::Exit,
         ["profile", "toggle"] => Action::ProfileToggle,
         ["profile-dump"] => Action::ProfileDump,
+        ["report"] => Action::IssueReport,
         ["close"] => Action::Close,
         ["window", "next"] => Action::NextWindow,
         ["workspace", "overview"] => Action::WorkspaceOverview,

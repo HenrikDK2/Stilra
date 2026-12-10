@@ -115,6 +115,7 @@ pub(super) const APP: &[&str] = &[
 ];
 pub(super) const ACTIONS: &[&str] = &[
     "profile-dump",
+    "report",
     "terminal",
     "launcher",
     "focus",

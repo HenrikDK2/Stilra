@@ -3,10 +3,16 @@ mod capture;
 mod dump;
 mod evidence;
 mod frames;
+pub(crate) mod issue;
 mod memory;
 pub(crate) mod motion;
 mod offload;
 mod private;
+#[expect(
+    dead_code,
+    reason = "shared with the `stilra` and `stilra-session` binaries"
+)]
+pub(crate) mod report;
 mod retention;
 mod session;
 pub(crate) mod surfaces;

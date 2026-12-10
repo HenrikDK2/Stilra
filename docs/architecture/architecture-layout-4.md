@@ -46,5 +46,4 @@
     check-packages.py  isolated Cargo checks for binary crates & libraries, run by `just check`
   hooks/             agent & git hooks
   dev/               development, review, merge & session helpers
-    stilra-logs      log reader & support bundler installed by the wm package
 ```

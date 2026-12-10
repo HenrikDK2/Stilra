@@ -185,17 +185,15 @@ show hidden files, and use Ctrl+1 or Ctrl+2 to switch between list and grid.
 - **Startup or component errors:** Each component logs to stderr and to
   `$XDG_STATE_HOME/stilra/logs` (default `~/.local/state/stilra/logs`). On NixOS,
   the greeter and its compositor use `/var/lib/stilra-greeter/logs`.
-  Run `stilra-logs` from the wm package, or `nix develop -c just logs` from
-  a checkout. For input warnings, use `stilra-logs --follow --component input --level warn`.
-  Use `--dir PATH` for another log directory and `--since DATE` for a time cutoff.
+  Read the files with any pager (`tail -f`, `grep`); logs are kept 7 days.
   Start the affected process with `STILRA_LOG=debug` or `STILRA_LOG=input=debug`
   for more detail.
 - **Crash reports:** Look for the report path on stderr or a `crash-*.log` file
   in the log directory. After a compositor crash, `stilra-session` saves
-  `~/stilra-crash-<time>.zip` automatically (newest 5 kept); upload that file.
-  Run `stilra-crash-report` to make one by hand. Run `stilra-logs --bundle stilra-report.tar.gz`
-  to collect logs, crash reports, and OS and kernel details. Review the bundle
-  before sharing it because it may contain command arguments, paths and device names.
+  `~/stilra-report-<date>-<time>.zip` automatically; upload that file.
+  Press `Mod+Shift+F11` or run `stilra report` to make one by hand: this session's
+  logs, OS, kernel and GPU details, monitors, HDR state and your config. Review it
+  before sharing because logs may contain command arguments, paths and device names.
 - **Config errors:** Check the line and column with `wm --check-config`. If a
   save is invalid, Stilra keeps the last working settings and shows an error
   banner. If the file is invalid at startup, it loads the built-in defaults.

@@ -46,6 +46,7 @@ fn named(key: &str) -> Option<u32> {
         "Return" => 28,
         "space" => 57,
         "F2" => 60,
+        "F11" => 87,
         "Home" => 102,
         "Up" => 103,
         "Left" => 105,

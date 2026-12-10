@@ -28,6 +28,7 @@
 | Mod+D, Alt+F4 | close focused window; only toplevels (xdg, X11) close: with a layer surface focused it closes the current workspace window, or nothing |
 | Mod+Shift+E | exit wm |
 | Mod+Shift+P | share private: toggle private mode |
+| Mod+Shift+F11 | `report`: writes the issue-report zip into HOME and notifies its path |
 | Mod+Shift+F12 | `profile toggle` (`profile-dump` is an alias): with `STILRA_PROFILE=1` saves the whole session; otherwise records 30 s (second press saves early). Banner plus desktop notifications at start and save |
 | Mod+Shift+X | share stop: stop every capture session |
 

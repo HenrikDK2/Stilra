@@ -19,11 +19,6 @@ build-bench:
 build-dev:
     @cargo dev-build --quiet --locked -p wm
 
-# Read, follow, filter or bundle Stilra diagnostics.
-[positional-arguments]
-logs *args:
-    @bash scripts/dev/stilra-logs "$@"
-
 test: journey workspace-tests
 
 workspace_test := 'RUST_TEST_THREADS="${RUST_TEST_THREADS:-2}" cargo flow-test --quiet --locked --workspace'

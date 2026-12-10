@@ -30,6 +30,10 @@ pub(crate) trait Target {
     fn outputs(&mut self) -> Vec<OutputStatus>;
     /// The complete diagnostics text of the active output.
     fn report(&mut self) -> String;
+    /// `issue-facts`: what only the compositor knows, for a report written elsewhere.
+    fn issue_facts(&mut self) -> String;
+    /// `issue-report`: write the report zip into HOME; the reply is its path.
+    fn issue_report(&mut self) -> Result<String, String>;
     /// Runtime mode only; nothing is written to disk.
     fn set_mode(&mut self, name: &str, mode: HdrMode) -> Result<(), String>;
     fn clear_override(&mut self, name: &str);

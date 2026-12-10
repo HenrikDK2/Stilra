@@ -10,7 +10,7 @@ Keep Plasma and a separate VT/SSH available. Enable [Stilra on NixOS](../nix/nix
 Run prompting `pkexec true`; check details, correct credentials, wrong-then-correct, cancel and exhausted attempts. Failed/cancelled challenges must not authorize.
 
 ## Recovery
-From another VT/SSH, `loginctl terminate-session ID`; choose Plasma. Collect `stilra-logs --bundle stilra-report.tar.gz` and record seat, display manager, connector and mode.
+From another VT/SSH, `loginctl terminate-session ID`; choose Plasma. Collect `stilra report` (zip in HOME) and record seat, display manager, connector and mode.
 
 ## VRR, timing, input and session
 - Compare VRR off/on/auto plans and live game fullscreen behavior; verify cadence/refresh, no idle frames and safe fallback.
