@@ -460,6 +460,13 @@ scripts/dev/explore.py
 scripts/dev/token_model.py
 scripts/dev/token-proof.py
 scripts/dev/test_token_proof.py
+scripts/dev/token_ledger.py
+scripts/dev/token_ledger_audit.py
+scripts/dev/token_ledger_codex.py
+scripts/dev/token_ledger_guard.py
+scripts/dev/token_ledger_replay.py
+scripts/dev/token_ledger_walk.py
+scripts/dev/test_token_ledger.py
 scripts/dev/context-pack.py
 scripts/dev/test_context_pack.py
 scripts/hooks/compact-focus.py
