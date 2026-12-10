@@ -134,6 +134,15 @@ pub fn flags(mounts: &Mounts, uid: u32) -> Vec<Flag> {
             "same for env, used by shebangs",
         ),
         flag(&[&"--chdir", &HOME], "start in the case home"),
+        flag(
+            &[
+                &"--ro-bind",
+                &mounts.agent,
+                &"/etc/stilra/headless-fixtures",
+            ],
+            "marks a headless test system (any file; as `scripts/dev/sandbox`): fixture \
+             overrides (`LOCK_HELPER`, `WM_TEST_*`) apply only where the case sets them",
+        ),
     ];
 
     if let Some(fonts) = &mounts.fonts {

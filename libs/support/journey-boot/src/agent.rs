@@ -8,7 +8,8 @@
 //!
 //! Wire format, one tab-separated line per message (fields never contain tabs or newlines):
 //! - `spawn NAME [K=V ...] -- ARGV...` -> `spawned NAME PID`; stdout and stderr append to
-//!   `LOGS/NAME.log`; the first stdout line is also sent as `line NAME TEXT`.
+//!   `LOGS/NAME.log`; each stdout line is also sent as `line NAME TEXT` (descendants inherit
+//!   stdout: a lock client the compositor starts prints `drawn` there).
 //! - `kill SIGNAL COMM` -> `killed COMM COUNT` (every process whose `comm` matches).
 //! - asynchronously: `exited NAME CODE` or `signaled NAME SIGNAL`.
 //! - `failed WHAT REASON` for a request that could not run.
@@ -97,7 +98,7 @@ fn spawn(out: &Out, logs: &Path, name: &str, rest: &[&str]) -> io::Result<()> {
     Ok(())
 }
 
-/// Copy stdout to the log (first line also to the harness) on a thread of its own, and report
+/// Copy stdout to the log (each line also to the harness) on a thread of its own, and report
 /// the exit here: descendants inherit stdout and may hold it open after the child ended.
 fn forward(
     out: &Out,
@@ -108,16 +109,10 @@ fn forward(
 ) {
     let (lines_out, lines_name) = (out.clone(), name.to_owned());
     thread::spawn(move || {
-        let mut first = true;
-
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
             let _ = writeln!(log, "{line}");
-
-            if first {
-                send(&lines_out, &["line", &lines_name, &line.replace('\t', " ")]);
-                first = false;
-            }
+            send(&lines_out, &["line", &lines_name, &line.replace('\t', " ")]);
         }
     });
 
