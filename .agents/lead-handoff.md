@@ -46,6 +46,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 00:16 owner setup script now has flow-build + test-crates. SV4 session_018eWcZAVJVGGQT7TUu7d7kT (Haiku) verifies -> 'SV4: ...'; archive after reply.
 - TR MERGED e116ba4d (journey: terminal waits out the 3 s staging expiry; profile report sur); gate ok
 - 00:20 TR merged e116ba4d, archived: terminal journey fix (session profile env, report cap 300->700 lines, zero-dwell ZeroDivisionError in surface_report.py guarded, fixed sleep 5 in profile_case.py -> JS follow-up 'JS TS done'). Worker-run terminal sw+vk 3/3; not re-run by lead.
+- DL MERGED ff6e150b (wm: read a textured-only window back from its client buffer after devi); gate ok
 
 ## Queued
 - C2b held (owner cursor retest). M1 blocked (needs hardware/owner decision). PW leftovers: M1 lazy dumb buffers, float-on 3 frames, swap damage 137-150 % candidates. Perf-doc follow-up by lead after "PW done" is done (investigation.md added; ece1c6e rule).
