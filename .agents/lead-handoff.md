@@ -29,6 +29,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - Security reviews by lead; degraded worker: archive + fresh brief. Lint the staged squash BEFORE commit; use `scripts/dev/merge`.
 - Attribution: never add trailers; hook installed. Empty commit 2765ba9 "x" on main is a lead mistake; leave.
 - OWNER 02:20: harness = two tiers. Tier 1 in-process (compositor + test clients in one test process, frozen clock, one process per case) for most cases; tier 2 sandboxed real-binary boot for about 5-10 cases (boot, greeter->session, crash/restart, D-Bus services, real apps). wm gets a library target early (WP 1.1). Supersedes 'fresh sandbox + compositor per case'.
+- OWNER 02:30: worker cap lifted ('allowed to use more workers'); lead sizes waves by path overlap only.
 
 ## Workers
 - Live only; branch worker/<name>; verify with `scripts/dev/watch.py`.
