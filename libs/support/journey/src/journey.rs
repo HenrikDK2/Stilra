@@ -26,6 +26,8 @@ pub struct Options {
     pub refresh: u32,
     /// Compositor config text, appended to the harness default (animations off).
     pub config: String,
+    /// Compositor animations (fades, previews) on; off by default.
+    pub animations: bool,
 }
 
 impl Default for Options {
@@ -34,6 +36,7 @@ impl Default for Options {
             size: (1280, 800),
             refresh: 120,
             config: String::new(),
+            animations: false,
         }
     }
 }
@@ -54,7 +57,11 @@ impl Journey {
         let fixture = Fixture::with_options(wm::testing::Options {
             size: options.size,
             refresh: options.refresh,
-            config: format!("animations {{\n enabled = no\n}}\n{}", options.config),
+            config: format!(
+                "animations {{\n enabled = {}\n}}\n{}",
+                if options.animations { "yes" } else { "no" },
+                options.config
+            ),
         });
 
         Self {

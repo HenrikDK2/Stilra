@@ -66,6 +66,16 @@ pub fn png(path: &Path, width: usize, height: usize, colors: &[[u8; 3]]) {
     std::fs::write(path, bytes).expect("write the fixture PNG");
 }
 
+/// Config text letting the real panel act as the launched panel. Test apps connect
+/// over a socket pair made by this process, so the compositor sees this test binary
+/// as their executable: the rule names it.
+pub fn panel_control() -> String {
+    let exe = std::env::current_exe().expect("the test binary path");
+    let name = exe.file_name().expect("a file name").to_string_lossy();
+
+    format!("\napp {name} {{\n panel-control = allow\n}}\n")
+}
+
 /// The case environment's directory `variable` (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`, ...).
 pub fn xdg(variable: &str) -> PathBuf {
     std::env::var_os(variable)
