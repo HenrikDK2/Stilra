@@ -15,7 +15,7 @@ The assignment is the plan; small fixes need a few lines. First `scripts/dev/ctx
 - Gates: the brief's `gates:`; default `just gate --changed`. Judge by exit code.
 - First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`; the Stop hook enforces the handoff file. Long gates/journeys: `echo $$ > .target/worker/waiting; <cmd>` in background, then `timeout 590 tail --pid=PID -f /dev/null` in foreground; never end a turn on your own job. Awaiting a lead reply: handoff `waiting: <question sent>`.
 - Silent: no chat text, even after reminders; a waiting turn ends with only `waiting`. Findings: handoff body, ending in trailers `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`; message the lead only for blocked/waiting, ≤600 B.
-- Push `git push -u origin HEAD` within 20 minutes, at milestones and at the end. Redirect long output to `.target/logs/`; print summaries.
+- Push only the assigned branch (`git push -u origin HEAD`): in 20 minutes, at milestones, at end. No other branch/tag. Long output: `.target/logs/`.
 
 ## Handoff
 The body of the last commit is the report: root cause with file:line, fix, failing-first and break-check evidence (journey flows; unit tests only per [verification](verification.md#interactions-and-regressions)), numbers asked for, gates run with results, files touched outside owned paths, leftovers. Terse fragments, paths, numbers. Restart confused sessions from the last pushed checkpoint, never by destructive reset. Profiler-based perf work: then send the [improvement report](../performance/profiling.md#improvement-report).

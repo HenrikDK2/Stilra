@@ -60,4 +60,4 @@ Optional: `known` (`path:line` facts, sibling SHA/API, build/sandbox facts, base
 - Triage profiler [improvement reports](../performance/profiling.md#improvement-report) into one profiler worker.
 
 ## Session cleanup
-- Archive merged or superseded sessions after recording open work and evidenced recurring failures; turn those into one canonical rule or check.
+- Archive merged or superseded sessions after recording open work and evidenced recurring failures; turn those into one canonical rule or check. Delete the landed or superseded worker branch on origin when archiving (`git push origin --delete BRANCH`).
