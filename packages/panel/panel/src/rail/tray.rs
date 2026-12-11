@@ -255,6 +255,8 @@ impl Screen {
                         self.app_menu = Some(menu);
                         self.detail = Some(Detail::AppMenu(index));
                         self.tip_hover = None;
+                    } else if button == BUTTON_RIGHT {
+                        tray.context_menu(id, x, y)?;
                     }
                 } else {
                     tray.activate(id, x, y, button == BUTTON_MIDDLE)?;

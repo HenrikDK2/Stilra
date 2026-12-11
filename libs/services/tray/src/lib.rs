@@ -165,6 +165,10 @@ impl Tray {
         )
     }
 
+    pub fn context_menu(&mut self, id: ItemId, x: i32, y: i32) -> io::Result<()> {
+        self.item_call(id, "ContextMenu", vec![Value::I32(x), Value::I32(y)])
+    }
+
     fn item_call(&mut self, id: ItemId, method: &str, body: Vec<Value>) -> io::Result<()> {
         if let Some(entry) = self.registrations.iter().find(|entry| entry.handle == id) {
             self.bus
@@ -232,3 +236,19 @@ impl AsFd for Tray {
 
 #[path = "events.rs"]
 mod events;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use stilra_dbus::Proxy;
+
+    #[test]
+    fn test_context_menu_encoding() {
+        let proxy = Proxy::new("/StatusNotifierItem", item::INTERFACE);
+        let msg = proxy.call(":1.1", "ContextMenu", vec![Value::I32(10), Value::I32(20)]);
+        assert_eq!(msg.member.as_deref(), Some("ContextMenu"));
+        assert_eq!(msg.interface.as_deref(), Some(item::INTERFACE));
+        assert_eq!(msg.path.as_deref(), Some("/StatusNotifierItem"));
+        assert_eq!(msg.body, vec![Value::I32(10), Value::I32(20)]);
+    }
+}
