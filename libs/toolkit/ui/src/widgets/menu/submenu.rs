@@ -1,7 +1,7 @@
 //! Hover intent for submenu rows: a short delay before opening or closing, and a
 //! tolerance for pointers aiming at an open submenu across the rows in between.
 
-use super::{Menu, popup::PopupItem};
+use super::{Driver, Menu, popup::PopupItem};
 use crate::Rect;
 
 /// Hover time before a submenu opens or closes.
@@ -184,7 +184,7 @@ impl Menu {
 
     /// Whether the last key moved the focus, so the focus row is showing.
     pub fn keyed(&self) -> bool {
-        self.keyed
+        self.driver == Driver::Keys
     }
 
     /// Show the focus on the first enabled row, as after the keyboard opened this menu.
@@ -201,6 +201,6 @@ impl Menu {
             .find(|&index| items(index).is_enabled_row())
             .unwrap_or(0);
         self.hover = None;
-        self.keyed = true;
+        self.driver = Driver::Keys;
     }
 }

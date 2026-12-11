@@ -1,6 +1,7 @@
-//! Shared context menu layout and interaction.
+//! Shared context menu layout and painting.
 
-use super::{KEY_END, KEY_ENTER, KEY_HOME, KEY_RIGHT, KEY_SPACE, Menu, MenuAction, ROW_HEIGHT};
+use super::{Menu, ROW_HEIGHT};
+
 #[cfg(feature = "icons")]
 use crate::icon::Icons;
 use crate::{IconKind, Rect, Scale, Text, text::Style, widgets::Brush};
@@ -13,6 +14,7 @@ const GAP: i32 = 24;
 const LABEL: Style = Style::new(13, 400);
 const SHORTCUT: Style = Style::new(11, 400);
 
+mod interaction;
 mod item;
 
 use item::Kind;
@@ -91,88 +93,6 @@ impl Menu {
         Rect::new(inner.x, y, inner.width, ROW_HEIGHT)
     }
 
-    pub fn hover_popup<'a>(
-        &mut self,
-        area: Rect,
-        position: Option<(i32, i32)>,
-        count: usize,
-        items: impl Fn(usize) -> PopupItem<'a>,
-    ) -> bool {
-        let inner = area.inset(Self::POPUP_ROW_INSET);
-        let next = position
-            .filter(|&(x, y)| inner.contains(x, y))
-            .and_then(|(x, y)| {
-                let mut top = inner.y - self.scroll;
-                (0..count).find(|&index| {
-                    let item = items(index);
-                    let row = Rect::new(
-                        inner.x,
-                        top + i32::from(item.section) * SECTION,
-                        inner.width,
-                        ROW_HEIGHT,
-                    );
-                    top += height_of(item);
-                    item.enabled && item.kind != Kind::Separator && row.contains(x, y)
-                })
-            });
-        self.keyed &= next.is_none();
-        std::mem::replace(&mut self.hover, next) != next
-    }
-
-    pub fn key_popup<'a>(
-        &mut self,
-        area: Rect,
-        code: u32,
-        count: usize,
-        items: impl Fn(usize) -> PopupItem<'a>,
-    ) -> MenuAction {
-        let enabled = |index| {
-            let item = items(index);
-            item.enabled && item.kind != Kind::Separator
-        };
-
-        if self.focus >= count || !enabled(self.focus) {
-            self.focus = (0..count).find(|&index| enabled(index)).unwrap_or(0);
-        }
-
-        let next = match code {
-            KEY_HOME => (0..count).find(|&index| enabled(index)),
-            KEY_END => (0..count).rev().find(|&index| enabled(index)),
-            KEY_RIGHT if self.focus < count && items(self.focus).kind == Kind::Submenu => {
-                return MenuAction::Activate(self.focus);
-            }
-            KEY_ENTER | KEY_SPACE if self.focus < count && !enabled(self.focus) => {
-                return MenuAction::Keep;
-            }
-            _ => {
-                let action = self.key_action(code, count, enabled);
-
-                if action != MenuAction::Redraw {
-                    return action;
-                }
-
-                Some(self.focus)
-            }
-        };
-
-        if let Some(index) = next.filter(|&index| index < count) {
-            self.focus = index;
-            let inner = area.inset(Self::POPUP_ROW_INSET);
-            self.sync_scroll((super::scroll::content_height(count, &items) - inner.height).max(0));
-            // Measure against where a running glide is heading, so held keys chain.
-            let goal = self.scroll_goal();
-            let shift = self.scroll - goal;
-            let row = self.popup_row(area, index, &items);
-            let target = goal + (row.bottom() + shift - inner.bottom()).max(0)
-                - (inner.y - (row.y + shift)).max(0);
-            self.scroll_to(target);
-        }
-
-        self.hover = None;
-        self.keyed = true;
-        MenuAction::Redraw
-    }
-
     /// Paint one rounded glass surface and its visible content.
     /// Pass `None` to use glyphs for application icons, including in builds
     /// without icon theme support.
@@ -190,10 +110,7 @@ impl Menu {
         let clip = brush.painter.clip();
         brush.painter.set_clip(clip.intersection(inner));
         let leading = (0..count).any(|index| items(index).icon.is_some());
-        let focus = (self.focus..count)
-            .chain(0..self.focus.min(count))
-            .find(|&index| items(index).enabled && items(index).kind != Kind::Separator)
-            .filter(|_| self.keyed || !self.quiet_focus);
+        let focus = self.shown_focus(count, &items);
         let mut y = inner.y - self.scroll;
         #[cfg(feature = "icons")]
         let mut icons = icons;
@@ -360,3 +277,6 @@ fn draw_row(
         brush.label_left(item.label, LABEL, label, ink);
     }
 }
+
+#[cfg(test)]
+mod tests;

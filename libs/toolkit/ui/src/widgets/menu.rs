@@ -83,8 +83,19 @@ pub struct Menu {
     action_rows: ActionRows,
     popup: bool,
     quiet_focus: bool,
-    keyed: bool,
+    driver: Driver,
     submenu: SubmenuHover,
+}
+
+/// What last placed the highlight: the keyboard focus row shows when keys moved it, or
+/// while the pointer is away from the rows (unless the menu is quiet); never while the
+/// pointer is over the rows area, where only the hovered row is highlighted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Driver {
+    #[default]
+    Away,
+    Keys,
+    Inside,
 }
 
 const ROW_HEIGHT: i32 = 32;

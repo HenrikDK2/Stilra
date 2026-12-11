@@ -1,6 +1,9 @@
 //! Parent and child menu pages: layout, hover, submenu intent and painting in one place.
 
-use super::{HoverClock, Menu, MenuAction, OpenSubmenu, PopupItem, ROW_HEIGHT, SubmenuIntent};
+use super::{
+    Driver, HoverClock, Menu, MenuAction, OpenSubmenu, PopupItem, ROW_HEIGHT, SubmenuIntent,
+};
+
 #[cfg(feature = "icons")]
 use crate::icon::Icons;
 use crate::{
@@ -317,6 +320,6 @@ impl Menu {
     /// Put the keyboard focus on row `index` and show it.
     pub fn set_focus(&mut self, index: usize) {
         self.focus = index;
-        self.keyed = true;
+        self.driver = Driver::Keys;
     }
 }
