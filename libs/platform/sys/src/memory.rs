@@ -258,6 +258,7 @@ impl OutputMemory {
 #[cfg(test)]
 mod cached_read_tests;
 mod fade;
+mod guarded;
 mod mapping;
 mod pixels;
 mod resident;

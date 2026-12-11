@@ -15,8 +15,6 @@ use crate::state::Surface;
 use crate::state::lazy::{DIFF_OFF, DIFF_RETRY};
 use stilra_sys::memory::Mapping;
 
-/// Rows hashed per kernel copy out of the client's pool.
-const BATCH: usize = 16;
 /// Unchanged rows between changed ones that still merge into one band.
 const GAP: usize = 4;
 /// A row whose content is not known to the table.
@@ -141,18 +139,27 @@ pub(crate) fn diff(
     epoch: u32,
 ) -> Option<RowDiff> {
     let (width, rows) = (rect.w as usize * 4, rect.h as usize);
-    let mut scratch = vec![0_u8; width * BATCH.min(rows)];
     let mut hashes = Vec::with_capacity(rows);
 
-    for first in (0..rows).step_by(BATCH) {
-        let count = BATCH.min(rows - first);
-        let block = &mut scratch[..count * width];
+    // One pass over the pool pages in place: no kernel copy into scratch first.
+    let read = map.read_image(source, stride, width, rows, |image| {
+        let row = |index: usize| &image[index * stride..index * stride + width];
+        let mut index = 0;
 
-        if !map.copy_rows(source + first * stride, stride, block, width, width, count) {
-            return None;
+        while index + 1 < rows {
+            let (first, second) = hash_pair(row(index), row(index + 1));
+            hashes.push(first);
+            hashes.push(second);
+            index += 2;
         }
 
-        hashes.extend(block.chunks_exact(width).map(hash));
+        if index < rows {
+            hashes.push(hash(row(index)));
+        }
+    });
+
+    if !read || hashes.len() != rows {
+        return None;
     }
 
     let known = previous.len() == rows;
@@ -199,28 +206,52 @@ const PRIME_3: u64 = 0x1656_67B1_9E37_79F9;
 /// 64-bit hash of one row, four independent lanes of 8 bytes per step (the XXH64 round),
 /// so the multiplies overlap and the pass runs at memory speed. Never `UNKNOWN`.
 pub(crate) fn hash(row: &[u8]) -> u64 {
-    let round = |lane: u64, word: u64| {
-        lane.wrapping_add(word.wrapping_mul(PRIME_2))
-            .rotate_left(31)
-            .wrapping_mul(PRIME_1)
-    };
-
-    let mut lanes = [
-        PRIME_1.wrapping_add(PRIME_2),
-        PRIME_2,
-        0,
-        PRIME_1.wrapping_neg(),
-    ];
-    let (blocks, tail) = row.as_chunks::<32>();
+    let mut lanes = LANES;
+    let (blocks, _) = row.as_chunks::<32>();
 
     for block in blocks {
-        let (words, _) = block.as_chunks::<8>();
-
-        for (lane, word) in lanes.iter_mut().zip(words) {
-            *lane = round(*lane, u64::from_le_bytes(*word));
-        }
+        absorb(&mut lanes, block);
     }
 
+    finish(lanes, row)
+}
+
+/// [`hash`] of two rows of one length at once: twice the independent multiply chains
+/// keep the core busy while the next lines load (about 25% faster from memory).
+pub(crate) fn hash_pair(first: &[u8], second: &[u8]) -> (u64, u64) {
+    let (mut one, mut two) = (LANES, LANES);
+    let (blocks_one, _) = first.as_chunks::<32>();
+    let (blocks_two, _) = second.as_chunks::<32>();
+
+    for (a, b) in blocks_one.iter().zip(blocks_two) {
+        absorb(&mut one, a);
+        absorb(&mut two, b);
+    }
+
+    (finish(one, first), finish(two, second))
+}
+
+const LANES: [u64; 4] = [
+    PRIME_1.wrapping_add(PRIME_2),
+    PRIME_2,
+    0,
+    PRIME_1.wrapping_neg(),
+];
+
+#[inline(always)]
+fn absorb(lanes: &mut [u64; 4], block: &[u8; 32]) {
+    let (words, _) = block.as_chunks::<8>();
+
+    for (lane, word) in lanes.iter_mut().zip(words) {
+        *lane = lane
+            .wrapping_add(u64::from_le_bytes(*word).wrapping_mul(PRIME_2))
+            .rotate_left(31)
+            .wrapping_mul(PRIME_1);
+    }
+}
+
+fn finish(lanes: [u64; 4], row: &[u8]) -> u64 {
+    let (_, tail) = row.as_chunks::<32>();
     let mut hash = lanes[0]
         .rotate_left(1)
         .wrapping_add(lanes[1].rotate_left(7))
@@ -246,6 +277,83 @@ pub(crate) fn hash(row: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paired_rows_hash_as_single_rows() {
+        let first: Vec<u8> = (0..4372 * 4 + 3).map(|i| (i * 7 % 251) as u8).collect();
+        let second: Vec<u8> = first.iter().rev().copied().collect();
+
+        assert_eq!(hash_pair(&first, &second), (hash(&first), hash(&second)));
+        assert_eq!(hash_pair(&[], &[]), (hash(&[]), hash(&[])));
+    }
+
+    #[test]
+    fn diff_reads_unsealed_pools_in_place() {
+        use std::os::unix::fs::FileExt;
+
+        let (stride, rows) = (64usize, 6usize);
+        let file = stilra_sys::memory::anonymous_file().unwrap();
+        file.set_len((stride * rows) as u64).unwrap();
+        file.write_all_at(&vec![9; stride * rows], 0).unwrap();
+        let map = Mapping::new(&file, stride * rows).unwrap();
+        let rect = Rect::new(0, 0, 8, rows as i32);
+        let first = diff(&map, 0, stride, rect, &[], 0).unwrap();
+        assert_eq!(first.hashes.len(), rows);
+
+        file.write_all_at(&[1], (3 * stride) as u64).unwrap();
+        let second = diff(&map, 0, stride, rect, &first.hashes, 0).unwrap();
+        assert_eq!(second.bands, Some(vec![Rect::new(0, 3, 8, 1)]));
+    }
+
+    /// `cargo test --release -p wm --lib diff_speed -- --ignored --nocapture`: the
+    /// in-place diff against the former kernel copy into scratch, on a 42 MiB pool.
+    #[test]
+    #[ignore = "timing, run by hand"]
+    fn diff_speed() {
+        use std::os::unix::fs::FileExt;
+
+        let (width, height) = (5888usize, 1856usize);
+        let stride = width * 4;
+        let file = stilra_sys::memory::anonymous_file().unwrap();
+        let bytes: Vec<u8> = (0..stride * height).map(|i| (i * 7 % 251) as u8).collect();
+        file.write_all_at(&bytes, 0).unwrap();
+        let map = Mapping::new(&file, bytes.len()).unwrap();
+        let rect = Rect::new(0, 0, width as i32, height as i32);
+        let mut scratch = vec![0_u8; stride * 16];
+        let (mut in_place, mut copied) = (Vec::new(), Vec::new());
+
+        // Alternating rounds share the box's noise; the median and best are compared.
+        for _ in 0..60 {
+            let start = stilra_sys::time::monotonic_ns();
+            std::hint::black_box(diff(&map, 0, stride, rect, &[], 0));
+            in_place.push((stilra_sys::time::monotonic_ns() - start) as f64 / 1e6);
+
+            let start = stilra_sys::time::monotonic_ns();
+            let mut hashes = Vec::with_capacity(height);
+
+            for first in (0..height).step_by(16) {
+                let count = 16.min(height - first);
+                let block = &mut scratch[..count * stride];
+                assert!(map.copy_rows(first * stride, stride, block, stride, stride, count));
+                hashes.extend(block.chunks_exact(stride).map(hash));
+            }
+
+            std::hint::black_box(hashes);
+            copied.push((stilra_sys::time::monotonic_ns() - start) as f64 / 1e6);
+        }
+
+        for (name, times) in [
+            ("in place", &mut in_place),
+            ("kernel copy + hash", &mut copied),
+        ] {
+            times.sort_by(f64::total_cmp);
+            eprintln!(
+                "42 MiB diff {name}: median {:.2} ms, best {:.2} ms",
+                times[times.len() / 2],
+                times[0]
+            );
+        }
+    }
 
     #[test]
     fn a_changed_byte_changes_the_row_hash_wherever_it_is() {
