@@ -9,6 +9,7 @@ mod extract_verify;
 pub use fileops::extract;
 pub mod fileops;
 pub mod folder_size;
+pub mod gvfs;
 pub mod lanes;
 pub mod listing;
 pub mod loader;
