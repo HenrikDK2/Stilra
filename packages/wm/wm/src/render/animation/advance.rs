@@ -17,6 +17,16 @@ fn drawn(surface: &Surface) -> Option<(Rect, Rect)> {
 }
 
 impl State {
+    /// Whether any per-frame animation currently needs to advance.
+    pub(crate) fn any_animation_active(&self) -> bool {
+        self.render.night.fading()
+            || self.white_ease_active()
+            || self.idle.veil.fading()
+            || self.render.anim.overview.visible()
+            || self.render.anim.overview.animating()
+            || self.render.anim.active()
+    }
+
     /// Advances all animations to `now`. Called once before each draw.
     pub(crate) fn animate(&mut self, now: u64) {
         self.advance_night(now);

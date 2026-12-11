@@ -73,7 +73,7 @@ impl State {
             || !self.idle.portal_inhibits.is_empty()
             || self.idle.screensaver_inhibited
             || self.idle.was_inhibited
-            || self.idle.config.inhibit_fullscreen
+            || (self.idle.config.inhibit_fullscreen && self.model.has_fullscreen())
         {
             let inhibited = self.idle_inhibited();
 
@@ -87,6 +87,11 @@ impl State {
                 self.idle_evaluate(now);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn idle_was_inhibited(&self) -> bool {
+        self.idle.was_inhibited
     }
 
     /// An inhibitor with a visible surface, a portal inhibit, or a fullscreen window when
@@ -106,6 +111,7 @@ impl State {
                 .iter()
                 .any(|i| i.object.is_alive() && visible(&i.surface))
             || self.idle.config.inhibit_fullscreen
+                && self.model.has_fullscreen()
                 && self
                     .surfaces
                     .iter()

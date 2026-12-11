@@ -50,28 +50,48 @@ impl State {
     }
 
     pub fn pending_callbacks(&self) -> bool {
-        let hidden = self.occluded_ids();
-        let cursor = self.cursor_surface();
-        let pending = self.dma_release.pending()
+        if self.dma_release.pending()
             // Running animations advance on the frame clock.
             || self.render.anim.active()
             || self.render.night.fading()
             || self.white_ease_active()
             || self.idle.veil.fading()
-            || self
-                .surfaces
-                .iter()
-                .any(|surface| {
-                    if surface.rect.is_some() {
-                        surface.timing.ready
-                            || surface.committed_callbacks > 0 && !hidden.contains(&surface.id)
-                            || surface.ready_feedback()
-                    } else {
-                        surface.committed_callbacks > 0
-                            && (self.render.anim.overview.visible() && surface.mapped
-                                || cursor.as_ref() == Some(&surface.obj))
-                    }
-                });
+        {
+            return true;
+        }
+
+        let overview = self.render.anim.overview.visible();
+        let cursor = self
+            .cursor
+            .source
+            .as_ref()
+            .and_then(|source| source.surface.as_ref());
+        let mut waiting_placed = false;
+
+        for surface in &self.surfaces {
+            if surface.rect.is_some() {
+                if surface.timing.ready || surface.ready_feedback() {
+                    return true;
+                }
+
+                waiting_placed |= surface.committed_callbacks > 0;
+            } else if surface.committed_callbacks > 0
+                && (overview && surface.mapped || cursor == Some(&surface.obj))
+            {
+                return true;
+            }
+        }
+
+        if !waiting_placed {
+            return false;
+        }
+
+        let hidden = self.occluded_ids();
+        let pending = self.surfaces.iter().any(|surface| {
+            surface.rect.is_some()
+                && surface.committed_callbacks > 0
+                && !hidden.contains(&surface.id)
+        });
         self.occlusion.recycle(hidden);
 
         pending
@@ -96,6 +116,10 @@ impl State {
 
         let waiting =
             |surface: &&Surface| surface.rect.is_some() && surface.committed_callbacks > 0;
+
+        if !self.surfaces.iter().any(|surface| waiting(&surface)) {
+            return hidden;
+        }
 
         let Some(key) = self.occlusion_key() else {
             hidden.extend(self.occluded_where(waiting));

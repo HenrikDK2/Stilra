@@ -221,20 +221,15 @@ impl State {
             [u64::from(time), u64::from(send_motion), 0, 0]
         );
         let (x, y) = self.hover.position;
-        let target = self.surface_at((x, y), None).map(|s| {
-            (
-                s.obj.clone(),
-                s.buffer_rect(),
-                s.focusable_window(),
-                s.scale,
-            )
-        });
-        let window = target.as_ref().and_then(|(_, _, window, _)| *window);
+        let hit = self.surface_at((x, y), None);
+        let same = self.hover.over.as_ref() == hit.map(|s| &s.obj);
+        let window = hit.and_then(Surface::focusable_window);
 
-        if self.hover.over.as_ref() != target.as_ref().map(|(s, ..)| s) {
+        if !same {
+            let target = hit.map(|s| (s.obj.clone(), s.buffer_rect(), s.scale));
             self.pointer_leave();
 
-            if let Some((obj, r, _, scale)) = target {
+            if let Some((obj, r, scale)) = target {
                 self.hover.over = Some(obj.clone());
 
                 let (local_x, local_y) = scale.local_point((x, y), (r.x, r.y));
@@ -247,10 +242,11 @@ impl State {
                     }
                 }
             }
-        } else if send_motion && let Some((obj, r, _, scale)) = target {
-            let local = scale.local_point((x, y), (r.x, r.y));
+        } else if send_motion && let Some(s) = hit {
+            let rect = s.buffer_rect();
+            let local = s.scale.local_point((x, y), (rect.x, rect.y));
             let dispatch_ns = dispatch.as_ref().map_or(0, Span::timestamp_ns);
-            self.deliver_motion(obj, time, local, dispatch_ns);
+            self.deliver_hovered_motion(time, local, dispatch_ns);
         }
 
         window
@@ -276,19 +272,49 @@ impl State {
     /// `excluded_root` (the window being dragged by a toplevel drag).
     fn surface_at(&self, (x, y): (f64, f64), excluded_root: Option<u32>) -> Option<&Surface> {
         let point = Rect::new(x.floor() as i32, y.floor() as i32, 1, 1);
+        let stack_key = |surface: &Surface| {
+            (
+                surface.stack,
+                self.model
+                    .stack()
+                    .position(|id| Some(id) == surface.stack_root),
+            )
+        };
 
-        self.surfaces
-            .iter()
-            .filter(|s| s.rect.is_some_and(|r| r.clip(point) == point))
-            .filter(|s| s.accepts_input_at((x, y)))
-            .filter(|s| !s.drag_icon && !self.modal_blocks_pointer(s))
-            .filter(|s| excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id)))
-            .max_by_key(|s| {
-                (
-                    s.stack,
-                    self.model.stack().position(|id| Some(id) == s.stack_root),
-                )
-            })
+        let mut has_modal: Option<bool> = None;
+        let mut best: Option<&Surface> = None;
+        let mut best_key: Option<(i8, Option<usize>)> = None;
+
+        for s in &self.surfaces {
+            if !s.rect.is_some_and(|r| r.clip(point) == point)
+                || s.drag_icon
+                || !excluded_root.is_none_or(|id| s.id != id && s.stack_root != Some(id))
+                || !s.accepts_input_at((x, y))
+            {
+                continue;
+            }
+
+            let modal_present =
+                *has_modal.get_or_insert_with(|| self.surfaces.iter().any(|o| o.modal && o.mapped));
+
+            if modal_present && self.modal_blocks_pointer(s) {
+                continue;
+            }
+
+            if let Some(prev) = best {
+                let prev_key = *best_key.get_or_insert_with(|| stack_key(prev));
+                let cur_key = stack_key(s);
+
+                if cur_key >= prev_key {
+                    best = Some(s);
+                    best_key = Some(cur_key);
+                }
+            } else {
+                best = Some(s);
+            }
+        }
+
+        best
     }
 }
 

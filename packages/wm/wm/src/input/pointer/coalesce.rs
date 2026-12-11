@@ -52,6 +52,31 @@ fn due(held: bool, sent_ns: u64, now: u64, interval: u64) -> bool {
 }
 
 impl State {
+    /// Delivers motion to the currently hovered surface, updating a held motion in place
+    /// when the coalescing timer is already armed to avoid clock/timer/clone overhead.
+    pub(super) fn deliver_hovered_motion(&mut self, time: u32, local: (f64, f64), at_ns: u64) {
+        let Some(over) = self.hover.over.as_ref() else {
+            return;
+        };
+
+        if self.motion_out.armed
+            && let Some(held) = &mut self.motion_out.held
+            && !self.input_lock.has_relative(over)
+        {
+            if held.surface != *over {
+                held.surface = over.clone();
+            }
+
+            held.time = time;
+            held.local = local;
+            held.dispatch_ns = at_ns;
+            return;
+        }
+
+        let surface = over.clone();
+        self.deliver_motion(surface, time, local, at_ns);
+    }
+
     /// Delivers motion at `local` on the hovered `surface`, at once or coalesced.
     pub(super) fn deliver_motion(
         &mut self,

@@ -11,7 +11,10 @@ impl State {
         self.idle_after_dispatch();
 
         // First: the frame shows animations at the time it is drawn.
-        self.animate(stilra_sys::time::monotonic_ns());
+        if self.any_animation_active() {
+            self.animate(stilra_sys::time::monotonic_ns());
+        }
+
         let outputs_changed = self.sync_output_globals(display);
 
         if outputs_changed || self.panel.dirty {
@@ -45,3 +48,11 @@ impl State {
         display.flush_clients()
     }
 }
+
+#[cfg(test)]
+#[path = "pass_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "pass_unit_tests.rs"]
+mod unit_tests;
