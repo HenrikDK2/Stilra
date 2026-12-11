@@ -9,7 +9,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - 12-11 00:40: main 23d0e121f = 1a68d7e8c (bench-stress main-thread span table; perf docs require online research) + 1b16b02b0 (CPU: full-damage shm commits take the udmabuf GPU copy instead of the CPU row diff; owner profile 23.47 had diff 69% of sampled wm CPU + 23% kernel) + 041ab2c4a (profile: process-cpu findings name sampled hot function/thread/kernel share; JSON split to libs/support/json) + 23d0e121f (greeter cursor: bundled Sunity always appended to XCURSOR_PATH). Gate --changed ok.
 - 12-10 23:50: main 25acfb3df = 7de8477fd (focus lag: placed shm corner detection from buffer blocks; readable config errors; crash report covers crashed session; report writer moved to wm-session) + 25acfb3df (`just bench-stress`; tables moved to tools/tables). Gate --changed ok on both.
 - Branch `main` (lead works on main) = refactor merged (a8ec70aba, 2026-12-10). All three phases done; owner may install. Tooling is Rust: stilra-dev, stilra-bench, stilra-launch, stilra-profile; hooks via scripts/hooks/run.sh. Branch `refactor` is merged and no longer used.
-- Models (resolved 2026-12-10): basic `claude-haiku-5-5`, worker `claude-sonnet-5-5`, hard `claude-opus-5-5` / `claude-fable-5-2`.
+- Models (resolved 2026-12-11): Anthropic basic `claude-haiku-5-5`, worker `claude-sonnet-5-5`, hard `claude-opus-5-5` / `claude-fable-5-2`; Google/Antigravity basic `flash_lite` (Gemini Flash-Lite), worker `flash` (Gemini Flash), hard `pro` (Gemini Pro).
 - Env `env_01Mc9VDChWoNJ7eEaiaW78jt` (setup script = `scripts/dev/cloud-setup`, saved by owner). Workers report "env dead" on nix 403.
 - Watchdog: `scripts/dev/orchestrate run` in background while workers run; no send_later.
 
@@ -21,7 +21,7 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 - OWNER 12-10 22:xx: "Always merge with main": lead merges finished, gated session-branch work into main (no-ff) and pushes main without asking. Push hook keys on the current branch: `git checkout main` in its own command first.
 
 ## Decisions
-- Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; effort ONLY medium, never higher or lower (owner 08:20; hook-enforced); `permission_mode: auto`; tag stilra-perf. Tier: Opus/Fable for compositor, low-level/unsafe, security review; Sonnet otherwise; Haiku for measurements/inventories. Subagents `model: sonnet`. No spending cap; context/compaction settings untouched.
+- Workers: cloud sessions (create_session, full SHA, outcome branch), never subagents; effort ONLY medium, never higher or lower (owner 08:20; hook-enforced); `permission_mode: auto`; tag stilra-perf. Tier: Opus/Fable/Astra/Pro for compositor, low-level/unsafe, security review; Sonnet/Sol/Flash otherwise; Haiku/Luna/Flash-Lite for measurements/inventories. Subagents `sonnet`/`flash`. No spending cap; context/compaction settings untouched.
 - One worker, one deliverable; concurrent when paths do not overlap. Owner reads only the lead; workers silent; messages <= 600 B.
 - Phases 1-2 merge to main step by step. Phase 3 collects on pushed branch `refactor`; main takes blocking fixes only (merged across same day); switch by normal merge when full suite is green.
 - Targets (4 vCPU): warm verdict < 60 s; merge < 5 min; full suite < 8 min incl. VM, real apps, perf cases; first command of new session -> first verdict < 2 min.

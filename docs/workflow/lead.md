@@ -13,7 +13,7 @@
 - Owner test builds: merge requested branches, run lint, workspace flow tests, release build and touched journeys, push, report the SHA and every failure.
 
 ## Dispatch
-- Do small cohesive tasks directly. Delegate independent work to cloud sessions, never subagents: `create_session` (fields hook-checked; `get_session` `last_init_error` a minute later), exact latest model ID, effort medium. Tier by area (Anthropic/OpenAI): Opus/Astra compositor, low-level/unsafe, security review; Haiku/Luna measurements, inventories; Sonnet/Sol the rest. Research subagents: `model: sonnet`.
+- Do small cohesive tasks directly. Delegate independent work to cloud sessions, never subagents: `create_session` (fields hook-checked; `get_session` `last_init_error` a minute later), exact latest model ID, effort medium. Tier by area (Anthropic/OpenAI/Google): Opus/Astra/Pro compositor, low-level/unsafe, security review; Haiku/Luna/Flash-Lite measurements, inventories; Sonnet/Sol/Flash the rest. Research subagents: `sonnet`/`flash`.
 - Phases run concurrently only when owned paths, shared files (behavior sections, config schema, journey case tables) and rules do not overlap; else queue behind the running merge.
 - One worker, one deliverable: one mechanism or behavior, one acceptance set, ≤150 calls. Split multi-item plans per item; items sharing paths queue behind each other.
 - Brief = assignment YAML, task facts only; never paste [worker](worker.md) rules. A later owner addition is a message with its own acceptance.
