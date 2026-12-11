@@ -11,6 +11,7 @@ use crate::app::properties::{
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::app::properties) enum Target {
+    Close,
     Tab(usize),
     Back,
     Application(usize),
@@ -32,6 +33,10 @@ impl State {
     }
 
     pub(super) fn hit(&self, frame: DialogFrame, x: i32, y: i32) -> PointerHit<Target> {
+        if frame.close().contains(x, y) {
+            return PointerHit::Action(Target::Close);
+        }
+
         let (labels, order) = self.visible_tabs();
 
         if let Some(tab) = Tabs::new(frame.tabs(), &labels, self.tab_position())

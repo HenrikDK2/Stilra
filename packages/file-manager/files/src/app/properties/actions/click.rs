@@ -12,6 +12,10 @@ impl State {
     pub(super) fn click(&mut self, frame: DialogFrame, x: i32, y: i32) -> Option<Action> {
         let hit = self.hit(frame, x, y);
 
+        if let PointerHit::Action(Target::Close) = hit {
+            return Some(Action::Close);
+        }
+
         if let PointerHit::Action(Target::Tab(tab)) = hit {
             self.tab = tab;
             self.picker = None;
@@ -77,7 +81,8 @@ impl State {
                 self.account_picker = None;
             }
 
-            Some(Target::Tab(_)) | None => {}
+            None if frame.title_bar().contains(x, y) => return Some(Action::Move),
+            Some(Target::Tab(_) | Target::Close) | None => {}
         }
 
         None

@@ -38,6 +38,7 @@ pub(super) struct Dialog {
     configured: bool,
     damage: Damage,
     motion: stilra_app::pointer::Motion,
+    frost: stilra_app::FrostRegion,
     state: State,
 }
 
@@ -223,6 +224,7 @@ impl App {
             configured: false,
             damage: Damage::default(),
             motion: Default::default(),
+            frost: Default::default(),
             state,
         });
         self.refresh_properties();
@@ -275,7 +277,7 @@ impl App {
         } else {
             dialog.normal_height
         };
-        let frame = dialog.frame();
+        let frame = dialog.frame().with_glass(self.settings.translucent);
         let animate = self.settings.animations == super::theme::Animations::On;
 
         if animate && dialog.motion.frame_due() {
@@ -304,11 +306,11 @@ impl App {
             &self.settings.look.theme,
             &mut window.shapes,
         );
-        let result = dialog.target.paint_widgets(
+        let result = dialog.target.paint_frosted_widgets(
             (dialog.role.surface(), dialog.size),
             (&window.shell.shm, &window.shell.queue),
-            &mut dialog.damage,
-            widgets,
+            (&mut dialog.damage, widgets),
+            (&window.frost, &mut dialog.frost),
             |brush| {
                 if state.pointer_sample != u64::MAX {
                     motion.present(&state.pointer, now, surface, &window.shell.queue);

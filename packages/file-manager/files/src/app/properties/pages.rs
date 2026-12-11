@@ -85,7 +85,7 @@ impl State {
         zone: &stilra_time::TimeZone,
         focused: bool,
     ) {
-        frame.paint(brush, "Properties");
+        frame.paint(brush, "Properties", self.tint(Target::Close));
         let page = Page(frame.content());
         self.identity(brush, page, self.entry(), focused);
         let (labels, order) = self.visible_tabs();

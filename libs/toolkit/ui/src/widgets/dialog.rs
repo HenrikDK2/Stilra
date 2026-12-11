@@ -31,17 +31,33 @@ pub fn progress_bar(brush: &mut Brush, track: Rect, fraction: f64) {
 /// assert_eq!(frame.content().x, 22);
 /// ```
 #[derive(Clone, Copy)]
-pub struct DialogFrame(Rect, i32);
+pub struct DialogFrame(Rect, i32, bool);
 
 impl DialogFrame {
     pub fn new(bounds: Rect) -> Self {
-        Self(bounds, 0)
+        Self(bounds, 0, false)
     }
 
-    /// Leave room for an identity header on an opaque surface without window controls.
+    /// Leave room for an identity header on a window-filling background.
     pub fn with_header(mut self, height: i32) -> Self {
         self.1 = height;
         self
+    }
+
+    /// Paint a header frame's background as frosted window glass.
+    pub fn with_glass(mut self, glass: bool) -> Self {
+        self.2 = glass;
+        self
+    }
+
+    /// Close button beside the title.
+    pub fn close(self) -> Rect {
+        Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32)
+    }
+
+    /// Title strip that moves the window when dragged.
+    pub fn title_bar(self) -> Rect {
+        Rect::new(self.0.x, self.0.y, self.0.width, 50)
     }
 
     pub fn tabs(self) -> Rect {
@@ -78,9 +94,10 @@ impl DialogFrame {
         if self.1 > 0 { 24 } else { 22 }
     }
 
-    pub fn paint(self, brush: &mut Brush, title: &str) {
+    /// Paint background and title; `close_tint` is the close button's pointer feedback.
+    pub fn paint(self, brush: &mut Brush, title: &str, close_tint: f32) {
         if self.1 > 0 {
-            brush.window_background(self.0, false);
+            brush.window_background(self.0, self.2);
         } else {
             brush.popover(self.0, 14, true);
 
@@ -99,12 +116,9 @@ impl DialogFrame {
             34,
         );
 
-        if self.1 > 0 {
-            brush.label_left(title, Style::new(15, 600), title_area, brush.theme.text1);
-        } else {
-            brush.label_ellipsized(title, Style::new(15, 600), title_area, brush.theme.text1);
-            let close = Rect::new(self.0.right() - 54, self.0.y + 9, 32, 32);
-            super::Button::icon(close, crate::IconKind::Close, 0).paint(brush, Default::default());
-        }
+        brush.label_ellipsized(title, Style::new(15, 600), title_area, brush.theme.text1);
+        super::Button::icon(self.close(), crate::IconKind::Close, 0)
+            .pointer_tint(close_tint)
+            .paint(brush, Default::default());
     }
 }
