@@ -67,7 +67,7 @@ pub enum Kind {
     Level(LevelTarget, u8, bool),
     /// Top of a notification entry: image, application and summary. `height` covers the
     /// whole entry card through its body lines and buttons.
-    Notice { id: u32, height: i16 },
+    Notice { id: u32, height: i16, has_art: bool },
     /// One wrapped body line of the notification entry above.
     Line,
     /// Mark read button at the top right of the notification entry above.

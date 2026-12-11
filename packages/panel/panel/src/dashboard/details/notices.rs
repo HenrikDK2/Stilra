@@ -38,9 +38,21 @@ thread_local! {
     static MEASURE: RefCell<Text> = RefCell::new(Text::new("Inter", "monospace"));
 }
 
+pub(crate) fn app_icon_resolves(app: &str) -> bool {
+    if app.is_empty() {
+        return false;
+    }
+    let apps = stilra_desktop::Applications::installed();
+    apps.icon_name(app).is_some() || apps.find(app).is_some() || apps.user_entry(app).is_some()
+}
+
 /// Width of the text column inside an entry card.
-fn text_width() -> i32 {
-    crate::drawer::CONTENT_WIDTH - 2 * INSET - TEXT - TEXT_END
+fn text_width(has_art: bool) -> i32 {
+    if has_art {
+        crate::drawer::CONTENT_WIDTH - 2 * INSET - TEXT - TEXT_END
+    } else {
+        crate::drawer::CONTENT_WIDTH - 2 * INSET - INSET - TEXT_END
+    }
 }
 
 fn row(label: impl Into<String>, action: Option<Action>, kind: Kind) -> Row {
@@ -62,11 +74,12 @@ pub(super) fn rows(services: &Services) -> Vec<Row> {
 
     MEASURE.with_borrow_mut(|text| {
         for entry in notifications.history() {
+            let has_art = entry.image.is_some() || app_icon_resolves(&entry.app);
+            let tw = text_width(has_art);
             let lines: Vec<String> = if entry.body.is_empty() {
                 Vec::new()
             } else {
-                text.wrap(&entry.body, BODY, text_width(), usize::MAX)
-                    .to_vec()
+                text.wrap(&entry.body, BODY, tw, usize::MAX).to_vec()
             };
             let mut actions: Vec<_> = entry
                 .actions
@@ -86,6 +99,7 @@ pub(super) fn rows(services: &Services) -> Vec<Row> {
                 Kind::Notice {
                     id: entry.id,
                     height: height.min(i32::from(i16::MAX)) as i16,
+                    has_art,
                 },
             );
             head.note = Cow::Owned(entry.app.clone());
@@ -110,7 +124,7 @@ pub(super) fn rows(services: &Services) -> Vec<Row> {
                 };
                 let kind = Kind::Button {
                     x: x.min(i32::from(i16::MAX)) as i16,
-                    width: width.min(text_width()) as i16,
+                    width: width.min(text_width(has_art)) as i16,
                     first: index == 0,
                 };
 

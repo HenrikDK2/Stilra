@@ -4,7 +4,8 @@
 
 use super::{Content, Painter, Rect, Row, State};
 use crate::details::Kind;
-use crate::details::notices::{BODY, HEAD, TEXT, TEXT_END};
+use crate::details::notices::{BODY, HEAD, INSET, TEXT, TEXT_END, app_icon_resolves};
+use stilra_raster::IconKind;
 use stilra_ui::widgets::{NoticeAction, NoticeArt, NotificationCard, paint_action};
 
 const IMAGE: i32 = 40;
@@ -44,32 +45,64 @@ impl Painter<'_> {
                     .iter()
                     .find(|entry| entry.id == id);
                 let image = entry.and_then(|entry| entry.image.as_ref());
-                let paint_image = |brush: &mut stilra_ui::Brush, area: Rect, radius: i32| {
-                    if let Some(image) = image {
-                        image.paint(|size, pixels| {
-                            brush.painter.image_fit(area, radius, size, pixels);
-                        });
-                    }
-                };
+                let has_app_icon = !row.note.is_empty() && app_icon_resolves(&row.note);
 
-                let slot = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
-
-                let art = if image.is_some() {
-                    NoticeArt::Image(&paint_image)
+                let mut card = if let Some(image) = image {
+                    let paint_image = |brush: &mut stilra_ui::Brush, area: Rect, radius: i32| {
+                        if let Some(image) = image {
+                            image.paint(|size, pixels| {
+                                brush.painter.image_fit(area, radius, size, pixels);
+                            });
+                        }
+                    };
+                    let slot = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
+                    let column = Rect::new(
+                        rect.x + TEXT,
+                        rect.y + TEXT_TOP,
+                        rect.width - TEXT - TEXT_END - CLOSE_ROOM,
+                        HEAD - TEXT_TOP,
+                    );
+                    NotificationCard::new(rect, column).art(slot, NoticeArt::Image(&paint_image))
+                } else if has_app_icon {
+                    let app_id = row.note.to_string();
+                    let paint_app_icon =
+                        move |brush: &mut stilra_ui::Brush, area: Rect, radius: i32| {
+                            brush.painter.fill(area, radius, brush.theme.off);
+                            if !brush
+                                .painter
+                                .app_icon(&mut content.icons, &app_id, area, 24)
+                            {
+                                brush.painter.glyph(
+                                    BELL_SLOT + index % 24,
+                                    IconKind::Bell,
+                                    area,
+                                    18,
+                                    brush.theme.text2,
+                                );
+                            }
+                        };
+                    let slot = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
+                    let column = Rect::new(
+                        rect.x + TEXT,
+                        rect.y + TEXT_TOP,
+                        rect.width - TEXT - TEXT_END - CLOSE_ROOM,
+                        HEAD - TEXT_TOP,
+                    );
+                    NotificationCard::new(rect, column)
+                        .art(slot, NoticeArt::AppIcon(&paint_app_icon))
                 } else {
-                    NoticeArt::Bell(BELL_SLOT + index % 24)
+                    let column = Rect::new(
+                        rect.x + INSET,
+                        rect.y + TEXT_TOP,
+                        rect.width - INSET - TEXT_END - CLOSE_ROOM,
+                        HEAD - TEXT_TOP,
+                    );
+                    NotificationCard::new(rect, column)
+                        .inline_glyph(BELL_SLOT + index % 24, IconKind::Bell)
                 };
-                let column = Rect::new(
-                    rect.x + TEXT,
-                    rect.y + TEXT_TOP,
-                    rect.width - TEXT - TEXT_END - CLOSE_ROOM,
-                    HEAD - TEXT_TOP,
-                );
 
-                NotificationCard::new(rect, column)
-                    .app(&row.note)
+                card.app(&row.note)
                     .title(std::slice::from_ref(&row.label))
-                    .art(slot, art)
                     .paint(&mut brush);
             }
             Kind::Line => {

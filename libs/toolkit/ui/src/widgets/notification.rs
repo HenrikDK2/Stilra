@@ -20,8 +20,8 @@ const ART_RADIUS: i32 = 6;
 pub enum Art<'a> {
     /// Painted by the caller into the slot with the corner radius it gets.
     Image(&'a dyn Fn(&mut Brush, Rect, i32)),
-    /// A bell on a plain tile (glyph cache slot), for entries without a picture.
-    Bell(usize),
+    /// App icon painted into the slot.
+    AppIcon(&'a dyn Fn(&mut Brush, Rect, i32)),
 }
 
 /// A notification card; every part is optional so toasts and history entries share it.
@@ -40,6 +40,7 @@ pub struct NotificationCard<'a> {
     title: &'a [String],
     body: Option<Body<'a>>,
     art: Option<(Rect, Art<'a>)>,
+    inline_glyph: Option<(usize, IconKind)>,
     timer: Option<Rect>,
     progress: Option<(Rect, u8)>,
     reply: Option<(Rect, &'a TextEdit)>,
@@ -64,6 +65,7 @@ impl<'a> NotificationCard<'a> {
             title: &[],
             body: None,
             art: None,
+            inline_glyph: None,
             timer: None,
             progress: None,
             reply: None,
@@ -88,6 +90,11 @@ impl<'a> NotificationCard<'a> {
 
     pub fn art(mut self, slot: Rect, art: Art<'a>) -> Self {
         self.art = Some((slot, art));
+        self
+    }
+
+    pub fn inline_glyph(mut self, slot: usize, kind: IconKind) -> Self {
+        self.inline_glyph = Some((slot, kind));
         self
     }
 
@@ -128,7 +135,15 @@ impl<'a> NotificationCard<'a> {
         let mut top = self.content.y;
 
         if !self.app.is_empty() {
-            let area = Rect::new(x, top, width, APP.line());
+            let mut app_x = x;
+            if let Some((slot, kind)) = self.inline_glyph {
+                let glyph_rect = Rect::new(x, top + (APP.line() - 14) / 2, 14, 14);
+                brush
+                    .painter
+                    .glyph(slot, kind, glyph_rect, 14, brush.theme.text3);
+                app_x += 14 + 6;
+            }
+            let area = Rect::new(app_x, top, width - (app_x - x), APP.line());
             brush.label_left(self.app, APP, area, brush.theme.text2);
             top += APP.line() + 2;
         }
@@ -152,12 +167,7 @@ impl<'a> NotificationCard<'a> {
 
         if let Some((slot, art)) = self.art {
             match art {
-                Art::Image(paint) => paint(brush, slot, ART_RADIUS),
-                Art::Bell(glyph) => {
-                    brush.painter.fill(slot, ART_RADIUS, brush.theme.off);
-                    let ink = brush.theme.text2;
-                    brush.painter.glyph(glyph, IconKind::Bell, slot, 18, ink);
-                }
+                Art::Image(paint) | Art::AppIcon(paint) => paint(brush, slot, ART_RADIUS),
             }
         }
 
@@ -172,6 +182,46 @@ impl<'a> NotificationCard<'a> {
                 .placeholder("Reply")
                 .paint(brush, edit, true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Shapes, Theme};
+    use stilra_raster::Canvas;
+
+    #[test]
+    fn test_notification_card_states() {
+        let mut pixels = vec![0; 400 * 400];
+        let mut canvas = Canvas::new(&mut pixels, 400, 400, 400);
+        let mut shapes = Shapes::default();
+        let theme = Theme::default();
+        let mut text = Text::new("Inter", "monospace");
+        let mut brush = Brush::new(&mut canvas, &mut text, &theme, &mut shapes, 1);
+
+        let area = Rect::new(0, 0, 300, 100);
+        let content = Rect::new(16, 12, 270, 76);
+
+        let paint_art = |_brush: &mut Brush, _rect: Rect, _radius: i32| {};
+        NotificationCard::new(area, content)
+            .app("App")
+            .title(&["Title".to_owned()])
+            .art(Rect::new(12, 14, 40, 40), Art::Image(&paint_art))
+            .paint(&mut brush);
+
+        NotificationCard::new(area, content)
+            .app("App")
+            .title(&["Title".to_owned()])
+            .art(Rect::new(12, 14, 40, 40), Art::AppIcon(&paint_art))
+            .paint(&mut brush);
+
+        let content_no_art = Rect::new(16, 12, 270 + 48, 76);
+        NotificationCard::new(area, content_no_art)
+            .app("App")
+            .title(&["Title".to_owned()])
+            .inline_glyph(1, IconKind::Bell)
+            .paint(&mut brush);
     }
 }
 
