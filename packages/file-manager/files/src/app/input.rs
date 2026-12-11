@@ -1,6 +1,7 @@
 mod details;
 mod enabled;
 mod feedback;
+mod focus;
 mod header;
 pub(super) use header::paint_header;
 mod item_click;
