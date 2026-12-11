@@ -100,9 +100,11 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         .and_then(|end| i64::try_from(end).ok())
         .ok_or_else(|| refuse("range overflows"))?;
     let own = File::open(format!("/proc/self/fd/{}", pool.as_raw_fd()))?;
+    let size = own.metadata()?.len();
 
-    // Pages kept past the end of the file belong to no buffer.
-    if end as u64 > own.metadata()?.len() {
+    // Pages kept past the end of the file belong to no buffer. The page holding the
+    // last byte does: pools sized `stride * height` rarely end on a page boundary.
+    if end as u64 > size.next_multiple_of(PAGE) {
         return Err(missing_pages());
     }
 
@@ -126,7 +128,8 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         }
     };
 
-    if seek(SEEK_DATA)? != start || seek(SEEK_HOLE)? < end {
+    // SEEK_HOLE finds the end of the file, not of its last page.
+    if seek(SEEK_DATA)? != start || seek(SEEK_HOLE)? < end.min(size as i64) {
         return Err(missing_pages());
     }
 
@@ -192,6 +195,22 @@ mod tests {
         pool.seek(SeekFrom::Start(123)).unwrap();
         assert!(populated(pool.as_fd(), 0, 4096).is_ok());
         assert_eq!(pool.stream_position().unwrap(), 123);
+    }
+
+    #[test]
+    fn last_partial_page_of_the_file_counts() {
+        // Stilra's and Gecko's pools are exactly `stride * height` bytes long.
+        let len = 3 * 4096 + 100;
+        let pool = anonymous_file().unwrap();
+        pool.set_len(len).unwrap();
+        pool.write_all_at(&vec![1; len as usize], 0).unwrap();
+
+        assert!(populated(pool.as_fd(), 0, 4 * 4096).is_ok());
+        assert!(populated(pool.as_fd(), 3 * 4096, 4096).is_ok());
+        assert!(
+            populated(pool.as_fd(), 0, 5 * 4096).is_err(),
+            "a whole page past the end"
+        );
     }
 
     #[test]
