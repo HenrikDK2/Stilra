@@ -50,6 +50,20 @@ impl App {
             return;
         }
 
+        if event.mods.ctrl() && event.sym == 32 {
+            if let Some(index) = self.list.cursor
+                && !self.input.sidebar_focused
+                && self.pathbar.edit.is_none()
+                && self.filter.query.is_none()
+            {
+                if let Some(&id) = self.list.entries.visible().get(index) {
+                    self.list.entries.select(id, true);
+                    self.list_changed();
+                }
+            }
+            return;
+        }
+
         if self.pathbar.edit.is_some() && self.path_key(event) {
             return;
         }
@@ -92,6 +106,7 @@ impl App {
                     | Action::Filter
                     | Action::Hidden
                     | Action::Focus
+                    | Action::FocusPrev
                     | Action::Close
                     | Action::ViewList
                     | Action::ViewGrid
@@ -159,8 +174,29 @@ impl App {
             Action::Terminal => self.terminal(self.current().to_owned()),
             Action::Focus => {
                 self.input.sidebar_action = false;
-                self.input.sidebar_focused = !self.input.sidebar_focused;
+                if self.pathbar.edit.take().is_some() {
+                    self.input.sidebar_focused = false;
+                } else if self.input.sidebar_focused {
+                    self.input.sidebar_focused = false;
+                    self.pathbar.edit(self.navigation.history.path());
+                } else {
+                    self.input.sidebar_focused = true;
+                }
                 self.damage.add(self.layout.sidebar);
+                self.damage.add(self.layout.path);
+                self.list_changed();
+            }
+            Action::FocusPrev => {
+                self.input.sidebar_action = false;
+                if self.pathbar.edit.take().is_some() {
+                    self.input.sidebar_focused = true;
+                } else if self.input.sidebar_focused {
+                    self.input.sidebar_focused = false;
+                } else {
+                    self.pathbar.edit(self.navigation.history.path());
+                }
+                self.damage.add(self.layout.sidebar);
+                self.damage.add(self.layout.path);
                 self.list_changed();
             }
             Action::NewWindow => self.new_window(),
@@ -234,12 +270,18 @@ impl App {
                     }
                 })
                 .min(count - 1);
-            let range = self
-                .picker
-                .as_ref()
-                .is_none_or(|picker| picker.mode().multiple_selection());
-            self.list
-                .choose(index, self.layout, false, range && event.mods.shift());
+
+            if event.mods.ctrl() {
+                self.list.cursor = Some(index);
+                self.list.reveal(index, self.layout, stilra_sys::time::monotonic_ns());
+            } else {
+                let range = event.mods.shift()
+                    && self
+                        .picker
+                        .as_ref()
+                        .is_none_or(|picker| picker.mode().multiple_selection());
+                self.list.choose(index, self.layout, false, range);
+            }
             self.list_changed();
         }
 
