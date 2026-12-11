@@ -162,7 +162,7 @@ let
 
   # Compress and Extract probe `archiver = bsdtar` on PATH, so the wrapper supplies it;
   # video thumbnails run `ffmpegthumbnailer` the same way.
-  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive pkgs.ffmpegthumbnailer ];
+  filesRuntime = [ pkgs.coreutils pkgs.glibc.getent pkgs.squashfs-tools pkgs.dwarfs pkgs.libarchive pkgs.ffmpegthumbnailer pkgs.glib ];
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 

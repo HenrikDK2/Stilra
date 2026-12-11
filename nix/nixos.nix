@@ -20,10 +20,14 @@ in {
   config = lib.mkMerge [ (lib.mkIf cfg.enable {
     environment.systemPackages = [ stilraPackages.compositor stilraPackages.stilra-profile ]
       ++ lib.mapAttrsToList (name: _: stilraPackages.${name})
-        (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components);
+        (lib.filterAttrs (name: enabled: enabled && name != "portal") cfg.components)
+      ++ lib.optionals cfg.components.files [ pkgs.libimobiledevice ];
     fonts.packages = [ pkgs.inter ];
     # Mesa in /run/opengl-driver carries lavapipe, the renderer without a usable GPU.
     hardware.graphics.enable = lib.mkDefault true;
+    services.udisks2.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
+    services.gvfs.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
+    services.usbmuxd.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];
