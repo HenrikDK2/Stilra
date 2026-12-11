@@ -74,45 +74,57 @@ impl Rail {
         let compact = tray_count + status_count > COMPACT_THRESHOLD;
         let columns = if compact { 2 } else { 1 };
         let clock = self.widgets[chevron + 1].rect;
-        // Center the separator between the visible chevron and the first clock line.
         let line = Rect::new(22, clock.y - separator_rise(compact), 28, 1);
         let chevron_top = clock.y - 12 - CELL;
-        let status_top = chevron_top - rows(status_count, columns) * PITCH;
-        let capacity = ((status_top - MIN_TRAY_TOP).max(0) / PITCH) as usize * columns;
+
+        let total_capacity_rows = ((chevron_top - MIN_TRAY_TOP).max(0) / PITCH) as usize;
+        let total_capacity = total_capacity_rows * columns;
+        let status_rows = rows(status_count, columns);
+        let tray_rows_capacity = total_capacity_rows.saturating_sub(status_rows);
+        let capacity = tray_rows_capacity * columns;
         let visible_tray = tray_count.min(capacity);
 
-        let tray_top = status_top - rows(visible_tray, columns) * PITCH;
         let old_top = self.tray_top;
         let mut moved = self.compact != compact || self.indicator_line != line;
         self.compact = compact;
         self.indicator_line = line;
-        self.tray_top = tray_top;
-        moved |= set_cell(&mut self.widgets[chevron], cell(chevron_top, 0, 1, 1));
 
-        let mut position = 0;
-
-        for slot in &mut self.widgets[status_start..chevron] {
-            let rect = if slot.kind.invisible() {
-                Rect::default()
-            } else {
-                let rect = cell(status_top, position, status_count, columns);
-                position += 1;
-                rect
-            };
-
-            moved |= set_cell(slot, rect);
-        }
+        let mut unified_indices = Vec::new();
+        let mut visible_tray_count = 0;
 
         for offset in 0..crate::tray::SLOTS {
             let index = tray_start + offset;
-
-            let rect = if offset < visible_tray {
-                cell(tray_top, offset, visible_tray, columns)
+            if !self.widgets[index].kind.invisible() {
+                if visible_tray_count < visible_tray {
+                    unified_indices.push(index);
+                    visible_tray_count += 1;
+                } else {
+                    moved |= set_cell(&mut self.widgets[index], Rect::default());
+                }
             } else {
-                Rect::default()
-            };
+                moved |= set_cell(&mut self.widgets[index], Rect::default());
+            }
+        }
+        let visible_tray = visible_tray_count;
 
-            moved |= set_cell(&mut self.widgets[index], rect);
+        for index in status_start..chevron {
+            if !self.widgets[index].kind.invisible() {
+                unified_indices.push(index);
+            } else {
+                moved |= set_cell(&mut self.widgets[index], Rect::default());
+            }
+        }
+
+        let total_count = unified_indices.len();
+        let grid_rows = rows(total_count, columns);
+        let tray_top = chevron_top - grid_rows * PITCH;
+        self.tray_top = tray_top;
+
+        moved |= set_cell(&mut self.widgets[chevron], cell(chevron_top, 0, 1, 1));
+
+        for (grid_index, &widget_index) in unified_indices.iter().enumerate() {
+            let rect = grid_cell(tray_top, grid_index, columns);
+            moved |= set_cell(&mut self.widgets[widget_index], rect);
         }
 
         let live_moved = self.reposition_live();
@@ -122,7 +134,6 @@ impl Rail {
             return None;
         }
 
-        // A stationary pointer must never activate the cell that moved under it.
         if let Some(index) = self.pointer.hovered().filter(|&index| index >= tray_start) {
             self.forget_pointer(index);
         }
@@ -160,9 +171,117 @@ fn cell(top: i32, index: usize, count: usize, columns: usize) -> Rect {
     Rect::new(x, y, CELL, CELL)
 }
 
+fn grid_cell(top: i32, index: usize, columns: usize) -> Rect {
+    let row = (index / columns) as i32;
+    let col = (index % columns) as i32;
+    let start_x = if columns > 1 {
+        (RAIL_WIDTH - ((columns - 1) * PITCH + CELL)) / 2
+    } else {
+        (RAIL_WIDTH - CELL) / 2
+    };
+    let x = start_x + col * PITCH;
+    let y = top + row * PITCH;
+
+    Rect::new(x, y, CELL, CELL)
+}
+
 fn set_cell(widget: &mut Widget, rect: Rect) -> bool {
     let changed = widget.rect != rect;
     widget.rect = rect;
 
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::desktop::Desktop;
+    use crate::status::Indicator;
+    use crate::widgets::{Kind, Plan, Rail};
+    use stilra_raster::IconKind;
+
+    struct TestStatus {
+        indicators: [Option<Indicator>; 10],
+    }
+
+    impl crate::status::Status for TestStatus {
+        fn indicators(&self) -> [Option<Indicator>; 10] {
+            self.indicators
+        }
+    }
+
+    fn dummy_indicator() -> Option<Indicator> {
+        Some(Indicator {
+            icon: IconKind::NetworkWireless,
+            available: true,
+            badge: None,
+            percent: None,
+        })
+    }
+
+    #[test]
+    fn test_layout_combinations() {
+        let desktop = Desktop::default();
+        let mut indicators = [None; 10];
+        for i in 0..5 {
+            indicators[i] = dummy_indicator();
+        }
+        indicators[9] = Some(Indicator {
+            icon: IconKind::ChevronRight,
+            available: true,
+            badge: None,
+            percent: None,
+        });
+
+        let status = TestStatus { indicators };
+        let mut rail = Rail::new(800, Plan::default(), &desktop, &status);
+        let tray_start = rail.tray_start();
+
+        // 1) 0 tray + 5 status (total 5 <= 5 -> compact = false)
+        rail.layout_indicators();
+        assert!(!rail.compact);
+
+        // 2) 1 tray + 5 status (total 6 > 5 -> compact = true)
+        rail.widgets[tray_start].kind = Kind::Tray(stilra_tray::ItemId("t1".into()));
+        rail.layout_indicators();
+        assert!(rail.compact);
+
+        // 3) 2 tray + 4 status (total 6 > 5 -> compact = true)
+        rail.widgets[tray_start + 1].kind = Kind::Tray(stilra_tray::ItemId("t2".into()));
+        let chevron = rail.widgets.len() - 2;
+        let status_start = chevron + 1 - SLOTS;
+        rail.widgets[status_start].kind = Kind::Hidden;
+        rail.layout_indicators();
+        assert!(rail.compact);
+
+        // 4) 3 tray + 5 status
+        rail.widgets[tray_start + 2].kind = Kind::Tray(stilra_tray::ItemId("t3".into()));
+        rail.widgets[status_start].kind = Kind::Status(indicators[0].unwrap());
+        rail.layout_indicators();
+        assert!(rail.compact);
+    }
+
+    #[test]
+    fn test_fit_dock_overflow() {
+        let desktop = Desktop::default();
+        let status = TestStatus { indicators: [None; 10] };
+        let plan = Plan {
+            numbers: vec![1, 2, 3],
+            apps: vec![
+                crate::desktop::AppGroup {
+                    key: "a1".into(),
+                    ids: vec![],
+                    name: "App 1".into(),
+                },
+                crate::desktop::AppGroup {
+                    key: "a2".into(),
+                    ids: vec![],
+                    name: "App 2".into(),
+                },
+            ],
+        };
+        let mut rail = Rail::new(300, plan, &desktop, &status);
+        rail.layout_indicators();
+        assert!(rail.fit_dock());
+    }
 }
