@@ -28,6 +28,7 @@ impl State {
             panel: Default::default(),
             x: Default::default(),
             hover: Default::default(),
+            motion_out: Default::default(),
             clipboard: Default::default(),
             cursor: Default::default(),
             activation: Default::default(),

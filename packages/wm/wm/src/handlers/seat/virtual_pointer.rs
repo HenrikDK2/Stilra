@@ -17,6 +17,11 @@ requests!(
         use zwlr_virtual_pointer_v1::Request::*;
         s.serial = s.serial.wrapping_add(1);
 
+        // Axis and frame events follow the motion coalescing holds back.
+        if !matches!(req, MotionAbsolute { .. } | Motion { .. }) {
+            s.flush_motion();
+        }
+
         match req {
             MotionAbsolute {
                 time,

@@ -157,6 +157,7 @@ impl State {
     }
 
     fn pointer_scroll(&mut self, time: u32, dx: f64, dy: f64, source: AxisSource) {
+        self.flush_motion();
         self.note_input();
 
         for pointer in self.pointer_targets() {
@@ -184,6 +185,8 @@ impl State {
 
     /// Tells clients that finger scrolling stopped, so they can start kinetic scrolling.
     fn pointer_scroll_end(&mut self, time: u32) {
+        self.flush_motion();
+
         for pointer in self.pointer_targets().filter(|p| p.version() >= 5) {
             pointer.axis_source(AxisSource::Finger);
             pointer.axis_stop(time, Axis::HorizontalScroll);

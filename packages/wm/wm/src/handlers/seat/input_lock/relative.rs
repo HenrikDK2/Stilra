@@ -16,6 +16,13 @@ pub(super) fn register(display: &DisplayHandle) {
 }
 
 impl InputLock {
+    /// Whether the client owning `surface` holds a relative pointer.
+    pub(crate) fn has_relative(&self, surface: &wl_surface::WlSurface) -> bool {
+        self.relative
+            .iter()
+            .any(|pointer| pointer.is_alive() && pointer.id().same_client_as(&surface.id()))
+    }
+
     /// Sends a motion delta to the relative pointers of the client owning `over`.
     pub(super) fn relative_motion(
         &mut self,

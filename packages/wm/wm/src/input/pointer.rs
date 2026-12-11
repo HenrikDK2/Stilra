@@ -1,3 +1,5 @@
+mod coalesce;
+pub(crate) use coalesce::{Coalesce, TOKEN as MOTION};
 mod follow;
 mod space;
 
@@ -24,6 +26,7 @@ impl State {
     }
 
     pub fn pointer_button(&mut self, time: u32, button: u32, value: server_pointer::ButtonState) {
+        self.flush_motion();
         let down = value == server_pointer::ButtonState::Pressed;
         let dispatch = stilra_trace::profile::span!(
             "pointer-button-dispatch",
@@ -101,7 +104,7 @@ impl State {
                     dispatch.as_ref().map_or(0, Span::timestamp_ns),
                 ]
             );
-            self.profile_pointer_delivery(button, dispatch.as_ref());
+            self.profile_pointer_delivery(button, dispatch.as_ref().map_or(0, Span::timestamp_ns));
 
             if p.version() >= 5 {
                 p.frame()
@@ -124,6 +127,8 @@ impl State {
     }
 
     pub(crate) fn pointer_leave(&mut self) {
+        self.flush_motion();
+
         if let Some(old) = &self.hover.over
             && old.is_alive()
         {
@@ -242,43 +247,22 @@ impl State {
                     }
                 }
             }
-        } else if send_motion && let Some((_, r, _, scale)) = target {
-            let (local_x, local_y) = scale.local_point((x, y), (r.x, r.y));
-
-            for p in self.pointer_targets() {
-                p.motion(time, local_x, local_y);
-                stilra_trace::profile::instant!(
-                    "pointer-delivery",
-                    [
-                        u64::from(time),
-                        0,
-                        0,
-                        dispatch.as_ref().map_or(0, Span::timestamp_ns)
-                    ]
-                );
-                self.profile_pointer_delivery(0, dispatch.as_ref());
-
-                if p.version() >= 5 {
-                    p.frame()
-                }
-            }
+        } else if send_motion && let Some((obj, r, _, scale)) = target {
+            let local = scale.local_point((x, y), (r.x, r.y));
+            let dispatch_ns = dispatch.as_ref().map_or(0, Span::timestamp_ns);
+            self.deliver_motion(obj, time, local, dispatch_ns);
         }
 
         window
     }
 
-    fn profile_pointer_delivery(&self, button: u32, dispatch: Option<&Span>) {
+    fn profile_pointer_delivery(&self, button: u32, dispatch_ns: u64) {
         stilra_trace::profile::observe(false, || {
             let over = self.hover.over.as_ref()?;
             let surface = self.surfaces.iter().find(|surface| surface.obj == *over)?;
             Some((
                 "pointer-delivery-surface",
-                [
-                    u64::from(surface.id),
-                    u64::from(button),
-                    0,
-                    dispatch.map_or(0, Span::timestamp_ns),
-                ],
+                [u64::from(surface.id), u64::from(button), 0, dispatch_ns],
             ))
         });
     }

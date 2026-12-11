@@ -92,6 +92,8 @@ impl State {
         match kind {
             constraints::Kind::Locked => {
                 // Relative events still need their pointer frame.
+                self.flush_motion();
+
                 for pointer in self.pointer_targets() {
                     if pointer.version() >= 5 {
                         pointer.frame()

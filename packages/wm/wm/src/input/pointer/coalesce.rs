@@ -1,0 +1,182 @@
+//! Motion coalescing: `wl_pointer.motion` reaches a client at most once per half
+//! refresh period. A 1000 Hz mouse otherwise wakes the hovered client about eight
+//! times per 120 Hz frame for positions it never draws; Mutter compresses motion per
+//! frame the same way (clutter motion event compression).
+//!
+//! The first motion after a quiet interval goes out at once. Later ones within the
+//! interval replace a single pending position, which a timer sends at the interval's
+//! end. Every other pointer event (enter, leave, button, axis, frame) first flushes the
+//! pending motion, so clients see the same event order with fewer intermediate
+//! positions. Clients holding a relative pointer (games) get every motion: their
+//! relative events share the absolute motion's frame.
+
+use crate::state::State;
+use stilra_sys::event::Timer;
+use stilra_sys::time::monotonic_ns;
+use wayland_server::Resource;
+use wayland_server::protocol::wl_surface::WlSurface;
+
+/// Poll token of the timer that sends a held motion.
+pub(crate) const TOKEN: u64 = (1 << 57) + 20;
+
+/// Bounds of the coalescing interval: never above 8 ms (a frame at 125 Hz), never
+/// below 2 ms (the 500 Hz a fast output still draws).
+const MIN_INTERVAL_NS: u64 = 2_000_000;
+const MAX_INTERVAL_NS: u64 = 8_000_000;
+
+#[derive(Default)]
+pub(crate) struct Coalesce {
+    held: Option<Held>,
+    /// Monotonic time the last motion went out.
+    sent_ns: u64,
+    timer: Option<Timer>,
+    armed: bool,
+}
+
+struct Held {
+    surface: WlSurface,
+    time: u32,
+    local: (f64, f64),
+    dispatch_ns: u64,
+}
+
+/// Coalescing interval for a refresh period: half of it, within the bounds.
+pub(crate) fn interval(refresh_period_ns: u64) -> u64 {
+    (refresh_period_ns / 2).clamp(MIN_INTERVAL_NS, MAX_INTERVAL_NS)
+}
+
+/// Whether a motion at `now` goes out at once: nothing held and the interval since the
+/// last motion passed.
+fn due(held: bool, sent_ns: u64, now: u64, interval: u64) -> bool {
+    !held && now.saturating_sub(sent_ns) >= interval
+}
+
+impl State {
+    /// Delivers motion at `local` on the hovered `surface`, at once or coalesced.
+    pub(super) fn deliver_motion(
+        &mut self,
+        surface: WlSurface,
+        time: u32,
+        local: (f64, f64),
+        dispatch_ns: u64,
+    ) {
+        let now = monotonic_ns();
+        let interval = self.motion_interval();
+        let out = &self.motion_out;
+
+        if self.input_lock.has_relative(&surface)
+            || due(out.held.is_some(), out.sent_ns, now, interval)
+        {
+            self.flush_motion();
+            self.send_motion(time, local, dispatch_ns);
+            self.motion_out.sent_ns = now;
+            return;
+        }
+
+        let deadline = self.motion_out.sent_ns + interval;
+        self.motion_out.held = Some(Held {
+            surface,
+            time,
+            local,
+            dispatch_ns,
+        });
+        self.arm_motion(deadline);
+    }
+
+    /// Sends the held motion, if any, while its surface is still hovered. Call before
+    /// any other event to the hovered client's pointers.
+    pub(crate) fn flush_motion(&mut self) {
+        let Some(held) = self.motion_out.held.take() else {
+            return;
+        };
+
+        if held.surface.is_alive() && self.hover.over.as_ref() == Some(&held.surface) {
+            self.send_motion(held.time, held.local, held.dispatch_ns);
+            self.motion_out.sent_ns = monotonic_ns();
+        }
+
+        self.arm_motion(0);
+    }
+
+    /// The hold timer fired.
+    pub(crate) fn motion_timer_fired(&mut self) {
+        if let Some(timer) = &mut self.motion_out.timer {
+            let _ = timer.consume();
+        }
+
+        self.motion_out.armed = false;
+        self.flush_motion();
+    }
+
+    /// Arms the timer at `deadline`, or disarms it for 0; touches it only on change.
+    fn arm_motion(&mut self, deadline: u64) {
+        let out = &mut self.motion_out;
+
+        if (deadline != 0) == out.armed {
+            return;
+        }
+
+        if out.timer.is_none() {
+            out.timer = Timer::registered(&self.dma_poll, TOKEN).ok();
+        }
+
+        match &out.timer {
+            Some(timer) if timer.set_at(deadline).is_ok() => out.armed = deadline != 0,
+            // Without a timer nothing could send a held motion later: send it now.
+            _ if deadline != 0 => {
+                if let Some(held) = out.held.take() {
+                    self.send_motion(held.time, held.local, held.dispatch_ns);
+                    self.motion_out.sent_ns = monotonic_ns();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn send_motion(&self, time: u32, (x, y): (f64, f64), dispatch_ns: u64) {
+        for p in self.pointer_targets() {
+            p.motion(time, x, y);
+            stilra_trace::profile::instant!(
+                "pointer-delivery",
+                [u64::from(time), 0, 0, dispatch_ns]
+            );
+            self.profile_pointer_delivery(0, dispatch_ns);
+
+            if p.version() >= 5 {
+                p.frame()
+            }
+        }
+    }
+
+    /// Half the shortest refresh period of the outputs.
+    fn motion_interval(&self) -> u64 {
+        let period = self
+            .outputs
+            .iter()
+            .map(|output| output.refresh_period_ns())
+            .filter(|&ns| ns > 0)
+            .min()
+            .unwrap_or(16_666_667);
+
+        interval(period)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interval_is_half_a_frame_within_bounds() {
+        assert_eq!(interval(8_335_000), 4_167_500);
+        assert_eq!(interval(16_666_667), MAX_INTERVAL_NS);
+        assert_eq!(interval(2_000_000), MIN_INTERVAL_NS);
+    }
+
+    #[test]
+    fn only_a_quiet_interval_sends_at_once() {
+        assert!(due(false, 0, 5_000_000, 4_000_000));
+        assert!(!due(false, 2_000_000, 5_000_000, 4_000_000));
+        assert!(!due(true, 0, 5_000_000, 4_000_000));
+    }
+}

@@ -1,7 +1,7 @@
 //! Wakeups that only `State` handles: shared by the product loop and the in-process
 //! test fixture, so both serve these tokens the same way.
 
-use crate::{State, capture, diagnostics, gpu, handlers, render, session};
+use crate::{State, capture, diagnostics, gpu, handlers, input, render, session};
 use stilra_sys::event::Poll;
 
 /// Whether [`serve`] handles `token`.
@@ -21,6 +21,7 @@ pub(crate) fn owned(token: u64) -> bool {
             | render::night_light::TOKEN
             | session::idle::TOKEN
             | session::idle::SUSPEND_TOKEN
+            | input::pointer::MOTION
     )
 }
 
@@ -44,6 +45,7 @@ pub(crate) fn serve(
         render::night_light::TOKEN => state.night_fired()?,
         session::idle::TOKEN => state.idle_timer_fired()?,
         session::idle::SUSPEND_TOKEN => state.suspend_ready(),
+        input::pointer::MOTION => state.motion_timer_fired(),
         token => unreachable!("token {token} is not a State wakeup"),
     }
 

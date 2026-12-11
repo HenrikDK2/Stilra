@@ -311,6 +311,7 @@ impl Session<'_> {
                     }
                     (2, code @ (6 | 8)) => {
                         s.note_input();
+                        s.flush_motion();
 
                         for p in s.pointer_targets() {
                             p.axis(

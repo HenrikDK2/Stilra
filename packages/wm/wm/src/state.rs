@@ -90,6 +90,8 @@ pub struct State {
     pub(crate) ime: crate::handlers::input_method::InputMethod,
     /// Pointer position and the surface under it.
     pub hover: crate::input::hover::Hover,
+    /// Pointer motion held back until the coalescing interval ends.
+    pub(crate) motion_out: crate::input::pointer::Coalesce,
     pub w: i32,
     pub h: i32,
     pub hdr_active: bool,
