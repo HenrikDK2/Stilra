@@ -105,6 +105,11 @@ fn notification_expiry() {
             journey.advance(ms(NORMAL_MS * 2));
             assert!(open(&mut desk, journey, paused), "hover holds the popup");
             journey.input(Input::PointerTo { x: 200.0, y: 600.0 });
+            journey.frames(1);
+            assert!(
+                open(&mut desk, journey, paused),
+                "the popup is open before resume expiry"
+            );
             journey.advance(ms(NORMAL_MS));
             let closed = desk.signal(journey, "NotificationClosed", paused);
             assert_eq!(closed[1], Value::U32(EXPIRED));
