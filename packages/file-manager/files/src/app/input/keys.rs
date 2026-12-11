@@ -61,11 +61,10 @@ impl App {
         if event.mods.ctrl() && event.sym == 32 {
             if let Some(index) = self.list.cursor
                 && !self.input.sidebar_focused
+                && let Some(&id) = self.list.entries.visible().get(index)
             {
-                if let Some(&id) = self.list.entries.visible().get(index) {
-                    self.list.entries.select(id, true);
-                    self.list_changed();
-                }
+                self.list.entries.select(id, true);
+                self.list_changed();
             }
             return;
         }

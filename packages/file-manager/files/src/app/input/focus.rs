@@ -119,8 +119,6 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn focus_cycling_order() {
         // Unit test verification of focus states
