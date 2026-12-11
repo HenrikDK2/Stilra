@@ -91,6 +91,12 @@ pub(super) const TAIL: &[Span] = &[
         &[("packages/wm/wm-profile-probe/src/surfaces.rs", "lazy_gate")],
     ),
     (
+        "shm-route",
+        "marker",
+        "evidence",
+        &[("packages/wm/wm/src/state/shm_gpu.rs", "route")],
+    ),
+    (
         "surface-buffer-viewport",
         "marker",
         "evidence",

@@ -49,3 +49,13 @@ fn long_damage_lists_merge_into_their_bounds() {
     bound_damage(&mut long, bounds);
     assert_eq!(long, [rect(0, 0, 100, DAMAGE_LIMIT as i32 + 1)]);
 }
+
+#[test]
+fn unwritten_buffers_back_off_to_a_bound() {
+    use super::miss::{UNWRITTEN_RETRY_MAX_NS, UNWRITTEN_RETRY_NS, next_backoff};
+
+    assert_eq!(next_backoff(UNWRITTEN_RETRY_NS), 2 * UNWRITTEN_RETRY_NS);
+    assert_eq!(next_backoff(0), UNWRITTEN_RETRY_NS);
+    assert_eq!(next_backoff(UNWRITTEN_RETRY_MAX_NS), UNWRITTEN_RETRY_MAX_NS);
+    assert_eq!(next_backoff(u64::MAX), UNWRITTEN_RETRY_MAX_NS);
+}

@@ -9,6 +9,7 @@
 mod attribute;
 mod cpu;
 mod markdown;
+pub mod shm_routes;
 
 pub use attribute::attribute_findings;
 pub use markdown::markdown;

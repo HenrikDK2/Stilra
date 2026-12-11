@@ -1,4 +1,5 @@
 //! The udmabuf import of each client buffer, and what bounds them.
+use super::miss::{Miss, UNWRITTEN_RETRY_NS, next_backoff};
 use crate::handlers::Buffer;
 use crate::render::gpu::shm_import::ShmImport;
 use std::collections::HashMap;
@@ -58,6 +59,12 @@ enum Slot {
     },
     /// The kernel or the device refused it; it copies on the CPU for good.
     Refused,
+    /// Some of its pages did not exist yet (the client had not drawn them): it is
+    /// tried again from `retry_at`, waiting longer after each refusal.
+    Unwritten {
+        retry_at: u64,
+        backoff: u64,
+    },
 }
 
 pub(super) struct Imports {
@@ -65,6 +72,8 @@ pub(super) struct Imports {
     budget: Budget<ClientId>,
     /// Largest dma-buf the udmabuf driver creates.
     limit: u64,
+    /// Why the last `expects` or `source` answered no (`shm-route` trace).
+    pub(super) miss: Option<Miss>,
 }
 
 impl Default for Imports {
@@ -73,6 +82,7 @@ impl Default for Imports {
             slots: HashMap::new(),
             budget: Budget::new(LIMITS),
             limit: shm_dmabuf::size_limit(),
+            miss: None,
         }
     }
 }
@@ -98,29 +108,47 @@ impl Imports {
 
     /// Whether the commit of `resource` being prepared is expected to be held, so
     /// that no CPU copy starts for it off the loop. Counts the commit as seen.
-    pub(super) fn expects(&mut self, resource: &WlBuffer) -> bool {
+    pub(super) fn expects(&mut self, resource: &WlBuffer, now: u64) -> bool {
+        let answer = self.expect(resource, now);
+        self.miss = answer.err();
+
+        answer.is_ok()
+    }
+
+    fn expect(&mut self, resource: &WlBuffer, now: u64) -> Result<(), Miss> {
         let key = resource.id();
 
-        let seen = match self.slots.get(&key) {
-            Some(Slot::Imported { .. }) => return true,
-            Some(Slot::Refused) => return false,
-            Some(Slot::Seen(seen)) => Some(*seen),
-            None => None,
+        let (seen, retrying) = match self.slots.get(&key) {
+            Some(Slot::Imported { .. }) => return Ok(()),
+            Some(Slot::Refused) => return Err(Miss::Refused),
+            Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
+                return Err(Miss::Unwritten);
+            }
+            Some(Slot::Unwritten { .. }) => (Some(Seen::Committed), true),
+            Some(Slot::Seen(seen)) => (Some(*seen), false),
+            None => (None, false),
         };
 
-        let Some((_, layout, client)) = Self::candidate(resource) else {
-            return false;
-        };
-
+        let (_, layout, client) = Self::candidate(resource).ok_or(Miss::Small)?;
         let (seen, import) = Seen::again(seen, true);
 
-        self.slots.insert(key, Slot::Seen(seen));
+        // A retry keeps its backoff until it succeeds.
+        if !retrying {
+            self.slots.insert(key, Slot::Seen(seen));
+        }
+
+        if !import {
+            return Err(Miss::SeenOnce);
+        }
+
+        let (_, len) = shm_dmabuf::admit(&layout, self.limit).map_err(|_| Miss::Layout)?;
 
         // A client at its limits keeps its copies off the loop.
-        import
-            && shm_dmabuf::admit(&layout, self.limit).is_ok_and(|(_, len)| {
-                self.budget.allows(&client, len) || self.budget.crowding(&client, len).is_some()
-            })
+        if self.budget.allows(&client, len) || self.budget.crowding(&client, len).is_some() {
+            Ok(())
+        } else {
+            Err(Miss::Limits)
+        }
     }
 
     /// The import of shm buffer `resource`, whose commit is applying: made on the
@@ -133,41 +161,62 @@ impl Imports {
         resource: &WlBuffer,
         now: u64,
     ) -> Option<(ShmSource, usize)> {
+        let answer = self.import(import, canvas, resource, now);
+        self.miss = answer.as_ref().err().copied();
+
+        answer.ok()
+    }
+
+    fn import(
+        &mut self,
+        import: &ShmImport,
+        canvas: &Canvas,
+        resource: &WlBuffer,
+        now: u64,
+    ) -> Result<(ShmSource, usize), Miss> {
         let ShmImport::Udmabuf(device) = import else {
-            return None;
+            return Err(Miss::Refused);
         };
 
         let key = resource.id();
 
-        let seen = match self.slots.get(&key) {
-            Some(Slot::Imported { source, offset, .. }) => return Some((source.clone(), *offset)),
-            Some(Slot::Refused) => return None,
-            Some(Slot::Seen(seen)) => Some(*seen),
-            None => None,
+        let (seen, backoff) = match self.slots.get(&key) {
+            Some(Slot::Imported { source, offset, .. }) => return Ok((source.clone(), *offset)),
+            Some(Slot::Refused) => return Err(Miss::Refused),
+            Some(Slot::Unwritten { retry_at, .. }) if now < *retry_at => {
+                return Err(Miss::Unwritten);
+            }
+            Some(Slot::Unwritten { backoff, .. }) => (Some(Seen::Committed), Some(*backoff)),
+            Some(Slot::Seen(seen)) => (Some(*seen), None),
+            None => (None, None),
         };
 
-        let (buffer, layout, client) = Self::candidate(resource)?;
+        let (buffer, layout, client) = Self::candidate(resource).ok_or(Miss::Small)?;
         let (seen, import) = Seen::again(seen, false);
 
-        self.slots.insert(key.clone(), Slot::Seen(seen));
+        if backoff.is_none() {
+            self.slots.insert(key.clone(), Slot::Seen(seen));
+        }
 
         if !import {
-            return None;
+            return Err(Miss::SeenOnce);
         }
 
         let Ok((_, len)) = shm_dmabuf::admit(&layout, self.limit) else {
             self.slots.insert(key, Slot::Refused);
 
-            return None;
+            return Err(Miss::Layout);
         };
 
         // Limits can free up later: the buffer stays seen, not refused.
         let crowding = self.budget.crowding(&client, len);
 
-        if !(self.budget.allows(&client, len) || crowding.is_some())
-            || !self.budget.start(&client, now)
-        {
-            return None;
+        if !(self.budget.allows(&client, len) || crowding.is_some()) {
+            return Err(Miss::Limits);
+        }
+
+        if !self.budget.start(&client, now) {
+            return Err(Miss::Rate);
         }
 
         // The totals are spent and this client is owed a share: the heaviest gives
@@ -177,7 +226,7 @@ impl Imports {
             self.evict(&heaviest);
 
             if !self.budget.allows(&client, len) {
-                return None;
+                return Err(Miss::Limits);
             }
         }
 
@@ -188,14 +237,36 @@ impl Imports {
                 Ok((source, range.offset as usize, range.len))
             });
 
-        let Ok((source, offset, len)) = imported else {
-            self.slots.insert(key, Slot::Refused);
+        let (source, offset, len) = match imported {
+            Ok(imported) => imported,
+            // The client may still draw the missing pages: try again later.
+            Err(error) if shm_dmabuf::unwritten(&error) => {
+                let backoff = backoff.map_or(UNWRITTEN_RETRY_NS, next_backoff);
+                self.slots.insert(
+                    key,
+                    Slot::Unwritten {
+                        retry_at: now.saturating_add(backoff),
+                        backoff,
+                    },
+                );
 
-            return None;
+                return Err(Miss::Unwritten);
+            }
+            Err(error) => {
+                stilra_log::info!(
+                    "shm",
+                    "shm buffer {}x{} copies on the CPU: import refused: {error}",
+                    layout.width,
+                    layout.height
+                );
+                self.slots.insert(key, Slot::Refused);
+
+                return Err(Miss::Refused);
+            }
         };
 
         if !self.budget.charge(&client, len) {
-            return None;
+            return Err(Miss::Limits);
         }
 
         self.slots.insert(
@@ -208,7 +279,7 @@ impl Imports {
             },
         );
 
-        Some((source, offset))
+        Ok((source, offset))
     }
 
     /// Drops the largest import of `client` and its pin. A frame still copying from

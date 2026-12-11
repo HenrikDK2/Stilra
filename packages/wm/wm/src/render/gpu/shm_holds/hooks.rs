@@ -1,5 +1,5 @@
 //! Where the renderer and the compositor state reach the holds.
-use super::{Held, TOKEN};
+use super::{Held, Miss, TOKEN};
 use crate::render::direct::DirectPresent;
 use crate::render::gpu::{Renderer, shm_import::ShmImport};
 use crate::state::State;
@@ -22,6 +22,8 @@ impl Renderer {
     ) -> bool {
         // A directly presented frame reads no textures.
         if self.core.direct || !self.copies_shm() {
+            self.shm_holds.imports.miss = Some(Miss::Direct);
+
             return false;
         }
 
@@ -31,6 +33,8 @@ impl Renderer {
         }
 
         if self.shm_holds.timer.is_none() {
+            self.shm_holds.imports.miss = Some(Miss::Direct);
+
             return false;
         }
 
@@ -65,7 +69,18 @@ impl Renderer {
 
     /// Whether a commit of shm buffer `resource` would be held for a GPU copy.
     pub(crate) fn imports_shm(&mut self, resource: &WlBuffer) -> bool {
-        !self.core.direct && self.copies_shm() && self.shm_holds.imports.expects(resource)
+        if self.core.direct || !self.copies_shm() {
+            self.shm_holds.imports.miss = Some(Miss::Direct);
+
+            return false;
+        }
+
+        self.shm_holds.imports.expects(resource, monotonic_ns())
+    }
+
+    /// Why the last hold or expectation of a commit answered no.
+    pub(crate) fn shm_miss(&self) -> Option<Miss> {
+        self.shm_holds.imports.miss
     }
 
     /// Copies texture `id`'s held damage on the CPU: a reader or a newer CPU commit

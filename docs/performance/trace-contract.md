@@ -120,6 +120,7 @@ Maintained in `packages/wm/stilra-profile/src/spanmap/`; `cargo test -p stilra-p
 | `surface-buffer` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-buffer-geometry` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-lazy-gate` | marker | evidence | `wm-profile-probe/src/surfaces.rs::lazy_gate` |
+| `shm-route` | marker | evidence | `state/shm_gpu.rs::route` |
 | `surface-buffer-viewport` | marker | evidence | `profile/surfaces.rs::attachment` |
 | `surface-oversized` | marker | evidence | `wm-profile-probe/src/surfaces.rs::oversized` |
 | `surface-viewport-fallback` | marker | evidence | `wm-profile-probe/src/surfaces.rs::viewport_fallback` |
@@ -132,6 +133,8 @@ Maintained in `packages/wm/stilra-profile/src/spanmap/`; `cargo test -p stilra-p
 Emitted each composed frame: `frame-paint-area` instant: arg0 frame id, arg1 painted pixels (background plus surface draws after occlusion), arg2 damaged pixels, arg3 output id (0 for the single composed output).
 
 Arguments: `control-handler` arg0 request bytes (loop-thread block per control command; a dump's own handler span lands in the next capture). `dump-block` is backfilled into the dump's own capture: loop-thread time from dump start to queueing the worker (`profiler.json` `loop_block_ns` adds the rest). `surface-*-upload` arg0 surface, arg1 bytes, arg2 rect count, arg3 staging pool hits (high 32 bits) and misses (low 32): commit pool on lazy surfaces, frame staging chunks on CPU-written (compose/HDR) uploads, 0/0 for pinned-only. `surface-upload-path` arg1 staged bytes, arg2 bytes copied on the GPU from pinned client pages. The report adds staged/pinned bytes and `gpu-upload-surface` copy ms per surface. `surface-lazy-gate` arg1 mask (bits in `state/lazy.rs::gate`); the report aggregates bits per app. `surface-buffer-viewport` arg1 surface-coordinate damage pixels before mapping, arg2 `x<<32|y`, arg3 `w<<32|h` of the buffer rect after viewport, scale and transform. `surface-viewport-fallback` arg1 reason (1 geometry changed this commit, 2 buffer size unknown, 3 geometry does not fit the buffer), arg2 surface damage pixels. `surface-oversized` (WM-16, once per size) arg1 width, arg2 height, arg3 texture edge limit.
+
+`shm-route` (one per large shm commit when udmabuf imports are on) arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 when the GPU copies from client pages else the reason code (`render/gpu/shm_holds/miss.rs`), arg3 buffer bytes. The report lists CPU-copied surfaces with reasons (`shm_routes`).
 
 Optional events used when a wm build emits them, otherwise listed as missing evidence:
 

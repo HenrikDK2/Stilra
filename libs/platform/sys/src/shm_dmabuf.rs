@@ -17,7 +17,7 @@ use std::os::fd::{BorrowedFd, OwnedFd};
 mod backing;
 mod budget;
 mod pending;
-pub use backing::populated;
+pub use backing::{Unwritten, populated, unwritten};
 pub use budget::{Budget, Limits};
 pub use pending::Pending;
 

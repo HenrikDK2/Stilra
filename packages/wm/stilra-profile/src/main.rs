@@ -31,7 +31,7 @@ mod memory;
 mod memory_components;
 mod memory_tree;
 mod metadata;
-mod num;
+use stilra_json::num;
 mod pacing;
 mod perf;
 mod perf_symbols;

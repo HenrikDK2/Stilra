@@ -13,7 +13,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 /// Compositor event names with their own bucket.
-const NAMED: [&str; 12] = [
+const NAMED: [&str; 13] = [
     "key-dispatch",
     "key-delivery-surface",
     "client-commit",
@@ -26,6 +26,7 @@ const NAMED: [&str; 12] = [
     "compose-damage",
     "cursor-path",
     "cursor-refused",
+    "shm-route",
 ];
 const FLOW: [&str; 3] = ["surface-applied", "surface-superseded", "output-frame"];
 const GPU_LANE_TID: i64 = 2147483647;

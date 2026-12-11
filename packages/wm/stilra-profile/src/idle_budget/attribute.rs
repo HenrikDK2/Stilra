@@ -9,7 +9,7 @@ const DOMINANT_SHARE: f64 = 20.0;
 
 /// Adds the sampled hot function, its thread and its share to every `process-cpu`
 /// finding whose process the sampler covered; sets the function as the entry.
-pub fn attribute_findings(findings: &mut Value, budget: &Value) {
+pub fn attribute_findings(findings: &mut Value, budget: &Value, routes: &Value) {
     let Some(findings) = findings.as_list_mut() else {
         return;
     };
@@ -31,7 +31,14 @@ pub fn attribute_findings(findings: &mut Value, budget: &Value) {
             continue;
         };
 
-        let symptom = format!("{}; {cause}", finding["symptom"].s());
+        let mut symptom = format!("{}; {cause}", finding["symptom"].s());
+
+        // Copy work of the shm path: the wm says why the GPU did not take those commits.
+        if entry.contains("shm")
+            && let Some(routes) = super::shm_routes::sentence(routes)
+        {
+            symptom = format!("{symptom}; {routes}");
+        }
 
         if let Some(dict) = finding.as_dict_mut() {
             dict.insert("symptom", symptom);
@@ -138,7 +145,7 @@ mod tests {
         )
         .unwrap();
 
-        attribute_findings(&mut findings, &budget);
+        attribute_findings(&mut findings, &budget, &Value::Null);
 
         let hot = &findings.items()[0];
         assert!(

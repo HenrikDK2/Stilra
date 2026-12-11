@@ -5,6 +5,11 @@
 //! range is wrapped only when its pool is plain shmem and every page of it exists
 //! already, so the client paid for what gets pinned. A client that punches a hole
 //! between this check and the ioctl gains pages the caller's byte caps still count.
+//!
+//! Pages are counted with `cachestat(2)` (Linux 6.5): resident and swapped-out shmem
+//! pages exist, and so do pages a client reserved with `posix_fallocate`
+//! (libwayland's `os_create_anonymous_file`, GTK) and has not written yet, which
+//! `SEEK_DATA` reports as holes. Kernels without `cachestat` use `SEEK_DATA`/`SEEK_HOLE`.
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, BorrowedFd};
@@ -14,9 +19,70 @@ const TMPFS_MAGIC: i64 = 0x0102_1994;
 // linux/fs.h.
 const SEEK_DATA: i32 = 3;
 const SEEK_HOLE: i32 = 4;
+// asm-generic/unistd.h: the same number on every architecture.
+const SYS_CACHESTAT: i64 = 451;
+const ENOSYS: i32 = 38;
+const PAGE: u64 = 4096;
 
 unsafe extern "C" {
     fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
+    fn syscall(number: i64, ...) -> i64;
+}
+
+/// Error of a range with pages the client never wrote nor reserved. The range can
+/// qualify later, once the client has drawn into it.
+#[derive(Debug)]
+pub struct Unwritten;
+
+impl std::fmt::Display for Unwritten {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("range has pages the client never wrote")
+    }
+}
+
+impl std::error::Error for Unwritten {}
+
+/// Whether `error` is [`populated`] refusing a range with missing pages.
+pub fn unwritten(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|inner| inner.is::<Unwritten>())
+}
+
+#[repr(C)]
+struct CachestatRange {
+    off: u64,
+    len: u64,
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct Cachestat {
+    nr_cache: u64,
+    nr_dirty: u64,
+    nr_writeback: u64,
+    nr_evicted: u64,
+    nr_recently_evicted: u64,
+}
+
+/// Pages of `[start, start + len)` that exist in shmem file `fd`, in memory or in
+/// swap; None when the kernel has no `cachestat`.
+fn existing_pages(fd: i32, start: u64, len: u64) -> Option<io::Result<u64>> {
+    let range = CachestatRange { off: start, len };
+    let mut counts = Cachestat::default();
+    // SAFETY: both pointers name live structs laid out as the kernel's for this call.
+    let done = unsafe { syscall(SYS_CACHESTAT, fd, &raw const range, &raw mut counts, 0u32) };
+
+    if done != 0 {
+        let error = io::Error::last_os_error();
+
+        return (error.raw_os_error() != Some(ENOSYS)).then_some(Err(error));
+    }
+
+    // Swapped-out shmem pages count as evicted.
+    Some(Ok(counts.nr_cache + counts.nr_evicted))
+}
+
+fn missing_pages() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, Unwritten)
 }
 
 /// Fails unless `pool` is a shmem file whose pages `[start, start + len)` all exist.
@@ -33,8 +99,22 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
         .checked_add(len)
         .and_then(|end| i64::try_from(end).ok())
         .ok_or_else(|| refuse("range overflows"))?;
-    let start = start as i64;
     let own = File::open(format!("/proc/self/fd/{}", pool.as_raw_fd()))?;
+
+    // Pages kept past the end of the file belong to no buffer.
+    if end as u64 > own.metadata()?.len() {
+        return Err(missing_pages());
+    }
+
+    if let Some(existing) = existing_pages(own.as_raw_fd(), start, len) {
+        return if existing? >= len.div_ceil(PAGE) {
+            Ok(())
+        } else {
+            Err(missing_pages())
+        };
+    }
+
+    let start = start as i64;
     let seek = |whence| {
         // SAFETY: integer arguments on a live descriptor this function owns.
         let found = unsafe { lseek(own.as_raw_fd(), start, whence) };
@@ -47,7 +127,7 @@ pub fn populated(pool: BorrowedFd<'_>, start: u64, len: u64) -> io::Result<()> {
     };
 
     if seek(SEEK_DATA)? != start || seek(SEEK_HOLE)? < end {
-        return Err(refuse("range has pages the client never wrote"));
+        return Err(missing_pages());
     }
 
     Ok(())
@@ -112,6 +192,26 @@ mod tests {
         pool.seek(SeekFrom::Start(123)).unwrap();
         assert!(populated(pool.as_fd(), 0, 4096).is_ok());
         assert_eq!(pool.stream_position().unwrap(), 123);
+    }
+
+    #[test]
+    fn reserved_pages_exist() {
+        let pool = anonymous_file().unwrap();
+        pool.set_len(4 * 4096).unwrap();
+        let error = populated(pool.as_fd(), 0, 4 * 4096).unwrap_err();
+        assert!(super::unwritten(&error), "{error}");
+
+        // posix_fallocate reserves pages that SEEK_DATA still calls holes.
+        // SAFETY: integer arguments on a live descriptor.
+        assert_eq!(unsafe { fallocate(pool.as_raw_fd(), 0, 0, 4 * 4096) }, 0);
+
+        if super::existing_pages(pool.as_raw_fd(), 0, 4096).is_none() {
+            eprintln!("skipped: no cachestat here");
+            return;
+        }
+
+        assert!(populated(pool.as_fd(), 0, 4 * 4096).is_ok());
+        assert!(populated(pool.as_fd(), 4096, 3 * 4096 - 100).is_ok());
     }
 
     #[test]

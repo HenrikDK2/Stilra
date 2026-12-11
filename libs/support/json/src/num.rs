@@ -1,7 +1,7 @@
 //! Python arithmetic and ordering on [`Value`] numbers: `int op int` stays `int`, anything with a
 //! float is a float, `/` is always a float. Output keeps `1` versus `1.0` as Python printed it.
 
-use crate::json::Value;
+use crate::Value;
 use std::cmp::Ordering;
 
 fn ints(left: &Value, right: &Value) -> Option<(i128, i128)> {

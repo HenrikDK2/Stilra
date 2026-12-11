@@ -3,6 +3,7 @@
 
 mod convert;
 mod key;
+pub mod num;
 mod parse;
 mod split;
 mod value;

@@ -55,6 +55,7 @@ fn head(data: &Value, lines: &mut Vec<String>) {
     lines.extend(glance::markdown(&data["diagnosis"]));
     lines.extend(input_split::markdown(&data["input_split"]));
     lines.extend(idle_budget::markdown(&data["idle_budget"]));
+    lines.extend(idle_budget::shm_routes::markdown(&data["shm_routes"]));
     lines.extend(idle_motion::markdown(&data["idle_motion"]));
     lines.push(String::new());
     lines.push("## Findings".into());

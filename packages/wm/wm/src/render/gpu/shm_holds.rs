@@ -30,6 +30,8 @@ use wm_core::layout::Rect;
 mod hooks;
 mod imports;
 use imports::Imports;
+mod miss;
+pub(crate) use miss::Miss;
 #[cfg(test)]
 mod tests;
 

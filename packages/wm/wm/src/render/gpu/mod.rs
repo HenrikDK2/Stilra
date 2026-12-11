@@ -26,7 +26,7 @@ mod overview;
 mod pinned;
 mod propagation;
 mod scene;
-mod shm_holds;
+pub(crate) mod shm_holds;
 mod underlay;
 use crate::{state::State, trace::Event};
 pub(crate) use shm_holds::TOKEN as SHM_HOLD;

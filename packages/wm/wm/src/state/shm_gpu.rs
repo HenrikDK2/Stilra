@@ -2,19 +2,41 @@
 use super::lazy::DIFF_OFF;
 use super::{PixelStorage, Rect, State};
 use crate::render::direct::DirectPresent;
+use crate::render::gpu::shm_holds::Miss;
 use wayland_server::protocol::wl_buffer::WlBuffer;
+
+/// `shm-route` stage of a commit being prepared (arg1).
+const PREPARE: u64 = 0;
+/// `shm-route` stage of a commit applying (arg1).
+const APPLY: u64 = 1;
+
+/// `shm-route`: arg0 surface, arg1 stage (0 prepare, 1 apply), arg2 0 when the GPU
+/// copies the commit from the client's pages, else the `Miss` code, arg3 buffer bytes.
+fn route(surface: u32, stage: u64, miss: Option<Miss>, bounds: Rect) {
+    stilra_trace::profile::instant!("shm-route", {
+        let bytes = bounds.w.max(0) as u64 * bounds.h.max(0) as u64 * 4;
+
+        [surface.into(), stage, miss.map_or(0, Miss::code), bytes]
+    });
+}
 
 impl State {
     /// Whether the state lets a frame copy `damage` from a client buffer: a frame will come.
-    fn gpu_copy_eligible(&self, damage: &[Rect]) -> bool {
+    fn gpu_copy_eligible(&self, damage: &[Rect]) -> Result<(), Miss> {
         // Whole-image damage is not row-diffed here: the diff copies every row out of
         // the pool and hashes it on the CPU (two passes over the buffer per commit),
         // while the import copies from the client's pages on the GPU for no CPU time.
         // The diff stays the CPU path's way to shrink the upload.
-        !damage.is_empty()
-            // No frame composes while an output is off or a client buffer is scanned out.
-            && self.idle.outputs_off.is_empty()
-            && self.presented.is_none()
+        if damage.is_empty() {
+            return Err(Miss::NoDamage);
+        }
+
+        // No frame composes while an output is off or a client buffer is scanned out.
+        if !self.idle.outputs_off.is_empty() || self.presented.is_some() {
+            return Err(Miss::NoFrame);
+        }
+
+        Ok(())
     }
 
     /// Whether the pending commit of shm buffer `resource` to surface `index` would
@@ -31,13 +53,19 @@ impl State {
         }
 
         let damage = super::shm_copy::clipped(self.surfaces[index].damage.iter(), bounds);
+        let answer = self.gpu_copy_eligible(&damage).and_then(|()| {
+            let gpu = self.render.gpu.as_mut().ok_or(Miss::Direct)?;
 
-        self.gpu_copy_eligible(&damage)
-            && self
-                .render
-                .gpu
-                .as_mut()
-                .is_some_and(|gpu| gpu.imports_shm(resource))
+            if gpu.imports_shm(resource) {
+                Ok(())
+            } else {
+                Err(gpu.shm_miss().unwrap_or(Miss::Refused))
+            }
+        });
+
+        route(self.surfaces[index].id, PREPARE, answer.err(), bounds);
+
+        answer.is_ok()
     }
 
     /// Holds `attachment` for the next frame's GPU copy instead of copying its damage
@@ -58,16 +86,30 @@ impl State {
         let id = surface.id;
         let damage = super::shm_copy::clipped(surface.damage.iter(), bounds);
         // A copy made off the loop comes with its commit and is used.
-        let eligible = self
+        let eligible = if self
             .applying_copy
             .as_ref()
-            .is_none_or(|(copy, _)| *copy != id)
-            && self.gpu_copy_eligible(&damage);
+            .is_some_and(|(copy, _)| *copy == id)
+        {
+            Err(Miss::Prepared)
+        } else {
+            self.gpu_copy_eligible(&damage)
+        };
         let Some(gpu) = &mut self.render.gpu else {
             return false;
         };
 
-        if !(eligible && gpu.hold_shm(id, attachment, damage.clone(), bounds, &self.dma_poll)) {
+        let held = eligible.and_then(|()| {
+            if gpu.hold_shm(id, attachment, damage.clone(), bounds, &self.dma_poll) {
+                Ok(())
+            } else {
+                Err(gpu.shm_miss().unwrap_or(Miss::Refused))
+            }
+        });
+
+        route(id, APPLY, held.err(), bounds);
+
+        if held.is_err() {
             gpu.flush_shm_hold(id);
 
             return false;
