@@ -194,6 +194,7 @@ impl<'a> Declaration<'a> {
                 (Choice::Trash, trash),
                 (Choice::Delete, delete),
                 Choice::Edit.row(),
+                Choice::Properties.row(),
             ],
             MenuKind::Sort => &[
                 Choice::Sort(Column::Name).row(),
@@ -320,3 +321,6 @@ impl<'a> Declaration<'a> {
         (items, shown)
     }
 }
+
+#[cfg(test)]
+mod tests;
