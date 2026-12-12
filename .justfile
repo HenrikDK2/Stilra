@@ -212,10 +212,28 @@ bench-idle *args:
 # send to workspace, toggles; prints lag/CPU per phase and the profile's "At a glance". Reports in .target/stress.
 [positional-arguments]
 bench-stress *args:
-    @cargo build --quiet --locked --profile {{bench_profile}} -p wm -p wm-bench -p files -p stilra-profile \
-        --bin wm --bin stilra --bin wm-bench --bin files --bin stilra-profile
-    @cargo build --quiet --locked -p stilra-bench
-    @scripts/dev/run --tail 40 bench-stress -- scripts/dev/sandbox --bench .target/debug/stilra-bench bench-stress "${CARGO_TARGET_DIR:-.target}/{{bench_profile}}" "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # Match stress::parse: only --no-perf has no value, the last --files wins.
+    # Forward every argument unchanged so the runner still reports invalid inputs.
+    build_stress() {
+        local files=default
+        while (( $# >= 2 )); do
+            case "$1" in
+                --no-perf) shift; continue ;;
+                --files) files=$2 ;;
+            esac
+            shift 2
+        done
+        local bins=(--bin wm --bin stilra --bin wm-bench --bin stilra-profile)
+        # Keep -p files for identical feature resolution, even without the executable.
+        [[ $files =~ ^[+]?0+$ ]] || bins+=(--bin files)
+        cargo build --quiet --locked --profile "$STILRA_BENCH_PROFILE" -p wm -p wm-bench -p files -p stilra-profile "${bins[@]}"
+    }
+    build_stress "$@"
+    cargo build --quiet --locked -p stilra-bench
+    target=${CARGO_TARGET_DIR:-.target}
+    scripts/dev/run --tail 40 bench-stress -- scripts/dev/sandbox --bench "$target/debug/stilra-bench" bench-stress "$target/$STILRA_BENCH_PROFILE" "$@"
 
 # Per-process memory of the real desktop at each state in a private sandbox (`journey-boot ram`): BASE [CANDIDATE] directories
 # from bench-ram-snapshot (default: a fresh build), --pairs N, --output FILE (JSON lines), --greeter-only. Lists states NOT MEASURED.
