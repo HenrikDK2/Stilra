@@ -55,6 +55,28 @@ impl State {
     }
 
     pub fn arrange(&mut self) {
+        self.arrange_windows(None);
+    }
+
+    /// Size and role changes are not activation requests. A focused X11
+    /// transient lives outside the desktop model, but still owns the keyboard.
+    pub(crate) fn arrange_after_hint(&mut self) {
+        let transient = self
+            .surfaces
+            .iter()
+            .find(|s| {
+                s.x.floating
+                    && !s.x.override_redirect
+                    && s.mapped
+                    && !s.x.transient_minimized
+                    && s.rect.is_some()
+                    && Some(&s.obj) == self.focused.as_ref()
+            })
+            .map(|s| s.id);
+        self.arrange_windows(transient);
+    }
+
+    fn arrange_windows(&mut self, transient: Option<u32>) {
         self.cancel_workspace_swipe();
         self.assign_surface_scales();
         self.foreign.changed();
@@ -64,7 +86,7 @@ impl State {
         let bounds = self.bounds();
         let locked = self.session_lock.locked();
         let hold_notifications = self.notification_hold();
-        let focus = self.keyboard_target(current);
+        let focus = self.keyboard_target(transient.or(current));
         // A layer overlay holding the keyboard leaves the current window activated.
         let activated = if locked { focus } else { current };
         let change = self

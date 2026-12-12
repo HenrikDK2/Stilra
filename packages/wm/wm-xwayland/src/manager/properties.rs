@@ -53,10 +53,12 @@ pub(super) fn apply_property(
                 state.x().windows_changed |= window.parent != Some(parent);
                 window.parent = Some(parent)
             }
-            Some(Metadata::WindowTypes(list)) => {
-                window.dialog = list
-                    .iter()
-                    .any(|id| id == atoms.dialog || id == atoms.utility)
+            value
+                if atom == atoms.window_type
+                    || atom == atoms.normal_hints
+                    || atom == atoms.motif =>
+            {
+                state.x().windows_changed |= window.update_sizing(atoms, atom, value);
             }
             value if atom == atoms.gtk_frame_extents || atom == atoms.net_frame_extents => {
                 apply_extents(window, atom == atoms.gtk_frame_extents, value);
@@ -78,14 +80,7 @@ pub(super) fn apply_property(
             }
             Some(Metadata::States(list)) => {
                 window.states = list.iter().collect();
-
-                if window.serial.is_none()
-                    && window.legacy.is_none()
-                    && window.states.contains(&atoms.fullscreen)
-                {
-                    window.requested_full = Some(true);
-                    state.x().windows_changed = true;
-                }
+                apply_states(window, atoms, state);
             }
             None if atom == atoms.protocols => {
                 if window.take_focus {
@@ -112,12 +107,28 @@ pub(super) fn apply_property(
                 window.urgent = false;
                 state.x().windows_changed |= window.urgent_changed;
             }
-            None if atom == atoms.state => window.states.clear(),
+            None if atom == atoms.state => {
+                state.x().windows_changed |= std::mem::take(&mut window.modal);
+                window.states.clear();
+            }
             _ => {}
         }
     }
 
     Ok(())
+}
+
+fn apply_states(window: &mut Window, atoms: &Atoms, state: &mut impl XwmHost) {
+    let modal = window.states.contains(&atoms.modal);
+    state.x().windows_changed |= window.modal != modal;
+    window.modal = modal;
+    if window.serial.is_none()
+        && window.legacy.is_none()
+        && window.states.contains(&atoms.fullscreen)
+    {
+        window.requested_full = Some(true);
+        state.x().windows_changed = true;
+    }
 }
 
 fn apply_extents(window: &mut Window, gtk: bool, value: Option<Metadata<'_>>) {

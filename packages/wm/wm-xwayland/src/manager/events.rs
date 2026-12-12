@@ -205,25 +205,16 @@ impl Manager {
                 ..
             } => {
                 if let Some(rect) = self.windows.get(&window).and_then(|w| {
-                    w.rect
-                        .filter(|_| !w.override_redirect && w.parent.is_none() && !w.dialog)
+                    w.rect.filter(|_| {
+                        !w.override_redirect
+                            && (w.fullscreen
+                                || !w.prefers_float()
+                                || host
+                                    .tiled_surface(window)
+                                    .is_some_and(|id| !host.floating(id)))
+                    })
                 }) {
-                    // ICCCM requires a synthetic ConfigureNotify when a tiled request is denied.
-                    let mut notify = [0; 32];
-                    notify[0] = 22;
-                    notify[4..8].copy_from_slice(&window.to_le_bytes());
-                    notify[8..12].copy_from_slice(&window.to_le_bytes());
-
-                    for (dst, value) in notify[16..24]
-                        .as_chunks_mut::<2>()
-                        .0
-                        .iter_mut()
-                        .zip([rect.x, rect.y, rect.w, rect.h])
-                    {
-                        dst.copy_from_slice(&(value as u16).to_le_bytes());
-                    }
-
-                    self.conn.send_event(window, 1 << 17, &notify)?;
+                    self.notify_configure_denied(window, rect)?;
                     return Ok(());
                 }
                 let v = [

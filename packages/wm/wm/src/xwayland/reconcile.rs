@@ -17,6 +17,7 @@ impl State {
         let windows = view.windows;
         let mut mapped = false;
         let bounds = s.bounds();
+        let xscale = s.xscale();
 
         for surf in &mut s.surfaces {
             if surf.x.window.is_none()
@@ -36,7 +37,10 @@ impl State {
                 surf.x.owner = id & !view.resource_mask;
                 crate::profile::surfaces::xwayland_identity(surf);
                 surf.x.override_redirect = w.override_redirect;
-                surf.x.floating = w.override_redirect || w.parent.is_some() || w.dialog;
+                // Only transients and unmanaged popups bypass the desktop.
+                // Independent dialogs still own a workspace and can go fullscreen.
+                surf.x.floating = w.override_redirect || w.parent.is_some();
+                update_size(surf, w, xscale);
                 w.class_changed = true;
                 s.x.events.reserve(16);
                 s.x.focus.reserve();
@@ -53,8 +57,35 @@ impl State {
                 }
             }
 
+            let Some(w) = surf.x.window.and_then(|id| windows.get_mut(&id)) else {
+                continue;
+            };
+            // Apply all class replies before consulting placement rules for
+            // size hints delivered in the same X event batch.
+            if std::mem::take(&mut w.class_changed) {
+                s.panel.dirty = true;
+                surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
+                surf.settings = s.window.resolve(&s.apps, surf.app_id.as_deref());
+                surf.set_outline(s.outline);
+                surf.pass_combos.clear();
+
+                if s.x.keys == crate::xwayland::Keys::Rules
+                    && let Ok(class) = std::str::from_utf8(&w.class)
+                {
+                    surf.pass_combos.extend(
+                        s.seat
+                            .keys
+                            .pass
+                            .iter()
+                            .filter(|r| r.matches(class))
+                            .map(|r| r.combo),
+                    );
+                    surf.pass_combos.sort_unstable();
+                    surf.pass_combos.dedup();
+                }
+            }
+
             if surf.mapped
-                && let Some(w) = surf.x.window.and_then(|id| windows.get_mut(&id))
                 && let Some(on) = first_map(w, &mut s.panel, surf)
             {
                 s.model.set_fullscreen(surf.id, on);
@@ -62,8 +93,37 @@ impl State {
             }
         }
 
+        // The parent and property replies may follow surface pairing.
+        let mut geometry_changed = false;
+        for i in 0..s.surfaces.len() {
+            let Some(w) = s.surfaces[i].x.window.and_then(|id| windows.get(&id)) else {
+                continue;
+            };
+            if s.surfaces[i].x.floating {
+                continue;
+            }
+            let parent = w.parent.and_then(|id| {
+                s.surfaces
+                    .iter()
+                    .find(|p| p.x.window == Some(id))
+                    .map(|p| p.id)
+            });
+            let surf = &mut s.surfaces[i];
+            let parent_changed = surf.parent_id != parent;
+            surf.parent_id = parent;
+            let resized = update_size(surf, w, xscale);
+            if (resized || parent_changed)
+                && let Some(size) = surf.x.preferred
+            {
+                geometry_changed |= surf.float_from_hint(&mut s.model, &s.apps, &mut s.trace)
+                    || s.model.resize_from_hint(surf.id, size, surf.border_width());
+            }
+        }
+
         if mapped {
             s.arrange();
+        } else if geometry_changed {
+            s.arrange_after_hint();
         }
 
         let mut transient_focus = None;
@@ -74,7 +134,7 @@ impl State {
         });
 
         for i in 0..s.surfaces.len() {
-            if !s.surfaces[i].mapped {
+            if !s.surfaces[i].mapped || !s.surfaces[i].x.floating {
                 continue;
             }
 
@@ -87,11 +147,6 @@ impl State {
                 .and_then(|id| s.surfaces.iter().find(|p| p.x.window == Some(id)));
             let parent_id = parent.map(|surface| surface.id);
 
-            if !s.surfaces[i].x.floating {
-                s.surfaces[i].parent_id = parent_id;
-                continue;
-            }
-
             let base = if s.surfaces[i].x.transient_minimized {
                 None
             } else {
@@ -99,7 +154,6 @@ impl State {
             };
 
             // X root units: output pixels at native scale, logical units otherwise.
-            let xscale = s.xscale();
             let requested = w.requested;
             let (left, top, width, height) =
                 xscale.rect_to_physical((requested.x, requested.y, requested.w, requested.h));
@@ -109,12 +163,11 @@ impl State {
                 if w.override_redirect {
                     requested
                 } else {
-                    // Client-drawn shadow lies outside the window: the tile hugs the rest.
-                    let [left, right, top, bottom] = w.extents().unwrap_or_default();
-                    let shadow_w = xscale.to_physical(left + right);
-                    let shadow_h = xscale.to_physical(top + bottom);
-                    let width = (requested.w - shadow_w).clamp(1, p.w.max(1));
-                    let height = (requested.h - shadow_h).clamp(1, p.h.max(1));
+                    let (width, height) = w
+                        .preferred_size(xscale)
+                        .unwrap_or((requested.w, requested.h));
+                    let width = width.clamp(1, p.w.max(1));
+                    let height = height.clamp(1, p.h.max(1));
                     Rect::new(
                         p.x + (p.w - width) / 2,
                         p.y + (p.h - height) / 2,
@@ -177,29 +230,6 @@ impl State {
 
             apply_extents(w, surf, &mut s.dirty);
 
-            if std::mem::take(&mut w.class_changed) {
-                s.panel.dirty = true;
-                surf.app_id = std::str::from_utf8(&w.class).ok().map(str::to_owned);
-                surf.settings = s.window.resolve(&s.apps, surf.app_id.as_deref());
-                surf.set_outline(s.outline);
-                surf.pass_combos.clear();
-
-                if s.x.keys == crate::xwayland::Keys::Rules
-                    && let Ok(class) = std::str::from_utf8(&w.class)
-                {
-                    surf.pass_combos.extend(
-                        s.seat
-                            .keys
-                            .pass
-                            .iter()
-                            .filter(|r| r.matches(class))
-                            .map(|r| r.combo),
-                    );
-                    surf.pass_combos.sort_unstable();
-                    surf.pass_combos.dedup();
-                }
-            }
-
             if surf.mapped
                 && surf.rect.is_some()
                 && !surf.x.override_redirect
@@ -232,6 +262,22 @@ impl State {
 
         Placement { focus, managed }
     }
+}
+
+/// Keep X constraints in the same physical units used by native floating
+/// windows and drag limits. An Xwayland buffer commit must not reset them.
+fn update_size(surface: &mut Surface, w: &Window, scale: crate::scale::Scale) -> bool {
+    let preferred = w.preferred_size(scale);
+    let mut limits = wm_core::floating::Limits::default();
+    if let Some(size) = preferred
+        && w.fixed_size()
+    {
+        limits.min = size;
+        limits.max = size;
+    }
+    surface.limits = limits;
+    surface.pending_limits = limits;
+    std::mem::replace(&mut surface.x.preferred, preferred) != preferred
 }
 
 /// First sight of a mapped window: consume its startup token and fullscreen request.

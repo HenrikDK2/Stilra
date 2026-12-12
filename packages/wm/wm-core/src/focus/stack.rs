@@ -10,6 +10,18 @@ impl Desktop {
         self.spaces[workspace].floating_mode
     }
 
+    /// Resolve explicit placement before falling back to size and role hints.
+    /// The caller supplies the window's workspace, which may be hidden.
+    pub fn float_preference(
+        &self,
+        workspace: usize,
+        rule: Option<bool>,
+        client: Option<bool>,
+    ) -> Option<bool> {
+        rule.or_else(|| self.floating_mode(workspace).then_some(true))
+            .or(client)
+    }
+
     /// Switches a workspace between floating and tiling every window.
     pub fn set_workspace_mode(&mut self, workspace: usize, floating: bool) {
         let space = &mut self.spaces[workspace];
@@ -106,6 +118,74 @@ impl Desktop {
         true
     }
 
+    /// A client gained a floating hint after map. Keep the workspace, focus
+    /// and minimization state intact, even for silent background launches.
+    pub fn float_from_hint(&mut self, id: u32, rect: Rect) -> bool {
+        let Some(workspace) = self.workspace_of(id) else {
+            return false;
+        };
+        let space = &mut self.spaces[workspace];
+        let rect = bounded(rect, space.area);
+        if let Some((slot, window)) = space.minimized.iter_mut().find(|(_, w)| w.id == id) {
+            if window.floating || window.placed_by_drop || window.reservation.is_some() {
+                return false;
+            }
+            window.floating = true;
+            window.slot = *slot;
+            window.rect = rect;
+            return true;
+        }
+
+        let Some(index) = space.windows.iter().position(|w| {
+            w.id == id && !w.floating && !w.placed_by_drop && w.reservation.is_none()
+        }) else {
+            return false;
+        };
+        let mut window = space.windows.remove(index);
+        window.floating = true;
+        window.slot = index;
+        window.rect = rect;
+
+        // Only a focused window should rise above existing floats.
+        if index == space.index {
+            space.index = space.windows.len();
+            space.windows.push(window);
+        } else {
+            let slot = space.tiled();
+            if index < space.index && space.index <= slot {
+                space.index -= 1;
+            }
+            space.windows.insert(slot, window);
+        }
+        self.retile(workspace);
+        true
+    }
+
+    /// Keep a floating client's center when it chooses a new size, including
+    /// on a background workspace or while temporarily minimized.
+    pub fn resize_from_hint(&mut self, id: u32, size: (i32, i32), border: i32) -> bool {
+        let Some(workspace) = self.workspace_of(id) else {
+            return false;
+        };
+        let space = &mut self.spaces[workspace];
+        let Some(window) = space
+            .windows
+            .iter_mut()
+            .chain(space.minimized.iter_mut().map(|(_, w)| w))
+            .find(|w| w.id == id && w.floating)
+        else {
+            return false;
+        };
+        let r = window.rect;
+        let rect = crate::floating::Limits::default().centered(
+            (r.x + r.w / 2, r.y + r.h / 2),
+            size,
+            border,
+        );
+        window.rect = bounded(rect, space.area);
+        window.rect != r
+    }
+
     /// Moves a floating window on the active workspace, kept reachable.
     pub fn place(&mut self, id: u32, rect: Rect) {
         let space = &mut self.spaces[self.active()];
@@ -115,5 +195,65 @@ impl Desktop {
         };
 
         window.rect = bounded(rect, area);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        config::{App, Config},
+        keymap::Mods,
+    };
+
+    #[test]
+    fn late_hints_preserve_activation_workspace_and_saved_geometry() {
+        let config = Config::parse("", Mods::SUPER).unwrap();
+        let mut model = Desktop::new(config.layouts, 1920, 1080);
+        let rect = Rect::new(400, 300, 240, 180);
+        for id in 1..=3 {
+            model.insert_with_geometry(id, None, None);
+        }
+        model.focus(2);
+        for id in [1, 3, 2] {
+            assert!(model.float_from_hint(id, rect));
+            assert_eq!(model.current(), Some(2));
+            assert_eq!(model.rect(id), Some(rect));
+        }
+        model.set_minimized(2, true);
+        model.switch(1);
+        assert!(model.resize_from_hint(2, (196, 256), 2));
+        assert_eq!(model.active_workspace(), 1);
+        assert!(model.minimized(2));
+        model.switch(0);
+        model.set_minimized(2, false);
+        assert_eq!(model.rect(2), Some(Rect::new(420, 260, 200, 260)));
+    }
+
+    #[test]
+    fn hidden_window_uses_its_own_workspace_and_explicit_rule_before_unmaximize() {
+        let config = Config::parse("", Mods::SUPER).unwrap();
+        let mut model = Desktop::new(config.layouts, 1920, 1080);
+        model.insert_with_geometry(1, None, None);
+        model.switch(1);
+        model.set_workspace_mode(1, true);
+        let workspace = model.workspace_of(1).unwrap();
+        assert_eq!(model.float_preference(workspace, None, None), None);
+        assert_eq!(
+            model.float_preference(workspace, Some(false), Some(true)),
+            Some(false)
+        );
+        assert_eq!(model.float_preference(1, None, None), Some(true));
+    }
+
+    #[test]
+    fn explicit_app_rules_and_reserved_tiles_beat_automatic_placement() {
+        let config = Config::parse(
+            "app *tool {\n floating = yes\n}\napp tiled-tool {\n floating = no\n}\napp editor {\n workspace = 2\n tile-slot = 1\n}\n", Mods::SUPER
+        ).unwrap();
+        assert_eq!(App::float_rule(&config.apps, "my-tool"), Some(true));
+        assert_eq!(App::float_rule(&config.apps, "tiled-tool"), Some(false));
+        assert_eq!(App::float_rule(&config.apps, "editor"), Some(false));
+        assert_eq!(App::float_rule(&config.apps, "unrelated"), None);
     }
 }

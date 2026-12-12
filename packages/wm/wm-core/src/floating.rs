@@ -43,8 +43,18 @@ impl Limits {
     /// a `border` on each side.
     pub fn centered(self, center: (i32, i32), image: (i32, i32), border: i32) -> Rect {
         let borders = 2 * border;
-        let w = Self::axis(image.0 + borders, self.min.0, self.max.0, borders);
-        let h = Self::axis(image.1 + borders, self.min.1, self.max.1, borders);
+        let w = Self::axis(
+            image.0.saturating_add(borders),
+            self.min.0,
+            self.max.0,
+            borders,
+        );
+        let h = Self::axis(
+            image.1.saturating_add(borders),
+            self.min.1,
+            self.max.1,
+            borders,
+        );
 
         Rect::new(center.0 - w / 2, center.1 - h / 2, w, h)
     }
@@ -148,4 +158,24 @@ pub(crate) fn bounded(mut rect: Rect, area: Rect) -> Rect {
 fn keep_visible(offset: i32, length: i32, available: i32) -> i32 {
     let visible = MIN_VISIBLE.min(length).min(available);
     offset.clamp(visible - length, available - visible)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn native_maximum_integer_size_is_bounded_before_adding_borders() {
+        let request = (i32::MAX, i32::MAX);
+        let limits = Limits {
+            min: request,
+            max: request,
+        };
+        for size in [limits, Limits::default()] {
+            let rect = size.centered((400, 300), request, 2);
+            assert_eq!(rect.w, MAX_CLIENT_SIZE + 4);
+            assert_eq!(rect.h, MAX_CLIENT_SIZE + 4);
+            assert_eq!((rect.x + rect.w / 2, rect.y + rect.h / 2), (400, 300));
+        }
+    }
 }

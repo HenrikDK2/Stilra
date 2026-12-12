@@ -306,11 +306,14 @@ impl State {
         let limits = s.limits;
         let border = s.border_width();
 
-        if became_fixed && s.mapped && !self.model.floating(id) {
-            self.set_floating(id, true, None);
+        let geometry_only = !map_change && s.top.is_some();
+        if became_fixed {
+            map_change |= s.float_from_hint(&mut self.model, &self.apps, &mut self.trace);
         }
 
-        if limits_changed
+        if limits_changed && limits.fixed() {
+            map_change |= self.model.resize_from_hint(id, limits.min, border);
+        } else if limits_changed
             && self.model.floating(id)
             && let Some(r) = self.model.rect(id)
         {
@@ -352,7 +355,9 @@ impl State {
                 .launch_surface_mapped(id, self.surfaces[index].app_id.as_deref());
         }
 
-        if map_change {
+        if map_change && geometry_only {
+            self.arrange_after_hint();
+        } else if map_change {
             self.arrange_after_commit(mapped_layer);
         } else if self.surfaces[index].ime_popup.is_some() {
             self.position_input_popups();

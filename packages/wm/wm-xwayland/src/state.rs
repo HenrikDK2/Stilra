@@ -23,6 +23,8 @@ pub struct XSurface {
     pub owner: u32,
     pub pid: u32,
     pub floating: bool,
+    /// Preferred content size in physical pixels for managed X dialogs.
+    pub preferred: Option<(i32, i32)>,
     /// X11 transients have no desktop model entry.
     pub transient_minimized: bool,
     pub client: Option<wayland_server::backend::ClientId>,

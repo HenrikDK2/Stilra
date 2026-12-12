@@ -211,7 +211,6 @@ requests!(
                 }
             }
             xdg_toplevel::Request::SetParent { parent } => {
-                let id = top.id;
                 s.foreign.changed();
                 let parent = parent.and_then(|p| {
                     s.surfaces
@@ -219,10 +218,11 @@ requests!(
                         .find(|w| w.top.as_ref() == Some(&p))
                         .map(|w| w.id)
                 });
-                s.surface_mut(surface).unwrap().parent_id = parent;
+                let top = &mut s.surfaces[index];
+                top.parent_id = parent;
 
-                if parent.is_some() {
-                    s.set_floating(id, true, None);
+                if parent.is_some() && top.float_from_hint(&mut s.model, &s.apps, &mut s.trace) {
+                    s.arrange_after_hint();
                 }
             }
             xdg_toplevel::Request::SetMinSize { width, height } => {
@@ -243,7 +243,7 @@ requests!(
             xdg_toplevel::Request::UnsetMaximized => {
                 top.initial_float = Some(true);
                 let id = top.id;
-                s.set_floating(id, true, None);
+                s.client_set_floating(id, true);
             }
             xdg_toplevel::Request::SetFullscreen { .. }
             | xdg_toplevel::Request::UnsetFullscreen => request_fullscreen(

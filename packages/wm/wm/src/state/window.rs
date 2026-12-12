@@ -73,14 +73,27 @@ impl Surface {
             .placement(apps)
             .and_then(|rule| rule.workspace)
             .unwrap_or(model.active_workspace());
-        if model.floating_mode(target) {
-            return true;
-        }
+        self.prefers_float(apps, model, target)
+    }
 
-        self.initial_float.unwrap_or(self.limits.starts_floating(
-            self.parent_id.is_some(),
-            wm_core::config::App::floats(apps, self.window()),
-        ))
+    fn prefers_float(
+        &self,
+        apps: &[wm_core::config::App],
+        model: &Desktop,
+        workspace: usize,
+    ) -> bool {
+        model
+            .float_preference(
+                workspace,
+                wm_core::config::App::float_rule(apps, self.window()),
+                self.initial_float,
+            )
+            .unwrap_or_else(|| {
+                self.limits.starts_floating(
+                    self.parent_id.is_some(),
+                    self.x.preferred.is_some() || self.is_dialog(),
+                )
+            })
     }
 
     /// Whether the surface plays a role: toplevel, popup, layer, subsurface,
@@ -134,6 +147,45 @@ impl Surface {
         Rect::new(x, y, width, height)
     }
 
+    fn preferred_rect(&self, model: &Desktop, area: Rect) -> Rect {
+        let center = self.parent_id.and_then(|id| model.rect(id)).unwrap_or(area);
+        let geometry = self.geometry_rect();
+        self.limits.centered(
+            (center.x + center.w / 2, center.y + center.h / 2),
+            self.x.preferred.unwrap_or((geometry.w, geometry.h)),
+            self.border_width(),
+        )
+    }
+
+    /// Late roles and constraints are placement hints, not activation
+    /// requests. Never undo a manual return to tiling.
+    pub(crate) fn float_from_hint(
+        &mut self,
+        model: &mut Desktop,
+        apps: &[wm_core::config::App],
+        trace: &mut Trace,
+    ) -> bool {
+        if !self.mapped || self.ever_floated {
+            return false;
+        }
+        let Some(workspace) = model.workspace_of(self.id) else {
+            return false;
+        };
+        if !self.prefers_float(apps, model, workspace) {
+            return false;
+        }
+        let rect = self.preferred_rect(model, model.workspace_area(workspace));
+        if !model.float_from_hint(self.id, rect) {
+            return false;
+        }
+        self.ever_floated = true;
+        self.prefer_size = self.top.is_some();
+        self.configured = None;
+        self.resize_serial = None;
+        trace.push(Event::Float(self.id, true));
+        true
+    }
+
     pub fn map_window(
         &mut self,
         model: &mut Desktop,
@@ -141,16 +193,19 @@ impl Surface {
         bounds: Rect,
         trace: &mut Trace,
     ) {
-        let center = self
-            .parent_id
-            .and_then(|id| model.rect(id))
-            .unwrap_or(bounds);
         let rule = self.placement(apps);
         let geometry = self.starts_floating(apps, model).then(|| {
-            self.limits.centered(
-                (center.x + center.w / 2, center.y + center.h / 2),
-                (self.geometry_rect().w, self.geometry_rect().h),
-                self.border_width(),
+            let area = rule.and_then(|rule| rule.workspace).map_or_else(
+                || model.usable_area(),
+                |workspace| model.workspace_area(workspace),
+            );
+            self.preferred_rect(
+                model,
+                if area.w > 0 && area.h > 0 {
+                    area
+                } else {
+                    bounds
+                },
             )
         });
         model.insert_with_geometry(self.id, rule, geometry);
@@ -165,6 +220,19 @@ impl Surface {
 }
 
 impl State {
+    /// An unmaximize request cannot override an explicit tiling rule. User
+    /// actions (including Mod+T and interactive moves) still take precedence.
+    pub(crate) fn client_set_floating(&mut self, id: u32, on: bool) {
+        if on
+            && self.surfaces.iter().find(|s| s.id == id).is_some_and(|s| {
+                wm_core::config::App::float_rule(&self.apps, s.window()) == Some(false)
+            })
+        {
+            return;
+        }
+        self.set_floating(id, on, None);
+    }
+
     pub(crate) fn minimized(&self, surface: &Surface) -> bool {
         surface.x.transient_minimized || self.model.minimized(surface.id)
     }

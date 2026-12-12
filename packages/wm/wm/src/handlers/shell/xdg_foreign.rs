@@ -227,8 +227,9 @@ impl State {
         surface.parent_id = parent;
         self.foreign.changed();
 
-        if parent.is_some() {
-            self.set_floating(id, true, None);
+        if parent.is_some() && surface.float_from_hint(&mut self.model, &self.apps, &mut self.trace)
+        {
+            self.arrange_after_hint();
         }
     }
 }

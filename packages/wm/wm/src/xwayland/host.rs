@@ -151,7 +151,7 @@ impl XwmHost for State {
     }
 
     fn set_floating(&mut self, id: u32, on: bool) {
-        State::set_floating(self, id, on, None);
+        self.client_set_floating(id, on);
     }
 
     fn pid_changed(&mut self, window: u32, pid: u32) {

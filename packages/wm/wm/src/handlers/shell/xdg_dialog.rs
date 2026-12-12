@@ -21,7 +21,7 @@ global!(manager::XdgWmDialogV1);
 requests!(
     manager::XdgWmDialogV1,
     (),
-    |_state, object, req, _data, init| {
+    |state, object, req, _data, init| {
         let manager::Request::GetXdgDialog { id, toplevel } = req else {
             return;
         };
@@ -37,9 +37,23 @@ requests!(
                 manager::Error::AlreadyUsed,
                 "toplevel already has a dialog object",
             );
+        } else if let Some(role) = toplevel.data::<Toplevel>()
+            && let Some(s) = state.surfaces.iter_mut().find(|s| s.obj == role.surface)
+            && s.float_from_hint(&mut state.model, &state.apps, &mut state.trace)
+        {
+            state.arrange_after_hint();
         }
     }
 );
+
+impl Surface {
+    pub(crate) fn is_dialog(&self) -> bool {
+        self.top
+            .as_ref()
+            .and_then(|top| top.data::<Toplevel>())
+            .is_some_and(|role| role.dialog.load(Relaxed))
+    }
+}
 
 requests!(
     dialog::XdgDialogV1,

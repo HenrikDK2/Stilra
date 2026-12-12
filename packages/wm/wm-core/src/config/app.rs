@@ -74,7 +74,8 @@ pub struct App {
     /// Zero-based reserved tile on the rule's explicit workspace.
     pub(crate) tile_slot: Option<u8>,
     pub silent: bool,
-    pub floating: bool,
+    /// An explicit setting takes precedence over client placement hints.
+    pub floating: Option<bool>,
     /// `share-direct`: the mode for direct capture clients whose executable basename is `pattern`.
     pub share_direct: Option<super::Direct>,
     /// `panel-control = allow`: the client whose executable basename is `pattern` may send
@@ -126,11 +127,12 @@ impl<'a> From<&'a str> for Window<'a> {
 }
 
 impl App {
-    pub fn floats<'a>(apps: &[Self], window: impl Into<Window<'a>>) -> bool {
+    pub fn float_rule<'a>(apps: &[Self], window: impl Into<Window<'a>>) -> Option<bool> {
         let window = window.into();
-
         apps.iter()
-            .any(|app| app.floating && window.matches(&app.pattern))
+            .rev()
+            .filter(|app| window.matches(&app.pattern))
+            .find_map(|app| app.floating.or(app.tile_slot.map(|_| false)))
     }
 
     pub fn placement<'a, 'b>(apps: &'a [Self], window: impl Into<Window<'b>>) -> Option<&'a Self> {

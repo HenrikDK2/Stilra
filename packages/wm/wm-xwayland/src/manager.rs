@@ -49,7 +49,10 @@ pub struct Window {
     pub override_redirect: bool,
     pub requested: Rect,
     pub parent: Option<u32>,
-    pub dialog: bool,
+    dialog: bool,
+    modal: bool,
+    fixed: Option<(i32, i32)>,
+    no_resize: bool,
     pub delete: bool,
     pub take_focus: bool,
     pub fullscreen: bool,
@@ -69,13 +72,6 @@ pub struct Window {
     pub gtk_extents: Option<[i32; 4]>,
     pub net_extents: Option<[i32; 4]>,
     pub extents_changed: bool,
-}
-
-impl Window {
-    /// Client-drawn frame (shadow) extents, X units (left, right, top, bottom).
-    pub fn extents(&self) -> Option<[i32; 4]> {
-        self.gtk_extents.or(self.net_extents)
-    }
 }
 
 pub struct Manager {
@@ -340,4 +336,5 @@ mod events;
 mod focus;
 mod properties;
 mod root_cursor;
+mod sizing;
 mod window_state;

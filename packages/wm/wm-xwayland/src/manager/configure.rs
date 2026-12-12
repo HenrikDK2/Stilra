@@ -20,6 +20,32 @@ pub(super) fn valid_configure_mask(mut mask: u16, width: u16, height: u16, stack
     mask
 }
 
+impl super::Manager {
+    pub(super) fn notify_configure_denied(
+        &mut self,
+        window: u32,
+        rect: wm_core::layout::Rect,
+    ) -> std::io::Result<()> {
+        // ICCCM requires a synthetic ConfigureNotify when a tiled request is denied.
+        let mut notify = [0; 32];
+        notify[0] = 22;
+        notify[4..8].copy_from_slice(&window.to_le_bytes());
+        notify[8..12].copy_from_slice(&window.to_le_bytes());
+
+        for (dst, value) in notify[16..24]
+            .as_chunks_mut::<2>()
+            .0
+            .iter_mut()
+            .zip([rect.x, rect.y, rect.w, rect.h])
+        {
+            dst.copy_from_slice(&(value as u16).to_le_bytes());
+        }
+
+        self.conn.send_event(window, 1 << 17, &notify)?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::valid_configure_mask;
