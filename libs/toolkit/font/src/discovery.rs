@@ -19,7 +19,7 @@ use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, Weak};
 use std::time::UNIX_EPOCH;
 
 /// NixOS fontconfig cache listing font store paths.
@@ -39,14 +39,19 @@ const SYSTEM_PROFILE_ROOTS: [&str; 3] = [
 pub struct FontIndex {
     records: BTreeMap<PathBuf, Record>,
     /// Fonts already read, so families sharing a file share one copy.
-    loaded: Mutex<HashMap<PathBuf, Font>>,
+    loaded: Mutex<HashMap<PathBuf, Arc<Font>>>,
 }
 
 impl FontIndex {
     /// Count cached font storage together with fonts held by the caller.
     pub fn retained_bytes(&self, additional: &[&Font]) -> usize {
         match self.loaded.lock() {
-            Ok(loaded) => Font::retained_bytes(loaded.values().chain(additional.iter().copied())),
+            Ok(loaded) => Font::retained_bytes(
+                loaded
+                    .values()
+                    .map(Arc::as_ref)
+                    .chain(additional.iter().copied()),
+            ),
             Err(_) => Font::retained_bytes(additional.iter().copied()),
         }
     }
@@ -88,7 +93,7 @@ impl FontIndex {
         let mut loaded = self.loaded.lock().ok()?;
 
         if let Some(font) = loaded.get(path) {
-            return Some(font.clone());
+            return Some(font.as_ref().clone());
         }
 
         let font = if self
@@ -96,13 +101,13 @@ impl FontIndex {
             .get(path)
             .is_some_and(|record| record.family == "Noto Color Emoji")
         {
-            Font::load_color(path)?
+            Arc::new(Font::load_color(path)?)
         } else {
-            Font::parse(fs::read(path).ok()?)?
+            shared_font(path)?
         };
         loaded.insert(path.to_path_buf(), font.clone());
 
-        Some(font)
+        Some(font.as_ref().clone())
     }
 
     pub fn resolve<'a>(&'a self, family_or_path: &'a str, style: &str) -> Option<&'a Path> {
@@ -161,6 +166,28 @@ impl FontIndex {
 
         self.read_font(path)
     }
+}
+
+/// Independent text caches on one UI thread often use the same font. Keep
+/// only weak references and compare the actual file bytes on each discovery:
+/// reloading a replaced file must never return the previous face.
+fn shared_font(path: &Path) -> Option<Arc<Font>> {
+    thread_local! {
+        static LIVE: std::cell::RefCell<HashMap<PathBuf, Weak<Font>>> = Default::default();
+    }
+    let bytes = fs::read(path).ok()?;
+    LIVE.with_borrow_mut(|faces| {
+        if let Some(font) = faces.get(path).and_then(Weak::upgrade)
+            && font.data.as_ref() == bytes
+        {
+            return Some(font);
+        }
+
+        let font = Arc::new(Font::parse(bytes)?);
+        faces.retain(|_, face| face.strong_count() > 0);
+        faces.insert(path.to_owned(), Arc::downgrade(&font));
+        Some(font)
+    })
 }
 
 /// User, XDG, NixOS and profile font directories, in search order.
@@ -341,4 +368,27 @@ fn style_rank(candidate: &str, wanted: &str) -> u8 {
     } else {
         2
     }
+}
+
+#[test]
+fn live_faces_require_matching_bytes_and_expire_with_their_owners() {
+    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".font-").unwrap();
+    let path = dir.path().join("font.ttf");
+    let mut bytes = include_bytes!("../tests/fixtures/NotoSans.ttf").to_vec();
+    fs::write(&path, &bytes).unwrap();
+
+    let first = shared_font(&path).unwrap();
+    let original = Arc::downgrade(&first);
+    assert!(Arc::ptr_eq(&first, &shared_font(&path).unwrap()));
+    drop(first);
+    assert!(original.upgrade().is_none());
+
+    let old = shared_font(&path).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(&path, &bytes).unwrap();
+    let changed = shared_font(&path).unwrap();
+    assert!(!Arc::ptr_eq(&old, &changed));
+    assert_eq!(changed.data.as_ref(), bytes);
+    fs::remove_file(&path).unwrap();
+    assert!(shared_font(&path).is_none());
 }
