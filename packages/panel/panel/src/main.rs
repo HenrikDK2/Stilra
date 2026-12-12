@@ -137,8 +137,9 @@ fn run() -> Result<()> {
                 })?;
             }
 
-            let mut content = content.borrow_mut();
             let monotonic_now_ns = stilra_wlclient::monotonic_ns();
+            let network = network_deadline(&events, monotonic_now_ns)?;
+            let mut content = content.borrow_mut();
             let preview = state.preview_hover_deadline(monotonic_now_ns);
             let scroll = state.preview_scroll_deadline(monotonic_now_ns);
             state.prune_tray_menu(content.services.tray.as_mut());
@@ -161,6 +162,7 @@ fn run() -> Result<()> {
                 .chain(drop)
                 .chain(media)
                 .chain(caret)
+                .chain(network)
                 .min();
             Ok((monotonic_deadline_ns, content.icons.has_pending()))
         },
@@ -172,6 +174,22 @@ fn run() -> Result<()> {
     )?;
 
     Ok(())
+}
+
+/// React to pending failures once, refreshing session-bus write interest only on delivery.
+fn network_deadline(
+    events: &ServiceHandle<services::ServiceEvents<'_>>,
+    now: u64,
+) -> Result<Option<u64>> {
+    let deadline = events.state(|source| source.0.borrow().services.system.network_deadline());
+    if deadline.is_some_and(|at| at <= now) {
+        return events.command(|source| {
+            let mut content = source.0.borrow_mut();
+            content.services.notify_network(now);
+            Ok(content.services.system.network_deadline())
+        });
+    }
+    Ok(deadline)
 }
 
 fn watch_icons<'a>(

@@ -203,6 +203,33 @@ impl Media {
         Ok(())
     }
 
+    /// Use normal daemon delivery so DND, lock-screen privacy and history apply.
+    pub fn notify(&mut self, summary: &str, icon: &str) -> io::Result<()> {
+        use stilra_dbus::{Message, Type};
+        use stilra_notifications::NAME;
+        let Some(bus) = self.bus.as_mut() else {
+            return Ok(());
+        };
+        let mut call = Message::call(
+            NAME,
+            "/org/freedesktop/Notifications",
+            NAME,
+            "Notify",
+            vec![
+                Value::String("Network".into()),
+                Value::U32(0),
+                Value::String(icon.into()),
+                Value::String(summary.into()),
+                Value::String(String::new()),
+                Value::Array(Type::Basic('s'), Vec::new()),
+                Value::dict_sv([]),
+                Value::I32(-1),
+            ],
+        );
+        call.flags = 1; // NO_REPLY_EXPECTED
+        bus.send(call).map(drop)
+    }
+
     pub fn set_dnd(&mut self, enabled: bool) {
         let _ = self.history_command("SetDnd", vec![Value::Bool(enabled)]);
     }

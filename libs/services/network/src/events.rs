@@ -1,4 +1,4 @@
-use super::{Network, PROFILE, Pending};
+use super::{LinkEvent, Network, PROFILE, Pending, links};
 use std::io;
 use stilra_dbus::{
     Connection, Kind, Message, Proxy,
@@ -8,6 +8,7 @@ use stilra_dbus::{
 impl Network {
     /// Apply a bus message and report whether observers should refresh.
     pub fn dispatch(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
+        self.links.clear();
         let changed = self.apply(bus, msg)?;
 
         if changed {
@@ -20,10 +21,13 @@ impl Network {
     fn apply(&mut self, bus: &mut Connection, msg: &mut Message) -> io::Result<bool> {
         let generation = self.mirror.generation();
         let profiles = &mut self.profiles;
+        let links = &mut self.links;
         let mut followups = Vec::new();
-        let handled = self
-            .mirror
-            .dispatch(bus, msg, |change, objects| match change {
+        let handled = self.mirror.dispatch(bus, msg, |change, objects| {
+            if let Some(event) = links::observation(&change, objects, profiles) {
+                links.push(event);
+            }
+            match change {
                 ObjectChange::Added(path) if objects.get(path, PROFILE).is_some() => {
                     followups.push(Pending::Profile(path.into()));
                 }
@@ -38,15 +42,20 @@ impl Network {
                     followups.push(Pending::Properties(path.into(), interface.into()));
                 }
                 _ => {}
-            })?;
+            }
+        })?;
 
         if self.mirror.generation() != generation {
+            links.push(LinkEvent::Reset);
             self.profiles = Objects::default();
             self.pending.clear();
             return Ok(true);
         }
 
         if handled {
+            if msg.kind == Kind::Return {
+                links.push(LinkEvent::Ready);
+            }
             for followup in followups {
                 self.request(bus, followup)?;
             }
@@ -60,6 +69,13 @@ impl Network {
 
         match msg.kind {
             Kind::Return | Kind::Error => Ok(self.reply(msg)),
+            Kind::Signal
+                if self.is_owner_message(msg)
+                    && let Some(event) = self.link_signal(msg) =>
+            {
+                self.links.push(event);
+                Ok(true)
+            }
             Kind::Signal
                 if self.is_owner_message(msg)
                     && Proxy::new("", PROFILE).signal(msg, "Updated").is_some()
@@ -83,7 +99,9 @@ impl Network {
             Pending::Properties(path, interface) => {
                 stilra_dbus::Proxy::new(path, interface).get_all(owner)
             }
-            Pending::Command => unreachable!("command already carries its message"),
+            Pending::Command | Pending::Activate(_) | Pending::Disconnect(..) => {
+                unreachable!("command already carries its message")
+            }
         };
 
         self.pending.call(bus, msg, pending)
@@ -101,6 +119,15 @@ impl Network {
         };
 
         if msg.kind == Kind::Error {
+            if let Pending::Activate(link) = pending {
+                let event = match msg.error_name.as_deref() {
+                    Some("org.freedesktop.NetworkManager.SecretAgent.UserCanceled") => {
+                        LinkEvent::Manual(link, None)
+                    }
+                    _ => LinkEvent::Failed(link),
+                };
+                self.links.push(event);
+            }
             self.last_error = msg.error_name.take();
             return true;
         }
@@ -116,7 +143,10 @@ impl Network {
                 self.profiles.added(path, value);
             }
 
-            (Pending::Command, _) => return false,
+            (Pending::Disconnect(link, path), _) => {
+                self.links.push(LinkEvent::Manual(link, Some(path)))
+            }
+            (Pending::Command | Pending::Activate(_), _) => return false,
             _ => {}
         }
 

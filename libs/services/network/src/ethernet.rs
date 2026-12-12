@@ -1,10 +1,9 @@
 //! Wired link details NetworkManager reports: interface, speed, MAC and IPv4 setup.
 
-use super::{NM, Network, Pending, ROOT, Snapshot, WIRED, unavailable};
+use super::{DEVICE, Link, NM, Network, Pending, ROOT, Snapshot, WIRED, unavailable};
 use std::io;
 use stilra_dbus::{Connection, Value, object_manager::Properties};
 
-const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const IP4: &str = "org.freedesktop.NetworkManager.IP4Config";
 
 /// Details of the wired device selected by the Ethernet control.
@@ -78,21 +77,10 @@ impl Network {
         let network = self.current().ok_or_else(unavailable)?;
         let (device, _) = network.wired_device().ok_or_else(unavailable)?;
 
-        let (member, body) = if let Some(active) = network.wired_active(device) {
-            ("DeactivateConnection", vec![Value::Path(active.into())])
-        } else {
-            (
-                "ActivateConnection",
-                vec![
-                    Value::Path("/".into()),
-                    Value::Path(device.into()),
-                    Value::Path("/".into()),
-                ],
-            )
-        };
-        let message = stilra_dbus::Proxy::new(ROOT, NM).call(self.owner()?, member, body);
-
-        self.pending.call(bus, message, Pending::Command)
+        let (member, body, command) =
+            Pending::toggle(Link::Internet, network.wired_active(device), "/", device);
+        let msg = stilra_dbus::Proxy::new(ROOT, NM).call(self.owner()?, member, body);
+        self.pending.call(bus, msg, command)
     }
 }
 

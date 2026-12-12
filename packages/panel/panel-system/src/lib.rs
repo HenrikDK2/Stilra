@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 pub use stilra_time::{Date, LocalTime, MonthSelection, TimeZone};
+mod alerts;
+pub use alerts::NetworkAlert;
 pub mod battery;
 pub mod bluetooth;
 pub mod brightness;
@@ -60,6 +62,7 @@ pub struct System {
     backlights: std::path::PathBuf,
     network: Option<stilra_network::Network>,
     vpn: vpn::VpnMemory,
+    alerts: alerts::Alerts,
     bluetooth: Option<stilra_bluetooth::Bluetooth>,
     battery: Option<stilra_upower::BatteryMonitor>,
     pub clock: TimeZone,
@@ -95,6 +98,7 @@ impl System {
             session: None,
             network: None,
             vpn: vpn::VpnMemory::load(),
+            alerts: alerts::Alerts::default(),
             bluetooth: None,
             battery: None,
             clock: TimeZone::load().unwrap_or_else(|_| TimeZone::utc()),
@@ -244,6 +248,7 @@ impl System {
         self.last_error = Some(error.to_string());
         self.bus = None;
         self.network = None;
+        self.alerts = alerts::Alerts::default();
         self.bluetooth = None;
         self.battery = None;
         self.session = None;

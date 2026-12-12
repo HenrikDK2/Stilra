@@ -1,6 +1,33 @@
-use super::{NM, Network, Pending, ROOT, WIFI, unavailable};
+use super::{Link, NM, Network, Pending, ROOT, WIFI, unavailable};
 use std::io;
 use stilra_dbus::{Connection, Type, Value};
+
+impl Pending {
+    pub(super) fn toggle(
+        link: Link,
+        active: Option<&str>,
+        profile: &str,
+        device: &str,
+    ) -> (&'static str, Vec<Value>, Self) {
+        if let Some(active) = active {
+            (
+                "DeactivateConnection",
+                vec![Value::Path(active.into())],
+                Self::Disconnect(link, active.into()),
+            )
+        } else {
+            (
+                "ActivateConnection",
+                vec![
+                    Value::Path(profile.into()),
+                    Value::Path(device.into()),
+                    Value::Path("/".into()),
+                ],
+                Self::Activate(link),
+            )
+        }
+    }
+}
 
 impl Network {
     pub fn toggle_wifi(&mut self, bus: &mut Connection) -> io::Result<()> {
@@ -84,7 +111,8 @@ impl Network {
             ],
         );
 
-        self.pending.call(bus, msg, Pending::Command)
+        self.pending
+            .call(bus, msg, Pending::Activate(Link::Internet))
     }
 
     /// Bring a VPN profile up unless it is already active.
@@ -107,21 +135,9 @@ impl Network {
             .vpns()
             .find(|vpn| vpn.path == path)
             .ok_or_else(unavailable)?;
-        let (member, body) = if let Some(active) = vpn.active {
-            ("DeactivateConnection", vec![Value::Path(active.into())])
-        } else {
-            (
-                "ActivateConnection",
-                vec![
-                    Value::Path(path.into()),
-                    Value::Path("/".into()),
-                    Value::Path("/".into()),
-                ],
-            )
-        };
+        let (member, body, command) = Pending::toggle(Link::Vpn, vpn.active, path, "/");
         let msg = stilra_dbus::Proxy::new(ROOT, NM).call(self.owner()?, member, body);
-
-        self.pending.call(bus, msg, Pending::Command)
+        self.pending.call(bus, msg, command)
     }
 }
 

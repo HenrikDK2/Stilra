@@ -10,6 +10,8 @@ use stilra_dbus::{
 mod commands;
 mod ethernet;
 mod events;
+mod links;
+pub use links::{Connectivity, Link, LinkEvent};
 mod model;
 #[cfg(feature = "secret-agent")]
 pub mod secret_agent;
@@ -22,6 +24,7 @@ const ROOT: &str = "/org/freedesktop/NetworkManager";
 /// Access point `Flags` bit set when the point requires privacy.
 const AP_FLAG_PRIVACY: u32 = 1;
 const WIFI: &str = "org.freedesktop.NetworkManager.Device.Wireless";
+const DEVICE: &str = "org.freedesktop.NetworkManager.Device";
 const WIRED: &str = "org.freedesktop.NetworkManager.Device.Wired";
 const AP: &str = "org.freedesktop.NetworkManager.AccessPoint";
 const ACTIVE: &str = "org.freedesktop.NetworkManager.Connection.Active";
@@ -31,6 +34,8 @@ enum Pending {
     Properties(String, String),
     Profile(String),
     Command,
+    Activate(Link),
+    Disconnect(Link, String),
 }
 
 /// NetworkManager client. Dispatch messages in receive order on the attached bus.
@@ -46,6 +51,7 @@ pub struct Network {
     pending: ReplyTracker<Pending>,
     last_error: Option<String>,
     watched: watch::Watched,
+    links: Vec<LinkEvent>,
 }
 
 /// Interfaces whose property changes the snapshot reads. `AccessPoint` is followed by
@@ -55,7 +61,7 @@ const WATCHED: [&str; 6] = [
     WIFI,
     WIRED,
     ACTIVE,
-    "org.freedesktop.NetworkManager.Device",
+    DEVICE,
     "org.freedesktop.NetworkManager.IP4Config",
 ];
 
@@ -65,6 +71,7 @@ impl Network {
             .root("/org/freedesktop")
             .properties_anywhere(&WATCHED)
             .start(bus)?;
+        links::subscribe(bus)?;
         // A saved profile changed: its settings are read again.
         bus.add_match(&format!(
             "type='signal',sender='{NM}',interface='{PROFILE}',member='Updated'"
@@ -76,6 +83,7 @@ impl Network {
             pending: ReplyTracker::default(),
             last_error: None,
             watched: watch::Watched::default(),
+            links: Vec::new(),
         })
     }
 

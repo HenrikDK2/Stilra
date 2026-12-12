@@ -215,6 +215,24 @@ impl Services {
         })
     }
 
+    pub(crate) fn notify_network(&mut self, now: u64) {
+        use panel_system::NetworkAlert;
+        while let Some(alert) = self.system.take_network_alert(now) {
+            let (summary, icon) = match alert {
+                NetworkAlert::VpnConnected => ("VPN connected", "network-vpn"),
+                NetworkAlert::VpnDisconnected => {
+                    ("VPN disconnected unexpectedly", "network-vpn-disconnected")
+                }
+                NetworkAlert::VpnFailed => ("VPN connection failed", "network-vpn-disconnected"),
+                NetworkAlert::InternetDisconnected => {
+                    ("Internet connection lost", "network-offline")
+                }
+                NetworkAlert::InternetFailed => ("Internet connection failed", "network-offline"),
+            };
+            let _ = self.media.notify(summary, icon);
+        }
+    }
+
     fn dispatch(&mut self, token: u32) -> io::Result<bool> {
         if token == TRAY {
             let Some(tray) = &mut self.tray else {
@@ -240,6 +258,9 @@ impl Services {
             if let Some(fd) = fd {
                 self.system_changes.clear();
                 self.system.dispatch_into(fd, &mut self.system_changes);
+                if self.system_changes.contains(&panel_system::Change::Network) {
+                    self.notify_network(stilra_wlclient::monotonic_ns());
+                }
                 return Ok(!self.system_changes.is_empty());
             }
 
@@ -310,3 +331,7 @@ impl EventService for ServiceEvents<'_> {
         Ok(changed.then_some(()))
     }
 }
+
+#[cfg(test)]
+#[path = "services/connection_tests.rs"]
+mod connection_tests;
