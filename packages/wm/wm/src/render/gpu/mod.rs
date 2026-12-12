@@ -23,7 +23,7 @@ mod occlusion;
 mod offscreen;
 mod options;
 mod overview;
-mod pinned;
+pub(crate) mod pinned;
 mod propagation;
 mod scene;
 pub(crate) mod shm_holds;

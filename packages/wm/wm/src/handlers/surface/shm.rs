@@ -57,7 +57,9 @@ impl Buffer {
         let src = self.offset + y * self.stride + x;
         let dst = y * stride + x;
 
-        if !new_image && !self.alpha && width == stride && self.stride > width {
+        let track_solid = self.alpha && !solid_rows.is_empty();
+
+        if !new_image && !track_solid && width == stride && self.stride > width {
             return self.map.copy_packed_rows(
                 src,
                 self.stride,
@@ -66,7 +68,7 @@ impl Buffer {
             );
         }
 
-        if !self.alpha || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
+        if !track_solid || (!new_image && solid_rows[y..y + rows].iter().all(Option::is_none)) {
             if !self
                 .map
                 .copy_rows(src, self.stride, &mut pixels[dst..], stride, width, rows)
@@ -74,7 +76,7 @@ impl Buffer {
                 return false;
             }
 
-            if self.alpha && width == stride {
+            if track_solid && width == stride {
                 for (row, solid) in pixels[dst..dst + rows * width]
                     .chunks_exact(width)
                     .zip(&mut solid_rows[y..y + rows])
@@ -178,7 +180,7 @@ impl Buffer {
 
                 dest.copy_from_slice(row);
 
-                if self.alpha && width == stride {
+                if self.alpha && !solid_rows.is_empty() && width == stride {
                     solid_rows[index] = solid_color(row);
                 }
 

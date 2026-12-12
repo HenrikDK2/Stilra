@@ -82,13 +82,16 @@ impl State {
         }
 
         let image_bytes = width as usize * height as usize * 4;
+        let skip_solid = surface.scaling.resample
+            || (self.render.gpu.is_some()
+                && image_bytes >= crate::render::gpu::pinned::MIN_PINNED_BYTES);
         surface.pixels_lost = false;
 
         if surface.pixels.len() != image_bytes {
-            surface.pixels = PixelStorage::new(image_bytes);
+            surface.pixels.resize_for_full_overwrite(image_bytes);
         }
 
-        if buffer.alpha || !new_image {
+        if (!skip_solid && buffer.alpha) || !new_image {
             let scratch_bytes = width as usize * height.min(16) as usize * 4;
 
             if self.row_scratch.len() < scratch_bytes {
@@ -97,6 +100,10 @@ impl State {
         }
 
         surface.set_shm_image(bounds, buffer);
+
+        if new_image && skip_solid {
+            surface.solid_rows.clear();
+        }
 
         self.copy_shm_damage(index, buffer, new_image)
     }
@@ -133,7 +140,9 @@ impl State {
                 && damage.h >= crate::handlers::DIFF_MIN_ROWS
                 && surface.pixels.len() == bounds.w as usize * bounds.h as usize * 4
                 && self.row_scratch.len() >= damage.w as usize * 4
-                && (!buffer.alpha || surface.solid_rows[y..y + rows].iter().all(Option::is_none));
+                && (!buffer.alpha
+                    || surface.solid_rows.is_empty()
+                    || surface.solid_rows[y..y + rows].iter().all(Option::is_none));
 
             if diff {
                 diffed = true;

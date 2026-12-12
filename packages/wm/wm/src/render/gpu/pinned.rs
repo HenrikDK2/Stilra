@@ -9,7 +9,7 @@ use stilra_sys_vulkan::vk::Uploads;
 use wm_core::layout::Rect;
 
 /// Importing pages costs a kernel page-table setup: only worth it for large surfaces.
-const MIN_PINNED_BYTES: usize = 256 * 1024;
+pub(crate) const MIN_PINNED_BYTES: usize = 256 * 1024;
 
 /// [`write`] for each of `rects`.
 pub(super) fn write_all(
