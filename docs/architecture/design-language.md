@@ -40,6 +40,7 @@ Include nested/shared components; cite rule names in reviews. Before edits/revie
 ### Popovers and dialogs
 
 - **Popover composition**: same controls alone/embedded; continuous background, matching group gaps. Shared status surfaces, distinct urgent/destructive states.
+- **Context menus** — Use the same toolkit component as Files for layout, painting and interaction. Compare native menus from different apps side by side at the same scale. Check divider weight, group gaps, icon and label alignment, and interaction states.
 - **Dialog action rows**: fit selector label, chevron, minimum target/insets; anchor trailing actions, primary confirm/secondary Cancel. Select File/Select Files, Open, Save, Save here by intent; stable labels, direct destination picker.
 - **Tooltips**: dashboard popover surface/radius/padding/type; useful info only, none for idle empty items.
 - **Motion and continuity**: popover anchored to active opener with clear gap; reverse from current state, preserve relation at edges/reduced motion.
