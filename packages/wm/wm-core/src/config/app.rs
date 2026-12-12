@@ -80,6 +80,8 @@ pub struct App {
     pub share_direct: Option<super::Direct>,
     /// `panel-control = allow`: an unambiguous executable may send panel requests.
     pub panel_control: bool,
+    /// Allow virtual keyboard and headless virtual pointer input.
+    pub virtual_input: bool,
     /// `share-dmabuf`: portal sessions of frontend app id `pattern` are also offered DmaBuf.
     pub share_dmabuf: Option<bool>,
 }

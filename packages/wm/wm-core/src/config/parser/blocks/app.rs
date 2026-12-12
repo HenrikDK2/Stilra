@@ -90,7 +90,8 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
         "floating" => app.floating = Some(is_yes(value, "a floating setting", errors)),
         "silent" => app.silent |= is_yes(value, "a silent setting", errors),
         "share-direct" => app.share_direct = direct(value, errors),
-        "panel-control" => app.panel_control = panel_control(value, errors),
+        "panel-control" => app.panel_control = permission(value, errors),
+        "virtual-input" => app.virtual_input = permission(value, errors),
         "share-dmabuf" => app.share_dmabuf = Some(is_yes(value, "a share-dmabuf setting", errors)),
         _ => {}
     }
@@ -108,12 +109,12 @@ pub(super) fn direct(value: Word, errors: &mut Vec<Diagnostic>) -> Option<Direct
 }
 
 /// Reads `allow` or `deny`; anything else is reported and treated as `deny`.
-fn panel_control(value: Word, errors: &mut Vec<Diagnostic>) -> bool {
+fn permission(value: Word, errors: &mut Vec<Diagnostic>) -> bool {
     match value.text {
         "allow" => true,
         "deny" => false,
         _ => {
-            errors.push(value.unknown("a panel control mode", &["allow", "deny"]));
+            errors.push(value.unknown("a permission mode", &["allow", "deny"]));
             false
         }
     }

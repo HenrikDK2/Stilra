@@ -5,6 +5,7 @@
 //! direct clients. The executable identifies the connecting peer. A cooperating
 //! client can still share its connection with another process.
 
+pub(crate) mod access;
 mod grants;
 mod identity;
 use grants::{recordable, saved_file, saved_records};
@@ -47,6 +48,7 @@ pub(crate) struct Origin {
     /// `/proc/<pid>/exe` at connect time; empty when it cannot be read.
     pub(crate) exe: String,
     peer: Option<Peer>,
+    grants: access::Grants,
     /// The list global is not advertised: `deny` applied when the client connected.
     list_hidden: bool,
     trusted: bool,
@@ -86,6 +88,7 @@ impl Origin {
 
         let mut origin = Self {
             pid,
+            grants: policy.grants.clone(),
             peer: pid.and_then(|pid| Peer::new(stream, pid, &exe)),
             process_start_ticks: pid.and_then(crate::profile::surfaces::owner_start_ticks),
             list_hidden: invalid,
@@ -180,6 +183,7 @@ pub(crate) struct Policy {
     remember: Remember,
     // Retain original pins across unrelated configuration reloads.
     pins: BTreeMap<String, Option<Image>>,
+    grants: access::Grants,
     rules: Vec<(String, Direct)>,
     /// `panel-control = allow` app rules: executable rules that may send panel requests.
     panel_control: Vec<String>,
@@ -212,6 +216,7 @@ impl Policy {
             fallback,
             remember: Remember::Ask,
             pins: BTreeMap::new(),
+            grants: access::Grants::default(),
             rules: Vec::new(),
             panel_control: Vec::new(),
             saved,
@@ -226,17 +231,7 @@ impl Policy {
         self.default = share.direct.unwrap_or(self.fallback);
         self.remember = share.settings.remember;
 
-        let mut previous = std::mem::take(&mut self.pins);
-        for app in apps
-            .iter()
-            .filter(|app| app.panel_control || app.share_direct == Some(Direct::Allow))
-        {
-            self.pins.entry(app.pattern.clone()).or_insert_with(|| {
-                previous
-                    .remove(&app.pattern)
-                    .unwrap_or_else(|| identity::resolve(&app.pattern))
-            });
-        }
+        self.configure_grants(apps);
         self.rules = apps
             .iter()
             .filter_map(|app| Some((app.pattern.clone(), app.share_direct?)))

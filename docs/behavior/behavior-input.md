@@ -52,7 +52,7 @@
 - Pointer constraints activate over own surface: lock keeps position, confinement clamps, oneshot ends on deactivation. Reject duplicate constraints. Relative-pointer events continue while locked with accelerated/raw logical deltas.
 
 # Input methods
-- `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and virtual keyboard: text-input focus follows keyboard focus; enable/state on commit, deactivate on leave/destruction/disconnect.
+- Support `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and [approved virtual keyboards](behavior-config.md). Text-input focus follows keyboard focus; enable/state apply on commit and deactivate on leave, destruction or disconnect.
 - One input method/seat; enabling another text input replaces active. Relay preedit/commit/delete with text-input serial; drop without active input.
 - Input-method popup follows cursor rect, fits output, hides when inactive. Keyboard grab gets keys/modifiers after compositor shortcuts; keep release recipients, bypass grab for input method's own virtual keyboard.
 - Avoid polling and per-key allocation churn.

@@ -38,7 +38,8 @@
 - `start = <command> [flags...]`, `delay = <duration>` (ms/s/m): quoted argv, no shell. Equal deadlines use config order. Reload starts new pairs once, cancels removed pending starts, keeps running apps.
 - `global-keys` forwards to unfocused apps unless wm binding wins; `exclusive-keys` wins over wm and focused client. Releases follow press recipients and unmap clears held keys.
 - `panel-control = allow|deny` (default deny) allows `wm_panel_v1` requests from matching unsandboxed clients. Otherwise only the wm-launched panel can act.
-- For either allow rule, use an absolute executable path or a basename resolving to one trusted installation on the compositor PATH. Grants require a live peer and matching path, device, inode and change time. Replacing the binary invalidates existing pins. Remove and re-add the rule to approve the replacement. Legacy path-only saved capture grants require fresh consent.
+- `virtual-input = allow|deny` defaults to deny. Allow an accessibility client to send virtual keyboard and headless pointer input outside the greeter and session lock. Reconnect after adding the rule. Removing it also stops existing devices.
+- For executable allow rules, use an absolute executable path or a basename resolving to one trusted installation on the compositor PATH. Grants require a live peer and matching path, device, inode and change time. Replacing the binary invalidates existing pins. Remove and re-add the rule to approve the replacement. Legacy path-only saved capture grants require fresh consent.
 - `share-direct = ask|allow|deny` matches executable name or absolute path and precedes saved approval and global direct policy. Reject non-UTF-8 paths; don't save approvals with newlines. `share-dmabuf = yes` permits portal DmaBuf for the app (default MemFd only).
 
 ## Default config reference

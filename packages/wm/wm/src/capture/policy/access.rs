@@ -1,0 +1,70 @@
+//! Shared authorization for privileged seat protocols. Wayland global filters
+//! have no State reference, so existing clients share the current grant list.
+use super::{Image, Origin, Policy, identity};
+use std::sync::{Arc, RwLock};
+use wayland_server::{Client, Resource};
+use wm_core::config::{App, Direct};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    VirtualInput,
+}
+
+#[derive(Default, Clone)]
+pub(super) struct Grants(Arc<RwLock<Vec<(Access, Image)>>>);
+
+impl Policy {
+    pub(super) fn configure_grants(&mut self, apps: &[App]) {
+        let mut previous = std::mem::take(&mut self.pins);
+        let mut grants = Vec::new();
+        for app in apps {
+            if !app.panel_control && app.share_direct != Some(Direct::Allow) && !app.virtual_input {
+                continue;
+            }
+            let target = self.pins.entry(app.pattern.clone()).or_insert_with(|| {
+                previous
+                    .remove(&app.pattern)
+                    .unwrap_or_else(|| identity::resolve(&app.pattern))
+            });
+            let Some(image) = target else { continue };
+            if app.virtual_input {
+                grants.push((Access::VirtualInput, image.clone()));
+            }
+        }
+
+        // Only a provisioned test build can enable its private benchmark driver.
+        if let Some(image) = stilra_sys::fixture_var!("WM_TEST_VIRTUAL_INPUT")
+            .and_then(|path| path.into_string().ok())
+            .filter(|path| path.starts_with('/'))
+            .and_then(|path| identity::resolve(&path))
+        {
+            grants.push((Access::VirtualInput, image));
+        }
+        *self.grants.0.write().unwrap_or_else(|e| e.into_inner()) = grants;
+    }
+}
+
+fn approved(client: &Client, access: Access) -> bool {
+    let Some(origin) = client
+        .get_data::<Origin>()
+        .filter(|origin| origin.sandbox.is_none())
+    else {
+        return false;
+    };
+    let Ok(grants) = origin.grants.0.read() else {
+        return false;
+    };
+    grants.iter().any(|(scope, image)| {
+        *scope == access && image.path == origin.exe && Some(image) == origin.image()
+    })
+}
+
+pub(crate) fn virtual_input(client: &Client) -> bool {
+    approved(client, Access::VirtualInput)
+}
+
+pub(crate) fn can_inject(state: &crate::state::State, object: &impl Resource) -> bool {
+    !state.greeter
+        && !state.session_lock.locked()
+        && object.client().as_ref().is_some_and(virtual_input)
+}

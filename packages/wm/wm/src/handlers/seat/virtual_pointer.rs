@@ -1,6 +1,11 @@
+use crate::capture::policy::access;
 use crate::handlers::*;
 use wayland_protocols_wlr::virtual_pointer::v1::server::*;
-restricted!(zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1);
+global_impl!(
+    zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
+    |_s, _obj| {},
+    visible = access::virtual_input
+);
 requests!(
     zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1,
     (),
@@ -13,8 +18,11 @@ requests!(
 requests!(
     zwlr_virtual_pointer_v1::ZwlrVirtualPointerV1,
     (),
-    |s, _o, req, _ud, _init| {
+    |s, pointer, req, _ud, _init| {
         use zwlr_virtual_pointer_v1::Request::*;
+        if !access::can_inject(s, pointer) {
+            return;
+        }
         s.serial = s.serial.wrapping_add(1);
 
         // Axis and frame events follow the motion coalescing holds back.

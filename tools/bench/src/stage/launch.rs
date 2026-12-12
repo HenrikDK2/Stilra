@@ -75,6 +75,7 @@ pub fn private_environment(ctx: &Ctx, path: &Path) -> Vec<(String, String)> {
         ("WM_PORTAL", String::new()),
         ("WM_TEST_COMPANIONS", "off".to_owned()),
         ("WM_TEST_SHARE_DIRECT", "allow".to_owned()),
+        ("WM_TEST_VIRTUAL_INPUT", ctx.exe.display().to_string()),
         // Latency rows time one input to one frame; animations add frames of their own.
         ("WM_TEST_ANIMATIONS", "off".to_owned()),
         ("WM_TEST_IDLE", idle.to_owned()),
