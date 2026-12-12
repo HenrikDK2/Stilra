@@ -5,12 +5,12 @@ use super::{
     images::Images,
     layout::Layout,
     model::{Model, Purpose, Tab, Zone},
-    ui::{input::Navigation, painter::Painter},
+    ui::input::Navigation,
 };
 
 use stilra_ui::interact::State;
 use stilra_ui::{
-    IconKind,
+    Brush, IconKind,
     interact::PointerFeedback,
     text::Style,
     widgets::{Button, Modal, Tab as TabButton, TextField},
@@ -37,41 +37,41 @@ impl View<'_> {
     }
 }
 
-pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
+pub fn paint(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
-    Modal::at(layout.card, 1).paint_card(&mut painter.brush());
-    header(painter, view);
+    Modal::at(layout.card, 1).paint_card(brush);
+    header(brush, view);
 
     // Cards scroll by pixels: keep partly scrolled rows inside the grid.
-    let clip = painter.ui.clip();
-    painter
-        .ui
+    let clip = brush.painter.clip();
+    brush
+        .painter
         .set_clip(clip.intersection(layout.grid.area().inset(-2)));
 
     match view.model.tab {
-        Tab::Windows => super::paint_tabs::windows(painter, view),
-        Tab::Screens => super::paint_tabs::screens(painter, view),
-        Tab::Region => super::paint_tabs::region(painter, view),
+        Tab::Windows => super::paint_tabs::windows(brush, view),
+        Tab::Screens => super::paint_tabs::screens(brush, view),
+        Tab::Region => super::paint_tabs::region(brush, view),
     }
 
-    painter.ui.set_clip(clip);
+    brush.painter.set_clip(clip);
 
-    painter.brush().scroll_thumb_feedback(
+    brush.scroll_thumb_feedback(
         layout.scrollbar,
         layout.scroll,
         layout.max_scroll,
         view.tint(Hit::Scrollbar),
     );
-    footer(painter, view);
+    footer(brush, view);
 
     if view.model.options_open {
-        super::paint_side::paint(painter, view);
+        super::paint_side::paint(brush, view);
     } else {
-        super::paint_tabs::metadata(painter, view);
+        super::paint_tabs::metadata(brush, view);
     }
 }
 
-fn header(painter: &mut Painter<'_>, view: &View<'_>) {
+fn header(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
     let context = &view.model.context;
 
@@ -80,17 +80,15 @@ fn header(painter: &mut Painter<'_>, view: &View<'_>) {
         Purpose::ScreenCast => format!("Share with {}", context.app_label()),
     };
 
-    let ink = painter.theme.text1;
-    painter
-        .brush()
-        .label_left(&title, Modal::TITLE, layout.title, ink);
+    let ink = brush.theme.text1;
+    brush.label_left(&title, Modal::TITLE, layout.title, ink);
 
     for (index, tab) in Tab::ALL.into_iter().enumerate() {
         if let Some(area) = layout.tabs[index] {
             TabButton::new(area, tab.title())
                 .style(Style::new(13, 400))
                 .paint_feedback(
-                    &mut painter.brush(),
+                    brush,
                     State {
                         selected: view.model.tab == tab,
                         ..State::default()
@@ -106,25 +104,23 @@ fn header(painter: &mut Painter<'_>, view: &View<'_>) {
             .style(Style::new(13, 400))
             .placeholder("Filter windows")
             .paint(
-                &mut painter.brush(),
+                brush,
                 &view.model.filter,
                 view.model.filtering && view.keyboard,
             );
     }
 }
 
-fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
+fn footer(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
     let model = view.model;
     let focus =
         |index| view.keyboard_navigation() && model.zone == Zone::Footer && model.footer == index;
 
-    let mut brush = painter.brush();
-
     Button::toolbar_trigger(layout.options, "Options", IconKind::ChevronUp, 0)
         .pointer_tint(view.tint(Hit::Options))
         .paint(
-            &mut brush,
+            brush,
             State {
                 focus: focus(0),
                 selected: model.options_open,
@@ -134,7 +130,7 @@ fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
     Button::toolbar_caption(layout.cancel, "Cancel")
         .pointer_tint(view.tint(Hit::Cancel))
         .paint(
-            &mut brush,
+            brush,
             State {
                 focus: focus(1),
                 ..State::default()
@@ -150,7 +146,7 @@ fn footer(painter: &mut Painter<'_>, view: &View<'_>) {
         .primary()
         .pointer_tint(view.tint(Hit::Primary))
         .paint(
-            &mut brush,
+            brush,
             State {
                 focus: focus(2),
                 disabled: !model.can_share(view.catalog),

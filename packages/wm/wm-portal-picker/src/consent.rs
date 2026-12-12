@@ -1,15 +1,12 @@
 //! Consent dialog for direct capture clients: Deny focused, Allow arms later.
 use super::{
     keys::Reply,
-    ui::{
-        input::{Key, Pointer},
-        painter::Painter,
-    },
+    ui::input::{Key, Pointer},
 };
 
 use std::cell::Cell;
 use stilra_ui::{
-    Rect, Text,
+    Brush, Rect, Text,
     interact::{PointerFeedback, PointerHit},
     widgets::{ConfirmDialog, Decision as Choice, Modal, Segmented, segments},
 };
@@ -220,12 +217,11 @@ impl Consent {
         )
     }
 
-    pub fn paint(&self, painter: &mut Painter<'_>, width: i32, height: i32, now: u64) {
-        let (modal, lines) = self.layout(painter.text, width, height);
+    pub fn paint(&self, brush: &mut Brush, width: i32, height: i32, now: u64) {
+        let (modal, lines) = self.layout(brush.text, width, height);
         self.modal.set(Some(modal));
-        let mut brush = painter.brush();
 
-        modal.paint(&mut brush, &self.title());
+        modal.paint(brush, &self.title());
         let content = modal.content();
 
         for (index, line) in lines.iter().enumerate() {
@@ -235,7 +231,7 @@ impl Consent {
         }
 
         Segmented::new(remember_area(modal), &REMEMBER, self.remember).paint_feedback(
-            &mut brush,
+            brush,
             None,
             |index| self.feedback.amount(Button::Remember(index), now),
         );
@@ -243,7 +239,7 @@ impl Consent {
         let tint = [Choice::Cancel, Choice::Accept]
             .map(|choice| self.feedback.amount(Button::Confirm(choice), now));
         self.confirm
-            .paint_feedback(&mut brush, modal.actions(), ["Deny", "Allow"], tint);
+            .paint_feedback(brush, modal.actions(), ["Deny", "Allow"], tint);
     }
 }
 

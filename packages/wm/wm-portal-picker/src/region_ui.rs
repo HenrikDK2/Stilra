@@ -4,12 +4,11 @@ use super::{
     ui::{
         SMALL,
         input::{Key, Pointer},
-        painter::Painter,
     },
 };
 
 use stilra_ui::{
-    Rect, RegionSelection, Rgba, Scale,
+    Brush, Rect, RegionSelection, Rgba, Scale,
     interact::{PointerFeedback, PointerHit, State},
     text::Style,
     widgets::{Badge, Button, CropFrame, Kind, Toolbar},
@@ -164,9 +163,9 @@ impl RegionUi {
     }
 
     /// Draws the tool and toolbar over the scrim.
-    pub fn paint(&self, painter: &mut Painter<'_>, now: u64) {
+    pub fn paint(&self, brush: &mut Brush, now: u64) {
         let small = self.tool.rect().is_some() && self.tool.too_small(MIN_SIZE);
-        let theme = painter.theme;
+        let theme = brush.theme;
 
         if let Some(rect) = self.tool.rect() {
             let bounds = Rect::new(0, 0, self.width, self.height);
@@ -176,24 +175,24 @@ impl RegionUi {
                 .thirds(self.tool.dragging())
                 .color(small.then_some(theme.danger))
                 .readout(rect, None)
-                .paint(&mut painter.brush());
+                .paint(brush);
         }
 
         if small {
             let notice = format!("Too small · min {MIN_SIZE} × {MIN_SIZE}");
-            let width = painter.text.measure(&notice, NOTICE) + 24;
+            let width = brush.text.measure(&notice, NOTICE) + 24;
             let at = Rect::new(0, 0, self.width, self.height).place(width, 28, 0.5, 0.05);
 
             Badge::new(at, &notice)
                 .glass()
                 .ink(theme.danger)
                 .style(SMALL)
-                .paint(&mut painter.brush());
+                .paint(brush);
         }
 
         let bar = self.toolbar();
 
-        Toolbar::new([bar, Rect::default(), Rect::default()]).paint(&mut painter.brush());
+        Toolbar::new([bar, Rect::default(), Rect::default()]).paint(brush);
 
         for (button, rect) in self.buttons() {
             let (label, kind, disabled) = match button {
@@ -207,7 +206,7 @@ impl RegionUi {
                 .kind(kind)
                 .pointer_tint(self.feedback.amount(button, now))
                 .paint(
-                    &mut painter.brush(),
+                    brush,
                     State {
                         disabled,
                         ..State::default()
@@ -217,6 +216,6 @@ impl RegionUi {
 
         let hint = "Esc back   Enter share   Arrows nudge   Shift resize";
 
-        Toolbar::hint(&mut painter.brush(), bar, hint, SMALL);
+        Toolbar::hint(brush, bar, hint, SMALL);
     }
 }

@@ -1,5 +1,5 @@
 use super::{Areas, BindUi, Edit, GAP, Hit, REMOVE, ROW, STACKED, Zone, paint::BODY};
-use crate::{bind::BindItem, trigger::Trigger, ui::painter::Painter};
+use crate::{bind::BindItem, trigger::Trigger};
 use stilra_ui::{
     Brush, IconKind, Rect,
     interact::State,
@@ -27,12 +27,11 @@ impl BindUi {
         }
     }
 
-    pub(super) fn paint_rows(&self, painter: &mut Painter<'_>, areas: &Areas, now: u64) {
-        let theme = painter.theme;
-        let mut brush = painter.brush();
+    pub(super) fn paint_rows(&self, brush: &mut Brush, areas: &Areas, now: u64) {
+        let theme = brush.theme;
         brush.frame(areas.rows, 10, theme.card, None);
         if self.matches.is_empty() {
-            painter.label(
+            brush.label_at(
                 "No shortcuts found",
                 BODY,
                 areas.rows.x + 16,
@@ -64,19 +63,14 @@ impl BindUi {
                 .radius(6)
                 .focus_gap(4)
                 .paint(
-                    &mut brush,
+                    brush,
                     State {
                         focus: focused,
                         ..State::default()
                     },
                 );
             let content = Rect::new(area.x + 16, area.y, area.width - INSETS, area.height);
-            let label = paint_row(
-                &mut brush,
-                content,
-                item,
-                focused && self.edit == Edit::Trigger,
-            );
+            let label = paint_row(brush, content, item, focused && self.edit == Edit::Trigger);
             if self
                 .feedback
                 .hovered()
@@ -91,7 +85,7 @@ impl BindUi {
                     .kind(Kind::Secondary)
                     .pointer_tint(self.feedback.amount(Hit::Remove(row), now))
                     .paint(
-                        &mut brush,
+                        brush,
                         State {
                             disabled: item.trigger.is_empty(),
                             ..State::default()
@@ -108,7 +102,7 @@ impl BindUi {
             );
             Tooltip::new(text)
                 .style(BODY)
-                .overflow_name(&mut brush, label, bounds);
+                .overflow_name(brush, label, bounds);
         }
     }
 }

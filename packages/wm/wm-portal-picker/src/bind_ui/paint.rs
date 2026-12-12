@@ -1,7 +1,6 @@
 use super::{Areas, BindUi, Edit, GAP, Hit, MAX_ROWS, REMEMBER, SEARCH, Zone};
-use crate::ui::painter::Painter;
 use stilra_ui::{
-    IconKind, Rect,
+    Brush, IconKind, Rect,
     interact::State,
     text::Style,
     widgets::{Button, Checkbox, IconDisc, Kind, Modal, TextField},
@@ -13,23 +12,16 @@ const HEADER: i32 = 56;
 const LINE: i32 = Modal::BODY_LINE;
 
 impl BindUi {
-    pub fn paint(
-        &mut self,
-        painter: &mut Painter<'_>,
-        width: i32,
-        height: i32,
-        keyboard: bool,
-        now: u64,
-    ) {
+    pub fn paint(&mut self, brush: &mut Brush, width: i32, height: i32, keyboard: bool, now: u64) {
         let backdrop = Rect::new(0, 0, width, height);
         let width = Modal::centered(backdrop, WIDTH, 0).width;
-        let scale = painter.scale();
+        let scale = brush.painter.scale();
         let requester = if self.app_id.trim().is_empty() {
             "Unknown app"
         } else {
             &self.app_id
         };
-        let name = painter
+        let name = brush
             .text
             .wrap(
                 requester,
@@ -49,13 +41,13 @@ impl BindUi {
             + if self.manage { 0 } else { 12 + REMEMBER };
         // Size the visible list after wrapping the requester and reserving the footer.
         let room = height - 16 - Modal::new(backdrop, width, 1, extra).bounds().height;
-        let row_height = self.row_height(&mut painter.brush(), width - 2 * Modal::INSET);
+        let row_height = self.row_height(brush, width - 2 * Modal::INSET);
         self.rows = (room / row_height).clamp(1, MAX_ROWS as i32) as usize;
         self.focus_row(self.row);
         let rows = row_height * self.items.len().clamp(1, self.rows) as i32;
         let modal = Modal::new(backdrop, width, 1, extra + rows);
-        modal.paint_card(&mut painter.brush());
-        self.paint_header(painter, modal, &name);
+        modal.paint_card(brush);
+        self.paint_header(brush, modal, &name);
 
         let content = modal.content();
         let top = content.y + header;
@@ -77,24 +69,19 @@ impl BindUi {
                 .rounded(8, 12)
                 .style(BODY)
                 .placeholder("Search shortcuts")
-                .paint(
-                    &mut painter.brush(),
-                    &self.query,
-                    keyboard && self.edit == Edit::Search,
-                );
+                .paint(brush, &self.query, keyboard && self.edit == Edit::Search);
         }
-        self.paint_rows(painter, &areas, now);
+        self.paint_rows(brush, &areas, now);
         if !self.manage {
             Checkbox::new(areas.remember, self.remember)
                 .label("Remember approval")
                 .pointer_tint(self.feedback.amount(Hit::Remember, now))
-                .paint(&mut painter.brush(), self.state(Zone::Remember));
+                .paint(brush, self.state(Zone::Remember));
         }
-        self.paint_buttons(painter, &areas, now);
+        self.paint_buttons(brush, &areas, now);
     }
 
-    fn paint_header(&self, painter: &mut Painter<'_>, modal: Modal, name: &[String]) {
-        let mut brush = painter.brush();
+    fn paint_header(&self, brush: &mut Brush, modal: Modal, name: &[String]) {
         let theme = brush.theme;
         let title = modal.title();
         let icon = Rect::new(title.x, title.y, 44, 44);
@@ -103,7 +90,7 @@ impl BindUi {
             .size(28)
             .fill(Default::default())
             .ink(theme.accent)
-            .paint(&mut brush);
+            .paint(brush);
         let x = title.x + HEADER;
         let label = Rect::new(x, title.y, title.width - HEADER, title.height);
         brush.label_left("Global shortcuts", Modal::TITLE, label, theme.text1);
@@ -151,11 +138,11 @@ impl BindUi {
         }
     }
 
-    fn paint_buttons(&self, painter: &mut Painter<'_>, areas: &Areas, now: u64) {
+    fn paint_buttons(&self, brush: &mut Brush, areas: &Areas, now: u64) {
         Button::new(areas.deny, if self.manage { "Cancel" } else { "Deny" })
             .kind(Kind::Secondary)
             .pointer_tint(self.feedback.amount(Hit::Deny, now))
-            .paint(&mut painter.brush(), self.state(Zone::Deny));
+            .paint(brush, self.state(Zone::Deny));
         Button::new(
             areas.allow,
             if self.manage {
@@ -166,6 +153,6 @@ impl BindUi {
         )
         .kind(Kind::Primary)
         .pointer_tint(self.feedback.amount(Hit::Allow, now))
-        .paint(&mut painter.brush(), self.state(Zone::Allow));
+        .paint(brush, self.state(Zone::Allow));
     }
 }

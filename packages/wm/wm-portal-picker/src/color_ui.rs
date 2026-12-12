@@ -2,16 +2,13 @@
 //! the sampled pixels. Drawing is the generic loupe widget.
 use super::{
     keys::Reply,
-    ui::{
-        input::{Key, Pointer},
-        painter::Painter,
-    },
+    ui::input::{Key, Pointer},
 };
 
 use stilra_image::Image;
 use stilra_keymap::keysyms::ESCAPE;
 use stilra_ui::{
-    Rgba,
+    Brush, Rgba,
     widgets::{CELLS, Loupe},
 };
 
@@ -91,7 +88,7 @@ impl ColorUi {
     }
 
     /// The loupe at the cursor; nothing before the frame arrives.
-    pub fn paint(&self, painter: &mut Painter<'_>) {
+    pub fn paint(&self, brush: &mut Brush) {
         let Some((x, y)) = self.cursor else {
             return;
         };
@@ -103,7 +100,7 @@ impl ColorUi {
         let grid = self.grid(x, y);
         let at = Loupe::place((x, y), (self.width, self.height));
 
-        Loupe::new(at, &grid, &center.to_string(), center).paint(&mut painter.brush());
+        Loupe::new(at, &grid, &center.to_string(), center).paint(brush);
     }
 
     /// `CELLS` x `CELLS` frame pixels around the cursor; outside the frame is black.

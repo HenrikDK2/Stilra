@@ -4,11 +4,10 @@ use super::{
     layout::Layout,
     model::{Model, STREAM_SIZES, Setting, Tab, Zone},
     paint::View,
-    ui::painter::Painter,
 };
 
-use stilra_ui::interact::State;
 use stilra_ui::widgets::Dropdown;
+use stilra_ui::{Brush, interact::State};
 
 impl Model {
     /// Settings the current choice offers, in focus order.
@@ -112,11 +111,10 @@ fn dropdown(layout: &Layout, slot: usize, setting: Setting) -> Dropdown {
         .wide_dropdown(slot as i32, setting.choices().len(), layout.dropdown_bounds)
 }
 
-pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
+pub fn paint(brush: &mut Brush, view: &View<'_>) {
     let model = view.model;
     let popup = view.layout.popup;
-    let mut brush = painter.brush();
-    popup.paint(&mut brush);
+    popup.paint(brush);
 
     for (slot, &setting) in model.visible_settings().iter().enumerate() {
         let row = slot as i32;
@@ -135,10 +133,10 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
         let choices = setting.choices();
 
         if choices.is_empty() {
-            popup.switch(&mut brush, row, setting.label(), value != 0, state);
+            popup.switch(brush, row, setting.label(), value != 0, state);
         } else {
             popup.label(
-                &mut brush,
+                brush,
                 row,
                 setting.label(),
                 State {
@@ -147,7 +145,7 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
                 },
             );
             dropdown(view.layout, slot, setting).paint_feedback(
-                &mut brush,
+                brush,
                 choices[value],
                 state,
                 Some(tint),
@@ -157,7 +155,7 @@ pub fn paint(painter: &mut Painter<'_>, view: &View<'_>) {
 
     if let Some((setting, menu)) = active_menu(model, view.layout) {
         menu.paint_menu_feedback(
-            &mut brush,
+            brush,
             setting.value(model),
             |option| State {
                 focus: view.keyboard_navigation() && model.dropdown_focus == option,

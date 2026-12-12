@@ -5,12 +5,11 @@ use super::{
     paint::{self, View},
     session::State,
     surface::{Kind, Surface},
-    ui::painter::Painter,
 };
 
 use stilra_app::{Frost, FrostRegion, PixelCanvas, RegionBackdrop};
 use stilra_config::Look;
-use stilra_ui::{Rect, Scale, Shapes, Text};
+use stilra_ui::{Brush, Rect, Scale, Shapes, Text, Widgets};
 use wayland_client::{EventQueue, protocol::wl_shm::WlShm};
 
 fn dim(pixels: &mut [u32], _: Scale, look: &Look) {
@@ -56,7 +55,7 @@ impl Host {
                     surface,
                     (None, None),
                     |pixels, _, _| pixels.fill(0),
-                    |painter, _, _| color.paint(painter),
+                    |brush, _, _| color.paint(brush),
                 );
 
                 if committed
@@ -98,12 +97,12 @@ impl Host {
                 &mut dialog.surface,
                 (None, frost),
                 dim,
-                |painter, width, height| {
+                |brush, width, height| {
                     dialog
                         .motion
                         .present(&dialog.feedback, now, &root, &link.queue.handle());
                     let parts = (request, confirm, &dialog.modal);
-                    super::access::AccessDialog::paint(parts, tint, painter, (width, height));
+                    super::access::AccessDialog::paint(parts, tint, brush, (width, height));
                 },
             );
         }
@@ -145,7 +144,7 @@ impl OverlayPaint<'_> {
                 let sample = active.motion.sample(now);
                 let root = surface.surface().clone();
                 let queue = self.queue.handle();
-                self.view(surface, (Some(bounds), None), dim, |painter, _, _| {
+                self.view(surface, (Some(bounds), None), dim, |brush, _, _| {
                     active
                         .motion
                         .present(&active.pointer.feedback, now, &root, &queue);
@@ -160,7 +159,7 @@ impl OverlayPaint<'_> {
                         keyboard,
                     };
 
-                    paint::paint(painter, &view);
+                    paint::paint(brush, &view);
                 });
             }
         }
@@ -181,9 +180,9 @@ impl OverlayPaint<'_> {
             &mut bind.surface,
             (None, frost),
             dim,
-            |painter, width, height| {
+            |brush, width, height| {
                 bind.motion.present(&bind.ui.feedback, now, &root, &queue);
-                bind.ui.paint(painter, width, height, keyboard, sample);
+                bind.ui.paint(brush, width, height, keyboard, sample);
             },
         );
     }
@@ -202,11 +201,11 @@ impl OverlayPaint<'_> {
             &mut consent.surface,
             (None, frost),
             dim,
-            |painter, width, height| {
+            |brush, width, height| {
                 consent
                     .motion
                     .present(&consent.consent.feedback, now, &root, &queue);
-                consent.consent.paint(painter, width, height, sample);
+                consent.consent.paint(brush, width, height, sample);
             },
         );
     }
@@ -233,9 +232,9 @@ impl OverlayPaint<'_> {
                 pixels.fill(0);
                 region.paint_scrim(pixels, scale, look.theme.region_scrim);
             },
-            |painter, _, _| {
+            |brush, _, _| {
                 motion.present(&region.feedback, now, &root, &queue);
-                region.paint(painter, sample);
+                region.paint(brush, sample);
             },
         );
     }
@@ -245,7 +244,7 @@ impl OverlayPaint<'_> {
         surface: &mut Surface,
         (bounds, frost): (Option<Rect>, Option<&mut FrostRegion>),
         backdrop: impl FnOnce(&mut [u32], Scale, &Look),
-        draw: impl FnOnce(&mut Painter<'_>, i32, i32),
+        draw: impl FnOnce(&mut Brush, i32, i32),
     ) -> bool {
         if self.redraw {
             surface.invalidate();
@@ -266,6 +265,13 @@ impl OverlayPaint<'_> {
         let queue = self.queue.handle();
         let root = surface.surface().clone();
 
+        let region = bounds.unwrap_or(Rect::new(0, 0, width, height));
+        let paint = |pixels: &mut [u32], shapes: &mut Shapes| {
+            Widgets::new(text, &look.theme, shapes).draw(pixels, region, scale, |brush| {
+                draw(brush, width, height);
+            });
+        };
+
         let committed = if let Some(bounds) = bounds {
             surface.paint_region(
                 self.shm,
@@ -277,13 +283,7 @@ impl OverlayPaint<'_> {
                 },
                 |pixels| {
                     self.shapes.begin_frost(false);
-                    let mut painter = Painter {
-                        ui: stilra_ui::Painter::in_region(pixels, bounds, scale, self.shapes),
-                        text,
-                        theme: &look.theme,
-                    };
-
-                    draw(&mut painter, width, height);
+                    paint(pixels, self.shapes);
                 },
             )
         } else {
@@ -291,12 +291,7 @@ impl OverlayPaint<'_> {
                 self.canvas.paint(physical, memory, |pixels| {
                     backdrop(pixels, scale, look);
 
-                    let paint = |shapes: &mut Shapes| {
-                        let size = ((width, height), scale);
-                        let mut painter = Painter::new(pixels, size, shapes, text, &look.theme);
-
-                        draw(&mut painter, width, height);
-                    };
+                    let paint = |shapes: &mut Shapes| paint(pixels, shapes);
 
                     // Dialog cards are glass: publish their silhouettes for blur.
                     match (self.frost, frost) {

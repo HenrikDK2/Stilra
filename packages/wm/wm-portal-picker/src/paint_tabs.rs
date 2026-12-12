@@ -4,29 +4,27 @@ use super::{
     images::Subject,
     model::{Choice, ultrawide_name},
     paint::View,
-    ui::painter::Painter,
 };
 
 use stilra_ui::interact::State;
 use stilra_ui::{
-    Rect,
+    Brush, Rect,
     text::Style,
     widgets::{Button, ListView, PreviewTile, Tab, Tooltip},
 };
 
 const BODY: Style = Style::new(13, 400);
 
-pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
+pub fn windows(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
     let cards = view.model.cards(view.catalog);
 
     if cards.is_empty() {
-        empty(painter, view);
+        empty(brush, view);
         return;
     }
 
     let tiles = ListView::new(layout.grid, cards.len()).position(layout.scroll, None);
-    let mut brush = painter.brush();
 
     for (index, rect) in tiles.visible_cells() {
         let top = cards[index].toplevel;
@@ -38,7 +36,7 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
         }
 
         tile.paint_feedback(
-            &mut brush,
+            brush,
             State {
                 selected: view.model.choice == Some(Choice::Window(top.handle)),
                 disabled: top.excluded(),
@@ -54,12 +52,11 @@ pub fn windows(painter: &mut Painter<'_>, view: &View<'_>) {
     }
 }
 
-fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
+fn empty(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
     let area = layout.grid.area();
     let message = view.model.empty_message(view.catalog);
-    let ink = painter.theme.text2;
-    let mut brush = painter.brush();
+    let ink = brush.theme.text2;
 
     brush.paragraph(
         &message,
@@ -75,15 +72,14 @@ fn empty(painter: &mut Painter<'_>, view: &View<'_>) {
     for (slot, &action) in actions.iter().enumerate() {
         Button::toolbar_caption(layout.empty[first + slot], action.label())
             .pointer_tint(view.tint(Hit::Empty(action)))
-            .paint(&mut brush, State::default());
+            .paint(brush, State::default());
     }
 }
 
-pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
+pub fn screens(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
     let outputs = &view.catalog.outputs;
     let tiles = ListView::new(layout.grid, outputs.len()).position(layout.scroll, None);
-    let mut brush = painter.brush();
 
     for (index, rect) in tiles.visible_cells() {
         let output = &outputs[index];
@@ -97,7 +93,7 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
         let selected =
             matches!(&view.model.choice, Some(Choice::Output(name)) if name == &output.name);
         tile.paint_feedback(
-            &mut brush,
+            brush,
             State {
                 selected,
                 ..State::default()
@@ -116,7 +112,7 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
             Tab::new(layout.chips[index], ultrawide_name(part))
                 .style(BODY)
                 .paint_feedback(
-                    &mut brush,
+                    brush,
                     State {
                         selected,
                         ..State::default()
@@ -127,11 +123,10 @@ pub fn screens(painter: &mut Painter<'_>, view: &View<'_>) {
     }
 }
 
-pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
+pub fn region(brush: &mut Brush, view: &View<'_>) {
     let layout = view.layout;
     let area = layout.grid.area();
-    let ink = painter.theme.text2;
-    let mut brush = painter.brush();
+    let ink = brush.theme.text2;
     brush.paragraph(
         "Drag across the part of the display you want to share.",
         BODY,
@@ -141,10 +136,10 @@ pub fn region(painter: &mut Painter<'_>, view: &View<'_>) {
     );
     Button::toolbar_caption(layout.region_button, "Draw a region")
         .pointer_tint(view.tint(Hit::RegionButton))
-        .paint(&mut brush, State::default());
+        .paint(brush, State::default());
 }
 
-pub fn metadata(painter: &mut Painter<'_>, view: &View<'_>) {
+pub fn metadata(brush: &mut Brush, view: &View<'_>) {
     let Some(Hit::Card(index)) = view.hover else {
         return;
     };
@@ -158,8 +153,6 @@ pub fn metadata(painter: &mut Painter<'_>, view: &View<'_>) {
     {
         return;
     }
-
-    let mut brush = painter.brush();
 
     let (title, detail) = match view.model.tab {
         super::model::Tab::Windows => {
@@ -208,5 +201,5 @@ pub fn metadata(painter: &mut Painter<'_>, view: &View<'_>) {
         .min(layout.dialog.right() - width - 8)
         .max(layout.dialog.x);
     let y = (cell.y - height - 4).max(layout.title.bottom());
-    tooltip.paint(&mut brush, Rect::new(x, y, width, height));
+    tooltip.paint(brush, Rect::new(x, y, width, height));
 }

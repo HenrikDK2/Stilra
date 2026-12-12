@@ -2,16 +2,13 @@
 use super::{
     host::Host,
     surface::{Kind, Surface},
-    ui::{
-        input::{Key, Pointer},
-        painter::Painter,
-    },
+    ui::input::{Key, Pointer},
 };
 
 use std::cell::Cell;
 use stilra_keymap::keysyms::{ESCAPE, KP_ENTER, LEFT, RETURN, RIGHT, SPACE, TAB};
 use stilra_ui::{
-    Rect, Text,
+    Brush, Rect, Text,
     interact::{PointerFeedback, PointerHit},
     widgets::{ConfirmDialog, Decision, Modal},
 };
@@ -97,21 +94,20 @@ impl AccessDialog {
     pub fn paint(
         (request, confirm, laid_out): (&AccessRequest, &ConfirmDialog, &Cell<Option<Modal>>),
         tint: [f32; 2],
-        painter: &mut Painter<'_>,
+        brush: &mut Brush,
         (width, height): (i32, i32),
     ) {
-        let modal = Self::modal(request, painter.text, width, height);
+        let modal = Self::modal(request, brush.text, width, height);
         laid_out.set(Some(modal));
-        let mut brush = painter.brush();
 
-        modal.paint(&mut brush, &request.title);
+        modal.paint(brush, &request.title);
         let content = modal.content();
-        let used = Modal::paint_body(&mut brush, &request.subtitle, content, SUBTITLE_LINES);
+        let used = Modal::paint_body(brush, &request.subtitle, content, SUBTITLE_LINES);
         let gap = if used > 0 { PARAGRAPH_GAP } else { 0 };
         let body = Rect::new(content.x, content.y + used + gap, content.width, 0);
-        Modal::paint_body(&mut brush, &request.body, body, BODY_LINES);
+        Modal::paint_body(brush, &request.body, body, BODY_LINES);
         confirm.paint_feedback(
-            &mut brush,
+            brush,
             modal.actions(),
             [&request.deny, &request.grant],
             tint,
