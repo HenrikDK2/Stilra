@@ -161,6 +161,7 @@ impl Corners {
 pub(crate) struct Outline {
     tile: Rect,
     width: i32,
+    handle_height: i32,
     corners: Corners,
 }
 
@@ -178,9 +179,12 @@ impl Outline {
             Corners::default()
         };
 
+        let stroke = crate::scale::border::width(surface.decoration_scale);
+
         Self {
             tile,
             width: surface.border_width(),
+            handle_height: stroke + (stroke / 3).max(1),
             corners,
         }
     }
@@ -195,7 +199,11 @@ impl Outline {
 
     pub fn preview(self, source: i32, target: i32) -> Self {
         Self {
-            width: (self.width * target / source).max(1),
+            width: if self.width == 0 {
+                0
+            } else {
+                (self.width * target / source).max(1)
+            },
             ..self
         }
     }
@@ -208,17 +216,15 @@ impl Outline {
         }
     }
 
-    /// The focus indicator handle: a short bar centered in the top border strip.
+    /// The focus indicator handle: a short bar over the top of the window.
     pub fn handle_rect(self) -> Rect {
         let width = (self.tile.w / 6).clamp(24, 160).min(self.tile.w);
-        // A little taller than the border strip, growing outward into the gap.
-        let extra = (self.width / 3).max(1);
 
         Rect::new(
             self.tile.x + (self.tile.w - width) / 2,
-            self.tile.y - extra,
+            self.tile.y,
             width,
-            self.width + extra,
+            self.handle_height.min(self.tile.h),
         )
     }
 
@@ -232,6 +238,10 @@ impl Outline {
     }
 
     pub fn damage_color(self, dirty: &mut super::Damage) {
+        if self.width == 0 {
+            return;
+        }
+
         dirty.borders(self.tile, self.width);
         let [tl, tr, br, bl] = self.outer_corners();
         let Rect { x, y, w, h } = self.tile;
@@ -274,6 +284,10 @@ impl Outline {
         clip: Rect,
         mut paint: impl FnMut(Rect) -> Result<(), E>,
     ) -> Result<(), E> {
+        if self.width == 0 {
+            return Ok(());
+        }
+
         if !self.corners.rounded() {
             for strip in strips(self.tile, self.width) {
                 paint(strip.clip(clip))?;

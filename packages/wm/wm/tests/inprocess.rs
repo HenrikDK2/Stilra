@@ -69,6 +69,36 @@ fn opening_animation_has_intermediate_and_final_frame() {
     );
 }
 
+/// Zero configured gaps leave no wallpaper around or between opaque handle-mode tiles.
+#[test]
+fn gapless_handle_tiles_fill_the_output() {
+    let mut wm = Fixture::with_options(Options {
+        size: (640, 400),
+        config: "gaps {\n inner = 0\n outer = 0\n}\nfocus-indicator-style = handle\nfocus-indicator = off\n".into(),
+        ..Options::default()
+    });
+    let client = wm.add_client();
+    for app in ["first", "second", "third"] {
+        wm.client(client).create_window(app, BLUE);
+        wm.advance(FRAME);
+        wm.advance(Duration::from_millis(100));
+    }
+
+    for app in ["first", "second", "third"] {
+        let window = wm.window(app);
+        assert_eq!(window.content, window.rect, "{app}: no reserved border");
+    }
+
+    let shot = wm.frame();
+    for (x, y) in [
+        (0, 0), (639, 0), (0, 399), (639, 399),
+        (319, 100), (320, 100), (480, 199), (480, 200),
+        (100, 0), (100, 399),
+    ] {
+        assert_eq!(shot.rgb(x, y), BLUE_RGB, "wallpaper seam at {x},{y}");
+    }
+}
+
 fn focus_pair(style: &str, motion: &str) -> Fixture {
     let mut wm = Fixture::with_options(Options {
         size: (640, 400),

@@ -67,9 +67,13 @@ impl Surface {
         changed
     }
 
-    /// Border width at the scale of the output this surface is on.
+    /// Reserved outline width at this output's scale. Handles overlay the content.
     pub fn border_width(&self) -> i32 {
-        crate::scale::border::width(self.decoration_scale)
+        if self.handle_style {
+            0
+        } else {
+            crate::scale::border::width(self.decoration_scale)
+        }
     }
 
     pub fn content(&self) -> Rect {

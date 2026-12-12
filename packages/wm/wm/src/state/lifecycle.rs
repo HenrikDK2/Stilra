@@ -103,7 +103,8 @@ impl State {
             outline: self.outline,
             border_color: self.outline.inactive,
             marked: false,
-            handle_style: false,
+            handle_style: self.render.anim.indicator.machine.config.style
+                == wm_core::config::IndicatorStyle::Handle,
             handle_color: [0; 4],
             pending: Default::default(),
             pending_dirty: true,

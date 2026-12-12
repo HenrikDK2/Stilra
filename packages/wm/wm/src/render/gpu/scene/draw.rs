@@ -50,15 +50,6 @@ pub(in super::super) fn draw(
         border(frame, place.outline, clip, color)?;
     }
 
-    if focus && color.is_some() && surface.handle_color[3] != 0 {
-        // The bar reaches a little above the tile, into the gap.
-        let bar = place.outline.handle_rect().clip(damage);
-
-        if visible(bar) {
-            frame.fill(area(bar), premultiplied(surface.handle_color))?;
-        }
-    }
-
     let content = place.content.clip(clip);
 
     if state.render.effects_enabled && surface.force_opaque && visible(content) {
@@ -98,6 +89,15 @@ pub(in super::super) fn draw(
 
     if place.outline.rounded() {
         border(frame, place.outline, clip, color)?;
+    }
+
+    // Draw the handle over the client image, without reserving any space.
+    if focus && color.is_some() && surface.handle_color[3] != 0 {
+        let bar = place.outline.handle_rect().clip(clip);
+
+        if visible(bar) {
+            frame.fill(area(bar), premultiplied(surface.handle_color))?;
+        }
     }
 
     if focus {

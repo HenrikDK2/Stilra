@@ -9,7 +9,7 @@
 - Honor size limits, keep 32 px visible. Directional focus by [geometry](behavior-intro.md#behavior); move floating window 5% of output. Drag never waits for buffer; resize allows one pending configure. Borders follow committed geometry.
 
 # Focus indicator
-- focus-indicator=context|always|off (context default), focus-indicator-style=outline|handle (handle default). Outline style active theme color while shown, inactive otherwise; handle = short active bar centered in top border, inactive outline. Always when focused; off never.
+- focus-indicator=context|always|off (context default), focus-indicator-style=outline|handle (handle default). Outline style active theme color while shown, inactive otherwise; handle = short active bar over the top center of the window, with no reserved outline space. Always when focused; off never.
 - Context: different-window focus by keyboard (direction/workspace/cycling), click/touch/focus-follows-mouse shows ~0.9 s then fades. Hold Mod to show until release then fade. Same-window refocus does nothing; new focus resets 0.9 s without flicker. Hidden on single-window focused workspace.
 - Visual only: geometry/layout/input regions/hit tests unchanged. New mark stronger than old on first frame. Configured focus motion completes transfer and timeout fade (instant if disabled). No timer/wake/frame at rest without pending deadline.
 

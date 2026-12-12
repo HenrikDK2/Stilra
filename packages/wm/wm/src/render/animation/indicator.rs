@@ -202,9 +202,15 @@ impl State {
 
     /// Applies configuration at startup and on reload.
     pub(crate) fn configure_indicator(&mut self, config: FocusIndicator) {
+        let style_changed = self.render.anim.indicator.machine.config.style != config.style;
         self.render.anim.indicator.machine.configure(config);
 
-        if self.indicator_sync() {
+        // Switching styles changes client geometry even if visibility is unchanged.
+        if style_changed {
+            self.dirty = crate::render::Damage::full(self.w, self.h);
+        }
+
+        if self.indicator_sync() || style_changed {
             self.arrange();
         }
     }

@@ -141,6 +141,8 @@ impl State {
             let border = (s.top.is_some() || s.x.window.is_some()) && full != Some(s.id);
             // The configured size comes from `wanted`; the drawn tile may hug the buffer.
             let wanted = rect;
+            // Client sizing and floating geometry must use the newly selected style.
+            s.handle_style = marks.1;
             let floating = self.model.floating(s.id);
             let rect = wanted.map(|r| s.tile(r, floating, border));
             s.configure_arranged_layer(rect, &mut self.serial);
@@ -161,7 +163,7 @@ impl State {
                 self.trace.push(Event::Animation(kind, s.id, true));
             }
 
-            (s.marked, s.handle_style) = marks;
+            s.marked = marks.0;
 
             if !locked && self.render.anim.focus(s, active, &change, &mut self.dirty) {
                 self.trace.push(Event::Animation("focus", s.id, true));

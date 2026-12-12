@@ -131,7 +131,11 @@ fn preview(shot: &Frame, before: &Frame, target: [i32; 4], outside: &[(i32, i32)
 
 #[test]
 fn windows_tiling_split() {
-    stilra_journey::run(&WINDOWS_TILING_SPLIT, Options::default(), |journey| {
+    let options = Options {
+        config: "gaps {\n inner = 0\n outer = 0\n}\n".into(),
+        ..Options::default()
+    };
+    stilra_journey::run(&WINDOWS_TILING_SPLIT, options, |journey| {
         let client = journey.add_client();
         let baseline = open(journey, client, "tile-a");
         let shot = journey.frame();
@@ -222,6 +226,10 @@ fn windows_tiling_gaps() {
         let mut expected = vec![master, upper, lower];
         expected.sort();
         assert_eq!(rects, expected, "master and stack tiles keep exact gaps");
+        for app_id in ["gap-a", "gap-b", "gap-c"] {
+            let window = journey.window(app_id);
+            assert_eq!(window.content, window.rect, "handle mode adds no invisible border");
+        }
     });
 }
 
