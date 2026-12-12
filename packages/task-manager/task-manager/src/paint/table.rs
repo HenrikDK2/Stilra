@@ -57,17 +57,17 @@ fn headers(brush: &mut Brush, app: &App, layout: &Layout) {
         let heading = headings[index];
         // Replace the two divider strokes with the ring. Include the
         // right-hand pixel because rectangles have an exclusive end.
-        let mut tile = heading.inset(2);
+        let mut button_area = heading.inset(2);
         if status.focus {
-            tile.x = heading.x;
-            tile.width = heading.width + 1;
+            button_area.x = heading.x;
+            button_area.width = heading.width + 1;
             for x in &mut dividers {
                 if *x == Some(heading.x) || *x == Some(heading.right()) {
                     *x = None;
                 }
             }
         }
-        let button = Button::flat_tile(tile).radius(4);
+        let button = Button::flat_tile(button_area).radius(4);
         button.paint(brush, status);
         let numeric = index >= 3;
         let sorted = app.sort == index;
