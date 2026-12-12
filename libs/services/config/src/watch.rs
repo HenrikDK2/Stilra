@@ -70,7 +70,7 @@ impl WatchedConfig {
             } else {
                 (&path as &Path).into()
             };
-            SourceWatch::File(Watch::new(&watched)?)
+            SourceWatch::File(Watch::following(&watched)?)
         };
 
         Ok(Self { path, watch })

@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::syscall::O_NONBLOCK;
+use crate::syscall::{O_NONBLOCK, check};
 
 // linux/inotify.h creation flags; they equal O_NONBLOCK and O_CLOEXEC.
 const IN_NONBLOCK: i32 = O_NONBLOCK;
@@ -68,6 +68,9 @@ pub struct Watch {
     ancestor: bool,
     /// Current watch descriptor, or `NO_WATCH`.
     descriptor: i32,
+    follow: bool,
+    /// Optional target name in a second (possibly shared) watched directory.
+    linked: Option<(WatchId, Vec<u8>)>,
 }
 
 impl Watch {
@@ -87,11 +90,58 @@ impl Watch {
             name: Vec::new(),
             ancestor: false,
             descriptor: NO_WATCH,
+            follow: false,
+            linked: None,
         };
 
         watch.arm()?;
 
         Ok(watch)
+    }
+
+    /// Also watch edits through a final symlink. Keep watching the link itself
+    /// so replacing it can redirect the existing subscription.
+    pub fn following(path: &Path) -> io::Result<Self> {
+        let mut watch = Self::new(path)?;
+        watch.follow = true;
+        watch.refresh_link();
+        Ok(watch)
+    }
+
+    fn add_directory(&self, parent: &Path) -> io::Result<i32> {
+        let directory = CString::new(parent.as_os_str().as_bytes())?;
+        // SAFETY: file is live and the directory is NUL terminated.
+        check(unsafe {
+            inotify_add_watch(self.file.as_raw_fd(), directory.as_ptr(), DIRECTORY_EVENTS)
+        })
+    }
+
+    fn remove_directory(&self, descriptor: i32) {
+        // SAFETY: both integers belong to this live inotify instance.
+        unsafe { inotify_rm_watch(self.file.as_raw_fd(), descriptor) };
+    }
+
+    fn refresh_link(&mut self) {
+        // A missing or unreadable target must not disable the original watch.
+        let next = self.linked_directory();
+        if let Some((id, _)) = &self.linked
+            && id.0 != self.descriptor
+            && next.as_ref().is_none_or(|(new, _)| new != id)
+        {
+            self.remove_directory(id.0);
+        }
+
+        self.linked = next;
+    }
+
+    fn linked_directory(&self) -> Option<(WatchId, Vec<u8>)> {
+        let link = self.path.read_link().ok()?;
+        let path = self.path.parent()?.join(link);
+        let target = path.canonicalize().unwrap_or(path);
+        let name = target.file_name()?.as_bytes().to_vec();
+        let directory = self.add_directory(target.parent()?).ok()?;
+
+        Some((WatchId(directory), name))
     }
 
     fn arm(&mut self) -> io::Result<()> {
@@ -100,49 +150,48 @@ impl Watch {
 
         loop {
             let parent = target.parent().ok_or(io::ErrorKind::InvalidInput)?;
-            let directory = CString::new(parent.as_os_str().as_bytes())?;
-
-            // SAFETY: file is live and `directory` is NUL terminated for the
-            // duration of the call.
-            let watch = unsafe {
-                inotify_add_watch(self.file.as_raw_fd(), directory.as_ptr(), DIRECTORY_EVENTS)
-            };
-
-            if watch >= 0 {
-                if self.descriptor >= 0 && self.descriptor != watch {
-                    // SAFETY: both integers belong to this live inotify instance.
-                    unsafe { inotify_rm_watch(self.file.as_raw_fd(), self.descriptor) };
-                }
-
-                self.descriptor = watch;
-                self.name = target
-                    .file_name()
-                    .ok_or(io::ErrorKind::InvalidInput)?
-                    .as_bytes()
-                    .to_vec();
-                self.ancestor = target != self.path;
-
-                // Close the race between failing to watch the child and watching its parent.
-                if self.ancestor && target.is_dir() {
-                    target = &self.path;
+            let watch = match self.add_directory(parent) {
+                Ok(watch) => watch,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    target = parent;
                     continue;
                 }
+                Err(error) => return Err(error),
+            };
 
-                return Ok(());
+            if self.descriptor >= 0 && self.descriptor != watch {
+                self.remove_directory(self.descriptor);
             }
 
-            let error = io::Error::last_os_error();
+            self.descriptor = watch;
+            self.name = target
+                .file_name()
+                .ok_or(io::ErrorKind::InvalidInput)?
+                .as_bytes()
+                .to_vec();
+            self.ancestor = target != self.path;
 
-            if error.kind() != io::ErrorKind::NotFound {
-                return Err(error);
+            // Close the race between failing to watch the child and watching its parent.
+            if self.ancestor && target.is_dir() {
+                target = &self.path;
+                continue;
             }
 
-            target = parent;
+            return Ok(());
         }
     }
 
     /// Drain pending events and report whether the target changed.
     pub fn changed(&mut self) -> io::Result<bool> {
+        let changed = self.read_changes()?;
+        if self.follow && changed {
+            self.refresh_link();
+        }
+
+        Ok(changed)
+    }
+
+    fn read_changes(&mut self) -> io::Result<bool> {
         let mut buffer = [0u8; READ_BUFFER_SIZE];
         let mut hit = false;
         let mut lost = false;
@@ -185,6 +234,11 @@ impl Watch {
             event.overflow()
                 || event.watch == Some(WatchId(self.descriptor))
                     && event.name.is_some_and(|name| name.as_bytes() == self.name)
+                || self.linked.as_ref().is_some_and(|(id, name)| {
+                    event.watch == Some(*id)
+                        && (event.directory_changed()
+                            || event.name.is_some_and(|entry| entry.as_bytes() == name))
+                })
         })
     }
 }
