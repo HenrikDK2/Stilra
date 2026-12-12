@@ -28,6 +28,10 @@ pub(crate) struct Ghost {
 impl Ghost {
     /// Takes the pixels of a closing surface; the surface itself goes at once.
     pub(super) fn take(surface: &mut crate::state::Surface, clock: Clock, path: Path) -> Self {
+        stilra_trace::profile::instant!(
+            "snapshot-storage",
+            [surface.id.into(), surface.pixels.len() as u64, 1, 0]
+        );
         Self {
             id: surface.id,
             clock,
@@ -64,5 +68,14 @@ impl Ghost {
             border: self.border,
             outline: self.outline,
         }
+    }
+}
+
+impl Drop for Ghost {
+    fn drop(&mut self) {
+        stilra_trace::profile::instant!(
+            "snapshot-storage",
+            [self.id.into(), self.pixels.len() as u64, 0, 0]
+        );
     }
 }

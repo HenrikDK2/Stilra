@@ -81,21 +81,25 @@ impl Renderer {
     /// Waits for the frame in flight: a `texture-readback` span (surface, bytes) on the
     /// main thread is a stall the profile should name.
     pub(crate) fn read_pixels(&mut self, id: u32, bytes: usize) -> Result<PixelStorage> {
-        let _span =
+        let mut span =
             stilra_trace::profile::span!("texture-readback", [id.into(), bytes as u64, 0, 0]);
         // A buffer held for a GPU copy is a pending commit too.
         self.flush_shm_hold(id);
 
-        self.core
+        let result = self.core
             .canvas
             .read_texture_pixels(id, bytes)
-            .map(PixelStorage::from)
+            .map(PixelStorage::from);
+        if let Some(span) = &mut span {
+            span.set_arg(2, if result.is_ok() { 1 } else { 2 });
+        }
+        result
     }
 
     /// The replacement renderer uploads every surface's pixels, including blurred ones.
     pub(super) fn materialize_all(&mut self, state: &mut State) {
         for index in 0..state.surfaces.len() {
-            state.materialize_from(index, self);
+            state.materialize_from(index, self, crate::profile::storage::Read::Renderer);
         }
     }
 

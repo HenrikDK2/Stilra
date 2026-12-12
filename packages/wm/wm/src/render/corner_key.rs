@@ -204,6 +204,11 @@ impl State {
             return surface.outline_corners;
         };
 
+        let _read = crate::profile::storage::read(
+            surface,
+            self.seq,
+            crate::profile::storage::Read::Corners,
+        );
         // A native-scaled texture holds the buffer-size image.
         let (width, height) = surface
             .native_scaled_image()

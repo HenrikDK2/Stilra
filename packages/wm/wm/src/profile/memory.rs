@@ -43,6 +43,7 @@ pub(super) fn sample(state: &State) {
 
     for surface in &state.surfaces {
         surface_copies(surface);
+        crate::profile::storage::backing(surface, crate::profile::storage::Change::Sample);
         let dma = surface
             .dma
             .current

@@ -1,5 +1,6 @@
 //! Aggregate retained observations as the merge streams them, without another event list.
 mod pixels;
+mod storage;
 use crate::json::{Dict, Value};
 use crate::{obj, trace};
 use std::collections::BTreeMap;
@@ -83,7 +84,7 @@ impl Costs {
                     arg("arg1"),
                 );
             }
-            _ => {}
+            _ => self.storage(name, event),
         }
     }
 
@@ -92,9 +93,15 @@ impl Costs {
         for (group, paths) in self.0 {
             let mut rows: Vec<_> = paths.into_iter().map(|((path, unit), totals)| obj! {
                 "path" => path, "unit" => unit, "count" => totals.count,
-                "total" => totals.total, "peak" => totals.peak, "peak_at_ns" => totals.peak_ns
+                "total" => (group != "storage").then_some(totals.total), "peak" => totals.peak, "peak_at_ns" => totals.peak_ns
             }).collect();
-            rows.sort_by_key(|row| std::cmp::Reverse(row["total"].i()));
+            rows.sort_by_key(|row| {
+                std::cmp::Reverse(if group == "storage" {
+                    row["peak"].i()
+                } else {
+                    row["total"].i()
+                })
+            });
             data.insert(group, rows);
         }
         Value::Dict(data)
@@ -149,12 +156,27 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "SHM CPU",
         "changed",
         "scaling",
+        "texture",
+        "readback",
+        "capture",
+        "capture plan",
+        "close",
+        "storage",
     ] {
         let rows = data[group].items();
         if rows.is_empty() {
             lines.push(format!("- {group} — unavailable"));
         }
         for row in rows.iter().take(6) {
+            if group == "storage" {
+                lines.push(format!(
+                    "- storage · {} — {} observations, {} B peak",
+                    row["path"].s(),
+                    row["count"].i(),
+                    row["peak"].i()
+                ));
+                continue;
+            }
             lines.push(format!(
                 "- {group} · {} — {} observations, {} {} total, {} {} peak",
                 row["path"].s(),
@@ -182,4 +204,28 @@ fn separates_row_pitch_and_keeps_unknown_change_counts_absent() {
     assert_eq!(report["changed"].items().len(), 1);
     assert_eq!(report["changed"].items()[0]["total"].i(), 0);
     assert!(report["SHM CPU"].is_null());
+}
+
+#[test]
+fn separates_legacy_readback_from_completed_output_bytes() {
+    let mut costs = Costs::default();
+    costs.observe(true, "capture-readback", &obj! {"dur" => 1.0});
+    costs.observe(
+        true,
+        "capture-readback",
+        &obj! {"dur" => 1.0, "args" => obj! {
+            "arg0" => 16384, "arg1" => 0, "arg2" => 1, "arg3" => 1
+        }},
+    );
+    costs.observe(
+        true,
+        "texture-request",
+        &obj! {"dur" => 4.0, "args" => obj! {
+            "arg0" => 42, "arg1" => 3, "arg2" => 2, "arg3" => 3
+        }},
+    );
+    let report = costs.summary();
+    assert_eq!(report["capture"].items()[0]["total"].i(), 16384);
+    assert_eq!(report["capture"].items()[0]["count"].i(), 1);
+    assert!(report["texture"].items()[0]["path"].s().contains("preview"));
 }

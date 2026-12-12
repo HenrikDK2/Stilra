@@ -121,6 +121,15 @@ impl State {
                 s.held = None;
                 s.shm_source = None;
                 s.discard_image();
+                use crate::profile::storage::Change;
+                crate::profile::storage::backing(
+                    s,
+                    if alive {
+                        Change::RoleLoss
+                    } else {
+                        Change::Destroy
+                    },
+                );
                 s.popup = None;
                 s.ime_popup = None;
                 s.sub = None;

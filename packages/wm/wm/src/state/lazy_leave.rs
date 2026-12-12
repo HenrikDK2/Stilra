@@ -2,23 +2,38 @@
 
 use super::{PixelStorage, State};
 use crate::handlers::Buffer;
+use crate::profile::storage::{self, Read};
 
 impl State {
     /// Rebuilds `Surface::pixels` from the texture and the commits not yet uploaded.
-    pub(crate) fn materialize_pixels(&mut self, index: usize) {
+    pub(crate) fn materialize_pixels(&mut self, index: usize, cause: Read) {
         if let Some(mut gpu) = self.render.gpu.take() {
-            self.materialize_from(index, &mut gpu);
+            self.materialize_from(index, &mut gpu, cause);
             self.render.gpu = Some(gpu);
         }
     }
 
     /// `materialize_pixels` while the renderer is out of `State` during composition.
-    pub(crate) fn materialize_from(&mut self, index: usize, gpu: &mut crate::gpu::Renderer) {
+    pub(crate) fn materialize_from(
+        &mut self,
+        index: usize,
+        gpu: &mut crate::gpu::Renderer,
+        cause: Read,
+    ) {
         if !self.surfaces[index].lazy {
             return;
         }
 
+        let cause = if matches!(cause, Read::Capture)
+            && stilra_trace::profile::enabled()
+            && self.preview_reader(index)
+        {
+            Read::Preview
+        } else {
+            cause
+        };
         let surface = &self.surfaces[index];
+        let _read = storage::read(surface, self.seq, cause);
         let id = surface.id;
         // A native-scaled texture holds the buffer-size image.
         let (width, height) = surface
@@ -40,6 +55,7 @@ impl State {
         surface.forget_row_hashes();
         surface.solid_rows.iter_mut().for_each(|row| *row = None);
         surface.restore_pixels(pixels);
+        storage::backing(surface, storage::Change::Restore);
     }
 
     /// Leaves the textured-only state before `buffer` is copied the ordinary way.
@@ -56,7 +72,7 @@ impl State {
             && buffer.ten_bit == surface.ten_bit;
 
         if same {
-            self.materialize_pixels(index);
+            self.materialize_pixels(index, Read::Shm);
         } else {
             self.drop_lazy(index);
         }
@@ -88,7 +104,7 @@ impl State {
         s.shm_source = None;
 
         if s.lazy && s.pending.as_set().is_some() {
-            self.materialize_pixels(index);
+            self.materialize_pixels(index, Read::Replacement);
         }
     }
 }

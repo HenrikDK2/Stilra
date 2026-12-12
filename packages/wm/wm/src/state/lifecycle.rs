@@ -217,6 +217,7 @@ impl State {
             &mut self.trace,
         );
         s.mapped = false;
+        crate::profile::storage::backing(s, crate::profile::storage::Change::Detach);
         s.x.transient_minimized = false;
 
         if s.layer.is_some() {

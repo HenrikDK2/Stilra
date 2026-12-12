@@ -118,3 +118,16 @@ impl crate::capture::Capture {
             .any(|window| window.shows(toplevel))
     }
 }
+
+impl State {
+    pub(crate) fn preview_reader(&self, index: usize) -> bool {
+        root_of(&self.surfaces, index).is_some_and(|root| {
+            self.capture.streams.iter().any(|s| {
+                s.purpose == crate::capture::Purpose::Preview
+                    && s.window
+                        .as_ref()
+                        .is_some_and(|w| w.shows(&self.surfaces[root]))
+            })
+        })
+    }
+}

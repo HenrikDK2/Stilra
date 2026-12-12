@@ -296,6 +296,7 @@ impl State {
             gpu.damage(s);
         }
 
+        crate::profile::storage::backing(s, crate::profile::storage::Change::Commit);
         s.committed_callbacks = s.callbacks.len();
         s.damage.clear();
         let effect_change = old_format.0 != s.alpha

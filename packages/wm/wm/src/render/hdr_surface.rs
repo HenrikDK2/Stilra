@@ -112,7 +112,7 @@ pub(crate) fn import(s: &mut State, index: usize) {
 
     // The conversion below reads `Surface::pixels`; a textured-only surface has none.
     if w.lazy {
-        s.materialize_pixels(index);
+        s.materialize_pixels(index, crate::profile::storage::Read::Hdr);
     }
 
     let w = &s.surfaces[index];

@@ -283,6 +283,15 @@ impl State {
             && !self.capture.exclude.hides(id)
             && self.drag.as_ref().is_none_or(|drag| drag.id != id);
 
+        let mut decision = stilra_trace::profile::span!(
+            "close-decision",
+            [
+                id.into(),
+                surface.commit_generation,
+                u64::from(surface.lazy),
+                u64::from(surface.rect.is_some()) + 1
+            ]
+        );
         let Some(base) = surface.rect.filter(|_| eligible) else {
             return;
         };
@@ -296,10 +305,16 @@ impl State {
             .clock(self.render.anim.settings.close, now)
             .is_none()
         {
+            if let Some(span) = &mut decision {
+                span.set_arg(3, 4);
+            }
             return;
         }
 
-        self.materialize_pixels(index);
+        if let Some(span) = &mut decision {
+            span.set_arg(3, 3);
+        }
+        self.materialize_pixels(index, crate::profile::storage::Read::Close);
         let surface = &mut self.surfaces[index];
         surface.materialize_scaled_pixels();
         // The animation starts once the snapshot exists: reading a textured-only

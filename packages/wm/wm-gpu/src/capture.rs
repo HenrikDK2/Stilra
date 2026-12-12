@@ -80,6 +80,7 @@ impl Readback {
     }
 
     pub fn prepare(&mut self, uploads: &mut Uploads<'_>, planes: CapturePlanes) -> Result<()> {
+        let requested = self.damage;
         self.damage = uploads
             .capture_output(
                 planes,
@@ -88,6 +89,29 @@ impl Readback {
             )?
             .map(|area| Rect::new(area.x, area.y, area.width as i32, area.height as i32));
 
+        if let Some(selected) = self.damage {
+            stilra_trace::profile::instant!("capture-plan", {
+                let pixels = |r: Rect| (r.w as u64) * (r.h as u64);
+                let reason = if Some(selected) != requested {
+                    1
+                } else if planes == CapturePlanes::SceneAndPq {
+                    2
+                } else if self.regions.len() < 2 {
+                    3
+                } else if self.regions.iter().copied().map(pixels).sum::<u64>() >= pixels(selected)
+                {
+                    4
+                } else {
+                    5
+                };
+                [
+                    reason,
+                    self.regions.len() as u64,
+                    self.regions.iter().copied().map(pixels).sum(),
+                    pixels(selected),
+                ]
+            });
+        }
         Ok(())
     }
 
@@ -203,7 +227,7 @@ impl Renderer {
             return Ok(());
         }
 
-        let _readback = stilra_trace::profile::span!("capture-readback");
+        let mut readback = stilra_trace::profile::span!("capture-readback");
 
         let regions = self.canvas.captured_output()?;
         let codes = self.canvas.captured_codes()?;
@@ -214,10 +238,22 @@ impl Renderer {
             *targets.frame = PixelStorage::output(frame_len);
         }
 
+        let mut scene_bytes = 0;
+        let mut count = 0;
         for (area, bytes) in regions {
+            if readback.is_some() {
+                scene_bytes += bytes.len() as u64;
+                count += 1;
+            }
             copy_plane(targets.frame, stride, area, bytes);
         }
 
+        if let Some(span) = &mut readback {
+            span.set_arg(0, scene_bytes);
+            span.set_arg(1, codes.map_or(0, |(_, bytes)| bytes.len() as u64));
+            span.set_arg(2, count);
+            span.set_arg(3, 1);
+        }
         let Some((area, codes)) = codes else {
             return Ok(());
         };

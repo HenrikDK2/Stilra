@@ -43,6 +43,18 @@ pub fn mirror_damage(
     let damage = dirty.map(|r| r.clip(bounds));
     let damage = damage.filter(|r| visible(*r)).map(area);
     let regions = uploads.mirror_output(mirror.codes, damage)?;
+    stilra_trace::profile::instant!(
+        "mirror-plan",
+        [
+            regions
+                .iter()
+                .map(|area| 4 * u64::from(area.width) * u64::from(area.height))
+                .sum(),
+            regions.len() as u64,
+            u64::from(mirror.codes),
+            0
+        ]
+    );
     mirror.damage.clear();
     let rects = regions
         .iter()

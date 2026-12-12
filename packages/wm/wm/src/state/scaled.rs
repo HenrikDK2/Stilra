@@ -340,6 +340,10 @@ impl State {
         surface.scaling.placement = placement.filter(|placement| !placement.is_identity(buffer));
         surface.scaling.resample = surface.scaling.placement.is_some();
         self.finish_scaled_import(index);
+        crate::profile::storage::backing(
+            &self.surfaces[index],
+            crate::profile::storage::Change::Scale,
+        );
 
         let surface = &mut self.surfaces[index];
 

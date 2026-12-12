@@ -12,6 +12,7 @@ mod private;
 pub(crate) use wm_session::report;
 mod retention;
 mod session;
+pub(crate) mod storage;
 pub(crate) mod surfaces;
 mod trim;
 
