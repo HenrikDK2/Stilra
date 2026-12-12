@@ -11,7 +11,24 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 ## Owner requests (open)
 - Optimization stopped after task #7; focus exclusively on bug fixes and feature work. Lead orchestrates and swarms workers across Opus/Sonnet/Pro tiers matched to task complexity (lead does not implement product code).
 - Standing rules: report milestones and decisions only; keep this handoff current with every update so the owner can continue elsewhere; always merge finished gated work to `main` and push `main` without asking.
-- Open items (branch = WIP in `## Workers
+- Open items (all on branch `WIP`; see `## Workers`):
+  1. Files phone & USB: Slice A (`nix-devices`, `49caeed`) merged; Slice B `wip/files-fuse-ops`, Slice C `wip/files-gvfs-monitor`; Slice D `files-devices-ui` queued.
+  2. Wine: (a) native tray Slice 2 (`sni-context-menu`, `0fa73a2`) merged; Slices 1/3/4 queued; (b) XWayland typing/focus `wip/wine-input`.
+  3. Notifications (Option B): render `entry.image`, else sender app desktop icon, else omit the 40x40 gray tile; left-align text + body/buttons; subtle inline bell glyph beside app name (`wip/panel-notice-icon`).
+  4. Panel tray (Option A): tray items + status icons in one 2-column grid, consistent column alignment, normalized icon size/padding (`wip/panel-tray-layout`).
+  5. Files image viewer: smoothness/lag, closing animation, click outside image exits (click vs drag), no aspect-ratio warp when switching images (`files-viewer`, no WIP).
+  6. Sunity cursor shapes missing inside XWayland windows (Steam); fine in Wayland windows (`wip/xwayland-cursor`).
+  7. Files keyboard navigation best practices (`wip/files-kbd-nav`).
+  8. Task #7 `wm` per-wake loop-pass cost, last optimization pass (`wip/wm-loop-pass`; baseline 1.609/2.619/5.062/44.011 us -> candidate 0.903/0.895/3.313/3.377 us `bench-fast`).
+
+## Decisions
+- Tiers: Opus/Sonnet/Pro for Rust/UI/architecture/security; Flash-Lite for read-only audits/inventories.
+- One worker, one disjoint deliverable on `worker/<name>` branch in `/home/antigravity/wt-<name>` from `main`; workers NEVER push or modify `main`. Swarm is not in use: one agent works `WIP`.
+- UI components belong in the single widget crate `stilra_ui` (reuse before adding; follow `docs/architecture/design-language.md`; `check-ui-home`). No stored screenshots, dumps, or binaries in git (`check-guards`).
+- Renderer is Vulkan-only + lavapipe fallback; native gamut default for B-HDR (`sdr-gamut = native|srgb`); KWin defaults. Nix is the only install path (`release` builds by owner; devbox uses `--profile bench-fast` + non-Vulkan tests).
+- Never add `Co-Authored-By` or AI attribution trailers (`check-attribution`). `.rs` files <= 300 code lines (`check-lines`); `packages/wm/wm/src/` <= 67000 lines (`check-guards`). Report unverified gates (Vulkan/shaders/nix/real hardware) explicitly in commits and replies.
+
+## Workers
 Single agent on branch `WIP` (= `main` `cce536d` + all 10 `wip/*` merged, unverified; no conflicts). No lead/swarm: one agent does everything below. Do NOT merge `WIP` to `main` until every gate passes; land per task (squash) or all at once.
 
 ## Known build state
@@ -48,7 +65,6 @@ Single agent on branch `WIP` (= `main` `cce536d` + all 10 `wip/*` merged, unveri
 - Lead disk: allowance ~70 GB; prune `.target/lead/gate-wt/.target` and `.target/flow` when low.
 
 ## Next actions
-- Single agent: fix build, then work tasks 1-11 in `## Workers`, gate each, then merge `WIP` to `main` and delete `wip/*` branches.
-- Superseded: relaunching `-v3` workers.
+- Single agent: fix build, then tasks 1-11 in `## Workers`, gate each, merge `WIP` to `main`, delete `wip/*` branches.
 - Launch `## Queued` slices once dependencies land.
 - Owner hardware checks (`docs/migration-2026-12.md` section d).
