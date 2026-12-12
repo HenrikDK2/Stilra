@@ -1,6 +1,6 @@
 //! Leaving the textured-only state: reading the pixels back, or forgetting the texture.
 
-use super::{PixelStorage, State};
+use super::{PixelStorage, Rect, State};
 use crate::handlers::Buffer;
 use crate::profile::storage::{self, Read};
 
@@ -56,15 +56,14 @@ impl State {
     }
 
     /// Leaves the textured-only state before `buffer` is copied the ordinary way.
-    pub(super) fn leave_lazy(&mut self, index: usize, buffer: &Buffer) {
+    pub(super) fn leave_lazy(&mut self, index: usize, buffer: &Buffer, bounds: Rect) {
         let surface = &self.surfaces[index];
 
         if !surface.lazy {
             return;
         }
 
-        let (max_w, max_h) = self.import_limit(index);
-        let same = (buffer.w.min(max_w), buffer.h.min(max_h)) == (surface.image_w, surface.image_h)
+        let same = (bounds.w, bounds.h) == (surface.image_w, surface.image_h)
             && buffer.alpha == surface.alpha
             && buffer.ten_bit == surface.ten_bit;
 

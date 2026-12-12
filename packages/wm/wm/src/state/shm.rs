@@ -31,15 +31,19 @@ impl State {
         let output = self.bounds();
         let buffer = attachment.shm();
 
-        if let Some(done) = self.import_without_pixels(index, attachment, retain) {
-            return done;
-        }
-
+        // A fractional-scale buffer can extend past the output by a pixel.
+        // Match the texture against the same clipped extent as the CPU image.
         let (max_w, max_h) = self.import_limit(index);
-        let surface = &mut self.surfaces[index];
         let width = buffer.w.min(max_w);
         let height = buffer.h.min(max_h);
         let bounds = Rect::new(0, 0, width, height);
+
+        if !retain && self.lazy_commit_ok(index, buffer, bounds) {
+            return self.import_shm_lazily(index, attachment, bounds);
+        }
+
+        self.leave_lazy(index, buffer, bounds);
+        let surface = &mut self.surfaces[index];
         let new_image = !surface.mapped
             || width != surface.image_w
             || height != surface.image_h

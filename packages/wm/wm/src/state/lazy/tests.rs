@@ -30,3 +30,24 @@ fn prepared_rows_require_exact_clipped_damage_and_room_in_staging() {
         (vec![first, second], false)
     );
 }
+
+#[test]
+fn clipped_import_drops_outside_damage_and_rejects_rows_for_the_full_buffer() {
+    let source = Rect::new(0, 0, 83, 541);
+    let extent = Rect::new(0, 0, 83, 540);
+    let edge = Rect::new(0, 538, 8, 3);
+    let outside = Rect::new(70, 540, 8, 1);
+    let mut damage = Damage::new(source.w, source.h);
+    damage.add(edge);
+    damage.add(outside);
+    let mut rows = Prepared::Copied {
+        damage: vec![edge, outside],
+        regions: Vec::new(),
+        diff: None,
+    };
+
+    let (clipped, reusable) = take_damage(&damage, extent, 0, Some(&mut rows));
+    assert!(!reusable);
+    assert_eq!(clipped, [Rect::new(0, 538, 8, 2)]);
+    assert_eq!(take_damage(&damage, source, 0, None).0, [edge, outside]);
+}

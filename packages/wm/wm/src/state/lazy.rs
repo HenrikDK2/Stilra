@@ -68,8 +68,8 @@ fn take_damage(
 
 impl State {
     /// Whether this commit of `buffer` can bypass `Surface::pixels`.
-    pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer) -> bool {
-        let mask = self.lazy_commit_gate(index, buffer);
+    pub(super) fn lazy_commit_ok(&mut self, index: usize, buffer: &Buffer, bounds: Rect) -> bool {
+        let mask = self.lazy_commit_gate(index, buffer, (bounds.w, bounds.h));
         let surface = &mut self.surfaces[index];
 
         if surface.profile_lazy_gate != mask {
@@ -90,7 +90,7 @@ impl State {
             .map_or((surface.image_w, surface.image_h), |image| {
                 (image.width, image.height)
             });
-        let mask = self.lazy_commit_gate(index, buffer);
+        let mask = self.lazy_commit_gate(index, buffer, (buffer.w, buffer.h));
 
         let size = if (buffer.w, buffer.h) == image {
             gate::SIZE
@@ -102,17 +102,14 @@ impl State {
     }
 
     /// `gate` bits that block this commit of `buffer`; 0 when it can bypass pixels.
-    fn lazy_commit_gate(&self, index: usize, buffer: &Buffer) -> u32 {
+    fn lazy_commit_gate(&self, index: usize, buffer: &Buffer, size: (i32, i32)) -> u32 {
         let surface = &self.surfaces[index];
         let Some(gpu) = &self.render.gpu else {
             return gate::NO_GPU;
         };
 
         let checks = [
-            (
-                (buffer.w, buffer.h) != (surface.image_w, surface.image_h),
-                gate::SIZE,
-            ),
+            (size != (surface.image_w, surface.image_h), gate::SIZE),
             (buffer.alpha != surface.alpha, gate::ALPHA),
             (buffer.ten_bit, gate::BUFFER_TEN_BIT),
         ];
@@ -322,28 +319,14 @@ impl State {
         true
     }
 
-    /// Imports `buffer` through staging when it can; otherwise leaves the textured-only
-    /// state so the ordinary copy has its pixels.
-    pub(super) fn import_without_pixels(
+    /// Commit only the imported extent. Source rows still use the client's stride.
+    pub(super) fn import_shm_lazily(
         &mut self,
         index: usize,
         attachment: &DirectPresent,
-        retain: bool,
-    ) -> Option<bool> {
+        bounds: Rect,
+    ) -> bool {
         let buffer = attachment.shm();
-
-        if !retain && self.lazy_commit_ok(index, buffer) {
-            return Some(self.import_shm_lazily(index, attachment));
-        }
-
-        self.leave_lazy(index, buffer);
-        None
-    }
-
-    /// Commit of `buffer` that bypasses `Surface::pixels`; see `lazy_commit_ok`.
-    pub(super) fn import_shm_lazily(&mut self, index: usize, attachment: &DirectPresent) -> bool {
-        let buffer = attachment.shm();
-        let bounds = Rect::new(0, 0, buffer.w, buffer.h);
         self.surfaces[index].set_shm_image(bounds, buffer);
 
         // The GPU copies the damage from the client's pages when it can.
