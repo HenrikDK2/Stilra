@@ -5,11 +5,11 @@
 
 ## Interactions and regressions
 - Verify affected real interactions, renderers, scales and journeys; synthetic clients only for inaccessible paths.
-- Behavior is tested by journey flows: real user interactions end to end (input → visible result) in [journeys](../testing/journey.md). Unit tests exist only for what no interaction can reach (hostile/malformed input, overflow, limits, races, error paths), and must test edge cases, not restate current behavior. No synthetic checks of layout, constants or values (e.g. "padding is symmetric", "arrow points left"); verify visuals with shots.
+- [Test policy](../testing/policy.md#shape) defines journey vs unit coverage; use real visible interactions, never synthetic layout assertions. Verify visuals with native shots.
 - For observable behavior changes, freeze a test-only checkpoint against the assigned base before product edits; verify red then green with identical approved tests. Plant the product fault by hand for failing-first coverage: only the intended journey assertion failure counts, not setup failure or panic. See [journey commands](../testing/journey.md#agent-quick-reference).
 
 ## Test policy
-- Full policy with reasons and checks: [test policy](../testing/policy.md). Short form: every test names its risk (`Meta.risk`, or a behaviour-stating `#[test]` name); behaviour is tested through journey cases; nothing visual or recorded is stored in git (frames go to `<target>/journey-shots/`); zero known-red, no retries, 20/20 per case.
+- Follow [test policy](../testing/policy.md): named risks, no stored evidence, zero known-red, no retries, 20/20 per case.
 - Guard rails run in `just lint` (`check-guards`, `check-quality`, `check-test-switches`, `check-crates`, `check-deps`); each rule, its reason and its check are in [conventions](../architecture/architecture.md#conventions). Exceptions are named with a reason in `scripts/checks/`; caps and baselines only go down.
 - `check-packages` builds `wm` without `testing`, so a gated module cannot break the product build unnoticed.
 

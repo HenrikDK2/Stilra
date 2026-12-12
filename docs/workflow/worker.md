@@ -1,21 +1,18 @@
 # Worker
 
 ## Rules
-- Work privately at the assigned base and owned paths; coordinate only via the lead. No merge, delegation or owner contact; design approval goes through the lead. UI design: first read [design language](../architecture/design-language.md); bar is modern, polished, matching shipped surfaces.
-- Reproduce defects; inspect callers with `ctx impact`; reuse native mechanisms and themed widgets. [Coding constraints](../architecture/coding-guidance.md) apply, including the 300-code-line limit.
-- [Verification](verification.md): freeze a failing regression check against the base before product edits; report failed or unverified gates.
-- Commit scoped paths (`git commit -- <paths>`) with verification and a `roadmap:` line; preserve lockfiles; rewrite only your own unpushed commits.
+- Stay at assigned base and owned paths; coordinate only with lead. No integration, delegation or owner contact. Obtain design approval through lead; UI work requires [design principles](../architecture/design-language.md#principles).
+- Reproduce, trace callers, reuse native mechanisms/widgets; follow [coding constraints](../architecture/coding-guidance.md). Freeze failing-first coverage and run assigned [verification](verification.md); report missing gates.
+- Commit only scoped paths (`git commit -- <paths>`), with evidence and `roadmap:`; preserve lockfiles. Rewrite only own unpushed commits. Push only assigned branch.
+- Use [task routing](task-routing.md) and the applicable sections below, not whole reference documents.
 
 ## Plan before editing
-The assignment is the plan; small fixes need a few lines. First `scripts/dev/ctx find|pack TEXT`, `ctx show|impact NAME`; then `read FILE:A-B ...`, `explore PATTERN PATHS`. For risky or new designs compare alternatives and test consequential unknowns first. Escalate scope, risk, approval conflicts.
+Assignment = plan; for risky/new designs compare alternatives and test unknowns. Escalate scope/risk/approval conflicts. Retrieve assigned contract IDs; `ctx find`, `ctx impact`, `read FILE:A-B ...` for code.
 
 ## Cloud worker
-- Loop command `just verdict`: build + affected tests (Rust journeys included), five lines, exit = verdict, log `.target/logs/verdict.log`; docs-only runs no cargo; numbers per [build profile](verification.md#build-profile).
-- `just session run <cmd>` only; no real display, input or GPU node: Vulkan is lavapipe.
-- Gates: the brief's `gates:`; default `just gate --changed`. Judge by exit code.
-- First write the acceptance items as a `- [ ]` checklist to `.target/worker/brief`; the Stop hook enforces the handoff file. Long gates/journeys: `echo $$ > .target/worker/waiting; <cmd>` in background, then `timeout 590 tail --pid=PID -f /dev/null` in foreground; never end a turn on your own job. Awaiting a lead reply: handoff `waiting: <question sent>`.
-- Silent: no chat text, even after reminders; a waiting turn ends with only `waiting`. Findings: handoff body, ending in trailers `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`; message the lead only for blocked/waiting, ≤600 B.
-- Push only the assigned branch (`git push -u origin HEAD`): in 20 minutes, at milestones, at end. No other branch/tag. Long output: `.target/logs/`.
+- Copy acceptance checklist to `.target/worker/brief`; Stop requires handoff. Long jobs: record PID in `.target/worker/waiting`, then `timeout 590 tail --pid=PID -f /dev/null` in foreground; never end while own job runs.
+- `just verdict` for iteration; assigned gates or `just gate --changed`. Use private `just session run <cmd>` only (lavapipe); logs in `.target/logs/`.
+- Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones and completion. No other branch/tag. Silent except blocked/waiting lead message (≤600 B); waiting turn ends only `waiting`. Handoff file: `waiting: <question sent>` when awaiting reply.
 
 ## Handoff
-The body of the last commit is the report: root cause with file:line, fix, failing-first and break-check evidence (journey flows; unit tests only per [verification](verification.md#interactions-and-regressions)), numbers asked for, gates run with results, files touched outside owned paths, leftovers. Terse fragments, paths, numbers. Restart confused sessions from the last pushed checkpoint, never by destructive reset. Profiler-based perf work: then send the [improvement report](../performance/profiling.md#improvement-report).
+Last commit body = root cause (file:line), fix, red/green/break-check evidence, requested numbers, gate results, out-of-scope paths and leftovers. Trailers: `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`. Restart from pushed checkpoint, never destructive reset. Profiler tasks: [improvement report](../performance/profiling.md#improvement-report).
