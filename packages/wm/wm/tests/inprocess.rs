@@ -143,3 +143,47 @@ fn disabled_focus_motion_transfers_immediately() {
     assert_eq!(mark(&mut wm, "second"), 0);
     assert!(wm.animation().settled);
 }
+
+#[test]
+fn directional_focus_and_move_follow_stacked_outputs() {
+    use stilra_journey::KEY_LEFTMETA;
+    use wm::testing::Input;
+    const SHIFT: u32 = 42;
+    const UP: u32 = 103;
+    const DOWN: u32 = 108;
+
+    let mut wm = Fixture::with_options(Options {
+        size: (640, 400),
+        outputs: 2,
+        config: "output WM-2 {\n position = 0,400\n}\nanimations {\n enabled = no\n}\n".into(),
+        ..Options::default()
+    });
+    let chord = |wm: &mut Fixture, keys: &[u32]| {
+        for &code in keys {
+            wm.input(Input::Key { code, down: true });
+        }
+        for &code in keys.iter().rev() {
+            wm.input(Input::Key { code, down: false });
+        }
+        wm.advance(FRAME);
+    };
+    let client = wm.add_client();
+    wm.client(client).create_window("top", BLUE);
+    wm.advance(FRAME);
+    let top = wm.window("top").id;
+    assert_eq!(wm.focused(), Some(top));
+
+    chord(&mut wm, &[KEY_LEFTMETA, DOWN]);
+    assert_eq!(wm.workspace(), 1);
+    wm.client(client).create_window("bottom", 0x80_30_20);
+    wm.advance(FRAME);
+    chord(&mut wm, &[KEY_LEFTMETA, UP]);
+    assert_eq!(wm.focused(), Some(top));
+
+    chord(&mut wm, &[KEY_LEFTMETA, SHIFT, DOWN]);
+    let moved = wm.window("top");
+    assert_eq!(moved.workspace, Some(1));
+    assert_eq!(wm.focused(), Some(top));
+    let (x, y) = center(moved.content.unwrap());
+    assert_eq!(wm.frame().rgb(x, y), BLUE_RGB);
+}

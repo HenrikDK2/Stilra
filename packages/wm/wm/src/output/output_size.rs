@@ -75,7 +75,7 @@ impl State {
         self.model.set_monitors(
             self.outputs
                 .iter()
-                .map(|output| (output.canvas, output.logical_size())),
+                .map(|output| (output.canvas, output.logical_rect())),
         );
         self.sync_output_gap_scales();
     }

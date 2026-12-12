@@ -3,7 +3,6 @@
 
 use super::area::relocate;
 use super::{Desktop, FocusSelection, Monitor, OutputAspect, WORKSPACES};
-use crate::action::Direction;
 use crate::layout::Rect;
 
 impl OutputAspect {
@@ -231,52 +230,6 @@ impl Desktop {
         self.focus(id);
     }
 
-    /// Focuses the neighbour monitor toward `direction`, or with `swap`
-    /// moves the focused window there. No neighbour: nothing happens.
-    pub(super) fn cross(&mut self, direction: Direction, swap: bool) {
-        let Some(monitor) = self.neighbor(direction) else {
-            return;
-        };
-
-        if swap {
-            self.move_to_monitor(monitor);
-        } else {
-            self.focused = monitor;
-        }
-    }
-
-    /// Nearest monitor whose center lies past the focused monitor's edge
-    /// toward `direction`.
-    fn neighbor(&self, direction: Direction) -> Option<usize> {
-        let from = self.monitors[self.focused].area;
-        let center = |r: Rect| (2 * r.x + r.w, 2 * r.y + r.h);
-        let (fx, fy) = center(from);
-
-        self.monitors
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| i != self.focused)
-            .filter_map(|(i, monitor)| {
-                let (x, y) = center(monitor.area);
-
-                let ahead = match direction {
-                    Direction::Left => fx - x,
-                    Direction::Right => x - fx,
-                    Direction::Up => fy - y,
-                    Direction::Down => y - fy,
-                };
-
-                let across = match direction {
-                    Direction::Left | Direction::Right => (fy - y).abs(),
-                    Direction::Up | Direction::Down => (fx - x).abs(),
-                };
-
-                (ahead > 0).then_some(((across, ahead), i))
-            })
-            .min()
-            .map(|(_, i)| i)
-    }
-
     /// Drops `monitor` (its output was unplugged). Its workspace stays,
     /// hidden, with its windows. The last monitor is never removed.
     pub fn remove_monitor(&mut self, monitor: usize) {
@@ -291,34 +244,33 @@ impl Desktop {
         }
     }
 
-    /// Sets each output's canvas area and logical size after an output change.
+    /// Sets each output's canvas and logical rectangles after an output change.
     ///
     /// A new monitor shows the lowest workspace no monitor shows. Workspaces
     /// of removed monitors stay, hidden, with their windows; they fit the
     /// focused monitor when shown again.
-    pub fn set_monitors(
-        &mut self,
-        outputs: impl ExactSizeIterator<Item = (Rect, (i32, i32))> + Clone,
-    ) {
+    pub fn set_monitors(&mut self, outputs: impl ExactSizeIterator<Item = (Rect, Rect)> + Clone) {
         assert!(outputs.len() != 0);
         self.monitors.truncate(outputs.len());
 
-        for (area, logical_size) in outputs.clone().skip(self.monitors.len()) {
+        for (area, logical) in outputs.clone().skip(self.monitors.len()) {
             let workspace = (0..WORKSPACES)
                 .find(|&w| !self.shown(w))
                 .expect("more workspaces than monitors");
             self.monitors.push(Monitor {
                 area,
+                logical,
                 workspace,
-                aspect: OutputAspect::for_size(logical_size),
+                aspect: OutputAspect::for_size((logical.w, logical.h)),
                 gap_scale: self.gap_scale,
             });
         }
 
         self.focused = self.focused.min(self.monitors.len() - 1);
 
-        for (index, (area, logical_size)) in outputs.enumerate() {
-            self.monitors[index].aspect = OutputAspect::for_size(logical_size);
+        for (index, (area, logical)) in outputs.enumerate() {
+            self.monitors[index].logical = logical;
+            self.monitors[index].aspect = OutputAspect::for_size((logical.w, logical.h));
             self.set_monitor_area(index, area);
         }
     }

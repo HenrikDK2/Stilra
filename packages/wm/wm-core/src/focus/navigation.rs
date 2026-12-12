@@ -1,6 +1,6 @@
 //! Directional focus and swap actions.
 
-use super::{Desktop, FocusSelection, Window};
+use super::{Desktop, FocusSelection};
 use crate::action::Direction;
 use crate::layout::Rect;
 
@@ -62,7 +62,16 @@ impl Desktop {
             .iter()
             .enumerate()
             .filter(|&(index, _)| index != space.index)
-            .filter_map(|(index, other)| candidate(&focused, other, index, direction, swap))
+            .filter(|(_, other)| !swap || !other.floating)
+            .filter_map(|(index, other)| {
+                candidate(
+                    focused.rect,
+                    other.rect,
+                    index,
+                    direction,
+                    focused.floating || other.floating,
+                )
+            })
             .min();
         let Some(Candidate { index: target, .. }) = best else {
             // Past the last window: the neighbour output in that direction.
@@ -88,6 +97,30 @@ impl Desktop {
 
         self.focus(id)
     }
+
+    /// Outputs are packed side by side for rendering. Navigate their configured
+    /// logical rectangles with the same facing-edge preference as tiles.
+    fn cross(&mut self, direction: Direction, swap: bool) {
+        let origin = self.monitors[self.focused].logical;
+        let best = self
+            .monitors
+            .iter()
+            .enumerate()
+            .filter(|&(index, _)| index != self.focused)
+            .filter_map(|(index, monitor)| {
+                candidate(origin, monitor.logical, index, direction, false)
+            })
+            .min();
+        let Some(Candidate { index, .. }) = best else {
+            return;
+        };
+
+        if swap {
+            self.move_to_monitor(index);
+        } else {
+            self.focused = index;
+        }
+    }
 }
 
 /// Moves a floating window one nudge step toward `direction`.
@@ -104,20 +137,15 @@ fn nudge(rect: Rect, direction: Direction, area: Rect) -> Rect {
     nudged
 }
 
-/// Ranks `other` as a target from `focused`, or `None` when it is not
-/// reachable in `direction`.
-///
-/// Tiled windows must lie past the focused window's edge. When either window
-/// floats, a center ahead in `direction` is enough, but swaps skip it.
+/// Tiles and outputs must lie past the origin's facing edge. When either
+/// window floats, a center ahead in the requested direction is enough.
 fn candidate(
-    focused: &Window,
-    other: &Window,
+    origin: Rect,
+    rect: Rect,
     index: usize,
     direction: Direction,
-    swap: bool,
+    floating: bool,
 ) -> Option<Candidate> {
-    let origin = focused.rect;
-    let rect = other.rect;
     let aligned_x = rect.x < origin.x + origin.w && origin.x < rect.x + rect.w;
     let aligned_y = rect.y < origin.y + origin.h && origin.y < rect.y + rect.h;
 
@@ -139,10 +167,9 @@ fn candidate(
         Direction::Down => dy > 0,
     };
 
-    let floating = other.floating || focused.floating;
     let reachable = gap >= 0 || floating && ahead;
 
-    if !reachable || swap && floating {
+    if !reachable {
         return None;
     }
 

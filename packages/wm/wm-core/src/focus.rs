@@ -124,7 +124,10 @@ pub struct Desktop {
 /// One output's usable area and the workspace it shows.
 #[derive(Clone, Copy)]
 struct Monitor {
+    /// Usable area in the packed canvas, after panel reservations.
     area: Rect,
+    /// Full rectangle in the user's logical output layout.
+    logical: Rect,
     workspace: usize,
     aspect: OutputAspect,
     /// Output scale in 120ths; configured gaps are logical and grow with it.
@@ -156,6 +159,7 @@ impl Desktop {
             spaces,
             monitors: vec![Monitor {
                 area,
+                logical: area,
                 workspace: 0,
                 aspect,
                 gap_scale: 120,
