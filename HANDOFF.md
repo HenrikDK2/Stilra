@@ -4,7 +4,8 @@ Read first. You are the only agent: implement, verify, commit. Tick tasks below 
 
 ## Start here
 1. `git checkout WIP` (= `main` `cce536d` + 10 unverified `wip/*` branches merged, no conflicts). Prefix repo commands with `scripts/dev/dev` when available; devbox has no `nix`/`just`, so use `cargo` + `.target/debug/stilra-dev` (build it: `cargo build -p stilra-dev`). Use `CARGO_TARGET_DIR=/tmp/target-wip`, profile `bench-fast`.
-2. Build is BROKEN: `cargo check --workspace --all-targets --profile bench-fast` fails in `wm`, `packages/wm/wm/src/render/gpu/callbacks.rs:15,30,39` E0502 (`state.surfaces`/`state.trace` borrowed immutably then mutably; from task 2). Fix first; more errors may appear in other crates afterwards.
+2. `check-guards` fails: `tools/dev` 25083 lines > 25000 ceiling (from orch-base-fix; trim in task 8).
+2b. Build is BROKEN: `cargo check --workspace --all-targets --profile bench-fast` fails in `wm`, `packages/wm/wm/src/render/gpu/callbacks.rs:15,30,39` E0502 (`state.surfaces`/`state.trace` borrowed immutably then mutably; from task 2). Fix first; more errors may appear in other crates afterwards.
 3. Work tasks in order below (1 build fix = task 2, then rest independent). One commit per task (squash the WIP snapshot), message style `<area>: <imperative summary>`, no `Co-Authored-By`/AI trailers.
 4. When all tasks are done and gated: merge `WIP` into `main`, push `main`, delete `origin/wip/*` and `origin/WIP`, then update this file.
 
