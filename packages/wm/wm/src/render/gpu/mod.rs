@@ -168,7 +168,7 @@ impl State {
             let follows = !self.dirty.is_empty();
             let gpu = self.render.gpu.as_mut().unwrap();
 
-            if let Err(cause) = gpu.core.staging.completed(poll, follows) {
+            if let Err(cause) = gpu.core.staging.completed(poll, follows, &gpu.core.canvas) {
                 let gpu = self.render.gpu.take().unwrap();
                 self.gpu_lost(gpu, cause, poll);
             }

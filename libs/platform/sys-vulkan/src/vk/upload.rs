@@ -26,6 +26,16 @@ impl Canvas {
         self.uploads.has_transient_chunks() || self.commits.holds_idle()
     }
 
+    /// After reaping the frame, use the short deadline only for storage a trim
+    /// can release. Commit spares have their own, longer reuse window.
+    pub fn idle_upload_deadline(&self, short: u64) -> Option<u64> {
+        if self.uploads.has_transient_chunks() {
+            return Some(short);
+        }
+
+        self.commits.idle_deadline(short)
+    }
+
     /// Release excess staging once the queue has finished using it. `Some(ns)` asks
     /// for another call that much later: the queue is busy, or a commit spare is
     /// still inside its retention.

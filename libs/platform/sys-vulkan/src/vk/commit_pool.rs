@@ -141,26 +141,38 @@ impl CommitCopies {
         self.spare.remove(&id);
     }
 
+    fn needs_short_trim(&self) -> bool {
+        !self.free.is_empty() || !self.inflight.is_empty()
+    }
+
     /// Buffers no commit is waiting on.
     pub(super) fn holds_idle(&self) -> bool {
-        !self.free.is_empty() || !self.inflight.is_empty() || !self.spare.is_empty()
+        self.needs_short_trim() || !self.spare.is_empty()
+    }
+
+    /// With only spares left, no trim can free anything before the first expiry.
+    pub(super) fn idle_deadline(&self, short: u64) -> Option<u64> {
+        if self.needs_short_trim() {
+            return Some(short);
+        }
+
+        self.spare.values().map(|(_, at)| at + SPARE_NS).min()
     }
 
     /// Frees idle buffers once no frame is using them, and spares unused for
     /// `SPARE_NS`. Returns how long the youngest remaining spare still has.
     pub(super) fn trim(&mut self, now: u64) -> Option<u64> {
         self.free.clear();
-        self.expire_spares(now)
-    }
-
-    /// Frees spares unused for `SPARE_NS`; returns the longest wait left among the rest.
-    pub(super) fn expire_spares(&mut self, now: u64) -> Option<u64> {
-        self.spare
-            .retain(|_, (_, at)| now.saturating_sub(*at) < SPARE_NS);
+        self.expire_spares(now);
 
         let left = |(_, at): &(Staging, u64)| SPARE_NS - now.saturating_sub(*at);
 
         self.spare.values().map(left).max()
+    }
+
+    fn expire_spares(&mut self, now: u64) {
+        self.spare
+            .retain(|_, (_, at)| now.saturating_sub(*at) < SPARE_NS);
     }
 
     /// The frame that recorded the in-flight copies completed.

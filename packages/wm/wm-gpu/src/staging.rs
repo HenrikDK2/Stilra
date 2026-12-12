@@ -10,10 +10,10 @@ const RETAIN_NS: u64 = 100_000_000;
 /// When to arm the trim timer. Pure bookkeeping so the wake count is testable.
 #[derive(Default)]
 struct Plan {
-    /// Last submit + `RETAIN_NS`; 0 when nothing waits for a trim.
+    /// Last submit + `RETAIN_NS` or a spare's expiry. Zero disarms the timer.
     deadline: u64,
-    /// The timer holds a deadline.
-    armed: bool,
+    /// Actual timer deadline. A spare can wait longer than a fresh upload.
+    armed_at: u64,
 }
 
 impl Plan {
@@ -24,11 +24,16 @@ impl Plan {
     /// A frame completed. Arms only when no frame follows: while frames flow the deadline just
     /// moves, so the timer never wakes the loop.
     fn completed(&mut self, frame_follows: bool) -> Option<u64> {
-        if self.deadline == 0 || self.armed || frame_follows {
+        if frame_follows || self.deadline == self.armed_at {
             return None;
         }
 
-        self.armed = true;
+        // Let an earlier wake check a moved deadline instead of setting the timer per frame.
+        if self.armed_at != 0 && self.armed_at < self.deadline {
+            return None;
+        }
+
+        self.armed_at = self.deadline;
 
         Some(self.deadline)
     }
@@ -36,10 +41,11 @@ impl Plan {
     /// The timer fired: re-arm for a moved deadline, else trim.
     fn fired(&mut self, now: u64) -> Option<u64> {
         if now < self.deadline {
+            self.armed_at = self.deadline;
             return Some(self.deadline);
         }
 
-        self.armed = false;
+        self.armed_at = 0;
 
         None
     }
@@ -61,7 +67,13 @@ impl StagingIdle {
         self.plan.submitted(monotonic_ns());
     }
 
-    pub fn completed(&mut self, poll: &Poll, frame_follows: bool) -> Result<()> {
+    pub fn completed(&mut self, poll: &Poll, frame_follows: bool, canvas: &Canvas) -> Result<()> {
+        if !frame_follows && self.plan.deadline != 0 {
+            self.plan.deadline = canvas
+                .idle_upload_deadline(self.plan.deadline)
+                .unwrap_or_default();
+        }
+
         let Some(deadline) = self.plan.completed(frame_follows) else {
             return Ok(());
         };
@@ -91,9 +103,10 @@ impl StagingIdle {
 
         // The queue is busy, or a commit spare waits out its retention: come back then.
         if let Some(wait) = canvas.trim_idle_uploads(RETAIN_NS)? {
-            self.plan.armed = true;
+            let deadline = monotonic_ns() + wait.max(1);
+            self.plan.armed_at = deadline;
 
-            return timer.set(wait.max(1));
+            return timer.set_at(deadline);
         }
 
         self.plan.trimmed();
@@ -136,6 +149,31 @@ mod tests {
 
         assert_eq!(plan.completed(false), Some(1_000 + RETAIN_NS));
         assert_eq!(plan.completed(false), None, "already armed");
+    }
+
+    #[test]
+    fn dropping_the_last_spare_disarms_its_wakeup() {
+        let mut plan = Plan::default();
+        plan.submitted(0);
+        assert_eq!(plan.completed(false), Some(RETAIN_NS));
+
+        plan.trimmed();
+        assert_eq!(plan.completed(false), Some(0), "disarm the old timer");
+        assert_eq!(plan.completed(false), None, "already disarmed");
+    }
+
+    #[test]
+    fn short_lived_upload_preempts_a_spare_timer() {
+        let spare = 30 * RETAIN_NS;
+        let mut plan = Plan {
+            deadline: spare,
+            ..Plan::default()
+        };
+        assert_eq!(plan.completed(false), Some(spare));
+
+        plan.submitted(RETAIN_NS);
+        assert_eq!(plan.completed(false), Some(2 * RETAIN_NS));
+        assert_eq!(plan.completed(false), None, "already rearmed");
     }
 
     #[test]
