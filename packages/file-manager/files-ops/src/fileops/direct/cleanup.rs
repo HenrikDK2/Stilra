@@ -1,0 +1,107 @@
+//! Remove only entries that actually made it across a cross-device move.
+
+use std::{
+    fs::{self, Metadata},
+    io,
+    os::unix::fs::MetadataExt,
+    path::{Path, PathBuf},
+};
+
+#[derive(Debug, PartialEq)]
+struct Stamp {
+    identity: (u64, u64),
+    size: u64,
+    modified: (i64, i64),
+    changed: (i64, i64),
+}
+
+impl From<&Metadata> for Stamp {
+    fn from(item: &Metadata) -> Self {
+        Self {
+            identity: (item.dev(), item.ino()),
+            size: item.len(),
+            modified: (item.mtime(), item.mtime_nsec()),
+            changed: (item.ctime(), item.ctime_nsec()),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Copy {
+    source: PathBuf,
+    before: Stamp,
+    destination: PathBuf,
+    published: Stamp,
+}
+
+impl Copy {
+    pub(super) fn new(
+        source: &Path,
+        before: &Metadata,
+        destination: &Path,
+        output: &Metadata,
+    ) -> Self {
+        Self {
+            source: source.into(),
+            before: before.into(),
+            destination: destination.into(),
+            published: output.into(),
+        }
+    }
+
+    fn verify(&self, removing: bool) -> io::Result<bool> {
+        let output = self.destination.symlink_metadata()?;
+
+        if Stamp::from(&output) != self.published {
+            return Err(io::Error::other("Destination changed during move"));
+        }
+
+        let source = self.source.symlink_metadata()?;
+        let current = Stamp::from(&source);
+
+        // Removing children changes their parent directory's timestamps.
+        if current.identity != self.before.identity
+            || (!(removing && source.is_dir()) && current != self.before)
+        {
+            return Err(io::Error::other("Source changed during move"));
+        }
+
+        Ok(source.is_dir())
+    }
+}
+
+pub(super) fn retire(copies: &[Copy], original: &Metadata) -> io::Result<()> {
+    // The copy walk records children before their parent. Validate the entire
+    // tree before deleting anything, including the root seen before rename.
+    if copies
+        .last()
+        .is_none_or(|root| root.before != Stamp::from(original))
+    {
+        return Err(io::Error::other("Source changed before copy"));
+    }
+
+    // Unlinking one hard link would change the next link's ctime. Refuse
+    // before removing anything rather than relaxing the change check.
+    let mut identities = std::collections::HashSet::new();
+
+    for entry in copies.iter().rev() {
+        entry.verify(false)?;
+
+        if !identities.insert(entry.before.identity) {
+            return Err(io::Error::other(
+                "Cannot safely move multiple links to the same file",
+            ));
+        }
+    }
+
+    for entry in copies {
+        if entry.verify(true)? {
+            // A late addition must keep the directory alive.
+            fs::remove_dir(&entry.source)?;
+        } else {
+            fs::remove_file(&entry.source)?;
+        }
+    }
+
+    Ok(())
+}

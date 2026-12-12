@@ -1,4 +1,4 @@
-use super::{*, copy::ignore_unsupported};
+use super::{copy::ignore_unsupported, *};
 use std::sync::atomic::AtomicU64;
 use stilra_os::file_tree::Stage;
 
@@ -210,4 +210,122 @@ fn replacing_move_with_missing_source_preserves_destination() {
     let error = move_path(&src, &dst, true, &cancel, &|_| {}).unwrap_err();
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert_eq!(fs::read(&dst).unwrap(), b"existing");
+}
+
+#[test]
+fn fallback_move_reports_published_copy_and_keeps_replaced_source() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-race-").unwrap();
+    let src = stage.path().join("source");
+    let dst = stage.path().join("destination");
+    fs::write(&src, b"original").unwrap();
+
+    let error = move_with(
+        &src,
+        &dst,
+        false,
+        &AtomicBool::new(false),
+        &|bytes| {
+            if bytes > 0 {
+                fs::rename(&src, stage.path().join("moved")).unwrap();
+                fs::write(&src, b"replacement").unwrap();
+            }
+        },
+        |_, _, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+    )
+    .unwrap_err();
+
+    assert!(error.get_ref().unwrap().is::<Published>());
+    assert_eq!(fs::read(&dst).unwrap(), b"original");
+    assert_eq!(fs::read(&src).unwrap(), b"replacement");
+}
+
+#[test]
+fn fallback_move_keeps_new_children_changed_files_and_unpublished_sources() {
+    for race in ["new", "edited", "replaced"] {
+        let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-tree-").unwrap();
+        let src = stage.path().join("source");
+        let dst = stage.path().join("destination");
+        fs::create_dir(&src).unwrap();
+        fs::write(src.join("file"), b"original").unwrap();
+
+        let result = move_with(
+            &src,
+            &dst,
+            false,
+            &AtomicBool::new(false),
+            &|bytes| {
+                if bytes == 0 {
+                    return;
+                }
+
+                match race {
+                    "new" => fs::write(src.join("new"), b"late").unwrap(),
+                    "edited" => fs::write(src.join("file"), b"edited").unwrap(),
+                    _ => {
+                        fs::rename(dst.join("file"), dst.join("other")).unwrap();
+                        fs::write(dst.join("file"), b"replacement").unwrap();
+                    }
+                }
+            },
+            |_, _, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+        );
+        assert!(result.is_err(), "{race}");
+
+        let wanted: &[u8] = if race == "edited" {
+            b"edited"
+        } else {
+            b"original"
+        };
+        assert_eq!(fs::read(src.join("file")).unwrap(), wanted);
+
+        if race == "new" {
+            assert_eq!(fs::read(src.join("new")).unwrap(), b"late");
+        }
+
+        if race == "replaced" {
+            assert_eq!(fs::read(dst.join("file")).unwrap(), b"replacement");
+        }
+    }
+}
+
+#[test]
+fn fallback_move_leaves_all_hard_links_intact() {
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-links-").unwrap();
+    let src = stage.path().join("source");
+    let dst = stage.path().join("destination");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("file"), b"original").unwrap();
+    fs::hard_link(src.join("file"), src.join("alias")).unwrap();
+
+    let result = move_with(
+        &src,
+        &dst,
+        false,
+        &AtomicBool::new(false),
+        &|_| {},
+        |_, _, _| Err(io::Error::from_raw_os_error(EOPNOTSUPP)),
+    );
+
+    assert!(result.is_err());
+    assert_eq!(fs::read(src.join("file")).unwrap(), b"original");
+    assert_eq!(fs::read(src.join("alias")).unwrap(), b"original");
+}
+
+#[test]
+fn copy_starts_private_and_drops_privileged_mode_bits() {
+    use std::os::unix::fs::PermissionsExt;
+    let stage = Stage::with_prefix(Path::new("/tmp"), ".direct-mode-").unwrap();
+    let src = stage.path().join("source");
+    let dst = stage.path().join("destination");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("file"), b"original").unwrap();
+    fs::set_permissions(src.join("file"), fs::Permissions::from_mode(0o6755)).unwrap();
+    let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o7777;
+
+    copy_tree(&src, &dst, false, &AtomicBool::new(false), &|_| {
+        assert_eq!(mode(&dst) & 0o077, 0);
+        assert_eq!(mode(&dst.join("file")) & 0o077, 0);
+    })
+    .unwrap();
+    assert_eq!(mode(&dst.join("file")), 0o755);
 }

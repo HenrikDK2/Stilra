@@ -15,8 +15,9 @@ use super::{
     undo::{Change, Copied},
 };
 
+mod cleanup;
 mod copy;
-use copy::{copy_tree, same_entry, validate_target};
+use copy::{copy_tree, validate_target};
 
 #[cfg(test)]
 mod tests;
@@ -84,6 +85,7 @@ fn replace_native(
     checkpoint(&progress.cancel)?;
     validate_target(source, destination, &source.symlink_metadata()?, true)?;
     let backup = trash::put(destination, &progress.cancel)?;
+
     match publish(kind, source, destination, progress) {
         Ok(mut changes) => {
             changes.insert(0, Change::Trash(backup));
@@ -97,6 +99,23 @@ fn replace_native(
         },
     }
 }
+
+/// A complete copy was published. Keep its Trash record even if cleanup failed.
+#[derive(Debug)]
+pub(super) struct Published(io::Error, std::path::PathBuf);
+
+impl std::fmt::Display for Published {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{}; recovery data kept at {}",
+            self.0,
+            self.1.display()
+        )
+    }
+}
+
+impl std::error::Error for Published {}
 
 pub(super) fn move_path(
     source: &Path,
@@ -138,11 +157,9 @@ fn move_with(
         Err(error) if can_copy_instead(&error, replace) => {
             // Some FUSE backends cannot do RENAME_NOREPLACE. Copying with exclusive
             // creation is safe; a check followed by plain rename would overwrite races.
-            copy_tree(source, destination, replace, cancel, advance)?;
-            if !same_entry(&original, &source.symlink_metadata()?) {
-                return Err(io::Error::other("Source changed during move; copied item kept"));
-            }
-            file_tree::remove(source)
+            let copies = copy_tree(source, destination, replace, cancel, advance)?;
+            cleanup::retire(&copies, &original)
+                .map_err(|error| io::Error::other(Published(error, destination.into())))
         }
         Err(error) => Err(error),
     }

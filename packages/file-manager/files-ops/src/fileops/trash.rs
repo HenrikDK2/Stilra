@@ -28,7 +28,7 @@ impl Stored {
             write_record(&self.record, &self.contents)?;
 
             if let Err(error) = move_entry(&self.source, &self.destination, self.direct, &cancel) {
-                fs::remove_file(&self.record)?;
+                discard_unpublished(&self.record, &error)?;
                 return Err(error);
             }
         } else {
@@ -44,6 +44,17 @@ impl Stored {
 
         Ok(())
     }
+}
+
+fn discard_unpublished(record: &Path, error: &io::Error) -> io::Result<()> {
+    if !error
+        .get_ref()
+        .is_some_and(|cause| cause.is::<super::direct::Published>())
+    {
+        fs::remove_file(record)?;
+    }
+
+    Ok(())
 }
 
 fn move_entry(
@@ -105,13 +116,18 @@ pub(super) fn put_for_undo(source: &Path, cancel: &AtomicBool) -> io::Result<Sto
         .ok_or_else(|| io::Error::other("Local Trash location unavailable"))?;
 
     if !data.is_absolute() || !source.is_absolute() || crate::devices::is_virtual_fs(&data) {
-        return Err(io::Error::other("A local Trash is required to undo this copy"));
+        return Err(io::Error::other(
+            "A local Trash is required to undo this copy",
+        ));
     }
 
     fs::create_dir_all(&data)?;
     let root = data.join("Trash");
+
     if crate::devices::is_virtual_fs(&root) {
-        return Err(io::Error::other("A local Trash is required to undo this copy"));
+        return Err(io::Error::other(
+            "A local Trash is required to undo this copy",
+        ));
     }
 
     put_at(
@@ -185,19 +201,7 @@ fn put_at(
                 });
             }
             Err(error) => {
-                // A direct move can publish a complete backup before source removal
-                // fails. Keep its record so that no recovery data is discarded.
-                if direct
-                    && error.kind() != io::ErrorKind::AlreadyExists
-                    && candidate.symlink_metadata().is_ok()
-                {
-                    return Err(io::Error::other(format!(
-                        "{error}; recovery data kept at {}",
-                        candidate.display()
-                    )));
-                }
-
-                fs::remove_file(record)?;
+                discard_unpublished(&record, &error)?;
 
                 if error.kind() != io::ErrorKind::AlreadyExists {
                     return Err(error);

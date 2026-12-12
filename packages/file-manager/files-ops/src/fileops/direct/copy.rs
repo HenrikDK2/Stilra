@@ -1,16 +1,16 @@
 //! Direct, exclusive publication for backends that cannot stage hidden files.
 
 use std::{
-    fs::{self, File, FileTimes, Metadata, OpenOptions},
+    fs::{self, DirBuilder, File, FileTimes, Metadata, OpenOptions, Permissions},
     io::{self, Read},
-    os::unix::fs::{MetadataExt, symlink},
+    os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt, symlink},
     path::{Path, PathBuf},
     sync::atomic::AtomicBool,
 };
 
 use stilra_os::file_tree;
 
-use super::{checkpoint, is_unsupported};
+use super::{checkpoint, cleanup::Copy, is_unsupported};
 
 const CHUNK_BYTES: u64 = 1024 * 1024;
 
@@ -26,6 +26,7 @@ pub(super) fn validate_target(
 ) -> io::Result<()> {
     if metadata.is_dir() {
         let parent = destination.parent().ok_or(io::ErrorKind::InvalidInput)?;
+
         if parent.canonicalize()?.starts_with(source.canonicalize()?) {
             return Err(io::Error::other("Cannot put a folder inside itself"));
         }
@@ -40,6 +41,7 @@ pub(super) fn validate_target(
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(error),
     };
+
     if same_entry(metadata, &existing) {
         return Err(io::Error::other("Source and destination are the same item"));
     }
@@ -48,6 +50,7 @@ pub(super) fn validate_target(
         let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
         let name = source.file_name().ok_or(io::ErrorKind::InvalidInput)?;
         let entry = parent.canonicalize()?.join(name);
+
         if entry.starts_with(destination.canonicalize()?) {
             return Err(io::Error::other(
                 "Cannot replace a folder containing the source",
@@ -64,18 +67,23 @@ pub(super) fn copy_tree(
     replace: bool,
     cancel: &AtomicBool,
     advance: &impl Fn(u64),
-) -> io::Result<()> {
+) -> io::Result<Vec<Copy>> {
     checkpoint(cancel)?;
     validate_target(source, destination, &source.symlink_metadata()?, replace)?;
     let mut tree = CopyTree {
         cancel,
         advance,
         created: Vec::new(),
+        copies: Vec::new(),
     };
+
     let result = tree
         .copy_entry(source, destination, replace)
         .and_then(|()| checkpoint(cancel));
-    result.map_err(|error| tree.rollback(error))
+    match result {
+        Ok(()) => Ok(tree.copies),
+        Err(error) => Err(tree.rollback(error)),
+    }
 }
 
 struct Created {
@@ -90,6 +98,7 @@ impl Created {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => return Err(error),
         };
+
         if (metadata.dev(), metadata.ino()) != self.identity {
             return Err(io::Error::other("Partial destination was replaced"));
         }
@@ -107,6 +116,7 @@ struct CopyTree<'a, F> {
     cancel: &'a AtomicBool,
     advance: &'a F,
     created: Vec<Created>,
+    copies: Vec<Copy>,
 }
 
 impl<F: Fn(u64)> CopyTree<'_, F> {
@@ -119,11 +129,13 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
 
     fn rollback(self, error: io::Error) -> io::Error {
         let mut failure = None;
+
         for entry in self.created.iter().rev() {
             if let Err(cleanup) = entry.remove() {
                 failure.get_or_insert_with(|| format!("{}: {cleanup}", entry.path.display()));
             }
         }
+
         match failure {
             Some(cleanup) => {
                 io::Error::other(format!("{error}; partial copy cleanup failed: {cleanup}"))
@@ -134,9 +146,11 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
 
     fn prepare(&self, destination: &Path, replace: bool) -> io::Result<()> {
         checkpoint(self.cancel)?;
+
         if replace && file_tree::entry_exists(destination)? {
             file_tree::remove(destination)?;
         }
+
         Ok(())
     }
 
@@ -145,18 +159,28 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
         let metadata = source.symlink_metadata()?;
         let kind = metadata.file_type();
 
-        if kind.is_symlink() {
+        let output = if kind.is_symlink() {
             let target = fs::read_link(source)?;
             self.prepare(destination, replace)?;
             symlink(target, destination)?;
-            self.remember(destination, &destination.symlink_metadata()?);
+            let output = destination.symlink_metadata()?;
+            self.remember(destination, &output);
+            output
         } else if kind.is_dir() {
-            self.copy_directory(source, destination, &metadata, replace)?;
+            self.copy_directory(source, destination, &metadata, replace)?
         } else if kind.is_file() {
-            self.copy_file(source, destination, &metadata, replace)?;
+            self.copy_file(source, destination, &metadata, replace)?
         } else {
             return Err(io::Error::new(io::ErrorKind::Unsupported, "Special file"));
+        };
+
+        if !same_entry(&output, &destination.symlink_metadata()?) {
+            return Err(io::Error::other("Destination changed during copy"));
         }
+
+        self.copies
+            .push(Copy::new(source, &metadata, destination, &output));
+
         Ok(())
     }
 
@@ -166,10 +190,10 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
         destination: &Path,
         metadata: &Metadata,
         replace: bool,
-    ) -> io::Result<()> {
+    ) -> io::Result<Metadata> {
         let entries = fs::read_dir(source)?;
         self.prepare(destination, replace)?;
-        fs::create_dir(destination)?;
+        DirBuilder::new().mode(0o700).create(destination)?;
         let created = destination.symlink_metadata()?;
         self.remember(destination, &created);
 
@@ -178,13 +202,14 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
             self.copy_entry(&entry.path(), &destination.join(entry.file_name()), false)?;
         }
 
-        if let Ok(output) = stilra_sys::fs::open_directory(destination) {
-            if !same_entry(&created, &output.metadata()?) {
-                return Err(io::Error::other("Destination changed during copy"));
-            }
-            apply_metadata(&output, metadata)?;
+        let output = stilra_sys::fs::open_directory(destination)?;
+
+        if !same_entry(&created, &output.metadata()?) {
+            return Err(io::Error::other("Destination changed during copy"));
         }
-        Ok(())
+
+        apply_metadata(&output, metadata)?;
+        output.metadata()
     }
 
     fn copy_file(
@@ -193,21 +218,25 @@ impl<F: Fn(u64)> CopyTree<'_, F> {
         destination: &Path,
         metadata: &Metadata,
         replace: bool,
-    ) -> io::Result<()> {
+    ) -> io::Result<Metadata> {
         let mut input = stilra_sys::fs::open_regular(source)?;
+
         if !same_entry(metadata, &input.metadata()?) {
             return Err(io::Error::other("Source changed during copy"));
         }
+
         self.prepare(destination, replace)?;
         let mut output = OpenOptions::new()
             .write(true)
             .create_new(true)
+            .mode(0o600)
             .open(destination)?;
         self.remember(destination, &output.metadata()?);
 
         stream_file(&mut input, &mut output, self.cancel, self.advance)?;
         apply_metadata(&output, metadata)?;
-        ignore_unsupported(output.sync_all())
+        ignore_unsupported(output.sync_all())?;
+        output.metadata()
     }
 }
 
@@ -236,7 +265,7 @@ fn apply_metadata(output: &File, metadata: &Metadata) -> io::Result<()> {
         ignore_unsupported(output.set_times(times))?;
     }
 
-    ignore_unsupported(output.set_permissions(metadata.permissions()))
+    ignore_unsupported(output.set_permissions(Permissions::from_mode(metadata.mode() & 0o777)))
 }
 
 pub(super) fn ignore_unsupported(result: io::Result<()>) -> io::Result<()> {
