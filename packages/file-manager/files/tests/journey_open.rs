@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use stilra_journey::files_a;
 use stilra_journey::files_b::{settled, solid_png};
 use stilra_journey::panel::{recording_handler, write, xdg};
-use stilra_journey::{Clock, Control, Input, Journey, Meta, Options};
+use stilra_journey::{Clock, Control, Frame, Input, Journey, Meta, Options, frame};
 
 const OPEN_DEFAULT: Meta = Meta {
     name: "open_default",
@@ -50,7 +50,10 @@ fn count(journey: &mut Journey, app: usize, needle: &str) -> usize {
         .count()
 }
 
-fn right_click(journey: &mut Journey) {
+// A configure event can precede the first popup buffer by several unchanged frames.
+fn context_menu(journey: &mut Journey, app: usize) -> Frame {
+    let before = journey.frame();
+    let menus = count(journey, app, "files-menu-ready");
     journey.input(Input::PointerTo { x: ROW.0, y: ROW.1 });
     journey.frames(1);
 
@@ -60,6 +63,26 @@ fn right_click(journey: &mut Journey) {
             down,
         });
     }
+
+    next_line(journey, app, "files-menu-ready", menus);
+    journey.until_frame("Open and Open With rows to appear", |now| {
+        frame::max_difference(&before, now, [615, 128, 200, 46]) > 20
+    });
+    settled(journey);
+    before
+}
+
+fn open_with(journey: &mut Journey, app: usize) -> Frame {
+    // The parent already shows the default. The child lists the alternate and Other application.
+    let before = context_menu(journey, app);
+    let children = count(journey, app, "child=true");
+    files_a::click(journey, 680, 166);
+    next_line(journey, app, "child=true", children);
+    journey.until_frame("Open With application rows to appear", |now| {
+        frame::max_difference(&before, now, [944, 170, 190, 64]) > 20
+    });
+    settled(journey);
+    before
 }
 
 fn folder(journey: &Journey) -> PathBuf {
@@ -107,21 +130,13 @@ fn open_default() {
             journey.key("Return");
             assert_eq!(recorded(journey, &opened, "Enter"), want);
 
-            right_click(journey);
-            files_a::until_logged(journey, app, "files-menu-ready");
-            settled(journey);
+            context_menu(journey, app);
             files_a::click(journey, 700, 134);
             assert_eq!(recorded(journey, &opened, "the menu's Open"), want);
             settled(journey);
 
-            let menus = count(journey, app, "files-menu-ready");
-            right_click(journey);
-            next_line(journey, app, "files-menu-ready", menus);
-            settled(journey);
-            files_a::click(journey, 680, 166);
-            files_a::until_logged(journey, app, "child=true");
-            settled(journey);
-            files_a::click(journey, 1028, 198);
+            open_with(journey, app);
+            files_a::click(journey, 1028, 166);
             assert_eq!(
                 recorded(journey, &alternate, "Open With the other application"),
                 want
@@ -132,16 +147,16 @@ fn open_default() {
             );
             settled(journey);
 
+            let folder_frame = open_with(journey, app);
+            let menu_frame = journey.frame();
             let menus = count(journey, app, "files-menu-ready");
-            right_click(journey);
+            files_a::click(journey, 1030, 206);
             next_line(journey, app, "files-menu-ready", menus);
-            settled(journey);
-            files_a::click(journey, 680, 166);
-            files_a::until_logged(journey, app, "child=true");
-            settled(journey);
-            let menus = count(journey, app, "files-menu-ready");
-            files_a::click(journey, 1030, 238);
-            next_line(journey, app, "files-menu-ready", menus);
+            journey.until_frame("the chooser to replace the context menu", |now| {
+                let field = [620, 118, 210, 26];
+                frame::max_difference(&folder_frame, now, field) > 20
+                    && frame::max_difference(&menu_frame, now, field) > 20
+            });
             settled(journey);
             // The chooser lists every installed application; the toggle makes the pick the default.
             files_a::click(journey, 900, 166);
