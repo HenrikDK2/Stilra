@@ -19,7 +19,8 @@ pub fn check() -> Result<Vec<String>> {
     let mut used = vec![false; EXCEPTIONS.len()];
 
     for (name, text) in rust_sources(&["packages", "libs"])? {
-        if !is_product(name) || name == HELPER {
+        // Every alternative requires the literal ::bind. Skip splitting unrelated files.
+        if !text.contains("::bind") || !is_product(name) || name == HELPER {
             continue;
         }
 
