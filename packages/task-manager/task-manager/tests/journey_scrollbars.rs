@@ -18,23 +18,27 @@ const SCROLLBARS: Meta = Meta {
 
 const APP_ID: &str = "stilra-task-manager";
 
-fn visible(frame: &Frame, track: Rect) -> bool {
+fn thumb_pixels(frame: &Frame, track: Rect, threshold: u8) -> usize {
     frame
         .pixels(track)
-        .filter(|(_, _, [r, g, b])| *r > 80 && *g > 80 && *b > 80)
+        .filter(|(_, _, [r, g, b])| *r > threshold && *g > threshold && *b > threshold)
         .count()
-        > 32
 }
 
 fn scroll(journey: &mut Journey, track: Rect, view: &str) {
-    assert!(!visible(&journey.frame(), track), "idle {view}");
+    // The process gutter also contains faint separators and a hovered row.
+    // Wait past intermediate fade frames until only that background remains.
+    let idle = |f: &Frame| thumb_pixels(f, track, if view == "processes" { 48 } else { 24 }) == 0;
+    assert!(idle(&journey.frame()), "idle {view}");
     journey.input(Input::Wheel { notches: -1 });
-    journey.until_frame(&format!("{view} scroll indicator"), |f| visible(f, track));
+    journey.until_frame(&format!("{view} scroll indicator"), |f| {
+        thumb_pixels(f, track, 80) > 32
+    });
     journey.shot(&format!("{view}-scroll"));
     // The final scroll frame starts the hold. Allow for momentum and fade
     // without injecting more input or relying on a new resource sample.
     journey.advance(Duration::from_secs(2));
-    journey.until_frame(&format!("{view} indicator fades"), |f| !visible(f, track));
+    journey.until_frame(&format!("{view} indicator fades"), idle);
     journey.shot(&format!("{view}-idle"));
 }
 
