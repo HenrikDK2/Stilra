@@ -235,12 +235,15 @@ requests!(
                 let id = top.id;
                 s.set_minimized(id, true);
             }
+            // Even unchanged or refused maximize requests require a configure.
             xdg_toplevel::Request::SetMaximized => {
+                top.resend_configure = true;
                 top.initial_float = Some(false);
                 let id = top.id;
                 s.set_floating(id, false, None);
             }
             xdg_toplevel::Request::UnsetMaximized => {
+                top.resend_configure = true;
                 top.initial_float = Some(true);
                 let id = top.id;
                 s.client_set_floating(id, true);

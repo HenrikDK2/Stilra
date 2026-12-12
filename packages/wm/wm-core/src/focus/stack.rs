@@ -74,6 +74,17 @@ impl Desktop {
         self.stack().any(|w| w == id)
     }
 
+    /// Floating placement, including minimized windows and hidden workspaces.
+    pub fn floating_anywhere(&self, id: u32) -> bool {
+        self.spaces.iter().any(|space| {
+            space.windows[space.tiled()..].iter().any(|w| w.id == id)
+                || space
+                    .minimized
+                    .iter()
+                    .any(|(_, w)| w.id == id && w.floating)
+        })
+    }
+
     /// Starts a move of a manually placed tile from its current layout rectangle.
     pub fn placed_tile(&self, id: u32) -> Option<Rect> {
         let workspace = self.workspace_on(self.window_monitor(id)?)?;

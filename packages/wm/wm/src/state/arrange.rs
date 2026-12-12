@@ -238,7 +238,7 @@ impl State {
             let suspended = s.should_suspend(overview)
                 && !(any_capture && self.capture.captures_toplevel(s))
                 && !self.render.anim.shows(s.id);
-            let toggled = suspended != s.suspended || std::mem::take(&mut s.resend_configure);
+            let toggled = std::mem::take(&mut s.resend_configure) || suspended != s.suspended;
 
             let Some(cfg) = s
                 .take_toplevel_configure(&self.model)
@@ -269,7 +269,12 @@ impl State {
                 xdg_toplevel::State::Maximized
             };
 
-            if full || (!s.prefer_size && !self.model.floating(s.id)) {
+            // The visible stack excludes floats while hidden or minimized.
+            let visible_float = self.model.floating(s.id);
+            let floating = visible_float
+                || (s.mapped && s.rect.is_none() && self.model.floating_anywhere(s.id));
+
+            if full || (!s.prefer_size && !floating) {
                 states.extend((mode as u32).to_ne_bytes());
             }
 
@@ -284,7 +289,7 @@ impl State {
             let size_changed = s.configured.is_none_or(|old| (old.0, old.1) != (w, h));
             s.size.configured(size_changed, self.serial);
 
-            if self.model.floating(s.id) && !(toggled && Some(cfg) == s.configured) {
+            if visible_float && !(toggled && Some(cfg) == s.configured) {
                 s.resize_serial = Some(self.serial);
             }
 

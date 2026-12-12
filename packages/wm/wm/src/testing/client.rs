@@ -61,13 +61,14 @@ pub struct Handlers {
 pub struct Window {
     surface: WlSurface,
     xdg: xdg_surface::XdgSurface,
-    toplevel: xdg_toplevel::XdgToplevel,
+    pub toplevel: xdg_toplevel::XdgToplevel,
     color: u32,
     /// Size from the latest toplevel configure; 0 leaves it to the client.
     pending: (i32, i32),
     /// Size of the attached buffer; `None` until the first configure is answered.
     pub size: Option<(i32, i32)>,
     pub configures: u32,
+    pub maximized: bool,
     /// The compositor asked it to close and the client destroyed it.
     pub closed: bool,
 }
@@ -151,6 +152,7 @@ impl Client {
             pending: (0, 0),
             size: None,
             configures: 0,
+            maximized: false,
             closed: false,
         });
 
@@ -313,7 +315,13 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for Handlers {
 
         match event {
             _ if window.closed => {}
-            xdg_toplevel::Event::Configure { width, height, .. } => {
+            xdg_toplevel::Event::Configure {
+                width,
+                height,
+                states,
+            } => {
+                let maximized = (xdg_toplevel::State::Maximized as u32).to_ne_bytes();
+                window.maximized = states.as_chunks::<4>().0.contains(&maximized);
                 window.pending = (width, height);
             }
             // Like an app without unsaved work: destroy the window at once.

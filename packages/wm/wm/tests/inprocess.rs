@@ -199,3 +199,61 @@ fn directional_focus_and_move_follow_stacked_outputs() {
     let (x, y) = center(restored);
     assert_eq!(wm.frame().rgb(x, y), BLUE_RGB);
 }
+
+/// Clients waiting for xdg_toplevel configure must get an answer even if an
+/// app rule refuses unmaximize, or they request their current state again.
+#[test]
+fn maximize_requests_always_receive_the_effective_state() {
+    let mut wm = Fixture::with_options(Options {
+        config: "app explicit-tile {\n floating = no\n}\n".into(),
+        ..Options::default()
+    });
+    let client = wm.add_client();
+    for app in ["explicit-tile", "ordinary"] {
+        let id = wm.client(client).create_window(app, BLUE);
+        wm.advance(FRAME);
+        for maximize in [true, false, false, true, true] {
+            let window = wm.client(client).window(id);
+            let before = window.configures;
+            if maximize {
+                window.toplevel.set_maximized();
+            } else {
+                window.toplevel.unset_maximized();
+            }
+            wm.advance(FRAME);
+            let window = wm.client(client).window(id);
+            assert!(window.configures > before, "{app} maximize={maximize}");
+            assert_eq!(window.maximized, maximize || app == "explicit-tile");
+        }
+    }
+}
+
+/// Hiding a window must not tell the client to switch to a maximized layout.
+#[test]
+fn hidden_windows_keep_their_maximized_state() {
+    let mut wm = Fixture::new();
+    let client = wm.add_client();
+    let id = wm.client(client).create_window("hidden", BLUE);
+    wm.advance(FRAME);
+    for maximized in [true, false] {
+        let window = wm.client(client).window(id);
+        if !maximized {
+            window.toplevel.unset_maximized();
+            wm.advance(FRAME);
+        }
+        let rect = wm.window("hidden").rect;
+        wm.chord(&[125], 3);
+        wm.advance(FRAME);
+        assert!(wm.window("hidden").rect.is_none());
+        assert_eq!(wm.client(client).window(id).maximized, maximized);
+        wm.chord(&[125], 2);
+        wm.advance(FRAME);
+        wm.client(client).window(id).toplevel.set_minimized();
+        wm.advance(FRAME);
+        assert!(wm.window("hidden").rect.is_none());
+        assert_eq!(wm.client(client).window(id).maximized, maximized);
+        wm.chord(&[56], 15);
+        wm.advance(FRAME);
+        assert_eq!(wm.window("hidden").rect, rect);
+    }
+}
