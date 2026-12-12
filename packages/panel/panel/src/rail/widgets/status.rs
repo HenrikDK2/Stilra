@@ -63,10 +63,7 @@ impl Rail {
         let chevron = self.widgets.len() - 2;
         let status_start = chevron + 1 - SLOTS;
         let tray = &self.widgets[tray_start..tray_start + crate::tray::SLOTS];
-        let tray_count = tray
-            .iter()
-            .take_while(|slot| !slot.kind.invisible())
-            .count();
+        let tray_count = tray.iter().filter(|slot| !slot.kind.invisible()).count();
         let status_count = self.widgets[status_start..chevron]
             .iter()
             .filter(|slot| !slot.kind.invisible())
@@ -77,42 +74,44 @@ impl Rail {
         // Center the separator between the visible chevron and the first clock line.
         let line = Rect::new(22, clock.y - separator_rise(compact), 28, 1);
         let chevron_top = clock.y - 12 - CELL;
-        let status_top = chevron_top - rows(status_count, columns) * PITCH;
-        let capacity = ((status_top - MIN_TRAY_TOP).max(0) / PITCH) as usize * columns;
+        let total_capacity_rows = ((chevron_top - MIN_TRAY_TOP).max(0) / PITCH) as usize;
+        let total_capacity = total_capacity_rows * columns;
+        let capacity = total_capacity.saturating_sub(status_count);
         let visible_tray = tray_count.min(capacity);
 
-        let tray_top = status_top - rows(visible_tray, columns) * PITCH;
         let old_top = self.tray_top;
         let mut moved = self.compact != compact || self.indicator_line != line;
         self.compact = compact;
         self.indicator_line = line;
-        self.tray_top = tray_top;
-        moved |= set_cell(&mut self.widgets[chevron], cell(chevron_top, 0, 1, 1));
 
-        let mut position = 0;
-
-        for slot in &mut self.widgets[status_start..chevron] {
-            let rect = if slot.kind.invisible() {
-                Rect::default()
-            } else {
-                let rect = cell(status_top, position, status_count, columns);
-                position += 1;
-                rect
-            };
-
-            moved |= set_cell(slot, rect);
-        }
+        let mut unified_indices = Vec::with_capacity(visible_tray + status_count);
 
         for offset in 0..crate::tray::SLOTS {
             let index = tray_start + offset;
 
-            let rect = if offset < visible_tray {
-                cell(tray_top, offset, visible_tray, columns)
+            if !self.widgets[index].kind.invisible() && unified_indices.len() < visible_tray {
+                unified_indices.push(index);
             } else {
-                Rect::default()
-            };
+                moved |= set_cell(&mut self.widgets[index], Rect::default());
+            }
+        }
 
-            moved |= set_cell(&mut self.widgets[index], rect);
+        for index in status_start..chevron {
+            if !self.widgets[index].kind.invisible() {
+                unified_indices.push(index);
+            } else {
+                moved |= set_cell(&mut self.widgets[index], Rect::default());
+            }
+        }
+
+        let grid_rows = rows(unified_indices.len(), columns);
+        let tray_top = chevron_top - grid_rows * PITCH;
+        self.tray_top = tray_top;
+        moved |= set_cell(&mut self.widgets[chevron], grid_cell(chevron_top, 0, 1));
+
+        for (grid_index, &widget_index) in unified_indices.iter().enumerate() {
+            let rect = grid_cell(tray_top, grid_index, columns);
+            moved |= set_cell(&mut self.widgets[widget_index], rect);
         }
 
         let live_moved = self.reposition_live();
@@ -150,12 +149,12 @@ fn rows(count: usize, columns: usize) -> i32 {
     count.div_ceil(columns) as i32
 }
 
-fn cell(top: i32, index: usize, count: usize, columns: usize) -> Rect {
-    let row = index / columns;
-    let used = (count - row * columns).min(columns) as i32;
-    let row_width = (used - 1) * PITCH + CELL;
-    let x = (RAIL_WIDTH - row_width) / 2 + (index % columns) as i32 * PITCH;
-    let y = top + row as i32 * PITCH;
+fn grid_cell(top: i32, index: usize, columns: usize) -> Rect {
+    let row = (index / columns) as i32;
+    let col = (index % columns) as i32;
+    let grid_width = (columns as i32 - 1) * PITCH + CELL;
+    let x = (RAIL_WIDTH - grid_width) / 2 + col * PITCH;
+    let y = top + row * PITCH;
 
     Rect::new(x, y, CELL, CELL)
 }
@@ -166,3 +165,7 @@ fn set_cell(widget: &mut Widget, rect: Rect) -> bool {
 
     changed
 }
+
+#[cfg(test)]
+#[path = "status/tests.rs"]
+mod tests;
