@@ -228,10 +228,17 @@ impl State {
         let areas = if full {
             vec![Rect::new(0, 0, width, height)]
         } else {
+            // Bilinear sampling reaches half a source pixel past each edge. Above 2×
+            // that exceeds physical_damage's one-pixel margin. Include the neighbour
+            // before projecting, as for GPU sampling. Packed 10-bit uses nearest.
+            let (_, _, crop_w, crop_h) = placement.crop;
+            let extend = !surface.ten_bit && (width > 2 * crop_w || height > 2 * crop_h);
             surface
                 .damage
                 .iter()
-                .map(|rect| placement.physical_damage(rect))
+                .map(|rect| {
+                    placement.physical_damage(if extend { rect.inset_by(-1) } else { rect })
+                })
                 .collect()
         };
 

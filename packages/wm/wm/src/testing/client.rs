@@ -7,6 +7,8 @@
 #[cfg(test)]
 mod icon;
 mod seat;
+#[cfg(test)]
+mod viewport;
 
 use std::{
     io::{self, Write},
@@ -48,6 +50,8 @@ pub struct Handlers {
     shm: Option<wl_shm::WlShm>,
     #[cfg(test)]
     icons: Option<icon::Manager>,
+    #[cfg(test)]
+    viewporter: Option<viewport::Viewporter>,
     wm_base: Option<xdg_wm_base::XdgWmBase>,
     synced: u32,
     windows: Vec<Window>,
@@ -236,6 +240,8 @@ impl Dispatch<wl_registry::WlRegistry, ()> for Handlers {
             "xdg_wm_base" => state.wm_base = Some(registry.bind(name, version.min(6), qh, ())),
             #[cfg(test)]
             "xdg_toplevel_icon_manager_v1" => state.icons = Some(registry.bind(name, 1, qh, ())),
+            #[cfg(test)]
+            "wp_viewporter" => state.viewporter = Some(registry.bind(name, 1, qh, ())),
             "wl_seat" => {
                 state.clipboard.seat = Some(registry.bind(name, version.min(5), qh, ()));
                 state.clipboard.bound(qh);
