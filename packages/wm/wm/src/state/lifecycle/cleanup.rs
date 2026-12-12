@@ -120,9 +120,7 @@ impl State {
                 s.hdr = None;
                 s.held = None;
                 s.shm_source = None;
-                s.pixels = PixelStorage::default();
-                s.lazy = false;
-                s.solid_rows = Vec::new();
+                s.discard_image();
                 s.popup = None;
                 s.ime_popup = None;
                 s.sub = None;
@@ -229,5 +227,66 @@ mod tests {
         assert_eq!(state.surfaces.len(), 1);
         assert!(!callback.is_alive());
         assert!(state.surfaces[0].callbacks[0].is_alive());
+    }
+
+    #[test]
+    fn null_attachment_and_role_loss_release_scaled_images() {
+        use crate::handlers::staged::Update;
+        for destroy_role in [false, true] {
+            let (display, mut state, _client) = crate::backend::kms::cursor_state();
+            let handle = display.handle();
+            let surface = &mut state.surfaces[1];
+            let client = surface.obj.client().unwrap();
+            let layer = client
+                .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, surface.obj.clone())
+                .unwrap();
+            surface.layer = Some(layer.clone());
+            surface.scaling.pending.buffer_scale = 2;
+            let buffer = client
+                .create_resource::<WlBuffer, _, State>(
+                    &handle,
+                    1,
+                    Buffer::test_shm(&client, 32, 24),
+                )
+                .unwrap();
+            surface.pending = Update::Set(buffer.clone());
+            state.apply_commit(1);
+            let surface = &state.surfaces[1];
+            assert!(surface.mapped);
+            assert_eq!(
+                surface.scaling.other.as_ref().unwrap().pixels.len(),
+                32 * 24 * 4
+            );
+
+            if destroy_role {
+                handle
+                    .backend_handle()
+                    .destroy_object::<State>(&layer.id())
+                    .unwrap();
+                state.cleanup();
+            } else {
+                state.surfaces[1].pending = Update::Clear;
+                state.apply_commit(1);
+            }
+
+            let surface = &state.surfaces[1];
+            assert!(!surface.mapped);
+            assert!(
+                surface.scaling.other.is_none(),
+                "retained the previous buffer"
+            );
+            assert!(surface.scaling.gpu_pixels.is_none());
+            assert!(surface.scaling.placement.is_none());
+            assert!(surface.pixels.is_empty());
+            assert_eq!(surface.scaling.current.buffer_scale, 2);
+
+            if !destroy_role {
+                state.surfaces[1].pending = Update::Set(buffer);
+                state.apply_commit(1);
+                let surface = &state.surfaces[1];
+                assert!(surface.mapped);
+                assert_eq!((surface.image_w, surface.image_h), (16, 12));
+            }
+        }
     }
 }

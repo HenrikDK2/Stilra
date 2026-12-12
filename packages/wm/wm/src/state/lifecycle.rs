@@ -184,10 +184,8 @@ impl State {
         surface.configured = None;
         surface.next_configure = None;
         surface.hdr = None;
-        surface.pixels = PixelStorage::default();
-        surface.lazy = false;
+        surface.discard_image();
         surface.pixels_lost = false;
-        surface.solid_rows = Vec::new();
 
         Some(surface)
     }
@@ -197,6 +195,7 @@ impl State {
         let s = &mut self.surfaces[index];
 
         if !s.mapped {
+            s.discard_image();
             return false;
         }
 
@@ -222,9 +221,7 @@ impl State {
             s.stack = s.initial_layer;
         }
 
-        s.pixels = PixelStorage::default();
-        s.lazy = false;
-        s.solid_rows = Vec::new();
+        s.discard_image();
         self.model.remove(s.id);
         s.resize_serial = None;
         s.ever_floated = false;
@@ -236,5 +233,21 @@ impl State {
         self.cancel_window_drag(id);
 
         true
+    }
+}
+
+impl Surface {
+    /// After any close snapshot has taken its pixels, forget both the displayed
+    /// image and its scaling sources. Viewport requests belong to the surface.
+    fn discard_image(&mut self) {
+        if !self.pixels.is_empty() {
+            self.pixels = PixelStorage::default();
+        }
+        self.lazy = false;
+        self.solid_rows = Vec::new();
+        self.scaling.other = None;
+        self.scaling.gpu_pixels = None;
+        self.scaling.placement = None;
+        self.scaling.resample = false;
     }
 }
