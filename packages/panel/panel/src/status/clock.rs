@@ -4,6 +4,7 @@ impl crate::State {
         for (_, screen) in self.screens.iter_mut() {
             screen.calendar.month.today = content.clock.local_date;
             screen.invalidate_clock();
+            screen.trim_rail_pixels();
         }
 
         self.live.tick();

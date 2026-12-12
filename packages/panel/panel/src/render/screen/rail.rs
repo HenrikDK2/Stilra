@@ -4,6 +4,14 @@ use super::*;
 use crate::popup::Detail;
 
 impl Screen {
+    /// The drawer shares the rail's paint buffer. Keep it for quick reopens,
+    /// then release the spare capacity on the existing minute tick.
+    pub(crate) fn trim_rail_pixels(&mut self) {
+        if self.drawer.is_none() {
+            self.pixels.shrink_to_fit();
+        }
+    }
+
     /// Advances the detail card animation; true while it needs another frame. Each
     /// animation frame repaints the whole surface because the rows move.
     pub(super) fn sync_card(&mut self, motion: crate::config::DockMotion) -> bool {
@@ -206,5 +214,31 @@ impl Screen {
         for index in change.into_iter().flat_map(Change::ids) {
             self.dirty[index + 1] = true;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_rail_releases_drawer_capacity_without_losing_painted_pixels() {
+        let mut screen = Screen::default();
+        let height = 1440;
+        let rail = 83 * height;
+        let drawer = 574 * height;
+        screen.pixels.resize(drawer, 0x80a1b2c3);
+        screen.pixels.truncate(rail);
+        screen.drawer = Some(crate::drawer::View::Dashboard);
+        screen.trim_rail_pixels();
+        assert!(screen.pixels.capacity() >= drawer);
+
+        screen.drawer = None;
+        screen.trim_rail_pixels();
+        assert_eq!(screen.pixels.capacity(), rail);
+        assert!(screen.pixels.iter().all(|pixel| *pixel == 0x80a1b2c3));
+
+        screen.pixels.resize(drawer, 0);
+        assert!(screen.pixels[rail..].iter().all(|pixel| *pixel == 0));
     }
 }
