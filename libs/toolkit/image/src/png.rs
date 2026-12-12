@@ -116,13 +116,15 @@ pub fn decode(file: &[u8]) -> Result<Image, Error> {
             return Err(INVALID);
         }
 
-        for (x, pixel) in pixels[y * width..][..width]
-            .iter_mut()
-            .skip(*first)
-            .step_by(*step)
-            .enumerate()
-        {
-            *pixel = pack(data, x, color, wide);
+        let output = &mut pixels[y * width..][..width];
+        if *first == 0 && *step == 1 && color == ColorType::Rgba && !wide {
+            for (pixel, &[r, g, b, a]) in output.iter_mut().zip(data.as_chunks::<4>().0) {
+                *pixel = u32::from_be_bytes([a, r, g, b]);
+            }
+        } else {
+            for (x, pixel) in output.iter_mut().skip(*first).step_by(*step).enumerate() {
+                *pixel = pack(data, x, color, wide);
+            }
         }
 
         if rows.len() == 0 {
