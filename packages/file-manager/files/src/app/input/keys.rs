@@ -58,14 +58,22 @@ impl App {
             return;
         }
 
-        if event.mods.ctrl() && event.sym == 32 {
-            if let Some(index) = self.list.cursor
-                && !self.input.sidebar_focused
-                && let Some(&id) = self.list.entries.visible().get(index)
-            {
-                self.list.entries.select(id, true);
+        if event.mods.ctrl()
+            && !event.mods.alt()
+            && !event.mods.logo()
+            && event.sym == 32
+            && self.pathbar.edit.is_none()
+            && !self.input.sidebar_focused
+        {
+            let multi = self
+                .picker
+                .as_ref()
+                .is_none_or(|picker| picker.mode().multiple_selection());
+
+            if super::focus::toggle_list_cursor(&mut self.list, multi) {
                 self.list_changed();
             }
+
             return;
         }
 
@@ -183,18 +191,14 @@ impl App {
     }
 
     fn path_key(&mut self, event: KeyEvent) -> bool {
-        match event.sym {
-            bindings::ENTER | bindings::TAB => self.path_submit(event.sym == bindings::TAB),
-            _ => {
-                if !self
-                    .pathbar
-                    .edit
-                    .as_mut()
-                    .is_some_and(|edit| text_field::key(edit, event))
-                {
-                    return false;
-                }
-            }
+        let Some(edit) = self.pathbar.edit.as_mut() else {
+            return false;
+        };
+
+        match path_key_action(edit, event) {
+            PathKeyAction::Submit => self.path_submit(false),
+            PathKeyAction::Edited => {}
+            PathKeyAction::Pass => return false,
         }
 
         self.damage.add(self.layout.path);
@@ -249,4 +253,21 @@ fn typed(event: KeyEvent) -> Option<char> {
         .then_some(event.text)
         .flatten()
         .filter(|character| !character.is_control())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PathKeyAction {
+    Submit,
+    Edited,
+    Pass,
+}
+
+pub(super) fn path_key_action(edit: &mut stilra_app::ui::TextEdit, event: KeyEvent) -> PathKeyAction {
+    if event.sym == bindings::ENTER && !event.mods.alt() && !event.mods.logo() {
+        PathKeyAction::Submit
+    } else if text_field::key(edit, event) {
+        PathKeyAction::Edited
+    } else {
+        PathKeyAction::Pass
+    }
 }

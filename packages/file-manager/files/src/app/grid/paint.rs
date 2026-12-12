@@ -43,5 +43,19 @@ impl Grid {
 
                 (list.selection(index, id, entries.selected(id), now), item)
             });
+
+        if let Some(index) = list.cursor
+            && index < entries.visible().len()
+        {
+            let original = brush.painter.clip();
+            let clip = original.intersection(layout.list.area());
+            let cell = layout.list.cell(index, list.scroll);
+
+            if !clip.is_empty() && cell.intersects(clip) {
+                brush.painter.set_clip(clip);
+                brush.painter.ring(cell.inset(1), 8, 1, brush.theme.focus);
+                brush.painter.set_clip(original);
+            }
+        }
     }
 }
