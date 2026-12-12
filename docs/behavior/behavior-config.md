@@ -37,6 +37,8 @@
 - `tile-slot = 1..32` needs explicit workspace. First matching tiled window claims free reservation; never wait for earlier slots. Minimize/float retain; unmap, move drag/send release. Preserve order, swaps/manual drops; release removed reservations on reload.
 - `start = <command> [flags...]`, `delay = <duration>` (ms/s/m): quoted argv, no shell. Equal deadlines use config order. Reload starts new pairs once, cancels removed pending starts, keeps running apps.
 - `global-keys` forwards to unfocused apps unless wm binding wins; `exclusive-keys` wins over wm and focused client. Releases follow press recipients and unmap clears held keys.
+- `side-button-keys = yes` (default no) replaces back/forward with F13/F14 while a matching native Wayland window has keyboard and pointer focus. The last matching setting wins. No synthetic keys reach global listeners. Lock, shortcut inhibition and drags disable translation. A bound global button takes precedence.
+- For Discord's keyboard-only Wayland recorder, enable this setting in the matching app block. Record F13/F14 with the thumb button, then edit the proposed trigger in the portal dialog and press the same button again. Check for Side Button or Extra Button before allowing global access.
 - `panel-control = allow|deny` (default deny) allows `wm_panel_v1` requests from matching unsandboxed clients. Otherwise only the wm-launched panel can act.
 - `virtual-input = allow|deny` defaults to deny. Allow an accessibility client to send virtual keyboard and headless pointer input outside the greeter and session lock. Reconnect after adding the rule. Removing it also stops existing devices.
 - `input-method = allow|deny` defaults to deny. Allow an input method to register for enabled text fields. Also allow virtual input if the method uses a virtual keyboard.
@@ -57,7 +59,7 @@ Generated file: real defaults only. `@default` means unset; unset uses built-in/
 - `idle`: [defaults and timeouts](behavior-session.md#idle-and-power); stage timeouts positive duration|off.
 - `window`: [opacity, blur, frost](behavior-rendering.md#translucency-blur-frost); `tile-drag-key` Shift (either Shift, or a key other than Escape).
 - `animations`: [enabled, speed, curves and durations](behavior-rendering.md#animations).
-- `app`: see [application rules](#application-rules). `global-keys`, `exclusive-keys`: comma-separated combos; `start`: argv; `delay`: duration; `silent`, `floating`, `share-dmabuf`: yes|no; effects as `window`.
+- `app`: see [application rules](#application-rules). `global-keys`, `exclusive-keys`: comma-separated combos; `start`: argv; `delay`: duration; `silent`, `floating`, `share-dmabuf`, `side-button-keys`: yes|no; effects as `window`.
 - `input NAME`: [device settings and ranges](behavior-input.md#input-devices).
 
 ## Default output settings

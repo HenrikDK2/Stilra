@@ -106,6 +106,7 @@ pub(super) const ANIMATIONS: &[&str] = &[
 pub(super) const APP: &[&str] = &[
     "global-keys",
     "exclusive-keys",
+    "side-button-keys",
     "start",
     "delay",
     "workspace",

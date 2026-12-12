@@ -8,6 +8,7 @@ pub struct SeatHandlers {
     pub(crate) tablets: crate::handlers::tablet::Tablets,
     pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
     pub(crate) grab_press: Option<crate::handlers::dnd_grab::Press>,
+    pub(super) recorder: super::pointer::Recorder,
 }
 
 pub type Seat = wm_input::Seat<SeatHandlers>;
@@ -19,6 +20,7 @@ pub(crate) fn new(keymap: std::fs::File, keymap_size: u32, binding_mod: u32) -> 
         tablets: Default::default(),
         gestures: Default::default(),
         grab_press: None,
+        recorder: Default::default(),
     };
 
     Seat::new(keymap, keymap_size, binding_mod, handlers)

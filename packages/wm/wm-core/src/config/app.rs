@@ -76,6 +76,8 @@ pub struct App {
     pub silent: bool,
     /// An explicit setting takes precedence over client placement hints.
     pub floating: Option<bool>,
+    /// Translate the two thumb buttons for focused keyboard-only recorders.
+    pub side_button_keys: Option<bool>,
     /// `share-direct`: policy for a matching executable path or name.
     pub share_direct: Option<super::Direct>,
     /// `panel-control = allow`: an unambiguous executable may send panel requests.

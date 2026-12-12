@@ -30,6 +30,7 @@ impl State {
         }
 
         self.share.shortcuts.leaving_focus(next.as_ref());
+        self.seat.handlers.recorder.leave();
         self.profile_focus_change(id);
         self.foreign.changed();
         self.panel.dirty = true;

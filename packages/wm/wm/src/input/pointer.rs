@@ -1,6 +1,8 @@
 mod coalesce;
 pub(crate) use coalesce::{Coalesce, TOKEN as MOTION};
 mod follow;
+mod recorder;
+pub(super) use recorder::Recorder;
 mod space;
 
 use crate::handlers::input_lock::Motion;
@@ -59,6 +61,10 @@ impl State {
             return;
         }
 
+        if self.recorder_held(time, button, down) {
+            return;
+        }
+
         if down && self.portal_shortcut_button(time, button) {
             return;
         }
@@ -83,6 +89,10 @@ impl State {
         }
 
         self.serial = self.serial.wrapping_add(1);
+
+        if down && self.press_recorder(time, button) {
+            return;
+        }
 
         let focus_before_click = self.focused.clone();
         if self.drag_button(button, down) {

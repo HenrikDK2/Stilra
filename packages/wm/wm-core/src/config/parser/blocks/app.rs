@@ -88,6 +88,9 @@ fn apply_app_setting(app: &mut App, key: &str, value: Word, errors: &mut Vec<Dia
             _ => errors.push(value.error("Invalid tile slot.", "a whole number from 1 to 32")),
         },
         "floating" => app.floating = Some(is_yes(value, "a floating setting", errors)),
+        "side-button-keys" => {
+            app.side_button_keys = Some(is_yes(value, "a side button setting", errors))
+        }
         "silent" => app.silent |= is_yes(value, "a silent setting", errors),
         "share-direct" => app.share_direct = direct(value, errors),
         "panel-control" => app.panel_control = Some(permission(value, errors)),
