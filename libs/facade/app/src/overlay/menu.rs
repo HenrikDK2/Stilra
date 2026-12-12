@@ -268,7 +268,11 @@ impl<'a> Menu<'a> {
                     crate::text_field::advance(edit, focused && editing, now)
                 });
 
-            if dirty || field_changed || pointer_changed || had_focus != focused {
+            // Only editable menus receive keyboard focus in their paint callback.
+            // A plain menu can gain focus just after submitting its first frame.
+            let focus_changed = field.is_some() && had_focus != focused;
+
+            if dirty || field_changed || pointer_changed || focus_changed {
                 window.invalidate();
             } else if let Some(rect) = damage
                 && let Some(view) = &mut window.view
