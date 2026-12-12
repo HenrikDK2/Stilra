@@ -1,7 +1,10 @@
 # Stilra
 
+> Stilra is in early development and is still unstable. Expect things to break.
+> I build it for my own use, and everyone is welcome to use it and contribute.
+> See [For developers](#for-developers) to get started.
+
 Stilra is a tiling Wayland desktop environment for Linux, written in Rust.
-I build it for my own use. It is still in early development and unstable.
 
 ## Features
 
