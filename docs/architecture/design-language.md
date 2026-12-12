@@ -1,51 +1,45 @@
 # Design language
 
-Apply these principles to every surface. Cite them by name in reviews.
+Apply every principle to affected surfaces; cite names in reviews.
 
 ## Principles
-
-- **Component reuse** comes before new design. Every UI component lives in one crate, `stilra_ui`; `stilra_app` and the apps hold runtime and wiring only, and a component found elsewhere moves there when touched; `check-ui-home` (lint) fails new ones outside it and lets its baseline only shrink. Search `stilra_ui` widgets and the nearest existing surface first; build each view from shared buttons, rows, fields, menus, cards and dialog shells. Extend a shared component when it nearly fits. Add a new one only when none can serve, place it in `stilra_ui` and name the gap in the review.
-- **Progressive disclosure** puts the primary action first on open and reopen. Show peer choices together when they fit. Make details explicit and preserve selection when they close.
-- **Popover composition** reuses the same inner controls in standalone and embedded views. Keep the host background continuous around embedded groups and match the gaps on both sides to neighboring groups. Use shared surfaces for status and keep urgent states and destructive actions distinct.
-- **Frosted surfaces** blur the backdrop of each translucent surface. Use one contour for blur, tint, border, shadow and animated clipping. Keep foreground text, icons and focus marks crisp.
-- **Design tokens** come from the configured theme, including colors, radii, spacing and type. Orange is the default accent. Fixture colors belong only in tests.
-- **Layout stability** settles order, size and position before a view first appears. Late data, such as measured sizes, thumbnails or icons, fills reserved space without moving other content. Content reorders only on a user action such as a re-sort or reload. Keep the previous view up while the next one resolves, within a bounded wait.
-- **Grid alignment / Gestalt continuity** aligns headers with cells, popovers with triggers and menu edges with the content grid. Keep the path from trigger to popover clear.
-- **Local consistency** matches nearby controls in weight, baseline, grouping and feedback. File pickers reuse Files navigation, thumbnails and selection. Omit browsing-only disk and item counts.
-- **Dialog action rows** fit selectors to label, chevron, minimum target and shared insets. Anchor trailing actions. Use primary confirmation and secondary Cancel. Match verbs to intent: Select File/Select Files by request mode, Open for opening, Save for writing, Save here for the displayed folder. Keep labels stable. Open destination pickers directly.
-- **Sidebar rhythm** uses quieter disclosure headers, aligned labels, one icon and chevron column, and consistent gaps between expanded and collapsed groups. Hover preserves row geometry.
-- **8-point spacing system** uses symmetric 4/8 px spacing, consistent icon and divider gaps, square chevron segments and ≥24 px between label and shortcut. Keep each reading closer to its icon than to adjacent readings. Fit the full value and unit, including 100% battery, with balanced insets at mixed widths.
-- **Visual hierarchy / restraint** keeps accents sparse, surfaces light and primary buttons at peer height and weight. Floating toolbars hug each row. Avoid stacked outlined settings buttons.
-- **List-row settings pattern** places the label on the left and actions beside the item they affect. Keep frequent controls inline. Omit single-option choices and redundant headings.
-- **Typography** uses regular Inter throughout, without font substitution or heavy bold. Snap baselines to physical pixels.
-- **Iconography** uses shared vectors grouped by task. Give icon actions an accessible name, a label on hover or keyboard focus, and a usable target.
-- **Affordance and signifiers** make actions recognizable at rest and over selection. Balance clearance around labels and icons, point chevrons toward opening direction and reserve focus rings for keyboard input.
-- **Pointer feedback** matches the hit area: hand for buttons, I-beam for selectable text, directional arrows for resize. Sortable headers switch to horizontal resize at the divider, retain it through drag and resolve it on release. Disabled controls stay inert.
-- **Interaction states** always transition: every interactive element eases between rest, hover, press, release, focus, selection and disabled, with a visible press effect; nothing snaps. Late content (sizes, thumbnails, counts) fades in without shifting layout.
-- **Tooltips** share the dashboard popover surface, radius, padding and type. Show one only when it adds what is not already visible; idle items with nothing to say get none.
-- **Hit targets** include the visible control and its padding. Give resizable header edges a subtle visible divider at rest, a wider hit area and a stronger cue on hover or drag. Dragging a divider preserves sort order.
-- **Gesture cancellation** lets users press a button, move outside and release without activating it. Once a drag starts, suppress the underlying click. Clear pressed state when the gesture ends or is interrupted.
-- **Selection and focus** use a consistent, persistent row treatment for the active choice. Expose selection to assistive technology. Distinguish hover and focus from selection, and reserve status glyphs for independent capabilities or measurements.
-- **Outlines and pixel snapping** use the same theme color and stroke weight for equivalent edges. Table header dividers meet the top and bottom rules without gaps or doubled strokes, including at 1.15×.
-- **Table alignment** uses a compact leading inset for headings and aligns values directly beneath them, including numbers. Reserve icon space only where icons appear. Sorting and resizing preserve these text edges.
-- **Content-fit sizing** shows related items together. Budget space separately for names, controls and full readings. Ellipsize overflowing names and reveal them on hover or keyboard focus. Keep controls reachable without horizontal scrolling and omit empty tips.
-- **Status readings** distinguish measured values, available capabilities and current activity. Keep compact and expanded readings consistent. Show estimates only when the service supplies them.
-- **Keyboard navigation** reaches every action in reading order. Keep focus visible and restore it to the opener after dismissal.
-- **Accessible feedback** pairs meaningful color changes with shape, icon or text. Check contrast on light, dark and textured backdrops, including translucent surfaces.
-- **Responsive layout** accommodates long labels, larger text and narrow windows. Wrap related controls together, allow scrolling and expose truncated names.
-- **Task states and recovery** distinguish loading, empty and failed states. Put recovery beside the affected content and preserve input for retry.
-- **Destructive actions** name the action and its target. Prefer undo for reversible changes and safe initial focus for irreversible confirmations.
-- **Scroll feel** is owned by `stilra_ui::scroll::Scroller`, fed by `stilra_app::ScrollFeed`: eased, accelerating wheel notches; 1:1 touchpad with fling; hard clamp at the ends; keyboard and reveal scrolls glide; reduced motion jumps; idle costs no frames. Surfaces add no scroll math of their own: a surface with its own integer offset uses `stilra_app::ScrollDriver`, fixed-pitch row lists use `stilra_ui::widgets::ScrollWindow`, menus use `Menu::set_frame` plus `scroll_tick`. Paint clipped to the viewport; ask for frames (`SCROLL_FRAME_NS` deadline or `Motion::keep`) only while the scroll animates.
-- **Motion and continuity** anchor a popover to its visibly active source with a clear gap. Reverse the transition from its current position when input changes. Keep the relationship clear at screen edges and with reduced motion.
+- **Component reuse**: search `stilra_ui` and nearby shipped surfaces first. Shared controls/views belong in `stilra_ui`; app/runtime wiring in `stilra_app`/apps. Move misplaced components when touched; extend existing widgets before adding new; review the gap. `check-ui-home` baseline only shrinks.
+- **Progressive disclosure**: primary action first on open/reopen; show peer choices together; explicit details, preserve selection on close.
+- **Popover composition**: same inner controls standalone/embedded, continuous host background, matching group gaps; shared status surfaces, distinct urgent/destructive states.
+- **Frosted surfaces**: blur each translucent backdrop; one contour for blur, tint, border, shadow and animated clipping; crisp foreground.
+- **Design tokens**: configured theme colors/radii/spacing/type; orange default accent; fixture colors only in tests.
+- **Layout stability**: settle order/size/position before first paint; reserve space for late data, reorder only by user action (sort/reload); keep prior view during bounded load.
+- **Grid alignment / Gestalt continuity**: align headers/cells, popovers/triggers, menus/grid; clear trigger-to-popover path.
+- **Local consistency**: match nearby weight, baseline, grouping, feedback; pickers reuse Files navigation, thumbnails, selection; omit browsing-only disk/item counts.
+- **Dialog action rows**: fit selector label, chevron, minimum target/insets; anchor trailing actions; primary confirm, secondary Cancel. Select File/Select Files, Open, Save, Save here according to intent; stable labels, open destination picker directly.
+- **Sidebar rhythm**: quiet disclosure headers, aligned labels, single icon/chevron column, consistent expanded/collapsed gaps; hover never changes geometry.
+- **8-point spacing system**: symmetric 4/8 px spacing, consistent icon/divider gaps, square chevrons, ≥24 px label/shortcut gap. Readings closer to own icon than neighbors; fit full values/units (100% battery), balanced insets.
+- **Visual hierarchy / restraint**: sparse accents, light surfaces, primary buttons peer height/weight, floating toolbars hug rows; no stacked outlined settings buttons.
+- **List-row settings pattern**: label left, actions beside affected item, frequent controls inline; no single-choice selectors/redundant headings.
+- **Typography**: regular Inter, no substitution/heavy bold; physical-pixel baselines.
+- **Iconography**: shared task-grouped vectors; accessible names, hover/keyboard labels, usable targets.
+- **Affordance and signifiers**: recognizable at rest/on selection; balanced label/icon clearance; chevron toward opening; focus rings for keyboard.
+- **Pointer feedback**: hand buttons, I-beam text, arrows resize; divider resize cursor persists through drag, resolves at release; disabled inert.
+- **Interaction states**: ease rest/hover/press/release/focus/selection/disabled, visible press effect; late content fades without reflow.
+- **Tooltips**: dashboard popover surface/radius/padding/type; only when adding information, none for idle empty items.
+- **Hit targets**: control plus padding; visible subtle divider, wider hit area, stronger hover/drag cue; resize preserves sort.
+- **Gesture cancellation**: release outside cancels activation; drag suppresses click; clear pressed state on end/interruption.
+- **Selection and focus**: persistent consistent active choice, expose selection to accessibility; distinguish hover/focus/selection; status glyphs only independent capabilities/readings.
+- **Outlines and pixel snapping**: equivalent edges share theme color/stroke; table dividers meet rules without gaps/doubles, including 1.15×.
+- **Table alignment**: compact leading header inset, values directly below including numbers; reserve icon space only for icons; sort/resize preserve text edges.
+- **Content-fit sizing**: related items together; separate name/control/full-reading budgets; ellipsis with hover/keyboard reveal; no horizontal scroll or empty tips.
+- **Status readings**: distinguish measured value, capability, activity; consistent compact/expanded readings; estimates only from service.
+- **Keyboard navigation**: every action in reading order; visible focus, restore opener on dismissal.
+- **Accessible feedback**: color plus shape/icon/text; contrast on light/dark/textured/translucent backdrops.
+- **Responsive layout**: long labels, larger text, narrow windows; wrap related controls, scroll, reveal truncation.
+- **Task states and recovery**: distinguish loading/empty/failed; recovery beside content, preserve input.
+- **Destructive actions**: name action/target, prefer undo; safe initial focus for irreversible confirm.
+- **Scroll feel**: `stilra_ui::scroll::Scroller` + `stilra_app::ScrollFeed`; eased accelerating wheel, 1:1 touchpad+fling, hard clamp, keyboard/reveal glide, reduced motion jumps, no idle frames. No local scroll math: integer offset uses `ScrollDriver`, fixed rows `ScrollWindow`, menus `Menu::set_frame` + `scroll_tick`. Clip viewport; frames only while animating (`SCROLL_FRAME_NS` or `Motion::keep`).
+- **Motion and continuity**: active opener anchors popover with clear gap; reverse from current state, preserve relation at edges/reduced motion.
 
 ## Review evidence
-
-- Research how established desktops solve the surface before designing. Reuse section content and styling; adding an indicator preserves adjacent layout.
-- Capture every state (1.15, 1× and 2×) with `journey.shot(name)` in the Rust journey case, never temporary hooks or zoomed copies; see [journey quick reference](../testing/journey.md#agent-quick-reference). Crop and measure with the `stilra_journey::frame` helpers. Keep native pixels.
-- Before each handoff, privately open the exact artifact in its intended viewer. Check each state against the brief at native size and 2×; exercise paths, focus and dismissal. Label simulations, fix defects and repeat.
-- Show the full flow, alternatives and outcomes in one storyboard, clip or interactive mockup. Show motion in playback or key frames. Present desktop effects at full output with fullscreen and native zoom; scroll tall flows at native size. Lead verifies the owner’s viewer.
-- The handoff names the approved revision, viewer entry point and steps to reach each state. Label source layers and simulated behavior. Before editing, the implementer opens that revision and reproduces the rendered states. Resolve missing or conflicting details with the author or lead.
-- Compare native output side by side with those states at matching scale and content, including overlays. Exercise visible controls with real input and measure discrepancies.
-- Compare sidebar states against the shipped sidebar at the same scale. Measure label starts, row heights, group gaps and both insets of trailing actions.
-- Compare action rows with a shipped dialog at normal size. Vary label length, window width and selection validity. Check primary hierarchy, label/chevron insets, gaps and clipping. Test grouped readings at typical, mixed and maximum widths.
-- Obtain owner approval for new designs; identify the approved artifact and verify the implementation against it.
+- Research comparable desktops, reuse shipped styling/content; new indicators preserve adjacent layout. New designs require owner approval.
+- Capture all states at 1.15/1×/2× via `journey.shot(name)` in real Rust journeys, no temporary hooks/zoomed copies. Measure native pixels with `stilra_journey::frame`; [commands](../testing/journey.md#agent-quick-reference).
+- Open exact artifact privately before handoff; check full flow, alternatives/outcomes, real input, focus/dismissal, native and 2×; fix defects and repeat. Use storyboard/clip/mockup; motion in playback/keyframes, full-output effects fullscreen, tall flows scrolled natively. Lead verifies owner's viewer.
+- Handoff names approved revision, viewer/steps and simulated/source layers; implementer reproduces approved states before editing; resolve conflicts with author/lead. Compare native results side-by-side at matching scale/content, including overlays; measure deviations.
+- Compare sidebar label starts, row heights, group gaps and both trailing-action insets with shipped sidebar at same scale. Compare dialog action rows against shipped dialog; vary labels/width/selection, check hierarchy/insets/gaps/clipping and mixed/max readings.
