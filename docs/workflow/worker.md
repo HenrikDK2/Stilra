@@ -1,6 +1,7 @@
 # Worker
 
 ## Rules
+- Report side issues briefly to the lead and continue the original task. Leave investigation and fixes to the lead to assign. If blocked, flag the blocker and continue any unblocked work.
 - Keep assigned base/owned paths. Delegated workers contact only lead; no integration or delegation. Get design approval via owner/lead. UI: [design principles](../architecture/design-language.md#principles), `design.core` + required groups.
 - Reproduce, trace callers, reuse native mechanisms/widgets ([coding constraints](../architecture/coding-guidance.md)). Freeze failing-first tests, run assigned [verification](verification.md), report missing gates.
 - Commit only scoped paths (`git commit -- <paths>`), evidence and `roadmap:`. Keep lockfiles; rewrite only own unpushed commits.
@@ -16,7 +17,7 @@ Assignment is the plan. Compare risky/new designs, test unknowns, escalate scope
 ## Cloud worker
 - Copy acceptance to `.target/worker/brief`; Stop needs handoff. Long job: PID in `.target/worker/waiting`; run `timeout 590 tail --pid=PID -f /dev/null` in foreground. Never end with own job running.
 - Iterate with `just verdict`; assigned gates or `just gate --changed`. Only private `just session run <cmd>` (lavapipe); logs `.target/logs/`.
-- Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones/end. No other branch/tag. Only blocked/waiting messages to lead; aim ≤600 B, include necessary evidence/decisions. Waiting turn ends only `waiting`; handoff: `waiting: <question sent>`.
+- Push assigned branch (`git push -u origin HEAD`) within 20 min, at milestones/end. No other branch/tag. Message the lead only for side issues, blockers or pending decisions. Aim for ≤600 B with relevant evidence. Waiting turn ends only `waiting`. Handoff: `waiting: <question sent>`.
 
 ## Handoff
 Last commit body: cause (file:line), fix, red/green/break-check, requested numbers, gates, out-of-scope paths, leftovers. Delegated trailers: `Worker-Status: done|blocked|waiting`, `Worker-Gates: gate=exit`, `Worker-Ask: <question>`. Restart from pushed checkpoint; no destructive reset. Profiler: [improvement report](../performance/profiling.md#improvement-report).
