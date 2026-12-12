@@ -129,7 +129,10 @@ impl Screen {
             .pointer_sample(&self.pointer_paint.motion, stilra_wlclient::monotonic_ns());
         let (rail_moving, drawer_moving) = self.sync_pointer_tints(content, sample);
 
-        self.sync_glass();
+        let glass = self
+            .drawer
+            .map(|_| self.drawer_layout().glass)
+            .unwrap_or_default();
         let launching =
             (!desktop.launches.is_empty()).then(|| (&desktop.launches, std::time::Instant::now()));
         let mut next_glow = stilra_ui::Damage::default();
@@ -159,6 +162,7 @@ impl Screen {
         }
 
         if !moving
+            && self.glass == glass
             && !closed_drawer
             && !self.dirty.iter().any(|d| *d)
             && self.reflow.clips().next().is_none()
@@ -174,6 +178,7 @@ impl Screen {
         let mut shapes = std::mem::take(&mut self.shapes);
         let painted = frame.paint_frame(
             |slot| {
+                let glass_damage = self.sync_glass(glass);
                 measurement = frost.paint(
                     (&mut region, &surface, queue),
                     &mut shapes,
@@ -184,7 +189,7 @@ impl Screen {
                             queue,
                             content,
                             shapes,
-                            (launching, glow_damage.rects()),
+                            (launching, glow_damage.rects(), glass_damage),
                         )
                     },
                 );
@@ -227,9 +232,10 @@ impl Screen {
         queue: &QueueHandle<State>,
         content: &mut Content,
         shapes: &mut Shapes,
-        (launching, glow_damage): (
+        (launching, glow_damage, glass_damage): (
             Option<(&crate::desktop::Launches, std::time::Instant)>,
             &[stilra_ui::Rect],
+            Option<stilra_ui::Rect>,
         ),
     ) -> Option<(std::time::Instant, usize)> {
         let start = content.measure.then(std::time::Instant::now);
@@ -295,6 +301,9 @@ impl Screen {
                 }
             }
 
+            let rect = glass_damage
+                .filter(|_| full && glow_damage.is_empty())
+                .unwrap_or(rect);
             changed.add(rect);
             surface.damage(rect.x, rect.y, rect.width, rect.height);
 

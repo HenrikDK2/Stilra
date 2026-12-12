@@ -104,19 +104,29 @@ impl Screen {
 
     /// Repaints the surface when the dashboard glass grows or shrinks, for example
     /// when a detail card opens.
-    pub(super) fn sync_glass(&mut self) {
-        let glass = match self.drawer {
-            Some(_) => self.drawer_layout().glass,
-            None => Default::default(),
-        };
-
-        if glass != self.glass {
-            self.glass = glass;
-
-            if let Some(first) = self.dirty.first_mut() {
-                *first = true;
-            }
+    pub(super) fn sync_glass(&mut self, glass: stilra_ui::Rect) -> Option<stilra_ui::Rect> {
+        if glass == self.glass {
+            return None;
         }
+
+        // Repaint the complete scene for the frost protocol, but an isolated
+        // drawer reveal can publish just the old and new shadow bounds.
+        let previous = std::mem::replace(&mut self.glass, glass);
+        let isolated = !self.dirty.iter().any(|d| *d)
+            && self.reflow.clips().next().is_none()
+            && self.reflow.moved().is_empty();
+        *self.dirty.first_mut()? = true;
+        isolated.then(|| {
+            previous
+                .union(glass)
+                .inset(-crate::drawer::POPOVER_SHADOW)
+                .intersection(stilra_ui::Rect::new(
+                    0,
+                    0,
+                    self.logical.0 as i32,
+                    self.logical.1 as i32,
+                ))
+        })
     }
 
     pub(super) fn drawer_marks(&self, sample: u64) -> crate::paint::Marks {
