@@ -7,10 +7,16 @@ pub(super) fn submit(state: &mut State) {
     state.submit_feedback();
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
+    let cursor = state
+        .cursor
+        .source
+        .as_ref()
+        .and_then(|source| source.surface.as_ref());
 
     for surface in &mut state.surfaces {
         let visible = surface.rect.is_some() && !hidden.contains(&surface.id);
-        surface.submitted_callbacks = if visible || overview && surface.mapped {
+        let pointer = cursor == Some(&surface.obj);
+        surface.submitted_callbacks = if visible || overview && surface.mapped || pointer {
             surface.committed_callbacks
         } else {
             surface.vblank_callbacks
@@ -30,9 +36,19 @@ pub(super) fn callbacks_only(state: &State) -> bool {
 pub(super) fn submit_callback_vblank(state: &mut State) {
     let overview = state.render.anim.overview.visible();
     let hidden = state.occluded_ids();
+    let cursor = state
+        .cursor
+        .source
+        .as_ref()
+        .and_then(|source| source.surface.as_ref());
 
     for surface in &mut state.surfaces {
-        if surface.rect.is_some() && !hidden.contains(&surface.id) || overview && surface.mapped {
+        let pointer = cursor == Some(&surface.obj);
+
+        if surface.rect.is_some() && !hidden.contains(&surface.id)
+            || overview && surface.mapped
+            || pointer
+        {
             surface.vblank_callbacks = surface.committed_callbacks;
             surface.submitted_callbacks = surface.vblank_callbacks;
         }
@@ -107,5 +123,123 @@ fn send_callbacks(surface: &mut crate::state::Surface, count: usize, ns: u64) {
 
     for callback in surface.callbacks.drain(..count) {
         callback.done((ns / 1_000_000) as u32);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::handlers::cursor_surface::Source;
+    use crate::session::spawn::{PortalPeer, Programs};
+    use crate::trace::Trace;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
+    use std::time::Duration;
+    use wayland_client::{Connection, Dispatch, QueueHandle, protocol::*};
+    use wayland_server::Display;
+
+    struct Client {
+        compositor: Option<wl_compositor::WlCompositor>,
+    }
+
+    impl Dispatch<wl_registry::WlRegistry, ()> for Client {
+        fn event(
+            state: &mut Self,
+            registry: &wl_registry::WlRegistry,
+            event: wl_registry::Event,
+            _: &(),
+            _: &Connection,
+            qh: &QueueHandle<Self>,
+        ) {
+            if let wl_registry::Event::Global {
+                name,
+                interface,
+                version,
+            } = event
+                && interface == "wl_compositor"
+            {
+                state.compositor = Some(registry.bind(name, version.min(6), qh, ()));
+            }
+        }
+    }
+
+    wayland_client::delegate_noop!(Client: ignore wl_compositor::WlCompositor);
+    wayland_client::delegate_noop!(Client: ignore wl_surface::WlSurface);
+    wayland_client::delegate_noop!(Client: ignore wl_callback::WlCallback);
+
+    pub(crate) fn cursor_state() -> (Display<State>, State, Connection, wl_surface::WlSurface) {
+        let mut display: Display<State> = Display::new().unwrap();
+        let handle = display.handle();
+        crate::handlers::register(&handle, true, false).unwrap();
+        let signals = stilra_sys::event::Signals::with_shutdown_deadline(Duration::from_secs(1));
+        let programs = Programs::new(
+            signals,
+            String::new(),
+            String::new(),
+            "test".into(),
+            None,
+            1,
+            Arc::new(PortalPeer),
+        )
+        .unwrap();
+        let mut state =
+            State::new(800, 600, programs, Trace::new(None, 64).unwrap(), 0, vec![]).unwrap();
+        let (server_sock, client_sock) = UnixStream::pair().unwrap();
+        handle
+            .insert_client(server_sock, Arc::new(PortalPeer))
+            .unwrap();
+
+        let conn = Connection::from_socket(client_sock).unwrap();
+        let mut queue = conn.new_event_queue();
+        let qh = queue.handle();
+        let mut client = Client { compositor: None };
+        let _reg = conn.display().get_registry(&qh, ());
+        let _ = conn.flush();
+        display.dispatch_clients(&mut state).unwrap();
+        display.flush_clients().unwrap();
+        queue.roundtrip(&mut client).unwrap();
+
+        let surface = client.compositor.as_ref().unwrap().create_surface(&qh, ());
+        let _cb = surface.frame(&qh, ());
+        surface.commit();
+        let _ = conn.flush();
+        display.dispatch_clients(&mut state).unwrap();
+
+        let obj = state.surfaces[0].obj.clone();
+        state.cursor.source = Some(Source {
+            surface: Some(obj),
+            hotspot: (0, 0),
+        });
+        assert_eq!(state.surfaces[0].committed_callbacks, 1);
+        assert!(state.surfaces[0].rect.is_none());
+
+        (display, state, conn, surface)
+    }
+
+    #[test]
+    fn cursor_surface_callbacks_complete_on_kms_flip_and_vblank() {
+        let event = FlipEvent {
+            sequence: 1,
+            tv_sec: 1,
+            tv_usec: 0,
+            user_data: 1,
+            page_flip: true,
+        };
+
+        let (mut display, mut state, _conn, _surf) = cursor_state();
+        submit(&mut state);
+        assert_eq!(state.surfaces[0].submitted_callbacks, 1);
+        complete(&mut state, &event, 60_000, false);
+        display.flush_clients().unwrap();
+        assert_eq!(state.surfaces[0].committed_callbacks, 0);
+        assert!(state.surfaces[0].callbacks.is_empty());
+
+        let (mut display, mut state, _conn, _surf) = cursor_state();
+        submit_callback_vblank(&mut state);
+        assert_eq!(state.surfaces[0].vblank_callbacks, 1);
+        complete_callback_vblank(&mut state, &event);
+        display.flush_clients().unwrap();
+        assert_eq!(state.surfaces[0].committed_callbacks, 0);
+        assert!(state.surfaces[0].callbacks.is_empty());
     }
 }

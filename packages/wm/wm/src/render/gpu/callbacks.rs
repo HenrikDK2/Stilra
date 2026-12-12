@@ -1,8 +1,19 @@
 use crate::{handlers::presentation::Frame, state::State};
+use wayland_server::protocol::wl_surface::WlSurface;
+
+fn cursor_surface(state: &State) -> Option<&WlSurface> {
+    state
+        .cursor
+        .source
+        .as_ref()
+        .and_then(|source| source.surface.as_ref())
+}
 
 pub(super) fn submit(state: &mut State) {
+    let cursor = cursor_surface(state);
+
     for surface in &mut state.surfaces {
-        if surface.rect.is_some() {
+        if surface.rect.is_some() || cursor == Some(&surface.obj) {
             surface.submitted_callbacks = surface.committed_callbacks;
             // Vulkan composes every submitted frame.
             surface.submit_feedback(false);
@@ -14,6 +25,7 @@ pub(super) fn submit(state: &mut State) {
 pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
     let mut frame = Frame::software(&mut state.presentation_seq, refresh);
     let mut callbacks = false;
+    let cursor = cursor_surface(state);
 
     for surface in &mut state.surfaces {
         if refresh.is_some() && surface.submitted_feedback() {
@@ -27,7 +39,8 @@ pub(super) fn complete(state: &mut State, refresh: Option<u32>) -> bool {
         frame.complete_on(surface, &state.wl_outputs, surface.output, &mut state.trace);
         let count = std::mem::take(&mut surface.submitted_callbacks);
         surface.completed_callbacks = surface.completed_callbacks.max(count);
-        callbacks |= surface.rect.is_some() && surface.completed_callbacks != 0;
+        callbacks |= (surface.rect.is_some() || cursor == Some(&surface.obj))
+            && surface.completed_callbacks != 0;
     }
 
     callbacks
@@ -39,12 +52,13 @@ impl State {
 
         let busy = self.gpu_busy();
         let primary = self.outputs[0].id;
+        let cursor = cursor_surface(self);
         let mut pending = 0;
 
         for surface in self
             .surfaces
             .iter()
-            .filter(|surface| surface.rect.is_some())
+            .filter(|surface| surface.rect.is_some() || cursor == Some(&surface.obj))
         {
             if surface.completed_callbacks != 0
                 || !busy
@@ -83,9 +97,21 @@ impl State {
         let now = (frame.ns / 1_000_000) as u32;
         let busy = self.gpu_busy();
         let direct = self.present_path() == crate::render::direct::PresentPath::Direct;
+        let cursor = self
+            .cursor
+            .source
+            .as_ref()
+            .and_then(|source| source.surface.as_ref())
+            .cloned();
 
         for surface in &mut self.surfaces {
-            if surface.rect.is_none() || surface.output.unwrap_or(primary) != id {
+            let active = if surface.rect.is_some() {
+                surface.output.unwrap_or(primary) == id
+            } else {
+                cursor.as_ref() == Some(&surface.obj) && id == primary
+            };
+
+            if !active {
                 continue;
             }
 
@@ -135,11 +161,17 @@ impl State {
         // Newer work may be in flight. Deliver only requests covered by a
         // previous fence and move the in-flight watermark by the same count.
         let now = (stilra_sys::time::monotonic_ns() / 1_000_000) as u32;
+        let cursor = self
+            .cursor
+            .source
+            .as_ref()
+            .and_then(|source| source.surface.as_ref())
+            .cloned();
 
         for surface in &mut self.surfaces {
             let count = std::mem::take(&mut surface.completed_callbacks);
 
-            if surface.rect.is_some() {
+            if surface.rect.is_some() || cursor.as_ref() == Some(&surface.obj) {
                 surface.submitted_callbacks = surface.submitted_callbacks.saturating_sub(count);
                 surface.committed_callbacks -= count;
 
@@ -148,5 +180,25 @@ impl State {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursor_surface_callbacks_complete_in_gpu_callbacks() {
+        let (_display, mut state, _conn, _surf) =
+            crate::backend::kms::timing::tests::cursor_state();
+
+        assert_ne!(state.pending_headless_outputs(), 0);
+        submit(&mut state);
+        assert_eq!(state.surfaces[0].submitted_callbacks, 1);
+        assert!(complete(&mut state, Some(60_000)));
+        assert_eq!(state.surfaces[0].completed_callbacks, 1);
+        state.headless_tick_output(0);
+        assert_eq!(state.surfaces[0].committed_callbacks, 0);
+        assert!(state.surfaces[0].callbacks.is_empty());
     }
 }
