@@ -12,6 +12,8 @@ const USAGE_ONE_TIME_SUBMIT: u32 = 0x1;
 
 mod completion;
 
+type PendingRead = (Rc<super::texture::Texture>, super::commit_copy::Destination);
+
 /// Reuses one command buffer once the event loop consumes its sync_file.
 pub(super) struct Submission {
     graphics: Rc<QuadPipelines>,
@@ -31,8 +33,8 @@ pub(super) struct Submission {
     profile_gpu: bool,
     job_timing: Option<GpuSubmitTiming>,
     pub(super) probe_wait: Option<ProbeWait>,
-    /// A failed synchronous download can still be writing its destination.
-    pub(super) unfinished_read: Option<Box<super::commit_copy::Destination>>,
+    /// A failed synchronous download can still use its source and destination.
+    pub(super) unfinished_read: Option<Box<PendingRead>>,
 }
 
 impl Submission {

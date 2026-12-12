@@ -61,6 +61,8 @@ impl Drop for Submission {
         // A fence that never signals leaks the slot: destroying it in flight is worse.
         if self.wait().is_err() && self.pending && !self.confirmed {
             std::mem::forget(self.unfinished_read.take());
+            std::mem::forget(self.queries.take());
+            std::mem::forget(self.probe_wait.take());
             leak(&self.graphics);
             return;
         }

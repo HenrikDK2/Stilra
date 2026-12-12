@@ -53,9 +53,9 @@ pub struct Canvas {
     /// HDR exports rotate independently of the SDR scene attachment.
     pub(super) pq_chain: Vec<OutputTarget>,
     pub(super) current: usize,
-    pub(super) textures: HashMap<u32, Texture>,
+    pub(super) textures: HashMap<u32, Rc<Texture>>,
     /// Replaced textures kept alive until the in-flight command completes.
-    pub(super) retired: Vec<Texture>,
+    pub(super) retired: Vec<Rc<Texture>>,
     /// Surface pixel pages imported as upload sources, by texture id.
     pub(super) pixels: HashMap<u32, HostPixels>,
     /// Replaced imports kept alive until the in-flight command completes.

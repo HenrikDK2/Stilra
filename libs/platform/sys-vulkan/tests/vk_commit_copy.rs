@@ -176,3 +176,30 @@ fn replacing_a_covered_copy_keeps_the_newest_pixels_last() {
         assert_eq!(&row[80..], &[2; 48]);
     }
 }
+
+#[test]
+fn readback_requires_a_submitted_texture() {
+    let Some(mut canvas) = canvas() else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+
+    let pixels = base_pixels();
+    {
+        let mut uploads = canvas.uploads().unwrap();
+        assert!(uploads.texture(ID, WIDTH, HEIGHT, true).unwrap());
+        uploads.write(ID, full(), &pixels, &[]).unwrap();
+    }
+    let mut out = vec![0; pixels.len()];
+    assert!(canvas.read_texture_pixels(ID, pixels.len()).is_err());
+    assert!(canvas.read_texture(ID, &mut out).is_err());
+    assert!(out.iter().all(|byte| *byte == 0));
+
+    submit(&mut canvas, false);
+    assert_eq!(
+        &canvas.read_texture_pixels(ID, pixels.len()).unwrap()[..],
+        pixels
+    );
+    canvas.read_texture(ID, &mut out).unwrap();
+    assert_eq!(out, pixels);
+}

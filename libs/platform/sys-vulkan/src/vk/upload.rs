@@ -10,6 +10,7 @@ use super::upload_region::upload_region_valid;
 
 use std::io::{Error, Result};
 use std::ptr::null;
+use std::rc::Rc;
 
 /// Texture pixels are 4-byte BGRA or ARGB words.
 const BYTES_PER_PIXEL: usize = 4;
@@ -237,7 +238,7 @@ impl Uploads<'_> {
         linear: bool,
     ) -> Result<bool> {
         let canvas = &mut self.canvas;
-        let same = |texture: &Texture| {
+        let same = |texture: &Rc<Texture>| {
             texture.dimensions == (width, height, alpha)
                 && texture.format == format.raw()
                 && texture.linear == linear
@@ -256,7 +257,7 @@ impl Uploads<'_> {
         let texture = Texture::new(graphics, width, height, alpha, format, linear)?;
         texture.initialize(canvas.slot.command);
         canvas.created.push(id);
-        canvas.textures.insert(id, texture);
+        canvas.textures.insert(id, Rc::new(texture));
 
         Ok(true)
     }

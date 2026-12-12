@@ -9,7 +9,7 @@ use super::ffi::*;
 use super::host_pixels::HostPixels;
 use super::staging::Staging;
 use super::texture::{
-    VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
+    Texture, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
 };
 use stilra_sys::memory::PixelMemory;
@@ -18,6 +18,7 @@ use super::commit_pool::{BUFFER_USAGE_TRANSFER_SRC, Pending, bucket};
 use super::commit_stats::CommitStats;
 use super::{Format, Uploads};
 use std::io::{Error, Result};
+use std::rc::Rc;
 
 const BYTES_PER_PIXEL: usize = 4;
 const BUFFER_USAGE_TRANSFER_DST: u32 = 0x2;
@@ -173,7 +174,7 @@ impl Canvas {
     /// Only private, unpublished pages can be a GPU destination. A failed transfer
     /// must never leave a caller holding memory that the device may still write.
     pub fn read_texture_pixels(&mut self, id: u32, size: usize) -> Result<PixelMemory> {
-        let (image, width, height) = self.read_source(id, size)?;
+        let texture = self.read_source(id, size)?;
         self.slot.confirm_completion()?;
         let mut pixels = PixelMemory::for_full_write(size);
         let imported = pixels.pin().and_then(|pin| {
@@ -181,7 +182,8 @@ impl Canvas {
         });
 
         if let Some(host) = imported {
-            self.download_texture(image, width, height, Destination::Pages(host))?;
+            let width = texture.dimensions.0;
+            self.download_texture(texture, Destination::Pages(host))?;
             self.overlay_commits(id, width, &mut pixels);
         } else {
             self.read_texture(id, &mut pixels)?;
@@ -193,7 +195,8 @@ impl Canvas {
     /// Reads texture `id` as packed BGRA rows into `out`, then overlays the commits
     /// no frame has uploaded yet. Waits for the frame in flight.
     pub fn read_texture(&mut self, id: u32, out: &mut [u8]) -> Result<()> {
-        let (image, width, height) = self.read_source(id, out.len())?;
+        let texture = self.read_source(id, out.len())?;
+        let width = texture.dimensions.0;
         self.slot.wait()?;
         let staging = Staging::readback(
             self.target.graphics.clone(),
@@ -201,16 +204,19 @@ impl Canvas {
             BUFFER_USAGE_TRANSFER_DST,
         )?;
         let staging = Destination::Staging(staging);
-        if let Destination::Staging(result) =
-            self.download_texture(image, width, height, staging)?
-        {
+        if let Destination::Staging(result) = self.download_texture(texture, staging)? {
             out.copy_from_slice(result.dump_bytes());
         }
         self.overlay_commits(id, width, out);
         Ok(())
     }
 
-    fn read_source(&self, id: u32, len: usize) -> Result<(Handle, u32, u32)> {
+    fn read_source(&self, id: u32, len: usize) -> Result<Rc<Texture>> {
+        // A discarded upload never submitted the initial transition to GENERAL.
+        if self.created.contains(&id) {
+            return Err(Error::other("texture has not been submitted"));
+        }
+
         let texture = self
             .textures
             .get(&id)
@@ -222,14 +228,12 @@ impl Canvas {
             return Err(Error::other("texture readback size mismatch"));
         }
 
-        Ok((texture.image, width, height))
+        Ok(texture.clone())
     }
 
     fn download_texture(
         &mut self,
-        image: Handle,
-        width: u32,
-        height: u32,
+        texture: Rc<Texture>,
         target: Destination,
     ) -> Result<Destination> {
         let buffer = match &target {
@@ -237,11 +241,12 @@ impl Canvas {
             Destination::Staging(staging) => staging.buffer,
         };
         self.slot.begin()?;
-        self.record_texture_read(image, buffer, width, height);
+        let (width, height, _) = texture.dimensions;
+        self.record_texture_read(texture.image, buffer, width, height);
         let submission = self.slot.submit();
         if let Err(error) = self.slot.wait() {
-            // Do not publish or free pages until this submission has completed.
-            self.slot.unfinished_read = Some(Box::new(target));
+            // Keep both ends of the transfer alive even if the canvas is dropped.
+            self.slot.unfinished_read = Some(Box::new((texture, target)));
             return Err(error);
         }
         drop(submission?);
