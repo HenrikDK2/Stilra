@@ -20,7 +20,13 @@ pub(super) fn apply_property(
             }
             Some(Metadata::Protocols(list)) => {
                 window.delete = list.iter().any(|id| id == atoms.delete);
-                window.take_focus = list.iter().any(|id| id == atoms.take_focus);
+                let take_focus = list.iter().any(|id| id == atoms.take_focus);
+
+                if window.take_focus != take_focus {
+                    window.take_focus = take_focus;
+                    state.x().focus.mark_dirty(id);
+                    state.x().windows_changed = true;
+                }
             }
             Some(Metadata::Class { class, .. }) => {
                 if window.class != class {
@@ -70,7 +76,14 @@ pub(super) fn apply_property(
                 state.x().windows_changed |= window.extents_changed;
             }
             Some(Metadata::Hints { flags, input, .. }) => {
-                window.accepts_focus = (flags & 1 != 0).then_some(input);
+                let accepts_focus = (flags & 1 != 0).then_some(input);
+
+                if window.accepts_focus != accepts_focus {
+                    window.accepts_focus = accepts_focus;
+                    state.x().focus.mark_dirty(id);
+                    state.x().windows_changed = true;
+                }
+
                 let urgent = flags & URGENCY_HINT != 0;
                 window.urgent_changed |= urgent != window.urgent;
                 window.urgent = urgent;
@@ -88,7 +101,12 @@ pub(super) fn apply_property(
                 }
             }
             None if atom == atoms.protocols => {
-                window.take_focus = false;
+                if window.take_focus {
+                    window.take_focus = false;
+                    state.x().focus.mark_dirty(id);
+                    state.x().windows_changed = true;
+                }
+
                 window.delete = false;
             }
             None if atom == atoms.class => {
@@ -97,7 +115,12 @@ pub(super) fn apply_property(
                 state.x().windows_changed = true;
             }
             None if atom == atoms.hints => {
-                window.accepts_focus = None;
+                if window.accepts_focus.is_some() {
+                    window.accepts_focus = None;
+                    state.x().focus.mark_dirty(id);
+                    state.x().windows_changed = true;
+                }
+
                 window.urgent_changed |= window.urgent;
                 window.urgent = false;
                 state.x().windows_changed |= window.urgent_changed;

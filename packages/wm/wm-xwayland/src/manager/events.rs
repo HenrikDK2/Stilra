@@ -68,6 +68,8 @@ impl Manager {
     ) -> io::Result<()> {
         let Some(a) = &self.atoms else { return Ok(()) };
 
+        crate::keys::note_event_time(&mut host.x().focus, event);
+
         match event {
             Event::SelectionOwner {
                 selection,

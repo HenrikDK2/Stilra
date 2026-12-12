@@ -90,10 +90,7 @@ impl State {
             let base = if s.surfaces[i].x.transient_minimized {
                 None
             } else {
-                match parent {
-                    Some(p) => p.rect,
-                    None => Some(s.bounds()),
-                }
+                parent.and_then(|p| p.rect).or_else(|| Some(s.bounds()))
             };
 
             // X root units: output pixels at native scale, logical units otherwise.
@@ -124,7 +121,7 @@ impl State {
 
             if !w.override_redirect
                 && r.is_some()
-                && parent.is_none_or(|p| Some(p.id) == s.model.current())
+                && parent.is_none_or(|p| p.rect.is_none() || Some(p.id) == s.model.current())
             {
                 transient_focus = Some(s.surfaces[i].id);
             }
