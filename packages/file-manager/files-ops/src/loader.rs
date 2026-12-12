@@ -23,9 +23,10 @@ use stilra_time::TimeZone;
 use crate::{
     devices::{self, Drive},
     fileops::clipboard::{Clipboard, Request, Updated},
+    gvfs::{self, GvfsAction, GvfsDevice},
     listing::{self, Metadata},
     places::{self, Place},
-    statvfs, thumb,
+    thumb,
 };
 
 pub type BookmarkResult = io::Result<Option<(usize, Bookmark)>>;
@@ -109,6 +110,8 @@ pub enum Task {
     Devices(Vec<Mount>, Vec<String>),
     BusyDevice(Vec<PathBuf>),
     Space(PathBuf),
+    GvfsDevices,
+    GvfsAction(GvfsAction),
     Thumbnail(thumb::Request),
     FlushThumbnails,
 }
@@ -179,6 +182,8 @@ pub enum Loaded {
     Devices(Vec<Drive>),
     BusyDevice(Option<String>),
     Space(PathBuf, Option<Space>),
+    GvfsDevices(Vec<GvfsDevice>),
+    GvfsAction(GvfsAction, io::Result<String>),
     Thumbnail(thumb::Result),
     ThumbnailsFlushed,
 }
@@ -274,9 +279,11 @@ impl Task {
             Self::Devices(mounts, hidden) => Loaded::Devices(devices::group(mounts, &hidden)),
             Self::BusyDevice(points) => Loaded::BusyDevice(devices::blocking_process(&points)),
             Self::Space(path) => {
-                let space = statvfs::read(&path).ok();
+                let space = gvfs::read_space(&path);
                 Loaded::Space(path, space)
             }
+            Self::GvfsDevices => Loaded::GvfsDevices(gvfs::discover()),
+            Self::GvfsAction(action) => Loaded::GvfsAction(action.clone(), gvfs::perform(&action)),
         }
     }
 }
