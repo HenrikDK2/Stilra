@@ -80,7 +80,8 @@ impl QuadPipelines {
         self.hdr.color = result?;
 
         let encode = self.module(shaders::ENCODE)?;
-        let result = self.pipeline(vertex, encode, self.hdr.pass);
+        // ENCODE always writes opaque codes. COLOR still blends native surfaces.
+        let result = self.build_pipeline(vertex, encode, self.hdr.pass, self.layout, false);
 
         // SAFETY: as above.
         unsafe { (self.functions.destroy_shader)(self.device.device, encode, null()) };

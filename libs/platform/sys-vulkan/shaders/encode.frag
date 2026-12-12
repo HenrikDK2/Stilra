@@ -14,19 +14,18 @@ const float c1 = 3424.0/4096.0, c2 = 2413.0/128.0, c3 = 2392.0/128.0;
 
 #include "blue.glsl"
 
-float pqEncode(float nits) {
-    if (nits <= 0.0) return 0.0;
-    float v = pow(min(nits / 10000.0, 1.0), m1);
-    float d = ((c1 - 1.0) + (c2 - c3) * v) / (1.0 + c3 * v);
+vec3 pqEncode(vec3 nits) {
+    vec3 v = pow(clamp(nits / 10000.0, 0.0, 1.0), vec3(m1));
+    vec3 d = ((c1 - 1.0) + (c2 - c3) * v) / (1.0 + c3 * v);
     // log(1+d) loses precision near white.
-    float logRatio = abs(d) < 0.001 ? d * (1.0 - 0.5 * d) : log(1.0 + d);
-    return exp(m2 * logRatio);
+    vec3 logRatio = mix(log(1.0 + d), d * (1.0 - 0.5 * d), lessThan(abs(d), vec3(0.001)));
+    return mix(vec3(0.0), exp(m2 * logRatio), greaterThan(nits, vec3(0.0)));
 }
 
 void main() {
     ivec2 at = ivec2(gl_FragCoord.xy);
     vec3 light = texelFetch(source, at, 0).rgb;
-    vec3 signal = clamp(vec3(pqEncode(light.r), pqEncode(light.g), pqEncode(light.b)), 0.0, 1.0);
+    vec3 signal = clamp(pqEncode(light), 0.0, 1.0);
     vec3 code = min(floor(signal * 1023.0 + threshold(at)), 1023.0);
     pixel = vec4(code / 1023.0, 1.0);
 }

@@ -115,12 +115,16 @@ mod tests {
     #[test]
     fn shader_table_matches() {
         let source = include_str!("../../../../platform/sys-vulkan/shaders/blue.glsl");
-        let start = source.find("BLUE[256]").expect("table");
+        let start = source.find("BLUE[64]").expect("table");
         let list = &source[start..];
         let list = &list[list.find('(').unwrap() + 1..list.find(')').unwrap()];
         let ranks: Vec<u8> = list
             .split(',')
-            .filter_map(|word| word.trim().trim_end_matches('u').parse().ok())
+            .flat_map(|word| {
+                let digits = word.trim().trim_end_matches('u').trim_start_matches("0x");
+
+                u32::from_str_radix(digits, 16).unwrap().to_le_bytes()
+            })
             .collect();
 
         assert_eq!(ranks, BLUE_NOISE);
