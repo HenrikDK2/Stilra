@@ -64,7 +64,7 @@ impl Client {
 
     pub(super) fn draw(&mut self, now: u64) -> io::Result<()> {
         if !self.configured
-            || !self.target.ready()
+            || !self.target.can_repaint(self.size)
             || (!self.dirty && self.next_graph.is_none_or(|due| now < due))
         {
             return Ok(());
@@ -201,6 +201,9 @@ impl SeatHandler for Client {
             self.title_press();
             return;
         }
+        if matches!(event, PointerEvent::Button { .. }) {
+            self.target.request_input_repaint();
+        }
         let hover = self.app.hover;
         let inspected = self.app.performance.inspected;
         self.app.pointer_event(event, &mut self.text);
@@ -216,6 +219,9 @@ impl SeatHandler for Client {
         self.handle();
     }
     fn key_event(&mut self, _: (), event: KeyEvent) {
+        if !event.repeated {
+            self.target.request_input_repaint();
+        }
         if self.app.focus == Hit::Search
             && !matches!(self.app.pressed, Hit::Divider(_))
             && let Some(clipboard) = &mut self.clipboard

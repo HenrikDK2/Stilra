@@ -143,6 +143,16 @@ impl DamageSurface {
         self.target.ready()
     }
 
+    /// Allow one early paint for damage from a discrete key or button event.
+    pub fn request_input_repaint(&mut self) {
+        self.target.request_input_repaint();
+    }
+
+    /// Check paint eligibility separately from callback completion.
+    pub fn can_repaint(&self, size: Size) -> bool {
+        self.target.can_repaint(size)
+    }
+
     pub fn trim(&mut self) {
         self.target.trim_released();
     }
@@ -181,7 +191,7 @@ impl DamageSurface {
                 .is_none_or(|old| old.area != scroll.area || old.position != scroll.position)
         });
 
-        if (damage.is_empty() && scrolled.is_none()) || !self.target.ready() {
+        if (damage.is_empty() && scrolled.is_none()) || !self.can_repaint(size) {
             return Ok(None);
         }
 

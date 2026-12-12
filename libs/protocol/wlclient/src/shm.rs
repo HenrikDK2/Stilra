@@ -269,6 +269,12 @@ impl<T> SlotRing<T> {
         &self.slots
     }
 
+    pub(crate) fn released(&self, size: Size) -> Option<usize> {
+        self.slots
+            .iter()
+            .position(|slot| slot.size == size && !slot.busy())
+    }
+
     pub(crate) fn available(&self) -> bool {
         self.slots.len() < self.capacity || self.slots.iter().any(|slot| !slot.busy())
     }

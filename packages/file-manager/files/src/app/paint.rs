@@ -176,7 +176,7 @@ impl App {
 
         if self.window.first_frame == FirstFrame::Unconfigured
             || !self.started
-            || !self.window.target.ready()
+            || !self.window.target.can_repaint(self.view_size)
         {
             return false;
         }

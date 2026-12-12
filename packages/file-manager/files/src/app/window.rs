@@ -233,19 +233,20 @@ impl SeatHandler for App {
     }
 
     fn pointer_event(&mut self, role: Role, event: PointerEvent) {
-        if role == Role::Main && matches!(event, PointerEvent::Button { pressed: true, .. }) {
-            self.set_keyboard_navigation(false);
-        }
-
-        if matches!(role, Role::Main)
-            && self.viewer_input(stilra_app::overlay::Input::Pointer(event))
-        {
-            return;
-        }
-
         match role {
-            Role::Main if !self.update_marquee(event) => self.pointer(event),
-            Role::Main => {}
+            Role::Main => {
+                if matches!(event, PointerEvent::Button { pressed: true, .. }) {
+                    self.set_keyboard_navigation(false);
+                }
+                if !self.viewer_input(stilra_app::overlay::Input::Pointer(event))
+                    && !self.update_marquee(event)
+                {
+                    self.pointer(event);
+                }
+                if matches!(event, PointerEvent::Button { .. }) && !self.damage.is_empty() {
+                    self.window.target.request_input_repaint();
+                }
+            }
             Role::Menu(token) => self.popup_pointer(token, event),
             Role::Properties(id) => self.properties_pointer(id, event),
         }
@@ -260,6 +261,10 @@ impl SeatHandler for App {
             self.properties_key(id, event);
         } else if !self.viewer_input(stilra_app::overlay::Input::Key(event)) {
             self.key(event);
+        }
+
+        if role == Role::Main && !event.repeated && !self.damage.is_empty() {
+            self.window.target.request_input_repaint();
         }
     }
 

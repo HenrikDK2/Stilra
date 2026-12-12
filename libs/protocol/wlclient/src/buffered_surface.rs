@@ -77,6 +77,7 @@ impl<T: Default> BufferedSurfaceBuilder<T> {
             integer_scale: None,
             ring: SlotRing::new(self.format).with_slots(self.slots),
             clock: None,
+            input: InputRepaint::Idle,
         }
     }
 }
@@ -113,6 +114,16 @@ pub struct BufferedSurface<T = ()> {
     integer_scale: Option<i32>,
     ring: SlotRing<T>,
     clock: Option<FrameClock>,
+    input: InputRepaint,
+}
+
+// One opportunity per outstanding callback, independent of how often
+// the compositor releases buffers (including while the window is hidden).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InputRepaint {
+    Idle,
+    Requested,
+    Submitted,
 }
 
 impl<T: Default> BufferedSurface<T> {
@@ -161,6 +172,22 @@ impl<T: Default> BufferedSurface<T> {
         self.clock.as_ref().is_none_or(FrameClock::ready)
     }
 
+    /// Allow one dirty repaint for a discrete input while waiting for a frame.
+    /// Keep the request through backpressure until the newest state commits.
+    pub fn request_input_repaint(&mut self) {
+        if self.input == InputRepaint::Idle && !self.ready() {
+            self.input = InputRepaint::Requested;
+        }
+    }
+
+    /// Like [`ready`](Self::ready), also allowing an input repaint with an
+    /// already released, matching buffer. This never signals frame completion.
+    pub fn can_repaint(&self, logical: Size) -> bool {
+        self.ready()
+            || (self.input == InputRepaint::Requested
+                && self.ring.released(self.physical(logical)).is_some())
+    }
+
     /// Whether an existing slot is released or the ring has room for another.
     pub fn available(&self) -> bool {
         self.ring.available()
@@ -168,6 +195,7 @@ impl<T: Default> BufferedSurface<T> {
 
     pub fn reset(&mut self) {
         self.ring.clear();
+        self.input = InputRepaint::Idle;
 
         if let Some(clock) = &mut self.clock {
             clock.reset();
@@ -211,7 +239,14 @@ impl<T: Default> BufferedSurface<T> {
         D: Dispatch<WlShmPool, ()> + Dispatch<WlBuffer, Arc<BufferData>> + 'static,
     {
         let size = self.physical(logical);
-        let Some(index) = self.ring.acquire_away_from(shm, queue, size, avoid)? else {
+        // An early paint must not grow the ring, even if the preferred
+        // alternative to the released slot would be a fresh buffer.
+        let index = if self.input == InputRepaint::Requested && !self.ready() {
+            self.ring.released(size)
+        } else {
+            self.ring.acquire_away_from(shm, queue, size, avoid)?
+        };
+        let Some(index) = index else {
             return Ok(None);
         };
 
@@ -225,6 +260,7 @@ impl<T: Default> BufferedSurface<T> {
             scaling: self.scaling.as_ref(),
             integer_scale: self.integer_scale,
             clock: &mut self.clock,
+            input: &mut self.input,
         }))
     }
 }
@@ -252,6 +288,7 @@ pub struct BufferedFrame<'a, T, D> {
     scaling: Option<&'a SurfaceScale>,
     integer_scale: Option<i32>,
     clock: &'a mut Option<FrameClock>,
+    input: &'a mut InputRepaint,
 }
 
 impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> {
@@ -319,7 +356,8 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         self.ring.slot(self.index).attach(self.surface);
         self.damage(damage);
 
-        if paced {
+        let waiting = self.clock.as_ref().is_some_and(|clock| !clock.ready());
+        if paced && !waiting {
             self.clock
                 .get_or_insert_with(FrameClock::new)
                 .request(self.surface, self.queue);
@@ -327,6 +365,11 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
 
         before_commit(self.surface);
         self.surface.commit();
+        *self.input = if waiting {
+            InputRepaint::Submitted
+        } else {
+            InputRepaint::Idle
+        };
     }
 
     fn damage(&self, damage: SurfaceDamage) {
@@ -363,3 +406,6 @@ impl<T, D: Dispatch<WlCallback, FrameTicket> + 'static> BufferedFrame<'_, T, D> 
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
