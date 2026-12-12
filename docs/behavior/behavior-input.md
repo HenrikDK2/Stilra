@@ -33,18 +33,18 @@
 | Mod+Shift+F12 | `profile toggle` (alias `profile-dump`): `STILRA_PROFILE=1` saves whole session, else record 30 s (second press saves early). Banner + desktop notifications at start/save |
 | Mod+Shift+X | share stop: stop all capture sessions |
 
-- Keep press/release recipients across focus/modifier changes. Respect binding precedence; emergency exit outside lock. `STILRA_PROFILE=1` records startup. Dump shortcut explains disabled/missing profiler.
+- Keep press/release recipients across focus/modifier changes. Respect binding precedence; emergency exit outside lock. Dump shortcut explains disabled/missing profiler.
 
 # Cursor shape
 - Use `XCURSOR_THEME` (default `Sunity-cursors`), `XCURSOR_SIZE` (24) and optional `XCURSOR_PATH` at output scale. Honor client cursor shape/surface requests only for eligible pointer focus/serials. Restore default when appropriate; consistent drag/resize/no-drop feedback, respect hidden cursor.
 
 # Input devices
-- Evdev roles by capability; combined devices, high-res scroll, hotplug/cleanup. Live options; later matching `input <pattern> { }` wins.
-- Options: `accel = flat|adaptive`, `speed = -1..1`, `natural-scroll`, `tap`, `left-handed`, `disable-while-typing`, `scroll-method = two-finger|edge|on-button-down|none`, `repeat-rate = 1..200`, `repeat-delay = 50..5000`. Mice default flat/wheel; touchpads adaptive/tap/two-finger/typing protection.
+- Evdev roles by capability; combined devices, high-res scroll, hotplug/cleanup. Live options; later matching `input NAME` pattern wins.
+- `accel = flat|adaptive`, `speed = -1..1`, `natural-scroll`, `tap`, `left-handed`, `disable-while-typing` yes|no; `scroll-method = two-finger|edge|on-button-down|none`, `repeat-rate = 1..200`, `repeat-delay = 50..5000` ms. Mice default flat/wheel; touchpads adaptive/tap/two-finger/typing protection.
 - Touchpads: one/two/three-finger clicks, `click-method = clickfinger|button-areas`, `thumb-detection`, `tap-drag`, `drag-lock`, palm rejection, scroll and pinch. Keep accelerated/raw logical deltas; end gestures reliably.
 - `zwp_pointer_gestures_v1` v3: pinch/hold/swipe. Horizontal 3/4-finger swipe previews neighbor workspace, commit/snap back on release. `gestures { swipe-3-left/right, swipe-4-left/right }`: `workspace`, `client`, `none` or binding action; `workspace-swipe = no` forwards unset horizontal gestures.
 - Touchscreen/tablet `output = <connector-name>` maps to named or primary output. Keep contact/tool grab, report supported pressure/buttons/ring/strip, cancel on device loss. Touch focuses without warping pointer.
-- `keyboard-layouts = dk,us` selects XKB groups, else `XKB_DEFAULT_LAYOUT`; optional compiled `keyboard-keymap` path. `Mod+Shift+Space` and panel switch group, preserve by name on reload and announce to keyboard/input-method clients.
+- `keyboard-layouts = dk,us` selects XKB groups (defaults: [config](behavior-config.md#default-general-and-input-settings)); optional compiled `keyboard-keymap` path. `Mod+Shift+Space` and panel switch group, preserve by name on reload and announce to keyboard/input-method clients.
 - Headless `WM_TEST_EVDEV=kind:name:fifo,...` injects fake devices without real input access.
 
 # Input lock
@@ -52,7 +52,7 @@
 - Pointer constraints activate over own surface: lock keeps position, confinement clamps, oneshot ends on deactivation. Reject duplicate constraints. Relative-pointer events continue while locked with accelerated/raw logical deltas.
 
 # Input methods
-- Support `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and virtual keyboard. Text-input focus follows keyboard focus; enable/state apply on commit and deactivate on leave, destruction or disconnect.
+- `zwp_text_input_manager_v3`, `zwp_input_method_manager_v2` and virtual keyboard: text-input focus follows keyboard focus; enable/state on commit, deactivate on leave/destruction/disconnect.
 - One input method/seat; enabling another text input replaces active. Relay preedit/commit/delete with text-input serial; drop without active input.
 - Input-method popup follows cursor rect, fits output, hides when inactive. Keyboard grab gets keys/modifiers after compositor shortcuts; keep release recipients, bypass grab for input method's own virtual keyboard.
 - Avoid polling and per-key allocation churn.
