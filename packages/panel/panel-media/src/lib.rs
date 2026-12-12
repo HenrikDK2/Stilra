@@ -8,7 +8,7 @@ use std::path::Path;
 use stilra_dbus::{BusEndpoint, Connection, ServiceBus, Value};
 pub use stilra_notifications::{Action, Notification, Notifications};
 
-pub use stilra_mpris::{Playback, Player, Transport};
+pub use stilra_mpris::{Playback, Player, TrackId, Transport};
 pub use stilra_pulse::{Audio, AudioCommand, Endpoint, VolumeRounding, volume_percent, volume_raw};
 
 /// What changed during dispatch; re-read the matching snapshot.

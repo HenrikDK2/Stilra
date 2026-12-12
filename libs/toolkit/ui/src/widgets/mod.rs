@@ -184,7 +184,7 @@ pub use settings_group::SettingsGroup;
 /// Popover shell for quick settings.
 pub use settings_popover::SettingsPopover;
 /// Dashboard setting tile with artwork, title and detail.
-pub use settings_tile::SettingsTile;
+pub use settings_tile::{SettingsTile, TransportLayout};
 /// Horizontal slider with filled track.
 pub use slider::Slider;
 /// Compact live-status chip with dot, caption and count.

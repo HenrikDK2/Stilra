@@ -34,6 +34,7 @@ pub struct Screen {
     pub drawer_click: Option<crate::drawer::Hit>,
     /// Slider row held by the pointer, and the last level sent while dragging it.
     pub slider_drag: Option<(usize, u8)>,
+    pub playback: crate::drawer::MediaState,
     pub commands: Vec<crate::drawer::Command>,
     /// Rail clicks waiting for the main loop (workspace switch, app launch or focus).
     pub rail_actions: Vec<crate::rail_actions::RailAction>,
@@ -110,6 +111,7 @@ impl Default for Screen {
             options: Default::default(),
             drawer_click: None,
             slider_drag: None,
+            playback: Default::default(),
             commands: Vec::new(),
             rail_actions: Vec::new(),
             control_values: Default::default(),
@@ -219,6 +221,7 @@ impl Screen {
         self.card_drag = None;
         self.drawer_click = None;
         self.slider_drag = None;
+        self.playback = Default::default();
 
         self.resize(view);
 

@@ -66,7 +66,10 @@ impl State {
             }
         } else if screen.app_menu.is_some() {
             PointerHit::None
-        } else if screen.slider_drag.is_some() || screen.card_drag.is_some() {
+        } else if screen.playback.drag.is_some()
+            || screen.slider_drag.is_some()
+            || screen.card_drag.is_some()
+        {
             PointerHit::Resize(ResizeCursor::Horizontal)
         } else if screen
             .options

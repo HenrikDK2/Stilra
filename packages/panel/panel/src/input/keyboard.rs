@@ -197,6 +197,13 @@ fn navigate(screen: &mut crate::Screen, key: u32, shift: bool) {
             return;
         };
 
+        if key == KEY_TAB && screen.step_media(!shift) {
+            return;
+        }
+        if matches!(key, KEY_UP | KEY_DOWN | KEY_LEFT) {
+            screen.playback.focus = Default::default();
+        }
+
         let change = match key {
             KEY_TAB if shift => screen.drawer_focus.set(screen.drawer_step(current, false)),
             KEY_UP | KEY_LEFT => screen.drawer_focus.set(screen.drawer_step(current, false)),

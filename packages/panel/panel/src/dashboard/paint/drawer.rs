@@ -6,7 +6,7 @@ use crate::{
     providers::Indicator,
 };
 
-use panel_media::Transport;
+use crate::drawer::{BUTTONS, MediaFocus, MediaState};
 use stilra_raster::IconKind;
 use stilra_ui::{
     interact::{PointerFeedback, State},
@@ -21,6 +21,7 @@ mod header;
 pub struct Marks {
     pub pointer: PointerFeedback<Hit>,
     pub media_name_hovered: bool,
+    pub playback: MediaState,
     pub sample: u64,
     pub track: Option<(usize, f32)>,
     pub focus: Option<usize>,
@@ -134,11 +135,7 @@ impl Painter<'_> {
             } else if crate::drawer::SLIDERS.contains(&slot) {
                 self.slider_row(content, row);
             } else if matches!(control, Control::Media | Control::Notifications) {
-                self.wide_row(
-                    content,
-                    row,
-                    matches!(view, crate::drawer::View::Section(_)),
-                );
+                self.wide_row(content, row, layout, view);
             } else {
                 self.tile(content, row);
             }
@@ -146,17 +143,18 @@ impl Painter<'_> {
 
         self.ui.set_clip(self.clip);
 
-        if view == crate::drawer::View::Section(Control::Media)
-            && layout.glass == body
-            && (marks.media_name_hovered || marks.focus.is_some())
-            && let Some(slot) = layout.tiles.slots().next()
+        if layout.glass == body
+            && let Some(slot) = crate::drawer::slot_of(Control::Media)
+            && layout.tiles.shown(slot)
+            && (marks.media_name_hovered
+                || marks.focus == Some(slot) && marks.playback.focus == MediaFocus::Title)
         {
             let (_, name) = Control::Media.description(&content.services);
             Tooltip::new(name)
                 .style(stilra_ui::text::Style::new(13, 600))
                 .overflow_name(
                     &mut self.brush(&mut content.text, &content.config.theme),
-                    Layout::media_name(layout.controls[slot]),
+                    layout.tiles.media.layout(layout.controls[slot]).title,
                     Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
                 );
         }
@@ -200,7 +198,13 @@ impl Painter<'_> {
             );
     }
 
-    fn wide_row(&mut self, content: &mut Content, row: Row, standalone: bool) {
+    fn wide_row(
+        &mut self,
+        content: &mut Content,
+        row: Row,
+        layout: Layout,
+        view: crate::drawer::View,
+    ) {
         let control = crate::drawer::CONTROLS[row.slot];
         let (title, value) = control.description(&content.services);
         let icon = row
@@ -211,26 +215,43 @@ impl Painter<'_> {
         } else {
             (value, title)
         };
-        let setting = SettingsTile::new(row.rect, first, second, icon, 100 + row.slot);
-
-        let setting = if control == Control::Media {
-            let transport = setting.transport(icon, 140 + row.slot * 3);
-
-            if standalone {
-                transport.flat()
-            } else {
-                transport
-            }
-        } else {
-            setting.wide(112).expander(row.open, false, 120 + row.slot)
-        };
-
         let theme = &content.config.theme;
-        let transport = [Transport::Previous, Transport::PlayPause, Transport::Next]
-            .map(|action| row.tint(Zone::Transport(action)));
+        let mut brush = self.brush(&mut content.text, theme);
+
+        if control == Control::Notifications {
+            SettingsTile::new(row.rect, first, second, icon, 100 + row.slot)
+                .wide(112)
+                .expander(row.open, false, 120 + row.slot)
+                .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), [0.; 3])
+                .paint(&mut brush, row.state);
+            return;
+        }
+
+        let media = layout.tiles.media;
+        let mut geometry = media.layout(row.rect);
+        let focus = row.state.focus.then_some(row.marks.playback.focus);
+        if let Some(MediaFocus::Button(i)) = focus {
+            geometry.focus = Some(i);
+        }
+        let mut setting = SettingsTile::new(row.rect, first, second, icon, 140 + row.slot * 3)
+            .transport(geometry);
+        if matches!(view, crate::drawer::View::Section(_)) {
+            setting = setting.flat();
+        }
+        let transport = BUTTONS.map(|action| row.tint(Zone::Transport(action)));
         setting
-            .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), transport)
-            .paint(&mut self.brush(&mut content.text, theme), row.state);
+            .pointer_tint(row.tint(Zone::Body), 0., transport)
+            .paint(
+                &mut brush,
+                State {
+                    focus: focus == Some(MediaFocus::Title),
+                    ..row.state
+                },
+            );
+
+        if let (Some(track), Some(length)) = (geometry.track, media.length) {
+            row.timeline(&mut brush, track, length, media.target.is_some(), focus);
+        }
     }
 
     fn slider_row(&mut self, content: &mut Content, row: Row) {
@@ -273,5 +294,51 @@ struct Row {
 impl Row {
     fn tint(self, zone: Zone) -> f32 {
         self.marks.tint(self.slot, zone)
+    }
+
+    fn timeline(
+        self,
+        brush: &mut stilra_ui::Brush,
+        track: Rect,
+        length: i64,
+        seekable: bool,
+        focus: Option<MediaFocus>,
+    ) {
+        let theme = brush.theme;
+        let playback = self.marks.playback;
+        let at = playback.drag.unwrap_or(playback.position).clamp(0, length);
+        let mut slider = Slider::fraction(track, at as f64 / length as f64);
+        if seekable {
+            let tint = self
+                .marks
+                .track
+                .filter(|(slot, _)| *slot == self.slot)
+                .map_or(0., |(_, tint)| tint);
+            slider = slider
+                .knob(10)
+                .focused(focus == Some(MediaFocus::Timeline))
+                .pointer_tint(0., 0., if playback.drag.is_some() { 1. } else { tint });
+        }
+
+        slider.paint(brush);
+        let label = Rect::new(self.rect.x + 16, track.center().1 - 9, 56, 18);
+        let style = stilra_ui::text::Style::new(11, 400);
+        brush.label_left(&timestamp(at), style, label, theme.text2);
+        brush.label_right(
+            &timestamp(length),
+            style,
+            Rect::new(track.right() + 8, label.y, label.width, label.height),
+            theme.text2,
+        );
+    }
+}
+
+fn timestamp(microseconds: i64) -> String {
+    let seconds = microseconds / 1_000_000;
+    let minutes = seconds / 60;
+    if minutes < 60 {
+        format!("{minutes}:{:02}", seconds % 60)
+    } else {
+        format!("{}:{:02}:{:02}", minutes / 60, minutes % 60, seconds % 60)
     }
 }

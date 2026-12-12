@@ -66,7 +66,7 @@ pub enum Control {
 }
 
 impl Control {
-    pub fn description(self, services: &crate::services::Services) -> (&'static str, &str) {
+    pub fn description(self, services: &crate::services::Services) -> (&str, &str) {
         let system = &services.system;
         let media = &services.media;
 
@@ -158,13 +158,10 @@ impl Control {
                     "Discharging"
                 },
             ),
-            Self::Media => (
-                "Media",
-                media
-                    .players()
-                    .active()
-                    .map_or("", |player| player.title.as_str()),
-            ),
+            Self::Media => media
+                .players()
+                .active()
+                .map_or(("Media", ""), media_description),
         }
     }
 
@@ -196,6 +193,7 @@ impl Control {
                 }
                 _ => "Off".into(),
             },
+            Self::Media => self.description(services).0.into(),
             _ => self.description(services).1.into(),
         }
     }
@@ -234,4 +232,18 @@ impl Control {
             _ => return None,
         })
     }
+}
+
+fn media_description(player: &panel_media::Player) -> (&str, &str) {
+    let detail = player
+        .artists
+        .iter()
+        .find(|artist| !artist.is_empty())
+        .map_or_else(|| player.app_id(), String::as_str);
+    let title = if player.title.is_empty() {
+        "Media"
+    } else {
+        &player.title
+    };
+    (detail, title)
 }

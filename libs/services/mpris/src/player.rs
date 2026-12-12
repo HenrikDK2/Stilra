@@ -18,6 +18,12 @@ stilra_dbus::proxy_properties! {
         metadata: &'a Value = "Metadata" => Value,
         rate: f64 = "Rate" => Double,
         position: i64 = "Position" => I64,
+        control: bool = "CanControl" => Bool,
+        previous: bool = "CanGoPrevious" => Bool,
+        next: bool = "CanGoNext" => Bool,
+        play: bool = "CanPlay" => Bool,
+        pause: bool = "CanPause" => Bool,
+        seek: bool = "CanSeek" => Bool,
     }
 }
 
@@ -85,6 +91,10 @@ pub enum Playback {
     Stopped,
 }
 
+mod controls;
+use controls::Capabilities;
+pub use controls::TrackId;
+
 /// One MPRIS player. Position is anchored to the last property or seek event.
 ///
 /// ```
@@ -116,6 +126,8 @@ pub struct Player {
     anchor: Instant,
     /// Track id; a change resets the position.
     track: Option<String>,
+    track_id: TrackId,
+    capabilities: Capabilities,
 }
 
 impl Player {
@@ -133,6 +145,8 @@ impl Player {
             position: 0,
             anchor: Instant::now(),
             track: None,
+            track_id: TrackId::new(),
+            capabilities: Capabilities::default(),
             ready: false,
         }
     }
@@ -149,6 +163,11 @@ impl Player {
         self.position
             .saturating_add(elapsed_us as i64)
             .clamp(0, self.length_us.unwrap_or(i64::MAX))
+    }
+
+    /// Sample the current position using the same clock as the playback anchor.
+    pub fn current_position_us(&self) -> i64 {
+        self.position_us(Instant::now())
     }
 
     pub(crate) fn seek(&mut self, position_us: i64) {
@@ -174,14 +193,20 @@ impl Player {
         })
     }
 
-    pub(crate) fn update(&mut self, props: &Value, artwork_filter: Option<fn(&str) -> bool>) {
+    /// Returns true if the track changed without a position sample.
+    pub(crate) fn update(
+        &mut self,
+        props: &Value,
+        artwork_filter: Option<fn(&str) -> bool>,
+    ) -> bool {
         let Some(props) = Fields::new(props) else {
-            return;
+            return false;
         };
 
         // Settle the position under the old rate and status before they change.
         let now = Instant::now();
         let fields = PlayerFields::read_fields(|key| props.get(key));
+        self.capabilities.update(&fields);
         self.position = fields.position.unwrap_or_else(|| self.position_us(now));
         self.anchor = now;
 
@@ -198,8 +223,11 @@ impl Player {
 
             if track_changed && fields.position.is_none() {
                 self.position = 0;
+                return self.length_us.is_some();
             }
         }
+
+        false
     }
 
     fn update_metadata(
@@ -210,6 +238,8 @@ impl Player {
         let fields = TrackFields::read_fields(|key| metadata.get(key));
         let title = fields.title.unwrap_or_default();
 
+        // Browsers can reuse one object path across videos.
+        let changed = self.title != title || self.track.as_deref() != fields.track;
         if self.title != title {
             title.clone_into(&mut self.title);
         }
@@ -245,14 +275,17 @@ impl Player {
             self.art_url = art_url.map(str::to_owned);
         }
 
-        self.length_us = fields.length.filter(|length| *length >= 0);
-        let track_changed = self.track.as_deref() != fields.track;
-
-        if track_changed {
+        // Ignore zero/unknown and infinite duration sentinels. Reserve at most
+        // three digits for hours, even for malformed metadata.
+        self.length_us = fields
+            .length
+            .filter(|length| (1..3_600_000_000_000).contains(length));
+        if changed {
+            self.track_id = TrackId::new();
             self.track = fields.track.map(str::to_owned);
         }
 
-        track_changed
+        changed
     }
 }
 
@@ -263,3 +296,6 @@ fn parse_playback(status: &str) -> Playback {
         _ => Playback::Stopped,
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -21,7 +21,7 @@ pub struct SettingsTile<'a> {
     flat: bool,
     trailing_width: i32,
     expander: Option<Expander>,
-    transport: Option<(IconKind, usize)>,
+    transport: Option<TransportLayout>,
     tint: Option<[f32; 5]>,
 }
 
@@ -73,34 +73,17 @@ impl<'a> SettingsTile<'a> {
         self
     }
 
-    /// Use the wide layout with previous, play or pause, and next actions.
-    pub fn transport(mut self, middle: IconKind, first_slot: usize) -> Self {
-        self.transport = Some((middle, first_slot));
-        self.wide(112)
+    /// Use the title space left by the available playback controls.
+    pub fn transport(mut self, layout: TransportLayout) -> Self {
+        self.transport = Some(layout);
+        self.wide(0)
     }
 
     /// Lay the controls directly on the host surface.
     pub fn flat(mut self) -> Self {
         self.flat = true;
-        self.trailing_width = 100;
 
         self
-    }
-
-    /// Bounds of the three transport actions in paint and hit order.
-    pub fn transport_bounds(area: Rect) -> [Rect; 3] {
-        const SIZE: i32 = 30;
-
-        let left = area.right() - 10 - 3 * SIZE;
-
-        std::array::from_fn(|index| {
-            Rect::new(
-                left + index as i32 * SIZE,
-                area.y + (area.height - SIZE) / 2,
-                SIZE,
-                SIZE,
-            )
-        })
     }
 
     /// Tint for the tile body, chevron and three transport buttons.
@@ -139,7 +122,10 @@ impl<'a> SettingsTile<'a> {
             brush.painter.focus_ring_gap(area, radius, 2, theme);
         }
 
-        let (left, top, padding) = if self.wide {
+        let (left, top, padding) = if let Some(layout) = self.transport {
+            let name = layout.title;
+            (name.x, name.y, area.right() - name.right())
+        } else if self.wide {
             let art = Rect::new(area.x + 10, area.y + (area.height - 36) / 2, 36, 36);
             brush.painter.fill(art, 12, theme.soft);
             brush
@@ -170,23 +156,29 @@ impl<'a> SettingsTile<'a> {
             self.paint_expander(brush, expander, if self.wide { detail } else { ink });
         }
 
-        if let Some((middle, first_slot)) = self.transport {
-            for (index, (icon, rect)) in [IconKind::Previous, middle, IconKind::Next]
-                .into_iter()
-                .zip(Self::transport_bounds(self.area))
-                .enumerate()
-            {
-                if let Some(tint) = self.tint {
-                    brush.tint(rect, 8, theme.hover, tint[2 + index]);
-                }
+        if let Some(layout) = self.transport {
+            for (index, button) in layout.buttons(self.icon, self.slot) {
+                let tint = self.tint.map_or(0., |tint| tint[2 + index]);
+                let state = State {
+                    focus: layout.focus == Some(index),
+                    ..State::default()
+                };
 
-                brush.painter.glyph(
-                    first_slot + index,
-                    icon,
-                    rect,
-                    if self.flat { 16 } else { GLYPH },
-                    theme.text1,
-                );
+                if index == 1 {
+                    let rect = button.bounds();
+                    let primary = button.pointer_tint(tint).primary();
+                    primary.backdrop(brush, state);
+                    primary.hover(brush, state);
+                    primary.focus(brush, state);
+                    brush
+                        .painter
+                        .glyph(self.slot + index, self.icon, rect, GLYPH, theme.ink);
+                } else {
+                    button
+                        .fill(Rgba::default())
+                        .pointer_tint(tint)
+                        .paint(brush, state);
+                }
             }
         }
     }
@@ -223,5 +215,55 @@ impl<'a> SettingsTile<'a> {
             IconKind::ChevronDown
         };
         brush.painter.glyph(expander.slot, icon, cell, 14, ink);
+    }
+}
+
+/// Shared playback geometry. Only enabled actions occupy a button or a hit target.
+///
+/// ```text
+/// let media = TransportLayout::new(area, [false, true, false], false);
+/// assert!(media.track.is_none());
+/// ```
+#[derive(Clone, Copy)]
+pub struct TransportLayout {
+    pub title: Rect,
+    pub track: Option<Rect>,
+    pub focus: Option<usize>,
+    row: Rect,
+    enabled: [bool; 3],
+}
+
+impl TransportLayout {
+    pub fn new(area: Rect, enabled: [bool; 3], timeline: bool) -> Self {
+        let track = (timeline && area.height >= 64)
+            .then(|| Rect::new(area.x + 80, area.bottom() - 20, area.width - 160, 4));
+        let center = area.center().1 - if track.is_some() { 14 } else { 0 };
+        let row = Rect::new(area.x + 16, center - 16, area.width - 28, 32);
+        let mut layout = Self {
+            title: Rect::new(row.x, center - 18, row.width - 4, 19),
+            track,
+            focus: None,
+            row,
+            enabled,
+        };
+        let first = layout.buttons(IconKind::Play, 0).last();
+
+        if let Some((_, button)) = first {
+            layout.title.width = button.bounds().x - 8 - row.x;
+        }
+
+        layout
+    }
+
+    pub fn buttons(
+        self,
+        toggle: IconKind,
+        slot: usize,
+    ) -> impl Iterator<Item = (usize, super::Button<'static>)> {
+        let actions = [IconKind::Previous, toggle, IconKind::Next]
+            .into_iter()
+            .enumerate()
+            .map(move |(i, icon)| (i, self.enabled[i].then_some(icon)));
+        super::Button::trailing(self.row, 4, slot, actions)
     }
 }

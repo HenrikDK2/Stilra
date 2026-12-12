@@ -19,7 +19,7 @@ use crate::{IconKind, Rect, interact::State};
 #[derive(Clone, Copy, Debug)]
 pub struct Slider {
     track: Rect,
-    percent: u16,
+    basis_points: u16,
     knob: i32,
     focused: bool,
     controls: Option<Controls>,
@@ -40,11 +40,19 @@ impl Slider {
     pub fn new(track: Rect, percent: impl Into<u16>) -> Self {
         Self {
             track,
-            percent: percent.into().min(100),
+            basis_points: percent.into().min(100) * 100,
             knob: 0,
             focused: false,
             controls: None,
             tint: None,
+        }
+    }
+
+    /// A continuous position, for timelines where one percent can span minutes.
+    pub fn fraction(track: Rect, fraction: f64) -> Self {
+        Self {
+            basis_points: (fraction.clamp(0., 1.) * 10_000.).round() as u16,
+            ..Self::new(track, 0u8)
         }
     }
 
@@ -119,7 +127,7 @@ impl Slider {
         Rect::new(
             self.track.x,
             self.track.y,
-            self.track.width * i32::from(self.percent) / 100,
+            (i64::from(self.track.width) * i64::from(self.basis_points) / 10_000) as i32,
             self.track.height,
         )
     }

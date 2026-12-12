@@ -39,13 +39,19 @@ impl Screen {
     pub(super) fn drawer_marks(&self, sample: u64) -> crate::paint::Marks {
         crate::paint::Marks {
             pointer: self.drawer_pointer,
+            playback: self.playback,
             media_name_hovered: self
                 .drawer_click
                 .is_some_and(|hit| hit.zone == crate::drawer::Zone::MediaName),
             sample,
             track: self.slider_drag.map(|(slot, _)| (slot, 1.)).or_else(|| {
                 self.drawer_click
-                    .filter(|hit| matches!(hit.zone, crate::drawer::Zone::Track(_)))
+                    .filter(|hit| {
+                        matches!(
+                            hit.zone,
+                            crate::drawer::Zone::Track(_) | crate::drawer::Zone::Seek(_)
+                        )
+                    })
                     .map(|hit| (hit.index, 0.65))
             }),
             focus: self.drawer_focus.current(),

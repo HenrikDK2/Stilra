@@ -2,6 +2,7 @@ use super::{CONTROLS, Command, SLIDERS};
 use crate::details::Kind;
 
 /// Keyboard adjustments shared by dashboard and card sliders.
+#[derive(Clone, Copy)]
 pub enum SliderKey {
     Step(i16),
     Minimum,
@@ -35,6 +36,10 @@ impl crate::Screen {
             }
 
             return false;
+        }
+
+        if self.media_key(key) {
+            return true;
         }
 
         let Some(slot) = self

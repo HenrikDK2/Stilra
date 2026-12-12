@@ -3,7 +3,7 @@
 
 mod player;
 
-pub use player::{Playback, Player};
+pub use player::{Playback, Player, TrackId};
 use std::collections::BTreeMap;
 use std::io;
 use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, ReplyTracker, Value};
@@ -71,6 +71,8 @@ pub enum Transport {
     PlayPause,
     Next,
     Previous,
+    /// Absolute position in microseconds on the track shown when the gesture started.
+    SetPosition(TrackId, i64),
 }
 
 /// Configures discovery before attaching to a session bus. All artwork URLs pass by default.
@@ -141,13 +143,7 @@ impl Players {
             .filter(|player| player.ready)
             .ok_or(io::ErrorKind::NotConnected)?;
 
-        let member = match command {
-            Transport::PlayPause => "PlayPause",
-            Transport::Next => "Next",
-            Transport::Previous => "Previous",
-        };
-
-        let call = PLAYER.call(&player.owner, member, vec![]);
+        let call = player.command(command).ok_or(io::ErrorKind::Unsupported)?;
         bus.send(call)?;
 
         Ok(())
@@ -230,7 +226,7 @@ impl Players {
 
         if request.application {
             player.update_application(props);
-            return false;
+            return player.ready;
         }
 
         let desktop_entry = player.desktop_entry.take();
@@ -262,9 +258,10 @@ impl Players {
             if let Some([Value::I64(position_us)]) = seek {
                 player.seek(*position_us);
             } else if let Some((props, invalidated)) = props {
-                player.update(props, self.artwork_filter);
+                let needs_position = player.update(props, self.artwork_filter);
 
-                if !invalidated.is_empty() {
+                // Players need not signal Position when a different track starts.
+                if needs_position || !invalidated.is_empty() {
                     refetches.push(Refetch {
                         name: player.name.clone(),
                         owner: player.owner.clone(),

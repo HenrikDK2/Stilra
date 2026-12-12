@@ -11,6 +11,8 @@ mod expand;
 mod header;
 #[path = "drawer/layout.rs"]
 mod layout;
+#[path = "drawer/media.rs"]
+mod media;
 #[path = "drawer/slider_keys.rs"]
 mod slider_keys;
 #[path = "drawer/status.rs"]
@@ -25,6 +27,7 @@ pub use header::Header;
 pub(crate) use layout::{CONTENT_WIDTH, DASHBOARD_SURFACE, PAD, SECTION_SURFACE};
 pub use layout::{EMPTY_HEIGHT, Layout, Opened, has_chevron, is_split, section_level_track};
 
+pub use media::{BUTTONS, MediaFocus, MediaState};
 pub use slider_keys::SliderKey;
 pub use status::{fallback_icon, indicator};
 
@@ -92,7 +95,10 @@ pub enum Zone {
     Chevron,
     /// A transport button of the media card.
     Transport(panel_media::Transport),
-    /// The playback title in the standalone Media popover.
+    /// Absolute position in microseconds on the current seekable track.
+    Seek(i64),
+    Progress,
+    /// The playback title.
     MediaName,
 }
 
@@ -105,7 +111,8 @@ pub struct Hit {
 impl Hit {
     pub fn pointer_hit(self) -> PointerHit<Self> {
         match self.zone {
-            Zone::Track(_) => PointerHit::Resize(ResizeCursor::Horizontal),
+            Zone::Progress => PointerHit::None,
+            Zone::Track(_) | Zone::Seek(_) => PointerHit::Resize(ResizeCursor::Horizontal),
             Zone::Icon if CONTROLS[self.index] == Control::Brightness => PointerHit::None,
             Zone::MediaName => PointerHit::Action(Self {
                 zone: Zone::Body,
@@ -152,6 +159,15 @@ impl crate::Screen {
         match zone {
             Some(Zone::Chevron) => self.drawer_detail(index),
             Some(Zone::Transport(button)) => self.commands.push(Command::Transport(button)),
+            Some(Zone::Seek(at)) => {
+                self.playback.drag = Some(at);
+                self.damage_media();
+            }
+            None if control == Control::Media && self.playback.focus != MediaFocus::Title => {
+                if let MediaFocus::Button(i) = self.playback.focus {
+                    self.commands.push(Command::Transport(BUTTONS[i]));
+                }
+            }
             None | Some(Zone::Body) if control == Control::Media => {
                 self.commands.push(Command::FocusPlayer);
             }

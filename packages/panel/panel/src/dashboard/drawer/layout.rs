@@ -1,7 +1,6 @@
 use super::tiles::{MEDIA, SLIDERS, TOGGLES, Tiles};
 use super::{CONTROLS, Zone};
 use crate::popup::Control;
-use panel_media::Transport;
 use stilra_ui::{
     Rect,
     widgets::{SettingsTile, Slider},
@@ -37,7 +36,6 @@ const HEADER_HEIGHT: i32 = 32;
 const SLIDER_HEIGHT: i32 = 40;
 const TILE_HEIGHT: i32 = 52;
 const TILE_WIDTH: i32 = (CONTENT_WIDTH - GAP) / 2;
-const MEDIA_HEIGHT: i32 = 60;
 const ROW_HEIGHT: i32 = 48;
 /// Width of the content column inside the glass; the glass starts right of the rail.
 pub(crate) const CONTENT_WIDTH: i32 = 388;
@@ -104,7 +102,7 @@ impl Layout {
         let primary = match control {
             Control::Brightness => 104,
             Control::Battery => 56,
-            Control::Media => 60,
+            Control::Media => tiles.media.height(),
             _ => 0,
         };
 
@@ -132,7 +130,7 @@ impl Layout {
             && let Some(slot) = super::slot_of(control)
         {
             controls[slot] = if control == Control::Media {
-                Rect::new(glass.x, glass.y + 8, glass.width, glass.height - 16)
+                glass
             } else {
                 glass.inset(8)
             };
@@ -219,17 +217,7 @@ impl Layout {
         }
 
         if control == Control::Media {
-            if self.standalone && Self::media_name(rect).contains(x, y) {
-                return Zone::MediaName;
-            }
-
-            return SettingsTile::transport_bounds(rect)
-                .into_iter()
-                .zip([Transport::Previous, Transport::PlayPause, Transport::Next])
-                .find_map(|(button, action)| {
-                    button.contains(x, y).then_some(Zone::Transport(action))
-                })
-                .unwrap_or(Zone::Body);
+            return self.tiles.media.zone(rect, x, y);
         }
 
         if !SLIDERS.contains(&index) {
@@ -243,15 +231,6 @@ impl Layout {
         } else {
             Zone::Track(Slider::percent_at(track, x))
         }
-    }
-
-    pub fn media_name(rect: Rect) -> Rect {
-        Rect::from_edges(
-            rect.x + 58,
-            rect.center().1 - 18,
-            rect.right() - 100,
-            rect.center().1 + 1,
-        )
     }
 
     pub fn slider_track(&self, index: usize) -> Rect {
@@ -321,7 +300,7 @@ impl Layout {
 
         for slot in tiles.slots().filter(|slot| *slot >= MEDIA) {
             let row_height = if slot == MEDIA {
-                MEDIA_HEIGHT
+                tiles.media.height()
             } else {
                 ROW_HEIGHT
             };

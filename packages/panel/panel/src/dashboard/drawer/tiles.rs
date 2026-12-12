@@ -12,12 +12,14 @@ pub const MEDIA: usize = 9;
 /// (values, dirty bits, hover); hidden slots take no layout space.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Tiles {
+    pub media: super::media::Media,
     shown: [bool; CONTROLS.len()],
 }
 
 impl Tiles {
     pub fn all() -> Self {
         Self {
+            media: Default::default(),
             shown: [true; CONTROLS.len()],
         }
     }
@@ -35,6 +37,12 @@ impl Tiles {
         };
 
         Self {
+            media: services
+                .media
+                .players()
+                .active()
+                .map(super::media::Media::from_player)
+                .unwrap_or_default(),
             shown: std::array::from_fn(|slot| match CONTROLS[slot] {
                 Control::NightLight => services.color.night_light.is_some(),
                 Control::Brightness => {
@@ -147,7 +155,10 @@ impl crate::Screen {
                     shown[slot] = self.tiles.shown(slot);
                 }
 
-                Tiles { shown }
+                Tiles {
+                    shown,
+                    ..self.tiles
+                }
             }
             _ => self.tiles,
         }
@@ -160,7 +171,23 @@ impl crate::Screen {
             return;
         }
 
+        let media_changed = self.tiles.media != tiles.media;
+        let other_changed = self.tiles.shown != tiles.shown;
         self.tiles = tiles;
+        if media_changed {
+            self.playback = Default::default();
+            if matches!(
+                self.drawer,
+                Some(View::Dashboard | View::Section(Control::Media))
+            ) {
+                self.drawer_click = None;
+                self.drawer_pointer = Default::default();
+                self.dirty[0] = true;
+            }
+        }
+        if !other_changed {
+            return;
+        }
 
         match self.drawer {
             Some(View::Dashboard) => {}

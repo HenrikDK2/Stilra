@@ -116,10 +116,11 @@ impl State {
             return;
         }
 
-        let slider_grab = self
-            .screens
-            .get_mut(key.output)
-            .is_some_and(|screen| screen.slider_drag.is_some() || screen.card_drag.is_some());
+        let slider_grab = self.screens.get_mut(key.output).is_some_and(|screen| {
+            screen.playback.drag.is_some()
+                || screen.slider_drag.is_some()
+                || screen.card_drag.is_some()
+        });
 
         if !slider_grab && self.field_pointer(key, event) {
             return;
@@ -181,7 +182,8 @@ impl State {
                     return;
                 }
 
-                let ended = !pressed && screen.end_slider_drag();
+                let ended = !pressed
+                    && (screen.release_media(x as i32, y as i32) || screen.end_slider_drag());
                 self.hover(Some((x, y)));
 
                 if !ended && let Some(screen) = self.screens.get_mut(key.output) {
@@ -249,6 +251,10 @@ impl State {
             }
 
             if popup {
+                return;
+            }
+
+            if position.is_some_and(|(x, _)| screen.drag_media(x as i32)) {
                 return;
             }
 

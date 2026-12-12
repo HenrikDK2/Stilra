@@ -1,0 +1,167 @@
+use super::*;
+
+fn metadata(title: &str, length: i64) -> (String, Value) {
+    (
+        "Metadata".into(),
+        Value::dict_sv([
+            ("xesam:title".into(), Value::String(title.into())),
+            ("mpris:length".into(), Value::I64(length)),
+            (
+                "mpris:trackid".into(),
+                Value::Path("/browser/current".into()),
+            ),
+        ]),
+    )
+}
+
+#[test]
+fn live_duration_sentinels_cannot_be_used_as_a_seek_range() {
+    let mut player = Player::new("browser".into(), ":1.1".into());
+    for length in [-1, 0, i64::MAX - 1, i64::MAX] {
+        player.update(&Value::dict_sv([metadata("stream", length)]), None);
+        assert_eq!(player.length_us, None, "{length}");
+    }
+}
+
+#[test]
+fn reused_track_path_does_not_carry_position_into_a_new_title() {
+    let mut player = Player::new("browser".into(), ":1.1".into());
+    player.update(
+        &Value::dict_sv([
+            metadata("first", 120_000_000),
+            ("Position".into(), Value::I64(60_000_000)),
+        ]),
+        None,
+    );
+    player.update(&Value::dict_sv([metadata("second", 120_000_000)]), None);
+    assert_eq!(player.current_position_us(), 0);
+}
+
+fn recording() -> Player {
+    let mut player = Player::new("browser".into(), ":1.1".into());
+    player.update(
+        &Value::dict_sv([
+            metadata("concert", 120_000_000),
+            ("PlaybackStatus".into(), Value::String("Playing".into())),
+            ("CanControl".into(), Value::Bool(true)),
+            ("CanPause".into(), Value::Bool(true)),
+            ("CanSeek".into(), Value::Bool(true)),
+            ("CanGoNext".into(), Value::Bool(true)),
+        ]),
+        None,
+    );
+    player
+}
+
+#[test]
+fn capability_changes_cannot_enable_unadvertised_transport() {
+    use crate::Transport;
+    let mut player = recording();
+    assert_eq!(player.transport_buttons(), [false, true, true]);
+    assert!(player.command(Transport::Previous).is_none());
+    player.update(
+        &Value::dict_sv([
+            ("CanGoPrevious".into(), Value::Bool(true)),
+            ("CanGoNext".into(), Value::Bool(false)),
+            ("PlaybackStatus".into(), Value::String("Paused".into())),
+        ]),
+        None,
+    );
+    assert_eq!(player.transport_buttons(), [true, false, false]);
+    player.update(
+        &Value::dict_sv([("CanControl".into(), Value::Bool(false))]),
+        None,
+    );
+    assert_eq!(player.transport_buttons(), [false; 3]);
+    assert!(player.seek_target().is_none());
+}
+
+#[test]
+fn pending_seek_cannot_target_a_different_owner_or_reused_track() {
+    use crate::Transport;
+    let mut player = recording();
+    let command = Transport::SetPosition(player.seek_target().unwrap(), i64::MAX);
+    let msg = player.command(command).unwrap();
+    assert_eq!(msg.destination.as_deref(), Some(":1.1"));
+    assert_eq!(
+        msg.body,
+        [
+            Value::Path("/browser/current".into()),
+            Value::I64(119_999_999)
+        ]
+    );
+    assert!(recording().command(command).is_none());
+    player.update(
+        &Value::dict_sv([metadata("another concert", 100_000_000)]),
+        None,
+    );
+    assert!(player.command(command).is_none());
+}
+
+#[test]
+fn missing_or_placeholder_track_stays_read_only() {
+    let mut player = recording();
+    for invalid in [
+        None,
+        Some("/org/mpris/MediaPlayer2/TrackList/NoTrack"),
+        Some("invalid"),
+    ] {
+        player.track = invalid.map(str::to_owned);
+        assert!(player.seek_target().is_none());
+    }
+}
+
+#[test]
+fn absolute_seek_uses_the_current_owner_and_only_its_seeked_updates_position() {
+    use crate::{INTERFACE, PATH, PLAYER, Players, Transport};
+    use stilra_dbus::{Kind, Message, testing::TestBus};
+
+    let Some(bus) = TestBus::start() else { return };
+    let mut host = bus.peer();
+    let mut panel = bus.peer();
+    let mut other = bus.peer();
+    let name = "org.mpris.MediaPlayer2.Test";
+    let serial = host.bus.request_name(name, 0).unwrap();
+    let mut player = recording();
+    player.playback = Playback::Paused;
+    player.owner = host.reply(serial).destination.unwrap();
+    player.name = name.into();
+    player.ready = true;
+    let target = player.seek_target().unwrap();
+    let mut players = Players::default();
+    players.players.insert(name.to_owned(), player);
+    PLAYER.watch_signal(&mut panel.bus, "Seeked", None).unwrap();
+
+    players
+        .transport(
+            &mut panel.bus,
+            name,
+            Transport::SetPosition(target, 45_000_000),
+        )
+        .unwrap();
+    let call = host.receive(|msg| msg.kind == Kind::Call);
+    assert_eq!(call.member.as_deref(), Some("SetPosition"));
+    assert_eq!(
+        call.body,
+        [
+            Value::Path("/browser/current".into()),
+            Value::I64(45_000_000)
+        ]
+    );
+
+    for (sender, accepted) in [(&mut other, false), (&mut host, true)] {
+        sender
+            .bus
+            .send(Message::signal(
+                PATH,
+                INTERFACE,
+                "Seeked",
+                vec![Value::I64(45_000_000)],
+            ))
+            .unwrap();
+        let reply = panel.receive(|msg| msg.member.as_deref() == Some("Seeked"));
+        assert_eq!(players.dispatch(&mut panel.bus, &reply).unwrap(), accepted);
+        let at = players.all().next().unwrap().current_position_us();
+        assert_eq!(at, if accepted { 45_000_000 } else { 0 });
+    }
+}

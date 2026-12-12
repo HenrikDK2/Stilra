@@ -46,7 +46,8 @@ impl crate::Screen {
 
     /// Pointer moved over drawer control `index`.
     pub fn hover_drawer(&mut self, target: Option<Hit>) {
-        let track = |hit: Hit| matches!(hit.zone, Zone::Track(_)).then_some(hit.index);
+        let track =
+            |hit: Hit| matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)).then_some(hit.index);
         let title = |hit: Hit| hit.zone == Zone::MediaName;
 
         if self.drawer_click.is_some_and(title) != target.is_some_and(title) {
@@ -76,6 +77,11 @@ impl crate::Screen {
     }
 
     pub fn end_slider_drag(&mut self) -> bool {
+        if self.playback.drag.take().is_some() {
+            self.damage_media();
+            return true;
+        }
+
         if self.card_drag.take().is_some() {
             self.damage_detail();
             return true;
@@ -177,9 +183,9 @@ impl crate::Screen {
 
         if let Some(hit) = action.or_else(|| {
             self.drawer_click
-                .filter(|hit| pressed && matches!(hit.zone, Zone::Track(_)))
+                .filter(|hit| pressed && matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)))
         }) {
-            if matches!(hit.zone, Zone::Track(_)) {
+            if matches!(hit.zone, Zone::Track(_) | Zone::Seek(_)) {
                 self.mark_drawer(Some(Change {
                     from: None,
                     to: Some(hit.index),

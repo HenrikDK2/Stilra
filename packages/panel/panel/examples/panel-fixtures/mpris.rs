@@ -29,6 +29,7 @@ const POSITION_US: i64 = 64_000_000;
 pub struct Player {
     playing: bool,
     track: usize,
+    position: i64,
 }
 
 impl Player {
@@ -36,6 +37,7 @@ impl Player {
         Self {
             playing: true,
             track: 0,
+            position: POSITION_US,
         }
     }
 
@@ -60,7 +62,13 @@ impl Player {
                 "PlaybackStatus",
                 string(if self.playing { "Playing" } else { "Paused" }),
             ),
-            ("Position", Value::I64(POSITION_US)),
+            ("CanControl", Value::Bool(true)),
+            ("CanPlay", Value::Bool(true)),
+            ("CanPause", Value::Bool(true)),
+            ("CanGoNext", Value::Bool(true)),
+            ("CanGoPrevious", Value::Bool(true)),
+            ("CanSeek", Value::Bool(true)),
+            ("Position", Value::I64(self.position)),
             ("Rate", Value::Double(1.0)),
         ]
     }
@@ -104,6 +112,21 @@ impl Service for Player {
                 self.properties()
             };
             bus.send(msg.reply(vec![props(properties)])).unwrap();
+        } else if member == "SetPosition"
+            && let [Value::Path(track), Value::I64(at)] = msg.body.as_slice()
+            && *track == format!("/track/{}", self.track)
+            && (0..LENGTH_US).contains(at)
+        {
+            self.position = *at;
+            log("mpris", format!("setposition {at}"));
+            bus.send(msg.reply(vec![])).unwrap();
+            bus.send(Message::signal(
+                OBJECT,
+                PLAYER,
+                "Seeked",
+                vec![Value::I64(*at)],
+            ))
+            .unwrap();
         } else if self.command(member) {
             log("mpris", member.to_lowercase());
             bus.send(msg.reply(vec![])).unwrap();
