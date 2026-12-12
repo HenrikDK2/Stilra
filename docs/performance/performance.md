@@ -1,6 +1,7 @@
 # Performance
 
 - [Usage profile](usage-profile.md).
+- **Top priorities** — Always-running desktop components at idle and the window manager. Check idle wakeups, redraws, CPU and retained RAM first. Measure WM focus switching and frame latency under load as well.
 - Optimize the desktop environment itself. Use profiles to find desktop CPU, memory and latency costs. Isolate measurement overhead and exclude it from reported gains. Only optimize the profiler or benchmark tools when the owner explicitly requests it.
 - Improve latency, cadence, throughput, memory, energy; preserve behavior/security/quality. No hiding load with sleeps, delayed input, skipped checks or dropped required work.
 
