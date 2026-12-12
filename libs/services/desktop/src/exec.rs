@@ -12,6 +12,68 @@ struct Context<'a> {
 }
 
 impl DesktopEntry {
+    /// The selected file must never expand into the program position.
+    pub(crate) fn available_for_file(&self) -> bool {
+        let Some(exec) = self.exec.as_deref().filter(|line| !line.contains('\0')) else {
+            return false;
+        };
+        let (words, balanced) = parse_words(exec);
+        let Some(program) = words.first() else {
+            return false;
+        };
+
+        balanced
+            && !program.contains('%')
+            && valid_codes(exec)
+            && program_available(program)
+            && self.try_exec.as_deref().is_none_or(program_available)
+    }
+
+    /// Infer only a direct document argument, never a command or interpolated string.
+    pub(crate) fn accepts_document(&self) -> bool {
+        if self.terminal || !self.available_for_file() {
+            return false;
+        }
+        let words = split_words(self.exec.as_deref().unwrap_or_default());
+        let Some((program, args)) = words.split_first() else {
+            return false;
+        };
+        let name = Path::new(program)
+            .file_name()
+            .and_then(|name| name.to_str());
+        if matches!(
+            name,
+            Some(
+                "sh" | "bash"
+                    | "dash"
+                    | "zsh"
+                    | "fish"
+                    | "ksh"
+                    | "env"
+                    | "python"
+                    | "python3"
+                    | "perl"
+                    | "ruby"
+                    | "node"
+                    | "exec"
+            )
+        ) {
+            return false;
+        }
+
+        let mut files = 0;
+        for arg in args {
+            match arg.as_str() {
+                "%f" | "%F" | "%u" | "%U" => files += 1,
+                "-c" | "-e" | "--command" | "--execute" | "--eval" => return false,
+                _ if arg.contains('%') => return false,
+                _ => {}
+            }
+        }
+
+        files == 1
+    }
+
     /// Whether `Exec` has a file or URL field code (`%f %F %u %U`), so opening files makes sense.
     pub fn takes_files(&self) -> bool {
         self.exec
@@ -72,8 +134,37 @@ impl DesktopEntry {
     }
 }
 
+fn program_available(program: &str) -> bool {
+    if program.contains('/') {
+        let path = Path::new(program);
+        path.is_absolute() && crate::is_executable(path)
+    } else {
+        !program.is_empty() && crate::executable(program).is_some()
+    }
+}
+
+fn valid_codes(exec: &str) -> bool {
+    let mut chars = exec.chars();
+
+    while let Some(ch) = chars.next() {
+        if ch == '%'
+            && !chars
+                .next()
+                .is_some_and(|code| "%fFuUickdDnNvm".contains(code))
+        {
+            return false;
+        }
+    }
+
+    true
+}
+
 /// Splits on unquoted whitespace; inside double quotes a backslash escapes the next character.
 fn split_words(exec: &str) -> Vec<String> {
+    parse_words(exec).0
+}
+
+fn parse_words(exec: &str) -> (Vec<String>, bool) {
     let mut words = Vec::new();
     let mut word = String::new();
     let mut started = false;
@@ -107,7 +198,7 @@ fn split_words(exec: &str) -> Vec<String> {
         words.push(word);
     }
 
-    words
+    (words, !quoted)
 }
 
 fn has_file_code(word: &str) -> bool {

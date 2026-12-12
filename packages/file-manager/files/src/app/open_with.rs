@@ -178,7 +178,11 @@ impl App {
                 || !choices.handlers.iter().any(|app| app.id == "image-viewer")
                 || !self.show_viewer(&path)
             {
-                self.show_application_chooser(path, Arc::new(choices));
+                if let Some(app) = &choices.fallback {
+                    self.launch_file(app, &path);
+                } else {
+                    self.show_application_chooser(path, Arc::new(choices));
+                }
             }
         } else if self
             .pending_menu

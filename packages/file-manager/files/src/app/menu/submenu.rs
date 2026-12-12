@@ -62,6 +62,7 @@ impl App {
                     Arc::new(Choices {
                         mime: choices.mime.clone(),
                         default: None,
+                        fallback: None,
                         handlers: choices.editors.clone(),
                         all: Vec::new(),
                         editors: Vec::new(),

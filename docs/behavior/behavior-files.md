@@ -74,7 +74,7 @@ files {
 - Regular files: available media metadata, SHA-256/MD5. Storage: filesystem/mount/device/capacity. Hide irrelevant tabs.
 
 ## Application launching and menus
-- Open MIME default, then parent defaults (most specific first), else chooser/supported extraction. Open With: exact MIME first, set default.
+- Open with the MIME default, then parent defaults (most specific first), then supported extraction or the image viewer. For common documents and media, try the first available exact association (added before advertised) with one standalone file or URI argument. Otherwise show the chooser. Never infer execution of scripts or programs, or save an inferred choice. Open With: exact MIME first, set default.
 - Archive menu: Extract (`extract-here`) keeps the source. Extract and Trash Archive (`extract-trash`) uses the same placement and moves the unchanged source to Trash only after complete extraction without skips, errors or cancellation. Undo restores both in one step. Shift+Enter (`extract-to`) still chooses a folder.
 - Launch executable/AppImage in its folder; grant owner execute bit to non-executable AppImages. Activation token if available; survive Files exit; report errors.
 - Shared menus: delayed submenu hover, pointer-aim tolerance, keyboard, Escape/Left dismissal. Pointer-opened menus start unselected.

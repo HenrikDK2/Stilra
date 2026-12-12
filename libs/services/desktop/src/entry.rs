@@ -38,6 +38,8 @@ pub struct DesktopEntry {
     pub icon: Option<String>,
     /// Raw `Exec` line; [`DesktopEntry::command`] expands it.
     pub exec: Option<String>,
+    /// Optional executable required by the desktop entry.
+    pub try_exec: Option<String>,
     /// `NoDisplay`: hidden from menus, still a valid handler and icon source.
     pub no_display: bool,
     /// `Hidden`: the entry counts as deleted.
@@ -85,6 +87,7 @@ impl DesktopEntry {
             name: localized_name(group, locale).unwrap_or_else(|| id.to_owned()),
             icon: string("Icon"),
             exec: string("Exec"),
+            try_exec: string("TryExec"),
             no_display: flag(group, "NoDisplay"),
             hidden: flag(group, "Hidden"),
             terminal: flag(group, "Terminal"),
@@ -123,6 +126,7 @@ fn wanted_key(key: &str, tags: &[String]) -> bool {
                 | "Name"
                 | "Icon"
                 | "Exec"
+                | "TryExec"
                 | "NoDisplay"
                 | "Hidden"
                 | "Terminal"

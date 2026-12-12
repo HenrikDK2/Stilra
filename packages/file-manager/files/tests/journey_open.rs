@@ -162,4 +162,74 @@ fn open_default() {
     );
 }
 
-stilra_journey::catalog!(OPEN_DEFAULT);
+const OPEN_ASSOCIATED: Meta = Meta {
+    name: "open_associated",
+    risk: "Open shows the chooser despite an available MIME handler or persists an inferred default",
+    paths: &[
+        "packages/file-manager/files/src/app/open_with.rs",
+        "packages/file-manager/files-ops/src/apps.rs",
+        "libs/services/desktop/src/associations.rs",
+    ],
+    replaces: "",
+    ..OPEN_DEFAULT
+};
+
+#[test]
+fn open_associated() {
+    stilra_journey::run(
+        &OPEN_ASSOCIATED,
+        Options::default(),
+        |journey: &mut Journey| {
+            let folder = folder(journey);
+            let document = write(&folder, "with spaces.pdf", "%PDF-1.7\n");
+            let data = xdg("XDG_DATA_HOME");
+            write(&data.join("mime"), "globs2", "100:application/pdf:*.pdf\n");
+            let opened = journey.home().join("opened");
+            let handler = stilra_journey::lockgreet::executable(
+                &journey.home().join("record"),
+                "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$HOME/opened\"\n",
+            );
+            write(
+                &data.join("applications"),
+                "reader.desktop",
+                &format!(
+                    "[Desktop Entry]\nType=Application\nName=Reader\nExec=\"{}\" %U\nMimeType=application/pdf;\n",
+                    handler.display()
+                ),
+            );
+            let config = xdg("XDG_CONFIG_HOME").join("mimeapps.list");
+            let before = std::fs::read(&config).ok();
+            // Keep system PDF handlers and machine-wide defaults out of this case.
+            let empty = journey.home().join("empty");
+            let private = empty.to_str().unwrap();
+            let app = journey.launch_env(
+                env!("CARGO_BIN_EXE_files"),
+                &[folder.to_str().unwrap()],
+                &[
+                    ("WM_FILES_TRACE", "1"),
+                    ("WM_TEST_ANIMATIONS", "off"),
+                    ("XDG_CONFIG_DIRS", private),
+                    ("XDG_DATA_DIRS", private),
+                ],
+            );
+            journey.until("Files window", |j| {
+                j.windows()
+                    .iter()
+                    .any(|w| w.app_id.as_deref() == Some("files"))
+            });
+            files_a::until_logged(journey, app, "files-idle");
+            settled(journey);
+            journey.key("Home");
+            journey.key("Return");
+            journey.until("associated reader to receive a URI", |_| opened.exists());
+            settled(journey);
+            assert_eq!(
+                std::fs::read_to_string(opened).unwrap(),
+                format!("{}\n", stilra_os::file_uri::encode(&document))
+            );
+            assert_eq!(std::fs::read(config).ok(), before);
+        },
+    );
+}
+
+stilra_journey::catalog!(OPEN_DEFAULT, OPEN_ASSOCIATED);

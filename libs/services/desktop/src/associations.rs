@@ -71,6 +71,33 @@ impl<'a> MimeHandlers<'a> {
     /// Entries for the exact type come before those of any parent. The default is the
     /// first one found while walking the type and its ancestors.
     pub fn installed(applications: &'a Applications, mime: &str) -> Self {
+        Self::resolve(applications, mime, |_| true).0
+    }
+
+    /// Resolve available defaults and an optional exact-type fallback for file opening.
+    /// Keep the fallback separate so it never looks like a saved preference.
+    pub fn for_file(
+        applications: &'a Applications,
+        mime: &str,
+    ) -> (Self, Option<&'a DesktopEntry>) {
+        let (handlers, exact) = Self::resolve(applications, mime, DesktopEntry::available_for_file);
+        let fallback = if handlers.default.is_none() && document_type(mime) {
+            handlers.apps[..exact]
+                .iter()
+                .copied()
+                .find(|app| app.accepts_document())
+        } else {
+            None
+        };
+
+        (handlers, fallback)
+    }
+
+    fn resolve(
+        applications: &'a Applications,
+        mime: &str,
+        available: impl Fn(&DesktopEntry) -> bool,
+    ) -> (Self, usize) {
         let contents: Vec<String> = association_paths()
             .into_iter()
             .filter_map(|path| fs::read_to_string(path).ok())
@@ -78,8 +105,14 @@ impl<'a> MimeHandlers<'a> {
         let mut default = None;
         let mut apps: Vec<&DesktopEntry> = Vec::new();
 
+        let mut exact = 0;
+
         for kind in MimeParents::installed().chain(mime) {
-            let level = Self::level(applications, &contents, &kind);
+            let level = Self::level(applications, &contents, &kind, &available);
+
+            if kind == mime {
+                exact = level.apps.len();
+            }
 
             default = default.or(level.default);
 
@@ -95,11 +128,16 @@ impl<'a> MimeHandlers<'a> {
             apps.insert(0, default);
         }
 
-        Self { default, apps }
+        (Self { default, apps }, exact)
     }
 
     /// Handlers configured for exactly one MIME type.
-    fn level(applications: &'a Applications, contents: &[String], mime: &str) -> Self {
+    fn level(
+        applications: &'a Applications,
+        contents: &[String],
+        mime: &str,
+        available: &impl Fn(&DesktopEntry) -> bool,
+    ) -> Self {
         let visible = applications.for_mime(mime);
         let mut defaults = Vec::new();
         let mut added = Vec::new();
@@ -129,6 +167,7 @@ impl<'a> MimeHandlers<'a> {
             (!decided.contains(id) || added.contains(id))
                 .then(|| find(id))
                 .flatten()
+                .filter(|app| available(app))
         });
         let mut apps: Vec<_> = default.into_iter().collect();
 
@@ -181,6 +220,32 @@ impl<'a> MimeHandlers<'a> {
 
         AtomicWrite::new(path).write(content.as_bytes())
     }
+}
+
+// Never infer a launch for executables, scripts, installers or unknown data.
+fn document_type(mime: &str) -> bool {
+    matches!(mime.split_once('/'), Some(("audio" | "image" | "video", _)))
+        || matches!(
+            mime,
+            "text/plain"
+                | "text/markdown"
+                | "text/csv"
+                | "text/tab-separated-values"
+                | "text/html"
+                | "text/rtf"
+                | "application/rtf"
+                | "application/pdf"
+                | "application/epub+zip"
+                | "application/msword"
+                | "application/vnd.ms-excel"
+                | "application/vnd.ms-powerpoint"
+                | "application/vnd.oasis.opendocument.text"
+                | "application/vnd.oasis.opendocument.presentation"
+                | "application/vnd.oasis.opendocument.spreadsheet"
+                | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                | "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
 }
 
 fn ids(content: &str, group: &str, mime: &str) -> Vec<String> {

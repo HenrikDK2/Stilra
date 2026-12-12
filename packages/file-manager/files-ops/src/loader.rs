@@ -214,7 +214,11 @@ impl Task {
             }
             Self::BookmarkEdit(edit) => Loaded::BookmarkEdited(edit()),
             Self::Applications(path, open, editor) => {
-                let choices = crate::apps::Choices::load(&path, editor.as_deref());
+                let choices = crate::apps::Choices::resolve(
+                    &path,
+                    editor.as_deref(),
+                    matches!(open, ApplicationIntent::Open),
+                );
                 Loaded::Applications(path, open, Box::new(choices))
             }
             Self::Clipboard(clipboard, request) => Loaded::Clipboard(clipboard.run(request)),
