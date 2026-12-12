@@ -28,7 +28,7 @@ pub const INSET: i32 = 16;
 /// Space between the text column and the entry card's right edge.
 pub const TEXT_END: i32 = 12;
 pub const BODY: Style = Style::new(13, 400);
-pub const BUTTON: Style = Style::new(13, 500);
+pub const BUTTON: Style = stilra_ui::widgets::BUTTON;
 /// Horizontal padding inside an action button.
 const BUTTON_PAD: i32 = 14;
 const BUTTON_GAP: i32 = 8;

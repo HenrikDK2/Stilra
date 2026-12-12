@@ -5,10 +5,10 @@ const RADIUS: i32 = 18;
 const PADDING: i32 = 20;
 const ICON_BOX: i32 = 32;
 const BAR_HEIGHT: i32 = 6;
-const BAR_GAP: i32 = 14;
+const BAR_GAP: i32 = 12;
 const CAPTION_WIDTH: i32 = 64;
-const CAPTION: Style = Style::new(14, 600);
-const TEXT: Style = Style::new(15, 600);
+const CAPTION: Style = Style::new(14, 400);
+const TEXT: Style = Style::new(15, 400);
 
 /// Popup card with a caption and optional icon and progress bar.
 ///
@@ -89,19 +89,7 @@ impl<'a> Indicator<'a> {
             caption.x - BAR_GAP - line.x,
             BAR_HEIGHT,
         );
-        let filled = Rect::new(
-            track.x,
-            track.y,
-            track.width * i32::from(level) / 100,
-            track.height,
-        );
-        let theme = brush.theme;
-        brush.painter.fill(track, BAR_HEIGHT / 2, theme.track);
-
-        if !filled.is_empty() {
-            brush.painter.fill(filled, BAR_HEIGHT / 2, theme.accent);
-        }
-
-        brush.label_ellipsized(self.caption, CAPTION, caption, theme.text1);
+        super::progress_bar(brush, track, f64::from(level) / 100.);
+        brush.label_ellipsized(self.caption, CAPTION, caption, brush.theme.text1);
     }
 }

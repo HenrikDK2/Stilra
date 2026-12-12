@@ -1,7 +1,7 @@
 use crate::{
     body::spans,
     motion::fade_rect,
-    toast::{ART, Command, PAD, Stack},
+    toast::{ART, CLOSE, Command, PAD, Stack},
 };
 
 use std::time::{Duration, Instant};
@@ -117,6 +117,7 @@ impl Stack {
             };
 
             let mut view = NotificationCard::new(card.area, card.content)
+                .dismiss_space(CLOSE)
                 .app(&item.app)
                 .title(&card.title)
                 .body(NoticeBody {

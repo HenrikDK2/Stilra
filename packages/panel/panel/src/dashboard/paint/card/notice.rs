@@ -1,4 +1,4 @@
-//! Notification entry cards in the notification history: image, application name, bold
+//! Notification entry cards in the notification history: image, application name, the
 //! summary, full body, action buttons and the Mark read button. The card itself is the
 //! shared `NotificationCard`; this maps history rows onto it.
 
@@ -106,11 +106,12 @@ impl Painter<'_> {
         let column = Rect::new(
             rect.x + text_x,
             rect.y + TEXT_TOP,
-            rect.width - text_x - TEXT_END - CLOSE_ROOM,
+            rect.width - text_x - TEXT_END,
             HEAD - TEXT_TOP,
         );
         let slot = Rect::new(rect.x + IMAGE_INSET, rect.y + 14, IMAGE, IMAGE);
         let card = NotificationCard::new(rect, column)
+            .dismiss_space(CLOSE_ROOM)
             .app(&row.note)
             .title(std::slice::from_ref(&row.label));
 

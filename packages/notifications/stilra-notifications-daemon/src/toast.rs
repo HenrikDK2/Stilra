@@ -132,10 +132,15 @@ impl Stack {
                 .wrap(&item.summary, TITLE, content.width - CLOSE, 2)
                 .to_vec();
             let title_height = TITLE.line() * title.len() as i32;
-            let tail = row_height
-                + if is_reply { 36 } else { 0 }
-                + if item.progress.is_some() { 22 } else { 0 };
-            let extra = tail + if tail > 0 { GAP } else { 0 };
+            // Each extra row owns the gap above it, including an inline reply.
+            let reply_height = if is_reply { ROW + GAP } else { 0 };
+            let progress_height = if item.progress.is_some() {
+                APP.line() + GAP
+            } else {
+                0
+            };
+            let extra =
+                reply_height + progress_height + if choices.is_empty() { 0 } else { ROW + GAP };
             let available =
                 (room - top - reserved - 2 * PAD - extra - app_height - title_height - 4).max(0)
                     / BODY.line();
@@ -164,15 +169,13 @@ impl Stack {
                 width - 2 * PAD,
                 row_height,
             );
-            let reply = is_reply.then(|| Rect::new(PAD, row.y - 36, row.width, 32));
+            let mut top = area.bottom() - PAD - extra;
             let progress = item.progress.map(|_| {
-                Rect::new(
-                    PAD,
-                    row.y - 22 - if is_reply { 36 } else { 0 },
-                    row.width - 44,
-                    5,
-                )
+                let line = Rect::new(PAD, top + GAP, row.width - 44, APP.line());
+                top += progress_height;
+                line.place(line.width, 4, 0., 0.5)
             });
+            let reply = is_reply.then(|| Rect::new(PAD, top + GAP, row.width, ROW));
             let timer = (config.progress_bar && item.deadline.is_some())
                 .then(|| Rect::new(PAD, area.y + 1, width - 2 * PAD, 2));
             stack.actions(item, area, row, choices);

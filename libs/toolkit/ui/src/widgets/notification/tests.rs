@@ -95,3 +95,32 @@ fn notification_source_does_not_advertise_the_delivery_tool() {
     assert_eq!(source("Mail"), "Mail");
     assert_eq!(source(""), "");
 }
+
+#[test]
+fn notification_dismiss_space_keeps_long_senders_clear_of_the_close_button() {
+    let area = Rect::new(0, 0, 204, 76);
+    let content = area.inset(12);
+    let mut text = Text::new("Inter", "monospace");
+    for units in [120, 138, 240] {
+        let scale = Scale::from_units(units);
+        let bounds = area.scaled(scale);
+        let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+        Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+            &mut pixels,
+            area,
+            scale,
+            |brush| {
+                NotificationCard::new(area, content)
+                    .bare()
+                    .dismiss_space(24)
+                    .app("Shared workspace and document editor")
+                    .title(&["A long title beside the dismiss button".to_owned()])
+                    .paint(brush);
+            },
+        );
+        let stride = bounds.width as usize;
+        assert!(region_has_ink(&pixels, stride, content.scaled(scale)));
+        let trailing = content.place(18, content.height, 1., 0.5).scaled(scale);
+        assert!(!region_has_ink(&pixels, stride, trailing));
+    }
+}

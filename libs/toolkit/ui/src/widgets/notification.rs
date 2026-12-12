@@ -8,7 +8,7 @@ use crate::text::{
 
 use crate::{IconKind, Rect, Text, TextEdit, interact::State};
 
-pub const TITLE: Style = Style::new(15, 550);
+pub const TITLE: Style = Style::new(15, 400);
 pub const APP: Style = Style::new(12, 400);
 pub const BODY: Style = Style::new(14, 400);
 /// Corner radius of the card and of its buttons.
@@ -17,7 +17,7 @@ pub const RADIUS: i32 = 8;
 const ART_RADIUS: i32 = 6;
 /// Subtle inline glyph size and gap beside the app name when no art tile is shown.
 const INLINE_GLYPH: i32 = 12;
-const INLINE_GLYPH_GAP: i32 = 5;
+const INLINE_GLYPH_GAP: i32 = 4;
 
 /// What fills the picture slot.
 pub enum Art<'a> {
@@ -39,6 +39,7 @@ pub enum Art<'a> {
 pub struct NotificationCard<'a> {
     area: Rect,
     content: Rect,
+    heading_width: i32,
     app: &'a str,
     title: &'a [String],
     body: Option<Body<'a>>,
@@ -64,6 +65,7 @@ impl<'a> NotificationCard<'a> {
         Self {
             area,
             content,
+            heading_width: content.width,
             app: "",
             title: &[],
             body: None,
@@ -74,6 +76,12 @@ impl<'a> NotificationCard<'a> {
             reply: None,
             surface: true,
         }
+    }
+
+    /// Reserve room for the close action beside the sender and title only.
+    pub fn dismiss_space(mut self, width: i32) -> Self {
+        self.heading_width = (self.content.width - width.max(0)).max(0);
+        self
     }
 
     pub fn app(mut self, app: &'a str) -> Self {
@@ -153,13 +161,18 @@ impl<'a> NotificationCard<'a> {
                 app_x += INLINE_GLYPH + INLINE_GLYPH_GAP;
             }
 
-            let area = Rect::new(app_x, top, (width - (app_x - x)).max(0), APP.line());
+            let area = Rect::new(
+                app_x,
+                top,
+                (self.heading_width - (app_x - x)).max(0),
+                APP.line(),
+            );
             brush.label_left(self.app, APP, area, brush.theme.text2);
             top += APP.line() + 2;
         }
 
         for line in self.title {
-            let area = Rect::new(x, top, width, TITLE.line());
+            let area = Rect::new(x, top, self.heading_width, TITLE.line());
             brush.label_left(line, TITLE, area, brush.theme.text1);
             top += TITLE.line();
         }
@@ -184,7 +197,12 @@ impl<'a> NotificationCard<'a> {
 
         if let Some((area, percent)) = self.progress {
             progress_bar(brush, area, f64::from(percent) / 100.);
-            let label = Rect::new(area.right() + 4, area.y - 6, 40, APP.line());
+            let label = Rect::new(
+                area.right() + 4,
+                area.center().1 - APP.line() / 2,
+                40,
+                APP.line(),
+            );
             brush.label_right(&format!("{percent}%"), APP, label, brush.theme.text2);
         }
 

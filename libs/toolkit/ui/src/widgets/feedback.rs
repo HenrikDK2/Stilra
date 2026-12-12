@@ -5,7 +5,7 @@ const RADIUS: i32 = 22;
 const ICON_TOP: i32 = 24;
 const ICON_BOX: i32 = 72;
 const ICON_SIZE: i32 = 64;
-const CAPTION: Style = Style::new(17, 600);
+const CAPTION: Style = Style::new(17, 400);
 const CAPTION_TOP: i32 = 108;
 const CAPTION_HEIGHT: i32 = 28;
 
