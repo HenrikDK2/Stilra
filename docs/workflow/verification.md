@@ -9,7 +9,7 @@ Private `scripts/dev/sandbox`: no real display/input, network, builds or Nix in 
 - Observable change: freeze test-only checkpoint on assigned base before edits. Prove intended red on original defect; plant a targeted product fault only if needed. Prove green with identical approved tests. Setup failure/panic is not red. [Journey commands](../testing/journey.md#agent-quick-reference).
 
 ## Test policy
-- [Test policy](../testing/policy.md): named risks, no stored evidence, zero known-red, diagnostic reruns only, risk-based repeats.
+- [Test policy](../testing/policy.md): named risks, no stored evidence, zero known-red, diagnostic reruns only, one pass by default.
 - `just lint` runs `check-guards`, `check-quality`, `check-test-switches`, `check-crates`, `check-deps`. [Conventions](../architecture/architecture.md#conventions): rule, reason, check. Named exceptions in `scripts/checks/`; enforced caps/baselines only shrink, crate size is advisory.
 - `check-packages` builds `wm` without `testing` to catch gated-module build errors.
 

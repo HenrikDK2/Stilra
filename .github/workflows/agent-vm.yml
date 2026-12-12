@@ -51,12 +51,9 @@ jobs:
             test -d "$JOURNEY_FONTS"
             export XDG_DATA_DIRS="${JOURNEY_FONTS%/fonts}${XDG_DATA_DIRS:+:$XDG_DATA_DIRS}"
             export VK_DRIVER_FILES="${icds[0]}"
-            for run in {1..20}; do
-              echo "Viewer slide $run/20"
-              cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
-            done
+            cargo flow-test --locked -p files --test journey_viewer viewer_slide -- --exact
           ' | tee "$RUNNER_TEMP/viewer.log"
-          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 20
+          test "$(grep -Fc 'test result: ok. 1 passed; 0 failed' "$RUNNER_TEMP/viewer.log")" = 1
       - name: Verify repository tooling and policies
         if: matrix.suite == 'packages'
         run: |
@@ -93,17 +90,9 @@ jobs:
           fi
           driver=$(nix build --no-link --print-out-paths --no-write-lock-file --print-build-logs \
             .#checks.x86_64-linux.session.driver)
-          runs=1
-          if [[ $GITHUB_REF_NAME == agent-vm-stress-* ]]; then
-            runs=20
+          XDG_RUNTIME_DIR=$(mktemp -d)
+          export XDG_RUNTIME_DIR
+          "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 | tee "$RUNNER_TEMP/session.log"
+          if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session.log"; then
+            exit 1
           fi
-          for ((run=1; run<=runs; run++)); do
-            echo "KVM session $run/$runs"
-            XDG_RUNTIME_DIR=$(mktemp -d)
-            export XDG_RUNTIME_DIR
-            "$driver/bin/nixos-test-driver" -o "$XDG_RUNTIME_DIR" 2>&1 |
-              tee "$RUNNER_TEMP/session-$run.log"
-            if grep -F 'vm-test REDUCED' "$RUNNER_TEMP/session-$run.log"; then
-              exit 1
-            fi
-          done

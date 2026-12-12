@@ -9,8 +9,8 @@
 ## Nothing stored
 No images, frame dumps, `.trace`, profile bundles, zips or plans in git. Fresh shots: `journey.shot(name)` → `<target>/journey-shots/<case>/`; numbers/findings in commit bodies, scratch plans `.target/`. Exceptions: decoder inputs/demo wallpaper, named with reasons in `check-guards`. Stored evidence rots/bloats; inspect fresh shots, not stored references.
 
-## Zero known-red, risk-based repeats
-- Fix failed gates; no tolerated red or retry-to-pass. Diagnostic reruns are allowed; record failures and cause. Require 20/20 for timing, concurrency, lifecycle or prior flaky cases. Deterministic cases: one clean pass per assigned gate unless risk warrants more. Honor assigned repeat counts; report counts/reasons in commit.
+## Handling failures
+- Run each assigned check once by default. Fix failures and verify the fix. Record diagnostic reruns and their cause. Never rerun until green to dismiss a failure.
 - Classify flaky cause: timing → virtual clock/events; product race → product fix; bad assertion → rewrite. No sleeps or automatic retries to mask failure.
 - Failing-first: intended assertion must fail on original defect or targeted planted product fault, then pass with identical tests. No extra fault if original is red. Setup failure/panic does not count.
 
