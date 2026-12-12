@@ -5,11 +5,6 @@
 - Optimize the desktop environment itself. Use profiles to find desktop CPU, memory and latency costs. Isolate measurement overhead and exclude it from reported gains. Only optimize the profiler or benchmark tools when the owner explicitly requests it.
 - Improve latency, cadence, throughput, memory, energy; preserve behavior/security/quality. No hiding load with sleeps, delayed input, skipped checks or dropped required work.
 
-## Continuous optimization pairs
-- The WM and idle desktop peers coordinate directly, cross-review and serialize authorized pushes. This applies to manual starts and scheduled restarts.
-- Both signal readiness. The WM peer records the verified result and consecutive rounds without a gain once. Immediately start the next round together and confirm both targets before returning. Resume a stopped peer. The timer only recovers interrupted work.
-- After two consecutive rounds without a verified gain, stop and delete the schedule or disable it if deletion is unavailable. Leave a checkpoint for a blocker. Never start overlapping rounds.
-
 ### Architecture
 
 - No per-turn bookkeeping syscall: atomic liveness/stall state, coarse background check.

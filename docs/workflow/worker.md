@@ -2,8 +2,8 @@
 
 ## Rules
 - Report milestones and results to the lead. Before UI work name shared widgets and gaps. Send early and revised previews showing stacked gaps after wrap/resize. Include checks and missing states. Flag render failures immediately.
-- Report side issues and blockers to the lead for assignment. Continue unblocked original work.
-- Keep assigned base/owned paths. Delegates contact only lead, no merges or delegation except authorized DE pairs (see DE scope). Get design approval via owner/lead. UI: [design principles](../architecture/design-language.md#principles), `design.core` + required groups.
+- Report side issues briefly to the lead and continue the original task. Leave investigation and fixes to the lead to assign. If blocked, flag the blocker and continue any unblocked work.
+- Keep assigned base/owned paths. Delegated workers contact only lead; no integration or delegation. Get design approval via owner/lead. UI: [design principles](../architecture/design-language.md#principles), `design.core` + required groups.
 - Reproduce, trace callers, reuse native mechanisms/widgets ([coding constraints](../architecture/coding-guidance.md)). Freeze failing-first tests, run assigned [verification](verification.md), report missing gates.
 - Commit only scoped paths (`git commit -- <paths>`), evidence and `roadmap:`. Keep lockfiles; rewrite only own unpushed commits.
 - [Task routing](task-routing.md): assigned contracts and affected source only. Cloud rules: delegated workers only.
