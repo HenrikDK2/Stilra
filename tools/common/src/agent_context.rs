@@ -73,7 +73,10 @@ fn assignment(prompt: &str) -> Option<Role> {
             ("role: solo", Role::Solo),
         ] {
             if let Some(tail) = part.trim().strip_prefix(prefix)
-                && tail.chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '_')
+                && tail
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_alphanumeric() && c != '_')
             {
                 role = Some(candidate);
             }
@@ -116,16 +119,25 @@ fn instructions(root: &Path, role: Role) -> Result<String> {
         Role::Lead => "docs/workflow/lead.md",
         _ => "docs/workflow/worker.md",
     };
+
     let text = fs::read_to_string(root.join(file)).map_err(|e| format!("{file}: {e}"))?;
 
     if role == Role::Lead {
-        return Ok(format!("You are the lead. Required role instructions ({file}):\n{text}"));
+        return Ok(format!(
+            "You are the lead. Required role instructions ({file}):\n{text}"
+        ));
     }
 
     let sections = match role {
-        Role::Solo => ["Rules", "Plan before editing", "Single-agent handoff", "Handoff"],
+        Role::Solo => [
+            "Rules",
+            "Plan before editing",
+            "Single-agent handoff",
+            "Handoff",
+        ],
         _ => ["Rules", "Plan before editing", "Cloud worker", "Handoff"],
     };
+
     let mut out = format!(
         "You are the {} agent. Required role instructions ({file}):\n",
         role.name()
@@ -154,8 +166,15 @@ fn handoff_requested(prompt: &str) -> bool {
         !part.ends_with('?')
             && part.contains("handoff")
             && [
-                "fix", "implement", "work", "complete", "finish", "continue", "do",
-                "execute", "resume",
+                "fix",
+                "implement",
+                "work",
+                "complete",
+                "finish",
+                "continue",
+                "do",
+                "execute",
+                "resume",
             ]
             .contains(&first)
     })
@@ -166,9 +185,15 @@ fn handoff_context(text: &str, role: Role) -> String {
         "\nActive work ({HANDOFF}):\n{}\n",
         text.lines().next().unwrap_or("")
     );
+
     let headings: &[&str] = if role == Role::Lead {
         &[
-            "Base", "Start here", "Gate", "Owner requests (open)", "Decisions", "Next actions",
+            "Base",
+            "Start here",
+            "Gate",
+            "Owner requests (open)",
+            "Decisions",
+            "Next actions",
         ]
     } else {
         &["Start here", "Gate", "Context"]
@@ -191,7 +216,9 @@ fn handoff_context(text: &str, role: Role) -> String {
     let mut tasks = section(text, "Tasks").lines();
 
     if let Some(task) = tasks.find(|line| line.starts_with("- [ ]")) {
-        out.push_str(&format!("\nNext unchecked task (respect dependencies):\n{task}\n"));
+        out.push_str(&format!(
+            "\nNext unchecked task (respect dependencies):\n{task}\n"
+        ));
 
         for line in tasks.take_while(|line| !line.starts_with("- ")) {
             out.push_str(line);
@@ -233,8 +260,11 @@ pub fn load(
     }
 
     let handoff = fs::read_to_string(root.join(HANDOFF)).unwrap_or_default();
-    let explicit = (phase == Phase::Prompt).then(|| assignment(request)).flatten();
+    let explicit = (phase == Phase::Prompt)
+        .then(|| assignment(request))
+        .flatten();
     let requested = phase == Phase::Prompt && handoff_requested(request);
+
     let role = if worker {
         Role::Worker
     } else {
@@ -250,9 +280,12 @@ pub fn load(
     };
     let active = role != Role::Worker
         && !handoff.is_empty()
-        && (requested || stamp.active || role == Role::Lead
+        && (requested
+            || stamp.active
+            || role == Role::Lead
             || (phase == Phase::Start && stamp.role.is_none()));
     let rules = instructions(root, role)?;
+
     let work = if active {
         handoff_context(&handoff, role)
     } else {
@@ -314,7 +347,10 @@ pub fn selected(root: &Path, session: &str, branch: &str) -> &'static str {
     let stamp = read_stamp(stamp_path(root, session).as_deref());
     let handoff = fs::read_to_string(root.join(HANDOFF)).unwrap_or_default();
 
-    stamp.role.unwrap_or_else(|| default_role(branch, &handoff)).name()
+    stamp
+        .role
+        .unwrap_or_else(|| default_role(branch, &handoff))
+        .name()
 }
 
 #[cfg(test)]

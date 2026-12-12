@@ -25,6 +25,7 @@ pub(super) fn read_stamp(path: Option<&Path>) -> Stamp {
     let Some(raw) = path.and_then(|path| fs::read_to_string(path).ok()) else {
         return Stamp::default();
     };
+
     let mut fields = raw.split_whitespace();
 
     Stamp {
@@ -44,8 +45,14 @@ pub(super) fn save(path: &Path, role: Role, stamp: &Stamp) -> Result<()> {
     let authority = if stamp.assigned { "assigned" } else { "auto" };
     fs::write(
         &temp,
-        format!("{} {mode} {} {} {authority}\n", role.name(), stamp.rules, stamp.work),
+        format!(
+            "{} {mode} {} {} {authority}\n",
+            role.name(),
+            stamp.rules,
+            stamp.work
+        ),
     )
     .map_err(|e| e.to_string())?;
+
     fs::rename(&temp, path).map_err(|e| e.to_string())
 }

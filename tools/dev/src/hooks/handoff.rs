@@ -140,7 +140,12 @@ pub fn compact_focus(event: &Json) -> Out {
 
 fn deliver(event: &Json, phase: Phase) -> Out {
     let session = event.get("session_id").as_str().unwrap_or("");
-    let key = if phase == Phase::Start { "source" } else { "prompt" };
+
+    let key = if phase == Phase::Start {
+        "source"
+    } else {
+        "prompt"
+    };
     let request = event.get(key).as_str().unwrap_or("");
     let branch = git(&["branch", "--show-current"]);
 

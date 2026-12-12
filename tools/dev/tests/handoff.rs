@@ -83,5 +83,9 @@ fn missing_role_context_blocks_tool_until_delivery() {
     support::assert_blocked(&first, "Required role instructions", "missing role");
     support::assert_allowed(&repo.hook("role-guard", event), "delivered role");
     repo.write("docs/workflow/worker.md", "# broken\n");
-    support::assert_blocked(&repo.hook("role-guard", event), "missing required section", "stale");
+    support::assert_blocked(
+        &repo.hook("role-guard", event),
+        "missing required section",
+        "stale",
+    );
 }
