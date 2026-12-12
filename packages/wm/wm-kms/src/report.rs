@@ -5,7 +5,7 @@ use std::fmt::Write;
 
 /// Everything a report shows that is not derived from the EDID.
 #[derive(Default)]
-pub(crate) struct Facts {
+pub struct Facts {
     pub output: String,
     pub edid: Option<Vec<u8>>,
     /// Where the EDID came from: `kms connector`, `fixture.edid`, `snapshot`.
@@ -30,7 +30,7 @@ pub(crate) struct Facts {
     pub white_chain: Option<String>,
 }
 
-pub(crate) fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -195,7 +195,7 @@ fn infoframe(text: &mut String, blob: &[u8]) {
     );
 }
 
-pub(crate) fn render(facts: &Facts) -> String {
+pub fn render(facts: &Facts) -> String {
     let mut text = format!("== hdr report\noutput: {}\n", facts.output);
     let caps = facts
         .edid

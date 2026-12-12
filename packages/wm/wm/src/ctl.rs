@@ -7,7 +7,7 @@ mod live;
 mod live_facts;
 mod live_hdr;
 pub(crate) use wm_kms::persist;
-pub(crate) mod report;
+pub(crate) use wm_kms::report;
 
 pub(crate) use live::Live;
 

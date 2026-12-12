@@ -48,11 +48,3 @@ impl State {
         display.flush_clients()
     }
 }
-
-#[cfg(test)]
-#[path = "pass_tests.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "pass_unit_tests.rs"]
-mod unit_tests;

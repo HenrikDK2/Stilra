@@ -89,7 +89,7 @@ impl State {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn idle_was_inhibited(&self) -> bool {
         self.idle.was_inhibited
     }
