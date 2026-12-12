@@ -9,6 +9,18 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
+// Only metadata is emitted by these commands. A commit-only change must not recheck
+// every user of stilra-log. Isolate its build script from the normal 32-unit build,
+// otherwise alternating checks and builds invalidate each other's revision stamps.
+fn metadata_config(profile: &'static str) -> [&'static str; 4] {
+    [
+        "--config",
+        r#"env.STILRA_BUILD_COMMIT="check""#,
+        "--config",
+        profile,
+    ]
+}
+
 /// Clippy over `affected` (None: the whole workspace). Nothing to do for an empty set.
 pub fn clippy(affected: Option<&BTreeSet<String>>) -> Result<()> {
     if affected.is_some_and(BTreeSet::is_empty) {
@@ -18,6 +30,9 @@ pub fn clippy(affected: Option<&BTreeSet<String>>) -> Result<()> {
     }
 
     let mut args = vec!["clippy", "--quiet", "--locked", "--profile", "flow"];
+    args.extend(metadata_config(
+        "profile.flow.package.stilra-log.codegen-units=1",
+    ));
     let names: Vec<&str> = affected.into_iter().flatten().map(String::as_str).collect();
 
     if names.is_empty() {
@@ -62,6 +77,9 @@ fn check_one(name: &str, jobs: &str) -> (bool, String) {
     let args = ["check", "--locked", "--quiet", "-p", name, "--jobs", jobs];
     let output = Command::new("cargo")
         .args(args)
+        .args(metadata_config(
+            "profile.dev.package.stilra-log.codegen-units=1",
+        ))
         .current_dir(crate::common::repo::root())
         .stdin(Stdio::null())
         .output();
