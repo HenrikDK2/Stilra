@@ -186,3 +186,107 @@ exit 1\n",
     assert!(log.contains("mount -u mtp://[usb:1,2]/"));
     assert!(log.contains("mount -u -e mtp://[usb:1,2]/"));
 }
+
+#[test]
+fn incomplete_records_do_not_mark_other_phones_mounted() {
+    let sample = "\
+Volume(0): Incomplete USB volume
+  Mount(0): Incomplete mount
+  Path: /stale
+Drive(1): Pixel
+  Volume(0): mtp
+    Activation URI: mtp://pixel/
+Volume(1): Incomplete AFC volume
+  Path: /stale-afc
+Volume(2): iPhone
+  activation_root=afc://phone/
+";
+    let devices = parse_gio_mount_li(sample);
+    assert_eq!(devices.len(), 2);
+
+    for device in &devices {
+        assert!(!device.mounted);
+        assert!(device.mount_point.is_none());
+    }
+
+    assert_eq!(devices[0].name, "Pixel");
+    assert_eq!(devices[0].uri, "mtp://pixel/");
+    assert_eq!(devices[1].name, "iPhone");
+    assert_eq!(devices[1].uri, "afc://phone/");
+}
+
+#[test]
+fn phone_uri_fields_and_empty_metadata_do_not_imply_mount() {
+    for (uri, dtype) in [
+        ("mtp://pixel/", GvfsDeviceType::Mtp),
+        ("afc://phone/", GvfsDeviceType::Afc),
+    ] {
+        for field in ["URI:", "Activation URI:", "activation_root=", "default_location="] {
+            let sample = format!("Volume(0): Phone\n  {field}{uri}\n  Name: \n  URI: \n  Path: \n");
+            let devices = parse_gio_mount_li(&sample);
+            assert_eq!(devices.len(), 1);
+            assert_eq!(devices[0].name, "Phone");
+            assert_eq!(devices[0].uri, uri);
+            assert_eq!(devices[0].device_type, dtype);
+            assert!(!devices[0].mounted);
+            assert!(devices[0].mount_point.is_none());
+        }
+    }
+}
+
+#[test]
+fn afc_directory_reconciles_unmounted_volume_without_duplicate() {
+    let tmp = TempDir::new("afc");
+    let mount = tmp.path().join("afc:host=00008030");
+    std::fs::create_dir(&mount).unwrap();
+    let mut devices = parse_gio_mount_li("Volume(0): iPhone\n  activation_root=afc://00008030\n");
+    assert_eq!(devices.len(), 1);
+    assert!(!devices[0].mounted);
+
+    merge_gvfs_dir(&mut devices, tmp.path());
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0].name, "iPhone");
+    assert_eq!(devices[0].device_type, GvfsDeviceType::Afc);
+    assert!(devices[0].mounted);
+    assert_eq!(devices[0].mount_point, Some(mount));
+}
+
+#[test]
+fn runtime_gvfs_dir_prefers_existing_xdg_mount_directory() {
+    let tmp = TempDir::new("xdg");
+    let runtime = tmp.path().join("runtime");
+    let gvfs = runtime.join("gvfs");
+    std::fs::create_dir_all(&gvfs).unwrap();
+
+    assert_eq!(
+        runtime_gvfs_dir_with(Some(&runtime), || panic!("fallback must not be used")),
+        Some(gvfs)
+    );
+}
+
+#[test]
+fn runtime_gvfs_dir_falls_back_when_xdg_mount_directory_is_invalid() {
+    let tmp = TempDir::new("fallback");
+    let fallback = tmp.path().join("fallback");
+    let missing = tmp.path().join("missing");
+    let invalid = tmp.path().join("invalid");
+    std::fs::create_dir_all(fallback.join("gvfs")).unwrap();
+    std::fs::create_dir(&invalid).unwrap();
+    std::fs::write(invalid.join("gvfs"), b"not a directory").unwrap();
+
+    for runtime in [
+        None,
+        Some(Path::new("")),
+        Some(Path::new("relative")),
+        Some(missing.as_path()),
+        Some(invalid.as_path()),
+    ] {
+        assert_eq!(
+            runtime_gvfs_dir_with(runtime, || Some(fallback.clone())),
+            Some(fallback.join("gvfs"))
+        );
+    }
+
+    assert!(runtime_gvfs_dir_with(None, || Some(missing)).is_none());
+    assert!(runtime_gvfs_dir_with(None, || None).is_none());
+}

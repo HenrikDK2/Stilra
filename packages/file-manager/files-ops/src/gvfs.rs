@@ -138,18 +138,26 @@ pub fn read_space(path: &Path) -> Option<stilra_sys::fs::Space> {
 }
 
 fn runtime_gvfs_dir() -> Option<PathBuf> {
-    if let Ok(runtime_dir) = std::env::var("XDG_RUNTIME_DIR") {
-        let path = Path::new(&runtime_dir).join("gvfs");
+    runtime_gvfs_dir_with(stilra_os::xdg::runtime_dir().as_deref(), || {
+        let uid = std::fs::metadata("/proc/self").ok()?.uid();
 
-        if path.is_dir() {
-            return Some(path);
-        }
-    }
+        Some(PathBuf::from(format!("/run/user/{uid}")))
+    })
+}
 
-    let uid = std::fs::metadata("/proc/self").ok()?.uid();
-    let path = PathBuf::from(format!("/run/user/{uid}/gvfs"));
+fn runtime_gvfs_dir_with(
+    runtime: Option<&Path>,
+    fallback: impl FnOnce() -> Option<PathBuf>,
+) -> Option<PathBuf> {
+    let existing_gvfs = |root: &Path| {
+        let path = root.join("gvfs");
 
-    path.is_dir().then_some(path)
+        (root.is_absolute() && path.is_dir()).then_some(path)
+    };
+
+    runtime
+        .and_then(existing_gvfs)
+        .or_else(|| fallback().as_deref().and_then(existing_gvfs))
 }
 
 fn uri_from_dirname(name: &str) -> (String, GvfsDeviceType) {
@@ -219,37 +227,61 @@ struct ParseState {
     uri: String,
     path: Option<PathBuf>,
     mounted: bool,
-    dtype: Option<GvfsDeviceType>,
+    drive: bool,
 }
 
 impl ParseState {
     fn flush(&mut self, devices: &mut Vec<GvfsDevice>) {
-        if self.uri.is_empty() {
+        let previous = std::mem::take(self);
+
+        if previous.uri.is_empty() {
             return;
         }
 
-        let name = if self.name.is_empty() {
+        let name = if previous.name.is_empty() {
             "Device".into()
         } else {
-            std::mem::take(&mut self.name)
+            previous.name
         };
+
         devices.push(GvfsDevice {
             name,
-            uri: std::mem::take(&mut self.uri),
-            mount_point: self.path.take(),
-            mounted: self.mounted,
-            device_type: self.dtype.take().unwrap_or(GvfsDeviceType::Other),
+            device_type: device_type_for_uri(&previous.uri),
+            uri: previous.uri,
+            mount_point: previous.path,
+            mounted: previous.mounted,
         });
-        self.mounted = false;
+    }
+
+    fn begin_record(&mut self, line: &str, devices: &mut Vec<GvfsDevice>) {
+        let trimmed = line.trim();
+        let nested_volume = !line.starts_with("Volume(") && trimmed.starts_with("Volume(");
+
+        // Only a child volume may inherit the preceding drive's label.
+        let parent_name = if self.drive && self.uri.is_empty() && nested_volume {
+            std::mem::take(&mut self.name)
+        } else {
+            String::new()
+        };
+
+        self.flush(devices);
+        self.drive = trimmed.starts_with("Drive(");
+        self.name = parent_name;
+
+        if !trimmed.starts_with("Mount(")
+            && self.name.is_empty()
+            && let Some((_, label)) = trimmed.split_once(':')
+            && !label.trim().is_empty()
+        {
+            self.name = label.trim().to_string();
+        }
     }
 
     fn set_uri(&mut self, uri: &str) {
-        if uri.is_empty() {
-            return;
+        // An activation URI identifies a device; it does not prove a mount.
+        if !uri.is_empty() {
+            self.uri = uri.to_string();
         }
-
-        self.uri = uri.to_string();
-        self.dtype = Some(device_type_for_uri(uri));
     }
 
     fn apply_mount_header(&mut self, trimmed: &str) {
@@ -283,15 +315,7 @@ pub fn parse_gio_mount_li(output: &str) -> Vec<GvfsDevice> {
         let top_mount = line.starts_with("Mount(");
 
         if trimmed.starts_with("Drive(") || trimmed.starts_with("Volume(") || top_mount {
-            state.flush(&mut devices);
-
-            if !top_mount
-                && state.name.is_empty()
-                && let Some((_, label)) = trimmed.split_once(':')
-                && !label.trim().is_empty()
-            {
-                state.name = label.trim().to_string();
-            }
+            state.begin_record(line, &mut devices);
         }
 
         if let Some(name) = trimmed.strip_prefix("Name:").map(str::trim)
