@@ -94,7 +94,7 @@ impl Renderer {
         capture::record(&mut self.core.capture, state);
         scene::erase_indicator(state);
         state.gpu_repair_damage();
-        coalesce::coalesce(state.dirty.iter(), coalesce::PAINT, &mut self.core.merged);
+        coalesce::paint(&state.dirty, &mut self.core.merged);
         state.dirty.clear();
 
         for &rect in &self.core.merged {
