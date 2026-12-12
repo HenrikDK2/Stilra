@@ -37,10 +37,20 @@ impl Process {
     }
 }
 
+// Match Applications::find precedence. A shortcut may invoke the same
+// executable as the client without owning the client's process name.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Source {
+    Executable,
+    WindowClass,
+    Suffix,
+    DesktopId,
+}
+
 #[derive(Default)]
 pub(super) struct Catalog {
     // None marks collisions, including aliases sharing a Linux comm prefix.
-    names: HashMap<String, Option<Arc<Identity>>>,
+    names: HashMap<String, (Source, Option<Arc<Identity>>)>,
     pub icons: Arc<HashMap<String, String>>,
 }
 
@@ -63,27 +73,25 @@ impl Catalog {
             let executable = command
                 .as_ref()
                 .and_then(|words| Path::new(words.first()?).file_name()?.to_str());
-            for alias in [
-                executable,
-                entry.startup_wm_class.as_deref(),
-                Some(&entry.id),
-                entry.id.rsplit('.').next(),
-            ]
-            .into_iter()
-            .flatten()
-            {
+            for (alias, source) in [
+                (executable, Source::Executable),
+                (entry.startup_wm_class.as_deref(), Source::WindowClass),
+                (entry.id.rsplit('.').next(), Source::Suffix),
+                (Some(entry.id.as_str()), Source::DesktopId),
+            ] {
+                let Some(alias) = alias else { continue };
                 let name = alias.to_ascii_lowercase();
                 if !specific(&name) {
                     continue;
                 }
-                catalog.insert(&name, &identity);
-                catalog.insert(&format!(".{name}-wrapped"), &identity);
+                catalog.insert(&name, source, &identity);
+                catalog.insert(&format!(".{name}-wrapped"), source, &identity);
             }
         }
         catalog
     }
 
-    fn insert(&mut self, alias: &str, identity: &Arc<Identity>) {
+    fn insert(&mut self, alias: &str, source: Source, identity: &Arc<Identity>) {
         for name in [
             Some(alias),
             alias.get(..COMM_BYTES).filter(|_| alias.len() > COMM_BYTES),
@@ -91,17 +99,27 @@ impl Catalog {
         .into_iter()
         .flatten()
         {
-            self.names
+            // A 15-byte comm may be a prefix of a different executable.
+            // Keep those collisions unresolved until exe confirms the name.
+            let rank = if name.len() == COMM_BYTES {
+                Source::Executable
+            } else {
+                source
+            };
+            let (best, current) = self
+                .names
                 .entry(name.to_owned())
-                .and_modify(|existing| {
-                    if existing
-                        .as_ref()
-                        .is_some_and(|app| !Arc::ptr_eq(app, identity))
-                    {
-                        *existing = None;
-                    }
-                })
-                .or_insert_with(|| Some(Arc::clone(identity)));
+                .or_insert_with(|| (rank, Some(Arc::clone(identity))));
+            if rank > *best {
+                *best = rank;
+                *current = Some(Arc::clone(identity));
+            } else if rank == *best
+                && current
+                    .as_ref()
+                    .is_some_and(|app| !Arc::ptr_eq(app, identity))
+            {
+                *current = None;
+            }
         }
     }
 
@@ -122,7 +140,7 @@ impl Catalog {
             .and_then(|name| name.to_str())
             .filter(|name| name.starts_with(comm));
         let key = full.map_or(key, str::to_ascii_lowercase);
-        if let Some(identity) = self.names.get(&key) {
+        if let Some((_, identity)) = self.names.get(&key) {
             return identity.clone();
         }
         let name = full.unwrap_or(comm);
