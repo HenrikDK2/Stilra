@@ -84,6 +84,25 @@ pub fn render(
     render_with_workers(image, w, h, mode, color, usize::MAX)
 }
 
+/// Source origin when the canvas is covered by one unscaled crop.
+#[cfg(feature = "slideshow")]
+fn crop_origin(image: &Image, width: usize, height: usize, mode: Mode) -> Option<(usize, usize)> {
+    let extra_x = image.width.checked_sub(width)?;
+    let extra_y = image.height.checked_sub(height)?;
+
+    match mode {
+        Mode::Solid => None,
+        Mode::Tile => Some((0, 0)),
+        Mode::Center => Some((extra_x / 2, extra_y / 2)),
+        // Fill has unit scale only when one axis matches. A half-pixel
+        // origin still needs the box filter to blend adjacent pixels.
+        Mode::Fill if extra_x == 0 && extra_y.is_multiple_of(2) => Some((0, extra_y / 2)),
+        Mode::Fill if extra_y == 0 && extra_x.is_multiple_of(2) => Some((extra_x / 2, 0)),
+        Mode::Fit | Mode::Stretch if extra_x == 0 && extra_y == 0 => Some((0, 0)),
+        _ => None,
+    }
+}
+
 #[cfg(feature = "slideshow")]
 pub(crate) fn render_owned(
     mut image: Image,
@@ -92,19 +111,32 @@ pub(crate) fn render_owned(
     mode: Mode,
     color: u32,
 ) -> Result<Vec<u32>, Error> {
-    if mode != Mode::Solid && (image.width, image.height) == (width, height) {
-        if dimensions(width, height)? != image.pixels.len() {
-            return Err("invalid source raster");
-        }
+    let Some((left, top)) = crop_origin(&image, width, height, mode) else {
+        return render(Some(&image), width, height, mode, color);
+    };
 
+    let count = dimensions(width, height)?;
+    if dimensions(image.width, image.height)? != image.pixels.len() {
+        return Err("invalid source raster");
+    }
+
+    if (image.width, image.height) == (width, height) {
         for pixel in &mut image.pixels {
             *pixel = composite(*pixel, color);
         }
-
-        return Ok(image.pixels);
+    } else {
+        // Destination indices never exceed their source, even in overlapping rows.
+        for y in 0..height {
+            let start = (top + y) * image.width + left;
+            for x in 0..width {
+                image.pixels[y * width + x] = composite(image.pixels[start + x], color);
+            }
+        }
+        image.pixels.truncate(count);
+        image.pixels.shrink_to_fit();
     }
 
-    render(Some(&image), width, height, mode, color)
+    Ok(image.pixels)
 }
 
 /// Render with a cap on total workers, including the calling thread.
