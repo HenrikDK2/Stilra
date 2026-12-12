@@ -143,11 +143,14 @@ impl Model<'_> {
             if let (Some(selection), Some(crop)) = (selection, crop) {
                 let (area, source) = selection.source(bounds, frame);
 
-                if selection.window.is_some() || !selection.marks.is_empty() {
-                    let mut rendered = source.pixels.clone();
-                    selection
-                        .marks
-                        .render(&mut rendered, extent(source.size), text);
+                let marked = !selection.marks.is_empty();
+                if selection.window.is_some() || marked {
+                    let mut rendered = std::borrow::Cow::Borrowed(source.pixels.as_slice());
+                    if marked {
+                        selection
+                            .marks
+                            .render(rendered.to_mut(), extent(source.size), text);
+                    }
                     blit(
                         pixels,
                         size,
