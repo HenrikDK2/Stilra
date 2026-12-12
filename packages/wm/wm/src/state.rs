@@ -92,6 +92,8 @@ pub struct State {
     pub hover: crate::input::hover::Hover,
     /// Pointer motion held back until the coalescing interval ends.
     pub(crate) motion_out: crate::input::pointer::Coalesce,
+    /// A pointer event group has reached a client queue since the last flush.
+    pub(crate) pointer_frame_queued: std::cell::Cell<bool>,
     pub w: i32,
     pub h: i32,
     pub hdr_active: bool,

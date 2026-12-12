@@ -60,7 +60,7 @@ impl PassHarness {
 
     pub fn dispatch_and_flush(&mut self) {
         self.display.dispatch_clients(&mut self.state).unwrap();
-        let _ = self.display.flush_clients();
+        self.state.flush_client_events(&mut self.display).unwrap();
     }
 
     pub fn map_toplevels(&mut self, window_count: usize) {
@@ -82,7 +82,7 @@ impl PassHarness {
         let handle = self.display.handle();
         self.state.before_draw(&handle);
         assert!(!self.state.render.anim.active());
-        State::flush_wayland(&mut self.display).unwrap();
+        self.state.flush_client_events(&mut self.display).unwrap();
         self.state.dirty.clear();
     }
 
@@ -152,7 +152,7 @@ impl PassHarness {
     }
 
     pub fn flush_wayland(&mut self) {
-        State::flush_wayland(&mut self.display).unwrap();
+        self.state.flush_client_events(&mut self.display).unwrap();
     }
 
     pub fn before_draw(&mut self) {
@@ -176,7 +176,7 @@ impl PassHarness {
             std::hint::black_box(self.state.pending_callbacks());
             self.state.schedule_diagnostics();
             self.state.flush_capture();
-            State::flush_wayland(&mut self.display).unwrap();
+            self.state.flush_client_events(&mut self.display).unwrap();
             self.state.settle_shm();
         }
 
@@ -206,7 +206,7 @@ fn key_and_button_reach_the_client_before_composition_in_wire_order() {
 
     let (mut display, mut state) = harness.into_parts();
     state.motion(1, 960.0, 540.0);
-    State::flush_wayland(&mut display).unwrap();
+    state.flush_client_events(&mut display).unwrap();
     client.dispatch().unwrap();
     state.dirty.add(state.bounds());
     let serial = state.serial;
@@ -224,7 +224,7 @@ fn key_and_button_reach_the_client_before_composition_in_wire_order() {
 
     state.pointer_button(4, 0x110, ButtonState::Released);
     state.key(5, 30, false);
-    State::flush_wayland(&mut display).unwrap();
+    state.flush_client_events(&mut display).unwrap();
     client.dispatch().unwrap();
     assert_eq!(client.take_input(), [(0x110, false), (30, false)]);
 }
@@ -237,7 +237,7 @@ fn sync_stays_batched_without_damage_or_a_new_serial() {
     let mut client = super::Client::connect(socket).unwrap();
     client.dispatch().unwrap();
     display.dispatch_clients(&mut state).unwrap();
-    State::flush_wayland(&mut display).unwrap();
+    state.flush_client_events(&mut display).unwrap();
     client.dispatch().unwrap();
 
     for damaged in [false, true] {

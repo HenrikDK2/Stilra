@@ -110,15 +110,22 @@ impl State {
             );
             self.profile_pointer_delivery(button, dispatch.as_ref().map_or(0, Span::timestamp_ns));
 
-            if p.version() >= 5 {
-                p.frame()
-            }
+            self.finish_pointer_frame(p);
         }
 
         if !down && self.drag.is_none() {
             self.overview_resume_pointer();
             self.route_pointer(time, false);
         }
+    }
+
+    /// Motion and axes do not advance the Wayland serial. Mark the event only
+    /// after a target received it, so held motion cannot trigger an early flush.
+    pub(crate) fn finish_pointer_frame(&self, pointer: &server_pointer::WlPointer) {
+        if pointer.version() >= 5 {
+            pointer.frame();
+        }
+        self.pointer_frame_queued.set(true);
     }
 
     pub fn pointer_targets(&self) -> impl Iterator<Item = &server_pointer::WlPointer> {
@@ -139,9 +146,7 @@ impl State {
             for p in self.pointer_targets() {
                 p.leave(self.serial, old);
 
-                if p.version() >= 5 {
-                    p.frame()
-                }
+                self.finish_pointer_frame(p);
             }
         }
 
@@ -241,9 +246,7 @@ impl State {
                 for p in self.pointer_targets() {
                     p.enter(self.serial, &obj, local_x, local_y);
 
-                    if p.version() >= 5 {
-                        p.frame()
-                    }
+                    self.finish_pointer_frame(p);
                 }
             }
         } else if send_motion && let Some(s) = hit {

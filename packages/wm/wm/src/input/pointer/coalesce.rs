@@ -167,9 +167,7 @@ impl State {
             );
             self.profile_pointer_delivery(0, dispatch_ns);
 
-            if p.version() >= 5 {
-                p.frame()
-            }
+            self.finish_pointer_frame(p);
         }
     }
 

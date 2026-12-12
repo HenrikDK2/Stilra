@@ -203,7 +203,7 @@ pub(crate) fn serve_early(
 
     display.dispatch_clients(state)?;
     state.cleanup();
-    State::flush_wayland(display)?;
+    state.flush_client_events(display)?;
     crate::diagnostics::phase("served-early");
 
     Ok(())

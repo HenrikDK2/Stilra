@@ -1,10 +1,7 @@
 use super::{Session, key_state::Record, plan::Result};
 use crate::{state::State, trace::Event};
 use std::io;
-use wayland_server::{
-    Resource,
-    protocol::wl_pointer::{Axis, ButtonState},
-};
+use wayland_server::protocol::wl_pointer::{Axis, ButtonState};
 
 use stilra_sys_display::evdev;
 use wm_core::trace::InputId;
@@ -311,9 +308,7 @@ impl Session<'_> {
                                 f64::from(e.value) * if code == 8 { -10.0 } else { 10.0 },
                             );
 
-                            if p.version() >= 5 {
-                                p.frame()
-                            }
+                            s.finish_pointer_frame(p);
                         }
                     }
                     _ => {}

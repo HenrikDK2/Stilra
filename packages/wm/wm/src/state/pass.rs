@@ -50,7 +50,8 @@ impl State {
         previous_serial: u32,
         display: &'a mut Display<Self>,
     ) -> Option<&'a mut Display<Self>> {
-        (self.serial != previous_serial && !self.dirty.is_empty()).then_some(display)
+        let queued = self.serial != previous_serial || self.pointer_frame_queued.get();
+        (queued && !self.dirty.is_empty()).then_some(display)
     }
 
     /// Call only once the backend has decided to draw. A deferred frame can
@@ -71,11 +72,12 @@ impl State {
     ) -> std::io::Result<()> {
         #[cfg(feature = "input-trace")]
         self.trace.before_client_flush();
+        self.pointer_frame_queued.set(false);
         Self::flush_wayland(display)
     }
 
     #[inline]
-    pub(crate) fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
+    fn flush_wayland(display: &mut Display<Self>) -> std::io::Result<()> {
         let _flush = stilra_trace::profile::span!("wayland-flush");
         display.flush_clients()
     }

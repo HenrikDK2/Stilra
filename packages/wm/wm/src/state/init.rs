@@ -29,6 +29,7 @@ impl State {
             x: Default::default(),
             hover: Default::default(),
             motion_out: Default::default(),
+            pointer_frame_queued: Default::default(),
             clipboard: Default::default(),
             cursor: Default::default(),
             activation: Default::default(),

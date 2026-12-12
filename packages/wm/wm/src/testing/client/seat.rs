@@ -62,3 +62,47 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handlers {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn motion_and_wheel_reach_the_pointer_before_composition() {
+    use crate::testing::{Input, PassHarness, input::Devices};
+    use std::{os::fd::AsFd, time::Duration};
+
+    let (mut harness, socket) = PassHarness::new(false);
+    let mut client = Client::connect(socket).unwrap();
+    client.dispatch().unwrap();
+    harness.dispatch_and_flush();
+    client.dispatch().unwrap();
+    client.listen_for_input();
+    client.create_window("frame-pointer", 0x123456);
+    client.dispatch().unwrap();
+    harness.dispatch_and_flush();
+    harness.map_toplevels(1);
+    client.dispatch().unwrap();
+
+    let (mut display, mut state) = harness.into_parts();
+    let devices = Devices::add(&mut state, (1920, 1080));
+    state.motion(1, 960.0, 540.0);
+    state.flush_client_events(&mut display).unwrap();
+    client.dispatch().unwrap();
+    state.dirty.add(state.bounds());
+
+    for event in [
+        Input::PointerTo { x: 975.0, y: 545.0 },
+        Input::Wheel { notches: 1 },
+    ] {
+        let serial = state.serial;
+        devices.deliver(&mut state, event);
+        state.flush_motion();
+        state.before_draw(&display.handle());
+        let input = state.pending_input(serial, &mut display);
+        state.flush_before_compose(input).unwrap();
+        assert!(
+            stilra_sys::event::wait_readable(client.connection.as_fd(), Duration::ZERO).unwrap()
+        );
+        client.dispatch().unwrap();
+        state.flush_client_events(&mut display).unwrap();
+        assert!(state.pending_input(state.serial, &mut display).is_none());
+    }
+}

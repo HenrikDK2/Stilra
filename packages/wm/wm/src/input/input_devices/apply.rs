@@ -177,9 +177,7 @@ impl State {
                 pointer.axis(time, axis, delta);
             }
 
-            if pointer.version() >= 5 {
-                pointer.frame();
-            }
+            self.finish_pointer_frame(pointer);
         }
     }
 
@@ -191,7 +189,7 @@ impl State {
             pointer.axis_source(AxisSource::Finger);
             pointer.axis_stop(time, Axis::HorizontalScroll);
             pointer.axis_stop(time, Axis::VerticalScroll);
-            pointer.frame();
+            self.finish_pointer_frame(pointer);
         }
     }
 }

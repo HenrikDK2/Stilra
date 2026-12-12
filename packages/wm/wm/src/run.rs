@@ -160,7 +160,7 @@ pub(crate) fn run(mut options: args::Options) -> Result<(), Box<dyn std::error::
 
     backend::initial_frame(&mut s, kms.as_mut(), &mut headless, &poll)?;
     // Captures that waited for the initial frame were answered with it.
-    State::flush_wayland(&mut d)?;
+    s.flush_client_events(&mut d)?;
     diagnostics::phase("initial-frame");
     diagnostics::outputs(&s);
     let mut starts = autostart::Autostart::new(&poll, scale)?;
