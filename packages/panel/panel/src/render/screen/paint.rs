@@ -269,17 +269,13 @@ impl Screen {
                 self.pixels[row].fill(0)
             }
 
-            let mut painter = Painter::new(
-                &mut self.pixels,
-                w as i32,
-                h as i32,
-                self.scale,
-                rect,
-                shapes,
-            );
+            let mut painter =
+                Painter::new(&mut self.pixels, (w as i32, h as i32), self.scale, shapes)
+                    .with_clip(rect);
             content.timed("rail", |content| {
-                painter.rail(
-                    rail,
+                crate::paint::rail(
+                    &mut painter,
+                    (rail, h as i32),
                     content,
                     self.drawer,
                     self.clock_open,
@@ -288,13 +284,13 @@ impl Screen {
             });
 
             if let Some(((layout, drawer), body)) = drawer.zip(self.drawer).zip(body) {
-                painter.drawer(content, layout, marks, (drawer, body));
+                crate::paint::drawer(&mut painter, content, layout, marks, (drawer, body));
 
                 if let Some(view) = &view
                     && rect.intersects(view.card.rect)
                 {
-                    painter.clip_to(layout.glass.inset(2));
-                    painter.card(content, *view, &self.options, drawer);
+                    painter.set_clip(rect.intersection(layout.glass.inset(2)));
+                    crate::paint::card(&mut painter, content, *view, &self.options, drawer);
                 }
             }
 

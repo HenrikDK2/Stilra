@@ -40,226 +40,223 @@ impl Marks {
     }
 }
 
-impl Painter<'_> {
-    /// Dashboard glass, header and every control row that intersects the clip.
-    pub fn drawer(
-        &mut self,
-        content: &mut Content,
-        layout: Layout,
-        marks: Marks,
-        (view, body): (crate::drawer::View, Rect),
-    ) {
-        if !self.clip.intersects(layout.glass) {
-            return;
-        }
+/// Dashboard glass, header and every control row that intersects the clip.
+pub fn drawer(
+    painter: &mut Painter,
+    content: &mut Content,
+    layout: Layout,
+    marks: Marks,
+    (view, body): (crate::drawer::View, Rect),
+) {
+    let clip = painter.clip();
+    if !clip.intersects(layout.glass) {
+        return;
+    }
 
-        let theme = &content.config.theme;
+    let theme = &content.config.theme;
 
-        let tint = if matches!(view, crate::drawer::View::Section(_)) {
-            theme.glass.lerp(theme.text2, 0.13)
-        } else {
-            theme.glass
-        };
-        self.brush(&mut content.text, theme).shadowed_panel_glass(
+    let tint = if matches!(view, crate::drawer::View::Section(_)) {
+        theme.glass.lerp(theme.text2, 0.13)
+    } else {
+        theme.glass
+    };
+    painter
+        .widgets(&mut content.text, theme)
+        .shadowed_panel_glass(
             layout.glass,
             crate::drawer::POPOVER_RADIUS,
             crate::drawer::POPOVER_SHADOW,
             tint,
         );
-        self.ui
-            .set_clip(self.clip.intersection(layout.glass.inset(2)));
+    painter.set_clip(clip.intersection(layout.glass.inset(2)));
 
-        if let crate::drawer::View::Section(control) = view {
-            self.section_heading(content, body, control);
+    if let crate::drawer::View::Section(control) = view {
+        header::section_heading(painter, content, body, control);
 
-            if control == Control::Battery {
-                return;
-            }
-        }
-
-        if self.clip.intersects(layout.header) {
-            self.drawer_header(content, layout.header, marks);
-        }
-
-        if layout.tiles.slots().next().is_none() && layout.header.height == 0 {
-            let theme = &content.config.theme;
-            let note = Rect::new(
-                layout.glass.x + 14,
-                layout.glass.y + 14,
-                layout.glass.width - 28,
-                crate::drawer::EMPTY_HEIGHT,
-            );
-
-            self.brush(&mut content.text, theme).label(
-                "No controls available",
-                Style::Caption,
-                note,
-                theme.text3,
-            );
-
+        if control == Control::Battery {
+            painter.set_clip(clip);
             return;
         }
-
-        let indicators = crate::providers::Status::indicators(&content.services);
-
-        for (slot, (&control, rect)) in crate::drawer::CONTROLS
-            .iter()
-            .zip(layout.controls)
-            .enumerate()
-        {
-            if !layout.tiles.shown(slot)
-                || rect.height <= 0
-                || !self.clip.intersects(rect.inset(-2))
-            {
-                continue;
-            }
-
-            let indicator = crate::drawer::indicator(&content.services, &indicators, control);
-            let state = State {
-                focus: marks.focus == Some(slot),
-                ..State::default()
-            };
-
-            let row = Row {
-                slot,
-                rect,
-                indicator,
-                state,
-                open: marks.open == Some(slot),
-                marks,
-            };
-
-            if crate::drawer::SLIDERS.contains(&slot)
-                && matches!(view, crate::drawer::View::Section(_))
-            {
-                self.section_slider(content, row);
-            } else if crate::drawer::SLIDERS.contains(&slot) {
-                self.slider_row(content, row);
-            } else if matches!(control, Control::Media | Control::Notifications) {
-                self.wide_row(content, row, layout, view);
-            } else {
-                self.tile(content, row);
-            }
-        }
-
-        self.ui.set_clip(self.clip);
-
-        if layout.glass == body
-            && let Some(slot) = crate::drawer::slot_of(Control::Media)
-            && layout.tiles.shown(slot)
-            && marks.title > 0.
-        {
-            let (_, name) = Control::Media.description(&content.services);
-            Tooltip::new(name)
-                .reveal(marks.title)
-                .style(SettingsTile::TITLE)
-                .overflow_name(
-                    &mut self.brush(&mut content.text, &content.config.theme),
-                    layout.tiles.media.layout(layout.controls[slot]).title,
-                    Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
-                );
-        }
     }
 
-    fn tile(&mut self, content: &mut Content, row: Row) {
-        let control = crate::drawer::CONTROLS[row.slot];
-        let (title, _) = control.description(&content.services);
-        let subtitle = control.subtitle(&content.services);
-        let icon = row
-            .indicator
-            .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
-        let mut setting = SettingsTile::new(row.rect, title, &subtitle, icon, 100 + row.slot)
-            .activation(row.marks.active[row.slot]);
-
-        if crate::drawer::has_chevron(control) {
-            setting = setting.expander(row.open, crate::drawer::is_split(control), 120 + row.slot);
-        }
-
-        setting
-            .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), [0.; 3])
-            .paint(
-                &mut self.brush(&mut content.text, &content.config.theme),
-                row.state,
-            );
+    if clip.intersects(layout.header) {
+        header::drawer_header(painter, content, layout.header, marks);
     }
 
-    fn wide_row(
-        &mut self,
-        content: &mut Content,
-        row: Row,
-        layout: Layout,
-        view: crate::drawer::View,
-    ) {
-        let control = crate::drawer::CONTROLS[row.slot];
-        let (title, value) = control.description(&content.services);
-        let icon = row
-            .indicator
-            .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
-        let (first, second) = if value.is_empty() {
-            (title, "")
-        } else {
-            (value, title)
-        };
+    if layout.tiles.slots().next().is_none() && layout.header.height == 0 {
         let theme = &content.config.theme;
-        let mut brush = self.brush(&mut content.text, theme);
+        let note = Rect::new(
+            layout.glass.x + 14,
+            layout.glass.y + 14,
+            layout.glass.width - 28,
+            crate::drawer::EMPTY_HEIGHT,
+        );
 
-        if control == Control::Notifications {
-            SettingsTile::new(row.rect, first, second, icon, 100 + row.slot)
-                .wide(112)
-                .expander(row.open, false, 120 + row.slot)
-                .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), [0.; 3])
-                .paint(&mut brush, row.state);
-            return;
+        painter.widgets(&mut content.text, theme).label(
+            "No controls available",
+            Style::Caption,
+            note,
+            theme.text3,
+        );
+        painter.set_clip(clip);
+        return;
+    }
+
+    let indicators = crate::providers::Status::indicators(&content.services);
+
+    for (slot, (&control, rect)) in crate::drawer::CONTROLS
+        .iter()
+        .zip(layout.controls)
+        .enumerate()
+    {
+        if !layout.tiles.shown(slot) || rect.height <= 0 || !clip.intersects(rect.inset(-2)) {
+            continue;
         }
 
-        let media = layout.tiles.media;
-        let mut geometry = media.layout(row.rect);
-        let focus = row.state.focus.then_some(row.marks.playback.focus);
-        if let Some(MediaFocus::Button(i)) = focus {
-            geometry.focus = Some(i);
+        let indicator = crate::drawer::indicator(&content.services, &indicators, control);
+        let state = State {
+            focus: marks.focus == Some(slot),
+            ..State::default()
+        };
+
+        let row = Row {
+            slot,
+            rect,
+            indicator,
+            state,
+            open: marks.open == Some(slot),
+            marks,
+        };
+
+        if crate::drawer::SLIDERS.contains(&slot) && matches!(view, crate::drawer::View::Section(_))
+        {
+            header::section_slider(painter, content, row);
+        } else if crate::drawer::SLIDERS.contains(&slot) {
+            slider_row(painter, content, row);
+        } else if matches!(control, Control::Media | Control::Notifications) {
+            wide_row(painter, content, row, layout, view);
+        } else {
+            tile(painter, content, row);
         }
-        let mut setting = SettingsTile::new(row.rect, first, second, icon, 140 + row.slot * 3)
-            .transport(geometry);
-        if matches!(view, crate::drawer::View::Section(_)) {
-            setting = setting.flat();
-        }
-        let transport = BUTTONS.map(|action| row.tint(Zone::Transport(action)));
-        setting
-            .pointer_tint(row.tint(Zone::Body), 0., transport)
-            .paint(
-                &mut brush,
-                State {
-                    focus: focus == Some(MediaFocus::Title),
-                    ..row.state
-                },
+    }
+
+    painter.set_clip(clip);
+
+    if layout.glass == body
+        && let Some(slot) = crate::drawer::slot_of(Control::Media)
+        && layout.tiles.shown(slot)
+        && marks.title > 0.
+    {
+        let (_, name) = Control::Media.description(&content.services);
+        Tooltip::new(name)
+            .reveal(marks.title)
+            .style(SettingsTile::TITLE)
+            .overflow_name(
+                &mut painter.widgets(&mut content.text, &content.config.theme),
+                layout.tiles.media.layout(layout.controls[slot]).title,
+                Rect::new(body.x + 6, 6, body.width - 12, body.bottom() - 6),
             );
+    }
+}
 
-        if let (Some(track), Some(length)) = (geometry.track, media.length) {
-            row.timeline(&mut brush, track, length, media.target.is_some(), focus);
-        }
+fn tile(painter: &mut Painter, content: &mut Content, row: Row) {
+    let control = crate::drawer::CONTROLS[row.slot];
+    let (title, _) = control.description(&content.services);
+    let subtitle = control.subtitle(&content.services);
+    let icon = row
+        .indicator
+        .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
+    let mut setting = SettingsTile::new(row.rect, title, &subtitle, icon, 100 + row.slot)
+        .activation(row.marks.active[row.slot]);
+
+    if crate::drawer::has_chevron(control) {
+        setting = setting.expander(row.open, crate::drawer::is_split(control), 120 + row.slot);
     }
 
-    fn slider_row(&mut self, content: &mut Content, row: Row) {
-        let control = crate::drawer::CONTROLS[row.slot];
-        let icon = row
-            .indicator
-            .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
-        let level = row.indicator.and_then(|item| item.percent);
-        let mut slider = Slider::control(row.rect, icon, 100 + row.slot, level);
+    setting
+        .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), [0.; 3])
+        .paint(
+            &mut painter.widgets(&mut content.text, &content.config.theme),
+            row.state,
+        );
+}
 
-        if crate::drawer::has_chevron(control) {
-            slider = slider.expander(row.open, 120 + row.slot);
-        }
+fn wide_row(
+    painter: &mut Painter,
+    content: &mut Content,
+    row: Row,
+    layout: Layout,
+    view: crate::drawer::View,
+) {
+    let control = crate::drawer::CONTROLS[row.slot];
+    let (title, value) = control.description(&content.services);
+    let icon = row
+        .indicator
+        .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
+    let (first, second) = if value.is_empty() {
+        (title, "")
+    } else {
+        (value, title)
+    };
+    let theme = &content.config.theme;
+    let mut brush = painter.widgets(&mut content.text, theme);
 
-        slider
-            .interaction(row.state)
-            .pointer_tint(
-                row.tint(Zone::Icon),
-                row.tint(Zone::Chevron),
-                row.track_tint(),
-            )
-            .paint(&mut self.brush(&mut content.text, &content.config.theme));
+    if control == Control::Notifications {
+        SettingsTile::new(row.rect, first, second, icon, 100 + row.slot)
+            .wide(112)
+            .expander(row.open, false, 120 + row.slot)
+            .pointer_tint(row.tint(Zone::Body), row.tint(Zone::Chevron), [0.; 3])
+            .paint(&mut brush, row.state);
+        return;
     }
+
+    let media = layout.tiles.media;
+    let mut geometry = media.layout(row.rect);
+    let focus = row.state.focus.then_some(row.marks.playback.focus);
+    if let Some(MediaFocus::Button(i)) = focus {
+        geometry.focus = Some(i);
+    }
+    let mut setting =
+        SettingsTile::new(row.rect, first, second, icon, 140 + row.slot * 3).transport(geometry);
+    if matches!(view, crate::drawer::View::Section(_)) {
+        setting = setting.flat();
+    }
+    let transport = BUTTONS.map(|action| row.tint(Zone::Transport(action)));
+    setting
+        .pointer_tint(row.tint(Zone::Body), 0., transport)
+        .paint(
+            &mut brush,
+            State {
+                focus: focus == Some(MediaFocus::Title),
+                ..row.state
+            },
+        );
+
+    if let (Some(track), Some(length)) = (geometry.track, media.length) {
+        row.timeline(&mut brush, track, length, media.target.is_some(), focus);
+    }
+}
+
+fn slider_row(painter: &mut Painter, content: &mut Content, row: Row) {
+    let control = crate::drawer::CONTROLS[row.slot];
+    let icon = row
+        .indicator
+        .map_or_else(|| crate::drawer::fallback_icon(control), |item| item.icon);
+    let level = row.indicator.and_then(|item| item.percent);
+    let mut slider = Slider::control(row.rect, icon, 100 + row.slot, level);
+
+    if crate::drawer::has_chevron(control) {
+        slider = slider.expander(row.open, 120 + row.slot);
+    }
+
+    slider
+        .interaction(row.state)
+        .pointer_tint(
+            row.tint(Zone::Icon),
+            row.tint(Zone::Chevron),
+            row.track_tint(),
+        )
+        .paint(&mut painter.widgets(&mut content.text, &content.config.theme));
 }
 
 /// One dashboard row to paint.

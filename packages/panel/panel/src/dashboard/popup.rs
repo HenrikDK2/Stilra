@@ -1,10 +1,6 @@
-use crate::{
-    Content, Result, Screen, State,
-    paint::{Painter, Shapes},
-    scale::ScaleTarget,
-};
+use crate::{Content, Result, Screen, State, scale::ScaleTarget};
 
-use stilra_ui::{Rect, Scale};
+use stilra_ui::{Painter, Rect, Scale, Shapes};
 use stilra_wlclient::{BufferedSurface, Output, Scaling, Size, SurfaceDamage, SurfaceScale};
 
 use wayland_client::{
@@ -189,6 +185,32 @@ impl Screen {
     }
 }
 
+impl Detail {
+    fn paint(
+        self,
+        painter: &mut Painter,
+        content: &mut Content,
+        data: &mut crate::details::DetailData<'_>,
+        (visible, body): (Rect, Rect),
+        sample: u64,
+    ) {
+        if self == Detail::Live {
+            crate::paint::live_popover(painter, content, (visible, body), data.live, sample);
+        } else if let (Detail::AppMenu(_), Some(menu)) = (self, data.menu.as_deref_mut()) {
+            crate::paint::app_menu(painter, body, menu, content, sample);
+        } else if let (Detail::AppTip(_), Some(tip)) = (self, data.tip) {
+            crate::paint::app_tip(painter, content, tip, visible);
+        } else if let (Detail::Previews(_), Some(previews)) = (self, data.previews) {
+            let mut brush = painter.widgets(&mut content.text, &content.config.theme);
+            previews.paint(&mut brush, &mut content.icons, sample);
+        } else if self == Detail::Calendar {
+            crate::paint::calendar_popup(painter, content, data.calendar, (visible, body), sample);
+        } else {
+            crate::paint::detail(painter, body, self, content, data.desktop);
+        }
+    }
+}
+
 impl Popup {
     pub fn paint(
         &mut self,
@@ -229,31 +251,15 @@ impl Popup {
         self.pixels
             .resize(size.width as usize * size.height as usize, 0);
         self.pixels.fill(0);
-        let rect = Rect::new(0, 0, width, height);
         frost.paint(
             (&mut self.frost_region, &self.surface, queue),
             shapes,
             true,
             |shapes| {
-                let mut painter =
-                    Painter::new(&mut self.pixels, width, height, scale, rect, shapes);
+                let mut painter = Painter::new(&mut self.pixels, (width, height), scale, shapes);
 
-                if self.detail == Detail::Live {
-                    painter.live_popover(content, (visible, body), data.live, sample);
-                } else if let (Detail::AppMenu(_), Some(menu)) =
-                    (self.detail, data.menu.as_deref_mut())
-                {
-                    painter.app_menu(body, menu, content, sample);
-                } else if let (Detail::AppTip(_), Some(tip)) = (self.detail, data.tip) {
-                    painter.app_tip(content, tip, visible);
-                } else if let (Detail::Previews(_), Some(previews)) = (self.detail, data.previews) {
-                    let mut brush = painter.brush(&mut content.text, &content.config.theme);
-                    previews.paint(&mut brush, &mut content.icons, sample);
-                } else if self.detail == Detail::Calendar {
-                    painter.calendar_popup(content, data.calendar, (visible, body), sample);
-                } else {
-                    painter.detail(body, self.detail, content, data.desktop);
-                }
+                self.detail
+                    .paint(&mut painter, content, &mut data, (visible, body), sample);
             },
         );
         slot.write_pixels(&self.pixels);

@@ -74,6 +74,7 @@ enum Face {
         size: i32,
     },
     Inline(Style),
+    Disclosure(usize),
     LeadingIcon {
         icon: IconKind,
         slot: usize,
@@ -143,6 +144,15 @@ impl<'a> Button<'a> {
     pub fn glyph(rect: Rect, icon: IconKind, slot: usize, size: i32) -> Self {
         Self {
             face: Face::Glyph { icon, slot, size },
+            ..Self::flat_tile(rect)
+        }
+    }
+
+    /// A flat navigation action with a trailing chevron.
+    pub fn disclosure(rect: Rect, label: &'a str, slot: usize) -> Self {
+        Self {
+            label,
+            face: Face::Disclosure(slot),
             ..Self::flat_tile(rect)
         }
     }
@@ -273,6 +283,22 @@ impl<'a> Button<'a> {
                     .painter
                     .glyph(slot, icon, self.rect, size, brush.theme.text2);
             }
+            Face::Disclosure(slot) => {
+                self.hover(brush, state);
+                self.focus(brush, state);
+                let ink = if state.disabled {
+                    brush.theme.text3
+                } else {
+                    brush.theme.text2
+                };
+                let icon = self.rect.place(20, 20, 1., 0.5);
+                let mut label = self.rect.inset(4);
+                label.width = (icon.x - label.x - 4).max(0);
+                brush.label_left(self.label, BUTTON, label, ink);
+                brush
+                    .painter
+                    .glyph(slot, IconKind::ChevronRight, icon, 14, ink);
+            }
             Face::Inline(style) => {
                 let button = self.fill(self.fill.unwrap_or(brush.theme.card));
                 button.backdrop(brush, state);
@@ -313,32 +339,6 @@ impl<'a> Button<'a> {
         button.focus(brush, state);
     }
 
-    /// Fill and, for secondary buttons, the border.
-    pub fn backdrop(&self, brush: &mut Brush, state: State) {
-        let theme = brush.theme;
-
-        if self.kind == Kind::Glass {
-            let fill = self.fill.unwrap_or(theme.glass);
-            brush.prefiltered_glass(self.rect, self.radius, fill, true);
-            return;
-        }
-
-        let fill = match (self.kind, state.disabled) {
-            (_, true) => theme.off,
-            (Kind::Primary, false) => theme.accent,
-            (Kind::Secondary | Kind::Destructive, false) => theme.card,
-            (Kind::Plain | Kind::Glass, false) => Rgba::default(),
-        };
-
-        brush
-            .painter
-            .fill(self.rect, self.radius, self.fill.unwrap_or(fill));
-
-        if self.kind == Kind::Secondary {
-            brush.painter.ring(self.rect, self.radius, 1, theme.border);
-        }
-    }
-
     pub fn caption(&self, brush: &mut Brush, state: State) {
         let ink = self.ink(brush, state);
         brush
@@ -362,21 +362,6 @@ impl<'a> Button<'a> {
             (Kind::Primary, false) => theme.ink,
             (Kind::Destructive, false) => Rgba::opaque(255, 140, 144),
             _ => theme.text1,
-        }
-    }
-
-    /// Ring while focused.
-    pub fn focus(&self, brush: &mut Brush, state: State) {
-        let amount = self
-            .focus_amount
-            .unwrap_or(if state.focus { 1.0 } else { 0.0 });
-
-        if amount > 0.0 {
-            let mut color = brush.theme.focus;
-            color.alpha = (f32::from(color.alpha) * amount) as u8;
-            brush
-                .painter
-                .ring(self.rect.inset(-self.gap), self.radius + self.gap, 2, color);
         }
     }
 }

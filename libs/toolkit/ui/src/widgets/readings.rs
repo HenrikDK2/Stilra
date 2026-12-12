@@ -28,6 +28,49 @@ impl Reading {
         self
     }
 
+    /// Icon-only status in a fixed cell. Brightness fills from the leading
+    /// edge, and an external battery uses the detail ink for its plug.
+    pub fn paint_icon(self, painter: &mut crate::Painter, area: Rect, size: i32, inks: [Rgba; 2]) {
+        let [ink, detail] = inks;
+        let ink = self.ink.unwrap_or(ink);
+        let clip = painter.clip();
+        if self.icon == IconKind::Brightness
+            && let Some(percent) = self.percent
+        {
+            let glyph = area.place(size, size, 0.5, 0.5);
+            let reading = Rect::new(
+                glyph.x,
+                area.y,
+                size * i32::from(percent.min(100)) / 100,
+                area.height,
+            );
+            let dim = Rgba {
+                alpha: ink.alpha / 3,
+                ..ink
+            };
+            painter.glyph(self.slot, self.icon, area, size, dim);
+            painter.set_clip(clip.intersection(reading));
+            painter.glyph(self.slot, self.icon, area, size, ink);
+            painter.set_clip(clip);
+        } else if matches!(self.icon, IconKind::BatteryExternal { .. }) {
+            // Reserve the centre of the battery for the plug.
+            let x = area.center().0;
+            for (left, right) in [(clip.x, x - 4), (x + 4, clip.right())] {
+                painter.set_clip(clip.intersection(Rect::from_edges(
+                    left,
+                    clip.y,
+                    right,
+                    clip.bottom(),
+                )));
+                painter.glyph(self.slot, self.icon, area, size, ink);
+            }
+            painter.set_clip(clip);
+            painter.glyph(self.slot, IconKind::Plug, area, size - 4, detail);
+        } else {
+            painter.glyph(self.slot, self.icon, area, size, ink);
+        }
+    }
+
     fn label(self, storage: &mut [u8; 5]) -> &str {
         let Some(percent) = self.percent else {
             return "—";

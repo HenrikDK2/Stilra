@@ -6,16 +6,10 @@ mod paint;
 mod rail;
 #[path = "screen/reflow.rs"]
 mod reflow;
-use crate::{
-    Content,
-    config::Config,
-    damage,
-    paint::{Painter, Shapes},
-    widgets::Rail,
-};
+use crate::{Content, config::Config, damage, widgets::Rail};
 
 use stilra_ui::{
-    Scale,
+    Painter, Scale, Shapes,
     interact::{Change, Focus, PointerFeedback},
 };
 

@@ -29,6 +29,40 @@ enum Surface {
 }
 
 impl<'a> Badge<'a> {
+    /// A dock tile's themed artwork or an outlined initial. While launching an
+    /// AppImage, show its cached icon or the executable symbol in the same slot.
+    #[cfg(feature = "icons")]
+    pub fn application(
+        brush: &mut Brush,
+        tile: Rect,
+        icons: &mut stilra_icons::Icons,
+        (app_id, image): (&str, Option<&std::path::Path>),
+        slot: usize,
+        ink: Rgba,
+    ) {
+        let side = (tile.width.min(tile.height) - 12).clamp(1, 32);
+        let badge = tile.place(side, side, 0.5, 0.5);
+        if let Some(path) = image {
+            if let Some(icon) = icons.app_image(path) {
+                brush.painter.pixel_icon(icon, badge);
+            } else {
+                brush
+                    .painter
+                    .glyph(slot, IconKind::Executable, badge, 24, ink);
+            }
+        } else if !brush.painter.app_icon(icons, app_id, tile, side) {
+            let initial = app_id
+                .chars()
+                .next()
+                .map(|letter| letter.to_uppercase().collect::<String>())
+                .unwrap_or_default();
+            Badge::new(badge, &initial)
+                .outline(ink)
+                .style(Style::mono(12).with_weight(600))
+                .paint(brush);
+        }
+    }
+
     /// Paint an attention dot against the top-right corner of a tile.
     pub fn attention(painter: &mut Painter, tile: Rect, ink: Rgba) {
         painter.fill(Rect::new(tile.right() - 6, tile.y + 2, 5, 5), 3, ink);

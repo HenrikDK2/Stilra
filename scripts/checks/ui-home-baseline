@@ -1,9 +1,3 @@
 # UI code left outside libs/toolkit/ui after slices U1-U10, checked by stilra-dev check-ui-home.
 # Format: path|kind|count|reason. May only shrink: a new entry or larger count fails, a stale
 # entry (count dropped) fails. Remove an entry when its code moves into stilra_ui::widgets.
-packages/panel/panel/src/dashboard/paint/card.rs|primitive|1|dashboard card hand-painting via the panel-local Painter
-packages/panel/panel/src/dashboard/paint/card/audio.rs|primitive|2|audio card rules and device glyph painted by hand
-packages/panel/panel/src/dashboard/paint/live.rs|primitive|1|live card item glyph painted by hand
-packages/panel/panel/src/rail/paint/dock_icon.rs|primitive|1|dock badge glyph placed by hand
-packages/panel/panel/src/render/paint.rs|primitive|2|rail tile painting through the panel-local Painter
-packages/panel/panel/src/render/paint.rs|shadow|1|panel-local Painter wrapper type around the ui painter
