@@ -44,6 +44,7 @@ pub struct App {
     queue: stilra_wlclient::wayland_client::QueueHandle<Self>,
     clipboard: Option<Clipboard>,
     screens: LockViews<Self, Screen>,
+    compositor: Option<u32>,
     secret: TextEdit<Credential>,
     auth: Auth,
     verdicts: stilra_app::Mailbox<Verdict>,
@@ -196,7 +197,7 @@ impl App {
         let painted = self.screens.paint(|id, screen, size, memory| {
             view.focused = output == Some(id);
             screen.draw(size, memory, &mut self.painting, &view, |width, height| {
-                crate::background::blurred(width, height, background)
+                crate::background::blurred(self.compositor, id, width, height, background)
             });
         })?;
 
@@ -254,6 +255,7 @@ pub fn run() -> Result<i32> {
         queue,
         clipboard,
         screens,
+        compositor: globals.compositor_pid(),
         secret: Credential::field(PASSWORD_CAPACITY),
         auth,
         verdicts: runtime.model_mailbox(App::verdict)?,

@@ -82,6 +82,15 @@ impl Globals {
         self.bind(queue, max_version).ok()
     }
 
+    /// Identify the compositor that owns this socket, including connections
+    /// passed via WAYLAND_SOCKET. Useful for scoping per-display runtime data.
+    pub fn compositor_pid(&self) -> Option<u32> {
+        let backend = self.0.registry().backend().upgrade()?;
+        let peer = stilra_sys::peercred::peer_credentials(backend.poll_fd()).ok()?;
+
+        (peer.pid != 0).then_some(peer.pid)
+    }
+
     /// The underlying list, for binds that need user data.
     pub fn list(&self) -> &GlobalList {
         &self.0

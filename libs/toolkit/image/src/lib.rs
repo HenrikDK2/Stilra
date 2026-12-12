@@ -35,6 +35,8 @@ mod playlist;
 pub use playlist::Playlist;
 #[cfg(feature = "slideshow")]
 pub mod transition;
+#[cfg(feature = "slideshow")]
+pub mod wallpaper;
 
 /// Static description of why decoding or rendering failed.
 pub type Error = &'static str;

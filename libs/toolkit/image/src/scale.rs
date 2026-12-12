@@ -32,6 +32,21 @@ pub enum Mode {
     Solid,
 }
 
+impl Mode {
+    /// Parse the wallpaper configuration or command-line mode.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "fill" => Some(Self::Fill),
+            "fit" => Some(Self::Fit),
+            "stretch" => Some(Self::Stretch),
+            "center" => Some(Self::Center),
+            "tile" => Some(Self::Tile),
+            "solid" | "solid_color" => Some(Self::Solid),
+            _ => None,
+        }
+    }
+}
+
 /// Blends a straight-alpha pixel over an opaque background color.
 #[inline]
 fn composite(pixel: u32, background: u32) -> u32 {

@@ -5,6 +5,7 @@ use stilra_app::{OutputModel, ViewFrame};
 use stilra_image::{
     Playlist,
     transition::{Effect, Slide, Transition},
+    wallpaper::{Presented, Preview},
 };
 
 use stilra_wlclient::{SurfaceDamage, wayland_client::QueueHandle};
@@ -25,6 +26,8 @@ pub struct Screen {
     pub reload: bool,
     /// Prepared pixels waiting for the next paint.
     pub next: Option<Vec<u32>>,
+    pub next_preview: Option<Preview>,
+    presented: Option<Presented>,
     /// The image worker holds a job for this screen.
     pub working: bool,
     /// File on screen, used to resume after a reset.
@@ -46,6 +49,8 @@ impl OutputModel for Screen {
         self.current = None;
         self.reload = false;
         self.next = None;
+        self.next_preview = None;
+        self.presented = None;
         self.transition = Transition::default();
         self.working = false;
     }
@@ -109,6 +114,7 @@ impl Screen {
 
     /// The new image is fully shown: promote it and schedule the next change.
     fn finish_transition(&mut self, now: u64, effect: Effect, duration: u64, interval: u64) {
+        self.presented = self.next_preview.take().and_then(Preview::present);
         self.shown = self.playlist.as_ref().and_then(|list| list.last.clone());
         let next = self.next.take().unwrap();
         self.deadline = now.saturating_add(interval);

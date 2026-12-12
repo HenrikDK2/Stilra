@@ -50,7 +50,8 @@ idle {
 # Session lock
 - `ext_session_lock_manager_v1` locks immediately, accepts one live owner and one lock surface per output. Hide non-lock content, block its input/shortcuts. Output capture shows lock; window/portal shares black. Never publish in-flight pre-lock pixels. New outputs blank until lock surface maps.
 - Lock-client crash/protocol failure: fail closed, allow replacement. Only current owner can unlock; reject invalid roles/duplicates/destroy while locked.
-- `lock` displays wallpaper, clock, account/avatar, masked password and Caps Lock. UID account identity, compositor keymap. Enter runs `stilra-lock` PAM; require auth and account success. Empty field can request configured fingerprint auth. Missing helper fails closed.
+- At lock or resize, blur each output’s last fully presented Stilra wallpaper, including its placement and color. Never capture the desktop. Without a live wallpaper preview, use the configured still or a solid fallback.
+- `lock` displays clock, account/avatar, masked password and Caps Lock. UID account identity, compositor keymap. Enter runs `stilra-lock` PAM; require auth and account success. Empty field can request configured fingerprint auth. Missing helper fails closed.
 - NixOS installs PAM service; standalone/Home Manager require `/etc/pam.d/stilra-lock`. `lock --watch [--sleep on|off]` handles logind Lock/sleep delay; release inhibitor after confirmed drawn frame, reacquire on resume.
 
 # Greeter

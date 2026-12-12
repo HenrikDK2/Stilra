@@ -12,7 +12,7 @@ mod screen;
 use options::{Options, Settings};
 use screen::Screen;
 use std::{path::PathBuf, sync::mpsc::Sender};
-use stilra_image::Playlist;
+use stilra_image::{Image, Playlist, wallpaper::Preview};
 
 use stilra_app::LayerViews;
 use stilra_wlclient::{
@@ -34,6 +34,7 @@ const PREFETCH_LEAD_FACTOR: u64 = 2;
 
 /// Request for the image worker to prepare one screen's next image.
 struct Job {
+    compositor: Option<u32>,
     id: u32,
     generation: u64,
     size: (usize, usize),
@@ -51,10 +52,12 @@ struct Ready {
     generation: u64,
     playlist: Playlist,
     previous_pixels: Option<Vec<u32>>,
+    preview: Option<Preview>,
     pixels: std::result::Result<Vec<u32>, String>,
 }
 
 struct State {
+    compositor: Option<u32>,
     options: Options,
     /// Request frame callbacks for flow measurements.
     measure: bool,
@@ -133,6 +136,7 @@ impl State {
 
                     self.jobs
                         .send(Job {
+                            compositor: self.compositor,
                             id,
                             generation: screen.generation,
                             size,
@@ -175,6 +179,7 @@ impl State {
             screen.current = Some(previous);
         }
 
+        screen.next_preview = ready.preview;
         screen.next = Some(ready.pixels.map_err(std::io::Error::other)?);
 
         Ok(())
@@ -215,7 +220,21 @@ fn prepare_image(job: Job) -> Ready {
         },
     );
 
+    let mut preview = None;
+    let pixels = pixels.map(|pixels| {
+        let image = Image {
+            width,
+            height,
+            pixels,
+        };
+        preview = job
+            .compositor
+            .and_then(|pid| Preview::prepare(pid, job.id, &image));
+        image.pixels
+    });
+
     Ready {
+        preview,
         preparation_ns: monotonic_ns() - started,
         id: job.id,
         generation: job.generation,
@@ -248,6 +267,7 @@ fn run(options: Options) -> Result<()> {
     )?;
 
     let mut state = State {
+        compositor: globals.compositor_pid(),
         options,
         measure: stilra_sys::test_var!("WM_WALLPAPER_MEASURE").is_some(),
         screens: LayerViews::bind(&globals, &queue)?,

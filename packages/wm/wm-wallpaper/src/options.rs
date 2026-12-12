@@ -99,18 +99,6 @@ fn parse_color(flag: &str, text: &str) -> Result<u32, String> {
         .ok_or_else(|| format!("invalid option or value: {flag} {text}"))
 }
 
-fn parse_mode(text: &str) -> Result<Mode, String> {
-    match text {
-        "fill" => Ok(Mode::Fill),
-        "fit" => Ok(Mode::Fit),
-        "stretch" => Ok(Mode::Stretch),
-        "center" => Ok(Mode::Center),
-        "tile" => Ok(Mode::Tile),
-        "solid" | "solid_color" => Ok(Mode::Solid),
-        _ => Err(format!("unknown mode {text}")),
-    }
-}
-
 fn parse_interval(text: &str) -> Result<u64, String> {
     let interval = duration(text)?;
 
@@ -151,7 +139,9 @@ fn parse_option(flag: &str, value: OsString) -> Result<Parsed, String> {
     let change = match flag {
         "-o" | "--output" => return Ok(Parsed::Output(text.into())),
         "-c" | "--color" => Change::Color(parse_color(flag, text)?),
-        "-m" | "--mode" => Change::Mode(parse_mode(text)?),
+        "-m" | "--mode" => {
+            Change::Mode(Mode::parse(text).ok_or_else(|| format!("unknown mode {text}"))?)
+        }
         "--interval" => Change::Interval(parse_interval(text)?),
         "--duration" => Change::Duration(duration(text)?),
         "--order" => Change::Sorted(parse_order(text)?),
