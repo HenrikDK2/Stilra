@@ -211,7 +211,7 @@ impl Operations {
 
 fn paint_passwords(brush: &mut Brush, geometry: &Geometry, edit: &CompressEdit, tint: f32) {
     Checkbox::new(geometry.encrypt, edit.passwords.is_some())
-        .label("Encrypt ZIP")
+        .label("Encrypt")
         .check_amount(edit.checked.amount(monotonic_ns()))
         .pointer_tint(tint)
         .paint(
