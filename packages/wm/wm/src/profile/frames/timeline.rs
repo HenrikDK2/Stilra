@@ -277,7 +277,7 @@ impl<'a> Timeline<'a> {
             optional(out, value)?;
         }
 
-        let timer = match (frame.armed, frame.wake) {
+        let timer_basis = match (frame.armed, frame.wake) {
             (Some(_), Some(_)) => "armed-and-woke",
             (Some(_), None) => "wake-unobserved",
             (None, Some(_)) => "arm-unobserved",
@@ -286,7 +286,7 @@ impl<'a> Timeline<'a> {
             _ if deadline.is_some() => "estimated-from-vblank",
             _ => "unobserved",
         };
-        write!(out, r#","repaint_timer_basis":"{timer}""#)?;
+        write!(out, r#","repaint_timer_basis":"{timer_basis}""#)?;
         frame.write_flags(out, variable, missed, stale, &causes, gpu_done_source)?;
         frame.write_present_mode(out, flip)?;
         write_atomic(out, &frame.commits)

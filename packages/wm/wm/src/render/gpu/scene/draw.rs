@@ -81,22 +81,18 @@ pub(in super::super) fn draw(
         place.opacity
     };
 
-    if let Some(mut color) = surface.solid_pixel {
-        if state.render.effects_enabled && surface.force_opaque {
-            color[3] = 255;
-        }
-
+    if let Some(color) = solid_color(state, surface) {
         solid(frame, &place, clip, color, opacity)?;
         if let Some(span) = &mut draw
             && opacity != 0.
             && color != [0; 4]
         {
-            record_draw(span, state, surface, &place, clip, focus, Some(color[3]));
+            record_draw(span, state, surface, &place, clip, focus);
         }
     } else if !lazy::without_texture(surface) {
         blit(frame, surface.id, &place, clip, opacity)?;
         if let Some(span) = &mut draw {
-            record_draw(span, state, surface, &place, clip, focus, None);
+            record_draw(span, state, surface, &place, clip, focus);
         }
     }
 
@@ -111,6 +107,14 @@ pub(in super::super) fn draw(
     Ok(())
 }
 
+fn solid_color(state: &State, surface: &Surface) -> Option<[u8; 4]> {
+    let mut color = surface.solid_pixel?;
+    if state.render.effects_enabled && surface.force_opaque {
+        color[3] = 255;
+    }
+    Some(color)
+}
+
 /// Only inspect declarations while recording. A moving or scaled image need not
 /// sample the same local rectangle as the scissor, so leave its alpha unknown.
 fn record_draw(
@@ -120,7 +124,6 @@ fn record_draw(
     place: &Placement,
     clip: Rect,
     focus: bool,
-    solid: Option<u8>,
 ) {
     let area = place.image.clip(place.content).clip(clip);
     if !visible(area) {
@@ -129,6 +132,7 @@ fn record_draw(
     let animated = surface.visual.is_some();
     let scaled = surface.scaling.placement.is_some()
         || (place.image.w, place.image.h) != (surface.image_w, surface.image_h);
+    let solid = solid_color(state, surface).map(|color| color[3]);
     let alpha = match solid {
         Some(255) => 2,
         Some(_) => 1,

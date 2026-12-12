@@ -167,17 +167,7 @@ impl State {
                 self.trace.push(Event::Animation("focus", s.id, true));
             }
 
-            if s.rect.is_some() != rect.is_some() {
-                use crate::profile::storage::Change;
-                crate::profile::storage::backing(
-                    s,
-                    if rect.is_some() {
-                        Change::Show
-                    } else {
-                        Change::Hide
-                    },
-                );
-            }
+            crate::profile::storage::visibility(s, rect.is_some());
             s.rect = rect;
             s.active = active;
             s.border = border;

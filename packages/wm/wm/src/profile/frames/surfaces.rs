@@ -164,6 +164,29 @@ impl<'a> Surfaces<'a> {
         }
     }
 
+    /// Infer a response only from the last delivery between successive receipts.
+    fn link_input(&self, commits: &mut Commits, id: u64, previous: u64, received: u64) {
+        let Some(inputs) = self.inputs.get(&id) else {
+            return;
+        };
+        let before = inputs.partition_point(|input| input.delivery < received);
+        let Some(input) = inputs[..before]
+            .last()
+            .filter(|input| input.delivery >= previous && received - input.delivery <= 250_000_000)
+        else {
+            return;
+        };
+        commits.input = commits
+            .input
+            .max(Some(input.arrival.unwrap_or(input.dispatch)));
+        commits.device_delay = commits
+            .device_delay
+            .max(input.arrival.map(|time| input.dispatch - time));
+        commits.input_dispatch_delay = commits
+            .input_dispatch_delay
+            .max(self.dispatch_delays.get(&input.dispatch).copied());
+    }
+
     pub(super) fn write(
         &mut self,
         out: &mut impl Write,
@@ -258,23 +281,7 @@ impl<'a> Surfaces<'a> {
                     commits.oldest_surface = Some(id);
                 }
 
-                if let Some(inputs) = self.inputs.get(&id) {
-                    let before = inputs.partition_point(|input| input.delivery < received);
-
-                    if let Some(input) = inputs[..before].last().filter(|input| {
-                        input.delivery >= previous && received - input.delivery <= 250_000_000
-                    }) {
-                        commits.input = commits
-                            .input
-                            .max(Some(input.arrival.unwrap_or(input.dispatch)));
-                        commits.device_delay = commits
-                            .device_delay
-                            .max(input.arrival.map(|time| input.dispatch - time));
-                        commits.input_dispatch_delay = commits
-                            .input_dispatch_delay
-                            .max(self.dispatch_delays.get(&input.dispatch).copied());
-                    }
-                }
+                self.link_input(&mut commits, id, previous, received);
             }
 
             longest = longest.max(latency);

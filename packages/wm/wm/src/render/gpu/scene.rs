@@ -65,6 +65,19 @@ pub(super) fn paint_whole(
 
 use super::occlusion::{paint_area, pixels};
 
+fn record_cover(state: &State, damage: Rect, uncovered: &[Rect]) {
+    stilra_trace::profile::instant!("scene-cover", {
+        let open: u64 = uncovered.iter().copied().map(pixels).sum();
+        let total = pixels(damage);
+        [
+            total,
+            total.saturating_sub(open),
+            open,
+            state.seq.wrapping_add(1),
+        ]
+    });
+}
+
 fn paint_rects(
     state: &State,
     frame: &mut Paint<'_>,
@@ -101,15 +114,7 @@ fn paint_rects(
         dirty_px += pixels(damage);
         visibility.compute(state, &stack, damage);
         if report {
-            stilra_trace::profile::instant!("scene-cover", {
-                let open: u64 = visibility.open.iter().copied().map(pixels).sum();
-                [
-                    pixels(damage),
-                    pixels(damage).saturating_sub(open),
-                    open,
-                    state.seq.wrapping_add(1),
-                ]
-            });
+            record_cover(state, damage, &visibility.open);
         }
 
         // Start at the highest surface that supplies every damaged pixel.

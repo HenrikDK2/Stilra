@@ -1,6 +1,7 @@
 //! Per-event cleanup of dead clients, surfaces and their derived state.
 
 use super::*;
+use crate::profile::storage::Change;
 
 impl State {
     pub fn cleanup(&mut self) {
@@ -121,7 +122,6 @@ impl State {
                 s.held = None;
                 s.shm_source = None;
                 s.discard_image();
-                use crate::profile::storage::Change;
                 crate::profile::storage::backing(
                     s,
                     if alive {

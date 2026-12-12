@@ -40,6 +40,12 @@ pub(crate) enum Change {
     Restore,
 }
 
+pub(crate) fn visibility(surface: &Surface, visible: bool) {
+    if surface.rect.is_some() != visible {
+        backing(surface, if visible { Change::Show } else { Change::Hide });
+    }
+}
+
 pub(crate) fn backing(surface: &Surface, change: Change) {
     profile::observe(false, || {
         let main = surface.pixels.len() as u64;
