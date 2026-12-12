@@ -28,12 +28,21 @@ impl Surface {
 
     /// The client destroyed the surface or its role; cleanup drops it.
     pub(crate) fn gone(&self) -> bool {
-        !self.obj.is_alive()
+        self.obj
+            .handle()
+            .upgrade()
+            .is_none_or(|handle| self.gone_on(&handle))
+    }
+
+    pub(super) fn gone_on(&self, handle: &wayland_backend::server::Handle) -> bool {
+        let dead = |id| handle.object_info(id).is_err();
+
+        dead(self.obj.id())
             || self.dead_sub()
-            || self.popup.as_ref().is_some_and(|p| !p.role.is_alive())
-            || self.ime_popup.as_ref().is_some_and(|p| !p.role.is_alive())
-            || self.top.as_ref().is_some_and(|o| !o.is_alive())
-            || self.layer.as_ref().is_some_and(|o| !o.is_alive())
+            || self.popup.as_ref().is_some_and(|p| dead(p.role.id()))
+            || self.ime_popup.as_ref().is_some_and(|p| dead(p.role.id()))
+            || self.top.as_ref().is_some_and(|o| dead(o.id()))
+            || self.layer.as_ref().is_some_and(|o| dead(o.id()))
             || self.lock.as_ref().is_some_and(|o| !o.is_alive())
     }
 

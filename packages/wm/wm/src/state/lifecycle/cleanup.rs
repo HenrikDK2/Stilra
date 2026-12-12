@@ -15,30 +15,59 @@ impl State {
         self.seat.pointers.retain(Resource::is_alive);
         self.cleanup_touch();
         self.seat.handlers.tablets.cleanup();
-        let mut changed = false;
+
+        // All surfaces belong to this display. Upgrade its handle once for the scan.
+        let handle = self.surfaces.first().and_then(|s| s.obj.handle().upgrade());
+        let mut gone = false;
         let mut has_alpha = false;
 
-        // A destroyed window leaves a snapshot that animates after the client is gone.
         for index in 0..self.surfaces.len() {
-            if self.surfaces[index].mapped && self.surfaces[index].gone() {
-                self.animate_close(index);
+            let surface = &self.surfaces[index];
+
+            if handle.as_ref().is_none_or(|h| surface.gone_on(h)) {
+                gone = true;
+
+                // Take all closing snapshots before removing any windows.
+                if surface.mapped {
+                    self.animate_close(index);
+                }
+            } else {
+                has_alpha |= surface.mapped && surface.alpha;
             }
         }
 
+        let changed = gone && self.remove_gone_surfaces();
+        self.sweep_shm_copies();
+
+        if !has_alpha && !self.row_scratch.is_empty() {
+            self.row_scratch = PixelStorage::default();
+        }
+
+        self.cancel_unmapped_window_drag();
+
+        if changed {
+            self.arrange()
+        }
+    }
+
+    /// A role can die before its wl_surface. Only destroy callbacks and remove
+    /// the surface itself when its object is also gone.
+    fn remove_gone_surfaces(&mut self) -> bool {
+        let mut changed = false;
         self.surfaces.retain_mut(|s| {
-            let alive = s.obj.is_alive();
-
-            if !alive
-                && !s.callbacks.is_empty()
-                && let Some(handle) = s.obj.handle().upgrade()
-            {
-                for callback in s.callbacks.drain(..) {
-                    // The client may outlive its surface and still own these IDs.
-                    let _ = handle.destroy_object::<Self>(&callback.id());
-                }
-            }
-
             if s.gone() {
+                let alive = s.obj.is_alive();
+
+                if !alive
+                    && !s.callbacks.is_empty()
+                    && let Some(handle) = s.obj.handle().upgrade()
+                {
+                    for callback in s.callbacks.drain(..) {
+                        // The client may outlive its surface and still own these IDs.
+                        let _ = handle.destroy_object::<Self>(&callback.id());
+                    }
+                }
+
                 s.cancel_map_timeout(&mut self.mapping_log);
 
                 if let Some(gpu) = &mut self.render.gpu {
@@ -98,22 +127,61 @@ impl State {
                 s.layer = None;
                 s.lock = None;
                 s.stack = 0;
+
+                return alive;
             }
 
-            has_alpha |= alive && s.mapped && s.alpha;
-            alive
+            true
         });
 
-        self.sweep_shm_copies();
+        changed
+    }
+}
 
-        if !has_alpha && !self.row_scratch.is_empty() {
-            self.row_scratch = PixelStorage::default();
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-        self.cancel_unmapped_window_drag();
+    #[test]
+    fn losing_a_role_keeps_the_surface_and_callbacks_until_object_destruction() {
+        let (display, mut state, _client) = crate::backend::kms::cursor_state();
+        let handle = display.handle();
+        let surface = &mut state.surfaces[1];
+        let object = surface.obj.clone();
+        let callback = surface.callbacks[0].clone();
+        let layer = object
+            .client()
+            .unwrap()
+            .create_resource::<ZwlrLayerSurfaceV1, _, State>(&handle, 1, object.clone())
+            .unwrap();
+        surface.layer = Some(layer.clone());
+        surface.mapped = true;
+        surface.alpha = true;
+        state.row_scratch = PixelStorage::new(64);
 
-        if changed {
-            self.arrange()
-        }
+        state.cleanup();
+        assert_eq!(state.row_scratch.len(), 64);
+        assert!(state.surfaces[1].mapped);
+
+        let backend = handle.backend_handle();
+        backend.destroy_object::<State>(&layer.id()).unwrap();
+        state.cleanup();
+        assert!(state.row_scratch.is_empty());
+        assert_eq!(state.surfaces.len(), 2);
+        let survivor = &state.surfaces[1];
+        assert_eq!(survivor.obj, object);
+        assert!(!survivor.mapped);
+        assert!(survivor.layer.is_none());
+        assert_eq!(
+            survivor.callbacks.as_slice(),
+            std::slice::from_ref(&callback)
+        );
+        assert!(callback.is_alive());
+
+        backend.destroy_object::<State>(&object.id()).unwrap();
+        state.cleanup();
+        assert_eq!(state.surfaces.len(), 1);
+        assert!(!callback.is_alive());
+        assert!(state.surfaces[0].callbacks[0].is_alive());
     }
 }
