@@ -1,7 +1,6 @@
 //! Monitors: each output shows one workspace (sway-like). Focus, workspace
 //! switches and window moves across outputs, and output add/remove.
 
-use super::area::relocate;
 use super::{Desktop, FocusSelection, Monitor, OutputAspect, WORKSPACES};
 use crate::layout::Rect;
 
@@ -182,8 +181,8 @@ impl Desktop {
         window.placed_by_drop = false;
         window.floating |= destination.floating_mode;
 
-        if window.floating && destination.area != old {
-            window.rect = relocate(window.rect, old, destination.area);
+        if destination.area != old {
+            window.relocate(old, destination.area);
         }
 
         destination.index = if window.floating {

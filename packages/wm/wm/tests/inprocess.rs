@@ -151,6 +151,7 @@ fn directional_focus_and_move_follow_stacked_outputs() {
     const SHIFT: u32 = 42;
     const UP: u32 = 103;
     const DOWN: u32 = 108;
+    const T: u32 = 20;
 
     let mut wm = Fixture::with_options(Options {
         size: (640, 400),
@@ -177,13 +178,24 @@ fn directional_focus_and_move_follow_stacked_outputs() {
     assert_eq!(wm.workspace(), 1);
     wm.client(client).create_window("bottom", 0x80_30_20);
     wm.advance(FRAME);
+    let [dest_x, dest_y, ..] = wm.window("bottom").rect.unwrap();
     chord(&mut wm, &[KEY_LEFTMETA, UP]);
     assert_eq!(wm.focused(), Some(top));
 
+    // Tile a floating window, move it and restore its previous position.
+    chord(&mut wm, &[KEY_LEFTMETA, T]);
+    let [left, top_y, width, height] = wm.window("top").content.unwrap();
+    chord(&mut wm, &[KEY_LEFTMETA, T]);
     chord(&mut wm, &[KEY_LEFTMETA, SHIFT, DOWN]);
     let moved = wm.window("top");
     assert_eq!(moved.workspace, Some(1));
     assert_eq!(wm.focused(), Some(top));
     let (x, y) = center(moved.content.unwrap());
+    assert_eq!(wm.frame().rgb(x, y), BLUE_RGB);
+
+    chord(&mut wm, &[KEY_LEFTMETA, T]);
+    let restored = wm.window("top").content.unwrap();
+    assert_eq!(restored, [dest_x + left, dest_y + top_y, width, height]);
+    let (x, y) = center(restored);
     assert_eq!(wm.frame().rgb(x, y), BLUE_RGB);
 }

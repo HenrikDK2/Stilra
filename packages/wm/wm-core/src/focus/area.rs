@@ -83,20 +83,27 @@ impl super::Workspace {
             .iter_mut()
             .chain(self.minimized.iter_mut().map(|(_, window)| window))
         {
-            if window.floating {
-                window.rect = relocate(window.rect, old, area);
-            }
+            window.relocate(old, area);
+        }
+    }
+}
 
-            if let Some(saved) = &mut window.saved {
-                *saved = relocate(*saved, old, area);
-            }
+impl super::Window {
+    /// Keep a tiled window's saved floating position relative to its new output too.
+    pub(super) fn relocate(&mut self, old: Rect, area: Rect) {
+        if self.floating {
+            self.rect = relocate(self.rect, old, area);
+        }
+
+        if let Some(saved) = &mut self.saved {
+            *saved = relocate(*saved, old, area);
         }
     }
 }
 
 // Keep fully visible floating windows inside the new work area where they fit.
 // Preserve deliberate off-screen placement relative to the old usable origin.
-pub(super) fn relocate(rect: Rect, old: Rect, area: Rect) -> Rect {
+fn relocate(rect: Rect, old: Rect, area: Rect) -> Rect {
     let mut moved = rect;
     moved.x += area.x - old.x;
     moved.y += area.y - old.y;
