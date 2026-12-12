@@ -1,18 +1,25 @@
 //! Read and write Wayland selection descriptors on the client event loop.
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     fs::File,
     io::{self, Read, Write},
     os::fd::{AsFd, OwnedFd},
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-use stilra_sys::{event::Poll, inherit::nonblocking, secret::erase};
+use stilra_sys::{
+    event::{Poll, Timer},
+    inherit::nonblocking,
+    secret::erase,
+    time::monotonic_ns,
+};
 
 /// How long a source may hold a transfer open before it is dropped.
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_PENDING: usize = 32;
+const TIMER: u64 = 0;
 
 /// Received bytes; erased on every path that drops them, because a paste may
 /// hold a credential.
@@ -41,7 +48,9 @@ enum Transfer<T> {
 /// ```
 pub struct Transfers<T> {
     poll: Arc<Poll>,
-    pending: HashMap<u64, (Instant, Transfer<T>)>,
+    timer: Timer,
+    timed_out: VecDeque<T>,
+    pending: HashMap<u64, (u64, Transfer<T>)>,
     serial: u64,
     limit: usize,
     timeout: Duration,
@@ -49,8 +58,11 @@ pub struct Transfers<T> {
 
 impl<T> Transfers<T> {
     pub fn new(limit: usize) -> io::Result<Self> {
+        let poll = Arc::new(Poll::new()?);
         Ok(Self {
-            poll: Arc::new(Poll::new()?),
+            timer: Timer::registered(&poll, TIMER)?,
+            poll,
+            timed_out: VecDeque::new(),
             pending: HashMap::new(),
             serial: 0,
             limit,
@@ -78,10 +90,7 @@ impl<T> Transfers<T> {
         // Sized for the largest accepted transfer so no regrown copy is left behind.
         let buffer = Received(Vec::with_capacity(self.limit.saturating_add(1)));
 
-        self.pending.insert(
-            serial,
-            (Instant::now(), Transfer::Read(reader, buffer, tag)),
-        );
+        self.track(serial, Transfer::Read(reader, buffer, tag))?;
 
         Ok(writer.into())
     }
@@ -100,32 +109,53 @@ impl<T> Transfers<T> {
         let serial = self.next_serial()?;
         self.poll
             .watch_service(file.as_fd(), serial, false, true, false)?;
-        self.pending.insert(
-            serial,
-            (Instant::now(), Transfer::Write(file, data, offset)),
-        );
-
-        Ok(())
+        self.track(serial, Transfer::Write(file, data, offset))
     }
 
     fn next_serial(&mut self) -> io::Result<u64> {
         self.reap_expired();
 
-        if self.pending.len() >= 32 {
+        // Allow a second batch while the first batch of timeout tags awaits
+        // delivery. Keep both active transfers and outstanding results bounded.
+        if self.pending.len() >= MAX_PENDING
+            || self.pending.len() + self.timed_out.len() >= 2 * MAX_PENDING
+        {
             return Err(io::Error::other("Too many data transfers"));
         }
 
-        self.serial = self.serial.wrapping_add(1);
+        self.serial = self.serial.wrapping_add(1).max(1);
 
         Ok(self.serial)
     }
 
-    /// Serial of one transfer whose source held it open past the deadline.
-    fn expired(&self) -> Option<u64> {
+    fn track(&mut self, serial: u64, transfer: Transfer<T>) -> io::Result<()> {
+        let timeout = u64::try_from(self.timeout.as_nanos()).unwrap_or(u64::MAX);
+        let deadline = monotonic_ns().saturating_add(timeout).max(1);
+        self.pending.insert(serial, (deadline, transfer));
+        if let Err(error) = self.arm() {
+            self.drop_transfer(serial);
+            return Err(error);
+        }
+
+        Ok(())
+    }
+
+    fn oldest(&self) -> Option<(u64, u64)> {
         self.pending
             .iter()
-            .find(|(_, (started, _))| started.elapsed() >= self.timeout)
-            .map(|(serial, _)| *serial)
+            .map(|(&serial, (deadline, _))| (*deadline, serial))
+            .min()
+    }
+
+    /// Keep the poll readable for queued results. An idle client has no deadline.
+    fn arm(&self) -> io::Result<()> {
+        let deadline = if self.timed_out.is_empty() {
+            self.oldest().map_or(0, |(deadline, _)| deadline)
+        } else {
+            // An absolute deadline in the past fires immediately.
+            1
+        };
+        self.timer.set_at(deadline)
     }
 
     fn drop_transfer(&mut self, serial: u64) -> Option<Transfer<T>> {
@@ -138,23 +168,43 @@ impl<T> Transfers<T> {
     }
 
     fn reap_expired(&mut self) {
-        while let Some(serial) = self.expired() {
-            self.drop_transfer(serial);
+        let now = monotonic_ns();
+        while let Some((deadline, serial)) = self.oldest()
+            && deadline <= now
+        {
+            // Release descriptors and buffers immediately. Only the read tag is
+            // needed to finish the caller's pending operation on its next poll.
+            if let Some(Transfer::Read(_, _, tag)) = self.drop_transfer(serial) {
+                self.timed_out.push_back(tag);
+            }
         }
     }
 
     /// Return the next completed read. A closed descriptor releases its subscription.
     /// A transfer held open past the deadline completes with a timeout error.
     pub fn ready(&mut self) -> io::Result<Option<(T, io::Result<Vec<u8>>)>> {
-        while let Some(serial) = self.expired() {
-            if let Some(Transfer::Read(_, _, tag)) = self.drop_transfer(serial) {
-                let error = io::Error::new(io::ErrorKind::TimedOut, "Data transfer timed out");
+        let result = self.read_ready()?;
+        self.arm()?;
+        Ok(result)
+    }
 
+    fn read_ready(&mut self) -> io::Result<Option<(T, io::Result<Vec<u8>>)>> {
+        loop {
+            self.reap_expired();
+            if let Some(tag) = self.timed_out.pop_front() {
+                let error = io::Error::new(io::ErrorKind::TimedOut, "Data transfer timed out");
                 return Ok(Some((tag, Err(error))));
             }
-        }
 
-        while let Some(serial) = self.poll.try_wait()? {
+            let Some(serial) = self.poll.try_wait()? else {
+                return Ok(None);
+            };
+
+            if serial == TIMER {
+                self.timer.consume()?;
+                continue;
+            }
+
             let Some((_, transfer)) = self.pending.get_mut(&serial) else {
                 continue;
             };
@@ -198,8 +248,6 @@ impl<T> Transfers<T> {
                 }
             }
         }
-
-        Ok(None)
     }
 }
 
@@ -229,5 +277,38 @@ mod tests {
 
         assert_eq!(tag, 7);
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn new_paste_does_not_discard_earlier_timeout_notifications() {
+        let mut transfers = Transfers::new(1024).unwrap().with_timeout(Duration::ZERO);
+        let _folder = transfers.receive("folder").unwrap();
+        let _text = transfers.receive("text").unwrap();
+
+        for expected in ["folder", "text"] {
+            let (tag, result) = transfers.ready().unwrap().unwrap();
+            assert_eq!(tag, expected);
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        }
+
+        assert!(transfers.ready().unwrap().is_none());
+    }
+
+    #[test]
+    fn silent_sources_wake_the_event_loop_until_every_paste_is_reported() {
+        use stilra_sys::event::wait_readable;
+
+        let mut transfers = Transfers::new(1024).unwrap().with_timeout(Duration::ZERO);
+        let poll = transfers.readiness();
+        let _held: Vec<_> = (0..3).map(|tag| transfers.receive(tag).unwrap()).collect();
+
+        for expected in 0..3 {
+            assert!(wait_readable(poll.as_fd(), Duration::from_secs(1)).unwrap());
+            let (tag, result) = transfers.ready().unwrap().unwrap();
+            assert_eq!(tag, expected);
+            assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+        }
+
+        assert!(!wait_readable(poll.as_fd(), Duration::ZERO).unwrap());
     }
 }
