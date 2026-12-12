@@ -34,13 +34,13 @@ impl Image {
     pub fn paint(&self, paint: impl FnOnce((usize, usize), &[u32])) {
         let channels = if self.alpha { 4 } else { 3 };
         let pixels = self.paint_pixels.get_or_init(|| {
-            (0..self.height as usize)
-                .flat_map(|row| {
-                    let start = row * self.stride;
-                    self.pixels[start..start + self.width as usize * channels]
-                        .chunks_exact(channels)
-                })
-                .map(|pixel| {
+            let width = self.width as usize;
+            let height = self.height as usize;
+            let mut pixels = Vec::with_capacity(width * height);
+            for row in 0..height {
+                let start = row * self.stride;
+                let data = &self.pixels[start..start + width * channels];
+                pixels.extend(data.chunks_exact(channels).map(|pixel| {
                     let alpha = pixel.get(3).copied().unwrap_or(255);
                     let premultiply =
                         |channel| ((u32::from(channel) * u32::from(alpha) + 127) / 255) as u8;
@@ -50,8 +50,9 @@ impl Image {
                         premultiply(pixel[1]),
                         premultiply(pixel[2]),
                     ])
-                })
-                .collect()
+                }));
+            }
+            pixels
         });
         paint((self.width as usize, self.height as usize), pixels);
     }
