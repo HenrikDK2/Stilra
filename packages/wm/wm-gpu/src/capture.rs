@@ -80,7 +80,7 @@ impl Readback {
     }
 
     pub fn prepare(&mut self, uploads: &mut Uploads<'_>, planes: CapturePlanes) -> Result<()> {
-        let requested = self.damage;
+        let initialize = stilra_trace::profile::enabled() && !uploads.has_capture_storage();
         self.damage = uploads
             .capture_output(
                 planes,
@@ -92,14 +92,13 @@ impl Readback {
         if let Some(selected) = self.damage {
             stilra_trace::profile::instant!("capture-plan", {
                 let pixels = |r: Rect| (r.w as u64) * (r.h as u64);
-                let reason = if Some(selected) != requested {
+                let reason = if initialize {
                     1
                 } else if planes == CapturePlanes::SceneAndPq {
                     2
                 } else if self.regions.len() < 2 {
                     3
-                } else if self.regions.iter().copied().map(pixels).sum::<u64>() >= pixels(selected)
-                {
+                } else if uploads.capture_copy_count() == 1 {
                     4
                 } else {
                     5

@@ -199,3 +199,54 @@ fn hdr_pipelines_wait_for_an_hdr_target_and_survive_target_replacement() {
         assert_ne!(original, canvas.dump_codes().unwrap().unwrap());
     }
 }
+
+#[test]
+fn sparse_corners_initialize_the_full_scene_after_every_reset() {
+    let Ok(device) = Device::open(0) else {
+        eprintln!("skipped: no Vulkan device");
+        return;
+    };
+    let graphics = QuadPipelines::new(Rc::new(device)).unwrap();
+    let mut canvas = Canvas::new(Rc::new(graphics), FULL.width, FULL.height).unwrap();
+    let corners = [
+        Area {
+            x: 0,
+            y: 0,
+            ..SMALL
+        },
+        Area {
+            x: 29,
+            y: 12,
+            ..SMALL
+        },
+    ];
+    for expected in [Some(1), Some(2), None, Some(1), Some(2)] {
+        let mut uploads = canvas.uploads().unwrap();
+        if let Some(count) = expected {
+            assert_eq!(uploads.has_capture_storage(), count != 1);
+            uploads
+                .capture_output(CapturePlanes::Scene, Some(FULL), corners.into_iter())
+                .unwrap();
+            assert_eq!(uploads.capture_copy_count(), count);
+        } else {
+            uploads
+                .capture_output(CapturePlanes::Disabled, None, std::iter::empty())
+                .unwrap();
+            assert!(!uploads.has_capture_storage());
+        }
+        let mut paint = uploads.paint();
+        paint.overwrite(FULL, [0., 0., 1., 1.]).unwrap();
+        drop(paint.submit().unwrap());
+        canvas.completed().unwrap();
+        let sizes: Vec<_> = canvas
+            .captured_output()
+            .unwrap()
+            .map(|(_, rows)| rows.len())
+            .collect();
+        match expected {
+            Some(1) => assert_eq!(sizes, [2048]),
+            Some(2) => assert_eq!(sizes, [48, 48]),
+            _ => assert!(sizes.is_empty()),
+        }
+    }
+}

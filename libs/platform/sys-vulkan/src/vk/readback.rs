@@ -34,6 +34,22 @@ pub enum CapturePlanes {
 }
 
 impl Uploads<'_> {
+    /// Whether the scene mapping already exists. Its first use always initializes
+    /// the entire output, even if sparse damage happens to span both corners.
+    pub fn has_capture_storage(&self) -> bool {
+        self.canvas.capture.is_some()
+    }
+
+    /// Scene transfer regions selected by capture_output, before any later
+    /// exclusion patch changes the packing to one bounding rectangle.
+    pub fn capture_copy_count(&self) -> usize {
+        if self.canvas.capture_area.is_some() {
+            self.canvas.capture_copies.len()
+        } else {
+            0
+        }
+    }
+
     /// Download the changed scene region into packed rows in a persistent mapping.
     /// `damage` bounds all `regions`. The first download initializes the full
     /// image. Returns the bounds to use for exclusion patches.
