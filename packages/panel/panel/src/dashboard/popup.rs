@@ -307,6 +307,7 @@ impl Popup {
                 surface.frame(queue, crate::protocol::PopupFrame(preview));
             }
         });
+        stilra_app::profiling::milestone("popup-painted", [0; 3]);
         self.dirty = false;
 
         if let Some(start) = start {

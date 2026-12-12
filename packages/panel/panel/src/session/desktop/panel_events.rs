@@ -125,6 +125,17 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        stilra_app::profiling::wire_milestone("panel-event", || {
+            let category = match event {
+                panel::Event::Workspace { .. } => 1,
+                panel::Event::Window { .. } => 2,
+                panel::Event::Urgent => 3,
+                panel::Event::Done => 4,
+                panel::Event::NotificationHold { .. } => 5,
+                _ => 6,
+            };
+            [category, 0, 0, 0]
+        });
         match event {
             panel::Event::LaunchStarted { id, app_id } => {
                 state.desktop.launches.started(Some(id), app_id, None)
@@ -200,6 +211,8 @@ impl Dispatch<WmPanelV1, ()> for State {
             panel::Event::Done => {
                 let desktop = &mut state.desktop;
 
+                let mut sketches = 0;
+                let mut marks_changed = false;
                 for (i, changed) in desktop.changed_sketch.iter_mut().enumerate() {
                     if !std::mem::take(changed) {
                         continue;
@@ -207,7 +220,8 @@ impl Dispatch<WmPanelV1, ()> for State {
 
                     std::mem::swap(&mut desktop.pending_sketch[i], &mut desktop.sketch[i]);
                     // Geometry and mode only affect the popup. Urgency also changes rail marks.
-                    desktop.changed |= desktop.pending_urgent[i] != desktop.urgent[i];
+                    sketches += 1;
+                    marks_changed |= desktop.pending_urgent[i] != desktop.urgent[i];
                     std::mem::swap(&mut desktop.pending_urgent[i], &mut desktop.urgent[i]);
 
                     for (_, screen) in state.screens.iter_mut() {
@@ -219,7 +233,12 @@ impl Dispatch<WmPanelV1, ()> for State {
                     }
                 }
 
+                desktop.changed |= marks_changed;
                 desktop.modes = desktop.pending_modes;
+                stilra_app::profiling::milestone(
+                    "panel-sketch",
+                    [sketches, marks_changed.into(), desktop.changed.into()],
+                );
             }
             event => match state.desktop.window_icons.apply(event) {
                 Some(event) => state.live.handle(object, event),

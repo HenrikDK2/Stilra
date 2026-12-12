@@ -90,6 +90,7 @@ impl State {
         })?;
 
         if painted {
+            stilra_app::profiling::milestone("notification-painted", [full.into(), 0, 0]);
             self.reply.painted(&self.stack, area);
             self.bars.painted(fills);
         }

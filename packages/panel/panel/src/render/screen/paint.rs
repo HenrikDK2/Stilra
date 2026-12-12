@@ -199,6 +199,7 @@ impl Screen {
         self.frost_region = region;
 
         if painted? {
+            stilra_app::profiling::milestone("rail-painted", [self.dirty[0].into(), 0, 0]);
             self.launch_damage = next_glow;
             self.pointer_paint.rail_pending = rail_moving;
             self.pointer_paint.drawer_pending = drawer_moving;

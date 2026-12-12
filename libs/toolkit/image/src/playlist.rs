@@ -153,15 +153,28 @@ impl Playlist {
                 std::fs::read(path)
             };
 
-            let decoded = bytes
-                .map_err(|error| error.to_string())
-                .and_then(|bytes| crate::decode(&bytes).map_err(String::from));
+            let decoded = bytes.map_err(|error| error.to_string()).and_then(|bytes| {
+                let _decode = stilra_trace::profile::span!(
+                    "wallpaper-decode",
+                    [bytes.len() as u64, bytes.capacity() as u64, 0, 0]
+                );
+                crate::decode(&bytes).map_err(String::from)
+            });
 
             match decoded {
                 Ok(image) => {
                     self.last = Some(path.clone());
                     self.index += 1;
 
+                    let _place = stilra_trace::profile::span!(
+                        "wallpaper-place",
+                        [
+                            image.pixels.capacity() as u64 * 4,
+                            width as u64 * height as u64 * 4,
+                            self.mode as u64,
+                            0
+                        ]
+                    );
                     return crate::scale::render_owned(image, width, height, self.mode, self.color)
                         .map_err(String::from);
                 }

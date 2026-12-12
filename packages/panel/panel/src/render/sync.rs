@@ -63,6 +63,7 @@ impl State {
     pub fn sync_desktop(&mut self, content: &mut Content, worker: &stilra_icons::ProcessIcons) {
         self.desktop.update_launches(&mut content.dock);
 
+        stilra_app::profiling::milestone("panel-sync", [self.desktop.changed.into(), 0, 0]);
         if !self.desktop.changed {
             return;
         }

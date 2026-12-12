@@ -181,6 +181,17 @@ impl State {
 
         screen.next_preview = ready.preview;
         screen.next = Some(ready.pixels.map_err(std::io::Error::other)?);
+        stilra_app::profiling::wire_milestone("wallpaper-preload", || {
+            [
+                u64::from(ready.id),
+                ready.generation,
+                screen
+                    .current
+                    .as_ref()
+                    .map_or(0, |p| p.capacity() as u64 * 4),
+                screen.next.as_ref().map_or(0, |p| p.capacity() as u64 * 4),
+            ]
+        });
 
         Ok(())
     }

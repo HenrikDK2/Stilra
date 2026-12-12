@@ -48,6 +48,14 @@ impl Dispatch<WmPanelV1, ()> for State {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        stilra_app::profiling::wire_milestone("notification-event", || {
+            [
+                u64::from(matches!(event, wm_panel_v1::Event::NotificationHold { .. })),
+                0,
+                0,
+                0,
+            ]
+        });
         if let wm_panel_v1::Event::NotificationHold { held } = event {
             state.privacy = held != 0;
             if state.privacy {

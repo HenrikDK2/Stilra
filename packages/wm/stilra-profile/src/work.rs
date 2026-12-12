@@ -1,5 +1,6 @@
 //! Aggregate retained observations as the merge streams them, without another event list.
 mod pixels;
+mod services;
 mod storage;
 use crate::json::{Dict, Value};
 use crate::{obj, trace};
@@ -41,6 +42,7 @@ impl Costs {
 
     pub fn observe(&mut self, compositor: bool, name: &str, event: &Value) {
         if !compositor {
+            self.service(name, event);
             return;
         }
         let args = &event["args"];
@@ -162,6 +164,9 @@ pub fn markdown(data: &Value) -> Vec<String> {
         "capture plan",
         "close",
         "storage",
+        "panel",
+        "notifications",
+        "wallpaper",
     ] {
         let rows = data[group].items();
         if rows.is_empty() {
@@ -228,4 +233,20 @@ fn separates_legacy_readback_from_completed_output_bytes() {
     assert_eq!(report["capture"].items()[0]["total"].i(), 16384);
     assert_eq!(report["capture"].items()[0]["count"].i(), 1);
     assert!(report["texture"].items()[0]["path"].s().contains("preview"));
+}
+
+#[test]
+fn ignored_panel_traffic_is_not_a_wakeup_saving() {
+    let mut costs = Costs::default();
+    for category in [0, 0, 1] {
+        costs.observe(
+            false,
+            "notification-event",
+            &obj! {"args" => obj! {"arg0" => category}},
+        );
+    }
+    let report = costs.summary();
+    assert_eq!(report["notifications"].items().len(), 2);
+    assert_eq!(report["notifications"].items()[0]["total"].i(), 2);
+    assert!(report["panel"].is_null());
 }
