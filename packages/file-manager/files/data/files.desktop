@@ -1,6 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Files
-Exec=files
+Exec=files %f
 Icon=system-file-manager
 Categories=System;FileManager;
+MimeType=inode/directory;
