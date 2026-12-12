@@ -178,19 +178,22 @@ impl Animations {
             return false;
         }
 
-        // Indicator fades are slower and eased at both ends than other motion.
-        let focus = self.settings.focus;
-        let motion = wm_core::config::Motion {
-            curve: wm_core::config::Curve::EaseInOut,
-            duration: focus.duration.saturating_mul(5) / 2,
-        };
-
-        match self.clock(motion, change.now) {
+        match self.clock(self.settings.focus, change.now) {
             Some(clock) if surface.border && window(surface) => {
+                // Transfer more than half the contrast on the first draw so the
+                // new mark wins immediately. Keep the shown color untouched until
+                // then so a reversal before paint cancels without a flash.
+                let from = if surface.marked {
+                    super::advance::mix_color(shown, to, 0.55)
+                } else {
+                    // Hiding the indicator (e.g. timeout) uses the full fade.
+                    shown
+                };
+
                 self.fades.push(Fade {
                     id: surface.id,
                     clock,
-                    from: shown,
+                    from,
                     to,
                     handle,
                 });

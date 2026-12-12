@@ -68,3 +68,78 @@ fn opening_animation_has_intermediate_and_final_frame() {
         "final frame shows the window"
     );
 }
+
+fn focus_pair(style: &str, motion: &str) -> Fixture {
+    let mut wm = Fixture::with_options(Options {
+        size: (640, 400),
+        config: format!(
+            "focus-indicator = always\nfocus-indicator-style = {style}\n\
+             theme {{\n outline-active = #ff0000\n outline-inactive = #000000\n}}\n\
+             animations {{\n enabled = yes\n {motion}\n}}\n"
+        ),
+        ..Options::default()
+    });
+    let client = wm.add_client();
+    for app in ["first", "second"] {
+        wm.client(client).create_window(app, BLUE);
+        wm.advance(FRAME);
+        wm.advance(Duration::from_millis(500));
+    }
+    wm
+}
+
+fn focus_tile(wm: &mut Fixture, app: &str) {
+    let window = wm.window(app);
+    let (x, y) = center(window.rect.expect("tile"));
+    wm.input(wm::testing::Input::PointerTo {
+        x: x as f64,
+        y: y as f64,
+    });
+    assert_eq!(wm.focused(), Some(window.id));
+}
+
+fn mark(wm: &mut Fixture, app: &str) -> u8 {
+    let [x, y, w, _] = wm.window(app).rect.expect("tile");
+    wm.frame().rgb((x + w / 2) as usize, y as usize)[0]
+}
+
+#[test]
+fn focus_handle_is_visible_on_first_draw_and_reverses() {
+    let mut wm = focus_pair("handle", "");
+    let base = mark(&mut wm, "first");
+    focus_tile(&mut wm, "first");
+    let first = mark(&mut wm, "first");
+    let previous = mark(&mut wm, "second");
+    wm.advance(Duration::from_millis(45));
+    let mid = mark(&mut wm, "first");
+    focus_tile(&mut wm, "second");
+    let reversed = mark(&mut wm, "first");
+    wm.advance(Duration::from_millis(150));
+    assert!(first > previous && first < mid && mid < 255);
+    assert!(base < reversed && reversed < mid);
+    assert_eq!(mark(&mut wm, "first"), base);
+    assert!(wm.animation().settled);
+}
+
+#[test]
+fn focus_outline_uses_configured_curve_and_speed() {
+    let mut wm = focus_pair("outline", "focus = linear 200ms\n speed = 2");
+    focus_tile(&mut wm, "first");
+    let first = mark(&mut wm, "first");
+    wm.advance(Duration::from_millis(50));
+    let mid = mark(&mut wm, "first");
+    wm.advance(Duration::from_millis(50));
+    assert!((148..=152).contains(&first), "first draw: {first}");
+    assert!((205..=209).contains(&mid), "halfway: {mid}");
+    assert_eq!(mark(&mut wm, "first"), 255);
+    assert!(wm.animation().settled);
+}
+
+#[test]
+fn disabled_focus_motion_transfers_immediately() {
+    let mut wm = focus_pair("outline", "focus = linear 0ms");
+    focus_tile(&mut wm, "first");
+    assert_eq!(mark(&mut wm, "first"), 255);
+    assert_eq!(mark(&mut wm, "second"), 0);
+    assert!(wm.animation().settled);
+}

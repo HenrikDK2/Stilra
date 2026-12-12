@@ -11,7 +11,7 @@
 # Focus indicator
 - focus-indicator=context|always|off (context default), focus-indicator-style=outline|handle (handle default). Outline style active theme color while shown, inactive otherwise; handle = short active bar centered in top border, inactive outline. Always when focused; off never.
 - Context: different-window focus by keyboard (direction/workspace/cycling), click/touch/focus-follows-mouse shows ~0.9 s then fades. Hold Mod to show until release then fade. Same-window refocus does nothing; new focus resets 0.9 s without flicker. Hidden on single-window focused workspace.
-- Visual only: geometry/layout/input region/hit tests unchanged. Focus motion fade; instant if disabled. No timer/wake/frame at rest with no pending deadline.
+- Visual only: geometry/layout/input region/hit tests unchanged. The new mark is stronger than the old on the first frame. Configured focus motion finishes the transfer and fades the mark on timeout. Instant if disabled. No timer/wake/frame at rest with no pending deadline.
 
 # Window states
 - Minimize saves slot/geometry, removes from layout, advances focus if focused. Restore via dock, Alt+Tab or valid activation.
