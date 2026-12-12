@@ -125,7 +125,7 @@ impl Renderer {
             None => AtFlip::Watched,
         };
 
-        match action {
+        let signalled = match action {
             AtFlip::Watched => capture.signalled_ns.take(),
             AtFlip::Signalled(signalled) => {
                 let fence = capture.fence.take()?;
@@ -144,7 +144,10 @@ impl Renderer {
                 capture.watched = poll.watch(fence.as_fd(), CAPTURE).is_ok();
                 None
             }
-        }
+        };
+
+        self.canvas.release_unused_upload();
+        signalled
     }
 
     /// The capture fence signalled: notes when, for pacing and the profiler.

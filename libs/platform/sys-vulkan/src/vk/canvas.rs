@@ -163,9 +163,16 @@ impl Canvas {
         Ok(self.commits.trim(stilra_sys::time::monotonic_ns()))
     }
 
+    /// After a KMS flip or headless completion, unmap one stale upload chunk
+    /// that neither the previous nor the submitted frame needs.
+    pub fn release_unused_upload(&mut self) {
+        self.uploads.release_unused();
+    }
+
     /// Release resources removed by the last frame once the submission has finished.
     pub fn reap_completed(&mut self) -> Result<()> {
         self.slot.confirm_completion()?;
+        self.release_unused_upload();
         self.retired.clear();
         self.retired_pixels.clear();
         self.drop_orphaned_pixels();

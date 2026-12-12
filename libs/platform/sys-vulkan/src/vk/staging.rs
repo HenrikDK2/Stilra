@@ -1,3 +1,4 @@
+use super::commit_pool::SPARE_NS;
 use super::ffi::*;
 use super::{QuadPipelines, check};
 use std::cell::Cell;
@@ -26,14 +27,18 @@ const BUFFER_USAGE_TRANSFER_SRC: u32 = 0x1;
 struct Chunk {
     staging: Staging,
     used: usize,
+    /// When we completed the last frame that wrote this chunk.
+    last_used_ns: u64,
 }
 
 /// Write cursor wraps only after the previous submission completes.
-#[derive(Default)]
 pub(super) struct UploadRing {
+    /// Always starts with the retained chunk.
     chunks: Vec<Chunk>,
     /// First chunk that may still have room; earlier chunks are full this frame.
     index: usize,
+    /// Reclaim after presentation if this frame does not reuse the chunk.
+    expired: Option<usize>,
     /// Copies were recorded since the last `Canvas::flush_uploads`.
     pub(super) unflushed: Cell<bool>,
     /// A pass that may sample textures was recorded this frame.
@@ -52,8 +57,15 @@ impl UploadRing {
         }
 
         Ok(Self {
-            chunks: vec![Chunk { staging, used: 0 }],
-            ..Self::default()
+            chunks: vec![Chunk {
+                staging,
+                used: 0,
+                last_used_ns: 0,
+            }],
+            index: 0,
+            expired: None,
+            unflushed: Cell::new(false),
+            sampled: Cell::new(false),
         })
     }
 
@@ -67,19 +79,55 @@ impl UploadRing {
 
     /// Call after the upload copies complete.
     pub(super) fn trim_completed(&mut self) {
+        self.expired = None;
+        self.index = 0;
         self.chunks.truncate(1);
     }
 
     /// Empties every chunk for the next frame. Call only after the previous
     /// submission completed.
     pub fn rewind(&mut self) {
-        for chunk in &mut self.chunks {
-            chunk.used = 0;
+        let now = if self.has_transient_chunks() {
+            stilra_sys::time::monotonic_ns()
+        } else {
+            0
+        };
+
+        self.rewind_at(now);
+    }
+
+    fn rewind_at(&mut self, now: u64) {
+        // Continuous submissions postpone the idle trim. Give unused chunks the
+        // same reuse window as commit spares, keeping the first mapping warm.
+        self.chunks[0].used = 0;
+        self.expired = None;
+
+        for (index, chunk) in self.chunks.iter_mut().enumerate().skip(1) {
+            if chunk.used != 0 {
+                chunk.used = 0;
+                chunk.last_used_ns = now;
+            } else if now.saturating_sub(chunk.last_used_ns) >= SPARE_NS {
+                self.expired = Some(index);
+            }
         }
 
         self.index = 0;
         self.unflushed.set(false);
         self.sampled.set(false);
+    }
+
+    /// Keep driver unmaps out of composition. The prior frame finished before
+    /// rewind and a nonzero cursor means the new frame still needs this chunk.
+    pub(super) fn release_unused(&mut self) {
+        if let Some(index) = self.expired.take()
+            && self.chunks[index].used == 0
+        {
+            self.chunks.remove(index);
+
+            if index < self.index {
+                self.index -= 1;
+            }
+        }
     }
 
     /// Reserves `size` bytes in the first chunk with room at or after the cursor,
@@ -105,7 +153,11 @@ impl UploadRing {
         if grew {
             let capacity = chunk_capacity(size);
             let staging = Staging::new(graphics.clone(), capacity, BUFFER_USAGE_TRANSFER_SRC)?;
-            self.chunks.push(Chunk { staging, used: 0 });
+            self.chunks.push(Chunk {
+                staging,
+                used: 0,
+                last_used_ns: 0,
+            });
         }
 
         let chunk = &mut self.chunks[self.index];
@@ -288,6 +340,58 @@ impl Drop for Staging {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flowing_frames_release_only_unused_upload_chunks() {
+        let Ok(device) = crate::vk::Device::open(0) else {
+            eprintln!("skipped: no Vulkan device");
+            return;
+        };
+        let graphics = Rc::new(QuadPipelines::new(Rc::new(device)).unwrap());
+        let mut ring = UploadRing::new(&graphics).unwrap();
+        let small = LARGE_CHUNK_STEP;
+        let large = 2 * small;
+        let reserve = |ring: &mut UploadRing, size| ring.reserve(&graphics, size, 4).unwrap().2;
+
+        assert!(reserve(&mut ring, small));
+        assert!(reserve(&mut ring, large));
+        ring.rewind_at(0);
+
+        // Skip the middle chunk, reusing the larger one just before expiry.
+        assert!(!reserve(&mut ring, large));
+        ring.rewind_at(SPARE_NS - 1);
+        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + small + large);
+        ring.rewind_at(SPARE_NS);
+        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + small + large);
+        assert!(!reserve(&mut ring, large - 4));
+        ring.release_unused();
+        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + large);
+
+        // Removing the skipped chunk preserves the cursor in the active one.
+        let (_, offset, grew) = ring.reserve(&graphics, 4, 4).unwrap();
+        assert!(!grew);
+        assert_eq!(offset, large - 4);
+        ring.rewind_at(SPARE_NS + 1);
+        assert!(!reserve(&mut ring, 4));
+        ring.rewind_at(2 * SPARE_NS + 1);
+        ring.release_unused();
+        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES);
+        assert!(!ring.has_transient_chunks());
+
+        // Simultaneous expiry must not stack multiple frees in a single frame.
+        assert!(reserve(&mut ring, small));
+        assert!(reserve(&mut ring, large));
+        ring.rewind_at(3 * SPARE_NS);
+        ring.rewind_at(4 * SPARE_NS);
+        ring.release_unused();
+        assert_eq!(ring.chunks.len(), 2);
+
+        // A new write before presentation cancels expiry, even for a late flip.
+        ring.rewind_at(4 * SPARE_NS + 1);
+        assert!(!reserve(&mut ring, small));
+        ring.release_unused();
+        assert_eq!(ring.capacity_bytes(), RETAINED_BYTES + small);
+    }
 
     #[test]
     fn large_chunks_round_to_one_mib_instead_of_doubling() {
