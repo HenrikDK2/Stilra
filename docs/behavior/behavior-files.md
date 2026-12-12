@@ -2,7 +2,7 @@
 
 ## Launch and picker
 - `Mod+E`, dock or `files [--config FILE] [path]`. D-Bus: `org.freedesktop.FileManager1` in Stilra, `org.stilra.Files` standalone. Forward later launches to owner; exit after last window. Without D-Bus, independent instances.
-- Native/portal pickers reuse navigation/views/thumbnails; single/multiple files, folders, filters, save filename. Cancel returns no selection; confirm replace. Caller writes; portal handles access.
+- Native/portal pickers reuse navigation/views/thumbnails; single/multiple files, folders, filters, save filename. Cancel returns no selection; confirm replace. Caller writes; portal handles access. D-Bus activates `files-portal` separately. It keeps the bus connection and starts Files only for active picker requests.
 
 ## Configuration and custom actions
 Reload shared files/theme/font/terminal live; warn and keep defaults for invalid component settings.

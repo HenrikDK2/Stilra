@@ -1,6 +1,6 @@
 //! FileChooser backend. The desktop portal remains responsible for document grants.
 
-use std::{collections::BTreeMap, io, os::fd::AsFd};
+use std::{collections::BTreeMap, io, os::fd::AsFd, path::Path};
 
 use stilra_dbus::{Connection, DO_NOT_QUEUE, Kind, Message, NameWatch, Ownership, Value, own_name};
 use stilra_os::file_uri;
@@ -41,9 +41,9 @@ struct Job {
     selection: request::Selection,
 }
 
-/// Serve FileChooser requests using the current executable in its Files picker mode.
-pub fn serve() -> io::Result<()> {
-    match run() {
+/// Serve FileChooser requests using the given Files executable in picker mode.
+pub fn serve(executable: &Path) -> io::Result<()> {
+    match run(executable) {
         Err(error)
             if matches!(
                 error.kind(),
@@ -59,8 +59,7 @@ pub fn serve() -> io::Result<()> {
     }
 }
 
-fn run() -> io::Result<()> {
-    let executable = std::env::current_exe()?;
+fn run(executable: &Path) -> io::Result<()> {
     let mut bus = Connection::session_activation()?;
     let mut frontend = NameWatch::name(&mut bus, FRONTEND)?;
     let mut name = own_name(&mut bus, NAME, DO_NOT_QUEUE)?;
@@ -123,7 +122,7 @@ fn run() -> io::Result<()> {
                         continue;
                     }
 
-                    match request.spawn_inner(&executable, true) {
+                    match request.spawn_inner(executable, true) {
                         Ok(picker) => {
                             poll.watch(picker.as_fd(), next)?;
                             jobs.insert(

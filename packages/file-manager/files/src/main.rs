@@ -26,7 +26,16 @@ fn run() -> std::io::Result<()> {
         .next_if(|argument| argument == "--file-chooser-portal")
         .is_some()
     {
-        return stilra_desktop::file_picker::portal::serve();
+        use std::{os::unix::process::CommandExt, process::Command};
+
+        // Older activation files still pass this flag. A standalone build of
+        // just the UI binary can still host the chooser itself.
+        let executable = env::current_exe()?;
+        let error = Command::new(executable.with_file_name("files-portal")).exec();
+        if error.kind() == io::ErrorKind::NotFound {
+            return stilra_desktop::file_picker::portal::serve(&executable);
+        }
+        return Err(error);
     }
 
     let mut config = stilra_config::default_path();

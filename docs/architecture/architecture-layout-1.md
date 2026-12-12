@@ -48,7 +48,7 @@ packages/<component>/<crate>/
   task-manager/
     task-manager/    bin `stilra-task-manager`: system resource monitoring and process control
   file-manager/
-    files/           bin `files`: standalone file manager, native selection windows, activatable FileChooser backend
+    files/           bins `files` (file manager and native selection windows), `files-portal` (activatable FileChooser backend)
     files-core/      lib `files-core`: compact directory listings, views/selection, navigation history, undo, bookmarks, operation names
     files-ops/       lib `files-ops`: loader/operation lanes
 ```
