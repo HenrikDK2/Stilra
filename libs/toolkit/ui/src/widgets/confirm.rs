@@ -136,7 +136,10 @@ impl ConfirmDialog {
     /// Size a confirmation card for its heading, wrapped message and actions.
     pub fn card(self, text: &mut Text, backdrop: Rect, _title: &str, body: &str) -> Rect {
         let width = Modal::inner(Modal::WIDTH.min(backdrop.width - 24)).min(296);
-        let lines = text.wrap(body, Modal::BODY, width, MAX_LINES).len().max(1);
+        let lines = text
+            .wrap(body, Modal::BODY, Modal::wrap_width(width), MAX_LINES)
+            .len()
+            .max(1);
 
         Modal::new(backdrop, Modal::WIDTH, 1, lines as i32 * Modal::BODY_LINE).bounds()
     }
@@ -221,5 +224,52 @@ impl ConfirmDialog {
             .pointer_tint(tint.unwrap_or([0.0; 2]));
 
         actions.paint_in(brush, buttons);
+    }
+}
+
+#[test]
+fn confirmation_preserves_the_body_gap_when_the_filename_wraps() {
+    use crate::{Scale, Shapes, Theme, Widgets};
+
+    let mut text = Text::new("Inter", "monospace");
+    let title = "Replace existing file?";
+    let body = "client report final revised before publication.pdf";
+    let dialog = ConfirmDialog::new().destructive();
+    for width in [300, 640] {
+        let area = Rect::new(0, 0, width, 260);
+        let card = dialog.card(&mut text, area, title, body);
+        let modal = Modal::at(card, 1);
+        let content = modal.content();
+        let body_width = Modal::wrap_width(content.width.min(296));
+        let lines = text.wrap(body, Modal::BODY, body_width, MAX_LINES).len();
+        assert_eq!(content.height, lines as i32 * Modal::BODY_LINE);
+        for units in [120, 138, 240] {
+            let scale = Scale::from_units(units);
+            let bounds = area.scaled(scale);
+            let mut pixels = vec![0; (bounds.width * bounds.height) as usize];
+            Widgets::new(&mut text, &Theme::default(), &mut Shapes::default()).draw(
+                &mut pixels,
+                area,
+                scale,
+                |brush| {
+                    dialog.paint_card(brush, card, title, body, "Replace");
+                },
+            );
+
+            let footer = dialog.footer(card);
+            let gap = footer.scaled(scale).y - content.scaled(scale).bottom();
+            assert!((gap - scale.physical(20)).abs() <= 1);
+            let stride = bounds.width as usize;
+            let uniform = |y: i32| {
+                let row = &pixels[y as usize * stride..][..stride];
+                let content = content.scaled(scale);
+                row[content.x as usize..content.right() as usize]
+                    .iter()
+                    .all(|pixel| *pixel == row[content.x as usize])
+            };
+            let ink = content.scaled(scale);
+            assert!((ink.y..ink.bottom()).any(|y| !uniform(y)));
+            assert!((ink.bottom()..footer.scaled(scale).y - 1).all(uniform));
+        }
     }
 }

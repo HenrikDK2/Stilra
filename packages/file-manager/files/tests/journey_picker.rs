@@ -45,12 +45,19 @@ meta!(
     "save-file drops or alters the suggested file name"
 );
 meta!(
+    SAVE_FOCUS,
+    "picker_save_focus",
+    "Tab loses the save name or a path entry changes the name instead of navigating"
+);
+meta!(
     REPLACE,
     "picker_replace",
     "saving over an existing file skips the confirmation, or a cancelled confirmation still \
      replaces or returns it"
 );
-stilra_journey::catalog!(SINGLE, MULTIPLE, CANCEL, SAVE_HERE, SAVE_FILE, REPLACE);
+stilra_journey::catalog!(
+    SINGLE, MULTIPLE, CANCEL, SAVE_HERE, SAVE_FILE, SAVE_FOCUS, REPLACE
+);
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
 
@@ -204,6 +211,29 @@ fn picker_save_file() {
         files_a::listed(journey, app, &f.empty, 0);
         journey.key("Return");
         files_a::picked(journey, app, &[bytes(&f.empty.join(name))]);
+    });
+}
+
+#[test]
+fn picker_save_focus() {
+    stilra_journey::run(&SAVE_FOCUS, Options::default(), |journey: &mut Journey| {
+        let f = tree(journey);
+        let (app, _) = picker(journey, "save-file", &f.folder, "notes.txt");
+        files_a::listed(journey, app, &f.folder, 4);
+
+        // Reversing the first Tab returns to the selected suggested name.
+        journey.key("Tab");
+        journey.key("Shift+Tab");
+        journey.text("report");
+
+        // Return in the location bar visits the directory without submitting the name.
+        journey.key("Ctrl+l");
+        journey.key("Ctrl+a");
+        journey.text("empty");
+        journey.key("Return");
+        files_a::listed(journey, app, &f.empty, 0);
+        journey.key("Return");
+        files_a::picked(journey, app, &[bytes(&f.empty.join("report"))]);
     });
 }
 

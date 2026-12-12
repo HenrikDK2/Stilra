@@ -5,7 +5,7 @@ use stilra_app::ui::{
     Brush, IconKind, Rect,
     interact::State,
     text::Style,
-    widgets::{Button, Checkbox, Dropdown, Kind, Modal, TextField},
+    widgets::{Checkbox, DialogActions, Dropdown, FormRow, Modal, TextField},
 };
 
 use super::{
@@ -180,28 +180,14 @@ impl Operations {
                 Some(tint(Target::CompressSuffix)),
             );
 
-        let enabled = State {
-            disabled: !edit.valid(),
-            ..State::default()
-        };
-
         let now = monotonic_ns();
-
-        for (index, (text, kind, state, focus)) in [
-            ("Cancel", Kind::Secondary, State::default(), Focus::Cancel),
-            ("Compress", Kind::Primary, enabled, Focus::Create),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            Button::new(geometry.actions[index], text)
-                .kind(kind)
-                .radius(8)
-                .focus_gap(0)
-                .focus_amount(edit.ring[focus as usize].amount(now))
-                .pointer_tint(tint(Target::CompressAction(index)))
-                .paint(brush, state);
-        }
+        let rings =
+            [Focus::Cancel, Focus::Create].map(|focus| edit.ring[focus as usize].amount(now));
+        DialogActions::new("Compress")
+            .enabled(edit.valid())
+            .focus_rings(Some(rings))
+            .pointer_tint([0, 1].map(|index| tint(Target::CompressAction(index))))
+            .paint_in(brush, geometry.actions);
 
         if edit.menu {
             paint_formats(brush, &geometry, edit, tint);
@@ -271,15 +257,7 @@ fn paint_note(brush: &mut Brush, row: Rect, edit: &CompressEdit) {
         (None, true) => return,
     };
 
-    brush
-        .painter
-        .file_symbol(icon, Rect::new(row.x, row.y, 16, 16), 12, ink);
-    brush.label_left(
-        &text,
-        NOTE,
-        Rect::new(row.x + 20, row.y, row.width - 20, 16),
-        ink,
-    );
+    FormRow::new(row).paint_note(brush, icon, &text, ink);
 }
 
 /// The format list: just the suffixes, the current one checked.

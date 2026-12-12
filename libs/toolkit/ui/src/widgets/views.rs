@@ -84,6 +84,27 @@ impl ListView {
             .map(move |index| (index, self.geometry.cell(index, self.scroll)))
     }
 
+    /// Dim cut items after painting their contents, clipped to the damaged viewport.
+    pub fn paint_cut(
+        self,
+        brush: &mut Brush,
+        background: crate::Rgba,
+        cut: impl Fn(usize) -> bool,
+    ) {
+        let clip = self.geometry.area().intersection(brush.painter.clip());
+        let wash = crate::Rgba {
+            alpha: 140,
+            ..background
+        };
+
+        for index in self.geometry.visible_in(self.count, self.scroll, clip) {
+            if cut(index) {
+                let area = self.geometry.cell(index, self.scroll).intersection(clip);
+                brush.painter.fill(area, 0, wash);
+            }
+        }
+    }
+
     pub fn paint<T, S: Into<ItemSelection>>(
         self,
         brush: &mut Brush,

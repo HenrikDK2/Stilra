@@ -1,11 +1,6 @@
 # UI code left outside libs/toolkit/ui after slices U1-U10, checked by stilra-dev check-ui-home.
 # Format: path|kind|count|reason. May only shrink: a new entry or larger count fails, a stale
 # entry (count dropped) fails. Remove an entry when its code moves into stilra_ui::widgets.
-packages/file-manager/files/src/app/list.rs|primitive|1|marks rows being renamed or created with a hand-filled wash; belongs in ui ListView row state
-packages/file-manager/files/src/app/ops_ui/compress/paint.rs|primitive|1|compress dialog draws its format chips itself; belongs in ui dialog_form / Segmented
-packages/file-manager/files/src/app/picker/save.rs|component|1|save-name field with own focus and replace-confirm buttons; belongs in ui TextField plus DialogActions
-packages/file-manager/files/src/app/sidebar/mod.rs|primitive|1|focus tick drawn beside sidebar rows; belongs in ui Row focus state
-packages/launcher/stilra-seek/src/view.rs|primitive|3|result list rules and row separators drawn by hand; belongs in ui PickerList
 packages/panel/panel/src/dashboard/paint/card.rs|primitive|1|dashboard card hand-painting via the panel-local Painter
 packages/panel/panel/src/dashboard/paint/card/audio.rs|primitive|2|audio card rules and device glyph painted by hand
 packages/panel/panel/src/dashboard/paint/live.rs|primitive|1|live card item glyph painted by hand

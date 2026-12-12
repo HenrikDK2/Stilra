@@ -29,12 +29,21 @@ pub(super) enum PointerTarget {
     Captured(Option<Target>),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Focus {
+    List,
+    Name,
+    Filter,
+    Cancel,
+    Submit,
+}
+
 pub(super) struct Picker {
     request: PickerRequest,
     mime: Option<MimeGlobs>,
     pub(super) filter: usize,
     menu: Option<usize>,
-    focus: usize,
+    focus: Focus,
     save: Option<save::Save>,
     buttons: [Rect; 2],
     dropdown: Option<(Rect, Dropdown)>,
@@ -56,11 +65,34 @@ impl Picker {
             mime,
             filter,
             menu: None,
-            focus: 0,
+            focus: if save.is_some() {
+                Focus::Name
+            } else {
+                Focus::List
+            },
             save,
             buttons: [Rect::new(0, 0, 0, 0); 2],
             dropdown: None,
             result: Vec::new(),
+        }
+    }
+
+    fn tab(&mut self, reverse: bool, enabled: bool) {
+        use Focus::*;
+        let order = [List, Name, Filter, Cancel, Submit];
+        let mut index = self.focus as usize;
+        let step = if reverse { order.len() - 1 } else { 1 };
+        loop {
+            index = (index + step) % order.len();
+            match order[index] {
+                Name if self.save.is_none() => continue,
+                Filter if self.request.types.is_empty() => continue,
+                Submit if !enabled => continue,
+                next => {
+                    self.focus = next;
+                    return;
+                }
+            }
         }
     }
 
@@ -115,12 +147,16 @@ impl Picker {
         );
 
         if let Some(save) = &mut self.save {
-            save.paint(brush, layout);
+            save.paint(brush, layout, self.focus == Focus::Name);
         }
 
         self.buttons = DialogActions::new(self.mode().label())
             .enabled(enabled)
-            .focus(self.focus.checked_sub(2))
+            .focus(match self.focus {
+                Focus::Cancel => Some(0),
+                Focus::Submit => Some(1),
+                _ => None,
+            })
             .pointer_tint([tint(Target::Footer(0)), tint(Target::Footer(1))])
             .paint(brush, row);
         if self.request.types.is_empty() {
@@ -140,7 +176,7 @@ impl Picker {
             self.label(self.filter),
             State {
                 selected: self.menu.is_some(),
-                focus: self.focus == 1,
+                focus: self.focus == Focus::Filter,
                 ..State::default()
             },
             Some(tint(Target::Filter)),
@@ -183,4 +219,23 @@ impl Picker {
             );
         }
     }
+}
+
+#[test]
+fn save_name_returns_in_both_tab_directions_and_skips_disabled_submit() {
+    let mut request = PickerRequest::files(".", vec![]);
+    request.mode = Mode::SaveFile;
+    let mut picker = Picker::new(request);
+    assert_eq!(picker.focus, Focus::Name);
+    for (reverse, next) in [
+        (false, Focus::Cancel),
+        (true, Focus::Name),
+        (true, Focus::List),
+        (true, Focus::Cancel),
+    ] {
+        picker.tab(reverse, false);
+        assert_eq!(picker.focus, next);
+    }
+    picker.tab(false, true);
+    assert_eq!(picker.focus, Focus::Submit);
 }

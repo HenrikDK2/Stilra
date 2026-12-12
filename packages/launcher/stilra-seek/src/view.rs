@@ -64,7 +64,7 @@ pub fn hit(model: &Seek, layout: &Layout, x: f64, y: f64) -> PointerHit<usize> {
     }
 
     let (x, y) = (x as i32, y as i32);
-    let entry = entry(layout.query());
+    let entry = TextField::search_entry(layout.query());
 
     if model.answer.is_some() && copy_area(entry).contains(x, y) {
         return PointerHit::Action(model.pointer_id(COPY));
@@ -119,7 +119,7 @@ pub fn paint(
     let grid = layout.grid(height);
     let list = grid.area();
     let rule = Rect::new(list.x + 8, query.bottom(), list.width - 16, 1);
-    brush.painter.line(rule, brush.theme.separator);
+    brush.separator(rule);
     let clip = brush.painter.clip();
     brush.painter.set_clip(clip.intersection(list));
 
@@ -169,15 +169,6 @@ pub fn paint(
     brush.painter.set_clip(clip);
 }
 
-fn entry(rect: Rect) -> Rect {
-    Rect::from_edges(
-        rect.x + 58,
-        rect.y + 2,
-        rect.right() - 20,
-        rect.bottom() - 2,
-    )
-}
-
 fn copy_area(entry: Rect) -> Rect {
     Rect::new(entry.right() - 93, entry.y, 93, entry.height)
 }
@@ -194,16 +185,9 @@ fn field(
     focused: bool,
     hover: f32,
 ) {
-    let icon = Rect::new(rect.x + 20, rect.y, 26, rect.height);
-    brush
-        .painter
-        .glyph(0, IconKind::Search, icon, 23, brush.theme.text2);
-    let entry = entry(rect);
-    TextField::new(entry)
+    let entry = TextField::search_entry(rect);
+    TextField::search(rect)
         .placeholder("Seek apps and files")
-        .style(Style::new(24, 450))
-        .rounded(0, 0)
-        .unframed()
         .reserve_right(if answer.is_some() {
             answer_width(entry)
         } else {
@@ -220,10 +204,7 @@ fn field(
             Rect::new(edge - width, entry.y, (width - 16).max(0), entry.height),
             brush.theme.text1,
         );
-        brush.painter.line(
-            Rect::new(edge, entry.y + 18, 1, entry.height - 36),
-            brush.theme.separator,
-        );
+        brush.separator(Rect::new(edge, entry.y + 18, 1, entry.height - 36));
         let pill = copy_area(entry).place(HINT_WIDTH, KeyHint::HEIGHT, 0.5, 0.5);
         brush.tint(pill, 12, brush.theme.hover, hover);
         KeyHint::new(pill, "↵", "Copy").paint(brush);

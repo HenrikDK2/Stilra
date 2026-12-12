@@ -150,6 +150,12 @@ impl<const N: usize> SectionList<N> {
         );
     }
 
+    /// Mark keyboard focus independently from the current location and trailing actions.
+    pub fn paint_focus(&self, brush: &mut Brush, row: Rect) {
+        let tick = Rect::new(row.x, row.y + 5, 2, (row.height - 10).max(0));
+        brush.painter.fill(tick, 1, brush.theme.focus);
+    }
+
     pub fn icon_area(area: Rect) -> Rect {
         Rect::new(area.x + 7, area.y, 18, area.height)
     }

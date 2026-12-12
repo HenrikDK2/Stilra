@@ -1,4 +1,4 @@
-use crate::{Brush, Rect, TextEdit, TextStorage, text::Style};
+use crate::{Brush, IconKind, Rect, TextEdit, TextStorage, text::Style};
 
 mod mask;
 
@@ -22,6 +22,7 @@ pub struct TextField<'a> {
     radius: i32,
     padding: i32,
     reserved: i32,
+    magnifier: Option<Rect>,
     background: Background,
     password: bool,
     error: bool,
@@ -37,10 +38,32 @@ impl<'a> TextField<'a> {
             radius: 6,
             padding: 6,
             reserved: 0,
+            magnifier: None,
             background: Background::Popover,
             password: false,
             error: false,
             dot: 8,
+        }
+    }
+
+    /// Editable area of a large search header with a leading magnifier.
+    pub fn search_entry(header: Rect) -> Rect {
+        Rect::from_edges(
+            header.x + 58,
+            header.y + 2,
+            header.right() - 20,
+            header.bottom() - 2,
+        )
+    }
+
+    /// An unframed entry with a leading magnifier, for a large search header.
+    pub fn search(header: Rect) -> Self {
+        Self {
+            magnifier: Some(Rect::new(header.x + 20, header.y, 26, header.height)),
+            ..Self::new(Self::search_entry(header))
+                .style(Style::new(24, 450))
+                .rounded(0, 0)
+                .unframed()
         }
     }
 
@@ -146,6 +169,12 @@ impl<'a> TextField<'a> {
 
     pub fn paint(self, brush: &mut Brush, edit: &TextEdit<impl TextStorage>, focused: bool) {
         let theme = brush.theme;
+
+        if let Some(icon) = self.magnifier {
+            brush
+                .painter
+                .glyph(0, IconKind::Search, icon, 23, theme.text2);
+        }
 
         let fill = match self.background {
             Background::Card => theme.card,

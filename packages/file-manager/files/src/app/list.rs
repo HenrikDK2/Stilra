@@ -57,32 +57,16 @@ impl List {
         brush: &mut Brush,
         layout: Layout,
         names: &std::collections::HashSet<std::ffi::OsString>,
-        background: stilra_app::ui::Rgba,
+        background: Rgba,
     ) {
-        let clip = layout.list.area().intersection(brush.painter.clip());
-
-        for index in layout
-            .list
-            .visible(self.entries.visible().len(), self.scroll)
-        {
-            let id = self.entries.visible()[index];
-
-            if self
-                .entries
-                .name(id)
-                .is_some_and(|name| names.contains(name))
-            {
-                let row = layout.list.cell(index, self.scroll).intersection(clip);
-                brush.painter.fill(
-                    row,
-                    0,
-                    stilra_app::ui::Rgba {
-                        alpha: 140,
-                        ..background
-                    },
-                );
-            }
-        }
+        let entries = self.entries.visible();
+        ListView::new(layout.list, entries.len())
+            .position(self.scroll, None)
+            .paint_cut(brush, background, |index| {
+                self.entries
+                    .name(entries[index])
+                    .is_some_and(|name| names.contains(name))
+            });
     }
 
     pub fn reset(&mut self, entries: Entries) {

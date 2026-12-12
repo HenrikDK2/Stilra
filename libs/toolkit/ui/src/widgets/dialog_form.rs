@@ -1,4 +1,4 @@
-use crate::{Rect, text::Style};
+use crate::{IconKind, Rect, Rgba, text::Style};
 
 use super::{Brush, Button};
 
@@ -23,6 +23,15 @@ impl FormRow {
 
     pub fn action(&self) -> Rect {
         self.0.place((self.0.width / 2).min(190), 34, 1., 0.5)
+    }
+
+    /// A compact validation message with a leading symbol and a four-pixel gap.
+    pub fn paint_note(&self, brush: &mut Brush, icon: IconKind, text: &str, ink: Rgba) {
+        let row = self.0;
+        let symbol = row.place(16, 16, 0., 0.5);
+        let label = Rect::from_edges(symbol.right() + 4, row.y, row.right(), row.bottom());
+        brush.painter.file_symbol(icon, symbol, 12, ink);
+        brush.label_left(text, Style::new(12, 450), label, ink);
     }
 
     pub fn paint(&self, brush: &mut Brush, label: &str, value: &str, action: Option<&str>) {

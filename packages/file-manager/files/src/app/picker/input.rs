@@ -1,4 +1,4 @@
-use super::{App, Kind, Mode, Path, PathBuf, PointerTarget, Target};
+use super::{App, Focus, Kind, Mode, Path, PathBuf, PointerTarget, Target};
 
 impl App {
     pub(in crate::app) fn picker_pointer_target(&self, x: i32, y: i32) -> PointerTarget {
@@ -71,14 +71,12 @@ impl App {
             .is_some_and(|picker| picker.save.is_some())
         {
             let folder = self.current().to_owned();
-            let save = self
-                .picker
-                .as_mut()
-                .and_then(|picker| picker.save.as_mut())
-                .expect("save mode");
+            let picker = self.picker.as_mut().expect("active picker");
+            let save = picker.save.as_mut().expect("save mode");
             if let Some(path) = activated {
                 if let Some(name) = path.file_name() {
                     *save = super::save::Save::new(name);
+                    picker.focus = Focus::Name;
                 }
             } else if let Some(path) = save.choose(&folder) {
                 self.finish_save(path);
@@ -123,8 +121,6 @@ impl App {
             return false;
         };
 
-        picker.focus = 0;
-
         if let Some(save) = &mut picker.save {
             if save.replacing() {
                 if let Some(path) = save.replace_click(x, y) {
@@ -135,13 +131,16 @@ impl App {
                 return true;
             }
 
-            let focused = save.focus_at(self.layout.footer, x, y);
+            let focused = super::save::Save::field(self.layout.footer).contains(x, y);
             self.damage.add(self.layout.footer);
 
             if focused {
+                picker.focus = Focus::Name;
                 return true;
             }
         }
+
+        picker.focus = Focus::List;
 
         if let Some((area, dropdown)) = picker.dropdown {
             if let Some(focus) = picker.menu.take() {
@@ -190,7 +189,10 @@ impl App {
                 return true;
             }
 
-            if save.focused {
+            if picker.focus == Focus::Name
+                && self.pathbar.edit.is_none()
+                && self.filter.query.is_none()
+            {
                 match event.sym {
                     0xff0d | 0xff8d => {
                         if enabled {
@@ -199,10 +201,7 @@ impl App {
 
                         return true;
                     }
-                    TAB | 0xfe20 => {
-                        save.focused = false;
-                        self.damage.add(self.layout.footer);
-                    }
+                    TAB | 0xfe20 => {}
                     _ if !event.mods.alt() && save.edit(event) => {
                         self.damage.add(self.layout.footer);
                         return true;
@@ -236,34 +235,19 @@ impl App {
 
         if self.pathbar.edit.is_none() && self.filter.query.is_none() {
             if matches!(event.sym, TAB | 0xfe20) {
-                let step = if event.mods.shift() || event.sym == 0xfe20 {
-                    3
-                } else {
-                    1
-                };
-
-                loop {
-                    picker.focus = (picker.focus + step) % 4;
-
-                    if (picker.focus != 1 || !picker.request.types.is_empty())
-                        && (picker.focus != 3 || enabled)
-                    {
-                        break;
-                    }
-                }
-
+                picker.tab(event.mods.shift() || event.sym == 0xfe20, enabled);
                 self.damage.add(self.layout.footer);
                 return true;
             }
 
-            if picker.focus != 0 && matches!(event.sym, 0xff0d | 0xff8d | 0x20) {
+            if picker.focus != Focus::List && matches!(event.sym, 0xff0d | 0xff8d | 0x20) {
                 match picker.focus {
-                    1 => {
+                    Focus::Filter => {
                         picker.menu = Some(picker.filter);
                         self.invalidate();
                     }
-                    2 => self.window.closed = true,
-                    3 if enabled => self.confirm_picker(None),
+                    Focus::Cancel => self.window.closed = true,
+                    Focus::Submit if enabled => self.confirm_picker(None),
                     _ => {}
                 }
 

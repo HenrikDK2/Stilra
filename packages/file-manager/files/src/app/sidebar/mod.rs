@@ -268,11 +268,7 @@ impl Sidebar {
             }
 
             if focused && !hidden && !input.sidebar_action {
-                brush.painter.fill(
-                    Rect::new(rect.x, rect.y + 5, 2, rect.height - 10),
-                    1,
-                    brush.theme.focus,
-                );
+                self.sections.paint_focus(brush, rect);
             }
 
             if !full {

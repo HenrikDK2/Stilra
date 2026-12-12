@@ -8,7 +8,7 @@ use stilra_app::{
     text_field,
     ui::{
         Brush, Rect, TextEdit,
-        widgets::{DialogActions, Modal, TextField},
+        widgets::{ConfirmDialog, Decision, Modal, TextField},
     },
     wl::KeyEvent,
 };
@@ -18,10 +18,9 @@ use super::super::{layout::Layout, ops_ui::Layer};
 pub(super) struct Save {
     name: TextEdit,
     native_name: Option<OsString>,
-    pub focused: bool,
     replace: Option<PathBuf>,
-    replace_focused: bool,
-    buttons: Cell<[Rect; 2]>,
+    dialog: ConfirmDialog,
+    footer: Cell<Rect>,
 }
 
 impl Save {
@@ -33,23 +32,22 @@ impl Save {
         Self {
             name,
             native_name,
-            focused: true,
             replace: None,
-            replace_focused: false,
-            buttons: Cell::new([Rect::new(0, 0, 0, 0); 2]),
+            dialog: ConfirmDialog::new().destructive(),
+            footer: Cell::new(Rect::new(0, 0, 0, 0)),
         }
     }
 
-    fn field(footer: Rect) -> Rect {
+    pub fn field(footer: Rect) -> Rect {
         Rect::new(footer.x + 12, footer.y + 7, (footer.width - 24).max(0), 30)
     }
 
-    pub fn paint(&mut self, brush: &mut Brush, layout: Layout) {
+    pub fn paint(&self, brush: &mut Brush, layout: Layout, focused: bool) {
         TextField::new(Self::field(layout.footer))
             .card()
             .rounded(9, 8)
             .placeholder("File name")
-            .paint(brush, &self.name, self.focused);
+            .paint(brush, &self.name, focused);
     }
 
     /// Replace prompt on the shared modal: Cancel keeps default focus, the
@@ -67,28 +65,12 @@ impl Save {
             return;
         }
 
-        let modal = Modal::new(bounds, Modal::WIDTH, 1, Modal::BODY_LINE);
-        modal.paint(brush, "Replace existing file?");
+        let title = "Replace existing file?";
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let content = modal.content();
-        brush.label_left(&name, Modal::BODY, content, brush.theme.text2);
-
-        let buttons = modal.buttons();
-        let focused = usize::from(self.replace_focused);
-
-        let ring = |index| if index == focused { 1.0 } else { 0.0 };
-
-        DialogActions::new("Replace")
-            .destructive(true)
-            .focus_rings(Some([ring(0), ring(1)]))
-            .pointer_tint(tint)
-            .paint_in(brush, buttons);
-        self.buttons.set(buttons);
-    }
-
-    pub fn focus_at(&mut self, area: Rect, x: i32, y: i32) -> bool {
-        self.focused = Self::field(area).contains(x, y);
-        self.focused
+        let card = self.dialog.card(brush.text, bounds, title, &name);
+        self.dialog
+            .paint_card_feedback(brush, card, (title, &name), "Replace", tint);
+        self.footer.set(self.dialog.footer(card));
     }
 
     pub fn edit(&mut self, event: KeyEvent) -> bool {
@@ -124,7 +106,8 @@ impl Save {
         match path.symlink_metadata() {
             Ok(existing) if existing.is_file() || existing.is_symlink() && path.is_file() => {
                 self.replace = Some(path);
-                self.replace_focused = false;
+                self.dialog.focus_on(Decision::Cancel);
+                self.footer.set(Rect::new(0, 0, 0, 0));
                 None
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(path),
@@ -137,34 +120,31 @@ impl Save {
     }
 
     pub fn replace_button(&self, x: i32, y: i32) -> Option<usize> {
-        self.buttons
-            .get()
-            .iter()
-            .position(|button| button.contains(x, y))
+        self.dialog
+            .hit(x, y, self.footer.get())
+            .map(|choice| usize::from(choice == Decision::Accept))
     }
 
     pub fn replace_key(&mut self, event: KeyEvent) -> Option<PathBuf> {
-        match event.sym {
-            0xff1b => {
-                self.replace = None;
+        let choice = match event.sym {
+            0xff1b => Decision::Cancel,
+            0xff09 | 0xfe20 | 0xff51 | 0xff53 => {
+                self.dialog.move_focus();
+                return None;
             }
-            0xff09 | 0xfe20 | 0xff51 | 0xff53 => self.replace_focused = !self.replace_focused,
-            0xff0d | 0xff8d | 0x20 => return self.replace.take().filter(|_| self.replace_focused),
-            _ => {}
-        }
+            0xff0d | 0xff8d | 0x20 => self.dialog.activate()?,
+            _ => return None,
+        };
 
-        None
+        self.decide(choice)
     }
 
     pub fn replace_click(&mut self, x: i32, y: i32) -> Option<PathBuf> {
-        if self.buttons.get()[1].contains(x, y) {
-            return self.replace.take();
-        }
+        let choice = self.dialog.hit(x, y, self.footer.get())?;
+        self.decide(choice)
+    }
 
-        if self.buttons.get()[0].contains(x, y) {
-            self.replace = None;
-        }
-
-        None
+    fn decide(&mut self, choice: Decision) -> Option<PathBuf> {
+        self.replace.take().filter(|_| choice == Decision::Accept)
     }
 }
