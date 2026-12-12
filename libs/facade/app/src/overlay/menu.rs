@@ -181,7 +181,7 @@ impl<'a> Menu<'a> {
             impl FnMut(&mut M, Input, &L),
             impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
         ),
-        mut update: impl FnMut(&mut M) -> Frame,
+        mut update: impl FnMut(&mut M, stilra_wlclient::KeyMods) -> Frame,
         (mut paint, mut field): (
             impl FnMut(&M, &mut stilra_ui::Brush, &L, bool, PointerPaint<'_>),
             Option<impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_, B>>>,
@@ -242,7 +242,7 @@ impl<'a> Menu<'a> {
 
             window.pasted = None;
 
-            let (dirty, model_deadline) = match update(model) {
+            let (dirty, model_deadline) = match update(model, window.modifiers) {
                 ControlFlow::Continue(frame) => frame,
                 ControlFlow::Break(MenuExit::Dismiss) => return Ok(ControlFlow::Break(())),
                 ControlFlow::Break(MenuExit::Activate(app_id)) => {

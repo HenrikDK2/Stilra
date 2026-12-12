@@ -5,8 +5,8 @@ use std::{ops::ControlFlow, os::fd::AsFd};
 use stilra_sys::{event::Signals, peercred};
 use stilra_ui::Shapes;
 use stilra_wlclient::{
-    BUTTON_LEFT, Configure, KeyEvent, LayerHandler, OutputHandler, OutputId, Outputs, PointerEvent,
-    Scale, ScaleHandler, Scaling, Seat, SeatHandler, Size, Source, Window, XdgHandler,
+    Configure, KeyEvent, KeyMods, LayerHandler, OutputHandler, OutputId, Outputs, PointerEvent,
+    Scale, ScaleHandler, Scaling, Seat, Size, Source, Window, XdgHandler,
     cursor_shapes::{
         wp_cursor_shape_device_v1::WpCursorShapeDeviceV1,
         wp_cursor_shape_manager_v1::WpCursorShapeManagerV1,
@@ -14,9 +14,7 @@ use stilra_wlclient::{
     layer::{LayerBuilder, ZwlrLayerShellV1},
     wayland_client::{
         QueueHandle,
-        protocol::{
-            wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm, wl_surface::WlSurface,
-        },
+        protocol::{wl_compositor::WlCompositor, wl_seat::WlSeat, wl_shm::WlShm},
     },
     xdg::XdgWmBase,
 };
@@ -70,6 +68,7 @@ pub struct Overlay {
     /// The compositor closed the surface.
     closed: bool,
     input: Vec<Input>,
+    modifiers: KeyMods,
     clipboard: Option<crate::text_field::Clipboard>,
     pasted: Option<crate::text_field::Paste>,
     activation: Option<activation::Protocol>,
@@ -141,42 +140,6 @@ impl XdgHandler for Overlay {
     }
 }
 
-impl SeatHandler for Overlay {
-    type Key = ();
-
-    fn seat(&mut self) -> &mut Seat<()> {
-        &mut self.seat
-    }
-
-    fn focus_key(&self, surface: &WlSurface) -> Option<()> {
-        self.view.as_ref()?.hit(surface)
-    }
-
-    fn pointer_event(&mut self, _: (), event: PointerEvent) {
-        if let PointerEvent::Button {
-            button: BUTTON_LEFT,
-            pressed: true,
-            x,
-            y,
-        } = event
-            && self
-                .dialog
-                .is_some_and(|dialog| dialog.drag.contains(x as i32, y as i32))
-            && let Some(window) = self.view.as_ref().and_then(NamedView::window)
-            && let Some(seat) = self.seat.wl_seat()
-        {
-            window.toplevel()._move(seat, self.seat.serial());
-            return;
-        }
-
-        self.input.push(Input::Pointer(event));
-    }
-
-    fn key_event(&mut self, _: (), event: KeyEvent) {
-        self.input.push(Input::Key(event));
-    }
-}
-
 /// Connected window and its event sources.
 pub(crate) struct OverlaySession<'a> {
     pub runtime: Runtime<'a, Overlay>,
@@ -209,6 +172,7 @@ mod draw;
 mod menu;
 mod place;
 mod role;
+mod seat;
 pub use menu::{Menu, MenuExit, PointerPaint};
 use role::{Role, WindowDialog};
 
@@ -290,6 +254,7 @@ impl Overlay {
             frost_region: FrostRegion::default(),
             closed: false,
             input: Vec::new(),
+            modifiers: KeyMods::NONE,
             clipboard: None,
             pasted: None,
             activation: None,

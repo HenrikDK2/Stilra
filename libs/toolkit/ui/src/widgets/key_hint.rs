@@ -20,15 +20,42 @@ impl<'a> KeyHint<'a> {
         Self { area, key, verb }
     }
 
+    const KEY: Style = Style::new(15, 500);
+    const VERB: Style = Style::new(13, 500);
+    const PAD: i32 = 8;
+    const GAP: i32 = 4;
+
+    fn span(brush: &mut Brush, value: &str, style: Style) -> i32 {
+        let scale = brush.painter.scale();
+        brush
+            .text
+            .label(value, style, Self::HEIGHT, scale)
+            .map_or(0, |label| scale.logical_ceil(label.width()))
+    }
+
+    /// Natural width at the current display scale, including glyph margins.
+    pub fn width(brush: &mut Brush, key: &str, verb: &str) -> i32 {
+        Self::PAD * 2
+            + Self::span(brush, key, Self::KEY)
+            + Self::GAP
+            + Self::span(brush, verb, Self::VERB)
+    }
+
     pub fn paint(self, brush: &mut Brush) {
         let area = self.area;
         let theme = brush.theme;
         Badge::new(area, "")
             .tint(theme.card, theme.text1)
             .paint(brush);
-        let key = Rect::new(area.x + 9, area.y, 16, area.height);
-        brush.label_left(self.key, Style::new(15, 500), key, theme.text1);
-        let verb = Rect::new(area.x + 28, area.y, area.width - 34, area.height);
-        brush.label_left(self.verb, Style::new(13, 500), verb, theme.text2);
+        let key = Rect::new(
+            area.x + Self::PAD,
+            area.y,
+            Self::span(brush, self.key, Self::KEY),
+            area.height,
+        );
+        brush.label(self.key, Self::KEY, key, theme.text1);
+        let x = key.right() + Self::GAP;
+        let verb = Rect::new(x, area.y, area.right() - Self::PAD - x, area.height);
+        brush.label_left(self.verb, Self::VERB, verb, theme.text2);
     }
 }

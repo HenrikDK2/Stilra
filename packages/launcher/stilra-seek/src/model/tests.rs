@@ -1,0 +1,155 @@
+use super::*;
+use std::path::Path;
+use stilra_app::{
+    Size,
+    wl::{KeyEvent, KeyMods},
+};
+use stilra_desktop::{
+    DesktopEntry,
+    search::{Matches, PathMatch},
+};
+
+fn fixture(seek: &mut Seek) {
+    seek.results.update(
+        Matches {
+            generation: 0,
+            scanning: false,
+            apps: [DesktopEntry {
+                name: "Faugus Launcher".into(),
+                path: "/app data/applications/faugus.desktop".into(),
+                ..DesktopEntry::default()
+            }]
+            .into(),
+            files: vec![
+                PathMatch {
+                    path: "/home/sam/My Notes/Faugus launcher.txt".into(),
+                    directory: false,
+                },
+                PathMatch {
+                    path: "/home/sam/Downloads/Faugus".into(),
+                    directory: true,
+                },
+            ],
+        },
+        Path::new("/home/sam"),
+    );
+}
+
+fn key(seek: &mut Seek, sym: u32, mods: KeyMods) {
+    let layout = Layout::new(Size::new(560, 272));
+    seek.input(
+        Input::Key(KeyEvent {
+            key: 0,
+            sym,
+            text: None,
+            mods,
+            repeated: false,
+        }),
+        &layout,
+    );
+}
+
+#[test]
+fn control_return_opens_selected_parent() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    for (index, expected) in [
+        "/app data/applications",
+        "/home/sam/My Notes",
+        "/home/sam/Downloads",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut seek = Seek::new(&search, &worker);
+        fixture(&mut seek);
+        for _ in 0..index {
+            key(&mut seek, DOWN, KeyMods::CTRL);
+        }
+        key(&mut seek, RETURN, KeyMods::CTRL);
+        assert!(matches!(seek.action, Some(Action::File(path)) if path == Path::new(expected)));
+    }
+}
+
+#[test]
+fn return_preserves_default_and_empty_actions() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    key(&mut seek, RETURN, KeyMods::CTRL);
+    assert!(!seek.closing());
+    fixture(&mut seek);
+    key(&mut seek, RETURN, KeyMods::NONE);
+    assert!(matches!(seek.action, Some(Action::App(_))));
+    let mut seek = Seek::new(&search, &worker);
+    fixture(&mut seek);
+    key(&mut seek, DOWN, KeyMods::NONE);
+    key(&mut seek, KP_ENTER, KeyMods::NONE);
+    assert!(
+        matches!(seek.action, Some(Action::File(path)) if path == Path::new("/home/sam/My Notes/Faugus launcher.txt"))
+    );
+}
+
+#[test]
+fn hint_follows_modifier_and_selection() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    fixture(&mut seek);
+    assert_eq!(seek.action_hint(), "Open");
+    seek.dirty = false;
+    assert!(matches!(
+        seek.update(KeyMods::CTRL),
+        ControlFlow::Continue((true, _))
+    ));
+    assert_eq!(seek.action_hint(), "Open folder");
+    key(&mut seek, DOWN, KeyMods::CTRL);
+    assert_eq!(seek.selected, 1);
+    assert_eq!(seek.action_hint(), "Open folder");
+    seek.dirty = false;
+    assert!(matches!(
+        seek.update(KeyMods::NONE),
+        ControlFlow::Continue((true, _))
+    ));
+    assert_eq!(seek.action_hint(), "Open");
+    // The press carries its own state even if release lands in the same frame.
+    key(&mut seek, KP_ENTER, KeyMods::CTRL);
+    assert!(
+        matches!(seek.action, Some(Action::File(path)) if path == Path::new("/home/sam/My Notes"))
+    );
+}
+
+#[test]
+fn shortcut_ignores_stale_results_and_keeps_calculator_copy() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    let mut seek = Seek::new(&search, &worker);
+    fixture(&mut seek);
+    seek.searching = true;
+    seek.results.stale = true;
+    key(&mut seek, RETURN, KeyMods::CTRL);
+    assert!(seek.action.is_none());
+    assert!(seek.intent == Intent::WaitingToOpen);
+    seek.results.stale = false;
+    let _ = seek.update(KeyMods::CTRL);
+    assert!(matches!(seek.action, Some(Action::App(_))));
+    let mut seek = Seek::new(&search, &worker);
+    seek.query.replace("6 * 7");
+    key(&mut seek, RETURN, KeyMods::CTRL);
+    assert!(matches!(seek.action, Some(Action::Copy(answer)) if answer == "42"));
+}
+
+#[test]
+fn other_modifiers_preserve_the_normal_action() {
+    let search = Search::start(8).unwrap();
+    let worker = Worker::start(32).unwrap();
+    for extra in [KeyMods::SHIFT, KeyMods::ALT, KeyMods::LOGO] {
+        let mut seek = Seek::new(&search, &worker);
+        fixture(&mut seek);
+        let mods = KeyMods::CTRL.with(extra);
+        let _ = seek.update(mods);
+        assert_eq!(seek.action_hint(), "Open");
+        key(&mut seek, RETURN, mods);
+        assert!(matches!(seek.action, Some(Action::App(_))));
+    }
+}

@@ -2,6 +2,7 @@
 - Mod+Space opens Seek on demand; dismiss to exit. Explicit launcher commands win (see [config precedence](behavior-config.md#top-level-settings)).
 - Center on focused output; fit short outputs.
 - Apps first, then visible files/folders; exact > prefix > substring > typo, usage tie-break. Parent-path narrowing, icons/thumbnails, keyboard navigation, open selected result.
+- Hold Ctrl to show Open folder. Ctrl+Enter opens the parent of the selected file, folder or app’s .desktop file when available.
 - Keep old rows while filtering; select top result. Unchanged top item keeps its highlight (no fade/flash/missing frame). Early Enter waits for results.
 - Local arithmetic (+ - * / % ^, parentheses); Enter/Copy copies. Respect reduced motion.
 - Optional stilra-seek; disable via programs.stilra.components.stilra-seek.

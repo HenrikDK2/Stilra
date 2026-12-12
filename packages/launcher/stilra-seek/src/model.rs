@@ -5,7 +5,7 @@ use stilra_app::{
     result_artwork::Worker,
     text_field,
     ui::TextEdit,
-    wl::{BUTTON_LEFT, PointerEvent, monotonic_ns},
+    wl::{BUTTON_LEFT, KeyMods, PointerEvent, monotonic_ns},
 };
 
 use stilra_desktop::{arithmetic::calculate, search::Search};
@@ -45,6 +45,7 @@ pub struct Seek<'a> {
     dirty: bool,
     intent: Intent,
     selected_by_user: bool,
+    modifiers: KeyMods,
 }
 
 impl<'a> Seek<'a> {
@@ -71,6 +72,7 @@ impl<'a> Seek<'a> {
             dirty: true,
             intent: Intent::Editing,
             selected_by_user: false,
+            modifiers: KeyMods::NONE,
         }
     }
 
@@ -85,7 +87,7 @@ impl<'a> Seek<'a> {
         match input {
             Input::Key(key) => match key.sym {
                 ESCAPE => self.intent = Intent::Closing,
-                RETURN | KP_ENTER => self.accept(),
+                RETURN | KP_ENTER => self.accept(key.mods.held() == KeyMods::CTRL),
                 DOWN if self.selected + 1 < self.results.rows.len() => {
                     self.select(self.selected + 1, layout, now);
                 }
@@ -108,7 +110,7 @@ impl<'a> Seek<'a> {
                         self.select(action % 32, layout, now);
                     }
 
-                    self.accept();
+                    self.accept(false);
                 }
             }
             Input::Pointer(event @ PointerEvent::Scroll { .. }) => {
@@ -122,16 +124,29 @@ impl<'a> Seek<'a> {
         }
     }
 
-    pub fn update(&mut self) -> ControlFlow<MenuExit, (bool, Option<u64>)> {
+    pub fn action_hint(&self) -> &'static str {
+        if self.modifiers == KeyMods::CTRL
+            && self.results.containing_folder(self.selected).is_some()
+        {
+            "Open folder"
+        } else {
+            "Open"
+        }
+    }
+
+    pub fn update(&mut self, mods: KeyMods) -> ControlFlow<MenuExit, (bool, Option<u64>)> {
         let now = monotonic_ns();
 
         if !self.closing() {
             self.sync_query(now);
             self.receive_matches(now);
+            let held = mods.held();
+            self.dirty |= (self.modifiers == KeyMods::CTRL) != (held == KeyMods::CTRL);
+            self.modifiers = held;
             self.dirty |= self.art.update(self.artwork, &self.results, self.selected);
 
             if self.intent == Intent::WaitingToOpen {
-                self.accept();
+                self.accept(false);
             }
         }
 
@@ -208,6 +223,7 @@ impl<'a> Seek<'a> {
         }
 
         let searching = std::mem::replace(&mut self.searching, matches.scanning);
+        self.dirty |= self.modifiers == KeyMods::CTRL && self.results.stale;
         self.results.stale = false;
 
         if self.selected_by_user && self.results.is_path(self.selected) {
@@ -248,13 +264,13 @@ impl<'a> Seek<'a> {
         self.dirty = true;
     }
 
-    fn accept(&mut self) {
+    fn accept(&mut self, containing_folder: bool) {
         self.action = if let Some(answer) = &self.answer {
             Some(Action::Copy(answer.clone()))
         } else if self.results.stale {
             None
         } else {
-            self.results.action(self.selected)
+            self.results.action(self.selected, containing_folder)
         };
         self.intent = if self.action.is_some() {
             Intent::Closing
@@ -265,3 +281,6 @@ impl<'a> Seek<'a> {
         };
     }
 }
+
+#[cfg(test)]
+mod tests;

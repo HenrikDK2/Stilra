@@ -18,7 +18,6 @@ const INSET: i32 = 12;
 
 const MAX_ROWS: usize = 3;
 const COPY: usize = 31;
-const HINT_WIDTH: i32 = 76;
 
 pub struct Layout {
     width: i32,
@@ -147,7 +146,7 @@ pub fn paint(
                     ItemSelection::appearing(selected, model.motion.selection_progress()),
                     (
                         &rows[index],
-                        selected,
+                        selected.then(|| model.action_hint()),
                         pointer.amount(model.pointer_id(index)),
                     ),
                 )
@@ -205,7 +204,12 @@ fn field(
             brush.theme.text1,
         );
         brush.separator(Rect::new(edge, entry.y + 18, 1, entry.height - 36));
-        let pill = copy_area(entry).place(HINT_WIDTH, KeyHint::HEIGHT, 0.5, 0.5);
+        let pill = copy_area(entry).place(
+            KeyHint::width(brush, "↵", "Copy"),
+            KeyHint::HEIGHT,
+            0.5,
+            0.5,
+        );
         brush.tint(pill, 12, brush.theme.hover, hover);
         KeyHint::new(pill, "↵", "Copy").paint(brush);
     }
@@ -216,7 +220,7 @@ fn row(
     rect: Rect,
     result: &Row,
     artwork: Option<&Artwork>,
-    selected: bool,
+    selected: Option<&str>,
     hover: f32,
 ) {
     let area = rect.inset(4);
@@ -239,16 +243,26 @@ fn row(
         }),
     };
 
+    let hint = selected.map(|verb| {
+        let width = KeyHint::width(brush, "↵", verb);
+        let pill = Rect::new(
+            rect.right() - 18 - width,
+            rect.y + 15,
+            width,
+            KeyHint::HEIGHT,
+        );
+        (pill, verb)
+    });
+
     UiRow::new(area, &result.title)
         .style(Style::new(16, 500))
         .detail(&result.detail)
         .leading(leading)
-        .reserve_right(if selected { 104 } else { 12 })
+        .reserve_right(hint.map_or(12, |(pill, _)| pill.width + 28))
         .pointer_tint(hover)
         .paint(brush, State::default());
 
-    if selected {
-        let pill = Rect::new(rect.right() - 94, rect.y + 15, HINT_WIDTH, KeyHint::HEIGHT);
-        KeyHint::new(pill, "↵", "Open").paint(brush);
+    if let Some((pill, verb)) = hint {
+        KeyHint::new(pill, "↵", verb).paint(brush);
     }
 }

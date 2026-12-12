@@ -158,8 +158,25 @@ impl Results {
         })
     }
 
-    pub fn action(&self, index: usize) -> Option<Action> {
+    pub fn containing_folder(&self, index: usize) -> Option<&Path> {
+        if self.stale {
+            return None;
+        }
         let snapshot = self.snapshot.as_ref()?;
+        let path = if let Some(app) = snapshot.apps.get(index) {
+            &app.path
+        } else {
+            &snapshot.files.get(index - snapshot.apps.len())?.path
+        };
+        path.parent().filter(|parent| parent.is_absolute())
+    }
+
+    pub fn action(&self, index: usize, containing_folder: bool) -> Option<Action> {
+        let snapshot = self.snapshot.as_ref()?;
+
+        if containing_folder && let Some(parent) = self.containing_folder(index) {
+            return Some(Action::File(parent.to_owned()));
+        }
 
         if let Some(app) = snapshot.apps.get(index) {
             Some(Action::App(app.clone()))

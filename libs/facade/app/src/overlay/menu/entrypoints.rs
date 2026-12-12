@@ -22,7 +22,7 @@ impl Menu<'_> {
             model,
             layout,
             input,
-            |model| {
+            |model, _| {
                 update(model)
                     .map_continue(|dirty| (dirty, None))
                     .map_break(|()| MenuExit::Dismiss)
@@ -55,7 +55,7 @@ impl Menu<'_> {
             model,
             layout,
             input,
-            |model| {
+            |model, _| {
                 update(model)
                     .map_continue(|dirty| (dirty, None))
                     .map_break(|()| MenuExit::Dismiss)
@@ -67,6 +67,7 @@ impl Menu<'_> {
 
     /// Run an editable menu with deadline-driven updates. Returns the compositor
     /// handle and a fresh activation token when the selected action requests one.
+    /// The update callback receives current modifiers, including releases between key presses.
     pub fn run_edit_timed<M, L, B: TextStorage>(
         self,
         model: &mut M,
@@ -75,7 +76,7 @@ impl Menu<'_> {
             impl FnMut(&mut M, Input, &L),
             impl Fn(&M, &L, f64, f64) -> PointerHit<usize>,
         ),
-        update: impl FnMut(&mut M) -> Frame,
+        update: impl FnMut(&mut M, stilra_wlclient::KeyMods) -> Frame,
         (paint, field): (
             impl FnMut(&M, &mut stilra_ui::Brush, &L, bool, PointerPaint<'_>),
             impl FnMut(&mut M, Option<Input>) -> Option<ActiveField<'_, B>>,
