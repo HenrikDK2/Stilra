@@ -12,6 +12,9 @@ use std::{
     process::{Command, Stdio},
 };
 
+mod trusted;
+use trusted::{find_tool, trusted_dir, verified_tool};
+
 const O_NOFOLLOW: i32 = 0o400000;
 const O_DIRECTORY: i32 = 0o200000;
 const O_PATH: i32 = 0o10000000;
@@ -101,7 +104,7 @@ pub fn change_owner(
     }
 
     let chown = verified_tool(&chown)?;
-    let elevated = Command::new("pkexec")
+    let elevated = Command::new(verified_tool(&find_tool("pkexec")?)?)
         .arg(chown)
         .args(args)
         .args(paths)
@@ -118,67 +121,6 @@ pub fn change_owner(
             detail.trim().to_owned()
         }))
     }
-}
-
-fn find_tool(name: &str) -> io::Result<PathBuf> {
-    std::env::var_os("PATH")
-        .into_iter()
-        .flat_map(|paths| std::env::split_paths(&paths).collect::<Vec<_>>())
-        .filter(|path| path.is_absolute())
-        .map(|path| path.join(name))
-        .find(|path| path.is_file())
-        .ok_or_else(|| io::Error::other(format!("Could not find {name}")))
-}
-
-fn is_trusted_mode(uid: u32, mode: u32) -> bool {
-    uid == 0 && mode & 0o022 == 0
-}
-
-fn is_trusted_entry(item: &fs::Metadata) -> bool {
-    is_trusted_mode(item.uid(), item.mode())
-}
-
-fn trusted_dir_chain(dir: &Path) -> bool {
-    dir.ancestors()
-        .all(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && is_trusted_entry(&m)))
-}
-
-/// Helper path in its canonical directory whose every ancestor is root-owned
-/// and not group/world-writable (sticky bit does not exempt writable dirs).
-/// The final name stays unresolved because multicall binaries (coreutils)
-/// dispatch on it, while any symlink target and its ancestors are verified.
-fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
-    let refuse = || io::Error::other("Could not verify the system helper");
-    let name = tool.file_name().ok_or_else(refuse)?;
-    let parent = tool.parent().ok_or_else(refuse)?.canonicalize()?;
-
-    if !trusted_dir_chain(&parent) {
-        return Err(refuse());
-    }
-
-    let resolved = parent.join(name);
-    let link_meta = fs::symlink_metadata(&resolved).map_err(|_| refuse())?;
-
-    if link_meta.uid() != 0 {
-        return Err(refuse());
-    }
-
-    if link_meta.is_symlink() {
-        let target = resolved.canonicalize().map_err(|_| refuse())?;
-        let target_meta = fs::symlink_metadata(&target).map_err(|_| refuse())?;
-        let target_parent = target.parent().ok_or_else(refuse)?;
-
-        if !target_meta.is_file()
-            || !is_trusted_entry(&target_meta)
-            || !trusted_dir_chain(target_parent)
-        {
-            return Err(refuse());
-        }
-    } else if !link_meta.is_file() || !is_trusted_entry(&link_meta) {
-        return Err(refuse());
-    }
-
-    Ok(resolved)
 }
 
 /// What a path looked like when a local delete failed.
@@ -208,10 +150,15 @@ impl Seen {
 /// Permanently remove the named paths as root through the system polkit
 /// agent: `pkexec <rm> -rf --one-file-system -- <paths>`. Each path is
 /// verified via non-symlink dirfd traversal and requires every ancestor to be
-/// root-owned and non-group/world-writable so non-root processes cannot swap
-/// symlinks during polkit authentication. Exit 126 is `ErrorKind::Interrupted`.
+/// protected against non-root renames (including root-owned children of the
+/// sticky Nix store). Exit 126 is `ErrorKind::Interrupted`.
 pub fn remove_elevated(items: &[(PathBuf, Seen)]) -> io::Result<()> {
-    remove_through(OsStr::new("pkexec"), items)
+    if items.is_empty() {
+        return Ok(());
+    }
+
+    let pkexec = verified_tool(&find_tool("pkexec")?)?;
+    remove_through(pkexec.as_os_str(), items)
 }
 
 fn remove_through(pkexec: &OsStr, items: &[(PathBuf, Seen)]) -> io::Result<()> {
@@ -269,7 +216,7 @@ fn proc_fd_child(dir: &File, name: &OsStr) -> PathBuf {
 
 /// Re-check one path by walking its ancestor chain via `O_PATH | O_DIRECTORY | O_NOFOLLOW`.
 /// Refuses `/`, symlinks in ancestors, mount points, changed entries, and any
-/// ancestor that is non-root-owned or group/world-writable.
+/// mutable ancestor, including non-root-owned children of the sticky Nix store.
 fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
     let refuse = |why: &str| io::Error::other(format!("{}: {why}", path.display()));
     let unnamed = || refuse("Not a removable path");
@@ -289,7 +236,7 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
     let mut dir = open_path(Path::new("/"), O_DIRECTORY)?;
     let root_meta = dir.metadata()?;
 
-    if !root_meta.is_dir() || !is_trusted_entry(&root_meta) {
+    if !trusted_dir(Path::new("/"), &root_meta) {
         return Err(refuse(untrusted));
     }
 
@@ -301,13 +248,12 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
         };
 
         dir = open_path(&proc_fd_child(&dir, part), O_DIRECTORY)?;
+        locked_parent.push(part);
         let meta = dir.metadata()?;
 
-        if !meta.is_dir() || !is_trusted_entry(&meta) {
+        if !trusted_dir(&locked_parent, &meta) {
             return Err(refuse(untrusted));
         }
-
-        locked_parent.push(part);
     }
 
     let target = open_path(&proc_fd_child(&dir, name), 0)?;
@@ -318,11 +264,23 @@ fn removable(path: &Path, seen: Seen) -> io::Result<PathBuf> {
         return Err(refuse("Changed since the error"));
     }
 
-    if dir.metadata()?.dev() != now.dev {
+    let parent_meta = dir.metadata()?;
+    // The sticky store protects only root-owned children from its build group.
+    // Never hand pkexec a mutable name even when its inode matched before auth.
+    if parent_meta.mode() & 0o022 != 0 && target_meta.uid() != 0 {
+        return Err(refuse(untrusted));
+    }
+
+    let target_path = locked_parent.join(name);
+    let mounts = fs::read("/proc/self/mountinfo")?;
+
+    if parent_meta.dev() != now.dev
+        || crate::mountinfo::parse(&mounts).any(|mount| mount.point == target_path)
+    {
         return Err(refuse("Mount points are not removed"));
     }
 
-    Ok(locked_parent.join(name))
+    Ok(target_path)
 }
 
 #[cfg(test)]
