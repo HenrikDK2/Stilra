@@ -1,5 +1,6 @@
 [package]
 name = "stilra-task-manager"
+default-run = "stilra-task-manager"
 version.workspace = true
 edition.workspace = true
 

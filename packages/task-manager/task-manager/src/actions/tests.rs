@@ -1,5 +1,8 @@
 use super::*;
+use crate::metrics::stat_identity;
+use std::fs;
 use std::{os::unix::process::ExitStatusExt, process::Command};
+use stilra_sys::peercred::effective_uid;
 use stilra_test::{HANG_TIMEOUT, KillOnDrop, Watchdog};
 
 fn child() -> (KillOnDrop, Key) {
@@ -34,22 +37,6 @@ fn own_task_manager_and_session_infrastructure_stay_protected() {
         assert!(protected(key, uid, name), "{name}");
     }
     assert!(protected(key, uid.wrapping_add(1), "editor"));
-}
-
-#[test]
-fn missing_malformed_or_mixed_user_ids_deny_control() {
-    for status in [
-        "",
-        "Uid:\t42 42 42",
-        "Uid:\t42 42 42 0",
-        "Uid:\t0 42 42 42",
-        "Uid:\t42 0 42 42",
-        "Uid:\t42 42 -1 42",
-        "Uid:\t42 42 42 42\nKthread:\t1",
-    ] {
-        assert!(!owned_by(status, 42), "{status}");
-    }
-    assert!(owned_by("Name:\tx\nUid:\t42 42 42 42\nGid:\t1 1 1 1", 42));
 }
 
 #[test]

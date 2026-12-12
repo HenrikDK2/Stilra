@@ -62,7 +62,7 @@ idle {
 # Polkit agent
 - Optional `stilra-polkit` starts with session; register with system authority, unregister at teardown. One per session; no authority → quiet exit. Queue challenges; exclusive dialog with eligible account, action details, progress, masked/echo fields.
 - Only distribution helper verifies credentials; ≤3 attempts, fresh helper on failure. Cancel/Escape/authority cancellation/teardown discard credentials, stop helper. No idle polling.
-- Enable `programs.stilra.components.polkit` and NixOS `security.polkit.enable`; standalone needs polkit/logind and distribution helper. Test overrides require fixture marker.
+- Enable `programs.stilra.components.polkit` and NixOS `security.polkit.enable`. NixOS defaults the latter on when both Task Manager and the agent are selected. An explicit `false` overrides this default. Home Manager and standalone installs need host Polkit, logind and the distribution helper. Test overrides require fixture marker.
 - Independent `stilra-ssh-askpass`: absolute `SSH_ASKPASS` path. Mask secrets, return submitted answer only; cancel fails.
 
 # NetworkManager secret agent

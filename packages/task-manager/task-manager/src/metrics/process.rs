@@ -88,16 +88,12 @@ struct Stat<'a> {
     ticks: u64,
 }
 
-/// Parse the same process identity during sampling and before acting on a task.
-pub fn stat_identity(stat: &str) -> Option<(Key, &str, char)> {
-    let info = parse_stat(stat)?;
-    Some((info.key, info.name, info.state))
-}
+#[cfg(test)]
+use super::stat_identity;
 
 fn parse_stat(text: &str) -> Option<Stat<'_>> {
     // proc_pid_stat(5): comm can itself contain spaces, ')' and newlines.
-    let (pid, rest) = text.split_once(" (")?;
-    let (name, rest) = rest.rsplit_once(") ")?;
+    let (pid, name, rest) = stilra_task_manager::stat_fields(text)?;
     let mut fields = rest.split_ascii_whitespace();
     let state = fields.next()?.parse().ok()?; // 3
     let flags: u64 = fields.nth(5)?.parse().ok()?; // 9

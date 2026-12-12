@@ -196,14 +196,24 @@ let
     '';
   };
 
-  stilra-task-manager = component {
+  stilra-task-manager = (component {
     pname = "stilra-task-manager";
     crates = [ "stilra-task-manager" ];
     postInstall = ''
-      install -Dm644 packages/task-manager/task-manager/data/stilra-task-manager.desktop \
+      data=packages/task-manager/task-manager/data
+      install -Dm644 "$data/stilra-task-manager.desktop" \
         "$out/share/applications/stilra-task-manager.desktop"
+      mkdir -p "$out/libexec"
+      mv "$out/bin/stilra-priority" "$out/libexec/stilra-priority"
+      policy="$out/share/polkit-1/actions/org.stilra.task-manager.policy"
+      install -Dm644 "$data/org.stilra.task-manager.policy" "$policy"
+      substituteInPlace "$policy" --replace-fail @helper@ "$out/libexec/stilra-priority"
     '';
-  };
+  }).overrideAttrs (_: {
+    preBuild = ''
+      export STILRA_PRIORITY_HELPER="$out/libexec/stilra-priority"
+    '';
+  });
 
   stilra-seek = component {
     pname = "stilra-seek";

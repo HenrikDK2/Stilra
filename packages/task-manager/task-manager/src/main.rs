@@ -28,10 +28,10 @@ use stilra_app::{
     },
     wl::KeyMods,
 };
+use stilra_task_manager::NICE;
 
 const DEFAULT_SIZE: Size = Size::new(1120, 776);
 const LEVELS: [&str; 5] = ["Low", "Below normal", "Normal", "Above normal", "High"];
-const NICE: [i32; 5] = [10, 5, 0, -5, -10];
 fn level(nice: i32) -> usize {
     match nice {
         ..=-8 => 4,

@@ -16,13 +16,7 @@ use std::{
 };
 use stilra_sys::{peercred::effective_uid, time::monotonic_ns};
 
-pub use process::stat_identity;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
-pub struct Key {
-    pub pid: u32,
-    pub start_ticks: u64,
-}
+pub use stilra_task_manager::{Key, stat_identity};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Scope {

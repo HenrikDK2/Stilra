@@ -28,6 +28,8 @@ in {
     services.udisks2.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.gvfs.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
     services.usbmuxd.enable = lib.mkIf cfg.components.files (lib.mkDefault true);
+    security.polkit.enable = lib.mkIf (cfg.components.stilra-task-manager && cfg.components.polkit)
+      (lib.mkDefault true);
     security.pam.services.stilra-lock = lib.mkIf cfg.components.lock {};
     services.displayManager.sessionPackages = [ stilraPackages.compositor ];
     systemd.packages = [ stilraPackages.compositor ];

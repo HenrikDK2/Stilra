@@ -115,7 +115,7 @@ fn resolve_helper(mut base: PathBuf, path: &Path, links: &mut u8) -> io::Result<
 
 /// Keep the verified directory and original helper name for multicall binaries,
 /// but check every component that the retained name can actually traverse.
-pub(super) fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
+pub fn verified_tool(tool: &Path) -> io::Result<PathBuf> {
     let name = tool.file_name().ok_or_else(refuse)?;
     let parent = tool.parent().ok_or_else(refuse)?.canonicalize()?;
 

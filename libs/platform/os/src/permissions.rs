@@ -13,7 +13,8 @@ use std::{
 };
 
 mod trusted;
-use trusted::{find_tool, trusted_dir, verified_tool};
+pub use trusted::verified_tool;
+use trusted::{find_tool, trusted_dir};
 
 const O_NOFOLLOW: i32 = 0o400000;
 const O_DIRECTORY: i32 = 0o200000;

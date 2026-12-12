@@ -1,9 +1,12 @@
+mod authorize;
+mod control;
+use control::{Report, perform};
 mod protocol;
 #[cfg(test)]
 mod startup_tests;
 use crate::popup::command;
-use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, actions, metrics::Sampler};
-use std::{collections::BTreeSet, io, ops::ControlFlow};
+use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, metrics::Sampler};
+use std::{io, ops::ControlFlow};
 use stilra_app::{
     Completions, DesktopShell, Frost, FrostRegion, Lane, Runtime, SCROLL_FRAME_NS, Size,
     text_field::{self, Clipboard},
@@ -59,55 +62,6 @@ struct Client {
     configured: bool,
     dirty: bool,
     closed: bool,
-}
-
-struct Report {
-    action: Action,
-    success: BTreeSet<Key>,
-    skipped: usize,
-    failed: Vec<(Key, io::Error)>,
-}
-
-fn perform((action, keys, skipped): (Action, Vec<Key>, usize)) -> Report {
-    let mut report = Report {
-        action,
-        success: BTreeSet::new(),
-        skipped,
-        failed: Vec::new(),
-    };
-    for key in keys {
-        match actions::apply(key, action) {
-            Ok(()) => {
-                report.success.insert(key);
-            }
-            Err(error) => report.failed.push((key, error)),
-        }
-    }
-    report
-}
-
-impl Report {
-    fn message(&self) -> String {
-        let verb = match self.action {
-            Action::Priority(_) => "Priority changed",
-            Action::Suspend => "Suspend sent",
-            Action::Resume => "Resume sent",
-            Action::End => "End requested",
-            Action::ForceEnd => "Force end sent",
-        };
-        let mut message = format!("{verb} · {}", self.success.len());
-        if self.skipped != 0 {
-            message.push_str(&format!(" · {} skipped", self.skipped));
-        }
-        if let Some((key, error)) = self.failed.first() {
-            message.push_str(&format!(
-                " · {} failed · PID {} · {error}",
-                self.failed.len(),
-                key.pid
-            ));
-        }
-        message
-    }
 }
 
 pub fn run() -> io::Result<()> {
