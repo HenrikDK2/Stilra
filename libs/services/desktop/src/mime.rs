@@ -1,21 +1,28 @@
 //! File name to MIME type through the shared MIME database's `globs2` files.
 
 use super::dirs;
-use std::{collections::HashMap, fs, path::PathBuf};
+use std::{cmp::Reverse, collections::HashMap, fs, path::PathBuf};
 
 /// One `globs2` line.
 struct Rule {
     weight: u32,
+    directory: usize,
     mime: String,
     pattern: String,
     case_sensitive: bool,
 }
 
 impl Rule {
-    /// Ranks competing matches: weight first, then the longer (more specific) pattern.
-    fn rank(&self) -> (u32, usize) {
-        (self.weight, self.pattern.len())
+    /// Prefer higher weight, then longer patterns, then earlier XDG directories.
+    fn rank(&self) -> (u32, usize, Reverse<usize>) {
+        (self.weight, self.pattern.len(), Reverse(self.directory))
     }
+}
+
+#[derive(Default)]
+struct Index {
+    literals: HashMap<String, Rule>,
+    suffixes: HashMap<String, Rule>,
 }
 
 /// Glob rules from the installed MIME database, for typing files by name.
@@ -30,10 +37,9 @@ impl Rule {
 /// ```
 #[derive(Default)]
 pub struct MimeGlobs {
-    /// Patterns without wildcards, keyed by lowercase name.
-    literals: HashMap<String, Rule>,
-    /// `*.ext` patterns, keyed by lowercase `ext` (may contain dots: `tar.gz`).
-    suffixes: HashMap<String, Rule>,
+    /// Keep patterns such as *.C and *.c distinct when case matters.
+    exact: Index,
+    folded: Index,
     /// Everything else, matched one by one.
     general: Vec<Rule>,
 }
@@ -76,9 +82,9 @@ impl MimeGlobs {
     pub fn from_dirs(dirs: &[PathBuf]) -> Self {
         let mut globs = Self::default();
 
-        for dir in dirs {
+        for (directory, dir) in dirs.iter().enumerate() {
             if let Ok(text) = fs::read_to_string(dir.join("globs2")) {
-                globs.add(&text);
+                globs.add(&text, directory);
             }
         }
 
@@ -87,10 +93,10 @@ impl MimeGlobs {
 
     /// Parses `globs2` text: `weight:mime/type:glob[:flags]` lines.
     ///
-    /// A rule never replaces an equal-ranked earlier one.
+    /// Equal-ranked duplicates of the same pattern keep their first definition.
     pub fn parse(text: &str) -> Self {
         let mut globs = Self::default();
-        globs.add(text);
+        globs.add(text, 0);
 
         globs
     }
@@ -102,20 +108,15 @@ impl MimeGlobs {
         let lowercase = file_name.to_lowercase();
         let mut candidates: Vec<&Rule> = Vec::new();
 
-        let literal = self.literals.get(&lowercase);
-
-        if let Some(rule) = literal.filter(|rule| !rule.case_sensitive || rule.pattern == file_name)
-        {
-            candidates.push(rule);
+        // Try the case-sensitive spelling before an equal-ranked fallback
+        // in the same directory. Dots may move when Unicode case expands.
+        let searches = [(file_name, &self.exact), (lowercase.as_str(), &self.folded)];
+        for (name, index) in searches {
+            candidates.extend(index.literals.get(name));
         }
-
-        for (dot, _) in lowercase.match_indices('.') {
-            let Some(rule) = self.suffixes.get(&lowercase[dot + 1..]) else {
-                continue;
-            };
-
-            if !rule.case_sensitive || file_name.ends_with(&rule.pattern[1..]) {
-                candidates.push(rule);
+        for (name, index) in searches {
+            for (dot, _) in name.match_indices('.') {
+                candidates.extend(index.suffixes.get(&name[dot + 1..]));
             }
         }
 
@@ -144,7 +145,7 @@ impl MimeGlobs {
             .map(|rule| rule.mime.as_str())
     }
 
-    fn add(&mut self, text: &str) {
+    fn add(&mut self, text: &str, directory: usize) {
         for line in text.lines().filter(|line| !line.starts_with('#')) {
             let mut fields = line.splitn(4, ':');
             let (Some(weight), Some(mime), Some(pattern)) =
@@ -159,6 +160,7 @@ impl MimeGlobs {
             }
 
             self.insert(Rule {
+                directory,
                 weight: weight.parse().unwrap_or(50),
                 mime: mime.to_owned(),
                 pattern: pattern.to_owned(),
@@ -168,13 +170,17 @@ impl MimeGlobs {
     }
 
     fn insert(&mut self, rule: Rule) {
-        let lowercase = rule.pattern.to_lowercase();
+        let (key, index) = if rule.case_sensitive {
+            (rule.pattern.clone(), &mut self.exact)
+        } else {
+            (rule.pattern.to_lowercase(), &mut self.folded)
+        };
         let is_wild = |text: &str| text.contains(['*', '?', '[']);
 
-        if !is_wild(&lowercase) {
-            keep_best(&mut self.literals, lowercase, rule);
-        } else if lowercase.starts_with("*.") && !is_wild(&lowercase[1..]) {
-            keep_best(&mut self.suffixes, lowercase[2..].to_owned(), rule);
+        if !is_wild(&key) {
+            keep_best(&mut index.literals, key, rule);
+        } else if key.starts_with("*.") && !is_wild(&key[1..]) {
+            keep_best(&mut index.suffixes, key[2..].to_owned(), rule);
         } else {
             self.general.push(rule);
         }

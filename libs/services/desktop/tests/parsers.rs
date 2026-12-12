@@ -89,3 +89,31 @@ fn catalog_skips_special_and_oversized_entries_but_keeps_linked_launchers() {
     worker.join().unwrap();
     assert_eq!(result.unwrap(), ["valid"]);
 }
+
+#[test]
+fn mime_globs_distinguish_case_sensitive_names_and_extensions() {
+    use stilra_test::Sandbox;
+    let sandbox = Sandbox::new("mime-case");
+    let user = sandbox.create_dir("user");
+    let system = sandbox.create_dir("system");
+    std::fs::write(user.join("globs2"), "50:text/user:*.log\n").unwrap();
+    // Some databases also emit a folded fallback after each sensitive rule.
+    std::fs::write(
+        system.join("globs2"),
+        concat!(
+            "50:text/x-c++src:*.C:cs\n50:text/x-c++src:*.C\n",
+            "50:text/x-csrc:*.c:cs\n50:text/x-csrc:*.c\n",
+            "50:text/system:*.LOG:cs\n",
+            "80:text/build:BUILD:cs\n50:text/plain:build\n",
+            "50:text/source:*.SRC:cs\n",
+        ),
+    )
+    .unwrap();
+    let globs = MimeGlobs::from_dirs(&[user, system]);
+    assert_eq!(globs.lookup("main.c"), Some("text/x-csrc"));
+    assert_eq!(globs.lookup("main.C"), Some("text/x-c++src"));
+    assert_eq!(globs.lookup("build.LOG"), Some("text/user"));
+    assert_eq!(globs.lookup("BUILD"), Some("text/build"));
+    assert_eq!(globs.lookup("Build"), Some("text/plain"));
+    assert_eq!(globs.lookup("main.src"), None);
+}
