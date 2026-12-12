@@ -12,6 +12,14 @@ use wayland_server::{
 impl State {
     pub(crate) fn add_input_device(&mut self, name: &str, spec: Spec) -> usize {
         let id = self.seat.devices.add(name, spec);
+        let wheels = &mut self.seat.handlers.wheel_remainders;
+
+        if id == wheels.len() {
+            wheels.push([0; 2]);
+        } else {
+            // Hotplug can reuse a previous device slot.
+            wheels[id] = [0; 2];
+        }
 
         let hardware = match spec {
             Spec::Tablet(axes) => Some(Hardware::Pen {
@@ -92,6 +100,7 @@ impl State {
         self.cancel_workspace_swipe();
         self.seat.handlers.gestures.configure(swipe, actions);
         self.seat.devices.configure(rules);
+        self.seat.handlers.wheel_remainders.fill([0; 2]);
 
         let (rate, delay) = self.seat.devices.repeat();
 
@@ -126,8 +135,8 @@ impl State {
 
                 self.pointer_button_from_device(time, u32::from(code), state, source);
             }
-            Event::Scroll { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Finger),
-            Event::Wheel { dx, dy } => self.pointer_scroll(time, dx, dy, AxisSource::Wheel),
+            Event::Scroll { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Finger),
+            Event::Wheel { dx, dy } => self.pointer_scroll(id, time, dx, dy, AxisSource::Wheel),
             Event::ScrollEnd => self.pointer_scroll_end(time),
             gesture => {
                 self.note_input();
@@ -171,11 +180,32 @@ impl State {
         );
     }
 
-    fn pointer_scroll(&mut self, time: u32, dx: f64, dy: f64, source: AxisSource) {
+    fn pointer_scroll(&mut self, id: usize, time: u32, dx: f64, dy: f64, source: AxisSource) {
         self.flush_motion();
         self.note_input();
 
+        let wheel = matches!(source, AxisSource::Wheel);
+        let legacy = if wheel
+            && self
+                .pointer_targets()
+                .any(|p| (5..8).contains(&p.version()))
+        {
+            legacy_wheel(&mut self.seat.handlers.wheel_remainders[id], [dx, dy])
+        } else {
+            [0.; 2]
+        };
+
         for pointer in self.pointer_targets() {
+            let [dx, dy] = if wheel && (5..8).contains(&pointer.version()) {
+                legacy
+            } else {
+                [dx, dy]
+            };
+
+            if dx == 0. && dy == 0. {
+                continue;
+            }
+
             if pointer.version() >= 5 {
                 pointer.axis_source(source);
             }
@@ -185,7 +215,7 @@ impl State {
                     continue;
                 }
 
-                if matches!(source, AxisSource::Wheel) {
+                if wheel {
                     wheel_detents(pointer, axis, delta);
                 }
 
@@ -218,4 +248,17 @@ fn wheel_detents(pointer: &WlPointer, axis: Axis, delta: f64) {
     } else if pointer.version() >= 5 {
         pointer.axis_discrete(axis, detents.round() as i32);
     }
+}
+
+/// Keep each discrete event paired with its full axis distance. Sending partial
+/// pixels separately would count them twice in clients that fall back to pixels.
+fn legacy_wheel(remainder: &mut [i32; 2], pixels: [f64; 2]) -> [f64; 2] {
+    use stilra_input::WHEEL_PX_PER_DETENT;
+
+    std::array::from_fn(|axis| {
+        let units = (pixels[axis] / WHEEL_PX_PER_DETENT * 120.).round() as i64;
+        let total = i64::from(remainder[axis]) + units;
+        remainder[axis] = (total % 120) as i32;
+        (total / 120) as f64 * WHEEL_PX_PER_DETENT
+    })
 }

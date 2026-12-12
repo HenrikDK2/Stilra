@@ -167,6 +167,7 @@ impl State {
         }
 
         self.hover.over = None;
+        self.seat.handlers.wheel_remainders.fill([0; 2]);
         self.input_lock_pointer_left();
         self.set_cursor_shape(crate::handlers::cursor_shape::DEFAULT);
     }

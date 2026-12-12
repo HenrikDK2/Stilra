@@ -2,6 +2,8 @@
 
 /// Seat parts owned by protocol handlers (`seat.handlers`).
 pub struct SeatHandlers {
+    /// Fractional horizontal and vertical wheel steps per device, in 120ths.
+    pub(crate) wheel_remainders: Vec<[i32; 2]>,
     pub(crate) virtual_input: crate::handlers::VirtualInput,
     pub(crate) tablets: crate::handlers::tablet::Tablets,
     pub(crate) gestures: crate::handlers::pointer_gestures::Gestures,
@@ -12,6 +14,7 @@ pub type Seat = wm_input::Seat<SeatHandlers>;
 
 pub(crate) fn new(keymap: std::fs::File, keymap_size: u32, binding_mod: u32) -> Seat {
     let handlers = SeatHandlers {
+        wheel_remainders: Vec::new(),
         virtual_input: Default::default(),
         tablets: Default::default(),
         gestures: Default::default(),

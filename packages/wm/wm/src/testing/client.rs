@@ -42,6 +42,8 @@ pub struct WindowId(pub usize);
 #[derive(Default)]
 pub struct Handlers {
     input: Vec<(u32, bool)>,
+    #[cfg(test)]
+    axes: Vec<wayland_client::protocol::wl_pointer::Event>,
     compositor: Option<WlCompositor>,
     shm: Option<wl_shm::WlShm>,
     #[cfg(test)]

@@ -50,6 +50,14 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Handlers {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
+        #[cfg(test)]
+        if matches!(
+            event,
+            wl_pointer::Event::AxisDiscrete { .. } | wl_pointer::Event::Axis { .. }
+        ) {
+            handlers.axes.push(event);
+            return;
+        }
         if let wl_pointer::Event::Button {
             button,
             state: WEnum::Value(state),
@@ -105,4 +113,55 @@ fn motion_and_wheel_reach_the_pointer_before_composition() {
         state.flush_client_events(&mut display).unwrap();
         assert!(state.pending_input(state.serial, &mut display).is_none());
     }
+
+    let a = state.add_input_device("fine", crate::input_devices::Spec::Mouse);
+    let b = state.add_input_device("other", crate::input_devices::Spec::Mouse);
+    wheel_frame(&mut state, a, 60, 30);
+    wheel_frame(&mut state, b, -60, -60);
+    wheel_frame(&mut state, a, 60, 30);
+    wheel_frame(&mut state, b, -60, -60);
+    wheel_frame(&mut state, a, 0, 30);
+    wheel_frame(&mut state, a, 0, 30);
+    state.flush_client_events(&mut display).unwrap();
+    client.dispatch().unwrap();
+
+    use wl_pointer::{
+        Axis::{HorizontalScroll as H, VerticalScroll as V},
+        Event,
+    };
+    let mut axes = client.handlers.axes.iter();
+    for (expected, steps) in [(V, -1), (H, 1), (H, -1), (V, 1), (V, -1)] {
+        let Some(Event::AxisDiscrete { axis, discrete }) = axes.next() else {
+            panic!("missing discrete event");
+        };
+        assert_eq!((*axis, *discrete), (WEnum::Value(expected), steps));
+        let Some(Event::Axis { axis, value, .. }) = axes.next() else {
+            panic!("missing accompanying axis");
+        };
+        assert_eq!(
+            (*axis, *value),
+            (WEnum::Value(expected), f64::from(steps) * 10.)
+        );
+    }
+    assert!(axes.next().is_none());
+}
+
+#[cfg(test)]
+fn wheel_frame(state: &mut crate::State, id: usize, horizontal: i32, vertical: i32) {
+    use stilra_input::{Raw, codes::*};
+
+    let frame = [
+        (EV_REL, REL_HWHEEL_HI_RES, horizontal),
+        (EV_REL, REL_WHEEL_HI_RES, vertical),
+        (EV_SYN, SYN_REPORT, 0),
+    ];
+    state.device_records(
+        id,
+        &frame.map(|(kind, code, value)| Raw {
+            time_us: 1000,
+            kind,
+            code,
+            value,
+        }),
+    );
 }
