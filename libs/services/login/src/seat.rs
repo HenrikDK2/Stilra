@@ -1,4 +1,5 @@
 //! Device control for a compositor running inside a local logind session.
+mod lease;
 use crate::{MANAGER, MANAGER_PATH, SERVICE, SESSION};
 use std::{
     collections::{HashMap, VecDeque},
@@ -222,7 +223,18 @@ impl Seat {
     }
 
     pub fn release(&mut self, device: DeviceId) -> io::Result<()> {
-        self.call("ReleaseDevice", device.args()).map(drop)
+        let result = self.call("ReleaseDevice", device.args()).map(drop);
+
+        // A probe can release and retake the same card before the event loop starts.
+        if result.is_ok()
+            || result
+                .as_ref()
+                .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        {
+            lease::released(&mut self.queued, device, &self.owner, &self.path);
+        }
+
+        result
     }
 
     /// Wait for logind to release session control and all remaining device leases.
