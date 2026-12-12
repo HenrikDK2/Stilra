@@ -186,4 +186,60 @@ fn windows_overview_changing() {
     });
 }
 
-stilra_journey::catalog!(WINDOWS_OVERVIEW_CYCLE, WINDOWS_OVERVIEW_CHANGING);
+const WINDOWS_OVERVIEW_DRAG: Meta = Meta {
+    name: "windows_overview_drag",
+    risk: "dragging a window ignores a custom Shift+Tab destination or opens the overview \
+           even when the shortcut is disabled",
+    doc: "docs/behavior/behavior-intro.md#behavior",
+    paths: &[
+        "packages/wm/wm/src/render/overview",
+        "packages/wm/wm-core/src/config",
+        "packages/wm/wm/src/drag.rs",
+    ],
+    clock: Clock::Virtual,
+    full_suite_only: false,
+    replaces: "",
+};
+
+#[test]
+fn windows_overview_drag() {
+    use stilra_journey::BUTTON_LEFT;
+
+    const KEY_LEFTSHIFT: u32 = 42;
+    let options = Options {
+        config: "keybinds {\n Mod+Shift+Tab = workspace 4\n Shift+Tab = none\n}\n".into(),
+        ..Options::default()
+    };
+
+    stilra_journey::run(&WINDOWS_OVERVIEW_DRAG, options, |journey| {
+        window_on(journey, 1, 0x30_60_90);
+        journey.send_key(KEY_LEFTMETA, true);
+        journey.input(Input::PointerTo { x: 500., y: 380. });
+        journey.input(Input::Button {
+            code: BUTTON_LEFT,
+            down: true,
+        });
+        journey.input(Input::PointerTo { x: 530., y: 410. });
+        journey.send_key(KEY_LEFTSHIFT, true);
+        tap(journey, KEY_TAB);
+        assert_eq!(journey.workspace(), 3, "the configured destination");
+        assert_eq!(journey.window("on-1").workspace, Some(3));
+
+        journey.send_key(KEY_LEFTMETA, false);
+        tap(journey, KEY_TAB);
+        assert_eq!(journey.workspace(), 3, "plain Shift+Tab disabled");
+        journey.send_key(KEY_LEFTSHIFT, false);
+        journey.input(Input::Button {
+            code: BUTTON_LEFT,
+            down: false,
+        });
+        journey.frames(1);
+        assert_eq!(journey.window("on-1").workspace, Some(3));
+    });
+}
+
+stilra_journey::catalog!(
+    WINDOWS_OVERVIEW_CYCLE,
+    WINDOWS_OVERVIEW_CHANGING,
+    WINDOWS_OVERVIEW_DRAG
+);

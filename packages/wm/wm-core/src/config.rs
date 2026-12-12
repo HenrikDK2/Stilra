@@ -1,7 +1,7 @@
 use crate::{
     action::{Action, Direction},
     focus::WORKSPACES,
-    keymap::{self},
+    keymap::{self, Mods},
     layout::{Gaps, Layout},
 };
 
@@ -70,7 +70,7 @@ impl PassRule {
 /// Key bindings: configured changes to the default keymap and app pass rules.
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub struct Keys {
-    /// Bindings that differ from `keymap::lookup`; `None` removes a default binding.
+    /// Changes to ordinary or window-move defaults. `None` removes a binding.
     overrides: BTreeMap<Combo, Option<Action>>,
     /// Command lines of `spawn` actions, indexed by `Action::Spawn`; no duplicates.
     /// The built-in binding commands (`keymap::DEFAULT_COMMANDS`) come first.
@@ -119,6 +119,15 @@ impl Keys {
         self.pass_modes
             .sort_unstable_by_key(|&(key, exclusive)| (key, !exclusive));
         self.pass_modes.dedup_by_key(|r| r.0);
+    }
+
+    /// During a window move Shift+Tab carries the window, with or without Mod held.
+    pub fn drag_tab(&self, binding_mod: Mods, modifiers: Mods) -> bool {
+        (modifiers == Mods::SHIFT || modifiers == binding_mod | Mods::SHIFT)
+            && !self.overrides.contains_key(&Combo {
+                modifiers,
+                key: keymap::KEY_TAB,
+            })
     }
 
     pub fn action(&self, binding_mod: crate::keymap::Mods, combo: Combo) -> Option<Action> {

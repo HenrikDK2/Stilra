@@ -1,7 +1,10 @@
 //! Keybinds blocks: shortcuts mapped to actions, kept only when they differ from the defaults.
 
 use super::*;
-use crate::action::Action;
+use crate::{
+    action::Action,
+    keymap::{self, Mods},
+};
 
 /// Actions take at most two words; a third word is kept to point at it in diagnostics.
 const MAX_ACTION_WORDS: usize = 3;
@@ -32,7 +35,9 @@ impl Block<'_> {
         match action {
             Ok(action) => {
                 if let Some(combo) = combo {
-                    if crate::keymap::lookup(modifier, combo.modifiers, combo.key) == action {
+                    // Plain Shift+Tab has a default only while moving a window.
+                    let drag_tab = combo.key == keymap::KEY_TAB && combo.modifiers == Mods::SHIFT;
+                    if !drag_tab && keymap::lookup(modifier, combo.modifiers, combo.key) == action {
                         config.keys.overrides.remove(&combo);
                     } else {
                         config.keys.overrides.insert(combo, action);

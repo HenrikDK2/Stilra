@@ -4,7 +4,7 @@ use crate::state::State;
 use stilra_sys::time::monotonic_ns;
 use wm_core::{
     focus::WORKSPACES,
-    keymap::{KEY_TAB, KEY_W, SHIFT, SUPER},
+    keymap::{KEY_TAB, KEY_W, Mods},
 };
 
 const LEFT: u32 = 272;
@@ -31,8 +31,11 @@ impl State {
             }
         } else if down
             && key == KEY_TAB
-            && (self.seat.mods[0] == SHIFT || self.seat.mods[0] == SHIFT | SUPER)
             && self.holding_window_move()
+            && self
+                .seat
+                .keys
+                .drag_tab(self.seat.binding(), Mods::from_xkb(self.seat.mods[0]))
             && !self.shortcuts_inhibited()
         {
             self.cycle_overview();
