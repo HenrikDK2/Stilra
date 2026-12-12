@@ -21,6 +21,18 @@ pub struct LayerInfo {
 }
 
 impl Fixture {
+    /// Record compositor events in this isolated case until the caller stops it.
+    pub fn record_profile(&self) -> impl FnOnce() -> stilra_trace::profile::Snapshot + use<> {
+        stilra_trace::profile::start();
+        stilra_trace::profile::stop
+    }
+
+    /// Supply the built lock client and isolated authentication helper for
+    /// the next supervised recovery. The compositor owns its child and socket.
+    pub fn set_lock_recovery(&mut self, command: std::process::Command) {
+        self.state.session_lock.fixture = Some(command);
+    }
+
     /// Inserts a client served like any accepted one and returns the other end of
     /// its socket pair, for a child process (`WAYLAND_SOCKET`).
     pub fn connect_external(&mut self) -> UnixStream {

@@ -1,8 +1,8 @@
 //! The lock screen against the in-process compositor: password and pointer handling,
 //! PAM account checks on the fingerprint path, and a crashed lock client failing closed.
 //!
-//! The lock is started directly (as `lock_policy.py` starts its takeover clients): the
-//! fixture has no listening socket, so a client the compositor starts cannot connect.
+//! Initial lock clients start directly. The compositor launches the recovery client on
+//! a private connection and supervises it through the PAM verdict and process exit.
 //! `lock_keybind` proves Super+L starts the configured program; the idle lock the
 //! compositor starts itself is the tier-2 case `lock_idle`. A test client window stands
 //! for the private desktop the lock must hide.
@@ -44,10 +44,11 @@ const LOCK_FINGERPRINT: Meta = Meta {
 const LOCK_TAKEOVER: Meta = Meta {
     name: "lock_takeover",
     risk: "A lock client killed during authentication unlocks the session or leaves its \
-           PAM helper running, or a replacement lock cannot take over and unlock",
+           PAM helper running, or a replacement lock cannot unlock or exposes password keycodes in profiles",
     doc: "docs/behavior/behavior-session.md#session-lock",
     paths: &[
         "packages/wm/wm/src/handlers/session/session_lock.rs",
+        "packages/wm/wm/src/handlers/session/session_lock/recovery.rs",
         "packages/lock-screen/lock/src/auth.rs",
     ],
     clock: Clock::Virtual,
@@ -232,6 +233,7 @@ fn lock_takeover() {
 
         journey.key("Return");
         journey.until("authentication to start", |_| pending.connected());
+        let printed = lockgreet::prepare_recovery(journey, LOCK);
         journey.app(first).kill();
         journey.frames(1);
         assert!(
@@ -242,10 +244,23 @@ fn lock_takeover() {
             pending.ended()
         });
 
-        let helper = lockgreet::lock_helper(&home);
-        let (second, _) = lock(journey, &helper, &open);
+        journey.until("the supervised replacement to draw", |_| printed("drawn"));
+        assert!(hidden(&journey.frame()));
+        let verify = lockgreet::record_keys(journey);
+        journey.text("wrong");
+        journey.key("Return");
+        journey.until("the replacement to reject the wrong password", |_| {
+            printed("denied")
+        });
+        assert!(hidden(&journey.frame()));
         type_password(journey);
-        unlocked(journey, second, &open);
+        journey.until_frame(
+            "PAM success and exit 0 to release the original desktop",
+            |frame| frame::max_difference(frame, &open, WHOLE) <= 2,
+        );
+
+        // Both answers, two Returns and Ctrl+A, including every release.
+        verify(journey, 2 * ("wrong".len() + "journey".len() + 4));
     });
 }
 

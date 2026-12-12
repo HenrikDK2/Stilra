@@ -208,6 +208,11 @@ fn greeter_screen_scale(screens: LockViews<App, Screen>) -> LockViews<App, Scree
 }
 
 fn run() -> Result<i32> {
+    stilra_sys::secret::disable_dumps()?;
+    run_greeter()
+}
+
+fn run_greeter() -> Result<i32> {
     let (sessions, session_labels): (Vec<_>, Vec<_>) = choices::sessions().into_iter().unzip();
 
     if sessions.is_empty() {

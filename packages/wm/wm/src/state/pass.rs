@@ -33,6 +33,12 @@ impl State {
         #[cfg(feature = "testing")]
         crate::handlers::test_control::flush(self);
         self.flush_foreign(display);
+        self.recover_lock(display);
+        if self.programs.lock_watcher_running() {
+            let recovering = self.session_lock.watcher_managed();
+            self.programs
+                .report_lock(recovering, recovering && self.lock_surface_id().is_some());
+        }
         self.start_screenshot(display);
         self.flush_panel();
         self.flush_share();

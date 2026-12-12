@@ -39,7 +39,7 @@ pub fn session_start(dir: &Path, now: u64) -> u64 {
         "stilra-session.log.1",
         "stilra-session.log",
     ] {
-        let Ok(text) = fs::read_to_string(dir.join(name)) else {
+        let Ok(text) = tail(&dir.join(name)) else {
             continue;
         };
 
@@ -58,7 +58,7 @@ pub fn build(dir: &Path, now: u64) -> String {
     let mut found = String::from("unknown");
 
     for name in ["wm.log.2", "wm.log.1", "wm.log"] {
-        let Ok(text) = fs::read_to_string(dir.join(name)) else {
+        let Ok(text) = tail(&dir.join(name)) else {
             continue;
         };
 
@@ -79,7 +79,7 @@ pub fn build(dir: &Path, now: u64) -> String {
 }
 
 fn tail(path: &Path) -> io::Result<String> {
-    let mut file = fs::File::open(path)?;
+    let mut file = stilra_sys::fs::open_regular(path)?;
     let length = file.metadata()?.len();
 
     if length > FILE_CAP {
@@ -142,6 +142,47 @@ pub fn session_rows(text: &str, since: u64) -> String {
     out
 }
 
+/// Keep timing and severity without exporting arbitrary messages, field
+/// values or continuation lines. Deduplicate after this projection.
+fn export_rows(text: &str, since: u64) -> String {
+    use std::fmt::Write;
+    let mut out = String::new();
+    for row in text.lines() {
+        let Some(at) = wall(row).filter(|at| *at >= since) else {
+            continue;
+        };
+        let mut words = row.split_ascii_whitespace();
+        let _ = words.next();
+        let number = |word: Option<&str>, key: &str| {
+            word.and_then(|w| w.strip_prefix(key))
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or_default()
+        };
+        let mono = number(words.next(), "mono_ns=");
+        let pid = number(words.next(), "pid=");
+        let level = words
+            .next()
+            .and_then(|w| w.strip_prefix("level="))
+            .filter(|level| matches!(*level, "Trace" | "Debug" | "Info" | "Warn" | "Error"))
+            .unwrap_or("unknown");
+        let message = row
+            .split_once(" msg=")
+            .map(|(_, msg)| msg)
+            .filter(|msg| {
+                matches!(
+                    *msg,
+                    "starting" | "stalled" | "slow" | "stopping" | "exiting"
+                )
+            })
+            .unwrap_or("omitted");
+        let _ = writeln!(
+            out,
+            "wall={at} mono_ns={mono} pid={pid} level={level} msg={message}"
+        );
+    }
+    out
+}
+
 /// `(archive name, text)` for the session's logs. Crash logs are included when written
 /// during the session; per-app output is not (it can carry anything a program prints).
 pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
@@ -158,7 +199,7 @@ pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
             continue;
         };
 
-        if !is_log(name) || !path.is_file() {
+        if !super::export::log_name(name) {
             continue;
         }
 
@@ -176,11 +217,10 @@ pub fn session_logs(dir: &Path, since: u64) -> Vec<(String, String)> {
             continue;
         };
 
-        let text = if name.starts_with("crash-") {
-            text
-        } else {
-            session_rows(&text, since)
-        };
+        let mut text = session_rows(&export_rows(&text, since), since);
+        if name.starts_with("crash-") {
+            text.push_str("# Crash details omitted\n");
+        }
 
         if !text.is_empty() {
             logs.push((format!("logs/{name}"), text));

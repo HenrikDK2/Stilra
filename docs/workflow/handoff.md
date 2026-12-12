@@ -6,16 +6,10 @@
 
 Source references use revision `78433a0d`. Severity assumes the conditions in each task. Verify changes in isolated fixtures.
 
-- [ ] **High** Finish verification of keyboard privacy. Per-event IDs run from evdev to compositor delivery. Isolated tests cover synthetic input before/during lock, trace text, a segment snapshot, the profile ZIP and benchmark timing/queue joins. Verify the full authentication journey and on-disk rolling recorder. Older recordings may contain keycodes.
-- [ ] **High** Restrict lock recovery to an authorized locker. If the owner dies, any unsandboxed Wayland client can take over and gain unlock authority. Verify the desktop stays hidden, unrelated clients cannot take over and approved replacements still require authentication. See `packages/wm/wm/src/handlers/session/session_lock.rs:97-107,152-164,190-230` and `security_context.rs:29-34` in the same directory.
 - [ ] **Medium** Strengthen optional capture and panel allow rules. Executable names can match unrelated unsandboxed programs; saved paths can point to replacements. Verify ambiguous identities need fresh capture consent and cannot inherit panel control. Preserve the default capture prompt. See `packages/wm/wm/src/capture/policy.rs:1-6,219-245`.
 - [ ] **Medium** Limit virtual input to approved clients. Ordinary unsandboxed clients can reset idle lock timers and send events to sensitive prompts. Verify unauthorized events cannot change idle time or operate protected UI. Preserve approved accessibility input. See `packages/wm/wm/src/handlers/seat/virtual_keyboard.rs:2-48`, `virtual_pointer.rs:3-50` and `packages/wm/wm/src/session/idle/evaluate.rs:52-68`.
 - [ ] **Medium** Authorize the configured input method. If the slot is vacant, any unsandboxed client can register and receive keys for enabled text inputs. Verify unrelated clients cannot take the slot and the approved method receives no lock-screen presses. See `packages/wm/wm/src/handlers/seat/input_method/method.rs:98-123` and `grab.rs:26-35,63-102`.
 - [ ] **Medium** Limit clipboard management to approved consumers. Unfocused unsandboxed clients can subscribe to/replace clipboard and primary selections. Verify both data-control protocols enforce approval and ordinary focused paste works. See `packages/wm/wm/src/handlers/selection/data_control.rs:145-188` and `packages/wm/wm/src/handlers/mod.rs:45-59`.
-- [ ] **Medium** Sanitize issue report contents. Filename filters miss sensitive values in ordinary config/logs, exposing them to report recipients. Export only approved fields by default. Verify synthetic secrets in allowed filenames stay out of manual, crash and profile ZIPs. See `packages/wm/wm-session/src/report/mod.rs:45-63,150-168` and `logs.rs:104-142`.
-- [ ] **Medium** Publish reports from an exclusive private temporary file. Reused partials can overwrite other files or retain broader permissions; writers can collide. Verify existing files and symlink targets stay unchanged and concurrent reports publish separately with mode 0600. See `packages/wm/wm-session/src/report/mod.rs:118-143,177-182`.
-- [ ] **Medium** Apply credential process dump protections to the greeter and lock screen. With system crash dumps enabled, their memory can contain live passwords. Verify protection before input and throughout authentication. See `libs/platform/sys/src/secret.rs:137-149`, `packages/lock-screen/lock/src/main.rs:46` and `packages/greeter/stilra-greeter/src/main.rs:210`.
-- [ ] **Low** Retire the optional Polkit cookie argument mode. This mode exposes confidential challenge data to process argument readers. Verify cookies travel only through the helper pipe and unsupported helpers fail closed. See `libs/services/polkit/src/helper.rs:43-67`.
 - [ ] **Low** Verify the packaged ZIP helper. Files now pins bsdtar at build time in Nix and checks trusted system locations elsewhere. Isolated tests reject PATH, runtime overrides, missing and untrusted helpers. Run the existing AES-256 round-trip test in the Nix dev shell and verify the installed wrapper.
 
 ### Security review of desktop apps and panel
@@ -54,6 +48,18 @@ Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task wi
 - [x] Protect network credentials during Secret Service transfers. A private bus fixture verified encrypted reads and saves, malformed replies, downgrade refusal and current use without protected storage.
 
 - [x] Erase temporary credential copies in greetd requests, network jobs, OpenVPN helper responses and credential-bearing D-Bus queues. Isolated synthetic canaries covered successful handoff, cancellation, dropped queues and errors.
+
+- [x] Keyboard traces use opaque event IDs. The lock journey checks matching dispatch and delivery IDs for both rejected and accepted passwords. Isolated tests cover trace text, a profile ZIP and published rolling segments. Older recordings may still contain keycodes.
+
+- [x] Only a supervised private replacement can recover an orphaned lock. Isolated tests cover public peers, retry and sleep readiness. The QEMU journey verifies hidden content, rejection and unlock with a synthetic PAM helper. Nix package paths were evaluated. Full packaged sleep and resume remain unverified.
+
+- [x] Reports export selected config switches, current-session log fields and display facts. Isolated manual, crash and profile ZIP tests exclude synthetic secrets. Explicit profile attachments retain native content and may still be sensitive.
+
+- [x] Issue reports use exclusive private staging and no-replace publication. Four concurrent synthetic writers produced distinct 0600 ZIPs, preserving existing destinations, symlinks, targets and partials.
+
+- [x] Greeter and lock disable Linux process dumps before input and abort on failure. Isolated tests confirm protection at startup and around a failed synthetic authentication on a worker thread.
+
+- [x] Polkit challenge cookies travel only through helper stdin. Isolated tests inspect the argument list, pipe payload and failure with an incompatible helper under the former environment setting.
 
 - [x] Direct capture honors `remember=never` for new and existing saved grants. The isolated compositor policy test covers startup/reload configuration, explicit app rules and reenabling saved grants.
 

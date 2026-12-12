@@ -20,6 +20,10 @@ type Result<T> = std::io::Result<T>;
 
 const TOKEN_BUS: u64 = 1;
 const TOKEN_CHILD: u64 = 2;
+const TOKEN_STATUS: u64 = 3;
+
+mod status;
+
 /// How the watcher is configured (`lock { sleep = on|off }`).
 ///
 /// ```no_run
@@ -35,8 +39,11 @@ pub struct Options {
 #[derive(Default)]
 struct Screen {
     running: bool,
+    supervised: bool,
+    managed_lock: bool,
+    generation: u64,
     drawn: bool,
-    /// A lock was requested and no screen has exited cleanly (unlocked) since.
+    /// A request is pending until accepted by the compositor or completed locally.
     wanted: bool,
     /// Crashes and failed spawns since the request.
     failures: u32,
@@ -65,6 +72,33 @@ fn after_exit(clean: bool, failures: u32) -> Retry {
     Retry::After(Duration::from_millis(millis.min(30_000)))
 }
 
+impl Screen {
+    fn child_drawn(&mut self, generation: u64) {
+        if self.generation == generation && !self.managed_lock && self.running {
+            self.drawn = true;
+        }
+    }
+
+    fn release_delay(&self, sleeping: bool) -> bool {
+        sleeping && self.drawn
+    }
+
+    fn ended(&mut self, clean: bool) -> Retry {
+        self.running = false;
+        if self.supervised && !self.wanted {
+            return Retry::Stop;
+        }
+        self.drawn = false;
+        self.failures += u32::from(!clean);
+        let retry = after_exit(clean, self.failures);
+
+        if retry == Retry::Stop {
+            self.wanted = false;
+        }
+        retry
+    }
+}
+
 struct Watcher {
     options: Options,
     screen: Arc<Mutex<Screen>>,
@@ -80,6 +114,10 @@ impl Watcher {
             return Ok(());
         };
 
+        if state.managed_lock {
+            return Ok(());
+        }
+
         if fresh {
             state.failures = 0;
         }
@@ -92,11 +130,14 @@ impl Watcher {
 
         let mut wake = self.wake.try_clone()?;
         let mut child = Command::new(std::env::current_exe()?)
+            .env_remove("STILRA_LOCK_STATUS")
+            .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()?;
         let stdout = child.stdout.take().map(BufReader::new);
         let screen = self.screen.clone();
 
+        let generation = state.generation;
         state.running = true;
         state.drawn = false;
         drop(state);
@@ -108,7 +149,7 @@ impl Watcher {
                 .map_while(|l| l.ok())
             {
                 if line == "drawn" {
-                    set(&screen, |state| state.drawn = true);
+                    set(&screen, |state| state.child_drawn(generation));
                     let _ = wake.write_all(&[1]);
                 }
             }
@@ -117,13 +158,8 @@ impl Watcher {
             let mut retry = Retry::Stop;
 
             set(&screen, |state| {
-                state.running = false;
-                state.drawn = false;
-                state.failures += u32::from(!clean);
-                retry = after_exit(clean, state.failures);
-
-                if retry == Retry::Stop {
-                    state.wanted = false;
+                if state.generation == generation {
+                    retry = state.ended(clean);
                 }
             });
 
@@ -197,7 +233,11 @@ impl Watcher {
 
     /// Lets suspend proceed once the screen is locked.
     fn release_sleep(&mut self) {
-        if self.sleeping && self.screen.lock().is_ok_and(|state| state.drawn) {
+        if self
+            .screen
+            .lock()
+            .is_ok_and(|state| state.release_delay(self.sleeping))
+        {
             self.session.release_delay();
         }
     }
@@ -221,9 +261,13 @@ impl Options {
             .attach(&mut bus)?;
 
         let (mut wake_reader, wake) = UnixStream::pair()?;
+        let mut status = status::channel()?;
         let mut watcher = Watcher {
             options,
-            screen: Arc::default(),
+            screen: Arc::new(Mutex::new(Screen {
+                supervised: status.is_some(),
+                ..Screen::default()
+            })),
             wake,
             session,
             sleeping: false,
@@ -233,12 +277,21 @@ impl Options {
 
         poll.watch(bus.as_fd(), TOKEN_BUS)?;
         poll.watch(wake_reader.as_fd(), TOKEN_CHILD)?;
+        if let Some(channel) = &status {
+            poll.watch(channel.as_fd(), TOKEN_STATUS)?;
+        }
 
         loop {
             bus.flush()?;
             poll.interest(bus.as_fd(), TOKEN_BUS, true, bus.wants_write())?;
 
-            match poll.wait()? {
+            let token = poll.wait()?;
+            if let Some(channel) = &mut status {
+                status::receive(channel, &watcher.screen)?;
+                watcher.release_sleep();
+            }
+            match token {
+                TOKEN_STATUS => {}
                 TOKEN_BUS => {
                     for message in bus.poll_read()? {
                         watcher.handle(&mut bus, message)?;
@@ -257,8 +310,25 @@ impl Options {
 
 #[cfg(test)]
 mod tests {
-    use super::{Retry, after_exit};
+    use super::{Retry, Screen, after_exit};
     use std::time::Duration;
+
+    #[test]
+    fn supervised_child_exit_cannot_restart_a_recovered_lock() {
+        let mut screen = Screen {
+            supervised: true,
+            running: true,
+            wanted: false,
+            drawn: true,
+            ..Screen::default()
+        };
+        assert_eq!(screen.ended(false), Retry::Stop);
+        assert!(
+            screen.drawn,
+            "replacement frame still releases the sleep delay"
+        );
+        assert!(!screen.wanted, "a late child exit must not relock");
+    }
 
     #[test]
     fn crashed_lock_screen_is_respawned_with_backoff() {

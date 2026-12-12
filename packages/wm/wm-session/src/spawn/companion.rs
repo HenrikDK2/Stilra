@@ -1,6 +1,7 @@
 use std::{
     ffi::OsString,
-    io,
+    io::{self, Write},
+    os::{fd::OwnedFd, unix::net::UnixStream},
     path::{Path, PathBuf},
     process::Child,
 };
@@ -9,6 +10,24 @@ use stilra_desktop::Launch;
 use stilra_sys::event::Signals;
 
 impl super::Programs {
+    /// Report private recovery, mapped, and unlocked transitions without granting
+    /// the watcher any authority on the recovery connection.
+    pub fn report_lock(&mut self, recovering: bool, mapped: bool) {
+        let Some((stream, last)) = &mut self.lock.status else {
+            return;
+        };
+        let status = if !recovering {
+            b'U'
+        } else if mapped {
+            b'D'
+        } else {
+            b'L'
+        };
+        if *last != status && stream.write_all(&[status]).is_ok() {
+            *last = status;
+        }
+    }
+
     pub fn panel_pid(&self) -> Option<u32> {
         self.panel.pid()
     }
@@ -36,6 +55,7 @@ pub struct Companion {
     args: Option<Vec<OsString>>,
     child: Option<Child>,
     retried: bool,
+    status: Option<(UnixStream, u8)>,
     stay_down_on_success: bool,
 }
 
@@ -54,6 +74,7 @@ impl Companion {
             args: None,
             child: None,
             retried: false,
+            status: None,
             stay_down_on_success: false,
         }
     }
@@ -65,6 +86,7 @@ impl Companion {
     }
 
     fn stop(&mut self) {
+        self.status = None;
         if let Some(mut child) = self.child.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -84,8 +106,20 @@ impl Companion {
             .envs(super::SESSION_ENV)
             .env("WAYLAND_DISPLAY", socket);
 
+        let status = if self.name == "lock" {
+            let (wm, watcher) = UnixStream::pair()?;
+            wm.set_nonblocking(true)?;
+            launch
+                .command_mut()
+                .stdin(OwnedFd::from(watcher))
+                .env("STILRA_LOCK_STATUS", "stdin");
+            Some((wm, b'U'))
+        } else {
+            None
+        };
         signals.restore_in_child(launch.command_mut());
         self.child = Some(launch.command_mut().spawn()?);
+        self.status = status;
 
         Ok(())
     }
@@ -128,6 +162,7 @@ impl Companion {
             && let Some(status) = child.try_wait()?
         {
             self.child = None;
+            self.status = None;
 
             // The child's own stderr is inherited; this line says why it went away.
             stilra_log::warn!("app", "{} exited with {status}", self.name);

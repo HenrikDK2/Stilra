@@ -1,0 +1,150 @@
+//! Private clients only. The child never exchanges Wayland requests: the server
+//! fixture creates its resources and exercises the normal ownership transitions.
+use super::*;
+use crate::capture::policy::Origin;
+use std::{
+    io::{Read, Write},
+    os::{
+        fd::OwnedFd,
+        unix::{
+            net::{UnixListener, UnixStream},
+            process::CommandExt,
+        },
+    },
+    process::Command,
+    sync::Arc,
+};
+use stilra_test::{HANG_TIMEOUT, KillOnDrop, Sandbox, Watchdog};
+
+#[test]
+fn isolated_socket_peer() {
+    let Some(path) = std::env::var_os("ISOLATED_PEER_PATH") else {
+        return;
+    };
+    let mut socket = UnixStream::connect(path).unwrap();
+    let mut byte = [0];
+    socket.read_exact(&mut byte).unwrap();
+    if byte == [1] {
+        let input = OwnedFd::from(socket.try_clone().unwrap());
+        let error = Command::new("/bin/sh")
+            .args(["-c", "printf R; read -r line"])
+            .stdin(input)
+            .stdout(OwnedFd::from(socket))
+            .exec();
+        panic!("exec failed: {error}");
+    }
+    socket.write_all(b"R").unwrap();
+    let _ = socket.read(&mut byte);
+}
+
+fn public(
+    handle: &mut DisplayHandle,
+    socket: UnixStream,
+    origin: Origin,
+) -> lock::ExtSessionLockV1 {
+    let client = handle.insert_client(socket, Arc::new(origin)).unwrap();
+    client
+        .create_resource::<lock::ExtSessionLockV1, _, State>(handle, 1, ())
+        .unwrap()
+}
+
+fn disconnected() -> (wayland_server::Display<State>, State) {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (mut display, mut state) = harness.into_parts();
+    let mut handle = display.handle();
+    let (server, socket) = UnixStream::pair().unwrap();
+    let origin = Origin::new(&server, &state.policy);
+    let first = public(&mut handle, server, origin);
+    state.take_lock(first.clone());
+    assert!(state.session_lock.owns(&first));
+    drop(socket);
+    display.dispatch_clients(&mut state).unwrap();
+    assert!(state.session_lock.locked());
+    assert!(state.session_lock.owner.is_none());
+    (display, state)
+}
+
+fn refuse_public(reexec: bool) {
+    let _watchdog = Watchdog::start("public lock peer", HANG_TIMEOUT);
+    let (display, mut state) = disconnected();
+    let sandbox = Sandbox::new("recovery");
+    let path = sandbox.join("peer");
+    let listener = UnixListener::bind(&path).unwrap();
+    let child = KillOnDrop::spawn(
+        Command::new(std::env::current_exe().unwrap())
+            .arg("isolated_socket_peer")
+            .env("ISOLATED_PEER_PATH", &path),
+    )
+    .unwrap();
+    let (mut peer, _) = listener.accept().unwrap();
+    let origin = Origin::new(&peer, &state.policy);
+    assert_eq!(origin.pid, Some(child.id()));
+    peer.write_all(&[u8::from(reexec)]).unwrap();
+    let mut ready = [0];
+    peer.read_exact(&mut ready).unwrap();
+    assert_eq!(ready, *b"R");
+    let other = public(&mut display.handle(), peer, origin);
+    state.take_lock(other.clone());
+    state.unlock_from(&other);
+    assert!(state.session_lock.locked());
+    assert!(state.session_lock.owner.is_none());
+}
+
+#[test]
+fn ordinary_client_cannot_recover_lock() {
+    refuse_public(false);
+}
+
+#[test]
+fn changing_image_on_an_existing_socket_does_not_authorize_recovery() {
+    refuse_public(true);
+}
+
+#[test]
+fn supervised_unlock_needs_both_request_and_successful_exit() {
+    for (request, succeeds) in [(true, false), (false, true), (true, true)] {
+        let (display, mut state) = disconnected();
+        let handle = display.handle();
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", if succeeds { "exit 0" } else { "exit 1" }]);
+        state.session_lock.fixture = Some(command);
+        state.session_lock.attempts = 1;
+        state.recover_lock(&handle);
+        let recovery = state.session_lock.recovery.as_ref().unwrap();
+        let object = recovery
+            .client
+            .create_resource::<lock::ExtSessionLockV1, _, State>(&handle, 1, ())
+            .unwrap();
+        state.take_lock(object.clone());
+        assert!(state.session_lock.owns(&object));
+        assert!(state.session_lock.watcher_managed());
+        if request {
+            state.unlock_from(&object);
+        }
+        assert!(state.session_lock.locked());
+        state
+            .session_lock
+            .recovery
+            .as_mut()
+            .unwrap()
+            .child
+            .wait()
+            .unwrap();
+        state.recover_lock(&handle);
+        assert_eq!(state.session_lock.locked(), !(request && succeeds));
+    }
+}
+
+#[test]
+fn public_lock_cannot_signal_sleep_readiness_or_suppress_retry() {
+    let (harness, _client) = crate::testing::PassHarness::new(false);
+    let (display, mut state) = harness.into_parts();
+    let (server, _peer) = UnixStream::pair().unwrap();
+    let origin = Origin::new(&server, &state.policy);
+    let public = public(&mut display.handle(), server, origin);
+    state.take_lock(public.clone());
+    assert!(state.session_lock.locked());
+    assert!(!state.session_lock.watcher_managed());
+    state.unlock_from(&public);
+    assert!(!state.session_lock.watcher_managed());
+}

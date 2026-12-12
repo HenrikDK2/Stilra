@@ -84,7 +84,7 @@ let
     fi
   '';
 
-  compositor = component {
+  compositor = (component {
     pname = "wm";
     crates = [ "wm" ];
     inputs = buildInputs;
@@ -101,7 +101,7 @@ let
         --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.coreutils pkgs.dbus pkgs.systemd pkgs.libnotify ]} \
         --run ${cursorEnvironment} --run ${profileEnvironment}
     '';
-  };
+  }).overrideAttrs (_: { STILRA_LOCK_RECOVERY = "${lock}/bin/lock"; });
 
   wallpaper = component { pname = "wallpaper"; crates = [ "wm-wallpaper" ]; };
 

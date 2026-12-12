@@ -232,6 +232,7 @@ impl App {
 
 /// Locks the session and runs until the user unlocks it or the lock is refused.
 pub fn run() -> Result<i32> {
+    stilra_sys::secret::disable_dumps()?;
     let (mut runtime, globals) = Runtime::<App>::connect()?;
     runtime.on_fonts_ready(App::redraw)?;
     let queue = runtime.queue();

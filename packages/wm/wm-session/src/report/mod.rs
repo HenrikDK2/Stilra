@@ -1,12 +1,13 @@
 //! The one issue-report writer: `stilra-report-YYYY-MM-DD-HH.MM.zip` in HOME.
 //!
 //! Hotkey, `stilra report`, the crash path and the profiler's zip all end in [`write`];
-//! only what they add differs (`Kind`). Standard library only, shared by the compositor
+//! only what they add differs (`Kind`). Shared by the compositor
 //! and the `stilra` and `stilra-session` binaries.
 //!
 //! Content: the current session's logs (deduplicated), system and compositor facts, the
 //! config. Never: screenshots, traces, prompts, clipboard, keys, tokens, older logs.
 
+mod export;
 mod facts;
 pub mod logs;
 mod zip;
@@ -14,7 +15,6 @@ mod zip;
 use std::{
     fs,
     io::{self, BufWriter},
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -78,9 +78,9 @@ fn text(request: &Request) -> String {
         "stilra issue report\nkind: {kind}\ntime: {}\nbuild: {}\n\n\
          == system\n{}\n== compositor\n{}\n",
         request.stamp,
-        logs::build(request.logs, seconds(request.now)),
+        export::build(&logs::build(request.logs, seconds(request.now))),
         facts::system(),
-        request.live.trim_end(),
+        export::live(request.live).trim_end(),
     );
     out.push('\n');
 
@@ -107,15 +107,15 @@ fn recording(dir: &Path, prefix: &str, files: &mut Vec<(String, PathBuf)>) {
 
         let path = entry.path();
 
-        if kind.is_dir() {
-            recording(&path, &format!("{prefix}{name}/"), files);
-        } else {
+        if kind.is_dir() && prefix == "recording/" && name == "session-segments" {
+            recording(&path, "recording/session-segments/", files);
+        } else if kind.is_file() && export::attachment(&name, prefix != "recording/") {
             files.push((format!("{prefix}{name}"), path));
         }
     }
 }
 
-fn target(home: &Path, stamp: &str) -> io::Result<PathBuf> {
+fn publish(temporary: &Path, home: &Path, stamp: &str) -> io::Result<PathBuf> {
     for attempt in 1..100 {
         let name = if attempt == 1 {
             format!("stilra-report-{stamp}.zip")
@@ -123,8 +123,11 @@ fn target(home: &Path, stamp: &str) -> io::Result<PathBuf> {
             format!("stilra-report-{stamp}-{attempt}.zip")
         };
 
-        if !home.join(&name).exists() {
-            return Ok(home.join(name));
+        let path = home.join(name);
+        match stilra_sys::rename::exclusive(temporary, &path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
         }
     }
 
@@ -133,54 +136,41 @@ fn target(home: &Path, stamp: &str) -> io::Result<PathBuf> {
 
 /// Writes the report atomically (private file, renamed when complete) and returns its path.
 pub fn write(request: &Request) -> io::Result<PathBuf> {
-    let path = target(request.home, request.stamp)?;
-    let partial = path.with_extension("zip.part");
-    let file = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&partial)?;
+    let base = request.home.join("stilra-report");
+    stilra_os::AtomicWrite::private(base).publish(
+        |file| {
+            let mut zip = zip::Zip::new(BufWriter::new(file));
+            zip.add_bytes("report.txt", text(request).as_bytes())?;
+            let since = logs::session_start(request.logs, seconds(request.now));
 
-    let result = (|| {
-        let mut zip = zip::Zip::new(BufWriter::new(file));
-        zip.add_bytes("report.txt", text(request).as_bytes())?;
-        let since = logs::session_start(request.logs, seconds(request.now));
-
-        for (name, body) in logs::session_logs(request.logs, since) {
-            if !secret(&name) {
-                zip.add_bytes(&name, body.as_bytes())?;
+            for (name, body) in logs::session_logs(request.logs, since) {
+                if !secret(&name) {
+                    zip.add_bytes(&name, body.as_bytes())?;
+                }
             }
-        }
 
-        for name in ["config", "config.managed", "config.local"] {
-            if let Ok(body) = fs::read(request.config.join(name)) {
-                zip.add_bytes(&format!("config/{name}"), &body)?;
+            for name in ["config", "config.managed", "config.local"] {
+                if let Some(body) = export::config(&request.config.join(name)) {
+                    zip.add_bytes(&format!("config/{name}"), body.as_bytes())?;
+                }
             }
-        }
 
-        if let (Kind::Profile, Some(dir)) = (request.kind, request.recording) {
-            let mut files = Vec::new();
-            recording(dir, "recording/", &mut files);
+            if let (Kind::Profile, Some(dir)) = (request.kind, request.recording) {
+                let mut files = Vec::new();
+                recording(dir, "recording/", &mut files);
 
-            for (name, path) in files {
-                zip.add_file(&name, &path)?;
+                for (name, path) in files {
+                    zip.add_file(&name, &path)?;
+                }
             }
-        }
 
-        zip.finish()?
-            .into_inner()
-            .map_err(io::IntoInnerError::into_error)?
-            .sync_all()
-    })();
-
-    match result.and_then(|()| fs::rename(&partial, &path)) {
-        Ok(()) => Ok(path),
-        Err(error) => {
-            let _ = fs::remove_file(&partial);
-            Err(error)
-        }
-    }
+            zip.finish()?
+                .into_inner()
+                .map_err(io::IntoInnerError::into_error)?;
+            Ok(())
+        },
+        |temporary, _| publish(temporary, request.home, request.stamp),
+    )
 }
 
 #[cfg(test)]
@@ -188,7 +178,7 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
-    fn scratch(name: &str) -> PathBuf {
+    pub(super) fn scratch(name: &str) -> PathBuf {
         let root =
             std::env::temp_dir().join(format!("stilra-report-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
@@ -320,3 +310,9 @@ mod tests {
         assert!(logs::build(&logs, 250).contains("\"new\""));
     }
 }
+
+#[cfg(test)]
+mod publication_tests;
+
+#[cfg(test)]
+mod privacy_tests;

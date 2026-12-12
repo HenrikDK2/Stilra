@@ -7,7 +7,7 @@
 //! journey.until("the lock to cover the output", |j| ..);
 //! ```
 
-use crate::{App, Journey};
+use crate::{App, Control, Journey};
 use std::{
     fs,
     io::Read,
@@ -68,6 +68,52 @@ pub fn launch(journey: &mut Journey, exe: &str, env: &[(&'static str, String)]) 
         .collect();
 
     journey.launch_env(exe, &[], &env)
+}
+
+/// Prepare the replacement before terminating the original lock. Its child
+/// and Wayland socket stay with the supervisor. Read its ordinary status lines.
+pub fn prepare_recovery(journey: &mut Journey, exe: &str) -> impl Fn(&str) -> bool + use<> {
+    let home = journey.home();
+    let helper = lock_helper(&home);
+    let log = home.join("recovery.log");
+    let mut command = Command::new(exe);
+    command
+        .envs(lock_env(&helper))
+        .env_remove("WAYLAND_DEBUG")
+        .stderr(std::fs::File::create(home.join("recovery.stderr")).unwrap())
+        .stdout(std::fs::File::create(&log).unwrap());
+    journey.set_lock_recovery(command);
+    move |event| {
+        fs::read_to_string(&log)
+            .unwrap()
+            .lines()
+            .any(|line| line == event)
+    }
+}
+
+/// Record the whole authentication conversation. Each key transition must
+/// reach the lock client with an opaque ID matching its compositor dispatch.
+pub fn record_keys(journey: &Journey) -> impl FnOnce(&mut Journey, usize) + use<> {
+    let stop = journey.record_profile();
+    move |journey, events| {
+        // The profiler uses a half-open interval. A successful unlock can
+        // finish in the same virtual instant as the final keystroke.
+        journey.advance(std::time::Duration::from_nanos(1));
+        let recording = stop();
+        let ids = |name| {
+            recording
+                .samples()
+                .iter()
+                .filter(|s| s.name == name)
+                .map(|s| s.args[1])
+                .collect::<Vec<_>>()
+        };
+        let dispatch = ids("key-dispatch");
+        assert_eq!(dispatch.len(), events);
+        assert!(dispatch.iter().all(|&id| id > u64::from(u32::MAX)));
+        assert!(dispatch.windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!(ids("key-delivery-surface"), dispatch);
+    }
 }
 
 /// A helper that holds authentication open until it is killed, and a reader of its FIFO.

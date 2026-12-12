@@ -147,3 +147,17 @@ pub fn disable_dumps() -> io::Result<()> {
 
     Ok(())
 }
+
+/// Check Linux dumpability in isolated credential-handling tests.
+#[cfg(feature = "test-switches")]
+pub fn dumps_disabled() -> io::Result<bool> {
+    const PR_GET_DUMPABLE: i32 = 3;
+
+    unsafe extern "C" {
+        fn prctl(option: i32, ...) -> i32;
+    }
+
+    // SAFETY: PR_GET_DUMPABLE takes no arguments after its selector.
+    let mode = unsafe { prctl(PR_GET_DUMPABLE, 0usize, 0usize, 0usize, 0usize) };
+    Ok(crate::syscall::check(mode)? == 0)
+}

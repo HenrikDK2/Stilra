@@ -1672,6 +1672,7 @@ version = "0.1.0"
 dependencies = [
  "stilra-desktop",
  "stilra-log",
+ "stilra-os",
  "stilra-sys",
  "wayland-server",
  "wm-core",

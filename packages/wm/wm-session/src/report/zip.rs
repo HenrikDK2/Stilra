@@ -2,8 +2,7 @@
 //! streamed in two passes (checksum, copy) so a profile of hundreds of MiB is never held
 //! in memory.
 use std::{
-    fs::File,
-    io::{self, Read, Write},
+    io::{self, Read, Seek, Write},
     path::Path,
 };
 
@@ -117,7 +116,7 @@ impl<W: Write> Zip<W> {
         let mut crc = Crc::new();
         let mut buffer = vec![0; 1 << 16];
         let mut size = 0u64;
-        let mut file = File::open(path)?;
+        let mut file = stilra_sys::fs::open_regular(path)?;
 
         loop {
             let read = file.read(&mut buffer)?;
@@ -132,7 +131,8 @@ impl<W: Write> Zip<W> {
 
         self.header(name, crc.finish(), size)?;
         // A file that grew since the first pass is cut at the counted size.
-        let mut file = File::open(path)?.take(size);
+        file.rewind()?;
+        let mut file = file.take(size);
         let mut remaining = size;
 
         while remaining > 0 {

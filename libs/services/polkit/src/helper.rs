@@ -1,5 +1,4 @@
 use std::{
-    env,
     io::{self, Read, Write},
     os::fd::{AsFd, BorrowedFd},
     path::PathBuf,
@@ -40,17 +39,21 @@ impl Helper {
             })
             .filter(|path| path.is_absolute())
             .ok_or(io::ErrorKind::NotFound)?;
-        let legacy = env::var("STILRA_POLKIT_COOKIE_MODE").as_deref() == Ok("argv");
-        let mut command = Command::new(path);
+        Self::launch(Command::new(path), user, cookie, signals)
+    }
+
+    fn launch(
+        mut command: Command,
+        user: &str,
+        cookie: &str,
+        signals: &SignalWatch,
+    ) -> io::Result<Self> {
         command
             .arg(user)
             .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        if legacy {
-            command.arg(cookie);
-        }
 
         signals.restore_in_child(&mut command);
         let mut helper = Self {
@@ -60,11 +63,9 @@ impl Helper {
 
         nonblocking(helper.output())?;
 
-        if !legacy {
-            let input = helper.child.stdin.as_mut().unwrap();
-            input.write_all(cookie.as_bytes())?;
-            input.write_all(b"\n")?;
-        }
+        let input = helper.child.stdin.as_mut().unwrap();
+        input.write_all(cookie.as_bytes())?;
+        input.write_all(b"\n")?;
 
         Ok(helper)
     }
@@ -190,4 +191,47 @@ fn unescape(input: &[u8]) -> io::Result<String> {
     }
 
     String::from_utf8(output).map_err(|_| io::ErrorKind::InvalidData.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Event, Helper, SignalWatch};
+    use std::{env, process::Command};
+
+    #[test]
+    fn challenge_uses_only_the_pipe_even_with_legacy_settings() {
+        const OLD_SETTING: &str = "STILRA_POLKIT_COOKIE_MODE";
+        if env::var(OLD_SETTING).as_deref() != Ok("argv") {
+            let status = Command::new(env::current_exe().unwrap())
+                .env(OLD_SETTING, "argv")
+                .arg("challenge_uses_only_the_pipe_even_with_legacy_settings")
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+
+        let signals = SignalWatch::new().unwrap();
+        for (script, supported) in [
+            (
+                r#"[ "$#" = 1 ] && [ "$1" = test ] && read -r line && [ "$line" = synthetic ] && echo SUCCESS"#,
+                true,
+            ),
+            (
+                r#"if [ "$#" = 2 ]; then echo SUCCESS; else read -r line; exit 1; fi"#,
+                false,
+            ),
+        ] {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script, "helper"]);
+            let mut helper = Helper::launch(command, "test", "synthetic", &signals).unwrap();
+            helper.child.wait().unwrap();
+            let events = helper.read().unwrap();
+            if supported {
+                assert!(matches!(events.as_slice(), [Event::Success]));
+            } else {
+                assert!(matches!(events.as_slice(), [Event::Failure]));
+            }
+        }
+    }
 }

@@ -49,10 +49,11 @@ idle {
 
 # Session lock
 - `ext_session_lock_manager_v1` locks immediately, accepts one live owner and one lock surface per output. Hide non-lock content, block its input/shortcuts. Output capture shows lock; window/portal shares black. Never publish in-flight pre-lock pixels. New outputs blank until lock surface maps.
-- Lock-client crash/protocol failure: fail closed; allow replacement. Only current owner unlocks; reject invalid roles/duplicates/destroy while locked.
+- Only the current owner can unlock. Reject invalid roles, duplicates and destroy while locked. After owner failure, keep the desktop hidden. Only the compositor may start a replacement on a private connection. Require both its unlock request and successful exit after PAM. Retry a crashed replacement once.
+- Nix pins the packaged lock. Standalone installs need a trusted binary at `/usr/libexec/stilra/lock` or the absolute build-time `STILRA_LOCK_RECOVERY` path. Every parent and link must be trusted. Missing or untrusted binaries leave the session locked.
 - At lock/resize, blur each output’s last fully presented Stilra wallpaper, including placement/color. Never capture desktop. No live wallpaper preview: configured still or solid fallback.
-- `lock` displays clock, account/avatar, masked password and Caps Lock. UID account identity, compositor keymap. Enter runs `stilra-lock` PAM; require auth and account success. Empty field can request configured fingerprint auth. Missing helper fails closed.
-- NixOS installs PAM service; standalone/Home Manager require `/etc/pam.d/stilra-lock`. `lock --watch [--sleep on|off]` handles logind Lock/sleep delay; release inhibitor after confirmed drawn frame, reacquire on resume.
+- `lock` displays clock, account/avatar, masked password and Caps Lock. UID account identity, compositor keymap. Enter runs `stilra-lock` PAM and requires authentication and account success. Empty field can request configured fingerprint auth. Missing helper fails closed. Lock and greeter disable process dumps before input and abort if protection fails.
+- NixOS installs the PAM service. Standalone and Home Manager installs need `/etc/pam.d/stilra-lock`. `lock --watch [--sleep on|off]` handles logind lock requests and sleep delay. Release the inhibitor after a confirmed frame and reacquire it on resume. Only its own child or a supervised recovery can signal readiness. During recovery the compositor handles retries.
 
 # Greeter
 - `wm --greeter /absolute/path/to/stilra-greeter` runs private Wayland connection with no public socket, XWayland, shortcuts, companions, user config or idle actions. Release KMS/logind before greetd handoff. Wait for late DRM output; prefer actual GPU over firmware fallback.
@@ -61,7 +62,7 @@ idle {
 
 # Polkit agent
 - Optional `stilra-polkit` starts with session; register with system authority, unregister at teardown. One per session; no authority → quiet exit. Queue challenges; exclusive dialog with eligible account, action details, progress, masked/echo fields.
-- Only distribution helper verifies credentials; ≤3 attempts, fresh helper on failure. Cancel/Escape/authority cancellation/teardown discard credentials, stop helper. No idle polling.
+- Require a distribution helper that accepts challenge cookies on stdin. Allow up to three attempts with a fresh helper after failure. Cancel/Escape/authority cancellation/teardown discard credentials, stop helper. No idle polling.
 - Enable `programs.stilra.components.polkit` and NixOS `security.polkit.enable` (defaults on when both Task Manager and agent selected; explicit `false` overrides). Home Manager/standalone need host Polkit, logind and distribution helper. Test overrides require fixture marker.
 - Independent `stilra-ssh-askpass`: absolute `SSH_ASKPASS` path. Mask secrets, return submitted answer only; cancel fails.
 

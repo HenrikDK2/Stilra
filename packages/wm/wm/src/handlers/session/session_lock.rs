@@ -4,7 +4,9 @@
 //! focus stays on a lock surface, and no binding runs. The output shows the
 //! background color wherever no lock surface is mapped. Only the owning
 //! client's `unlock_and_destroy` unlocks: a crash or a protocol error leaves
-//! the session locked, and a new lock client may take over.
+//! the session locked. Recovery runs on a supervised private connection.
+
+mod recovery;
 
 use crate::handlers::*;
 use crate::trace::Event;
@@ -77,12 +79,22 @@ pub struct SessionLock {
     locked: bool,
     /// Lock object of the live lock client; `None` after a crash.
     owner: Option<lock::ExtSessionLockV1>,
+    recovery: Option<recovery::Recovery>,
+    attempts: u8,
+    #[cfg(feature = "testing")]
+    pub(crate) fixture: Option<std::process::Command>,
 }
 
 impl SessionLock {
     /// Whether the session is locked, with or without a live lock client.
     pub(crate) fn locked(&self) -> bool {
         self.locked
+    }
+
+    /// Only private recovery takes over the watcher's child retry and
+    /// suspend delay. Public owners cannot vouch for a drawn lock screen.
+    pub(crate) fn watcher_managed(&self) -> bool {
+        self.locked && self.recovery.is_some()
     }
 
     fn owns(&self, object: &lock::ExtSessionLockV1) -> bool {
@@ -188,19 +200,20 @@ impl Dispatch<lock_surface::ExtSessionLockSurfaceV1, wl_surface::WlSurface> for 
 }
 
 impl State {
-    /// A client asked to lock: it takes the lock unless a live client holds it.
+    /// Initial locks are public. Recovery requires the current private connection.
     fn take_lock(&mut self, object: lock::ExtSessionLockV1) {
-        if self
-            .session_lock
-            .owner
-            .as_ref()
-            .is_some_and(|o| o.is_alive())
+        let was_locked = self.session_lock.locked;
+        if was_locked
+            && (self.session_lock.owner.is_some()
+                || !self
+                    .session_lock
+                    .recovery
+                    .as_ref()
+                    .is_some_and(|child| child.accepts(&object)))
         {
             object.finished();
             return;
         }
-
-        let was_locked = self.session_lock.locked;
         self.session_lock.locked = true;
         self.session_lock.owner = Some(object.clone());
         self.trace.push(Event::Number("lock-client", 1));
@@ -223,6 +236,18 @@ impl State {
             return;
         }
 
+        if let Some(child) = &mut self.session_lock.recovery {
+            if child.accepts(object) {
+                child.requested = true;
+            }
+            // The request alone does not establish a successful PAM check.
+            return;
+        }
+        self.finish_unlock();
+    }
+
+    fn finish_unlock(&mut self) {
+        self.session_lock.attempts = 0;
         self.session_lock.locked = false;
         self.reveal_desktop();
         self.panel_capture_changed();
@@ -300,3 +325,6 @@ impl State {
 
 #[cfg(test)]
 mod key_privacy;
+
+#[cfg(test)]
+mod recovery_tests;
