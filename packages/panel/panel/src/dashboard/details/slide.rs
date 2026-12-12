@@ -54,6 +54,10 @@ impl Slide {
             .map_or(0, |from| (*from as f32 * self.left).round() as i32)
     }
 
+    pub fn moving(&self) -> bool {
+        self.start.is_some()
+    }
+
     /// Advances to `now`; true while another frame is needed. Without `animate` the rows
     /// jump to their places.
     pub fn step(&mut self, now: Instant, animate: bool) -> bool {

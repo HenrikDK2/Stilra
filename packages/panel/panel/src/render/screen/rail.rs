@@ -87,6 +87,10 @@ impl Screen {
     /// animation frame repaints the whole surface because the rows move.
     pub(super) fn sync_card(&mut self, motion: crate::config::DockMotion) -> bool {
         let wanted = self.wanted_card();
+        if self.expand.settled_at(wanted) && !self.options.slide.moving() {
+            return false;
+        }
+
         let now = std::time::Instant::now();
         let animate = motion == crate::config::DockMotion::Animate && crate::drawer::animated();
         let moving = self.expand.step(wanted, now) | self.options.slide.step(now, animate);

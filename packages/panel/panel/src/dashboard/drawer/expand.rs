@@ -64,6 +64,16 @@ impl Expand {
         self.start.is_some()
     }
 
+    /// A closing card keeps its slot until the last frame.
+    pub(crate) fn settled_at(&self, wanted: Option<(usize, i32)>) -> bool {
+        match wanted {
+            None => self.slot.is_none(),
+            Some((slot, height)) => {
+                self.slot == Some(slot) && self.target == height && !self.moving()
+            }
+        }
+    }
+
     /// Moves towards `wanted` (slot and full card height) at `now`. Returns true while
     /// the card still moves and needs another frame.
     pub fn step(&mut self, wanted: Option<(usize, i32)>, now: Instant) -> bool {
