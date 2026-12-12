@@ -2,7 +2,7 @@ use super::{
     Counters, Key, Process, Scope,
     identity::{Catalog, packaged_component, single_line},
 };
-use std::{borrow::Cow, fs::File, io::Read, os::fd::AsRawFd, path::Path};
+use std::{borrow::Cow, fs::File, io::Read, os::fd::AsRawFd, path::PathBuf};
 
 pub(super) fn read(
     pid: u32,
@@ -23,15 +23,14 @@ fn read_directory(
 ) -> Option<(Process, Counters)> {
     // Pin the proc directory across reads. If the task exits, a recycled PID
     // cannot supply another process's UID or counters for this observation.
-    let path = format!("/proc/self/fd/{}", directory.as_raw_fd());
-    let path = Path::new(&path);
-    let (uid, memory) = owner_and_memory(&contents(path, "status", buffer)?)?;
+    let mut path = PathBuf::from(format!("/proc/self/fd/{}", directory.as_raw_fd()));
+    let (uid, memory) = owner_and_memory(&contents(&mut path, "status", buffer)?)?;
     let bytes = if uid == owner || owner == 0 {
-        contents(path, "io", buffer).and_then(|text| io_bytes(&text))
+        contents(&mut path, "io", buffer).and_then(|text| io_bytes(&text))
     } else {
         None
     };
-    let text = contents(path, "stat", buffer)?;
+    let text = contents(&mut path, "stat", buffer)?;
     let stat = parse_stat(&text)?;
     if stat.key.pid != pid {
         return None;
@@ -40,7 +39,7 @@ fn read_directory(
     let identity = if system {
         None
     } else {
-        applications.resolve(path, stat.name)
+        applications.resolve(&path, stat.name)
     };
     let scope = if system {
         Scope::System
@@ -59,7 +58,7 @@ fn read_directory(
         uid,
         name: single_line(stat.name),
         identity,
-        packaged_component: !stat.kernel && packaged_component(path, stat.name),
+        packaged_component: !stat.kernel && packaged_component(&path, stat.name),
         leader_state: stat.state,
         status: state_label(stat.state),
         nice: stat.nice,
@@ -73,9 +72,14 @@ fn read_directory(
     Some((row, counters))
 }
 
-fn contents<'a>(path: &Path, file: &str, buffer: &'a mut Vec<u8>) -> Option<Cow<'a, str>> {
+fn contents<'a>(path: &mut PathBuf, file: &str, buffer: &'a mut Vec<u8>) -> Option<Cow<'a, str>> {
     buffer.clear();
-    File::open(path.join(file)).ok()?.read_to_end(buffer).ok()?;
+    path.push(file);
+    let input = File::open(path.as_path());
+    path.pop();
+    // Proc files have no useful size hint. Read as a stream to avoid File's
+    // metadata and seek probes, retaining the usual read-to-EOF semantics.
+    input.ok()?.take(u64::MAX).read_to_end(buffer).ok()?;
     Some(String::from_utf8_lossy(buffer))
 }
 
@@ -254,6 +258,18 @@ mod tests {
             assert_eq!(foreign.display_name(), "stilra-polkit");
             assert_eq!(foreign.scope, Scope::System);
         }
+    }
+
+    #[test]
+    fn missing_io_does_not_redirect_or_truncate_the_next_read() {
+        let root = stilra_test::Sandbox::new("task-proc");
+        let mut path = root.path().to_owned();
+        let mut buffer = Vec::with_capacity(4096);
+        let text = "a".repeat(8193);
+        std::fs::write(path.join("stat"), &text).unwrap();
+        assert!(contents(&mut path, "io", &mut buffer).is_none());
+        assert_eq!(contents(&mut path, "stat", &mut buffer).unwrap(), text);
+        assert_eq!(path, root.path());
     }
 
     #[test]
