@@ -138,23 +138,24 @@ impl Fixture {
 
     /// The product loop's dispatch for the wakeups a headless, socketless session has.
     pub(super) fn serve(&mut self, token: u64) -> Result<()> {
-        if super::xwayland::serve(self, token)? {
-            return super::xwayland::update(self, token);
-        }
+        // Match the product loop: fence and timer tokens near u64::MAX must
+        // reach State before Xwayland's open-ended clipboard transfer range.
+        if wake::owned(token) {
+            wake::serve(&mut self.state, token, &self.poll, self.refresh)?;
+        } else if !super::xwayland::serve(self, token)? {
+            let s = &mut self.state;
 
-        let s = &mut self.state;
-
-        match token {
-            token if wake::owned(token) => wake::serve(s, token, &self.poll, self.refresh)?,
-            5 => self.headless.tick(s, self.refresh)?,
-            token if hdr::Hooks::owns(token) => self.hdr.fired()?,
-            2 => {
-                self.display.dispatch_clients(s)?;
-                s.cleanup();
-                s.update_dnd(0);
+            match token {
+                5 => self.headless.tick(s, self.refresh)?,
+                token if hdr::Hooks::owns(token) => self.hdr.fired()?,
+                2 => {
+                    self.display.dispatch_clients(s)?;
+                    s.cleanup();
+                    s.update_dnd(0);
+                }
+                token if crate::input_devices::source::owns(token) => s.read_fake_input(token)?,
+                token => panic!("fixture: no handler for wakeup token {token}"),
             }
-            token if crate::input_devices::source::owns(token) => s.read_fake_input(token)?,
-            token => panic!("fixture: no handler for wakeup token {token}"),
         }
 
         super::xwayland::update(self, token)
