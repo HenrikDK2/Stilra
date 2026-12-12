@@ -18,7 +18,7 @@ use stilra_app::{
     },
 };
 
-const SAMPLE_NS: u64 = 2_000_000_000;
+pub(crate) const SAMPLE_NS: u64 = 2_000_000_000;
 const PRIME_NS: u64 = 160_000_000;
 
 fn next_sample(now: u64, previous: &Snapshot, reply: &io::Result<Snapshot>) -> u64 {

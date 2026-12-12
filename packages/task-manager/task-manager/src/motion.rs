@@ -140,7 +140,7 @@ impl Motion {
     }
 
     pub fn sample(&self) -> f64 {
-        self.sample.map_or(1., |t| f64::from(t.ease(self.now)))
+        self.sample.map_or(1., |t| f64::from(t.progress(self.now)))
     }
 
     pub fn popup(&self, dialog: bool) -> f32 {
@@ -194,9 +194,11 @@ impl App {
                 [.., before, _] if before.at == previous
                     && at > previous && at - previous <= Duration::from_secs(4)
             );
-            // Five interaction intervals allow a smooth sweep at 30 fps,
-            // then stop painting until the next real sample.
-            m.sample = adjacent.then(|| Transition::new(now, 5 * EASE_NS));
+            // A time axis advances at constant speed. Use the sampling period,
+            // not the variable arrival interval. Faster motion can settle early,
+            // but slow preferences must not push peaks past the next reading.
+            let sweep = crate::runtime::SAMPLE_NS * EASE_NS / m.duration.max(EASE_NS);
+            m.sample = adjacent.then(|| Transition::new(now, sweep));
         }
         if view.inspected.is_some() || self.paused || m.sample.is_some_and(|t| !t.active(now)) {
             m.sample = None;

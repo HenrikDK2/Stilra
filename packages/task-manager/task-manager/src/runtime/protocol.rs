@@ -86,43 +86,65 @@ impl Client {
             frame.update_history(|valid| *valid = false);
         }
         let (target, valid) = frame.pixels();
-        let region = if *valid {
-            paint::graph_region(&self.app)
+        let regions = if *valid {
+            paint::graph_regions(&self.app)
         } else {
-            layout.bounds
+            [layout.bounds, Default::default()]
         };
-        let physical = region.scaled(scale);
-        self.canvas
-            .resize(physical.width as usize * physical.height as usize, 0);
-        self.canvas.fill(0);
         self.frost.paint(
             (&mut self.region, surface, queue),
             &mut self.shapes,
             !*valid,
             |shapes| {
-                Widgets::new(&mut self.text, &self.theme, shapes).draw(
-                    &mut self.canvas,
-                    region,
-                    scale,
-                    |brush| paint::draw(brush, &mut self.app, &layout),
-                );
+                let mut widgets = Widgets::new(&mut self.text, &self.theme, shapes);
+                for region in regions.into_iter().filter(|r| !r.is_empty()) {
+                    let physical = region.scaled(scale);
+                    self.canvas
+                        .resize(physical.width as usize * physical.height as usize, 0);
+                    if *valid {
+                        paint::graph_frame(
+                            &mut widgets,
+                            &mut self.canvas,
+                            region,
+                            scale,
+                            &mut self.app,
+                        );
+                    } else {
+                        self.canvas.fill(0);
+                        widgets.draw(&mut self.canvas, region, scale, |brush| {
+                            paint::draw(brush, &mut self.app, &layout)
+                        });
+                    }
+                    target.copy_pixels(physical.y as usize * physical.width as usize, &self.canvas);
+                }
             },
         );
-        // Both regions span the buffer width, so this is one packed copy.
-        target.copy_pixels(physical.y as usize * physical.width as usize, &self.canvas);
         *valid = true;
-        frame.present_with(stilra_app::buffer_damage(region, scale), true, |_| {});
+        let damage = regions[0].union(regions[1]);
+        frame.present_with(stilra_app::buffer_damage(damage, scale), true, |_| {});
         // Pace slow trends separately from interactive transitions and wait
         // for the compositor callback before arming another timer.
         let graph = self.app.motion.graphs_only;
         self.dirty = moving && !graph;
         self.next_graph = (graph
-            && (self.app.performance.active
-                || self.app.performance.trends.iter().any(|t| t.moving())))
-        .then_some(now + 1_000_000_000 / 30);
+            && paint::graph_regions(&self.app)
+                .iter()
+                .any(|region| !region.is_empty()))
+        .then(|| next_graph_frame(now, self.next_graph));
         Ok(())
     }
 }
+// Keep the 30 Hz cadence anchored when a callback arrives slightly late.
+// Skip missed ticks after a stall without a burst of catch-up requests.
+fn next_graph_frame(now: u64, previous: Option<u64>) -> u64 {
+    const FRAME: u64 = 1_000_000_000 / 30;
+    match previous {
+        Some(due) if due > now => due,
+        Some(due) => now + FRAME - (now - due) % FRAME,
+        None => now + FRAME,
+    }
+}
+
 wl::delegate_core!(Client);
 wl::delegate_registry!(Client);
 wl::delegate_scaling!(Client);
@@ -270,4 +292,16 @@ impl Client {
             stilra_app::pointer::shape(hit),
         );
     }
+}
+
+#[test]
+fn graph_deadlines_resume_in_phase_without_replaying_missed_frames() {
+    let first = next_graph_frame(0, None);
+    let next = next_graph_frame(first, Some(first));
+    assert_eq!(next_graph_frame(first + 3_000_000, Some(first)), next);
+    let late = first * 100 + 5_000_000;
+    let resumed = next_graph_frame(late, Some(first));
+    assert!(resumed > late && resumed <= late + first);
+    assert_eq!(resumed % first, 0);
+    assert_eq!(next_graph_frame(late, Some(resumed)), resumed);
 }

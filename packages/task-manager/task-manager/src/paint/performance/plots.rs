@@ -1,4 +1,5 @@
 mod labels;
+mod sweep;
 use super::*;
 use crate::{metrics::DetailPoint, performance::series::Series};
 use labels::ink;
@@ -8,8 +9,10 @@ use stilra_ui::widgets::Sparkline;
 struct Timeline<'a> {
     viewport: Rect,
     history: &'a [Arc<DetailPoint>],
+    moving: Rect,
     opacity: u8,
     progress: f64,
+    step: f64,
     shift: f64,
     app: &'a App,
     cursor: Option<usize>,
@@ -31,7 +34,7 @@ impl<'a> Timeline<'a> {
         } else {
             app.motion.sample()
         };
-        let shift = (1. - progress) * interval / view.seconds() as f64;
+        let step = interval / view.seconds() as f64;
         let cursor = history.iter().position(|p| Some(p.at) == view.inspected);
         let card = app.motion.selection(Hit::Card(view.metric), true);
         let range = app.motion.selection(Hit::TimeRange(view.range), true);
@@ -43,9 +46,11 @@ impl<'a> Timeline<'a> {
         Self {
             viewport,
             history,
+            moving: Rect::default(),
             opacity,
             progress,
-            shift,
+            step,
+            shift: (1. - progress) * step,
             app,
             cursor,
             seconds: view.seconds(),
@@ -64,9 +69,31 @@ impl<'a> Timeline<'a> {
         )
     }
 
+    // A flat line filling the time window looks the same after scrolling.
+    // Short histories still grow from the right, and real gaps must move.
+    fn moves(&self, series: &Series) -> bool {
+        let Some((_, past)) = series.samples.split_last() else {
+            return false;
+        };
+        if self.progress == 1. || !past.iter().any(Option::is_some) {
+            return false;
+        }
+        let start = self.history[0].at;
+        let end = self.history[past.len() - 1].at;
+        end.saturating_sub(start).as_secs() < self.seconds
+            || series.samples.iter().any(|&value| value != past[0])
+            || self
+                .history
+                .windows(2)
+                .any(|p| p[1].at.saturating_sub(p[0].at).as_secs_f64() > 4.)
+    }
+
     fn draw(&mut self, brush: &mut Brush, area: Rect, color: Rgba, series: &Series, main: bool) {
         if !area.intersects(brush.painter.clip()) {
             return;
+        }
+        if self.moves(series) {
+            self.moving = self.moving.union(area.intersection(self.viewport));
         }
         let theme = brush.theme;
         let height = area.height - 4;
@@ -85,7 +112,6 @@ impl<'a> Timeline<'a> {
             }
         }
         let history = self.history;
-        let progress = self.progress;
         let shift = self.shift;
         let app = self.app;
         let x_at = |i: usize| {
@@ -102,26 +128,7 @@ impl<'a> Timeline<'a> {
                 (2. + (v / series.max).clamp(0., 1.) * f64::from(height)) / f64::from(area.height),
             )
         };
-        let points = series.samples.iter().enumerate().flat_map(|(i, &v)| {
-            let gap = i > 0
-                && history[i]
-                    .at
-                    .saturating_sub(history[i - 1].at)
-                    .as_secs_f64()
-                    > 4.;
-            let v = if i + 1 == history.len() && i > 0 && progress < 1. {
-                v.map(|value| {
-                    series.samples[i - 1].map_or(value, |old| old + (value - old) * progress)
-                })
-            } else {
-                v
-            };
-            gap.then_some(None)
-                .into_iter()
-                .chain(std::iter::once(v.map(|n| position(i, n))))
-        });
-        self.line
-            .paint_points(brush, area, alpha(color, self.opacity), points);
+        self.trace(brush, area, color, series);
         if let Some((i, &Some(value))) = series.samples.iter().enumerate().next_back()
             && (i == 0
                 || series.samples[i - 1].is_none()
@@ -172,7 +179,7 @@ pub(super) fn paint(
     charts: &Charts,
     data: &Dashboard,
     line: &mut Sparkline,
-) {
+) -> Rect {
     let theme = brush.theme;
     let clip = brush.painter.clip();
     let damage = charts.viewport.intersection(clip);
@@ -275,6 +282,7 @@ pub(super) fn paint(
         }
     }
     brush.painter.set_clip(clip);
+    time.moving
 }
 
 #[cfg(test)]

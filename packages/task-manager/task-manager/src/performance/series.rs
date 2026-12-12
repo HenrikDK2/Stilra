@@ -18,7 +18,12 @@ pub(crate) struct Dashboard {
     pub sensors: Vec<Series>,
 }
 
+// This key is local to one immutable series. The same strip can be reused
+// after scrolling, but pixel rounding can change its dimensions on resize.
+pub(crate) type StripSize = (i32, i32, i32, i32);
+
 pub(crate) struct Series {
+    pub strip: std::cell::OnceCell<(StripSize, stilra_ui::widgets::SparklineStrip)>,
     pub title: String,
     pub samples: Vec<Option<f64>>,
     pub max: f64,
@@ -57,6 +62,7 @@ impl Window<'_> {
             .collect();
         let peak = samples.iter().copied().flatten().fold(0., f64::max);
         Series {
+            strip: Default::default(),
             title: title.into(),
             samples,
             max: unit.scale(peak),

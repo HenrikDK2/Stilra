@@ -128,7 +128,9 @@ fn graph_repaint_matches_full_frame_after_resize_and_popup_input() {
     for (i, units) in [120, 138, 240].into_iter().enumerate() {
         let scale = Scale::from_units(units);
         app.resize(Size::new(481 + i as u32 * 97, 383 + i as u32 * 127));
-        if i == 1 {
+        if i == 0 {
+            app.hover = Hit::Card(crate::performance::Metric::Cpu);
+        } else if i == 1 {
             app.open_menu(2, 20, 32);
         } else if i == 2 {
             app.dismiss();
@@ -142,14 +144,19 @@ fn graph_repaint_matches_full_frame_after_resize_and_popup_input() {
             widgets.draw(&mut pixels, area, scale, |brush| draw(brush, app, &layout));
             pixels
         };
-        let damage = graph_region(&app);
         let full = render(&mut app, layout.bounds);
-        let partial = render(&mut app, damage);
-        let physical = damage.scaled(scale);
-        let stride = layout.bounds.scaled(scale).width as usize;
-        assert_eq!(physical.width as usize, stride);
-        let start = stride * physical.y as usize;
-        assert!(partial == full[start..start + partial.len()], "{scale:?}");
+        let regions = graph_regions(&app);
+        assert!(!regions[0].is_empty());
+        assert_eq!(!regions[1].is_empty(), app.performance.active);
+        for damage in regions.into_iter().filter(|r| !r.is_empty()) {
+            let physical = damage.scaled(scale);
+            let mut partial = vec![0; (physical.width * physical.height) as usize];
+            graph_frame(&mut widgets, &mut partial, damage, scale, &mut app);
+            let stride = layout.bounds.scaled(scale).width as usize;
+            assert_eq!(physical.width as usize, stride);
+            let start = stride * physical.y as usize;
+            assert!(partial == full[start..start + partial.len()], "{scale:?}");
+        }
     }
 }
 
@@ -183,4 +190,89 @@ fn card_trace_preserves_explicit_and_elapsed_gaps_and_stops_when_flat() {
         plot(&mut flat, Scale::ONE);
         assert!(flat.performance.trends.iter().all(|trend| !trend.moving()));
     }
+}
+
+#[test]
+fn a_measured_peak_moves_steadily_even_when_the_clock_skips_a_frame() {
+    let mut app = App::new(DEFAULT_SIZE);
+    app.motion = Motion::new(120_000_000);
+    for i in 0..=30 {
+        append(&mut app, i * 2, Some(if i == 16 { 100. } else { 5. }));
+    }
+    app.switch(Hit::Performance);
+    app.animate(0);
+    let area = app.charts().hero;
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    let mut widgets = Widgets::new(&mut text, &theme, &mut shapes);
+    let width = area.width as usize;
+    let mut pixels = vec![0; width * area.height as usize];
+    let mut peak = |app: &mut App| {
+        pixels.fill(0);
+        widgets.draw(&mut pixels, area, Scale::ONE, |brush| {
+            performance::paint(brush, app);
+        });
+        // Only the single measured peak reaches the top of the plot.
+        let mut positions = pixels[..width * 6]
+            .iter()
+            .enumerate()
+            .filter(|&(_, &p)| (p >> 16 & 255) > (p & 255) + 60)
+            .map(|(i, _)| i % width);
+        let x = positions.next().expect("the peak must stay at full height");
+        assert!(positions.all(|other| other.abs_diff(x) < 6));
+        x
+    };
+    let start = peak(&mut app);
+    append(&mut app, 62, Some(10.));
+    for millis in [
+        0, 100, 200, 300, 500, 600, 700, 800, 900, 1000, 1100, 1200, 1500, 1900, 2000,
+    ] {
+        app.animate(SECOND * 2 + millis * 1_000_000);
+        let displacement = start - peak(&mut app);
+        let expected = area.width as f64 / 30. * millis as f64 / 2000.;
+        assert!(
+            (displacement as f64 - expected).abs() <= 1.,
+            "{millis} ms: moved {displacement} px instead of {expected}"
+        );
+    }
+    assert!(!app.animate(SECOND * 4));
+    assert_eq!(app.snapshot.current.cpu, Some(10.));
+}
+
+#[test]
+fn refresh_jitter_leaves_a_full_flat_trace_steady_at_the_left_edge() {
+    let mut app = App::new(DEFAULT_SIZE);
+    app.motion = Motion::new(120_000_000);
+    for i in 0..=30 {
+        append(&mut app, i * 2, Some(40.));
+    }
+    app.switch(Hit::Performance);
+    app.animate(0);
+    // A one millisecond scheduling delay must not drop a visible segment
+    // or make a full window of identical values start scrolling again.
+    let mut snapshot = app.snapshot.clone();
+    let detail = &mut snapshot.detail;
+    detail.current = Arc::new(DetailPoint {
+        at: Duration::from_millis(62_001),
+        summary: snapshot.current,
+        ..Default::default()
+    });
+    detail.history.push(detail.current.clone());
+    app.received(snapshot);
+    app.animate(SECOND * 2);
+    let area = app.charts().hero;
+    let mut pixels = vec![0; (area.width * area.height) as usize];
+    let mut text = Text::new("Inter", "Noto Sans Mono");
+    let mut shapes = Shapes::default();
+    let theme = Theme::default();
+    Widgets::new(&mut text, &theme, &mut shapes).draw(&mut pixels, area, Scale::ONE, |brush| {
+        performance::paint(brush, &mut app);
+    });
+    assert!(pixels.chunks_exact(area.width as usize).any(|row| {
+        let p = row[4];
+        (p >> 16 & 255) > (p & 255) + 60
+    }));
+    assert!(app.performance.plot_damage.is_empty());
+    assert!(graph_regions(&app).iter().all(|region| region.is_empty()));
 }

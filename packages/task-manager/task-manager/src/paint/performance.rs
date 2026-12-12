@@ -1,6 +1,51 @@
 mod plots;
 use super::*;
 use crate::performance::{Charts, Metric, series::Dashboard};
+use stilra_ui::Widgets;
+
+pub(super) fn backdrop(brush: &mut Brush, area: Rect) {
+    // Keep dense table readings legible over a frosted window.
+    brush.popover(area, 0, false);
+    brush.frame(area, 0, alpha(brush.theme.popover, 128), None);
+}
+
+/// The window backdrop is uniform. Resolve it once with the current frost
+/// setting instead of blending two full layers for every moving pixel.
+pub(crate) fn graph_frame(
+    widgets: &mut Widgets,
+    pixels: &mut [u32],
+    region: Rect,
+    scale: Scale,
+    app: &mut App,
+) {
+    let point = Rect::new(0, 0, 1, 1);
+    let mut color = [0];
+    widgets.draw(&mut color, point, Scale::ONE, |brush| {
+        backdrop(brush, point)
+    });
+    pixels.fill(color[0]);
+    let layout = app.layout;
+    widgets.draw(pixels, region, scale, |brush| contents(brush, app, &layout));
+}
+
+// Full-width bands allow packed copies, skipping the static toolbar and footer.
+pub(crate) fn graph_regions(app: &App) -> [Rect; 2] {
+    let width = app.layout.bounds.width;
+    let card = app.layout.cards[0];
+    let mut plots = app.performance.plot_damage;
+    if app.performance.active && !plots.is_empty() {
+        plots.x = 0;
+        plots.width = width;
+    } else {
+        plots = Rect::default();
+    }
+    let cards = if app.performance.trends.iter().any(|trend| trend.moving()) {
+        Rect::from_edges(0, cards::plot(card).y, width, card.bottom())
+    } else {
+        Rect::default()
+    };
+    [cards, plots]
+}
 
 pub(super) fn paint(brush: &mut Brush, app: &mut App) {
     let Some(data) = &app.performance.dashboard else {
@@ -9,8 +54,10 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App) {
     let charts = app.charts();
     let mut line = std::mem::take(&mut app.performance.line);
 
-    heading(brush, app, &charts, data);
-    plots::paint(brush, app, &charts, data, &mut line);
+    if brush.painter.clip().y < charts.viewport.y {
+        heading(brush, app, &charts, data);
+    }
+    app.performance.plot_damage = plots::paint(brush, app, &charts, data, &mut line);
     app.performance.line = line;
 
     let view = &app.performance;
@@ -22,6 +69,9 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App) {
     );
     scroll_thumb(brush, app, track, view.offset, charts.max_scroll);
     let area = app.layout.footer;
+    if !area.intersects(brush.painter.clip()) {
+        return;
+    }
     let theme = brush.theme;
     brush.frame(area, 0, alpha(theme.card, 4), None);
     brush.separator(Rect { height: 1, ..area });

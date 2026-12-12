@@ -87,6 +87,11 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
         if state.focus {
             brush.focus_ring(area, 12);
         }
+        let plot = plot(area);
+        if brush.painter.clip().y >= plot.y {
+            trend(brush, app, metric, plot, color, &mut chart);
+            continue;
+        }
         let content = inset(area, pad, pad);
         let heading = Rect::new(content.x, area.y + top, content.width, 18);
         let title = if size < 20 { SMALL } else { BODY };
@@ -126,7 +131,6 @@ pub(super) fn paint(brush: &mut Brush, app: &mut App, cards: [Rect; 5]) {
                 alpha(color, (255. * emphasis) as u8),
             );
         }
-        let plot = plot(area);
         let line = Rect::from_edges(content.x, heading.bottom(), content.right(), plot.y);
         let snapshot = &app.snapshot;
         let value = if metric == Metric::Gpu {

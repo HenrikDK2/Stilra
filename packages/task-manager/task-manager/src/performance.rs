@@ -38,6 +38,8 @@ impl Metric {
 pub(crate) struct Performance {
     pub line: stilra_ui::widgets::Sparkline,
     pub trends: [stilra_ui::widgets::SparklineTrend; 5],
+    pub plot_damage: stilra_ui::Rect,
+    pub strip_pixels: std::cell::Cell<usize>,
     pub active: bool,
     pub metric: Metric,
     pub range: usize,
@@ -64,8 +66,19 @@ impl Performance {
     /// Keep a predecessor for clipping the line at the left edge while
     /// scrolling. Inspection and keyboard navigation stay in the selected range.
     pub fn plot_history<'a>(&self, detail: &'a Detail) -> &'a [Arc<DetailPoint>] {
-        let start = detail.history.len() - self.history(detail).len();
-        &detail.history[start.saturating_sub(1)..]
+        // The first frame still shows the previous time window. A sample
+        // arriving just late can otherwise drop its leftmost segment.
+        let end = match detail.history.as_slice() {
+            [.., previous, last]
+                if last.at.saturating_sub(previous.at) <= Duration::from_secs(4) =>
+            {
+                previous.at
+            }
+            _ => detail.current.at,
+        };
+        let start = end.saturating_sub(Duration::from_secs(self.seconds()));
+        let index = detail.history.partition_point(|p| p.at <= start);
+        &detail.history[index.saturating_sub(1)..]
     }
 
     pub fn gpu<'a>(&self, detail: &'a Detail) -> Option<&'a GpuSample> {
@@ -76,7 +89,10 @@ impl Performance {
     }
 
     pub fn refresh(&mut self, detail: &Detail) {
-        if self.active {
+        self.strip_pixels.set(0);
+        if !self.active {
+            self.dashboard = None;
+        } else {
             self.gpu_id = self.gpu(detail).map(|g| g.id.clone());
             let history = self.history(detail);
             if self

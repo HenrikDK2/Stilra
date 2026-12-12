@@ -1,7 +1,9 @@
+mod strip;
 mod trend;
 use super::Brush;
 use crate::{Rect, Rgba};
 use stilra_raster::{Cap, FillRule, Mask, Path};
+pub use strip::SparklineStrip;
 pub use trend::SparklineTrend;
 
 /// Antialiased trend line with a fading fill. Reuse its scratch space across plots.
@@ -89,6 +91,22 @@ impl Sparkline {
         if rect.is_empty() || !area.intersects(brush.painter.clip()) {
             return;
         }
+        let radius = brush.painter.scale().physical(radius);
+        self.rasterize(rect, area.height, samples, |mask, stroke| {
+            let ink = if stroke { color } else { tint(color) };
+            brush
+                .painter
+                .composite_bottom(mask, rect, radius, ink.into());
+        });
+    }
+
+    fn rasterize(
+        &mut self,
+        rect: Rect,
+        logical_height: i32,
+        samples: impl Iterator<Item = Option<(f64, f64)>>,
+        mut layer: impl FnMut(&mut Mask, bool),
+    ) {
         let height = rect.height as f32;
         // Scan along time. A horizontal scanline can intersect every spike
         // in a dense graph, while a vertical one crosses only nearby segments.
@@ -132,19 +150,17 @@ impl Sparkline {
                 *coverage = (*coverage as f32 * amount) as u8;
             }
         }
-        let radius = brush.painter.scale().physical(radius);
-        let tint = Rgba {
-            alpha: color.alpha / 3,
-            ..color
-        };
-        brush
-            .painter
-            .composite_bottom(mask, rect, radius, tint.into());
-        columns.stroke(line, 1.75 * height / area.height as f32, Cap::Round);
+        layer(mask, false);
+        columns.stroke(line, 1.75 * height / logical_height as f32, Cap::Round);
         transpose(columns, mask);
-        brush
-            .painter
-            .composite_bottom(mask, rect, radius, color.into());
+        layer(mask, true);
+    }
+}
+
+fn tint(color: Rgba) -> Rgba {
+    Rgba {
+        alpha: color.alpha / 3,
+        ..color
     }
 }
 
