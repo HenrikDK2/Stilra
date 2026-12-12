@@ -19,6 +19,7 @@ const TASK_MANAGER: Meta = Meta {
     replaces: "",
 };
 
+const KEY_LEFTSHIFT: u32 = 42;
 const APP_ID: &str = "stilra-task-manager";
 const BUTTON_RIGHT: u32 = 273;
 
@@ -131,6 +132,19 @@ fn check_worker_identity(journey: &mut Journey, content: Rect, name: impl Fn(i32
     journey.text("tmprobe");
 }
 
+fn select_range(journey: &mut Journey, row: (i32, i32), selected: impl Fn(&Frame, i32) -> bool) {
+    journey.send_key(KEY_LEFTSHIFT, true);
+    click(journey, row, BUTTON_LEFT);
+    journey.send_key(KEY_LEFTSHIFT, false);
+    journey.until_frame("one selection marker", |f| {
+        selected(f, 0) && !selected(f, 1)
+    });
+    journey.key("Shift+Down");
+    journey.until_frame("Shift+Down extends the first Shift-click", |f| {
+        selected(f, 0) && selected(f, 1)
+    });
+}
+
 #[test]
 fn task_manager_priority() {
     stilra_journey::run(&TASK_MANAGER, Options::default(), |journey| {
@@ -165,6 +179,8 @@ fn task_manager_priority() {
         journey.until_frame("CPU history", |f| label(f, [x + 176, y + 151, 92, 48]));
         journey.shot("processes");
 
+        // Pause to extend the first range without an intervening sample refresh.
+        click(journey, (x + content[2] - 148, y + 26), BUTTON_LEFT);
         check_worker_identity(journey, content, name);
         let filtered = journey.until_frame("only the two matching processes", |f| {
             label(f, name(0)) && label(f, name(1)) && !label(f, name(2))
@@ -173,14 +189,7 @@ fn task_manager_priority() {
             frame::max_difference(f, &filtered, [x, y + 316 + row * 44, 3, 12]) > 80
         };
         let row = (x + 250, y + 322);
-        click(journey, row, BUTTON_LEFT);
-        journey.until_frame("one selection marker", |f| {
-            selected(f, 0) && !selected(f, 1)
-        });
-        journey.key("Shift+Down");
-        journey.until_frame("both selection markers", |f| {
-            selected(f, 0) && selected(f, 1)
-        });
+        select_range(journey, row, selected);
 
         click(journey, row, BUTTON_RIGHT);
         let (left, priority) = (row.0, row.1 + 136);

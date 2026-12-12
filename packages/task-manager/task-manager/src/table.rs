@@ -242,6 +242,7 @@ impl App {
             self.selection.clear();
         }
         if mods.shift() {
+            self.anchor.get_or_insert(key);
             let anchor = self
                 .visible
                 .iter()
