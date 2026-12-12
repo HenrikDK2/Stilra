@@ -78,6 +78,7 @@
           pipewire wireplumber xdg-desktop-portal gst_all_1.gstreamer gst_all_1.gst-plugins-base
         ];
         DBUS_TEST_SESSION_CONFIG = "${pkgs.dbus}/share/dbus-1/session.conf";
+        STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar";
         STILRA_OPENVPN_AUTH_DIALOG = "${pkgs.networkmanager-openvpn}/libexec/nm-openvpn-auth-dialog";
         JOURNEY_FONTS = "${pkgs.symlinkJoin {
           name = "stilra-journey-fonts";

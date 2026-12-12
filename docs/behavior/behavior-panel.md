@@ -23,6 +23,7 @@ panel {
 
 ## Tray and status layout
 - StatusNotifier: active/attention only, no passive/hidden. Keep symbolic/full-color art, priority order, offline preferences. Activate/secondary activate, scroll, menus. Existing watcher wins; no XEmbed.
+- Tray menus allow eight pages including the root. Each page keeps up to 128 rows, 1 MiB of decoded icons and 2 MiB of scaled artwork. Labels stop at 512 bytes and icon names over 255 bytes are ignored. Back remains available at the depth limit.
 - Drag to reorder; clock menu manages hidden/overflow IDs, even if all hidden. No items/hidden IDs: no right-click popup or "Right-click for tray" tooltip. Save preferences. One column up to five items/indicators, then two; anchor clock/dashboard.
 - Muted default mic: persistent crossed-mic indicator beside layout label (danger color, "Microphone muted · Click to unmute"). Click unmutes; hide when unmuted. Counts toward two columns.
 
@@ -44,6 +45,7 @@ panel {
 ## Dashboard and system popovers
 - Chevron/Super+S opens Dashboard; indicators open anchored service popovers. Same source/Escape dismisses (nested dropdown first); reverse current motion, respect reduced motion.
 - Wi-Fi, Ethernet, VPN, Bluetooth, sound, brightness, notifications, battery, media from service owners. Distinguish active choices, unavailable readings and security/trust/connection status; sync controls on device changes.
+- Keep up to 64 MPRIS players. Display titles up to 1024 bytes and 16 artists up to 256 bytes each. Ignore desktop IDs over 255 bytes and artwork URLs or track paths over 4096 bytes.
 - VPN: on global connectivity after login, reconnect last user-enabled VPN unless already active (NetworkManager autoconnect/secondaries). User disconnect forgets VPN; failure uses secret agent. Re-arm on NetworkManager restart.
 - Network notifications use [normal delivery](behavior-surfaces.md#notifications). Announce VPN and WireGuard activation, unexpected loss and failed attempts. For internet, report only unexpected loss or failure. Omit profile and network names. Ignore initial state, restarts, manual disconnects, and brief handoffs. Combine related failures.
 - Sound: device/app controls; rail icon opens full Devices/Applications menu (no compact slider/collapse chevron), wheel steps volume. Media: transport, activate card to focus identifiable player window. Reveal full long names on hover/focus.

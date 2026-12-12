@@ -8,7 +8,7 @@ use std::{
 
 use files_ops::{
     extract::Placement,
-    fileops::{Job, Progress},
+    fileops::{Job, Progress, Stamp},
     lanes::Priority,
     loader::{FileAction, Task},
 };
@@ -42,6 +42,7 @@ pub(super) struct ArchiveUi {
 
 struct DestinationEdit {
     source: PathBuf,
+    stamp: Stamp,
     parent: PathBuf,
     name: TextEdit,
     browsing: bool,
@@ -151,8 +152,8 @@ impl App {
             (ArchiveIntent::Open, FileAction::Extract(_) | FileAction::OpenWith) => {
                 self.open_with_default(path, action)
             }
-            (ArchiveIntent::Folder, FileAction::ArchiveOnly(true)) => {
-                self.begin_extract(path, ExtractAction::ChooseFolder);
+            (ArchiveIntent::Folder, FileAction::ArchiveOnly(Some(stamp))) => {
+                self.begin_extract(path, ExtractAction::ChooseFolder(stamp));
             }
             (ArchiveIntent::Menu(at, serial), action) => {
                 let enabled = self.ops.archive.available;
@@ -190,7 +191,7 @@ impl App {
                 self.settings.extract_here,
                 stamp,
             ));
-        } else if matches!(to, ExtractAction::ChooseFolder) {
+        } else if let ExtractAction::ChooseFolder(stamp) = to {
             let name = stilra_os::archive::stem(&source)
                 .to_string_lossy()
                 .into_owned();
@@ -198,6 +199,7 @@ impl App {
             let parent = source.parent().unwrap_or(self.current()).to_owned();
             self.ops.archive.edit = Some(DestinationEdit {
                 source,
+                stamp,
                 parent,
                 name: TextEdit::new(name, end),
                 browsing: false,
@@ -205,16 +207,17 @@ impl App {
             });
             self.trace.emit(format_args!("files-extract-destination"));
             self.operation_damage();
-        } else {
-            self.extract_job(source, Placement::Here(self.settings.extract_here));
+        } else if let ExtractAction::Here(stamp) = to {
+            self.extract_job(source, Placement::Here(self.settings.extract_here), stamp);
         }
     }
 
-    fn extract_job(&mut self, source: PathBuf, placement: Placement) {
+    fn extract_job(&mut self, source: PathBuf, placement: Placement, stamp: Stamp) {
         self.enqueue(Job::extract(
             source,
             self.settings.archiver.clone(),
             placement,
+            stamp,
         ));
     }
 
@@ -247,6 +250,7 @@ impl App {
             self.extract_job(
                 edit.source,
                 Placement::Folder(edit.parent.join(edit.name.value())),
+                edit.stamp,
             );
         }
 

@@ -3,7 +3,7 @@
 use std::{
     ffi::{CString, c_char},
     fs::{self, File, OpenOptions, Permissions},
-    io,
+    io::{self, Read},
     mem::MaybeUninit,
     os::{
         fd::{AsRawFd, BorrowedFd},
@@ -60,6 +60,42 @@ pub fn open_regular(path: &Path) -> io::Result<File> {
             "Not a regular file",
         ))
     }
+}
+
+/// Read a user-selected file or installed asset, following symlinks.
+/// Check the opened descriptor and reject growth beyond the byte limit.
+/// For paths where links are forbidden, use [`open_regular`] instead.
+pub fn read_regular_limited(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+    let source = OpenOptions::new()
+        .read(true)
+        .custom_flags(O_NONBLOCK)
+        .open(path)?;
+    let metadata = source.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Not a regular file",
+        ));
+    }
+    if metadata.len() > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "File exceeds byte limit",
+        ));
+    }
+    read_limited(source, limit)
+}
+
+fn read_limited(mut source: impl Read, limit: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    source.by_ref().take(limit).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 == limit && source.read(&mut [0])? != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "File exceeds byte limit",
+        ));
+    }
+    Ok(bytes)
 }
 
 /// Open the directory itself, rejecting a final symlink and all other file types.
@@ -176,4 +212,15 @@ pub fn create_directory_at(directory: BorrowedFd<'_>, name: &Path, mode: u32) ->
     unsafe { check(mkdirat(directory.as_raw_fd(), name.as_ptr(), mode))? };
 
     Ok(())
+}
+
+#[test]
+fn growing_reads_stop_after_the_first_excess_byte() {
+    let mut source = &b"abcdefghij"[..];
+    assert_eq!(
+        read_limited(&mut source, 4).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(source, b"fghij");
+    assert_eq!(read_limited(source, 5).unwrap(), b"fghij");
 }

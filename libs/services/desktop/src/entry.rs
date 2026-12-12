@@ -5,10 +5,7 @@ use super::{
     ini::{self, Section},
 };
 
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 /// An application described by a `.desktop` file.
 ///
@@ -60,8 +57,8 @@ impl DesktopEntry {
     /// Reads and parses the file at `path`; the ID is its name without `.desktop`.
     pub fn load(path: &Path, locale: &Locale) -> Option<Self> {
         let id = path.file_name()?.to_str()?.strip_suffix(".desktop")?;
-        let text = fs::read_to_string(path).ok()?;
-        let mut entry = Self::parse(id, &text, locale)?;
+        let bytes = stilra_sys::fs::read_regular_limited(path, 1 << 20).ok()?;
+        let mut entry = Self::parse(id, std::str::from_utf8(&bytes).ok()?, locale)?;
         entry.path = path.to_path_buf();
 
         Some(entry)

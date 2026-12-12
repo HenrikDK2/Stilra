@@ -76,7 +76,7 @@ impl State {
                                 history,
                                 (&self.pointer, &self.tint),
                                 &self.focus,
-                                &self.edit,
+                                &self.reply,
                             );
                         });
                         self.stack.fade(pixels, stride, scale);
@@ -90,6 +90,7 @@ impl State {
         })?;
 
         if painted {
+            self.reply.painted(&self.stack, area);
             self.bars.painted(fills);
         }
 

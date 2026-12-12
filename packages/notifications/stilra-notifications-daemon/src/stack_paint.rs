@@ -7,7 +7,7 @@ use crate::{
 use std::time::{Duration, Instant};
 use stilra_notifications::Notifications;
 use stilra_ui::{
-    Rect, Scale, TextEdit,
+    Rect, Scale,
     interact::{Focus, Interact},
     widgets::{
         Brush, NoticeAction, NoticeArt, NoticeBody, NotificationCard, more_card, paint_action,
@@ -93,7 +93,7 @@ impl Stack {
         history: &Notifications,
         (pointer, feedback): (&Interact, &crate::motion::ActionTint),
         focus: &Focus,
-        edit: &TextEdit,
+        reply: &crate::reply::Reply,
     ) {
         for card in &self.cards {
             if let Some(count) = card.more {
@@ -138,8 +138,10 @@ impl Stack {
                 view = view.progress(area, value);
             }
 
-            if let Some(area) = card.reply {
-                view = view.reply(area, edit);
+            if let Some(area) = card.reply
+                && reply.id() == Some(card.id)
+            {
+                view = view.reply(area, reply.field());
             }
 
             view.paint(brush);

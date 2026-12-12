@@ -14,12 +14,9 @@ Source references use revision `78433a0d`. Severity assumes the conditions in ea
 - [ ] **Medium** Limit clipboard management to approved consumers. Unfocused unsandboxed clients can subscribe to/replace clipboard and primary selections. Verify both data-control protocols enforce approval and ordinary focused paste works. See `packages/wm/wm/src/handlers/selection/data_control.rs:145-188` and `packages/wm/wm/src/handlers/mod.rs:45-59`.
 - [ ] **Medium** Sanitize issue report contents. Filename filters miss sensitive values in ordinary config/logs, exposing them to report recipients. Export only approved fields by default. Verify synthetic secrets in allowed filenames stay out of manual, crash and profile ZIPs. See `packages/wm/wm-session/src/report/mod.rs:45-63,150-168` and `logs.rs:104-142`.
 - [ ] **Medium** Publish reports from an exclusive private temporary file. Reused partials can overwrite other files or retain broader permissions; writers can collide. Verify existing files and symlink targets stay unchanged and concurrent reports publish separately with mode 0600. See `packages/wm/wm-session/src/report/mod.rs:118-143,177-182`.
-- [ ] **Medium** Recheck extraction approval after changing RAR extractors. If listing succeeds but extraction fails, the alternate extractor can skip unknown-size confirmation. Verify both fallback paths require approval before writing unknown-size contents and cancellation leaves no output. See `packages/file-manager/files-ops/src/extract.rs:134-168,271-275` and `archiver.rs:99-112`.
-- [ ] **Medium** Bound archive listing memory. Files retains all member paths before expansion checks; many entries can exhaust memory despite the per-line limit. Verify excessive entry counts and total name bytes stop the child cleanly before extraction. See `packages/file-manager/files-ops/src/archiver.rs:99-143` and `libs/platform/sys/src/process_output.rs:286-299`.
-- [ ] **Medium** Keep the selected archive stable through listing and extraction. In a changing folder the helper can reopen a different file from the one checked. Verify replacing the path cannot change approved input or cause removal of the replacement. See `packages/file-manager/files-ops/src/archiver.rs:21-33,99-108,146-168` and `extract.rs:126-168`.
 - [ ] **Medium** Apply credential process dump protections to the greeter and lock screen. With system crash dumps enabled, their memory can contain live passwords. Verify protection before input and throughout authentication. See `libs/platform/sys/src/secret.rs:137-149`, `packages/lock-screen/lock/src/main.rs:46` and `packages/greeter/stilra-greeter/src/main.rs:210`.
 - [ ] **Low** Retire the optional Polkit cookie argument mode. This mode exposes confidential challenge data to process argument readers. Verify cookies travel only through the helper pipe and unsupported helpers fail closed. See `libs/services/polkit/src/helper.rs:43-67`.
-- [ ] **Low** Pin the trusted ZIP encryption helper for standalone Files. Outside the Nix wrapper, a user-controlled search path can select another password recipient. Verify only the packaged or trusted system helper receives credentials and a missing helper cancels encryption. See `packages/file-manager/files-ops/src/compress.rs:185-199,229-237`, `archiver.rs:35-49` and `nix/packages.nix:165-184`.
+- [ ] **Low** Verify the packaged ZIP helper. Files now pins bsdtar at build time in Nix and checks trusted system locations elsewhere. Isolated tests reject PATH, runtime overrides, missing and untrusted helpers. Run the existing AES-256 round-trip test in the Nix dev shell and verify the installed wrapper.
 - [ ] **Low** Erase temporary credential copies. Greeter serialization uses ordinary fills; the network agent keeps secrets in ordinary strings, potentially leaving memory residue. Verify sensitive buffers are securely cleared after success, cancellation and errors. See `libs/services/greetd/src/lib.rs:66-71,93-106`, `libs/services/network/src/secret_agent/profile.rs:17,213-245` and `libs/platform/sys/src/secret.rs:6-12`.
 - [ ] **Low** Protect network credentials during Secret Service transfers. Plain sessions expose passwords to authorized session-bus monitors. Verify encrypted exchange with supported providers and safe current-use behavior if protected storage is unavailable. See `libs/services/network/src/secret_agent/store/replies.rs:23-32` and `store.rs:173-182`.
 
@@ -27,19 +24,34 @@ Source references use revision `78433a0d`. Severity assumes the conditions in ea
 
 Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task with isolated fixtures.
 
-- [ ] **Medium** Keep inline replies tied to a visible editor. New cards can push an open notification behind “+N more” while the stack retains keyboard focus; Enter still sends text to the hidden card. Verify typing and submission stop when the editor disappears and resume only with the intended recipient visible. See `packages/notifications/stilra-notifications-daemon/src/toast.rs:101-123,162-164`, `view_layout.rs:19-49` and `input.rs:20-26,129-149` in the same directory.
-- [ ] **Medium** Bound encoded input in both image viewers. The shared loader reads the whole file before pixel checks; large or growing files can exhaust memory in Files or the standalone viewer. Verify reads stop at a byte budget, special files cannot block the worker and the next valid image opens. See `libs/facade/app/src/image_view/read.rs:57-58` and `libs/facade/app/src/image_view.rs:136-154`.
-- [ ] **Medium** Keep video thumbnails tied to the checked source. In a changing folder, probe and decoder reopen a path while the final check uses the original handle. Files can cache a replacement’s frame under the original key. Verify replacement during processing cannot supply a displayed or cached frame for the original. See `packages/file-manager/files-ops/src/thumb/video.rs:121-135,159-170,188-199`.
-- [ ] **Low** Preserve notification action keys exactly. Truncating long keys to 128 bytes can give distinct buttons the same identifier and report the wrong action to the app. Verify accepted keys round-trip unchanged from both toast and history and unsupported keys produce no actionable button. See `libs/services/notifications/src/protocol.rs:217-230` and `libs/services/notifications/src/notifications.rs:272-290`.
-- [ ] **Low** Bound installed desktop entry reads. Seek loads every catalog candidate by suffix; oversized entries or special files in application directories can consume memory or stall discovery. Verify the catalog skips these without blocking and still finds valid launchers. See `libs/services/desktop/src/search.rs:151-153`, `applications.rs:46-66,171-178` and `entry.rs:59-63` in the same directory.
-- [ ] **Low** Enforce the 4 MiB icon limit during the read. The loader checks path metadata before a separate whole-file read; growing/replaced artwork can exceed the memory budget. Verify the opened file is regular and excess bytes stop loading before decode; normal theme icons still resolve. See `libs/toolkit/icons/src/resolver.rs:138-155` and `libs/toolkit/icons/src/load.rs:6-7,23-30`.
-- [ ] **Low** Avoid blocking on special files in video thumbnail caches and decoder output. A nonregular entry can stall the sole video worker at open, outside the decoder timeout. Verify both reads reject these promptly and the next queued video proceeds. See `packages/file-manager/files-ops/src/thumb/shared.rs:31-42` and `packages/file-manager/files-ops/src/thumb/video.rs:201-225,264-275`.
-- [ ] **Low** Limit media metadata retained by the panel. Each player retains full titles, artist lists and accepted artwork URLs; large metadata across active players accumulates beyond one message’s size. Verify bounded retained bytes and artist counts across updates and players, with ordinary titles and controls intact. See `libs/services/mpris/src/lib.rs:161-178`, `libs/services/mpris/src/player.rs:238-276` and `packages/panel/panel-media/src/players.rs:10-15`.
-- [ ] **Low** Budget tray menu memory across pages. Deep submenus retain parent labels and decoded icons; row and image limits apply separately to each page and icon. Verify total retained artwork, text and depth stay bounded and Back still works at the limit. See `libs/services/dbusmenu/src/lib.rs:54-84,184-188`, `packages/panel/panel/src/rail/tray.rs:267-279` and `packages/panel/panel/src/rail/tray_menu.rs:43-50,70-87`.
 
 ### Completed
 
 - [x] Agent VM audits Cargo.lock against RustSec in the packages suite. An isolated advisory blocks the affected version and passes after an update.
+
+- [x] Tray menus cap text, source icons and scaled raster caches per page and stop at eight pages. Synthetic tests measure retained artwork and labels and walk Back to the root.
+
+- [x] MPRIS caps retained snapshots, artist counts and UTF-8 labels and drops oversized IDs and URLs. Private bus tests cover aggregate bytes, repeated updates, turnover, titles, transport and seek targeting.
+
+- [x] Hidden toast editors cancel the draft and clear the control focus. Isolated input tests cover collapse, exit animation, clipping, reopening, visibility and recipient checks. Graphical journeys remain unrun.
+
+- [x] Toast and history skip action pairs with unsupported keys. Isolated protocol tests reject two colliding overlong keys and preserve an exact 128-byte Unicode key in both ActionInvoked paths.
+
+- [x] Icons enforce the 4 MiB read cap on the opened regular file. Private tests reject special and oversized artwork, bound a growing read to one excess byte and resolve a linked theme icon.
+
+- [x] Desktop catalogs skip special files and entries over 1 MiB. Isolated discovery skips both and resolves a linked launcher.
+
+- [x] Files and Image Viewer share a 256 MiB encoded-file limit. Isolated tests cover a FIFO, oversized sparse file, a valid image symlink on the same worker and exact stopping after one excess byte on growth.
+
+- [x] Video probes and decoders read the same checked descriptor. An isolated path swap proves both helpers see the original, Files discards the frame and the old cache key stays empty.
+
+- [x] Files opens shared video thumbnails and decoder output as nonblocking regular files. Isolated FIFO tests cover both reads and confirm the worker can still produce a valid frame.
+
+- [x] Files carries the selected archive stamp through queued jobs and confirms it before extraction. Private tests reject replacement before launch and verify both that helpers read the original after a rename and that Trash preserves the replacement.
+
+- [x] Files caps archive listings at 100,000 members and 16 MiB of names. Isolated helpers stop before completing oversized listings and the same runner accepts a valid listing afterward.
+
+- [x] RAR extraction rechecks consent after either listing or extraction fails. Four private helper cases cover cancellation and approval for both fallback routes, with failed staging removed before prompting.
 
 - [x] Direct capture honors `remember=never` for new and existing saved grants. The isolated compositor policy test covers startup/reload configuration, explicit app rules and reenabling saved grants.
 

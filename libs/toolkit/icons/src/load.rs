@@ -1,6 +1,6 @@
 //! Icon files decoded into premultiplied square rasters.
 
-use std::{fs, path::Path};
+use std::path::Path;
 use stilra_raster::{Canvas, Rect};
 
 /// Largest icon file read, in bytes.
@@ -21,11 +21,7 @@ impl Raster {
 
 /// Reads and scales the icon at `path` to `side` pixels; `None` when unreadable.
 pub fn load(path: &Path, side: u32) -> Option<Raster> {
-    if fs::metadata(path).ok()?.len() > MAX_FILE {
-        return None;
-    }
-
-    let bytes = fs::read(path).ok()?;
+    let bytes = stilra_sys::fs::read_regular_limited(path, MAX_FILE).ok()?;
 
     decode(&bytes, side)
 }

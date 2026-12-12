@@ -182,7 +182,7 @@ impl Compression {
             ));
         }
 
-        let archiver = if let Some(password) = &self.password {
+        let mut command = if let Some(password) = &self.password {
             if self.format != ArchiveFormat::Zip
                 || password.is_empty()
                 || password.text().len() > PASSWORD_BYTES
@@ -194,9 +194,9 @@ impl Compression {
             }
             // Configured archivers may be arbitrary wrappers. Only give the
             // credential to the system bsdtar, with our own argument list.
-            Archiver::new(&["bsdtar".into()], Format::Other)?
+            encrypted::command()?
         } else {
-            Archiver::new(&self.archiver, Format::Other)?
+            Archiver::new(&self.archiver, Format::Other)?.command()
         };
         let format = self.format.suffix();
         let destination = self.destination.join(format!("{}.{format}", self.name));
@@ -205,7 +205,6 @@ impl Compression {
         let members = self.members()?;
         let listing = self.listing(&members, progress)?;
         let mut tally = Tally::new(listing, progress);
-        let mut command = archiver.command();
         command.args(["-a", "-c", "-v", "-f"]).arg(&staged);
 
         let mut options = self

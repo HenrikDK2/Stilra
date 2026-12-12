@@ -40,3 +40,52 @@ fn mime_globs_handle_bad_fields_weight_overflow_and_case() {
     assert_eq!(globs.lookup("é.txt"), Some("overflow/fallback"));
     assert_eq!(globs.lookup("é.TXT"), Some("text/custom"));
 }
+
+#[test]
+fn catalog_skips_special_and_oversized_entries_but_keeps_linked_launchers() {
+    use std::{fs, os::unix::fs::symlink, process::Command, sync::mpsc};
+    use stilra_desktop::Applications;
+    use stilra_test::{HANG_TIMEOUT, Sandbox};
+
+    let sandbox = Sandbox::new("desktop-limits");
+    let dir = sandbox.create_dir("applications");
+    let pipe = dir.join("a.desktop");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let text = "[Desktop Entry]\nType=Application\nName=Fixture\nExec=fixture\n";
+    fs::write(sandbox.join("source"), text).unwrap();
+    symlink(sandbox.join("source"), dir.join("valid.desktop")).unwrap();
+    fs::write(
+        dir.join("large.desktop"),
+        format!("{text}#{}", "x".repeat(1 << 20)),
+    )
+    .unwrap();
+
+    let (send, receive) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        let catalog = Applications::scan(&[dir]);
+        let ids = catalog
+            .visible()
+            .iter()
+            .map(|app| app.id.clone())
+            .collect::<Vec<_>>();
+        send.send(ids).unwrap();
+    });
+    let result = receive.recv_timeout(HANG_TIMEOUT);
+    if result.is_err() {
+        drop(
+            fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(pipe)
+                .unwrap(),
+        );
+    }
+    worker.join().unwrap();
+    assert_eq!(result.unwrap(), ["valid"]);
+}

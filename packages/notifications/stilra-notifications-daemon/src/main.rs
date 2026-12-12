@@ -5,6 +5,7 @@ mod body;
 mod config;
 mod input;
 mod motion;
+mod reply;
 mod service;
 mod stack_paint;
 mod toast;
@@ -74,6 +75,7 @@ fn run() -> Result<()> {
 
     let mut expiry = None;
     runtime.run(&mut state, |state| {
+        let interacting = state.interacting();
         let next = handle.command(|service| {
             if let Some(config) = state.config.take() {
                 service.configure(config)?;
@@ -85,7 +87,7 @@ fn run() -> Result<()> {
                 service.stop_sound();
             }
 
-            service.server.hold(state.privacy, state.interacting());
+            service.server.hold(state.privacy, interacting);
 
             if let Some(command) = state.command.take() {
                 use toast::Command;
@@ -115,6 +117,10 @@ fn run() -> Result<()> {
                 .map(|deadline| monotonic(&mut expiry, deadline, now)))
         })?;
         let wake = handle.state(|service| state.update(service, &queue))?;
+        // Layout can cancel a reply. Resume expiry and bars even without animation.
+        if interacting != state.interacting() {
+            return Ok(Some(stilra_wlclient::monotonic_ns()));
+        }
         Ok(match (next, wake) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),

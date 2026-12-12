@@ -191,3 +191,53 @@ impl ImageLoader {
         Ok(changed)
     }
 }
+
+#[test]
+fn shared_loader_rejects_fifo_and_oversize_then_opens_a_linked_image() {
+    use std::{env, os::unix::fs::symlink, process::Command, time::Duration};
+
+    let dir = stilra_os::file_tree::Stage::with_prefix(&env::temp_dir(), ".viewer-").unwrap();
+    let pipe = dir.path().join("pipe.ppm");
+    assert!(
+        Command::new("mkfifo")
+            .arg(&pipe)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let mut loader = ImageLoader::with_motion(motion_from_config("")).unwrap();
+    let mut read = |path: &Path| {
+        let expected = loader.load(path);
+        let reply = loader.replies.recv_timeout(Duration::from_secs(3));
+        if reply.is_err() && path == pipe {
+            // Release a stuck reader before reporting the regression.
+            drop(
+                fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(&pipe)
+                    .unwrap(),
+            );
+        }
+        let (generation, picture) = reply.unwrap();
+        assert_eq!(generation, expected);
+        picture
+    };
+    assert!(read(&pipe).is_none());
+    let large = dir.path().join("large.ppm");
+    let valid = dir.path().join("valid.ppm");
+    let link = dir.path().join("linked.ppm");
+    let image = b"P3 1 1 255 255 0 0\n";
+    fs::write(&large, image).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&large)
+        .unwrap()
+        .set_len((256 << 20) + 1)
+        .unwrap();
+    assert!(read(&large).is_none());
+    fs::write(&valid, image).unwrap();
+    symlink(valid, &link).unwrap();
+    let picture = read(&link).unwrap();
+    assert_eq!((picture.width, picture.height), (1, 1));
+}

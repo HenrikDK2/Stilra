@@ -57,7 +57,20 @@ impl ProcessOutput {
         }
     }
 
-    pub fn run(&self, mut command: Command, line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
+    pub fn run(&self, command: Command, mut line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
+        self.try_run(command, |bytes| {
+            line(bytes);
+            Ok(())
+        })
+    }
+
+    /// Abort the group and reap its leader when the consumer rejects a line.
+    /// Unlike explicit cancellation, a rejected line does not poison future runs.
+    pub fn try_run(
+        &self,
+        mut command: Command,
+        line: impl FnMut(&[u8]) -> io::Result<()>,
+    ) -> io::Result<ExitStatus> {
         command.stdin(Stdio::null()).process_group(0);
         self.capture(command, line)
     }
@@ -68,7 +81,7 @@ impl ProcessOutput {
         &self,
         mut command: Command,
         secret: &crate::secret::SecretInput,
-        line: impl FnMut(&[u8]),
+        mut line: impl FnMut(&[u8]),
     ) -> io::Result<ExitStatus> {
         let bytes = secret.text().as_bytes();
         // Pre-fill before spawning: strictly below Linux PIPE_BUF, including the newline.
@@ -81,10 +94,17 @@ impl ProcessOutput {
         drop(writer);
         command.stdin(reader);
         crate::inherit::new_session(&mut command);
-        self.capture(command, line)
+        self.capture(command, |bytes| {
+            line(bytes);
+            Ok(())
+        })
     }
 
-    fn capture(&self, mut command: Command, mut line: impl FnMut(&[u8])) -> io::Result<ExitStatus> {
+    fn capture(
+        &self,
+        mut command: Command,
+        mut line: impl FnMut(&[u8]) -> io::Result<()>,
+    ) -> io::Result<ExitStatus> {
         let _runner = self
             .runner
             .try_lock()
@@ -252,7 +272,7 @@ fn watch(
 
 fn read_lines(
     reader: UnixStream,
-    line: &mut impl FnMut(&[u8]),
+    line: &mut impl FnMut(&[u8]) -> io::Result<()>,
     mut idle: impl FnMut(),
 ) -> io::Result<()> {
     reader.set_read_timeout(Some(STOP_TICK))?;
@@ -277,7 +297,7 @@ fn read_lines(
 
         if available.is_empty() {
             if !bytes.is_empty() {
-                line(&bytes);
+                line(&bytes)?;
             }
 
             return Ok(());
@@ -294,7 +314,7 @@ fn read_lines(
         reader.consume(length);
 
         if newline.is_some() {
-            line(&bytes[..bytes.len() - 1]);
+            line(&bytes[..bytes.len() - 1])?;
             bytes.clear();
         }
     }

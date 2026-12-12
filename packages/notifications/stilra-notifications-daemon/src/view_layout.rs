@@ -21,8 +21,12 @@ impl State {
             service.server.history(),
             &mut self.text,
             bounds,
-            (self.reply, config.count + self.revealed),
+            (self.reply.id(), config.count + self.revealed),
         );
+
+        if self.reply.layout(&stack) {
+            self.focus.set(None);
+        }
 
         let anchor = config.anchor;
         self.motion.edge = if anchor.contains(Anchor::Right) {

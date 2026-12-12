@@ -213,7 +213,7 @@ impl Notifications {
     }
 }
 
-/// Pairs the flat key, label list; ignores non-string entries.
+/// Skip unsupported pairs. Truncating a key can invoke a different action.
 fn parse_actions(values: &[Value]) -> Vec<Action> {
     values
         .as_chunks::<2>()
@@ -221,8 +221,8 @@ fn parse_actions(values: &[Value]) -> Vec<Action> {
         .iter()
         .take(12)
         .filter_map(|pair| match pair {
-            [Value::String(key), Value::String(label)] => Some(Action {
-                key: crate::bounded(key, 128),
+            [Value::String(key), Value::String(label)] if key.len() <= 128 => Some(Action {
+                key: key.clone(),
                 label: crate::bounded(label, 256),
             }),
             _ => None,
@@ -232,4 +232,52 @@ fn parse_actions(values: &[Value]) -> Vec<Action> {
 
 fn invalid(call: &Message) -> Message {
     call.error(ERROR_INVALID_ARGS, "Invalid notification arguments")
+}
+
+#[test]
+fn toast_and_history_invoke_only_exact_supported_keys() {
+    let key = "é".repeat(64);
+    let first = format!("{key}1");
+    let second = format!("{key}2");
+    let mut call = Message::call(
+        NAME,
+        PATH,
+        NAME,
+        "Notify",
+        vec![
+            Value::String("fixture".into()),
+            Value::U32(0),
+            Value::String(String::new()),
+            Value::String("Title".into()),
+            Value::String(String::new()),
+            strings(&[&first, "First", &second, "Second", &key, "Exact"]),
+            Value::dict_sv([("resident".into(), Value::Bool(true))]),
+            Value::I32(0),
+        ],
+    );
+    call.sender = Some(":1.100".into());
+    let mut server = Notifications::default();
+    server.handle(&call, &mut vec![]);
+    let history = Notifications::from_snapshot(&mut server.snapshot()).unwrap();
+    let toast = server.toasts().next().unwrap();
+    let id = toast.id;
+    let keys = [toast, &history.history()[0]].map(|item| {
+        assert_eq!(item.actions.len(), 1);
+        let button = &item.actions[0];
+        assert!(button.is_button());
+        assert_eq!(button.label, "Exact");
+        button.key.clone()
+    });
+    for rejected in [first, second] {
+        assert!(server.action(id, &rejected, None).is_empty());
+    }
+    for accepted in keys {
+        let messages = server.action(id, &accepted, None);
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].destination, call.sender);
+        assert_eq!(messages[0].member.as_deref(), Some("ActionInvoked"));
+        assert!(
+            matches!(messages[0].body.as_slice(), [Value::U32(sent), Value::String(name)] if *sent == id && name == &key)
+        );
+    }
 }

@@ -5,6 +5,12 @@ use stilra_notifications::Notification;
 use stilra_ui::Rect;
 
 impl Stack {
+    pub(crate) fn allows_reply(item: &Notification) -> bool {
+        item.actions
+            .iter()
+            .any(|action| action.key == "inline-reply" && action.is_button())
+    }
+
     /// Real action buttons, plus Send while replying; empty means no button row.
     pub(crate) fn choices(
         item: &Notification,

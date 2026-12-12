@@ -5,11 +5,43 @@ use std::{
     fs::File,
     io::{self, BufReader, Read, Seek, SeekFrom},
     path::Path,
+    process::Command,
 };
 
 use stilra_sys::fs::open_regular;
 
 use super::Progress;
+
+/// The password goes to the build-time package, or a verified system
+/// installation in standalone builds. Never consult runtime PATH or the
+/// ordinary archive command. Do not pass loader or plugin overrides.
+pub(super) fn command() -> io::Result<Command> {
+    match option_env!("STILRA_ZIP_BSDTAR") {
+        Some(path) => trusted_command(&[path]),
+        None => trusted_command(&[
+            "/usr/bin/bsdtar",
+            "/usr/local/bin/bsdtar",
+            "/run/current-system/sw/bin/bsdtar",
+        ]),
+    }
+}
+
+fn trusted_command(paths: &[&str]) -> io::Result<Command> {
+    let path = paths
+        .iter()
+        .map(Path::new)
+        .filter(|p| p.is_absolute() && p.file_name() == Some("bsdtar".as_ref()))
+        .find_map(|p| stilra_os::permissions::verified_tool(p).ok())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                "No trusted bsdtar for ZIP encryption",
+            )
+        })?;
+    let mut command = Command::new(path);
+    command.env_clear().env("LC_ALL", "C");
+    Ok(command)
+}
 
 fn invalid() -> io::Error {
     io::Error::other("Could not verify AES-256 encryption of the ZIP archive")
@@ -100,4 +132,21 @@ pub(super) fn verify(path: &Path, progress: &Progress) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+#[test]
+fn unavailable_or_untrusted_zip_helper_cancels_encryption() {
+    let dir =
+        stilra_os::file_tree::Stage::with_prefix(&std::env::temp_dir(), ".zip-helper-").unwrap();
+    let path = dir.path().join("bsdtar");
+    let candidates = [path.to_str().unwrap(), "bsdtar"];
+    assert_eq!(
+        trusted_command(&candidates).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
+    std::fs::write(&path, "fixture").unwrap();
+    assert_eq!(
+        trusted_command(&candidates).unwrap_err().kind(),
+        io::ErrorKind::NotFound
+    );
 }

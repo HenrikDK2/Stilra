@@ -198,4 +198,61 @@ mod tests {
         assert!(load.names.iter().any(|name| name == "Firefox-Dev"));
         assert!(load.names.iter().any(|name| name == "firefox-dev"));
     }
+
+    #[test]
+    fn rejects_special_and_oversized_artwork_and_resolves_linked_icon() {
+        use std::{fs, os::unix::fs::symlink, process::Command, sync::mpsc, time::Duration};
+        use stilra_os::file_tree::Stage;
+
+        let stage = Stage::with_prefix(&std::env::temp_dir(), ".icons-").unwrap();
+        let pipe = stage.path().join("pipe.png");
+        assert!(
+            Command::new("mkfifo")
+                .arg(&pipe)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let candidate = pipe.clone();
+        let (send, receive) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            send.send(crate::load::load(&candidate, 16).is_none())
+                .unwrap();
+        });
+        let result = receive.recv_timeout(Duration::from_secs(3));
+        if result.is_err() {
+            drop(
+                fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(pipe)
+                    .unwrap(),
+            );
+        }
+        worker.join().unwrap();
+        assert!(result.unwrap());
+
+        let theme = stage.path().join("fixture");
+        let apps = theme.join("16x16/apps");
+        fs::create_dir_all(&apps).unwrap();
+        fs::write(
+            theme.join("index.theme"),
+            "[Icon Theme]\nDirectories=16x16/apps\n[16x16/apps]\nSize=16\n",
+        )
+        .unwrap();
+        let icon = stage.path().join("original");
+        let bytes = b"P3\n1 1\n255\n255 0 0\n";
+        fs::write(&icon, bytes).unwrap();
+        symlink(icon, apps.join("linked.png")).unwrap();
+        let mut oversized = bytes.to_vec();
+        oversized.resize((4 << 20) + 1, b' ');
+        fs::write(apps.join("oversized.png"), oversized).unwrap();
+        let mut lookup = super::IconLookup(Resolver {
+            chain: crate::theme::chain(&["fixture"], &[stage.path().to_path_buf()]),
+            applications: (Desktop::NONE.applications)(),
+            pixmaps: vec![],
+        });
+        assert!(lookup.named("oversized", 16, 1).is_none());
+        assert_eq!(lookup.named("linked", 16, 1).unwrap().side, 16);
+    }
 }

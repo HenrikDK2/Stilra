@@ -189,3 +189,117 @@ fn empty_and_fresh_files_never_spawn() {
     assert!(matches!(run(&mut worker, request), Result::Finished(None)));
     assert!(!marker.exists());
 }
+
+#[test]
+fn special_thumbnail_entries_cannot_stall_the_next_video() {
+    use std::{env, process::Command};
+    let Some(kind) = env::var_os("ISOLATED_VIDEO_FIFO") else {
+        let fixture = Fixture::new("special-entry");
+        let mut failed = Vec::new();
+        for kind in ["cache", "output"] {
+            let mut command = Command::new(env::current_exe().unwrap());
+            command
+                .arg("special_thumbnail_entries_cannot_stall_the_next_video")
+                .env("TMPDIR", &fixture.root)
+                .env("XDG_CACHE_HOME", fixture.root.join(kind))
+                .env("ISOLATED_VIDEO_FIFO", kind);
+            match run_timeout(command, Duration::from_secs(3), || false, 4096) {
+                Ok((status, _)) if status.success() => {}
+                Err(error) if error.kind() == std::io::ErrorKind::TimedOut => failed.push(kind),
+                other => panic!("unexpected child result {other:?}"),
+            }
+        }
+        assert!(failed.is_empty(), "blocked on {failed:?}");
+        return;
+    };
+    let fixture = Fixture::new("special");
+    let path = fixture.video(b"video");
+    let mut worker = fixture.thumbnailer(
+        r#"
+        if [ -e "$frame.special" ]; then
+            rm "$frame.special" "$2"
+            mkfifo "$2"
+        else
+            cp "$frame" "$2"
+        fi
+    "#,
+    );
+    let load = |worker: &mut Worker| run(worker, asked(path.clone(), Scope::All).0);
+    assert!(matches!(load(&mut worker), Result::Finished(Some(_))));
+    if kind == "cache" {
+        let dir = xdg::cache_home().unwrap().join("thumbnails/x-large");
+        fs::create_dir_all(&dir).unwrap();
+        let uri = shared::uri(&path).unwrap();
+        let name = format!("{}.png", crate::thumb::md5::hex(uri.as_bytes()));
+        assert!(
+            Command::new("mkfifo")
+                .arg(dir.join(name))
+                .status()
+                .unwrap()
+                .success()
+        );
+    } else {
+        fs::write(fixture.root.join("frame.ppm.special"), "").unwrap();
+        assert!(matches!(load(&mut worker), Result::Finished(None)));
+    }
+    assert!(matches!(load(&mut worker), Result::Finished(Some(_))));
+    assert_eq!(fixture.leftovers(), 0);
+}
+
+#[test]
+fn replacing_a_video_cannot_publish_or_cache_a_substituted_frame() {
+    use stilra_image::thumbnail::DiskCache;
+    let fixture = Fixture::new("source-swap");
+    let path = fixture.video(b"original");
+    let probe = fixture.scripts.join("ffprobe");
+    let decode = fixture.scripts.join("ffmpeg");
+    fs::write(
+        &probe,
+        format!(
+            r#"#!/bin/sh
+root="{}"
+echo replacement > "$root/new"
+mv "$root/new" "$root/media/clip.test"
+cat "$7" > "$root/probed"
+echo 10
+"#,
+            fixture.root.display()
+        ),
+    )
+    .unwrap();
+    fs::write(
+        &decode,
+        format!(
+            r#"#!/bin/sh
+root="{}"
+while [ "$#" -gt 1 ]; do
+    if [ "$1" = -i ]; then cat "$2" > "$root/decoded"; fi
+    shift
+done
+cp "$root/frame.ppm" "$1"
+"#,
+            fixture.root.display()
+        ),
+    )
+    .unwrap();
+    for program in [&probe, &decode] {
+        fs::set_permissions(program, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let decoders = Decoders::discover(&[], std::slice::from_ref(&fixture.scripts));
+    let mut worker = Worker::new(Some(decoders), Some(fixture.root.join("run")));
+    let loader = Mutex::new(Loader {
+        disk: Some(Some(DiskCache::open(fixture.root.join("cache")).unwrap())),
+        ..Loader::default()
+    });
+    let (mut request, _) = asked(path.clone(), Scope::All);
+    request.limits.disk = 1 << 20;
+    let key = Key::new(&path.metadata().unwrap(), request.size).with_variant(VARIANT);
+    let (size, limits) = (request.size, request.limits);
+    let result = worker.run(&loader, request, "video/x-test");
+    assert_eq!(fs::read(path).unwrap(), b"replacement\n");
+    assert_eq!(fs::read(fixture.root.join("probed")).unwrap(), b"original");
+    assert_eq!(fs::read(fixture.root.join("decoded")).unwrap(), b"original");
+    assert!(matches!(result, Result::Finished(None)));
+    assert!(loader.lock().unwrap().cached(key, size, limits).is_none());
+    assert_eq!(fixture.leftovers(), 0);
+}

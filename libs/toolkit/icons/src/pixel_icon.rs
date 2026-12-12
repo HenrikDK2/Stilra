@@ -15,6 +15,7 @@ pub struct PixelIcon(Rc<Source>);
 struct Source {
     image: Image,
     rasters: RefCell<Vec<Raster>>,
+    raster_bytes: usize,
 }
 
 impl PartialEq for PixelIcon {
@@ -58,12 +59,20 @@ impl PixelIcon {
                         pixels,
                     },
                     rasters: RefCell::default(),
+                    raster_bytes: usize::MAX,
                 }))
             })
     }
 
     pub fn png(bytes: &[u8]) -> Option<Self> {
         Self::from_image(Self::decode_png(bytes)?)
+    }
+
+    /// Like `png`, but limit retained scaled rasters. Larger sizes still paint.
+    pub fn png_with_raster_limit(bytes: &[u8], limit: usize) -> Option<Self> {
+        let mut icon = Self::png(bytes)?;
+        Rc::get_mut(&mut icon.0)?.raster_bytes = limit;
+        Some(icon)
     }
 
     /// Decodes a bounded PNG on a worker before constructing the local icon cache.
@@ -104,11 +113,16 @@ impl PixelIcon {
         let index = if let Some(index) = rasters.iter().position(|raster| raster.side == side) {
             index
         } else {
-            if rasters.len() == 4 {
+            let scaled = scale_image(&self.0.image, side);
+            let Some(room) = self.0.raster_bytes.checked_sub(scaled.bytes()) else {
+                paint(&scaled.pixels);
+                return;
+            };
+            while rasters.len() == 4 || rasters.iter().map(Raster::bytes).sum::<usize>() > room {
                 rasters.remove(0);
             }
 
-            rasters.push(scale_image(&self.0.image, side));
+            rasters.push(scaled);
             rasters.len() - 1
         };
         paint(&rasters[index].pixels);
@@ -125,4 +139,22 @@ pub(super) fn straight_argb(pixel: u32) -> u32 {
     let channel = |shift: u32| (((pixel >> shift) & 255) * 255 / alpha).min(255);
 
     alpha << 24 | channel(16) << 16 | channel(8) << 8 | channel(0)
+}
+
+#[test]
+fn scaled_artwork_budget_keeps_only_small_rasters() {
+    let image = Image {
+        width: 1,
+        height: 1,
+        pixels: vec![0xff00ff00],
+    };
+    let bytes = stilra_image::Png::encode(&image).unwrap();
+    let icon = PixelIcon::png_with_raster_limit(&bytes, 16 * 1024).unwrap();
+    for side in [24, 32, 63, 64, 96] {
+        icon.with_raster(side, |pixels| {
+            assert_eq!(pixels.len(), (side * side) as usize)
+        });
+        let cached: usize = icon.0.rasters.borrow().iter().map(Raster::bytes).sum();
+        assert!(cached <= 16 * 1024);
+    }
 }

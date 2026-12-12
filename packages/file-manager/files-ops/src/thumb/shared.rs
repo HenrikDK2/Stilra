@@ -3,10 +3,11 @@
 //! Entries are trusted only when their `Thumb::URI` and `Thumb::MTime` text chunks match
 //! the file. This module never writes there.
 
-use std::{fs::File, io::Read, path::Path};
+use std::{io::Read, path::Path};
 
 use stilra_image::thumbnail::Tile;
 use stilra_os::xdg;
+use stilra_sys::fs::open_regular;
 
 const MAX_ENTRY: u64 = 8 * 1024 * 1024;
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -29,11 +30,7 @@ fn lookup_in(
     let name = format!("{}.png", super::md5::hex(uri.as_bytes()));
 
     SIZES.iter().find_map(|directory| {
-        let file = File::open(root.join(directory).join(&name)).ok()?;
-
-        if !file.metadata().ok()?.is_file() {
-            return None;
-        }
+        let file = open_regular(&root.join(directory).join(&name)).ok()?;
 
         let mut bytes = Vec::new();
         file.take(MAX_ENTRY + 1).read_to_end(&mut bytes).ok()?;

@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use std::io;
 use stilra_dbus::{Connection, Kind, Message, NameWatch, OwnerChange, ReplyTracker, Value};
 
+/// Bound aggregate player metadata, including pending property snapshots.
+const MAX_PLAYERS: usize = 64;
 const NAMESPACE: &str = "org.mpris.MediaPlayer2";
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const INTERFACE: &str = "org.mpris.MediaPlayer2.Player";
@@ -165,7 +167,9 @@ impl Players {
         self.players.remove(&name);
 
         // No owner means the player left the bus.
-        if let Some(owner) = change.owner {
+        if let Some(owner) = change.owner
+            && self.players.len() < MAX_PLAYERS
+        {
             let player = Player::new(name.clone(), owner.clone());
             self.players.insert(name.clone(), player);
             self.pending

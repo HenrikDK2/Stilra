@@ -50,6 +50,13 @@ impl Dispatch<WmPanelV1, ()> for State {
     ) {
         if let wm_panel_v1::Event::NotificationHold { held } = event {
             state.privacy = held != 0;
+            if state.privacy {
+                state.reply.close();
+                state.focus.set(None);
+                if matches!(state.command, Some(Command::Reply(..))) {
+                    state.command = None;
+                }
+            }
             state.changed = true;
         }
     }

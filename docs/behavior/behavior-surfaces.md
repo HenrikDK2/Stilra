@@ -26,8 +26,10 @@ notifications {
 
 - Reload valid config in place; fit stack to output. Match case-sensitive desktop-entry ID/app name. Exclude delivery/history; mute sound only. Notifications DND beats legacy Panel setting.
 - Card: app/title/body/art/actions/progress. Body click invokes `default`, never a button. Empty, key-echo, "default"/"activate" labels aren't buttons in toast/history. Labeled actions in quiet button row only when present; corner × dismisses. Keyboard navigation, inline reply, Mark read.
+- Toast and history omit actions with keys longer than 128 bytes and send accepted keys unchanged.
 - History retains eligible expired entries, disables expired actions; exclude transient, keep resident after actions. Timeout by urgency (`timeout-low|normal|critical`, client `-1` uses defaults). Positive client timeout clamps 1.5–60 s unless `client-timeout = honor-exact`. Timeout 0 sticks only for critical/resident/progress (`sticky = critical`; `always` all, `never` none).
 - Pause expiry on card hover, Tab focus or typing reply (not click focus); resume remaining time. Newest nearest anchor. Beyond `visible-count`, "+N more" reveals next three on click; promote as others expire.
+- Inline replies accept input only in a visible editor. Hiding its card cancels the draft. Reopen Reply on the intended card to start again.
 - Slide/fade in from anchor (220 ms), slide out (180 ms), reflow (200 ms); reduced motion instant. Frame callbacks pace updates. Settled: wake only for thin remaining-time bar (`progress-bar = yes`), one step per presented frame, damage/repaint bar only; none paused/hovered.
 - Bell badge counts unhandled, not history. Action/reply/dismissal handles, not expiry. Clear all removes history.
 - DND hides cards/silences all arrivals incl. critical; retain eligible history. Lock/sharing suppress popups/sound. DND off shows future arrivals.
@@ -43,7 +45,7 @@ notifications {
 # Image Viewer
 - Supported associated images without explicit MIME default open in Files viewer (see [launch order](behavior-files.md#application-launching-and-menus)). Standalone path or single-file picker; Escape/outside click dismisses embedded viewer and restores Files selection/scroll. Drags never dismiss.
 - Supported neighbors in directory/view order: Next wraps, Previous stops at first; single image disables navigation.
-- Use shared [image decoding](behavior-rendering.md#image-decoding); recoverably damaged PNG/JPEG/WebP open with what decodes.
+- Use shared [image decoding](behavior-rendering.md#image-decoding); recoverably damaged PNG/JPEG/WebP open with what decodes. Both viewers accept regular files up to 256 MiB encoded, including symlinks. Oversize and special files fail without blocking the next decode.
 - Swap only after decode, no blank/resized stage. `image-viewer { transition = none|fade|slide }` (slide default, 220 ms) applies to both, reload for next image. Reverse on back, discard stale decodes, coalesce rapid navigation; reduced motion instant.
 
 # Task Manager

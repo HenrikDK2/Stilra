@@ -24,9 +24,11 @@ use stilra_image::thumbnail::{Key, Tile};
 use stilra_os::xdg;
 use stilra_sys::{fs::open_regular, process_output::run_timeout, time::monotonic_ns};
 
+use crate::fileops::Stamp;
+
 use super::{
     Loader, Ready, Request, Result,
-    decoder::{Decoder, Decoders, Job},
+    decoder::{Decoder, Decoders},
     shared,
 };
 
@@ -36,7 +38,7 @@ const MAX_OUTPUT: u64 = 32 * 1024 * 1024;
 const SETTLE: Duration = Duration::from_secs(2);
 const SEEK_FRACTION: f64 = 0.1;
 /// Partitions the disk cache so a decoder change never serves older tiles.
-const VARIANT: u64 = u64::from_le_bytes(*b"video\0\0\0");
+const VARIANT: u64 = u64::from_le_bytes(*b"video2\0\0");
 
 /// The `video/*` MIME type of a file name, from the installed MIME database.
 pub fn video_mime(name: &OsStr) -> Option<&'static str> {
@@ -127,15 +129,23 @@ impl Worker {
         }
 
         let (size, pixels) = (request.size, limits.pixels);
+        let stamp = Stamp::from(&metadata);
+        let unchanged = || {
+            file.metadata().is_ok_and(|now| Stamp::from(&now) == stamp)
+                && request
+                    .path
+                    .symlink_metadata()
+                    .is_ok_and(|now| Stamp::from(&now) == stamp)
+        };
 
         if let Some(tile) = shared::lookup(&request.path, metadata.mtime(), size, pixels) {
-            return Some((tile, true));
+            return unchanged().then_some((tile, true));
         }
 
         let key = Key::new(&metadata, request.size).with_variant(VARIANT);
 
         if let Some(tile) = loader.lock().unwrap().cached(key, request.size, limits) {
-            return Some((tile, true));
+            return unchanged().then_some((tile, true));
         }
 
         let chain = self
@@ -156,13 +166,9 @@ impl Worker {
                 return None;
             }
 
-            match self.extract(&decoder, request) {
+            match self.extract(&decoder, request, &file) {
                 Extracted::Tile(tile) => {
-                    let unchanged = file
-                        .metadata()
-                        .is_ok_and(|now| Key::new(&now, size) == Key::new(&metadata, size));
-
-                    if !unchanged || request.cancelled() {
+                    if !unchanged() || request.cancelled() {
                         return None;
                     }
 
@@ -177,7 +183,7 @@ impl Worker {
         None
     }
 
-    fn extract(&mut self, decoder: &Decoder, request: &Request) -> Extracted {
+    fn extract(&mut self, decoder: &Decoder, request: &Request, source: &fs::File) -> Extracted {
         let name = decoder.name();
         let Some(output) = self.scratch_file() else {
             self.log_once("scratch", "files: no XDG_RUNTIME_DIR for video thumbnails");
@@ -185,18 +191,15 @@ impl Worker {
         };
 
         let stop = || request.cancelled();
-        let seek = decoder.probe(&request.path).and_then(|command| {
+        let seek = decoder.probe(source).and_then(|command| {
             let (status, text) = run_timeout(command, PROBE_TIMEOUT, stop, 64).ok()?;
             let seconds: f64 = std::str::from_utf8(&text).ok()?.trim().parse().ok()?;
             (status.success() && seconds.is_finite() && seconds > 0.0)
                 .then_some(seconds * SEEK_FRACTION)
         });
-        let command = decoder.command(&Job {
-            input: &request.path,
-            output: output.path(),
-            size: request.size,
-            seek,
-        });
+        let Ok(command) = decoder.command(source, output.path(), request.size, seek) else {
+            return Extracted::Stop;
+        };
 
         match run_timeout(command, self.timeout, stop, 0) {
             Err(error) if error.kind() == std::io::ErrorKind::TimedOut => {
@@ -262,7 +265,7 @@ impl Scratch {
     }
 
     fn read(&self) -> Option<Vec<u8>> {
-        let file = fs::File::open(&self.0).ok()?;
+        let file = open_regular(&self.0).ok()?;
         let length = file.metadata().ok()?.len();
 
         if length == 0 || length > MAX_OUTPUT {
@@ -270,9 +273,9 @@ impl Scratch {
         }
 
         let mut bytes = Vec::with_capacity(length as usize);
-        file.take(MAX_OUTPUT).read_to_end(&mut bytes).ok()?;
+        file.take(MAX_OUTPUT + 1).read_to_end(&mut bytes).ok()?;
 
-        Some(bytes)
+        (bytes.len() as u64 <= MAX_OUTPUT).then_some(bytes)
     }
 }
 

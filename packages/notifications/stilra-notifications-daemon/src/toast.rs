@@ -119,7 +119,7 @@ impl Stack {
                 0
             };
             let content = Rect::new(PAD + inset, top + PAD, width - 2 * PAD - inset, 0);
-            let is_reply = reply == Some(item.id);
+            let is_reply = reply == Some(item.id) && Self::allows_reply(item);
             let choices = Self::choices(item, is_reply, width - 2 * PAD);
             let row_height = if choices.is_empty() { 0 } else { ROW };
 

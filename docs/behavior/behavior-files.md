@@ -17,7 +17,10 @@ Files block (defaults first):
 
 ## Files archive and device settings
 - extract-here=smart|flat; compress-format=zip|tar.gz|tar.xz|tar (persist successful choice). compress-level { zip 0..9, gzip 1..9, xz 0..9 }: Normal per format (unset bsdtar defaults, e.g. 6); Fast=1, Best=9. archiver=bsdtar (command/path; Nix PATH).
-- ZIP `Encrypt`: matching password of 1–255 UTF-8 bytes protects nonempty file contents with AES-256; names/metadata remain visible. Folders/empty files may accompany regular files; reject links, special files, empty-only selections. Use system bsdtar via private input pipe, bypass custom archiver, never save password. Requires AES-capable ZIP reader.
+- A RAR fallback that cannot report sizes asks for confirmation before extracting, including after a failed extraction. Discard partial files before asking.
+- Before extraction, stop the listing helper at more than 100,000 archive members or 16 MiB of member names in total.
+- Verify the selected archive’s identity before each extraction attempt. Listing and extraction helpers read the same open file through `/proc/self/fd/`. A replacement at the original name stays in place.
+- ZIP `Encrypt`: matching password of 1–255 UTF-8 bytes protects nonempty file contents with AES-256; names/metadata remain visible. Folders/empty files may accompany regular files; reject links, special files, empty-only selections. Use a private input pipe and never save passwords. Pin bsdtar at build time in Nix. Else verify bsdtar in `/usr/bin`, `/usr/local/bin` or `/run/current-system/sw/bin`. Missing or untrusted helpers stop encryption. PATH and configured archivers apply only to unencrypted jobs. Requires AES-capable ZIP reader.
 - `devices` block: `hide = /boot /efi` (mount points/labels); `show-unmounted = yes` needs UDisks2.
 
 ## Files keys and custom menus
@@ -85,7 +88,7 @@ files {
 
 ## Video thumbnails
 - video/* (shared MIME DB): external decoder only. Lookup freedesktop ~/.cache/thumbnails (read-only, matching Thumb::URI/Thumb::MTime) → Stilra cache → installed MIME *.thumbnailer → ffmpegthumbnailer (Nix PATH) → ffmpeg (seek ~10% using ffprobe duration if present).
-- No thumbnail-max limit. Skip empty/<2 s old files; decoder timeout 10 s (SIGTERM, SIGKILL after 1 s); PNG ≤32 MiB and thumbnail-pixels. Discard changed file.
+- No thumbnail-max limit. Skip empty/<2 s old files; decoder timeout 10 s (SIGTERM, SIGKILL after 1 s); PNG ≤32 MiB and thumbnail-pixels. Pass the checked source to both probe and decoder through `/proc/self/fd/`. Discard results if the file or path identity changes.
 - local excludes network/FUSE/removable decoders. Argv-only child, own process group, idle priority, separate one-worker lane (never delay image tiles); kill on folder/view change.
 - Paint filmstrip, not cached: shadow-color side bands 17% frame height, evenly spaced rounded holes reveal tile; aspect-fit frame between bands. Holes scale with frame/output. List bands ≥3 physical px, 2–3 holes; plain only if <6 physical px tall. Photos/drag/Properties unchanged.
 - No usable decoder: type icon, one warning/cause, no respawn.

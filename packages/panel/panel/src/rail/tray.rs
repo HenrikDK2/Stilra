@@ -265,18 +265,19 @@ impl Screen {
             Command::Scroll(id, delta) => tray.scroll(id, delta, false)?,
             Command::Menu(MenuAction::Click(id, row)) => tray.click(id, row, 0)?,
             Command::Menu(MenuAction::Page(id, page)) => {
-                let Some((_, parents)) = self.app_menu.as_mut().and_then(|menu| menu.tray.as_mut())
-                else {
+                let Some(menu) = &mut self.app_menu else {
                     return Ok(());
                 };
-
-                if let Some(page) = page {
-                    parents.push(page);
-                } else {
-                    parents.pop();
+                let Some((item, parents)) = &mut menu.tray else {
+                    return Ok(());
+                };
+                if *item == id {
+                    if let Some(page) = menu::navigate(parents, page) {
+                        tray.show_page(id, page)?;
+                    } else {
+                        menu.stack.opening = None;
+                    }
                 }
-
-                tray.show_page(id, parents.last().copied().unwrap_or(0))?;
             }
         }
 

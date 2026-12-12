@@ -8,8 +8,8 @@ use super::super::sidebar::bookmarks::MenuAction as Bookmark;
 use super::{super::bindings::Action, Command, MenuData, MenuKind};
 
 pub(in crate::app) enum ExtractAction {
-    Here,
-    ChooseFolder,
+    Here(files_ops::fileops::Stamp),
+    ChooseFolder(files_ops::fileops::Stamp),
     TrashArchive(files_ops::fileops::Stamp),
 }
 
@@ -104,8 +104,7 @@ impl MenuData {
             Choice::Trash => Command::Operation(Action::Trash),
             Choice::Delete => Command::Operation(Action::Delete),
             Choice::Compress => Command::Compress(path()?),
-            Choice::ExtractHere => Command::Extract(path()?, ExtractAction::Here),
-            Choice::ExtractTrash => {
+            choice @ (Choice::ExtractHere | Choice::ExtractTrash) => {
                 let MenuKind::Archive {
                     source: Some(stamp),
                     ..
@@ -113,7 +112,12 @@ impl MenuData {
                 else {
                     return None;
                 };
-                Command::Extract(path()?, ExtractAction::TrashArchive(stamp))
+                let action = if matches!(choice, Choice::ExtractHere) {
+                    ExtractAction::Here(stamp)
+                } else {
+                    ExtractAction::TrashArchive(stamp)
+                };
+                Command::Extract(path()?, action)
             }
             Choice::Flash => Command::Flash(path()?),
             Choice::NewFolder => Command::Operation(Action::NewFolder),

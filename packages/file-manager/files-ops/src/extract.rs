@@ -11,7 +11,7 @@ use stilra_os::{archive, file_tree::Stage};
 use stilra_sys::{fs::statvfs, rename::exclusive};
 
 use crate::{
-    archiver::{Archiver, probe},
+    archiver::{Archiver, checked},
     extract_verify::Expected,
     fileops::{
         Answer, Item, Job, Kind, Progress, Stamp,
@@ -40,12 +40,19 @@ struct Payload {
 }
 
 impl Job {
-    pub fn extract(source: PathBuf, command: Vec<String>, placement: Placement) -> Self {
+    pub fn extract(
+        source: PathBuf,
+        command: Vec<String>,
+        placement: Placement,
+        selected: Stamp,
+    ) -> Self {
         let mut job = Self::new(Kind::Extract, Vec::new(), None);
         job.extract = Some(Extraction {
             source,
             command,
             placement,
+            selected,
+            confirmation: None,
         });
 
         job
@@ -57,20 +64,20 @@ impl Job {
         mode: HereMode,
         stamp: Stamp,
     ) -> Self {
-        let mut job = Self::extract(source.clone(), command, Placement::Here(mode));
+        let mut job = Self::extract(source.clone(), command, Placement::Here(mode), stamp);
         job.archive_to_trash = Some(Box::new((source, stamp)));
         job
     }
 
     pub(super) fn prepare_extract(&mut self) -> io::Result<bool> {
-        let Some(extract) = self.extract.as_ref() else {
+        let Some(extract) = self.extract.as_mut() else {
             return Ok(true);
         };
 
         let Some(payload) = extract.prepare(
             &self.progress,
             self.answer == Some(Answer::Proceed),
-            self.archive_to_trash.as_ref().map(|source| source.1),
+            self.archive_to_trash.is_some(),
         )?
         else {
             return Ok(false);
@@ -114,59 +121,61 @@ pub(super) struct Extraction {
     source: PathBuf,
     command: Vec<String>,
     placement: Placement,
+    selected: Stamp,
+    /// Resume with exactly the extractor presented for consent.
+    confirmation: Option<Box<Archiver>>,
 }
 
 impl Extraction {
     fn prepare(
-        &self,
+        &mut self,
         progress: &Progress,
         approved: bool,
-        original: Option<Stamp>,
+        verify_members: bool,
     ) -> io::Result<Option<Payload>> {
-        let (format, stamp) =
-            probe(&self.source).ok_or_else(|| io::Error::other("Unrecognized archive"))?;
-        if original.is_some_and(|expected| expected != stamp) {
+        let (format, stamp, source) =
+            checked(&self.source).ok_or_else(|| io::Error::other("Unrecognized archive"))?;
+        if self.selected != stamp {
             return Err(io::Error::other("The selected archive has changed"));
         }
-        let mut archiver = Archiver::new(&self.command, format)?;
-        let (mut destination, parent, mut wrapped) = self.destination()?;
-
-        let listing = match archiver.list(&self.source, &progress.child) {
-            Err(error) if archiver.fallback(&error) => {
-                archiver.list(&self.source, &progress.child)?
-            }
-            result => result?,
+        let (mut archiver, mut consent) = if let Some(pending) = self.confirmation.take() {
+            (*pending, approved)
+        } else {
+            (Archiver::new(&self.command, format)?, false)
         };
-
-        if listing.bytes > statvfs(&parent)?.available {
-            return Err(io::Error::other(
-                "Not enough free space to extract the archive",
-            ));
-        }
-
-        let compressed = self.source.metadata()?.len();
-
-        if !approved && needs_confirmation(&listing, compressed) {
-            return Ok(None);
-        }
-
+        let (mut destination, parent, mut wrapped) = self.destination()?;
         let stem = archive::stem(&self.source).to_string_lossy();
         let short_stem: String = stem.chars().take(48).collect();
         let prefix = format!(".{short_stem}.extract-");
-        let mut stage = Stage::with_prefix(&parent, &prefix)?;
 
-        let mut expected = original.map(|_| Expected::new(&listing));
-        if let Err(error) = archiver.extract(&self.source, stage.path(), listing, progress) {
-            if !archiver.fallback(&error) {
-                return Err(error);
+        // A switch after extraction failure must go through the same checks
+        // as a switch after listing failure. Discard any partial first stage.
+        let (stage, mut expected) = loop {
+            let listing = match archiver.list(&source, &progress.child) {
+                Err(error) if archiver.fallback(&error) => {
+                    consent = false;
+                    continue;
+                }
+                result => result?,
+            };
+            if listing.bytes > statvfs(&parent)?.available {
+                return Err(io::Error::other(
+                    "Not enough free space to extract the archive",
+                ));
+            }
+            if !consent && needs_confirmation(&listing, stamp.size) {
+                self.confirmation = Some(Box::new(archiver));
+                return Ok(None);
             }
 
-            drop(stage);
-            let listing = archiver.list(&self.source, &progress.child)?;
-            expected = original.map(|_| Expected::new(&listing));
-            stage = Stage::with_prefix(&parent, &prefix)?;
-            archiver.extract(&self.source, stage.path(), listing, progress)?;
-        }
+            let stage = Stage::with_prefix(&parent, &prefix)?;
+            let expected = verify_members.then(|| Expected::new(&listing));
+            match archiver.extract(&source, stage.path(), listing, progress) {
+                Ok(()) => break (stage, expected),
+                Err(error) if archiver.fallback(&error) => consent = false,
+                Err(error) => return Err(error),
+            }
+        };
 
         let items = fs::read_dir(stage.path())?
             .map(|entry| entry.map(|entry| entry.path()))

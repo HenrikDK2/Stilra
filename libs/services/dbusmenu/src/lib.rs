@@ -3,6 +3,12 @@
 use std::io;
 use stilra_dbus::{Connection, Kind, Message, Proxy, Type, Value};
 
+const PAGE_ROWS: usize = 128;
+const PAGE_ART: usize = 1 << 20;
+const ROW_RASTERS: usize = 16 << 10;
+const LABEL_BYTES: usize = 512;
+const NAME_BYTES: usize = 255;
+
 const INTERFACE: &str = "com.canonical.dbusmenu";
 
 /// Display properties for a visible menu row.
@@ -27,7 +33,7 @@ pub enum Toggle {
 }
 
 impl Row {
-    fn decode(value: &Value) -> Option<Self> {
+    fn decode(value: &Value, remaining: &mut usize) -> Option<Self> {
         let Value::Variant(value) = value else {
             return None;
         };
@@ -41,6 +47,9 @@ impl Row {
         };
 
         let properties = properties.as_dict_sv().ok()?;
+        if properties.get("visible") == Some(&&Value::Bool(false)) {
+            return None;
+        }
         let string = |key| match properties.get(key) {
             Some(Value::String(value)) => value.as_str(),
             _ => "",
@@ -52,8 +61,9 @@ impl Row {
         };
 
         let icon_data = match properties.get("icon-data") {
+            _ if *remaining == 0 => None,
             Some(Value::Bytes(bytes)) if bytes.len() <= 256 * 1024 => {
-                stilra_icons::PixelIcon::png(bytes)
+                stilra_icons::PixelIcon::png_with_raster_limit(bytes, ROW_RASTERS)
             }
             Some(Value::Array(_, bytes)) if bytes.len() <= 256 * 1024 => {
                 let bytes: Vec<_> = bytes
@@ -63,14 +73,21 @@ impl Row {
                         _ => None,
                     })
                     .collect();
-                stilra_icons::PixelIcon::png(&bytes)
+                stilra_icons::PixelIcon::png_with_raster_limit(&bytes, ROW_RASTERS)
             }
             _ => None,
-        };
+        }
+        .and_then(|icon| {
+            let (width, height) = icon.size();
+            *remaining = remaining.checked_sub(width * height * 4)?;
+            Some(icon)
+        });
+        let label = string("label");
+        let name = string("icon-name");
 
-        (properties.get("visible") != Some(&&Value::Bool(false))).then(|| Self {
+        Some(Self {
             id: *id,
-            label: string("label").to_owned(),
+            label: label[..label.floor_char_boundary(label.len().min(LABEL_BYTES))].to_owned(),
             enabled: properties.get("enabled") != Some(&&Value::Bool(false)),
             separator: string("type") == "separator",
             submenu: string("children-display") == "submenu" || !children.is_empty(),
@@ -79,7 +96,11 @@ impl Row {
                 "radio" => Some(Toggle::Radio(checked)),
                 _ => None,
             },
-            icon_name: string("icon-name").to_owned(),
+            icon_name: if name.len() <= NAME_BYTES {
+                name.to_owned()
+            } else {
+                String::new()
+            },
             icon_data,
         })
     }
@@ -183,9 +204,7 @@ impl Menu {
 
             let rows = match message.body.as_slice() {
                 [Value::U32(_), Value::Struct(root)] => match root.as_slice() {
-                    [Value::I32(_), _, Value::Array(_, children)] => {
-                        children.iter().take(128).filter_map(Row::decode).collect()
-                    }
+                    [Value::I32(_), _, Value::Array(_, children)] => page_rows(children),
                     _ => Vec::new(),
                 },
                 _ => Vec::new(),
@@ -222,4 +241,49 @@ impl Menu {
 
         Ok(false)
     }
+}
+
+fn page_rows(children: &[Value]) -> Vec<Row> {
+    let mut remaining = PAGE_ART;
+    children
+        .iter()
+        .take(PAGE_ROWS)
+        .filter_map(|row| Row::decode(row, &mut remaining))
+        .collect()
+}
+
+#[test]
+fn page_text_and_decoded_icons_are_bounded_together() {
+    use stilra_image::{Image, Png};
+    let bytes = Png::encode(&Image {
+        width: 256,
+        height: 256,
+        pixels: vec![0xff00ff00; 256 * 256],
+    })
+    .unwrap();
+    let row = Value::Variant(Box::new(Value::Struct(vec![
+        Value::I32(1),
+        Value::dict_sv([
+            ("icon-data".into(), Value::Bytes(bytes)),
+            ("label".into(), Value::String("雪".repeat(300))),
+            ("icon-name".into(), Value::String("x".repeat(256))),
+        ]),
+        Value::Array(Type::Basic('v'), vec![]),
+    ])));
+    let rows = page_rows(&vec![row; 6]);
+    assert_eq!(rows.len(), 6);
+    let bytes: usize = rows
+        .iter()
+        .filter_map(|row| row.icon_data.as_ref())
+        .map(|icon| {
+            let (width, height) = icon.size();
+            width * height * 4
+        })
+        .sum();
+    assert_eq!(bytes, 1 << 20);
+    assert!(
+        rows.iter()
+            .all(|row| row.label.len() == 510 && row.icon_name.is_empty())
+    );
+    assert!(rows.last().unwrap().enabled);
 }

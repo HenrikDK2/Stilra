@@ -11,17 +11,14 @@ impl State {
     fn activate(&mut self, command: Command) {
         match command {
             Command::Invoke(id, ref key) if key == "inline-reply" => {
-                if !self.editing(id) {
-                    self.reply = Some(id);
-                    self.edit.clear();
+                if self.reply.id() != Some(id) {
+                    self.reply.open(id);
                     self.changed = true;
                 }
             }
             Command::Reply(id, _) => {
-                if self.editing(id) && !self.edit.value().is_empty() {
-                    self.command = Some(Command::Reply(id, self.edit.value().to_owned()));
-                    self.reply = None;
-                    self.edit.clear();
+                if let Some(command) = self.reply.submit(id) {
+                    self.command = Some(command);
                     self.changed = true;
                 }
             }
@@ -31,10 +28,6 @@ impl State {
             }
             command => self.command = Some(command),
         }
-    }
-
-    fn editing(&self, id: u32) -> bool {
-        self.reply == Some(id)
     }
 
     fn step_focus(&mut self, backwards: bool) {
@@ -115,8 +108,8 @@ impl SeatHandler for State {
 
     fn key_event(&mut self, _: u32, key: KeyEvent) {
         match key.sym {
-            keysyms::ESCAPE if self.reply.take().is_some() => {
-                self.edit.clear();
+            keysyms::ESCAPE if self.reply.id().is_some() => {
+                self.reply.close();
                 self.changed = true;
             }
             keysyms::ESCAPE => {
@@ -126,11 +119,11 @@ impl SeatHandler for State {
                     self.activate(command);
                 }
             }
-            keysyms::RETURN if self.reply.is_some() => {
-                self.activate(Command::Reply(self.reply.unwrap(), String::new()))
+            keysyms::RETURN if self.reply.id().is_some() => {
+                self.activate(Command::Reply(self.reply.id().unwrap(), String::new()))
             }
             keysyms::TAB | 0xfe20 => self.step_focus(key.mods.shift()),
-            keysyms::RETURN | 0x20 if self.reply.is_none() => {
+            keysyms::RETURN | 0x20 if self.reply.id().is_none() => {
                 if let Some(target) = self
                     .focus
                     .current()
@@ -139,15 +132,8 @@ impl SeatHandler for State {
                     self.activate(target.command.clone());
                 }
             }
-            keysyms::BACKSPACE if self.reply.is_some() => self.edit.backspace(),
-            _ => {
-                if self.reply.is_some()
-                    && self.edit.value().len() < 1024
-                    && let Some(character) = key.text.filter(|c| !c.is_control())
-                {
-                    self.edit.insert(character);
-                }
-            }
+            keysyms::BACKSPACE => self.reply.backspace(),
+            _ => self.reply.type_text(key.text),
         }
 
         self.repaint();

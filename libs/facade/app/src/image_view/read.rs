@@ -55,7 +55,10 @@ pub fn neighbors(path: PathBuf) -> (Vec<PathBuf>, usize) {
 }
 
 pub(super) fn image(path: &Path) -> Option<Image> {
-    let mut image = stilra_image::decode(&fs::read(path).ok()?).ok()?;
+    // Match the existing decoded budget of 64 Mi pixels at four bytes each.
+    const MAX_ENCODED: u64 = 256 << 20;
+    let bytes = stilra_sys::fs::read_regular_limited(path, MAX_ENCODED).ok()?;
+    let mut image = stilra_image::decode(&bytes).ok()?;
 
     for pixel in &mut image.pixels {
         let alpha = *pixel >> 24;

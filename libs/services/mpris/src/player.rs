@@ -3,6 +3,12 @@ use stilra_dbus::{Type, Value};
 
 const MICROS_PER_SECOND: f64 = 1_000_000.0;
 
+const TITLE_BYTES: usize = 1024;
+const MAX_ARTISTS: usize = 16;
+const ARTIST_BYTES: usize = 256;
+const DESKTOP_BYTES: usize = 255;
+const PATH_BYTES: usize = 4096;
+
 const STATUS_PLAYING: &str = "Playing";
 const STATUS_PAUSED: &str = "Paused";
 
@@ -179,7 +185,8 @@ impl Player {
         if let Some(fields) = Fields::new(props)
             && let Some(entry) = ApplicationFields::read_fields(|key| fields.get(key)).desktop_entry
         {
-            self.desktop_entry = (!entry.is_empty()).then(|| entry.to_owned());
+            self.desktop_entry =
+                (!entry.is_empty() && entry.len() <= DESKTOP_BYTES).then(|| entry.to_owned());
         }
     }
 
@@ -240,9 +247,8 @@ impl Player {
 
         // Browsers can reuse one object path across videos.
         let changed = self.title != title || self.track.as_deref() != fields.track;
-        if self.title != title {
-            title.clone_into(&mut self.title);
-        }
+        // Compare the full identity above even when only a prefix is displayed.
+        copy_label(&mut self.title, title, TITLE_BYTES);
 
         let artists = fields
             .artists
@@ -251,24 +257,22 @@ impl Player {
             .filter_map(|value| match value {
                 Value::String(name) => Some(name.as_str()),
                 _ => None,
-            });
+            })
+            .take(MAX_ARTISTS);
         let mut count = 0;
 
         for artist in artists {
-            if let Some(old) = self.artists.get_mut(count) {
-                if *old != artist {
-                    artist.clone_into(old);
-                }
-            } else {
-                self.artists.push(artist.into());
+            if count == self.artists.len() {
+                self.artists.push(String::new());
             }
-
+            copy_label(&mut self.artists[count], artist, ARTIST_BYTES);
             count += 1;
         }
 
         self.artists.truncate(count);
         let art_url = fields
             .art_url
+            .filter(|url| url.len() <= PATH_BYTES)
             .filter(|url| artwork_filter.is_none_or(|filter| filter(url)));
 
         if self.art_url.as_deref() != art_url {
@@ -282,10 +286,23 @@ impl Player {
             .filter(|length| (1..3_600_000_000_000).contains(length));
         if changed {
             self.track_id = TrackId::new();
-            self.track = fields.track.map(str::to_owned);
+            self.track = fields
+                .track
+                .filter(|path| path.len() <= PATH_BYTES)
+                .map(str::to_owned);
         }
 
         changed
+    }
+}
+
+fn copy_label(output: &mut String, text: &str, limit: usize) {
+    let prefix = &text[..text.floor_char_boundary(text.len().min(limit))];
+    if output != prefix {
+        // Preserve reuse on ordinary updates without geometric capacity growth.
+        output.clear();
+        output.reserve_exact(prefix.len());
+        output.push_str(prefix);
     }
 }
 

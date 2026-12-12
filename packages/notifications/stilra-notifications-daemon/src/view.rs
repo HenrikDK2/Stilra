@@ -41,7 +41,7 @@ const FRAME_TIMEOUT_NS: u64 = 120_000_000;
 use stilra_app::{Frost, FrostRegion, NamedView, PixelCanvas};
 use stilra_panel_protocol::panel::wm_panel_v1::{self, WmPanelV1};
 use stilra_ui::{
-    Rect, Scale, Shapes, Text, TextEdit,
+    Rect, Scale, Shapes, Text,
     interact::{Focus, Interact},
     widgets::Widgets,
 };
@@ -82,10 +82,9 @@ pub struct State {
     step_at: Option<u64>,
     pub pointer: Interact,
     pub focus: Focus,
-    pub reply: Option<u32>,
+    pub reply: crate::reply::Reply,
     /// Extra popups revealed by clicking "+N more", beyond `visible-count`.
     pub revealed: usize,
-    pub edit: TextEdit,
     pub pointer_inside: bool,
     pub view: Option<NamedView<u32>>,
     role: Option<ZwlrLayerSurfaceV1>,
@@ -136,9 +135,8 @@ impl State {
             step_at: None,
             pointer: Interact::default(),
             focus: Focus::default(),
-            reply: None,
+            reply: crate::reply::Reply::default(),
             revealed: 0,
-            edit: TextEdit::default(),
             pointer_inside: false,
             view: None,
             role: None,
@@ -163,7 +161,7 @@ impl State {
     pub fn interacting(&self) -> bool {
         // Pointer over a card, a Tab-focused control, or typing a reply. Keyboard
         // focus alone (left behind by a click) must not pin the popups.
-        self.pointer_inside || self.reply.is_some() || self.focus.current().is_some()
+        self.pointer_inside || self.reply.id().is_some() || self.focus.current().is_some()
     }
 
     /// Lost-callback timeout: short for card transitions, a bar tick for the bar alone.
@@ -220,8 +218,7 @@ impl State {
         self.tint = ActionTint::default();
         self.focus = Focus::default();
         self.pointer_inside = false;
-        self.reply = None;
-        self.edit.clear();
+        self.reply.close();
         self.frost_region = FrostRegion::default();
         // Toasts are hidden most of the time: drop the paint buffer, card
         // layout and shape masks, then return the freed heap to the kernel.

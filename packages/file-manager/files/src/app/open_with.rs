@@ -130,8 +130,8 @@ impl App {
     }
 
     pub(super) fn open_with_default(&mut self, path: PathBuf, action: FileAction) {
-        let intent = if matches!(action, FileAction::Extract(_)) {
-            ApplicationIntent::OpenArchive
+        let intent = if let FileAction::Extract(stamp) = action {
+            ApplicationIntent::OpenArchive(stamp)
         } else {
             ApplicationIntent::Open
         };
@@ -172,8 +172,8 @@ impl App {
 
             if let Some(app) = &choices.default {
                 self.launch_file(app, &path);
-            } else if matches!(intent, ApplicationIntent::OpenArchive) {
-                self.begin_extract(path, ExtractAction::Here);
+            } else if let ApplicationIntent::OpenArchive(stamp) = intent {
+                self.begin_extract(path, ExtractAction::Here(stamp));
             } else if !matches!(intent, ApplicationIntent::Open)
                 || !choices.handlers.iter().any(|app| app.id == "image-viewer")
                 || !self.show_viewer(&path)

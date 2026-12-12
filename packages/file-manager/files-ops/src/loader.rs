@@ -36,14 +36,14 @@ pub enum FileAction {
     Run,
     Extract(crate::fileops::Stamp),
     OpenWith,
-    ArchiveOnly(bool),
+    ArchiveOnly(Option<crate::fileops::Stamp>),
 }
 
 #[derive(Clone, Copy)]
 pub enum ApplicationIntent {
     Menu,
     Open,
-    OpenArchive,
+    OpenArchive(crate::fileops::Stamp),
 }
 
 pub struct PlaceWatch {
@@ -198,7 +198,7 @@ impl Task {
         match self {
             Self::FileAction { path, archive_only } => {
                 let action = if archive_only {
-                    FileAction::ArchiveOnly(crate::archiver::probe(&path).is_some())
+                    FileAction::ArchiveOnly(crate::archiver::probe(&path).map(|(_, stamp)| stamp))
                 } else if stilra_desktop::is_runnable_file(&path) {
                     FileAction::Run
                 } else if let Some((_, stamp)) = crate::archiver::probe(&path) {

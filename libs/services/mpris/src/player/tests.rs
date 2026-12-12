@@ -165,3 +165,101 @@ fn absolute_seek_uses_the_current_owner_and_only_its_seeked_updates_position() {
         assert_eq!(at, if accepted { 45_000_000 } else { 0 });
     }
 }
+
+#[test]
+fn players_bound_retained_metadata_without_redirecting_actions() {
+    use crate::{Players, Request, Transport};
+    use stilra_dbus::{OwnerChange, testing::TestBus};
+
+    let Some(bus) = TestBus::start() else { return };
+    let mut panel = bus.peer();
+    let mut players = Players {
+        artwork_filter: Some(|url| url.starts_with("file://")),
+        ..Players::default()
+    };
+    let owner = ":1.99".to_owned();
+    let change = |index, present| OwnerChange {
+        name: format!("org.mpris.MediaPlayer2.Test{index}"),
+        previous: None,
+        owner: if present { Some(owner.clone()) } else { None },
+    };
+    let large = "é".repeat(4096);
+    let application = Value::dict_sv([("DesktopEntry".into(), Value::String(large.clone()))]);
+    let fields = Value::dict_sv([
+        ("xesam:title".into(), Value::String(large.clone())),
+        (
+            "xesam:artist".into(),
+            Value::Array(Type::Basic('s'), vec![Value::String(large.clone()); 20]),
+        ),
+        (
+            "mpris:artUrl".into(),
+            Value::String(format!("file:///{large}")),
+        ),
+        (
+            "mpris:trackid".into(),
+            Value::Path(format!("/{}", "x".repeat(4096))),
+        ),
+        ("mpris:length".into(), Value::I64(60_000_000)),
+    ]);
+    let props = Value::dict_sv([
+        ("Metadata".into(), fields),
+        ("CanControl".into(), Value::Bool(true)),
+        ("CanSeek".into(), Value::Bool(true)),
+        ("CanGoNext".into(), Value::Bool(true)),
+        ("PlaybackStatus".into(), Value::String("Playing".into())),
+    ]);
+    for index in 0..65 {
+        let added = change(index, true);
+        let request = |application| Request {
+            name: added.name.clone(),
+            owner: owner.clone(),
+            application,
+        };
+        players
+            .replace(&mut panel.bus, change(index, true))
+            .unwrap();
+        players.apply_snapshot(request(true), &application);
+        players.apply_snapshot(request(false), &props);
+    }
+    assert_eq!(players.all().count(), 64);
+    let url = format!("file:///{}", "a".repeat(4088));
+    let local = Value::dict_sv([(
+        "Metadata".into(),
+        Value::dict_sv([
+            ("mpris:artUrl".into(), Value::String(url.clone())),
+            (
+                "mpris:trackid".into(),
+                Value::Path(format!("/{}", "x".repeat(4095))),
+            ),
+        ]),
+    )]);
+    let mut bytes = 0;
+    for player in players.players.values_mut() {
+        for size in [17, 2000, 37] {
+            player.update(
+                &Value::dict_sv([metadata(&"a".repeat(size), 60_000_000)]),
+                None,
+            );
+            player.update(&props, players.artwork_filter);
+        }
+        assert_eq!(player.artists.len(), 16);
+        assert!(player.art_url.is_none() && player.desktop_entry.is_none());
+        assert!(player.seek_target().is_none());
+        assert_eq!(player.title.len(), 1024);
+        bytes +=
+            player.title.capacity() + player.artists.iter().map(String::capacity).sum::<usize>();
+        player.update(&local, players.artwork_filter);
+        assert_eq!(player.art_url.as_deref(), Some(url.as_str()));
+        bytes +=
+            player.art_url.as_ref().unwrap().capacity() + player.track.as_ref().unwrap().capacity();
+        player.update(&Value::dict_sv([metadata("concert", 120_000_000)]), None);
+        assert_eq!(player.title, "concert");
+        assert!(player.artists.is_empty());
+        assert!(player.command(Transport::Next).is_some());
+        assert!(player.seek_target().is_some());
+    }
+    assert!(bytes <= 64 * (1024 + 16 * 256 + 2 * 4096));
+    players.replace(&mut panel.bus, change(0, false)).unwrap();
+    players.replace(&mut panel.bus, change(65, true)).unwrap();
+    assert!(players.players.contains_key(&change(65, true).name));
+}

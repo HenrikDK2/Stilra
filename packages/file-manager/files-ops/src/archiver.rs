@@ -1,9 +1,11 @@
 use std::{
     env,
     ffi::OsStr,
-    fs,
-    io::{self, Read},
-    os::unix::{ffi::OsStrExt, fs::PermissionsExt},
+    fs, io,
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{FileExt, PermissionsExt},
+    },
     path::{Component, Path, PathBuf},
     process::Command,
     sync::atomic::{AtomicBool, Ordering},
@@ -18,18 +20,27 @@ use stilra_sys::{
 
 use crate::fileops::Progress;
 
+// Bound both per-entry bookkeeping and retained path storage before
+// building the extraction progress and verification maps.
+const MAX_MEMBERS: usize = 100_000;
+const MAX_MEMBER_BYTES: usize = 16 << 20;
+
 pub fn probe(path: &Path) -> Option<(Format, crate::fileops::Stamp)> {
+    checked(path).map(|(format, stamp, _)| (format, stamp))
+}
+
+pub(crate) fn checked(path: &Path) -> Option<(Format, crate::fileops::Stamp, fs::File)> {
     let source = open_regular(path).ok()?;
     let stamp = crate::fileops::Stamp::from(&source.metadata().ok()?);
     let mut bytes = [0; 512];
-    let length = source.take(512).read(&mut bytes).ok()?;
+    let length = source.read_at(&mut bytes, 0).ok()?;
 
     let format = if length == 0 {
         Format::from_suffix(path)
     } else {
         Format::sniff(&bytes[..length])
     }?;
-    Some((format, stamp))
+    Some((format, stamp, source))
 }
 
 pub fn executable(program: &OsStr) -> Option<PathBuf> {
@@ -96,8 +107,10 @@ impl Archiver {
         command
     }
 
-    pub fn list(&self, source: &Path, output: &ProcessOutput) -> io::Result<Listing> {
+    pub fn list(&self, source: &fs::File, output: &ProcessOutput) -> io::Result<Listing> {
         let mut command = self.command();
+        let fd = stilra_sys::inherit::descriptor(&mut command, source)?;
+        let source = format!("/proc/self/fd/{fd}");
 
         if self.fallback {
             command.args(["lb", "-p-", "--"]);
@@ -112,25 +125,34 @@ impl Archiver {
         };
 
         let mut invalid = false;
-        run(output, command, |line| {
+        let mut remaining = MAX_MEMBER_BYTES;
+        try_run(output, command, |line| {
             let (name, size) = if self.fallback {
                 (line, 0)
             } else if let Some(entry) = entry(line) {
                 entry
             } else {
                 invalid = true;
-                return;
+                return Ok(());
             };
 
+            if listing.entries.len() >= MAX_MEMBERS || name.len() > remaining {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Archive listing exceeds the member count or name size limit",
+                ));
+            }
+            remaining -= name.len();
             let path = Path::new(OsStr::from_bytes(name));
 
             if !safe_member(path) || (self.fallback && name.contains(&b'\\')) {
                 invalid = true;
-                return;
+                return Ok(());
             }
 
             listing.entries.push((normalized(path), size));
             listing.bytes = listing.bytes.saturating_add(size);
+            Ok(())
         })?;
 
         if invalid {
@@ -145,12 +167,14 @@ impl Archiver {
 
     pub fn extract(
         &self,
-        source: &Path,
+        source: &fs::File,
         staging: &Path,
         listing: Listing,
         progress: &Progress,
     ) -> io::Result<()> {
         let mut command = self.command();
+        let fd = stilra_sys::inherit::descriptor(&mut command, source)?;
+        let source = format!("/proc/self/fd/{fd}");
 
         if self.fallback {
             let mut target = staging.as_os_str().to_owned();
@@ -296,9 +320,20 @@ pub(super) fn run(
     command: Command,
     mut line: impl FnMut(&[u8]),
 ) -> io::Result<()> {
+    try_run(output, command, |bytes| {
+        line(bytes);
+        Ok(())
+    })
+}
+
+fn try_run(
+    output: &ProcessOutput,
+    command: Command,
+    mut line: impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<()> {
     let mut last = Vec::new();
     let mut encrypted = false;
-    let status = output.run(command, |bytes| {
+    let status = output.try_run(command, |bytes| {
         if !bytes.is_empty() {
             last.clear();
             last.extend_from_slice(bytes);
@@ -307,7 +342,7 @@ pub(super) fn run(
         encrypted |= bytes
             .windows(10)
             .any(|word| word.eq_ignore_ascii_case(b"passphrase"));
-        line(bytes);
+        line(bytes)
     })?;
 
     if encrypted && !status.success() {
@@ -331,3 +366,6 @@ pub(super) fn run(
 pub(crate) fn missing() -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, "Install libarchive (bsdtar)")
 }
+
+#[cfg(test)]
+mod tests;

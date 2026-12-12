@@ -168,7 +168,7 @@ let
 
   files-runtime = pkgs.symlinkJoin { name = "files-runtime"; paths = filesRuntime; };
 
-  files = component {
+  files = (component {
     pname = "files";
     crates = [ "files" ];
     passthru.runtimeInputs = filesRuntime;
@@ -183,7 +183,7 @@ let
         --prefix PATH : ${pkgs.lib.makeBinPath filesRuntime} \
         --run 'export XDG_DATA_DIRS="''${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:${pkgs.papirus-icon-theme}/share:${pkgs.shared-mime-info}/share:${pkgs.inter}/share:${pkgs.noto-fonts}/share"'
     '';
-  };
+  }).overrideAttrs (_: { STILRA_ZIP_BSDTAR = "${pkgs.lib.getBin pkgs.libarchive}/bin/bsdtar"; });
 
   screenshot = component { pname = "screenshot"; crates = [ "screenshot" ]; };
 

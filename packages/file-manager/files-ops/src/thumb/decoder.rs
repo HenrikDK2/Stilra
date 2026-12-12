@@ -19,7 +19,7 @@ pub(super) enum Decoder {
     },
 }
 
-pub(super) struct Job<'a> {
+struct Job<'a> {
     pub input: &'a Path,
     pub output: &'a Path,
     pub size: (usize, usize),
@@ -36,17 +36,33 @@ impl Decoder {
         }
     }
 
-    pub fn command(&self, job: &Job<'_>) -> Command {
+    pub fn command(
+        &self,
+        source: &fs::File,
+        output: &Path,
+        dimensions: (usize, usize),
+        seek: Option<f64>,
+    ) -> std::io::Result<Command> {
+        let mut command = match self {
+            Self::Entry(argv) => Command::new(&argv[0]),
+            Self::FfmpegThumbnailer(program) | Self::Ffmpeg { program, .. } => {
+                Command::new(program)
+            }
+        };
+        let input = inherited_path(&mut command, source)?;
+        let job = Job {
+            input: &input,
+            output,
+            size: dimensions,
+            seek,
+        };
         let side = job.size.0.max(job.size.1).max(1);
 
         match self {
             Self::Entry(argv) => {
-                let mut command = Command::new(&argv[0]);
-                command.args(argv[1..].iter().map(|part| substitute(part, job, side)));
-                command
+                command.args(argv[1..].iter().map(|part| substitute(part, &job, side)));
             }
-            Self::FfmpegThumbnailer(program) => {
-                let mut command = Command::new(program);
+            Self::FfmpegThumbnailer(_) => {
                 command
                     .arg("-i")
                     .arg(job.input)
@@ -55,16 +71,12 @@ impl Decoder {
                     .args(["-c", "png", "-s"])
                     .arg(side.to_string())
                     .args(["-t", "10%"]);
-                command
             }
-            Self::Ffmpeg { program, .. } => {
-                let mut command = Command::new(program);
+            Self::Ffmpeg { .. } => {
                 command.args(["-nostdin", "-v", "error", "-y"]);
-
                 if let Some(seek) = job.seek {
                     command.arg("-ss").arg(format!("{seek:.3}"));
                 }
-
                 command
                     .arg("-i")
                     .arg(job.input)
@@ -75,13 +87,13 @@ impl Decoder {
                     ))
                     .args(["-f", "image2", "-c:v", "png"])
                     .arg(job.output);
-                command
             }
         }
+        Ok(command)
     }
 
     /// `ffprobe` command printing the duration in seconds, for ffmpeg's seek.
-    pub fn probe(&self, input: &Path) -> Option<Command> {
+    pub fn probe(&self, source: &fs::File) -> Option<Command> {
         let Self::Ffmpeg {
             probe: Some(probe), ..
         } = self
@@ -89,6 +101,7 @@ impl Decoder {
             return None;
         };
         let mut command = Command::new(probe);
+        let input = inherited_path(&mut command, source).ok()?;
         command
             .args(["-v", "error", "-show_entries", "format=duration"])
             .args(["-of", "default=noprint_wrappers=1:nokey=1"])
@@ -96,6 +109,12 @@ impl Decoder {
 
         Some(command)
     }
+}
+
+/// Reopen the checked file with an independent offset in each child.
+fn inherited_path(command: &mut Command, source: &fs::File) -> std::io::Result<PathBuf> {
+    let fd = stilra_sys::inherit::descriptor(command, source)?;
+    Ok(PathBuf::from(format!("/proc/self/fd/{fd}")))
 }
 
 fn substitute(part: &str, job: &Job<'_>, side: usize) -> String {
