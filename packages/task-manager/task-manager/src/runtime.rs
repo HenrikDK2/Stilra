@@ -1,4 +1,6 @@
 mod protocol;
+#[cfg(test)]
+mod startup_tests;
 use crate::popup::command;
 use crate::{Action, App, DEFAULT_SIZE, Hit, Key, Request, Snapshot, actions, metrics::Sampler};
 use std::{collections::BTreeSet, io, ops::ControlFlow};
@@ -14,6 +16,24 @@ use stilra_app::{
 };
 
 const SAMPLE_NS: u64 = 2_000_000_000;
+const PRIME_NS: u64 = 160_000_000;
+
+fn next_sample(now: u64, previous: &Snapshot, reply: &io::Result<Snapshot>) -> u64 {
+    // One short interval gives rates real deltas. Count time spent enumerating
+    // processes and drawing the first frame toward it, even on a slow launch.
+    if previous.detail.history.is_empty()
+        && let Ok(first) = reply
+    {
+        return first.detail.current.at.as_nanos() as u64 + PRIME_NS;
+    }
+    now + SAMPLE_NS
+}
+
+fn submit(sample: &Lane<()>) -> io::Result<()> {
+    sample
+        .submit(())
+        .map_err(|_| io::Error::other("Sampler unavailable"))
+}
 
 struct Client {
     app: App,
@@ -120,6 +140,7 @@ pub fn run() -> io::Result<()> {
     let _cleanup = sampler.shutdown_guard();
     let sample = readings.lane("task-metrics", 1, move |()| sampler.sample())?;
     runtime.on_completions(readings, Client::receive)?;
+    submit(&sample)?;
     let replies = Completions::new(1)?;
     let commands = command::Reader::new(&replies, &look.font, &look.mono)?;
     runtime.on_completions(replies, |client, reply| {
@@ -152,7 +173,7 @@ pub fn run() -> io::Result<()> {
         sample,
         changes,
         commands,
-        next_sample: Some(0),
+        next_sample: None,
         title: protocol::Titlebar::default(),
         configured: false,
         dirty: true,
@@ -172,7 +193,7 @@ impl Client {
     }
 
     fn receive(&mut self, reply: io::Result<Snapshot>) {
-        self.next_sample = Some(monotonic_ns() + SAMPLE_NS);
+        self.next_sample = Some(next_sample(monotonic_ns(), &self.app.snapshot, &reply));
         if !self.can_refresh() {
             self.next_sample = Some(0);
             return;
@@ -225,9 +246,7 @@ impl Client {
         wl::seat::dispatch_repeats(self, now);
         self.dirty |= self.commands.request(&mut self.app);
         if self.can_refresh() && self.next_sample.is_some_and(|due| due <= now) {
-            self.sample
-                .submit(())
-                .map_err(|_| io::Error::other("Sampler unavailable"))?;
+            submit(&self.sample)?;
             self.next_sample = None;
         }
         if self.app.notice_until.is_some_and(|due| due <= now) {

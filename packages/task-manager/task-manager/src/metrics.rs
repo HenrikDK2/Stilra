@@ -126,7 +126,7 @@ pub struct Sampler {
     previous: Reading,
     history: VecDeque<Arc<DetailPoint>>,
     devices: details::Sampler,
-    gpu: gpu::GpuSampler,
+    probes: details::probes::Sampler,
 }
 
 impl Sampler {
@@ -137,7 +137,7 @@ impl Sampler {
     // The sample lane runs on a detached thread. Keep this guard on the
     // runtime thread so an in-flight child is reaped before process exit.
     pub fn shutdown_guard(&self) -> impl Drop + use<> {
-        self.gpu.shutdown_guard()
+        self.probes.shutdown_guard()
     }
 
     pub fn sample(&mut self) -> io::Result<Snapshot> {
@@ -156,14 +156,10 @@ impl Sampler {
             .cpu
             .aggregate
             .and_then(|cpu| cpu.since(self.previous.cpu.aggregate?));
-        let devices = self.devices.sample(elapsed);
-        let details = reading.details(
-            &self.previous.cpu,
-            delta,
-            elapsed,
-            devices,
-            self.gpu.sample(),
-        );
+        let mut devices = self.devices.sample(elapsed);
+        let (hardware, gpus) = self.probes.sample(reading.at);
+        devices.hardware = hardware;
+        let details = reading.details(&self.previous.cpu, delta, elapsed, devices, gpus);
         let current = details.summary;
         let uid = effective_uid();
         let mut processes = Vec::with_capacity(self.previous.processes.len());

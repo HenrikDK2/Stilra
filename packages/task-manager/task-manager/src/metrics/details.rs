@@ -2,6 +2,7 @@
 use std::{collections::BTreeMap, fs, ops::Add, path::Path};
 
 mod hardware;
+pub(super) mod probes;
 pub use hardware::Hardware;
 #[cfg(test)]
 mod tests;
@@ -46,7 +47,6 @@ pub struct Interface {
 
 #[derive(Default)]
 pub struct Sampler {
-    hardware: hardware::Cache,
     disks: BTreeMap<String, DiskStats>,
     interfaces: BTreeMap<String, NetStats>,
 }
@@ -65,7 +65,7 @@ impl Sampler {
         self.disks = disks;
         self.interfaces = interfaces;
         Details {
-            hardware: self.hardware.sample(),
+            hardware: Hardware::default(),
             disk,
             disks: rows,
             network,
