@@ -11,36 +11,25 @@ Read first after any context loss. Record events with `scripts/dev/lead-event "<
 ## Owner requests (open)
 - Optimization stopped after task #7; focus exclusively on bug fixes and feature work. Lead orchestrates and swarms workers across Opus/Sonnet/Pro tiers matched to task complexity (lead does not implement product code).
 - Standing rules: report milestones and decisions only; keep this handoff current with every update so the owner can continue elsewhere; always merge finished gated work to `main` and push `main` without asking.
-- Open items (branch = WIP in `## Workers`):
-  1. Files phone & USB: Slice A (`nix-devices`, `49caeed`) merged; Slice B `wip/files-fuse-ops`, Slice C `wip/files-gvfs-monitor`; Slice D `files-devices-ui` queued.
-  2. Wine: (a) native tray Slice 2 (`sni-context-menu`, `0fa73a2`) merged; Slices 1/3/4 queued; (b) XWayland typing/focus `wip/wine-input`.
-  3. Notifications (Option B): render `entry.image`, else sender app desktop icon, else omit the 40x40 gray tile; left-align text + body/buttons; subtle inline bell glyph beside app name (`wip/panel-notice-icon`).
-  4. Panel tray (Option A): tray items + status icons in one 2-column grid, consistent column alignment, normalized icon size/padding (`wip/panel-tray-layout`).
-  5. Files image viewer: smoothness/lag, closing animation, click outside image exits (click vs drag), no aspect-ratio warp when switching images (`files-viewer`, no WIP).
-  6. Sunity cursor shapes missing inside XWayland windows (Steam); fine in Wayland windows (`wip/xwayland-cursor`).
-  7. Files keyboard navigation best practices (`wip/files-kbd-nav`).
-  8. Task #7 `wm` per-wake loop-pass cost, last optimization pass (`wip/wm-loop-pass`; baseline 1.609/2.619/5.062/44.011 us -> candidate 0.903/0.895/3.313/3.377 us `bench-fast`).
+- Open items (branch = WIP in `## Workers
+Single agent on branch `WIP` (= `main` `cce536d` + all 10 `wip/*` merged, unverified; no conflicts). No lead/swarm: one agent does everything below. Do NOT merge `WIP` to `main` until every gate passes; land per task (squash) or all at once.
 
-## Decisions
-- Tiers: Opus/Sonnet/Pro for Rust/UI/architecture/security; Flash-Lite for read-only audits/inventories.
-- One worker, one disjoint deliverable on `worker/<name>` branch in `/home/antigravity/wt-<name>` from `main`; workers NEVER push or modify `main`. Killed swarm names cannot be reused: relaunch as `<name>-v3`.
-- UI components belong in the single widget crate `stilra_ui` (reuse before adding; follow `docs/architecture/design-language.md`; `check-ui-home`). No stored screenshots, dumps, or binaries in git (`check-guards`).
-- Renderer is Vulkan-only + lavapipe fallback; native gamut default for B-HDR (`sdr-gamut = native|srgb`); KWin defaults. Nix is the only install path (`release` builds by owner; devbox uses `--profile bench-fast` + non-Vulkan tests).
-- Never add `Co-Authored-By` or AI attribution trailers (`check-attribution`). `.rs` files <= 300 code lines (`check-lines`); `packages/wm/wm/src/` <= 67000 lines (`check-guards`). Report unverified gates (Vulkan/shaders/nix/real hardware) explicitly in commits and replies.
+## Known build state
+`cargo check --workspace --all-targets --profile bench-fast` fails: `wm` lib, `packages/wm/wm/src/render/gpu/callbacks.rs:15,30,39` E0502 borrow errors (`state.surfaces`/`state.trace`; from xwayland-cursor WIP). Fix first (task 2); other crates may show more errors once `wm` compiles.
 
-## Workers
-No live workers. All WIP is unverified and pushed to `origin/wip/<name>` (tip = snapshot commit `wip: <name> snapshot`; squash before merge). Resume: `git worktree add /home/antigravity/wt-<name> -b worker/<name> origin/wip/<name>`, rebase onto `main`, finish, then lead gates. Every branch also needs clippy `-D warnings`, `cargo fmt --check`, `check-quality`/`check-lines`/`check-guards`/`check-attribution` (+ `check-ui-home` for UI).
-- `wip/wm-loop-pass` (`2b46565`, base `4509221`): `wm-kms` report move, `state/pass.rs`, new `testing/pass.rs` (332 lines) + `tests/input_wake_pass.rs`. Left: move ClientData/Dispatch out of `testing/pass.rs` (<= 300), `-p wm-kms -p wm --lib -p wm --test input_wake_pass`, `check-guards` <= 67000, squash with bench numbers + `Perf-doc:` trailer. Supersedes local `wip/wm-loop-pass-draft` (`876dc70`).
-- `wip/xwayland-cursor` (`6bc0862`, base `4509221`): cursor-surface frame callbacks in `backend/kms/timing.rs`, `render/gpu/callbacks.rs` + test `cursor_surface_callbacks_complete_in_gpu_callbacks`. Left: verify, audit other XWayland cursor paths, `-p wm --lib -p wm-xwayland`.
-- `wip/wine-input` (`7a555a5`, base `4509221`): ICCCM focus (`SetInputFocus(None, x_time)`, focus plan) across `libs/protocol/x11/src/requests.rs`, `wm-xwayland/src/{keys.rs,manager/*}`, `wm/src/xwayland/reconcile.rs`. Left: verify, `-p stilra-x11 -p wm-xwayland -p wm --lib`.
-- `wip/security-f2` (`3529d6b`, base `4509221`): `libs/platform/os/src/permissions.rs` (329) + `permissions/tests.rs`. Bug: `is_trusted_mode` rejects `/nix/store` `0o1775` root:nixbld. Left: split <= 300, accept `/nix/store`, reject `/tmp` `0o1777` and other writable dirs, fix `remove_elevated` TOCTOU, `-p stilra-os -p files-ops`.
-- `wip/files-fuse-ops` (`39f3542`, base `4509221`): `files-ops` `devices.rs` (338), new `fileops/direct.rs` (305), `fileops/{transfer,trash}.rs`. Left: split both <= 300, tests, `-p files-ops`.
-- `files-viewer` (no WIP; restart from `main`): all 4 item-5 fixes; preserve `#![forbid(unsafe_code)]` and `Overlay::dialog`; close at `files/src/app/viewer.rs:116`. `-p stilra-ui -p stilra-app -p files -p image-viewer`.
-- `wip/files-kbd-nav` (`588a16a`, base `8573718`): 3 commits + snapshot (`grid/paint.rs`, `input/keys.rs`, `list.rs`). Left: grid LEFT/RIGHT (`focus.rs:72-97`), pathbar Tab trap (`keys.rs:53`), cursor focus ring (`list.rs:243`, `grid/paint.rs:44`), Ctrl+Space toggle (`Entries::select` already toggles), real tests replacing `focus_cycling_order` stub; `-p files`.
-- `wip/orch-base-fix` (`fbde40d`, base `8573718`): `tools/dev/src/ops/{orch_observe,orchestrate,watch}.rs`. Left: fmt, body-spacing (`orch_observe.rs:125,188,200`, `orchestrate.rs:20,31,54,187,226,238,270,285`, `watch.rs:188`), collapsible_if (`orch_observe.rs:188,189`, `orchestrate.rs:57`); `-p stilra-dev`.
-- `wip/files-gvfs-monitor` (`c25d865`, base `8573718`): `gvfs.rs`, `gvfs/`, `loader.rs`. Left: drop `unsafe libc::getuid` (`gvfs.rs:127`), `is_empty()` (`:194`, `:239`), unused statvfs import (`loader.rs:29`), false mounted state from mtp/afc URI (`:233`), `set_var` race in tests (`:287`); `-p files-ops`.
-- `wip/panel-notice-icon` (`413c795`, base `8573718`): `ui/widgets/notification.rs` (356) + `notification/`, `dashboard/drawer/card/rows.rs`, `dashboard/paint/card/notice.rs`. Left: tests via `Widgets::new(..).draw(..)` (no `Brush::new`), `notice.rs:52` E0308 + `:53` excessive_nesting, `rows.rs:29,36` INSET vs TEXT by `has_art`, `notification.rs` <= 300; `-p stilra-ui -p panel --bins`, clippy incl. `stilra-notifications-daemon`.
-- `wip/panel-tray-layout` (`05b8523`, base `8573718`): `rail/paint/tray.rs`, `rail/widgets/status.rs` + `status/`. Left: `grid_cell` i32 cast, capacity `total_capacity.saturating_sub(status_count)`, restore 2 deleted comments, normalize tray vs status icon padding, fix test imports (no `wm`/`stilra_journey` in panel tests: duplicate `#[global_allocator]`), real rect/overflow tests; `-p panel --bins`.
+## Tasks (independent; do in any order)
+1. wm-loop-pass (task #7): move ClientData/Dispatch out of `packages/wm/wm/src/testing/pass.rs` (332 -> <= 300). Tests `-p wm-kms -p wm --lib -p wm --test input_wake_pass`; `check-guards` <= 67000. Bench baseline 1.609/2.619/5.062/44.011 us -> 0.903/0.895/3.313/3.377 us; commit body needs bench numbers + `Perf-doc:` trailer.
+2. xwayland-cursor: Steam/XWayland windows don't get cursor shape changes. Fix in `backend/kms/timing.rs`, `render/gpu/callbacks.rs` (test `cursor_surface_callbacks_complete_in_gpu_callbacks`). Audit other cursor paths. `-p wm --lib -p wm-xwayland`.
+3. wine-input: ICCCM focus (`SetInputFocus(None, x_time)`, focus plan) in `libs/protocol/x11/src/requests.rs`, `wm-xwayland/src/{keys.rs,manager/*}`, `wm/src/xwayland/reconcile.rs`. `-p stilra-x11 -p wm-xwayland -p wm --lib`.
+4. security-f2: split `libs/platform/os/src/permissions.rs` (329) <= 300. `is_trusted_mode` currently rejects `/nix/store` `0o1775` root:nixbld (bug): accept it, reject `/tmp` `0o1777` and other writable dirs; fix `remove_elevated` TOCTOU. `-p stilra-os -p files-ops`.
+5. files-fuse-ops: split `files-ops/src/devices.rs` (338) and `fileops/direct.rs` (305) <= 300; add tests. `-p files-ops`.
+6. files-gvfs-monitor: remove `unsafe libc::getuid` (`gvfs.rs:127`), `is_empty()` calls (`:194`,`:239`), unused statvfs import (`loader.rs:29`), false mounted from mtp/afc URI (`:233`), `set_var` test race (`:287`). `-p files-ops`.
+7. files-kbd-nav: grid LEFT/RIGHT (`focus.rs:72-97`), pathbar Tab trap (`input/keys.rs:53`), cursor focus ring (`list.rs:243`, `grid/paint.rs:44`), Ctrl+Space toggle (`Entries::select(id,true)` toggles), real tests replacing `focus_cycling_order` stub. `-p files`.
+8. orch-base-fix: fmt, body-spacing (`orch_observe.rs:125,188,200`, `orchestrate.rs:20,31,54,187,226,238,270,285`, `watch.rs:188`), collapsible_if (`orch_observe.rs:188,189`, `orchestrate.rs:57`). `-p stilra-dev`.
+9. panel-notice-icon: card shows `entry.image`, else sender app icon, else omit 40x40 gray tile; left-align text/body/buttons; subtle bell glyph by app name. Fix `notice.rs:52` E0308 and `:53` nesting, `rows.rs:29,36` INSET vs TEXT by `has_art`, `ui/widgets/notification.rs` <= 300 (was 356); tests via `Widgets::new(&mut text,&theme,&mut shapes).draw(pixels,region,scale,|brush|..)` (no `Brush::new`; no `wm`/`stilra_journey` in panel tests: duplicate `#[global_allocator]`). `-p stilra-ui -p panel --bins`; clippy incl. `-p stilra-notifications-daemon`.
+10. panel-tray-layout: unified 2-column tray+status grid (`rail/paint/tray.rs`, `rail/widgets/status.rs`). `grid_cell` i32 cast, capacity `total_capacity.saturating_sub(status_count)`, restore 2 deleted comments, normalize tray vs status icon padding (`GLYPH=20 CELL=24 PITCH=28`), fix test imports, real rect/overflow tests. `-p panel --bins`.
+11. files-viewer (NOT started): in `packages/file-manager/files/src/app/viewer.rs` (close at `:116`): smoothness, close animation, click outside exits (click vs drag), no aspect warp on image switch. Preserve `#![forbid(unsafe_code)]` and `Overlay::dialog`. `-p stilra-ui -p stilra-app -p files -p image-viewer`.
+
 
 ## Queued
 - `files-devices-ui` (Item 1 Slice D, after `files-fuse-ops`, `files-gvfs-monitor`, `files-kbd-nav`): `files/src/app/sidebar/devices*`, `navigation.rs`.
@@ -59,6 +48,7 @@ No live workers. All WIP is unverified and pushed to `origin/wip/<name>` (tip = 
 - Lead disk: allowance ~70 GB; prune `.target/lead/gate-wt/.target` and `.target/flow` when low.
 
 ## Next actions
-- When quota resets, relaunch `## Workers` items as `<name>-v3` from their `origin/wip/<name>` branches; gate independently, merge `--no-ff` to `main`, delete the `wip/<name>` branch.
+- Single agent: fix build, then work tasks 1-11 in `## Workers`, gate each, then merge `WIP` to `main` and delete `wip/*` branches.
+- Superseded: relaunching `-v3` workers.
 - Launch `## Queued` slices once dependencies land.
 - Owner hardware checks (`docs/migration-2026-12.md` section d).
