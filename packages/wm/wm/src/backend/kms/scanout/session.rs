@@ -76,6 +76,26 @@ impl Session<'_> {
         Ok(gpu)
     }
 
+    /// DRM accepted nothing. Drop only the rejected request's duplicate
+    /// fences. Leave feedback, buffer releases and the back buffer unsubmitted.
+    pub(in crate::backend::kms) fn retry_repaint(&mut self, state: &mut State) -> Result<()> {
+        if let Some(gpu) = &mut state.render.gpu {
+            gpu.core.capture.watch_held(self.poll)?;
+        }
+
+        state.cancel_gpu_frame();
+        if let Some(scanout) = &mut state.scanout {
+            scanout.request.clear();
+            scanout.fences.clear();
+        }
+
+        state.dirty.add(state.bounds());
+        let deadline = stilra_sys::time::monotonic_ns() + state.outputs[0].refresh_period_ns();
+        self.timer.set_at(deadline)?;
+        self.deadline = Some(deadline);
+        Ok(())
+    }
+
     /// A page flip completed: framebuffers the old frame showed may be freed.
     pub(in crate::backend::kms) fn scanout_flipped(&mut self, state: &mut State) {
         if let (Some(scanout), Some(device)) = (&mut state.scanout, &mut self.scanout_device) {

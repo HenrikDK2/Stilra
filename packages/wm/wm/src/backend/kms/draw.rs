@@ -7,39 +7,6 @@ use super::{Session, cursor::Target, frame_trace, plan::Result};
 use crate::{render::direct::PresentPath, state::State, trace::Event};
 use stilra_sys_display::drm;
 
-impl super::FlipMode {
-    fn submit(
-        &mut self,
-        request: &drm::AtomicRequest,
-        flags: u32,
-        seq: u64,
-        asynchronous: bool,
-    ) -> std::io::Result<()> {
-        if *self == Self::AsyncRejected {
-            return frame_trace::atomic(seq, false, || request.commit(flags, seq));
-        }
-
-        if asynchronous {
-            if frame_trace::atomic(seq, false, || {
-                request.commit(flags | drm::PAGE_FLIP_ASYNC, seq)
-            })
-            .is_ok()
-            {
-                *self = Self::Async;
-                return Ok(());
-            }
-
-            frame_trace::atomic(seq, false, || request.commit(flags, seq))?;
-            *self = Self::AsyncRejected;
-        } else {
-            frame_trace::atomic(seq, false, || request.commit(flags, seq))?;
-            *self = Self::Vsync;
-        }
-
-        Ok(())
-    }
-}
-
 impl Session<'_> {
     /// The driver refused the HDR modeset: the connector and the plan become SDR
     /// with `reason`, and the frame is drawn again. Only for an HDR output.
@@ -88,7 +55,18 @@ impl Session<'_> {
         reason = "quality backlog: extract named steps"
     )]
     pub fn draw(&mut self, s: &mut State) -> Result<()> {
-        if self.phase != super::Phase::Active || self.pending.is_some() || s.exit {
+        if !self.retry_flip.ready(self.phase, self.due) || self.pending.is_some() || s.exit {
+            return Ok(());
+        }
+
+        // Without a flip, the watched render fence must retire the previous
+        // GPU work before another frame can use or release its buffers.
+        if self.retry_flip.pending()
+            && s.render
+                .gpu
+                .as_ref()
+                .is_some_and(|gpu| gpu.core.capture.holds_fence())
+        {
             return Ok(());
         }
 
@@ -226,14 +204,7 @@ impl Session<'_> {
             return self.fall_back_to_sdr(s, &format!("TEST_ONLY check rejected ({e})"));
         }
 
-        let flags = drm::PAGE_FLIP_EVENT
-            | if self.modeset {
-                drm::ALLOW_MODESET
-            } else {
-                drm::NONBLOCK
-            };
-        s.seq += 1;
-        let seq = s.seq;
+        let seq = s.seq + 1;
         let cpu_cursor = software && !(vulkan && s.cursor.pass.is_some());
         s.cursor.path = match (cpu_cursor, software) {
             (false, true) => "gpu-pass",
@@ -249,6 +220,7 @@ impl Session<'_> {
         let commit = |request: &drm::AtomicRequest| {
             // Give the blocking modeset and the work following it separate deadlines.
             self.watchdog.restart();
+            let flags = drm::PAGE_FLIP_EVENT | drm::ALLOW_MODESET;
             let result = frame_trace::atomic(seq, false, || request.commit(flags, seq));
             self.watchdog.restart();
             result
@@ -261,10 +233,19 @@ impl Session<'_> {
 
             commit(req)
         } else {
-            self.flip_mode
-                .submit(req, flags, seq, s.async_flip && !enabled)
+            self.retry_flip.submit(
+                &mut self.flip_mode,
+                seq,
+                s.async_flip && !enabled,
+                |flags, seq| req.commit(flags, seq),
+            )
         };
 
+        if self.retry_flip.pending() {
+            return self.retry_repaint(s);
+        }
+
+        s.seq = seq;
         frame_trace::present_mode(
             seq,
             s,
@@ -276,16 +257,7 @@ impl Session<'_> {
 
         if let Err(e) = result {
             if !self.modeset {
-                stilra_trace::profile::instant!(
-                    "frame-rejected",
-                    [
-                        seq,
-                        u64::from(s.outputs[0].id),
-                        s.outputs[0].refresh_period_ns(),
-                        1
-                    ]
-                );
-                return Err(e.into());
+                return Err(super::flip::rejected(s, e));
             }
 
             if s.render.output_color.is_some() {

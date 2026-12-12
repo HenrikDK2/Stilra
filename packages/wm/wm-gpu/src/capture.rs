@@ -86,6 +86,19 @@ impl Readback {
         self.damage.is_some()
     }
 
+    /// A rejected page flip will never signal completion. Use the same
+    /// wake as a capture to retire the render before its replacement.
+    pub fn watch_held(&mut self, poll: &Poll) -> Result<()> {
+        if !self.watched
+            && let Some(fence) = &self.fence
+        {
+            poll.watch(fence.as_fd(), CAPTURE)?;
+            self.watched = true;
+        }
+
+        Ok(())
+    }
+
     /// KMS presentation holds the fence until its flip; a readback watches it.
     pub fn hold(&mut self, fence: OwnedFd, poll: &Poll) -> Result<()> {
         self.signalled_ns = None;
@@ -256,6 +269,20 @@ fn copy_stream_codes(words: &mut [u32], stride: usize, area: Area, codes: &[u8])
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejected_flip_watches_held_fence_once_even_without_capture() {
+        let poll = Poll::new().unwrap();
+        let mut readback = Readback::default();
+        let (fence, peer) = std::os::unix::net::UnixStream::pair().unwrap();
+
+        readback.hold(fence.into(), &poll).unwrap();
+        drop(peer);
+        assert!(poll.try_wait().unwrap().is_none());
+        readback.watch_held(&poll).unwrap();
+        readback.watch_held(&poll).unwrap();
+        assert_eq!(poll.try_wait().unwrap(), Some(CAPTURE));
+    }
 
     #[test]
     fn only_a_capture_watches_the_fence() {

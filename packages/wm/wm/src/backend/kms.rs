@@ -5,6 +5,7 @@ mod diagnostics;
 mod dispatch;
 mod draw;
 pub(crate) mod fake_clock;
+mod flip;
 pub(crate) mod frame_trace;
 pub(crate) use wm_kms::gpu_target;
 pub(crate) mod hdr_auto;
@@ -90,6 +91,7 @@ pub struct Session<'a> {
     callback_vblank: Option<u64>,
     displayed: Option<crate::render::direct::DirectPresent>,
     flip_mode: FlipMode,
+    retry_flip: flip::Retry,
     enabled: bool,
     timing: timing::Timing,
     deadline: Option<u64>,
@@ -206,6 +208,7 @@ impl<'a> Session<'a> {
             callback_vblank: None,
             displayed: None,
             flip_mode: FlipMode::Vsync,
+            retry_flip: flip::Retry::default(),
             enabled: false,
             timing: timing::Timing::new(plan.refresh_mhz()),
             deadline: None,
@@ -251,6 +254,7 @@ impl<'a> Session<'a> {
         }
 
         self.phase = Phase::Paused;
+        self.retry_flip.cancel();
 
         if self.callback_vblank.take().is_some() {
             timing::cancel_callback_vblank(state);
