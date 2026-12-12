@@ -6,7 +6,6 @@
 
 Source references use revision `78433a0d`. Severity assumes the conditions in each task. Verify changes in isolated fixtures.
 
-- [ ] **Medium** Authorize the configured input method. If the slot is vacant, any unsandboxed client can register and receive keys for enabled text inputs. Verify unrelated clients cannot take the slot and the approved method receives no lock-screen presses. See `packages/wm/wm/src/handlers/seat/input_method/method.rs:98-123` and `grab.rs:26-35,63-102`.
 - [ ] **Medium** Limit clipboard management to approved consumers. Unfocused unsandboxed clients can subscribe to/replace clipboard and primary selections. Verify both data-control protocols enforce approval and ordinary focused paste works. See `packages/wm/wm/src/handlers/selection/data_control.rs:145-188` and `packages/wm/wm/src/handlers/mod.rs:45-59`.
 - [ ] **Low** Verify the packaged ZIP helper. Files now pins bsdtar at build time in Nix and checks trusted system locations elsewhere. Isolated tests reject PATH, runtime overrides, missing and untrusted helpers. Run the existing AES-256 round-trip test in the Nix dev shell and verify the installed wrapper.
 
@@ -16,6 +15,8 @@ Static review at `182e90f512ed4f6946365b85b1c6645882222213`. Verify each task wi
 
 
 ### Completed
+
+- [x] Input methods require explicit executable approval. A private Wayland test verifies refusal on an empty seat, approved registration, grabs, revocation, re-registration and no locked presses. Packaged input methods and graphical tests remain unverified.
 
 - [x] Virtual input requires explicit executable approval. Private Wayland tests verify ordinary clients see neither manager, approved clients can send input and held devices cannot change idle, key or pointer state after revocation or during lock. Graphical accessibility and benchmark runs still need the provisioned environment.
 

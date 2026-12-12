@@ -8,6 +8,7 @@ use wm_core::config::{App, Direct};
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Access {
     VirtualInput,
+    InputMethod,
 }
 
 #[derive(Default, Clone)]
@@ -18,7 +19,11 @@ impl Policy {
         let mut previous = std::mem::take(&mut self.pins);
         let mut grants = Vec::new();
         for app in apps {
-            if !app.panel_control && app.share_direct != Some(Direct::Allow) && !app.virtual_input {
+            if !app.panel_control
+                && app.share_direct != Some(Direct::Allow)
+                && !app.virtual_input
+                && !app.input_method
+            {
                 continue;
             }
             let target = self.pins.entry(app.pattern.clone()).or_insert_with(|| {
@@ -27,6 +32,9 @@ impl Policy {
                     .unwrap_or_else(|| identity::resolve(&app.pattern))
             });
             let Some(image) = target else { continue };
+            if app.input_method {
+                grants.push((Access::InputMethod, image.clone()));
+            }
             if app.virtual_input {
                 grants.push((Access::VirtualInput, image.clone()));
             }
@@ -67,4 +75,10 @@ pub(crate) fn can_inject(state: &crate::state::State, object: &impl Resource) ->
     !state.greeter
         && !state.session_lock.locked()
         && object.client().as_ref().is_some_and(virtual_input)
+}
+
+pub(crate) fn can_use_method(object: &impl Resource) -> bool {
+    object
+        .client()
+        .is_some_and(|client| approved(&client, Access::InputMethod))
 }

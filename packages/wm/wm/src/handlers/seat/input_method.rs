@@ -10,6 +10,7 @@ mod method;
 mod popup;
 mod text_input;
 
+use crate::capture::policy::access::can_use_method;
 use crate::handlers::*;
 use text_input::{ALL, CAUSE, CONTENT, SURROUNDING, TextInput};
 use wayland_protocols::wp::text_input::zv3::server::{
@@ -135,7 +136,11 @@ impl InputMethod {
     fn activate(&mut self, index: usize, changed: u8) {
         let input = &self.text_inputs[index];
 
-        let Some(method) = self.method.as_mut().filter(|m| m.object.is_alive()) else {
+        let Some(method) = self
+            .method
+            .as_mut()
+            .filter(|m| m.object.is_alive() && can_use_method(&m.object))
+        else {
             return;
         };
 
@@ -207,7 +212,11 @@ impl InputMethod {
 impl State {
     /// Keyboard focus changed: text-input `enter` and `leave`.
     pub(crate) fn ime_focus(&mut self) {
-        self.ime.focus(self.focused.as_ref());
+        let focused = self
+            .focused
+            .as_ref()
+            .filter(|_| !self.greeter && !self.session_lock.locked());
+        self.ime.focus(focused);
         self.position_input_popups();
     }
 

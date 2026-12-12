@@ -13,6 +13,9 @@ use wm_core::{config::Config, keymap::Mods};
 #[derive(Default)]
 struct Probe {
     globals: BTreeMap<String, u32>,
+    unavailable: usize,
+    activations: usize,
+    keys: usize,
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Probe {
@@ -169,3 +172,4 @@ mod virtual_input {
         }
     }
 }
+mod input_method;

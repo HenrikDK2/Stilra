@@ -19,7 +19,7 @@ impl Grab {
     fn active(&self) -> Option<&grab_object::ZwpInputMethodKeyboardGrabV2> {
         self.object
             .as_ref()
-            .filter(|grab| grab.is_alive() && !self.bypass)
+            .filter(|grab| grab.is_alive() && !self.bypass && can_use_method(*grab))
     }
 }
 
@@ -31,7 +31,10 @@ fn live(locked: bool, text_input_active: bool) -> bool {
 
 impl State {
     fn ime_grab_live(&self) -> bool {
-        live(self.session_lock.locked(), self.ime.active.is_some())
+        live(
+            self.greeter || self.session_lock.locked(),
+            self.ime.active.is_some(),
+        )
     }
 
     pub(super) fn ime_grab(
@@ -54,7 +57,9 @@ impl State {
     }
 
     pub(crate) fn ime_grab_keymap(&self) {
-        if let Some(grab) = &self.ime.grab.object {
+        if let Some(grab) = &self.ime.grab.object
+            && can_use_method(grab)
+        {
             let (file, size) = self.active_keymap();
             grab.keymap(KeymapFormat::XkbV1, file.as_fd(), size);
         }

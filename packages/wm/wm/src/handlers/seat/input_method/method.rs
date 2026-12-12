@@ -95,6 +95,24 @@ impl InputMethod {
     }
 }
 
+impl State {
+    /// Release a stale registration before offering the slot to another client.
+    pub(crate) fn recheck_input_method(&mut self) {
+        let Some(method) = self.ime.method.as_ref() else {
+            return;
+        };
+        if can_use_method(&method.object) {
+            return;
+        }
+        let object = method.object.clone();
+        if object.is_alive() {
+            object.unavailable();
+        }
+        self.ime.method_gone(&object);
+        self.position_input_popups();
+    }
+}
+
 restricted!(method_manager::ZwpInputMethodManagerV2);
 
 requests!(
@@ -107,11 +125,13 @@ requests!(
 
         let object = init.init(input_method, ());
 
-        if state
-            .ime
-            .method
-            .as_ref()
-            .is_some_and(|method| method.object.is_alive())
+        state.recheck_input_method();
+        if !can_use_method(&object)
+            || state
+                .ime
+                .method
+                .as_ref()
+                .is_some_and(|method| method.object.is_alive())
         {
             object.unavailable();
             return;
@@ -136,6 +156,7 @@ impl Dispatch<method_object::ZwpInputMethodV2, ()> for State {
 
         // The refused second input method never acts; objects it creates must still be
         // initialised, and stay inert: no popup role, no key events.
+        state.recheck_input_method();
         if !state.ime.is_method(object) {
             match request {
                 GetInputPopupSurface { id, .. } => {

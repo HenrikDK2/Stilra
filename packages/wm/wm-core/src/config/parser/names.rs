@@ -114,6 +114,7 @@ pub(super) const APP: &[&str] = &[
     "share-direct",
     "panel-control",
     "virtual-input",
+    "input-method",
     "share-dmabuf",
     "floating",
     "opacity",

@@ -35,6 +35,16 @@ impl Compositor {
         let sandbox = Sandbox::new(label);
         let mut command = Command::new(env!("CARGO_BIN_EXE_wm"));
         sandbox.apply_xdg(&mut command);
+        if label.starts_with("hostile-ime-") {
+            let config = sandbox.join("ime-config");
+            let path = std::env::current_exe().unwrap();
+            std::fs::write(
+                &config,
+                format!("app {} {{\n input-method = allow\n}}\n", path.display()),
+            )
+            .unwrap();
+            command.arg("--config").arg(config);
+        }
         command
             .args([
                 "--backend",
